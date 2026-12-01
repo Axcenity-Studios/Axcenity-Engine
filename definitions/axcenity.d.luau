@@ -499,7 +499,7 @@ declare extern type SaveService with
 	function SetPlayerData(self, name: string, value: any): ()
 	--- The player data kept under `name`, or nil.
 	function GetPlayerData(self, name: string): any
-	--- Keeps a game setting under `name`, such as `SaveService:SetSetting("Volume", 0.5)`, with the same values as SetPlayerData. Saved in slots, but not captured at checkpoints. The `UI/` names are the game UI settings (see GuiService), and `Audio/MasterVolume` is `UserGameSettings.MasterVolume`.
+	--- Keeps a game setting under `name`, such as `SaveService:SetSetting("Volume", 0.5)`, with the same values as SetPlayerData. Saved in slots, but not captured at checkpoints. The `UI/` names are the game UI settings (see GuiService), and `Audio/MasterVolume` is `UserGameSettings.MasterVolume`; `Look/MouseSensitivity`, `Look/GamepadLookSensitivity` and `Look/InvertLook` are UserGameSettings' look settings.
 	function SetSetting(self, name: string, value: any): ()
 	--- The setting kept under `name`, or nil.
 	function GetSetting(self, name: string): any
@@ -631,6 +631,12 @@ declare extern type UserGameSettings with
 	VolumetricFog: boolean
 	--- A multiplier on everything the game plays, from 0 (silent) to 1 (as mixed, the default). Unlike the graphics settings it's the game's: save slots keep it (as the SaveService setting `Audio/MasterVolume`), and the default audio settings UI has a slider for it.
 	MasterVolume: number
+	--- How fast the mouse turns the built-in controllers' camera: 1 is the usual speed, from 0.1 to 10 (a number outside is brought in). nil sets it back to 1. Kept as the SaveService setting `Look/MouseSensitivity`, beside the rebinds, so save slots keep it.
+	MouseSensitivity: number
+	--- How fast a controller's Look stick turns the built-in controllers' camera: 1 is the usual speed, from 0.1 to 10. nil sets it back to 1. Kept as the SaveService setting `Look/GamepadLookSensitivity`.
+	GamepadLookSensitivity: number
+	--- True swaps up and down when the mouse or a stick looks round with the built-in controllers' camera. Kept as the SaveService setting `Look/InvertLook`.
+	InvertLook: boolean
 	--- How Lighting's Clouds are drawn: Low as a flat sheet, Medium, High and Ultra looked through in 16, 32 or 64 steps (High and Ultra with fine detail and light traced toward the sun). Every quality casts the same shadows.
 	CloudQuality: EnumCloudQuality
 	--- How a DepthOfFieldEffect blurs: Off, Low (16 samples per pixel) or High (32). Off at Low, Low at Medium, High above.

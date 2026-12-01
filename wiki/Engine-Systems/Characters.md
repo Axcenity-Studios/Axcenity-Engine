@@ -32,6 +32,7 @@ sequenceDiagram
 ```
 
 - The controller of a Player's `Character`, else the first controller in the Workspace with a body, receives input and owns the camera; others walk their `MoveDirection` (Humanoids).
+- Its camera turns by `MoveInput`'s look, which `MoveInput::from_actions` scales by the player's look settings (`InputMap::look`: `UserGameSettings.MouseSensitivity`, `GamepadLookSensitivity`, `InvertLook`, kept as `Look/…` SaveService settings; EA05-04).
 - A seated character is unanchored and welded to its seat; `keep_kinematic` skips it.
 
 ## Applying a description (Character Runtime)
