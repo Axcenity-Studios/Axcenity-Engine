@@ -858,7 +858,7 @@ impl EditorApp {
             if ui
                 .checkbox(&mut wait, "Wait for a script")
                 .tip(
-                    "Stays up until a LocalScript calls \
+                    "Stays up until a ClientScript calls \
                      game:GetService(\"ReplicatedFirst\"):RemoveDefaultLoadingScreen()",
                 )
                 .changed()

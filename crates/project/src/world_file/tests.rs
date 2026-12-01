@@ -245,7 +245,7 @@ fn script_in_the_world_file_is_an_error() {
 fn local_scripts_and_players_in_the_world_file_are_errors() {
     let err = parse_err(
         r#"{ "format_version": 1, "replicated_storage": { "children": [
-                { "class": "LocalScript", "name": "Keys" } ] } }"#,
+                { "class": "ClientScript", "name": "Keys" } ] } }"#,
     );
     assert!(err.contains("SharedStorage.Keys"), "{err}");
     assert!(err.contains(".client.lua"), "{err}");
@@ -391,7 +391,7 @@ fn remote_events_in_replicated_storage_save_and_load() {
     let written = write_world(&world);
     assert_eq!(
         written,
-        "{\n  \"format_version\": 1,\n  \"workspace\": {},\n  \"replicated_storage\": {\n    \"children\": [\n      {\n        \"class\": \"Folder\",\n        \"name\": \"Remotes\",\n        \"children\": [\n          {\n            \"class\": \"RemoteEvent\",\n            \"name\": \"Jump\"\n          }\n        ]\n      }\n    ]\n  }\n}\n"
+        "{\n  \"format_version\": 1,\n  \"workspace\": {},\n  \"replicated_storage\": {\n    \"children\": [\n      {\n        \"class\": \"Folder\",\n        \"name\": \"Remotes\",\n        \"children\": [\n          {\n            \"class\": \"NetworkEvent\",\n            \"name\": \"Jump\"\n          }\n        ]\n      }\n    ]\n  }\n}\n"
     );
     let loaded = parse_world(&written).unwrap();
     let jump = loaded
