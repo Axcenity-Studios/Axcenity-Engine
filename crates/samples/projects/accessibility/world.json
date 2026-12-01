@@ -23,14 +23,14 @@
         }
       },
       {
-        "class": "ScreenGui",
+        "class": "Screen",
         "name": "Settings",
         "properties": {
           "Enabled": true
         },
         "children": [
           {
-            "class": "Frame",
+            "class": "Panel",
             "name": "Panel",
             "properties": {
               "Class": "menu",
@@ -39,7 +39,7 @@
             },
             "children": [
               {
-                "class": "TextLabel",
+                "class": "Label",
                 "name": "Title",
                 "properties": {
                   "Class": "title",
@@ -49,7 +49,7 @@
                 "children": []
               },
               {
-                "class": "TextButton",
+                "class": "Button",
                 "name": "TextSizeButton",
                 "properties": {
                   "Text": "Text size: 100%",
@@ -59,7 +59,7 @@
                 "children": []
               },
               {
-                "class": "TextButton",
+                "class": "Button",
                 "name": "ContrastButton",
                 "properties": {
                   "Text": "Higher contrast: off",
@@ -69,7 +69,7 @@
                 "children": []
               },
               {
-                "class": "TextButton",
+                "class": "Button",
                 "name": "MotionButton",
                 "properties": {
                   "Text": "Reduced motion: off",
@@ -79,7 +79,7 @@
                 "children": []
               },
               {
-                "class": "TextButton",
+                "class": "Button",
                 "name": "SaveButton",
                 "properties": {
                   "Text": "Save settings",
@@ -89,7 +89,7 @@
                 "children": []
               },
               {
-                "class": "TextButton",
+                "class": "Button",
                 "name": "LoadButton",
                 "properties": {
                   "Text": "Load settings",
@@ -99,7 +99,7 @@
                 "children": []
               },
               {
-                "class": "TextLabel",
+                "class": "Label",
                 "name": "Hint",
                 "properties": {
                   "Id": "hint",
