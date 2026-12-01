@@ -33,7 +33,7 @@ The CSS identifier used to style this UI Instance.
 #### Position
 
 ```luau
-TextBox.Position: UDim2
+TextBox.Position: Span2
 ```
 
 The top-left position relative to the parent, in scale and pixel offsets.
@@ -41,7 +41,7 @@ The top-left position relative to the parent, in scale and pixel offsets.
 #### Size
 
 ```luau
-TextBox.Size: UDim2
+TextBox.Size: Span2
 ```
 
 The size relative to the parent, in scale and pixel offsets.
@@ -49,7 +49,7 @@ The size relative to the parent, in scale and pixel offsets.
 #### BackgroundColor3
 
 ```luau
-TextBox.BackgroundColor3: Color3
+TextBox.BackgroundColor3: Color
 ```
 
 The box's background color.
@@ -81,7 +81,7 @@ Grey text shown while Text is empty.
 #### TextColor3
 
 ```luau
-TextBox.TextColor3: Color3
+TextBox.TextColor3: Color
 ```
 
 The text color.
