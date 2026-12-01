@@ -262,7 +262,7 @@ impl EditorApp {
             let model = tree::model_of(&self.world, near.or(self.selected));
             if model.is_none() {
                 self.output.warning(
-                    "A Humanoid works inside a character's Model: select the character \
+                    "An Avatar works inside a character's Model: select the character \
                      (or a part of it) and insert it again, or move this one into it.",
                 );
             }
