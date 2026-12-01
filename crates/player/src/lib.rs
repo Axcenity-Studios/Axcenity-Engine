@@ -543,9 +543,12 @@ fn open_game(bytes: Option<Vec<u8>>, game: Option<PathBuf>) -> Result<PackedProj
             let beside = player
                 .parent()
                 .context("the player program has no parent folder")?;
-            // Beside the player (Windows, Linux), or in a macOS app's
-            // `Contents/Resources` (Build Game keeps `Contents/MacOS` for code).
+            // In the `data` folder beside the player (Windows and Linux
+            // builds since 2026-12-01), beside it (earlier builds), or in a
+            // macOS app's `Contents/Resources` (Build Game keeps
+            // `Contents/MacOS` for code).
             let bundled = [
+                beside.join("data").join(GAME_FILE),
                 beside.join(GAME_FILE),
                 beside.join("../Resources").join(GAME_FILE),
             ]
