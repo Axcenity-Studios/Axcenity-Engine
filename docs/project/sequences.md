@@ -17,7 +17,7 @@ Phase 51. A sequence is a timeline of tracks in an `assets/sequences/<name>.sequ
 | `events` | `{ time, name }`: fired as `EventReached(name)` when passed. |
 | `fades` | `{ id, start, end, from, to, color }`: the screen covered in `color` from `from` (0 clear, 1 covered) to `to`; after it, held at `to` until the next fade. |
 | `letterbox` | `{ id, start, end, size, ramp }`: bars at the top and bottom, each `size` of the screen's height (0.12), sliding in and out over `ramp` seconds. |
-| `subtitles` | `{ id, start, end, key, text }`: a line at the bottom showing the string table's `key` in the player's language (a TextLabel's `TextKey`), or `text` when the table hasn't got it. |
+| `subtitles` | `{ id, start, end, key, text }`: a line at the bottom showing the string table's `key` in the player's language (a Label's `TextKey`), or `text` when the table hasn't got it. |
 | `levels` | `{ id, start, end, level }`: the level is added beside the current one for the section (`LevelService:AddLevel`); one that reaches the end stays added. |
 
 **Bindings** find what a track moves: a path of names from `game` (`Workspace/Door`, `Lighting`, `Lighting/Clouds`, `Workspace` itself), or `tag:` and a tag (`tag:Hero`), the first Instance in tree order with that tag, so placed prefab copies can be bound. A binding that finds nothing is warned about once.
@@ -113,7 +113,7 @@ Tests: `anim/src/environment/tests.rs` (the built-ins, each kind of value, the c
 
 ## Playing
 
-`SequenceRun::apply(world, time)` puts a world where the sequence has it at `time`, whatever came before: keyed properties (through `apply_evaluated`), the Environment track's blend (but for what property tracks key), each animation section's clip loaded on its Animator through an Animation outside the tree and its track held at the section's time (speed 0, the section's weight), and the overlay, a ScreenGui named `Cutscene` in the Workspace (`DisplayOrder` 1000) with `Fade`, `TopBar`, `BottomBar` and `Subtitle`. It returns the camera shot, the Sounds to start and stop, and the levels that should be added; `finish` lets go of the clips, the overlay and the Sounds (keyed properties stay). The editor's preview and the game call the same code, so they show the same at the same time.
+`SequenceRun::apply(world, time)` puts a world where the sequence has it at `time`, whatever came before: keyed properties (through `apply_evaluated`), the Environment track's blend (but for what property tracks key), each animation section's clip loaded on its Animator through an Animation outside the tree and its track held at the section's time (speed 0, the section's weight), and the overlay, a Screen named `Cutscene` in the Workspace (`DisplayOrder` 1000) with `Fade`, `TopBar`, `BottomBar` and `Subtitle`. It returns the camera shot, the Sounds to start and stop, and the levels that should be added; `finish` lets go of the clips, the overlay and the Sounds (keyed properties stay). The editor's preview and the game call the same code, so they show the same at the same time.
 
 The **Sequence** Instance (`script/src/sequence.rs`): `SequenceId` (the file), `AutoPlay` (plays when the game starts), `Skippable` (on) and `LockPlayerInput` (on).
 

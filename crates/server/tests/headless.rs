@@ -19,12 +19,25 @@ impl Drop for Running {
     }
 }
 
+/// An empty save folder for one test's server.
+fn own_saves(name: &str) -> std::path::PathBuf {
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-headless-saves-{name}-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    folder
+}
+
 #[test]
 fn the_server_runs_headless_and_a_player_joins_it() {
     let example = concat!(env!("CARGO_MANIFEST_DIR"), "/../samples/projects/part");
     let mut command = Command::new(env!("CARGO_BIN_EXE_axcenity-server"));
     command
         .args([example, "--port", "0", "--no-port-map"])
+        // Saves of its own: one server at a time per save folder.
+        .env("AXCENITY_SAVE_DIR", own_saves("joins"))
         // No display, as on a headless Linux server.
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
@@ -124,6 +137,7 @@ fn the_server_runs_slower_while_nobody_is_connected() {
     let mut command = Command::new(env!("CARGO_BIN_EXE_axcenity-server"));
     command
         .args([example, "--port", "0", "--no-port-map", "--insecure"])
+        .env("AXCENITY_SAVE_DIR", own_saves("idle"))
         .args([
             "--tick-rate",
             "30",
