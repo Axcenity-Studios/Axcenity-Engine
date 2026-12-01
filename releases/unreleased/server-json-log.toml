@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "networking"
+title = "The dedicated server can log JSON"
+details = "axcenity-server --log-format json prints one JSON object a line, for a log collector: the time in UTC, the level, where it came from (the server, the network, a script, or a library), the message, and for players joining, leaving, being kicked or flagged, and connections refused, the event with the player's name and the reason."
+features = ["networking.dedicated-server"]
+prs = [0]

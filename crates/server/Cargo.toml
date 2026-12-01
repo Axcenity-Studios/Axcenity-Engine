@@ -27,6 +27,7 @@ axcenity-save.workspace = true
 axcenity-script.workspace = true
 axcenity-sim.workspace = true
 anyhow.workspace = true
+chrono.workspace = true
 ctrlc.workspace = true
 env_logger.workspace = true
 log.workspace = true
