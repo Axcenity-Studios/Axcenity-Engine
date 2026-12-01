@@ -1361,7 +1361,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             },
             Function {
                 name: "SetSetting",
-                doc: "Keeps a game setting under `name`, such as `SaveService:SetSetting(\"Volume\", 0.5)`, with the same values as SetPlayerData. Saved in slots, but not captured at checkpoints. The `UI/` names are the game UI settings (see GuiService), and `Audio/MasterVolume` is `UserGameSettings.MasterVolume`.",
+                doc: "Keeps a game setting under `name`, such as `SaveService:SetSetting(\"Volume\", 0.5)`, with the same values as SetPlayerData. Saved in slots, but not captured at checkpoints. The `UI/` names are the game UI settings (see GuiService), and `Audio/MasterVolume` is `UserGameSettings.MasterVolume`; `Look/MouseSensitivity`, `Look/GamepadLookSensitivity` and `Look/InvertLook` are UserGameSettings' look settings.",
                 params: &[("name", "string"), ("value", "any")],
                 returns: "()",
             },
@@ -1694,6 +1694,21 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 name: "MasterVolume",
                 ty: "number",
                 doc: "A multiplier on everything the game plays, from 0 (silent) to 1 (as mixed, the default). Unlike the graphics settings it's the game's: save slots keep it (as the SaveService setting `Audio/MasterVolume`), and the default audio settings UI has a slider for it.",
+            },
+            Field {
+                name: "MouseSensitivity",
+                ty: "number",
+                doc: "How fast the mouse turns the built-in controllers' camera: 1 is the usual speed, from 0.1 to 10 (a number outside is brought in). nil sets it back to 1. Kept as the SaveService setting `Look/MouseSensitivity`, beside the rebinds, so save slots keep it.",
+            },
+            Field {
+                name: "GamepadLookSensitivity",
+                ty: "number",
+                doc: "How fast a controller's Look stick turns the built-in controllers' camera: 1 is the usual speed, from 0.1 to 10. nil sets it back to 1. Kept as the SaveService setting `Look/GamepadLookSensitivity`.",
+            },
+            Field {
+                name: "InvertLook",
+                ty: "boolean",
+                doc: "True swaps up and down when the mouse or a stick looks round with the built-in controllers' camera. Kept as the SaveService setting `Look/InvertLook`.",
             },
             Field {
                 name: "CloudQuality",
@@ -2370,14 +2385,22 @@ pub(super) const INSTANCE_GLOBALS: &[(&str, &str, &str)] = &[
 ];
 
 /// Global functions the engine adds or replaces.
-pub(super) const GLOBAL_FUNCTIONS: &[Function] = &[Function {
-    name: "require",
-    doc: "Runs a ModuleScript (a `.module.lua` file, such as `require(game.SharedStorage.Utils)`) the first time, and returns what it returned. Later calls on the same side return the same value.",
-    // `Instance`, not `ModuleScript`: a child found by name could be any
-    // class (see the Instance indexer), and `require` checks it when it runs.
-    params: &[("module", "Instance")],
-    returns: "any",
-}];
+pub(super) const GLOBAL_FUNCTIONS: &[Function] = &[
+    Function {
+        name: "require",
+        doc: "Runs a ModuleScript (a `.module.lua` file, such as `require(game.SharedStorage.Utils)`) the first time, and returns what it returned. Later calls on the same side return the same value.",
+        // `Instance`, not `ModuleScript`: a child found by name could be any
+        // class (see the Instance indexer), and `require` checks it when it runs.
+        params: &[("module", "Instance")],
+        returns: "any",
+    },
+    Function {
+        name: "warn",
+        doc: "Writes its values to the Output as `print` does, but as a warning (amber), after the script and line that called it: `warn(\"low on ammo\")` in line 3 of `scripts/Gun.server.lua` writes `scripts/Gun.server.lua:3: low on ammo`.",
+        params: &[("...", "any")],
+        returns: "()",
+    },
+];
 
 /// Methods only some classes have.
 const PART_CFRAME_DOC: &str =

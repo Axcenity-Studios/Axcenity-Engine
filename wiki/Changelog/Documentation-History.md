@@ -13,6 +13,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 | Date | Pages | Change | By |
 |---|---|---|---|
 | 2026-12-01 | Guides/Troubleshooting | References by ID broken after a file was moved without its sidecar: the next cook pass reattaches it; Orphaned sidecar in Asset Check (EA04-13) | Claude |
+| 2026-12-01 | Engine-Systems/Characters | The camera's look is scaled by the player's look settings (MouseSensitivity, GamepadLookSensitivity, InvertLook; EA05-04) | Claude |
 | 2026-12-01 | Engine-Systems/Navigation-and-AI | Behavior trees gain Inverter, Cooldown and Repeat decorators and Attribute Is? and Set Attribute nodes; agents now write the attributes their tree sets (EA05-10) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | `axcenity-server --emulate`: latency, jitter and loss on the UDP socket for real-process runs (EA07-10) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | Big join snapshots go in `SnapshotPart`s (protocol 19); only a world over 48 MiB refuses (EA07-14 part 2) | Claude |
