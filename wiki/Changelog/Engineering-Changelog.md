@@ -11,6 +11,10 @@ tags: [history]
 
 Architecture-level changes, newest first. Not every commit: the ones that changed how the engine is built, how it performs, or a decision. Git history (`git log --first-parent origin/main`) and PR descriptions have the rest.
 
+## 2026-12-01
+
+- **App folders in one place** (cross-platform expansion AXP1-B): the new `platform` crate (standard library only) answers where the data, cache and temp folders are: the same desktop paths as before (pinned by its tests), or what an Android or iOS host sets with `set_host_folders` before anything asks. `save::saves_folder` (saves, logs, player identity), `render::pipeline_cache::folder` and the player's unpack folder read it; `AXCENITY_SAVE_DIR` and `AXCENITY_PIPELINE_CACHE` still win (`docs/architecture/portability.md`, "Folders").
+
 ## 2026-11-30
 
 - **Placeable cameras**: Camera viewpoints are drawn in the editor as icons with their frustum and moved like free-standing lights; Look through and Move to view in Properties; `workspace.CurrentCamera = camera` (`Camera.Viewpoint`) looks through a Camera live, so tweening or keying it moves the game's view, with a Sequence's cut winning while it holds the camera (`docs/editor/transforms.md`, `docs/scripting/client-server.md`).
