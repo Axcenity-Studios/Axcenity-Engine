@@ -88,7 +88,7 @@ pub fn prompt_items(
         if let Some(at) = project(camera, width, height, point)
             && world.contains(prompt.prompt)
         {
-            paint_prompt(world, prompt, stylesheets, at, &mut items);
+            paint_prompt(world, prompt, stylesheets, at, width as f32, &mut items);
         }
     }
     items
@@ -132,6 +132,7 @@ fn paint_prompt(
     prompt: &PromptView,
     stylesheets: &[Stylesheet],
     at: [f32; 2],
+    screen_width: f32,
     out: &mut Vec<UiDrawItem>,
 ) {
     let id = prompt.prompt;
@@ -159,12 +160,7 @@ fn paint_prompt(
         .unwrap_or(16.0)
         .max(1.0)
         * scale;
-    let padding = css_box_values(&styles, "padding").map_or([8.0, 14.0, 8.0, 8.0], |sides| {
-        sides.map(|side| match side {
-            taffy::LengthPercentage::Length(pixels) => pixels.max(0.0),
-            taffy::LengthPercentage::Percent(_) => 0.0,
-        })
-    });
+    let padding = padding_pixels(&styles, [8.0, 14.0, 8.0, 8.0], screen_width);
 
     // The key cap: a circle, or a pill for a longer name such as Shift.
     let key_styles = part(
