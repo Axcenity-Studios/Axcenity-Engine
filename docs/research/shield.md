@@ -394,6 +394,18 @@ Hosting requirements: the `requirements` that Enhanced and Strict carried since 
 - The "not enforced" log line from Phase 1 is gone; a host now logs what its profile requires, and an unsecured host warns when its profile will refuse players.
 - Not done here: the two-computer Steam check (PC and Mac). Listen-server limits beyond these requirements (a host can still change its own world) stay a documented limit of player hosting.
 
+## 10f. Phase 4 as built (2026-12-01)
+
+Network abuse and protocol events. What it does now: `docs/architecture/shield.md` ("Network abuse").
+
+- The audit found handshake refusals were only log lines, unsecured UDP had no per-address limit (only the secured token port did), and leaving cleared a player's flags, strikes and ledger. A cheater could leave and rejoin every few seconds and never reach 5 flags; with the ledger, each rejoin also gave a fresh free "starting" gain. `axcenity-bots --cheat rejoin` showed it: never kicked before this phase, kicked within seconds after.
+- Refused joins carry a rule (`handshake::Refusal::rule`) and are kept as Info evidence with the address. Silent connections are now logged and kept too.
+- The cool-off decision is pure (`AddressGuard` in `shield`); the host owns one and asks it at each new connection and each refusal. Standard keeps the old behaviour (no cool-off); Enhanced and Strict turn it on.
+- Carry-over is keyed by a proved UserId only. Keying by address would let one cheater taint a household or a test machine's honest players, and an unproved UserId can be claimed by anyone.
+- Decoders were already fuzzed (`decode_fuzz_tests`, R21.20). This phase adds end-to-end fuzzing through a hosted game, and a damaged `shield.json`.
+- Cost: one map lookup per new connection, and per refusal; nothing per frame. Carry-over is one map operation per join and leave.
+- Not done: the token port doesn't consult the cool-off (it has its own per-address limits); a cool-off isn't shared between servers or kept across a restart (Phase 6's bans are where that belongs).
+
 ## 11. Limitations Shield will document
 
 - A listen server's host can do anything; Shield protects them from clients, not clients from them.

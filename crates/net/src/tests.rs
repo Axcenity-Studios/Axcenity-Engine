@@ -1098,3 +1098,6 @@ fn an_unsecured_connection_is_local_only_from_a_local_address_never_through_the_
     }
     assert_eq!(unsecured_link(None), Link::Internet);
 }
+
+#[path = "shield_abuse_tests.rs"]
+mod abuse;

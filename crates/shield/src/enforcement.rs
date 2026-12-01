@@ -53,4 +53,26 @@ impl Enforcement {
     pub(crate) fn forget(&mut self, connection: u32) {
         self.flags.remove(&connection);
     }
+
+    /// The player on `connection` left: when they were flagged.
+    pub(crate) fn take(&mut self, connection: u32) -> Vec<f64> {
+        self.flags.remove(&connection).unwrap_or_default()
+    }
+
+    /// The player flagged at `times` is back on `connection`: the flags
+    /// still within the window at `now` count, as if they'd stayed.
+    pub(crate) fn restore(
+        &mut self,
+        policy: &EnforcementPolicy,
+        connection: u32,
+        mut times: Vec<f64>,
+        now: f64,
+    ) -> usize {
+        times.retain(|&at| now - at < policy.flag_window_seconds);
+        let count = times.len();
+        if count > 0 {
+            self.flags.entry(connection).or_default().extend(times);
+        }
+        count
+    }
 }

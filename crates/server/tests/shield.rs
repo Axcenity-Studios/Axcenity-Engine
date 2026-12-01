@@ -234,3 +234,131 @@ fn under_strict_secured_bots_join_and_an_unsecured_servers_bot_is_refused_with_w
     );
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// Shield Phase 4: a modified client that leaves and joins again every 2
+/// seconds, before 5 flags add up, keeps its flags (its key proves it's
+/// the same player) and is kicked anyway, while two honest players play
+/// on.
+#[test]
+fn a_client_that_rejoins_to_start_its_count_again_is_kicked_anyway() {
+    let folder = scratch("shield-rejoin");
+    let game = folder.join("spawn");
+    copy_folder(std::path::Path::new(&example("spawn")), &game);
+    std::fs::write(game.join("scripts/shop.server.lua"), TRUSTING_SHOP).unwrap();
+    std::fs::write(
+        game.join("shield.json"),
+        r#"{ "format_version": 1, "ledger": {
+            "currencies": { "Coins": { "max_gain_per_minute": 120 } },
+            "item_id_attribute": "Serial"
+        } }"#,
+    )
+    .unwrap();
+    let game = game.to_str().unwrap();
+    let server = server_with(game, 0, &[], &[]);
+    let honest_report = folder.join("honest.jsonl");
+    let honest = bots(
+        game,
+        server.port,
+        &honest_report,
+        &["--count", "2", "--seconds", "20", "--user-id", "9700"],
+    );
+    let cheat_report = folder.join("rejoiner.jsonl");
+    let rejoiner = bots(
+        game,
+        server.port,
+        &cheat_report,
+        &[
+            "--cheat",
+            "rejoin",
+            "--count",
+            "1",
+            "--seconds",
+            "18",
+            "--user-id",
+            "9800",
+        ],
+    );
+    server.wait_for_all(
+        &[
+            "flags from their last connection still count",
+            "flagged 5 times in a minute",
+        ],
+        40,
+    );
+    let (_, summary) = finish(rejoiner, &cheat_report);
+    assert!(summary["rejoins"].as_u64() >= Some(1), "{summary}");
+    let ended = summary["ended"].as_object().unwrap();
+    // Kicked with the last flag's reason.
+    assert!(
+        ended
+            .keys()
+            .any(|why| why.contains("currency") || why.contains("copy")),
+        "{summary}"
+    );
+    let (ok, summary) = finish(honest, &honest_report);
+    assert!(ok, "{summary}");
+    assert_eq!(summary["connected"], 2, "{summary}");
+    assert_eq!(
+        summary["ended"].as_object().map(|e| e.len()),
+        Some(0),
+        "{summary}"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// Shield Phase 4: under Enhanced, an address whose join requests keep
+/// being refused (`--flood junk`) is turned away for five minutes, and
+/// every refusal is kept as evidence, while players who were already in
+/// play on. (This computer is spared unless the test says not to.)
+#[test]
+fn under_enhanced_a_flood_of_junk_joins_cools_its_address_off_while_players_play_on() {
+    let folder = scratch("shield-cool-off");
+    let game = folder.join("spawn");
+    copy_folder(std::path::Path::new(&example("spawn")), &game);
+    std::fs::write(
+        game.join("shield.json"),
+        r#"{ "format_version": 1, "profile": "Enhanced" }"#,
+    )
+    .unwrap();
+    let game = game.to_str().unwrap();
+    let server = server_with(
+        game,
+        0,
+        &[],
+        &[(
+            "AXCENITY_SHIELD_SPARE_THIS_COMPUTER",
+            std::path::Path::new("0"),
+        )],
+    );
+    let honest_report = folder.join("honest.jsonl");
+    let honest = bots(
+        game,
+        server.port,
+        &honest_report,
+        &["--count", "2", "--seconds", "14", "--user-id", "9700"],
+    );
+    server.wait_for_all(&["Bot1 joined", "Bot2 joined"], 30);
+    let flood_report = folder.join("flood.jsonl");
+    let flood = bots(
+        game,
+        server.port,
+        &flood_report,
+        &["--flood", "junk", "--count", "12", "--seconds", "5"],
+    );
+    let said = server.wait_for_all(
+        &[
+            "wasn't a join request",
+            "turned 127.0.0.1 away for 300 seconds: 10 join requests from it were refused within 60 seconds",
+        ],
+        30,
+    );
+    assert!(
+        !said.iter().any(|line| line.contains("Spam1 joined")),
+        "{said:?}"
+    );
+    let _ = finish(flood, &flood_report);
+    let (ok, summary) = finish(honest, &honest_report);
+    assert!(ok, "{summary}");
+    assert_eq!(summary["connected"], 2, "{summary}");
+    let _ = std::fs::remove_dir_all(&folder);
+}

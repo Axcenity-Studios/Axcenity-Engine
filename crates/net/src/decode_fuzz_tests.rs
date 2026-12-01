@@ -21,24 +21,24 @@ use crate::replication_tests::{castle, info};
 use crate::wire::{WireArg, WireKind, WireMessage};
 
 /// xorshift64*: enough randomness for fuzzing, no dependency.
-struct Rng(u64);
+pub(crate) struct Rng(pub(crate) u64);
 
 impl Rng {
-    fn next(&mut self) -> u64 {
+    pub(crate) fn next(&mut self) -> u64 {
         self.0 ^= self.0 >> 12;
         self.0 ^= self.0 << 25;
         self.0 ^= self.0 >> 27;
         self.0.wrapping_mul(0x2545_f491_4f6c_dd1d)
     }
 
-    fn below(&mut self, n: usize) -> usize {
+    pub(crate) fn below(&mut self, n: usize) -> usize {
         (self.next() % n.max(1) as u64) as usize
     }
 }
 
 /// Mutated messages per decoder: 100,000 unless `AXCENITY_FUZZ_ROUNDS`
 /// says otherwise.
-fn rounds() -> usize {
+pub(crate) fn rounds() -> usize {
     std::env::var("AXCENITY_FUZZ_ROUNDS")
         .ok()
         .and_then(|v| v.parse().ok())
@@ -48,7 +48,7 @@ fn rounds() -> usize {
 /// `bytes`, changed the way a broken or hostile peer might. The first
 /// byte (each format's tag) is kept most of the time, so the decoder gets
 /// past it.
-fn mutate(rng: &mut Rng, bytes: &[u8]) -> Vec<u8> {
+pub(crate) fn mutate(rng: &mut Rng, bytes: &[u8]) -> Vec<u8> {
     let mut out = bytes.to_vec();
     for _ in 0..1 + rng.below(4) {
         match rng.below(7) {
@@ -243,7 +243,7 @@ fn a_damaged_world_update_decodes_or_not_and_applies_without_panicking() {
     assert!(applied > 0, "some damaged updates still decode");
 }
 
-fn motion() -> Motion {
+pub(crate) fn motion() -> Motion {
     let state = PartState {
         position: [100, -200, 300],
         orientation: [1, 2, 3],
