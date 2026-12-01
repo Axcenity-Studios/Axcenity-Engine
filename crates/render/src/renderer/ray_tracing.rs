@@ -624,6 +624,7 @@ impl RayScene {
     /// with the wind held (the view holds it) adds up its paths. Before
     /// 2026-12-01 any bent copy started the sums again, every frame in a
     /// forest, and its reference stayed a single path of speckles.
+    #[cfg(feature = "debug-views")]
     pub(super) fn changed_for_paths(&self) -> bool {
         self.changed_besides_bending || self.bent.as_ref().is_some_and(BentMeshes::settling)
     }
