@@ -35,7 +35,7 @@ pub fn is_stylesheet(path: &str) -> bool {
 
 /// What a new stylesheet starts with: a rule for every ScreenGui, to show
 /// how one looks.
-pub const NEW_STYLESHEET_SOURCE: &str = "ScreenGui {
+pub const NEW_STYLESHEET_SOURCE: &str = "Screen {
     --text: #ffffff;
 }
 ";
