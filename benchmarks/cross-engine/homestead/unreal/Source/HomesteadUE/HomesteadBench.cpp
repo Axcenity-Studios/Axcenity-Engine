@@ -26,6 +26,7 @@
 #include "RHI.h"
 #include "RHIStats.h"
 #include "DynamicRHI.h"
+#include "ShowFlags.h"
 #include "UnrealClient.h"
 #include "UObject/UnrealType.h"
 #include "Kismet/GameplayStatics.h"
@@ -304,7 +305,10 @@ void AHomesteadBench::Focus(float Seconds)
 /// pixel), sunangle (the sun's width in degrees, its soft shadows') and
 /// rtao (ray traced AO's rays a pixel, 0 off: the look volume's setting,
 /// to the engine's AO radius, 1.5 studs, at the look's AO intensity; needs
-/// r.RayTracing.AmbientOcclusion.Supported in the build and no Lumen GI).
+/// r.RayTracing.AmbientOcclusion.Supported in the build and no Lumen GI)
+/// and pathtrace (the path tracer, its samples a pixel: a reference
+/// picture, not a timed configuration; give -hs-warmup more frames than
+/// samples so the shot is taken converged).
 void AHomesteadBench::Set(const FString& Settings)
 {
 	TArray<FString> Pairs;
@@ -359,6 +363,19 @@ void AHomesteadBench::Set(const FString& Settings)
 			PostProperty(P, TEXT("RayTracingAOIntensity"), P.AmbientOcclusionIntensity);
 			PostProperty(P, TEXT("bOverride_RayTracingAORadius"), 1.f);
 			PostProperty(P, TEXT("RayTracingAORadius"), 1.5f * Stud);
+		}
+		else if (Name == TEXT("pathtrace"))
+		{
+			Console(TEXT("r.PathTracing.SamplesPerPixel"), V);
+			const int32 Flag = FEngineShowFlags::FindIndexByName(TEXT("PathTracing"));
+			if (Flag != INDEX_NONE && GEngine && GEngine->GameViewport)
+			{
+				GEngine->GameViewport->EngineShowFlags.SetSingleFlag(Flag, V > 0.f);
+			}
+			else
+			{
+				Missing.AddUnique(TEXT("showflag.PathTracing"));
+			}
 		}
 		else if (Name == TEXT("aa")) { Console(TEXT("r.AntiAliasingMethod"), V == 2.f ? 4.f : V == 1.f ? 2.f : 0.f); }
 		else
