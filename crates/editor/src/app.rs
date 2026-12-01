@@ -2543,6 +2543,8 @@ mod graphics_benchmark_tests;
 #[cfg(test)]
 mod guide_snapshots;
 #[cfg(test)]
+mod guide_steps;
+#[cfg(test)]
 mod health_tests;
 #[cfg(test)]
 mod ik_tests;
