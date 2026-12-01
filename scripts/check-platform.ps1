@@ -51,6 +51,8 @@ Step "The player has no editor code" {
     $editor = $tree | Select-String -CaseSensitive -Pattern $pattern
     if ($editor) { $editor; $global:LASTEXITCODE = 1 }
 }
+# Forbidden edges, transitively, and crates.md against the manifests.
+Step "Crate rules (crates.md, forbidden edges)" { python scripts\check-crates.py }
 Step "Clippy" { cargo clippy --workspace --all-targets --locked -- -D warnings }
 Step "Every test" {
     cargo nextest --version *> $null
