@@ -926,6 +926,57 @@ fn the_repositorys_own_release_files_are_consistent() {
     }
 }
 
+/// One repository name (EA09-03): the updater's `REPOSITORY`, the packaging
+/// templates and the user docs all name the same one, so update checks and
+/// links never rely on GitHub's redirects from an old name.
+#[test]
+fn packaging_and_docs_name_the_updaters_repository() {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let notes = fs::read_to_string(repo.join("packaging/release-notes.md.tpl")).unwrap();
+    assert!(
+        notes.contains(&format!("github.com/{}", crate::updates::REPOSITORY)),
+        "release-notes.md.tpl doesn't link {}",
+        crate::updates::REPOSITORY
+    );
+    let mut files = vec![repo.join("README.md")];
+    for folder in ["packaging", "documentation", "docs/project"] {
+        let mut stack = vec![repo.join(folder)];
+        while let Some(dir) = stack.pop() {
+            for entry in fs::read_dir(&dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    stack.push(path);
+                } else if path.extension().is_some_and(|e| {
+                    ["md", "tpl", "txt", "nsi"].contains(&e.to_str().unwrap_or(""))
+                }) {
+                    files.push(path);
+                }
+            }
+        }
+    }
+    let other = |text: &str| {
+        text.match_indices("/Axcenity-Engine")
+            .map(|(at, _)| {
+                let owner = text[..at]
+                    .rsplit(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
+                    .next()
+                    .unwrap_or("");
+                format!("{owner}/Axcenity-Engine")
+            })
+            .find(|name| name != crate::updates::REPOSITORY)
+    };
+    for file in files {
+        let text = fs::read_to_string(&file).unwrap_or_default();
+        if let Some(name) = other(&text) {
+            panic!(
+                "{} names {name}, not {}",
+                file.display(),
+                crate::updates::REPOSITORY
+            );
+        }
+    }
+}
+
 // What a release publishes (`publish`).
 
 use crate::publish::{self, BuildFacts, HistoryFile, Manifest, PublishError};
