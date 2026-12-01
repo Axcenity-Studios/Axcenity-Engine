@@ -16,30 +16,48 @@ use std::sync::mpsc;
 /// What players see when the server stops.
 pub const SHUTTING_DOWN: &str = "The server is shutting down.";
 
-pub const HELP: &str = "Commands: status (players, time up, frame rate), players (their names), quit (tell everyone, save and stop), help.";
+pub const HELP: &str = "Commands: status (players, time up, frame rate), players (their names), kick <name> [reason], say <text> (a system message to everyone), quit (tell everyone, save and stop), help.";
 
 /// A command typed on the console.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Command {
     Status,
     Players,
+    /// Kick the player with this name, with a reason or the default one.
+    Kick {
+        name: String,
+        reason: Option<String>,
+    },
+    /// A system message to every player.
+    Say(String),
     Quit,
     Help,
     Unknown(String),
 }
 
 impl Command {
-    /// The command on `line`, if it isn't blank. Case and spaces round it
-    /// don't matter.
+    /// The command on `line`, if it isn't blank. The command's case and
+    /// spaces round it don't matter; a name and a message keep theirs.
     pub fn parse(line: &str) -> Option<Self> {
-        let word = line.trim().to_ascii_lowercase();
-        Some(match word.as_str() {
+        let line = line.trim();
+        let (word, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
+        let rest = rest.trim();
+        Some(match word.to_ascii_lowercase().as_str() {
             "" => return None,
             "status" => Self::Status,
             "players" => Self::Players,
-            "quit" | "stop" | "exit" => Self::Quit,
+            "kick" if !rest.is_empty() => {
+                let (name, reason) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
+                let reason = reason.trim();
+                Self::Kick {
+                    name: name.to_owned(),
+                    reason: (!reason.is_empty()).then(|| reason.to_owned()),
+                }
+            }
+            "say" if !rest.is_empty() => Self::Say(rest.to_owned()),
+            "quit" | "stop" | "exit" if rest.is_empty() => Self::Quit,
             "help" | "?" => Self::Help,
-            _ => Self::Unknown(line.trim().to_owned()),
+            _ => Self::Unknown(line.to_owned()),
         })
     }
 }
@@ -118,6 +136,37 @@ mod tests {
         assert_eq!(Command::parse("players"), Some(Command::Players));
         assert_eq!(Command::parse("?"), Some(Command::Help));
         assert_eq!(Command::parse("   "), None);
+        assert_eq!(
+            Command::parse("kick Bot2 spamming the chat"),
+            Some(Command::Kick {
+                name: "Bot2".to_owned(),
+                reason: Some("spamming the chat".to_owned())
+            })
+        );
+        assert_eq!(
+            Command::parse("KICK Ada"),
+            Some(Command::Kick {
+                name: "Ada".to_owned(),
+                reason: None
+            })
+        );
+        assert_eq!(
+            Command::parse("say  Restarting in 5 minutes "),
+            Some(Command::Say("Restarting in 5 minutes".to_owned()))
+        );
+        // A command missing what it needs, or with more than it takes.
+        assert_eq!(
+            Command::parse("kick"),
+            Some(Command::Unknown("kick".to_owned()))
+        );
+        assert_eq!(
+            Command::parse("say"),
+            Some(Command::Unknown("say".to_owned()))
+        );
+        assert_eq!(
+            Command::parse("quit now"),
+            Some(Command::Unknown("quit now".to_owned()))
+        );
         assert_eq!(
             Command::parse(" dance "),
             Some(Command::Unknown("dance".to_owned()))
