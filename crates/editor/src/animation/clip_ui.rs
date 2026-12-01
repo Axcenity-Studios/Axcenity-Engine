@@ -313,7 +313,7 @@ impl AnimationStudio {
                             "The preview shows a copy of the object being animated"
                         }
                         Root::Selected => {
-                            "The preview shows a copy of the Part, Model or ScreenGui selected in the Explorer"
+                            "The preview shows a copy of the Part, Model or Screen selected in the Explorer"
                         }
                     };
                     ui.add(egui::Label::new(egui::RichText::new(on).weak()).truncate())
