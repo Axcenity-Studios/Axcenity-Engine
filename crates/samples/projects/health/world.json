@@ -26,11 +26,11 @@
             },
             "children": [
               {
-                "class": "BillboardGui",
+                "class": "Billboard",
                 "name": "HealthBillboard",
                 "properties": {
                   "Size": [0, 120, 0, 14],
-                  "StudsOffset": [0, 4, 0],
+                  "UnitsOffset": [0, 4, 0],
                   "MaxDistance": 100
                 },
                 "children": [
@@ -95,7 +95,7 @@
         }
       },
       {
-        "class": "ScreenGui",
+        "class": "Screen",
         "name": "HealthHud",
         "properties": {
           "ScaleMode": "Scale"

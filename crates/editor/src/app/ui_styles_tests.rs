@@ -207,7 +207,7 @@ fn code_and_animation_links_write_handlers_find_mentions_and_animate() {
     let play = app.world.find_first_child(panel, "Play").unwrap();
     assert_eq!(
         lua_path(&app.world, play).as_deref(),
-        Some("workspace.Menu.Panel.Play")
+        Some("world.Menu.Panel.Play")
     );
     let script = "scripts/menu.client.lua";
     let found = |app: &EditorApp, name: &str| {
