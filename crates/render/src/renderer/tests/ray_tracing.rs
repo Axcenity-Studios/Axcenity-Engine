@@ -489,6 +489,53 @@ mod path_traced {
         assert!(renderer.stats().ray_tracing.path_traced_paths <= 1);
     }
 
+    /// The view is shown through the frame's own exposure and tone mapping,
+    /// so it's on the lit picture's scale: a Filmic world's dark shade is
+    /// as crushed in the reference as in the lit picture (Overgrown
+    /// Street's forest, 2026-12-01, where the reference shown as it was
+    /// looked several times brighter than the same light lit).
+    #[test]
+    fn the_view_is_shown_through_the_frames_exposure_and_tone_mapping() {
+        let Some((device, queue)) = ray_test_device() else {
+            return skipped();
+        };
+        let shown = |exposure: f32, curve: crate::ToneMapping| {
+            let mut list = under_a_leaf_roof(0.0);
+            list.post.enabled = true;
+            list.post.exposure = exposure;
+            list.post.tone_mapping = curve;
+            let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+            renderer.set_debug_view(Some(DebugView::PathTraced));
+            lower_mean(&traced(&mut renderer, &list, 32))
+        };
+        let classic = shown(1.0, crate::ToneMapping::Classic);
+        let darker = shown(0.25, crate::ToneMapping::Classic);
+        // Below the classic curve's knee, a quarter of the exposure is a
+        // quarter of the light (the paths are the same: same seeds).
+        for channel in 0..3 {
+            let ratio = darker[channel] / classic[channel];
+            assert!((0.2..0.3).contains(&ratio), "{darker:?} vs {classic:?}");
+        }
+        // Filmic's toe darkens the dark shade under the roof further.
+        let filmic = shown(1.0, crate::ToneMapping::Filmic);
+        assert!(filmic[1] < classic[1], "{filmic:?} vs {classic:?}");
+    }
+
+    /// The view's copies of the tone mapping curves are the composite's.
+    #[test]
+    fn the_path_traced_views_tone_curves_match_the_composites() {
+        let function = |source: &'static str, name: &str| {
+            let start = source.find(&format!("fn {name}(")).unwrap();
+            let end = start + source[start..].find("\n}\n").unwrap();
+            source[start..end].to_string()
+        };
+        let view = include_str!("../../path_traced_view.wgsl");
+        let post = include_str!("../../post.wgsl");
+        for name in ["tone_map_classic", "tone_map_neutral", "tone_map_filmic"] {
+            assert_eq!(function(view, name), function(post, name), "{name}");
+        }
+    }
+
     #[test]
     fn the_view_shades_by_each_surfaces_own_normals() {
         let Some((device, queue)) = ray_test_device() else {

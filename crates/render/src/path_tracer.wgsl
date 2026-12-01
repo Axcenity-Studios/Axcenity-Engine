@@ -62,7 +62,8 @@ struct PathTrace {
     // x, y: the traced picture's width and height in pixels, z: which path
     // this is of each pixel's (0 starts the sum again), w: the most bounces.
     counts: vec4<u32>,
-    // x: output pixels a side per traced pixel, yzw: unused.
+    // x: output pixels a side per traced pixel, y: the exposure and z: the
+    // tone mapping curve it is shown through (path_traced_view.wgsl).
     settings: vec4<f32>,
 }
 
