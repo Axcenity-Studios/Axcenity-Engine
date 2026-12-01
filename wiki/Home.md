@@ -89,6 +89,7 @@ The engine's persistent engineering memory: what exists, why it exists, how it w
 
 | Date | Page | Change |
 |---|---|---|
+| 2026-12-01 | Architecture/Platform-Support, Getting-Started/Build-and-Run | Android/iOS/ARM64 Linux compile gate; no Luau code generator on iOS (AXP1-A) |
 | 2026-11-30 | Architecture/Platform-Support | Cross-platform expansion (AXP0): ARM64, Android and iOS checks |
 | 2026-11-30 | Engine-Systems/UI | ProgressBars that follow work by themselves (`Track`, `Bind`, `Watch`) |
 | 2026-11-30 | Editor/Specialized-Editors | The UI Designer's Components list and theme picker |
