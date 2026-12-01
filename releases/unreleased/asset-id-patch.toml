@@ -3,3 +3,4 @@ subsystem = "assets"
 title = "Importing a file into a big project no longer rereads every asset ID"
 details = "When an asset's ID file (its .import.json sidecar) was written, moved or deleted, the editor forgot every asset ID, and the next part that drew read every sidecar in the project again: a pause of thousands of small reads in a big project. Now it reads only the sidecar that changed and updates the IDs in place."
 features = ["assets.asset-ids"]
+prs = [663]
