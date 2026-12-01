@@ -425,22 +425,22 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ScreenGui,
         "Enabled",
-        "If true, the UI in this ScreenGui is drawn.",
+        "If true, the UI in this Screen is drawn.",
     ),
     (
         ClassName::ScreenGui,
         "ScaleMode",
-        "Fixed keeps positions and sizes as authored. Fit lays this ScreenGui out at DesignWidth by DesignHeight, then scales it uniformly so it stays proportional and inside the screen. Scale scales it the same way but lays it out over the whole screen, so elements anchored to an edge stay there.",
+        "Fixed keeps positions and sizes as authored. Fit lays this Screen out at DesignWidth by DesignHeight, then scales it uniformly so it stays proportional and inside the screen. Scale scales it the same way but lays it out over the whole screen, so elements anchored to an edge stay there.",
     ),
     (
         ClassName::ScreenGui,
         "DesignWidth",
-        "The width, in pixels, this ScreenGui is designed at: Fit and Scale scale it from this size. Ignored when ScaleMode is Fixed.",
+        "The width, in pixels, this Screen is designed at: Fit and Scale scale it from this size. Ignored when ScaleMode is Fixed.",
     ),
     (
         ClassName::ScreenGui,
         "DesignHeight",
-        "The height, in pixels, this ScreenGui is designed at: Fit and Scale scale it from this size. Ignored when ScaleMode is Fixed.",
+        "The height, in pixels, this Screen is designed at: Fit and Scale scale it from this size. Ignored when ScaleMode is Fixed.",
     ),
     (
         ClassName::Frame,
@@ -464,7 +464,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Frame,
-        "BackgroundColor3",
+        "BackgroundColor",
         "The frame's background color.",
     ),
     (
@@ -499,7 +499,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TextLabel,
-        "BackgroundColor3",
+        "BackgroundColor",
         "The label's background color.",
     ),
     (
@@ -517,7 +517,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "TextKey",
         "A key in the project's string table, such as \"menu.play\": shows its value in LocalizationService.Language instead of Text. Empty, or a key or language with no value, shows Text.",
     ),
-    (ClassName::TextLabel, "TextColor3", "The text color."),
+    (ClassName::TextLabel, "TextColor", "The text color."),
     (ClassName::TextLabel, "TextSize", "The text size in pixels."),
     (
         ClassName::TextLabel,
@@ -556,7 +556,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TextButton,
-        "BackgroundColor3",
+        "BackgroundColor",
         "The button's background color.",
     ),
     (
@@ -574,7 +574,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "TextKey",
         "A key in the project's string table, such as \"menu.play\": shows its value in LocalizationService.Language instead of Text. Empty, or a key or language with no value, shows Text.",
     ),
-    (ClassName::TextButton, "TextColor3", "The text color."),
+    (ClassName::TextButton, "TextColor", "The text color."),
     (
         ClassName::TextButton,
         "TextSize",
@@ -627,7 +627,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TextBox,
-        "BackgroundColor3",
+        "BackgroundColor",
         "The box's background color.",
     ),
     (
@@ -641,7 +641,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Placeholder",
         "Grey text shown while Text is empty.",
     ),
-    (ClassName::TextBox, "TextColor3", "The text color."),
+    (ClassName::TextBox, "TextColor", "The text color."),
     (ClassName::TextBox, "TextSize", "The text size in pixels."),
     (
         ClassName::TextBox,
@@ -685,7 +685,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PageLayout,
-        "BackgroundColor3",
+        "BackgroundColor",
         "The layout's background color.",
     ),
     (
@@ -701,7 +701,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PageLayout,
         "CurrentPage",
-        "The Name of the child Frame to show. Empty shows the first child Frame. A name that matches no Frame is rejected and the current page stays.",
+        "The Name of the child Panel to show. Empty shows the first child Panel. A name that matches no Panel is rejected and the current page stays.",
     ),
     (
         ClassName::Table,
@@ -725,7 +725,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Table,
-        "BackgroundColor3",
+        "BackgroundColor",
         "The table's background color.",
     ),
     (
@@ -845,7 +845,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::BillboardGui,
-        "StudsOffset",
+        "UnitsOffset",
         "World units added to the parent part's position. The offset is not rotated with the part.",
     ),
     (
@@ -875,7 +875,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::ImageLabel,
-        "BackgroundColor3",
+        "BackgroundColor",
         "The image label's background color.",
     ),
     (
@@ -976,7 +976,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::SoundGroup,
         "UserAdjustable",
-        "If true, the default audio settings UI (the AudioSettings ScreenGui) has a volume slider for it.",
+        "If true, the default audio settings UI (the AudioSettings Screen) has a volume slider for it.",
     ),
     (
         ClassName::ReverbZone,
@@ -1340,7 +1340,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Decal,
-        "Color3",
+        "Color",
         "Tints the picture: white shows it as it is.",
     ),
     (
@@ -1350,12 +1350,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Decal,
-        "StudsPerTileU",
+        "UnitsPerTileU",
         "Units one copy of the picture covers across the face; it repeats to fill it. 0 (the default) stretches one copy across.",
     ),
     (
         ClassName::Decal,
-        "StudsPerTileV",
+        "UnitsPerTileV",
         "Units one copy of the picture covers down the face; it repeats to fill it. 0 (the default) stretches one copy down.",
     ),
     (
@@ -1365,7 +1365,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::ProjectedDecal,
-        "Color3",
+        "Color",
         "Tints the picture: white shows it as it is.",
     ),
     (
@@ -1381,7 +1381,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ProjectedDecal,
         "Orientation",
-        "Its turn in degrees (Z, then X, then Y). The picture faces the box's front, -Z (its CFrame's LookVector); the default, 90 around X, faces up, so it lies on the ground below.",
+        "Its turn in degrees (Z, then X, then Y). The picture faces the box's front, -Z (its Transform's LookVector); the default, 90 around X, faces up, so it lies on the ground below.",
     ),
     (
         ClassName::ProjectedDecal,
@@ -2470,7 +2470,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::MeshPart,
         "CollisionFidelity",
-        "What it collides as: `Enum.CollisionFidelity.Default` (a MeshPart's default: the model's own collision pieces, its objects named `<name>_COL`, when it has any, else its hull), `Box` (its box), `Hull` (a UnionOperation's default: the convex hull of its corners, hollows filled in) or `PreciseConvexDecomposition` (convex pieces that follow its hollows, so a character walks through a doorway and a ball rolls into a crater). Precise takes longer to build, which is slow for a big model. A union has no pieces, so Default is its hull.",
+        "What it collides as: `Enum.CollisionFidelity.Default` (a MeshPart's default: the model's own collision pieces, its objects named `<name>_COL`, when it has any, else its hull), `Box` (its box), `Hull` (a UnionPart's default: the convex hull of its corners, hollows filled in) or `PreciseConvexDecomposition` (convex pieces that follow its hollows, so a character walks through a doorway and a ball rolls into a crater). Precise takes longer to build, which is slow for a big model. A union has no pieces, so Default is its hull.",
     ),
     (
         ClassName::MeshPart,
@@ -3530,7 +3530,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ThirdPersonController,
         "MoveDirection",
-        "Where the character walks while no move key is held for it, across the ground (Y is ignored); a length under 1 walks that much slower. A controller that doesn't receive input (an NPC's) walks it too. Humanoid:Move and MoveTo set it.",
+        "Where the character walks while no move key is held for it, across the ground (Y is ignored); a length under 1 walks that much slower. A controller that doesn't receive input (an NPC's) walks it too. Avatar:Move and MoveTo set it.",
     ),
     (
         ClassName::ThirdPersonController,
@@ -3545,7 +3545,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::FirstPersonController,
         "MoveDirection",
-        "Where the character walks while no move key is held for it, across the ground (Y is ignored); a length under 1 walks that much slower. A controller that doesn't receive input (an NPC's) walks it too. Humanoid:Move and MoveTo set it.",
+        "Where the character walks while no move key is held for it, across the ground (Y is ignored); a length under 1 walks that much slower. A controller that doesn't receive input (an NPC's) walks it too. Avatar:Move and MoveTo set it.",
     ),
     (
         ClassName::FirstPersonController,
@@ -3790,7 +3790,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::FaceControls,
         "ReplicateExpressions",
-        "In multiplayer, whether expressions set on the server (`SetExpression`, `ClearExpression`) show on players' devices. Off, each device's own LocalScripts set them.",
+        "In multiplayer, whether expressions set on the server (`SetExpression`, `ClearExpression`) show on players' devices. Off, each device's own ClientScripts set them.",
     ),
     (
         ClassName::FaceControls,
@@ -3980,12 +3980,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Health,
         "DisplayName",
-        "The name a game shows over the character. Empty is the Model's Name. A Humanoid's DisplayName is this.",
+        "The name a game shows over the character. Empty is the Model's Name. An Avatar's DisplayName is this.",
     ),
     (
         ClassName::Health,
         "HealthDisplayDistance",
-        "How far away, in units, a game shows the character's health over it; 0 never. A Humanoid's HealthDisplayDistance is this.",
+        "How far away, in units, a game shows the character's health over it; 0 never. An Avatar's HealthDisplayDistance is this.",
     ),
     (
         ClassName::ProximityPrompt,
@@ -4060,7 +4060,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Tool,
         "LagCompensated",
-        "If true, the server's `world:Raycast` calls in handlers of a RemoteEvent inside this Tool are lag compensated for the Player who fired it, until the handler first waits (see RaycastParams.CompensateFor).",
+        "If true, the server's `world:Raycast` calls in handlers of a NetworkEvent inside this Tool are lag compensated for the Player who fired it, until the handler first waits (see RaycastParams.CompensateFor).",
     ),
     (
         ClassName::Tool,
@@ -4120,17 +4120,17 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Players,
         "CharacterAutoLoads",
-        "If true, each player gets a character as they join (unless one is already in the World, which becomes theirs) and a new one RespawnTime seconds after their character's Humanoid dies. If false, characters come only from `LoadCharacter`.",
+        "If true, each player gets a character as they join (unless one is already in the World, which becomes theirs) and a new one RespawnTime seconds after their character's Avatar dies. If false, characters come only from `LoadCharacter`.",
     ),
     (
         ClassName::Players,
         "RespawnTime",
-        "Seconds between a character's Humanoid dying and its player getting a new character, while CharacterAutoLoads is on.",
+        "Seconds between a character's Avatar dying and its player getting a new character, while CharacterAutoLoads is on.",
     ),
     (
         ClassName::Players,
         "LeaderboardEnabled",
-        "If false, the default leaderboard isn't drawn, for a game that makes its own. It shows each Player's `leaderstats` Folder of Value objects, top right, and Tab shows and hides it.",
+        "If false, the default leaderboard isn't drawn, for a game that makes its own. It shows each Player's `scoreboard` Folder of Value objects (a `leaderstats` Folder, its old name, works too), top right, and Tab shows and hides it.",
     ),
     (
         ClassName::Script,
@@ -4195,7 +4195,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Player,
         "Neutral",
-        "If true, the player is on no team, and spawns only on Neutral SpawnLocations.",
+        "If true, the player is on no team, and spawns only on Neutral SpawnPoints.",
     ),
     (
         ClassName::Player,
@@ -4210,7 +4210,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Team,
         "TeamColor",
-        "The team's color: its players spawn on SpawnLocations of this TeamColor.",
+        "The team's color: its players spawn on SpawnPoints of this TeamColor.",
     ),
     (
         ClassName::Team,
@@ -4225,7 +4225,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::SpawnLocation,
         "Neutral",
-        "If true, any player can spawn here: neutral players, and players whose team has no enabled SpawnLocation of its own. If false, only players on the Team of its TeamColor.",
+        "If true, any player can spawn here: neutral players, and players whose team has no enabled SpawnPoint of its own. If false, only players on the Team of its TeamColor.",
     ),
     (
         ClassName::SpawnLocation,
@@ -4380,7 +4380,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Effect,
         "Attribute",
-        "What it changes on the Model it's in: a property of its Health (`Health`, `MaxHealth`, `RegenRate`), of its character controller, as the Humanoid's (`WalkSpeed`, `JumpHeight`), or else the Model's number attribute of this name.",
+        "What it changes on the Model it's in: a property of its Health (`Health`, `MaxHealth`, `RegenRate`), of its character controller, as the Avatar's (`WalkSpeed`, `JumpHeight`), or else the Model's number attribute of this name.",
     ),
     (
         ClassName::Effect,
@@ -4560,12 +4560,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Color3Value,
         "Value",
-        "The Color3 it holds. Black by default.",
+        "The Color it holds. Black by default.",
     ),
     (
         ClassName::CFrameValue,
         "Value",
-        "The CFrame it holds. At the origin, unturned, by default.",
+        "The Transform it holds. At the origin, unturned, by default.",
     ),
     (
         ClassName::ObjectValue,
@@ -5115,7 +5115,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ScreenGui,
         "DisplayOrder",
-        "Where this ScreenGui is drawn among the others: higher is drawn over lower and takes the pointer first, and equal ones keep their order in the tree.",
+        "Where this Screen is drawn among the others: higher is drawn over lower and takes the pointer first, and equal ones keep their order in the tree.",
     ),
     (
         ClassName::ScrollingFrame,
@@ -5139,7 +5139,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::ScrollingFrame,
-        "BackgroundColor3",
+        "BackgroundColor",
         "The frame's background color.",
     ),
     (
@@ -5185,7 +5185,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ScrollingFrame,
         "ScrollBarThickness",
-        "How thick the scroll bars are, in pixels; 0 hides them. Style them with CSS: ScrollingFrame::scrollbar for the track and ::thumb for the part you drag.",
+        "How thick the scroll bars are, in pixels; 0 hides them. Style them with CSS: ScrollPanel::scrollbar for the track and ::thumb for the part you drag.",
     ),
     (
         ClassName::ScrollingFrame,
@@ -5274,7 +5274,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Slider,
-        "BackgroundColor3",
+        "BackgroundColor",
         "The background color behind its parts.",
     ),
     (
@@ -5350,7 +5350,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Toggle,
-        "BackgroundColor3",
+        "BackgroundColor",
         "The background color behind its parts.",
     ),
     (
@@ -5411,7 +5411,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Dropdown,
-        "BackgroundColor3",
+        "BackgroundColor",
         "The background color behind its parts.",
     ),
     (
@@ -5457,7 +5457,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Dropdown,
-        "TextColor3",
+        "TextColor",
         "The color of the chosen option's text, unless CSS `color` sets it.",
     ),
     (
@@ -5487,7 +5487,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::ProgressBar,
-        "BackgroundColor3",
+        "BackgroundColor",
         "The background color behind its parts.",
     ),
     (
@@ -5724,11 +5724,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::AlignOrientation,
         "Mode",
-        "`Enum.OrientationAlignmentMode.TwoAttachment` (the default) turns Attachment0 to face the way Attachment1 does; `OneAttachment` turns it to CFrame's rotation.",
+        "`Enum.OrientationAlignmentMode.TwoAttachment` (the default) turns Attachment0 to face the way Attachment1 does; `OneAttachment` turns it to Transform's rotation.",
     ),
     (
         ClassName::AlignOrientation,
-        "CFrame",
+        "Transform",
         "The rotation it turns Attachment0 to in OneAttachment Mode, in the world. Its position is ignored.",
     ),
     (
@@ -5816,7 +5816,7 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::RemoteEvent,
         "OnServerEvent",
-        "Fires when a LocalScript calls `FireServer`. The handler gets the Player who sent it, then the arguments: `function(player, ...) ... end`.",
+        "Fires when a ClientScript calls `FireServer`. The handler gets the Player who sent it, then the arguments: `function(player, ...) ... end`.",
     ),
     (
         ClassName::RemoteEvent,
@@ -5831,82 +5831,82 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TextButton,
         "Activated",
-        "Fires when the player clicks or taps this button. The handler gets no arguments; LocalScripts only.",
+        "Fires when the player clicks or taps this button. The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::TextBox,
         "FocusLost",
-        "Fires when the player finishes typing: Enter on a one-line box, or clicking away (or Escape) on any box. The handler gets no arguments; LocalScripts only.",
+        "Fires when the player finishes typing: Enter on a one-line box, or clicking away (or Escape) on any box. The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::Frame,
         "MouseEnter",
-        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::Frame,
         "MouseLeave",
-        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::TextLabel,
         "MouseEnter",
-        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::TextLabel,
         "MouseLeave",
-        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::TextButton,
         "MouseEnter",
-        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::TextButton,
         "MouseLeave",
-        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::ImageLabel,
         "MouseEnter",
-        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::ImageLabel,
         "MouseLeave",
-        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::TextBox,
         "MouseEnter",
-        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::TextBox,
         "MouseLeave",
-        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::PageLayout,
         "MouseEnter",
-        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::PageLayout,
         "MouseLeave",
-        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::Table,
         "MouseEnter",
-        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::Table,
         "MouseLeave",
-        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::Sound,
@@ -5956,7 +5956,7 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Health,
         "Died",
-        "Fires once when Health reaches 0, after HealthChanged, however many hits landed that frame. Nothing else happens to the Model unless it has a Humanoid: scripts decide what dying does. It can fire again only after a script sets Health above 0.",
+        "Fires once when Health reaches 0, after HealthChanged, however many hits landed that frame. Nothing else happens to the Model unless it has an Avatar: scripts decide what dying does. It can fire again only after a script sets Health above 0.",
     ),
     (
         ClassName::Humanoid,
@@ -6146,12 +6146,12 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ScrollingFrame,
         "MouseEnter",
-        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::ScrollingFrame,
         "MouseLeave",
-        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::Slider,
@@ -6161,12 +6161,12 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Slider,
         "MouseEnter",
-        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::Slider,
         "MouseLeave",
-        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::Toggle,
@@ -6176,12 +6176,12 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Toggle,
         "MouseEnter",
-        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::Toggle,
         "MouseLeave",
-        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::Dropdown,
@@ -6191,12 +6191,12 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Dropdown,
         "MouseEnter",
-        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::Dropdown,
         "MouseLeave",
-        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::ProgressBar,
@@ -6206,12 +6206,12 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ProgressBar,
         "MouseEnter",
-        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::ProgressBar,
         "MouseLeave",
-        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.",
     ),
 ];
 
@@ -6226,7 +6226,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "The service for the world's lighting. It sets sun shadows, the sky colors that metal parts reflect, and post-processing (exposure, tone mapping and bloom)."
         }
         ClassName::ReplicatedStorage => {
-            "The service for things Scripts and LocalScripts share, such as RemoteEvents and ModuleScripts."
+            "The service for things Scripts and ClientScripts share, such as NetworkEvents and ModuleScripts."
         }
         ClassName::ServerScriptService => {
             "The service that holds server scripts (`scripts/*.server.lua`). Players' devices never get what's inside."
@@ -6239,7 +6239,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::Teams => "The service that holds the Teams players can be on.",
         ClassName::SoundService => {
-            "The service that holds the SoundGroups, the game's audio buses. Its groups' volumes are saved with the world in save slots. When a group is UserAdjustable, the game has an AudioSettings ScreenGui in the World (made when it starts, hidden until a script sets its Enabled) with a slider for UserGameSettings.MasterVolume and one for each of those groups."
+            "The service that holds the SoundGroups, the game's audio buses. Its groups' volumes are saved with the world in save slots. When a group is UserAdjustable, the game has an AudioSettings Screen in the World (made when it starts, hidden until a script sets its Enabled) with a slider for UserGameSettings.MasterVolume and one for each of those groups."
         }
         ClassName::DataLayerService => {
             "The service that holds the project's DataLayers (roadmap R16). Every level shares them. In a game, a switched-off layer's Instances are set aside inside the layer: not simulated, drawn or sent to players. SetLayerActive (Scripts only) switches a layer, IsLayerActive reads it and LayerChanged reports it on every device. A loaded level's own members of a switched-off layer are set aside too, and save slots keep each layer's state."
@@ -6263,7 +6263,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "A data layer (roadmap R16): the Instances tagged with its Name (TagService), wherever they are in the tree. The editor's Layers panel shows, hides and locks them together; renaming the layer renames the tag."
         }
         ClassName::TextChatService => {
-            "The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `ChatService` rules (`ChatService::key` styles the names). SendMessage sends from a LocalScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window."
+            "The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `ChatService` rules (`ChatService::key` styles the names). SendMessage sends from a ClientScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window."
         }
         ClassName::SoundGroup => {
             "An audio bus: the Sounds whose SoundGroup is it, and the SoundGroups inside it, are mixed together at its Volume, through the sound effects inside it. Put them in SoundService, such as Master with Music and SFX inside."
@@ -6311,16 +6311,16 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "A Part the camera walks into: while the camera is inside it, its ReverbType blends onto every spatial Sound over FadeTime seconds, and out again on leaving. Where zones overlap, the smallest wins. Anchored, mostly see-through and walked through (CanCollide off) by default. Everything a Part has, and ReverbType and FadeTime."
         }
         ClassName::Team => {
-            "A side players can be on, in Teams. Its players spawn on SpawnLocations of its TeamColor; players joining go on the AutoAssignable team with the fewest players. `GetPlayers` lists them."
+            "A side players can be on, in Teams. Its players spawn on SpawnPoints of its TeamColor; players joining go on the AutoAssignable team with the fewest players. `GetPlayers` lists them."
         }
         ClassName::SpawnLocation => {
-            "A Part characters spawn on: a player's character goes on top of an Enabled SpawnLocation of their team's TeamColor (or a Neutral one when the team has none), chosen at random. With none, it goes at the origin and Output warns. Anchored and 12 × 1 × 12 by default. Everything a Part has, and Enabled, Neutral, TeamColor and Duration."
+            "A Part characters spawn on: a player's character goes on top of an Enabled SpawnPoint of their team's TeamColor (or a Neutral one when the team has none), chosen at random. With none, it goes at the origin and Output warns. Anchored and 12 × 1 × 12 by default. Everything a Part has, and Enabled, Neutral, TeamColor and Duration."
         }
         ClassName::ForceField => {
-            "Keeps the Health of the Model it's in from losing any: TakeDamage, DamageZones and falls do nothing. A SpawnLocation puts one in each character it spawns, for its Duration seconds."
+            "Keeps the Health of the Model it's in from losing any: TakeDamage, DamageZones and falls do nothing. A SpawnPoint puts one in each character it spawns, for its Duration seconds."
         }
         ClassName::StarterPlayerScripts => {
-            "Holds the LocalScripts (`scripts/*.client.lua`), which run on the player's side."
+            "Holds the ClientScripts (`scripts/*.client.lua`), which run on the player's side."
         }
         ClassName::Part => "A solid shape in the world.",
         ClassName::Seat => {
@@ -6342,7 +6342,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "How much a Model can take: Health out of MaxHealth, put in any Model. TakeDamage, DamageZones and falls (with FallDamage on) lower it; Heal and regeneration (RegenRate, after RegenDelay seconds without damage) raise it. At 0 it fires Died once and the Model is left for scripts to handle."
         }
         ClassName::ProximityPrompt => {
-            "A prompt to do something, under a part or an Attachment. When the player character is within MaxActivationDistance (and, with RequiresLineOfSight, nothing solid is between them), the nearest prompt for its Action shows ActionText · ObjectText over it with the bound key or controller button, and holding that action for HoldDuration seconds fires Triggered. Styled in CSS as `ProximityPrompt`, with `::key` and `::ring`."
+            "A prompt to do something, under a part or an Attachment. When the player character is within MaxActivationDistance (and, with RequiresLineOfSight, nothing solid is between them), the nearest prompt for its Action shows ActionText · ObjectText over it with the bound key or controller button, and holding that action for HoldDuration seconds fires Triggered. Styled in CSS as `InteractPrompt`, with `::key` and `::ring`."
         }
         ClassName::ClickDetector => {
             "Makes the part it's in clickable. Pointing at the part from within MaxActivationDistance fires MouseHoverEnter and shows CursorIcon; a left click fires MouseClick and a right click RightMouseClick. Clicks the game UI takes don't count."
@@ -6366,7 +6366,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Parts combined into one solid by Union or Intersect (Shape ▸ Combine), or by `UnionAsync`, `SubtractAsync` or `IntersectAsync`. Drawn and collided as its model, which the editor saves as `<name>.union.glb` in `assets/models`; each face keeps the color and material of the part it came from unless UsePartColor is on. The editor keeps the parts it was made of inside it, hidden, so Separate can give them back."
         }
         ClassName::GroupedParts => {
-            "The parts a MeshPart made by Group as Mesh (Shape ▸ Combine) was made of, kept inside it for Ungroup Mesh. Like a UnionOperation's parts, everything inside it is out of the world: not drawn, colliding or hit by raycasts. The Explorer lists them, dimmed, so they can be looked at."
+            "The parts a MeshPart made by Group as Mesh (Shape ▸ Combine) was made of, kept inside it for Ungroup Mesh. Like a UnionPart's parts, everything inside it is out of the world: not drawn, colliding or hit by raycasts. The Explorer lists them, dimmed, so they can be looked at."
         }
         ClassName::NegateOperation => {
             "A part made negative by Negate (Shape ▸ Combine): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. A Part, a MeshPart or a union can be negated (a MeshPart or union is cut as its model, MeshId, and kept inside it); negate it again to turn it back into what it was. Everything a Part has."
@@ -6388,16 +6388,16 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Lua code that scripts load with `require`, from a `.module.lua` file. It runs once per side and returns one value."
         }
         ClassName::RemoteEvent => {
-            "Carries messages between Scripts and LocalScripts. Keep it in SharedStorage."
+            "Carries messages between Scripts and ClientScripts. Keep it in SharedStorage."
         }
         ClassName::RemoteFunction => {
-            "Asks the server and waits for the answer: a LocalScript's `InvokeServer(...)` pauses until the server's `OnServerInvoke` returns, and returns what it returned. An error there is raised in the LocalScript. Keep it in SharedStorage."
+            "Asks the server and waits for the answer: a ClientScript's `InvokeServer(...)` pauses until the server's `OnServerInvoke` returns, and returns what it returned. An error there is raised in the ClientScript. Keep it in SharedStorage."
         }
         ClassName::BindableEvent => {
-            "An event scripts on the same side fire for each other: `Fire(...)` fires `Event` with the same values. It doesn't cross between Scripts and LocalScripts."
+            "An event scripts on the same side fire for each other: `Fire(...)` fires `Event` with the same values. It doesn't cross between Scripts and ClientScripts."
         }
         ClassName::BindableFunction => {
-            "A function scripts on the same side call for each other: `Invoke(...)` calls `OnInvoke` and returns what it returns. It doesn't cross between Scripts and LocalScripts."
+            "A function scripts on the same side call for each other: `Invoke(...)` calls `OnInvoke` and returns what it returns. It doesn't cross between Scripts and ClientScripts."
         }
         ClassName::Player => "Someone playing the game, in Players. Made when they join.",
         ClassName::Model => "Groups the parts of one thing, such as a car or a house.",
@@ -6409,7 +6409,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         ClassName::Frame => "A rectangular UI element that can contain other UI elements.",
         ClassName::TextLabel => "A UI element that displays text.",
         ClassName::TextButton => {
-            "A clickable UI element. Text and Image can each be empty; both filled shows an icon and a label. Fires Activated when clicked. The old name TextButton still loads."
+            "A clickable UI element. Text and Image can each be empty; both filled shows an icon and a label. Fires Activated when clicked. The old name Button still loads."
         }
         ClassName::ImageLabel => {
             "A UI element that displays an image from the project. It is not clickable."
@@ -6418,13 +6418,13 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "A box the player can type in. MultiLine off (the default): Enter finishes. MultiLine on: Enter is a new line and clicking away finishes. Fires FocusLost."
         }
         ClassName::PageLayout => {
-            "Shows one child Frame at a time, chosen by CurrentPage (the Frame's Name). Other children, such as a title, stay visible."
+            "Shows one child Panel at a time, chosen by CurrentPage (the Panel's Name). Other children, such as a title, stay visible."
         }
         ClassName::Table => {
             "Lays its children out as equal cells, left to right then top to bottom. Columns is how many cells share a row."
         }
         ClassName::ScrollingFrame => {
-            "A Frame that scrolls: its children sit on a canvas (CanvasSize) bigger than the frame, moved by CanvasPosition with the wheel, its scroll bars or a drag. Only what's inside the frame shows and takes clicks."
+            "A Panel that scrolls: its children sit on a canvas (CanvasSize) bigger than the frame, moved by CanvasPosition with the wheel, its scroll bars or a drag. Only what's inside the frame shows and takes clicks."
         }
         ClassName::Slider => {
             "A track with a thumb: drag it, or click the track, to pick a number from MinValue to MaxValue (in Steps). Its parts are drawn, not child Instances, and styled with ::track, ::fill and ::thumb."
@@ -6439,7 +6439,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "A bar filled as far as Value is from MinValue to MaxValue, for health, loading and the like. Display only; style the filled part with ::fill."
         }
         ClassName::BillboardGui => {
-            "UI that floats in the world, parented to a Part or MeshPart and drawn on the screen UI overlay. Size is on-screen; StudsOffset moves it in world units."
+            "UI that floats in the world, parented to a Part or MeshPart and drawn on the screen UI overlay. Size is on-screen; UnitsOffset moves it in world units."
         }
         ClassName::Sound => {
             "A sound effect or music track that scripts can play. Spatial sounds sit on a part and get quieter with distance from the camera."
@@ -6499,7 +6499,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Gives off particles (sparks, smoke, fire, stars...) from inside its parent part, shown in the editor and the game."
         }
         ClassName::Animator => {
-            "Inside a Part, MeshPart, Model, ScreenGui or UI element: plays animation on its parent while the game runs: its state machine, if it has one, and the AnimationTracks loaded with LoadAnimation."
+            "Inside a Part, MeshPart, Model, Screen or UI element: plays animation on its parent while the game runs: its state machine, if it has one, and the AnimationTracks loaded with LoadAnimation."
         }
         ClassName::Animation => {
             "Points at a clip (`*.anim.json`). Load it with `animator:LoadAnimation(animation)` to play it, or tick AutoPlay to play it when the game starts."
@@ -6511,7 +6511,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Plays a cutscene: a `*.sequence.json` file made in the editor's Sequencer tab, with camera cuts, keyed properties, clips on Animators, Sounds, events, fades, letterbox bars, subtitles from the string table and levels added for a while. Play, Pause and Stop it; EventReached fires as it passes each event and Completed once at its end. With Skippable, the Menu action jumps it to its end; with LockPlayerInput, the player can't move or use the game's input while it plays."
         }
         ClassName::Spline => {
-            "A curve through its SplinePoint children, in order (and back to the first when Closed), for SplineFollowers to move parts along, NavigationAgents to patrol and the Sequencer's camera to ride. Measure it with Length, GetPositionAt, GetCFrameAt and GetClosestDistance. Drawn in the editor, never in the game: click it with Select to edit its points."
+            "A curve through its SplinePoint children, in order (and back to the first when Closed), for SplineFollowers to move parts along, NavigationAgents to patrol and the Sequencer's camera to ride. Measure it with Length, GetPositionAt, GetTransformAt and GetClosestDistance. Drawn in the editor, never in the game: click it with Select to edit its points."
         }
         ClassName::SplinePoint => {
             "One point of the Spline it's in: where the curve passes (Position), and how it bends there (TangentMode, InTangent and OutTangent)."
@@ -6520,7 +6520,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Something a character can do, in its Model or its Player: a Fireball, a dash, a heal. Activating it (its ActivationKey, or Activate) spends CostAmount of its holder's CostAttribute and starts its Cooldown, unless its holder has one of BlockedByTags; while active it gives GrantsTags. It only activates on the server, which checks again whatever a player's device says. The ability bar shows the player's abilities with their cooldowns."
         }
         ClassName::Effect => {
-            "A change to the Model it's in: to an attribute, or a Health or Humanoid property. It's instant, lasts Duration seconds, or repeats every Period (poison, a heal over time); it adds or multiplies, stacks to MaxStacks, and gives GrantsTags while active. Removing it undoes a lasting change. Keep templates out of Models (in SharedStorage, ServerStorage or an Ability) and put copies on with `model:ApplyEffect(effect)`."
+            "A change to the Model it's in: to an attribute, or a Health or Avatar property. It's instant, lasts Duration seconds, or repeats every Period (poison, a heal over time); it adds or multiplies, stacks to MaxStacks, and gives GrantsTags while active. Removing it undoes a lasting change. Keep templates out of Models (in SharedStorage, ServerStorage or an Ability) and put copies on with `model:ApplyEffect(effect)`."
         }
         ClassName::SplineFollower => {
             "Moves the Part (with the parts welded to it) or the Model it's parented to along its Spline at Speed during Play: moving platforms, trains and gondolas. It starts at the point of the curve nearest where its parent is, and Loops, PingPongs or stops Once at the end, firing Reached. Characters standing on what it moves ride along."
@@ -6532,10 +6532,10 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Inside a Spline: places the models Models names along the curve every Spacing units, or inside a Closed spline at Density, each turned, scaled and moved at random from Seed and stood on the surface below (none where it's steeper than MaxSlope). What it places is made again whenever the spline or its settings change and when the game starts; it's its children, but never saved (Bake in the editor keeps it)."
         }
         ClassName::Decal => {
-            "Inside a part: a picture (Texture) on one of its faces (Face), tinted by Color3 and faded by Transparency. It's stretched across the face, or repeated every StudsPerTileU by StudsPerTileV units. It shows at every graphics quality."
+            "Inside a part: a picture (Texture) on one of its faces (Face), tinted by Color and faded by Transparency. It's stretched across the face, or repeated every UnitsPerTileU by UnitsPerTileV units. It shows at every graphics quality."
         }
         ClassName::ProjectedDecal => {
-            "A box that lays its picture (Texture) onto whatever solid surfaces are inside it, following their shape: bullet holes, puddles, road markings and dirt. The picture faces the box's front (its CFrame's LookVector, -Z), and fades from surfaces turned away from it past half of FadeAngle. With IgnoreCharacters on, characters walking through it stay bare. It isn't drawn at the Low graphics quality, and higher qualities draw more of them, further away. world:SpawnDecal places ones that fade out."
+            "A box that lays its picture (Texture) onto whatever solid surfaces are inside it, following their shape: bullet holes, puddles, road markings and dirt. The picture faces the box's front (its Transform's LookVector, -Z), and fades from surfaces turned away from it past half of FadeAngle. With IgnoreCharacters on, characters walking through it stay bare. It isn't drawn at the Low graphics quality, and higher qualities draw more of them, further away. world:SpawnDecal places ones that fade out."
         }
         ClassName::Terrain => {
             "A landscape: a heightfield shaped in the editor's Terrain Studio, drawn with its TerrainLayers and colliding as its ground. Position is the middle of its footprint at the bottom of its height range; Size is its width, height range and length."
@@ -6568,22 +6568,22 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Holds one Vector3 in Value. Its `Changed` fires with the new value."
         }
         ClassName::Color3Value => {
-            "Holds one Color3 in Value. Its `Changed` fires with the new value."
+            "Holds one Color in Value. Its `Changed` fires with the new value."
         }
         ClassName::CFrameValue => {
-            "Holds one CFrame in Value. Its `Changed` fires with the new value."
+            "Holds one Transform in Value. Its `Changed` fires with the new value."
         }
         ClassName::ObjectValue => {
             "Points at another Instance in Value, or nil. Its `Changed` fires with the new value. `Clone` points a copy at the same place inside the copy; saving keeps the path of names to it."
         }
         ClassName::Camera => {
-            "A view of the world. `world.CurrentCamera` (LocalScripts only) is the one the player sees through: its `CameraType` says who moves it, and it turns screen points into rays and back. Camera objects placed in the world are named viewpoints (shown as icons in the editor, not drawn in the game): `world.CurrentCamera = world.Overlook` looks through one, following it as it moves or tweens, and `world.CurrentCamera = nil` comes back. Sequences cut between them."
+            "A view of the world. `world.CurrentCamera` (ClientScripts only) is the one the player sees through: its `CameraType` says who moves it, and it turns screen points into rays and back. Camera objects placed in the world are named viewpoints (shown as icons in the editor, not drawn in the game): `world.CurrentCamera = world.Overlook` looks through one, following it as it moves or tweens, and `world.CurrentCamera = nil` comes back. Sequences cut between them."
         }
         ClassName::Attachment => {
-            "A point and a direction on the part it's parented to, for things that need a spot on a part. `Position` and `Orientation` (and `CFrame`) are relative to the part, so it moves with it; `WorldCFrame`, `WorldPosition` and `WorldOrientation` are where it is in the world. `Axis` and `SecondaryAxis` are the ways its X and Y point on the part (`WorldAxis` and `WorldSecondaryAxis` in the world). Not drawn in the game; the editor shows it as a small gizmo."
+            "A point and a direction on the part it's parented to, for things that need a spot on a part. `Position` and `Orientation` (and `Transform`) are relative to the part, so it moves with it; `WorldTransform`, `WorldPosition` and `WorldOrientation` are where it is in the world. `Axis` and `SecondaryAxis` are the ways its X and Y point on the part (`WorldAxis` and `WorldSecondaryAxis` in the world). Not drawn in the game; the editor shows it as a small gizmo."
         }
         ClassName::WeldConstraint => {
-            "Holds `Part0` and `Part1` together where they were when it was made (or enabled). Parts welded together move as one body, an assembly: they fall and tumble together, and an anchored part anchors the whole assembly. `part:GetConnectedParts()` and `part:GetRootPart()` follow welds. Setting a welded part's Position or CFrame moves that part alone, and the weld holds it where it lands."
+            "Holds `Part0` and `Part1` together where they were when it was made (or enabled). Parts welded together move as one body, an assembly: they fall and tumble together, and an anchored part anchors the whole assembly. `part:GetConnectedParts()` and `part:GetRootPart()` follow welds. Setting a welded part's Position or Transform moves that part alone, and the weld holds it where it lands."
         }
         ClassName::HingeConstraint => {
             "Joins two parts at their attachments so Attachment1's part turns around Attachment0's X axis (its `Axis`), like a door or a wheel. LimitsEnabled keeps it between LowerAngle and UpperAngle; ActuatorType Motor spins it at AngularVelocity, Servo turns it to TargetAngle and holds it. `CurrentAngle` (read-only) is how far it's turned, in degrees."
@@ -6620,7 +6620,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Moves Attachment0's part so Attachment0 reaches Attachment1 (TwoAttachment Mode) or Position (OneAttachment), smoothly, closing most of the gap in about 1/Responsiveness seconds, with at most MaxForce and MaxVelocity. It holds the part up against gravity."
         }
         ClassName::AlignOrientation => {
-            "Turns Attachment0's part so Attachment0 faces the way Attachment1 does (TwoAttachment Mode) or CFrame's rotation (OneAttachment), smoothly, in about 1/Responsiveness seconds, with at most MaxTorque and MaxAngularVelocity. A level CFrame keeps a drone level."
+            "Turns Attachment0's part so Attachment0 faces the way Attachment1 does (TwoAttachment Mode) or Transform's rotation (OneAttachment), smoothly, in about 1/Responsiveness seconds, with at most MaxTorque and MaxAngularVelocity. A level Transform keeps a drone level."
         }
         ClassName::Checkpoint => {
             "A place in the world to come back to. `SaveService:SetCheckpoint(checkpoint)` makes it the active one and captures the player data and world state there; `SaveService:RestoreCheckpoint()` puts them back and stands the player character at its Position. A save slot keeps the active checkpoint."

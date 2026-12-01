@@ -107,12 +107,12 @@ ball:ApplyImpulse(Vector3.new(0, 500, 0))"#,
     ),
     (
         "Part.Color",
-        r#"world.Wall.Color = Color3.fromRGB(200, 60, 40)"#,
+        r#"world.Wall.Color = Color.fromRGB(200, 60, 40)"#,
     ),
     (
         "Model.PivotTo",
         r#"local house = world.House
-house:PivotTo(CFrame.new(0, 0, 50) * CFrame.Angles(0, math.rad(90), 0))"#,
+house:PivotTo(Transform.new(0, 0, 50) * Transform.Angles(0, math.rad(90), 0))"#,
     ),
     (
         "World.Raycast",
@@ -163,19 +163,19 @@ local b = Vector3.new(4, 0, 0)
 print(a + b, a.Magnitude, (b - a).Unit)"#,
     ),
     (
-        "CFrame.lookAt",
+        "Transform.lookAt",
         r#"local turret = world.Turret
-turret.CFrame = CFrame.lookAt(turret.Position, world.Target.Position)"#,
+turret.Transform = Transform.lookAt(turret.Position, world.Target.Position)"#,
     ),
     (
-        "Color3.fromRGB",
-        r#"world.Sign.Color = Color3.fromRGB(255, 200, 0)"#,
+        "Color.fromRGB",
+        r#"world.Sign.Color = Color.fromRGB(255, 200, 0)"#,
     ),
     (
-        "UDim2.fromScale",
+        "Span2.fromScale",
         r#"local panel = world.HUD.Panel
-panel.Size = UDim2.fromScale(0.5, 0.25)
-panel.Position = UDim2.new(0.5, -100, 0, 20)"#,
+panel.Size = Span2.fromScale(0.5, 0.25)
+panel.Position = Span2.new(0.5, -100, 0, 20)"#,
     ),
     (
         "TweenService.Create",
@@ -190,12 +190,12 @@ tween:Play()"#,
         r#"local RunService = game:GetService("RunService")
 local spinner = world.Spinner
 RunService.Update:Connect(function(dt)
-	spinner.CFrame = spinner.CFrame * CFrame.Angles(0, dt, 0)
+	spinner.Transform = spinner.Transform * Transform.Angles(0, dt, 0)
 end)"#,
     ),
     (
         "InputService.InputBegan",
-        r#"-- In a LocalScript
+        r#"-- In a ClientScript
 local InputService = game:GetService("InputService")
 InputService.InputBegan:Connect(function(input)
 	if input.KeyCode == Enum.KeyCode.E then
@@ -225,13 +225,13 @@ Players.PlayerAdded:Connect(function(player)
 end)"#,
     ),
     (
-        "RemoteEvent.FireServer",
-        r#"-- In a LocalScript
+        "NetworkEvent.FireServer",
+        r#"-- In a ClientScript
 local shout = game.SharedStorage.Shout
 shout:FireServer("Hello")"#,
     ),
     (
-        "RemoteEvent.OnServerEvent",
+        "NetworkEvent.OnServerEvent",
         r#"local shout = game.SharedStorage.Shout
 shout.OnServerEvent:Connect(function(player, message)
 	print(player.Name, "says", message)
@@ -258,25 +258,25 @@ local wave = animator:LoadAnimation(world.Hero.Wave)
 wave:Play(0.2)"#,
     ),
     (
-        "TextButton.Activated",
-        r#"-- In a LocalScript
+        "Button.Activated",
+        r#"-- In a ClientScript
 local menu = world.MainMenu
 menu.Buttons.Play.Activated:Connect(function()
 	menu.Enabled = false
 end)"#,
     ),
     (
-        "ProximityPrompt.Triggered",
-        r#"local prompt = world.Door.ProximityPrompt
+        "InteractPrompt.Triggered",
+        r#"local prompt = world.Door.InteractPrompt
 prompt.Triggered:Connect(function(player)
 	world.Door.CanCollide = false
 end)"#,
     ),
     (
-        "Humanoid.TakeDamage",
+        "Avatar.TakeDamage",
         r#"local lava = world.Lava
 lava.Touched:Connect(function(other)
-	local humanoid = other.Parent:FindFirstChildOfClass("Humanoid")
+	local humanoid = other.Parent:FindFirstChildOfClass("Avatar")
 	if humanoid then
 		humanoid:TakeDamage(10)
 	end
@@ -329,7 +329,7 @@ world.Platform.Position = from:Lerp(to, 0.5) -- halfway"#,
         "Vector3.Dot",
         r#"local door = world.Door
 local toPlayer = (world.Player.Position - door.Position).Unit
-if door.CFrame.LookVector:Dot(toPlayer) > 0 then
+if door.Transform.LookVector:Dot(toPlayer) > 0 then
 	print("The player is in front of the door")
 end"#,
     ),
@@ -339,45 +339,45 @@ end"#,
 print(center.X, center.Y)"#,
     ),
     (
-        "CFrame.new",
+        "Transform.new",
         r#"-- A position, then a position looking at a point.
-world.Crate.CFrame = CFrame.new(0, 3, 0)
-world.Camera.CFrame = CFrame.new(Vector3.new(0, 10, 20), Vector3.new(0, 0, 0))"#,
+world.Crate.Transform = Transform.new(0, 3, 0)
+world.Camera.Transform = Transform.new(Vector3.new(0, 10, 20), Vector3.new(0, 0, 0))"#,
     ),
     (
-        "CFrame.Angles",
+        "Transform.Angles",
         r#"local part = world.Spinner
-part.CFrame = part.CFrame * CFrame.Angles(0, math.rad(45), 0)"#,
+part.Transform = part.Transform * Transform.Angles(0, math.rad(45), 0)"#,
     ),
     (
-        "CFrame.LookVector",
+        "Transform.LookVector",
         r#"local cannon = world.Cannon
 local ball = world.Ball
-ball.Position = cannon.Position + cannon.CFrame.LookVector * 4
-ball.AssemblyLinearVelocity = cannon.CFrame.LookVector * 100"#,
+ball.Position = cannon.Position + cannon.Transform.LookVector * 4
+ball.AssemblyLinearVelocity = cannon.Transform.LookVector * 100"#,
     ),
     (
-        "CFrame.ToWorldSpace",
+        "Transform.ToWorldSpace",
         r#"local car = world.Car
 -- A point 2 units above and 5 behind the car, wherever it faces.
-local behind = car.CFrame:ToWorldSpace(CFrame.new(0, 2, 5))
-world.Camera.CFrame = behind"#,
+local behind = car.Transform:ToWorldSpace(Transform.new(0, 2, 5))
+world.Camera.Transform = behind"#,
     ),
     (
-        "Color3.fromHSV",
+        "Color.fromHSV",
         r#"-- Cycle a part through the rainbow.
 local hue = 0
 while true do
 	hue = (hue + 0.01) % 1
-	world.Disco.Color = Color3.fromHSV(hue, 1, 1)
+	world.Disco.Color = Color.fromHSV(hue, 1, 1)
 	task.wait()
 end"#,
     ),
     (
-        "UDim2.new",
+        "Span2.new",
         r#"local button = script.Parent
 -- Scale and offset: full width less 20 pixels, 40 pixels tall.
-button.Size = UDim2.new(1, -20, 0, 40)"#,
+button.Size = Span2.new(1, -20, 0, 40)"#,
     ),
     (
         "TweenInfo.new",
@@ -423,7 +423,7 @@ end)"#,
     ),
     (
         "RunService.BeforeRender",
-        r#"-- In a LocalScript: runs before each frame is drawn.
+        r#"-- In a ClientScript: runs before each frame is drawn.
 local RunService = game:GetService("RunService")
 RunService.BeforeRender:Connect(function(deltaTime)
 	world.Compass.Orientation += Vector3.new(0, 90 * deltaTime, 0)
@@ -462,7 +462,7 @@ ActionService:BindAction("Reload", reload, true, Enum.KeyCode.R)"#,
         r#"local TagService = game:GetService("TagService")
 TagService:AddTag(world.Spikes, "Hazard")
 for _, hazard in TagService:GetTagged("Hazard") do
-	hazard.Color = Color3.fromRGB(255, 0, 0)
+	hazard.Color = Color.fromRGB(255, 0, 0)
 end"#,
     ),
     (
@@ -490,7 +490,7 @@ end"#,
     (
         "Instance.FindFirstChildOfClass",
         r#"local character = world:FindFirstChild("Hero")
-local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+local humanoid = character and character:FindFirstChildOfClass("Avatar")
 if humanoid then
 	humanoid.WalkSpeed = 24
 end"#,
@@ -581,76 +581,76 @@ end)"#,
         "Part.TouchEnded",
         r#"local plate = world.PressurePlate
 plate.Touched:Connect(function()
-	plate.Color = Color3.fromRGB(0, 255, 0)
+	plate.Color = Color.fromRGB(0, 255, 0)
 end)
 plate.TouchEnded:Connect(function()
-	plate.Color = Color3.fromRGB(255, 0, 0)
+	plate.Color = Color.fromRGB(255, 0, 0)
 end)"#,
     ),
     (
         "Model.GetPivot",
         r#"local house = world.House
 local where = house:GetPivot()
-house:PivotTo(where * CFrame.new(0, 0, -10)) -- move it 10 units forward"#,
+house:PivotTo(where * Transform.new(0, 0, -10)) -- move it 10 units forward"#,
     ),
     (
-        "Humanoid.Died",
-        r#"local humanoid = world.Hero:WaitForChild("Humanoid")
+        "Avatar.Died",
+        r#"local humanoid = world.Hero:WaitForChild("Avatar")
 humanoid.Died:Connect(function()
 	print("Game over")
 end)"#,
     ),
     (
-        "Humanoid.MoveTo",
-        r#"local guard = world.Guard.Humanoid
+        "Avatar.MoveTo",
+        r#"local guard = world.Guard.Avatar
 guard:MoveTo(world.Gate.Position)
 guard.MoveToFinished:Wait()
 print("The guard reached the gate")"#,
     ),
     (
-        "Humanoid.WalkSpeed",
+        "Avatar.WalkSpeed",
         r#"world.SpeedPad.Touched:Connect(function(hit)
-	local humanoid = hit.Parent:FindFirstChildOfClass("Humanoid")
+	local humanoid = hit.Parent:FindFirstChildOfClass("Avatar")
 	if humanoid then
 		humanoid.WalkSpeed = 32
 	end
 end)"#,
     ),
     (
-        "Humanoid.Health",
-        r#"local humanoid = world.Hero.Humanoid
+        "Avatar.Health",
+        r#"local humanoid = world.Hero.Avatar
 humanoid:GetPropertyChangedSignal("Health"):Connect(function()
 	print("Health is now", humanoid.Health, "of", humanoid.MaxHealth)
 end)"#,
     ),
     (
-        "Humanoid.ApplyDescription",
+        "Avatar.ApplyDescription",
         r#"local Players = game:GetService("Players")
 Players.PlayerAdded:Connect(function(player)
 	player.CharacterAdded:Connect(function(character)
-		local description = Instance.new("HumanoidDescription")
+		local description = Instance.new("AvatarLook")
 		description:SetItem("hair", "axcenity/hair-bob")
 		description:SetParameter("height", 1.1)
-		character:WaitForChild("Humanoid"):ApplyDescription(description)
+		character:WaitForChild("Avatar"):ApplyDescription(description)
 	end)
 end)"#,
     ),
     (
-        "HumanoidDescription.SetMaterialValue",
-        r#"local humanoid = world.Hero.Humanoid
-local description = humanoid:GetAppliedDescription() or Instance.new("HumanoidDescription")
+        "AvatarLook.SetMaterialValue",
+        r#"local humanoid = world.Hero.Avatar
+local description = humanoid:GetAppliedDescription() or Instance.new("AvatarLook")
 description:SetMaterialValue("Skin", "melanin", 0.4)
-description:SetMaterialValue("Iris", "iris_tint", Color3.fromRGB(90, 122, 154))
+description:SetMaterialValue("Iris", "iris_tint", Color.fromRGB(90, 122, 154))
 humanoid:ApplyDescription(description)"#,
     ),
     (
-        "Players.CreateHumanoidModelFromDescription",
-        r#"local description = Instance.new("HumanoidDescription")
+        "Players.CreateAvatarFromLook",
+        r#"local description = Instance.new("AvatarLook")
 description:SetItem("hair", "axcenity/hair-long")
 description:RemoveItem("outerwear")
-local guard = game:GetService("Players"):CreateHumanoidModelFromDescription(description)
+local guard = game:GetService("Players"):CreateAvatarFromLook(description)
 guard.Name = "Guard"
-guard:PivotTo(world.GuardPost.CFrame)
+guard:PivotTo(world.GuardPost.Transform)
 guard.Parent = world"#,
     ),
     (
@@ -669,7 +669,7 @@ end"#,
     ),
     (
         "Players.LocalPlayer",
-        r#"-- In a LocalScript: the player on this device.
+        r#"-- In a ClientScript: the player on this device.
 local player = game:GetService("Players").LocalPlayer
 print("Hello,", player.DisplayName)"#,
     ),
@@ -683,7 +683,7 @@ Players.PlayerAdded:Connect(function(player)
 end)"#,
     ),
     (
-        "RemoteEvent.FireClient",
+        "NetworkEvent.FireClient",
         r#"-- On the server: tell one player's device to show a message.
 local message = game.SharedStorage.ShowMessage
 game:GetService("Players").PlayerAdded:Connect(function(player)
@@ -691,26 +691,26 @@ game:GetService("Players").PlayerAdded:Connect(function(player)
 end)"#,
     ),
     (
-        "RemoteEvent.OnClientEvent",
-        r#"-- In a LocalScript.
+        "NetworkEvent.OnClientEvent",
+        r#"-- In a ClientScript.
 game.SharedStorage.ShowMessage.OnClientEvent:Connect(function(text)
 	print("The server says:", text)
 end)"#,
     ),
     (
-        "RemoteFunction.InvokeServer",
-        r#"-- In a LocalScript: ask the server and wait for its answer.
+        "NetworkFunction.InvokeServer",
+        r#"-- In a ClientScript: ask the server and wait for its answer.
 local coins = game.SharedStorage.GetCoins:InvokeServer()
 print("I have", coins, "coins")"#,
     ),
     (
-        "RemoteFunction.OnServerInvoke",
+        "NetworkFunction.OnServerInvoke",
         r#"game.SharedStorage.GetCoins.OnServerInvoke = function(player)
 	return player:GetAttribute("Coins") or 0
 end"#,
     ),
     (
-        "BindableEvent.Fire",
+        "ScriptEvent.Fire",
         r#"local roundEnded = game.ServerStorage.RoundEnded
 roundEnded.Event:Connect(function(winner)
 	print(winner, "won the round")
@@ -726,8 +726,8 @@ end)
 music:Play()"#,
     ),
     (
-        "ClickDetector.MouseClick",
-        r#"world.Lever.ClickDetector.MouseClick:Connect(function(player)
+        "Clickable.MouseClick",
+        r#"world.Lever.Clickable.MouseClick:Connect(function(player)
 	print(player.Name, "pulled the lever")
 	world.Gate.Transparency = 1
 	world.Gate.CanCollide = false
@@ -746,7 +746,7 @@ loading.Visible = false"#,
     ),
     (
         "ProgressBar.Bind",
-        r#"local humanoid = game.Players.LocalPlayer.Character:WaitForChild("Humanoid")
+        r#"local humanoid = game.Players.LocalPlayer.Character:WaitForChild("Avatar")
 script.Parent.HealthBar:Bind(humanoid, "Health", "MaxHealth")"#,
     ),
     (
@@ -771,7 +771,7 @@ Lighting:TransitionToPreset("Clear", 60)"#,
     ),
     (
         "World.CurrentCamera",
-        r#"-- In a LocalScript.
+        r#"-- In a ClientScript.
 local camera = world.CurrentCamera
 camera.FieldOfView = 90"#,
     ),
@@ -794,7 +794,7 @@ end"#,
     ),
     (
         "Camera.WorldToScreenPoint",
-        r#"-- In a LocalScript: where the treasure is on screen.
+        r#"-- In a ClientScript: where the treasure is on screen.
 local camera = world.CurrentCamera
 local point, visible = camera:WorldToScreenPoint(world.Treasure.Position)
 if visible then
@@ -802,7 +802,7 @@ if visible then
 end"#,
     ),
     (
-        "TextLabel.Text",
+        "Label.Text",
         r#"local label = script.Parent
 for seconds = 10, 0, -1 do
 	label.Text = "Starting in " .. seconds
@@ -810,7 +810,7 @@ for seconds = 10, 0, -1 do
 end"#,
     ),
     (
-        "TextBox.FocusLost",
+        "TextInput.FocusLost",
         r#"local box = script.Parent
 box.FocusLost:Connect(function(enterPressed)
 	if enterPressed then
@@ -820,7 +820,7 @@ end)"#,
     ),
     (
         "AnimationTrack.Stopped",
-        r#"local animator = world.Hero.Humanoid.Animator
+        r#"local animator = world.Hero.Avatar.Animator
 local wave = animator:LoadAnimation(world.Hero.Wave)
 wave.Stopped:Connect(function()
 	print("Done waving")
@@ -828,8 +828,8 @@ end)
 wave:Play()"#,
     ),
     (
-        "ProximityPrompt.HoldDuration",
-        r#"local prompt = world.Chest.ProximityPrompt
+        "InteractPrompt.HoldDuration",
+        r#"local prompt = world.Chest.InteractPrompt
 prompt.ActionText = "Open"
 prompt.HoldDuration = 1.5 -- hold the key for a second and a half
 prompt.Triggered:Connect(function(player)
@@ -935,7 +935,7 @@ atmosphere.Density = 0.4"#,
 local spot = Vector3.new(40, 0, -25)
 local height = ground:GetHeightAt(spot)
 if height then
-	world.Chest:PivotTo(CFrame.new(spot.X, height + 1, spot.Z))
+	world.Chest:PivotTo(Transform.new(spot.X, height + 1, spot.Z))
 end"#,
     ),
     (
@@ -952,7 +952,7 @@ end"#,
         r#"local ground = world.Terrain
 local head = script.Parent:WaitForChild("Head")
 while true do
-	head.Parent.Humanoid.WalkSpeed = if ground:IsUnderwater(head.Position) then 8 else 16
+	head.Parent.Avatar.WalkSpeed = if ground:IsUnderwater(head.Position) then 8 else 16
 	task.wait(0.25)
 end"#,
     ),
@@ -1026,7 +1026,7 @@ network:Host(47800, "secret")"#,
     ),
     (
         "UserGameSettings.GraphicsQuality",
-        r#"-- In a LocalScript: this player's own graphics.
+        r#"-- In a ClientScript: this player's own graphics.
 local settings = game:GetService("UserGameSettings")
 settings.GraphicsQuality = Enum.GraphicsQuality.High
 settings.ShadowLOD = true"#,
@@ -1039,10 +1039,10 @@ layers:SetLayerActive("Day", false)"#,
     ),
     (
         "Animator.SetTrajectory",
-        r#"local animator = script.Parent.Humanoid.Animator
+        r#"local animator = script.Parent.Avatar.Animator
 local root = script.Parent.HumanoidRootPart
 game:GetService("RunService").Update:Connect(function()
-	animator:SetTrajectory(root.AssemblyLinearVelocity, root.CFrame.LookVector)
+	animator:SetTrajectory(root.AssemblyLinearVelocity, root.Transform.LookVector)
 end)"#,
     ),
 ];

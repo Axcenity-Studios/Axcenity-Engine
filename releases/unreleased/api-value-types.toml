@@ -1,0 +1,5 @@
+category = "improvement"
+subsystem = "scripting"
+title = "Value types have Axcenity's own names; the old names still work"
+details = "CFrame is Transform, Color3 is Color, and UDim and UDim2 are Span and Span2 (`Transform.new`, `Color.fromRGB`, `Span2.fromScale`). A part's, camera's or attachment's CFrame is its `Transform` (and WorldCFrame is WorldTransform), a Spline's GetCFrameAt is GetTransformAt, a Decal's Color3 is its Color, and CFrameValue and Color3Value are TransformValue and ColorValue. Every old name still works in scripts, world files, save slots and data tables, so existing projects run unchanged; `typeof` and messages give the new names, and autocomplete marks the old ones deprecated."
+features = ["scripting.scripts"]

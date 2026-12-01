@@ -16,6 +16,7 @@
 //!   `players/<UserId>/`, in the server's own data for the game.
 
 mod identity;
+mod lock;
 mod migrate;
 mod state;
 
@@ -29,6 +30,7 @@ use axcenity_core::{
 use serde::{Deserialize, Serialize};
 
 pub use identity::{user_id, user_id_in};
+pub use lock::{FolderLock, LOCK_FILE, LockError, lock_game_folder};
 pub use migrate::migrate;
 pub use state::{
     Properties, SavedInstance, SavedParent, SavedValue, WorldState, restore, saveable, snapshot,
@@ -666,6 +668,12 @@ pub fn place_character(world: &mut World, parts: &[InstanceId], position: Vector
 /// `None` when none of those can be found.
 pub fn game_folder(game: &str) -> Option<PathBuf> {
     Some(saves_folder()?.join(folder_name(game)))
+}
+
+/// `game`'s save folder under a server's own data folder `root` (its
+/// `--data`): `<root>/saves/<game>`, named as [`game_folder`] names it.
+pub fn game_folder_in(root: &Path, game: &str) -> PathBuf {
+    root.join("saves").join(folder_name(game))
 }
 
 /// The folder every game's save folder is in (see [`game_folder`]). The

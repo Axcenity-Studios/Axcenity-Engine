@@ -4,7 +4,7 @@ description: "The mouse in the world, from Players.LocalPlayer:GetMouse()."
 
 # Mouse
 
-The mouse in the world, from `Players.LocalPlayer:GetMouse()`. LocalScripts only.
+The mouse in the world, from `Players.LocalPlayer:GetMouse()`. ClientScripts only.
 
 ### Properties
 
@@ -43,7 +43,7 @@ The part under the mouse: the first collider along UnitRay within 1000 units, or
 #### Hit
 
 ```luau
-Mouse.Hit: CFrame
+Mouse.Hit: Transform
 ```
 
 Where UnitRay first meets a collider, or the point 1000 units along it.

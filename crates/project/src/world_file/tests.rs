@@ -245,7 +245,7 @@ fn script_in_the_world_file_is_an_error() {
 fn local_scripts_and_players_in_the_world_file_are_errors() {
     let err = parse_err(
         r#"{ "format_version": 1, "replicated_storage": { "children": [
-                { "class": "LocalScript", "name": "Keys" } ] } }"#,
+                { "class": "ClientScript", "name": "Keys" } ] } }"#,
     );
     assert!(err.contains("SharedStorage.Keys"), "{err}");
     assert!(err.contains(".client.lua"), "{err}");
@@ -372,7 +372,7 @@ fn remote_events_in_replicated_storage_save_and_load() {
     let written = write_world(&world);
     assert_eq!(
         written,
-        "{\n  \"format_version\": 1,\n  \"workspace\": {},\n  \"replicated_storage\": {\n    \"children\": [\n      {\n        \"class\": \"Folder\",\n        \"name\": \"Remotes\",\n        \"children\": [\n          {\n            \"class\": \"RemoteEvent\",\n            \"name\": \"Jump\"\n          }\n        ]\n      }\n    ]\n  }\n}\n"
+        "{\n  \"format_version\": 1,\n  \"workspace\": {},\n  \"replicated_storage\": {\n    \"children\": [\n      {\n        \"class\": \"Folder\",\n        \"name\": \"Remotes\",\n        \"children\": [\n          {\n            \"class\": \"NetworkEvent\",\n            \"name\": \"Jump\"\n          }\n        ]\n      }\n    ]\n  }\n}\n"
     );
     let loaded = parse_world(&written).unwrap();
     let jump = loaded
@@ -492,7 +492,7 @@ fn a_scrolling_frame_and_layer_order_save_and_load_and_older_worlds_get_defaults
     );
     let loaded = parse_world(&written).unwrap();
     let list = loaded
-        .find_first_descendant(loaded.workspace(), "ScrollingFrame")
+        .find_first_descendant(loaded.workspace(), "ScrollPanel")
         .unwrap();
     let list = loaded.get(list).unwrap();
     assert_eq!(list.property("CanvasPosition"), Some(&Value::Vector2(at)));
@@ -503,8 +503,8 @@ fn a_scrolling_frame_and_layer_order_save_and_load_and_older_worlds_get_defaults
     // ScreenGui without DisplayOrder load with the defaults.
     let old = parse_world(
         r#"{ "format_version": 1, "workspace": { "children": [
-                { "class": "ScreenGui", "name": "Hud", "properties": { "Enabled": true },
-                  "children": [ { "class": "Frame", "name": "Panel" } ] } ] } }"#,
+                { "class": "Screen", "name": "Hud", "properties": { "Enabled": true },
+                  "children": [ { "class": "Panel", "name": "Panel" } ] } ] } }"#,
     )
     .unwrap();
     let panel = old.find_first_descendant(old.workspace(), "Panel").unwrap();
@@ -542,7 +542,7 @@ fn rotation_text_transparency_and_screen_insets_save_and_older_worlds_get_defaul
     let written = write_world(&world);
     let loaded = parse_world(&written).unwrap();
     let label = loaded
-        .find_first_descendant(loaded.workspace(), "TextLabel")
+        .find_first_descendant(loaded.workspace(), "Label")
         .unwrap();
     let label = loaded.get(label).unwrap();
     assert_eq!(label.property("Rotation"), Some(&Value::Number(30.0)));
@@ -554,8 +554,8 @@ fn rotation_text_transparency_and_screen_insets_save_and_older_worlds_get_defaul
 
     let old = parse_world(
         r#"{ "format_version": 1, "workspace": { "children": [
-                { "class": "ScreenGui", "name": "Hud", "properties": { "Enabled": true },
-                  "children": [ { "class": "TextLabel", "name": "Title" } ] } ] } }"#,
+                { "class": "Screen", "name": "Hud", "properties": { "Enabled": true },
+                  "children": [ { "class": "Label", "name": "Title" } ] } ] } }"#,
     )
     .unwrap();
     let title = old.find_first_descendant(old.workspace(), "Title").unwrap();
@@ -600,7 +600,7 @@ fn ui_instances_and_udim2_properties_save_and_load() {
     assert!(written.contains("\"Position\": [0.5, 12, 0.25, -4]"));
     let loaded = parse_world(&written).unwrap();
     let frame = loaded
-        .find_first_descendant(loaded.workspace(), "Frame")
+        .find_first_descendant(loaded.workspace(), "Panel")
         .unwrap();
     assert_eq!(
         loaded.get(frame).unwrap().property("Position"),
@@ -615,7 +615,7 @@ fn ui_instances_and_udim2_properties_save_and_load() {
         Some(&Value::String("main".to_owned()))
     );
     let label = loaded
-        .find_first_descendant(loaded.workspace(), "TextLabel")
+        .find_first_descendant(loaded.workspace(), "Label")
         .unwrap();
     assert_eq!(
         loaded.get(label).unwrap().property("Text"),
@@ -1322,5 +1322,49 @@ fn particle_sequences_are_written_as_keypoint_rows_and_read_back() {
     assert!(
         message.contains("start at time 0 and end at time 1"),
         "{message}"
+    );
+}
+
+#[test]
+fn a_file_with_old_type_and_member_names_reads() {
+    // Written before 2026-12-01 (`core::renames`): old attribute type tags,
+    // classes and property names.
+    let world = parse_world(
+        r#"{ "format_version": 1, "workspace": { "children": [
+            { "class": "Part", "name": "Lava", "properties": {}, "attributes": {
+                "Tint": { "Color3": [1, 0.5, 0] },
+                "Box": { "UDim2": [0.5, 4, 1, 0] },
+                "Pivot": { "CFrame": [1, 2, 3, 0, 0, 0, 1] } },
+              "children": [ { "class": "Decal", "properties": { "Color3": [0, 1, 0] } } ] },
+            { "class": "CFrameValue", "name": "Pivot", "properties": {} },
+            { "class": "AlignOrientation", "properties": { "CFrame": [0, 5, 0, 0, 0, 0, 1] } }
+        ] } }"#,
+    )
+    .unwrap();
+    let lava = world.find_first_child(world.workspace(), "Lava").unwrap();
+    let part = world.get(lava).unwrap();
+    assert_eq!(
+        part.attribute("Tint"),
+        Some(&Value::Color3(Color3::new(1.0, 0.5, 0.0)))
+    );
+    assert!(matches!(part.attribute("Box"), Some(Value::UDim2(_))));
+    assert!(matches!(part.attribute("Pivot"), Some(Value::CFrame(_))));
+    let decal = world.get(part.children()[0]).unwrap();
+    assert_eq!(
+        decal.property("Color"),
+        Some(&Value::Color3(Color3::new(0.0, 1.0, 0.0)))
+    );
+    let pivot = world.find_first_child(world.workspace(), "Pivot").unwrap();
+    assert_eq!(world.get(pivot).unwrap().class(), ClassName::CFrameValue);
+    let text = write_world(&world);
+    assert!(
+        text.contains(r#""Tint": { "Color": [1, 0.5, 0] }"#),
+        "{text}"
+    );
+    assert!(text.contains(r#""class": "TransformValue""#), "{text}");
+    assert!(text.contains(r#""Transform": [0, 5, 0"#), "{text}");
+    assert!(
+        !text.contains("Color3") && !text.contains("CFrame"),
+        "{text}"
     );
 }
