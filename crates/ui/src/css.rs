@@ -25,6 +25,36 @@ pub(super) fn css_length_property(styles: &ResolvedStyles, name: &str) -> Option
         .filter(|value| value.is_finite())
 }
 
+/// A length property in pixels: `12px`, or a percentage of `of` (for
+/// the HUD widgets, the screen's width, as CSS takes margins' and
+/// paddings' percentages from the width of the box they're in).
+pub(super) fn css_pixels_of(styles: &ResolvedStyles, name: &str, of: f32) -> Option<f32> {
+    match css_length(&css_property(styles, name)?)? {
+        LengthPercentage::Length(pixels) => Some(pixels),
+        LengthPercentage::Percent(fraction) => Some(fraction * of),
+    }
+}
+
+/// A widget's `padding` (top, right, bottom, left) in pixels, never
+/// below 0, or `default` when it has none. Percentages are of `width`
+/// (REM-P2-01: they were 0).
+pub(super) fn padding_pixels(styles: &ResolvedStyles, default: [f32; 4], width: f32) -> [f32; 4] {
+    css_box_values(styles, "padding").map_or(default, |sides| {
+        sides.map(|side| match side {
+            LengthPercentage::Length(pixels) => pixels.max(0.0),
+            LengthPercentage::Percent(fraction) => (fraction * width).max(0.0),
+        })
+    })
+}
+
+/// A HUD widget's margin `name` from the screen's edge in pixels, never
+/// below 0, or `default`; a percentage is of the screen's `width`.
+pub(super) fn margin_pixels(styles: &ResolvedStyles, name: &str, default: f32, width: u32) -> f32 {
+    css_pixels_of(styles, name, width as f32)
+        .unwrap_or(default)
+        .max(0.0)
+}
+
 pub(super) fn css_dimension(styles: &ResolvedStyles, name: &str) -> Option<Dimension> {
     let value = css_property(styles, name)?;
     let value = value.trim();
