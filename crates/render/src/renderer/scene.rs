@@ -878,6 +878,16 @@ impl ScenePipeline {
             self.realtime_gi = None;
         }
         let mut frame_uniform = frame_uniform(list, aspect, &self.graphics);
+        // The Path Traced view holds the clock, so the scene stands still
+        // while its paths add up (renderer/path_tracer.rs).
+        #[cfg(feature = "debug-views")]
+        if let Some(tracer) = self
+            .debug_views
+            .as_mut()
+            .and_then(|debug| debug.path_tracer.as_mut())
+        {
+            frame_uniform.clock[0] = tracer.hold_time(frame_uniform.clock[0]);
+        }
         // The time and wind plants sway by, kept for next frame's motion.
         let clock = frame_uniform.clock;
         // With TAA, the scene is drawn a fraction of a pixel to one side,
