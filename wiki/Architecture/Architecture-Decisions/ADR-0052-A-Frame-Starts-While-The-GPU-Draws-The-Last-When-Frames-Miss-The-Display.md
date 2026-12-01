@@ -7,7 +7,7 @@ date: 2026-11-25
 supersedes:
 superseded_by:
 affects: [render, player, editor, vendor]
-source: [crates/render/src/pacing.rs, crates/render/src/renderer/scene.rs, crates/render/src/renderer.rs, crates/player/src/window.rs, crates/player/src/lib.rs, crates/editor/src/app.rs, crates/editor/src/app/viewport_bar.rs, crates/editor/src/viewport.rs, crates/core/src/bench.rs, vendor/egui-wgpu/src/winit.rs]
+source: [crates/render/src/pacing.rs, crates/render/src/renderer/scene.rs, crates/render/src/renderer.rs, crates/player/src/window.rs, crates/player/src/lib.rs, crates/editor/src/app.rs, crates/editor/src/app/viewport_bar.rs, crates/editor/src/viewport.rs, crates/bench/src/lib.rs, vendor/egui-wgpu/src/winit.rs]
 docs: [docs/rendering/performance.md, docs/benchmarks.md, vendor/README.md]
 tags: [adr, rendering, performance, frame-pacing, wayland]
 ---
@@ -80,5 +80,5 @@ Added the same day, after Paul's review asked for hidden and unfocused windows a
 - `crates/render/src/renderer/latency.rs` (`LatencyWatch`), the measurement behind the latency figures
 - `crates/editor/src/app.rs`: `EditorApp::pace_display`, `DisplayPace`, `paced_refresh`
 - `vendor/egui-wgpu/src/winit.rs`: `set_pre_present_notify` (marked `AXCENITY PATCH`)
-- `crates/core/src/bench.rs`: `BenchRun::time_between_frames`, the measurement that shows either way's frame rate
+- `crates/bench/src/lib.rs`: `BenchRun::time_between_frames`, the measurement that shows either way's frame rate
 - `docs/rendering/performance.md`, "The CPU and the GPU took turns"
