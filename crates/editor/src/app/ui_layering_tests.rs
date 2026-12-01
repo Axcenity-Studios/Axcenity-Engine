@@ -68,7 +68,7 @@ fn bring_to_front_swaps_overlapping_buttons_and_the_top_one_takes_the_click_in_t
     );
     assert_eq!(
         app.history.undo_label(),
-        Some("Change layer order of TextButton")
+        Some("Change layer order of Button")
     );
     click(&mut app, &mut clock, overlap);
     assert_eq!(app.selected, Some(back), "now it's on top on the artboard");
@@ -252,7 +252,7 @@ fn a_frame_turned_with_the_rotate_knob_draws_turned_and_clicks_hit_its_turned_sh
     assert_eq!(rotation(&app), Some(30.0));
     assert_eq!(app.selected, Some(frame), "turning keeps the selection");
     // The whole drag is one undo step.
-    assert_eq!(app.history.undo_label(), Some("Change Rotation of Frame"));
+    assert_eq!(app.history.undo_label(), Some("Change Rotation of Panel"));
 
     // The artboard draws it turned, and a click where only the turned
     // frame is selects it.
