@@ -471,7 +471,7 @@ fn main() -> Result<()> {
     }
     let mut health = match arguments.health {
         Some(address) if bench.is_none() => {
-            let health = health::Health::start(address)
+            let health = health::Health::start(address, rates.tick)
                 .with_context(|| format!("couldn't answer health checks on {address}"))?;
             println!("Health check on http://{}/health", health.address());
             Some(health)
