@@ -33,7 +33,7 @@ The CSS identifier used to style this UI Instance.
 #### Position
 
 ```luau
-PageLayout.Position: UDim2
+PageLayout.Position: Span2
 ```
 
 The top-left position relative to the parent, in scale and pixel offsets.
@@ -41,7 +41,7 @@ The top-left position relative to the parent, in scale and pixel offsets.
 #### Size
 
 ```luau
-PageLayout.Size: UDim2
+PageLayout.Size: Span2
 ```
 
 The size relative to the parent, in scale and pixel offsets.
@@ -49,7 +49,7 @@ The size relative to the parent, in scale and pixel offsets.
 #### BackgroundColor3
 
 ```luau
-PageLayout.BackgroundColor3: Color3
+PageLayout.BackgroundColor3: Color
 ```
 
 The layout's background color.
