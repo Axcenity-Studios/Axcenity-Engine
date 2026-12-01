@@ -7,7 +7,9 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use crate::PROTOCOL_VERSION;
-use crate::handshake::{Admission, GameInfo, Message, Peer, admit, unique_name};
+use crate::handshake::{
+    Admission, GameInfo, Message, Peer, admit, check_bounds, clean_name, unique_name,
+};
 use crate::limits::{Kind, Limits};
 use crate::replicate::Update;
 use crate::transport::{Channel, Client, ConnectionId, LinkStats, Server, ServerEvent};
@@ -239,7 +241,7 @@ impl Host {
                 Some(bytes) => {
                     self.waiting.remove(&id);
                     let hello = Message::from_bytes(&bytes);
-                    events.extend(self.greet(id, hello));
+                    events.extend(self.greet(id, hello, bytes.len()));
                 }
                 None if self.clock - since > HANDSHAKE_TIMEOUT => {
                     self.waiting.remove(&id);
@@ -338,7 +340,12 @@ impl Host {
     }
 
     /// Answers a connection's first message: a Welcome, or a refusal.
-    fn greet(&mut self, id: ConnectionId, hello: Option<Message>) -> Vec<SessionEvent> {
+    fn greet(
+        &mut self,
+        id: ConnectionId,
+        hello: Option<Message>,
+        size: usize,
+    ) -> Vec<SessionEvent> {
         let from = self
             .server
             .describe(id)
@@ -361,7 +368,9 @@ impl Host {
             players: self.own.iter().count() + self.players.len() - usize::from(stale.is_some()),
             max_players: self.settings.max_players,
         };
-        if let Err(refusal) = admit(hello.as_ref(), &admission) {
+        let admitted =
+            check_bounds(hello.as_ref(), size).and_then(|()| admit(hello.as_ref(), &admission));
+        if let Err(refusal) = admitted {
             self.send(
                 id,
                 &Message::Refused {
@@ -392,7 +401,9 @@ impl Host {
             self.server.disconnect(old);
         }
         let everyone = self.players();
-        let display_name = match name.trim() {
+        // Without newlines, zero-width or right-to-left marks (EA07-7).
+        let name = clean_name(&name);
+        let display_name = match name.as_str() {
             "" => "Player".to_owned(),
             name => name.to_owned(),
         };
