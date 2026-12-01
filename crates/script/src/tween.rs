@@ -219,6 +219,13 @@ pub fn interpolate(name: &str, from: &Value, to: &Value, alpha: f32) -> Option<V
             x: udim(a.x, b.x),
             y: udim(a.y, b.y),
         }),
+        // A Transform (a TransformValue's Value) turns the short way round,
+        // like a part's.
+        (Value::CFrame(a), Value::CFrame(b)) => Value::CFrame(
+            LuaCFrame::from_core(*a)
+                .lerp(LuaCFrame::from_core(*b), alpha)
+                .to_core(),
+        ),
         // A switch only flips once the motion is all the way there.
         (Value::Bool(a), Value::Bool(b)) => Value::Bool(if alpha >= 1.0 { *b } else { *a }),
         _ => return None,
@@ -234,6 +241,7 @@ fn tweenable(kind: ValueKind) -> bool {
             | ValueKind::Vector2
             | ValueKind::Color3
             | ValueKind::UDim2
+            | ValueKind::CFrame
             | ValueKind::Bool
     )
 }
@@ -575,7 +583,7 @@ fn read_goals(lua: &Lua, id: InstanceId, goals: &Table) -> mlua::Result<Vec<(&'s
         if !tweenable(kind) {
             return Err(mlua::Error::runtime(format!(
                 "{class}.{name} is a {kind}, which can't be tweened; tween numbers, \
-                 Vector3s, Vector2s, Colors, Span2s or booleans"
+                 Vector3s, Vector2s, Colors, Span2s, Transforms or booleans"
             )));
         }
         let value = value_from_lua(lua, value, kind)
