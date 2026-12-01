@@ -1,6 +1,7 @@
 //! A Build Game running on its own thread, so the editor stays responsive
-//! and shows how far it has got: compiling the player when the editor runs
-//! from the source tree, Asset Check, cooking, packing and writing.
+//! and shows how far it has got: Asset Check, cooking and packing once,
+//! then for each system asked for, compiling its player when the editor
+//! runs from the source tree and writing its folder.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -12,15 +13,16 @@ use axcenity_core::World;
 use axcenity_project::BuildProfile;
 
 use super::player::{self, PlayerSource};
-use super::{BuiltGame, ExportTarget, Profile, Progress, build_game_reporting, needs_archive};
+use super::{BuiltGame, ExportTarget, Profile, Progress, needs_archive, prepare_game, write_game};
 
 /// What a build is asked to make.
 pub struct Request {
     /// The project's folder.
     pub folder: PathBuf,
-    /// The folder the game goes in.
+    /// The folder the game's folder goes in.
     pub destination: PathBuf,
-    pub target: ExportTarget,
+    /// The systems to build for, each once.
+    pub targets: Vec<ExportTarget>,
     /// The build profile's name and settings (R13).
     pub profile_name: String,
     pub settings: BuildProfile,
@@ -31,16 +33,32 @@ pub struct Request {
     pub editor: PathBuf,
 }
 
-/// How a build ended.
-pub struct Finished {
+/// How one system's build ended.
+pub struct Outcome {
     pub target: ExportTarget,
-    pub destination: PathBuf,
-    pub profile_name: String,
     pub result: Result<BuiltGame, String>,
     /// Said about the player that went in, such as one from another engine
     /// build.
     pub player_note: Option<String>,
 }
+
+/// How a build ended, system by system.
+pub struct Finished {
+    pub profile_name: String,
+    pub outcomes: Vec<Outcome>,
+}
+
+impl Finished {
+    /// Whether the build was cancelled.
+    pub fn stopped(&self) -> bool {
+        self.outcomes
+            .iter()
+            .any(|outcome| matches!(&outcome.result, Err(err) if err == STOPPED))
+    }
+}
+
+/// The error of a build that was cancelled.
+pub const STOPPED: &str = "stopped";
 
 enum Message {
     Progress(Progress),
@@ -49,7 +67,7 @@ enum Message {
 
 /// A build running on its own thread.
 pub struct BuildJob {
-    pub target: ExportTarget,
+    pub targets: Vec<ExportTarget>,
     pub destination: PathBuf,
     /// The newest progress, and when the build started.
     pub progress: Progress,
@@ -64,7 +82,7 @@ impl BuildJob {
     pub fn start(request: Request) -> BuildJob {
         let (send, receive) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
-        let target = request.target;
+        let targets = request.targets.clone();
         let destination = request.destination.clone();
         let thread = {
             let stop = Arc::clone(&stop);
@@ -79,7 +97,7 @@ impl BuildJob {
                 .expect("the build thread starts")
         };
         BuildJob {
-            target,
+            targets,
             destination,
             progress: Progress::new("Starting the build", 0.0),
             started: std::time::Instant::now(),
@@ -112,11 +130,16 @@ impl BuildJob {
                 Err(TryRecvError::Empty) => return None,
                 Err(TryRecvError::Disconnected) => {
                     return Some(Finished {
-                        target: self.target,
-                        destination: self.destination.clone(),
                         profile_name: String::new(),
-                        result: Err("the build stopped unexpectedly".to_owned()),
-                        player_note: None,
+                        outcomes: self
+                            .targets
+                            .iter()
+                            .map(|&target| Outcome {
+                                target,
+                                result: Err("the build stopped unexpectedly".to_owned()),
+                                player_note: None,
+                            })
+                            .collect(),
                     });
                 }
             }
@@ -131,65 +154,42 @@ impl Drop for BuildJob {
     }
 }
 
-/// The build: the player for the target (compiled from the source tree if
-/// that's where the editor runs), then the game. The player's compiling
-/// takes the bar's first half when it happens.
+/// What each system can be built with from the editor at `editor`.
+pub fn player_sources(editor: &std::path::Path) -> Vec<(ExportTarget, PlayerSource)> {
+    ExportTarget::ALL
+        .into_iter()
+        .map(|target| (target, player::player_source(target, editor)))
+        .collect()
+}
+
+/// The build: the game packed once (Asset Check, cooking, packing), then
+/// for each system its player (compiled from the source tree if that's
+/// where the editor runs) and its folder. A system that fails doesn't stop
+/// the others.
 pub fn run(request: Request, stop: &AtomicBool, progress: &mut dyn FnMut(Progress)) -> Finished {
     let Request {
         folder,
         destination,
-        target,
+        targets,
         profile_name,
         settings,
         world,
         steam_sdk,
         editor,
     } = request;
-    let finish = |result, player_note| Finished {
-        target,
-        destination: destination.clone(),
+    let finish = |outcomes| Finished {
         profile_name: profile_name.clone(),
-        result,
-        player_note,
+        outcomes,
     };
-    let mut player_note = None;
-    let (player, share) = match player::player_source(target, &editor) {
-        PlayerSource::Shipped(path) => {
-            // An installed editor's own OS player can say which engine it
-            // is; one from another build may not read this editor's
-            // projects.
-            if target == ExportTarget::current() {
-                let editor_commit = axcenity_release::BuildInfo::current().commit;
-                if let Some(commit) = player::player_commit(&path)
-                    && !commit.is_empty()
-                    && !editor_commit.is_empty()
-                    && commit != editor_commit
-                {
-                    player_note = Some(format!(
-                        "The player beside the editor is from another engine build ({} \
-                         instead of the editor's {}), so the game may not run as it does in \
-                         Play. Reinstall the editor to pair them.",
-                        &commit[..commit.len().min(9)],
-                        &editor_commit[..editor_commit.len().min(9)]
-                    ));
-                }
-            }
-            (path, 0.0)
-        }
-        PlayerSource::Compiled {
-            workspace,
-            target_dir,
-        } => {
-            let compiled =
-                player::compile_player(&workspace, &target_dir, target, stop, &mut |compiling| {
-                    progress(Progress::new(compiling.text, 0.5 * compiling.fraction));
-                });
-            match compiled {
-                Ok(path) => (path, 0.5),
-                Err(err) => return finish(Err(err), None),
-            }
-        }
-        PlayerSource::Unavailable(why) => return finish(Err(why), None),
+    let fail_all = |err: &str| {
+        targets
+            .iter()
+            .map(|&target| Outcome {
+                target,
+                result: Err(err.to_owned()),
+                player_note: None,
+            })
+            .collect::<Vec<_>>()
     };
     let profile = Profile {
         name: &profile_name,
@@ -197,20 +197,115 @@ pub fn run(request: Request, stop: &AtomicBool, progress: &mut dyn FnMut(Progres
         world: world.as_ref(),
         steam_sdk: steam_sdk.as_deref(),
     };
-    let result = build_game_reporting(
-        &folder,
-        &destination,
-        target,
-        &player,
-        needs_archive(target),
-        &profile,
-        stop,
-        &mut |step| {
+    // The bar: packing takes the first share, then each system an equal
+    // part of the rest (most of it compiling, when that happens).
+    const PACKING: f32 = 0.3;
+    let prepared = match prepare_game(&folder, &profile, stop, &mut |step| {
+        progress(Progress::new(step.text, PACKING * step.fraction))
+    }) {
+        Ok(prepared) => prepared,
+        Err(err) => return finish(fail_all(&err)),
+    };
+    let share = (1.0 - PACKING) / targets.len().max(1) as f32;
+    let mut outcomes = Vec::new();
+    for (index, &target) in targets.iter().enumerate() {
+        let start = PACKING + share * index as f32;
+        let which = if targets.len() > 1 {
+            format!("{} ({} of {})", target.label(), index + 1, targets.len())
+        } else {
+            target.label().to_owned()
+        };
+        let mut say = |text: String, fraction: f32| {
             progress(Progress::new(
-                step.text,
-                share + (1.0 - share) * step.fraction,
+                format!("{which}: {text}"),
+                start + share * fraction,
             ))
-        },
-    );
-    finish(result, player_note)
+        };
+        if stop.load(Ordering::Relaxed) {
+            outcomes.push(Outcome {
+                target,
+                result: Err(STOPPED.to_owned()),
+                player_note: None,
+            });
+            continue;
+        }
+        let mut player_note = None;
+        let (player, compiled_share) = match player::player_source(target, &editor) {
+            PlayerSource::Shipped(path) => {
+                player_note = shipped_player_note(target, &path);
+                (path, 0.0)
+            }
+            PlayerSource::Compiled {
+                workspace,
+                target_dir,
+            } => {
+                let compiled = player::compile_player(
+                    &workspace,
+                    &target_dir,
+                    target,
+                    stop,
+                    &mut |compiling| say(compiling.text, 0.8 * compiling.fraction),
+                );
+                match compiled {
+                    Ok(path) => (path, 0.8),
+                    Err(err) => {
+                        outcomes.push(Outcome {
+                            target,
+                            result: Err(err),
+                            player_note: None,
+                        });
+                        continue;
+                    }
+                }
+            }
+            PlayerSource::Unavailable(why) => {
+                outcomes.push(Outcome {
+                    target,
+                    result: Err(why),
+                    player_note: None,
+                });
+                continue;
+            }
+        };
+        let result = write_game(
+            &folder,
+            &destination,
+            target,
+            &player,
+            needs_archive(target),
+            &profile,
+            &prepared,
+            &mut |step| {
+                say(
+                    step.text,
+                    compiled_share + (1.0 - compiled_share) * step.fraction,
+                )
+            },
+        );
+        outcomes.push(Outcome {
+            target,
+            result,
+            player_note,
+        });
+    }
+    finish(outcomes)
+}
+
+/// An installed editor's own OS player can say which engine it is; one
+/// from another build may not read this editor's projects.
+fn shipped_player_note(target: ExportTarget, path: &std::path::Path) -> Option<String> {
+    if target != ExportTarget::current() {
+        return None;
+    }
+    let editor_commit = axcenity_release::BuildInfo::current().commit;
+    let commit = player::player_commit(path)?;
+    (!commit.is_empty() && !editor_commit.is_empty() && commit != editor_commit).then(|| {
+        format!(
+            "The player beside the editor is from another engine build ({} instead of the \
+             editor's {}), so the game may not run as it does in Play. Reinstall the editor \
+             to pair them.",
+            &commit[..commit.len().min(9)],
+            &editor_commit[..editor_commit.len().min(9)]
+        )
+    })
 }

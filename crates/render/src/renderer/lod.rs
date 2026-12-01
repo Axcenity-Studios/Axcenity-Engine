@@ -336,7 +336,12 @@ impl LodStates {
         frame: u64,
         reach: Option<&Reach>,
     ) -> Resolved<'a> {
-        let camera = &list.camera;
+        // An off-centre picture (a headset eye's) is sized as its centred
+        // equivalent's height.
+        let camera = &Camera {
+            fov_y_degrees: list.view.fov_y_degrees(list.camera.fov_y_degrees),
+            ..list.camera
+        };
         let states = &self.states;
         let forced = (self.forced, self.shadows);
         let min = self.min_screen_size;
