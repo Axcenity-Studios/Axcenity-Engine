@@ -250,7 +250,7 @@ enum Goal {
 /// and `Orientation`.
 fn overlaps(a: &str, b: &str) -> bool {
     let moves = |goal: &str, property: &str| {
-        goal == property || (goal == "CFrame" && matches!(property, "Position" | "Orientation"))
+        goal == property || (goal == "Transform" && matches!(property, "Position" | "Orientation"))
     };
     moves(a, b) || moves(b, a)
 }
@@ -553,14 +553,16 @@ fn read_goals(lua: &Lua, id: InstanceId, goals: &Table) -> mlua::Result<Vec<(&'s
                 .get(id)
                 .ok_or_else(|| mlua::Error::runtime("this Instance has been destroyed"))?;
             let class = instance.class();
-            if key == "CFrame" && LuaCFrame::of_instance(instance).is_some() {
+            // An old name (`renames::MEMBERS`), such as `CFrame`.
+            let key = axcenity_core::renames::member(class, &key).map_or(key, str::to_owned);
+            if key == "Transform" && LuaCFrame::of_instance(instance).is_some() {
                 let cf = LuaCFrame::from_lua(value.clone(), lua).map_err(|_| {
                     mlua::Error::runtime(format!(
-                        "{class}.CFrame must be a CFrame, not a {}",
+                        "{class}.Transform must be a Transform, not a {}",
                         type_name(lua, &value)
                     ))
                 })?;
-                read.push(("CFrame", Goal::CFrame(cf)));
+                read.push(("Transform", Goal::CFrame(cf)));
                 continue;
             }
             let Some((name, current)) = instance.properties().find(|(name, _)| *name == key) else {
@@ -573,7 +575,7 @@ fn read_goals(lua: &Lua, id: InstanceId, goals: &Table) -> mlua::Result<Vec<(&'s
         if !tweenable(kind) {
             return Err(mlua::Error::runtime(format!(
                 "{class}.{name} is a {kind}, which can't be tweened; tween numbers, \
-                 Vector3s, Vector2s, Color3s, UDim2s or booleans"
+                 Vector3s, Vector2s, Colors, Span2s or booleans"
             )));
         }
         let value = value_from_lua(lua, value, kind)
@@ -598,20 +600,21 @@ fn read_camera_goals(lua: &Lua, goals: &Table) -> mlua::Result<Vec<(&'static str
                 )));
             }
         };
-        if key == "CFrame" {
+        // `CFrame` is its old name.
+        if key == "Transform" || key == "CFrame" {
             let cf = LuaCFrame::from_lua(value.clone(), lua).map_err(|_| {
                 mlua::Error::runtime(format!(
-                    "Camera.CFrame must be a CFrame, not a {}",
+                    "Camera.Transform must be a Transform, not a {}",
                     type_name(lua, &value)
                 ))
             })?;
-            read.push(("CFrame", Goal::CFrame(cf)));
+            read.push(("Transform", Goal::CFrame(cf)));
             continue;
         }
         let Some((name, kind)) = CAMERA_PROPERTIES.into_iter().find(|(name, _)| *name == key)
         else {
             return Err(mlua::Error::runtime(format!(
-                "{key} can't be tweened on the Camera; tween its CFrame, Position, \
+                "{key} can't be tweened on the Camera; tween its Transform, Position, \
                  Orientation or FieldOfView"
             )));
         };
