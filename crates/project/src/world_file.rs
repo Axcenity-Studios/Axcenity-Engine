@@ -122,7 +122,7 @@ pub enum WorldError {
     #[error("{path}: {class} is a service and can't be listed as a child")]
     Service { path: String, class: ClassName },
     #[error(
-        "{path}: a script in the world file needs a `SourceFile` naming the file its code is in (such as `objects/Door/Open.server.lua`); a script in a service is a file in the `scripts` folder instead (`.server.lua` for a Script, `.client.lua` for a LocalScript, `.module.lua` for a ModuleScript)"
+        "{path}: a script in the world file needs a `SourceFile` naming the file its code is in (such as `objects/Door/Open.server.lua`); a script in a service is a file in the `scripts` folder instead (`.server.lua` for a Script, `.client.lua` for a ClientScript, `.module.lua` for a ModuleScript)"
     )]
     Script { path: String },
     #[error("{path}: Players are made when someone joins the game, so they can't be saved")]
