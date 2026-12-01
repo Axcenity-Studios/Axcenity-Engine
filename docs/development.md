@@ -23,7 +23,7 @@ On Windows, Visual Studio 2022 (17.11 or later) or its Build Tools needs the **D
 | One crate's tests | `cargo nextest run -p axcenity-script` |
 | A crate and every crate that uses it | `cargo nextest run --workspace -E 'rdeps(axcenity-core)'` |
 | Tests whose name contains a word | `cargo nextest run --workspace jump` |
-| Doc tests (nextest skips them) | `cargo test --workspace --doc` |
+| Doc tests (nextest skips them): runnable examples in API docs, such as `World::create`, `Version::parse` and `folder_name`; add one where an example explains an API better than words | `cargo test --workspace --doc` |
 
 nextest runs each test in its own process, all crates at once, and keeps going after a failure. `cargo test --workspace` runs the crates one after another and stops at the first crate with a failure, so the crates after it never run. The whole suite takes about 25 s with nextest and 52 s with `cargo test`.
 
