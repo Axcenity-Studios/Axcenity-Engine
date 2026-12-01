@@ -34,7 +34,7 @@ const PRESET_CLASSES: [ClassName; 3] = [
     ClassName::ScatterRule,
 ];
 
-/// Properties in studs of height, scaled to the terrain a preset is applied
+/// Properties in units of height, scaled to the terrain a preset is applied
 /// to. 10000 (no top) and more stay as they are.
 const HEIGHT_PROPERTIES: [&str; 3] = ["MinHeight", "MaxHeight", "HeightFade"];
 
@@ -47,7 +47,7 @@ pub struct WorldPreset {
     pub description: String,
     /// The landscape's generator settings.
     pub generator: GeneratorSettings,
-    /// The terrain's height range (studs) the objects' heights were set for.
+    /// The terrain's height range (units) the objects' heights were set for.
     pub height: f32,
     /// The water level, 0 (the terrain's bottom) to 1 (its top), if it has water.
     #[serde(default)]

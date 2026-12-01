@@ -2,7 +2,7 @@ use super::*;
 use axcenity_core::FoliageSource;
 
 fn flat(height: f32) -> (TerrainData, Placement) {
-    // 2 studs between samples, 100 studs of height, centered on the origin.
+    // 2 units between samples, 100 units of height, centered on the origin.
     let data = TerrainData::flat(65, 65, height).unwrap();
     let placement = Placement {
         position: Vec3::ZERO,
@@ -215,7 +215,7 @@ fn paint_blends_toward_a_layer_keeps_locked_ones_and_erases_back_to_auto() {
 fn stamps_are_spaced_evenly_however_fast_the_mouse_moves() {
     let mut stroke = Stroke::new();
     assert_eq!(stroke.advance(Vec3::ZERO, 2.0, 0.0, None), vec![Vec3::ZERO]);
-    // One big jump of 10 studs: stamps at 2, 4, 6, 8 and 10, no gaps.
+    // One big jump of 10 units: stamps at 2, 4, 6, 8 and 10, no gaps.
     let stamps = stroke.advance(Vec3::new(10.0, 0.0, 0.0), 2.0, 0.016, None);
     let xs: Vec<f32> = stamps.iter().map(|p| p.x.round()).collect();
     assert_eq!(xs, vec![2.0, 4.0, 6.0, 8.0, 10.0]);
@@ -528,7 +528,7 @@ fn water_fills_the_cells_under_the_brush_at_its_level_and_undoes() {
         Vec3::new(0.0, 20.0, 0.0),
     );
     assert!(!rect.is_empty());
-    // The middle sample is (32, 32): 25 studs up a 100-stud range.
+    // The middle sample is (32, 32): 25 units up a 100-unit range.
     assert_eq!(data.water_at(32, 32), Some(0.25));
     assert_eq!(data.water_at(2, 2), None, "outside the brush stays dry");
     // Painting changes no heights.

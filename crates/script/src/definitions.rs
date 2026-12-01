@@ -16,7 +16,7 @@
 //!   descriptions, for the editor's searchable API reference.
 //!
 //! luau-lsp calls the format unstable and undocumented; it is Luau's own
-//! definition syntax, as in luau-lsp's Roblox definitions.
+//! definition syntax, as in luau-lsp's own bundled definitions.
 
 use axcenity_core::{ClassName, Value, ValueKind, World};
 

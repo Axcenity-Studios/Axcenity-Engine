@@ -42,14 +42,14 @@ impl Quality {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct DecalLimits {
     pub count: u32,
-    /// Studs from the camera past which a decal isn't drawn, fading out
+    /// Units from the camera past which a decal isn't drawn, fading out
     /// over the last tenth.
     pub distance: f32,
 }
 
 impl Quality {
     /// The projected decals this preset draws: none at Low, then 128
-    /// within 150 studs, 512 within 300, and 1024 within 600 at Ultra.
+    /// within 150 units, 512 within 300, and 1024 within 600 at Ultra.
     pub fn decal_limits(self) -> DecalLimits {
         let (count, distance) = match self {
             Quality::Low => (0, 0.0),
@@ -719,7 +719,7 @@ pub fn whole_gib(video_memory: u64) -> u64 {
 }
 
 /// The nearest and farthest ray tracing can reach from the camera, in
-/// studs: what's past it is left out of the ray traced scene.
+/// units: what's past it is left out of the ray traced scene.
 pub const RAY_TRACING_DISTANCE_RANGE: std::ops::RangeInclusive<f32> = 50.0..=5000.0;
 
 /// A shadow map's size in texels per side, and its number of cascades
@@ -803,7 +803,7 @@ pub struct GraphicsSettings {
     pub automatic: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shadow_quality: Option<ShadowQuality>,
-    /// The farthest shadows reach, in studs: a ceiling on the world's
+    /// The farthest shadows reach, in units: a ceiling on the world's
     /// `ShadowDistance`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shadow_distance: Option<f32>,
@@ -880,7 +880,7 @@ pub struct GraphicsSettings {
     /// How a world's `MotionBlurEffect` is drawn.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub motion_blur: Option<MotionBlurQuality>,
-    /// How far from the camera ray traced effects see, in studs: items
+    /// How far from the camera ray traced effects see, in units: items
     /// farther away are left out of the ray traced scene. Only used while
     /// a ray traced effect is on (`docs/rendering/ray-tracing.md`).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -952,7 +952,7 @@ impl GraphicsSettings {
         })
     }
 
-    /// The shadow distance ceiling in studs: the override, or the preset's.
+    /// The shadow distance ceiling in units: the override, or the preset's.
     /// An override that isn't a number of 0 or more is ignored.
     pub fn shadow_distance(&self) -> f32 {
         let preset = match self.quality {
@@ -1159,7 +1159,7 @@ impl GraphicsSettings {
         self.ray_tracing.unwrap_or(false)
     }
 
-    /// How far ray traced effects see, in studs: the override, kept within
+    /// How far ray traced effects see, in units: the override, kept within
     /// [`RAY_TRACING_DISTANCE_RANGE`], or the preset's. An override that
     /// isn't a number is ignored.
     pub fn ray_tracing_distance(&self) -> f32 {
@@ -1523,7 +1523,7 @@ impl Default for Capabilities {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct EffectiveGraphics {
     pub shadow_quality: ShadowQuality,
-    /// The farthest shadows reach, in studs (a ceiling on the world's).
+    /// The farthest shadows reach, in units (a ceiling on the world's).
     pub shadow_distance: f32,
     pub post_processing: bool,
     /// The scene's size as a fraction of the output's. A scene too big for
@@ -1577,7 +1577,7 @@ pub struct EffectiveGraphics {
     /// Whether ray traced effects can be drawn: the GPU has hardware ray
     /// queries. Each effect's own setting says whether it is.
     pub ray_queries: bool,
-    /// How far from the camera ray traced effects see, in studs.
+    /// How far from the camera ray traced effects see, in units.
     pub ray_tracing_distance: f32,
     /// Ray traced sun shadows (Off on a GPU without ray queries).
     pub ray_traced_shadows: RayTracedShadows,

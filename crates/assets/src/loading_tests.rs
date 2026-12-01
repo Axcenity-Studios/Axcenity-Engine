@@ -22,7 +22,7 @@ fn project(name: &str) -> PathBuf {
     folder
 }
 
-/// A one-triangle glTF `width` studs wide at `path`, its buffer beside it.
+/// A one-triangle glTF `width` units wide at `path`, its buffer beside it.
 fn write_triangle(folder: &Path, path: &str, width: f32) {
     let corners: [f32; 9] = [0.0, 0.0, 0.0, width, 0.0, 0.0, 0.0, 1.0, 0.0];
     let bytes: Vec<u8> = corners.iter().flat_map(|c| c.to_le_bytes()).collect();

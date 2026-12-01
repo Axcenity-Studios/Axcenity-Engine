@@ -40,7 +40,7 @@ fn vector(world: &World, id: InstanceId, name: &str) -> Vector3 {
         .unwrap()
 }
 
-/// A 60-stud floor.
+/// A 60-unit floor.
 fn floor(world: &mut World) {
     let workspace = world.workspace();
     make(
@@ -266,7 +266,7 @@ fn an_npc_with_a_humanoid_walks_round_a_wall_to_a_move_to_point() {
         (at.x).hypot(at.z + 10.0) <= 0.6,
         "it stands at the point: {at:?}"
     );
-    // It went round: 20 studs straight would take 1.25 s at 16 a second.
+    // It went round: 20 units straight would take 1.25 s at 16 a second.
     assert!(frames > 80, "{frames} frames");
     // Arrived, it stays.
     game.frames(30);
@@ -501,7 +501,7 @@ fn a_humanoid_plays_its_animators_idle_walk_run_jump_and_fall_states() {
         }
     };
     watch(&mut game, 20);
-    // Walking 15 studs at WalkSpeed, then standing.
+    // Walking 15 units at WalkSpeed, then standing.
     game.run("workspace.NPC.Humanoid:MoveTo(Vector3.new(0, 0, -15))");
     watch(&mut game, 120);
     // Running back at RunSpeed.
@@ -674,7 +674,7 @@ fn a_humanoid_that_lands_standing_still_plays_its_animators_land_state() {
     game.run("workspace.NPC.Humanoid:Jump()");
     watch(&mut game, 240);
     // Jumping while it walks: it comes down walking, with no Land.
-    // (15 studs take it 56 frames: it is still on its way as it lands.)
+    // (15 units take it 56 frames: it is still on its way as it lands.)
     game.run("workspace.NPC.Humanoid:MoveTo(Vector3.new(0, 0, -15))");
     watch(&mut game, 10);
     game.run("workspace.NPC.Humanoid:Jump()");
@@ -726,11 +726,11 @@ fn a_walking_humanoid_has_a_predicted_path_a_script_can_set() {
         far(&standing).0.abs() < 1e-3,
         "standing still: {standing:?}"
     );
-    // Far enough that it's still at full speed (16 studs to go or more).
+    // Far enough that it's still at full speed (16 units to go or more).
     game.run("workspace.NPC.Humanoid:MoveTo(Vector3.new(25, 0, 0))");
     game.frames(30);
     let (dx, dz) = far(&path(&game));
-    // WalkSpeed 16 toward +X: most of 16 studs in the next second.
+    // WalkSpeed 16 toward +X: most of 16 units in the next second.
     assert!(dx > 12.0 && dz.abs() < 1.0, "{dx} {dz}");
 
     game.run(

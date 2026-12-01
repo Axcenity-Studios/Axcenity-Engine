@@ -62,7 +62,7 @@ impl MeshSource for Grid {
     }
 }
 
-/// `shape`, 4 studs wide, its front 3 studs ahead of the camera, lit by the
+/// `shape`, 4 units wide, its front 3 units ahead of the camera, lit by the
 /// default sun.
 fn ahead(shape: Shape) -> DrawList {
     let mut item = item(shape, Vec3::ZERO, 1.0);

@@ -80,7 +80,7 @@ fn get_cframe_at_half_the_length_lands_on_a_known_curves_midpoint() {
 }
 
 /// A 4×1×4 anchored platform at x = 0, a Rail along +X to x = 10, and a
-/// SplineFollower on the platform in `mode` at 10 studs a second. Prints
+/// SplineFollower on the platform in `mode` at 10 units a second. Prints
 /// each Reached.
 fn platform(mode: &str) -> String {
     format!(
@@ -188,7 +188,7 @@ fn a_follower_moves_a_models_parts_together_and_face_along_turns_them() {
     );
     run(&mut runtime, &mut world, &source);
     play(&mut runtime, &mut world, 1.0);
-    // 8 studs along -Z, facing -Z: unturned, so the parts keep x = ±1.
+    // 8 units along -Z, facing -Z: unturned, so the parts keep x = ±1.
     let output = run(
         &mut runtime,
         &mut world,

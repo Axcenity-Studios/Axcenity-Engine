@@ -8,7 +8,7 @@ use glam::{Vec2, Vec3};
 
 use crate::v3;
 
-/// Puts every sample of `data` within `width / 2` studs of `curve` (seen
+/// Puts every sample of `data` within `width / 2` units of `curve` (seen
 /// from above) at the height of the curve's nearest point. Returns how many
 /// samples it set.
 pub fn flatten_along(

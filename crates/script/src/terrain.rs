@@ -148,7 +148,7 @@ fn number_or(
     }
 }
 
-/// A brush `radius` studs across with the Terrain Studio's default feel.
+/// A brush `radius` units across with the Terrain Studio's default feel.
 fn brush(radius: f32, strength: f32) -> Brush {
     Brush {
         radius,
@@ -157,7 +157,7 @@ fn brush(radius: f32, strength: f32) -> Brush {
     }
 }
 
-/// A brush `radius` studs across with no falloff: everything inside it
+/// A brush `radius` units across with no falloff: everything inside it
 /// changes fully (water, so `RemoveWater` clears all `SetWater` filled).
 fn hard_brush(radius: f32) -> Brush {
     Brush {
@@ -166,12 +166,12 @@ fn hard_brush(radius: f32) -> Brush {
     }
 }
 
-/// A radius from a script: a positive number of studs.
+/// A radius from a script: a positive number of units.
 fn radius(lua: &Lua, value: mlua::Value, method: &str) -> mlua::Result<f32> {
     let radius = number_or(lua, value, f32::NAN, method, "radius")?;
     if radius.is_nan() || radius <= 0.0 {
         return Err(mlua::Error::runtime(format!(
-            "{method} needs a radius in studs greater than 0"
+            "{method} needs a radius in units greater than 0"
         )));
     }
     Ok(radius)
@@ -242,26 +242,26 @@ fn foliage_from(
 
 /// The edit methods (SC3).
 fn edit_methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function)>> {
-    // Raise and Lower: the middle of the brush moves `studs`.
+    // Raise and Lower: the middle of the brush moves `units`.
     let sculpt = |lower: bool| {
         let method = if lower { "Lower" } else { "Raise" };
         lua.create_function(
-            move |lua, (this, at, size, studs): (LuaInstance, mlua::Value, mlua::Value, mlua::Value)| {
+            move |lua, (this, at, size, units): (LuaInstance, mlua::Value, mlua::Value, mlua::Value)| {
                 let at = position(lua, at, method)?;
                 let radius = radius(lua, size, method)?;
-                let studs = number_or(lua, studs, f32::NAN, method, "studs")?;
-                if studs.is_nan() {
+                let units = number_or(lua, units, f32::NAN, method, "units")?;
+                if units.is_nan() {
                     return Err(mlua::Error::runtime(format!(
-                        "{method} needs how many studs to move the ground, such as \
+                        "{method} needs how many units to move the ground, such as \
                          terrain:{method}(position, 10, 2)"
                     )));
                 }
-                let (operation, studs) = if (studs < 0.0) != lower {
-                    (Operation::Lower, studs.abs())
+                let (operation, units) = if (units < 0.0) != lower {
+                    (Operation::Lower, units.abs())
                 } else {
-                    (Operation::Raise, studs.abs())
+                    (Operation::Raise, units.abs())
                 };
-                let strength = studs / (radius * RAISE_PER_STAMP);
+                let strength = units / (radius * RAISE_PER_STAMP);
                 edit_terrain(lua, this.0, method, |data, placement| {
                     apply(data, placement, &brush(radius, strength), &operation, at);
                 })

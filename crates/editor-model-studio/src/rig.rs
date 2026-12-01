@@ -1470,7 +1470,7 @@ impl ModelStudio {
             ui.checkbox(&mut deform, "Gets automatic weights");
             ui.end_row();
             ui.label("Length");
-            ui.weak(format!("{:.3} studs", current.length));
+            ui.weak(format!("{:.3} units", current.length));
             ui.end_row();
         });
         if parent != current.parent {

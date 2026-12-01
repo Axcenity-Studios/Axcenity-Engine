@@ -25,8 +25,8 @@ struct Occlusion {
     projection: mat4x4<f32>,
     inv_projection: mat4x4<f32>,
     // x: lines across the screen per pixel (`fs_occlusion_classic`:
-    // samples), y: the radius of ray traced and classic occlusion in studs,
-    // z: the horizons' radius in studs, w: steps along each half line.
+    // samples), y: the radius of ray traced and classic occlusion in units,
+    // z: the horizons' radius in units, w: steps along each half line.
     settings: vec4<f32>,
 }
 
@@ -140,7 +140,7 @@ fn fs_occlusion(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32
     // A cut-out's pixel (a leaf card, a blade of grass) and a see-through
     // leaf's keep the classic occlusion over the short radius: the prepass
     // sees a crown as a solid heap of cards, and horizons over it, even
-    // over 1.5 studs, took a quarter of a crown's light from below. Their
+    // over 1.5 units, took a quarter of a crown's light from below. Their
     // look was tuned on it (`LEAF_SCREEN_OCCLUSION`). What cut-outs hide
     // on the ground round them is found by the ground's own horizons.
     if is_cut_out(normal_texel.w) {
@@ -149,7 +149,7 @@ fn fs_occlusion(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32
         return vec4<f32>(classic_open(position.xy, p, n, count), OPEN.yzw);
     }
 
-    // How far a stud reaches across the screen (0 to 1 each way) here, and
+    // How far a unit reaches across the screen (0 to 1 each way) here, and
     // the radius, held to `MAX_SCREEN_RADIUS` of the screen.
     let per_stud = vec2<f32>(occlusion.projection[0][0], occlusion.projection[1][1]) * 0.5
         / max(-p.z, 1e-4);

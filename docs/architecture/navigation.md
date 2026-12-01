@@ -12,7 +12,7 @@ Where characters can walk, and agents that walk there. The `nav` crate builds on
 
 ## How
 
-1. The world's footprint is cut into square columns `cell_size` studs across (default 1). Past 4M columns the cells grow, so a build stays quick.
+1. The world's footprint is cut into square columns `cell_size` units across (default 1). Past 4M columns the cells grow, so a build stays quick.
 2. Down the centre of each column, each solid gives the stretch of the line inside it (`Solid::column`: its bottom, its top and the top's normal). Every solid is convex, so that's one stretch; terrain has no bottom. Stretches that overlap or touch merge.
 3. The top of a merged stretch is a **cell** when the ground there is no steeper than `max_slope` (default 45°) and the next solid above leaves `agent_height` of room (default 5). Ground under a low ceiling, or covered by a solid, has no cell.
 4. A cell **links** to the neighbouring cell (-X, +X, -Z, +Z) with the smallest rise, if the rise is no more than `max_step` (default 1), or, where either cell slopes, no more than that slope climbs across one cell. A cliff between flat ground is never linked; a walkable ramp is. Links always go both ways.
@@ -37,7 +37,7 @@ A game has one navigation mesh, a `SharedNavMesh` (`shared.rs`): a handle that c
 
 `SharedNavMesh::refresh` brings the mesh up to date. The first mesh is built at once, as nothing can walk without one. After that, once 0.5 s of game time (`REBUILD_SECONDS`) has passed since the last look that found a change, it reads again the ground parts that changed (`MeshBuilder::look`, on the game's thread, as it reads the world). When the mesh must change, a worker thread (`navmesh build`) puts the new one together while the game walks on the old one. The new mesh comes in `APPLY_SECONDS` (0.1 s of game time) after that look, waiting for the worker then if it hasn't finished. Which frame it comes in on depends only on the frames' game time, never on how fast the worker ran, so a game plays the same on a busy machine. `SharedNavMesh::without_worker` puts it together on the game's thread instead, at the same moment, for comparing.
 
-A build of a 512-stud terrain at 1-stud cells takes about 50 ms. On S10k (a 440-stud floor with 9,000 blocks), a build from scratch takes about 110 ms in the cloud benchmark container, and putting the mesh together again after a few parts change about 20 ms (see [benchmarks.md](../benchmarks.md)). The crate is optimized in dev builds, as `render` is.
+A build of a 512-unit terrain at 1-unit cells takes about 50 ms. On S10k (a 440-unit floor with 9,000 blocks), a build from scratch takes about 110 ms in the cloud benchmark container, and putting the mesh together again after a few parts change about 20 ms (see [benchmarks.md](../benchmarks.md)). The crate is optimized in dev builds, as `render` is.
 
 ## Paths
 
@@ -55,7 +55,7 @@ Two crate-private helpers serve agents' steering: `walkable_line(a, b)` (the str
 A `NavigationAgent` (a class in `core`) is parented to a Model or Part, like a character controller, and moves that body (`character::body_parts`). Its feet are the bottom middle of the body's box. Properties:
 
 - `Destination` (Vector3): where it walks to. The editor's **Agent** insert sets it to where the agent stands.
-- `WalkSpeed` (16): studs a second along the path.
+- `WalkSpeed` (16): units a second along the path.
 - `Velocity` (Vector3): not zero, it moves straight that way, with no path.
 - `Status`: `"Idle"`, `"Moving"`, `"Reached"`, `"Unreachable"` or `"Blocked"`, written by the game.
 - `SightRange` (60), `SightAngle` (120) and `HearingRange` (30), and `SeesPlayer` and `HearsPlayer`, written by the game: see Perception.
@@ -87,8 +87,8 @@ After each agent's step, it looks and listens for the **player character**: the 
 
 - **Eyes**: the middle of the agent's body box, 90% of the way up. The player character is looked at in two places: the middle of its body box and its head (90% up). Seeing either is seeing it.
 - **Facing**: the way the agent last moved across (walking or at `Velocity`). Before it has moved in this Play, its body's front: the first part's -Z, turned by its `Orientation`'s Y. It keeps facing that way when it stops.
-- **Sight**: within `SightRange` studs of the eyes, and within `SightAngle` degrees across, centred on its facing (the angle is measured across, ignoring height; straight above or below counts as in front; 360 sees all round). Then a ray from the eyes (`physics::cast_ray_excluding`, skipping both bodies) must reach the point with no colliding part in between. Parts with `CanCollide` off don't block it; other characters and agents do.
-- **Hearing**: a `Sound` with `Playing` on anywhere inside the player character's Model or part, within `HearingRange` studs of the eyes, measured to the middle of the character's body. Walls don't block it.
+- **Sight**: within `SightRange` units of the eyes, and within `SightAngle` degrees across, centred on its facing (the angle is measured across, ignoring height; straight above or below counts as in front; 360 sees all round). Then a ray from the eyes (`physics::cast_ray_excluding`, skipping both bodies) must reach the point with no colliding part in between. Parts with `CanCollide` off don't block it; other characters and agents do.
+- **Hearing**: a `Sound` with `Playing` on anywhere inside the player character's Model or part, within `HearingRange` units of the eyes, measured to the middle of the character's body. Walls don't block it.
 - A range of 0 senses nothing, and so does a `SightAngle` of 0.
 
 `SeesPlayer` and `HearsPlayer` are written when they change (so `Changed` fires). When one turns true, `Agents::take_sensed` returns it, and the host fires the agent's `PlayerSensed` event with `"Sight"` or `"Hearing"`. It fires again only after that sense was lost and found again. The player fires it right after the agents' step, and the editor in `Session::frame`, both before LocalScripts get the frame's input. The block **when *agent* senses the player by *Sight/Hearing*** translates to a `PlayerSensed` handler with one `if sense == ...`.
@@ -111,7 +111,7 @@ Wires go from a parent's child pin to a child's plain input (the white exec pins
 | **Sees Player?**, **Hears Player?** | Succeed while `SeesPlayer` or `HearsPlayer` is true (last frame's perception). |
 | **Move To** X, Y, Z | Sets `Destination` and runs until `Status` is `"Reached"` (success) or `"Unreachable"` or `"Blocked"` (failure). Already there, it succeeds at once. |
 | **Set Destination** X, Y, Z | Sets `Destination` and succeeds. |
-| **Chase Player** | Fails with no player character. Within 2.5 studs of them (across), stops the agent where it is and succeeds. Otherwise sets `Destination` to their feet, again whenever they're more than a stud from it (each time finding a path), and runs; fails when that's unreachable or blocked. |
+| **Chase Player** | Fails with no player character. Within 2.5 units of them (across), stops the agent where it is and succeeds. Otherwise sets `Destination` to their feet, again whenever they're more than a unit from it (each time finding a path), and runs; fails when that's unreachable or blocked. |
 | **Wait** Seconds | Runs for that much game time, then succeeds. It doesn't stop the agent walking. |
 
 A node stopped (not reached in a frame after it ran) forgets its state: a Wait starts again, a Sequence starts from 1. A Destination is only written when it changes. Velocity still overrides the walk, and a script's Destination is overwritten when the tree sets one.
@@ -128,9 +128,9 @@ Scripts set `Destination` and `Velocity` and read `Status`, `SeesPlayer` and `He
 
 ## In the editor
 
-**Viewport > Overlays > Nav Mesh** (also in the Test tab's Overlays menu and in Settings, and saved between runs) draws the mesh of the world the viewport shows, in edit mode or during Play (`app/nav_overlay.rs`, drawn by `paint_nav_mesh` in `viewport/overlays.rs`). Cells within 80 studs of the camera are filled with one colour per region, so unreachable ground stands out. The walkable area's edges are drawn out to 200 studs. The mesh rebuilds when the fingerprint changes, once no mouse button is held (so not mid-drag or mid-stroke), and at most every 0.5 s. The player never draws it, and builds a mesh only for its agents.
+**Viewport > Overlays > Nav Mesh** (also in the Playtest tab's Overlays menu and in Settings, and saved between runs) draws the mesh of the world the viewport shows, in edit mode or during Play (`app/nav_overlay.rs`, drawn by `paint_nav_mesh` in `viewport/overlays.rs`). Cells within 80 units of the camera are filled with one colour per region, so unreachable ground stands out. The walkable area's edges are drawn out to 200 units. The mesh rebuilds when the fingerprint changes, once no mouse button is held (so not mid-drag or mid-stroke), and at most every 0.5 s. The player never draws it, and builds a mesh only for its agents.
 
-**Viewport > Overlays > Agent Paths** (also in the Test tab's Overlays menu and in Settings, saved between runs) draws, during Play, what's left of each agent's path: a line from its feet through each corner (a dot) to its destination (a ring), from `Session::agent_paths` (`paint_agent_paths` in `viewport/overlays.rs`). It only reads the paths, so it never changes a route. Insert an agent with **Agent** (Model tab, Effects group, or the Explorer's Insert menu): into the selected Model or part, or into a new `Agent` Model with a `Body` part.
+**Viewport > Overlays > Agent Paths** (also in the Playtest tab's Overlays menu and in Settings, saved between runs) draws, during Play, what's left of each agent's path: a line from its feet through each corner (a dot) to its destination (a ring), from `Session::agent_paths` (`paint_agent_paths` in `viewport/overlays.rs`). It only reads the paths, so it never changes a route. Insert an agent with **Agent** (Shape tab, Effects group, or the Explorer's Insert menu): into the selected Model or part, or into a new `Agent` Model with a `Body` part.
 
 The **Behavior Tree** tab (`behavior_tree.rs`, with `app/behavior_trees.rs`; starts closed) edits trees in the generic graph editor. It follows the selected agent (or the agent in the selected Model) and shows its tree; its picker shows any tree in the project's `assets`. **New tree** makes `assets/ai/<agent's Model>.behaviortree.json` (a number added when taken) with a Root, and gives it to the selected agent if it has none; **Use on <agent>** gives the shown tree to the selected agent (one undo step). Problems show on their nodes, checked by the same code that runs the tree. Trees save with the project (and so before Play); each finished edit is a step of the tree's own undo while the pointer is over the graph. In the Assets panel a tree is a **Behavior tree**: drop it on an agent's body to give it the tree, or double-click to open it. Properties shows `BehaviorTree` with buttons to choose a file, open it and clear it.
 

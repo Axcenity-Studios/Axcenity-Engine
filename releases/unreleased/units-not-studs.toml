@@ -1,0 +1,5 @@
+category = "improvement"
+subsystem = "editor"
+title = "Distances are in units, not studs"
+details = "Every distance the editor, the API reference and the guides show is now in units (one unit is still 0.35 m, so a 1.75 m character is 5 units tall). Nothing about sizes, speeds or projects changes: only the word."
+features = ["editor.building-tools"]

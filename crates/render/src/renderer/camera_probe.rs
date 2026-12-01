@@ -44,7 +44,7 @@ pub(super) const CAMERA_PROBE_SIZE: u32 = 128;
 /// drawn: what's reflected is taken to stand on the box's faces (box
 /// projection), and surfaces outside it reflect the sky.
 pub(super) const CAMERA_PROBE_HALF_SIZE: Vec3 = Vec3::new(100.0, 50.0, 100.0);
-/// How far inside the box's faces it fades in, in studs.
+/// How far inside the box's faces it fades in, in units.
 pub(super) const CAMERA_PROBE_BLEND: f32 = 25.0;
 /// The most GGX samples a texel its blur takes (the reflection quality's,
 /// up to this): Medium's. Its source is only [`CAMERA_PROBE_SIZE`] wide and
@@ -332,7 +332,10 @@ impl Schedule {
         })
     }
 
-    /// The probe as the shaders read it, once a whole cube is in its layer.
+    /// The probe as the shaders read it, once a whole cube is in its layer,
+    /// marked as the camera's (lighting.wgsl's `reflected_open` evens its
+    /// reflection out by the light around a surface: painted plants aren't
+    /// drawn in it, so it doesn't know a forest's canopy).
     pub(super) fn raw(&self) -> Option<ProbeRaw> {
         self.shown.map(|(layer, center)| {
             box_raw(
@@ -341,6 +344,7 @@ impl Schedule {
                 CAMERA_PROBE_BLEND,
                 layer,
             )
+            .camera()
         })
     }
 }

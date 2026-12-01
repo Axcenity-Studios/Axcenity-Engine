@@ -152,7 +152,7 @@ pub enum Insertable {
     Tool,
     /// The Tools the selected character carries.
     Inventory,
-    /// A Roblox-familiar front for the selected character's pieces.
+    /// One place for the selected character's pieces.
     Humanoid,
     /// A pad players' characters spawn on (Phase 47).
     SpawnLocation,
@@ -657,10 +657,10 @@ pub fn light_has_part_parent(world: &World, near: Option<InstanceId>) -> bool {
         .is_some_and(|instance| instance.class().is_base_part())
 }
 
-/// The size a new part of each shape starts with, in studs. Blocks and
+/// The size a new part of each shape starts with, in units. Blocks and
 /// wedges are the default Part size; spheres are 2 across; cylinders and
 /// capsules are 4 long (along X) and 2 across, so they look like what they
-/// are straight away; a corner wedge is a 2-stud cube's corner, so its
+/// are straight away; a corner wedge is a 2-unit cube's corner, so its
 /// slopes are 45°.
 fn new_part_size(shape: PartType) -> Vector3 {
     match shape {
@@ -720,7 +720,7 @@ pub fn create(world: &mut World, what: Insertable, position: Vector3) -> Instanc
                 Value::Vector3(Vector3::new(position.x, position.y + 2.0, position.z)),
             ),
         ],
-        // Lying on the ground at the focus point, reaching a stud above
+        // Lying on the ground at the focus point, reaching a unit above
         // and below it.
         Insertable::ProjectedDecal => vec![("Position", Value::Vector3(position))],
         // A pad with its bottom on the ground.
@@ -745,7 +745,7 @@ pub fn create(world: &mut World, what: Insertable, position: Vector3) -> Instanc
 }
 
 /// The car Insert > Vehicle makes, with no parent yet: a Model named Car
-/// whose 6×1×10 Chassis is two studs above `position` (where its wheels
+/// whose 6×1×10 Chassis is two units above `position` (where its wheels
 /// stand), facing -Z, with a VehicleSeat welded on its left-hand side, so a
 /// character walking into that side sits on it, and four VehicleWheels
 /// (the front two steer), each moving an anchored, uncolliding cylinder.
@@ -959,7 +959,7 @@ pub struct HealthBar {
     pub hud: InstanceId,
 }
 
-/// Insert > UI > Health bar: a BillboardGui two studs over the part of
+/// Insert > UI > Health bar: a BillboardGui two units over the part of
 /// `health`'s Model, holding a bar, and a ScreenGui with a bar at the top
 /// left of the screen. Each bar has the class `health-bar` and an
 /// ObjectValue named `Health` pointing at `health` (empty without one), so
@@ -1051,7 +1051,7 @@ pub fn health_bar(world: &mut World, health: Option<InstanceId>) -> HealthBar {
 /// Model or Folder in a place that's saved (see [`is_saved`]), or for an
 /// Animation, a part or a ScreenGui or frame it can animate. Otherwise a
 /// RemoteEvent (or RemoteFunction, BindableEvent or BindableFunction) goes
-/// into ReplicatedStorage (where both sides find it, as in Roblox), and
+/// into ReplicatedStorage (where both sides find it), and
 /// anything else into the Workspace. An Atmosphere, Clouds, Weather,
 /// OutlineEffect, ColorCorrectionEffect or lens effect goes into Lighting,
 /// and a Team
@@ -1499,7 +1499,7 @@ mod tests {
         assert_eq!(made.class(), ClassName::WeatherVolume);
         assert_eq!(Insertable::WeatherVolume.class(), ClassName::WeatherVolume);
         assert_eq!(Insertable::WeatherVolume.label(), "Weather Volume");
-        // Its bottom on the ground: 12 studs high, so its middle 6 up.
+        // Its bottom on the ground: 12 units high, so its middle 6 up.
         assert_eq!(
             made.property("Position"),
             Some(&Value::Vector3(Vector3::new(3.0, 7.0, -8.0)))

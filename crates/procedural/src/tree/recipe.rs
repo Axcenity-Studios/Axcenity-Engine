@@ -46,27 +46,27 @@ impl Default for TreeRecipe {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Trunk {
-    /// Studs from the ground to its tip.
+    /// Units from the ground to its tip.
     pub length: f32,
-    /// Studs, at the ground before the flare.
+    /// Units, at the ground before the flare.
     pub radius: f32,
     /// Its radius at the tip, as a share of `radius`.
     pub tip_radius: f32,
     /// How much wider it is right at the ground (root flare), as a share of
-    /// `radius`, fading out over `flare_height` studs.
+    /// `radius`, fading out over `flare_height` units.
     pub flare: f32,
     pub flare_height: f32,
     /// Degrees it leans from upright, toward a random side.
     pub lean: f32,
-    /// How far it wanders sideways (studs) and over how many studs of height
+    /// How far it wanders sideways (units) and over how many units of height
     /// one wave runs.
     pub wobble: f32,
     pub wobble_length: f32,
-    /// Studs it starts under the ground, so it meets a slope without a gap.
+    /// Units it starts under the ground, so it meets a slope without a gap.
     pub sink: f32,
     /// Root buttresses: how far each lobe stands out at the ground, as a
     /// share of the radius there, how many go round, and over how many
-    /// studs of height they sink into the trunk. Only the trunk's base
+    /// units of height they sink into the trunk. Only the trunk's base
     /// ([`MeshDetail::base_height`]) has them.
     pub buttress: f32,
     pub buttress_count: u32,
@@ -188,22 +188,22 @@ impl Default for BranchLevel {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MeshDetail {
-    /// Studs between the rings along a limb (each limb has at least 3 and
+    /// Units between the rings along a limb (each limb has at least 3 and
     /// at most 32 segments).
     pub segment_length: f32,
-    /// Corners around a ring per stud of its circumference, kept between
+    /// Corners around a ring per unit of its circumference, kept between
     /// `radial_min` and `radial_max`.
     pub radial_per_stud: f32,
     pub radial_min: u32,
     pub radial_max: u32,
-    /// Limbs thinner than this (studs, at their start) aren't made, nor
+    /// Limbs thinner than this (units, at their start) aren't made, nor
     /// anything that would grow on them.
     pub min_radius: f32,
     /// How much wider a limb is where it leaves its parent (a collar), as a
     /// share of its radius, fading out over about one and a half radii.
     pub collar: f32,
-    /// Studs of the trunk above the ground meshed finely, as its own
-    /// primitive (`TrunkBase`): rings every `base_ring_spacing` studs and
+    /// Units of the trunk above the ground meshed finely, as its own
+    /// primitive (`TrunkBase`): rings every `base_ring_spacing` units and
     /// `base_radial` times the trunk's corners, for the buttresses and
     /// relief the eye sees up close. 0 meshes the base as the rest.
     pub base_height: f32,
@@ -286,7 +286,7 @@ pub struct LodDetail {
     /// apart, and its rings have this share of the corners.
     pub segment_scale: f32,
     pub radial_scale: f32,
-    /// Limbs thinner than this (studs, at their start) are left out, with
+    /// Limbs thinner than this (units, at their start) are left out, with
     /// what grows on them.
     pub min_radius: f32,
     /// The trunk base's corners as a multiple of the trunk's (1: no
@@ -329,7 +329,7 @@ pub struct Leaves {
     pub clusters: f32,
     /// Leaves in each cluster, fanned round its stalk.
     pub per_cluster: u32,
-    /// A leaf's length in studs, give or take `size_jitter` (a share), and
+    /// A leaf's length in units, give or take `size_jitter` (a share), and
     /// its width as a share of its length.
     pub size: f32,
     pub size_jitter: f32,
@@ -351,7 +351,7 @@ pub struct Leaves {
     /// from every side.
     pub crossed: f32,
     /// 0 to 1: how much of the crown's inside is left as air pockets, and
-    /// about how big each is in studs.
+    /// about how big each is in units.
     pub pockets: f32,
     pub pocket_size: f32,
     /// Toward the top of the crown: how big the clusters are there (a
@@ -367,7 +367,7 @@ pub struct Leaves {
     pub roughness: f32,
     /// How much light passes through a leaf from behind.
     pub translucency: f32,
-    /// How far (studs) each leaf shivers in the wind.
+    /// How far (units) each leaf shivers in the wind.
     pub flutter: f32,
     /// A picture of leaves each leaf is drawn with, cut out by its alpha,
     /// and its normal map (OpenGL-style), relative to the recipe's folder;
@@ -498,14 +498,14 @@ pub struct Bark {
     /// Linear color, multiplied with the texture when there is one.
     pub color: [f32; 3],
     pub roughness: f32,
-    /// Studs one copy of the bark's textures covers around a limb and along
+    /// Units one copy of the bark's textures covers around a limb and along
     /// it.
     pub uv_tile: [f32; 2],
     /// The bark's color and normal maps (OpenGL-style, green up), relative
     /// to the recipe's folder; empty for none.
     pub texture: String,
     pub normal_map: String,
-    /// Degrees the bark's grain turns round a limb per stud along it (a
+    /// Degrees the bark's grain turns round a limb per unit along it (a
     /// spiral), continuous along each limb.
     pub twist: f32,
     /// 0 to 1: how weathered (grey, stripped) the bark is on the highest,

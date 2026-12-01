@@ -1,4 +1,4 @@
-//! Pictures for the blank templates (Baseplate and Empty), drawn with the
+//! Pictures for the blank templates (Ground and Empty), drawn with the
 //! painter from theme tokens so they follow the theme and accent: small
 //! isometric scenes of what the new world starts with, where the genre
 //! templates have screenshots.
@@ -10,7 +10,7 @@ use axcenity_project::Template;
 use super::icon_glow;
 use crate::theme::{self, Palette};
 
-/// The baseplate's grey, as the template's world has it (0.35, 0.37, 0.4).
+/// The ground plate's grey, as the template's world has it (0.35, 0.37, 0.4).
 const PLATE: Color32 = Color32::from_rgb(89, 94, 102);
 
 /// An isometric view: `center` is the world's origin on screen and `scale`
@@ -66,7 +66,7 @@ pub(super) fn blank_preview(
     };
     icon_glow(ui, iso.center, scale * 1.6, hover, palette);
     match template {
-        Template::Baseplate => baseplate(&painter, iso, hover, palette),
+        Template::Ground => ground_plate(&painter, iso, hover, palette),
         _ => empty(&painter, iso, hover, palette),
     }
 }
@@ -77,21 +77,21 @@ fn extent(template: Template) -> (f32, f32, f32) {
     match template {
         // The diamond's side corners, its back corner, and its front corner
         // with the slab's thickness under it.
-        Template::Baseplate => (1.732, -1.0, 1.0 + BASEPLATE_THICK),
+        Template::Ground => (1.732, -1.0, 1.0 + PLATE_THICK),
         // The grid's corners (it fades out before them, so a little less)
         // and the dashed box's top.
         _ => (EMPTY_REACH * 1.732 * 0.85, -1.5, EMPTY_REACH * 0.85),
     }
 }
 
-/// How thick the baseplate's slab is, in units.
-const BASEPLATE_THICK: f32 = 0.16;
+/// How thick the ground plate's slab is, in units.
+const PLATE_THICK: f32 = 0.16;
 /// How far the empty world's grid runs from the origin, in units.
 const EMPTY_REACH: f32 = 1.2;
 
-/// A grey slab with a stud grid on top and the character standing on it.
-fn baseplate(painter: &egui::Painter, iso: Iso, hover: f32, palette: &Palette) {
-    const THICK: f32 = BASEPLATE_THICK;
+/// A grey slab with a unit grid on top and the character standing on it.
+fn ground_plate(painter: &egui::Painter, iso: Iso, hover: f32, palette: &Palette) {
+    const THICK: f32 = PLATE_THICK;
     let edge = Stroke::new(
         1.0_f32,
         theme::mix(palette.border_strong, palette.accent, 0.35 + 0.45 * hover),

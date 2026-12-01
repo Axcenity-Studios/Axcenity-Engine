@@ -39,7 +39,7 @@ use crate::{Body, STEP_SECONDS, orientation_to_quat, to_vec3};
 /// enough that a motor keeps its speed under load, up to its max torque.
 const MOTOR_DAMPING: f32 = 1.0e8;
 
-/// How stiffly a servo holds its setpoint, in force (or torque) per stud
+/// How stiffly a servo holds its setpoint, in force (or torque) per unit
 /// (or radian): stiff enough to be a hard constraint, up to its max force.
 /// With no damping it closes the whole gap each step, so a servo holding a
 /// load sags by only a tenth of a degree or so.
@@ -47,7 +47,7 @@ const SERVO_STIFFNESS: f32 = 1.0e9;
 const SERVO_DAMPING: f32 = 0.0;
 
 /// How much shorter than its rope a winch's load can be and still count as
-/// hanging on it, in studs.
+/// hanging on it, in units.
 const WINCH_SLACK: f32 = 0.25;
 
 /// One constraint's joint in the simulation.
@@ -66,7 +66,7 @@ pub(crate) struct Joint {
     strength: Strength,
 }
 
-/// The most force (mass times studs a second squared) and torque a joint
+/// The most force (mass times units a second squared) and torque a joint
 /// takes before it breaks: infinite for one that never does.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Strength {
@@ -100,9 +100,9 @@ impl Strength {
 struct Setpoints {
     /// Radians, from where the joint was when the servo started.
     turn: Option<f32>,
-    /// Studs, likewise.
+    /// Units, likewise.
     slide: Option<f32>,
-    /// Studs, from the rope's `Length` when the winch started.
+    /// Units, from the rope's `Length` when the winch started.
     reeled: Option<f32>,
 }
 
@@ -111,7 +111,7 @@ struct Setpoints {
 struct Drive {
     /// Turning to an angle (radians) at up to a speed (radians a second).
     turn: Option<Servo>,
-    /// Sliding to a position (studs) at up to a speed (studs a second).
+    /// Sliding to a position (units) at up to a speed (units a second).
     slide: Option<Servo>,
     winch: Option<Winch>,
 }
@@ -623,12 +623,12 @@ fn angle(frame1: Pose, frame2: Pose) -> f32 {
     wrap(2.0 * turn.x.atan2(turn.w))
 }
 
-/// How far `frame2` is from `frame1` along `frame1`'s X axis, in studs.
+/// How far `frame2` is from `frame1` along `frame1`'s X axis, in units.
 fn offset(frame1: Pose, frame2: Pose) -> f32 {
     (frame2.translation - frame1.translation).dot(frame1.rotation * Vec3::X)
 }
 
-/// `CurrentAngle` (degrees), `CurrentPosition` and `CurrentLength` (studs)
+/// `CurrentAngle` (degrees), `CurrentPosition` and `CurrentLength` (units)
 /// of the constraint `id`, worked out from where its attachments are now:
 /// the name is one of [`CURRENT`], and the class has it. `None` otherwise,
 /// and 0 while an attachment isn't on a part.

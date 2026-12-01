@@ -4,7 +4,7 @@ description: "Collision groups, from game:GetService(\"PhysicsService\")."
 
 # PhysicsService
 
-Collision groups, from `game:GetService("PhysicsService")`. Changes last until Stop; the Collision Groups window (Model tab) sets the ones a game starts with.
+Collision groups, from `game:GetService("PhysicsService")`. Changes last until Stop; the Collision Groups window (Shape tab) sets the ones a game starts with.
 
 ### Functions
 

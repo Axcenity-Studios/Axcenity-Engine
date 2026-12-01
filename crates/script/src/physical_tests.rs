@@ -220,7 +220,7 @@ fn apply_force_pushes_for_one_step_or_the_time_given() {
         "workspace.Box:ApplyForce(Vector3.new(480, 0, 0))",
     );
     physics.step(&mut world, STEP);
-    // 480 for 1/60 s is an impulse of 8: 1 stud a second.
+    // 480 for 1/60 s is an impulse of 8: 1 unit a second.
     let velocity = vector(&world, part, "AssemblyLinearVelocity");
     assert!((velocity.x - 1.0).abs() < 1e-3, "{velocity:?}");
 

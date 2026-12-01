@@ -22,7 +22,7 @@ fn door(world: &mut World) -> InstanceId {
     prompt
 }
 
-/// A camera 10 studs back from the origin, looking at it.
+/// A camera 10 units back from the origin, looking at it.
 fn camera() -> Camera {
     Camera {
         position: Vec3::new(0.0, 0.0, 10.0),

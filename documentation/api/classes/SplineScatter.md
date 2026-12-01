@@ -1,5 +1,5 @@
 ---
-description: "Inside a Spline: places the models Models names along the curve every Spacing studs, or inside a Closed spline at Density, each turned, scaled and moved at random from Seed and stood on the surface below (none where it's steeper than MaxSlope)."
+description: "Inside a Spline: places the models Models names along the curve every Spacing units, or inside a Closed spline at Density, each turned, scaled and moved at random from Seed and stood on the surface below (none where it's steeper than MaxSlope)."
 ---
 
 # SplineScatter
@@ -8,7 +8,7 @@ description: "Inside a Spline: places the models Models names along the curve ev
 Instance.new("SplineScatter")
 ```
 
-Inside a Spline: places the models Models names along the curve every Spacing studs, or inside a Closed spline at Density, each turned, scaled and moved at random from Seed and stood on the surface below (none where it's steeper than MaxSlope). What it places is made again whenever the spline or its settings change and when the game starts; it's its children, but never saved (Bake in the editor keeps it).
+Inside a Spline: places the models Models names along the curve every Spacing units, or inside a Closed spline at Density, each turned, scaled and moved at random from Seed and stood on the surface below (none where it's steeper than MaxSlope). What it places is made again whenever the spline or its settings change and when the game starts; it's its children, but never saved (Bake in the editor keeps it).
 
 It also has every member of [Instance](Instance.md).
 
@@ -36,7 +36,7 @@ Which random layout it makes: the same seed, spline and settings give the same l
 SplineScatter.Spacing: number
 ```
 
-Studs between models along the curve (at least 0.5). 8 by default.
+Units between models along the curve (at least 0.5). 8 by default.
 
 #### FillInside
 
@@ -52,7 +52,7 @@ If true, it fills the inside of a Closed spline at Density instead of placing mo
 SplineScatter.Density: number
 ```
 
-Models per 100 square studs inside a Closed spline, with FillInside. 1 by default.
+Models per 100 square units inside a Closed spline, with FillInside. 1 by default.
 
 #### RotationRange
 
@@ -76,7 +76,7 @@ Each model is its own size times a random number between X and Y. (1, 1) by defa
 SplineScatter.Offset: number
 ```
 
-Each model along the curve is moved up to this many studs to one side or the other at random. 0 by default.
+Each model along the curve is moved up to this many units to one side or the other at random. 0 by default.
 
 #### AlignToSurface
 

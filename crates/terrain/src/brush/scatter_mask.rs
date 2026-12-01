@@ -22,21 +22,21 @@ use glam::Vec2;
 use crate::Placement;
 use crate::noise::{Noise, mix, smoothstep};
 
-/// At or past this height (studs, world Y; and at or below its negative),
+/// At or past this height (units, world Y; and at or below its negative),
 /// the height mask has no top (or bottom).
 pub const OPEN_HEIGHT: f32 = 10_000.0;
 /// Degrees over which the slope mask fades in and out at its two ends.
 pub const SLOPE_FADE: f32 = 5.0;
-/// Studs over which the height mask fades in and out at its two ends.
+/// Units over which the height mask fades in and out at its two ends.
 pub const HEIGHT_FADE: f32 = 4.0;
 /// How much higher (or lower) than a spot the ground round it has to be on
 /// average, as a share of the moisture reach, for the spot to count as
-/// fully wet (or dry): 0.8 studs with a reach of 16, which the middle of a
-/// wash 3 studs deep and 40 wide nearly is.
+/// fully wet (or dry): 0.8 units with a reach of 16, which the middle of a
+/// wash 3 units deep and 40 wide nearly is.
 pub const WET_RELIEF: f32 = 0.05;
-/// The moisture reach's range, in studs.
+/// The moisture reach's range, in units.
 pub const MOISTURE_REACH: (f32, f32) = (1.0, 256.0);
-/// The noise scale's range, in studs.
+/// The noise scale's range, in units.
 pub const NOISE_SCALE: (f32, f32) = (1.0, 2_000.0);
 
 /// Where a scatter item is placed more or less densely.
@@ -45,7 +45,7 @@ pub struct ScatterMask {
     /// 0 (off) to 1: how much the noise thins the item out between its
     /// patches. At 1 there's none between them.
     pub noise: f32,
-    /// Studs across a patch.
+    /// Units across a patch.
     pub noise_scale: f32,
     /// 0 to 1: how much of the ground the patches leave bare. 0.5 is
     /// about half.
@@ -59,13 +59,13 @@ pub struct ScatterMask {
     /// flat, 90 a wall).
     pub min_slope: f32,
     pub max_slope: f32,
-    /// The lowest and highest ground it's placed on, in studs (world Y).
+    /// The lowest and highest ground it's placed on, in units (world Y).
     pub min_height: f32,
     pub max_height: f32,
     /// -1 to 1: above 0 it prefers wet hollows, below 0 dry rises; 0
     /// doesn't look at moisture.
     pub moisture: f32,
-    /// Studs round a spot the ground is compared with, to tell a hollow
+    /// Units round a spot the ground is compared with, to tell a hollow
     /// from a rise: about half the width of the washes to pick out.
     pub moisture_reach: f32,
 }
@@ -166,7 +166,7 @@ impl ScatterMask {
         window(slope, (low, high), SLOPE_FADE, (0.0, 90.0))
     }
 
-    /// 0 to 1: the height mask for ground at `y` studs (world Y).
+    /// 0 to 1: the height mask for ground at `y` units (world Y).
     pub fn height_at(&self, y: f32) -> f32 {
         let Some((low, high)) = self.height_range() else {
             return 1.0;
@@ -236,7 +236,7 @@ fn window(value: f32, (low, high): (f32, f32), fade: f32, open: (f32, f32)) -> f
 
 /// How wet the ground is at sample coordinates (`gx`, `gz`), from its
 /// shape alone: 0 on a rise, 0.5 on flat or evenly sloping ground, 1 in a
-/// hollow. It's the mean height of two rings round the spot (`reach` studs
+/// hollow. It's the mean height of two rings round the spot (`reach` units
 /// and half that away, eight points each) less the spot's own height, as a
 /// share of `reach`: fully wet (or dry) from [`WET_RELIEF`]. Past the
 /// terrain's edge the rings read the edge's height.

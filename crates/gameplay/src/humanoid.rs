@@ -1,4 +1,4 @@
-//! Humanoid (Phase 46): a Roblox-familiar front for a character's pieces.
+//! Humanoid (Phase 46): one front for a character's pieces.
 //!
 //! A Humanoid finds (or makes) its parent's character controller, Health,
 //! Inventory and Animator, and stores nothing of its own but
@@ -556,7 +556,7 @@ pub struct Humanoids {
     /// standing.
     playing: HashMap<InstanceId, Option<&'static str>>,
     feet: HashMap<InstanceId, Vector3>,
-    /// How fast each walks across the ground, eased (studs a second), for
+    /// How fast each walks across the ground, eased (units a second), for
     /// its Animator's `Speed` parameter.
     speeds: HashMap<InstanceId, f32>,
     /// The navigation mesh walks plan on: the game's one mesh once the

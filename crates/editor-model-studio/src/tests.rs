@@ -146,7 +146,7 @@ fn a_move_handle_drag_moves_the_picked_face_as_one_undo_step() {
     assert!(pose.position.abs_diff_eq(Vec3::Y, 1e-6));
     assert!(pose.size.abs_diff_eq(Vec3::new(2.0, 0.0, 2.0), 1e-6));
 
-    // The editor's own Move handle, dragged up its Y arrow by 1.5 studs.
+    // The editor's own Move handle, dragged up its Y arrow by 1.5 units.
     let screen = screen();
     let id = axcenity_core::World::new()
         .create(axcenity_core::ClassName::Part)

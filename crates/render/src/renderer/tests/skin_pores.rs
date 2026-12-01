@@ -27,7 +27,7 @@ impl TextureSource for Flat {
     }
 }
 
-/// A skin square 4 studs wide facing the camera, its flat normal map at
+/// A skin square 4 units wide facing the camera, its flat normal map at
 /// `strength`, its texture coordinates scaled by `uv_scale` (how many of
 /// the skin's texture spaces it spans), under a sun from the upper right.
 fn square(strength: f32, uv_scale: f32) -> Vec<u8> {

@@ -1,7 +1,7 @@
 use super::*;
 use axcenity_core::Vector3;
 
-/// A terrain `height` studs tall with a layer, a biome holding a rule, a
+/// A terrain `height` units tall with a layer, a biome holding a rule, a
 /// rule of its own and water a quarter of the way up.
 fn setup(height: f32) -> (World, InstanceId) {
     let mut world = World::new();

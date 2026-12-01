@@ -1,4 +1,4 @@
-//! The ribbon's Solid Modeling group (Phase 50): Union, Negate, Intersect
+//! The ribbon's Combine group (Phase 50): Union, Negate, Intersect
 //! and Separate, each one undo step that keeps the whole world
 //! (`History::record_world`), Group as Mesh and Ungroup Mesh
 //! (`group_mesh.rs`), To Terrain (`to_terrain.rs`), and Conform to
@@ -22,7 +22,7 @@ use crate::history::{self, Place};
 use crate::theme::icons;
 use crate::tree;
 
-/// One of the Solid Modeling buttons.
+/// One of the Combine buttons.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SolidAction {
     Union,
@@ -112,7 +112,7 @@ impl SolidAction {
             }
             SolidAction::BlendIntoTerrain => {
                 "Level the Terrain under each selected part or model to its bottom and paint \
-                 it with the Terrain Studio's Paint layer, fading into the ground 6 studs \
+                 it with the Terrain Studio's Paint layer, fading into the ground 6 units \
                  around, so it neither floats nor sinks. One undo step."
             }
         }

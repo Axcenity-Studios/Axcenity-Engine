@@ -4,7 +4,7 @@
 
 -- Values --------------------------------------------------------------------
 
---- A position, size or direction in studs. Y is up.
+--- A position, size or direction in units. Y is up.
 declare extern type Vector3 with
 	--- The X component.
 	X: number
@@ -104,11 +104,11 @@ declare extern type CFrame with
 	Z: number
 	--- The same turn at the origin.
 	Rotation: CFrame
-	--- The way its front faces (its -Z), one stud long.
+	--- The way its front faces (its -Z), one unit long.
 	LookVector: Vector3
-	--- Its right side (its +X), one stud long.
+	--- Its right side (its +X), one unit long.
 	RightVector: Vector3
-	--- Its top (its +Y), one stud long.
+	--- Its top (its +Y), one unit long.
 	UpVector: Vector3
 	function __mul(self, other: CFrame): CFrame
 	function __mul(self, other: Vector3): Vector3
@@ -140,7 +140,7 @@ declare extern type Random with
 	function NextNumber(self, min: number?, max: number?): number
 	--- A whole number from `min` to `max`, both included.
 	function NextInteger(self, min: number, max: number): number
-	--- A direction one stud long, every direction equally likely.
+	--- A direction one unit long, every direction equally likely.
 	function NextUnitVector(self): Vector3
 	--- Puts the items of a list in a random order, in place.
 	function Shuffle(self, list: { any }): ()
@@ -180,7 +180,7 @@ end
 
 --- How a part weighs, grips and bounces. Where two parts touch, each coefficient is the average of theirs, weighted by their weights.
 declare extern type PhysicalProperties with
-	--- Mass per cubic stud, from 0.0001 to 100. Plastic is 1, Metal 7.85.
+	--- Mass per cubic unit, from 0.0001 to 100. Plastic is 1, Metal 7.85.
 	Density: number
 	--- From 0 (slides like ice) to 2 (grips).
 	Friction: number
@@ -316,7 +316,7 @@ declare extern type HttpService with
 	function GenerateGUID(self, wrapInCurlyBraces: boolean?): string
 end
 
---- Collision groups, from `game:GetService("PhysicsService")`. Changes last until Stop; the Collision Groups window (Model tab) sets the ones a game starts with.
+--- Collision groups, from `game:GetService("PhysicsService")`. Changes last until Stop; the Collision Groups window (Shape tab) sets the ones a game starts with.
 declare extern type PhysicsService with
 	--- Adds a collision group (at most 32, Default included). It collides with every group until set not to. Registering one that's there does nothing.
 	function RegisterCollisionGroup(self, name: string): ()
@@ -418,7 +418,7 @@ declare extern type QuestService with
 	function GetTitle(self, quest: string): string
 end
 
---- The game's own commands for the Developer Console (F9), from `game:GetService("ConsoleService")`. A LocalScript's commands run on that device, a Script's on the server.
+--- The game's own commands for the Game Console (F9), from `game:GetService("ConsoleService")`. A LocalScript's commands run on that device, a Script's on the server.
 declare extern type ConsoleService with
 	--- On the server: the `UserId`s of the players who may run its commands from another device, such as `{123}`. The device that hosts, or plays offline, always may.
 	AllowedUserIds: {number}
@@ -587,7 +587,7 @@ declare extern type UserGameSettings with
 	GraphicsQuality: EnumGraphicsQuality
 	--- The sun's shadow map: Off, Low (1024² × 2 cascades), Medium (2048² × 2), High (2048² × 3) or Ultra (4096² × 4), and how many spot lights cast shadows (none up to Low, then 2, 4, 8) and point lights (none up to Low, then 1, 2, 4).
 	ShadowQuality: EnumShadowQuality
-	--- The farthest shadows reach, in studs: a ceiling on `Lighting.ShadowDistance`.
+	--- The farthest shadows reach, in units: a ceiling on `Lighting.ShadowDistance`.
 	ShadowDistance: number
 	--- False turns bloom and tone mapping off, whatever Lighting asks for.
 	PostProcessing: boolean
@@ -653,7 +653,7 @@ declare extern type UserGameSettings with
 	RayTracedShadows: EnumRayTracedShadows
 	--- How many pixels ray traced sun shadows trace from: Half (one of each 2 × 2, about a quarter of the rays; every preset) or Full (sharper edges, much slower).
 	RayTracedShadowResolution: EnumRayTracedShadowResolution
-	--- How far from the camera ray traced effects see, in studs (50 to 5000): farther items are left out of the ray traced scene. 150 at Low, 250 at Medium, 400 at High, 800 at Ultra. nil goes back to the preset's.
+	--- How far from the camera ray traced effects see, in units (50 to 5000): farther items are left out of the ray traced scene. 150 at Low, 250 at Medium, 400 at High, 800 at Ultra. nil goes back to the preset's.
 	RayTracingDistance: number
 	--- Hardware ray traced ambient occlusion: Off, Low (2 rays per pixel), Medium (4) or High (8). Off at every preset. On, ambient occlusion is drawn even with AmbientOcclusion off, and things off screen darken corners too. With Hardware ray tracing off (the player's setting) or on a GPU that can't ray trace, it reads as chosen but only AmbientOcclusion's screen-space occlusion is drawn.
 	RayTracedAmbientOcclusion: EnumRayTracedAmbientOcclusion
@@ -749,11 +749,11 @@ end
 declare extern type RaycastResult with
 	--- The Part, MeshPart or Terrain the ray hit.
 	Instance: Instance
-	--- The point of contact, in studs.
+	--- The point of contact, in units.
 	Position: Vector3
 	--- The surface direction at the hit, pointing out.
 	Normal: Vector3
-	--- How far along the ray the hit is, in studs.
+	--- How far along the ray the hit is, in units.
 	Distance: number
 end
 
@@ -761,9 +761,9 @@ end
 declare extern type Ray with
 	--- Where it starts.
 	Origin: Vector3
-	--- Which way it goes, one stud long. Multiply it for `workspace:Raycast`: `workspace:Raycast(ray.Origin, ray.Direction * 500)`.
+	--- Which way it goes, one unit long. Multiply it for `workspace:Raycast`: `workspace:Raycast(ray.Origin, ray.Direction * 500)`.
 	Direction: Vector3
-	--- The same ray: its Direction is already one stud long.
+	--- The same ray: its Direction is already one unit long.
 	Unit: Ray
 end
 
@@ -775,9 +775,9 @@ declare extern type Mouse with
 	Y: number
 	--- The ray from the camera through the mouse (`CurrentCamera:ScreenPointToRay`).
 	UnitRay: Ray
-	--- The part under the mouse: the first collider along UnitRay within 1000 studs, or nil.
+	--- The part under the mouse: the first collider along UnitRay within 1000 units, or nil.
 	Target: Instance?
-	--- Where UnitRay first meets a collider, or the point 1000 studs along it.
+	--- Where UnitRay first meets a collider, or the point 1000 units along it.
 	Hit: CFrame
 end
 
@@ -1780,7 +1780,7 @@ declare extern type DataModel extends Instance with
 	SaveService: SaveService
 	--- The game's levels (same as `game:GetService("LevelService")`).
 	LevelService: LevelService
-	--- The game's Developer Console commands (same as `game:GetService("ConsoleService")`).
+	--- The game's Game Console commands (same as `game:GetService("ConsoleService")`).
 	ConsoleService: ConsoleService
 	--- Hosting and joining games (same as `game:GetService("NetworkService")`).
 	NetworkService: NetworkService
@@ -1803,9 +1803,9 @@ end
 
 --- The service that holds the 3D world. Parts inside it are drawn.
 declare extern type Workspace extends Instance with
-	--- The wind everywhere, in studs a second. It carries particles from emitters with WindAffectsDrag, pushes unanchored parts with WindAffected, carries Lighting's Clouds along (its level part), and blows the Weather's rain and snow.
+	--- The wind everywhere, in units a second. It carries particles from emitters with WindAffectsDrag, pushes unanchored parts with WindAffected, carries Lighting's Clouds along (its level part), and blows the Weather's rain and snow.
 	GlobalWind: Vector3
-	--- How hard unanchored parts and the characters are pulled down, in studs a second squared: 196.2 by default. Halve it and things fall slower and characters jump higher.
+	--- How hard unanchored parts and the characters are pulled down, in units a second squared: 196.2 by default. Halve it and things fall slower and characters jump higher.
 	Gravity: number
 	--- The most decals `workspace:SpawnDecal` keeps at once on each side: 200 by default. Past it, the oldest goes first.
 	MaxSpawnedDecals: number
@@ -1813,9 +1813,9 @@ declare extern type Workspace extends Instance with
 	PhysicsInterpolation: boolean
 	--- On, each device only has what's near it (world streaming): joined players' devices are sent only what's within their radius, and the rest stays off the GPU. Off by default, so a project plays exactly as before.
 	StreamingEnabled: boolean
-	--- Everything nearer than this many studs is always loaded: 64 by default.
+	--- Everything nearer than this many units is always loaded: 64 by default.
 	StreamingMinRadius: number
-	--- Things load out to this many studs, as the network and the machine allow, and unload a bit past it: 1024 by default. Never less than StreamingMinRadius.
+	--- Things load out to this many units, as the network and the machine allow, and unload a bit past it: 1024 by default. Never less than StreamingMinRadius.
 	StreamingTargetRadius: number
 	--- The camera the player sees through. Set it to a Camera object to look through that Camera (its `Viewpoint`), and to nil to go back to the player's own camera. LocalScripts only.
 	CurrentCamera: Camera
@@ -1832,11 +1832,11 @@ declare extern type Workspace extends Instance with
 	function Shapecast(self, part: Instance, direction: Vector3, params: RaycastParams?): RaycastResult?
 	--- The parts whose bounding boxes overlap the box of `size` at `cframe`, in Explorer order. Terrain isn't listed.
 	function GetPartBoundsInBox(self, cframe: CFrame, size: Vector3, params: OverlapParams?): {Instance}
-	--- The parts whose bounding boxes are within `radius` studs of `position`, in Explorer order. Terrain isn't listed.
+	--- The parts whose bounding boxes are within `radius` units of `position`, in Explorer order. Terrain isn't listed.
 	function GetPartBoundsInRadius(self, position: Vector3, radius: number, params: OverlapParams?): {Instance}
 	--- The parts whose shapes overlap `part`'s, not counting it, in Explorer order: what's inside a trigger zone. Terrain isn't listed.
 	function GetPartsInPart(self, part: Instance, params: OverlapParams?): {Instance}
-	--- Places a ProjectedDecal of the picture `texture` (a project path, such as "assets/textures/hole.png") at `cframe`, facing its LookVector, `size` studs (a Vector3: width, height, depth; or a number for a cube), and returns it. It fades out over the last second of `lifetime` seconds (10 if left out) and is then destroyed. Past the Workspace's MaxSpawnedDecals, the oldest goes first. For bullet holes: `workspace:SpawnDecal("assets/textures/hole.png", CFrame.lookAt(hit.Position, hit.Position + hit.Normal), 0.5, 20)`.
+	--- Places a ProjectedDecal of the picture `texture` (a project path, such as "assets/textures/hole.png") at `cframe`, facing its LookVector, `size` units (a Vector3: width, height, depth; or a number for a cube), and returns it. It fades out over the last second of `lifetime` seconds (10 if left out) and is then destroyed. Past the Workspace's MaxSpawnedDecals, the oldest goes first. For bullet holes: `workspace:SpawnDecal("assets/textures/hole.png", CFrame.lookAt(hit.Position, hit.Position + hit.Normal), 0.5, 20)`.
 	function SpawnDecal(self, texture: string, cframe: CFrame, size: Vector3 | number, lifetime: number?): Instance
 end
 
@@ -1873,7 +1873,7 @@ end
 declare extern type Lighting extends Instance with
 	--- If false, the sun casts no shadows. Turn this off on low-end machines.
 	ShadowsEnabled: boolean
-	--- How far from the camera sun shadows reach, in studs. Shorter distances give sharper shadows.
+	--- How far from the camera sun shadows reach, in units. Shorter distances give sharper shadows.
 	ShadowDistance: number
 	--- How soft shadow edges are, from 0 (crisp) to 1 (very soft). Edges stay sharp where a part touches what it shades and soften further away, like real shadows.
 	ShadowSoftness: number
@@ -1891,9 +1891,9 @@ declare extern type Lighting extends Instance with
 	SkyImage: string
 	--- The color far things fade into with distance fog (FogStart to FogEnd). Not used while Lighting has an Atmosphere, whose fog takes the sky's color.
 	FogColor: Color3
-	--- How many studs from the camera distance fog starts. Nearer is clear.
+	--- How many units from the camera distance fog starts. Nearer is clear.
 	FogStart: number
-	--- How many studs from the camera everything is FogColor, including the sky. The default, 100000, is further than anything is seen, so there's no fog. An Atmosphere's fog takes its place.
+	--- How many units from the camera everything is FogColor, including the sky. The default, 100000, is further than anything is seen, so there's no fog. An Atmosphere's fog takes its place.
 	FogEnd: number
 	--- If false, the scene is drawn with no tone mapping or bloom.
 	PostProcessingEnabled: boolean
@@ -1963,11 +1963,11 @@ declare extern type Part extends Instance with
 	Anchored: boolean
 	--- Block, Ball, Cylinder (along X), Wedge, Capsule (along X, with round ends) or CornerWedge (rising to a point over its back right corner).
 	Shape: EnumPartType | "Block" | "Ball" | "Cylinder" | "Wedge" | "Capsule" | "CornerWedge"
-	--- Where the part's center is, in studs. Setting it on an unanchored part teleports it and stops it moving.
+	--- Where the part's center is, in units. Setting it on an unanchored part teleports it and stops it moving.
 	Position: Vector3
 	--- Rotation in degrees around X, Y and Z, applied Z first, then X, then Y.
 	Orientation: Vector3
-	--- The part's size in studs along X, Y and Z.
+	--- The part's size in units along X, Y and Z.
 	Size: Vector3
 	--- Where the part's pivot is, from its center, and how it's turned: the point the editor's Move and Rotate tools hold it by and turn it about (set with the Pivot tool). At the center, unturned, at first.
 	PivotOffset: CFrame
@@ -1995,7 +1995,7 @@ declare extern type Part extends Instance with
 	EmissiveColor: Color3
 	--- How brightly the part glows in EmissiveColor: 0 is no glow, 1 as bright as a white surface in full light, higher values bloom.
 	Emission: number
-	--- Studs one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
+	--- Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
 	TileSize: number
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
@@ -2007,7 +2007,7 @@ declare extern type Part extends Instance with
 	Massless: boolean
 	--- Its own density, friction, elasticity and their weights (`PhysicalProperties.new(...)`), or nil for its Material's. Read `CurrentPhysicalProperties` for the ones in use.
 	CustomPhysicalProperties: PhysicalProperties?
-	--- How fast the part moves, in studs a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
+	--- How fast the part moves, in units a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
 	AssemblyLinearVelocity: Vector3
 	--- How fast the part spins, in radians a second around each world axis. Physics updates it; setting it spins the part.
 	AssemblyAngularVelocity: Vector3
@@ -2052,7 +2052,7 @@ declare extern type Part extends Instance with
 	function SetNetworkOwner(self, player: Instance?): ()
 	--- Scripts only: the Player whose device simulates this part's assembly now, or nil for the server. An anchored part has no owner (an error). Scripts only.
 	function GetNetworkOwner(self): Instance?
-	--- Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 studs, else the server. Scripts only.
+	--- Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 units, else the server. Scripts only.
 	function SetNetworkOwnershipAuto(self): ()
 	--- Scripts only: true after SetNetworkOwnershipAuto, until SetNetworkOwner. Scripts only.
 	function GetNetworkOwnershipAuto(self): boolean
@@ -2078,11 +2078,11 @@ declare extern type MeshPart extends Instance with
 	MeshId: string
 	--- A material file in the project, such as "assets/materials/brick.material.json", drawn in place of every material of the model, except one a SurfaceAppearance replaces. Empty for none.
 	MaterialVariant: string
-	--- Where the center of the model's box is, in studs. Setting it on an unanchored part teleports it and stops it moving.
+	--- Where the center of the model's box is, in units. Setting it on an unanchored part teleports it and stops it moving.
 	Position: Vector3
 	--- Rotation in degrees around X, Y and Z, applied Z first, then X, then Y.
 	Orientation: Vector3
-	--- The size of the model's box in studs along X, Y and Z. The model stretches to fill it.
+	--- The size of the model's box in units along X, Y and Z. The model stretches to fill it.
 	Size: Vector3
 	--- Where the part's pivot is, from its center, and how it's turned: the point the editor's Move and Rotate tools hold it by and turn it about (set with the Pivot tool). At the center, unturned, at first.
 	PivotOffset: CFrame
@@ -2106,7 +2106,7 @@ declare extern type MeshPart extends Instance with
 	Massless: boolean
 	--- Its own density, friction, elasticity and their weights (`PhysicalProperties.new(...)`), or nil for Plastic's. Read `CurrentPhysicalProperties` for the ones in use.
 	CustomPhysicalProperties: PhysicalProperties?
-	--- How fast the part moves, in studs a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
+	--- How fast the part moves, in units a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
 	AssemblyLinearVelocity: Vector3
 	--- How fast the part spins, in radians a second around each world axis. Physics updates it; setting it spins the part.
 	AssemblyAngularVelocity: Vector3
@@ -2151,7 +2151,7 @@ declare extern type MeshPart extends Instance with
 	function SetNetworkOwner(self, player: Instance?): ()
 	--- Scripts only: the Player whose device simulates this part's assembly now, or nil for the server. An anchored part has no owner (an error). Scripts only.
 	function GetNetworkOwner(self): Instance?
-	--- Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 studs, else the server. Scripts only.
+	--- Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 units, else the server. Scripts only.
 	function SetNetworkOwnershipAuto(self): ()
 	--- Scripts only: true after SetNetworkOwnershipAuto, until SetNetworkOwner. Scripts only.
 	function GetNetworkOwnershipAuto(self): boolean
@@ -2169,17 +2169,17 @@ declare extern type MeshPart extends Instance with
 	function GetMass(self): number
 end
 
---- Parts combined into one solid by Union or Intersect (Model ▸ Solid Modeling), or by `UnionAsync`, `SubtractAsync` or `IntersectAsync`. Drawn and collided as its model, which the editor saves as `<name>.union.glb` in `assets/models`; each face keeps the color and material of the part it came from unless UsePartColor is on. The editor keeps the parts it was made of inside it, hidden, so Separate can give them back.
+--- Parts combined into one solid by Union or Intersect (Shape ▸ Combine), or by `UnionAsync`, `SubtractAsync` or `IntersectAsync`. Drawn and collided as its model, which the editor saves as `<name>.union.glb` in `assets/models`; each face keeps the color and material of the part it came from unless UsePartColor is on. The editor keeps the parts it was made of inside it, hidden, so Separate can give them back.
 declare extern type UnionOperation extends Instance with
 	--- If true, the part stays where it is. If false, it falls and collides with other parts.
 	Anchored: boolean
 	--- The model's glTF or FBX file, inside the project folder, such as "assets/models/chair.glb"; `#` after it picks objects in the file ("assets/models/props.fbx#Bench"). The editor's Import Model sets it.
 	MeshId: string
-	--- Where the center of the model's box is, in studs. Setting it on an unanchored part teleports it and stops it moving.
+	--- Where the center of the model's box is, in units. Setting it on an unanchored part teleports it and stops it moving.
 	Position: Vector3
 	--- Rotation in degrees around X, Y and Z, applied Z first, then X, then Y.
 	Orientation: Vector3
-	--- The size of the model's box in studs along X, Y and Z. The model stretches to fill it.
+	--- The size of the model's box in units along X, Y and Z. The model stretches to fill it.
 	Size: Vector3
 	--- Where the part's pivot is, from its center, and how it's turned: the point the editor's Move and Rotate tools hold it by and turn it about (set with the Pivot tool). At the center, unturned, at first.
 	PivotOffset: CFrame
@@ -2207,7 +2207,7 @@ declare extern type UnionOperation extends Instance with
 	Massless: boolean
 	--- Its own density, friction, elasticity and their weights (`PhysicalProperties.new(...)`), or nil for Plastic's. Read `CurrentPhysicalProperties` for the ones in use.
 	CustomPhysicalProperties: PhysicalProperties?
-	--- How fast the part moves, in studs a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
+	--- How fast the part moves, in units a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
 	AssemblyLinearVelocity: Vector3
 	--- How fast the part spins, in radians a second around each world axis. Physics updates it; setting it spins the part.
 	AssemblyAngularVelocity: Vector3
@@ -2252,7 +2252,7 @@ declare extern type UnionOperation extends Instance with
 	function SetNetworkOwner(self, player: Instance?): ()
 	--- Scripts only: the Player whose device simulates this part's assembly now, or nil for the server. An anchored part has no owner (an error). Scripts only.
 	function GetNetworkOwner(self): Instance?
-	--- Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 studs, else the server. Scripts only.
+	--- Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 units, else the server. Scripts only.
 	function SetNetworkOwnershipAuto(self): ()
 	--- Scripts only: true after SetNetworkOwnershipAuto, until SetNetworkOwner. Scripts only.
 	function GetNetworkOwnershipAuto(self): boolean
@@ -2270,17 +2270,17 @@ declare extern type UnionOperation extends Instance with
 	function GetMass(self): number
 end
 
---- A part made negative by Negate (Model ▸ Solid Modeling): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. A Part, a MeshPart or a union can be negated (a MeshPart or union is cut as its model, MeshId, and kept inside it); negate it again to turn it back into what it was. Everything a Part has.
+--- A part made negative by Negate (Shape ▸ Combine): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. A Part, a MeshPart or a union can be negated (a MeshPart or union is cut as its model, MeshId, and kept inside it); negate it again to turn it back into what it was. Everything a Part has.
 declare extern type NegateOperation extends Instance with
 	--- If true, the part stays where it is. If false, it falls and collides with other parts.
 	Anchored: boolean
 	--- Block, Ball, Cylinder (along X), Wedge, Capsule (along X, with round ends) or CornerWedge (rising to a point over its back right corner).
 	Shape: EnumPartType | "Block" | "Ball" | "Cylinder" | "Wedge" | "Capsule" | "CornerWedge"
-	--- Where the part's center is, in studs. Setting it on an unanchored part teleports it and stops it moving.
+	--- Where the part's center is, in units. Setting it on an unanchored part teleports it and stops it moving.
 	Position: Vector3
 	--- Rotation in degrees around X, Y and Z, applied Z first, then X, then Y.
 	Orientation: Vector3
-	--- The part's size in studs along X, Y and Z.
+	--- The part's size in units along X, Y and Z.
 	Size: Vector3
 	--- Where the part's pivot is, from its center, and how it's turned: the point the editor's Move and Rotate tools hold it by and turn it about (set with the Pivot tool). At the center, unturned, at first.
 	PivotOffset: CFrame
@@ -2308,7 +2308,7 @@ declare extern type NegateOperation extends Instance with
 	EmissiveColor: Color3
 	--- How brightly the part glows in EmissiveColor: 0 is no glow, 1 as bright as a white surface in full light, higher values bloom.
 	Emission: number
-	--- Studs one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
+	--- Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
 	TileSize: number
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
@@ -2320,7 +2320,7 @@ declare extern type NegateOperation extends Instance with
 	Massless: boolean
 	--- Its own density, friction, elasticity and their weights (`PhysicalProperties.new(...)`), or nil for its Material's. Read `CurrentPhysicalProperties` for the ones in use.
 	CustomPhysicalProperties: PhysicalProperties?
-	--- How fast the part moves, in studs a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
+	--- How fast the part moves, in units a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
 	AssemblyLinearVelocity: Vector3
 	--- How fast the part spins, in radians a second around each world axis. Physics updates it; setting it spins the part.
 	AssemblyAngularVelocity: Vector3
@@ -2367,7 +2367,7 @@ declare extern type NegateOperation extends Instance with
 	function SetNetworkOwner(self, player: Instance?): ()
 	--- Scripts only: the Player whose device simulates this part's assembly now, or nil for the server. An anchored part has no owner (an error). Scripts only.
 	function GetNetworkOwner(self): Instance?
-	--- Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 studs, else the server. Scripts only.
+	--- Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 units, else the server. Scripts only.
 	function SetNetworkOwnershipAuto(self): ()
 	--- Scripts only: true after SetNetworkOwnershipAuto, until SetNetworkOwner. Scripts only.
 	function GetNetworkOwnershipAuto(self): boolean
@@ -2385,7 +2385,7 @@ declare extern type NegateOperation extends Instance with
 	function GetMass(self): number
 end
 
---- The parts a MeshPart made by Group as Mesh (Model ▸ Solid Modeling) was made of, kept inside it for Ungroup Mesh. Like a UnionOperation's parts, everything inside it is out of the world: not drawn, colliding or hit by raycasts. The Explorer lists them, dimmed, so they can be looked at.
+--- The parts a MeshPart made by Group as Mesh (Shape ▸ Combine) was made of, kept inside it for Ungroup Mesh. Like a UnionOperation's parts, everything inside it is out of the world: not drawn, colliding or hit by raycasts. The Explorer lists them, dimmed, so they can be looked at.
 declare extern type GroupedParts extends Instance with
 	--- Where the grouped MeshPart it's in was when Group as Mesh made it. Ungroup Mesh moves and turns the parts by how the MeshPart has moved and turned since.
 	Origin: CFrame
@@ -2400,11 +2400,11 @@ declare extern type Seat extends Instance with
 	Anchored: boolean
 	--- Block, Ball, Cylinder (along X), Wedge, Capsule (along X, with round ends) or CornerWedge (rising to a point over its back right corner).
 	Shape: EnumPartType | "Block" | "Ball" | "Cylinder" | "Wedge" | "Capsule" | "CornerWedge"
-	--- Where the part's center is, in studs. Setting it on an unanchored part teleports it and stops it moving.
+	--- Where the part's center is, in units. Setting it on an unanchored part teleports it and stops it moving.
 	Position: Vector3
 	--- Rotation in degrees around X, Y and Z, applied Z first, then X, then Y.
 	Orientation: Vector3
-	--- The part's size in studs along X, Y and Z.
+	--- The part's size in units along X, Y and Z.
 	Size: Vector3
 	--- Where the part's pivot is, from its center, and how it's turned: the point the editor's Move and Rotate tools hold it by and turn it about (set with the Pivot tool). At the center, unturned, at first.
 	PivotOffset: CFrame
@@ -2432,7 +2432,7 @@ declare extern type Seat extends Instance with
 	EmissiveColor: Color3
 	--- How brightly the part glows in EmissiveColor: 0 is no glow, 1 as bright as a white surface in full light, higher values bloom.
 	Emission: number
-	--- Studs one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
+	--- Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
 	TileSize: number
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
@@ -2444,7 +2444,7 @@ declare extern type Seat extends Instance with
 	Massless: boolean
 	--- Its own density, friction, elasticity and their weights (`PhysicalProperties.new(...)`), or nil for its Material's. Read `CurrentPhysicalProperties` for the ones in use.
 	CustomPhysicalProperties: PhysicalProperties?
-	--- How fast the part moves, in studs a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
+	--- How fast the part moves, in units a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
 	AssemblyLinearVelocity: Vector3
 	--- How fast the part spins, in radians a second around each world axis. Physics updates it; setting it spins the part.
 	AssemblyAngularVelocity: Vector3
@@ -2497,7 +2497,7 @@ declare extern type Seat extends Instance with
 	function SetNetworkOwner(self, player: Instance?): ()
 	--- Scripts only: the Player whose device simulates this part's assembly now, or nil for the server. An anchored part has no owner (an error). Scripts only.
 	function GetNetworkOwner(self): Instance?
-	--- Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 studs, else the server. Scripts only.
+	--- Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 units, else the server. Scripts only.
 	function SetNetworkOwnershipAuto(self): ()
 	--- Scripts only: true after SetNetworkOwnershipAuto, until SetNetworkOwner. Scripts only.
 	function GetNetworkOwnershipAuto(self): boolean
@@ -2521,11 +2521,11 @@ declare extern type VehicleSeat extends Instance with
 	Anchored: boolean
 	--- Block, Ball, Cylinder (along X), Wedge, Capsule (along X, with round ends) or CornerWedge (rising to a point over its back right corner).
 	Shape: EnumPartType | "Block" | "Ball" | "Cylinder" | "Wedge" | "Capsule" | "CornerWedge"
-	--- Where the part's center is, in studs. Setting it on an unanchored part teleports it and stops it moving.
+	--- Where the part's center is, in units. Setting it on an unanchored part teleports it and stops it moving.
 	Position: Vector3
 	--- Rotation in degrees around X, Y and Z, applied Z first, then X, then Y.
 	Orientation: Vector3
-	--- The part's size in studs along X, Y and Z.
+	--- The part's size in units along X, Y and Z.
 	Size: Vector3
 	--- Where the part's pivot is, from its center, and how it's turned: the point the editor's Move and Rotate tools hold it by and turn it about (set with the Pivot tool). At the center, unturned, at first.
 	PivotOffset: CFrame
@@ -2553,7 +2553,7 @@ declare extern type VehicleSeat extends Instance with
 	EmissiveColor: Color3
 	--- How brightly the part glows in EmissiveColor: 0 is no glow, 1 as bright as a white surface in full light, higher values bloom.
 	Emission: number
-	--- Studs one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
+	--- Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
 	TileSize: number
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
@@ -2565,7 +2565,7 @@ declare extern type VehicleSeat extends Instance with
 	Massless: boolean
 	--- Its own density, friction, elasticity and their weights (`PhysicalProperties.new(...)`), or nil for its Material's. Read `CurrentPhysicalProperties` for the ones in use.
 	CustomPhysicalProperties: PhysicalProperties?
-	--- How fast the part moves, in studs a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
+	--- How fast the part moves, in units a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
 	AssemblyLinearVelocity: Vector3
 	--- How fast the part spins, in radians a second around each world axis. Physics updates it; setting it spins the part.
 	AssemblyAngularVelocity: Vector3
@@ -2581,9 +2581,9 @@ declare extern type VehicleSeat extends Instance with
 	Disabled: boolean
 	--- An Attachment where a sitting character's feet go, or nil for the middle of the seat's top face.
 	SeatOffset: Instance?
-	--- Studs a second the driven wheels stop pushing at. They push less the closer the car gets.
+	--- Units a second the driven wheels stop pushing at. They push less the closer the car gets.
 	MaxSpeed: number
-	--- How hard the driven wheels push at full Throttle: studs a second squared on flat ground, whatever the car weighs. At the default 80 a car climbs slopes up to about 24°.
+	--- How hard the driven wheels push at full Throttle: units a second squared on flat ground, whatever the car weighs. At the default 80 a car climbs slopes up to about 24°.
 	Torque: number
 	--- Degrees a second the steering wheels turn toward where Steer points them.
 	TurnSpeed: number
@@ -2632,7 +2632,7 @@ declare extern type VehicleSeat extends Instance with
 	function SetNetworkOwner(self, player: Instance?): ()
 	--- Scripts only: the Player whose device simulates this part's assembly now, or nil for the server. An anchored part has no owner (an error). Scripts only.
 	function GetNetworkOwner(self): Instance?
-	--- Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 studs, else the server. Scripts only.
+	--- Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 units, else the server. Scripts only.
 	function SetNetworkOwnershipAuto(self): ()
 	--- Scripts only: true after SetNetworkOwnershipAuto, until SetNetworkOwner. Scripts only.
 	function GetNetworkOwnershipAuto(self): boolean
@@ -2656,11 +2656,11 @@ declare extern type DamageZone extends Instance with
 	Anchored: boolean
 	--- Block, Ball, Cylinder (along X), Wedge, Capsule (along X, with round ends) or CornerWedge (rising to a point over its back right corner).
 	Shape: EnumPartType | "Block" | "Ball" | "Cylinder" | "Wedge" | "Capsule" | "CornerWedge"
-	--- Where the part's center is, in studs. Setting it on an unanchored part teleports it and stops it moving.
+	--- Where the part's center is, in units. Setting it on an unanchored part teleports it and stops it moving.
 	Position: Vector3
 	--- Rotation in degrees around X, Y and Z, applied Z first, then X, then Y.
 	Orientation: Vector3
-	--- The part's size in studs along X, Y and Z.
+	--- The part's size in units along X, Y and Z.
 	Size: Vector3
 	--- Where the part's pivot is, from its center, and how it's turned: the point the editor's Move and Rotate tools hold it by and turn it about (set with the Pivot tool). At the center, unturned, at first.
 	PivotOffset: CFrame
@@ -2688,7 +2688,7 @@ declare extern type DamageZone extends Instance with
 	EmissiveColor: Color3
 	--- How brightly the part glows in EmissiveColor: 0 is no glow, 1 as bright as a white surface in full light, higher values bloom.
 	Emission: number
-	--- Studs one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
+	--- Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
 	TileSize: number
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
@@ -2700,7 +2700,7 @@ declare extern type DamageZone extends Instance with
 	Massless: boolean
 	--- Its own density, friction, elasticity and their weights (`PhysicalProperties.new(...)`), or nil for its Material's. Read `CurrentPhysicalProperties` for the ones in use.
 	CustomPhysicalProperties: PhysicalProperties?
-	--- How fast the part moves, in studs a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
+	--- How fast the part moves, in units a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
 	AssemblyLinearVelocity: Vector3
 	--- How fast the part spins, in radians a second around each world axis. Physics updates it; setting it spins the part.
 	AssemblyAngularVelocity: Vector3
@@ -2747,7 +2747,7 @@ declare extern type DamageZone extends Instance with
 	function SetNetworkOwner(self, player: Instance?): ()
 	--- Scripts only: the Player whose device simulates this part's assembly now, or nil for the server. An anchored part has no owner (an error). Scripts only.
 	function GetNetworkOwner(self): Instance?
-	--- Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 studs, else the server. Scripts only.
+	--- Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 units, else the server. Scripts only.
 	function SetNetworkOwnershipAuto(self): ()
 	--- Scripts only: true after SetNetworkOwnershipAuto, until SetNetworkOwner. Scripts only.
 	function GetNetworkOwnershipAuto(self): boolean
@@ -2771,11 +2771,11 @@ declare extern type ReverbZone extends Instance with
 	Anchored: boolean
 	--- Block, Ball, Cylinder (along X), Wedge, Capsule (along X, with round ends) or CornerWedge (rising to a point over its back right corner).
 	Shape: EnumPartType | "Block" | "Ball" | "Cylinder" | "Wedge" | "Capsule" | "CornerWedge"
-	--- Where the part's center is, in studs. Setting it on an unanchored part teleports it and stops it moving.
+	--- Where the part's center is, in units. Setting it on an unanchored part teleports it and stops it moving.
 	Position: Vector3
 	--- Rotation in degrees around X, Y and Z, applied Z first, then X, then Y.
 	Orientation: Vector3
-	--- The part's size in studs along X, Y and Z.
+	--- The part's size in units along X, Y and Z.
 	Size: Vector3
 	--- Where the part's pivot is, from its center, and how it's turned: the point the editor's Move and Rotate tools hold it by and turn it about (set with the Pivot tool). At the center, unturned, at first.
 	PivotOffset: CFrame
@@ -2803,7 +2803,7 @@ declare extern type ReverbZone extends Instance with
 	EmissiveColor: Color3
 	--- How brightly the part glows in EmissiveColor: 0 is no glow, 1 as bright as a white surface in full light, higher values bloom.
 	Emission: number
-	--- Studs one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
+	--- Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
 	TileSize: number
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
@@ -2815,7 +2815,7 @@ declare extern type ReverbZone extends Instance with
 	Massless: boolean
 	--- Its own density, friction, elasticity and their weights (`PhysicalProperties.new(...)`), or nil for its Material's. Read `CurrentPhysicalProperties` for the ones in use.
 	CustomPhysicalProperties: PhysicalProperties?
-	--- How fast the part moves, in studs a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
+	--- How fast the part moves, in units a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
 	AssemblyLinearVelocity: Vector3
 	--- How fast the part spins, in radians a second around each world axis. Physics updates it; setting it spins the part.
 	AssemblyAngularVelocity: Vector3
@@ -2864,7 +2864,7 @@ declare extern type ReverbZone extends Instance with
 	function SetNetworkOwner(self, player: Instance?): ()
 	--- Scripts only: the Player whose device simulates this part's assembly now, or nil for the server. An anchored part has no owner (an error). Scripts only.
 	function GetNetworkOwner(self): Instance?
-	--- Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 studs, else the server. Scripts only.
+	--- Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 units, else the server. Scripts only.
 	function SetNetworkOwnershipAuto(self): ()
 	--- Scripts only: true after SetNetworkOwnershipAuto, until SetNetworkOwner. Scripts only.
 	function GetNetworkOwnershipAuto(self): boolean
@@ -2888,11 +2888,11 @@ declare extern type SpawnLocation extends Instance with
 	Anchored: boolean
 	--- Block, Ball, Cylinder (along X), Wedge, Capsule (along X, with round ends) or CornerWedge (rising to a point over its back right corner).
 	Shape: EnumPartType | "Block" | "Ball" | "Cylinder" | "Wedge" | "Capsule" | "CornerWedge"
-	--- Where the part's center is, in studs. Setting it on an unanchored part teleports it and stops it moving.
+	--- Where the part's center is, in units. Setting it on an unanchored part teleports it and stops it moving.
 	Position: Vector3
 	--- Rotation in degrees around X, Y and Z, applied Z first, then X, then Y.
 	Orientation: Vector3
-	--- The part's size in studs along X, Y and Z.
+	--- The part's size in units along X, Y and Z.
 	Size: Vector3
 	--- Where the part's pivot is, from its center, and how it's turned: the point the editor's Move and Rotate tools hold it by and turn it about (set with the Pivot tool). At the center, unturned, at first.
 	PivotOffset: CFrame
@@ -2920,7 +2920,7 @@ declare extern type SpawnLocation extends Instance with
 	EmissiveColor: Color3
 	--- How brightly the part glows in EmissiveColor: 0 is no glow, 1 as bright as a white surface in full light, higher values bloom.
 	Emission: number
-	--- Studs one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
+	--- Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
 	TileSize: number
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
@@ -2932,7 +2932,7 @@ declare extern type SpawnLocation extends Instance with
 	Massless: boolean
 	--- Its own density, friction, elasticity and their weights (`PhysicalProperties.new(...)`), or nil for its Material's. Read `CurrentPhysicalProperties` for the ones in use.
 	CustomPhysicalProperties: PhysicalProperties?
-	--- How fast the part moves, in studs a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
+	--- How fast the part moves, in units a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
 	AssemblyLinearVelocity: Vector3
 	--- How fast the part spins, in radians a second around each world axis. Physics updates it; setting it spins the part.
 	AssemblyAngularVelocity: Vector3
@@ -2985,7 +2985,7 @@ declare extern type SpawnLocation extends Instance with
 	function SetNetworkOwner(self, player: Instance?): ()
 	--- Scripts only: the Player whose device simulates this part's assembly now, or nil for the server. An anchored part has no owner (an error). Scripts only.
 	function GetNetworkOwner(self): Instance?
-	--- Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 studs, else the server. Scripts only.
+	--- Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 units, else the server. Scripts only.
 	function SetNetworkOwnershipAuto(self): ()
 	--- Scripts only: true after SetNetworkOwnershipAuto, until SetNetworkOwner. Scripts only.
 	function GetNetworkOwnershipAuto(self): boolean
@@ -3839,7 +3839,7 @@ declare extern type ProgressBar extends Instance with
 	function Unbind(self): ()
 end
 
---- UI that floats in the world, parented to a Part or MeshPart and drawn on the screen UI overlay. Size is on-screen; StudsOffset moves it in world studs.
+--- UI that floats in the world, parented to a Part or MeshPart and drawn on the screen UI overlay. Size is on-screen; StudsOffset moves it in world units.
 declare extern type BillboardGui extends Instance with
 	--- Space-separated CSS class names used to style descendants of this billboard.
 	Class: string
@@ -3851,9 +3851,9 @@ declare extern type BillboardGui extends Instance with
 	Enabled: boolean
 	--- The on-screen size, in scale of the viewport plus a pixel offset.
 	Size: UDim2
-	--- World studs added to the parent part's position. The offset is not rotated with the part.
+	--- World units added to the parent part's position. The offset is not rotated with the part.
 	StudsOffset: Vector3
-	--- The billboard hides past this many studs from the camera. 0 shows it at any distance.
+	--- The billboard hides past this many units from the camera. 0 shows it at any distance.
 	MaxDistance: number
 	[string]: any
 end
@@ -3876,11 +3876,11 @@ declare extern type Sound extends Instance with
 	TimeLength: number
 	--- If true, the sound is placed in the world and panned as the camera moves. If false, it plays the same in both ears.
 	Spatial: boolean
-	--- Where a spatial sound plays from, in studs, when it is not inside a Part, MeshPart or Terrain. Inside one of those, that ancestor's Position is used instead.
+	--- Where a spatial sound plays from, in units, when it is not inside a Part, MeshPart or Terrain. Inside one of those, that ancestor's Position is used instead.
 	Position: Vector3
-	--- A spatial sound stays at full volume within this many studs of the camera. 10 by default. Not used while Spatial is false.
+	--- A spatial sound stays at full volume within this many units of the camera. 10 by default. Not used while Spatial is false.
 	RollOffMinDistance: number
-	--- A spatial sound is silent from this many studs out. 150 by default. Kept at least as large as RollOffMinDistance.
+	--- A spatial sound is silent from this many units out. 150 by default. Kept at least as large as RollOffMinDistance.
 	RollOffMaxDistance: number
 	--- How a spatial sound gets quieter between RollOffMinDistance and RollOffMaxDistance (`Enum.RollOffMode`): Inverse (the default, as sound behaves in the open: half as loud at twice the min distance), Linear, LinearSquare (quieter sooner) or InverseTapered (Inverse, fading out smoothly before the max distance).
 	RollOffMode: EnumRollOffMode | "Inverse" | "Linear" | "LinearSquare" | "InverseTapered"
@@ -4034,13 +4034,13 @@ declare extern type PointLight extends Instance with
 	Color: Color3
 	--- How bright the light is.
 	Brightness: number
-	--- How far the light reaches, in studs.
+	--- How far the light reaches, in units.
 	Range: number
 	--- If true, parts around the light cast shadows on every side of it. Only the few point lights nearest the camera do, as the graphics settings allow.
 	Shadows: boolean
-	--- Studs from the light before anything casts its shadows, every way, in both shadow maps and ray traced shadows. Set it to the size of a fixture the light sits inside, such as a lantern's frame, so the fixture doesn't throw its own shadow across the room. 0 (the default) keeps nothing out but the light's own part, if it's in one.
+	--- Units from the light before anything casts its shadows, every way, in both shadow maps and ray traced shadows. Set it to the size of a fixture the light sits inside, such as a lantern's frame, so the fixture doesn't throw its own shadow across the room. 0 (the default) keeps nothing out but the light's own part, if it's in one.
 	ShadowStart: number
-	--- Where it is in the world when it isn't inside a part, in studs. Inside a part it works from the part and this isn't used.
+	--- Where it is in the world when it isn't inside a part, in units. Inside a part it works from the part and this isn't used.
 	Position: Vector3
 	--- How it's turned when it isn't inside a part, in degrees, as a part's Orientation. Inside a part it turns with the part.
 	Orientation: Vector3
@@ -4057,7 +4057,7 @@ declare extern type SpotLight extends Instance with
 	Color: Color3
 	--- How bright the light is.
 	Brightness: number
-	--- How far the light reaches, in studs.
+	--- How far the light reaches, in units.
 	Range: number
 	--- The full width of the cone, in degrees.
 	Angle: number
@@ -4065,9 +4065,9 @@ declare extern type SpotLight extends Instance with
 	Direction: Vector3
 	--- If true, parts in the beam cast shadows. Only the few spot lights nearest the camera do, as the graphics settings allow.
 	Shadows: boolean
-	--- Studs from the light before anything casts its shadows, every way, in both shadow maps and ray traced shadows. Set it to the size of a fixture the light sits inside, such as a lantern's frame, so the fixture doesn't throw its own shadow across the room. 0 (the default) keeps nothing out but the light's own part, if it's in one.
+	--- Units from the light before anything casts its shadows, every way, in both shadow maps and ray traced shadows. Set it to the size of a fixture the light sits inside, such as a lantern's frame, so the fixture doesn't throw its own shadow across the room. 0 (the default) keeps nothing out but the light's own part, if it's in one.
 	ShadowStart: number
-	--- Where it is in the world when it isn't inside a part, in studs. Inside a part it works from the part and this isn't used.
+	--- Where it is in the world when it isn't inside a part, in units. Inside a part it works from the part and this isn't used.
 	Position: Vector3
 	--- How it's turned when it isn't inside a part, in degrees, as a part's Orientation. Inside a part it turns with the part.
 	Orientation: Vector3
@@ -4076,7 +4076,7 @@ declare extern type SpotLight extends Instance with
 	[string]: any
 end
 
---- A light that shines from a rectangle Width by Height studs, out of its front only, like a window or a softbox: on the side of its parent part its Direction points out of, or anywhere else from its own Position, turned by its Orientation (the editor shows it as an icon you can drag).
+--- A light that shines from a rectangle Width by Height units, out of its front only, like a window or a softbox: on the side of its parent part its Direction points out of, or anywhere else from its own Position, turned by its Orientation (the editor shows it as an icon you can drag).
 declare extern type RectLight extends Instance with
 	--- If false, the light is off.
 	Enabled: boolean
@@ -4084,19 +4084,19 @@ declare extern type RectLight extends Instance with
 	Color: Color3
 	--- How bright the light is.
 	Brightness: number
-	--- How far the light reaches, in studs.
+	--- How far the light reaches, in units.
 	Range: number
-	--- How wide the rectangle the light shines from is, in studs.
+	--- How wide the rectangle the light shines from is, in units.
 	Width: number
-	--- How tall the rectangle the light shines from is, in studs.
+	--- How tall the rectangle the light shines from is, in units.
 	Height: number
 	--- The way the rectangle's front faces, relative to the parent part (or to its own Orientation when it isn't in a part).
 	Direction: Vector3
 	--- If true, parts in front of it cast shadows. Only the few lights nearest the camera do, as the graphics settings allow.
 	Shadows: boolean
-	--- Studs from the light before anything casts its shadows, every way, in both shadow maps and ray traced shadows. Set it to the size of a fixture the light sits inside, such as a lantern's frame, so the fixture doesn't throw its own shadow across the room. 0 (the default) keeps nothing out but the light's own part, if it's in one.
+	--- Units from the light before anything casts its shadows, every way, in both shadow maps and ray traced shadows. Set it to the size of a fixture the light sits inside, such as a lantern's frame, so the fixture doesn't throw its own shadow across the room. 0 (the default) keeps nothing out but the light's own part, if it's in one.
 	ShadowStart: number
-	--- Where it is in the world when it isn't inside a part, in studs. Inside a part it works from the part and this isn't used.
+	--- Where it is in the world when it isn't inside a part, in units. Inside a part it works from the part and this isn't used.
 	Position: Vector3
 	--- How it's turned when it isn't inside a part, in degrees, as a part's Orientation. Inside a part it turns with the part.
 	Orientation: Vector3
@@ -4109,7 +4109,7 @@ end
 declare extern type ReflectionProbe extends Instance with
 	--- The bake the editor saved for it (Lighting > Bake Probes), such as "assets/probes/Hall.probe.hdr". Empty, or a file that's missing, reflects the sky instead.
 	Bake: string
-	--- How far inside the part's faces, in studs, its reflection fades in from what's around it.
+	--- How far inside the part's faces, in units, its reflection fades in from what's around it.
 	BlendDistance: number
 	[string]: any
 end
@@ -4118,18 +4118,18 @@ end
 declare extern type LightProbeVolume extends Instance with
 	--- The bake the editor saved for it (Lighting > Bake Probes), such as "assets/probes/Hall.lightprobes.json". Empty, or a file that's missing, leaves the sky's light instead.
 	Bake: string
-	--- About how many studs apart its probes stand along each side of the part (at most 16 probes a side). Bake again after changing it.
+	--- About how many units apart its probes stand along each side of the part (at most 16 probes a side). Bake again after changing it.
 	Spacing: number
-	--- How far inside the part's faces, in studs, its light fades in from what's around it.
+	--- How far inside the part's faces, in units, its light fades in from what's around it.
 	BlendDistance: number
 	[string]: any
 end
 
 --- Inside Lighting: the sky is drawn as sunlight scattered by air in place of the sky colors: blue by day, red and orange toward sunset, dark and starry at night as ClockTime goes round. The air also colors the sun's light and lights and is reflected by parts. Far parts fade into its fog, the sky's color around the horizon, thickest low down; at Ultra graphics the fog shows the sun's shadows (sun shafts) and lamps' light. Lighting's own FogStart and FogEnd aren't used while it's there. A SkyImage is still drawn in its place, but the sun's light is colored by the air.
 declare extern type Atmosphere extends Instance with
-	--- How thick the air is, from 0 (none: a black sky and a white sun, and no fog) to 1. 0.395 is Earth's: its fog hides half of what's 500 studs away at ground level.
+	--- How thick the air is, from 0 (none: a black sky and a white sun, and no fog) to 1. 0.395 is Earth's: its fog hides half of what's 500 units away at ground level.
 	Density: number
-	--- How high above the ground the sky is seen from, from 0 to 1 (one height of the air up, where the sky above darkens). The fog is thickest at the bottom of the air and thins with height, every 50 studs by about a third; Offset lifts the world above that bottom (by 250 studs at 1), so the fog thins.
+	--- How high above the ground the sky is seen from, from 0 to 1 (one height of the air up, where the sky above darkens). The fog is thickest at the bottom of the air and thins with height, every 50 units by about a third; Offset lifts the world above that bottom (by 250 units at 1), so the fog thins.
 	Offset: number
 	--- Tints the whole sky. The default grey leaves it as the air scatters it.
 	Color: Color3
@@ -4143,16 +4143,16 @@ declare extern type Atmosphere extends Instance with
 	AerialPerspective: number
 	--- How many times thicker the height fog is than Density and Haze make it, from 0 (no fog, the sky kept) to 100, leaving the sky and the sun's color as they are. 1 by default.
 	FogDensity: number
-	--- The height in studs (world Y) at and below which the fog is thickest; above it, it thins by FogFalloff. Offset lowers it further, by up to 250 studs. 0 by default.
+	--- The height in units (world Y) at and below which the fog is thickest; above it, it thins by FogFalloff. Offset lowers it further, by up to 250 units. 0 by default.
 	FogHeight: number
-	--- How many studs above FogHeight the fog thins by about two thirds (e): small values keep it low to the ground as a mist, large ones spread it up the sky. 50 by default, at least 0.1.
+	--- How many units above FogHeight the fog thins by about two thirds (e): small values keep it low to the ground as a mist, large ones spread it up the sky. 50 by default, at least 0.1.
 	FogFalloff: number
-	--- How many studs from the camera the fog starts: nearer is clear of it, so the foreground keeps its contrast. 0 by default.
+	--- How many units from the camera the fog starts: nearer is clear of it, so the foreground keeps its contrast. 0 by default.
 	FogStart: number
 	[string]: any
 end
 
---- Inside Lighting: a layer of cloud high in the sky (800 to 1200 studs up), lit by the sun and sky, whose shadows fall on the world beneath. They drift at their own Speed toward their Direction, and workspace.GlobalWind carries them too; their shadows move with them. The player's graphics settings choose how finely it's drawn (UserGameSettings.CloudQuality); at Low it's a flat sheet.
+--- Inside Lighting: a layer of cloud high in the sky (800 to 1200 units up), lit by the sun and sky, whose shadows fall on the world beneath. They drift at their own Speed toward their Direction, and workspace.GlobalWind carries them too; their shadows move with them. The player's graphics settings choose how finely it's drawn (UserGameSettings.CloudQuality); at Low it's a flat sheet.
 declare extern type Clouds extends Instance with
 	--- How much of the sky is cloud, from 0 (a clear sky) to 1 (overcast).
 	Cover: number
@@ -4160,7 +4160,7 @@ declare extern type Clouds extends Instance with
 	Density: number
 	--- The clouds' own color, which the sun and sky light. White by default.
 	Color: Color3
-	--- How fast the clouds drift on their own, in studs a second (20 by default; 0 to hold them still). workspace.GlobalWind adds to it. Their shadows move with them.
+	--- How fast the clouds drift on their own, in units a second (20 by default; 0 to hold them still). workspace.GlobalWind adds to it. Their shadows move with them.
 	Speed: number
 	--- Which way the clouds drift on their own, in degrees turned from +X (east, 0) toward +Z (south, 90).
 	Direction: number
@@ -4179,7 +4179,7 @@ declare extern type Weather extends Instance with
 	Wetness: number
 	--- How much snow lies on surfaces facing up whatever is falling, from 0 (none, the default) to 1: light cover lies in patches, more whitens flat tops fully and reaches further down slopes. Walls stay bare; plants are capped with it. Falling snow covers them at least as much as its Intensity.
 	SnowCover: number
-	--- How deep the snow lies, in studs, from 0 to 2 (0.35 by default): snow on terrain rises that far (in drifts a little deeper and shallower), burying the foot of whatever stands on the ground, and footprints press that deep into it.
+	--- How deep the snow lies, in units, from 0 to 2 (0.35 by default): snow on terrain rises that far (in drifts a little deeper and shallower), burying the foot of whatever stands on the ground, and footprints press that deep into it.
 	SnowThickness: number
 	--- How often lightning flashes, from 0 (never, the default) to 1: the chance of a flash every 2.6 seconds. A flash is two or three strokes within half a second from somewhere in the clouds; it lights what's open to the sky (a tenth as much under a roof or in an interior) and glows inside the cloud round it. It needs no rain, but only shows in the sky where there are Clouds.
 	Lightning: number
@@ -4198,7 +4198,7 @@ declare extern type Weather extends Instance with
 	function ApplyPreset(self, name: string, seconds: number?): ()
 	--- The names ApplyPreset takes: Clear, Drizzle, Rain, Storm, Light Snow, Heavy Snow, Blizzard and Wet After Rain.
 	function GetPresetNames(self): { string }
-	--- How wet and snowy it is at `position`, where this Weather is heading, with the WeatherVolumes there blended in as surfaces show them: Wetness and Snow (0 to 1), SnowThickness (studs), Rain and Snowfall (0 to 1, none where a WeatherVolume keeps them off) and Sheltered. Roofs and painted Interior cells aren't counted (they're found from what's drawn): mark a shelter with a WeatherVolume to know it here.
+	--- How wet and snowy it is at `position`, where this Weather is heading, with the WeatherVolumes there blended in as surfaces show them: Wetness and Snow (0 to 1), SnowThickness (units), Rain and Snowfall (0 to 1, none where a WeatherVolume keeps them off) and Sheltered. Roofs and painted Interior cells aren't counted (they're found from what's drawn): mark a shelter with a WeatherVolume to know it here.
 	function GetWeatherAt(self, position: Vector3): { Wetness: number, Snow: number, SnowThickness: number, Rain: number, Snowfall: number, Sheltered: boolean }
 end
 
@@ -4244,13 +4244,13 @@ declare extern type ColorCorrectionEffect extends Instance with
 	[string]: any
 end
 
---- Inside Lighting: blurs what's nearer or farther than the distance in focus, as a camera's lens does: sharp from FocusDistance - InFocusRadius to FocusDistance + InFocusRadius studs away, blurring toward the camera by NearIntensity and away from it by FarIntensity. The first enabled one in Lighting is used. The player's graphics settings choose how finely it's drawn (UserGameSettings.DepthOfField); it's off at Low.
+--- Inside Lighting: blurs what's nearer or farther than the distance in focus, as a camera's lens does: sharp from FocusDistance - InFocusRadius to FocusDistance + InFocusRadius units away, blurring toward the camera by NearIntensity and away from it by FarIntensity. The first enabled one in Lighting is used. The player's graphics settings choose how finely it's drawn (UserGameSettings.DepthOfField); it's off at Low.
 declare extern type DepthOfFieldEffect extends Instance with
 	--- Whether it blurs anything. Off (or with no DepthOfFieldEffect in Lighting) it costs nothing.
 	Enabled: boolean
-	--- How far from the camera, in studs, the middle of what's sharp is (20 by default).
+	--- How far from the camera, in units, the middle of what's sharp is (20 by default).
 	FocusDistance: number
-	--- How far either side of FocusDistance stays sharp, in studs (10 by default).
+	--- How far either side of FocusDistance stays sharp, in units (10 by default).
 	InFocusRadius: number
 	--- How blurred what's nearer than the sharp range gets, from 0 (not at all) to 1, growing toward the camera. 0.75 by default.
 	NearIntensity: number
@@ -4321,17 +4321,17 @@ declare extern type MotionBlurEffect extends Instance with
 	[string]: any
 end
 
---- A Part that changes the look while the camera is inside it, fading in over BlendDistance studs outside it and out again on leaving. The effects inside it replace that part of the world's look: a ColorCorrectionEffect, an ExposureEffect, a FogEffect, an Atmosphere (the sky, the sun's color and height fog) or a BloomEffect; what it doesn't hold stays as it is. Where volumes overlap, the higher Priority wins. Invisible, anchored and walked through (CanCollide off) by default. Everything a Part has, and Enabled, BlendDistance and Priority.
+--- A Part that changes the look while the camera is inside it, fading in over BlendDistance units outside it and out again on leaving. The effects inside it replace that part of the world's look: a ColorCorrectionEffect, an ExposureEffect, a FogEffect, an Atmosphere (the sky, the sun's color and height fog) or a BloomEffect; what it doesn't hold stays as it is. Where volumes overlap, the higher Priority wins. Invisible, anchored and walked through (CanCollide off) by default. Everything a Part has, and Enabled, BlendDistance and Priority.
 declare extern type GraphicsVolume extends Instance with
 	--- If true, the part stays where it is. If false, it falls and collides with other parts.
 	Anchored: boolean
 	--- Block, Ball, Cylinder (along X), Wedge, Capsule (along X, with round ends) or CornerWedge (rising to a point over its back right corner).
 	Shape: EnumPartType | "Block" | "Ball" | "Cylinder" | "Wedge" | "Capsule" | "CornerWedge"
-	--- Where the part's center is, in studs. Setting it on an unanchored part teleports it and stops it moving.
+	--- Where the part's center is, in units. Setting it on an unanchored part teleports it and stops it moving.
 	Position: Vector3
 	--- Rotation in degrees around X, Y and Z, applied Z first, then X, then Y.
 	Orientation: Vector3
-	--- The part's size in studs along X, Y and Z.
+	--- The part's size in units along X, Y and Z.
 	Size: Vector3
 	--- Where the part's pivot is, from its center, and how it's turned: the point the editor's Move and Rotate tools hold it by and turn it about (set with the Pivot tool). At the center, unturned, at first.
 	PivotOffset: CFrame
@@ -4359,7 +4359,7 @@ declare extern type GraphicsVolume extends Instance with
 	EmissiveColor: Color3
 	--- How brightly the part glows in EmissiveColor: 0 is no glow, 1 as bright as a white surface in full light, higher values bloom.
 	Emission: number
-	--- Studs one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
+	--- Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
 	TileSize: number
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
@@ -4371,7 +4371,7 @@ declare extern type GraphicsVolume extends Instance with
 	Massless: boolean
 	--- Its own density, friction, elasticity and their weights (`PhysicalProperties.new(...)`), or nil for its Material's. Read `CurrentPhysicalProperties` for the ones in use.
 	CustomPhysicalProperties: PhysicalProperties?
-	--- How fast the part moves, in studs a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
+	--- How fast the part moves, in units a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
 	AssemblyLinearVelocity: Vector3
 	--- How fast the part spins, in radians a second around each world axis. Physics updates it; setting it spins the part.
 	AssemblyAngularVelocity: Vector3
@@ -4383,7 +4383,7 @@ declare extern type GraphicsVolume extends Instance with
 	RollingFriction: number
 	--- If false, it changes nothing.
 	Enabled: boolean
-	--- Studs outside its faces over which its look fades in as the camera comes closer, and out as it leaves (5 by default). Inside it, the look is whole. 0 switches it on at the faces.
+	--- Units outside its faces over which its look fades in as the camera comes closer, and out as it leaves (5 by default). Inside it, the look is whole. 0 switches it on at the faces.
 	BlendDistance: number
 	--- Where volumes overlap, the one with the higher Priority wins (0 by default). Equal ones follow Explorer order, the later winning.
 	Priority: number
@@ -4422,7 +4422,7 @@ declare extern type GraphicsVolume extends Instance with
 	function SetNetworkOwner(self, player: Instance?): ()
 	--- Scripts only: the Player whose device simulates this part's assembly now, or nil for the server. An anchored part has no owner (an error). Scripts only.
 	function GetNetworkOwner(self): Instance?
-	--- Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 studs, else the server. Scripts only.
+	--- Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 units, else the server. Scripts only.
 	function SetNetworkOwnershipAuto(self): ()
 	--- Scripts only: true after SetNetworkOwnershipAuto, until SetNetworkOwner. Scripts only.
 	function GetNetworkOwnershipAuto(self): boolean
@@ -4446,11 +4446,11 @@ declare extern type WeatherVolume extends Instance with
 	Anchored: boolean
 	--- Block, Ball, Cylinder (along X), Wedge, Capsule (along X, with round ends) or CornerWedge (rising to a point over its back right corner).
 	Shape: EnumPartType | "Block" | "Ball" | "Cylinder" | "Wedge" | "Capsule" | "CornerWedge"
-	--- Where the part's center is, in studs. Setting it on an unanchored part teleports it and stops it moving.
+	--- Where the part's center is, in units. Setting it on an unanchored part teleports it and stops it moving.
 	Position: Vector3
 	--- Rotation in degrees around X, Y and Z, applied Z first, then X, then Y.
 	Orientation: Vector3
-	--- The part's size in studs along X, Y and Z.
+	--- The part's size in units along X, Y and Z.
 	Size: Vector3
 	--- Where the part's pivot is, from its center, and how it's turned: the point the editor's Move and Rotate tools hold it by and turn it about (set with the Pivot tool). At the center, unturned, at first.
 	PivotOffset: CFrame
@@ -4478,7 +4478,7 @@ declare extern type WeatherVolume extends Instance with
 	EmissiveColor: Color3
 	--- How brightly the part glows in EmissiveColor: 0 is no glow, 1 as bright as a white surface in full light, higher values bloom.
 	Emission: number
-	--- Studs one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
+	--- Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
 	TileSize: number
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
@@ -4490,7 +4490,7 @@ declare extern type WeatherVolume extends Instance with
 	Massless: boolean
 	--- Its own density, friction, elasticity and their weights (`PhysicalProperties.new(...)`), or nil for its Material's. Read `CurrentPhysicalProperties` for the ones in use.
 	CustomPhysicalProperties: PhysicalProperties?
-	--- How fast the part moves, in studs a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
+	--- How fast the part moves, in units a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
 	AssemblyLinearVelocity: Vector3
 	--- How fast the part spins, in radians a second around each world axis. Physics updates it; setting it spins the part.
 	AssemblyAngularVelocity: Vector3
@@ -4508,7 +4508,7 @@ declare extern type WeatherVolume extends Instance with
 	Snow: number
 	--- How much of the world's wetness is inside it, from 0 to 2 (0 by default): 0 dry, 1 as wet as under open sky, more wetter still, up to soaked. It takes the place of the shelter the engine finds, so 1 wets the floor under a roof.
 	Wetness: number
-	--- Studs over which its snow and wetness fade across its faces, half outside them and half inside (1 by default). 0 switches at the faces. Rain and snow stop at the faces whatever it is.
+	--- Units over which its snow and wetness fade across its faces, half outside them and half inside (1 by default). 0 switches at the faces. Rain and snow stop at the faces whatever it is.
 	BlendDistance: number
 	--- Where volumes overlap, the one with the higher Priority wins (0 by default). Equal ones follow Explorer order, the later winning.
 	Priority: number
@@ -4547,7 +4547,7 @@ declare extern type WeatherVolume extends Instance with
 	function SetNetworkOwner(self, player: Instance?): ()
 	--- Scripts only: the Player whose device simulates this part's assembly now, or nil for the server. An anchored part has no owner (an error). Scripts only.
 	function GetNetworkOwner(self): Instance?
-	--- Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 studs, else the server. Scripts only.
+	--- Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 units, else the server. Scripts only.
 	function SetNetworkOwnershipAuto(self): ()
 	--- Scripts only: true after SetNetworkOwnershipAuto, until SetNetworkOwner. Scripts only.
 	function GetNetworkOwnershipAuto(self): boolean
@@ -4574,21 +4574,21 @@ declare extern type ExposureEffect extends Instance with
 	[string]: any
 end
 
---- Inside a GraphicsVolume: distance fog from Start to End studs in Color while the camera is in the volume, in place of the world's fog. With a Density above 0, dust or mist filling the volume's box instead, seen from anywhere and lit by the sun (shafts of light through windows and gaps); with Interior on, the volume clears the outdoor fog inside it.
+--- Inside a GraphicsVolume: distance fog from Start to End units in Color while the camera is in the volume, in place of the world's fog. With a Density above 0, dust or mist filling the volume's box instead, seen from anywhere and lit by the sun (shafts of light through windows and gaps); with Interior on, the volume clears the outdoor fog inside it.
 declare extern type FogEffect extends Instance with
 	--- If false, it changes nothing.
 	Enabled: boolean
 	--- The fog's color. Light grey by default.
 	Color: Color3
-	--- Studs from the camera where the fog begins (0 by default).
+	--- Units from the camera where the fog begins (0 by default).
 	Start: number
-	--- Studs from the camera where everything is the fog's color (200 by default).
+	--- Units from the camera where everything is the fog's color (200 by default).
 	End: number
-	--- Above 0, the fog is dust or mist filling the volume's box, seen from anywhere, instead of distance fog: it takes away this much of the light per stud (0.02 hides about half of what's 35 studs away), and Color is how much of the light it takes it scatters back. It's lit by the sun and its shadows (shafts of light, with volumetric fog on), by lamps and by the light around it (light probes), and it thins to nothing over BlendDistance at the box's faces. 0 by default.
+	--- Above 0, the fog is dust or mist filling the volume's box, seen from anywhere, instead of distance fog: it takes away this much of the light per unit (0.02 hides about half of what's 35 units away), and Color is how much of the light it takes it scatters back. It's lit by the sun and its shadows (shafts of light, with volumetric fog on), by lamps and by the light around it (light probes), and it thins to nothing over BlendDistance at the box's faces. 0 by default.
 	Density: number
 	--- How much of the dust's light goes forward, away from the sun, from 0 to 10 (0 by default): more makes it glow brighter looking toward the sun.
 	Glare: number
-	--- Studs above the volume's bottom over which its dust thins by e, for haze lying low in a valley; 0 (the default) keeps it even all the way up.
+	--- Units above the volume's bottom over which its dust thins by e, for haze lying low in a valley; 0 (the default) keeps it even all the way up.
 	HeightFalloff: number
 	--- Makes the volume an interior (a room, a building): inside its box the air outside is cleared (an Atmosphere's fog, Lighting's fog and lower volumes' dust), and only this effect's own Density fills it, 0 for clear air. False by default.
 	Interior: boolean
@@ -4618,21 +4618,21 @@ declare extern type ParticleEmitter extends Instance with
 	Rate: number
 	--- How many seconds each particle lives (each one a little more or less).
 	Lifetime: number
-	--- How fast particles leave, in studs a second, along Direction.
+	--- How fast particles leave, in units a second, along Direction.
 	Speed: number
 	--- The way particles leave, relative to the parent part (up by default).
 	Direction: Vector3
 	--- How wide the cone particles leave in is, in degrees: 0 is a straight line, 360 every way.
 	SpreadAngle: number
-	--- Added to every particle's speed each second, in world studs (gravity is Vector3.new(0, -196.2, 0)).
+	--- Added to every particle's speed each second, in world units (gravity is Vector3.new(0, -196.2, 0)).
 	Acceleration: Vector3
 	--- How quickly particles slow down: 0 never, higher sooner.
 	Drag: number
 	--- If true, Drag slows particles toward workspace.GlobalWind instead of to a stop, so the wind carries them. Needs a Drag above 0.
 	WindAffectsDrag: boolean
-	--- How many studs across a particle is when it's born.
+	--- How many units across a particle is when it's born.
 	Size: number
-	--- How many studs across a particle is when it dies; it grows or shrinks smoothly.
+	--- How many units across a particle is when it dies; it grows or shrinks smoothly.
 	SizeEnd: number
 	--- A particle's color when it's born. It tints the picture.
 	Color: Color3
@@ -4642,7 +4642,7 @@ declare extern type ParticleEmitter extends Instance with
 	Transparency: number
 	--- From 0 (solid) to 1 (invisible) when a particle dies.
 	TransparencyEnd: number
-	--- A NumberSequence of studs across over each particle's life, from birth (0) to death (1), in place of Size and SizeEnd. nil (the default) uses them.
+	--- A NumberSequence of units across over each particle's life, from birth (0) to death (1), in place of Size and SizeEnd. nil (the default) uses them.
 	SizeOverLife: NumberSequence?
 	--- A ColorSequence over each particle's life, in place of Color and ColorEnd. nil (the default) uses them.
 	ColorOverLife: ColorSequence?
@@ -4690,7 +4690,7 @@ declare extern type ParticleEmitter extends Instance with
 	LightInfluence: number
 	--- How brightly particles glow: 1 is their color as it is; higher values bloom.
 	Brightness: number
-	--- Where it is in the world when it isn't inside a part, in studs. Inside a part it works from the part and this isn't used.
+	--- Where it is in the world when it isn't inside a part, in units. Inside a part it works from the part and this isn't used.
 	Position: Vector3
 	--- How it's turned when it isn't inside a part, in degrees, as a part's Orientation. Inside a part it turns with the part.
 	Orientation: Vector3
@@ -4728,7 +4728,7 @@ declare extern type Animator extends Instance with
 	function SetTrigger(self, name: string): ()
 	--- Clears a Trigger that no transition has used yet.
 	function ResetTrigger(self, name: string): ()
-	--- Says where the character means to go, for its predicted path (motion matching): `velocity` in studs a second across the ground, and the way to face (the way it goes if left out). It stays until `ClearTrajectory`; until then a Humanoid doesn't set it from its controller.
+	--- Says where the character means to go, for its predicted path (motion matching): `velocity` in units a second across the ground, and the way to face (the way it goes if left out). It stays until `ClearTrajectory`; until then a Humanoid doesn't set it from its controller.
 	function SetTrajectory(self, velocity: Vector3, facing: Vector3?): ()
 	--- Forgets the velocity `SetTrajectory` gave; a Humanoid's Animator follows its controller again.
 	function ClearTrajectory(self): ()
@@ -4841,14 +4841,14 @@ end
 declare extern type Spline extends Instance with
 	--- If true, the curve goes on from the last SplinePoint back to the first, as a loop.
 	Closed: boolean
-	--- How long its curve is, in studs (read-only; 0 with fewer than two points).
+	--- How long its curve is, in units (read-only; 0 with fewer than two points).
 	Length: number
 	[string]: any
 	--- The point `t` of the way along the curve by distance: 0 is its first point, 1 its end (its first point again when Closed), 0.5 halfway along. Errors if it has no SplinePoint.
 	function GetPositionAt(self, t: number): Vector3
-	--- Where the curve is `distance` studs along it, facing the way it goes (upright, never rolled). A distance past an end is wrapped round a Closed spline and held at the end of an open one. Errors if it has no SplinePoint.
+	--- Where the curve is `distance` units along it, facing the way it goes (upright, never rolled). A distance past an end is wrapped round a Closed spline and held at the end of an open one. Errors if it has no SplinePoint.
 	function GetCFrameAt(self, distance: number): CFrame
-	--- How far along the curve its point nearest `position` is, in studs: pass it to GetCFrameAt. Errors if it has no SplinePoint.
+	--- How far along the curve its point nearest `position` is, in units: pass it to GetCFrameAt. Errors if it has no SplinePoint.
 	function GetClosestDistance(self, position: Vector3): number
 end
 
@@ -4858,9 +4858,9 @@ declare extern type SplinePoint extends Instance with
 	Position: Vector3
 	--- How the curve bends here: `Enum.SplineTangentMode.Auto` (the default) passes through smoothly, from where its neighbours are; `Linear` heads straight for its neighbours (two Linear points are joined by a straight line); `Free` uses InTangent and OutTangent.
 	TangentMode: EnumSplineTangentMode | "Auto" | "Linear" | "Free"
-	--- With TangentMode Free: from the point to the handle the curve arrives along, in studs.
+	--- With TangentMode Free: from the point to the handle the curve arrives along, in units.
 	InTangent: Vector3
-	--- With TangentMode Free: from the point to the handle the curve leaves along, in studs. Longer handles bend the curve further their way.
+	--- With TangentMode Free: from the point to the handle the curve leaves along, in units. Longer handles bend the curve further their way.
 	OutTangent: Vector3
 	[string]: any
 end
@@ -4869,7 +4869,7 @@ end
 declare extern type SplineFollower extends Instance with
 	--- The Spline it moves its parent along. nil moves nothing.
 	Spline: Instance?
-	--- Studs a second along the curve, the same speed however its points are spaced.
+	--- Units a second along the curve, the same speed however its points are spaced.
 	Speed: number
 	--- What it does at the ends: `Enum.SplineFollowMode.Loop` goes on from the start again (round a Closed spline), `PingPong` (the default) turns back at each end, and `Once` stops at the end.
 	Mode: EnumSplineFollowMode | "Loop" | "PingPong" | "Once"
@@ -4888,7 +4888,7 @@ declare extern type SplineMesh extends Instance with
 	MeshId: string
 	--- A material file its pieces are drawn with in place of the model's materials. Empty for the model's own.
 	MaterialVariant: string
-	--- One piece in studs: its width (X), height (Y, up from the curve) and length (Z, along it). A whole number of pieces fills the curve, each stretched a little to fit. (8, 1, 8) by default.
+	--- One piece in units: its width (X), height (Y, up from the curve) and length (Z, along it). A whole number of pieces fills the curve, each stretched a little to fit. (8, 1, 8) by default.
 	Size: Vector3
 	--- If true (the default), its pieces collide as their bent shapes, so cars drive and characters walk on a road.
 	CanCollide: boolean
@@ -4897,23 +4897,23 @@ declare extern type SplineMesh extends Instance with
 	[string]: any
 end
 
---- Inside a Spline: places the models Models names along the curve every Spacing studs, or inside a Closed spline at Density, each turned, scaled and moved at random from Seed and stood on the surface below (none where it's steeper than MaxSlope). What it places is made again whenever the spline or its settings change and when the game starts; it's its children, but never saved (Bake in the editor keeps it).
+--- Inside a Spline: places the models Models names along the curve every Spacing units, or inside a Closed spline at Density, each turned, scaled and moved at random from Seed and stood on the surface below (none where it's steeper than MaxSlope). What it places is made again whenever the spline or its settings change and when the game starts; it's its children, but never saved (Bake in the editor keeps it).
 declare extern type SplineScatter extends Instance with
 	--- The model files it places, separated by `;`, such as "assets/models/tree.glb; assets/models/rock.glb". Each spot picks one. In the editor, click models in the Assets panel while it's selected to add or take them out.
 	Models: string
 	--- Which random layout it makes: the same seed, spline and settings give the same layout every time. 1 by default.
 	Seed: number
-	--- Studs between models along the curve (at least 0.5). 8 by default.
+	--- Units between models along the curve (at least 0.5). 8 by default.
 	Spacing: number
 	--- If true, it fills the inside of a Closed spline at Density instead of placing models along the curve. False by default.
 	FillInside: boolean
-	--- Models per 100 square studs inside a Closed spline, with FillInside. 1 by default.
+	--- Models per 100 square units inside a Closed spline, with FillInside. 1 by default.
 	Density: number
 	--- Each model is turned round its up by a random number of degrees between X and Y. (0, 360) by default.
 	RotationRange: Vector2
 	--- Each model is its own size times a random number between X and Y. (1, 1) by default.
 	ScaleRange: Vector2
-	--- Each model along the curve is moved up to this many studs to one side or the other at random. 0 by default.
+	--- Each model along the curve is moved up to this many units to one side or the other at random. 0 by default.
 	Offset: number
 	--- If true (the default), each model stands out from the surface below it, tilted with the ground; if false, upright.
 	AlignToSurface: boolean
@@ -4924,7 +4924,7 @@ declare extern type SplineScatter extends Instance with
 	[string]: any
 end
 
---- Inside a part: a picture (Texture) on one of its faces (Face), tinted by Color3 and faded by Transparency. It's stretched across the face, or repeated every StudsPerTileU by StudsPerTileV studs. It shows at every graphics quality.
+--- Inside a part: a picture (Texture) on one of its faces (Face), tinted by Color3 and faded by Transparency. It's stretched across the face, or repeated every StudsPerTileU by StudsPerTileV units. It shows at every graphics quality.
 declare extern type Decal extends Instance with
 	--- The picture, a project path such as "assets/textures/logo.png". Its alpha is its shape. Empty shows a plain square.
 	Texture: string
@@ -4934,9 +4934,9 @@ declare extern type Decal extends Instance with
 	Color3: Color3
 	--- 0 shows the picture as it is, 1 hides it.
 	Transparency: number
-	--- Studs one copy of the picture covers across the face; it repeats to fill it. 0 (the default) stretches one copy across.
+	--- Units one copy of the picture covers across the face; it repeats to fill it. 0 (the default) stretches one copy across.
 	StudsPerTileU: number
-	--- Studs one copy of the picture covers down the face; it repeats to fill it. 0 (the default) stretches one copy down.
+	--- Units one copy of the picture covers down the face; it repeats to fill it. 0 (the default) stretches one copy down.
 	StudsPerTileV: number
 	[string]: any
 end
@@ -4949,7 +4949,7 @@ declare extern type ProjectedDecal extends Instance with
 	Color3: Color3
 	--- 0 shows the picture as it is, 1 hides it. `SpawnDecal`'s decals fade by raising it.
 	Transparency: number
-	--- The middle of its box, in studs.
+	--- The middle of its box, in units.
 	Position: Vector3
 	--- Its turn in degrees (Z, then X, then Y). The picture faces the box's front, -Z (its CFrame's LookVector); the default, 90 around X, faces up, so it lies on the ground below.
 	Orientation: Vector3
@@ -4966,7 +4966,7 @@ end
 declare extern type Terrain extends Instance with
 	--- The middle of the terrain's bottom: its lowest possible ground.
 	Position: Vector3
-	--- Width (X), height range (Y) and length (Z) in studs. Heights are stored as parts of the height range, so changing Y stretches the hills.
+	--- Width (X), height range (Y) and length (Z) in units. Heights are stored as parts of the height range, so changing Y stretches the hills.
 	Size: Vector3
 	--- Whether the terrain casts shadows.
 	CastShadow: boolean
@@ -4980,11 +4980,11 @@ declare extern type Terrain extends Instance with
 	WaterLevel: number
 	--- The color deep water shows.
 	WaterColor: Color3
-	--- How many studs of water light crosses before only about a third of what's under it still shows. Bigger is clearer.
+	--- How many units of water light crosses before only about a third of what's under it still shows. Bigger is clearer.
 	WaterClarity: number
-	--- How high the biggest wave rises above the water's surface at rest, in studs. With more WaveVariation the waves share it more evenly, and they calm where the water is shallow.
+	--- How high the biggest wave rises above the water's surface at rest, in units. With more WaveVariation the waves share it more evenly, and they calm where the water is shallow.
 	WaveHeight: number
-	--- How long the biggest wave is from crest to crest, in studs.
+	--- How long the biggest wave is from crest to crest, in units.
 	WaveLength: number
 	--- How fast the waves roll, as a share of how fast real waves of their length would. 0 stills them.
 	WaveSpeed: number
@@ -4995,7 +4995,7 @@ declare extern type Terrain extends Instance with
 	[string]: any
 	--- The ground's height (world Y) under `position`'s X and Z, blended between samples as it's drawn and collided with. nil off the terrain or over a hole.
 	function GetHeightAt(self, position: Vector3): number?
-	--- The way the ground faces under `position`'s X and Z: one stud long, pointing up out of it. nil off the terrain or over a hole.
+	--- The way the ground faces under `position`'s X and Z: one unit long, pointing up out of it. nil off the terrain or over a hole.
 	function GetNormalAt(self, position: Vector3): Vector3?
 	--- How steep the ground is under `position`'s X and Z, in degrees: 0 is flat, 90 a wall. The same slope TerrainLayer, Biome and ScatterRule conditions read. nil off the terrain or over a hole.
 	function GetSlopeAt(self, position: Vector3): number?
@@ -5011,29 +5011,29 @@ declare extern type Terrain extends Instance with
 	function GetWaterLevelAt(self, position: Vector3): number?
 	--- Whether `position` is below the water's surface at rest there (GetWaterLevelAt), such as for a swimming check.
 	function IsUnderwater(self, position: Vector3): boolean
-	--- Raises the ground round `position` (its X and Z) by `studs` at the middle, fading out to `radius` studs away: one stamp of the Terrain Studio's Raise brush. A negative `studs` lowers it. Edits from server Scripts reach every player; a LocalScript's stay on its device.
-	function Raise(self, position: Vector3, radius: number, studs: number): ()
-	--- Lowers the ground round `position` by `studs` at the middle, fading out to `radius` studs away (the Terrain Studio's Lower brush).
-	function Lower(self, position: Vector3, radius: number, studs: number): ()
-	--- Evens out bumps within `radius` studs of `position`; `amount` from 0 to 1 (default 0.5) is how far, as the Terrain Studio's Smooth brush.
+	--- Raises the ground round `position` (its X and Z) by `units` at the middle, fading out to `radius` units away: one stamp of the Terrain Studio's Raise brush. A negative `units` lowers it. Edits from server Scripts reach every player; a LocalScript's stay on its device.
+	function Raise(self, position: Vector3, radius: number, units: number): ()
+	--- Lowers the ground round `position` by `units` at the middle, fading out to `radius` units away (the Terrain Studio's Lower brush).
+	function Lower(self, position: Vector3, radius: number, units: number): ()
+	--- Evens out bumps within `radius` units of `position`; `amount` from 0 to 1 (default 0.5) is how far, as the Terrain Studio's Smooth brush.
 	function Smooth(self, position: Vector3, radius: number, amount: number?): ()
-	--- Moves the ground within `radius` studs of `position` toward world Y `height` (default `position`'s Y), all the way at the middle with `amount` 1 (the default), fading out to the edge.
+	--- Moves the ground within `radius` units of `position` toward world Y `height` (default `position`'s Y), all the way at the middle with `amount` 1 (the default), fading out to the edge.
 	function Flatten(self, position: Vector3, radius: number, height: number?, amount: number?): ()
-	--- Paints TerrainLayer `layer` (the Instance or its name, one of the Terrain's first eight) within `radius` studs of `position`; `amount` from 0 to 1 (default 1) is how much at the middle.
+	--- Paints TerrainLayer `layer` (the Instance or its name, one of the Terrain's first eight) within `radius` units of `position`; `amount` from 0 to 1 (default 1) is how much at the middle.
 	function PaintMaterial(self, position: Vector3, radius: number, layer: TerrainLayer | string, amount: number?): ()
-	--- Takes paint away within `radius` studs of `position`, back to the TerrainLayers' and Biomes' automatic rules.
+	--- Takes paint away within `radius` units of `position`, back to the TerrainLayers' and Biomes' automatic rules.
 	function ErasePaint(self, position: Vector3, radius: number): ()
-	--- Cuts the ground out within `radius` studs of `position`, for a cave mouth or a pit: nothing is drawn or collided with there.
+	--- Cuts the ground out within `radius` units of `position`, for a cave mouth or a pit: nothing is drawn or collided with there.
 	function CutHole(self, position: Vector3, radius: number): ()
-	--- Fills holes back in within `radius` studs of `position`.
+	--- Fills holes back in within `radius` units of `position`.
 	function FillHole(self, position: Vector3, radius: number): ()
-	--- Fills water to world Y `level` (default `position`'s Y) within `radius` studs of `position`, as the Terrain Studio's Water brush paints it.
+	--- Fills water to world Y `level` (default `position`'s Y) within `radius` units of `position`, as the Terrain Studio's Water brush paints it.
 	function SetWater(self, position: Vector3, radius: number, level: number?): ()
-	--- Takes painted water away within `radius` studs of `position`. The Terrain's own Water (below WaterLevel) is a property.
+	--- Takes painted water away within `radius` units of `position`. The Terrain's own Water (below WaterLevel) is a property.
 	function RemoveWater(self, position: Vector3, radius: number): ()
-	--- Places one plant, prop or model on the ground under `position`: `source` is "plant:<name>", "prop:<name>" or a model's path, as in a ScatterRule's Models. `options` may set Yaw (degrees), Scale, CanCollide, Lean (0 to 1, toward the slope), Sink (studs) and CastShadow.
+	--- Places one plant, prop or model on the ground under `position`: `source` is "plant:<name>", "prop:<name>" or a model's path, as in a ScatterRule's Models. `options` may set Yaw (degrees), Scale, CanCollide, Lean (0 to 1, toward the slope), Sink (units) and CastShadow.
 	function AddFoliage(self, source: string, position: Vector3, options: { Yaw: number?, Scale: number?, CanCollide: boolean?, Lean: number?, Sink: number?, CastShadow: boolean? }?): ()
-	--- Removes the painted plants, props and models within `radius` studs of `position` (not what ScatterRules place) and returns how many.
+	--- Removes the painted plants, props and models within `radius` units of `position` (not what ScatterRules place) and returns how many.
 	function RemoveFoliage(self, position: Vector3, radius: number): number
 end
 
@@ -5069,7 +5069,7 @@ declare extern type TerrainLayer extends Instance with
 	MetalnessChannel: EnumTextureChannel | "Red" | "Green" | "Blue" | "Alpha"
 	--- Which channel of AmbientOcclusionMap holds the occlusion.
 	AmbientOcclusionChannel: EnumTextureChannel | "Red" | "Green" | "Blue" | "Alpha"
-	--- Studs one copy of the textures covers.
+	--- Units one copy of the textures covers.
 	TileSize: number
 	--- Turns the textures, in degrees.
 	TextureRotation: number
@@ -5077,17 +5077,17 @@ declare extern type TerrainLayer extends Instance with
 	Triplanar: boolean
 	--- 0 to 1: mixes in a larger, turned copy of the textures so repeats show less.
 	AntiTiling: number
-	--- 0 to 1: lets the layer's colour, saturation and roughness drift in patches tens of studs across, so a field isn't one flat tone.
+	--- 0 to 1: lets the layer's colour, saturation and roughness drift in patches tens of units across, so a field isn't one flat tone.
 	MacroVariation: number
 	--- 0 to 1: how sharply layers meet where they have height maps.
 	HeightBlend: number
 	--- Whether the layer lays itself down by its height and slope rule.
 	AutoEnabled: boolean
-	--- The rule's lowest height, in studs above the terrain's bottom.
+	--- The rule's lowest height, in units above the terrain's bottom.
 	MinHeight: number
-	--- The rule's highest height, in studs above the terrain's bottom.
+	--- The rule's highest height, in units above the terrain's bottom.
 	MaxHeight: number
-	--- Studs over which the rule fades at its heights.
+	--- Units over which the rule fades at its heights.
 	HeightFade: number
 	--- The rule's gentlest slope, in degrees from flat.
 	MinSlope: number
@@ -5099,7 +5099,7 @@ declare extern type TerrainLayer extends Instance with
 	RuleStrength: number
 	--- 0 to 1: breaks the rule's edges up with noise.
 	RuleNoise: number
-	--- Studs across the rule's noise patches.
+	--- Units across the rule's noise patches.
 	NoiseScale: number
 	[string]: any
 end
@@ -5110,21 +5110,21 @@ declare extern type ThirdPersonController extends Instance with
 	FootPlacement: boolean
 	--- "Walk", "Run" or "Crouch", or any other name for a custom mode: the controller stops moving the character, and scripts and blocks move it. Set "" to clear a custom mode; the controller puts back the built-in mode it had. Set and read from a script or the set-property and property blocks.
 	Movement: string
-	--- How fast Movement "Walk" moves, in studs a second, on flat ground.
+	--- How fast Movement "Walk" moves, in units a second, on flat ground.
 	WalkSpeed: number
-	--- How fast Movement "Run" moves, in studs a second, on flat ground.
+	--- How fast Movement "Run" moves, in units a second, on flat ground.
 	RunSpeed: number
-	--- How high a jump rises, in studs. Space jumps during Play.
+	--- How high a jump rises, in units. Space jumps during Play.
 	JumpHeight: number
 	--- Set true to jump once if the character is on the ground. The controller sets it back to false on its next step, so a jump in the air does nothing.
 	Jump: boolean
 	--- The steepest slope the character walks up, in degrees from flat. A steeper slope stops it.
 	MaxSlopeAngle: number
-	--- The tallest ledge the character steps onto without jumping, in studs. A taller one stops it.
+	--- The tallest ledge the character steps onto without jumping, in units. A taller one stops it.
 	MaxStepHeight: number
 	--- Set true to crouch and false to stand. Holding C crouches too. The character stays crouched while something overhead is in the way of standing.
 	Crouch: boolean
-	--- How tall the character is while crouched, in studs. Its parts squash toward its feet, and the camera drops as far as its top.
+	--- How tall the character is while crouched, in units. Its parts squash toward its feet, and the camera drops as far as its top.
 	CrouchHeight: number
 	--- 0 to 1: how much of WalkSpeed or RunSpeed the character keeps while crouched.
 	CrouchSpeedScale: number
@@ -5138,17 +5138,17 @@ declare extern type ThirdPersonController extends Instance with
 	AutoRotate: boolean
 	--- The fastest the character turns to face the way it walks, in degrees a second (720). Each step turns it part of the way that's left, so it eases into a turn and settles at the end, and a turn started goes on to the end after the keys are let go. 0 turns it at once. A camera at the eyes (a first-person one, or a third-person one zoomed all the way in) turns the character with the camera at once.
 	TurnSpeed: number
-	--- How far behind the character the camera sits during Play, in studs. The mouse wheel zooms it between CameraMinZoomDistance and CameraMaxZoomDistance and keeps the zoom here.
+	--- How far behind the character the camera sits during Play, in units. The mouse wheel zooms it between CameraMinZoomDistance and CameraMaxZoomDistance and keeps the zoom here.
 	CameraDistance: number
-	--- The closest the mouse wheel zooms the camera, in studs (at least 0.5). At 0.5, zooming all the way in puts the camera at the character's eyes (first person: the eye bones of a skinned body, and the mouse looks round without a button); set it higher to keep the camera behind the character. Set it to CameraMaxZoomDistance to lock the distance.
+	--- The closest the mouse wheel zooms the camera, in units (at least 0.5). At 0.5, zooming all the way in puts the camera at the character's eyes (first person: the eye bones of a skinned body, and the mouse looks round without a button); set it higher to keep the camera behind the character. Set it to CameraMaxZoomDistance to lock the distance.
 	CameraMinZoomDistance: number
-	--- The farthest the mouse wheel zooms the camera out, in studs.
+	--- The farthest the mouse wheel zooms the camera out, in units.
 	CameraMaxZoomDistance: number
-	--- How far above the character's feet the camera looks, in studs.
+	--- How far above the character's feet the camera looks, in units.
 	CameraHeight: number
 	--- Fires when the character sits down (true and the Seat) or stands up (false and the Seat it left).
 	Seated: Signal
-	--- Fires when the character lands, with how fast it was falling in studs a second. A Health in its Model with FallDamage on takes its damage first.
+	--- Fires when the character lands, with how fast it was falling in units a second. A Health in its Model with FallDamage on takes its damage first.
 	Landed: Signal
 	[string]: any
 end
@@ -5159,21 +5159,21 @@ declare extern type FirstPersonController extends Instance with
 	FootPlacement: boolean
 	--- "Walk", "Run" or "Crouch", or any other name for a custom mode: the controller stops moving the character, and scripts and blocks move it. Set "" to clear a custom mode; the controller puts back the built-in mode it had. Set and read from a script or the set-property and property blocks.
 	Movement: string
-	--- How fast Movement "Walk" moves, in studs a second, on flat ground.
+	--- How fast Movement "Walk" moves, in units a second, on flat ground.
 	WalkSpeed: number
-	--- How fast Movement "Run" moves, in studs a second, on flat ground.
+	--- How fast Movement "Run" moves, in units a second, on flat ground.
 	RunSpeed: number
-	--- How high a jump rises, in studs. Space jumps during Play.
+	--- How high a jump rises, in units. Space jumps during Play.
 	JumpHeight: number
 	--- Set true to jump once if the character is on the ground. The controller sets it back to false on its next step, so a jump in the air does nothing.
 	Jump: boolean
 	--- The steepest slope the character walks up, in degrees from flat. A steeper slope stops it.
 	MaxSlopeAngle: number
-	--- The tallest ledge the character steps onto without jumping, in studs. A taller one stops it.
+	--- The tallest ledge the character steps onto without jumping, in units. A taller one stops it.
 	MaxStepHeight: number
 	--- Set true to crouch and false to stand. Holding C crouches too. The character stays crouched while something overhead is in the way of standing.
 	Crouch: boolean
-	--- How tall the character is while crouched, in studs. Its parts squash toward its feet, and the eyes drop as far as its top.
+	--- How tall the character is while crouched, in units. Its parts squash toward its feet, and the eyes drop as far as its top.
 	CrouchHeight: number
 	--- 0 to 1: how much of WalkSpeed or RunSpeed the character keeps while crouched.
 	CrouchSpeedScale: number
@@ -5187,11 +5187,11 @@ declare extern type FirstPersonController extends Instance with
 	AutoRotate: boolean
 	--- The fastest the character turns to face the way it walks, in degrees a second (720). Each step turns it part of the way that's left, so it eases into a turn and settles at the end, and a turn started goes on to the end after the keys are let go. 0 turns it at once. A camera at the eyes (a first-person one, or a third-person one zoomed all the way in) turns the character with the camera at once.
 	TurnSpeed: number
-	--- How far above the character's feet its eyes are, in studs. The camera sits there during Play.
+	--- How far above the character's feet its eyes are, in units. The camera sits there during Play.
 	EyeHeight: number
 	--- Fires when the character sits down (true and the Seat) or stands up (false and the Seat it left).
 	Seated: Signal
-	--- Fires when the character lands, with how fast it was falling in studs a second. A Health in its Model with FallDamage on takes its damage first.
+	--- Fires when the character lands, with how fast it was falling in units a second. A Health in its Model with FallDamage on takes its damage first.
 	Landed: Signal
 	[string]: any
 end
@@ -5200,17 +5200,17 @@ end
 declare extern type NavigationAgent extends Instance with
 	--- Where the agent walks to, along the navigation mesh, during Play. Setting a new one finds a new path. A point off the mesh, or with no walkable route to it, leaves the agent where it is: Status becomes "Unreachable" and Output says why. The editor starts it where the agent stands. Set it from a script or the "walk to" block.
 	Destination: Vector3
-	--- How fast the agent walks its path, in studs a second. It steers round anything that moves into its path, and rejoins the path past it.
+	--- How fast the agent walks its path, in units a second. It steers round anything that moves into its path, and rejoins the path past it.
 	WalkSpeed: number
-	--- Studs a second. Not zero, the agent moves straight that way along the ground, with no path, and stops at the edge of walkable ground. Destination follows it, so setting Velocity back to zero leaves it where it is. Y is ignored. Set it from a script or the "set velocity" block.
+	--- Units a second. Not zero, the agent moves straight that way along the ground, with no path, and stops at the edge of walkable ground. Destination follows it, so setting Velocity back to zero leaves it where it is. Y is ignored. Set it from a script or the "set velocity" block.
 	Velocity: Vector3
 	--- "Moving" while it walks a path or moves at Velocity, "Reached" at its Destination, "Unreachable" when no path leads to its Destination, "Blocked" when something in the way of its path has no way round (it stops, Output says so, and it carries on once the way clears), and "Idle" after Velocity stopped it. Set by the game during Play; read it from a script or the property block.
 	Status: string
-	--- How far the agent sees the player character, in studs, from its eyes near the top of its body. Parts that collide block its sight. 0 sees nothing.
+	--- How far the agent sees the player character, in units, from its eyes near the top of its body. Parts that collide block its sight. 0 sees nothing.
 	SightRange: number
 	--- How wide the agent sees, in degrees across, centred on the way it faces: the way it last moved, or its body's front before it has moved. 360 sees all round; 0 sees nothing.
 	SightAngle: number
-	--- How far the agent hears the player character, in studs, through walls. It hears a Sound playing anywhere inside the player character's model. 0 hears nothing.
+	--- How far the agent hears the player character, in units, through walls. It hears a Sound playing anywhere inside the player character's model. 0 hears nothing.
 	HearingRange: number
 	--- True while the agent sees the player character (the one whose controller owns the camera). Set by the game during Play; PlayerSensed fires when it turns true.
 	SeesPlayer: boolean
@@ -5240,7 +5240,7 @@ end
 
 --- A view of the world. `workspace.CurrentCamera` (LocalScripts only) is the one the player sees through: its `CameraType` says who moves it, and it turns screen points into rays and back. Camera objects placed in the world are named viewpoints (shown as icons in the editor, not drawn in the game): `workspace.CurrentCamera = workspace.Overlook` looks through one, following it as it moves or tweens, and `workspace.CurrentCamera = nil` comes back. Sequences cut between them.
 declare extern type Camera extends Instance with
-	--- Where the camera is, in studs.
+	--- Where the camera is, in units.
 	Position: Vector3
 	--- Which way it looks, in degrees like a Part's: X looks up (positive) and down, Y turns left (positive) and right. Z is ignored.
 	Orientation: Vector3
@@ -5250,34 +5250,34 @@ declare extern type Camera extends Instance with
 	Locked: boolean
 	--- Its Position and Orientation as one CFrame. `workspace.CurrentCamera.CFrame = viewpoint.CFrame` cuts to a viewpoint once; `workspace.CurrentCamera = viewpoint` keeps looking through it. TweenService moves either smoothly.
 	CFrame: CFrame
-	--- `CurrentCamera` only: the direction it looks in, one stud long. Read-only.
+	--- `CurrentCamera` only: the direction it looks in, one unit long. Read-only.
 	LookVector: Vector3
 	--- `CurrentCamera` only: who moves it. `Custom` (the default) is the character controller's camera, or the fly camera; `Scriptable` leaves CFrame entirely to scripts; `Follow` and `Track` follow CameraSubject from where the camera was (Follow turning as the subject turns, Track not); `Fixed` stays put. Back to Custom, the controller has it again.
 	CameraType: EnumCameraType
 	--- `CurrentCamera` only: what Follow and Track follow: a Model, a part, or a character controller or agent (its body). Nil follows nothing.
 	CameraSubject: Instance?
-	--- `CurrentCamera` only: what it's looking at: what a script set, otherwise CameraSubject, otherwise 10 studs in front of it.
+	--- `CurrentCamera` only: what it's looking at: what a script set, otherwise CameraSubject, otherwise 10 units in front of it.
 	Focus: CFrame
 	--- `CurrentCamera` only: the view's size in pixels (the window, or the editor's viewport). Read-only.
 	ViewportSize: Vector2
 	--- `CurrentCamera` only: the Camera object it looks through, or nil. Set it (or `workspace.CurrentCamera = viewpoint`) to switch to a placed Camera: the view takes its CFrame and FieldOfView every frame, so tweening or keying the Camera moves the view. Nil, or setting CameraType, gives the camera back.
 	Viewpoint: Camera?
 	[string]: any
-	--- `CurrentCamera` only: the ray from the camera through pixel `x`, `y` (from the view's top left, like `GetMouseLocation`), starting `depth` studs (0 if left out) in front.
+	--- `CurrentCamera` only: the ray from the camera through pixel `x`, `y` (from the view's top left, like `GetMouseLocation`), starting `depth` units (0 if left out) in front.
 	function ScreenPointToRay(self, x: number, y: number, depth: number?): Ray
 	--- `CurrentCamera` only: the same as ScreenPointToRay; nothing covers part of the screen.
 	function ViewportPointToRay(self, x: number, y: number, depth: number?): Ray
-	--- `CurrentCamera` only: where `point` shows, in pixels from the view's top left (Z: studs in front of the camera, negative behind it), and whether it's on screen. Put a UI element there with `UDim2.fromOffset(at.X, at.Y)`.
+	--- `CurrentCamera` only: where `point` shows, in pixels from the view's top left (Z: units in front of the camera, negative behind it), and whether it's on screen. Put a UI element there with `UDim2.fromOffset(at.X, at.Y)`.
 	function WorldToScreenPoint(self, point: Vector3): (Vector3, boolean)
 	--- `CurrentCamera` only: the same as WorldToScreenPoint.
 	function WorldToViewportPoint(self, point: Vector3): (Vector3, boolean)
-	--- `CurrentCamera` only: shakes the view for `duration` seconds, fading out, on top of any CameraType. An `intensity` of 1 moves it about a quarter of a stud and turns it a degree; shakes add up.
+	--- `CurrentCamera` only: shakes the view for `duration` seconds, fading out, on top of any CameraType. An `intensity` of 1 moves it about a quarter of a unit and turns it a degree; shakes add up.
 	function Shake(self, intensity: number, duration: number): ()
 end
 
 --- A point and a direction on the part it's parented to, for things that need a spot on a part. `Position` and `Orientation` (and `CFrame`) are relative to the part, so it moves with it; `WorldCFrame`, `WorldPosition` and `WorldOrientation` are where it is in the world. `Axis` and `SecondaryAxis` are the ways its X and Y point on the part (`WorldAxis` and `WorldSecondaryAxis` in the world). Not drawn in the game; the editor shows it as a small gizmo.
 declare extern type Attachment extends Instance with
-	--- Where it is, in studs from the middle of its part, along the part's own axes.
+	--- Where it is, in units from the middle of its part, along the part's own axes.
 	Position: Vector3
 	--- How it's turned relative to its part, in degrees like a Part's Orientation.
 	Orientation: Vector3
@@ -5302,15 +5302,15 @@ end
 
 --- A wheel of the car whose part it's parented to: a spring and a ray to the ground, so no wheel collider touches it. Position and Orientation are relative to the part, as an Attachment's. Not drawn; its WheelPart is moved to it.
 declare extern type VehicleWheel extends Instance with
-	--- The wheel's middle with its spring at rest length, in studs from the middle of its part, along the part's own axes.
+	--- The wheel's middle with its spring at rest length, in units from the middle of its part, along the part's own axes.
 	Position: Vector3
 	--- How the wheel is turned relative to its part, in degrees like a Part's Orientation. The wheel rolls toward its -Z, turns on its X axle, and its spring is along its Y.
 	Orientation: Vector3
-	--- The wheel's radius in studs. Its bottom is this far below its middle.
+	--- The wheel's radius in units. Its bottom is this far below its middle.
 	Radius: number
-	--- Studs of spring above the wheel's middle. The car's weight squashes it; a wheel off the ground hangs at this length.
+	--- Units of spring above the wheel's middle. The car's weight squashes it; a wheel off the ground hangs at this length.
 	SuspensionRestLength: number
-	--- How hard the spring pushes back for each stud it's squashed, whatever the car weighs. With four wheels, the default 100 squashes each half a stud at rest.
+	--- How hard the spring pushes back for each unit it's squashed, whatever the car weighs. With four wheels, the default 100 squashes each half a unit at rest.
 	SuspensionStiffness: number
 	--- How much the spring holds back bouncing. Higher settles the car sooner; the engine lowers it where more would make the car rock.
 	SuspensionDamping: number
@@ -5405,7 +5405,7 @@ declare extern type FaceControls extends Instance with
 	LipSyncAnticipation: number
 	--- If false, the face doesn't blink, look about or move by itself: it shows only its controls, expressions, lip sync and overrides. For background characters, or a face a cutscene keys whole.
 	ProceduralEnabled: boolean
-	--- Studs from the camera where the face starts costing less: beyond it the face updates 15 times a second without idle motion, beyond twice it only its expressions 4 times a second, and beyond four times it (or out of view) it rests. 0 keeps it whole at any distance.
+	--- Units from the camera where the face starts costing less: beyond it the face updates 15 times a second without idle motion, beyond twice it only its expressions 4 times a second, and beyond four times it (or out of view) it rests. 0 keeps it whole at any distance.
 	LodDistance: number
 	--- In multiplayer, whether expressions set on the server (`SetExpression`, `ClearExpression`) show on players' devices. Off, each device's own LocalScripts set them.
 	ReplicateExpressions: boolean
@@ -5542,7 +5542,7 @@ declare extern type Fracture extends Instance with
 	Pattern: EnumFracturePattern | "Uniform" | "Impact"
 	--- What the faces the cuts make inside the part look like, in the part's color.
 	InteriorMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
-	--- How fast, in studs a second, something must hit the part (the two closing at the point they touch) to shatter it. 0 or less: only `Shatter` breaks it.
+	--- How fast, in units a second, something must hit the part (the two closing at the point they touch) to shatter it. 0 or less: only `Shatter` breaks it.
 	Threshold: number
 	--- Seconds the pieces last once the part shatters. They fade out over the last second and are destroyed. 0 keeps them.
 	DebrisLifetime: number
@@ -5551,7 +5551,7 @@ declare extern type Fracture extends Instance with
 	--- Fires once when the part is replaced by its pieces, hit hard enough or by `Shatter`. The handler gets no arguments; the part has left the game (its Parent is nil) and the pieces are in a Model named after it.
 	Shattered: Signal
 	[string]: any
-	--- Replaces the part with its pieces before the next physics step, flying away from `point` (the part's middle if nil) at up to `force` ÷ the part's mass studs a second: that much for the nearest pieces, half for the farthest. Fires Shattered. Does nothing until Generate has made the pieces.
+	--- Replaces the part with its pieces before the next physics step, flying away from `point` (the part's middle if nil) at up to `force` ÷ the part's mass units a second: that much for the nearest pieces, half for the farthest. Fires Shattered. Does nothing until Generate has made the pieces.
 	function Shatter(self, point: Vector3?, force: number?): ()
 end
 
@@ -5567,15 +5567,15 @@ declare extern type Health extends Instance with
 	RegenDelay: number
 	--- If true, TakeDamage, DamageZones and falls do nothing to it. Heal still heals.
 	Invulnerable: boolean
-	--- If true, the character controller in its Model loses health when it lands faster than FallDamageThreshold: FallDamageScale for each stud a second over it. Off by default.
+	--- If true, the character controller in its Model loses health when it lands faster than FallDamageThreshold: FallDamageScale for each unit a second over it. Off by default.
 	FallDamage: boolean
-	--- Studs a second a character can land at without damage. At the default Gravity, 60 is a fall of about 9 studs; a jump lands at about 53.
+	--- Units a second a character can land at without damage. At the default Gravity, 60 is a fall of about 9 units; a jump lands at about 53.
 	FallDamageThreshold: number
-	--- Health lost for each stud a second a landing is over FallDamageThreshold.
+	--- Health lost for each unit a second a landing is over FallDamageThreshold.
 	FallDamageScale: number
 	--- The name a game shows over the character. Empty is the Model's Name. A Humanoid's DisplayName is this.
 	DisplayName: string
-	--- How far away, in studs, a game shows the character's health over it; 0 never. A Humanoid's HealthDisplayDistance is this.
+	--- How far away, in units, a game shows the character's health over it; 0 never. A Humanoid's HealthDisplayDistance is this.
 	HealthDisplayDistance: number
 	--- Fires whenever Health changes: damage, Heal, regeneration or a script setting it. The handler gets the new health and the old.
 	HealthChanged: Signal
@@ -5600,7 +5600,7 @@ declare extern type ProximityPrompt extends Instance with
 	Action: string
 	--- Seconds the action is held before Triggered fires; the prompt's ring fills meanwhile. 0 triggers on the press.
 	HoldDuration: number
-	--- Studs from the middle of the player character (or the camera, with no character) it shows within.
+	--- Units from the middle of the player character (or the camera, with no character) it shows within.
 	MaxActivationDistance: number
 	--- If true, it doesn't show while a part that can be hit by queries is between it and the character. Its own part and the character don't count.
 	RequiresLineOfSight: boolean
@@ -5627,7 +5627,7 @@ end
 
 --- Makes the part it's in clickable. Pointing at the part from within MaxActivationDistance fires MouseHoverEnter and shows CursorIcon; a left click fires MouseClick and a right click RightMouseClick. Clicks the game UI takes don't count.
 declare extern type ClickDetector extends Instance with
-	--- Studs from the middle of the player character (or the camera, with no character) to the point clicked. Farther clicks, and pointing from farther, do nothing.
+	--- Units from the middle of the player character (or the camera, with no character) to the point clicked. Farther clicks, and pointing from farther, do nothing.
 	MaxActivationDistance: number
 	--- The cursor over the part, as a CSS cursor name such as "pointer", "crosshair" or "grab". Empty is the pointing hand.
 	CursorIcon: string
@@ -5700,7 +5700,7 @@ declare extern type Inventory extends Instance with
 	function UnequipAll(self): ()
 end
 
---- A Roblox-familiar front for a character, in its Model. It finds the Model's character controller, Health, Inventory and Animator, making each one that's missing during Play, and its WalkSpeed, RunSpeed, JumpHeight, Sit, PlatformStand, AutoRotate and MoveDirection are the controller's, and Health, MaxHealth, DisplayName and HealthDisplayDistance the Health's: there's one value, so the pieces work the same with or without it. It stores only BreakJointsOnDeath and RagdollOnDeath. Its Animator plays its Idle, Walk, Run, Jump and Fall states, if it has them.
+--- One front for a character, in its Model. It finds the Model's character controller, Health, Inventory and Animator, making each one that's missing during Play, and its WalkSpeed, RunSpeed, JumpHeight, Sit, PlatformStand, AutoRotate and MoveDirection are the controller's, and Health, MaxHealth, DisplayName and HealthDisplayDistance the Health's: there's one value, so the pieces work the same with or without it. It stores only BreakJointsOnDeath and RagdollOnDeath. Its Animator plays its Idle, Walk, Run, Jump and Fall states, if it has them.
 declare extern type Humanoid extends Instance with
 	--- If true, dying turns off the WeldConstraints and joints in the character (not its Ragdolls') and unanchors its parts, so they fall apart.
 	BreakJointsOnDeath: boolean
@@ -5735,7 +5735,7 @@ declare extern type Humanoid extends Instance with
 	--- Fires once when the character's Health reaches 0, after the Health's own Died and StateChanged to Dead. By then the controller has stopped and RagdollOnDeath and BreakJointsOnDeath are done.
 	Died: Signal
 	[string]: any
-	--- Walks the character to `position` along a path on the navigation mesh, by its controller's MoveDirection, and fires MoveToFinished(true) when it's there (within half a stud across the ground), or MoveToFinished(false) if there's no path, 8 seconds pass or it dies. With `part`, it walks to the place `position` was relative to the part, as the part moves. A new MoveTo, or Move, replaces it.
+	--- Walks the character to `position` along a path on the navigation mesh, by its controller's MoveDirection, and fires MoveToFinished(true) when it's there (within half a unit across the ground), or MoveToFinished(false) if there's no path, 8 seconds pass or it dies. With `part`, it walks to the place `position` was relative to the part, as the part moves. A new MoveTo, or Move, replaces it.
 	function MoveTo(self, position: Vector3, part: (Part | MeshPart)?): ()
 	--- Sets the controller's MoveDirection to `direction` across the ground (relative to where the camera looks if `relativeToCamera`, on the client), and stops any MoveTo. A zero vector stops.
 	function Move(self, direction: Vector3, relativeToCamera: boolean?): ()
@@ -5889,7 +5889,7 @@ declare extern type WeldConstraint extends Instance with
 	Part1: Instance?
 	--- On (the default), it holds the parts together. Off, they move apart; turned on again, it welds them where they are then.
 	Enabled: boolean
-	--- How much force (mass times studs a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.
+	--- How much force (mass times units a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.
 	BreakForce: number
 	--- How much torque holds it together before it breaks, turns off and fires Broken; a weld's is measured halfway between its parts. 0 (the default) never breaks.
 	BreakTorque: number
@@ -5910,7 +5910,7 @@ declare extern type HingeConstraint extends Instance with
 	Visible: boolean
 	--- The color it's drawn in while Visible.
 	Color: Color3
-	--- How much force (mass times studs a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.
+	--- How much force (mass times units a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.
 	BreakForce: number
 	--- How much torque holds it together before it breaks, turns off and fires Broken; a weld's is measured halfway between its parts. 0 (the default) never breaks.
 	BreakTorque: number
@@ -5951,7 +5951,7 @@ declare extern type BallSocketConstraint extends Instance with
 	Visible: boolean
 	--- The color it's drawn in while Visible.
 	Color: Color3
-	--- How much force (mass times studs a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.
+	--- How much force (mass times units a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.
 	BreakForce: number
 	--- How much torque holds it together before it breaks, turns off and fires Broken; a weld's is measured halfway between its parts. 0 (the default) never breaks.
 	BreakTorque: number
@@ -5970,7 +5970,7 @@ declare extern type BallSocketConstraint extends Instance with
 	[string]: any
 end
 
---- Lets Attachment1's part slide along Attachment0's X axis only, like a drawer or a piston. LimitsEnabled keeps it between LowerLimit and UpperLimit; ActuatorType Motor slides it at Velocity, Servo to TargetPosition. `CurrentPosition` (read-only) is how far along it is, in studs.
+--- Lets Attachment1's part slide along Attachment0's X axis only, like a drawer or a piston. LimitsEnabled keeps it between LowerLimit and UpperLimit; ActuatorType Motor slides it at Velocity, Servo to TargetPosition. `CurrentPosition` (read-only) is how far along it is, in units.
 declare extern type PrismaticConstraint extends Instance with
 	--- The Attachment on the first part. The joint's axis is this attachment's X axis (its `Axis`).
 	Attachment0: Instance?
@@ -5982,29 +5982,29 @@ declare extern type PrismaticConstraint extends Instance with
 	Visible: boolean
 	--- The color it's drawn in while Visible.
 	Color: Color3
-	--- How much force (mass times studs a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.
+	--- How much force (mass times units a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.
 	BreakForce: number
 	--- How much torque holds it together before it breaks, turns off and fires Broken; a weld's is measured halfway between its parts. 0 (the default) never breaks.
 	BreakTorque: number
 	--- On, Attachment1 only slides between LowerLimit and UpperLimit along the axis.
 	LimitsEnabled: boolean
-	--- While LimitsEnabled is on, the closest Attachment1 can be to Attachment0 along the axis, in studs (negative is behind it).
+	--- While LimitsEnabled is on, the closest Attachment1 can be to Attachment0 along the axis, in units (negative is behind it).
 	LowerLimit: number
-	--- While LimitsEnabled is on, the farthest Attachment1 can slide along the axis, in studs.
+	--- While LimitsEnabled is on, the farthest Attachment1 can slide along the axis, in units.
 	UpperLimit: number
 	--- What slides it: `Enum.ActuatorType.None` (free), `Motor` (slides at Velocity) or `Servo` (slides to TargetPosition and holds it).
 	ActuatorType: EnumActuatorType | "None" | "Motor" | "Servo"
-	--- With a Motor ActuatorType, how fast it slides Attachment1 along the axis, in studs a second.
+	--- With a Motor ActuatorType, how fast it slides Attachment1 along the axis, in units a second.
 	Velocity: number
 	--- With a Motor ActuatorType, the most force it slides with. `math.huge` has no limit.
 	MotorMaxForce: number
-	--- With a Servo ActuatorType, how far along the axis it slides Attachment1 to and holds, in studs.
+	--- With a Servo ActuatorType, how far along the axis it slides Attachment1 to and holds, in units.
 	TargetPosition: number
-	--- With a Servo ActuatorType, the fastest it slides toward TargetPosition, in studs a second.
+	--- With a Servo ActuatorType, the fastest it slides toward TargetPosition, in units a second.
 	Speed: number
 	--- With a Servo ActuatorType, the most force it slides and holds with.
 	ServoMaxForce: number
-	--- How far Attachment1 is from Attachment0 along the axis now, in studs (read-only).
+	--- How far Attachment1 is from Attachment0 along the axis now, in units (read-only).
 	CurrentPosition: number
 	--- Fires once when the force or torque holding it together goes past its BreakForce or BreakTorque. It's already off (Enabled is false). The handler gets no arguments.
 	Broken: Signal
@@ -6023,25 +6023,25 @@ declare extern type CylindricalConstraint extends Instance with
 	Visible: boolean
 	--- The color it's drawn in while Visible.
 	Color: Color3
-	--- How much force (mass times studs a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.
+	--- How much force (mass times units a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.
 	BreakForce: number
 	--- How much torque holds it together before it breaks, turns off and fires Broken; a weld's is measured halfway between its parts. 0 (the default) never breaks.
 	BreakTorque: number
 	--- On, Attachment1 only slides between LowerLimit and UpperLimit along the axis.
 	LimitsEnabled: boolean
-	--- While LimitsEnabled is on, the closest Attachment1 can be to Attachment0 along the axis, in studs (negative is behind it).
+	--- While LimitsEnabled is on, the closest Attachment1 can be to Attachment0 along the axis, in units (negative is behind it).
 	LowerLimit: number
-	--- While LimitsEnabled is on, the farthest Attachment1 can slide along the axis, in studs.
+	--- While LimitsEnabled is on, the farthest Attachment1 can slide along the axis, in units.
 	UpperLimit: number
 	--- What slides it: `Enum.ActuatorType.None` (free), `Motor` (slides at Velocity) or `Servo` (slides to TargetPosition and holds it).
 	ActuatorType: EnumActuatorType | "None" | "Motor" | "Servo"
-	--- With a Motor ActuatorType, how fast it slides Attachment1 along the axis, in studs a second.
+	--- With a Motor ActuatorType, how fast it slides Attachment1 along the axis, in units a second.
 	Velocity: number
 	--- With a Motor ActuatorType, the most force it slides with. `math.huge` has no limit.
 	MotorMaxForce: number
-	--- With a Servo ActuatorType, how far along the axis it slides Attachment1 to and holds, in studs.
+	--- With a Servo ActuatorType, how far along the axis it slides Attachment1 to and holds, in units.
 	TargetPosition: number
-	--- With a Servo ActuatorType, the fastest it slides toward TargetPosition, in studs a second.
+	--- With a Servo ActuatorType, the fastest it slides toward TargetPosition, in units a second.
 	Speed: number
 	--- With a Servo ActuatorType, the most force it slides and holds with.
 	ServoMaxForce: number
@@ -6065,7 +6065,7 @@ declare extern type CylindricalConstraint extends Instance with
 	ServoMaxTorque: number
 	--- How far Attachment1 is turned from Attachment0 around the axis now, in degrees from -180 to 180 (read-only).
 	CurrentAngle: number
-	--- How far Attachment1 is from Attachment0 along the axis now, in studs (read-only).
+	--- How far Attachment1 is from Attachment0 along the axis now, in units (read-only).
 	CurrentPosition: number
 	--- Fires once when the force or torque holding it together goes past its BreakForce or BreakTorque. It's already off (Enabled is false). The handler gets no arguments.
 	Broken: Signal
@@ -6084,27 +6084,27 @@ declare extern type SpringConstraint extends Instance with
 	Visible: boolean
 	--- The color it's drawn in while Visible.
 	Color: Color3
-	--- How much force (mass times studs a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.
+	--- How much force (mass times units a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.
 	BreakForce: number
 	--- How much torque holds it together before it breaks, turns off and fires Broken; a weld's is measured halfway between its parts. 0 (the default) never breaks.
 	BreakTorque: number
-	--- How hard it pulls or pushes toward FreeLength: force per stud it's stretched or squashed.
+	--- How hard it pulls or pushes toward FreeLength: force per unit it's stretched or squashed.
 	Stiffness: number
-	--- How much it resists moving, so it stops bouncing: force per stud a second of stretching.
+	--- How much it resists moving, so it stops bouncing: force per unit a second of stretching.
 	Damping: number
-	--- The length it settles at with nothing pulling on it, in studs.
+	--- The length it settles at with nothing pulling on it, in units.
 	FreeLength: number
-	--- The shortest it can be squashed, in studs.
+	--- The shortest it can be squashed, in units.
 	MinLength: number
-	--- The longest it can be stretched, in studs.
+	--- The longest it can be stretched, in units.
 	MaxLength: number
 	--- How many turns the drawn coil has.
 	Coils: number
-	--- The drawn coil's radius, in studs.
+	--- The drawn coil's radius, in units.
 	Radius: number
-	--- How thick it's drawn while Visible, in studs.
+	--- How thick it's drawn while Visible, in units.
 	Thickness: number
-	--- How far apart the attachments are now, in studs (read-only).
+	--- How far apart the attachments are now, in units (read-only).
 	CurrentLength: number
 	--- Fires once when the force or torque holding it together goes past its BreakForce or BreakTorque. It's already off (Enabled is false). The handler gets no arguments.
 	Broken: Signal
@@ -6123,23 +6123,23 @@ declare extern type RopeConstraint extends Instance with
 	Visible: boolean
 	--- The color it's drawn in while Visible.
 	Color: Color3
-	--- How much force (mass times studs a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.
+	--- How much force (mass times units a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.
 	BreakForce: number
 	--- How much torque holds it together before it breaks, turns off and fires Broken; a weld's is measured halfway between its parts. 0 (the default) never breaks.
 	BreakTorque: number
-	--- The farthest apart the attachments can be, in studs. Closer, the rope is slack.
+	--- The farthest apart the attachments can be, in units. Closer, the rope is slack.
 	Length: number
 	--- On, a winch reels the rope in or out toward WinchTarget, starting from Length.
 	WinchEnabled: boolean
-	--- The length the winch reels the rope to, in studs.
+	--- The length the winch reels the rope to, in units.
 	WinchTarget: number
-	--- How fast the winch reels, in studs a second.
+	--- How fast the winch reels, in units a second.
 	WinchSpeed: number
 	--- The most the winch pulls with: a heavier load stops it reeling in (it still holds).
 	WinchForce: number
-	--- How thick it's drawn while Visible, in studs.
+	--- How thick it's drawn while Visible, in units.
 	Thickness: number
-	--- How far apart the attachments are now, in studs (read-only).
+	--- How far apart the attachments are now, in units (read-only).
 	CurrentLength: number
 	--- Fires once when the force or torque holding it together goes past its BreakForce or BreakTorque. It's already off (Enabled is false). The handler gets no arguments.
 	Broken: Signal
@@ -6158,15 +6158,15 @@ declare extern type RodConstraint extends Instance with
 	Visible: boolean
 	--- The color it's drawn in while Visible.
 	Color: Color3
-	--- How much force (mass times studs a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.
+	--- How much force (mass times units a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.
 	BreakForce: number
 	--- How much torque holds it together before it breaks, turns off and fires Broken; a weld's is measured halfway between its parts. 0 (the default) never breaks.
 	BreakTorque: number
-	--- How far apart the attachments are held, in studs.
+	--- How far apart the attachments are held, in units.
 	Length: number
-	--- How thick it's drawn while Visible, in studs.
+	--- How thick it's drawn while Visible, in units.
 	Thickness: number
-	--- How far apart the attachments are now, in studs (read-only).
+	--- How far apart the attachments are now, in units (read-only).
 	CurrentLength: number
 	--- Fires once when the force or torque holding it together goes past its BreakForce or BreakTorque. It's already off (Enabled is false). The handler gets no arguments.
 	Broken: Signal
@@ -6181,7 +6181,7 @@ declare extern type LinearVelocity extends Instance with
 	Attachment1: Instance?
 	--- On (the default), it acts. Off, it does nothing.
 	Enabled: boolean
-	--- The velocity it keeps Attachment0's part at, in studs a second, in RelativeTo's axes. Zero holds the part still in the air.
+	--- The velocity it keeps Attachment0's part at, in units a second, in RelativeTo's axes. Zero holds the part still in the air.
 	VectorVelocity: Vector3
 	--- The most force it pushes with, gravity included. A part too heavy for it sinks; `math.huge` has no limit.
 	MaxForce: number
@@ -6253,7 +6253,7 @@ declare extern type AlignPosition extends Instance with
 	Position: Vector3
 	--- The most force it pushes with, gravity included. `math.huge` has no limit.
 	MaxForce: number
-	--- The fastest it moves Attachment0 toward its target, in studs a second.
+	--- The fastest it moves Attachment0 toward its target, in units a second.
 	MaxVelocity: number
 	--- How quickly it gets there, from 5 to 200: it closes most of the gap in about 1/Responsiveness seconds, smoothly, without overshooting.
 	Responsiveness: number
@@ -6363,7 +6363,7 @@ declare extern type DataLayer extends Instance with
 	[string]: any
 end
 
---- Inside a Terrain: places plants, props or models (Models) over the ground by itself, where its height, slope, layer and water settings allow, about Spacing studs apart at Density, gathered into clumps by Clumping and keeping AvoidRadius from what the rules before it placed. Rules work in order, like TerrainLayers. What they place is made again on every device whenever the ground or the rules change (only the parts of the terrain that changed), and is never saved; Bake in the Terrain Studio keeps it as painted foliage.
+--- Inside a Terrain: places plants, props or models (Models) over the ground by itself, where its height, slope, layer and water settings allow, about Spacing units apart at Density, gathered into clumps by Clumping and keeping AvoidRadius from what the rules before it placed. Rules work in order, like TerrainLayers. What they place is made again on every device whenever the ground or the rules change (only the parts of the terrain that changed), and is never saved; Bake in the Terrain Studio keeps it as painted foliage.
 declare extern type ScatterRule extends Instance with
 	--- If false, the rule places nothing. True by default.
 	Enabled: boolean
@@ -6371,15 +6371,15 @@ declare extern type ScatterRule extends Instance with
 	Models: string
 	--- Which random layout it makes: the same seed, terrain and settings give the same layout on every device. 1 by default.
 	Seed: number
-	--- About how far apart two of its spots are, in studs (at least 1): the terrain is cut into squares this wide, each with one spot that's used or not. 8 by default.
+	--- About how far apart two of its spots are, in units (at least 1): the terrain is cut into squares this wide, each with one spot that's used or not. 8 by default.
 	Spacing: number
-	--- How many it places per 100 square studs where the ground suits it, at most one per Spacing square. 1 by default.
+	--- How many it places per 100 square units where the ground suits it, at most one per Spacing square. 1 by default.
 	Density: number
-	--- Nothing lower than this, in studs above the terrain's bottom. 0 by default.
+	--- Nothing lower than this, in units above the terrain's bottom. 0 by default.
 	MinHeight: number
-	--- Nothing higher than this, in studs above the terrain's bottom (a tree line). 10000 by default.
+	--- Nothing higher than this, in units above the terrain's bottom (a tree line). 10000 by default.
 	MaxHeight: number
-	--- Studs over which it thins out at MinHeight and MaxHeight. 4 by default.
+	--- Units over which it thins out at MinHeight and MaxHeight. 4 by default.
 	HeightFade: number
 	--- Nothing on ground flatter than this, in degrees. 0 by default.
 	MinSlope: number
@@ -6391,11 +6391,11 @@ declare extern type ScatterRule extends Instance with
 	Layer: string
 	--- 0 to 1: how much of Layer the ground must have. 0.5 by default.
 	LayerThreshold: number
-	--- 0 to 1: 0 spreads it evenly, 1 gathers it into clumps ClumpSize studs across with gaps between. 0 by default.
+	--- 0 to 1: 0 spreads it evenly, 1 gathers it into clumps ClumpSize units across with gaps between. 0 by default.
 	Clumping: number
-	--- Studs across its clumps. 48 by default.
+	--- Units across its clumps. 48 by default.
 	ClumpSize: number
-	--- Studs it keeps from anything the ScatterRules before it (above it in the terrain) placed, such as bushes keeping clear of trees. 0 by default.
+	--- Units it keeps from anything the ScatterRules before it (above it in the terrain) placed, such as bushes keeping clear of trees. 0 by default.
 	AvoidRadius: number
 	--- If true, it may place under the terrain's water too. False by default.
 	Underwater: boolean
@@ -6409,11 +6409,11 @@ declare extern type ScatterRule extends Instance with
 	CastShadow: boolean
 	--- 0 to 1: how far what it places leans with the ground's slope. 0 (the default) stands straight up, as trees grow; 1 stands square to the ground, as rocks and grass on a hillside do.
 	AlignToSlope: number
-	--- Studs what it places sinks into the ground (at scale 1; a bigger one sinks more), so a trunk or rock on a slope doesn't show its base. 0 by default.
+	--- Units what it places sinks into the ground (at scale 1; a bigger one sinks more), so a trunk or rock on a slope doesn't show its base. 0 by default.
 	SinkDepth: number
-	--- If true (the default), it places nothing under or into anchored, colliding parts standing on or near the ground (lower than 12 studs above it), such as a house's walls and floor or a placed rock. Moving such a part remakes only the ground near it.
+	--- If true (the default), it places nothing under or into anchored, colliding parts standing on or near the ground (lower than 12 units above it), such as a house's walls and floor or a placed rock. Moving such a part remakes only the ground near it.
 	AvoidParts: boolean
-	--- Studs past those parts' sides it keeps clear, with AvoidParts. 1 by default.
+	--- Units past those parts' sides it keeps clear, with AvoidParts. 1 by default.
 	PartMargin: number
 	[string]: any
 end
@@ -6426,11 +6426,11 @@ declare extern type Biome extends Instance with
 	GroundLayer: string
 	--- If true (the default), the biome covers ground by itself wherever its height, slope and moisture settings hold; if false, only where its GroundLayer is painted.
 	AutoEnabled: boolean
-	--- Studs above the terrain's bottom where the biome starts. 0 by default.
+	--- Units above the terrain's bottom where the biome starts. 0 by default.
 	MinHeight: number
-	--- Studs above the terrain's bottom where the biome ends. 10000 by default.
+	--- Units above the terrain's bottom where the biome ends. 10000 by default.
 	MaxHeight: number
-	--- Studs over which each height edge fades. 8 by default.
+	--- Units over which each height edge fades. 8 by default.
 	HeightFade: number
 	--- Degrees from flat where the biome starts. 0 by default.
 	MinSlope: number
@@ -6444,22 +6444,22 @@ declare extern type Biome extends Instance with
 	MaxMoisture: number
 	--- How much of the moisture range each moisture edge fades over. 0.1 by default.
 	MoistureFade: number
-	--- Studs across one dry or wet patch. 400 by default.
+	--- Units across one dry or wet patch. 400 by default.
 	MoistureScale: number
 	--- 0 to 1: breaks the biome's edges up with noise. 0.3 by default.
 	EdgeNoise: number
-	--- Studs across the edge noise's patches. 48 by default.
+	--- Units across the edge noise's patches. 48 by default.
 	NoiseScale: number
 	[string]: any
 end
 
---- Inside a Spline: a road or path on the terrain (procedural worlds PW4), Width studs across along the Spline's curve. ScatterRules keep off it (ClearScatter) wherever it goes, on every device, without changing the terrain. In the editor, Apply to Terrain flattens the ground under it to the curve, paints its Layer and its ShoulderLayer out over Falloff with an edge EdgeNoise breaks up, and takes painted foliage off it, thinning it over ClearFalloff (one undo step), and Route lays the Spline's points over the terrain from its first point to its last, no stretch climbing more than MaxGrade degrees, so a road winds round or up a hill (one undo step). Put a SplineMesh in the same Spline for the road's surface.
+--- Inside a Spline: a road or path on the terrain (procedural worlds PW4), Width units across along the Spline's curve. ScatterRules keep off it (ClearScatter) wherever it goes, on every device, without changing the terrain. In the editor, Apply to Terrain flattens the ground under it to the curve, paints its Layer and its ShoulderLayer out over Falloff with an edge EdgeNoise breaks up, and takes painted foliage off it, thinning it over ClearFalloff (one undo step), and Route lays the Spline's points over the terrain from its first point to its last, no stretch climbing more than MaxGrade degrees, so a road winds round or up a hill (one undo step). Put a SplineMesh in the same Spline for the road's surface.
 declare extern type TerrainPath extends Instance with
 	--- If false, scatter rules don't keep off it and the editor's Apply and Route do nothing. True by default.
 	Enabled: boolean
-	--- Studs across the road or path. Apply flattens and paints this strip fully. 8 by default.
+	--- Units across the road or path. Apply flattens and paints this strip fully. 8 by default.
 	Width: number
-	--- Studs past each edge over which Apply's flattening and paint blend into the ground around. With a ShoulderLayer, the shoulder is this wide. 4 by default.
+	--- Units past each edge over which Apply's flattening and paint blend into the ground around. With a ShoulderLayer, the shoulder is this wide. 4 by default.
 	Falloff: number
 	--- If true (the default), Apply levels the strip to the height of its Spline's curve.
 	Flatten: boolean
@@ -6467,15 +6467,15 @@ declare extern type TerrainPath extends Instance with
 	Layer: string
 	--- The name of the TerrainLayer Apply paints the road's shoulders with (gravel or dust, say): full at each edge and fading into the ground over Falloff, while the road's own Layer blends into it over the first quarter of that. Empty (the default) paints no shoulder, and Layer itself fades over Falloff.
 	ShoulderLayer: string
-	--- 0 to 1: how much noise breaks up the outer edge of what Apply paints, so the road doesn't end in a clean line. The paint reaches Falloff times 1 - EdgeNoise to 1 + EdgeNoise studs past the road's edge, from place to place. The flattening is never ragged. 0.5 by default; 0 is an even edge.
+	--- 0 to 1: how much noise breaks up the outer edge of what Apply paints, so the road doesn't end in a clean line. The paint reaches Falloff times 1 - EdgeNoise to 1 + EdgeNoise units past the road's edge, from place to place. The flattening is never ragged. 0.5 by default; 0 is an even edge.
 	EdgeNoise: number
-	--- Studs across the edge noise's patches: how long each bulge and bite of the ragged edge is. 10 by default.
+	--- Units across the edge noise's patches: how long each bulge and bite of the ragged edge is. 10 by default.
 	NoiseScale: number
-	--- If true (the default), the terrain's ScatterRules place nothing within Width / 2 + ClearMargin studs of the curve, seen from above, and fewer over ClearFalloff past that. They keep off it as soon as it's there and wherever its points move, on every device. The editor's Apply also takes the painted foliage (the Scatter pane's) off the same strip.
+	--- If true (the default), the terrain's ScatterRules place nothing within Width / 2 + ClearMargin units of the curve, seen from above, and fewer over ClearFalloff past that. They keep off it as soon as it's there and wherever its points move, on every device. The editor's Apply also takes the painted foliage (the Scatter pane's) off the same strip.
 	ClearScatter: boolean
-	--- Studs past each edge that scatter rules keep clear, so trees don't stand on the verge. 1 by default.
+	--- Units past each edge that scatter rules keep clear, so trees don't stand on the verge. 1 by default.
 	ClearMargin: number
-	--- Studs past the cleared strip over which scatter thins out: nearly none beside the strip, all of it this far away, so plants close in on the road gradually. 4 by default; 0 is a clean edge.
+	--- Units past the cleared strip over which scatter thins out: nearly none beside the strip, all of it this far away, so plants close in on the road gradually. 4 by default; 0 is a clean edge.
 	ClearFalloff: number
 	--- The steepest the editor's Route lets the road climb, in degrees. 8 by default.
 	MaxGrade: number
@@ -6488,15 +6488,15 @@ end
 declare extern type GrassLayer extends Instance with
 	--- If false, it isn't drawn. True by default.
 	Enabled: boolean
-	--- How tall a tuft of grass stands, in studs. Tussocks vary around it, and weeds, flower stalks and dead brush are sized from it. 1.4 by default.
+	--- How tall a tuft of grass stands, in units. Tussocks vary around it, and weeds, flower stalks and dead brush are sized from it. 1.4 by default.
 	BladeHeight: number
-	--- How wide a blade is at its foot, in studs. 0.045 by default.
+	--- How wide a blade is at its foot, in units. 0.045 by default.
 	BladeWidth: number
-	--- Tufts a square stud where it grows fully (a tuft is several blades). Fewer are drawn far away, each one wider, so it costs about the same seen from anywhere. 12 by default.
+	--- Tufts a square unit where it grows fully (a tuft is several blades). Fewer are drawn far away, each one wider, so it costs about the same seen from anywhere. 12 by default.
 	Density: number
-	--- 0 to 1: how much it gathers into thick patches with bare or thin ground between, ClumpSize studs across. 0 is even all over. 0.45 by default.
+	--- 0 to 1: how much it gathers into thick patches with bare or thin ground between, ClumpSize units across. 0 is even all over. 0.45 by default.
 	Clumping: number
-	--- Studs across its patches. 6 by default.
+	--- Units across its patches. 6 by default.
 	ClumpSize: number
 	--- 0 to 1: how far blades lean out from the middle of their tuft. 0.45 by default.
 	Lean: number
@@ -6536,36 +6536,36 @@ declare extern type GrassLayer extends Instance with
 	SlopeFade: number
 	--- If true, it grows under the Terrain's water too. False by default.
 	Underwater: boolean
-	--- How far from the camera it's drawn, in studs. 150 by default.
+	--- How far from the camera it's drawn, in units. 150 by default.
 	MaxDistance: number
 	--- Changes where each tuft stands. The same Seed gives the same grass. 1 by default.
 	Seed: number
 	[string]: any
 end
 
---- A building made from a footprint (procedural worlds PW6). Standing free, its footprint is its own box (Position, Size, and its turn round Y from Orientation, front facing -Z), which the editor's Move, Rotate and Scale handles change; inside a Spline, the Spline's points are its corners. On a foundation Size.Y studs thick, it stacks Floors storeys FloorHeight studs tall of wall bays about BayWidth studs wide, each a window (WindowChance of them) or plain wall, with a doorway in the middle of the front, under a Flat or Gable roof. Bays, the door and corners are built-in parts unless WallModel, WindowModel, DoorModel or CornerModel name a model to stretch into place. The same Seed gives the same building. Its parts are made again on every device whenever its settings change and are never saved; Bake in the editor keeps them as a Model.
+--- A building made from a footprint (procedural worlds PW6). Standing free, its footprint is its own box (Position, Size, and its turn round Y from Orientation, front facing -Z), which the editor's Move, Rotate and Scale handles change; inside a Spline, the Spline's points are its corners. On a foundation Size.Y units thick, it stacks Floors storeys FloorHeight units tall of wall bays about BayWidth units wide, each a window (WindowChance of them) or plain wall, with a doorway in the middle of the front, under a Flat or Gable roof. Bays, the door and corners are built-in parts unless WallModel, WindowModel, DoorModel or CornerModel name a model to stretch into place. The same Seed gives the same building. Its parts are made again on every device whenever its settings change and are never saved; Bake in the editor keeps them as a Model.
 declare extern type BuildingGenerator extends Instance with
 	--- Changes which bays get windows. The same Seed and settings give the same building. 1 by default.
 	Seed: number
-	--- Standing free: the middle of its foundation, in studs. Ignored inside a Spline.
+	--- Standing free: the middle of its foundation, in units. Ignored inside a Spline.
 	Position: Vector3
 	--- Standing free: only its turn round Y (degrees) counts, so the building stays upright; its front (with the door) faces -Z turned by it. Ignored inside a Spline.
 	Orientation: Vector3
-	--- The foundation: width (X), thickness (Y) and depth (Z) in studs. Inside a Spline only the thickness counts, under the lowest point. 24, 1, 16 by default.
+	--- The foundation: width (X), thickness (Y) and depth (Z) in units. Inside a Spline only the thickness counts, under the lowest point. 24, 1, 16 by default.
 	Size: Vector3
 	--- How many storeys, 1 to 50. 2 by default.
 	Floors: number
-	--- Studs from one floor to the next. 10 by default.
+	--- Units from one floor to the next. 10 by default.
 	FloorHeight: number
 	--- `Enum.BuildingRoofStyle.Gable` (the default) puts a pitched roof over a rectangular footprint, its ridge along the longer side; `Flat`, or any footprint that isn't a rectangle, a flat one.
 	RoofStyle: EnumBuildingRoofStyle | "Flat" | "Gable"
-	--- Studs from the eaves to a gable roof's ridge. 6 by default.
+	--- Units from the eaves to a gable roof's ridge. 6 by default.
 	RoofHeight: number
-	--- About how many studs of wall each window, door or plain bay takes: each side is cut into a whole number of equal bays. 8 by default.
+	--- About how many units of wall each window, door or plain bay takes: each side is cut into a whole number of equal bays. 8 by default.
 	BayWidth: number
 	--- The share of bays (0 to 1) that get a window rather than plain wall, picked by Seed. 0.7 by default.
 	WindowChance: number
-	--- Studs. 1 by default.
+	--- Units. 1 by default.
 	WallThickness: number
 	--- A model file stretched over each plain wall bay (its front, -Z, facing out). Empty (the default) uses a built-in part.
 	WallModel: string

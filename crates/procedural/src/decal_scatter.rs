@@ -23,7 +23,7 @@ use crate::rng::Rng;
 /// The most decals one stamp adds, so a huge brush or density can't freeze
 /// the editor.
 pub const MAX_DECALS_PER_STAMP: usize = 64;
-/// A scattered decal's box is at least this deep (studs), half above and
+/// A scattered decal's box is at least this deep (units), half above and
 /// half below its spot, so it still reaches bumpy ground.
 pub const MIN_DEPTH: f32 = 1.0;
 /// And at most this deep, so a large one doesn't paint the wall of a
@@ -38,7 +38,7 @@ pub struct DecalItem {
     pub texture: String,
     /// Its share of the mix, against the others' weights.
     pub weight: f32,
-    /// The smallest and largest its longer side is, in studs.
+    /// The smallest and largest its longer side is, in units.
     pub min_size: f32,
     pub max_size: f32,
     /// Its width over its height.
@@ -54,19 +54,19 @@ pub struct DecalItem {
 #[derive(Clone, Debug, PartialEq)]
 pub struct DecalBrush {
     pub items: Vec<DecalItem>,
-    /// Studs from its middle to its rim.
+    /// Units from its middle to its rim.
     pub radius: f32,
     /// 0 to 1: how much of the radius thins out toward the rim.
     pub falloff: f32,
-    /// Decals per square stud at full strength.
+    /// Decals per square unit at full strength.
     pub density: f32,
-    /// Studs kept between a new decal's middle and any other's (0: none).
+    /// Units kept between a new decal's middle and any other's (0: none).
     pub spacing: f32,
     /// Where the stroke's random numbers start.
     pub seed: u64,
 }
 
-/// How many projected decals may lie within `distance` studs of one
+/// How many projected decals may lie within `distance` units of one
 /// another: a quality preset's limits (`render::Quality::decal_limits`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DecalBudget {
@@ -95,7 +95,7 @@ pub struct Stamped {
     pub over_budget: usize,
 }
 
-/// How strongly the brush acts `away` studs from its middle: 1 inside,
+/// How strongly the brush acts `away` units from its middle: 1 inside,
 /// fading to 0 at the rim over `falloff` of the radius.
 fn strength(brush: &DecalBrush, away: f32) -> f32 {
     let radius = brush.radius.max(0.01);

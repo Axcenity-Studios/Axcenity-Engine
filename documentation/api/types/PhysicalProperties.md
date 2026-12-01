@@ -14,7 +14,7 @@ How a part weighs, grips and bounces. Where two parts touch, each coefficient is
 PhysicalProperties.Density: number
 ```
 
-Mass per cubic stud, from 0.0001 to 100. Plastic is 1, Metal 7.85.
+Mass per cubic unit, from 0.0001 to 100. Plastic is 1, Metal 7.85.
 
 #### Friction
 

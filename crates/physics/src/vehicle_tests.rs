@@ -43,7 +43,7 @@ fn floor(world: &mut World) -> InstanceId {
 }
 
 /// An empty car facing -Z: a 6×1×10 chassis with its middle at `at`, a
-/// VehicleSeat welded on top, four wheels a stud below the chassis's middle
+/// VehicleSeat welded on top, four wheels a unit below the chassis's middle
 /// (front ones steer) and an anchored, uncolliding cylinder for each.
 struct Car {
     seat: InstanceId,
@@ -99,7 +99,7 @@ fn car(world: &mut World, at: Vector3) -> Car {
     }
 }
 
-/// The car's speed along the ground, in studs a second.
+/// The car's speed along the ground, in units a second.
 fn speed(world: &World, car: &Car) -> f32 {
     let v = vector(world, car.chassis, "AssemblyLinearVelocity");
     v.x.hypot(v.z)
@@ -112,8 +112,8 @@ fn an_empty_car_settles_on_its_springs_and_stays_still() {
     let car = car(&mut world, Vector3::new(0.0, 2.5, 0.0));
     let mut physics = Physics::new();
     run(&mut physics, &mut world, 3.0);
-    // The wheels' bottoms (a stud and a radius below the chassis's middle at
-    // rest length) are on the floor, with the springs squashed half a stud.
+    // The wheels' bottoms (a unit and a radius below the chassis's middle at
+    // rest length) are on the floor, with the springs squashed half a unit.
     let rest = vector(&world, car.chassis, "Position");
     assert!((rest.y - 1.51).abs() < 0.1, "{rest:?}");
     assert!(rest.x.abs() < 0.05 && rest.z.abs() < 0.05, "{rest:?}");
@@ -158,7 +158,7 @@ fn steer_turns_the_front_wheels_and_the_car_and_the_wheel_parts_follow() {
     let heading = vector(&world, car.chassis, "Orientation").y;
     assert!(heading < -20.0, "{heading}");
 
-    // Each wheel part is at its wheel: beside the chassis, a stud or so
+    // Each wheel part is at its wheel: beside the chassis, a unit or so
     // below its middle, and the front ones are turned 30° further right
     // than the back ones.
     for (wheel, shown) in car.wheels.iter().zip(car.wheel_parts) {
@@ -261,7 +261,7 @@ fn the_hand_brake_stops_a_moving_car_and_an_empty_car_with_no_throttle_holds() {
 fn suspension_settles_the_car_on_uneven_ground_without_jitter() {
     let mut world = World::new();
     floor(&mut world);
-    // A 0.4-stud bump under the front left wheel, and a dip under the back
+    // A 0.4-unit bump under the front left wheel, and a dip under the back
     // right one (the floor there is lower).
     part(
         &mut world,
@@ -313,7 +313,7 @@ fn a_car_climbs_a_gentle_terrain_slope() {
     );
     let size = Vector3::new(128.0, 64.0, 128.0);
     set(&mut world, terrain, "Size", Value::Vector3(size));
-    // Rising 10° toward -Z: the ground is at 6.4 studs at z = 64.
+    // Rising 10° toward -Z: the ground is at 6.4 units at z = 64.
     let rise = 10.0_f32.to_radians().tan();
     let ground = |z: f32| 6.4 + (64.0 - z) * rise;
     let mut data = TerrainData::flat(33, 33, 0.0).unwrap();

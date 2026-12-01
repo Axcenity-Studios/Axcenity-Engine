@@ -9,7 +9,7 @@ use super::*;
 use crate::advisor::Rule;
 
 /// Adds `count` lamps casting shadows, each in an anchored part, the
-/// first `short` reaching 6 studs and the rest 30.
+/// first `short` reaching 6 units and the rest 30.
 fn add_lamps(app: &mut EditorApp, count: usize, short: usize) -> Vec<InstanceId> {
     let workspace = app.world.workspace();
     let mut lamps = Vec::new();
@@ -49,7 +49,7 @@ fn a_lamp_fix_is_one_undo_step_and_skips_what_changed_since() {
         .find(|finding| finding.rule == Rule::ShadowLamps)
         .cloned()
         .expect("10 lamps cast shadows");
-    let fix = found.fix.clone().expect("3 reach 6 studs");
+    let fix = found.fix.clone().expect("3 reach 6 units");
     assert_eq!(fix.changes.len(), 3);
 
     let steps = app.history.undo_labels().len();
@@ -59,7 +59,7 @@ fn a_lamp_fix_is_one_undo_step_and_skips_what_changed_since() {
     for &lamp in &lamps[..3] {
         assert_eq!(shadows(&app, lamp), Some(Value::Bool(false)));
     }
-    assert_eq!(shadows(&app, lamps[3]), Some(Value::Bool(true)), "30 studs");
+    assert_eq!(shadows(&app, lamps[3]), Some(Value::Bool(true)), "30 units");
     assert_eq!(app.advisor.applied_label(), Some(fix.label.as_str()));
 
     app.undo();

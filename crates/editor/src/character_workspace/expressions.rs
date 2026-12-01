@@ -294,8 +294,8 @@ pub struct FaceView {
 }
 
 /// The face preview's camera: straight on, a little closer than the
-/// capture tool's `face-front` (2.3 studs), aimed between the eyes and
-/// the mouth (about 0.06 studs over the head bone).
+/// capture tool's `face-front` (2.3 units), aimed between the eyes and
+/// the mouth (about 0.06 units over the head bone).
 const FACE_DISTANCE: f32 = 2.0;
 const FACE_ABOVE_HEAD_BONE: f32 = 0.06;
 

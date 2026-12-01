@@ -1,5 +1,5 @@
 //! Phase 74: the roads example in the player's frame order. Its road
-//! is one straight 8-stud segment bent along a curving spline by a
+//! is one straight 8-unit segment bent along a curving spline by a
 //! SplineMesh, made when the game starts, and the car its script drives
 //! goes the whole way along it on the bent pieces.
 
@@ -42,7 +42,7 @@ fn the_car_drives_the_whole_curving_road_on_its_bent_pieces() {
     let mut clock = 0;
     run_until(&mut world, &mut scripts, &mut physics, &mut clock, 1.0);
 
-    // The road is there: a piece every 8 studs or so, anchored.
+    // The road is there: a piece every 8 units or so, anchored.
     let road = find(&world, &["Road"]);
     let curve = SplineCurve::of(&world, road).unwrap();
     let pieces = world
@@ -59,7 +59,7 @@ fn the_car_drives_the_whole_curving_road_on_its_bent_pieces() {
 
     // The car, driven by its script, goes the whole way on the road: its
     // chassis rides a road's thickness above the grass (on the grass it
-    // would be about a stud lower), never far from the curve.
+    // would be about a unit lower), never far from the curve.
     let chassis = find(&world, &["AutoCar", "Chassis"]);
     let mut reached = false;
     let mut furthest: f32 = 0.0;
@@ -72,7 +72,7 @@ fn the_car_drives_the_whole_curving_road_on_its_bent_pieces() {
         let off = (at.x - on_curve.x).hypot(at.z - on_curve.z);
         assert!(
             off < 5.0,
-            "{:.1}s: {off:.1} studs off the road at {at:?}",
+            "{:.1}s: {off:.1} units off the road at {at:?}",
             clock as f32 / 60.0
         );
         assert!(
@@ -86,7 +86,7 @@ fn the_car_drives_the_whole_curving_road_on_its_bent_pieces() {
             .iter()
             .any(|line| line.text == "The car reached the end of the road");
     }
-    assert!(reached, "got {furthest:.0} of {:.0} studs", curve.length());
+    assert!(reached, "got {furthest:.0} of {:.0} units", curve.length());
     assert!(furthest > curve.length() - 12.0, "{furthest}");
 }
 
@@ -180,7 +180,7 @@ fn the_road_is_drawn_along_its_whole_curve_with_no_gaps() {
         "{:?}",
         pixel(start + right * 14.0)
     );
-    // Past the car at its start, the road is drawn every 2 studs.
+    // Past the car at its start, the road is drawn every 2 units.
     let mut distance = 20.0;
     while distance < curve.length() - 2.0 {
         let (point, right, up, _) = frame(&curve, distance);
@@ -189,7 +189,7 @@ fn the_road_is_drawn_along_its_whole_curve_with_no_gaps() {
             let color = pixel(on_top);
             assert!(
                 !grassy(color),
-                "grass shows through at {distance} studs: {color:?}"
+                "grass shows through at {distance} units: {color:?}"
             );
         }
         distance += 2.0;

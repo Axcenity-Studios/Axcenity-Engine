@@ -1,0 +1,461 @@
+//! Which player program a build copies, and making it when the editor runs
+//! from the engine's source tree.
+//!
+//! An installed editor ships its players (its own OS's beside it, the others
+//! in `players/<os>/`), all from the same release. An editor run from the
+//! source tree (`cargo run -p axcenity-editor`) used to copy whatever
+//! `axcenity-player` sat beside it in `target/<profile>/`, which nothing
+//! keeps up to date: a player days older than the editor opened today's
+//! projects wrong (the world missing, a stand-in character). From the
+//! source tree a build now compiles the release player first with
+//! `cargo build --release -p axcenity-player`, which does nothing when it's
+//! already current.
+
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use super::ExportTarget;
+
+/// The package the game's player is.
+const PLAYER_PACKAGE: &str = "axcenity-player";
+
+/// Where a build's player comes from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PlayerSource {
+    /// A player that's already there: an installed editor's.
+    Shipped(PathBuf),
+    /// Compiled from the engine's source tree at `workspace`, into its
+    /// `target` folder.
+    Compiled {
+        workspace: PathBuf,
+        target_dir: PathBuf,
+    },
+    /// This computer can't make one: why, and what to do instead.
+    Unavailable(String),
+}
+
+/// The engine's source tree an editor program at `editor` was built in:
+/// `<workspace>/target/<profile>/axcenity-editor` (or under a target triple
+/// or the rebuild folder), where `<workspace>` has the player's sources.
+/// Returns the workspace and its `target` folder.
+pub fn source_tree(editor: &Path) -> Option<(PathBuf, PathBuf)> {
+    for folder in editor.ancestors().skip(1) {
+        if folder.file_name().is_some_and(|name| name == "target")
+            && let Some(workspace) = folder.parent()
+            && workspace.join("Cargo.toml").is_file()
+            && workspace.join("crates/player/Cargo.toml").is_file()
+        {
+            return Some((workspace.to_owned(), folder.to_owned()));
+        }
+    }
+    None
+}
+
+/// The Rust target a player for `target` is compiled for from this
+/// computer, `None` for this computer's own (no `--target`).
+fn rust_target(target: ExportTarget) -> Option<&'static str> {
+    if target == ExportTarget::current() {
+        return None;
+    }
+    Some(match target {
+        // MinGW's toolchain, as `packaging/` cross-builds it.
+        ExportTarget::Windows => "x86_64-pc-windows-gnu",
+        ExportTarget::Linux => "x86_64-unknown-linux-gnu",
+        ExportTarget::MacOS => "aarch64-apple-darwin",
+    })
+}
+
+/// Why a macOS player can't be compiled here: Apple's linker and system
+/// libraries only come with Xcode, on a Mac.
+pub const MAC_ONLY_ON_A_MAC: &str = "A macOS player can only be compiled on a Mac (Apple's \
+     linker and libraries come with Xcode). Build the macOS version from the editor on a \
+     Mac, or put a released macOS player in `players/macos` beside the editor.";
+
+/// Where the player for `target` comes from, for the editor at `editor`.
+pub fn player_source(target: ExportTarget, editor: &Path) -> PlayerSource {
+    if let Some((workspace, target_dir)) = source_tree(editor) {
+        if target == ExportTarget::MacOS && ExportTarget::current() != ExportTarget::MacOS {
+            return PlayerSource::Unavailable(MAC_ONLY_ON_A_MAC.to_owned());
+        }
+        return PlayerSource::Compiled {
+            workspace,
+            target_dir,
+        };
+    }
+    let shipped = target.player_beside(editor);
+    if shipped.is_file() {
+        PlayerSource::Shipped(shipped)
+    } else {
+        PlayerSource::Unavailable(format!(
+            "the player for {} is missing: put it {}.",
+            target.directory(),
+            target.player_place()
+        ))
+    }
+}
+
+/// A step of compiling the player, for a progress bar.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Compiling {
+    /// What cargo is doing, in words.
+    pub text: String,
+    /// About how far along, 0 to 1 (crates done of those the player needs).
+    pub fraction: f32,
+}
+
+/// The cargo program to run: the one that started this editor (`cargo
+/// run` sets `CARGO`), else rustup's in the home folder, else `cargo` on
+/// the PATH (an editor started from a desktop menu may not have
+/// `~/.cargo/bin` on it).
+fn cargo_program() -> PathBuf {
+    if let Some(cargo) = std::env::var_os("CARGO") {
+        return PathBuf::from(cargo);
+    }
+    let home = std::env::var_os("CARGO_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::home_dir().map(|home| home.join(".cargo")));
+    if let Some(home) = home {
+        let name = if cfg!(windows) { "cargo.exe" } else { "cargo" };
+        let cargo = home.join("bin").join(name);
+        if cargo.is_file() {
+            return cargo;
+        }
+    }
+    PathBuf::from("cargo")
+}
+
+/// The C compilers and linker MinGW cross builds need from Linux: the
+/// `-posix` ones where installed (the `win32` ones fail to link Luau).
+fn mingw_environment(command: &mut Command) {
+    let posix = |tool: &str| {
+        let name = format!("x86_64-w64-mingw32-{tool}-posix");
+        std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+            .any(|folder| folder.join(&name).is_file())
+            .then_some(name)
+    };
+    if let Some(gcc) = posix("gcc") {
+        command
+            .env("CC_x86_64_pc_windows_gnu", &gcc)
+            .env("CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER", &gcc);
+    }
+    if let Some(gxx) = posix("g++") {
+        command.env("CXX_x86_64_pc_windows_gnu", gxx);
+    }
+}
+
+/// How many crates the player needs for `rust_target`, from `cargo
+/// metadata`, to size the progress bar; `None` when it can't say.
+fn crates_needed(cargo: &Path, workspace: &Path, rust_target: Option<&str>) -> Option<usize> {
+    let mut command = Command::new(cargo);
+    command
+        .current_dir(workspace)
+        .args(["metadata", "--format-version", "1", "--filter-platform"])
+        .arg(rust_target.map_or_else(
+            || axcenity_release::BuildInfo::current().target,
+            str::to_owned,
+        ))
+        .stdin(Stdio::null())
+        .stderr(Stdio::null());
+    no_window(&mut command);
+    let output = command.output().ok()?;
+    let metadata: serde_json::Value = serde_json::from_slice(&output.stdout).ok()?;
+    let player = metadata["packages"]
+        .as_array()?
+        .iter()
+        .find(|package| package["name"] == PLAYER_PACKAGE)?["id"]
+        .as_str()?
+        .to_owned();
+    let nodes = metadata["resolve"]["nodes"].as_array()?;
+    let deps = |id: &str| -> Vec<String> {
+        nodes
+            .iter()
+            .find(|node| node["id"] == id)
+            .and_then(|node| node["deps"].as_array())
+            .map(|deps| {
+                deps.iter()
+                    .filter(|dep| {
+                        dep["dep_kinds"]
+                            .as_array()
+                            .is_some_and(|kinds| kinds.iter().any(|kind| kind["kind"] != "dev"))
+                    })
+                    .filter_map(|dep| dep["pkg"].as_str().map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let mut seen = std::collections::HashSet::from([player.clone()]);
+    let mut next = vec![player];
+    while let Some(id) = next.pop() {
+        for dep in deps(&id) {
+            if seen.insert(dep.clone()) {
+                next.push(dep);
+            }
+        }
+    }
+    Some(seen.len())
+}
+
+/// Hides the console window a child program would open on Windows.
+fn no_window(command: &mut Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    #[cfg(not(windows))]
+    let _ = command;
+}
+
+/// Compiles the release player for `target` in `workspace` (cargo does
+/// nothing when it's current), telling `progress` as crates finish, and
+/// returns the program. Stops (killing cargo) once `stop` is set.
+pub fn compile_player(
+    workspace: &Path,
+    target_dir: &Path,
+    target: ExportTarget,
+    stop: &AtomicBool,
+    progress: &mut dyn FnMut(Compiling),
+) -> Result<PathBuf, String> {
+    let cargo = cargo_program();
+    let rust_target = rust_target(target);
+    progress(Compiling {
+        text: "Checking the player is up to date".to_owned(),
+        fraction: 0.0,
+    });
+    let needed = crates_needed(&cargo, workspace, rust_target);
+    let mut command = Command::new(&cargo);
+    command
+        .current_dir(workspace)
+        .args(["build", "--release", "-p", PLAYER_PACKAGE])
+        .args(["--message-format", "json-render-diagnostics"])
+        .arg("--target-dir")
+        .arg(target_dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        // `cargo run` gives the editor these for itself; the player's
+        // build picks its own.
+        .env_remove("CARGO_PRIMARY_PACKAGE")
+        .env_remove("CARGO_MANIFEST_DIR");
+    if let Some(triple) = rust_target {
+        command.args(["--target", triple]);
+        if target == ExportTarget::Windows {
+            mingw_environment(&mut command);
+        }
+    }
+    no_window(&mut command);
+    let mut child = command.spawn().map_err(|err| {
+        format!(
+            "could not run cargo (`{}`) to compile the player: {err}. Install Rust from \
+             rustup.rs, or build from an installed editor.",
+            cargo.display()
+        )
+    })?;
+    // The compiler's own messages (errors, "Blocking waiting for file
+    // lock") come on stderr: the newest is shown, the last ones kept for an
+    // error.
+    let stderr = child.stderr.take().expect("piped");
+    let errors = Arc::new(Mutex::new(Vec::<String>::new()));
+    let reading = {
+        let errors = Arc::clone(&errors);
+        std::thread::spawn(move || {
+            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                let mut errors = errors.lock().unwrap_or_else(|e| e.into_inner());
+                errors.push(line);
+                if errors.len() > 40 {
+                    errors.remove(0);
+                }
+            }
+        })
+    };
+    let stdout = child.stdout.take().expect("piped");
+    let mut built = None;
+    let mut done = 0usize;
+    for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+        if stop.load(Ordering::Relaxed) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("stopped".to_owned());
+        }
+        let Ok(message) = serde_json::from_str::<serde_json::Value>(&line) else {
+            continue;
+        };
+        if message["reason"] != "compiler-artifact" {
+            continue;
+        }
+        let build_script = message["target"]["kind"]
+            .as_array()
+            .is_some_and(|kinds| kinds.iter().any(|kind| kind == "custom-build"));
+        if build_script {
+            continue;
+        }
+        done += 1;
+        let name = message["target"]["name"].as_str().unwrap_or_default();
+        if message["package_id"]
+            .as_str()
+            .is_some_and(|id| id.contains(PLAYER_PACKAGE))
+            && let Some(program) = message["executable"].as_str()
+        {
+            built = Some(PathBuf::from(program));
+        }
+        let fraction = needed.map_or(0.5, |needed| (done as f32 / needed.max(1) as f32).min(0.99));
+        let text = match needed {
+            Some(needed) => format!(
+                "Compiling the player: {name} ({} of about {needed} crates)",
+                done.min(needed)
+            ),
+            None => format!("Compiling the player: {name}"),
+        };
+        progress(Compiling { text, fraction });
+    }
+    let status = child
+        .wait()
+        .map_err(|err| format!("cargo stopped unexpectedly: {err}"))?;
+    let _ = reading.join();
+    if !status.success() {
+        let errors = errors.lock().unwrap_or_else(|e| e.into_inner());
+        return Err(explain_failure(target, rust_target, &errors));
+    }
+    built.ok_or_else(|| "cargo built the player but didn't say where it is".to_owned())
+}
+
+/// The error for a player that didn't compile: a hint for a missing cross
+/// toolchain, then cargo's last lines.
+fn explain_failure(target: ExportTarget, rust_target: Option<&str>, errors: &[String]) -> String {
+    let all = errors.join("\n");
+    let mut text = format!("the {} player didn't compile.", target.directory());
+    if let Some(triple) = rust_target {
+        if all.contains("can't find crate for `std`")
+            || all.contains("can't find crate for `core`")
+            || all.contains("target may not be installed")
+        {
+            text.push_str(&format!(
+                " Rust's {triple} target isn't installed: run `rustup target add {triple}`."
+            ));
+        } else if target == ExportTarget::Windows {
+            text.push_str(
+                " Compiling for Windows from here needs MinGW-w64 (Fedora: `sudo dnf install \
+                 mingw64-gcc mingw64-gcc-c++`; Ubuntu: `sudo apt install mingw-w64`) and \
+                 `rustup target add x86_64-pc-windows-gnu`.",
+            );
+        } else if target == ExportTarget::Linux {
+            text.push_str(
+                " Compiling for Linux from another system needs a Linux linker and libraries: \
+                 build the Linux version from the editor on Linux instead.",
+            );
+        }
+    }
+    let tail: Vec<&str> = errors
+        .iter()
+        .map(String::as_str)
+        .filter(|line| !line.trim().is_empty())
+        .rev()
+        .take(8)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    if !tail.is_empty() {
+        text.push_str("\n\ncargo said:\n");
+        text.push_str(&tail.join("\n"));
+    }
+    text
+}
+
+/// The engine commit a player program was built from (`--version
+/// --json`), for the player this computer can run; `None` when it can't
+/// be asked.
+pub fn player_commit(player: &Path) -> Option<String> {
+    let mut command = Command::new(player);
+    command
+        .args(["--version", "--json"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null());
+    no_window(&mut command);
+    let output = command.output().ok()?;
+    let info: serde_json::Value = serde_json::from_slice(&output.stdout).ok()?;
+    info["commit"].as_str().map(str::to_owned)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn an_editor_in_a_source_trees_target_folder_finds_the_tree() {
+        let root = std::env::temp_dir().join(format!("axcenity-player-src-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("crates/player")).unwrap();
+        fs::write(root.join("Cargo.toml"), "[workspace]").unwrap();
+        fs::write(root.join("crates/player/Cargo.toml"), "[package]").unwrap();
+        for editor in [
+            "target/debug/axcenity-editor",
+            "target/release/axcenity-editor",
+            "target/relaunch/debug/axcenity-editor",
+            "target/x86_64-pc-windows-gnu/release/axcenity-editor.exe",
+        ] {
+            assert_eq!(
+                source_tree(&root.join(editor)),
+                Some((root.clone(), root.join("target"))),
+                "{editor}"
+            );
+        }
+        assert_eq!(source_tree(&root.join("bin/axcenity-editor")), None);
+        // From the source tree every OS's player is compiled, except a
+        // Mac's away from a Mac; an installed editor uses what it ships.
+        let editor = root.join("target/debug/axcenity-editor");
+        for target in [
+            ExportTarget::Windows,
+            ExportTarget::Linux,
+            ExportTarget::MacOS,
+        ] {
+            let source = player_source(target, &editor);
+            if target == ExportTarget::MacOS && ExportTarget::current() != ExportTarget::MacOS {
+                assert!(matches!(source, PlayerSource::Unavailable(_)));
+            } else {
+                assert_eq!(
+                    source,
+                    PlayerSource::Compiled {
+                        workspace: root.clone(),
+                        target_dir: root.join("target"),
+                    }
+                );
+            }
+        }
+        let installed = root.join("opt/axcenity-editor");
+        assert!(matches!(
+            player_source(ExportTarget::current(), &installed),
+            PlayerSource::Unavailable(why) if why.contains("beside the editor")
+        ));
+        fs::create_dir_all(root.join("opt")).unwrap();
+        fs::write(
+            root.join("opt").join(ExportTarget::current().executable()),
+            b"player",
+        )
+        .unwrap();
+        assert_eq!(
+            player_source(ExportTarget::current(), &installed),
+            PlayerSource::Shipped(root.join("opt").join(ExportTarget::current().executable()))
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_missing_cross_target_says_how_to_add_it() {
+        let text = explain_failure(
+            ExportTarget::Windows,
+            Some("x86_64-pc-windows-gnu"),
+            &["error[E0463]: can't find crate for `std`".to_owned()],
+        );
+        assert!(
+            text.contains("rustup target add x86_64-pc-windows-gnu"),
+            "{text}"
+        );
+        assert!(text.contains("can't find crate"), "{text}");
+    }
+}

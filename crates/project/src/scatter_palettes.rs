@@ -29,17 +29,17 @@ use crate::world_presets::safe_file_stem;
 pub const SCATTER_PALETTE_EXTENSION: &str = "axscatter";
 /// The newest palette format this reads, and the one it writes.
 pub const SCATTER_PALETTE_FORMAT: u32 = 1;
-/// A new palette's density: items per 100 square studs.
+/// A new palette's density: items per 100 square units.
 pub const DEFAULT_SCATTER_DENSITY: f32 = 8.0;
-/// A new palette's spacing: studs between items.
+/// A new palette's spacing: units between items.
 pub const DEFAULT_SCATTER_SPACING: f32 = 1.0;
-/// A new palette's decal density: decals per 100 square studs.
+/// A new palette's decal density: decals per 100 square units.
 pub const DEFAULT_DECAL_DENSITY: f32 = 2.0;
-/// A new palette's decal spacing: studs between decals' middles.
+/// A new palette's decal spacing: units between decals' middles.
 pub const DEFAULT_DECAL_SPACING: f32 = 2.0;
 /// The name the ground clutter preset palette gets.
 pub const GROUND_CLUTTER_PALETTE: &str = "Ground Clutter";
-/// The smallest and largest a scattered decal's longer side can be, in studs.
+/// The smallest and largest a scattered decal's longer side can be, in units.
 pub const DECAL_SIZE_RANGE: (f32, f32) = (0.1, 64.0);
 
 /// A picture the Scatter pane's decal brush lays on the ground as a
@@ -52,7 +52,7 @@ pub struct ScatterDecal {
     pub enabled: bool,
     /// Its share of the mix, against the other enabled decals' weights.
     pub weight: f32,
-    /// The smallest and largest its longer side is, in studs.
+    /// The smallest and largest its longer side is, in units.
     pub min_size: f32,
     pub max_size: f32,
     /// How wide the picture is for its height (1 is square), so a long
@@ -67,7 +67,7 @@ pub struct ScatterDecal {
 }
 
 impl ScatterDecal {
-    /// `texture` with the usual settings: on, weight 1, 3 to 6 studs
+    /// `texture` with the usual settings: on, weight 1, 3 to 6 units
     /// across, square, a little see-through, turned any way.
     pub fn new(texture: &str) -> Self {
         Self {
@@ -93,14 +93,14 @@ impl ScatterDecal {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScatterPalette {
     pub name: String,
-    /// Items per 100 square studs where the brush is at full strength.
+    /// Items per 100 square units where the brush is at full strength.
     pub density: f32,
-    /// Studs kept between a new item and any painted foliage (0: none).
+    /// Units kept between a new item and any painted foliage (0: none).
     pub spacing: f32,
     pub items: Vec<ScatterItem>,
-    /// Decals per 100 square studs where the decal brush is at full strength.
+    /// Decals per 100 square units where the decal brush is at full strength.
     pub decal_density: f32,
-    /// Studs kept between a new decal's middle and any other's (0: none).
+    /// Units kept between a new decal's middle and any other's (0: none).
     pub decal_spacing: f32,
     /// The pictures the decal brush lays on the ground.
     pub decals: Vec<ScatterDecal>,
@@ -146,8 +146,8 @@ impl ScatterPalette {
         Self {
             density: 90.0,
             spacing: 0.35,
-            // The Rock is 5 studs across: these are a quarter of a stud
-            // to a little over a stud.
+            // The Rock is 5 units across: these are a quarter of a unit
+            // to a little over a unit.
             items: vec![
                 rock(6.0, (0.03, 0.06), 0.02),
                 rock(3.0, (0.06, 0.12), 0.05),
@@ -772,7 +772,7 @@ mod tests {
             assert_eq!(item.align_to_slope, 1.0);
             assert!(item.sink > 0.0);
             assert!(!item.collide);
-            // The Rock is 5 studs across: nothing here is over 1.25.
+            // The Rock is 5 units across: nothing here is over 1.25.
             assert!(item.max_scale <= 0.25, "{}", item.max_scale);
         }
         assert!(clutter.items[2].mask.has_noise());

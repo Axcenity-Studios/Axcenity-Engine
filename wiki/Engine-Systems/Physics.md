@@ -65,11 +65,11 @@ Above 60 fps most frames run no step. Before a frame's last step, physics rememb
 
 ## Solver settings
 
-rapier keeps its defaults (4 iterations, a stabilization pass): fewer made stacks fall and chains stretch (measured in `docs/benchmarks.md`, "Physics step, part 3"). A touching pair keeps its contact points until it has moved 0.1 studs (`CONTACT_RECYCLE_DISTANCE`, PR #99), which keeps short stacks standing.
+rapier keeps its defaults (4 iterations, a stabilization pass): fewer made stacks fall and chains stretch (measured in `docs/benchmarks.md`, "Physics step, part 3"). A touching pair keeps its contact points until it has moved 0.1 units (`CONTACT_RECYCLE_DISTANCE`, PR #99), which keeps short stacks standing.
 
 ## Configuration
 
-`AXCENITY_PHYSICS_THREADS` sets the pool size (results don't depend on it). `Workspace.Gravity` (196.2 studs/s²), `Workspace.GlobalWind`, collision groups (`collision-groups.json`, max 32), `PhysicalProperties` per part, `RAGDOLL_ITERATIONS`. Debug builds with `AXCENITY_PHYSICS_VERIFY` cross-check incremental sync against a full read (`sync.rs`).
+`AXCENITY_PHYSICS_THREADS` sets the pool size (results don't depend on it). `Workspace.Gravity` (196.2 units/s²), `Workspace.GlobalWind`, collision groups (`collision-groups.json`, max 32), `PhysicalProperties` per part, `RAGDOLL_ITERATIONS`. Debug builds with `AXCENITY_PHYSICS_VERIFY` cross-check incremental sync against a full read (`sync.rs`).
 
 ## Testing
 
@@ -77,7 +77,7 @@ rapier keeps its defaults (4 iterations, a stabilization pass): fewer made stack
 
 ## Limitations
 
-- Setting `Position` stops a part (Roblox keeps its speed) (decided in Phase 6).
+- Setting `Position` stops a part (decided in Phase 6).
 - A MeshPart whose model has no `_COL` pieces collides as its convex hull by default: hollows are filled unless it's set to `PreciseConvexDecomposition` (decomposed when first needed, slow for big models) or the model gets pieces (R15.2; the Model Studio's Collision fold makes them as a box, a hull or convex pieces, R15.2b).
 - Ragdolls can push a joint past its limit for a few frames on a hard landing.
 - Lag compensation (Phase 81) not built.

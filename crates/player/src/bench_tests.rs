@@ -229,7 +229,7 @@ pub(crate) fn camera(position: Vec3, look_at: Vec3) -> Camera {
     }
 }
 
-/// A floor `size` studs across, its top at 0.
+/// A floor `size` units across, its top at 0.
 fn add_floor(world: &mut World, size: f32) {
     add_part(
         world,
@@ -405,7 +405,7 @@ fn bench_2000_mesh_parts_behind_a_wall() {
     }
 }
 
-/// A 2,048-stud terrain of 1,025 × 1,025 samples with rolling hills, two
+/// A 2,048-unit terrain of 1,025 × 1,025 samples with rolling hills, two
 /// layers and 20,000 plants, seen across from one side.
 #[test]
 #[ignore = "benchmark: run with --release -- --ignored bench_"]
@@ -965,7 +965,7 @@ fn shoot_project() {
             look_at: vector_of(parts[2]),
             fov_y_degrees: parts.get(3).map_or(70.0, |fov| fov.parse().unwrap()),
         };
-        // `AXCENITY_SHOT_MOVE` (`dx,dy,dz` studs a frame) moves the camera
+        // `AXCENITY_SHOT_MOVE` (`dx,dy,dz` units a frame) moves the camera
         // through the 60 measured frames, so what TAA and the other kept
         // history leave behind a moving view can be seen; the picture is then
         // saved twice: as drawn while moving, and as `<name>_still.png`, the
@@ -1066,11 +1066,24 @@ fn shoot_project() {
                 "ao" => DebugView::AmbientOcclusion,
                 "overdraw" => DebugView::Overdraw,
                 "rough" => DebugView::Roughness,
+                // A reference picture (needs ray tracing on): one path a
+                // pixel a frame, `AXCENITY_SHOT_PATHS` of them (256).
+                "path" => DebugView::PathTraced,
                 _ => DebugView::Unlit,
             }));
+            let paths = if view == "path" {
+                std::env::var("AXCENITY_SHOT_PATHS")
+                    .ok()
+                    .and_then(|paths| paths.parse().ok())
+                    .unwrap_or(256)
+            } else {
+                1
+            };
             let list = build(&mut cache, moved(59));
-            renderer.render(&list).unwrap();
-            device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+            for _ in 0..paths {
+                renderer.render(&list).unwrap();
+                device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+            }
         }
         save(renderer.read_pixels(), format!("{}.png", parts[0]));
         if moving.is_some() {

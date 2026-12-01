@@ -103,7 +103,7 @@ use rapier3d::prelude::{
 };
 use shapes::{Fidelity, Form};
 
-/// How far, in studs, two touching colliders may move against each other
+/// How far, in units, two touching colliders may move against each other
 /// before rapier works out their contact points again instead of keeping
 /// last step's (rapier's default is 0.05). Kept points carry their impulses
 /// over, so stacks settle: at 0.05 a 2x2x2 block on a stack of five fell in
@@ -564,7 +564,7 @@ impl Physics {
     }
 
     /// World streaming (Phase 80): from the next step on, unanchored parts
-    /// further than `radius` studs from every point of `focuses` sleep, and
+    /// further than `radius` units from every point of `focuses` sleep, and
     /// wake when one comes in range. Empty `focuses`: nothing is put to
     /// sleep (a server nobody is on still steps). `None` turns it off.
     pub fn set_far_sleep(&mut self, far: Option<(Vec<Vector3>, f32)>) {
@@ -755,7 +755,7 @@ impl Physics {
 
     /// Replaces the part the Fracture `fracture` is in with its pieces now
     /// (`fracture:Shatter(point, force)`), flying from `point` (the part's
-    /// middle if `None`) with up to `force` ÷ the part's mass studs a
+    /// middle if `None`) with up to `force` ÷ the part's mass units a
     /// second, on top of the part's own velocity. The pieces join the
     /// simulation at the next step. False, changing nothing, if the
     /// Fracture isn't in a part or its pieces aren't generated or can't be

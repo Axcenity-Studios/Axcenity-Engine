@@ -27,18 +27,19 @@ The ribbon's tabs group the tools by task:
 
 | Tab | What's on it |
 |---|---|
-| **Home** | Play and Stop, the Select, Move, Resize, Rotate and Transform tools, snapping, the part shapes, and the Panels menu |
-| **Model** | Paint, Material, Anchor, Lighting, Emission and Angular; solid modeling (Union, Negate, Intersect, Separate); constraints; Import |
+| **Create** | Play and Stop, the Select, Move, Resize, Rotate and Transform tools, snapping, the part shapes, and the Panels menu |
+| **Shape** | Paint, Material, Anchor, Lighting, Emission and Angular; Combine (Union, Negate, Intersect, Separate); constraints; Import |
 | **World** | Lights and sky, effects (sound, particles, post-processing), gameplay objects (characters, prompts, spawns, vehicles) and terrain |
-| **UI** | Screens, layouts, UI elements and controls for your game's interface |
-| **Script** | New Script, LocalScript and ModuleScript, and script tools |
-| **Test** | Play with several clients, network conditions, Check Assets, and view options such as overlays |
+| **Interface** | Screens, layouts, UI elements and controls for your game's interface |
+| **Code** | New Script, LocalScript and ModuleScript, and script tools |
+| **Playtest** | Play with several clients, network conditions, Check Assets, and view options such as overlays |
+| **Add-ons** | The buttons your plugins and the project's plugins add |
 
 Press **+** after the tabs to make your own tab: give it a name and an icon (pick from suggestions or search every icon), add any of the ribbon's groups and drag them into order, and see a preview of the tab as you go. Right-click your tab to edit it, change its icon or delete it; **Settings > Layout & ribbon** lists your tabs too. With the **Compact** density setting the ribbon shows icons only, with names in tooltips.
 
 ## Panels
 
-The **Scene** (the 3D viewport), **Explorer**, **Properties**, **Console**, **Assets**, **Toolbox**, **Animation**, **UI Designer**, **Terrain**, **Profiler**, **Mixer** and every open script are tabs in one docking area:
+The **Scene** (the 3D viewport), **Explorer**, **Properties**, **Console**, **Assets**, **Depot**, **Animation**, **UI Designer**, **Terrain**, **Profiler**, **Mixer** and every open script are tabs in one docking area:
 
 - Drag a tab onto another panel's tabs to join them, onto a panel's edge to split it, or outside to float it in its own window (on any monitor). **Dock Back** in a floating window puts its panels back.
 - Close a panel with its **×** and bring it back from **View > Panels**. **View > Reset Layout** puts everything where it started.
@@ -56,7 +57,7 @@ The layout is remembered between runs.
 | Mouse wheel | Zoom toward what you're looking at |
 | Middle button drag | Pan |
 | **Alt** and left drag | Orbit |
-| **Shift** and the wheel, or the wheel while right-dragging | Change the fly speed (1 to 500 studs a second) |
+| **Shift** and the wheel, or the wheel while right-dragging | Change the fly speed (1 to 500 units a second) |
 
 The **view cube** in the Scene's corner shows which way you face; click a face, edge or corner to look from there.
 
@@ -70,7 +71,7 @@ Click the **Search** box in the header, or press **Ctrl+K** (**Cmd+K** on macOS)
 
 - **Appearance**: dark, light or system theme, accent colour and interface scale. (The theme is no longer in the View menu.)
 - **Text & density**: Comfortable or Compact, and the code font size.
-- **Layout & ribbon**: layout presets and your saved layouts, Reset Layout, your own ribbon tabs, and the start screen's navigation. (Show or hide panels from the Home tab's **Panels** menu or **View > Panels**.)
+- **Layout & ribbon**: layout presets and your saved layouts, Reset Layout, your own ribbon tabs, and the start screen's navigation. (Show or hide panels from the Create tab's **Panels** menu or **View > Panels**.)
 - **Viewport**: the grid and its strength, the view cube, light cones, the movement guide, the view mode and the overlays: the same switches as the Viewport menu.
 - **Graphics**: the viewport's quality preset, shadows, post-processing, render scale, texture quality and anti-aliasing for this computer. These change how the editor draws, not your game's own Lighting.
 - **Shortcuts**: every keyboard shortcut, grouped by where it works.
@@ -83,11 +84,11 @@ Click the **Search** box in the header, or press **Ctrl+K** (**Cmd+K** on macOS)
 
 > **Experimental.** Plugins work, but their API may still change.
 
-Plugins are Lua scripts that add tools to the editor: buttons on the ribbon's **Plugins** tab and panels of their own built from UI objects. They run only while you edit, never in a built game.
+Plugins are Lua scripts that add tools to the editor: buttons on the ribbon's **Add-ons** tab and panels of their own built from UI objects. They run only while you edit, never in a built game.
 
 - A plugin is a folder with a `plugin.json` (its name and version) and an `init.lua`, either in the project's `plugins/` folder (for that project) or in the editor's own **Plugins** folder (for every project). Plugins reload when you save their files.
 - The **Plugins** panel (**View > Panels**) lists them, with an on/off box, **Reload** and any errors. **New Plugin…** makes a starter plugin to edit.
-- **Export** on a plugin saves it as one `.axcenity-plugin` file to send to someone. **Import plugin…**, in the Plugins panel or the Toolbox's **Packs** menu, installs one. A package may only hold `plugin.json`, `.lua` and `.css` files.
+- **Export** on a plugin saves it as one `.axcenity-plugin` file to send to someone. **Import plugin…**, in the Plugins panel or the Depot's **Packs** menu, installs one. A package may only hold `plugin.json`, `.lua` and `.css` files.
 - A plugin can only read and write the project's files if its `plugin.json` asks for the `files` permission.
 
 The [plugins](https://github.com/PaulJanota/Axcenity-Engine/tree/main/crates/samples/projects/plugins) sample has two worked plugins.

@@ -355,7 +355,7 @@ impl EditorApp {
         ui.add_space(space::XS);
         ui.label(
             egui::RichText::new(
-                "Show or hide a panel from the Home tab's Panels menu, or View › Panels.",
+                "Show or hide a panel from the Create tab's Panels menu, or View › Panels.",
             )
             .size(type_scale::CAPTION)
             .color(palette.text_weak),
@@ -517,7 +517,7 @@ impl EditorApp {
                 &mut self.grid,
                 theme::with_icon(icons::GRID_NINE, "Show the measuring grid"),
             )
-            .tip("Lines and distances in studs on the baseplate, while editing.");
+            .tip("Lines and distances in units on the ground plate, while editing.");
         found(ui, &row, "Show the measuring grid");
         let row = ui
             .add_enabled(
@@ -819,7 +819,7 @@ impl EditorApp {
         }
         ui.label(
             egui::RichText::new(format!(
-                "Script tabs underline type errors and lints from luau-lsp, checked against the \
+                "Code tabs underline type errors and lints from luau-lsp, checked against the \
                  engine's API as you type. Packages include luau-lsp {}; an editor built from \
                  source can download the same version here. AXCENITY_LUAU_LSP names another one.",
                 pinned.version

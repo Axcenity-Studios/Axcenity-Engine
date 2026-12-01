@@ -14,13 +14,13 @@
 
 struct Clouds {
     // x: how much of the sky is cloud, y: how much light the thickest
-    // cloud takes away per stud, z: the layer's bottom, w: its top, in
-    // studs.
+    // cloud takes away per unit, z: the layer's bottom, w: its top, in
+    // units.
     shape: vec4<f32>,
     // rgb: the clouds' own color, w: 1 while they're drawn.
     color: vec4<f32>,
-    // xy: how far the wind has carried them along x and z, in studs. zw:
-    // the middle of the traced clouds' texture of `cloud_sum`, in studs
+    // xy: how far the wind has carried them along x and z, in units. zw:
+    // the middle of the traced clouds' texture of `cloud_sum`, in units
     // from where the wind has carried them.
     offset: vec4<f32>,
     // x: steps through the layer (0 for a flat sheet), y: steps from each
@@ -29,13 +29,13 @@ struct Clouds {
     quality: vec4<f32>,
 }
 
-// How many studs across the clouds' largest shapes are.
+// How many units across the clouds' largest shapes are.
 const CLOUD_SCALE: f32 = 1600.0;
-// How many studs the clouds' fine detail repeats over.
+// How many units the clouds' fine detail repeats over.
 const CLOUD_DETAIL_SCALE: f32 = 150.0;
-// How far away clouds are seen, in studs: they fade into the sky toward it.
+// How far away clouds are seen, in units: they fade into the sky toward it.
 const CLOUD_FAR: f32 = 20000.0;
-// The longest stretch of the layer a ray is marched through, in studs.
+// The longest stretch of the layer a ray is marched through, in units.
 // Near the horizon a ray crosses many clouds, which hide what's beyond, and
 // longer steps would miss their detail and show as streaks.
 const CLOUD_MARCH: f32 = 4000.0;
@@ -93,7 +93,7 @@ const CLOUD_STRETCH: f32 = 1.25;
 const CLOUD_EDGE: f32 = 0.42;
 
 // How wide the square of `cloud_sum` the traced clouds keep in a texture
-// is, in studs (`FILL_SPAN` in renderer/cloud_trace.rs): the furthest a
+// is, in units (`FILL_SPAN` in renderer/cloud_trace.rs): the furthest a
 // ray is marched (`CLOUD_FAR` and `CLOUD_MARCH`) and its steps toward the
 // sun, with room to move before it's made again.
 const CLOUD_FILL_SPAN: f32 = 52428.8;
@@ -171,7 +171,7 @@ fn cloud_span(cover: f32) -> vec2<f32> {
     return vec2<f32>(0.3 + 0.2 * cover, 0.5 * cover);
 }
 
-// How much light the cloud takes away per stud at `p`.
+// How much light the cloud takes away per unit at `p`.
 fn cloud_density(clouds: Clouds, p: vec3<f32>) -> f32 {
     return cloud_density_filled(clouds, p).x;
 }

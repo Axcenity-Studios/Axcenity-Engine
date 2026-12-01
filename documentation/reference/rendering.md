@@ -31,7 +31,7 @@ What it **costs** belongs to each computer: the **graphics quality** preset (Low
 | Setting | Low | Medium | High | Ultra |
 |---|---|---|---|---|
 | Shadow maps | sun only | + 2 spot, 1 point | + 4 spot, 2 point | + 8 spot, 4 point |
-| Shadow distance | 75 studs | 100 | 150 | 300 |
+| Shadow distance | 75 units | 100 | 150 | 300 |
 | Post-processing | off | on | on | on |
 | Render scale | 75% | 100% | 100% | 100% |
 | Texture quality | quarter | half | full | full |
@@ -54,7 +54,7 @@ TAA (temporal anti-aliasing) and **real-time global illumination** are overrides
 
 - **View > Panels > Profiler**, **Graphics** tab: draw calls, triangles, shadow views, lights and GPU time.
 - **Viewport > View Mode** shows the scene unlit, as wireframe, normals, metalness, roughness, ambient occlusion, levels of detail or overdraw.
-- The `fps` command in the Developer Console (F9) says whether a frame waits on the CPU or the GPU.
+- The `fps` command in the Game Console (F9) says whether a frame waits on the CPU or the GPU.
 
 > **Known limits.** Overlapping see-through objects can blend in the wrong order (they're sorted by their centres). Rect lights are lit from a representative point. glTF vertex colours and emissive strength aren't read.
 

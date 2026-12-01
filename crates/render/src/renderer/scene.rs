@@ -880,7 +880,7 @@ impl ScenePipeline {
         let clock = frame_uniform.clock;
         // With TAA, the scene is drawn a fraction of a pixel to one side,
         // a different way each frame (renderer/temporal.rs).
-        let view_proj = camera_view_projection(&list.camera, aspect);
+        let view_proj = view_projection(list, aspect);
         // Upscaling TAA steps through more places, since each output pixel
         // gets fewer of the scene's.
         let taa_upscales = self
@@ -1132,7 +1132,7 @@ impl ScenePipeline {
                     .as_ref()
                     .is_some_and(|temporal| temporal.has_taa());
                 let turn = if taa { (self.frame % 64) as f32 } else { 0.0 };
-                let (view, _) = lighting::camera_matrices(&list.camera, aspect);
+                let (view, _) = lighting::list_matrices(list, aspect);
                 Some(ray_ao::ray_ao_uniform(list, &self.graphics, view, turn))
             } else {
                 self.ray_ao = None;
@@ -1186,7 +1186,7 @@ impl ScenePipeline {
                 ));
                 self.bind_frame();
             }
-            let matrices = lighting::camera_matrices(&list.camera, aspect);
+            let matrices = lighting::list_matrices(list, aspect);
             self.screen_reflections.as_ref().and_then(|pass| {
                 // On from the first frame, for the sky's shading: with no
                 // last frame to read, the pass's buffer is cleared instead.
@@ -1362,9 +1362,7 @@ impl ScenePipeline {
         // frozen view is being looked at from outside.
         let reach = self.frozen_view.is_none().then(|| {
             let mut reach = Reach::default();
-            reach
-                .views
-                .push(Frustum::of(camera_view_projection(&list.camera, aspect)));
+            reach.views.push(Frustum::of(view_projection(list, aspect)));
             let cascades = shadows_drawn(list.shadows, &self.graphics)
                 .map_or(0, |(_, size)| size.cascades as usize);
             // Not the cascades ray traced shadows leave out.
@@ -1424,8 +1422,10 @@ impl ScenePipeline {
         self.upload_new(list, &draws, &uses);
         cpu.lap(CpuSection::Uploads);
         // What the camera can see, or the frozen view's while it's set.
-        let camera = self.frozen_view.as_ref().unwrap_or(&list.camera);
-        let camera_view = Frustum::of(camera_view_projection(camera, aspect));
+        let camera_view = Frustum::of(match &self.frozen_view {
+            Some(camera) => camera_view_projection(camera, aspect),
+            None => view_projection(list, aspect),
+        });
         let mut seen = std::mem::take(&mut self.culling_bounds);
         seen.clear();
         let DrawPlan {

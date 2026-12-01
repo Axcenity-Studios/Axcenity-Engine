@@ -28,7 +28,7 @@ The Spline it moves its parent along. nil moves nothing.
 SplineFollower.Speed: number
 ```
 
-Studs a second along the curve, the same speed however its points are spaced.
+Units a second along the curve, the same speed however its points are spaced.
 
 #### Mode
 

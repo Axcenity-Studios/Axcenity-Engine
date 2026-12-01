@@ -80,7 +80,7 @@ fn the_conveyors_shader_scrolls_its_texture_over_time() {
         still * 20 < crate_box.len(),
         "the crate stays still: {still}"
     );
-    // A whole texture along (a copy every 4 studs), the belt looks as it began.
+    // A whole texture along (a copy every 4 units), the belt looks as it began.
     let back = changed_pixels(&start, &around);
     assert!(back * 50 < conveyor.len(), "{back} pixels differ");
     let _ = std::fs::remove_dir_all(&folder);

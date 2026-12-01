@@ -38,7 +38,7 @@ The ray from the camera through the mouse (`CurrentCamera:ScreenPointToRay`).
 Mouse.Target: Instance?
 ```
 
-The part under the mouse: the first collider along UnitRay within 1000 studs, or nil.
+The part under the mouse: the first collider along UnitRay within 1000 units, or nil.
 
 #### Hit
 
@@ -46,5 +46,5 @@ The part under the mouse: the first collider along UnitRay within 1000 studs, or
 Mouse.Hit: CFrame
 ```
 
-Where UnitRay first meets a collider, or the point 1000 studs along it.
+Where UnitRay first meets a collider, or the point 1000 units along it.
 

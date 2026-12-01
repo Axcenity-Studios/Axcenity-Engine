@@ -375,7 +375,7 @@ impl EditorApp {
                 });
             let operation = Operation::Scatter(Scatter {
                 items: palette.items.clone(),
-                // The pane's density is per 100 square studs.
+                // The pane's density is per 100 square units.
                 density: palette.density / 100.0,
                 spacing: palette.spacing,
                 erase,
