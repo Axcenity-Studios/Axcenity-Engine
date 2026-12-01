@@ -111,7 +111,7 @@ description:SetItem("bottom", "makehuman/cargo-pants")
 description:SetItem("shoes", "makehuman/shoes01")
 description:RemoveItem("outerwear")
 description:SetMaterialValue("Skin", "melanin", 0.4)
-description:SetMaterialValue("Brows", "tint", Color3.fromRGB(90, 122, 154))
+description:SetMaterialValue("Brows", "tint", Color.fromRGB(90, 122, 154))
 humanoid:ApplyDescription(description)
 print("applied")
 -- What's applied comes back as a copy of its own, not in the game.

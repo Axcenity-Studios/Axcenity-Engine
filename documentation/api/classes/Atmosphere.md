@@ -33,7 +33,7 @@ How high above the ground the sky is seen from, from 0 to 1 (one height of the a
 #### Color
 
 ```luau
-Atmosphere.Color: Color3
+Atmosphere.Color: Color
 ```
 
 Tints the whole sky. The default grey leaves it as the air scatters it.
@@ -41,7 +41,7 @@ Tints the whole sky. The default grey leaves it as the air scatters it.
 #### Decay
 
 ```luau
-Atmosphere.Decay: Color3
+Atmosphere.Decay: Color
 ```
 
 Tints the sky away from the sun. The default blue-grey leaves it as the air scatters it.
