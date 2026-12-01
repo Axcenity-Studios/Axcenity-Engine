@@ -566,6 +566,6 @@ fn a_text_box_with_a_focus_rule_has_no_typing_ring() {
             .count()
     };
     assert_eq!(typing(&[]), 1, "the default ring in its text colour");
-    let styled = css("TextBox:focus { background-color: #ffffcc }");
+    let styled = css("TextInput:focus { background-color: #ffffcc }");
     assert_eq!(typing(&styled), 0);
 }
