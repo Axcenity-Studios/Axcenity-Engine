@@ -308,7 +308,7 @@ fn scripts_inside_objects_round_trip_and_make_the_file_version_2() {
         "{written}"
     );
     assert!(
-        written.contains("\"class\": \"Script\",\n            \"name\": \"Open\",\n            \"properties\": {\n              \"SourceFile\": \"objects/Door/Open.server.lua\"\n            }"),
+        written.contains("\"class\": \"Script\",\n            \"name\": \"Open\",\n            \"properties\": {\n              \"Enabled\": true,\n              \"SourceFile\": \"objects/Door/Open.server.lua\"\n            }"),
         "{written}"
     );
     let loaded = parse_world(&written).unwrap();
@@ -323,6 +323,25 @@ fn scripts_inside_objects_round_trip_and_make_the_file_version_2() {
     // Taking the script out writes version 1 again.
     world.destroy(script).unwrap();
     assert!(write_world(&world).starts_with("{\n  \"format_version\": 1,"));
+}
+
+#[test]
+fn a_disabled_script_inside_an_object_stays_disabled() {
+    let mut world = World::new();
+    let (_, script) = door_with_script(&mut world);
+    world
+        .set_property(script, "Enabled", Value::Bool(false))
+        .unwrap();
+    let written = write_world(&world);
+    assert!(written.contains("\"Enabled\": false"), "{written}");
+    let loaded = parse_world(&written).unwrap();
+    let open = loaded
+        .find_first_descendant(loaded.workspace(), "Open")
+        .unwrap();
+    assert_eq!(
+        loaded.get(open).unwrap().property("Enabled"),
+        Some(&Value::Bool(false))
+    );
 }
 
 #[test]
