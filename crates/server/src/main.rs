@@ -53,7 +53,8 @@ const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--po
                      example: cargo run -p axcenity-server -- crates/samples/projects/part --port 47800\n\
                      The server is secured: players get a connect token from TCP on the same port, \
                      and every packet is encrypted. --insecure turns that off (LAN only); \
-                     --data is where its certificate is kept (the engine's data folder unless given). \
+                     --data is where it keeps its certificate, saves and replays (the engine's data folder unless given); \
+                     one server at a time per folder. \
                      --relay also takes players through an axcenity-relay, which gives the game a join code. \
                      The server asks the router to forward its port (UPnP, PCP or NAT-PMP); --no-port-map doesn't. \
                      --character-authority sets Players.CharacterAuthority for this run: server moves players' characters from their input. \
@@ -89,7 +90,8 @@ struct Arguments {
     stats_file: Option<PathBuf>,
     /// `--insecure`: no connect tokens or encryption (MP4), for a LAN.
     insecure: bool,
-    /// `--data <folder>`: where the server's certificate is kept.
+    /// `--data <folder>`: where the server keeps its certificate, saves
+    /// (`saves/<game>`) and replays.
     data: Option<PathBuf>,
     /// `--relay <address:port>`: an `axcenity-relay` for a join code (MP5).
     relay: Option<String>,
@@ -264,7 +266,7 @@ impl Arguments {
                 "--data" => {
                     let Some(folder) = arguments.next() else {
                         bail!(
-                            "--data takes the folder the server keeps its certificate in\n\n{USAGE}"
+                            "--data takes the folder the server keeps its certificate, saves and replays in\n\n{USAGE}"
                         );
                     };
                     parsed.data = Some(PathBuf::from(folder));
@@ -385,7 +387,17 @@ fn main() -> Result<()> {
         scripts.set_memory_limit(mebibytes << 20);
     }
     scripts.set_assets(assets.clone());
-    scripts.set_save_folder(axcenity_save::game_folder(&project.manifest.name));
+    // Saves and replays live in `--data` when given, else in the user's
+    // data folder; one server at a time per folder (EA07-3).
+    let save_folder = match &arguments.data {
+        Some(data) => Some(axcenity_save::game_folder_in(data, &project.manifest.name)),
+        None => axcenity_save::game_folder(&project.manifest.name),
+    };
+    let _save_lock = match &save_folder {
+        Some(folder) => lock_save_folder(folder, arguments.port)?,
+        None => None,
+    };
+    scripts.set_save_folder(save_folder.clone());
     if let Err(err) = axcenity_project::load_starter_character(&project.folder, &mut world) {
         output::server(Level::Warning, &err.to_string());
     }
@@ -448,9 +460,7 @@ fn main() -> Result<()> {
     // told not to or only measuring.
     network.set_port_mapping(!arguments.no_port_map && arguments.bench.is_none());
     // `ReplayService:StopRecording` saves beside the server's saves (Phase 81).
-    network.set_replay_folder(
-        axcenity_save::game_folder(&project.manifest.name).map(|data| data.join("replays")),
-    );
+    network.set_replay_folder(save_folder.as_ref().map(|data| data.join("replays")));
     let mut bench_clients = if arguments.bench_clients > 0 {
         let first = network.host_in_memory(&mut world, &mut scripts, false);
         BenchClients::join(
@@ -915,6 +925,40 @@ fn print_log(network: &mut Network) {
 }
 
 /// Scripts' output: prints on stdout, warnings and errors on stderr.
+/// Takes the save folder's lock (`axcenity_save::lock_game_folder`): an
+/// error when another server holds it, a warning and no lock when the
+/// folder can't be locked.
+fn lock_save_folder(
+    folder: &std::path::Path,
+    port: Option<u16>,
+) -> Result<Option<axcenity_save::FolderLock>> {
+    let port = port.map_or_else(
+        || "the default port".to_owned(),
+        |port| format!("port {port}"),
+    );
+    let note = format!("axcenity-server, process {}, {port}", std::process::id());
+    match axcenity_save::lock_game_folder(folder, &note) {
+        Ok(lock) => Ok(Some(lock)),
+        Err(axcenity_save::LockError::Held { note }) => {
+            let other = note.map_or_else(
+                || "another server".to_owned(),
+                |note| format!("another server ({note})"),
+            );
+            bail!(
+                "{other} already keeps this game's saves in `{}`. Two servers sharing one folder would overwrite each other's player data: give this one its own folder with --data <folder>",
+                folder.display()
+            )
+        }
+        Err(axcenity_save::LockError::Unavailable(err)) => {
+            eprintln!(
+                "warning: could not lock `{}` ({err}); don't run a second server of this game with the same saves",
+                folder.display()
+            );
+            Ok(None)
+        }
+    }
+}
+
 fn print_output(scripts: &mut ScriptRuntime) {
     for line in scripts.take_output() {
         let level = match line.kind {

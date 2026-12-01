@@ -78,7 +78,7 @@ impl Editor {
                 "Pick up a clip, a state machine or an animated object below, or select a Part, \
                  Model or UI element in the Explorer to animate it."
             }
-            Editor::UiDesigner => "Pick a ScreenGui to lay out.",
+            Editor::UiDesigner => "Pick a Screen to lay out.",
             Editor::Material => {
                 "Pick a material to edit its look, or make a new one. Every part using it \
                  changes as you edit."
@@ -127,7 +127,7 @@ impl Editor {
                 "Nothing is animated yet: no Animators in this place, and no clips or state \
                  machines in the project."
             }
-            Editor::UiDesigner => "There's no ScreenGui in this place yet.",
+            Editor::UiDesigner => "There's no Screen in this place yet.",
             Editor::Material => "The project has no materials yet.",
             Editor::Sequencer => "The project has no sequences yet.",
             Editor::ModelStudio => "The project has no models yet. Import one, or make a shape.",
