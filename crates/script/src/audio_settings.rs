@@ -174,7 +174,7 @@ pub fn make_settings_gui(world: &mut World) -> Option<InstanceId> {
     set(
         world,
         panel,
-        "BackgroundColor3",
+        "BackgroundColor",
         Value::Color3(Color3::new(0.08, 0.09, 0.12)),
     );
     set(world, panel, "BackgroundTransparency", Value::Number(0.1));
