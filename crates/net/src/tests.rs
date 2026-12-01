@@ -808,3 +808,74 @@ fn hosting_in_memory_has_nothing_to_join_with() {
     host.frame();
     assert_eq!(host.network.join_info(), JoinInfo::default());
 }
+
+#[test]
+fn names_are_cleaned_and_bounded() {
+    use crate::handshake::{MAX_HELLO_BYTES, Message, check_bounds, clean_name};
+    assert_eq!(
+        clean_name("Bob\nPlayer2 was flagged"),
+        "BobPlayer2 was flagged"
+    );
+    assert_eq!(clean_name("Bo\u{200B}b"), "Bob");
+    assert_eq!(clean_name("\u{202E}evil\u{202C} "), "evil");
+    assert_eq!(clean_name("Zoë 🎮"), "Zoë 🎮");
+    let hello = |name: &str, password: Option<&str>| Message::Hello {
+        protocol: 0,
+        game: String::new(),
+        version: String::new(),
+        name: name.to_owned(),
+        password: password.map(str::to_owned),
+        user_id: 0,
+        defaults: 0,
+        rejoin: 0,
+    };
+    assert!(check_bounds(Some(&hello(&"é".repeat(32), None)), 200).is_ok());
+    let long = check_bounds(Some(&hello(&"x".repeat(10_000), None)), 10_100).unwrap_err();
+    assert!(
+        long.to_player.starts_with("That name is too long"),
+        "{long:?}"
+    );
+    // Hidden characters don't count, so they can't pad a name either.
+    let padded = format!("{}{}", "a".repeat(32), "\u{200B}".repeat(10));
+    assert!(check_bounds(Some(&hello(&padded, None)), 200).is_ok());
+    let password = check_bounds(Some(&hello("Bob", Some(&"p".repeat(129)))), 300).unwrap_err();
+    assert!(password.to_player.starts_with("That password is too long"));
+    let big = check_bounds(Some(&hello("Bob", None)), MAX_HELLO_BYTES + 1).unwrap_err();
+    assert_eq!(big.to_player, "The join request is too big.");
+}
+
+/// A joiner named `name` on `discovery`, joining `address`.
+fn joiner(name: &str, discovery: u16, address: &str) -> Game {
+    let mut game = Game::new("1.0", discovery);
+    game.scripts.rename_local_player(&mut game.world, name);
+    game.network
+        .join(&mut game.world, &mut game.scripts, address, None)
+        .unwrap();
+    game
+}
+
+#[test]
+fn a_host_refuses_a_huge_name_and_cleans_the_others() {
+    let mut host = Game::new("1.0", 47960);
+    let port = host.host_udp();
+    let address = format!("127.0.0.1:{port}");
+
+    let mut huge = joiner(&"x".repeat(10_000), 47961, &address);
+    run_until(&mut host, &mut huge, "the refusal", |_, b| {
+        b.said("That name is too long")
+    });
+
+    let mut forger = joiner("Bob\nPlayer2 was flagged", 47962, &address);
+    run_until(&mut host, &mut forger, "the join", |a, _| {
+        a.players().contains(&"BobPlayer2 was flagged".to_owned())
+    });
+
+    let mut bob = joiner("Bob", 47963, &address);
+    run_until(&mut host, &mut bob, "the join", |a, _| {
+        a.players().contains(&"Bob".to_owned())
+    });
+    let mut lookalike = joiner("Bo\u{200B}b", 47964, &address);
+    run_until(&mut host, &mut lookalike, "the join", |a, _| {
+        a.players().contains(&"Bob2".to_owned())
+    });
+}
