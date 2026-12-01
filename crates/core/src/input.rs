@@ -9,8 +9,9 @@
 //! action is held, or where its axis points, in that state.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::RangeInclusive;
 
-use crate::{KeyCode, UserInputState, UserInputType};
+use crate::{KeyCode, UserInputState, UserInputType, Value};
 
 /// How far a stick has to move from the middle before it counts, as a
 /// fraction of the way to its edge. Worn sticks rest a little off centre.
@@ -19,6 +20,68 @@ pub const STICK_DEAD_ZONE: f32 = 0.15;
 /// The settings name a rebound action is kept under, before its name
 /// (`Input/Jump`). Settings go into save slots, so a rebind does too.
 pub const REBIND_PREFIX: &str = "Input/";
+
+/// The settings that hold the player's [`LookSettings`], kept beside the
+/// rebinds (and so in save slots too). `UserGameSettings` sets them.
+pub const MOUSE_SENSITIVITY_SETTING: &str = "Look/MouseSensitivity";
+pub const GAMEPAD_LOOK_SENSITIVITY_SETTING: &str = "Look/GamepadLookSensitivity";
+pub const INVERT_LOOK_SETTING: &str = "Look/InvertLook";
+
+/// The sensitivities a player can choose: a tenth of the usual speed to ten
+/// times it.
+pub const LOOK_SENSITIVITY_RANGE: RangeInclusive<f32> = 0.1..=10.0;
+
+/// How the player likes to look round: how fast the mouse and the sticks
+/// turn the camera (1 is the usual speed), and whether up and down are
+/// swapped. The built-in controllers read it from the input map.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LookSettings {
+    pub mouse_sensitivity: f32,
+    pub gamepad_sensitivity: f32,
+    pub invert: bool,
+}
+
+impl Default for LookSettings {
+    fn default() -> Self {
+        Self {
+            mouse_sensitivity: 1.0,
+            gamepad_sensitivity: 1.0,
+            invert: false,
+        }
+    }
+}
+
+impl LookSettings {
+    /// The look settings kept in `settings` (by the names above). One that
+    /// is missing, or not a number (or true or false), stays as it starts;
+    /// a sensitivity outside [`LOOK_SENSITIVITY_RANGE`] is brought into it.
+    pub fn from_settings<'a>(settings: impl IntoIterator<Item = (&'a str, &'a Value)>) -> Self {
+        let mut look = Self::default();
+        for (name, value) in settings {
+            match (name, value) {
+                (MOUSE_SENSITIVITY_SETTING, Value::Number(n)) => {
+                    look.mouse_sensitivity = clamp_sensitivity(*n).unwrap_or(1.0);
+                }
+                (GAMEPAD_LOOK_SENSITIVITY_SETTING, Value::Number(n)) => {
+                    look.gamepad_sensitivity = clamp_sensitivity(*n).unwrap_or(1.0);
+                }
+                (INVERT_LOOK_SETTING, Value::Bool(on)) => look.invert = *on,
+                _ => {}
+            }
+        }
+        look
+    }
+}
+
+/// `n` in [`LOOK_SENSITIVITY_RANGE`], or `None` when it isn't a number.
+pub fn clamp_sensitivity(n: f64) -> Option<f32> {
+    n.is_finite().then(|| {
+        (n as f32).clamp(
+            *LOOK_SENSITIVITY_RANGE.start(),
+            *LOOK_SENSITIVITY_RANGE.end(),
+        )
+    })
+}
 
 /// One thing an action can be bound to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -194,6 +257,9 @@ pub const UI_PREVIOUS: &str = "UIPrevious";
 #[derive(Clone, Debug, PartialEq)]
 pub struct InputMap {
     pub actions: Vec<Action>,
+    /// The player's look settings: not in `input.json`, but from the
+    /// player's settings, as rebinds are.
+    pub look: LookSettings,
 }
 
 impl Default for InputMap {
@@ -228,7 +294,10 @@ impl Default for InputMap {
             Action::new(UI_NEXT, false, &["Tab", "ButtonR1"]),
             Action::new(UI_PREVIOUS, false, &["ButtonL1"]),
         ];
-        Self { actions }
+        Self {
+            actions,
+            look: LookSettings::default(),
+        }
     }
 }
 
@@ -717,6 +786,38 @@ mod tests {
         });
         assert_eq!(map.axis("Move", &pad), [0.0, 1.0]);
         assert!(map.is_pressed("Move", &pad));
+    }
+
+    #[test]
+    fn look_settings_come_from_their_settings_brought_into_range() {
+        let settings = [
+            (MOUSE_SENSITIVITY_SETTING.to_owned(), Value::Number(2.5)),
+            (
+                GAMEPAD_LOOK_SENSITIVITY_SETTING.to_owned(),
+                Value::Number(0.0),
+            ),
+            (INVERT_LOOK_SETTING.to_owned(), Value::Bool(true)),
+            ("Look/Other".to_owned(), Value::Number(3.0)),
+        ];
+        let look = LookSettings::from_settings(settings.iter().map(|(n, v)| (n.as_str(), v)));
+        assert_eq!(
+            look,
+            LookSettings {
+                mouse_sensitivity: 2.5,
+                gamepad_sensitivity: 0.1,
+                invert: true,
+            }
+        );
+        // The wrong kind of value, or not a number, is the usual.
+        let odd = [
+            (
+                MOUSE_SENSITIVITY_SETTING.to_owned(),
+                Value::Number(f64::NAN),
+            ),
+            (INVERT_LOOK_SETTING.to_owned(), Value::Number(1.0)),
+        ];
+        let look = LookSettings::from_settings(odd.iter().map(|(n, v)| (n.as_str(), v)));
+        assert_eq!(look, LookSettings::default());
     }
 
     #[test]
