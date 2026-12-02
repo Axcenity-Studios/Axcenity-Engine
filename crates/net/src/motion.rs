@@ -226,6 +226,36 @@ impl Tracked {
     }
 }
 
+/// Each moving part's state, read once a frame for every player's
+/// [`MotionSender`] (Strict at 64 players, after Shield Phase 11: every
+/// player's sender read the same moved parts by name again, a quarter of
+/// the host's frame). Keyed by the part and its motion revision, so a
+/// state is only ever the one the part has now.
+#[derive(Default)]
+pub struct MotionStates {
+    states: FxHashMap<InstanceId, (u64, PartState)>,
+}
+
+impl MotionStates {
+    /// Forgets every state, at the start of a frame.
+    pub fn clear(&mut self) {
+        self.states.clear();
+    }
+
+    /// `instance`'s state (its id is `id`), read once per motion revision.
+    pub fn of(&mut self, id: InstanceId, instance: &Instance) -> PartState {
+        let revision = instance.motion_revision();
+        if let Some(&(read, state)) = self.states.get(&id)
+            && read == revision
+        {
+            return state;
+        }
+        let state = PartState::of_instance(instance);
+        self.states.insert(id, (revision, state));
+        state
+    }
+}
+
 /// One player's motion: what they have of each part, and their budget.
 ///
 /// It runs every frame for every player, so it keeps the parts in the
@@ -258,6 +288,10 @@ pub struct MotionSender {
     /// nothing.
     #[cfg(test)]
     pub(crate) look_at_every_part: bool,
+    /// Tests: put every due part in order, not only those the budget
+    /// pays for, to check that the two send the same.
+    #[cfg(test)]
+    pub(crate) sort_every_due: bool,
 }
 
 /// More changes than one part in this many since the last frame: going
@@ -281,6 +315,8 @@ impl MotionSender {
             rate,
             #[cfg(test)]
             look_at_every_part: false,
+            #[cfg(test)]
+            sort_every_due: false,
         }
     }
 
@@ -343,6 +379,23 @@ impl MotionSender {
         seconds: f64,
         time: f64,
     ) -> (Vec<Vec<u8>>, Vec<Op>) {
+        let mut states = MotionStates::default();
+        self.frame_sharing(world, parts, focus, skip, seconds, time, &mut states)
+    }
+
+    /// [`frame`](Self::frame), reading moved parts through `states`, which
+    /// every player's sender shares in a frame.
+    #[allow(clippy::too_many_arguments)]
+    pub fn frame_sharing(
+        &mut self,
+        world: &World,
+        parts: &[InstanceId],
+        focus: Option<Vector3>,
+        skip: &BTreeSet<InstanceId>,
+        seconds: f64,
+        time: f64,
+        states: &mut MotionStates,
+    ) -> (Vec<Vec<u8>>, Vec<Op>) {
         self.keep(parts);
         self.budget = (self.budget + self.rate * seconds).min(self.rate * BUDGET_BURST);
         let look_at = self.places_to_look_at(world);
@@ -351,8 +404,9 @@ impl MotionSender {
             Some(places) => &mut places.iter().copied(),
             None => &mut all.into_iter(),
         };
-        // Each out-of-date part's place in `parts`, with its priority.
-        let mut due: Vec<(usize, f64)> = Vec::new();
+        // Each out-of-date part's place in `parts`, with its priority and
+        // how many were found before it.
+        let mut due: Vec<(usize, f64, usize)> = Vec::new();
         let mut settled = Vec::new();
         let mut pending = Vec::new();
         for index in places {
@@ -379,7 +433,7 @@ impl MotionSender {
                 tracked.seen
             } else {
                 tracked.motion = instance.motion_revision();
-                PartState::of_instance(instance)
+                states.of(id, instance)
             };
             if skip.contains(&id) {
                 tracked.sent = now;
@@ -410,19 +464,40 @@ impl MotionSender {
                     1.0 / (1.0 + distance(focus, now.position()) / 64.0)
                 });
                 tracked.priority += (now.distance(&tracked.sent) + 0.05) * nearness;
-                due.push((index, tracked.priority));
+                due.push((index, tracked.priority, due.len()));
             }
         }
         self.pending = pending;
-        // Highest first; ties keep the parts' order (a stable sort).
-        due.sort_by(|(_, a), (_, b)| b.total_cmp(a));
+        // Highest first; ties keep the order they were found in (the
+        // third field). Only as many as the budget can pay for, each at
+        // least ENTRY_BYTES, are put in order: with every player's sender
+        // sorting every moving part, the sort was a fifth of the senders'
+        // time (Strict at 64 players, after Shield Phase 11).
+        #[cfg(test)]
+        let sort_every_due = self.sort_every_due;
+        #[cfg(not(test))]
+        let sort_every_due = false;
+        if sort_every_due {
+            // Tests: as it was, a stable sort of every due part.
+            due.sort_by(|(_, a, _), (_, b, _)| b.total_cmp(a));
+        } else {
+            let order = |(_, a, i): &(usize, f64, usize), (_, b, j): &(usize, f64, usize)| {
+                b.total_cmp(a).then(i.cmp(j))
+            };
+            let affordable = (self.budget.max(0.0) / ENTRY_BYTES as f64) as usize + 1;
+            if due.len() > affordable {
+                due.select_nth_unstable_by(affordable, order);
+                due.truncate(affordable);
+            }
+            due.sort_unstable_by(order);
+        }
         let mut packets = Vec::new();
         let mut motion = Motion {
             time,
             parts: Vec::new(),
         };
         let per_packet = (MAX_PACKET_BYTES - HEADER_BYTES) / ENTRY_BYTES;
-        for (index, _) in due {
+        for (index, _, _) in due {
             let cost = ENTRY_BYTES as f64
                 + if motion.parts.is_empty() {
                     HEADER_BYTES as f64
