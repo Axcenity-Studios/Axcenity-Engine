@@ -192,6 +192,12 @@ The choices of `Enum.FracturePattern`.
 
 Items: `Uniform`, `Impact`
 
+## Enum.FractureDamageMode
+
+The choices of `Enum.FractureDamageMode`.
+
+Items: `Shatter`, `Progressive`
+
 ## Enum.CollisionFidelity
 
 The choices of `Enum.CollisionFidelity`.

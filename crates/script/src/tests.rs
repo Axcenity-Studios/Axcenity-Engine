@@ -1402,6 +1402,50 @@ fn a_script_can_retexture_a_mesh_part_with_a_surface_appearance() {
 }
 
 #[test]
+fn fractures_queue_shatters_and_damage_for_physics() {
+    let mut world = World::new();
+    let wall = world.create(ClassName::Part).unwrap();
+    world.set_name(wall, "Wall").unwrap();
+    world.set_parent(wall, Some(world.workspace())).unwrap();
+    let fracture = world.create(ClassName::Fracture).unwrap();
+    world.set_parent(fracture, Some(wall)).unwrap();
+    let mut runtime = ScriptRuntime::new();
+    run(
+        &mut runtime,
+        &mut world,
+        "scripts/break.server.lua",
+        "local fracture = world.Wall.Fracture
+         fracture.DamageMode = Enum.FractureDamageMode.Progressive
+         print(fracture.DamageMode, fracture.Strength, fracture.ConnectionStrength)
+         fracture:Damage(Vector3.new(1, 2, 3), 250)
+         fracture:Shatter()
+         print(pcall(fracture.Damage, fracture, nil, 5))
+         print(pcall(fracture.Damage, fracture, Vector3.new(0, 0, 0), 0/0))",
+    );
+    let output = lines(&mut runtime);
+    assert_eq!(output[0], "Enum.FractureDamageMode.Progressive\t200\t100");
+    assert!(output[1].starts_with("false"), "{}", output[1]);
+    assert!(output[2].starts_with("false"), "{}", output[2]);
+    assert_eq!(
+        runtime.take_shatters(),
+        [
+            Shatter {
+                fracture,
+                point: Some(Vector3::new(1.0, 2.0, 3.0)),
+                force: 250.0,
+                damage: true,
+            },
+            Shatter {
+                fracture,
+                point: None,
+                force: 0.0,
+                damage: false,
+            },
+        ]
+    );
+}
+
+#[test]
 fn emitters_emit_bursts_and_take_particle_types() {
     let mut world = World::new();
     let emitter = world.create(ClassName::ParticleEmitter).unwrap();

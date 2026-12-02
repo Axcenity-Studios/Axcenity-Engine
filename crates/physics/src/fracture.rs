@@ -23,12 +23,14 @@ use rapier3d::glamx::Vec3;
 use crate::{Body, Mass, finite, orientation_to_quat, to_vec3, to_vector3};
 
 /// How long the pieces take to fade out at the end of their lifetime.
-const FADE_SECONDS: f64 = 1.0;
+pub(crate) const FADE_SECONDS: f64 = 1.0;
 
 /// A part that shatters when hit hard enough, read at every sync.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Breakable {
     pub(crate) fracture: InstanceId,
+    /// Its `DamageMode` is Progressive (AP3b): hits damage it.
+    pub(crate) progressive: bool,
     /// Units a second. Impacts never shatter one whose `Threshold` isn't
     /// above 0; only `Shatter` does.
     pub(crate) threshold: f32,
@@ -48,24 +50,30 @@ pub(crate) fn breakables(
         .filter_map(|part| {
             let fracture = fracture_in(world, part)?;
             let instance = world.get(fracture)?;
-            let threshold = instance
-                .property("Threshold")
-                .and_then(Value::as_number)
-                .unwrap_or(0.0) as f32;
-            let threshold = if threshold > 0.0 {
-                threshold
-            } else {
-                f32::INFINITY
-            };
+            let threshold = threshold_of(instance);
             Some((
                 part,
                 Breakable {
                     fracture,
+                    progressive: crate::progressive::is_progressive(instance),
                     threshold,
                 },
             ))
         })
         .collect()
+}
+
+/// A Fracture's `Threshold`, infinite for one that isn't above 0.
+pub(crate) fn threshold_of(fracture: &Instance) -> f32 {
+    let threshold = fracture
+        .property("Threshold")
+        .and_then(Value::as_number)
+        .unwrap_or(0.0) as f32;
+    if threshold > 0.0 {
+        threshold
+    } else {
+        f32::INFINITY
+    }
 }
 
 /// The first Fracture directly in `part` whose pieces have been generated.
@@ -103,6 +111,156 @@ impl Debris {
     }
 }
 
+/// Where a Fracture's pieces go in its part, and what each takes from it.
+pub(crate) struct Layout {
+    pub(crate) part: InstanceId,
+    file: String,
+    parent: Option<InstanceId>,
+    /// `<part>Pieces`, the Model the pieces go in.
+    name: String,
+    orientation: Vector3,
+    /// The part's, at least 1e-3.
+    pub(crate) mass: f32,
+    copied: Vec<(&'static str, Value)>,
+    physical: Option<axcenity_core::PhysicalProperties>,
+    pub(crate) transparency: f64,
+    /// Each piece's object, its middle in the world and its size.
+    pub(crate) placed: Vec<(String, Vec3, Vec3)>,
+    /// From the file's units to the part's (before turning).
+    pub(crate) scale: Vec3,
+}
+
+impl Layout {
+    /// The layout of the Fracture `fracture`'s pieces in its part as it is
+    /// now. `None` if the Fracture isn't in a part, its pieces haven't been
+    /// generated or can't be loaded, or the part has broken numbers.
+    pub(crate) fn of(world: &World, assets: &Assets, fracture: InstanceId) -> Option<Self> {
+        let instance = world.get(fracture)?;
+        if instance.class() != ClassName::Fracture {
+            return None;
+        }
+        let file = pieces_id(instance).to_owned();
+        let part_id = instance.parent()?;
+        let part = world.get(part_id)?;
+        if !part.class().is_base_part() {
+            return None;
+        }
+        let vector = |name| part.property(name).and_then(Value::as_vector3);
+        let (position, orientation, size) =
+            (vector("Position")?, vector("Orientation")?, vector("Size")?);
+        if ![position, orientation, size].iter().all(|v| finite(*v)) {
+            return None;
+        }
+        let pieces = load_pieces(assets, &file)?;
+        let whole = assets.model_blocking(&file)?;
+        let mass = Mass::of(world, assets, part_id).map_or(1.0, |mass| mass.mass.max(1e-3));
+        let copied: Vec<(&'static str, Value)> = [
+            "Transparency",
+            "CastShadow",
+            "CanCollide",
+            "CanTouch",
+            "CanQuery",
+            "CollisionGroup",
+        ]
+        .into_iter()
+        .filter_map(|name| Some((name, part.property(name)?.clone())))
+        .collect();
+        // MeshParts weigh what Plastic does unless told otherwise, so pieces
+        // of a Metal part keep their weight this way.
+        let physical = part
+            .property("CustomPhysicalProperties")
+            .and_then(Value::as_physical_properties)
+            .flatten()
+            .or_else(|| {
+                part.property("Material")
+                    .and_then(Value::as_material)
+                    .map(|material| material.physical())
+            });
+        // The file's units stretched to the part's shape, as for a
+        // MeshPart's model.
+        let stretch = Vec3::from(whole.size)
+            .to_array()
+            .map(|axis| if axis > 0.0 { axis } else { 1.0 });
+        let shape = part.property("Shape").and_then(Value::as_part_type);
+        let scale = shape_bounds(shape, to_vec3(size)) / Vec3::from(stretch);
+        let middle = Vec3::from(whole.center);
+        let turn = orientation_to_quat(orientation);
+        let position = to_vec3(position);
+        let placed = pieces
+            .iter()
+            .map(|(object, model)| {
+                let center = position + turn * ((Vec3::from(model.center) - middle) * scale);
+                (object.clone(), center, Vec3::from(model.size) * scale)
+            })
+            .collect();
+        Some(Self {
+            part: part_id,
+            file,
+            parent: part.parent(),
+            name: format!("{}Pieces", part.name()),
+            orientation,
+            mass,
+            copied,
+            physical,
+            transparency: part
+                .property("Transparency")
+                .and_then(Value::as_number)
+                .unwrap_or(0.0),
+            placed,
+            scale,
+        })
+    }
+
+    /// A Model named `<part>Pieces`, not yet in the game.
+    pub(crate) fn model(&self, world: &mut World) -> Option<InstanceId> {
+        let model = world.create(ClassName::Model).ok()?;
+        let _ = world.set_name(model, self.name.clone());
+        Some(model)
+    }
+
+    /// Puts `model` where the part was and takes the part out of the game.
+    pub(crate) fn replace_part(&self, world: &mut World, model: InstanceId) {
+        let _ = world.set_parent(model, self.parent);
+        let _ = world.set_parent(self.part, None);
+    }
+
+    /// The piece `index` as a MeshPart in `model`, where it is in the part,
+    /// anchored or moving at `velocity`.
+    pub(crate) fn make_piece(
+        &self,
+        world: &mut World,
+        model: InstanceId,
+        index: usize,
+        anchored: bool,
+        velocity: Vec3,
+    ) -> Option<InstanceId> {
+        let (object, center, size) = self.placed.get(index)?;
+        let piece = world.create(ClassName::MeshPart).ok()?;
+        let _ = world.set_name(piece, object.clone());
+        let mut properties = vec![
+            ("MeshId", Value::String(format!("{}#{object}", self.file))),
+            ("Size", Value::Vector3(to_vector3(*size))),
+            ("Position", Value::Vector3(to_vector3(*center))),
+            ("Orientation", Value::Vector3(self.orientation)),
+            ("Anchored", Value::Bool(anchored)),
+            (
+                "AssemblyLinearVelocity",
+                Value::Vector3(to_vector3(velocity)),
+            ),
+            (
+                "CustomPhysicalProperties",
+                Value::PhysicalProperties(self.physical),
+            ),
+        ];
+        properties.extend(self.copied.iter().cloned());
+        for (name, value) in properties {
+            let _ = world.set_property(piece, name, value);
+        }
+        let _ = world.set_parent(piece, Some(model));
+        Some(piece)
+    }
+}
+
 /// Replaces the part the Fracture `fracture` is in with its pieces, which
 /// move at `velocity` (the part's) plus up to `force` ÷ the part's mass
 /// away from `point`: that much for the pieces nearest it, half for the
@@ -117,116 +275,30 @@ pub(crate) fn shatter(
     force: f32,
     velocity: Vector3,
 ) -> Option<Debris> {
-    let instance = world.get(fracture)?;
-    if instance.class() != ClassName::Fracture {
+    if !finite(point) || !finite(velocity) {
         return None;
     }
-    let file = pieces_id(instance).to_owned();
-    let lifetime = instance
-        .property("DebrisLifetime")
-        .and_then(Value::as_number)
-        .filter(|seconds| *seconds > 0.0)
-        .unwrap_or(f64::INFINITY);
-    let part_id = instance.parent()?;
-    let part = world.get(part_id)?;
-    if !part.class().is_base_part() {
-        return None;
-    }
-    let vector = |name| part.property(name).and_then(Value::as_vector3);
-    let (position, orientation, size) =
-        (vector("Position")?, vector("Orientation")?, vector("Size")?);
-    if ![position, orientation, size, point, velocity]
-        .iter()
-        .all(|v| finite(*v))
-    {
-        return None;
-    }
-    let pieces = load_pieces(assets, &file)?;
-    let whole = assets.model_blocking(&file)?;
-    let mass = Mass::of(world, assets, part_id).map_or(1.0, |mass| mass.mass.max(1e-3));
-    let copied: Vec<(&str, Value)> = [
-        "Transparency",
-        "CastShadow",
-        "CanCollide",
-        "CanTouch",
-        "CanQuery",
-        "CollisionGroup",
-    ]
-    .into_iter()
-    .filter_map(|name| Some((name, part.property(name)?.clone())))
-    .collect();
-    // MeshParts weigh what Plastic does unless told otherwise, so pieces
-    // of a Metal part keep their weight this way.
-    let physical = part
-        .property("CustomPhysicalProperties")
-        .and_then(Value::as_physical_properties)
-        .flatten()
-        .or_else(|| {
-            part.property("Material")
-                .and_then(Value::as_material)
-                .map(|material| material.physical())
-        });
-    let name = format!("{}Pieces", part.name());
-    let parent = part.parent();
-    let transparency = part
-        .property("Transparency")
-        .and_then(Value::as_number)
-        .unwrap_or(0.0);
-
-    // The file's units stretched to the part's shape, as for a MeshPart's
-    // model.
-    let stretch = Vec3::from(whole.size)
-        .to_array()
-        .map(|axis| if axis > 0.0 { axis } else { 1.0 });
-    let shape = part.property("Shape").and_then(Value::as_part_type);
-    let scale = shape_bounds(shape, to_vec3(size)) / Vec3::from(stretch);
-    let middle = Vec3::from(whole.center);
-    let turn = orientation_to_quat(orientation);
-    let placed: Vec<(String, Vec3, Vec3)> = pieces
-        .iter()
-        .map(|(object, model)| {
-            let center = to_vec3(position) + turn * ((Vec3::from(model.center) - middle) * scale);
-            (object.clone(), center, Vec3::from(model.size) * scale)
-        })
-        .collect();
-    let farthest = placed
+    let lifetime = debris_lifetime(world, fracture);
+    let layout = Layout::of(world, assets, fracture)?;
+    let farthest = layout
+        .placed
         .iter()
         .map(|(_, center, _)| center.distance(to_vec3(point)))
         .fold(0.0f32, f32::max)
         .max(1e-3);
 
-    let model = world.create(ClassName::Model).ok()?;
-    let _ = world.set_name(model, name);
+    let model = layout.model(world)?;
     let mut made = Vec::new();
-    for (object, center, piece_size) in placed {
-        let Ok(piece) = world.create(ClassName::MeshPart) else {
-            continue;
-        };
-        let _ = world.set_name(piece, object.clone());
+    for index in 0..layout.placed.len() {
+        let center = layout.placed[index].1;
         let away = (center - to_vec3(point)).normalize_or(Vec3::Y);
         let closeness = 1.0 - 0.5 * center.distance(to_vec3(point)) / farthest;
-        let throw = to_vec3(velocity) + away * (force.max(0.0) / mass) * closeness;
-        let mut properties = vec![
-            ("MeshId", Value::String(format!("{file}#{object}"))),
-            ("Size", Value::Vector3(to_vector3(piece_size))),
-            ("Position", Value::Vector3(to_vector3(center))),
-            ("Orientation", Value::Vector3(orientation)),
-            ("Anchored", Value::Bool(false)),
-            ("AssemblyLinearVelocity", Value::Vector3(to_vector3(throw))),
-            (
-                "CustomPhysicalProperties",
-                Value::PhysicalProperties(physical),
-            ),
-        ];
-        properties.extend(copied.iter().cloned());
-        for (name, value) in properties {
-            let _ = world.set_property(piece, name, value);
+        let throw = to_vec3(velocity) + away * (force.max(0.0) / layout.mass) * closeness;
+        if let Some(piece) = layout.make_piece(world, model, index, false, throw) {
+            made.push((piece, layout.transparency));
         }
-        let _ = world.set_parent(piece, Some(model));
-        made.push((piece, transparency));
     }
-    let _ = world.set_parent(model, parent);
-    let _ = world.set_parent(part_id, None);
+    layout.replace_part(world, model);
     Some(Debris {
         fracture,
         model,
@@ -234,6 +306,16 @@ pub(crate) fn shatter(
         age: 0.0,
         lifetime,
     })
+}
+
+/// A Fracture's `DebrisLifetime` in seconds, infinite for 0 or less.
+pub(crate) fn debris_lifetime(world: &World, fracture: InstanceId) -> f64 {
+    world
+        .get(fracture)
+        .and_then(|instance| instance.property("DebrisLifetime"))
+        .and_then(Value::as_number)
+        .filter(|seconds| *seconds > 0.0)
+        .unwrap_or(f64::INFINITY)
 }
 
 /// The box a part's shape fills at `size`: a Ball's diameter is its

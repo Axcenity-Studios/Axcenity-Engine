@@ -3,7 +3,8 @@
 //! `ApplyAngularImpulse` and `GetMass`, and its read-only `AssemblyMass`,
 //! `AssemblyCenterOfMass` and `CurrentPhysicalProperties`; and a Ragdoll's
 //! `ApplyImpulse(bone, impulse)` (Phase 41), which pushes one body; and a
-//! Fracture's `Shatter(point, force)` (Phase 42), which the host hands to
+//! Fracture's `Shatter(point, force)` (Phase 42) and `Damage(point, amount)`
+//! (AP3b), which the host hands to
 //! physics before its next step.
 //!
 //! `ApplyForce(force, seconds?)` and `ApplyTorque(torque, seconds?)`
@@ -297,6 +298,29 @@ pub fn body_methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, mlu
                 fracture: this.0,
                 point,
                 force: force as f32,
+                damage: false,
+            });
+            Ok(())
+        },
+    )?;
+    let damage = lua.create_function(
+        |lua, (this, point, amount): (LuaInstance, mlua::Value, f64)| {
+            let call = "Damage(point, amount)";
+            let point = vector_arg(lua, point, call)?;
+            if !amount.is_finite() || ![point.x, point.y, point.z].iter().all(|c| c.is_finite()) {
+                return Err(mlua::Error::runtime(
+                    "Damage needs a finite point and amount",
+                ));
+            }
+            world(lua)?.get(this.0).ok_or_else(destroyed)?;
+            let mut shatters = lua
+                .app_data_mut::<crate::Shatters>()
+                .ok_or_else(|| mlua::Error::runtime("physics isn't ready"))?;
+            shatters.0.push(crate::Shatter {
+                fracture: this.0,
+                point: Some(point),
+                force: amount as f32,
+                damage: true,
             });
             Ok(())
         },
@@ -304,6 +328,7 @@ pub fn body_methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, mlu
     let mut methods = vec![
         (ClassName::Ragdoll, "ApplyImpulse", knock),
         (ClassName::Fracture, "Shatter", shatter),
+        (ClassName::Fracture, "Damage", damage),
     ];
     for class in [
         ClassName::Part,

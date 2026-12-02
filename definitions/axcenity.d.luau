@@ -1419,6 +1419,17 @@ declare extern type EnumFracturePatternItems with
 	function GetEnumItems(self): { EnumFracturePattern }
 end
 
+--- One choice of `Enum.FractureDamageMode`.
+declare extern type EnumFractureDamageMode extends EnumItem with
+end
+
+--- The choices of `Enum.FractureDamageMode`.
+declare extern type EnumFractureDamageModeItems with
+	Shatter: EnumFractureDamageMode
+	Progressive: EnumFractureDamageMode
+	function GetEnumItems(self): { EnumFractureDamageMode }
+end
+
 --- One choice of `Enum.CollisionFidelity`.
 declare extern type EnumCollisionFidelity extends EnumItem with
 end
@@ -1772,6 +1783,7 @@ declare extern type EnumLibrary with
 	OrientationAlignmentMode: EnumOrientationAlignmentModeItems
 	RaycastFilterType: EnumRaycastFilterTypeItems
 	FracturePattern: EnumFracturePatternItems
+	FractureDamageMode: EnumFractureDamageModeItems
 	CollisionFidelity: EnumCollisionFidelityItems
 	ProximityPromptExclusivity: EnumProximityPromptExclusivityItems
 	HumanoidStateType: EnumHumanoidStateTypeItems
@@ -6112,7 +6124,7 @@ declare extern type FaceControls extends Instance with
 	function GetLipSync(self): { Path: string, TimePosition: number, Speed: number, Weight: number, Sound: Sound? }?
 end
 
---- Breaks the Part or MeshPart it's in into pieces. Generate (in its Properties) cuts the part into Pieces convex pieces by Seed and Pattern and saves them as `<name>.fracture.glb`. During Play, something hitting the part faster than Threshold, or `Shatter`, replaces the part with its pieces, which fly from the point and fade out after DebrisLifetime.
+--- Breaks the Part or MeshPart it's in into pieces. Generate (in its Properties) cuts the part into Pieces convex pieces by Seed and Pattern and saves them as `<name>.fracture.glb`, with which pieces touch in `<name>.fracture.json`. During Play, something hitting the part faster than Threshold, or `Shatter`, replaces the part with its pieces, which fly from the point and fade out after DebrisLifetime. In Progressive DamageMode it breaks a little at a time instead: hits damage the pieces near them, and only what breaks off or loses its support falls.
 declare extern type Fracture extends Instance with
 	--- How many pieces Generate (in its Properties) cuts the part into.
 	Pieces: number
@@ -6128,11 +6140,23 @@ declare extern type Fracture extends Instance with
 	DebrisLifetime: number
 	--- The pieces' file, which Generate writes: `<name>.fracture.glb` next to the MeshPart's model, or in `assets/models` for a Part. Empty until it's generated; the part can't shatter until then.
 	PiecesId: string
-	--- Fires once when the part is replaced by its pieces, hit hard enough or by `Shatter`. The handler gets no arguments; the part has left the game (its Parent is nil) and the pieces are in a Model named after it.
+	--- `Enum.FractureDamageMode.Shatter`: one hit past Threshold (or `Shatter`) breaks the whole part. `Progressive`: hits past Threshold, and `Damage`, damage the pieces near them; a piece breaks off past Strength, and two pieces part where their damage together passes ConnectionStrength times the face they share. A part that's anchored stands on the pieces resting on something (Generate finds them); what no longer reaches one falls as one welded piece. Needs the `.fracture.json` Generate writes beside the pieces.
+	DamageMode: EnumFractureDamageMode | "Shatter" | "Progressive"
+	--- In Progressive DamageMode, the damage a piece takes before it breaks off. A hit's damage is its force: its speed times the mass it brings (the reduced mass of the two), for a piece right where it hits, less farther away.
+	Strength: number
+	--- In Progressive DamageMode, the damage two neighbouring pieces take between them, per unit of the face they share, before they part. Lower it for cracks that run, raise it for a wall that only loses pieces.
+	ConnectionStrength: number
+	--- In Progressive DamageMode, the most anchored pieces let go in one physics step (60 a second); the rest stay up a step or more longer. The first group in a step goes however big it is.
+	MaxReleasesPerStep: number
+	--- In Progressive DamageMode, the most pieces broken off that may be about at once; past it the oldest go early. 0: no limit.
+	MaxActivePieces: number
+	--- Fires once when the part is replaced by its pieces, hit hard enough or by `Shatter` (in Progressive DamageMode, when it first breaks). The handler gets no arguments; the part has left the game (its Parent is nil) and the pieces are in a Model named after it.
 	Shattered: Signal
 	[string]: any
-	--- Replaces the part with its pieces before the next physics step, flying away from `point` (the part's middle if nil) at up to `force` ÷ the part's mass units a second: that much for the nearest pieces, half for the farthest. Fires Shattered. Does nothing until Generate has made the pieces.
+	--- Replaces the part with its pieces before the next physics step, flying away from `point` (the part's middle if nil) at up to `force` ÷ the part's mass units a second: that much for the nearest pieces, half for the farthest. Fires Shattered. In Progressive DamageMode it lets every piece go, the ones still standing included. Does nothing until Generate has made the pieces.
 	function Shatter(self, point: Vector3?, force: number?): ()
+	--- A Progressive Fracture (DamageMode) takes a hit at `point` with `amount` as its force before the next physics step, as an impact would: the pieces near it take damage, falling off to none about two pieces' size away, and break off past Strength or part where their damage passes ConnectionStrength times the face they share. What no longer reaches a support falls as one welded piece. Fires Shattered when the part first breaks. Does nothing to a Fracture in Shatter mode, or until Generate has made the pieces.
+	function Damage(self, point: Vector3, amount: number): ()
 end
 
 --- How much a Model can take: Health out of MaxHealth, put in any Model. TakeDamage, DamageZones and falls (with FallDamage on) lower it; Heal and regeneration (RegenRate, after RegenDelay seconds without damage) raise it. At 0 it fires Died once and the Model is left for scripts to handle.

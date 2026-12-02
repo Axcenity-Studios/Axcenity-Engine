@@ -4299,6 +4299,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Fracture,
+        "DamageMode",
+        "`Enum.FractureDamageMode.Shatter`: one hit past Threshold (or `Shatter`) breaks the whole part. `Progressive`: hits past Threshold, and `Damage`, damage the pieces near them; a piece breaks off past Strength, and two pieces part where their damage together passes ConnectionStrength times the face they share. A part that's anchored stands on the pieces resting on something (Generate finds them); what no longer reaches one falls as one welded piece. Needs the `.fracture.json` Generate writes beside the pieces.",
+    ),
+    (
+        ClassName::Fracture,
+        "Strength",
+        "In Progressive DamageMode, the damage a piece takes before it breaks off. A hit's damage is its force: its speed times the mass it brings (the reduced mass of the two), for a piece right where it hits, less farther away.",
+    ),
+    (
+        ClassName::Fracture,
+        "ConnectionStrength",
+        "In Progressive DamageMode, the damage two neighbouring pieces take between them, per unit of the face they share, before they part. Lower it for cracks that run, raise it for a wall that only loses pieces.",
+    ),
+    (
+        ClassName::Fracture,
+        "MaxReleasesPerStep",
+        "In Progressive DamageMode, the most anchored pieces let go in one physics step (60 a second); the rest stay up a step or more longer. The first group in a step goes however big it is.",
+    ),
+    (
+        ClassName::Fracture,
+        "MaxActivePieces",
+        "In Progressive DamageMode, the most pieces broken off that may be about at once; past it the oldest go early. 0: no limit.",
+    ),
+    (
+        ClassName::Fracture,
         "PiecesId",
         "The pieces' file, which Generate writes: `<name>.fracture.glb` next to the MeshPart's model, or in `assets/models` for a Part. Empty until it's generated; the part can't shatter until then.",
     ),
@@ -6287,7 +6312,7 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Fracture,
         "Shattered",
-        "Fires once when the part is replaced by its pieces, hit hard enough or by `Shatter`. The handler gets no arguments; the part has left the game (its Parent is nil) and the pieces are in a Model named after it.",
+        "Fires once when the part is replaced by its pieces, hit hard enough or by `Shatter` (in Progressive DamageMode, when it first breaks). The handler gets no arguments; the part has left the game (its Parent is nil) and the pieces are in a Model named after it.",
     ),
     (
         ClassName::Part,
@@ -6889,7 +6914,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "A part made negative by Negate (Shape ▸ Combine): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. A Part, a MeshPart or a union can be negated (a MeshPart or union is cut as its model, MeshId, and kept inside it); negate it again to turn it back into what it was. Everything a Part has."
         }
         ClassName::Fracture => {
-            "Breaks the Part or MeshPart it's in into pieces. Generate (in its Properties) cuts the part into Pieces convex pieces by Seed and Pattern and saves them as `<name>.fracture.glb`. During Play, something hitting the part faster than Threshold, or `Shatter`, replaces the part with its pieces, which fly from the point and fade out after DebrisLifetime."
+            "Breaks the Part or MeshPart it's in into pieces. Generate (in its Properties) cuts the part into Pieces convex pieces by Seed and Pattern and saves them as `<name>.fracture.glb`, with which pieces touch in `<name>.fracture.json`. During Play, something hitting the part faster than Threshold, or `Shatter`, replaces the part with its pieces, which fly from the point and fade out after DebrisLifetime. In Progressive DamageMode it breaks a little at a time instead: hits damage the pieces near them, and only what breaks off or loses its support falls."
         }
         ClassName::VehicleWheel => {
             "A wheel of the car whose part it's parented to: a spring and a ray to the ground, so no wheel collider touches it. Position and Orientation are relative to the part, as an Attachment's. Not drawn; its WheelPart is moved to it."
