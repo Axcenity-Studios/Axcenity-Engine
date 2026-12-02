@@ -282,3 +282,20 @@ fn opening_another_project_closes_every_studio_document() {
     let _ = std::fs::remove_dir_all(&first);
     let _ = std::fs::remove_dir_all(&second);
 }
+
+#[test]
+fn each_studio_is_listed_once() {
+    // `studios.rs` is the one list undo, "Save changes?", "Don't Save" and
+    // project switches go through (AE-00.2).
+    let app = EditorApp::new(None);
+    let ids: Vec<_> = app.studios().iter().map(|studio| studio.id()).collect();
+    for (i, id) in ids.iter().enumerate() {
+        assert!(!ids[i + 1..].contains(id), "{id:?} is listed twice");
+    }
+    assert!(
+        app.studios()
+            .iter()
+            .all(|studio| studio.unsaved().is_empty()),
+        "a new editor has nothing unsaved"
+    );
+}
