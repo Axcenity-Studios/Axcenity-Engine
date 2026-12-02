@@ -73,10 +73,7 @@ fn a_change_is_written_into_the_file_and_reads_back() {
     assert!(policy.enforcement.dry_run);
     assert_eq!(policy.enforcement.kick_after_flags, 8);
     assert_eq!(policy.enforcement.most_actions_per_minute, 30);
-    assert_eq!(
-        policy.requirements.matching_content,
-        ContentCheck::Require
-    );
+    assert_eq!(policy.requirements.matching_content, ContentCheck::Require);
     // Enhanced's own settings still apply where the file says nothing.
     assert!(policy.requirements.secure_connections);
     assert!(draft.text().ends_with('\n'));
@@ -142,14 +139,20 @@ fn a_change_the_policy_refuses_is_an_error_naming_the_field_and_changes_nothing(
             limits: Some(CurrencyLimits::default()),
         })
         .unwrap_err();
-    assert!(error.to_string().contains("ledger.currencies.Gold"), "{error}");
+    assert!(
+        error.to_string().contains("ledger.currencies.Gold"),
+        "{error}"
+    );
     assert_eq!(before.text(), PolicyDraft::new().text());
 }
 
 #[test]
 fn a_damaged_file_is_an_error_with_where_it_is() {
     let error = PolicyDraft::read("{ \"format_version\": 1,\n  \"profile\": }").unwrap_err();
-    assert!(matches!(error, PolicyError::Json { line: 2, .. }), "{error}");
+    assert!(
+        matches!(error, PolicyError::Json { line: 2, .. }),
+        "{error}"
+    );
     let error = PolicyDraft::read(r#"{ "format_version": 1, "profile": "Loose" }"#).unwrap_err();
     assert_eq!(error, PolicyError::UnknownProfile("Loose".to_owned()));
 }
@@ -264,10 +267,7 @@ fn moving_to_a_looser_profile_says_what_it_turns_off() {
         &Policy::profile(Profile::Standard),
         &Policy::profile(Profile::Basic),
     );
-    assert!(
-        lost.iter().any(|line| line.contains("kick")),
-        "{lost:?}"
-    );
+    assert!(lost.iter().any(|line| line.contains("kick")), "{lost:?}");
 }
 
 #[test]
@@ -351,9 +351,17 @@ fn loosening_events_and_the_ledger_is_named_and_tightening_is_not() {
     before.ledger.item_id_attribute = Some("Serial".to_owned());
 
     let mut faster = before.clone();
-    faster.events.get_mut("SharedStorage.Shop.Buy").unwrap().cooldown_seconds = Some(0.1);
+    faster
+        .events
+        .get_mut("SharedStorage.Shop.Buy")
+        .unwrap()
+        .cooldown_seconds = Some(0.1);
     let mut anything = before.clone();
-    anything.events.get_mut("SharedStorage.Shop.Buy").unwrap().args = vec![ArgSchema::Any];
+    anything
+        .events
+        .get_mut("SharedStorage.Shop.Buy")
+        .unwrap()
+        .args = vec![ArgSchema::Any];
     let mut unchecked = before.clone();
     unchecked.events.clear();
     let mut richer = before.clone();
@@ -380,7 +388,11 @@ fn loosening_events_and_the_ledger_is_named_and_tightening_is_not() {
     // Tighter: a slower cooldown, a lower limit, a new event, a step
     // sooner, a ban for longer.
     let mut tighter = before.clone();
-    tighter.events.get_mut("SharedStorage.Shop.Buy").unwrap().cooldown_seconds = Some(2.0);
+    tighter
+        .events
+        .get_mut("SharedStorage.Shop.Buy")
+        .unwrap()
+        .cooldown_seconds = Some(2.0);
     tighter.ledger.currencies.get_mut("Gold").unwrap().max = Some(500.0);
     tighter.events.insert(
         "SharedStorage.Chat.Emote".to_owned(),
@@ -524,7 +536,9 @@ fn arguments_are_typed_as_words_and_keep_their_limits() {
     );
     assert_eq!(args_from_words("", &args).unwrap(), Vec::<ArgSchema>::new());
     assert_eq!(
-        args_from_words("any, boolean, table, enumitem", &[]).unwrap().len(),
+        args_from_words("any, boolean, table, enumitem", &[])
+            .unwrap()
+            .len(),
         4
     );
     let error = args_from_words("number, colour", &[]).unwrap_err();

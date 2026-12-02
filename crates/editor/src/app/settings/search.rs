@@ -370,13 +370,24 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         setting(
             Security,
             "Profile",
-            &["Shield", "Anti-cheat", "Security profile", "Strict", "Enhanced", "shield.json"],
+            &[
+                "Shield",
+                "Anti-cheat",
+                "Security profile",
+                "Strict",
+                "Enhanced",
+                "shield.json",
+            ],
             "The game's Axcenity Shield profile: Basic, Standard, Enhanced, Strict or Custom.",
         ),
         setting(
             Security,
             "Joining",
-            &["Secure connections", "Verified identity", "Server-moved characters"],
+            &[
+                "Secure connections",
+                "Verified identity",
+                "Server-moved characters",
+            ],
             "Which players a host lets in: secured joins, proved identities.",
         ),
         setting(
@@ -388,7 +399,12 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         setting(
             Security,
             "Enforcement",
-            &["Kick after flags", "Dry run", "Actions a minute", "Cheaters"],
+            &[
+                "Kick after flags",
+                "Dry run",
+                "Actions a minute",
+                "Cheaters",
+            ],
             "When flags turn into a kick, and Shield's dry run and cap.",
         ),
         setting(
@@ -418,7 +434,12 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         setting(
             Security,
             "Signed builds",
-            &["Sign builds", "Developer key", "Signature", "require-signed-by"],
+            &[
+                "Sign builds",
+                "Developer key",
+                "Signature",
+                "require-signed-by",
+            ],
             "Signing each build profile's games with your developer key.",
         ),
         setting(
