@@ -916,6 +916,36 @@ fn roughness_in_the_file_overrides_the_material_preset() {
 }
 
 #[test]
+fn values_in_the_file_override_a_movement_preset_and_round_trip() {
+    // "WalkSpeed" and "MaxJumps" come before "MovementPreset" on purpose.
+    let world = parse_world(
+        r#"{ "format_version": 1, "workspace": { "children": [
+                { "class": "ThirdPersonController", "properties": {
+                    "WalkSpeed": 21, "MaxJumps": 1, "MovementPreset": "Platformer" } } ] } }"#,
+    )
+    .unwrap();
+    let id = world.descendants(world.workspace())[0];
+    let controller = world.get(id).unwrap();
+    assert_eq!(
+        controller.property("MovementPreset"),
+        Some(&Value::String("Platformer".into()))
+    );
+    assert_eq!(controller.property("WalkSpeed"), Some(&Value::Number(21.0)));
+    assert_eq!(controller.property("MaxJumps"), Some(&Value::Number(1.0)));
+    // The rest is the preset's.
+    assert_eq!(controller.property("WallJump"), Some(&Value::Bool(true)));
+    assert_eq!(
+        controller.property("JumpHeight"),
+        Some(&Value::Number(10.0))
+    );
+    let again = parse_world(&write_world(&world)).unwrap();
+    let copy = again.get(again.descendants(again.workspace())[0]).unwrap();
+    for (name, value) in controller.properties() {
+        assert_eq!(copy.property(name), Some(value), "{name}");
+    }
+}
+
+#[test]
 fn written_world_has_the_hand_written_layout() {
     let world = parse_world(
         r#"{ "format_version": 1, "workspace": { "children": [

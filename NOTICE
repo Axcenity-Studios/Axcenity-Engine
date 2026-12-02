@@ -21,6 +21,15 @@ tools/luau-lsp-LICENSE.txt beside it. Exported games don't include it.
 
 Third-party code
 ----------------
+.claude/skills/security-hunt/ and docs/security/ adapt material from
+Claude-BugHunter by Sachin Sharma
+(https://github.com/elementalsouls/Claude-BugHunter), whose skill content is
+licensed under Creative Commons Attribution 4.0 International (CC BY 4.0,
+https://creativecommons.org/licenses/by/4.0/). The validation gate,
+layer-ordering trap, coverage, regression and variant hunting and evidence
+hygiene were rewritten for this engine; changes were made. No code was
+copied.
+
 crates/render/src/upscale.wgsl is adapted from AMD FidelityFX Super
 Resolution 1.0 (ffx_fsr1.h, EASU and RCAS), licensed under the MIT License:
 

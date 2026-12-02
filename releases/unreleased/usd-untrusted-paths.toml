@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "assets"
+title = "USD files can only use textures and layers they bring with them"
+details = "Importing a USD file someone else made could read any image on your computer into the model when a texture path pointed outside its folder, wait forever or run out of memory on a device or pipe named as a layer, and on Windows sign in to a network share the file named. Textures are now read only from the model's folders (a path from somewhere else is looked for by its file name beside the model or in `textures/`, as FBX textures already were), and layers only when they are plain files on this computer."
+features = ["assets.model-import"]
+prs = [748]
