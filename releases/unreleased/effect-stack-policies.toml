@@ -1,6 +1,6 @@
 category = "breaking"
 subsystem = "gameplay"
 title = "Effects can extend, stack as copies or keep only the strongest"
-details = "Effect.StackPolicy says what applying an Effect again does: Refresh (a stack and the Duration starts over, as before), Extend (adds its Duration to the time left), Independent (another copy with its own time, up to MaxStacks) or Strongest (copies wait and only the strongest applies). The new Override operation sets a value whatever else changes it. ApplyEffect takes an optional source, kept in Effect.Source, and model:RemoveEffectsFrom(source) takes one giver's effects back. The new properties change the network protocol (22 to 23): host and players need the same Axcenity version."
+details = "Effect.StackPolicy says what applying an Effect again does: Refresh (a stack and the Duration starts over, as before), Extend (adds its Duration to the time left), Independent (another copy with its own time, up to MaxStacks) or Strongest (copies wait and only the strongest applies). The new Override operation sets a value whatever else changes it. ApplyEffect takes an optional source, kept in Effect.Source, and model:RemoveEffectsFrom(source) takes one giver's effects back. The new properties change the network protocol (23 to 24): host and players need the same Axcenity version."
 features = ["gameplay.abilities", "gameplay.framework", "networking.multiplayer"]
 prs = [715]

@@ -59,3 +59,15 @@ docs = "docs/architecture/physics.md"
 version = "unreleased"
 evidence = "reconstructed"
 source = "commit 2e7fb31b (Vehicles), after v0.1.0-alpha.3"
+
+[[feature]]
+id = "physics.water"
+name = "Water and buoyancy"
+subsystem = "physics"
+description = "Water Volumes and terrain water that things float in and characters swim in, the same on every device and the server."
+status = "experimental"
+docs = "docs/architecture/water.md"
+[feature.introduced]
+version = "unreleased"
+evidence = "verified"
+source = "Advanced physics AP1a"
