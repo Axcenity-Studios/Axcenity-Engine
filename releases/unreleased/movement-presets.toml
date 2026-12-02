@@ -1,0 +1,9 @@
+category = "feature"
+subsystem = "physics"
+title = "Movement presets and the Movement Playground"
+details = "Characters have a MovementPreset: pick Classic (how they always moved), Realistic, Arcade, Platformer or Shooter in the Properties panel or from a script, and the walk and run speeds, jump height, acceleration, air control, jump forgiveness, double jumps, pushing and traversal (ledge grabs, mantling, wall jumps, slope slides) are all set to match. Tune any of them afterwards; Custom leaves them alone. A new Movement Playground sample has a pad for each preset and a runner showing each move. Games on this version can't play with older ones (network protocol 38)."
+features = ["gameplay.humanoid"]
+prs = [746]
+stability = "experimental"
+public = true
+evidence = "verified"

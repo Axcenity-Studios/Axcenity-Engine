@@ -285,3 +285,32 @@ fn wall_jumps_and_slides_taken_again_from_their_state_end_the_same() {
         &[MoveInput::default(), left, back(), MoveInput::default()],
     );
 }
+
+#[test]
+fn a_character_nobody_moves_slides_off_a_steep_slope_it_was_put_on() {
+    // The first character takes the (empty) input; a second one beside it
+    // on the slope has no input and no MoveDirection.
+    let (mut world, _, _) = on_a_steep_slope(0.0);
+    let model = world.create(ClassName::Model).unwrap();
+    world.set_parent(model, Some(world.workspace())).unwrap();
+    let body = world.create(ClassName::Part).unwrap();
+    world.set_parent(body, Some(model)).unwrap();
+    let under = 10.0 * 50f32.to_radians().tan();
+    for (name, value) in [
+        ("Size", Vector3::new(2.0, 2.0, 2.0)),
+        ("Position", Vector3::new(8.0, under + 1.05, 12.0)),
+    ] {
+        world
+            .set_property(body, name, Value::Vector3(value))
+            .unwrap();
+    }
+    let npc = world.create(ClassName::ThirdPersonController).unwrap();
+    world.set_parent(npc, Some(model)).unwrap();
+    let mut controllers = Controllers::default();
+    run(&mut world, &mut controllers, MoveInput::default(), 30);
+    // Off, it isn't even stepped: it hangs where it was put.
+    assert!(feet(&world, body) > 8.0, "{:?}", pos(&world, body));
+    on(&mut world, npc, "SlopeSlide");
+    run(&mut world, &mut controllers, MoveInput::default(), 120);
+    assert!(feet(&world, body).abs() < 1e-3, "{:?}", pos(&world, body));
+}

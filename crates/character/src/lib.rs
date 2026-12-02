@@ -660,11 +660,14 @@ impl Controllers {
     }
 
     /// Whether a controller that doesn't receive input has been asked to
-    /// move: a `MoveDirection` or a `Jump`, or it moved before.
+    /// move: a `MoveDirection` or a `Jump`, or it moved before. One with
+    /// `SlopeSlide` is always stepped, so it slides off a steep slope it
+    /// was put on without being asked to move.
     fn wants_to_move(&self, world: &World, id: InstanceId) -> bool {
         self.falls.contains_key(&id)
             || move_direction(world, id).is_some()
             || flag(world, id, "Jump")
+            || slide::on(world, id)
     }
 
     /// One step of the character `id` drives: walk or run, jump and fall,

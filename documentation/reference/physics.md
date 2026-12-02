@@ -1,7 +1,7 @@
 ---
 description: How physics steps, assemblies and welds, collision shapes, materials and physical properties, touches, joints and movers, spatial queries and network ownership.
 icon: atom
-samples: [physics, joints, movers, vehicle, destruction, aquatic]
+samples: [physics, joints, movers, vehicle, destruction, aquatic, movement]
 ---
 
 # Physics
@@ -39,6 +39,8 @@ Each **Material** sets a density, friction and elasticity. `Part.CustomPhysicalP
 ## Water
 
 A **WaterVolume** (a box) and a Terrain's water hold up what's in them. Each body of water has a `FluidDensity` in the same units as parts' density: 1 is fresh water, where Wood floats, Ice floats mostly under, Plastic hovers and Metal sinks. `FluidDrag` slows what moves in it, `WaterCurrent` carries it, and `WavePhysics` makes what floats ride the drawn waves. Characters swim where swimmable water is over their chest (`SwimSpeed`, Jump to rise, Crouch to dive), and anything that crosses the surface fast splashes. `World:GetWaterAt(position)` says whether a point is in water. Viewport > Overlays > Water shows where water pushes each moving part. The **Aquatic Playground** sample has all of these.
+
+A character controller's **MovementPreset** sets how it moves in one go: Classic (how characters always moved), Realistic, Arcade, Platformer or Shooter. Picking one writes its walk and run speeds, jump height, acceleration, air control, jump forgiveness, extra jumps, pushing and traversal (ladders, mantling, ledge grabs, wall jumps, slope slides) into the controller's other movement properties, which you can then tune; Custom writes nothing. The **Movement Playground** sample has a pad for each preset and a runner showing each traversal move.
 
 ## Collisions and touches
 

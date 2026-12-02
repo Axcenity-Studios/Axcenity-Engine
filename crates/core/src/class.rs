@@ -4106,6 +4106,11 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         // "Walk", "Run" or "Crouch". Any other name is a custom mode that
         // scripts move; "" clears it back to the built-in mode it replaced.
         ("Movement", Value::String("Walk".to_owned())),
+        // Advanced physics AP2e. Setting a new preset's name writes its
+        // values into the movement properties below (`movement_preset`):
+        // Classic (these defaults), Realistic, Arcade, Platformer or
+        // Shooter. Custom, or the name it has, writes nothing.
+        ("MovementPreset", Value::String("Classic".to_owned())),
         // Units a second across flat ground.
         ("WalkSpeed", Value::Number(16.0)),
         ("RunSpeed", Value::Number(32.0)),
