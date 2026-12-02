@@ -341,6 +341,7 @@ impl EditorApp {
         for (label, command, on) in [
             ("Grid", Command::Grid, self.grid),
             ("View Cube", Command::ViewCube, self.view_cube),
+            ("Wind Dial", Command::WindDial, self.wind_dial),
             ("Viewport Bar", Command::ViewportBar, self.viewport_bar),
             ("Ray Tracing Badge", Command::RayBadge, self.ray_badge),
             ("Light Cones", Command::LightCones, self.light_cones),
