@@ -28,10 +28,6 @@ impl GameSystem for AbilitySystem {
         ability::methods(lua)
     }
 
-    fn read_only(&self, class: ClassName, key: &str) -> Option<String> {
-        ability::read_only(class, key)
-    }
-
     /// Before the engine's events, so the Health events Effects cause fire
     /// in the same `fire_changes`.
     fn fires_first(&self) -> bool {
