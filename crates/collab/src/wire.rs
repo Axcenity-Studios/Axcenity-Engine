@@ -7,7 +7,7 @@
 //! server-only ones too: collaborators edit ServerScriptService) and every
 //! deleted one, each with the properties that differ from its class's
 //! defaults, and each Terrain's landscape: heights, paint, painted
-//! foliage, holes, painted water and its generator settings (what the
+//! foliage, holes, painted water, painted grass and its generator settings (what the
 //! scatter rules place is made again on arrival). Without them a Terrain
 //! arrived flat, and the host's own editor, which joins its session
 //! through the same snapshot, lost its ground. Not yet: the string table
@@ -15,7 +15,8 @@
 //! by hash.
 
 use axcenity_core::{
-    ClassName, FoliageInstance, FoliageSource, InstanceId, PaintWeights, TerrainData, Value, World,
+    ClassName, FoliageInstance, FoliageSource, GrassWeights, InstanceId, PaintWeights, TerrainData,
+    Value, World,
 };
 use axcenity_net::WireValue;
 use serde::{Deserialize, Serialize};
@@ -37,7 +38,7 @@ use crate::project::{HostCard, MembersList};
 use crate::role::Role;
 
 /// The first byte of every message. Raise it when a message changes.
-pub const FORMAT: u8 = 11;
+pub const FORMAT: u8 = 12;
 
 /// Set in the first byte of a message whose postcard is zstd-packed (C11).
 const PACKED: u8 = 0x80;
@@ -441,6 +442,7 @@ struct WireTerrain {
     foliage: Vec<WireFoliage>,
     holes: Vec<bool>,
     water: Vec<f32>,
+    grass: Vec<GrassWeights>,
     generation: Option<String>,
 }
 
@@ -485,6 +487,7 @@ impl WireTerrain {
                 .collect(),
             holes: data.holes().to_vec(),
             water: data.water().to_vec(),
+            grass: data.grass().to_vec(),
             generation: data.generation.clone(),
         }
     }
@@ -520,6 +523,9 @@ impl WireTerrain {
         }
         if !self.water.is_empty() && !data.load_water(self.water) {
             return Err(WireError::Unknown("a Terrain's painted water".to_owned()));
+        }
+        if !self.grass.is_empty() && !data.load_grass(self.grass) {
+            return Err(WireError::Unknown("a Terrain's painted grass".to_owned()));
         }
         data.generation = self.generation;
         Ok(data)
