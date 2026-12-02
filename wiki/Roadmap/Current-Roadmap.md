@@ -104,7 +104,7 @@ R15 is built: sculpt brushes and the Mesh Filter (#317), masks saved (#322), `_C
 
 ## Feature expansion and production readiness (AE program, Paul's brief of 2026-12-02)
 
-`docs/research/feature-expansion/README.md` is the central roadmap for AE-01 to AE-18 (gameplay framework, NPC AI, localization, audio, cameras, diagnostics, accessibility, platforms, procedural levels, multiplayer production, online services, publishing, modding, rendering, 2D, web, onboarding, reference games). Phase 0 (2026-12-02) classified every requested feature against the code (`docs/research/feature-expansion/inventory.md`) and mapped overlap with the physics program (AP), cross-platform (AXP), Shield, R19 and R23–R29 (`docs/research/feature-expansion/assessment.md`). **Awaiting Paul's approval** of the order (AE-00 prerequisites from R24/R25 first, then AE-01) and decisions AE-D1 to AE-D14.
+`docs/research/feature-expansion/README.md` is the central roadmap for AE-01 to AE-18 (gameplay framework, NPC AI, localization, audio, cameras, diagnostics, accessibility, platforms, procedural levels, multiplayer production, online services, publishing, modding, rendering, 2D, web, onboarding, reference games). Phase 0 (2026-12-02) classified every requested feature against the code (`docs/research/feature-expansion/inventory.md`) and mapped overlap with the physics program (AP), cross-platform (AXP), Shield, R19 and R23–R29 (`docs/research/feature-expansion/assessment.md`). **Approved 2026-12-02** with every recommended option of AE-D1 to AE-D14: AE-00 prerequisites from R24/R25 first, then AE-01.
 
 ## Import formats and extensibility (Paul's priority 7, 2026-11-14)
 
