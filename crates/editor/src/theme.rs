@@ -211,6 +211,10 @@ mod tests {
                 "viewport/view_cube.rs",
                 include_str!("viewport/view_cube.rs"),
             ),
+            (
+                "viewport/wind_dial.rs",
+                include_str!("viewport/wind_dial.rs"),
+            ),
             ("gizmo.rs", include_str!("../../editor-tools/src/gizmo.rs")),
             ("splines.rs", include_str!("splines.rs")),
             ("constraints.rs", include_str!("constraints.rs")),
