@@ -460,19 +460,19 @@ fn field_ops(world: &World, then: &World, id: InstanceId) -> Vec<Op> {
     if is.name() != was.name() {
         properties.push(("Name".to_owned(), Value::String(was.name().to_owned())));
     }
-    let material_changed = now.get("Material").copied()
-        != was
-            .properties()
-            .find(|(k, _)| *k == "Material")
-            .map(|(_, v)| v);
+    // Putting back a Material or a MovementPreset that changed writes
+    // others, which must then be put back after it too.
+    let rewritten: Vec<&str> = was
+        .properties()
+        .filter(|(k, v)| axcenity_core::writes_others(k) && now.get(k) != Some(v))
+        .flat_map(|(k, _)| axcenity_core::may_write(k).iter().copied())
+        .collect();
     for (name, value) in was.properties() {
-        if now.get(name) != Some(&value)
-            || (material_changed && matches!(name, "Metalness" | "Roughness"))
-        {
+        if now.get(name) != Some(&value) || rewritten.contains(&name) {
             properties.push((name.to_owned(), value.clone()));
         }
     }
-    properties.sort_by_key(|(name, _)| name != "Name" && name != "Material");
+    properties.sort_by_key(|(name, _)| name != "Name" && !axcenity_core::writes_others(name));
     if !properties.is_empty() {
         ops.push(Op::SetProps { id, properties });
     }

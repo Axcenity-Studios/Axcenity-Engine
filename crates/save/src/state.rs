@@ -769,7 +769,7 @@ fn set_properties(world: &mut World, id: InstanceId, saved: &Properties) {
             (name, value)
         })
         .collect();
-    values.sort_by_key(|(name, _)| *name != "Material");
+    values.sort_by_key(|(name, _)| !axcenity_core::writes_others(name));
     for (name, value) in values {
         let _ = world.set_property(id, name, value);
     }

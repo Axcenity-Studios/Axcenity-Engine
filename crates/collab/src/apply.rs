@@ -555,9 +555,6 @@ fn set_props(
 
 type Fields = (String, BTreeMap<&'static str, Value>);
 
-/// What setting `Material` also sets (`World::set_property`).
-const MATERIAL_RESETS: [&str; 2] = ["Metalness", "Roughness"];
-
 fn fields_of(world: &World, id: InstanceId) -> Option<Fields> {
     let instance = world.get(id)?;
     Some((
@@ -570,8 +567,8 @@ fn fields_of(world: &World, id: InstanceId) -> Option<Fields> {
 }
 
 /// The fields of `id` that differ from `before`, with their `before`
-/// values, Material first so restoring it doesn't undo Metalness and
-/// Roughness put back after it.
+/// values, Material and MovementPreset first so restoring them doesn't
+/// undo what they write, put back after them.
 fn changed_fields(
     world: &World,
     id: InstanceId,
@@ -581,20 +578,21 @@ fn changed_fields(
         return (None, Vec::new());
     };
     let name = (now.0 != before.0).then(|| before.0.clone());
-    let material_changed = before.1.get("Material") != now.1.get("Material");
+    // Putting back a Material or a MovementPreset writes others, which
+    // must be put back after it even if they ended where they started.
+    let rewritten: Vec<&str> = before
+        .1
+        .iter()
+        .filter(|(key, value)| axcenity_core::writes_others(key) && now.1.get(*key) != Some(*value))
+        .flat_map(|(key, _)| axcenity_core::may_write(key).iter().copied())
+        .collect();
     let mut properties: Vec<(&'static str, Value)> = before
         .1
         .iter()
-        .filter(|(key, value)| {
-            now.1.get(*key) != Some(*value)
-                // Putting Material back resets these to its preset, so they
-                // must be put back after it even if they ended where they
-                // started.
-                || (material_changed && MATERIAL_RESETS.contains(*key))
-        })
+        .filter(|(key, value)| now.1.get(*key) != Some(*value) || rewritten.contains(*key))
         .map(|(key, value)| (*key, value.clone()))
         .collect();
-    properties.sort_by_key(|(key, _)| *key != "Material");
+    properties.sort_by_key(|(key, _)| !axcenity_core::writes_others(key));
     (name, properties)
 }
 

@@ -329,6 +329,17 @@ impl Sent {
             self.parent = instance.parent();
             change.parent = self.parent.map(InstanceId::to_bits);
         }
+        // A Material or a MovementPreset that changed writes others where
+        // it's applied, so what it writes goes too, even where it ended as
+        // it was (a preset's value tuned back).
+        let rewritten: Vec<&str> = self
+            .properties
+            .iter()
+            .filter(|(name, was)| {
+                axcenity_core::writes_others(name) && instance.property(name) != Some(was)
+            })
+            .flat_map(|(name, _)| axcenity_core::may_write(name).iter().copied())
+            .collect();
         // Both lists are in the same order, with the same names.
         let mut now = sent_properties(instance);
         for (name, was) in &mut self.properties {
@@ -336,7 +347,7 @@ impl Sent {
                 break;
             };
             debug_assert_eq!(*name, now_name, "an Instance's properties never change");
-            if was != value {
+            if was != value || rewritten.contains(name) {
                 was.clone_from(value);
                 change
                     .properties
@@ -457,7 +468,9 @@ thread_local! {
 /// makes each Instance with its class's defaults, so a Create carries only
 /// the rest (roadmap M7): a part has about 40 properties and changes a
 /// handful. With a Material that isn't the default go Metalness and
-/// Roughness, since setting the Material resets them (they come after it).
+/// Roughness, since setting the Material resets them, and with a
+/// MovementPreset that isn't, every value it writes (the replica sets
+/// these first, [`axcenity_core::writes_others`]).
 fn changed_properties(instance: &Instance) -> Vec<(String, WireValue)> {
     let class = instance.class();
     DEFAULTS.with_borrow_mut(|defaults| {
@@ -466,14 +479,21 @@ fn changed_properties(instance: &Instance) -> Vec<(String, WireValue)> {
             defaults.sort_unstable_by_key(|(name, _)| *name);
             defaults
         });
-        let material_set = instance
-            .property("Material")
-            .is_some_and(|value| defaults.iter().any(|(n, v)| *n == "Material" && v != value));
+        let rewritten: Vec<&str> = defaults
+            .iter()
+            .filter(|(name, default)| {
+                axcenity_core::writes_others(name)
+                    && instance
+                        .property(name)
+                        .is_some_and(|value| value != default)
+            })
+            .flat_map(|(name, _)| axcenity_core::may_write(name).iter().copied())
+            .collect();
         let mut defaults = defaults.iter();
         instance
             .properties()
             .filter(|(name, value)| {
-                if material_set && matches!(*name, "Metalness" | "Roughness") {
+                if rewritten.contains(name) {
                     return true;
                 }
                 // Both are in name order with the same names; look the name
@@ -486,6 +506,17 @@ fn changed_properties(instance: &Instance) -> Vec<(String, WireValue)> {
             .map(|(name, value)| (name.to_owned(), WireValue::from_value(value)))
             .collect()
     })
+}
+
+/// `properties` with those that write others when set (a Material, a
+/// MovementPreset) first, so the values sent for what they write win.
+fn first_what_writes_others(
+    properties: &[(String, WireValue)],
+) -> impl Iterator<Item = &(String, WireValue)> {
+    let (first, rest): (Vec<_>, Vec<_>) = properties
+        .iter()
+        .partition(|(name, _)| axcenity_core::writes_others(name));
+    first.into_iter().chain(rest)
 }
 
 pub(crate) fn create(world: &World, id: InstanceId) -> Option<Op> {
@@ -873,7 +904,7 @@ pub fn apply(world: &mut World, update: &Update) -> Applied {
                     continue;
                 }
                 let _ = world.set_name(id, instance.name.clone());
-                for (name, value) in &instance.properties {
+                for (name, value) in first_what_writes_others(&instance.properties) {
                     set(world, id, name, value);
                 }
                 for (name, value) in &instance.attributes {
@@ -901,7 +932,7 @@ pub fn apply(world: &mut World, update: &Update) -> Applied {
                 if let Some(name) = &change.name {
                     let _ = world.set_name(id, name.clone());
                 }
-                for (name, value) in &change.properties {
+                for (name, value) in first_what_writes_others(&change.properties) {
                     set(world, id, name, value);
                 }
                 if change.properties.iter().any(|(name, _)| name == "Position") {
