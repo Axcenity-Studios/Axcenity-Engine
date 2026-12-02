@@ -3634,6 +3634,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::ThirdPersonController,
+        "CollisionMode",
+        "How the character finds walls as it walks. \"Rays\" (the default) casts rays across at a few heights. \"Sweep\" also sweeps the body's shape (an upright cylinder from just over MaxStepHeight to the head) along each move, so a thin rail, a pillar or an edge between the rays stops it as well; it costs a little more each step.",
+    ),
+    (
+        ClassName::ThirdPersonController,
         "CameraDistance",
         "How far behind the character the camera sits during Play, in units. The mouse wheel zooms it between CameraMinZoomDistance and CameraMaxZoomDistance and keeps the zoom here.",
     ),
@@ -3771,6 +3776,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::FirstPersonController,
         "GroundFriction",
         "Above 0, speeding up and slowing down (Acceleration and Deceleration) scale with how much the ground under the feet grips, against Plastic's friction, times this: on Ice a character slides. 0 (the default) grips the same everywhere.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "CollisionMode",
+        "How the character finds walls as it walks. \"Rays\" (the default) casts rays across at a few heights. \"Sweep\" also sweeps the body's shape (an upright cylinder from just over MaxStepHeight to the head) along each move, so a thin rail, a pillar or an edge between the rays stops it as well; it costs a little more each step.",
     ),
     (
         ClassName::ThirdPersonController,

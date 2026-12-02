@@ -26,7 +26,7 @@ use axcenity_assets::Assets;
 use axcenity_core::input::{InputMap, InputState};
 use axcenity_core::water::WaterCache;
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
-use axcenity_physics::{GRAVITY, QueryParams, RayHit, gravity, raycast};
+use axcenity_physics::{CastShape, GRAVITY, QueryParams, RayHit, gravity, raycast, shapecast};
 
 pub mod camera;
 mod feel;
@@ -305,6 +305,9 @@ struct Limits {
     slope_cos: f32,
     slope_tan: f32,
     step: f32,
+    /// `CollisionMode` "Sweep" (AP2c): walls also sweep the body's shape,
+    /// not only the rays.
+    sweep: bool,
 }
 
 impl Limits {
@@ -322,6 +325,11 @@ impl Limits {
             slope_cos: slope.cos(),
             slope_tan: slope.tan(),
             step: number(world, id, "MaxStepHeight").unwrap_or(1.0).max(0.0),
+            sweep: world
+                .get(id)
+                .and_then(|i| i.property("CollisionMode"))
+                .and_then(Value::as_str)
+                .is_some_and(|mode| mode.trim().eq_ignore_ascii_case("sweep")),
         }
     }
 
@@ -1887,7 +1895,11 @@ fn walls(
     dx: f32,
     dz: f32,
 ) -> (f32, f32) {
-    let (mut dx, mut dz) = (dx, dz);
+    let (mut dx, mut dz) = if limits.sweep {
+        sweep(world, assets, body, limits, pushing, dx, dz)
+    } else {
+        (dx, dz)
+    };
     for y in wall_heights(body, limits) {
         if heading(dx, dz).is_none() {
             return (dx, dz);
@@ -1937,16 +1949,90 @@ fn can_step(
     top.distance > 0.0 && limits.walkable(top.normal) && top.position.y - body.feet_y <= limits.step
 }
 
+/// The body's shape where the wall rays are (an upright cylinder from
+/// just over the step limit to the head, as wide as the rays reach)
+/// swept along the move: up to three walls slid along, as the rays do,
+/// and a fourth stops it. It catches what passes between the rays: a thin
+/// rail, a pillar off to the side, an edge (`CollisionMode` Sweep, AP2c).
+/// Walkable ground it meets (a ramp's face) is left to the feet. A wall
+/// it already touches at the start isn't a hit (the rays after it still
+/// stop those).
+fn sweep(
+    world: &World,
+    assets: &Assets,
+    body: &Body,
+    limits: &Limits,
+    pushing: &mut push::Pushing,
+    dx: f32,
+    dz: f32,
+) -> (f32, f32) {
+    let lowest = body.feet_y + limits.step + 2.0 * SKIN;
+    let top = body.feet_y + body.height - SKIN;
+    // A little inside the rays' reach, so a body the move left at the
+    // rays' distance from a wall doesn't start the next sweep inside it.
+    let radius = body.radius - SKIN;
+    if top - lowest <= SKIN || radius <= SKIN {
+        return (dx, dz);
+    }
+    let shape = CastShape::Cylinder {
+        center: Vector3::new(body.pivot_x, 0.5 * (lowest + top), body.pivot_z),
+        radius,
+        height: top - lowest,
+    };
+    let mut params = QueryParams {
+        filter: body.parts.clone(),
+        collision_group: Some(body.group.clone()),
+        respect_can_collide: true,
+        ..QueryParams::default()
+    };
+    let (mut dx, mut dz) = (dx, dz);
+    let mut walls = 0;
+    for _ in 0..8 {
+        let len = dx.hypot(dz);
+        if len < 1e-6 {
+            break;
+        }
+        let Some(hit) = shapecast(world, assets, shape, Vector3::new(dx, 0.0, dz), &params) else {
+            break;
+        };
+        if limits.walkable(hit.normal) {
+            params.filter.push(hit.instance);
+            continue;
+        }
+        pushing.note(world, &hit, dx, dz);
+        // Stop SKIN short of the wall across it, however slanted the move.
+        let nlen = hit.normal.x.hypot(hit.normal.z);
+        let into = if nlen < 1e-4 {
+            1.0
+        } else {
+            -(dx * hit.normal.x + dz * hit.normal.z) / (len * nlen)
+        };
+        let allowed = (hit.distance - SKIN / into.max(0.1)).clamp(0.0, len);
+        walls += 1;
+        if walls == 4 {
+            return (dx / len * allowed, dz / len * allowed);
+        }
+        (dx, dz) = slide_from(dx, dz, len, allowed, hit.normal);
+    }
+    (dx, dz)
+}
+
 fn slide(dx: f32, dz: f32, len: f32, radius: f32, hit: RayHit) -> (f32, f32) {
     let allowed = (hit.distance - radius - SKIN).clamp(0.0, len);
+    slide_from(dx, dz, len, allowed, hit.normal)
+}
+
+/// The move `allowed` of the way to a wall with `normal`, and the rest
+/// slid along it.
+fn slide_from(dx: f32, dz: f32, len: f32, allowed: f32, normal: Vector3) -> (f32, f32) {
     let moved_x = dx / len * allowed;
     let moved_z = dz / len * allowed;
-    let nlen = hit.normal.x.hypot(hit.normal.z);
+    let nlen = normal.x.hypot(normal.z);
     if nlen < 1e-4 {
         return (moved_x, moved_z);
     }
-    let nx = hit.normal.x / nlen;
-    let nz = hit.normal.z / nlen;
+    let nx = normal.x / nlen;
+    let nz = normal.z / nlen;
     // Whatever is left after reaching the wall slides along it.
     let remain_x = dx - moved_x;
     let remain_z = dz - moved_z;
