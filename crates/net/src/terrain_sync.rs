@@ -16,8 +16,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use axcenity_core::{
-    FoliageInstance, FoliageSource, InstanceId, MAX_TERRAIN_LAYERS, SampleRect, TerrainRegion,
-    World,
+    FoliageInstance, FoliageSource, InstanceId, MAX_GRASS_TYPES, MAX_TERRAIN_LAYERS, SampleRect,
+    TerrainRegion, World,
 };
 use axcenity_script::TerrainChunk;
 use serde::{Deserialize, Serialize};
@@ -42,6 +42,8 @@ pub struct WireTerrainChunk {
     pub holes: Vec<bool>,
     /// Empty when there's no painted water in it.
     pub water: Vec<f32>,
+    /// Empty when there's no painted grass in it.
+    pub grass: Vec<[u8; MAX_GRASS_TYPES]>,
     pub foliage: Vec<WireFoliage>,
 }
 
@@ -82,6 +84,7 @@ pub fn chunk(world: &World, (terrain, cx, cz): TerrainChunk) -> Option<WireTerra
         paint: region.paint,
         holes: region.holes,
         water: region.water,
+        grass: region.grass,
         foliage: region
             .foliage
             .into_iter()
@@ -121,6 +124,7 @@ pub fn apply(world: &mut World, chunk: &WireTerrainChunk) -> bool {
         paint: chunk.paint.clone(),
         holes: chunk.holes.clone(),
         water: chunk.water.clone(),
+        grass: chunk.grass.clone(),
         foliage: chunk
             .foliage
             .iter()
