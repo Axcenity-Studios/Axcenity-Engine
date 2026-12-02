@@ -1103,6 +1103,7 @@ impl HostIo for Server {
             ..
         } = &mut self.sim;
         physics.set_held(self.network.held_parts(world, scripts));
+        physics.add_riders(self.network.riders(world));
         // Far from every player, physics sleeps (Phase 80).
         physics.set_far_sleep(
             axcenity_core::streaming::Settings::of(world)
