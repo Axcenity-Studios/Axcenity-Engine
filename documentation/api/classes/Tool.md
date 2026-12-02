@@ -129,6 +129,22 @@ Tool:ApplyEffect(effect: Effect): Effect?
 
 Scripts only: puts a copy of the Effect `effect` on this Model and returns it, or adds a stack to the copy already here (up to its MaxStacks) and starts its Duration over. An instant Effect changes at once and returns nil.
 
+#### GetStatBase
+
+```luau
+Tool:GetStatBase(name: string): number
+```
+
+The base of the stat `name` (an attribute, or its Health's or character controller's number property, as Effects find it): while lasting Effects modify it, the value it has without them; otherwise its value. `GetAttribute` reads the current value.
+
+#### SetStatBase
+
+```luau
+Tool:SetStatBase(name: string, base: number): ()
+```
+
+Scripts only: sets the base of the stat `name`. Its current value is worked out again from the lasting Effects on it: (base + Adds) × Multiplies. With none, it's the same as setting the value.
+
 #### Drop
 
 ```luau
