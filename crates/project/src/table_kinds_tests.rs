@@ -99,13 +99,20 @@ fn property_columns_fit_their_properties_and_conditions_read() {
     );
 }
 
-/// The gameplay-foundations sample's tables (one of each kind) check clean.
+/// The gameplay-foundations and items samples' tables (one of each kind)
+/// check clean.
 #[test]
 fn the_sample_tables_of_each_kind_check_clean() {
-    let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../samples/projects/gameplay-foundations/assets/data");
-    for kind in ["factions", "abilities", "effects"] {
-        let path = data.join(format!("{kind}.data.json"));
+    let samples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects");
+    for (sample, table, kind) in [
+        ("gameplay-foundations", "factions", "factions"),
+        ("gameplay-foundations", "abilities", "abilities"),
+        ("gameplay-foundations", "effects", "effects"),
+        ("items", "gear", "items"),
+        ("items", "potions", "items"),
+        ("items", "abilities", "abilities"),
+    ] {
+        let path = samples.join(format!("{sample}/assets/data/{table}.data.json"));
         let table = DataTable::from_json(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(table.kind.as_deref(), Some(kind));
         assert_eq!(check(&table), [], "{}", path.display());

@@ -438,3 +438,38 @@ fn with_wave_physics_floats_ride_the_waves() {
     // Its middle (half under) stays at the surface under it.
     assert!(worst < 0.1, "{worst} from the surface");
 }
+
+#[test]
+fn the_water_overlay_shows_each_point_and_its_push_without_changing_anything() {
+    let float = |look: bool| {
+        let mut world = World::new();
+        water(&mut world, 0.0);
+        let id = block(&mut world, v(0.0, 1.0, 0.0), v(8.0, 4.0, 8.0), 0.5);
+        let mut physics = Physics::new();
+        let mut view = DebugView::default();
+        for _ in 0..(5 * 60) {
+            physics.step(&mut world, STEP_SECONDS);
+            if look {
+                view = physics.debug_view();
+            }
+        }
+        (vector(&world, id, "Position"), view)
+    };
+    let (unseen, _) = float(false);
+    let (seen, view) = float(true);
+    assert_eq!(unseen, seen, "looking changes nothing");
+    assert!(!view.floats.is_empty() && view.floats.len() <= crate::buoyancy::MOST_SAMPLES);
+    // At rest the pushes hold up its weight: 0.5 × 8 × 4 × 8 × g.
+    let pushed: f32 = view.floats.iter().map(|point| point.push).sum();
+    let weight = 0.5 * 8.0 * 4.0 * 8.0 * GRAVITY;
+    assert!((pushed / weight - 1.0).abs() < 0.02, "{pushed} {weight}");
+    // The points under push, those above don't.
+    for point in &view.floats {
+        if point.point.y > 0.5 {
+            assert_eq!(point.push, 0.0, "{point:?}");
+        }
+        if point.point.y < -0.5 {
+            assert!(point.push > 0.0, "{point:?}");
+        }
+    }
+}

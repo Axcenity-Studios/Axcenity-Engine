@@ -357,3 +357,447 @@ fn a_players_kept_containers_come_back_when_they_join_again() {
     assert_eq!(ids.len(), all);
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn items_drop_into_the_world_and_are_picked_up_again_with_nothing_made_or_lost() {
+    let mut world = World::new();
+    let bag = world.create(ClassName::ItemContainer).unwrap();
+    world.set_name(bag, "Bag").unwrap();
+    world.set_parent(bag, Some(world.workspace())).unwrap();
+    let mut runtime = crate::script_runtime();
+    runtime.set_assets(assets());
+    let lines = run(
+        &mut runtime,
+        &mut world,
+        ClassName::Script,
+        r#"
+local Items = game:GetService("ItemService")
+Items:Give(world.Bag, "loot:heal", 3)
+local id = Items:GetItems(world.Bag)[1].Id
+local dropped = Items:Drop(world.Bag, id, 2, Vector3.new(0, 1, 5))
+print(dropped.Name, dropped.Parent == world, #Items:GetItems(dropped.WorldItem), Items:Count(dropped.WorldItem, "loot:heal"))
+print(dropped.Handle.Pickup.ActionText, dropped.Handle.Position.Z, dropped.WorldItem.Public)
+print(Items:Count(world.Bag, "loot:heal"))
+print(Items:Drop(world.Bag, id, 1))
+print(Items:Drop(world.Bag, 999, 1, Vector3.new(0, 0, 0)))
+print(Items:Pickup(dropped, world.Bag))
+print(Items:Count(world.Bag, "loot:heal"), world:FindFirstChild("heal"))
+print(Items:Pickup(world.Bag, world.Bag))
+"#,
+    );
+    assert_eq!(lines[0], "heal true 1 2", "{lines:?}");
+    assert_eq!(lines[1], "Pick up 5 true", "{lines:?}");
+    assert_eq!(lines[2], "1", "{lines:?}");
+    assert!(
+        lines[3].starts_with("nil") && lines[3].contains("needs a container in a Player"),
+        "{lines:?}"
+    );
+    assert_eq!(lines[4], "nil Bag has no item 999", "{lines:?}");
+    assert_eq!(lines[5], "true", "{lines:?}");
+    assert_eq!(lines[6], "3 nil", "{lines:?}");
+    assert!(
+        lines[7].contains("isn't an item lying in the world"),
+        "{lines:?}"
+    );
+    // Nothing left lying about, and the books balance.
+    assert_eq!(
+        world
+            .get(world.workspace())
+            .unwrap()
+            .children()
+            .iter()
+            .filter(|&&id| world.get(id).unwrap().class() == ClassName::Model)
+            .count(),
+        0
+    );
+    let ledger = runtime.system::<ItemService>().unwrap().ledger();
+    assert_eq!(
+        world.items().totals()["loot:heal"],
+        ledger.given["loot:heal"]
+    );
+}
+
+#[test]
+fn a_player_drops_from_their_bag_and_picks_up_by_the_prompt_or_a_request_in_reach() {
+    use axcenity_core::Value;
+    let mut world = World::new();
+    let mut runtime = crate::script_runtime();
+    runtime.set_assets(assets());
+    runtime.step(&mut world, 0.0);
+    let player = runtime.local_player().unwrap();
+    let character = chest(&mut world, "Me", 0.0);
+    let character = world.get(character).unwrap().parent().unwrap();
+    world
+        .set_property(player, "Character", Value::Instance(Some(character)))
+        .unwrap();
+    let bag = world.create(ClassName::ItemContainer).unwrap();
+    world.set_name(bag, "Backpack").unwrap();
+    world.set_parent(bag, Some(player)).unwrap();
+    run(
+        &mut runtime,
+        &mut world,
+        ClassName::Script,
+        r#"
+local Items = game:GetService("ItemService")
+local me = game.Players:GetPlayers()[1]
+Items:Give(me.Backpack, "loot:heal", 4)
+Items:Drop(me.Backpack, Items:GetItems(me.Backpack)[1].Id, 1, Vector3.new(40, 0, 0))
+Items.RequestRefused:Connect(function(player, why) print("refused", why) end)
+"#,
+    );
+    let heal = world.items().records(bag)[0].id.0;
+    let far = world.find_first_child(world.workspace(), "heal").unwrap();
+    // The player drops 2 ahead of their character (3 studs), then asks to
+    // pick up the far one and the near one.
+    let lines = run(
+        &mut runtime,
+        &mut world,
+        ClassName::LocalScript,
+        &format!(
+            r#"
+local Items = game:GetService("ItemService")
+local bag = game.Players.LocalPlayer.Backpack
+print(Items:RequestDrop(bag, {heal}, 2))
+"#
+        ),
+    );
+    assert_eq!(lines, ["true"]);
+    runtime.step(&mut world, 0.0);
+    assert_eq!(world.items().records(bag)[0].count, 1);
+    let near = world
+        .get(world.workspace())
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .find(|&id| id != far && world.get(id).unwrap().name() == "heal")
+        .expect("dropped ahead of the character");
+    let handle = world.find_first_child(near, "Handle").unwrap();
+    let at = world
+        .get(handle)
+        .unwrap()
+        .property("Position")
+        .and_then(Value::as_vector3)
+        .unwrap();
+    assert!((at.z + 3.0).abs() < 1e-4 && at.x.abs() < 1e-4, "{at:?}");
+    let lines = run(
+        &mut runtime,
+        &mut world,
+        ClassName::LocalScript,
+        r#"
+local Items = game:GetService("ItemService")
+for _, item in world:GetChildren() do
+    if item.Name == "heal" then Items:RequestPickup(item) end
+end
+"#,
+    );
+    runtime.step(&mut world, 0.0);
+    let mut lines = lines;
+    lines.extend(
+        runtime
+            .take_output()
+            .into_iter()
+            .map(|l| l.text.replace('\t', " ")),
+    );
+    assert_eq!(world.items().records(bag)[0].count, 3, "{lines:?}");
+    assert!(!world.contains(near));
+    assert!(world.contains(far));
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("WorldItem is out of reach (40 studs away")),
+        "{lines:?}"
+    );
+
+    // A world item's Pickup prompt picks it up for the player.
+    let left = world.items().records(bag)[0].id;
+    let near = crate::world_items::drop(
+        &mut world,
+        &assets(),
+        bag,
+        left,
+        Some(1),
+        axcenity_core::Vector3::new(2.0, 0.0, 0.0),
+    )
+    .unwrap();
+    assert_eq!(world.items().records(bag)[0].count, 2);
+    let prompt = world
+        .find_first_child(world.find_first_child(near, "Handle").unwrap(), "Pickup")
+        .unwrap();
+    let system = runtime.system::<ItemService>().unwrap().clone();
+    let input = runtime.prompt_input();
+    axcenity_script::GameSystem::prompt_triggered(
+        &system,
+        &mut runtime,
+        &mut world,
+        prompt,
+        &input,
+    );
+    assert_eq!(world.items().records(bag)[0].count, 3);
+    assert!(!world.contains(near));
+}
+
+/// The `gear` table: a sword (MainHand, Strength +5, a Tool in hand) and
+/// a crown (Head, Strength +2, needs Level 5).
+fn gear_assets() -> Assets {
+    let assets = assets();
+    let mut table = DataTable {
+        kind: Some("items".into()),
+        ..DataTable::default()
+    };
+    table.add_column("EquipSlot", ColumnType::String).unwrap();
+    table.add_column("Requires", ColumnType::String).unwrap();
+    table
+        .add_column("Stat.Strength", ColumnType::Number)
+        .unwrap();
+    for (key, slot, strength, requires) in [
+        ("sword", "MainHand", 5.0, ""),
+        (
+            "crown",
+            "Head",
+            2.0,
+            r#"{ "attribute": "Level", "atLeast": 5 }"#,
+        ),
+    ] {
+        let row = table.add_row(key, None);
+        table
+            .set_cell(&row, "EquipSlot", Cell::Text(slot.into()))
+            .unwrap();
+        table
+            .set_cell(&row, "Requires", Cell::Text(requires.into()))
+            .unwrap();
+        table
+            .set_cell(&row, "Stat.Strength", Cell::Number(strength))
+            .unwrap();
+    }
+    assets.put_data_table(&data_table_path("gear"), table);
+    assets
+}
+
+#[test]
+fn equipped_items_raise_their_wearers_stats_and_put_tools_in_hand() {
+    use axcenity_core::Value;
+    let mut world = World::new();
+    let mut runtime = crate::script_runtime();
+    runtime.set_assets(gear_assets());
+    runtime.step(&mut world, 0.0);
+    let player = runtime.local_player().unwrap();
+    let new_character = |world: &mut World| {
+        let character = chest(world, "Me", 0.0);
+        let character = world.get(character).unwrap().parent().unwrap();
+        let inventory = world.create(ClassName::Inventory).unwrap();
+        world.set_parent(inventory, Some(character)).unwrap();
+        world
+            .set_attribute(character, "Strength", Some(Value::Number(10.0)))
+            .unwrap();
+        world
+            .set_property(player, "Character", Value::Instance(Some(character)))
+            .unwrap();
+        (character, inventory)
+    };
+    let (character, inventory) = new_character(&mut world);
+    let template = world.create(ClassName::Tool).unwrap();
+    world.set_name(template, "Sword").unwrap();
+    world
+        .set_property(template, "Item", Value::String("gear:sword".into()))
+        .unwrap();
+    let handle = world.create(ClassName::Part).unwrap();
+    world.set_name(handle, "Handle").unwrap();
+    world.set_parent(handle, Some(template)).unwrap();
+    world
+        .set_parent(template, Some(world.replicated_storage()))
+        .unwrap();
+    for (name, slots) in [("Backpack", ""), ("Equipment", "Head,MainHand")] {
+        let id = world.create(ClassName::ItemContainer).unwrap();
+        world.set_name(id, name).unwrap();
+        world
+            .set_property(id, "EquipmentSlots", Value::String(slots.into()))
+            .unwrap();
+        world.set_parent(id, Some(player)).unwrap();
+    }
+    let lines = run(
+        &mut runtime,
+        &mut world,
+        ClassName::Script,
+        r#"
+local Items = game:GetService("ItemService")
+local me = game.Players:GetPlayers()[1]
+Items:Give(me.Backpack, "gear:sword")
+Items:Give(me.Backpack, "gear:crown")
+local items = Items:GetItems(me.Backpack)
+print(Items:Equip(me.Backpack, me.Equipment, items[1].Id))
+print(Items:Equip(me.Backpack, me.Equipment, items[2].Id))
+print(Items:GetEquipped(me.Equipment, "MainHand").Item, Items:GetEquipped(me.Equipment, "Head"))
+"#,
+    );
+    assert_eq!(lines[0], "true", "{lines:?}");
+    assert!(
+        lines[1].starts_with("false Me doesn't meet gear:crown's Requires"),
+        "{lines:?}"
+    );
+    assert_eq!(lines[2], "gear:sword nil", "{lines:?}");
+    runtime.step(&mut world, 0.0);
+    let strength = |world: &World, model| {
+        world
+            .get(model)
+            .unwrap()
+            .attribute("Strength")
+            .and_then(Value::as_number)
+    };
+    assert_eq!(strength(&world, character), Some(15.0));
+    let held = axcenity_core::tool::equipped(&world, inventory).expect("a sword in hand");
+    assert_eq!(world.get(held).unwrap().name(), "Sword");
+    assert_eq!(
+        world.get(held).unwrap().property("CanBeDropped"),
+        Some(&Value::Bool(false))
+    );
+
+    // From the player's device: the crown, once they're level 5.
+    world
+        .set_attribute(character, "Level", Some(Value::Number(5.0)))
+        .unwrap();
+    let crown = world
+        .items()
+        .records(world.find_first_child(player, "Backpack").unwrap())[0]
+        .id
+        .0;
+    let lines = run(
+        &mut runtime,
+        &mut world,
+        ClassName::LocalScript,
+        &format!(
+            r#"
+local Items = game:GetService("ItemService")
+local me = game.Players.LocalPlayer
+print(Items:RequestEquip(me.Backpack, me.Equipment, {crown}))
+print(Items:RequestMove(me.Backpack, me.Equipment, 1))
+"#
+        ),
+    );
+    assert_eq!(lines, ["true", "true"]);
+    runtime.step(&mut world, 0.0);
+    assert_eq!(strength(&world, character), Some(17.0));
+
+    // A new character wears them too; the old one's modifiers went with it.
+    let (character, inventory) = new_character(&mut world);
+    runtime.step(&mut world, 0.0);
+    assert_eq!(strength(&world, character), Some(17.0));
+    assert!(axcenity_core::tool::equipped(&world, inventory).is_some());
+
+    // Unequipping the sword takes its bonus and its Tool away.
+    let lines = run(
+        &mut runtime,
+        &mut world,
+        ClassName::LocalScript,
+        r#"
+local Items = game:GetService("ItemService")
+local me = game.Players.LocalPlayer
+print(Items:RequestUnequip(me.Equipment, "MainHand", me.Backpack))
+"#,
+    );
+    assert_eq!(lines, ["true"]);
+    runtime.step(&mut world, 0.0);
+    assert_eq!(strength(&world, character), Some(12.0));
+    assert!(axcenity_core::tool::equipped(&world, inventory).is_none());
+    assert!(crate::tool::items(&world, inventory).is_empty());
+}
+
+#[test]
+fn starting_items_fill_containers_and_a_script_opens_a_container_for_a_player() {
+    use axcenity_core::Value;
+    let mut world = World::new();
+    // A Backpack in PlayerSetup with a starter kit, and a stash far away.
+    let kit = world.create(ClassName::ItemContainer).unwrap();
+    world.set_name(kit, "Backpack").unwrap();
+    world
+        .set_property(
+            kit,
+            "StartingItems",
+            Value::String("loot:sword, loot:heal*2".into()),
+        )
+        .unwrap();
+    world.set_parent(kit, Some(world.starter_player())).unwrap();
+    let stash = chest(&mut world, "Stash", 300.0);
+    world
+        .set_property(stash, "Public", Value::Bool(false))
+        .unwrap();
+    world
+        .set_property(
+            stash,
+            "StartingItems",
+            Value::String("loot:heal*4, loot:gold".into()),
+        )
+        .unwrap();
+    let mut runtime = crate::script_runtime();
+    runtime.set_assets(assets());
+    // The stash has what it could be given before the Script runs.
+    let lines = run(
+        &mut runtime,
+        &mut world,
+        ClassName::Script,
+        r#"
+local Items = game:GetService("ItemService")
+print(Items:Count(world.Stash.Stash, "loot:heal"))
+print(Items:Give(world.Stash.Stash, "loot:heal"))
+print(Items:Count(world.Stash.Stash, "loot:heal"))
+Items.RequestRefused:Connect(function(player, why) print("refused", why) end)
+"#,
+    );
+    assert_eq!(
+        lines[0], "Warning: Stash's StartingItems: the table loot has no item gold",
+        "{lines:?}"
+    );
+    assert_eq!(lines[1..4], ["4", "true", "5"], "{lines:?}");
+    runtime.step(&mut world, 0.0);
+    let player = runtime.local_player().unwrap();
+    let bag = world.find_first_child(player, "Backpack").expect("copied");
+    assert_eq!(crate::items::count(&world, bag, "loot:heal"), 2);
+    assert_eq!(crate::items::count(&world, bag, "loot:sword"), 1);
+
+    // Out of reach and not Public, until a Script opens it for them.
+    let heal = world.items().records(stash)[0].id.0;
+    let ask = format!(
+        r#"
+local Items = game:GetService("ItemService")
+print(Items:RequestMove(world.Stash.Stash, game.Players.LocalPlayer.Backpack, {heal}, 1))
+"#
+    );
+    let mut lines = run(&mut runtime, &mut world, ClassName::LocalScript, &ask);
+    runtime.step(&mut world, 0.0);
+    lines.extend(
+        runtime
+            .take_output()
+            .into_iter()
+            .map(|l| l.text.replace('\t', " ")),
+    );
+    assert!(
+        lines.iter().any(|l| l == "refused Stash isn't yours"),
+        "{lines:?}"
+    );
+    let lines = run(
+        &mut runtime,
+        &mut world,
+        ClassName::Script,
+        r#"
+local Items = game:GetService("ItemService")
+Items:OpenFor(game.Players:GetPlayers()[1], world.Stash.Stash)
+print(pcall(function() Items:OpenFor(world.Stash, world.Stash.Stash) end))
+"#,
+    );
+    assert!(lines[0].contains("a player is a Player"), "{lines:?}");
+    run(&mut runtime, &mut world, ClassName::LocalScript, &ask);
+    runtime.step(&mut world, 0.0);
+    assert_eq!(crate::items::count(&world, bag, "loot:heal"), 3);
+    let lines = run(
+        &mut runtime,
+        &mut world,
+        ClassName::Script,
+        r#"
+local Items = game:GetService("ItemService")
+print(Items:CloseFor(game.Players:GetPlayers()[1], world.Stash.Stash))
+print(Items:CloseFor(game.Players:GetPlayers()[1], world.Stash.Stash))
+"#,
+    );
+    assert_eq!(lines, ["true", "false"]);
+    assert!(!world.items().is_open_for(stash, player));
+}

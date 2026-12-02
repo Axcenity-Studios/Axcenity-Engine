@@ -474,10 +474,32 @@ declare extern type ItemService with
 	function Count(self, container: Instance, item: string): number
 	--- What the container's items weigh together.
 	function Weight(self, container: Instance): number
+	--- Drops `count` (all) of the record `id` into the world at `position` (with none: a little ahead of the character of the Player the container is in), as a world item: a Model in the Workspace with a part, a `Pickup` InteractPrompt and a Public ItemContainer named `WorldItem` holding the record. Returns the Model, or nil and why. The record moves, so nothing is made or lost. Scripts only.
+	function Drop(self, container: Instance, id: number, count: number?, position: Vector3?): (Instance?, string?)
+	--- Moves everything in the world item (its Model) into the container, all or nothing; the Model goes once it's empty. A player picks one up with its `Pickup` prompt, into the first ItemContainer directly in their Player that takes it. Scripts only.
+	function Pickup(self, worldItem: Instance, container: Instance): (boolean, string?)
+	--- Opens the container for the player: its records reach their device and they may use it with requests from anywhere, as their own, until `CloseFor` or it's destroyed (a shop, a bank, a trade). Not for a container in ServerStorage or ServerScriptService. Scripts only.
+	function OpenFor(self, player: Instance, container: Instance): ()
+	--- Closes a container `OpenFor` opened for the player; returns whether it was open. Their device's copy empties. Scripts only.
+	function CloseFor(self, player: Instance, container: Instance): boolean
+	--- Equips one of the record `id` from `from` into the equipment container's slot its `EquipSlot` names, moving what's in that slot to `from`. The item's `Requires` must hold for the equipment's holder (the Model it's in, or its Player's character). While equipped, its `Stat.<name>` columns add to the holder's stats, and an item with a Tool template (a Tool whose `Item` names it, in ReplicatedStorage or ServerStorage) is in the holder's hand. Scripts only.
+	function Equip(self, from: Instance, equipment: Instance, id: number): (boolean, string?)
+	--- Moves the item in the equipment's `slot` to the container `to`, all or nothing. Scripts only.
+	function Unequip(self, equipment: Instance, slot: string, to: Instance): (boolean, string?)
+	--- The record in the equipment's `slot`, as `GetItems` gives each, or nil.
+	function GetEquipped(self, equipment: Instance, slot: string): {Id: number, Item: string, Count: number, Durability: number?, Attributes: {[string]: any}}?
+	--- From a ClientScript: asks the server to `Equip` the record `id` from `from` into the equipment, both containers the local player may use. `RequestMove` can't put items into equipment; this is how a player does. Returns whether it asked.
+	function RequestEquip(self, from: Instance, equipment: Instance, id: number): boolean
+	--- From a ClientScript: asks the server to `Unequip` the equipment's `slot` into `to`, both containers the local player may use. Returns whether it asked.
+	function RequestUnequip(self, equipment: Instance, slot: string, to: Instance): boolean
 	--- From a ClientScript: asks the server to move `count` (all) of the record `id` between two containers the local player may use (their own, under their Player or character, or a Public one within 12 studs of their character). The server checks again and runs `Move`; returns whether it asked. A refusal fires `RequestRefused` on the server.
 	function RequestMove(self, from: Instance, to: Instance, id: number, count: number?): boolean
 	--- From a ClientScript: asks the server to split `count` off the record `id`, as `Split` does, in a container the local player may use. Returns whether it asked.
 	function RequestSplit(self, container: Instance, id: number, count: number): boolean
+	--- From a ClientScript: asks the server to drop `count` (all) of the record `id` from a container the local player may use, a little ahead of their character. Returns whether it asked.
+	function RequestDrop(self, container: Instance, id: number, count: number?): boolean
+	--- From a ClientScript: asks the server to pick up the world item (its Model) into the local player's own containers, as its `Pickup` prompt does. It must be within 12 studs of their character. Returns whether it asked.
+	function RequestPickup(self, worldItem: Instance): boolean
 	--- From a ClientScript: asks the server to swap two slots (from 1), as `Swap` does, in a container the local player may use. Returns whether it asked.
 	function RequestSwap(self, container: Instance, a: number, b: number): boolean
 end
@@ -4076,6 +4098,59 @@ declare extern type ProgressBar extends Instance with
 	BackgroundColor3: Color
 end
 
+--- The slots of an ItemContainer, drawn from this device's item records: each record's icon (or name), count and durability, or an equipment container's named slots. Items are dragged between grids. Style a cell with ::slot (its border takes the --rarity-<rarity> colour), the count with ::count and the durability bar with ::fill.
+declare extern type ItemGrid extends Instance with
+	--- Space-separated CSS class names used to style this UI Instance.
+	Class: string
+	--- The CSS identifier used to style this UI Instance.
+	Id: string
+	--- The top-left position relative to the parent, in scale and pixel offsets.
+	Position: Span2
+	--- The size relative to the parent, in scale and pixel offsets.
+	Size: Span2
+	--- The background color behind its parts.
+	BackgroundColor: Color
+	--- The background opacity: 0 is opaque and 1 is transparent.
+	BackgroundTransparency: number
+	--- If false, it's hidden.
+	Visible: boolean
+	--- If false, items can't be dragged from or onto it and it takes no hover; CSS :disabled styles it.
+	Interactable: boolean
+	--- Text shown in a small box near the pointer after a short hover. Empty shows none. Style the box with a CSS Tooltip rule, such as #play Tooltip.
+	Tooltip: string
+	--- Its place among its siblings: higher is drawn over lower and takes the pointer first, and equal ones keep their order in the tree. CSS `z-index` wins over it. Whole numbers; 1 by default.
+	ZIndex: number
+	--- Degrees clockwise: it's drawn turned around its middle, and clicks hit the turned shape. Layout doesn't change, so its Position and Size are those of the upright box. 0 by default.
+	Rotation: number
+	--- The ItemContainer it shows. Empty: the local player's container named ContainerName, found on each device.
+	Container: Instance?
+	--- With no Container, it shows the local Player's child with this name ("Backpack" by default), so one Screen shows each player their own.
+	ContainerName: string
+	--- If true (the default), an item dropped on it asks the server to move it there: RequestMove from another grid, RequestSwap within one, RequestEquip onto equipment and RequestUnequip off it. Off, only ItemDropped fires, for the game to handle.
+	MovesItems: boolean
+	--- If true, keyboard and controller navigation can focus it (CSS :focus). On by default for buttons, text boxes, sliders, toggles and dropdowns.
+	Selectable: boolean
+	--- The Id of the element focus moves to when up is pressed while this is focused. Empty picks the nearest selectable element that way.
+	NextSelectionUp: string
+	--- The Id of the element focus moves to when down is pressed while this is focused. Empty picks the nearest selectable element that way.
+	NextSelectionDown: string
+	--- The Id of the element focus moves to when left is pressed while this is focused. Empty picks the nearest selectable element that way.
+	NextSelectionLeft: string
+	--- The Id of the element focus moves to when right is pressed while this is focused. Empty picks the nearest selectable element that way.
+	NextSelectionRight: string
+	--- The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.
+	AccessibleName: string
+	--- Fires in ClientScripts when an item is dragged onto it from an ItemGrid (this one too), with the record's Id, the grid it came from and the cell it was dropped on (from 1). With MovesItems on, the move has already been asked for.
+	ItemDropped: Signal
+	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
+	MouseEnter: Signal
+	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
+	MouseLeave: Signal
+	[string]: any
+	--- @deprecated Use `BackgroundColor`.
+	BackgroundColor3: Color
+end
+
 --- UI that floats in the world, parented to a Part or MeshPart and drawn on the screen UI overlay. Size is on-screen; UnitsOffset moves it in world units.
 declare extern type Billboard extends Instance with
 	--- Space-separated CSS class names used to style descendants of this billboard.
@@ -6150,6 +6225,10 @@ declare extern type ItemContainer extends Instance with
 	Public: boolean
 	--- On, and directly in a Player (a Backpack, a Bank), its items are kept with the player's data by UserId (as SaveService:SetPlayerData keeps values) and come back when they join again, before any ItemService change to it. A copy from PlayerSetup has them before PlayerAdded fires. Off: they last only as long as the Player.
 	SaveWithPlayer: boolean
+	--- Comma-separated slot names ("Head,Chest,MainHand,OffHand"): it's equipment, holding one item per slot, each an item whose EquipSlot column names that slot. Items go in with ItemService:Equip, which checks their Requires against its holder (the Model it's in, or its Player's character); while there, their Stat.<name> columns add to the holder's stats and an item with a Tool template is in hand. Empty: not equipment.
+	EquipmentSlots: string
+	--- Its contents when the game starts, comma-separated: "weapons:sword, potions:heal*3". Given on the server if it's empty then (what a player kept with SaveWithPlayer comes back first), and to a copy that comes into the Workspace or a Player later, such as a PlayerSetup Backpack or a chest a Script clones. One emptied later isn't filled again. The records are game state; only this text is saved in the project.
+	StartingItems: string
 	[string]: any
 end
 
@@ -7112,6 +7191,7 @@ declare extern type InstanceLibrary with
 		& ((className: "Toggle") -> Toggle)
 		& ((className: "Dropdown") -> Dropdown)
 		& ((className: "ProgressBar") -> ProgressBar)
+		& ((className: "ItemGrid") -> ItemGrid)
 		& ((className: "Billboard") -> Billboard)
 		& ((className: "Sound") -> Sound)
 		& ((className: "SoundGroup") -> SoundGroup)

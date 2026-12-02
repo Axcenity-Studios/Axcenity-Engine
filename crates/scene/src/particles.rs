@@ -43,6 +43,9 @@ use crate::weather::WeatherState;
 mod collision_tests;
 mod collisions;
 mod presets;
+#[cfg(test)]
+mod splash_tests;
+mod splashes;
 
 use collisions::{EmitOn, Event, Landing, Sub, events_on, is_sub, subs_of};
 pub use collisions::{MAX_SURFACE_RAYS, SurfaceHit, Surfaces};
@@ -368,6 +371,8 @@ pub struct Particles {
     /// The next GPU emitter's key, new for each, so the renderer never
     /// shows one's particles for another's.
     next_key: u64,
+    /// What drops into water, or leaps out, splashes (AP1e).
+    splashes: splashes::Splashes,
 }
 
 impl Default for Particles {
@@ -384,7 +389,15 @@ impl Particles {
             weather: WeatherState::default(),
             gpu: false,
             next_key: 1,
+            splashes: splashes::Splashes::default(),
         }
+    }
+
+    /// Whether what drops into water (or leaps out) splashes: on at first,
+    /// for a game; off for a world being edited, where a part dragged into
+    /// water isn't a dive.
+    pub fn set_splashes(&mut self, on: bool) {
+        self.splashes.set_on(on);
     }
 
     /// Lets emitters with many particles move them on the GPU: true where
@@ -406,6 +419,7 @@ impl Particles {
     pub fn clear(&mut self) {
         self.emitters.clear();
         self.weather.reset();
+        self.splashes.clear();
     }
 
     /// How many particles are out. For those on the GPU, which aren't
@@ -414,7 +428,8 @@ impl Particles {
         self.emitters
             .values()
             .map(|e| e.particles.len() + e.gpu.as_ref().map_or(0, GpuEmitter::alive))
-            .sum()
+            .sum::<usize>()
+            + self.splashes.count()
     }
 
     /// How many emitters move their particles on the GPU.
@@ -548,6 +563,7 @@ impl Particles {
         };
         self.weather
             .update(world, seconds, &mut self.random, surfaces);
+        self.splashes.update(world, seconds);
         let live: Vec<Live> = emitters(world)
             .map(|(id, instance)| {
                 let subs = subs_of(world, instance);
@@ -731,6 +747,7 @@ impl Particles {
     /// named by emitters come from `assets`.
     pub fn sprites(&self, world: &World, assets: &Assets) -> Vec<Sprite> {
         let mut sprites = Vec::with_capacity(self.count());
+        sprites.extend(self.splashes.sprites());
         for (&id, state) in &self.emitters {
             let Some(instance) = world.get(id) else {
                 continue;

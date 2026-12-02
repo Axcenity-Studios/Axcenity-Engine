@@ -27,21 +27,25 @@ mod debris;
 pub mod description;
 mod description_system;
 pub mod dialogue;
+pub mod equipment;
 pub mod faction;
 pub mod gameplay_id;
 mod gameplay_service;
 pub mod health;
 pub mod humanoid;
+pub mod item_grid;
 mod item_keeping;
 pub mod item_requests;
 mod item_service;
 pub mod items;
 mod path_service;
 pub mod quest;
+mod starting_items;
 pub mod stats;
 mod story;
 pub mod tool;
 mod tool_system;
+pub mod world_items;
 
 #[cfg(test)]
 mod ability_tests;
@@ -55,6 +59,8 @@ mod dialogue_tests;
 mod health_tests;
 #[cfg(test)]
 mod humanoid_tests;
+#[cfg(test)]
+mod items_bench;
 #[cfg(test)]
 mod path_tests;
 #[cfg(test)]
@@ -70,7 +76,8 @@ pub use debris::Debris;
 pub use description_system::DescriptionSystem;
 pub use faction::FactionService;
 pub use gameplay_service::GameplayService;
-pub use item_service::ItemService;
+pub use item_grid::GridDrop;
+pub use item_service::{ItemService, item_dropped};
 pub use path_service::PathService;
 pub use story::{Story, dialogue_active, dialogue_view, quest_tracker};
 pub use tool_system::{ToolSystem, place_tools, player_inventory, step_tools};

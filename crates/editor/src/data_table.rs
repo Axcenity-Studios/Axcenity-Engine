@@ -581,6 +581,8 @@ impl DataTableStudio {
                     .new_kind
                     .and_then(table_kind)
                     .map_or("Plain", |kind| kind.label);
+                // A combo box wraps as one piece, so make room for it.
+                responsive::room_for(ui, 110.0);
                 egui::ComboBox::from_id_salt("new table kind")
                     .selected_text(kind_label)
                     .show_ui(ui, |ui| {

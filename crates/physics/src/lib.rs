@@ -78,7 +78,9 @@ mod vehicles;
 
 pub use api::{GRAVITY, STEP_SECONDS, SyncStats, WIND_DRAG, gravity};
 pub use blend::{Blend, interpolates};
-pub use debug::{DebugBody, DebugContact, DebugView, MAX_DEBUG_CONTACTS};
+pub use debug::{
+    DebugBody, DebugContact, DebugFloat, DebugView, MAX_DEBUG_CONTACTS, MAX_DEBUG_FLOATS,
+};
 pub use hulls::{ConvexMesh, MAX_PIECES, convex_hull_mesh, convex_pieces};
 pub use mass::Mass;
 pub use query::{

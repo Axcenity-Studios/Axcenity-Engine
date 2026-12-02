@@ -1272,6 +1272,81 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 returns: "number",
             },
             Function {
+                name: "Drop",
+                doc: "Drops `count` (all) of the record `id` into the world at `position` (with none: a little ahead of the character of the Player the container is in), as a world item: a Model in the Workspace with a part, a `Pickup` InteractPrompt and a Public ItemContainer named `WorldItem` holding the record. Returns the Model, or nil and why. The record moves, so nothing is made or lost. Scripts only.",
+                params: &[
+                    ("container", "Instance"),
+                    ("id", "number"),
+                    ("count", "number?"),
+                    ("position", "Vector3?"),
+                ],
+                returns: "(Instance?, string?)",
+            },
+            Function {
+                name: "Pickup",
+                doc: "Moves everything in the world item (its Model) into the container, all or nothing; the Model goes once it's empty. A player picks one up with its `Pickup` prompt, into the first ItemContainer directly in their Player that takes it. Scripts only.",
+                params: &[("worldItem", "Instance"), ("container", "Instance")],
+                returns: "(boolean, string?)",
+            },
+            Function {
+                name: "OpenFor",
+                doc: "Opens the container for the player: its records reach their device and they may use it with requests from anywhere, as their own, until `CloseFor` or it's destroyed (a shop, a bank, a trade). Not for a container in ServerStorage or ServerScriptService. Scripts only.",
+                params: &[("player", "Instance"), ("container", "Instance")],
+                returns: "()",
+            },
+            Function {
+                name: "CloseFor",
+                doc: "Closes a container `OpenFor` opened for the player; returns whether it was open. Their device's copy empties. Scripts only.",
+                params: &[("player", "Instance"), ("container", "Instance")],
+                returns: "boolean",
+            },
+            Function {
+                name: "Equip",
+                doc: "Equips one of the record `id` from `from` into the equipment container's slot its `EquipSlot` names, moving what's in that slot to `from`. The item's `Requires` must hold for the equipment's holder (the Model it's in, or its Player's character). While equipped, its `Stat.<name>` columns add to the holder's stats, and an item with a Tool template (a Tool whose `Item` names it, in ReplicatedStorage or ServerStorage) is in the holder's hand. Scripts only.",
+                params: &[
+                    ("from", "Instance"),
+                    ("equipment", "Instance"),
+                    ("id", "number"),
+                ],
+                returns: "(boolean, string?)",
+            },
+            Function {
+                name: "Unequip",
+                doc: "Moves the item in the equipment's `slot` to the container `to`, all or nothing. Scripts only.",
+                params: &[
+                    ("equipment", "Instance"),
+                    ("slot", "string"),
+                    ("to", "Instance"),
+                ],
+                returns: "(boolean, string?)",
+            },
+            Function {
+                name: "GetEquipped",
+                doc: "The record in the equipment's `slot`, as `GetItems` gives each, or nil.",
+                params: &[("equipment", "Instance"), ("slot", "string")],
+                returns: "{Id: number, Item: string, Count: number, Durability: number?, Attributes: {[string]: any}}?",
+            },
+            Function {
+                name: "RequestEquip",
+                doc: "From a ClientScript: asks the server to `Equip` the record `id` from `from` into the equipment, both containers the local player may use. `RequestMove` can't put items into equipment; this is how a player does. Returns whether it asked.",
+                params: &[
+                    ("from", "Instance"),
+                    ("equipment", "Instance"),
+                    ("id", "number"),
+                ],
+                returns: "boolean",
+            },
+            Function {
+                name: "RequestUnequip",
+                doc: "From a ClientScript: asks the server to `Unequip` the equipment's `slot` into `to`, both containers the local player may use. Returns whether it asked.",
+                params: &[
+                    ("equipment", "Instance"),
+                    ("slot", "string"),
+                    ("to", "Instance"),
+                ],
+                returns: "boolean",
+            },
+            Function {
                 name: "RequestMove",
                 doc: "From a ClientScript: asks the server to move `count` (all) of the record `id` between two containers the local player may use (their own, under their Player or character, or a Public one within 12 studs of their character). The server checks again and runs `Move`; returns whether it asked. A refusal fires `RequestRefused` on the server.",
                 params: &[
@@ -1290,6 +1365,22 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                     ("id", "number"),
                     ("count", "number"),
                 ],
+                returns: "boolean",
+            },
+            Function {
+                name: "RequestDrop",
+                doc: "From a ClientScript: asks the server to drop `count` (all) of the record `id` from a container the local player may use, a little ahead of their character. Returns whether it asked.",
+                params: &[
+                    ("container", "Instance"),
+                    ("id", "number"),
+                    ("count", "number?"),
+                ],
+                returns: "boolean",
+            },
+            Function {
+                name: "RequestPickup",
+                doc: "From a ClientScript: asks the server to pick up the world item (its Model) into the local player's own containers, as its `Pickup` prompt does. It must be within 12 studs of their character. Returns whether it asked.",
+                params: &[("worldItem", "Instance")],
                 returns: "boolean",
             },
             Function {

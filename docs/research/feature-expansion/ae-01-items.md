@@ -2,7 +2,7 @@
 
 Feature expansion AE-01.2 ([roadmap](README.md), wave 1, item 5), after the shared foundations of [ae-01-gameplay.md](ae-01-gameplay.md). It follows AE-D2 (approved 2026-12-02): item **definitions** live in typed data tables, item **instances** are server-held records with stable IDs, and Instances exist only for what lies in the world or is in hand. Tools stay as they are.
 
-**State (2026-12-02):** designed; PR 1 built (`core::items`, the `items` kind, saving in slots); PR 2 built (`ItemContainer` with `Slots`, `MaxWeight`, `Accepts`; ItemService's transactions, reads and `Changed`; the ledger); PR 3 built (records to the devices that may see them, `Public`, players' requests as `RequestMove`, `RequestSplit` and `RequestSwap`). PR 4 built (players' containers kept per UserId with `SaveWithPlayer`; PlayerSetup's ItemContainers copied into each joining Player, so a game's `Backpack` is a container it puts there rather than one every game gets). `OpenFor` comes with the UI kit (PR 6); drop and pickup is PR 5. `StartingItems` and `EquipmentSlots` come with the PRs that use them. No choice here needs Paul: every default below follows AE-D2 and the brief's rules (server authority, performance as acceptance, no duplication). Anything that would change a game's design is a property with today's behaviour as its default.
+**State (2026-12-02):** designed; PR 1 built (`core::items`, the `items` kind, saving in slots); PR 2 built (`ItemContainer` with `Slots`, `MaxWeight`, `Accepts`; ItemService's transactions, reads and `Changed`; the ledger); PR 3 built (records to the devices that may see them, `Public`, players' requests as `RequestMove`, `RequestSplit` and `RequestSwap`). PR 4 built (players' containers kept per UserId with `SaveWithPlayer`; PlayerSetup's ItemContainers copied into each joining Player, so a game's `Backpack` is a container it puts there rather than one every game gets). `OpenFor` comes with the UI kit (PR 6); PR 5 built (world items: `Drop`, `Pickup`, the `Pickup` prompt, `RequestDrop`, `RequestPickup`; a world item is a Model holding a Public `WorldItem` container, so replication and slots need nothing new). Touch pickup isn't built (the prompt is). PR 6 built (equipment: `EquipmentSlots`, `Equip`, `Unequip`, `GetEquipped`, `RequestEquip`, `RequestUnequip`, `Requires` against the holder, `Stat.` Add modifiers kept with stats' sources, and Tool items in hand). A Tool in hand comes from a Tool template whose `Item` names the item (in ReplicatedStorage or ServerStorage) rather than a `Tool` prefab column: a runtime has no prefab loader yet, and `Tool.Item` already names items. PR 7 built (`StartingItems`, given on the server after kept items, and `OpenFor`/`CloseFor`, kept in `ItemStore::opened` so `net` and the request checks read it). PR 8 built (Asset Check: a `StartingItems` or `Tool.Item` naming an item no table has). PR 10's sample, docs and benchmark test are built ahead of PR 9 (they don't need the grids): `crates/samples/projects/items` with 9 game tests, and `gameplay` `bench_item_moves` (100 players' Backpacks of 40 records, 17 moves a frame plus the server's script step), which runs on the benchmark PC, not in the cloud; on Paul's PC (Ryzen 9 9950X3D, release, 2026-12-02) a frame takes 0.084 ms median, 0.141 ms p95 and 0.180 ms at most (0.085, 0.141 and 0.196 ms on a second run), against the 0.5 ms budget; 10,138 moves, none refused. PR 9 built (Paul chose the UI drawing them): an `ItemGrid` element drawn by `ui` from the device's own records (`core::items::ItemView`, kept by ItemService on each device), bound by `Container` or the local player's `ContainerName`, with `::slot`, `::count` and `::fill` parts, rarity borders and drag between grids, which fires `ItemDropped` and, with `MovesItems`, sends the request the drop means; an equipment container's grid is the EquipmentPanel (a cell per named slot), so there's no second class. Insert has ItemGrid (UI) and ItemContainer (Gameplay; a Model and StarterPlayer take one). Not built: the `StartingItems` item picker, tooltips from the definition, and splitting a stack by dragging (a script can, with `ItemDropped` and `MovesItems` off). No choice here needs Paul: every default below follows AE-D2 and the brief's rules (server authority, performance as acceptance, no duplication). Anything that would change a game's design is a property with today's behaviour as its default.
 
 ## What exists
 
@@ -97,7 +97,7 @@ Dragging an item in the inventory UI is a request from a player's device, like a
 
 ## 8. UI kit
 
-Two UI kit components (the themed kit, `docs/ui.md`): **ItemGrid** (a container's slots: icon, count, durability bar, rarity class for the stylesheet, drag between grids sends an `ItemRequest`) and **EquipmentPanel** (named slots). Both bind to a container (`grid.Container = player.Backpack`) and redraw on `Changed`. Tooltips read the definition. Built from the same `ProgressBar`-style kit pieces, so themes apply.
+As built (PR 9): one class, `ItemGrid`, drawn by the UI from each device's records; an equipment container's grid is the EquipmentPanel. `docs/ui.md` has the details. The design was: two UI kit components (the themed kit, `docs/ui.md`): **ItemGrid** (a container's slots: icon, count, durability bar, rarity class for the stylesheet, drag between grids sends an `ItemRequest`) and **EquipmentPanel** (named slots). Both bind to a container (`grid.Container = player.Backpack`) and redraw on `Changed`. Tooltips read the definition. Built from the same `ProgressBar`-style kit pieces, so themes apply.
 
 ## 9. Editor
 
@@ -109,7 +109,7 @@ Two UI kit components (the themed kit, `docs/ui.md`): **ItemGrid** (a container'
 
 - Records are plain data in a `HashMap` by container: no Instances, so 10,000 items cost no replication or tree work. A transaction is O(the container's slots).
 - Replication sends changes only, and only to the players who see the container.
-- Acceptance: a benchmark of 100 players × 40 items with 1,000 moves a second on the server stays under 0.5 ms a frame (`gameplay` bench test), and S10k is unchanged. Measured in the cloud for the bench test, on the PC for frame times.
+- Acceptance: a benchmark of 100 players × 40 items with 1,000 moves a second on the server stays under 0.5 ms a frame (`gameplay` bench test), and S10k is unchanged. Measured on the benchmark PC (`cargo test --release -p axcenity-gameplay -- --ignored bench_item_moves --nocapture`), with frame times.
 
 ## Security and conservation
 
@@ -127,7 +127,9 @@ Unit tests per operation; conservation tests (seeded random sequences, thousands
 2. `ItemContainer` and ItemService's transactions (`Give`, `Take`, `Move`, `Split`, `Swap`, `MoveAll`, reads, `Changed`), slots, weight and `Accepts`; conservation tests.
 3. Network: records to the devices that may see them, players' requests (built as generic game system requests, `MessageKind::Request`, with ItemService's `RequestMove`, `RequestSplit`, `RequestSwap` and `RequestRefused`; reach is 12 studs).
 4. Players' containers saved per UserId (`SaveWithPlayer`) and PlayerSetup containers copied into each Player.
-5. Drop and pickup (WorldItem), Tool items in hand.
-6. Equipment: slots, `Requires`, `Stat.` modifiers.
-7. UI kit ItemGrid and EquipmentPanel; editor Insert and pickers; Asset Check.
-8. The `items` sample with game tests, the benchmark, docs and wiki.
+5. Drop and pickup (world items with a `Pickup` prompt).
+6. Equipment: slots, `Requires`, `Stat.` modifiers; Tool items in hand. Built: Tool templates are Tools whose `Item` names the item; a player's `RequestMove` can't fill equipment (only `RequestEquip`, which checks `Requires`).
+7. `StartingItems` and `OpenFor`/`CloseFor`.
+8. Asset Check for the items the world names.
+9. UI kit ItemGrid and EquipmentPanel; editor Insert and pickers.
+10. The `items` sample with game tests, the benchmark, docs and wiki.
