@@ -139,7 +139,7 @@ fn a_signed_bundle_refuses_a_known_bad_build_and_its_bans_travel_by_export() {
     run.wait_for_all(
         &[
             "Shield: rule bundle Castle community rules version 3",
-            "net.movement.speed flags at most every 0.5 s",
+            "makes net.movement.speed flag at most every 0.5 s",
             "refuses 1 known-bad build",
             "Shield imported 1 ban(s) from rule bundle Castle community rules",
         ],

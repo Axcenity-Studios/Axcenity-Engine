@@ -416,7 +416,7 @@ fn a_bundle_says_what_it_changes() {
     );
     let words = bundle.changes(&game).join("\n");
     assert!(words.contains("turns game.dash on"), "{words}");
-    assert!(words.contains("game.dash flags at most every 2 s"), "{words}");
+    assert!(words.contains("makes game.dash flag at most every 2 s"), "{words}");
     assert!(words.contains("refuses 1 known-bad build"), "{words}");
     assert!(words.contains("1 revoked developer key"), "{words}");
 }

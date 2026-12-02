@@ -444,9 +444,28 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Security,
+            "Rule bundles",
+            &[
+                "Signed rules",
+                "shield-rules",
+                "minisign",
+                "Known-bad builds",
+                "Revoked keys",
+            ],
+            "Checking a signed Shield rule bundle against this game's policy.",
+        ),
+        setting(
+            Security,
             "Evidence and bans",
-            &["Evidence file", "Security events", "Ban list", "Flags"],
-            "What Shield recorded in Play, and reading an evidence file.",
+            &[
+                "Evidence file",
+                "Security events",
+                "Ban list",
+                "Flags",
+                "Export",
+                "shield-export",
+            ],
+            "What Shield recorded in Play, and reading an evidence file or a server's export.",
         ),
         setting(
             Project,
