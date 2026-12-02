@@ -1170,7 +1170,7 @@ impl EditorApp {
                     .dropdown();
                 let button = ui
                     .add_enabled(!playing && can_play, button)
-                    .tip("Pick a terrain tool: sculpt, paint or generate.")
+                    .tip("Pick a terrain tool: sculpt, paint, grow grass or generate.")
                     .on_disabled_hover_text(if playing {
                         "Press Stop to edit."
                     } else {
@@ -1180,6 +1180,7 @@ impl EditorApp {
                     for tool in [
                         TerrainTool::Raise,
                         TerrainTool::Paint,
+                        TerrainTool::Grass,
                         TerrainTool::Water,
                         TerrainTool::Generate,
                     ] {
@@ -1234,6 +1235,14 @@ impl EditorApp {
                     .clicked()
                 {
                     self.view_cube = !self.view_cube;
+                }
+                let dial = RibbonButton::new(icons::WIND, "Wind").selected(self.wind_dial);
+                if ui
+                    .add(dial)
+                    .tip(format!("Show or hide the wind dial. {WIND_DIAL_HINT}"))
+                    .clicked()
+                {
+                    self.wind_dial = !self.wind_dial;
                 }
                 let grid = RibbonButton::new(icons::GRID_NINE, "Grid").selected(self.grid);
                 if ui
