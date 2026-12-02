@@ -152,6 +152,26 @@ pub trait GameSystem: Any {
     /// A player asked to activate `target` (`MessageKind::Activate`, from
     /// this device or another), for the server to serve.
     fn activation_requested(&self, _target: InstanceId, _player: InstanceId) {}
+
+    /// The Player `player` is joining this device's server (the local
+    /// player, or one from another device): it's in `Players`, and
+    /// `PlayerAdded` hasn't fired yet, so what a system puts in it is
+    /// there for the game's handlers (ItemService's containers from
+    /// PlayerSetup, with what was kept for the player).
+    fn player_joining(&self, _runtime: &ScriptRuntime, _world: &mut World, _player: InstanceId) {}
+
+    /// A player asked for `name` on `target` with `args`
+    /// (`MessageKind::Request`, from this device or another; the network
+    /// sets `player` from the connection), for the server to serve. Check
+    /// everything: a modified device can send anything.
+    fn requested(
+        &self,
+        _name: &str,
+        _target: InstanceId,
+        _player: InstanceId,
+        _args: &[crate::RemoteValue],
+    ) {
+    }
 }
 
 /// Services the API definitions (`definitions/tables.rs`) describe that
@@ -159,8 +179,15 @@ pub trait GameSystem: Any {
 /// `ScriptRuntime::new` lacks them, so `script`'s definition tests skip
 /// them and the `gameplay` crate's tests check them instead.
 #[doc(hidden)]
-pub const DESCRIBED_SYSTEM_SERVICES: &[&str] =
-    &["Cleanup", "DialogueService", "QuestService", "PathService"];
+pub const DESCRIBED_SYSTEM_SERVICES: &[&str] = &[
+    "Cleanup",
+    "DialogueService",
+    "QuestService",
+    "PathService",
+    "GameplayService",
+    "FactionService",
+    "ItemService",
+];
 
 /// Value types the API definitions describe that game systems make (a
 /// PathService's `Path`), skipped and checked as
@@ -177,6 +204,9 @@ pub const DESCRIBED_SYSTEM_METHODS: &[(ClassName, &str)] = &[
     (ClassName::Ability, "Activate"),
     (ClassName::Ability, "Cancel"),
     (ClassName::Model, "ApplyEffect"),
+    (ClassName::Model, "RemoveEffectsFrom"),
+    (ClassName::Model, "GetStatBase"),
+    (ClassName::Model, "SetStatBase"),
     (ClassName::Health, "TakeDamage"),
     (ClassName::Health, "Heal"),
     (ClassName::Humanoid, "MoveTo"),
@@ -479,6 +509,29 @@ pub fn send_activation(lua: &Lua, target: InstanceId, player: InstanceId) {
             player,
             kind: crate::MessageKind::Activate,
             args: Vec::new(),
+        });
+    }
+}
+
+/// From a LocalScript: asks the server's game systems for `name` on
+/// `target` for `player` (`MessageKind::Request`); the server's systems get
+/// [`GameSystem::requested`].
+pub fn send_request(
+    lua: &Lua,
+    name: &str,
+    target: InstanceId,
+    player: InstanceId,
+    args: Vec<crate::RemoteValue>,
+) {
+    if let Some(mut outbox) = lua.app_data_mut::<crate::remote::Outbox>() {
+        outbox.0.push(crate::Message {
+            to: Side::Server,
+            remote: target,
+            player,
+            kind: crate::MessageKind::Request {
+                name: name.to_owned(),
+            },
+            args,
         });
     }
 }

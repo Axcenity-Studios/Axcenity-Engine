@@ -404,6 +404,10 @@ pub enum ClassName {
     /// hand (`Equipped`). The default hotbar shows them while
     /// `HotbarEnabled` is on.
     Inventory,
+    /// Holds item records (feature expansion AE-01.2, `core::items`): a
+    /// player's backpack, a chest. Up to `Slots` records and `MaxWeight`,
+    /// of the category `Accepts`; scripts change them through ItemService.
+    ItemContainer,
     /// One front for a character (Phase 46), in its Model:
     /// it finds (or makes) the Model's controller, Health, Inventory and
     /// Animator, and its properties read and write theirs. It stores none
@@ -637,6 +641,7 @@ impl ClassName {
         ClassName::ClickDetector,
         ClassName::Tool,
         ClassName::Inventory,
+        ClassName::ItemContainer,
         ClassName::Humanoid,
         ClassName::HumanoidDescription,
         ClassName::Ability,
@@ -790,6 +795,7 @@ impl ClassName {
             ClassName::ClickDetector => "Clickable",
             ClassName::Tool => "Tool",
             ClassName::Inventory => "Inventory",
+            ClassName::ItemContainer => "ItemContainer",
             ClassName::Humanoid => "Avatar",
             ClassName::HumanoidDescription => "AvatarLook",
             ClassName::Ability => "Ability",
@@ -1238,6 +1244,10 @@ impl ClassName {
                 // On, players joining are put on it (on the one with the
                 // fewest players, when several are).
                 ("AutoAssignable", Value::Bool(true)),
+                // The faction its players' characters are in, when theirs
+                // has no `Faction` attribute (feature expansion AE-01.1).
+                // Empty: none.
+                ("Faction", Value::String(String::new())),
             ],
             ClassName::IntValue | ClassName::NumberValue => vec![("Value", Value::Number(0.0))],
             ClassName::StringValue => vec![("Value", Value::String(String::new()))],
@@ -2181,6 +2191,9 @@ impl ClassName {
                 // Tags, separated by commas, that stop it activating while
                 // its holder has any of them (such as "Stunned").
                 ("BlockedByTags", Value::String(String::new())),
+                // A condition (JSON, `gameplay::condition`) its holder must
+                // meet to activate it. Empty: none (AE-01.1).
+                ("Requires", Value::String(String::new())),
                 // Tags, separated by commas, its holder has while it's
                 // active.
                 ("GrantsTags", Value::String(String::new())),
@@ -2201,8 +2214,8 @@ impl ClassName {
                 // JumpHeight) or the Model's number attribute of this name.
                 ("Attribute", Value::String("Health".to_owned())),
                 // Add adds Amount (a negative Amount takes away; on Health
-                // it's damage), Multiply multiplies by it. Each stack does
-                // it again.
+                // it's damage), Multiply multiplies by it, Override sets it
+                // (AE-01.1). Each stack of Add or Multiply does it again.
                 (
                     "Operation",
                     Value::EnumItem(EnumItem {
@@ -2221,6 +2234,21 @@ impl ClassName {
                 // How many times applying it again adds to it. Applying it
                 // again also starts its Duration over.
                 ("MaxStacks", Value::Number(1.0)),
+                // What applying it again does (AE-01.1): Refresh (a stack,
+                // and the Duration starts over), Extend (adds Duration),
+                // Independent (another copy with its own time, up to
+                // MaxStacks) or Strongest (copies wait; the largest Amount
+                // applies).
+                (
+                    "StackPolicy",
+                    Value::EnumItem(EnumItem {
+                        enum_name: "EffectStackPolicy".to_owned(),
+                        item: "Refresh".to_owned(),
+                    }),
+                ),
+                // Who or what applied it (`ApplyEffect`'s second argument),
+                // so `RemoveEffectsFrom` can take back theirs.
+                ("Source", Value::Instance(None)),
                 // Tags, separated by commas, the Model has while it's
                 // active.
                 ("GrantsTags", Value::String(String::new())),
@@ -3288,6 +3316,25 @@ impl ClassName {
                 // nothing, for a game's own.
                 ("HotbarEnabled", Value::Bool(true)),
             ],
+            ClassName::ItemContainer => vec![
+                // How many records (slots) it holds; 0: no limit.
+                ("Slots", Value::Number(20.0)),
+                // The most its items may weigh together; 0: no limit.
+                ("MaxWeight", Value::Number(0.0)),
+                // The item category it takes (and those under it); empty:
+                // any.
+                ("Accepts", Value::String(String::new())),
+                // Every player's device gets its records (a chest); off:
+                // only the player it's under (their Backpack).
+                ("Public", Value::Bool(false)),
+                // Directly in a Player: its records are kept with the
+                // player's data by UserId and come back when they join
+                // again.
+                ("SaveWithPlayer", Value::Bool(false)),
+                // Comma-separated slot names ("Head,Chest,MainHand"): it's
+                // equipment, one item per slot; empty: not equipment.
+                ("EquipmentSlots", Value::String(String::new())),
+            ],
             ClassName::Humanoid => vec![
                 // On, dying breaks the Model's welds and joints (not its
                 // Ragdolls') and lets its parts fall.
@@ -3564,6 +3611,7 @@ impl ClassName {
             | ClassName::BindableFunction
             | ClassName::Model
             | ClassName::Inventory
+            | ClassName::ItemContainer
             | ClassName::HumanoidDescription
             | ClassName::GroupedParts
             | ClassName::Effect

@@ -437,6 +437,14 @@ Instance:HasTag(tag: string): boolean
 
 Whether this Instance has the tag `tag`.
 
+#### HasTagUnder
+
+```luau
+Instance:HasTagUnder(prefix: string): boolean
+```
+
+Whether this Instance has the tag `prefix` or one under it: a dot makes the hierarchy, so `"Status"` matches `Status.Stunned` (not `StatusBar`).
+
 #### GetTags
 
 ```luau

@@ -71,6 +71,9 @@ pub enum FindingKind {
     /// Windows and macOS find it, Linux doesn't, so a game works where it
     /// was made and misses the file on a Linux player or server.
     WrongCase,
+    /// A data table that breaks its kind (`table_kinds`), or a condition
+    /// cell that can't be read (feature expansion AE-01.1).
+    BadTable,
 }
 
 impl FindingKind {
@@ -85,6 +88,7 @@ impl FindingKind {
             Self::DuplicateFile => "duplicate-file",
             Self::OrphanedSidecar => "orphaned-sidecar",
             Self::WrongCase => "wrong-case",
+            Self::BadTable => "bad-table",
         }
     }
 
@@ -98,6 +102,7 @@ impl FindingKind {
             Self::DuplicateFile => "Duplicate file",
             Self::OrphanedSidecar => "Orphaned sidecar",
             Self::WrongCase => "Wrong letter case",
+            Self::BadTable => "Data table",
         }
     }
 }
@@ -641,6 +646,32 @@ impl Scan {
                         _ => {}
                     }
                 }
+            }
+        }
+        for (path, table) in &tables {
+            let Ok(table) = table else { continue };
+            for problem in crate::table_kinds::check(table) {
+                let site = match (&problem.row, &problem.column) {
+                    (Some(row), Some(column)) => Site::TableCell {
+                        file: path.clone(),
+                        row: row.clone(),
+                        column: column.clone(),
+                    },
+                    _ => Site::File { file: path.clone() },
+                };
+                let owner = match (&problem.row, &problem.column) {
+                    (Some(row), Some(column)) => format!("{path} ({row}.{column})"),
+                    (None, Some(column)) => format!("{path} (column {column})"),
+                    _ => path.clone(),
+                };
+                self.push(
+                    FindingKind::BadTable,
+                    owner,
+                    path.clone(),
+                    problem.message,
+                    site,
+                    None,
+                );
             }
         }
         for item in found {
