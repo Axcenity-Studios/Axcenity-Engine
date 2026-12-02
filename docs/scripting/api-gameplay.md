@@ -1,6 +1,6 @@
 # Gameplay framework
 
-Feature expansion AE-01 ([design](../research/feature-expansion/ae-01-gameplay.md)): the shared pieces that abilities, quests, shops, recipes and AI build on. Code: `crates/gameplay/src/condition.rs` (conditions, no Lua in it), `gameplay_service.rs` (`GameplayService`) and `faction.rs` (factions and `FactionService`). Tags, including `HasTagUnder` and `GetTaggedUnder`, are in [api-core.md](api-core.md); stats (`GetStatBase`, `SetStatBase`, Effects as modifiers) in [api-abilities.md](api-abilities.md#stats).
+Feature expansion AE-01 ([design](../research/feature-expansion/ae-01-gameplay.md)): the shared pieces that abilities, quests, shops, recipes and AI build on. Code: `crates/gameplay/src/condition.rs` (conditions, no Lua in it), `gameplay_service.rs` (`GameplayService`) and `faction.rs` (factions and `FactionService`). Tags, including `HasTagUnder` and `GetTaggedUnder`, are in [api-core.md](api-core.md); stats (`GetStatBase`, `SetStatBase`, Effects as modifiers) in [api-abilities.md](api-abilities.md#stats). The example is `crates/samples/projects/gameplay-foundations`: a factions, an abilities and an effects table; Q smites the factions the hero's is hostile to, once a `Requires` condition (Level 2, no `Status` tag) holds; Rage, Blessing and Frost change Strength as a stat, by their stacking policies. Its game tests are in `tests/`.
 
 ## Conditions
 
