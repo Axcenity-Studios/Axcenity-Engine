@@ -3569,6 +3569,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::ThirdPersonController,
+        "SwimDepth",
+        "0 to 1: how deep swimmable water must be for the character to swim, as a share of its height above its feet (0.7, its chest). Swimming, it floats with the surface this high up its body.",
+    ),
+    (
+        ClassName::ThirdPersonController,
+        "SwimSpeed",
+        "How fast the character swims across, in units a second. The water's WaterCurrent carries it too.",
+    ),
+    (
+        ClassName::ThirdPersonController,
+        "SwimVerticalSpeed",
+        "How fast the character swims up (holding Jump) or down (holding Crouch), in units a second. Jump at the surface leaps out of the water, as from the ground.",
+    ),
+    (
+        ClassName::ThirdPersonController,
         "CameraDistance",
         "How far behind the character the camera sits during Play, in units. The mouse wheel zooms it between CameraMinZoomDistance and CameraMaxZoomDistance and keeps the zoom here.",
     ),
@@ -3641,6 +3656,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::FirstPersonController,
         "CrouchSpeedScale",
         "0 to 1: how much of WalkSpeed or RunSpeed the character keeps while crouched.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "SwimDepth",
+        "0 to 1: how deep swimmable water must be for the character to swim, as a share of its height above its feet (0.7, its chest). Swimming, it floats with the surface this high up its body.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "SwimSpeed",
+        "How fast the character swims across, in units a second. The water's WaterCurrent carries it too.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "SwimVerticalSpeed",
+        "How fast the character swims up (holding Jump) or down (holding Crouch), in units a second. Jump at the surface leaps out of the water, as from the ground.",
     ),
     (
         ClassName::ThirdPersonController,
@@ -6136,7 +6166,7 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Humanoid,
         "StateChanged",
-        "Fires when the character's state changes. The handler gets the old and new `Enum.HumanoidStateType`: Running, Jumping, Freefall, Landed (for the frame it lands), Seated, Ragdoll or Dead. Swimming is reserved.",
+        "Fires when the character's state changes. The handler gets the old and new `Enum.HumanoidStateType`: Running, Jumping, Freefall, Landed (for the frame it lands), Seated, Swimming (in water deeper than its controller's SwimDepth), Ragdoll or Dead.",
     ),
     (
         ClassName::Humanoid,
