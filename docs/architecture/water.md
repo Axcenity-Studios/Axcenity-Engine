@@ -2,7 +2,7 @@
 
 Where the water is and what it does to what's in it: the advanced physics program's AP1 ([research/advanced-physics/README.md](../research/advanced-physics/README.md), section 8.1). How water is drawn is [rendering/water.md](../rendering/water.md).
 
-**Built so far (AP1a):** one query for where the water is, shared by every host and the server; the `WaterVolume` class; the water properties on Terrains and WaterVolumes; `workspace:GetWaterAt`. Nothing floats or swims yet: buoyancy and drag (AP1b), waves that move what floats (AP1c) and swimming (AP1d) follow.
+**Built so far:** one query for where the water is, shared by every host and the server; the `WaterVolume` class; the water properties on Terrains and WaterVolumes; `workspace:GetWaterAt` (AP1a). Parts float, sink and drift in it (buoyancy and drag, AP1b). Waves that move what floats (AP1c) and swimming (AP1d) follow.
 
 ## Bodies of water
 
@@ -35,7 +35,8 @@ The same on Terrains and WaterVolumes:
 | Property | Default | What it does |
 |---|---|---|
 | `FluidDensity` | 1 | The water's density in parts' units (fresh water's). Kept between 0.01 and 100. Plastic, Glass and Neon are 1.0 too, so they will hover (decision D1, Paul 2026-12-02: real units; Wood 0.35 floats, Metal 7.85 sinks) |
-| `FluidDrag`, `FluidAngularDrag` | 1, 1 | How fast what's under water loses speed and spin, a share a second |
+| `FluidDrag` | 1 | How hard the water drags on what moves through it: 1 is water (`physics::buoyancy::WATER_DRAG`, 6 a second, below), 0 none, more for mud |
+| `FluidAngularDrag` | 1 | Spin lost a second on top of that, by the share of the part under (rolling resistance for balls, which the drag above barely slows) |
 | `WaterCurrent` | (0, 0, 0) | How the water flows, units a second |
 | `Buoyancy` | true | Whether it holds things up (decision D2: on for terrain water too) |
 | `Swimmable` | true | Whether characters swim in it |
@@ -43,7 +44,19 @@ The same on Terrains and WaterVolumes:
 
 A WaterVolume also has the water's look (`WaterColor`, `WaterClarity`, `WaveHeight`, `WaveLength`, `WaveSpeed`, `WaveDirection`, `WaveVariation`, as a Terrain has), `Enabled` (off, it holds no water but is still drawn) and `Priority`. Its Part defaults: anchored, `CanCollide` and `CanQuery` off, no shadow, 32 × 8 × 32, `Color` a pale blue that tints what's seen through it. Insert it from the Explorer (Insert ▸ Water Volume, sunk so its surface is a unit below the focus point). The Properties panel's **Water** section shows these on both classes.
 
-A Part with a water material is still only drawn as water: to make it hold water, use a WaterVolume. Existing projects don't change: their terrain water gets the properties at their defaults, and nothing reads them until AP1b.
+A Part with a water material is still only drawn as water: to make it hold water, use a WaterVolume. Existing projects get the properties at their defaults, so what falls into their terrain water now floats or sinks by its density (decision D2).
+
+## Buoyancy and drag (AP1b)
+
+`physics/src/buoyancy.rs`, run before every fixed step after the movers (`Physics::step`), on the server and every host alike.
+
+- **Sample points.** Each collider gets up to 27 points, the middles of a grid of near-cubic cells over its box (cut evenly, so a symmetric part's points are symmetric), keeping those inside its shape. Each stands for an equal share of the shape's own volume (a ball floats by a ball's volume, not its box's). They're spread once and kept while the collider's shape is the same: a resized part spreads them again. A shape that can't say what's inside it (an open mesh) floats by its whole box.
+- **Buoyancy (Archimedes).** A point whose cell reaches the water is pushed up at that point by `FluidDensity × g × its volume × the share of its cell under`, where the share goes from 0 to 1 as the surface passes the cell's height in the world (its box's height when turned). Where the push lands is what makes a raft float level, list toward a load and right itself, and a tall float capsize. A part's mass is its density × volume in the same units (`material.rs`), so one less dense than the water floats with that share of it under, a denser one sinks, and one as dense hovers.
+- **Drag.** Every point under drags against its speed through the water (the current subtracted) with `WATER_DRAG × FluidDensity × FluidDrag × its volume under`. That one rule slows the body's move and its turn: the linear part per axis, decaying exponentially, and the turn through a matrix like an inertia of the points under, solved implicitly (`(1 + dt I⁻¹ J)⁻¹ ω`), so a very light part held under stops rather than shoots back. At rest floating, the drag's rate is `WATER_DRAG` itself (the water displaced weighs what the part does), so everything that floats settles in about a second, and a part twice as dense as water sinks at about `GRAVITY / 6` a second. `FluidAngularDrag` adds spin lost by the share under.
+- **Current.** The drag pulls toward the water's velocity, so what floats drifts with `WaterCurrent`.
+- **Cost.** Only awake dynamic bodies are looked at (a body added this frame counts); one whose colliders' boxes miss every body of water's bounds costs a box test. A body that comes to rest floating falls asleep like any other (buoyancy doesn't wake it), and costs nothing then. A world without water costs one check a step.
+- **Reading the water** (`core::water::WaterCache`): the bodies of water are read again only when a Terrain or WaterVolume (or its terrain data) changes, comes or goes; other changes to the Workspace's tree only cost a look through it. When the water changes, the bodies in it before or after are woken (`buoyancy::wake_in`), so a part asleep on a lake bed floats when a flood rises and one in a drained pool falls; parts elsewhere stay asleep.
+- **Not yet:** waves don't move what floats (AP1c), characters don't swim (AP1d), splashes and wakes (AP1e).
 
 ## Scripts
 
@@ -51,10 +64,13 @@ A Part with a water material is still only drawn as water: to make it hold water
 
 ## Multiplayer
 
-The class and its defaults raised `net::PROTOCOL_VERSION` to 21. The query reads only replicated properties and terrain data, so a server and its players agree on where the water is.
+The class and its defaults raised `net::PROTOCOL_VERSION` to 21. The query reads only replicated properties and terrain data, so a server and its players agree on where the water is. Buoyancy runs in `physics`, which needs no renderer, so a headless server floats parts itself and sends their motion as for any part (nothing new is sent).
 
 ## Tests
 
 - `core/src/water_tests.rs`: an empty world; a volume full to its top; turned volumes (a quarter turn about X, 45° about Z); a flood only where the ground is below its level and inside the footprint; painted water and a flood at the same level giving the same depth; priority, then the higher surface; values kept sane; a hole's water all the way down; both classes having the properties.
 - `script/src/water_tests.rs`: `GetWaterAt` from a script, nil above, an error for a non-Vector3.
+- `core/src/water_tests.rs` also: the cache reads the water again only when a Terrain or WaterVolume changes, comes or goes, terrain painting included.
+- `physics/src/buoyancy_tests.rs` (the section 8.1 criteria): a block half as dense as water settles half under (±5% in 3 s, under 0.05 a second after 5 s); densities 0.25 and 0.75 float by that share; density 2 sinks, slower than through air; density 1 hovers; a ball floats by its own volume; a 4-part welded raft floats as one part its size does (within 1% of its height); a raft tipped 15° rights itself and lists toward a welded load; an upright rod capsizes; a current carries what floats; `Buoyancy` off is the same as no water; water far away changes nothing (positions equal to the bit, no points spread); water poured onto a sleeping part lifts it, and water changing elsewhere leaves resting parts asleep; a resized part floats by its new size.
+- `physics/src/baseline_tests.rs` (`ap1b_floating_parts`, ignored, release): 200 and 1,000 parts dropped into a pool, the step and the buoyancy in it.
 - `scene/src/terrain_water.rs` (`volume_tests`): a WaterVolume (even with Shape Ball) drawn once, on the water grid at its box, with its own look; not drawn when fully see-through.
