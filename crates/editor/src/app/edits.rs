@@ -1377,28 +1377,8 @@ impl EditorApp {
         if self.ui_designer.graph_has_pointer() && !self.playing() && self.undo_graph() {
             return;
         }
-        if self.behavior.has_pointer() && !self.playing() && self.behavior.undo() {
-            return;
-        }
-        if self.dialogues.has_pointer() && !self.playing() && self.dialogues.undo() {
-            return;
-        }
-        // Tables are edited during Play too, so their undo works then.
-        if self.data_tables.has_pointer() && self.data_tables.undo() {
-            self.hand_over_tables();
-            return;
-        }
-        // So are materials: Play draws each edit.
-        if self.materials.has_pointer() && self.materials.undo() {
-            self.hand_over_materials();
-            return;
-        }
-        // The Model Studio has its own history while the mouse is over it.
-        if self.model_studio.has_pointer() && self.model_studio.undo() {
-            return;
-        }
-        // So does the Tree Studio: its recipe's edits.
-        if self.tree_studio.has_pointer() && !self.playing() && self.tree_studio.undo() {
+        // A studio under the pointer undoes its own document (`studios.rs`).
+        if self.step_studio(true).is_some() {
             return;
         }
         if !self.viewport.is_dragging() && !self.ui_designer.is_dragging() && !self.playing() {
@@ -1445,24 +1425,7 @@ impl EditorApp {
         if self.ui_designer.graph_has_pointer() && !self.playing() && self.redo_graph() {
             return;
         }
-        if self.behavior.has_pointer() && !self.playing() && self.behavior.redo() {
-            return;
-        }
-        if self.dialogues.has_pointer() && !self.playing() && self.dialogues.redo() {
-            return;
-        }
-        if self.data_tables.has_pointer() && self.data_tables.redo() {
-            self.hand_over_tables();
-            return;
-        }
-        if self.materials.has_pointer() && self.materials.redo() {
-            self.hand_over_materials();
-            return;
-        }
-        if self.model_studio.has_pointer() && self.model_studio.redo() {
-            return;
-        }
-        if self.tree_studio.has_pointer() && !self.playing() && self.tree_studio.redo() {
+        if self.step_studio(false).is_some() {
             return;
         }
         if !self.viewport.is_dragging() && !self.ui_designer.is_dragging() && !self.playing() {
