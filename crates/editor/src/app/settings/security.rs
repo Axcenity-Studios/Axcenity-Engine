@@ -451,9 +451,11 @@ fn policy_sections(
     ) {
         change = Some(Change::ServerMovedCharacters(on));
     }
-    ui.horizontal_wrapped(|ui| {
-        let label = ui.label("Players whose game content differs");
-        found(ui, &label, "Game content");
+    // The combo on a line of its own: a label and a combo side by side
+    // don't fit a narrow column.
+    let label = ui.label("Players whose game content differs:");
+    found(ui, &label, "Game content");
+    {
         let mut check = requirements.matching_content;
         egui::ComboBox::from_id_salt("shield content")
             .selected_text(content_words(check))
@@ -470,7 +472,7 @@ fn policy_sections(
         if check != requirements.matching_content {
             change = Some(Change::MatchingContent(check));
         }
-    });
+    }
 
     ui.add_space(space::S);
     section(ui, "Enforcement");
@@ -575,7 +577,7 @@ fn policy_sections(
     ui.horizontal_wrapped(|ui| {
         ui.add(
             egui::TextEdit::singleline(&mut state.new_event)
-                .desired_width(170.0)
+                .desired_width(ui.available_width().min(170.0))
                 .hint_text("SharedStorage.Shop.Buy"),
         );
         ui.add(
@@ -665,6 +667,7 @@ fn policy_sections(
 /// The form that adds a step to the ladder; the step, when Add is clicked.
 fn step_form(ui: &mut egui::Ui, step: &mut Step) -> Option<Step> {
     let mut added = None;
+    // A row each, starting with its combo, so a narrow column wraps them.
     ui.horizontal_wrapped(|ui| {
         egui::ComboBox::from_id_salt("shield new step")
             .selected_text(step.action.name())
@@ -673,23 +676,6 @@ fn step_form(ui: &mut egui::Ui, step: &mut Step) -> Option<Step> {
                     ui.selectable_value(&mut step.action, action, action.name());
                 }
             });
-        if step.action == Penalty::Restrict {
-            let category = step.category.get_or_insert(Category::Movement);
-            egui::ComboBox::from_id_salt("shield new step category")
-                .selected_text(format!("{category:?}").to_lowercase())
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(category, Category::Movement, "movement");
-                    ui.selectable_value(category, Category::Network, "network");
-                });
-            let seconds = step.seconds.get_or_insert(30.0);
-            ui.add(
-                egui::DragValue::new(seconds)
-                    .range(1.0..=86_400.0)
-                    .suffix(" s"),
-            );
-        } else {
-            step.seconds = None;
-        }
         if step.action == Penalty::Ban {
             let mut for_good = step.days.is_none();
             ui.checkbox(&mut for_good, "for good");
@@ -706,6 +692,28 @@ fn step_form(ui: &mut egui::Ui, step: &mut Step) -> Option<Step> {
         } else {
             step.days = None;
         }
+    });
+    if step.action == Penalty::Restrict {
+        ui.horizontal_wrapped(|ui| {
+            let category = step.category.get_or_insert(Category::Movement);
+            egui::ComboBox::from_id_salt("shield new step category")
+                .selected_text(format!("{category:?}").to_lowercase())
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(category, Category::Movement, "movement");
+                    ui.selectable_value(category, Category::Network, "network");
+                });
+            ui.label("for");
+            let seconds = step.seconds.get_or_insert(30.0);
+            ui.add(
+                egui::DragValue::new(seconds)
+                    .range(1.0..=86_400.0)
+                    .suffix(" s"),
+            );
+        });
+    } else {
+        step.seconds = None;
+    }
+    ui.horizontal_wrapped(|ui| {
         ui.label("at");
         let mut flags = step.flags.unwrap_or(0);
         ui.add(egui::DragValue::new(&mut flags).range(0..=10_000))
