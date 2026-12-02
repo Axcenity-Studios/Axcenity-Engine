@@ -659,6 +659,7 @@ impl Physics {
         // after: one asleep on a lake bed may float now, one in a pool
         // drained may fall.
         let before = buoyancy::regions(self.water.bodies());
+        let clock = world.game_clock();
         if let (water, true) = self.water.update(world) {
             let regions = [before, buoyancy::regions(water)].concat();
             buoyancy::wake_in(&regions, &mut self.rapier.bodies, &self.rapier.colliders);
@@ -692,7 +693,11 @@ impl Physics {
                 &mut self.learned,
             );
             self.pushed.extend(movers::bodies(&self.movers));
-            // After the movers: buoyancy adds to their forces.
+            // After the movers: buoyancy adds to their forces, with the
+            // waves where they are at this step on the game's clock (the
+            // frame's clock is where its last step ends).
+            self.water
+                .set_time(clock - (self.unsimulated_seconds - STEP_SECONDS).max(0.0));
             #[cfg(test)]
             let floating = std::time::Instant::now();
             self.floats.apply(
