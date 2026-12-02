@@ -300,7 +300,16 @@ pub(crate) fn world_needs(folder: &Path, world: &World) -> Vec<String> {
                 continue;
             };
             match kind {
-                AssetKind::Model => needed.push(Pick::of_mesh_id(path).0.to_owned()),
+                AssetKind::Model => {
+                    let file = Pick::of_mesh_id(path).0;
+                    // A Fracture's connections go with its pieces (AP3a).
+                    if let Some(connections) = axcenity_assets::fracture_graph_path(file)
+                        && folder.join(&connections).is_file()
+                    {
+                        needed.push(connections);
+                    }
+                    needed.push(file.to_owned());
+                }
                 AssetKind::Folder => needed.extend(files_under(folder, path)),
                 _ => needed.push(path.to_owned()),
             }

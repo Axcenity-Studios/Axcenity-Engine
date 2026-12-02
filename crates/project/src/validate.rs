@@ -1283,6 +1283,8 @@ impl Scan {
 pub(crate) fn refs(class: ClassName) -> Vec<(&'static str, AssetKind)> {
     match class {
         ClassName::MeshPart | ClassName::UnionOperation => vec![("MeshId", AssetKind::Model)],
+        // A Fracture's pieces (Phase 42); its connections go with them.
+        ClassName::Fracture => vec![("PiecesId", AssetKind::Model)],
         ClassName::Sound => vec![("SoundId", AssetKind::Audio)],
         ClassName::ImageLabel => vec![("Image", AssetKind::Texture)],
         ClassName::ParticleEmitter => vec![("Texture", AssetKind::Texture)],
