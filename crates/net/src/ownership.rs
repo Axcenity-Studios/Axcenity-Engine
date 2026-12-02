@@ -654,13 +654,15 @@ impl CharacterCheck {
             None => speed,
         };
         // On a ladder or a wall where it was or is (AP2d), it climbs: up
-        // and along at ClimbSpeed, held up however high. Looked for only
-        // when needed, as it casts rays round the character.
+        // and along at ClimbSpeed, held up however high. Beside a wall with
+        // WallJump on, it may launch again as from the ground. Looked for
+        // only when needed, as it casts rays round the character.
         let climb_speed = f64::from(axcenity_character::climb::climb_speed(world, controller));
+        let holds_on = axcenity_character::climb::holds_on(world, controller);
         let mut clung = None;
         let mut clinging = || {
             *clung.get_or_insert_with(|| {
-                climb_speed > 0.0
+                holds_on
                     && [was, to]
                         .into_iter()
                         .any(|at| clings(world, check.assets, check.character, controller, at))

@@ -473,6 +473,8 @@ pub(super) const GROUPS: [(&str, &[&str]); 39] = [
             "WallClimb",
             "MantleHeight",
             "LedgeGrab",
+            "WallJump",
+            "SlopeSlide",
             "TurnSpeed",
             "CameraDistance",
             "CameraMinZoomDistance",

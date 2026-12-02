@@ -35,7 +35,9 @@ mod predict;
 mod push;
 pub mod rig;
 mod seat;
+mod slide;
 mod swim;
+mod wall_jump;
 
 pub use predict::{CharacterState, ClimbState, Drive, FeelState};
 pub use seat::SeatChange;
@@ -253,6 +255,12 @@ struct Fall {
     /// what it holds. It's then neither grounded nor airborne, and
     /// doesn't fall.
     climb: Option<climb::Hold>,
+    /// A wall jump's kick away from the wall, units a second across the
+    /// ground (x, z), fading (AP2d, `wall_jump.rs`); 0 without one.
+    kick: [f32; 2],
+    /// While it slides down a steep slope (AP2d, `slide.rs`), how fast
+    /// across the ground (x, z).
+    slide: Option<[f32; 2]>,
     /// Seconds before it may grab again after leaping off or letting go;
     /// while it hangs from a ledge it just grabbed, before pushing toward
     /// the wall pulls it up.
@@ -883,7 +891,24 @@ impl Controllers {
             // It leapt off or let go: that press is spent.
             pressed = false;
         }
-        if feel::jumps(fall, &feel, jump, pressed, dt) {
+        // Jump pressed in the air beside a wall, with WallJump on: up as
+        // from the ground, and kicked away from the wall (AP2d).
+        let mut walled = false;
+        if pressed
+            && !fall.grounded
+            && wall_jump::on(world, id)
+            && let Some([nx, nz]) = wall_jump::wall(world, assets, &body, &limits)
+        {
+            fall.velocity = (2.0 * GRAVITY * limits.jump_height).sqrt();
+            fall.airborne = true;
+            fall.kick = [nx * speed, nz * speed];
+            fall.jumps = 1;
+            fall.buffer = 0.0;
+            fall.cut = input.jump && feel.cutoff > 0.0;
+            walled = true;
+            pressed = false;
+        }
+        if feel::jumps(fall, &feel, jump && !walled, pressed, dt) {
             // The same launch speed whatever the Workspace's Gravity:
             // JumpHeight is how high it reaches at the default, so in
             // lower gravity characters jump higher, as parts fly.
@@ -899,9 +924,21 @@ impl Controllers {
         if fall.velocity <= 0.0 {
             fall.cut = false;
         }
+        let (dx, dz) = wall_jump::kicked(&mut fall.kick, (dx, dz), speed * dt, dt);
         let (start_x, start_z) = (body.pivot_x, body.pivot_z);
         let mut pushing = push::Pushing::new(number(world, id, "PushForce").unwrap_or(0.0));
-        let slices = (dx.hypot(dz) / MAX_SLICE).ceil().clamp(1.0, MAX_SLICES);
+        // Down a steep slope with SlopeSlide on, it slides (AP2d).
+        let slid = if slide::on(world, id) {
+            slide::slide(world, assets, &mut body, &limits, fall, (dx, dz), speed, dt)
+        } else {
+            fall.slide = None;
+            false
+        };
+        let slices = if slid {
+            0.0
+        } else {
+            (dx.hypot(dz) / MAX_SLICE).ceil().clamp(1.0, MAX_SLICES)
+        };
         for _ in 0..slices as usize {
             let (sx, sz) = (dx / slices, dz / slices);
             move_slice(
@@ -921,6 +958,9 @@ impl Controllers {
         }
         if dt > 0.0 {
             fall.run = [(body.pivot_x - start_x) / dt, (body.pivot_z - start_z) / dt];
+        }
+        if fall.grounded {
+            fall.kick = [0.0, 0.0];
         }
         if let Some(speed) = fall.landed.take() {
             self.landings.push((id, speed));
@@ -1058,6 +1098,12 @@ impl Controllers {
     /// from a ledge or mantles (AP2d).
     pub fn climbing(&self, id: InstanceId) -> bool {
         self.falls.get(&id).is_some_and(|fall| fall.climb.is_some())
+    }
+
+    /// Whether the character `id` drives is sliding down a steep slope
+    /// (AP2d, `SlopeSlide`).
+    pub fn sliding(&self, id: InstanceId) -> bool {
+        self.falls.get(&id).is_some_and(|fall| fall.slide.is_some())
     }
 
     /// What the character `id` drives holds on to, if anything (AP2d).

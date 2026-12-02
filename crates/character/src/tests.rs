@@ -11,6 +11,7 @@ mod pushing;
 mod riding;
 mod sweep;
 mod swim;
+mod traverse;
 
 const FRAME: f32 = 1.0 / 60.0;
 

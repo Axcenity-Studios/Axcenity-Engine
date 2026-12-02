@@ -703,8 +703,9 @@ fn shimmy(
 /// across from it and with its feet `feet` below it, is beside something
 /// controller `id` lets it hold on to (the server's check of a climbing,
 /// hanging or mantling character, `net`'s `CharacterCheck`): a ladder,
-/// with `WallClimb` a wall, and with `MantleHeight` or `LedgeGrab` a
-/// ledge whose top is no further than its height from its root. Looks
+/// with `WallClimb` or `WallJump` a wall, and with `MantleHeight` or
+/// `LedgeGrab` a ledge whose top is no further than its height from its
+/// root. Looks
 /// round it in eight directions, at its feet, its root and as far above,
 /// a little further than a grab reaches. Never with `ClimbSpeed` 0.
 pub fn clings(
@@ -717,7 +718,8 @@ pub fn clings(
     feet: f32,
 ) -> bool {
     let grip = Grip::read(world, id);
-    if !grip.looks() {
+    let wall_jump = crate::wall_jump::on(world, id);
+    if !grip.looks() && !wall_jump {
         return false;
     }
     let slope_cos = Limits::read(world, id).slope_cos;
@@ -745,6 +747,14 @@ pub fn clings(
             if climbable(world, &hit, grip.walls, slope_cos) {
                 return true;
             }
+            // A wall it may jump off.
+            if wall_jump
+                && hit.distance > 0.0
+                && hit.normal.y.abs() < UPRIGHT
+                && hit.normal.y < slope_cos - 1e-4
+            {
+                return true;
+            }
             if !ledges || hit.distance <= 0.0 || hit.normal.y.abs() >= UPRIGHT {
                 return false;
             }
@@ -757,6 +767,13 @@ pub fn clings(
                 .is_some_and(|top| top.distance > 0.0 && top.normal.y >= slope_cos - 1e-4)
         })
     })
+}
+
+/// Whether controller `id` may be held up beside something: it climbs,
+/// mantles, hangs from ledges or wall jumps. When false, [`clings`] is
+/// always false and needn't be asked.
+pub fn holds_on(world: &World, id: InstanceId) -> bool {
+    Grip::read(world, id).looks() || crate::wall_jump::on(world, id)
 }
 
 /// `ClimbSpeed` of controller `id`, units a second, when it holds on to
