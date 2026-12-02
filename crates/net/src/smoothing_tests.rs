@@ -279,3 +279,52 @@ end)
         "every crate is near where the server has it"
     );
 }
+
+#[test]
+fn every_device_keeps_the_servers_game_clock_shown_a_moment_behind() {
+    // AP1c: the waves that move what floats run on this clock.
+    let (mut server, mut players) = three_players();
+    // A jittery network.
+    server.network.emulate(Conditions {
+        latency: Duration::from_millis(40),
+        jitter: Duration::from_millis(15),
+        loss: 0.0,
+    });
+    // Something moving, so motion flows as in a game, for the first half.
+    server
+        .scripts
+        .run_command(
+            &mut server.world,
+            r#"
+local crate = Instance.new("Part")
+crate.Anchored = true
+crate.Parent = workspace
+task.spawn(function()
+    for i = 1, 60 do
+        crate.Position = Vector3.new(i * 0.1, 5, 0)
+        task.wait()
+    end
+end)
+"#,
+        )
+        .unwrap();
+    let mut last = vec![f64::MIN; players.len()];
+    for frame in 0..240 {
+        frames(&mut server, &mut players, 1);
+        let server_clock = server.world.game_clock();
+        for (player, last) in players.iter().zip(&mut last) {
+            let clock = player.world.game_clock();
+            if frame > 30 {
+                // About the delay behind, plus the network's lag.
+                let behind = server_clock - clock;
+                assert!(
+                    (0.05..0.4).contains(&behind),
+                    "frame {frame}: {behind} s behind the server"
+                );
+                // And it never goes back, even with nothing moving.
+                assert!(clock >= *last, "frame {frame}: {clock} after {last}");
+            }
+            *last = clock;
+        }
+    }
+}

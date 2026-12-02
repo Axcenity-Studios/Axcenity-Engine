@@ -132,6 +132,10 @@ const FROZEN_VIEW_LENGTH: f32 = 60.0;
 const AGENT_PATH_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 150, 40);
 /// Contact points and their push (roadmap G15).
 const CONTACT_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 90, 200);
+/// The Water overlay's points under water and their pushes (AP1e), and
+/// those above the surface.
+const WATER_COLOR: egui::Color32 = egui::Color32::from_rgb(60, 220, 255);
+const DRY_POINT_COLOR: egui::Color32 = egui::Color32::from_rgb(150, 150, 150);
 /// A moving body's center of mass while it's simulated.
 const AWAKE_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 200, 60);
 /// A body rapier has put to sleep.
@@ -473,6 +477,10 @@ pub struct OverlayToggles {
     /// During Play: each moving body's center of mass, coloured by
     /// whether it's awake or asleep (roadmap G15).
     pub bodies: bool,
+    /// During Play: each moving body's buoyancy sample points near water,
+    /// with an arrow up as long as the water pushes it (advanced physics
+    /// AP1e).
+    pub water: bool,
     /// With Workspace streaming on, what streams around the camera, while
     /// editing too (roadmap R16).
     pub streaming: bool,
@@ -502,6 +510,7 @@ impl OverlayToggles {
             || self.constraints
             || self.contacts
             || self.bodies
+            || self.water
             || self.streaming
             || self.light_probes
             || self.culling
@@ -946,7 +955,12 @@ impl Viewport {
             spline_drag: None,
             spline_press: false,
             handle_drag: None,
-            particles: Particles::new(),
+            // What's dragged into water while editing isn't a dive (AP1e).
+            particles: {
+                let mut particles = Particles::new();
+                particles.set_splashes(false);
+                particles
+            },
             terrain_stroke: false,
             plugin_press: false,
             terrain: TerrainCache::new(),
@@ -1709,7 +1723,14 @@ impl Viewport {
         ));
         draw_list.ui.extend(console);
         axcenity_scene::attach_ui_textures(&mut draw_list.ui, assets);
-        draw_list.time = shader_time(ui, &draw_list);
+        let shown_time = shader_time(ui, &draw_list);
+        // In Play, the game's clock (AP1c), so the drawn waves are the
+        // ones what floats rides.
+        draw_list.time = if game_playing {
+            world.game_clock() as f32
+        } else {
+            shown_time
+        };
         // Behind the loading screen, everything in the world is sent, seen
         // from here or not, so the editor is ready to look around in.
         if self.opening {

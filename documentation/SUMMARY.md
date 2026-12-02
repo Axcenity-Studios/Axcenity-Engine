@@ -155,6 +155,7 @@
     * [MotionBlurEffect](api/classes/MotionBlurEffect.md)
     * [GraphicsVolume](api/classes/GraphicsVolume.md)
     * [WeatherVolume](api/classes/WeatherVolume.md)
+    * [WaterVolume](api/classes/WaterVolume.md)
     * [ExposureEffect](api/classes/ExposureEffect.md)
     * [FogEffect](api/classes/FogEffect.md)
     * [BloomEffect](api/classes/BloomEffect.md)

@@ -793,7 +793,10 @@ pub(super) fn v3(v: axcenity_core::Vector3) -> Vec3 {
 /// during Play: each contact point as a dot with a line along the way it
 /// pushes the first part out, longer the harder it pushed; and each moving
 /// body's center of mass as a cross in a ring, yellow while it's simulated
-/// and blue once it's asleep.
+/// and blue once it's asleep. The Water overlay (AP1e): each buoyancy
+/// sample point of a moving body that reached water, a cyan dot with an
+/// arrow up as long as the water pushes there (2 units for the hardest
+/// push shown), or a grey dot above the surface.
 pub(crate) fn paint_physics(
     painter: &egui::Painter,
     screen: &Screen,
@@ -840,6 +843,29 @@ pub(crate) fn paint_physics(
                         color,
                     );
                 }
+            }
+        }
+    }
+    if overlays.water {
+        let hardest = view
+            .floats
+            .iter()
+            .map(|point| point.push)
+            .fold(0.0_f32, f32::max);
+        let stroke = egui::Stroke::new(1.5_f32, WATER_COLOR);
+        for point in &view.floats {
+            let at = v3(point.point);
+            let Some(dot) = screen.point(at) else {
+                continue;
+            };
+            if point.push <= 0.0 || hardest <= 0.0 {
+                painter.circle_filled(dot, 2.0, DRY_POINT_COLOR);
+                continue;
+            }
+            painter.circle_filled(dot, 2.5, WATER_COLOR);
+            let length = 2.0 * point.push / hardest;
+            if let Some(line) = screen.line(at, at + Vec3::Y * length) {
+                painter.line_segment(line, stroke);
             }
         }
     }
