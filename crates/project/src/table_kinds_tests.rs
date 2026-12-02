@@ -95,7 +95,7 @@ fn property_columns_fit_their_properties_and_conditions_read() {
     effects.kind = Some("weapons".to_owned());
     assert_eq!(
         check(&effects)[0].message,
-        "`weapons` isn't a kind of table; the kinds are factions, abilities, effects"
+        "`weapons` isn't a kind of table; the kinds are factions, abilities, effects, items"
     );
 }
 
@@ -104,10 +104,43 @@ fn property_columns_fit_their_properties_and_conditions_read() {
 fn the_sample_tables_of_each_kind_check_clean() {
     let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../samples/projects/gameplay-foundations/assets/data");
-    for kind in TABLE_KINDS {
-        let path = data.join(format!("{}.data.json", kind.name));
+    for kind in ["factions", "abilities", "effects"] {
+        let path = data.join(format!("{kind}.data.json"));
         let table = DataTable::from_json(&std::fs::read_to_string(&path).unwrap()).unwrap();
-        assert_eq!(table.kind.as_deref(), Some(kind.name));
+        assert_eq!(table.kind.as_deref(), Some(kind));
         assert_eq!(check(&table), [], "{}", path.display());
     }
+}
+
+#[test]
+fn an_items_table_checks_its_columns_stacks_and_equipment() {
+    let mut table = new_table("items").unwrap();
+    assert!(check(&table).is_empty());
+    table
+        .add_column("Stat.Strength", ColumnType::Number)
+        .unwrap();
+    table.add_column("Stat.Luck", ColumnType::String).unwrap();
+    table.remove_column("Weight");
+    table.add_column("Weight", ColumnType::Boolean).unwrap();
+    let sword = table.add_row("sword", None);
+    table
+        .set_cell(&sword, "EquipSlot", text("MainHand"))
+        .unwrap();
+    table
+        .set_cell(&sword, "MaxStack", Cell::Integer(5))
+        .unwrap();
+    let arrow = table.add_row("arrow", None);
+    table
+        .set_cell(&arrow, "MaxStack", Cell::Integer(0))
+        .unwrap();
+    let messages: Vec<String> = check(&table).into_iter().map(|p| p.message).collect();
+    assert_eq!(
+        messages,
+        [
+            "Stat.Luck is a bonus to a stat: a Number, not String",
+            "an items table's Weight column is Number or Integer, not Boolean",
+            "equipment doesn't stack: an item with an EquipSlot has MaxStack 1",
+            "MaxStack is at least 1 (1: each one is its own)",
+        ]
+    );
 }

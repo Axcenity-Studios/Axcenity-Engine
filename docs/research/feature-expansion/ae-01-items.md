@@ -2,7 +2,7 @@
 
 Feature expansion AE-01.2 ([roadmap](README.md), wave 1, item 5), after the shared foundations of [ae-01-gameplay.md](ae-01-gameplay.md). It follows AE-D2 (approved 2026-12-02): item **definitions** live in typed data tables, item **instances** are server-held records with stable IDs, and Instances exist only for what lies in the world or is in hand. Tools stay as they are.
 
-**State (2026-12-02):** designed; nothing built. No choice here needs Paul: every default below follows AE-D2 and the brief's rules (server authority, performance as acceptance, no duplication). Anything that would change a game's design is a property with today's behaviour as its default.
+**State (2026-12-02):** designed; PR 1 built (`core::items`, the `items` kind, saving in slots). No choice here needs Paul: every default below follows AE-D2 and the brief's rules (server authority, performance as acceptance, no duplication). Anything that would change a game's design is a property with today's behaviour as its default.
 
 ## What exists
 
