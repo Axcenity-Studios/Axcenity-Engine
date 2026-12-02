@@ -136,6 +136,10 @@ pub enum ColumnType {
     Reference {
         table: String,
     },
+    /// A condition's JSON text (`crate::condition`), or `""` for none:
+    /// Asset Check and the Data Table tab say when one can't be read
+    /// (feature expansion AE-01.1).
+    Condition,
 }
 
 impl ColumnType {
@@ -151,6 +155,7 @@ impl ColumnType {
             ColumnType::Enum { .. } => "Enum".to_owned(),
             ColumnType::Asset { asset } => format!("{} path", asset.label()),
             ColumnType::Reference { table } => format!("Row of {table}"),
+            ColumnType::Condition => "Condition".to_owned(),
         }
     }
 
@@ -165,9 +170,10 @@ impl ColumnType {
             ColumnType::Enum { options } => {
                 Cell::Text(options.first().cloned().unwrap_or_default())
             }
-            ColumnType::String | ColumnType::Asset { .. } | ColumnType::Reference { .. } => {
-                Cell::Text(String::new())
-            }
+            ColumnType::String
+            | ColumnType::Asset { .. }
+            | ColumnType::Reference { .. }
+            | ColumnType::Condition => Cell::Text(String::new()),
         }
     }
 }
@@ -222,6 +228,10 @@ impl Row {
 /// A data table: its columns, then its rows in order.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DataTable {
+    /// What kind of table it is (`"factions"`, `"abilities"`), which
+    /// `project::table_kinds` checks its columns against; `None` for a
+    /// table of any shape (feature expansion AE-01.1).
+    pub kind: Option<String>,
     pub columns: Vec<Column>,
     pub rows: Vec<Row>,
 }
@@ -243,6 +253,8 @@ pub enum DataTableError {
 /// The file as JSON shapes, before each cell is read by its column.
 #[derive(Default, Serialize, Deserialize)]
 struct TableFile {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    kind: Option<String>,
     #[serde(default)]
     columns: Vec<Column>,
     #[serde(default)]
@@ -261,6 +273,7 @@ impl DataTable {
     pub fn from_json(text: &str) -> Result<DataTable, DataTableError> {
         let file: TableFile = serde_json::from_str(text).map_err(DataTableError::Format)?;
         let mut table = DataTable {
+            kind: file.kind.filter(|kind| !kind.is_empty()),
             columns: file.columns,
             rows: Vec::new(),
         };
@@ -312,6 +325,7 @@ impl DataTable {
     /// so the same table is always the same text.
     pub fn to_json(&self) -> String {
         let file = TableFile {
+            kind: self.kind.clone(),
             columns: self.columns.clone(),
             rows: self
                 .rows
@@ -517,7 +531,8 @@ fn expected(kind: &ColumnType) -> &'static str {
         ColumnType::String
         | ColumnType::Enum { .. }
         | ColumnType::Asset { .. }
-        | ColumnType::Reference { .. } => "text",
+        | ColumnType::Reference { .. }
+        | ColumnType::Condition => "text",
     }
 }
 
@@ -547,7 +562,8 @@ fn read_cell(kind: &ColumnType, json: &Json) -> Option<Cell> {
         ColumnType::String
         | ColumnType::Enum { .. }
         | ColumnType::Asset { .. }
-        | ColumnType::Reference { .. } => Cell::Text(json.as_str()?.to_owned()),
+        | ColumnType::Reference { .. }
+        | ColumnType::Condition => Cell::Text(json.as_str()?.to_owned()),
     })
 }
 

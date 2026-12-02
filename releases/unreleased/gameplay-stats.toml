@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "gameplay"
+title = "Lasting effects stack in a fixed order and come off exactly"
+details = "A lasting Effect is now a modifier on its stat: the current value is (base + Adds) × Multiplies, worked out again whenever one comes or goes, so an Add and a Multiply removed in either order give the starting value back exactly. model:GetStatBase(name) reads the value without them, and SetStatBase (Scripts) changes it. Costs and other changes made meanwhile still count once the effect ends. While effects are on a stat its base is kept as the attribute <name>Base, so a world saved mid-effect loads the same."
+features = ["gameplay.abilities", "gameplay.framework"]
+prs = [713]

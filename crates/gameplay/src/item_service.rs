@@ -1,0 +1,452 @@
+//! `game:GetService("ItemService")` (feature expansion AE-01.2): scripts'
+//! side of the item rules in [`crate::items`]. Scripts change items; both
+//! sides read them (a ClientScript reads what its device has). Every
+//! change is a transaction that returns `true`, or `false` and why it was
+//! refused; a wrong argument is an error. `Changed(container)` fires on
+//! both sides after each change, with the other change events.
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
+use axcenity_core::items::{ItemId, ItemRecord};
+use axcenity_core::{InstanceId, Value, World};
+use axcenity_script::system::{self, type_name};
+use axcenity_script::{GameSystem, LuaInstance, ScriptRuntime, Side, lent_world, lent_world_mut};
+use mlua::{FromLua, IntoLua, Lua, MetaMethod, MultiValue, Table, UserData, UserDataMethods};
+
+use crate::items::{self, Ledger, Target};
+
+const SERVICE: &str = "ItemService";
+
+/// What the system keeps between calls: the ledger and the containers
+/// whose `Changed` hasn't fired yet.
+#[derive(Default)]
+struct ItemState {
+    ledger: Ledger,
+    changed: Vec<InstanceId>,
+}
+
+#[derive(Clone, Default)]
+struct Shared(Rc<RefCell<ItemState>>);
+
+/// The ItemService system. Both sides have one.
+#[derive(Clone, Default)]
+pub struct ItemService {
+    state: Shared,
+}
+
+impl ItemService {
+    /// What was given and taken through ItemService so far.
+    pub fn ledger(&self) -> Ledger {
+        self.state.0.borrow().ledger.clone()
+    }
+}
+
+/// The service, as scripts see it.
+#[derive(Clone, Copy)]
+struct LuaItemService;
+
+fn bad(method: &str, why: impl std::fmt::Display) -> mlua::Error {
+    mlua::Error::runtime(format!("ItemService:{method}: {why}"))
+}
+
+fn container_arg(lua: &Lua, value: mlua::Value, method: &str) -> mlua::Result<InstanceId> {
+    match LuaInstance::from_lua(value.clone(), lua) {
+        Ok(LuaInstance(id)) => Ok(id),
+        Err(_) => Err(bad(
+            method,
+            format!(
+                "a container is an ItemContainer, not a {}",
+                type_name(lua, &value)
+            ),
+        )),
+    }
+}
+
+fn id_arg(lua: &Lua, value: &mlua::Value, method: &str) -> mlua::Result<ItemId> {
+    match value {
+        mlua::Value::Integer(n) if *n > 0 => Ok(ItemId(*n as u64)),
+        mlua::Value::Number(n) if *n >= 1.0 && n.fract() == 0.0 => Ok(ItemId(*n as u64)),
+        other => Err(bad(
+            method,
+            format!(
+                "an item's ID is a whole number from GetItems, not {}",
+                shown(lua, other)
+            ),
+        )),
+    }
+}
+
+fn count_arg(lua: &Lua, value: Option<mlua::Value>, method: &str) -> mlua::Result<Option<u32>> {
+    match value {
+        None | Some(mlua::Value::Nil) => Ok(None),
+        Some(mlua::Value::Integer(n)) if n >= 1 && n <= i64::from(u32::MAX) => Ok(Some(n as u32)),
+        Some(mlua::Value::Number(n))
+            if n >= 1.0 && n.fract() == 0.0 && n <= f64::from(u32::MAX) =>
+        {
+            Ok(Some(n as u32))
+        }
+        Some(other) => Err(bad(
+            method,
+            format!(
+                "a count is a whole number of at least 1, not {}",
+                shown(lua, &other)
+            ),
+        )),
+    }
+}
+
+fn shown(lua: &Lua, value: &mlua::Value) -> String {
+    match value {
+        mlua::Value::Integer(n) => n.to_string(),
+        mlua::Value::Number(n) => n.to_string(),
+        mlua::Value::String(s) => format!("\"{}\"", s.to_string_lossy()),
+        other => format!("a {}", type_name(lua, other)),
+    }
+}
+
+/// An item attribute's value: a boolean, number or string (nil removes).
+fn attribute_arg(lua: &Lua, value: mlua::Value, method: &str) -> mlua::Result<Option<Value>> {
+    match value {
+        mlua::Value::Nil => Ok(None),
+        mlua::Value::Boolean(b) => Ok(Some(Value::Bool(b))),
+        mlua::Value::Integer(n) => Ok(Some(Value::Number(n as f64))),
+        mlua::Value::Number(n) if n.is_finite() => Ok(Some(Value::Number(n))),
+        mlua::Value::String(s) => Ok(Some(Value::String(s.to_string_lossy()))),
+        other => Err(bad(
+            method,
+            format!(
+                "an item's attribute is a boolean, a finite number or a string, not {}",
+                shown(lua, &other)
+            ),
+        )),
+    }
+}
+
+fn attributes_arg(lua: &Lua, value: Option<mlua::Value>) -> mlua::Result<BTreeMap<String, Value>> {
+    let mut attributes = BTreeMap::new();
+    let Some(mlua::Value::Table(table)) = value else {
+        return match value {
+            None | Some(mlua::Value::Nil) => Ok(attributes),
+            Some(other) => Err(bad(
+                "Give",
+                format!("the attributes are a table, not {}", shown(lua, &other)),
+            )),
+        };
+    };
+    for pair in table.pairs::<mlua::Value, mlua::Value>() {
+        let (key, value) = pair?;
+        let mlua::Value::String(key) = key else {
+            return Err(bad("Give", "an attribute's name is a string"));
+        };
+        if let Some(value) = attribute_arg(lua, value, "Give")? {
+            attributes.insert(key.to_string_lossy(), value);
+        }
+    }
+    Ok(attributes)
+}
+
+fn value_to_lua(lua: &Lua, value: &Value) -> mlua::Result<mlua::Value> {
+    match value {
+        Value::Bool(b) => Ok(mlua::Value::Boolean(*b)),
+        Value::Number(n) => Ok(mlua::Value::Number(*n)),
+        Value::String(s) => s.as_str().into_lua(lua),
+        _ => Ok(mlua::Value::Nil),
+    }
+}
+
+/// A record as scripts read it: `{Id, Item, Count, Durability, Attributes}`.
+fn record_table(lua: &Lua, record: &ItemRecord) -> mlua::Result<Table> {
+    let table = lua.create_table()?;
+    table.set("Id", record.id.0)?;
+    table.set("Item", record.item.as_str())?;
+    table.set("Count", record.count)?;
+    table.set("Durability", record.durability)?;
+    let attributes = lua.create_table()?;
+    for (name, value) in &record.attributes {
+        attributes.set(name.as_str(), value_to_lua(lua, value)?)?;
+    }
+    table.set("Attributes", attributes)?;
+    Ok(table)
+}
+
+/// Refuses a change from a ClientScript.
+fn server_only(lua: &Lua, method: &str) -> mlua::Result<()> {
+    if system::side(lua) == Side::Client {
+        return Err(mlua::Error::runtime(format!(
+            "ItemService:{method} only works in a Script, because items are the server's to \
+             change. This is a ClientScript, which runs on the player's device: ask the server \
+             with a NetworkEvent's FireServer."
+        )));
+    }
+    Ok(())
+}
+
+/// `true`, or `false` and why.
+fn outcome(lua: &Lua, result: Result<(), String>) -> mlua::Result<MultiValue> {
+    let mut out = MultiValue::new();
+    match result {
+        Ok(()) => out.push_back(mlua::Value::Boolean(true)),
+        Err(why) => {
+            out.push_back(mlua::Value::Boolean(false));
+            out.push_back(why.into_lua(lua)?);
+        }
+    }
+    Ok(out)
+}
+
+/// Runs a change with the World and the ledger, noting the containers it
+/// changed when it worked.
+fn changing(
+    lua: &Lua,
+    method: &str,
+    containers: &[InstanceId],
+    change: impl FnOnce(&mut World, &mut Ledger) -> Result<(), String>,
+) -> mlua::Result<Result<(), String>> {
+    server_only(lua, method)?;
+    let shared = lua
+        .app_data_ref::<Shared>()
+        .map(|shared| shared.clone())
+        .ok_or_else(|| bad(method, "ItemService isn't set up"))?;
+    let result = {
+        let mut world = lent_world_mut(lua)?;
+        let mut state = shared.0.borrow_mut();
+        change(&mut world, &mut state.ledger)
+    };
+    if result.is_ok() {
+        let mut state = shared.0.borrow_mut();
+        for &container in containers {
+            if !state.changed.contains(&container) {
+                state.changed.push(container);
+            }
+        }
+    }
+    Ok(result)
+}
+
+impl UserData for LuaItemService {
+    fn add_fields<F: mlua::UserDataFields<Self>>(fields: &mut F) {
+        fields.add_field_method_get("Changed", |_, _| Ok(system::signal(SERVICE, "Changed")));
+    }
+
+    fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
+        methods.add_method(
+            "Give",
+            |lua,
+             _,
+             (container, item, count, attributes): (
+                mlua::Value,
+                String,
+                Option<mlua::Value>,
+                Option<mlua::Value>,
+            )| {
+                let container = container_arg(lua, container, "Give")?;
+                let count = count_arg(lua, count, "Give")?.unwrap_or(1);
+                let attributes = attributes_arg(lua, attributes)?;
+                let assets = system::assets(lua);
+                let result = changing(lua, "Give", &[container], |world, ledger| {
+                    items::give(world, &assets, ledger, container, &item, count, attributes)
+                })?;
+                outcome(lua, result)
+            },
+        );
+        methods.add_method(
+            "Take",
+            |lua, _, (container, target, count): (mlua::Value, mlua::Value, Option<mlua::Value>)| {
+                let container = container_arg(lua, container, "Take")?;
+                let target = match &target {
+                    mlua::Value::String(item) => Target::Item(item.to_string_lossy()),
+                    other => Target::Record(id_arg(lua, other, "Take")?),
+                };
+                let count = count_arg(lua, count, "Take")?;
+                let result = changing(lua, "Take", &[container], |world, ledger| {
+                    items::take(world, ledger, container, &target, count)
+                })?;
+                outcome(lua, result)
+            },
+        );
+        methods.add_method(
+            "Move",
+            |lua,
+             _,
+             (from, to, id, count): (
+                mlua::Value,
+                mlua::Value,
+                mlua::Value,
+                Option<mlua::Value>,
+            )| {
+                let from = container_arg(lua, from, "Move")?;
+                let to = container_arg(lua, to, "Move")?;
+                let id = id_arg(lua, &id, "Move")?;
+                let count = count_arg(lua, count, "Move")?;
+                let assets = system::assets(lua);
+                let result = changing(lua, "Move", &[from, to], |world, _| {
+                    items::move_item(world, &assets, from, to, id, count)
+                })?;
+                outcome(lua, result)
+            },
+        );
+        methods.add_method(
+            "MoveAll",
+            |lua, _, (from, to): (mlua::Value, mlua::Value)| {
+                let from = container_arg(lua, from, "MoveAll")?;
+                let to = container_arg(lua, to, "MoveAll")?;
+                let assets = system::assets(lua);
+                let result = changing(lua, "MoveAll", &[from, to], |world, _| {
+                    items::move_all(world, &assets, from, to)
+                })?;
+                outcome(lua, result)
+            },
+        );
+        methods.add_method(
+            "Split",
+            |lua, _, (container, id, count): (mlua::Value, mlua::Value, mlua::Value)| {
+                let container = container_arg(lua, container, "Split")?;
+                let id = id_arg(lua, &id, "Split")?;
+                let count = count_arg(lua, Some(count), "Split")?.unwrap_or(0);
+                let mut made = None;
+                let result = changing(lua, "Split", &[container], |world, _| {
+                    made = Some(items::split(world, container, id, count)?);
+                    Ok(())
+                })?;
+                let mut out = MultiValue::new();
+                match (result, made) {
+                    (Ok(()), Some(new)) => out.push_back(new.0.into_lua(lua)?),
+                    (Err(why), _) => {
+                        out.push_back(mlua::Value::Nil);
+                        out.push_back(why.into_lua(lua)?);
+                    }
+                    (Ok(()), None) => out.push_back(mlua::Value::Nil),
+                }
+                Ok(out)
+            },
+        );
+        methods.add_method(
+            "Swap",
+            |lua, _, (container, a, b): (mlua::Value, usize, usize)| {
+                let container = container_arg(lua, container, "Swap")?;
+                let result = changing(lua, "Swap", &[container], |world, _| {
+                    items::swap(world, container, a, b)
+                })?;
+                outcome(lua, result)
+            },
+        );
+        methods.add_method(
+            "SetDurability",
+            |lua, _, (container, id, value): (mlua::Value, mlua::Value, Option<f64>)| {
+                let container = container_arg(lua, container, "SetDurability")?;
+                let id = id_arg(lua, &id, "SetDurability")?;
+                if value.is_some_and(|v| !v.is_finite()) {
+                    return Err(bad(
+                        "SetDurability",
+                        "a durability is a finite number or nil",
+                    ));
+                }
+                let result = changing(lua, "SetDurability", &[container], |world, _| {
+                    items::change(world, container, id, |record| record.durability = value)
+                })?;
+                outcome(lua, result)
+            },
+        );
+        methods.add_method(
+            "SetItemAttribute",
+            |lua, _, (container, id, name, value): (mlua::Value, mlua::Value, String, mlua::Value)| {
+                let container = container_arg(lua, container, "SetItemAttribute")?;
+                let id = id_arg(lua, &id, "SetItemAttribute")?;
+                let value = attribute_arg(lua, value, "SetItemAttribute")?;
+                let result = changing(lua, "SetItemAttribute", &[container], |world, _| {
+                    items::change(world, container, id, |record| match value {
+                        Some(value) => {
+                            record.attributes.insert(name, value);
+                        }
+                        None => {
+                            record.attributes.remove(&name);
+                        }
+                    })
+                })?;
+                outcome(lua, result)
+            },
+        );
+        methods.add_method("GetItems", |lua, _, container: mlua::Value| {
+            let container = container_arg(lua, container, "GetItems")?;
+            let world = lent_world(lua)?;
+            world.get(container).ok_or_else(system::destroyed)?;
+            let list = lua.create_table()?;
+            for record in world.items().records(container) {
+                list.push(record_table(lua, record)?)?;
+            }
+            Ok(list)
+        });
+        methods.add_method("GetItem", |lua, _, id: mlua::Value| {
+            let id = id_arg(lua, &id, "GetItem")?;
+            let world = lent_world(lua)?;
+            let Some((container, record)) = world.items().find(id) else {
+                return Ok(mlua::Value::Nil);
+            };
+            let table = record_table(lua, record)?;
+            table.set("Container", LuaInstance(container))?;
+            Ok(mlua::Value::Table(table))
+        });
+        methods.add_method(
+            "Count",
+            |lua, _, (container, item): (mlua::Value, String)| {
+                let container = container_arg(lua, container, "Count")?;
+                let world = lent_world(lua)?;
+                Ok(items::count(&world, container, &item))
+            },
+        );
+        methods.add_method("Weight", |lua, _, container: mlua::Value| {
+            let container = container_arg(lua, container, "Weight")?;
+            let assets = system::assets(lua);
+            let world = lent_world(lua)?;
+            items::weight(&assets, world.items().records(container))
+                .map_err(|why| bad("Weight", why))
+        });
+        methods.add_meta_method(MetaMethod::ToString, |_, _, ()| Ok(SERVICE));
+    }
+}
+
+impl GameSystem for ItemService {
+    fn services(&self) -> &'static [&'static str] {
+        &[SERVICE]
+    }
+
+    fn service(&self, lua: &Lua, _name: &str) -> mlua::Result<mlua::Value> {
+        LuaItemService.into_lua(lua)
+    }
+
+    fn type_name(&self, data: &mlua::AnyUserData) -> Option<&'static str> {
+        data.is::<LuaItemService>().then_some(SERVICE)
+    }
+
+    fn added(&self, lua: &Lua) {
+        lua.set_app_data(self.state.clone());
+    }
+
+    /// Fires `Changed(container)` on both sides for each changed container
+    /// that's still there.
+    fn fire_events(&self, runtime: &mut ScriptRuntime, world: &mut World) -> bool {
+        let changed = std::mem::take(&mut self.state.0.borrow_mut().changed);
+        let changed: Vec<InstanceId> = changed
+            .into_iter()
+            .filter(|&id| world.contains(id))
+            .collect();
+        if changed.is_empty() {
+            return false;
+        }
+        for side in [Side::Server, Side::Client] {
+            runtime.run_on(side, world, |lua| {
+                for &container in &changed {
+                    system::fire(lua, SERVICE, "Changed", LuaInstance(container));
+                }
+            });
+            runtime.fire_change_rounds(world);
+        }
+        true
+    }
+}
+
+#[cfg(test)]
+#[path = "item_service_tests.rs"]
+mod tests;

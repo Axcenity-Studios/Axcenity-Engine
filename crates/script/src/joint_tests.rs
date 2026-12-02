@@ -88,10 +88,15 @@ fn actuator_type_takes_its_own_items_or_their_names() {
             print(hinge.ActuatorType == Enum.ActuatorType.Motor)
             print(pcall(function() hinge.ActuatorType = Enum.Material.Neon end))
             print(pcall(function() hinge.ActuatorType = \"Fast\" end))
-            print(pcall(function() hinge.CurrentAngle = 5 end))"
+            print(pcall(function() hinge.CurrentAngle = 5 end))
+            print(pcall(function() hinge.ActuatorType = Enum.FracturePattern.Uniform end))"
         ),
     );
     assert_eq!(output[0], "true");
+    assert!(
+        output[4].starts_with("false") && output[4].contains("ActuatorType"),
+        "{output:?}"
+    );
     assert!(
         output[1].contains("must be an Enum.ActuatorType item, not a Material"),
         "{output:?}"
@@ -133,4 +138,30 @@ fn only_the_right_classes_have_current_values() {
     );
     assert_eq!(output[0], "0");
     assert!(output[1].starts_with("false"), "{output:?}");
+}
+
+#[test]
+fn properties_the_engine_keeps_are_read_only_even_without_game_systems() {
+    // A bare runtime (the edit Console, plugins) has no gameplay systems,
+    // and core's schema still refuses these (ADR-0059).
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    let output = run(
+        &mut runtime,
+        &mut world,
+        r#"
+        local inventory = Instance.new("Inventory")
+        local seat = Instance.new("Seat")
+        print(pcall(function() inventory.Equipped = nil end))
+        print(pcall(function() seat.Occupant = nil end))
+        "#,
+    );
+    assert!(
+        output[0].contains("Inventory.Equipped is read-only"),
+        "{output:?}"
+    );
+    assert!(
+        output[1].contains("Seat.Occupant is read-only"),
+        "{output:?}"
+    );
 }
