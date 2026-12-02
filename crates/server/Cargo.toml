@@ -35,6 +35,8 @@ log.workspace = true
 memory-stats.workspace = true
 profiling.workspace = true
 serde_json.workspace = true
+# The master server heartbeat (`--master-url`).
+ureq.workspace = true
 axcenity-workspace-hack.workspace = true
 
 [dev-dependencies]
@@ -45,6 +47,13 @@ axcenity-relay.workspace = true
 minisign.workspace = true
 
 [features]
+default = ["dedicated-server"]
+# The headless dedicated server's contract, for a container build:
+# `cargo build -p axcenity-server --no-default-features --features dedicated-server`.
+# The crate never depends on a window, GPU or audio (`scripts/check-crates.py`
+# fails the build if it does), so the feature turns nothing off: it names
+# the build a panel's egg runs.
+dedicated-server = []
 # Sends profiler spans to Tracy (roadmap I1): `--features profile-tracy`.
 profile-tracy = ["profiling/profile-with-tracy"]
 
