@@ -1,0 +1,5 @@
+category = "fix"
+subsystem = "editor"
+title = "The editor no longer crashes with a stack overflow as it starts on Windows"
+details = "A debug build of the editor on Windows stopped with \"thread 'main' has overflowed its stack\" before its window opened: Windows gives a program's main thread 1 MiB unless the program asks for more, and the unoptimized editor builds its state there. The editor and the player now ask for 8 MiB, what Linux and macOS give."
+prs = [696]

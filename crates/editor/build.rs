@@ -10,6 +10,9 @@
 //! Markdown file's path relative to `documentation/` and its text. The
 //! generated API pages (`documentation/api/`) are left out: the editor's
 //! API Reference shows the same entries.
+//!
+//! And gives the program's main thread an 8 MiB stack on Windows
+//! (`main_thread_stack`).
 
 use std::env;
 use std::fmt::Write as _;
@@ -52,6 +55,28 @@ fn main() {
     fs::write(target, out).unwrap();
 
     write_doc_files(&manifest_dir.join("../../documentation"));
+    main_thread_stack();
+}
+
+/// The main thread's stack, in bytes: the 8 MiB Linux and macOS give it.
+const MAIN_THREAD_STACK: u64 = 8 * 1024 * 1024;
+
+/// Windows gives a program's main thread the stack its executable asks for,
+/// 1 MiB unless told otherwise. A debug editor builds its whole state
+/// (`EditorApp::new`, several hundred KiB) there and overflows before the
+/// window opens, so the linker is told to ask for as much as Linux and
+/// macOS give. Only address space is set aside: pages are used as the stack
+/// grows into them.
+fn main_thread_stack() {
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return;
+    }
+    if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        println!("cargo:rustc-link-arg-bins=/STACK:{MAIN_THREAD_STACK}");
+    } else {
+        // MinGW's linkers (GNU ld and LLVM's lld).
+        println!("cargo:rustc-link-arg-bins=-Wl,--stack,{MAIN_THREAD_STACK}");
+    }
 }
 
 /// Writes `doc_files.rs`: every `.md` and `.png` under `documentation/` but `api/`.
