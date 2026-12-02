@@ -833,6 +833,7 @@ dependencies = [
  "image",
  "log",
  "memory-stats",
+ "minisign",
  "muda",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
@@ -1338,6 +1339,7 @@ dependencies = [
  "env_logger",
  "log",
  "memory-stats",
+ "minisign",
  "profiling",
  "serde_json",
 ]
@@ -1347,8 +1349,11 @@ name = "axcenity-shield"
 version = "0.3.0-alpha.1"
 dependencies = [
  "axcenity-workspace-hack",
+ "minisign",
+ "minisign-verify",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "thiserror 2.0.21",
 ]
 
