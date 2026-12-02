@@ -40,7 +40,7 @@ The feature expansion program (AE-01: items, combat, progression, crafting, game
 It is built in steps, each its own pull request:
 
 1. **Property enums** (this ADR's first step): `schema::PROPERTY_ENUMS` lists every enum a property holds as `Value::EnumItem`, with its items. `World::set_property` and world files refuse an item that isn't in its property's enum, or that belongs to another enum, with a message that lists the items. Scripts' `Enum.X:GetEnumItems()` and the editor's dropdowns read it.
-2. **Property info**: a `PropertyInfo` per class property (name, kind, default, enum, and flags for script read-only, editor section, saved-if-changed, motion and replicated), derived from `default_properties` plus flag tables, with tests that each table entry names a real property.
+2. **Property info**: a `PropertyInfo` per class property (name, default and so kind, enum items, motion, and why scripts may only read it), derived from `default_properties` plus tables in `schema.rs`, with tests that each table entry names a real property. Facts that belong to one reader (an editor section, the replicated list) join it with that reader in step 3.
 3. **Readers**: script definitions, the editor's sections and read-only rules, and the network's motion and replicated lists read `PropertyInfo`, one crate per pull request, each removing its copy.
 
 Enums with a Rust type of their own (`Material`, `PartType`, `TextureChannel`, `ParticleType`, `ToneMapping`) stay typed. Enums no property holds (`KeyCode`, graphics settings, `RaycastFilterType`, `HumanoidStateType`) stay with the scripts that use them, since `core` has no engine-crate dependencies.
