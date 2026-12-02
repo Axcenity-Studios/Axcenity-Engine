@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "gameplay"
+title = "Drop and pick up items"
+details = "ItemService:Drop puts items in the world as a small pickup with a Pick up prompt, and Pickup or the prompt puts them back in a bag. Nothing is made or lost on the way, every player sees what's lying about, and save slots keep it. ClientScripts ask with RequestDrop and RequestPickup, which the server checks (within 12 studs)."
+features = ["gameplay.framework"]
+prs = [0]

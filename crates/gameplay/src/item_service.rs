@@ -17,14 +17,15 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use axcenity_core::items::{ItemId, ItemRecord};
-use axcenity_core::{InstanceId, Value, World};
-use axcenity_script::system::{self, type_name};
+use axcenity_core::{ClassName, InstanceId, Value, World};
+use axcenity_script::system::{self, LuaVector3, type_name};
 use axcenity_script::{GameSystem, LuaInstance, ScriptRuntime, Side, lent_world, lent_world_mut};
 use mlua::{FromLua, IntoLua, Lua, MetaMethod, MultiValue, Table, UserData, UserDataMethods};
 
 use crate::item_keeping::{self, Keeping};
 use crate::item_requests::{self, ItemRequest};
 use crate::items::{self, Ledger, Target};
+use crate::world_items;
 
 const SERVICE: &str = "ItemService";
 
@@ -479,6 +480,104 @@ impl UserData for LuaItemService {
                 Ok(ask(lua, request))
             },
         );
+        methods.add_method(
+            "Drop",
+            |lua,
+             _,
+             (container, id, count, position): (
+                mlua::Value,
+                mlua::Value,
+                Option<mlua::Value>,
+                Option<mlua::Value>,
+            )| {
+                let container = container_arg(lua, container, "Drop")?;
+                let id = id_arg(lua, &id, "Drop")?;
+                let count = count_arg(lua, count, "Drop")?;
+                let position = match position {
+                    None | Some(mlua::Value::Nil) => None,
+                    Some(value) => Some(
+                        LuaVector3::from_lua(value.clone(), lua)
+                            .map_err(|_| {
+                                bad(
+                                    "Drop",
+                                    format!("a position is a Vector3, not {}", shown(lua, &value)),
+                                )
+                            })?
+                            .0,
+                    ),
+                };
+                let assets = system::assets(lua);
+                let mut model = None;
+                let result = changing(lua, "Drop", |world, _| {
+                    let at = match position {
+                        Some(at) => at,
+                        None => world
+                            .get(container)
+                            .and_then(|c| c.parent())
+                            .and_then(|player| world_items::drop_position(world, player))
+                            .ok_or_else(|| {
+                                "with no position, Drop needs a container in a Player with a \
+                                 character"
+                                    .to_owned()
+                            })?,
+                    };
+                    model = Some(world_items::drop(world, &assets, container, id, count, at)?);
+                    Ok(())
+                })?;
+                let mut out = MultiValue::new();
+                match (result, model) {
+                    (Ok(()), Some(model)) => out.push_back(LuaInstance(model).into_lua(lua)?),
+                    (Err(why), _) => {
+                        out.push_back(mlua::Value::Nil);
+                        out.push_back(why.into_lua(lua)?);
+                    }
+                    (Ok(()), None) => out.push_back(mlua::Value::Nil),
+                }
+                Ok(out)
+            },
+        );
+        methods.add_method(
+            "Pickup",
+            |lua, _, (world_item, container): (mlua::Value, mlua::Value)| {
+                let world_item = match LuaInstance::from_lua(world_item.clone(), lua) {
+                    Ok(LuaInstance(id)) => id,
+                    Err(_) => {
+                        return Err(bad(
+                            "Pickup",
+                            format!("a world item is its Model, not {}", shown(lua, &world_item)),
+                        ));
+                    }
+                };
+                let container = container_arg(lua, container, "Pickup")?;
+                let assets = system::assets(lua);
+                let result = changing(lua, "Pickup", |world, _| {
+                    world_items::pickup(world, &assets, world_item, container)
+                })?;
+                outcome(lua, result)
+            },
+        );
+        methods.add_method(
+            "RequestDrop",
+            |lua, _, (container, id, count): (mlua::Value, mlua::Value, Option<mlua::Value>)| {
+                client_only(lua, "RequestDrop", "Drop")?;
+                let request = ItemRequest::Drop {
+                    container: container_arg(lua, container, "RequestDrop")?,
+                    id: id_arg(lua, &id, "RequestDrop")?,
+                    count: count_arg(lua, count, "RequestDrop")?,
+                };
+                Ok(ask(lua, request))
+            },
+        );
+        methods.add_method("RequestPickup", |lua, _, world_item: mlua::Value| {
+            client_only(lua, "RequestPickup", "Pickup")?;
+            let Ok(LuaInstance(world_item)) = LuaInstance::from_lua(world_item.clone(), lua) else {
+                return Err(bad(
+                    "RequestPickup",
+                    format!("a world item is its Model, not {}", shown(lua, &world_item)),
+                ));
+            };
+            Ok(ask(lua, ItemRequest::Pickup { world_item }))
+        });
         methods.add_meta_method(MetaMethod::ToString, |_, _, ()| Ok(SERVICE));
     }
 }
@@ -512,6 +611,44 @@ impl GameSystem for ItemService {
             keeping, ledger, ..
         } = &mut *state;
         keeping.restore_pending(world, &mut runtime.saves_mut(), ledger);
+    }
+
+    /// A world item's Pickup prompt picks it up for the local player: on
+    /// this device's server at once, or as a request to the server this
+    /// device follows.
+    fn prompt_triggered(
+        &self,
+        runtime: &mut ScriptRuntime,
+        world: &mut World,
+        prompt: InstanceId,
+        _input: &axcenity_script::PromptInput,
+    ) {
+        let is_pickup = world
+            .get(prompt)
+            .is_some_and(|p| p.class() == ClassName::ProximityPrompt && p.name() == "Pickup");
+        let Some(container) = is_pickup
+            .then(|| world_items::world_item_container(world, prompt))
+            .flatten()
+        else {
+            return;
+        };
+        let Some(player) = runtime.local_player() else {
+            return;
+        };
+        let world_item = world
+            .get(container)
+            .and_then(|c| c.parent())
+            .unwrap_or(container);
+        let request = ItemRequest::Pickup { world_item };
+        if runtime.is_client_only() {
+            runtime.run_on(Side::Client, world, |lua| {
+                let (target, args) = request.to_message();
+                system::send_request(lua, request.name(), target, player, args);
+            });
+        } else {
+            self.state.0.borrow_mut().requests.push((player, request));
+            runtime.fire_changes(world);
+        }
     }
 
     fn requested(

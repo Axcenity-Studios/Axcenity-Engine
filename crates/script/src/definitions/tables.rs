@@ -1272,6 +1272,23 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 returns: "number",
             },
             Function {
+                name: "Drop",
+                doc: "Drops `count` (all) of the record `id` into the world at `position` (with none: a little ahead of the character of the Player the container is in), as a world item: a Model in the Workspace with a part, a `Pickup` InteractPrompt and a Public ItemContainer named `WorldItem` holding the record. Returns the Model, or nil and why. The record moves, so nothing is made or lost. Scripts only.",
+                params: &[
+                    ("container", "Instance"),
+                    ("id", "number"),
+                    ("count", "number?"),
+                    ("position", "Vector3?"),
+                ],
+                returns: "(Instance?, string?)",
+            },
+            Function {
+                name: "Pickup",
+                doc: "Moves everything in the world item (its Model) into the container, all or nothing; the Model goes once it's empty. A player picks one up with its `Pickup` prompt, into the first ItemContainer directly in their Player that takes it. Scripts only.",
+                params: &[("worldItem", "Instance"), ("container", "Instance")],
+                returns: "(boolean, string?)",
+            },
+            Function {
                 name: "RequestMove",
                 doc: "From a ClientScript: asks the server to move `count` (all) of the record `id` between two containers the local player may use (their own, under their Player or character, or a Public one within 12 studs of their character). The server checks again and runs `Move`; returns whether it asked. A refusal fires `RequestRefused` on the server.",
                 params: &[
@@ -1290,6 +1307,22 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                     ("id", "number"),
                     ("count", "number"),
                 ],
+                returns: "boolean",
+            },
+            Function {
+                name: "RequestDrop",
+                doc: "From a ClientScript: asks the server to drop `count` (all) of the record `id` from a container the local player may use, a little ahead of their character. Returns whether it asked.",
+                params: &[
+                    ("container", "Instance"),
+                    ("id", "number"),
+                    ("count", "number?"),
+                ],
+                returns: "boolean",
+            },
+            Function {
+                name: "RequestPickup",
+                doc: "From a ClientScript: asks the server to pick up the world item (its Model) into the local player's own containers, as its `Pickup` prompt does. It must be within 12 studs of their character. Returns whether it asked.",
+                params: &[("worldItem", "Instance")],
                 returns: "boolean",
             },
             Function {

@@ -42,6 +42,7 @@ pub mod stats;
 mod story;
 pub mod tool;
 mod tool_system;
+pub mod world_items;
 
 #[cfg(test)]
 mod ability_tests;
