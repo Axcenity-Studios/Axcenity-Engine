@@ -82,6 +82,9 @@ impl HostIo for App {
     fn prepare_physics(&mut self) {
         let held = self.network.held_parts(&self.sim.world, &self.sim.scripts);
         self.sim.physics.set_held(held);
+        // Players' characters riding parts physics moves (AP2a).
+        let riders = self.network.riders(&self.sim.world);
+        self.sim.physics.add_riders(riders);
         self.set_far_physics_sleep();
     }
 
