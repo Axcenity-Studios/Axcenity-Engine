@@ -229,7 +229,10 @@ mod tests {
             "net.movement.speed" | "net.physics.part-speed" => {
                 format!(" burst={BURST} slack={SLACK}")
             }
-            "net.movement.wall" | "net.physics.part-wall" => {
+            "net.movement.wall" => {
+                format!(" depth={WALL_DEPTH} shallow={SHALLOW} skips={SKIPS} at=root+probes")
+            }
+            "net.physics.part-wall" => {
                 format!(" depth={WALL_DEPTH} shallow={SHALLOW} skips={SKIPS}")
             }
             "net.movement.air" => format!(
@@ -264,7 +267,7 @@ mod tests {
             "net.protocol.unreadable@1 Protocol/Medium/Certain \"sent a message the server can't read\"",
             "net.protocol.server-only@1 Protocol/Medium/Certain \"sent a message only the server sends\"",
             "net.movement.speed@1 Movement/Medium/Medium \"moved its character faster than it can go\" burst=0.25 slack=2",
-            "net.movement.wall@1 Movement/Medium/Medium \"moved its character through a wall\" depth=0.3 shallow=0.25 skips=4",
+            "net.movement.wall@2 Movement/Medium/Medium \"moved its character through a wall\" depth=0.3 shallow=0.25 skips=4 at=root+probes",
             "net.movement.air@1 Movement/Medium/Medium \"kept its character in the air\" reach=1.5 grace=0.3 slack=2 gravity=196.2",
             "net.movement.seat@1 Movement/Low/Medium \"claimed a seat it can't sit in\" reach=6",
             "net.physics.part-speed@1 Physics/Medium/Medium \"moved a part faster than physics does\" burst=0.25 slack=2",
