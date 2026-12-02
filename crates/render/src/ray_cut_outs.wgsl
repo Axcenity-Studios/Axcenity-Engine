@@ -20,12 +20,27 @@ struct CutOut {
 // texture isn't cut out: its texture coordinates there (the triangle's
 // three, by where it was hit, through the material's own scale, turn and
 // offset), and the alpha at them against the cutoff.
-fn cut_out_covers(hit: RayIntersection) -> bool {
+fn cut_out_covers(hit: RayIntersection, origin: vec3<f32>, direction: vec3<f32>) -> bool {
     // The item hit: its instance's first slot plus the geometry hit (swaying
     // plants bent by the wind share an instance, renderer/ray_tracing.rs).
     let cut = cut_outs[hit.instance_custom_data + hit.geometry_index];
     if cut.mesh.y == 0u {
-        return true;
+        // No holes. z 1: a solid item seen apart from where it's drawn (at
+        // rest while the wind sways it, or its stand-in), whose own rays
+        // start on the drawn surface inside or behind it
+        // (`CutOutRaw::passing_own_rays`): a ray passes through it from
+        // inside (rays' front faces are clockwise, a mesh's outside
+        // counter-clockwise), and nearer than the wind carries it at the
+        // height hit (its ground, 1 over its height and its reach in
+        // `uv_offset`).
+        if cut.mesh.z == 0u {
+            return true;
+        }
+        if hit.front_face {
+            return false;
+        }
+        let up = clamp(((origin + direction * hit.t).y - cut.uv_offset.x) * cut.uv_offset.y, 0.0, 1.0);
+        return hit.t > cut.uv_offset.z * up * 1.25;
     }
     let corner = (cut.mesh.x + hit.primitive_index) * 3u;
     let b = hit.barycentrics;
@@ -45,7 +60,7 @@ fn trace_through_holes(desc: RayDesc) -> RayIntersection {
     rayQueryInitialize(&query, ray_scene, desc);
     while rayQueryProceed(&query) {
         let candidate = rayQueryGetCandidateIntersection(&query);
-        if candidate.kind == RAY_QUERY_INTERSECTION_TRIANGLE && cut_out_covers(candidate) {
+        if candidate.kind == RAY_QUERY_INTERSECTION_TRIANGLE && cut_out_covers(candidate, desc.origin, desc.dir) {
             rayQueryConfirmIntersection(&query);
         }
     }

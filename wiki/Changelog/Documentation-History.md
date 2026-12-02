@@ -12,6 +12,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 
 | Date | Pages | Change | By |
 |---|---|---|---|
+| 2026-12-02 | Asset-Pipeline/Importers | glTF `extras` `axcenity_surface` and `axcenity_uv_scale`: fracture pieces of a Brick or Wood part keep its look | Claude |
 | 2026-12-02 | Development/Security-Testing, Asset-Pipeline/Importers | First hunt: relay Bind reflection (SH-001), USD texture and layer paths (SH-002, SH-003) | Claude |
 | 2026-12-02 | Development/Security-Testing (new), Development/Testing-Strategy, Home, Changelog | Security testing: the security-hunt method adapted from Claude-BugHunter, trust boundaries B1–B16, `scripts/security-check.py`, the ledger | Claude |
 | 2026-12-02 | Editor/Specialized-Editors | Tree Studio realism pass: real-size leaf sprays, calibrated colours, PBR (ORM) bark and leaves, species gallery with pictures | Claude |

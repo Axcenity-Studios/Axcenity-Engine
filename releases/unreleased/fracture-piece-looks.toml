@@ -1,0 +1,9 @@
+category = "fix"
+subsystem = "physics"
+title = "Broken parts keep their Brick, Wood and other textured looks"
+details = "A Part made of a textured Material (Brick, Wood, Marble, Concrete, Metal and the rest) lost its texture the moment it broke: its pieces turned a flat color. Generate now writes the look into the pieces, repeating it at the part's TileSize as the part was drawn, and an InteriorMaterial with a texture covers the broken faces too. Fractures generated before this need Generate again."
+features = ["physics.destruction"]
+prs = [754]
+stability = "experimental"
+public = true
+evidence = "verified"
