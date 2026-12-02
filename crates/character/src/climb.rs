@@ -36,13 +36,24 @@ pub(crate) struct Grip {
     speed: f32,
     /// `WallClimb`: any wall too steep to walk climbs, not only ladders.
     walls: bool,
+    /// Whether the game has a ladder anywhere: without one, and without
+    /// `WallClimb`, nothing is looked for (walking costs what it did).
+    ladders: bool,
 }
 
 impl Grip {
     pub(crate) fn read(world: &World, id: InstanceId) -> Self {
+        let walls = flag(world, id, "WallClimb");
+        let ladders = world.tagged_iter(LADDER).next().is_some();
         Self {
-            speed: number(world, id, "ClimbSpeed").unwrap_or(8.0).max(0.0),
-            walls: flag(world, id, "WallClimb"),
+            // Not read when there's nothing to climb.
+            speed: if walls || ladders {
+                number(world, id, "ClimbSpeed").unwrap_or(8.0).max(0.0)
+            } else {
+                0.0
+            },
+            walls,
+            ladders,
         }
     }
 }
@@ -104,13 +115,10 @@ fn probe(
         .min_by(|a, b| a.distance.total_cmp(&b.distance))
 }
 
-/// Where a grab looks: the body's middle and head, so a wall has to be as
-/// high as its middle to grab.
-fn grab_heights(body: &Body) -> [f32; 2] {
-    [
-        body.feet_y + 0.5 * body.height,
-        body.feet_y + body.height - SKIN,
-    ]
+/// Where a grab looks: the body's middle, so a wall has to be as high as
+/// that to grab. One ray, as every walking character looks.
+fn grab_heights(body: &Body) -> [f32; 1] {
+    [body.feet_y + 0.5 * body.height]
 }
 
 /// Where it keeps its hold: its feet as well, so it climbs until its feet
@@ -151,7 +159,12 @@ pub(crate) fn climb(
 ) -> Option<f32> {
     if fall.climb.is_none() {
         fall.regrab = (fall.regrab - dt).max(0.0);
-        if grip.speed <= 0.0 || fall.regrab > 0.0 || ask.let_go || ask.leap {
+        if grip.speed <= 0.0
+            || !(grip.ladders || grip.walls)
+            || fall.regrab > 0.0
+            || ask.let_go
+            || ask.leap
+        {
             return None;
         }
         let ahead = heading(ask.wish.0, ask.wish.1)?;
@@ -319,7 +332,7 @@ pub fn clings(
     feet: f32,
 ) -> bool {
     let grip = Grip::read(world, id);
-    if grip.speed <= 0.0 {
+    if grip.speed <= 0.0 || !(grip.ladders || grip.walls) {
         return false;
     }
     let slope_cos = Limits::read(world, id).slope_cos;
