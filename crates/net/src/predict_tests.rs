@@ -108,6 +108,8 @@ fn moves_and_answers_survive_the_wire() {
         jumps: 2,
         hold: [0.6, -0.8, 12.5],
         kind: 1,
+        kick: [4.0, -1.0],
+        slide: [0.5, 2.0],
     };
     assert_eq!(Moved::from_bytes(&moved.to_bytes()), Some(moved));
     let state = moved.state();
@@ -121,6 +123,8 @@ fn moves_and_answers_survive_the_wire() {
     assert_eq!(hold.wall, [0.6, -0.8]);
     assert_eq!(hold.kind, axcenity_character::climb::HoldKind::Hang);
     assert_eq!(hold.top, 12.5);
+    assert_eq!(state.climb.kick, [4.0, -1.0]);
+    assert_eq!(state.climb.slide, None, "flag 128 is off");
     assert_eq!(state.climb.regrab, 0.3);
 }
 

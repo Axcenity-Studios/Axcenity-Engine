@@ -3,6 +3,8 @@
 //! and 2% loss (`--emulate 75,10,2`), with the device moving it
 //! (`CharacterAuthority` Client: the server lets a character beside a
 //! ladder be held up) and with the server moving it (Server, predicted).
+//! Parts 2 and 3: mantles and ledge hangs, wall jumps and slope slides,
+//! the same way.
 
 use std::time::Duration;
 
@@ -10,7 +12,7 @@ use axcenity_character::MoveInput;
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 
 use super::*;
-use crate::character_tests::{forward, frames, game_with, spawn_arena};
+use crate::character_tests::{Device, forward, frames, game_with, spawn_arena};
 
 /// An anchored block in the Workspace.
 fn block(world: &mut World, size: Vector3, position: Vector3) -> InstanceId {
@@ -115,13 +117,21 @@ fn a_ladder_is_climbed_without_flags_or_corrections_with_either_authority() {
 
 /// A modified client that holds its character 20 units up beside a wall
 /// is held to a jump's height and flagged, with `LedgeGrab` on too (the
-/// wall's top is 10 over it); beside a ladder, it climbs.
+/// wall's top is 10 over it); beside a ladder, it climbs. With `WallJump`
+/// on, a wall holds it up too: the server can't tell a chain of wall
+/// jumps from creeping up it, so a game that wants walls strict leaves
+/// `WallJump` off.
 #[test]
-fn only_a_ladder_holds_a_character_up_on_the_server() {
+fn only_a_ladder_or_wall_jumps_hold_a_character_up_on_the_server() {
     use crate::character_tests::game_in;
     use crate::movement_tests::{cheat, flagged};
     use crate::replication_tests::SECONDS;
-    for (ladder, ledges) in [(false, false), (false, true), (true, false)] {
+    for (ladder, setting) in [
+        (false, None),
+        (false, Some("LedgeGrab")),
+        (true, None),
+        (false, Some("WallJump")),
+    ] {
         let (mut server, mut players) = game_in(spawn_arena, 1, Duration::ZERO);
         let me = players[0].scripts.local_player().unwrap();
         frames(&mut server, &mut players, 30, &[]);
@@ -137,13 +147,8 @@ fn only_a_ladder_holds_a_character_up_on_the_server() {
                 .add_tag(wall, axcenity_character::climb::LADDER)
                 .unwrap();
         }
-        if ledges {
-            let character = server.character(me).unwrap();
-            let controller = crate::ownership::controller_of(&server.world, character).unwrap();
-            server
-                .world
-                .set_property(controller, "LedgeGrab", Value::Bool(true))
-                .unwrap();
+        if let Some(setting) = setting {
+            turn_on(&mut server, me, setting);
         }
         frames(&mut server, &mut players, 30, &[]);
         // Up the wall at ClimbSpeed to 20 units over the ground, and held.
@@ -156,8 +161,8 @@ fn only_a_ladder_holds_a_character_up_on_the_server() {
             });
             highest = highest.max(server.character_at(me).unwrap().y);
         }
-        if ladder {
-            assert!(highest > top - 0.5, "{highest}");
+        if ladder || setting == Some("WallJump") {
+            assert!(highest > top - 0.5, "{setting:?}: {highest}");
             assert_eq!(players[0].network.corrections(), 0, "{:?}", server.log);
             assert_eq!(server.network.flag_count(), 0, "{:?}", server.log);
         } else {
@@ -246,5 +251,144 @@ fn a_ledge_is_mantled_and_hung_from_without_flags_or_corrections_with_either_aut
             assert_eq!(stats.snaps, 0, "{authority} {setting}: {stats:?}");
             assert!(stats.largest < 0.5, "{authority} {setting}: {stats:?}");
         }
+    }
+}
+
+/// Turns `setting` on for the player's controller on the server and on
+/// their device (a class default the device would otherwise only learn
+/// from replication).
+fn turn_on(server: &mut Device, me: InstanceId, setting: &str) {
+    let character = server.character(me).unwrap();
+    let controller = crate::ownership::controller_of(&server.world, character).unwrap();
+    server
+        .world
+        .set_property(controller, setting, Value::Bool(true))
+        .unwrap();
+}
+
+/// No flags, no corrections and no snaps for the one player.
+fn clean(server: &Device, players: &[Device], what: &str) {
+    assert_eq!(server.network.flag_count(), 0, "{what}: {:?}", server.log);
+    assert_eq!(
+        players[0].network.corrections(),
+        0,
+        "{what}: {:?}",
+        players[0].log
+    );
+    let stats = players[0].network.prediction();
+    assert_eq!(stats.snaps, 0, "{what}: {stats:?}");
+    assert!(stats.largest < 0.5, "{what}: {stats:?}");
+}
+
+#[test]
+fn a_wall_jump_and_a_slope_slide_pass_without_flags_or_corrections_with_either_authority() {
+    let conditions = Conditions {
+        latency: Duration::from_millis(75),
+        jitter: Duration::from_millis(10),
+        loss: 0.02,
+    };
+    for (make, authority) in [
+        (spawn_arena as fn() -> World, "Client"),
+        (server_arena as fn() -> World, "Server"),
+    ] {
+        // Into a wall 4 ahead, a jump, and a second jump off the wall.
+        let (mut server, mut players) = game_with(make, 1, conditions);
+        let me = players[0].scripts.local_player().unwrap();
+        frames(&mut server, &mut players, 30, &[]);
+        turn_on(&mut server, me, "WallJump");
+        let start = server.character_at(me).unwrap();
+        let face = start.z - 4.0;
+        block(
+            &mut server.world,
+            Vector3::new(40.0, 40.0, 2.0),
+            Vector3::new(start.x, 20.0, face - 1.0),
+        );
+        frames(&mut server, &mut players, 30, &[]);
+        frames(&mut server, &mut players, 30, &[forward()]);
+        let jump = MoveInput {
+            jump: true,
+            ..MoveInput::default()
+        };
+        frames(&mut server, &mut players, 1, &[jump]);
+        frames(&mut server, &mut players, 9, &[]);
+        let before = server.character_at(me).unwrap();
+        frames(&mut server, &mut players, 1, &[jump]);
+        let mut highest = before.y;
+        for _ in 0..30 {
+            frames(&mut server, &mut players, 1, &[]);
+            highest = highest.max(players[0].character_at(me).unwrap().y);
+        }
+        frames(&mut server, &mut players, 90, &[]);
+        let after = server.character_at(me).unwrap();
+        assert!(
+            highest > before.y + 5.0,
+            "{authority}: {highest} from {before:?}"
+        );
+        assert!(
+            after.z > before.z + 1.5,
+            "{authority}: {after:?} from {before:?}"
+        );
+        clean(&server, &players, &format!("{authority} wall jump"));
+
+        // A jump onto a slope steeper than a walk takes (its foot on the
+        // spawn pad, whose top is at 1), and a slide back down it.
+        let (mut server, mut players) = game_with(make, 1, conditions);
+        let me = players[0].scripts.local_player().unwrap();
+        frames(&mut server, &mut players, 30, &[]);
+        turn_on(&mut server, me, "SlopeSlide");
+        let start = server.character_at(me).unwrap();
+        let foot = start.z - 3.0;
+        let length = 20.0 / 50f32.to_radians().tan();
+        let slope = block(
+            &mut server.world,
+            Vector3::new(40.0, 20.0, length),
+            Vector3::new(start.x, 11.0, foot - length * 0.5),
+        );
+        server
+            .world
+            .set_property(
+                slope,
+                "Shape",
+                Value::PartType(axcenity_core::PartType::Wedge),
+            )
+            .unwrap();
+        server
+            .world
+            .set_property(
+                slope,
+                "Orientation",
+                Value::Vector3(Vector3::new(0.0, 180.0, 0.0)),
+            )
+            .unwrap();
+        frames(&mut server, &mut players, 30, &[]);
+        let leap = MoveInput {
+            forward: true,
+            jump: true,
+            ..MoveInput::default()
+        };
+        let mut slid = false;
+        let mut highest = start.y;
+        for _ in 0..20 {
+            frames(&mut server, &mut players, 1, &[leap]);
+            highest = highest.max(players[0].character_at(me).unwrap().y);
+        }
+        for _ in 0..120 {
+            frames(&mut server, &mut players, 1, &[]);
+            let character = players[0].character(me).unwrap();
+            let controller = crate::ownership::controller_of(&players[0].world, character).unwrap();
+            slid |= players[0].characters.sliding(controller);
+            highest = highest.max(players[0].character_at(me).unwrap().y);
+        }
+        let after = server.character_at(me).unwrap();
+        assert!(slid, "{authority}: it slid");
+        assert!(
+            highest > start.y + 5.0,
+            "{authority}: it leapt onto the slope"
+        );
+        assert!(
+            (after.y - start.y).abs() < 0.05 && after.z > foot - 0.5,
+            "{authority}: {after:?}"
+        );
+        clean(&server, &players, &format!("{authority} slide"));
     }
 }
