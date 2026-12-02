@@ -36,6 +36,7 @@ mod movement;
 mod ownership;
 mod port_map;
 mod predict;
+mod push;
 mod relayed;
 mod replay;
 mod replay_check;
@@ -96,7 +97,7 @@ pub use terrain_sync::{CHUNKS_PER_FRAME, TerrainSync, WireFoliage, WireTerrainCh
 
 /// The network protocol's version: games on different ones can't play
 /// together, and the handshake says so. Raise it when a message changes.
-pub const PROTOCOL_VERSION: u32 = 23;
+pub const PROTOCOL_VERSION: u32 = 24;
 /// A chat message as sent on: trimmed, at most 200 characters, and not
 /// empty, whatever a modified client sends.
 pub(crate) fn chat_text(text: &str) -> Option<String> {
@@ -142,6 +143,8 @@ mod multiplayer_tests;
 mod object_script_tests;
 #[cfg(test)]
 mod predict_tests;
+#[cfg(test)]
+mod pushing_tests;
 #[cfg(test)]
 mod rejoin_tests;
 #[cfg(test)]
