@@ -994,8 +994,6 @@ struct App {
     /// Whether a frame waits for the display to show the last one before
     /// it starts, from how the last frames went (`window::pace`).
     pacer: axcenity_render::FramePacer,
-    /// Seconds of frames run, which moving surface shaders read.
-    shader_time: f32,
     /// Watches the project's assets with `--watch`; `None` otherwise, and
     /// always for a built game.
     watcher: Option<axcenity_project::Watcher>,
@@ -1107,7 +1105,6 @@ impl App {
             unseen: false,
             redraw_asked_at: None,
             pacer: axcenity_render::FramePacer::default(),
-            shader_time: 0.0,
             watcher: None,
             network: Network::new(GameInfo {
                 name: String::new(),
@@ -1999,11 +1996,16 @@ mod eyes_tests;
 mod shader_tests;
 
 #[cfg(test)]
+mod water_waves_tests;
+
+#[cfg(test)]
 mod material_graph_tests;
 
 #[cfg(test)]
 mod accessibility_tests;
 
+#[cfg(test)]
+mod aquatic_tests;
 #[cfg(test)]
 mod csg_tests;
 #[cfg(test)]
