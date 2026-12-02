@@ -39,6 +39,7 @@ mod item_service;
 pub mod items;
 mod path_service;
 pub mod quest;
+mod starting_items;
 pub mod stats;
 mod story;
 pub mod tool;

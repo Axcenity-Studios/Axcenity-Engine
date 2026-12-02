@@ -29,6 +29,7 @@ use crate::equipment::{self, Worn};
 use crate::item_keeping::{self, Keeping};
 use crate::item_requests::{self, ItemRequest};
 use crate::items::{self, Ledger, Target};
+use crate::starting_items::Starting;
 use crate::tool_system::ToolSystem;
 use crate::world_items;
 
@@ -42,7 +43,25 @@ struct ItemState {
     seen: u64,
     requests: Vec<(InstanceId, ItemRequest)>,
     keeping: Keeping,
+    starting: Starting,
+    /// What went wrong giving StartingItems, for Output.
+    problems: Vec<String>,
     worn: Worn,
+}
+
+impl ItemState {
+    /// What players kept comes back, then empty containers get their
+    /// StartingItems.
+    fn fill_pending(
+        &mut self,
+        world: &mut World,
+        saves: &mut axcenity_save::Saves,
+        defs: &impl items::Definitions,
+    ) {
+        self.keeping.restore_pending(world, saves, &mut self.ledger);
+        let problems = self.starting.seed_pending(world, defs, &mut self.ledger);
+        self.problems.extend(problems);
+    }
 }
 
 #[derive(Clone, Default)]
@@ -78,6 +97,27 @@ fn container_arg(lua: &Lua, value: mlua::Value, method: &str) -> mlua::Result<In
                 "a container is an ItemContainer, not a {}",
                 type_name(lua, &value)
             ),
+        )),
+    }
+}
+
+fn player_arg(lua: &Lua, value: mlua::Value, method: &str) -> mlua::Result<InstanceId> {
+    let id = match LuaInstance::from_lua(value.clone(), lua) {
+        Ok(LuaInstance(id)) => Some(id),
+        Err(_) => None,
+    };
+    let is_player = id.is_some_and(|id| {
+        lent_world(lua).is_ok_and(|world| {
+            world
+                .get(id)
+                .is_some_and(|p| p.class() == ClassName::Player)
+        })
+    });
+    match id {
+        Some(id) if is_player => Ok(id),
+        _ => Err(bad(
+            method,
+            format!("a player is a Player, not {}", shown(lua, &value)),
         )),
     }
 }
@@ -253,12 +293,14 @@ fn changing(
         .ok_or_else(|| bad(method, "ItemService isn't set up"))?;
     let mut world = lent_world_mut(lua)?;
     let mut state = shared.0.borrow_mut();
-    // What was kept for a player comes back before the first change.
+    // What was kept for a player comes back, and StartingItems are given,
+    // before the first change.
     if let Ok(saves) = system::saves(lua) {
-        let ItemState {
-            keeping, ledger, ..
-        } = &mut *state;
-        keeping.restore_pending(&mut world, &mut saves.borrow_mut(), ledger);
+        let assets = system::assets(lua);
+        state.fill_pending(&mut world, &mut saves.borrow_mut(), &assets);
+        for problem in std::mem::take(&mut state.problems) {
+            system::warn(lua, problem);
+        }
     }
     Ok(change(&mut world, &mut state.ledger))
 }
@@ -563,6 +605,42 @@ impl UserData for LuaItemService {
             },
         );
         methods.add_method(
+            "OpenFor",
+            |lua, _, (player, container): (mlua::Value, mlua::Value)| {
+                let player = player_arg(lua, player, "OpenFor")?;
+                let container = container_arg(lua, container, "OpenFor")?;
+                server_only(lua, "OpenFor")?;
+                let mut world = lent_world_mut(lua)?;
+                let instance = world.get(container).ok_or_else(system::destroyed)?;
+                let name = instance.name().to_owned();
+                if instance.class() != ClassName::ItemContainer {
+                    return Err(bad("OpenFor", format!("{name} isn't an ItemContainer")));
+                }
+                if world.is_server_only(container) {
+                    return Err(bad(
+                        "OpenFor",
+                        format!(
+                            "{name} is in ServerStorage or ServerScriptService, which no \
+                             player's device gets; move it somewhere they can reach"
+                        ),
+                    ));
+                }
+                world.items_mut().open_for(container, player);
+                Ok(())
+            },
+        );
+        methods.add_method(
+            "CloseFor",
+            |lua, _, (player, container): (mlua::Value, mlua::Value)| {
+                let player = player_arg(lua, player, "CloseFor")?;
+                let container = container_arg(lua, container, "CloseFor")?;
+                server_only(lua, "CloseFor")?;
+                Ok(lent_world_mut(lua)?
+                    .items_mut()
+                    .close_for(container, player))
+            },
+        );
+        methods.add_method(
             "Equip",
             |lua, _, (from, equipment, id): (mlua::Value, mlua::Value, mlua::Value)| {
                 let from = container_arg(lua, from, "Equip")?;
@@ -699,11 +777,11 @@ impl GameSystem for ItemService {
             return;
         }
         item_keeping::copy_setup(world, player);
-        let mut state = self.state.0.borrow_mut();
-        let ItemState {
-            keeping, ledger, ..
-        } = &mut *state;
-        keeping.restore_pending(world, &mut runtime.saves_mut(), ledger);
+        let assets = runtime.assets();
+        self.state
+            .0
+            .borrow_mut()
+            .fill_pending(world, &mut runtime.saves_mut(), &assets);
     }
 
     /// A world item's Pickup prompt picks it up for the local player: on
@@ -781,12 +859,19 @@ impl GameSystem for ItemService {
         }
         let server = !runtime.is_client_only();
         if server {
-            let mut state = self.state.0.borrow_mut();
-            let ItemState {
-                keeping, ledger, ..
-            } = &mut *state;
-            keeping.restore_pending(world, &mut runtime.saves_mut(), ledger);
-            drop(state);
+            let assets = runtime.assets();
+            let problems = {
+                let mut state = self.state.0.borrow_mut();
+                state.fill_pending(world, &mut runtime.saves_mut(), &assets);
+                std::mem::take(&mut state.problems)
+            };
+            if !problems.is_empty() {
+                runtime.run_on(Side::Server, world, |lua| {
+                    for problem in problems {
+                        system::warn(lua, problem);
+                    }
+                });
+            }
             self.sync_worn(runtime, world);
         }
         let store = world.items();

@@ -1289,6 +1289,18 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 returns: "(boolean, string?)",
             },
             Function {
+                name: "OpenFor",
+                doc: "Opens the container for the player: its records reach their device and they may use it with requests from anywhere, as their own, until `CloseFor` or it's destroyed (a shop, a bank, a trade). Not for a container in ServerStorage or ServerScriptService. Scripts only.",
+                params: &[("player", "Instance"), ("container", "Instance")],
+                returns: "()",
+            },
+            Function {
+                name: "CloseFor",
+                doc: "Closes a container `OpenFor` opened for the player; returns whether it was open. Their device's copy empties. Scripts only.",
+                params: &[("player", "Instance"), ("container", "Instance")],
+                returns: "boolean",
+            },
+            Function {
                 name: "Equip",
                 doc: "Equips one of the record `id` from `from` into the equipment container's slot its `EquipSlot` names, moving what's in that slot to `from`. The item's `Requires` must hold for the equipment's holder (the Model it's in, or its Player's character). While equipped, its `Stat.<name>` columns add to the holder's stats, and an item with a Tool template (a Tool whose `Item` names it, in ReplicatedStorage or ServerStorage) is in the holder's hand. Scripts only.",
                 params: &[

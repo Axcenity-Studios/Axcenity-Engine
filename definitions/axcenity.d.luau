@@ -478,6 +478,10 @@ declare extern type ItemService with
 	function Drop(self, container: Instance, id: number, count: number?, position: Vector3?): (Instance?, string?)
 	--- Moves everything in the world item (its Model) into the container, all or nothing; the Model goes once it's empty. A player picks one up with its `Pickup` prompt, into the first ItemContainer directly in their Player that takes it. Scripts only.
 	function Pickup(self, worldItem: Instance, container: Instance): (boolean, string?)
+	--- Opens the container for the player: its records reach their device and they may use it with requests from anywhere, as their own, until `CloseFor` or it's destroyed (a shop, a bank, a trade). Not for a container in ServerStorage or ServerScriptService. Scripts only.
+	function OpenFor(self, player: Instance, container: Instance): ()
+	--- Closes a container `OpenFor` opened for the player; returns whether it was open. Their device's copy empties. Scripts only.
+	function CloseFor(self, player: Instance, container: Instance): boolean
 	--- Equips one of the record `id` from `from` into the equipment container's slot its `EquipSlot` names, moving what's in that slot to `from`. The item's `Requires` must hold for the equipment's holder (the Model it's in, or its Player's character). While equipped, its `Stat.<name>` columns add to the holder's stats, and an item with a Tool template (a Tool whose `Item` names it, in ReplicatedStorage or ServerStorage) is in the holder's hand. Scripts only.
 	function Equip(self, from: Instance, equipment: Instance, id: number): (boolean, string?)
 	--- Moves the item in the equipment's `slot` to the container `to`, all or nothing. Scripts only.
@@ -5995,6 +5999,8 @@ declare extern type ItemContainer extends Instance with
 	SaveWithPlayer: boolean
 	--- Comma-separated slot names ("Head,Chest,MainHand,OffHand"): it's equipment, holding one item per slot, each an item whose EquipSlot column names that slot. Items go in with ItemService:Equip, which checks their Requires against its holder (the Model it's in, or its Player's character); while there, their Stat.<name> columns add to the holder's stats and an item with a Tool template is in hand. Empty: not equipment.
 	EquipmentSlots: string
+	--- Its contents when the game starts, comma-separated: "weapons:sword, potions:heal*3". Given on the server if it's empty then (what a player kept with SaveWithPlayer comes back first), and to a copy that comes into the Workspace or a Player later, such as a PlayerSetup Backpack or a chest a Script clones. One emptied later isn't filled again. The records are game state; only this text is saved in the project.
+	StartingItems: string
 	[string]: any
 end
 
