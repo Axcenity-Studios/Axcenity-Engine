@@ -279,3 +279,49 @@ fn every_water_class_has_the_water_properties() {
     assert_eq!(value("Priority"), Some(Value::Number(0.0)));
     assert_eq!(value("FluidDensity"), Some(Value::Number(1.0)));
 }
+
+#[test]
+fn the_cache_reads_the_water_again_only_when_it_changed() {
+    let mut world = World::new();
+    let mut cache = WaterCache::default();
+    assert!(cache.update(&world).0.is_empty());
+    assert!(!cache.update(&world).1, "nothing changed");
+    // A part that isn't water changes nothing.
+    let part = world.create(ClassName::Part).unwrap();
+    world.set_parent(part, Some(world.workspace())).unwrap();
+    assert!(!cache.update(&world).1, "a new part isn't water");
+    set(&mut world, part, "Transparency", Value::Number(0.5));
+    assert!(!cache.update(&world).1);
+    // A new pool, moving it, switching it off and on.
+    let pool = volume(&mut world, v(0.0, 0.0, 0.0), v(4.0, 4.0, 4.0));
+    assert_eq!(cache.update(&world).0.bodies.len(), 1);
+    set(&mut world, pool, "Enabled", Value::Bool(false));
+    let (bodies, read) = cache.update(&world);
+    assert!(read && bodies.is_empty());
+    set(&mut world, pool, "Enabled", Value::Bool(true));
+    assert_eq!(cache.update(&world).0.bodies.len(), 1);
+    set(
+        &mut world,
+        pool,
+        "Position",
+        Value::Vector3(v(0.0, 10.0, 0.0)),
+    );
+    let (bodies, read) = cache.update(&world);
+    assert!(read);
+    assert!((bodies.at(v(0.0, 11.0, 0.0)).unwrap().surface - 12.0).abs() < 1e-5);
+    // Painting a terrain's water is a change to its data, not its Instance.
+    let land = terrain(&mut world);
+    cache.update(&world);
+    paint_water(
+        world.terrain_mut(land).unwrap(),
+        SampleRect::new(2, 2, 6, 6),
+        0.3,
+    );
+    let (bodies, read) = cache.update(&world);
+    assert!(read);
+    assert!(bodies.at(v(-27.0, 1.0, -27.0)).is_some());
+    // Taking the pool out is a change.
+    world.set_parent(pool, None).unwrap();
+    let (bodies, read) = cache.update(&world);
+    assert!(read && bodies.at(v(0.0, 11.0, 0.0)).is_none());
+}

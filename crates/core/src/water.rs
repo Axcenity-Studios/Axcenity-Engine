@@ -35,8 +35,9 @@ pub const DEFAULT_FLUID_DENSITY: f32 = 1.0;
 pub struct WaterPhysics {
     /// `FluidDensity`, in the same units as parts' `Density` (0.01 to 100).
     pub density: f32,
-    /// `FluidDrag` and `FluidAngularDrag`: how fast what's under water
-    /// loses its speed and spin against the water, per second (0 or more).
+    /// `FluidDrag`: how hard the water drags, 1 for water's own (physics'
+    /// `WATER_DRAG`); `FluidAngularDrag`: spin lost a second on top of
+    /// that (both 0 or more).
     pub drag: f32,
     pub angular_drag: f32,
     /// `WaterCurrent`: how the water flows, units a second.
@@ -229,6 +230,69 @@ impl WaterBodies {
             physics: body.physics,
         })
     }
+}
+
+/// The world's water, read again only when it may have changed: a
+/// Terrain or WaterVolume came or went, or one of them (or a Terrain's
+/// data) changed. Physics keeps one, so a world with no water edits pays
+/// one look at a short list a frame, not a walk of the Workspace.
+#[derive(Debug, Default)]
+pub struct WaterCache {
+    bodies: WaterBodies,
+    /// What `bodies` was read from: the World's identity and Workspace
+    /// structure version, and each Terrain's and WaterVolume's revision
+    /// (and its terrain data's), with or without water.
+    read_from: Option<(u64, u64)>,
+    tracked: Vec<(InstanceId, u64, u64)>,
+}
+
+impl WaterCache {
+    /// The world's water now. `true` with it when it was read again
+    /// because a Terrain or WaterVolume changed, came or went (or the world
+    /// is another), so the water may have changed since the last call.
+    /// Other changes to the Workspace only cost a look through it.
+    pub fn update(&mut self, world: &World) -> (&WaterBodies, bool) {
+        let key = (
+            world.identity(),
+            world.structure_version_of(world.workspace()),
+        );
+        let same = self.read_from == Some(key)
+            && self
+                .tracked
+                .iter()
+                .all(|&(id, revision, data)| tracked_state(world, id) == Some((revision, data)));
+        if same {
+            return (&self.bodies, false);
+        }
+        let identity_changed = self.read_from.map(|(identity, _)| identity) != Some(key.0);
+        self.read_from = Some(key);
+        let tracked: Vec<(InstanceId, u64, u64)> = world
+            .all_below(world.workspace(), |class| {
+                matches!(class, ClassName::Terrain | ClassName::WaterVolume)
+            })
+            .into_iter()
+            .filter_map(|id| tracked_state(world, id).map(|(r, d)| (id, r, d)))
+            .collect();
+        // Something else was added or removed: the water is as it was.
+        if tracked == self.tracked && !identity_changed {
+            return (&self.bodies, false);
+        }
+        self.tracked = tracked;
+        self.bodies = WaterBodies::of(world);
+        (&self.bodies, true)
+    }
+
+    /// The water as last read.
+    pub fn bodies(&self) -> &WaterBodies {
+        &self.bodies
+    }
+}
+
+/// An Instance's revision, and its terrain data's (0 for none).
+fn tracked_state(world: &World, id: InstanceId) -> Option<(u64, u64)> {
+    let instance = world.get(id)?;
+    let data = world.terrain(id).map_or(0, |data| data.revision());
+    Some((instance.revision(), data))
 }
 
 /// The water at `point` (see [`WaterBodies::at`]). Reads the world's water

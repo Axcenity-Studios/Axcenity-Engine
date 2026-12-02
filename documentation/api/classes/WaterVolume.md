@@ -324,7 +324,7 @@ The water's density, in the same units as parts' Density (1 by default, fresh wa
 WaterVolume.FluidDrag: number
 ```
 
-How fast what moves under the water loses its speed against it, a share a second (1 by default; 0 or more). The water's current counts: what's still in a current is carried along.
+How hard the water drags on what moves through it (1 by default, water's own; 0 none, more for mud). Everything that floats settles in about a second at 1. The water's current counts: what's still in a current is carried along.
 
 #### FluidAngularDrag
 
@@ -332,7 +332,7 @@ How fast what moves under the water loses its speed against it, a share a second
 WaterVolume.FluidAngularDrag: number
 ```
 
-How fast what spins under the water loses its spin, a share a second (1 by default; 0 or more).
+Spin lost a second on top of FluidDrag, by the share of a part under (1 by default; 0 or more): rolling resistance for balls.
 
 #### WaterCurrent
 
