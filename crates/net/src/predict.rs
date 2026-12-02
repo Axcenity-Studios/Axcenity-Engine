@@ -22,7 +22,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::time::Instant;
 
 use axcenity_assets::Assets;
-use axcenity_character::{CharacterState, Controllers, Drive, MoveInput};
+use axcenity_character::{CharacterState, Controllers, Drive, FeelState, MoveInput};
 use axcenity_core::{InstanceId, Vector3, World};
 use serde::{Deserialize, Serialize};
 
@@ -167,8 +167,15 @@ pub struct Moved {
     pub feet: [f32; 3],
     pub facing: f32,
     pub rising: f32,
-    /// Grounded 1, airborne 2, crouched 4, swimming 8 (AP1d).
+    /// Grounded 1, airborne 2, crouched 4, swimming 8 (AP1d), Jump held
+    /// 16 and a jump that letting go cuts 32 (AP2b).
     pub flags: u8,
+    /// AP2b's movement feel: how it moved across the ground (x, z), the
+    /// seconds since it stood and of a buffered Jump, and its jumps since
+    /// it stood.
+    pub run: [f32; 2],
+    pub timers: [f32; 2],
+    pub jumps: u8,
 }
 
 impl Moved {
@@ -181,7 +188,12 @@ impl Moved {
             flags: u8::from(state.grounded)
                 | (u8::from(state.airborne) << 1)
                 | (u8::from(state.crouched) << 2)
-                | (u8::from(state.swimming) << 3),
+                | (u8::from(state.swimming) << 3)
+                | (u8::from(state.feel.held) << 4)
+                | (u8::from(state.feel.cut) << 5),
+            run: state.feel.run,
+            timers: [state.feel.since_ground, state.feel.buffer],
+            jumps: state.feel.jumps,
         }
     }
 
@@ -195,6 +207,14 @@ impl Moved {
             airborne: self.flags & 2 != 0,
             crouched: self.flags & 4 != 0,
             swimming: self.flags & 8 != 0,
+            feel: FeelState {
+                run: self.run,
+                since_ground: self.timers[0],
+                buffer: self.timers[1],
+                jumps: self.jumps,
+                held: self.flags & 16 != 0,
+                cut: self.flags & 32 != 0,
+            },
         }
     }
 
