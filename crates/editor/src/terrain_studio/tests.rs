@@ -24,7 +24,7 @@ fn the_target_follows_the_selection_and_falls_back_to_the_first_terrain() {
 #[test]
 fn only_sculpting_and_painting_tools_brush_the_viewport() {
     let brushes: Vec<TerrainTool> = TerrainTool::all().filter(|t| t.is_brush()).collect();
-    assert_eq!(brushes.len(), 9);
+    assert_eq!(brushes.len(), 10);
     assert!(!TerrainTool::Generate.is_brush());
     let keys: Vec<_> = TerrainTool::all().filter_map(TerrainTool::key).collect();
     let mut unique = keys.clone();
@@ -87,9 +87,26 @@ fn the_panel_snapshots_with_its_main_tools() {
         world.set_name(layer, preset.name).unwrap();
         world.set_parent(layer, Some(terrain)).unwrap();
     }
+    // A painted grass type, as the Grass brush adds them.
+    let lawn = world.create(ClassName::GrassLayer).unwrap();
+    world.set_name(lawn, "Lawn").unwrap();
+    world
+        .set_property(lawn, "PaintSlot", Value::Number(1.0))
+        .unwrap();
+    world.set_parent(lawn, Some(terrain)).unwrap();
     // Each tab wide (the tools' names shown) and in a 260-point column.
     let mut shots = vec![
         (None, "terrain-none.png".to_owned(), 340.0),
+        (
+            Some(TerrainTool::Grass),
+            "terrain-grass.png".to_owned(),
+            340.0,
+        ),
+        (
+            Some(TerrainTool::Grass),
+            "terrain-grass-narrow.png".to_owned(),
+            280.0,
+        ),
         (
             Some(TerrainTool::Erode),
             "terrain-erode.png".to_owned(),
@@ -542,6 +559,7 @@ fn a_tools_settings_are_under_its_tab() {
     for (tool, setting) in [
         (TerrainTool::Raise, "Strength"),
         (TerrainTool::Paint, "Strength"),
+        (TerrainTool::Grass, "Shift erases"),
         (TerrainTool::Water, "Above where the stroke starts"),
         (TerrainTool::Auto, "Rules"),
         (TerrainTool::Generate, "World Presets"),
