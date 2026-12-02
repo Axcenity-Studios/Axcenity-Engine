@@ -1175,6 +1175,8 @@ mod tests {
             for primitive in &loaded.primitives {
                 assert_eq!(primitive.material.surface, "Brick");
                 assert_eq!(primitive.material.uv_scale, [0.125; 2]);
+                // The look's normal map needs tangents.
+                assert_eq!(primitive.tangents.len(), primitive.positions.len());
             }
         }
         let _ = fs::remove_dir_all(project);

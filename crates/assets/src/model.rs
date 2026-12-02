@@ -179,7 +179,7 @@ impl Model {
             .map(|(index, primitive)| {
                 let material = material(index).unwrap_or_else(|| primitive.material.clone());
                 let tangents = if primitive.tangents.is_empty()
-                    && material.normal_texture.is_some()
+                    && material.has_normal_map()
                     && !primitive.uvs.is_empty()
                 {
                     tangents(
@@ -907,7 +907,8 @@ impl ModelMaterial {
                 .any(|word| name.contains(word))
     }
 
-    /// True if it has any texture, so it needs texture coordinates.
+    /// True if it has any texture, or a built-in look's, so it needs
+    /// texture coordinates.
     pub fn has_textures(&self) -> bool {
         self.base_color_texture.is_some()
             || self.normal_texture.is_some()
@@ -921,6 +922,14 @@ impl ModelMaterial {
             || !self.skin_masks.is_empty()
             || self.hair_data_texture.is_some()
             || self.hair_flow_texture.is_some()
+            || !self.surface.is_empty()
+    }
+
+    /// True if it's drawn with a normal map: its own, or its built-in
+    /// look's ([`surface`](Self::surface); every look has one), so its
+    /// primitives need tangents.
+    pub fn has_normal_map(&self) -> bool {
+        self.normal_texture.is_some() || !self.surface.is_empty()
     }
 
     /// Takes every texture off, for a mesh with no texture coordinates.
@@ -2761,7 +2770,7 @@ fn fit_with(
                 .to_array();
         }
         // Worked out after fitting, so they match the fitted triangles.
-        if primitive.material.normal_texture.is_some() && !primitive.uvs.is_empty() {
+        if primitive.material.has_normal_map() && !primitive.uvs.is_empty() {
             primitive.tangents = tangents(
                 &primitive.positions,
                 &primitive.normals,
