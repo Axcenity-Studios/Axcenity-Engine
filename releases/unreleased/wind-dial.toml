@@ -3,4 +3,4 @@ subsystem = "editor"
 title = "Set the world's wind by dragging the wind dial in the Scene view"
 details = "A compass under the view cube shows the Workspace's GlobalWind lying on the ground, turned with the camera: a pennant blows the way the wind does, longer the stronger it is. Drag the way it should blow (farther out is stronger), Shift-drag to turn it only, Ctrl to snap to N, NE, E and the rest, scroll for stronger or weaker, double-click for calm, and right-click for exact values. Grass, trees, particles, rain, snow and clouds follow it, and each drag is one undo step. Hide it with Viewport > Wind Dial."
 features = []
-prs = []
+prs = [702]
