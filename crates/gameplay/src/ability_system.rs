@@ -16,7 +16,7 @@ use crate::ability::{self, AbilityEvent, Request, SharedAbilities};
 /// [`crate::install`] adds it.
 #[derive(Default)]
 pub struct AbilitySystem {
-    abilities: SharedAbilities,
+    pub(crate) abilities: SharedAbilities,
 }
 
 impl GameSystem for AbilitySystem {

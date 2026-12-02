@@ -1289,6 +1289,52 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 returns: "(boolean, string?)",
             },
             Function {
+                name: "Equip",
+                doc: "Equips one of the record `id` from `from` into the equipment container's slot its `EquipSlot` names, moving what's in that slot to `from`. The item's `Requires` must hold for the equipment's holder (the Model it's in, or its Player's character). While equipped, its `Stat.<name>` columns add to the holder's stats, and an item with a Tool template (a Tool whose `Item` names it, in ReplicatedStorage or ServerStorage) is in the holder's hand. Scripts only.",
+                params: &[
+                    ("from", "Instance"),
+                    ("equipment", "Instance"),
+                    ("id", "number"),
+                ],
+                returns: "(boolean, string?)",
+            },
+            Function {
+                name: "Unequip",
+                doc: "Moves the item in the equipment's `slot` to the container `to`, all or nothing. Scripts only.",
+                params: &[
+                    ("equipment", "Instance"),
+                    ("slot", "string"),
+                    ("to", "Instance"),
+                ],
+                returns: "(boolean, string?)",
+            },
+            Function {
+                name: "GetEquipped",
+                doc: "The record in the equipment's `slot`, as `GetItems` gives each, or nil.",
+                params: &[("equipment", "Instance"), ("slot", "string")],
+                returns: "{Id: number, Item: string, Count: number, Durability: number?, Attributes: {[string]: any}}?",
+            },
+            Function {
+                name: "RequestEquip",
+                doc: "From a ClientScript: asks the server to `Equip` the record `id` from `from` into the equipment, both containers the local player may use. `RequestMove` can't put items into equipment; this is how a player does. Returns whether it asked.",
+                params: &[
+                    ("from", "Instance"),
+                    ("equipment", "Instance"),
+                    ("id", "number"),
+                ],
+                returns: "boolean",
+            },
+            Function {
+                name: "RequestUnequip",
+                doc: "From a ClientScript: asks the server to `Unequip` the equipment's `slot` into `to`, both containers the local player may use. Returns whether it asked.",
+                params: &[
+                    ("equipment", "Instance"),
+                    ("slot", "string"),
+                    ("to", "Instance"),
+                ],
+                returns: "boolean",
+            },
+            Function {
                 name: "RequestMove",
                 doc: "From a ClientScript: asks the server to move `count` (all) of the record `id` between two containers the local player may use (their own, under their Player or character, or a Public one within 12 studs of their character). The server checks again and runs `Move`; returns whether it asked. A refusal fires `RequestRefused` on the server.",
                 params: &[

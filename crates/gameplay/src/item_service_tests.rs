@@ -536,3 +536,168 @@ end
     assert_eq!(world.items().records(bag)[0].count, 3);
     assert!(!world.contains(near));
 }
+
+/// The `gear` table: a sword (MainHand, Strength +5, a Tool in hand) and
+/// a crown (Head, Strength +2, needs Level 5).
+fn gear_assets() -> Assets {
+    let assets = assets();
+    let mut table = DataTable {
+        kind: Some("items".into()),
+        ..DataTable::default()
+    };
+    table.add_column("EquipSlot", ColumnType::String).unwrap();
+    table.add_column("Requires", ColumnType::String).unwrap();
+    table
+        .add_column("Stat.Strength", ColumnType::Number)
+        .unwrap();
+    for (key, slot, strength, requires) in [
+        ("sword", "MainHand", 5.0, ""),
+        (
+            "crown",
+            "Head",
+            2.0,
+            r#"{ "attribute": "Level", "atLeast": 5 }"#,
+        ),
+    ] {
+        let row = table.add_row(key, None);
+        table
+            .set_cell(&row, "EquipSlot", Cell::Text(slot.into()))
+            .unwrap();
+        table
+            .set_cell(&row, "Requires", Cell::Text(requires.into()))
+            .unwrap();
+        table
+            .set_cell(&row, "Stat.Strength", Cell::Number(strength))
+            .unwrap();
+    }
+    assets.put_data_table(&data_table_path("gear"), table);
+    assets
+}
+
+#[test]
+fn equipped_items_raise_their_wearers_stats_and_put_tools_in_hand() {
+    use axcenity_core::Value;
+    let mut world = World::new();
+    let mut runtime = crate::script_runtime();
+    runtime.set_assets(gear_assets());
+    runtime.step(&mut world, 0.0);
+    let player = runtime.local_player().unwrap();
+    let new_character = |world: &mut World| {
+        let character = chest(world, "Me", 0.0);
+        let character = world.get(character).unwrap().parent().unwrap();
+        let inventory = world.create(ClassName::Inventory).unwrap();
+        world.set_parent(inventory, Some(character)).unwrap();
+        world
+            .set_attribute(character, "Strength", Some(Value::Number(10.0)))
+            .unwrap();
+        world
+            .set_property(player, "Character", Value::Instance(Some(character)))
+            .unwrap();
+        (character, inventory)
+    };
+    let (character, inventory) = new_character(&mut world);
+    let template = world.create(ClassName::Tool).unwrap();
+    world.set_name(template, "Sword").unwrap();
+    world
+        .set_property(template, "Item", Value::String("gear:sword".into()))
+        .unwrap();
+    let handle = world.create(ClassName::Part).unwrap();
+    world.set_name(handle, "Handle").unwrap();
+    world.set_parent(handle, Some(template)).unwrap();
+    world
+        .set_parent(template, Some(world.replicated_storage()))
+        .unwrap();
+    for (name, slots) in [("Backpack", ""), ("Equipment", "Head,MainHand")] {
+        let id = world.create(ClassName::ItemContainer).unwrap();
+        world.set_name(id, name).unwrap();
+        world
+            .set_property(id, "EquipmentSlots", Value::String(slots.into()))
+            .unwrap();
+        world.set_parent(id, Some(player)).unwrap();
+    }
+    let lines = run(
+        &mut runtime,
+        &mut world,
+        ClassName::Script,
+        r#"
+local Items = game:GetService("ItemService")
+local me = game.Players:GetPlayers()[1]
+Items:Give(me.Backpack, "gear:sword")
+Items:Give(me.Backpack, "gear:crown")
+local items = Items:GetItems(me.Backpack)
+print(Items:Equip(me.Backpack, me.Equipment, items[1].Id))
+print(Items:Equip(me.Backpack, me.Equipment, items[2].Id))
+print(Items:GetEquipped(me.Equipment, "MainHand").Item, Items:GetEquipped(me.Equipment, "Head"))
+"#,
+    );
+    assert_eq!(lines[0], "true", "{lines:?}");
+    assert!(
+        lines[1].starts_with("false Me doesn't meet gear:crown's Requires"),
+        "{lines:?}"
+    );
+    assert_eq!(lines[2], "gear:sword nil", "{lines:?}");
+    runtime.step(&mut world, 0.0);
+    let strength = |world: &World, model| {
+        world
+            .get(model)
+            .unwrap()
+            .attribute("Strength")
+            .and_then(Value::as_number)
+    };
+    assert_eq!(strength(&world, character), Some(15.0));
+    let held = axcenity_core::tool::equipped(&world, inventory).expect("a sword in hand");
+    assert_eq!(world.get(held).unwrap().name(), "Sword");
+    assert_eq!(
+        world.get(held).unwrap().property("CanBeDropped"),
+        Some(&Value::Bool(false))
+    );
+
+    // From the player's device: the crown, once they're level 5.
+    world
+        .set_attribute(character, "Level", Some(Value::Number(5.0)))
+        .unwrap();
+    let crown = world
+        .items()
+        .records(world.find_first_child(player, "Backpack").unwrap())[0]
+        .id
+        .0;
+    let lines = run(
+        &mut runtime,
+        &mut world,
+        ClassName::LocalScript,
+        &format!(
+            r#"
+local Items = game:GetService("ItemService")
+local me = game.Players.LocalPlayer
+print(Items:RequestEquip(me.Backpack, me.Equipment, {crown}))
+print(Items:RequestMove(me.Backpack, me.Equipment, 1))
+"#
+        ),
+    );
+    assert_eq!(lines, ["true", "true"]);
+    runtime.step(&mut world, 0.0);
+    assert_eq!(strength(&world, character), Some(17.0));
+
+    // A new character wears them too; the old one's modifiers went with it.
+    let (character, inventory) = new_character(&mut world);
+    runtime.step(&mut world, 0.0);
+    assert_eq!(strength(&world, character), Some(17.0));
+    assert!(axcenity_core::tool::equipped(&world, inventory).is_some());
+
+    // Unequipping the sword takes its bonus and its Tool away.
+    let lines = run(
+        &mut runtime,
+        &mut world,
+        ClassName::LocalScript,
+        r#"
+local Items = game:GetService("ItemService")
+local me = game.Players.LocalPlayer
+print(Items:RequestUnequip(me.Equipment, "MainHand", me.Backpack))
+"#,
+    );
+    assert_eq!(lines, ["true"]);
+    runtime.step(&mut world, 0.0);
+    assert_eq!(strength(&world, character), Some(12.0));
+    assert!(axcenity_core::tool::equipped(&world, inventory).is_none());
+    assert!(crate::tool::items(&world, inventory).is_empty());
+}

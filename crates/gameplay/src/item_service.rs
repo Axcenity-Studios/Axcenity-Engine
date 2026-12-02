@@ -10,7 +10,9 @@
 //! A ClientScript asks for moves with `RequestMove`, `RequestSplit` and
 //! `RequestSwap` ([`crate::item_requests`]); the server serves them here,
 //! and `RequestRefused(player, why)` fires on the server for each it turns
-//! down.
+//! down. Equipment (`Equip`, `Unequip`, `GetEquipped`) is
+//! [`crate::equipment`]; the server keeps holders' stat modifiers and
+//! Tools in hand following it each round.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -22,9 +24,12 @@ use axcenity_script::system::{self, LuaVector3, type_name};
 use axcenity_script::{GameSystem, LuaInstance, ScriptRuntime, Side, lent_world, lent_world_mut};
 use mlua::{FromLua, IntoLua, Lua, MetaMethod, MultiValue, Table, UserData, UserDataMethods};
 
+use crate::ability_system::AbilitySystem;
+use crate::equipment::{self, Worn};
 use crate::item_keeping::{self, Keeping};
 use crate::item_requests::{self, ItemRequest};
 use crate::items::{self, Ledger, Target};
+use crate::tool_system::ToolSystem;
 use crate::world_items;
 
 const SERVICE: &str = "ItemService";
@@ -37,6 +42,7 @@ struct ItemState {
     seen: u64,
     requests: Vec<(InstanceId, ItemRequest)>,
     keeping: Keeping,
+    worn: Worn,
 }
 
 #[derive(Clone, Default)]
@@ -557,6 +563,72 @@ impl UserData for LuaItemService {
             },
         );
         methods.add_method(
+            "Equip",
+            |lua, _, (from, equipment, id): (mlua::Value, mlua::Value, mlua::Value)| {
+                let from = container_arg(lua, from, "Equip")?;
+                let equipment = container_arg(lua, equipment, "Equip")?;
+                let id = id_arg(lua, &id, "Equip")?;
+                let assets = system::assets(lua);
+                let result = changing(lua, "Equip", |world, _| {
+                    equipment::equip(world, &assets, from, equipment, id)
+                })?;
+                outcome(lua, result)
+            },
+        );
+        methods.add_method(
+            "Unequip",
+            |lua, _, (equipment, slot, to): (mlua::Value, String, mlua::Value)| {
+                let equipment = container_arg(lua, equipment, "Unequip")?;
+                let to = container_arg(lua, to, "Unequip")?;
+                let assets = system::assets(lua);
+                let result = changing(lua, "Unequip", |world, _| {
+                    equipment::unequip(world, &assets, equipment, &slot, to)
+                })?;
+                outcome(lua, result)
+            },
+        );
+        methods.add_method(
+            "GetEquipped",
+            |lua, _, (equipment, slot): (mlua::Value, String)| {
+                let equipment = container_arg(lua, equipment, "GetEquipped")?;
+                let assets = system::assets(lua);
+                let world = lent_world(lua)?;
+                world.get(equipment).ok_or_else(system::destroyed)?;
+                let Some(id) = equipment::equipped_in(&world, &assets, equipment, &slot) else {
+                    return Ok(mlua::Value::Nil);
+                };
+                let record = world.items().records(equipment).iter().find(|r| r.id == id);
+                match record {
+                    Some(record) => Ok(mlua::Value::Table(record_table(lua, record)?)),
+                    None => Ok(mlua::Value::Nil),
+                }
+            },
+        );
+        methods.add_method(
+            "RequestEquip",
+            |lua, _, (from, equipment, id): (mlua::Value, mlua::Value, mlua::Value)| {
+                client_only(lua, "RequestEquip", "Equip")?;
+                let request = ItemRequest::Equip {
+                    from: container_arg(lua, from, "RequestEquip")?,
+                    equipment: container_arg(lua, equipment, "RequestEquip")?,
+                    id: id_arg(lua, &id, "RequestEquip")?,
+                };
+                Ok(ask(lua, request))
+            },
+        );
+        methods.add_method(
+            "RequestUnequip",
+            |lua, _, (equipment, slot, to): (mlua::Value, String, mlua::Value)| {
+                client_only(lua, "RequestUnequip", "Unequip")?;
+                let request = ItemRequest::Unequip {
+                    equipment: container_arg(lua, equipment, "RequestUnequip")?,
+                    slot,
+                    to: container_arg(lua, to, "RequestUnequip")?,
+                };
+                Ok(ask(lua, request))
+            },
+        );
+        methods.add_method(
             "RequestDrop",
             |lua, _, (container, id, count): (mlua::Value, mlua::Value, Option<mlua::Value>)| {
                 client_only(lua, "RequestDrop", "Drop")?;
@@ -579,6 +651,27 @@ impl UserData for LuaItemService {
             Ok(ask(lua, ItemRequest::Pickup { world_item }))
         });
         methods.add_meta_method(MetaMethod::ToString, |_, _, ()| Ok(SERVICE));
+    }
+}
+
+impl ItemService {
+    /// Holders' stat modifiers and Tools in hand follow what's equipped.
+    fn sync_worn(&self, runtime: &ScriptRuntime, world: &mut World) {
+        let (Some(abilities), Some(tools)) = (
+            runtime.system::<AbilitySystem>(),
+            runtime.system::<ToolSystem>(),
+        ) else {
+            return;
+        };
+        let assets = runtime.assets();
+        let abilities = abilities.abilities.clone();
+        let changes = tools.changes.clone();
+        self.state.0.borrow_mut().worn.sync(
+            world,
+            &assets,
+            &mut abilities.0.borrow_mut().stats,
+            &mut changes.0.borrow_mut(),
+        );
     }
 }
 
@@ -693,6 +786,8 @@ impl GameSystem for ItemService {
                 keeping, ledger, ..
             } = &mut *state;
             keeping.restore_pending(world, &mut runtime.saves_mut(), ledger);
+            drop(state);
+            self.sync_worn(runtime, world);
         }
         let store = world.items();
         let changed: Vec<InstanceId> = {
