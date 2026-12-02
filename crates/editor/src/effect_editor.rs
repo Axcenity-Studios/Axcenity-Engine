@@ -189,7 +189,12 @@ impl Default for EffectEditor {
             copied: None,
             shown: World::new(),
             shown_ids: Vec::new(),
-            particles: Particles::new(),
+            // What's dragged into water while editing isn't a dive (AP1e).
+            particles: {
+                let mut particles = Particles::new();
+                particles.set_splashes(false);
+                particles
+            },
             paused: false,
             speed: 1.0,
             looping: true,
