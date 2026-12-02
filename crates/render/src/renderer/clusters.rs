@@ -42,6 +42,9 @@ pub(super) struct RayKind {
     pub(super) see_through: bool,
     /// Drawn with an alpha cutoff (with `holes` unless it's see-through).
     pub(super) cut_out: bool,
+    /// Sways in the wind as drawn (`DrawItem::sway`, not still): past
+    /// `SWAY_DISTANCE` rays see it at rest, away from where it's drawn.
+    pub(super) sways: bool,
 }
 
 impl RayKind {
@@ -51,6 +54,7 @@ impl RayKind {
             holes: has_holes(material),
             see_through: material.opacity < 1.0 || material.water.is_some(),
             cut_out: material.alpha_cutoff > 0.0,
+            sways: item.sway.is_some_and(|sway| !sway.is_still()),
         }
     }
 }
@@ -304,7 +308,8 @@ mod tests {
             RayKind {
                 holes: true,
                 see_through: false,
-                cut_out: true
+                cut_out: true,
+                sways: false,
             }
         );
         assert!(cluster.ray_kinds[2].see_through);
