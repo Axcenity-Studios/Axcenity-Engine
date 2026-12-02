@@ -360,6 +360,7 @@ fn a_bound_players_repeated_binds_are_answered_at_most_every_200_ms() {
     assert_eq!(answers, 1, "one answer for a burst of 50 Binds");
     // A player whose answer was lost asks again 250 ms later, and is
     // answered.
+    std::thread::sleep(Duration::from_millis(250));
     player
         .set_read_timeout(Some(Duration::from_secs(5)))
         .unwrap();
@@ -452,7 +453,10 @@ fn mutated_and_random_relay_packets_never_panic() {
             random.extend((0..rng.below(64)).map(|_| rng.next() as u8));
             random
         } else {
-            rng.mutate(&seeds[rng.below(seeds.len())])
+            {
+                let seed = rng.below(seeds.len());
+                rng.mutate(&seeds[seed])
+            }
         };
         if let Some(packet) = Packet::read(&bytes) {
             // Reading is total and writing is its inverse for what reads.
@@ -485,7 +489,10 @@ fn mutated_control_lines_are_errors_not_panics() {
     .collect();
     let mut rng = Rng(0x5eed_0002);
     for _ in 0..rounds() / 4 {
-        let mut line = rng.mutate(&seeds[rng.below(seeds.len())]);
+        let mut line = {
+            let seed = rng.below(seeds.len());
+            rng.mutate(&seeds[seed])
+        };
         line.retain(|b| *b != b'\n');
         line.push(b'\n');
         let _ = read_line::<ToRelay>(&mut line.as_slice());
@@ -508,7 +515,10 @@ fn a_relay_sent_hostile_datagrams_keeps_working() {
     let seeds = seed_packets();
     let mut rng = Rng(0x5eed_0003);
     for _ in 0..5_000 {
-        let bytes = rng.mutate(&seeds[rng.below(seeds.len())]);
+        let bytes = {
+            let seed = rng.below(seeds.len());
+            rng.mutate(&seeds[seed])
+        };
         let _ = attacker.send_to(&bytes, local(relay.port()));
     }
     let player = udp();

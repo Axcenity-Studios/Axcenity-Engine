@@ -50,7 +50,13 @@ Fuzzers are seeded loops inside ordinary tests (`crates/net/src/decode_fuzz_test
 
 ## Where things stand
 
-The 2026-11-22 and 2026-12-01 audits' security findings (SEC-001 to SEC-012 and the networking EA items) were all fixed by PRs #584–#622 and #681; the ledger maps each to its regression tests. The ledger's coverage table lists the cells no one has hunted yet, for example relay packets and control lines without a fuzzer (B3), and asset importers (USD, OBJ, FBX through the C library ufbx) with hand-made broken files but no fuzz loop (B12).
+The 2026-11-22 and 2026-12-01 audits' security findings (SEC-001 to SEC-012 and the networking EA items) were all fixed by PRs #584–#622 and #681; the ledger maps each to its regression tests. The ledger's coverage table lists the cells no one has hunted yet, for example asset importers (OBJ and FBX through the C library ufbx, images, audio) with hand-made broken files but no fuzz loop (B12).
+
+## Hunts
+
+| Date | Mode | Found | PR |
+|---|---|---|---|
+| 2026-12-02 | Focused: relay (B3), USD import (B12) | SH-001 Low: a bound address's repeated `Bind`s were answered at any rate (reflection); SH-002 Medium: USD texture paths read files outside the model's folder, devices and network shares; SH-003 Medium: USD layer references opened pipes, devices and shares. All fixed with tests that fail on the old code. Relay fuzzers added | first hunt PR |
 
 ## Related
 
