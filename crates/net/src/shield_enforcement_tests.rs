@@ -242,3 +242,58 @@ fn standard_still_kicks_a_spammer_at_its_fifth_flag_and_bans_no_one() {
     assert!(!saw(&server, "Shield warned"));
     let _ = Policy::standard();
 }
+
+/// Shield Phase 10: bans taken in from another server's export (or a rule
+/// bundle) take out their player if connected, turn them away after, and
+/// are saved with the host's own.
+#[test]
+fn imported_bans_take_their_player_out_turn_them_away_and_are_saved() {
+    let folder = scratch("import");
+    let file = folder.join(axcenity_shield::BAN_FILE);
+    let (mut server, mut players) = game(COUNTING_SERVER, "", &[42.0], None);
+    assert!(players[0].network.is_joined());
+    server.network.set_ban_file(Some(&file)).unwrap();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64;
+    let theirs = |id, user_id, identity| axcenity_shield::Ban {
+        id,
+        target: BanTarget::Player {
+            user_id,
+            name: "Mallory".to_owned(),
+            identity,
+        },
+        reason: "speed hacking".to_owned(),
+        decided_by: "enforcement.steps[2]".to_owned(),
+        issued_unix_ms: now - 60_000,
+        until_unix_ms: None,
+        session: "theirs".to_owned(),
+        evidence: Vec::new(),
+        lifted: None,
+    };
+    let report = server.network.import_bans(
+        "Castle (server 0123-4567)",
+        &[
+            theirs(7, 42, axcenity_shield::Identity::Steam),
+            theirs(8, 43, axcenity_shield::Identity::Key),
+        ],
+    );
+    assert_eq!(report.added.len(), 1, "{report:?}");
+    assert_eq!(report.skipped.len(), 1, "{report:?}");
+    frames(&mut server, &mut players, 30);
+    assert!(!players[0].network.is_joined(), "{:?}", players[0].output);
+    assert!(saw(&players[0], "speed hacking"), "{:?}", players[0].output);
+    assert!(
+        saw(&server, "imported 1 ban(s) from Castle (server 0123-4567)"),
+        "{:?}",
+        server.output
+    );
+    let saved = axcenity_shield::BanList::load(&file).unwrap();
+    assert_eq!(saved.in_force(now).count(), 1);
+    let link = server.network.connect_loopback().unwrap();
+    let mut back = vec![player_running(link, 42.0, "")];
+    frames(&mut server, &mut back, 60);
+    assert!(!back[0].network.is_joined(), "{:?}", back[0].output);
+    let _ = std::fs::remove_dir_all(&folder);
+}
