@@ -58,6 +58,7 @@ mod api;
 pub mod assembly;
 mod ball_tree;
 mod blend;
+mod buoyancy;
 mod debug;
 mod drag;
 mod fracture;
@@ -165,6 +166,10 @@ pub struct Physics {
     movers: Vec<movers::Mover>,
     /// What each velocity and align mover learned about contacts and joints.
     learned: BTreeMap<InstanceId, movers::Learned>,
+    /// The world's water (AP1), read again only when it changes, and each
+    /// collider's points that float in it.
+    water: axcenity_core::water::WaterCache,
+    floats: buoyancy::Floats,
     /// The cars, read again every frame, and how far each wheel has rolled.
     vehicles: Vec<vehicles::Vehicle>,
     rolling: BTreeMap<InstanceId, vehicles::Rolling>,
@@ -205,6 +210,9 @@ pub struct Physics {
     /// changed, to compare with looking at only the revised ones.
     #[cfg(test)]
     look_at_every_part: bool,
+    /// Time spent on buoyancy, for the AP1b bench.
+    #[cfg(test)]
+    buoyancy_time: std::time::Duration,
     stats: SyncStats,
     /// Where moving parts are drawn between steps (see [`blend`]).
     blending: blend::Blending,
@@ -541,6 +549,8 @@ impl Physics {
             joints: BTreeMap::new(),
             movers: Vec::new(),
             learned: BTreeMap::new(),
+            water: Default::default(),
+            floats: Default::default(),
             vehicles: Vec::new(),
             rolling: BTreeMap::new(),
             ragdoll_bodies: HashSet::new(),
@@ -557,6 +567,8 @@ impl Physics {
             revisions_read: None,
             #[cfg(test)]
             look_at_every_part: false,
+            #[cfg(test)]
+            buoyancy_time: std::time::Duration::ZERO,
             stats: SyncStats::default(),
             blending: blend::Blending::default(),
             rolling_parts: BTreeSet::new(),
@@ -643,6 +655,16 @@ impl Physics {
             self.rapier.gravity = gravity;
             self.rapier.wake_up_all(true);
         }
+        // Water that came, went or moved wakes the bodies in it, before and
+        // after: one asleep on a lake bed may float now, one in a pool
+        // drained may fall.
+        let before = buoyancy::regions(self.water.bodies());
+        let clock = world.game_clock();
+        if let (water, true) = self.water.update(world) {
+            let regions = [before, buoyancy::regions(water)].concat();
+            buoyancy::wake_in(&regions, &mut self.rapier.bodies, &self.rapier.colliders);
+        }
+        self.floats.forget_removed(&self.rapier.colliders);
 
         // `max` also turns NaN into 0, so a bad time can't stop physics forever.
         self.unsimulated_seconds += seconds.max(0.0);
@@ -671,6 +693,24 @@ impl Physics {
                 &mut self.learned,
             );
             self.pushed.extend(movers::bodies(&self.movers));
+            // After the movers: buoyancy adds to their forces, with the
+            // waves where they are at this step on the game's clock (the
+            // frame's clock is where its last step ends).
+            self.water
+                .set_time(clock - (self.unsimulated_seconds - STEP_SECONDS).max(0.0));
+            #[cfg(test)]
+            let floating = std::time::Instant::now();
+            self.floats.apply(
+                self.water.bodies(),
+                self.rapier.gravity,
+                &mut self.rapier.bodies,
+                &self.rapier.colliders,
+                &mut self.pushed,
+            );
+            #[cfg(test)]
+            {
+                self.buoyancy_time += floating.elapsed();
+            }
             vehicles::drive(&mut self.rapier, &mut self.vehicles, &mut self.rolling);
             let before = self.motions_before_step();
             self.substep();
@@ -1245,6 +1285,9 @@ mod fracture_tests;
 
 #[cfg(test)]
 mod blend_tests;
+
+#[cfg(test)]
+mod buoyancy_tests;
 
 #[cfg(test)]
 mod property_tests;
