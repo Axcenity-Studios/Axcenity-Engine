@@ -12,6 +12,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 
 | Date | Pages | Change | By |
 |---|---|---|---|
+| 2026-12-02 | Development/Security-Testing (new), Development/Testing-Strategy, Home, Changelog | Security testing: the security-hunt method adapted from Claude-BugHunter, trust boundaries B1–B16, `scripts/security-check.py`, the ledger | Claude |
 | 2026-12-02 | Editor/Specialized-Editors | Tree Studio realism pass: real-size leaf sprays, calibrated colours, PBR (ORM) bark and leaves, species gallery with pictures | Claude |
 | 2026-12-02 | Engine-Systems/Terrain, Engine-Systems/Networking, Reference/File-Formats, Roadmap/Known-Limitations, Changelog | Painted grass: the Grass brush, `PaintSlot`, grass files, protocol 21 | Claude |
 | 2026-12-01 | Architecture-Decisions/ADR-0058, Engine-Systems/Animation, Changelog | The repository ships only content it may redistribute: samples on the default humanoid, Humanoid template on its skeleton | Claude |
