@@ -1778,6 +1778,20 @@ impl Network {
         ));
     }
 
+    /// Shares cool-offs and bans with `turn_away` (a multi-room server's,
+    /// which its router's token port and every room use), instead of this
+    /// network's own. Call before hosting.
+    pub fn set_turn_away(&mut self, turn_away: crate::TurnAway) {
+        turn_away.set_bans(self.shield.bans());
+        self.turn_away = turn_away;
+    }
+
+    /// This install's server certificate (the data folder's, made there
+    /// the first time), for a multi-room server's router to listen with.
+    pub fn server_certificate(&mut self) -> crate::ServerCert {
+        self.certificate()
+    }
+
     /// Hosting a room of a multi-room server whose router closed it (the
     /// room closes, or the host stops): time to shut down.
     pub fn is_room_closed(&self) -> bool {

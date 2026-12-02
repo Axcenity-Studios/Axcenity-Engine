@@ -1,0 +1,159 @@
+//! The game as the server loaded it once ([`WorldTemplate`]): every room
+//! of a multi-room server starts its own world, scripts and physics from
+//! it, shared through an `Arc` and never loaded again. A room's world is a
+//! copy of the template's, and a copy shares the big read-only parts
+//! (Terrain data, the string table) with it until one is changed; the
+//! asset caches (models, textures, data tables) are one for every room.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use axcenity_assets::Assets;
+use axcenity_core::{ClassName, InstanceId, Value, World};
+use axcenity_sim::Sim;
+
+use crate::output::{self, Level};
+
+/// One of the game's Scripts (never a LocalScript: the server has no
+/// player of its own), in the order they start.
+#[derive(Clone)]
+pub struct ScriptSource {
+    pub instance: InstanceId,
+    pub path: String,
+    pub source: String,
+}
+
+/// The loaded game, immutable once made.
+pub struct WorldTemplate {
+    /// The start level's world, data layers set aside and the
+    /// StarterCharacter loaded.
+    pub world: World,
+    /// Every level by name (the start level among them), for LevelService.
+    pub levels: BTreeMap<String, World>,
+    pub start_level: String,
+    /// Scripts inside objects in levels and the StarterCharacter, by path.
+    pub code: BTreeMap<String, String>,
+    pub scripts: Vec<ScriptSource>,
+    pub input_map: axcenity_core::input::InputMap,
+    pub assets: Assets,
+    /// `--script-memory`, in MiB (0: no limit).
+    pub script_memory: Option<usize>,
+    pub save_folder: Option<PathBuf>,
+    /// `--character-authority`'s `Players.CharacterAuthority`.
+    pub character_authority: Option<String>,
+    /// `--max-players` (a multi-room server's `--players-per-room`).
+    pub max_players: Option<u32>,
+}
+
+/// What a room is started with besides the template.
+#[derive(Clone, Debug, Default)]
+pub struct RoomStart {
+    /// The room's ID, set as the Workspace's `RoomId` attribute.
+    pub id: Option<String>,
+    /// `rooms create <template>`'s override, set as the Workspace's
+    /// `RoomTemplate` attribute for the game's Scripts to read (to load
+    /// that level, say).
+    pub template: Option<String>,
+}
+
+impl WorldTemplate {
+    /// A room's simulation: a copy of the template's world and levels,
+    /// with its Scripts started.
+    pub fn sim(&self, start: &RoomStart) -> Sim {
+        self.make_sim(self.world.clone(), self.levels.clone(), start)
+    }
+
+    /// The single-world server's simulation: the template's own world, so
+    /// nothing is copied.
+    pub fn into_sim(mut self) -> Sim {
+        let world = std::mem::replace(&mut self.world, World::new());
+        let levels = std::mem::take(&mut self.levels);
+        self.make_sim(world, levels, &RoomStart::default())
+    }
+
+    fn make_sim(
+        &self,
+        mut world: World,
+        levels: BTreeMap<String, World>,
+        start: &RoomStart,
+    ) -> Sim {
+        let workspace = world.workspace();
+        for (name, value) in [("RoomId", &start.id), ("RoomTemplate", &start.template)] {
+            if let Some(value) = value {
+                let _ = world.set_attribute(workspace, name, Some(Value::String(value.clone())));
+            }
+        }
+        let mut scripts = axcenity_sim::script_runtime();
+        scripts.set_dedicated();
+        if let Some(mebibytes) = self.script_memory {
+            scripts.set_memory_limit(mebibytes << 20);
+        }
+        scripts.set_assets(self.assets.clone());
+        scripts.set_save_folder(self.save_folder.clone());
+        scripts.set_input_map(self.input_map.clone());
+        for (path, source) in &self.code {
+            scripts.know_code(path, source);
+        }
+        scripts.set_levels(&self.start_level, &self.start_level, levels);
+        for script in &self.scripts {
+            scripts.start_script(&mut world, script.instance, &script.path, &script.source);
+            crate::print_output(&mut scripts);
+        }
+        let players = world.players();
+        if let Some(authority) = &self.character_authority {
+            let _ = world.set_property(
+                players,
+                "CharacterAuthority",
+                Value::String(authority.clone()),
+            );
+        }
+        if let Some(max) = self.max_players {
+            let _ = world.set_property(players, "MaxPlayers", Value::Number(f64::from(max)));
+        }
+        Sim::new(world, scripts, self.assets.clone())
+    }
+}
+
+/// Makes the template from a loaded project: its world with data layers
+/// set aside and the StarterCharacter in, the code of the scripts inside
+/// levels' objects, and the Scripts to start.
+pub fn from_project(
+    folder: &Path,
+    project_scripts: &[axcenity_project::ScriptFile],
+    input_map: axcenity_core::input::InputMap,
+    mut world: World,
+    levels: BTreeMap<String, World>,
+    start_level: String,
+    assets: Assets,
+) -> WorldTemplate {
+    if let Err(err) = axcenity_project::load_starter_character(folder, &mut world) {
+        output::server(Level::Warning, &err.to_string());
+    }
+    let worlds = levels.values().chain([&world]);
+    let code = axcenity_project::level_code(folder, worlds);
+    let scripts = project_scripts
+        .iter()
+        .filter(|script| {
+            world.get(script.instance).map(|instance| instance.class())
+                != Some(ClassName::LocalScript)
+        })
+        .map(|script| ScriptSource {
+            instance: script.instance,
+            path: script.path.clone(),
+            source: script.source.clone(),
+        })
+        .collect();
+    WorldTemplate {
+        world,
+        levels,
+        start_level,
+        code,
+        scripts,
+        input_map,
+        assets,
+        script_memory: None,
+        save_folder: None,
+        character_authority: None,
+        max_players: None,
+    }
+}
