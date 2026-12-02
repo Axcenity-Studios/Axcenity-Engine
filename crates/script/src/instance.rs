@@ -392,6 +392,15 @@ pub(crate) fn set(lua: &Lua, id: InstanceId, key: &str, value: mlua::Value) -> m
                 "{key} is read-only: it's where the constraint's attachments are now"
             )))
         }
+        // Stored properties the engine keeps (core's schema, roadmap R25).
+        key if class
+            .is_some_and(|class| axcenity_core::schema::read_only(class, key).is_some()) =>
+        {
+            let class = class.expect("checked above");
+            Err(mlua::Error::runtime(
+                axcenity_core::schema::read_only(class, key).expect("checked above"),
+            ))
+        }
         key if class.is_some_and(|class| crate::system::read_only(lua, class, key).is_some()) => {
             let class = class.expect("checked above");
             Err(mlua::Error::runtime(
@@ -412,21 +421,9 @@ pub(crate) fn set(lua: &Lua, id: InstanceId, key: &str, value: mlua::Value) -> m
             crate::sequence::set(lua, id, key, value)
         }
         "Team" if class == Some(ClassName::Player) => crate::players::set(lua, id, value),
-        "UserId" | "DisplayName" if class == Some(ClassName::Player) => Err(mlua::Error::runtime(
-            format!("Player.{key} is read-only: it's who joined, as they joined"),
-        )),
         "DistributedGameTime" if class == Some(ClassName::Workspace) => Err(mlua::Error::runtime(
             "World.DistributedGameTime is read-only",
         )),
-        "TimeLength" if class == Some(ClassName::Sound) => {
-            Err(mlua::Error::runtime("Sound.TimeLength is read-only"))
-        }
-        "Active" if class == Some(ClassName::DataLayer) => {
-            Err(mlua::Error::runtime(crate::data_layers::ACTIVE_READ_ONLY))
-        }
-        "Occupant" if class.is_some_and(ClassName::is_seat) => {
-            Err(mlua::Error::runtime(crate::seat::OCCUPANT_READ_ONLY))
-        }
         "CurrentState"
             if world(lua)?
                 .get(id)
