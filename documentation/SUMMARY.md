@@ -125,6 +125,7 @@
     * [Toggle](api/classes/Toggle.md)
     * [Dropdown](api/classes/Dropdown.md)
     * [ProgressBar](api/classes/ProgressBar.md)
+    * [ItemGrid](api/classes/ItemGrid.md)
     * [Billboard](api/classes/Billboard.md)
     * [Sound](api/classes/Sound.md)
     * [SoundGroup](api/classes/SoundGroup.md)

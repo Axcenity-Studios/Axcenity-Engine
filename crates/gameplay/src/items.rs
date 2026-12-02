@@ -39,6 +39,10 @@ pub struct ItemDef {
     /// While equipped, Add modifiers on its holder's stats: the
     /// `Stat.<name>` columns, by name.
     pub stats: Vec<(String, f64)>,
+    /// How ItemGrids show it: `DisplayName`, `Icon` and `Rarity`.
+    pub display_name: String,
+    pub icon: String,
+    pub rarity: String,
 }
 
 impl Default for ItemDef {
@@ -51,6 +55,9 @@ impl Default for ItemDef {
             equip_slot: String::new(),
             requires: String::new(),
             stats: Vec::new(),
+            display_name: String::new(),
+            icon: String::new(),
+            rarity: String::new(),
         }
     }
 }
@@ -116,6 +123,9 @@ impl Definitions for Assets {
             equip_slot: text("EquipSlot"),
             requires: text("Requires"),
             stats,
+            display_name: text("DisplayName"),
+            icon: text("Icon"),
+            rarity: text("Rarity"),
         })
     }
 
@@ -168,15 +178,7 @@ pub(crate) struct Limits {
 }
 
 /// The slot names in an `EquipmentSlots` list.
-pub fn slot_names(list: &str) -> Vec<String> {
-    let mut names: Vec<String> = Vec::new();
-    for name in list.split(',').map(str::trim).filter(|n| !n.is_empty()) {
-        if !names.iter().any(|kept| kept == name) {
-            names.push(name.to_owned());
-        }
-    }
-    names
-}
+pub use axcenity_core::items::slot_names;
 
 pub(crate) fn limits(world: &World, container: InstanceId) -> Result<Limits, String> {
     let instance = world
