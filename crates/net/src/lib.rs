@@ -30,12 +30,14 @@ mod game;
 mod handshake;
 mod host_socket;
 mod identity;
+mod item_sync;
 pub mod limits;
 mod motion;
 mod movement;
 mod ownership;
 mod port_map;
 mod predict;
+mod push;
 mod relayed;
 mod replay;
 mod replay_check;
@@ -131,6 +133,8 @@ mod emulate_tests;
 #[cfg(test)]
 mod face_sync_tests;
 #[cfg(test)]
+mod item_sync_tests;
+#[cfg(test)]
 mod lag_tests;
 #[cfg(test)]
 mod motion_log_tests;
@@ -142,6 +146,8 @@ mod multiplayer_tests;
 mod object_script_tests;
 #[cfg(test)]
 mod predict_tests;
+#[cfg(test)]
+mod pushing_tests;
 #[cfg(test)]
 mod rejoin_tests;
 #[cfg(test)]
@@ -180,6 +186,8 @@ mod steam_tests;
 mod streaming_load_tests;
 #[cfg(test)]
 mod streaming_tests;
+#[cfg(test)]
+mod swim_tests;
 #[cfg(test)]
 mod terrain_sync_tests;
 #[cfg(test)]
