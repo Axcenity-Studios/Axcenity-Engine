@@ -2,7 +2,7 @@
 
 Where the water is and what it does to what's in it: the advanced physics program's AP1 ([research/advanced-physics/README.md](../research/advanced-physics/README.md), section 8.1). How water is drawn is [rendering/water.md](../rendering/water.md).
 
-**Built so far:** one query for where the water is, shared by every host and the server; the `WaterVolume` class; the water properties on Terrains and WaterVolumes; `workspace:GetWaterAt` (AP1a). Parts float, sink and drift in it (buoyancy and drag, AP1b). Waves that move what floats (AP1c) and swimming (AP1d) follow.
+**Built so far:** one query for where the water is, shared by every host and the server; the `WaterVolume` class; the water properties on Terrains and WaterVolumes; `workspace:GetWaterAt` (AP1a). Parts float, sink and drift in it (buoyancy and drag, AP1b), and ride its waves where `WavePhysics` is on (AP1c). Swimming (AP1d) follows.
 
 ## Bodies of water
 
@@ -18,7 +18,7 @@ Over a hole in the terrain the flood and painted water go down for ever (there's
 
 Where waters overlap, the higher `Priority` wins (a Terrain's water is 0), then the higher surface. A pool (WaterVolume, Priority 1) sunk into a lake is the pool's water, even though its surface is lower than the lake's.
 
-Surfaces are **at rest**: the drawn waves don't move what floats unless the body of water's `WavePhysics` is on (off by default; it does nothing until AP1c).
+Surfaces are **at rest** unless the body of water's `WavePhysics` is on (off by default, decision D3): then the surface is the drawn waves' (below, "Waves").
 
 ## The query
 
@@ -56,7 +56,17 @@ A Part with a water material is still only drawn as water: to make it hold water
 - **Current.** The drag pulls toward the water's velocity, so what floats drifts with `WaterCurrent`.
 - **Cost.** Only awake dynamic bodies are looked at (a body added this frame counts); one whose colliders' boxes miss every body of water's bounds costs a box test. A body that comes to rest floating falls asleep like any other (buoyancy doesn't wake it), and costs nothing then. A world without water costs one check a step.
 - **Reading the water** (`core::water::WaterCache`): the bodies of water are read again only when a Terrain or WaterVolume (or its terrain data) changes, comes or goes; other changes to the Workspace's tree only cost a look through it. When the water changes, the bodies in it before or after are woken (`buoyancy::wake_in`), so a part asleep on a lake bed floats when a flood rises and one in a drained pool falls; parts elsewhere stay asleep.
-- **Not yet:** waves don't move what floats (AP1c), characters don't swim (AP1d), splashes and wakes (AP1e).
+- **Not yet:** characters don't swim (AP1d), splashes and wakes (AP1e). The water's own motion in waves (its orbits) doesn't drag what floats, only its current.
+
+## Waves (AP1c)
+
+With `WavePhysics` on, a body of water's surface is where the drawn waves are, so what floats rides them: `core::water::waves` is the vertex shader's `water_waves` (`render/src/water.wgsl`) on the CPU, the four Gerstner waves the drawn corners move by, with the same variation, noise and fading of waves shorter than four grid cells (a WaterVolume's grid is its box's width over 64, a Terrain's each chunk's), in the same `f32` order. `WaveLook::height_over` finds the surface over a point by walking back along the waves' sideways push to the corner that moved there (six steps). Over a Terrain the waves calm toward the shore as drawn (`water_shore`, from the depth to the ground; a volume counts as deep, since what's under it isn't known). A point between the rest and a crest is in the water: each body's bounds rise by how far its waves can reach (`WaveLook::reach`).
+
+- **Kept matching:** `player/src/water_waves_tests.rs` runs the shader's function (cut from water.wgsl) on the GPU at 1,000 points, three wave looks, times up to an hour and three grid sizes, and compares: the largest difference is 0.006 units (lavapipe), within the 0.01 the plan asks. A change to `water_waves`' first four waves needs the same change in `waves.rs`.
+- **The game's clock** (`World::game_clock`): both the drawn waves and the physical ones run on it, so they agree, and so do every device and the server. The frame loop moves it on by each frame (`Schedule::run`); in a network game `net` sets it each frame to the server's clock (`Network::set_game_clock`): the server's own, and on a player's device the server's clock as heard from updates and motion (moving on between them, easing toward what's heard, never back), minus the smoothing `DELAY`, the moment the parts it shows are at. The player draws with it (`DrawList::time`), and so does the editor in Play; physics moves the waves to each fixed step's time within the frame.
+- **Sleeping:** waves never rest, so a body in water with waves stays awake.
+- **Cost:** a point in wave water costs six evaluations of four waves; only bodies in such water pay.
+- **Limits:** the shore's calm is from the depth to the ground, not the screen's depth the shader reads, so near a shore the two can differ a little; painted water's soft edges (`edge_mask`) aren't followed. `DrawList::time` is an `f32`, so after about a day of a server running the waves' phase coarsens (as surface shaders' time always has).
 
 ## Scripts
 
@@ -64,7 +74,7 @@ A Part with a water material is still only drawn as water: to make it hold water
 
 ## Multiplayer
 
-The class and its defaults raised `net::PROTOCOL_VERSION` to 22. The query reads only replicated properties and terrain data, so a server and its players agree on where the water is. Buoyancy runs in `physics`, which needs no renderer, so a headless server floats parts itself and sends their motion as for any part (nothing new is sent).
+The class and its defaults raised `net::PROTOCOL_VERSION` to 22. The query reads only replicated properties and terrain data, so a server and its players agree on where the water is. Buoyancy runs in `physics`, which needs no renderer, so a headless server floats parts itself and sends their motion as for any part (nothing new is sent). Waves run on the game's clock, which every device takes from the server (above), so a player sees what floats on the waves the server floated it on.
 
 ## Tests
 
@@ -72,5 +82,7 @@ The class and its defaults raised `net::PROTOCOL_VERSION` to 22. The query reads
 - `script/src/water_tests.rs`: `GetWaterAt` from a script, nil above, an error for a non-Vector3.
 - `core/src/water_tests.rs` also: the cache reads the water again only when a Terrain or WaterVolume changes, comes or goes, terrain painting included.
 - `physics/src/buoyancy_tests.rs` (the section 8.1 criteria): a block half as dense as water settles half under (±5% in 3 s, under 0.05 a second after 5 s); densities 0.25 and 0.75 float by that share; density 2 sinks, slower than through air; density 1 hovers; a ball floats by its own volume; a 4-part welded raft floats as one part its size does (within 1% of its height); a raft tipped 15° rights itself and lists toward a welded load; an upright rod capsizes; a current carries what floats; `Buoyancy` off is the same as no water; water far away changes nothing (positions equal to the bit, no points spread); water poured onto a sleeping part lifts it, and water changing elsewhere leaves resting parts asleep; a resized part floats by its new size.
+- `core/src/water/waves_tests.rs` and `water_tests.rs`: still water has no waves; the height over a point is the wave that moved there; waves stay within their reach and roll on; short waves fade on a coarse grid; with `WavePhysics` the surface is the waves on the game's clock (a point under a crest is in, above isn't); a Terrain's flood has waves.
+- `physics/src/buoyancy_tests.rs` (AP1c): a raft rides the waves within 0.003 of the surface under it, and doesn't move on still water. `player/src/water_waves_tests.rs`: CPU against GPU (above). `sim/src/clock_tests.rs`: each frame moves the clock on. `net/src/smoothing_tests.rs`: every player's clock stays a moment behind the server's and never goes back, with jitter and with nothing moving.
 - `physics/src/baseline_tests.rs` (`ap1b_floating_parts`, ignored, release): 200 and 1,000 parts dropped into a pool, the step and the buoyancy in it.
 - `scene/src/terrain_water.rs` (`volume_tests`): a WaterVolume (even with Shape Ball) drawn once, on the water grid at its box, with its own look; not drawn when fully see-through.

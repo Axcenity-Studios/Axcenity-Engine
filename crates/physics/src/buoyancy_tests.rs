@@ -379,3 +379,62 @@ fn floating_is_the_same_every_run() {
     };
     assert_eq!(simulate(), simulate());
 }
+
+/// Steps `seconds` with the game's clock moving on, as the frame loop
+/// moves it.
+fn run_on_clock(physics: &mut Physics, world: &mut World, seconds: f64) {
+    for _ in 0..(seconds * 60.0).round() as u32 {
+        world.set_game_clock(world.game_clock() + STEP_SECONDS);
+        physics.step(world, STEP_SECONDS);
+    }
+}
+
+#[test]
+fn with_wave_physics_floats_ride_the_waves() {
+    let ride = |waves: bool| {
+        let mut world = World::new();
+        let pool = water(&mut world, 0.0);
+        // Drawn on a finer grid than the big pool's, so its waves show.
+        set(
+            &mut world,
+            pool,
+            "Size",
+            Value::Vector3(v(96.0, 100.0, 96.0)),
+        );
+        set(&mut world, pool, "WaveHeight", Value::Number(1.0));
+        set(&mut world, pool, "WaveLength", Value::Number(24.0));
+        set(&mut world, pool, "WavePhysics", Value::Bool(waves));
+        let raft = block(&mut world, v(0.0, 0.0, 0.0), v(3.0, 1.0, 3.0), 0.5);
+        let mut physics = Physics::new();
+        run_on_clock(&mut physics, &mut world, 2.0);
+        // Where it floats against where the water's surface is under it.
+        let (mut lowest, mut highest, mut worst) = (f32::MAX, f32::MIN, 0.0f32);
+        let (mut s_low, mut s_high) = (f32::MAX, f32::MIN);
+        for _ in 0..120 {
+            run_on_clock(&mut physics, &mut world, 1.0 / 30.0);
+            let at = vector(&world, raft, "Position");
+            let surface = axcenity_core::water::water_at(&world, v(at.x, at.y - 5.0, at.z))
+                .unwrap()
+                .surface;
+            lowest = lowest.min(at.y);
+            highest = highest.max(at.y);
+            worst = worst.max((at.y - surface).abs());
+            s_low = s_low.min(surface);
+            s_high = s_high.max(surface);
+        }
+        (highest - lowest, s_high - s_low, worst)
+    };
+    let (still_swing, _, _) = ride(false);
+    assert!(still_swing < 0.01, "on still water it moved {still_swing}");
+    let (swing, surface_swing, worst) = ride(true);
+    assert!(
+        surface_swing > 0.5,
+        "the water rose and fell only {surface_swing}"
+    );
+    assert!(
+        swing > 0.8 * surface_swing,
+        "it rose and fell {swing} of {surface_swing}"
+    );
+    // Its middle (half under) stays at the surface under it.
+    assert!(worst < 0.1, "{worst} from the surface");
+}

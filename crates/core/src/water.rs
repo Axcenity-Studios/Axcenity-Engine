@@ -20,11 +20,17 @@
 //! `Priority` wins (a Terrain's water is 0), then the higher surface.
 //!
 //! Surfaces are at rest: waves move what's drawn, not what floats, unless a
-//! body of water's `WavePhysics` is on, which a later phase reads.
+//! body of water's `WavePhysics` is on (AP1c): then its surface is the
+//! drawn waves' ([`waves`]) at [`WaterBodies::time`], on the game's clock
+//! ([`World::game_clock`]), which every device and the server share.
 
 use std::sync::Arc;
 
 use crate::{ClassName, Instance, InstanceId, TerrainData, Value, Vector3, World};
+
+pub mod waves;
+
+pub use waves::WaveLook;
 
 /// Water's density when nothing says otherwise: fresh water's, the unit
 /// part densities are measured in (Plastic is 1.0 too, so it hovers).
@@ -106,7 +112,8 @@ impl WaterPhysics {
 pub struct WaterSample {
     /// The Terrain or WaterVolume it belongs to.
     pub source: InstanceId,
-    /// World Y of the surface straight above the point, at rest.
+    /// World Y of the surface straight above the point: at rest, or on
+    /// the waves when the water's `WavePhysics` is on.
     pub surface: f32,
     /// How far under the surface the point is, in units (0 or more).
     pub depth: f32,
@@ -136,15 +143,50 @@ pub struct WaterBody {
     /// outside isn't in it.
     pub min: Vector3,
     pub max: Vector3,
+    /// Its waves, when they move what floats (`WavePhysics` on and some
+    /// `WaveHeight`).
+    pub waves: Option<WaveLook>,
     form: Form,
 }
 
 impl WaterBody {
-    /// World Y of its surface straight above `point`, if `point` is in it.
-    fn surface_over(&self, point: Vector3) -> Option<f32> {
+    /// World Y of its surface straight above `point` at `time` seconds on
+    /// the game's clock, if `point` is in it: at rest, or with its waves.
+    fn surface_over(&self, point: Vector3, time: f32) -> Option<f32> {
         if !inside_bounds(self.min, self.max, point) {
             return None;
         }
+        let Some(look) = self.waves else {
+            return self.rest_over(point);
+        };
+        // The surface at rest over a point as far below as a crest can
+        // reach, so a point above the rest but under a crest is found (or
+        // over the point itself, near a volume's floor).
+        let lowered = Vector3::new(
+            point.x,
+            (point.y - look.reach()).max(self.min.y + 1e-3),
+            point.z,
+        );
+        let rest = self.rest_over(lowered).or_else(|| self.rest_over(point))?;
+        let (cell, depth) = self.drawn_at(point.x, point.z, rest);
+        let surface = rest + look.height_over(point.x, point.z, time, cell, look.shore(depth));
+        (point.y <= surface).then_some(surface)
+    }
+
+    /// The drawn water grid's spacing over world (`x`, `z`), and how deep
+    /// the water resting at `rest` is there (for the shore's calm).
+    fn drawn_at(&self, x: f32, z: f32, rest: f32) -> (f32, f32) {
+        match &self.form {
+            // What's under a volume's water isn't known: deep.
+            Form::Volume(volume) => (volume.cell(), f32::INFINITY),
+            Form::Terrain {
+                data, placement, ..
+            } => placement.drawn_at(data, x, z, rest),
+        }
+    }
+
+    /// World Y of its surface at rest above `point`, if `point` is in it.
+    fn rest_over(&self, point: Vector3) -> Option<f32> {
         match &self.form {
             Form::Volume(volume) => volume.surface_over(point),
             Form::Terrain {
@@ -171,6 +213,8 @@ pub struct WaterBodies {
     /// Lowest `Priority` first, equal ones in Explorer order (Terrains
     /// before WaterVolumes).
     pub bodies: Vec<WaterBody>,
+    /// Seconds on the game's clock the waves are at ([`World::game_clock`]).
+    pub time: f32,
 }
 
 impl WaterBodies {
@@ -196,7 +240,10 @@ impl WaterBodies {
         }
         // A stable sort, so equal priorities keep Explorer order.
         bodies.sort_by(|a, b| a.priority.total_cmp(&b.priority));
-        WaterBodies { bodies }
+        WaterBodies {
+            bodies,
+            time: world.game_clock() as f32,
+        }
     }
 
     /// Whether the world has any water.
@@ -205,11 +252,12 @@ impl WaterBodies {
     }
 
     /// The water `point` is under, if any: of overlapping waters, the one
-    /// with the higher `Priority`, then the higher surface.
+    /// with the higher `Priority`, then the higher surface. Water with
+    /// `WavePhysics` on has its waves at [`time`](Self::time).
     pub fn at(&self, point: Vector3) -> Option<WaterSample> {
         let mut best: Option<(f64, &WaterBody, f32)> = None;
         for body in &self.bodies {
-            let Some(surface) = body.surface_over(point) else {
+            let Some(surface) = body.surface_over(point, self.time) else {
                 continue;
             };
             let better = match best {
@@ -261,6 +309,7 @@ impl WaterCache {
                 .tracked
                 .iter()
                 .all(|&(id, revision, data)| tracked_state(world, id) == Some((revision, data)));
+        self.bodies.time = world.game_clock() as f32;
         if same {
             return (&self.bodies, false);
         }
@@ -282,6 +331,12 @@ impl WaterCache {
         (&self.bodies, true)
     }
 
+    /// Moves the waves to `seconds` on the game's clock, for a step
+    /// within a frame.
+    pub fn set_time(&mut self, seconds: f64) {
+        self.bodies.time = seconds as f32;
+    }
+
     /// The water as last read.
     pub fn bodies(&self) -> &WaterBodies {
         &self.bodies
@@ -299,6 +354,14 @@ fn tracked_state(world: &World, id: InstanceId) -> Option<(u64, u64)> {
 /// each call: to ask about many points, read [`WaterBodies::of`] once.
 pub fn water_at(world: &World, point: Vector3) -> Option<WaterSample> {
     WaterBodies::of(world).at(point)
+}
+
+/// The waves of water whose `WavePhysics` is on, if it has any.
+fn waves_of(instance: &Instance, physics: &WaterPhysics) -> Option<WaveLook> {
+    physics
+        .waves
+        .then(|| WaveLook::of(instance))
+        .filter(|look| look.height > 1e-6)
 }
 
 fn priority_of(instance: &Instance) -> f64 {
@@ -324,13 +387,17 @@ fn volume_body(id: InstanceId, volume: &Instance) -> Option<WaterBody> {
     if !turned.is_usable() {
         return None;
     }
-    let (min, max) = turned.bounds();
+    let (min, mut max) = turned.bounds();
+    let physics = WaterPhysics::of(volume);
+    let waves = waves_of(volume, &physics);
+    max.y += waves.map_or(0.0, |look| look.reach());
     Some(WaterBody {
         source: id,
         priority: priority_of(volume),
-        physics: WaterPhysics::of(volume),
+        physics,
         min,
         max,
+        waves,
         form: Form::Volume(turned),
     })
 }
@@ -362,13 +429,16 @@ fn terrain_body(world: &World, id: InstanceId, terrain: &Instance) -> Option<Wat
     };
     let (min_x, max_x) = placement.span_x();
     let (min_z, max_z) = placement.span_z();
+    let physics = WaterPhysics::of(terrain);
+    let waves = waves_of(terrain, &physics);
     Some(WaterBody {
         source: id,
         priority: 0.0,
-        physics: WaterPhysics::of(terrain),
+        physics,
         // Under the ground counts too (a hole's water has no floor).
         min: Vector3::new(min_x, f32::NEG_INFINITY, min_z),
-        max: Vector3::new(max_x, top, max_z),
+        max: Vector3::new(max_x, top + waves.map_or(0.0, |look| look.reach()), max_z),
+        waves,
         form: Form::Terrain {
             data,
             placement,
@@ -448,6 +518,31 @@ impl Footprint {
         };
         (point.y <= surface).then_some(surface)
     }
+
+    /// The drawn water's grid spacing over world (`x`, `z`), as `scene`
+    /// draws it a chunk at a time (`terrain_water::chunk_footprint`), and
+    /// how deep water resting at `rest` is there (a hole's is deep).
+    fn drawn_at(&self, data: &TerrainData, x: f32, z: f32, rest: f32) -> (f32, f32) {
+        let Some((gx, gz)) = self.to_grid(data, x, z) else {
+            return (0.0, f32::INFINITY);
+        };
+        let (size_x, size_z) = data.size();
+        let (chunks_x, chunks_z) = data.chunk_counts();
+        let cx = (gx as usize / crate::terrain::CHUNK_CELLS).min(chunks_x.saturating_sub(1));
+        let cz = (gz as usize / crate::terrain::CHUNK_CELLS).min(chunks_z.saturating_sub(1));
+        let rect = data.chunk_rect(cx, cz);
+        let x1 = (rect.x1 - 1).max(rect.x0 + 1);
+        let z1 = (rect.z1 - 1).max(rect.z0 + 1);
+        let width = (x1 - rect.x0) as f32 * self.size.x / (size_x - 1) as f32;
+        let depth = (z1 - rect.z0) as f32 * self.size.z / (size_z - 1) as f32;
+        let cell = width.max(depth) / waves::WATER_GRID;
+        let water = if data.hole_at(gx, gz) {
+            f32::INFINITY
+        } else {
+            rest - self.world_y(data.height_at(gx, gz))
+        };
+        (cell, water)
+    }
 }
 
 /// A box turned by `Orientation` (degrees, about Y, then X, then Z, as
@@ -514,6 +609,12 @@ impl TurnedBox {
             Vector3::new(c.x - rx, c.y - ry, c.z - rz),
             Vector3::new(c.x + rx, c.y + ry, c.z + rz),
         )
+    }
+
+    /// The drawn water grid's spacing: the box's top is drawn on it
+    /// stretched to its width and depth (`scene`'s `volume_item`).
+    fn cell(&self) -> f32 {
+        2.0 * self.half.x.max(self.half.z) / waves::WATER_GRID
     }
 
     /// If `point` is in the box, the world Y where a line straight up from
