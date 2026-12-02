@@ -486,6 +486,7 @@ impl ScenePipeline {
             max_texture_layers: real.max_texture_layers.min(limits.max_texture_layers),
             timestamp_queries: real.timestamp_queries && limits.timestamp_queries,
             software: real.software || limits.software,
+            integrated: real.integrated || limits.integrated,
             msaa_samples: real.msaa_samples & limits.msaa_samples,
             compute_shaders: real.compute_shaders && limits.compute_shaders,
             ray_queries: real.ray_queries && limits.ray_queries,
