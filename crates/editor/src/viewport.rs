@@ -76,9 +76,11 @@ mod streaming_overlay;
 pub use plugin_handles::HandleMove;
 mod view_cube;
 mod view_mode;
+mod wind_dial;
 use overlays::*;
 pub(crate) use overlays::{paint_agent_paths, paint_physics};
 pub use view_mode::ViewMode;
+pub use wind_dial::WindDialAction;
 
 /// Where the camera starts, looking at the origin (the same as the player).
 const START_CAMERA_POSITION: Vec3 = Vec3::new(12.0, 8.0, 16.0);
@@ -227,6 +229,8 @@ pub struct ViewportOutput {
     /// Materials whose surface shaders didn't compile, each once, for the
     /// Output window.
     pub shader_errors: Vec<axcenity_render::ShaderError>,
+    /// The wind dial was dragged, scrolled or hidden.
+    pub wind: Option<WindDialAction>,
 }
 
 /// A Terrain Studio brush, as the viewport shows it.
@@ -373,6 +377,9 @@ pub struct ViewportScene<'a> {
     pub light_cones: bool,
     /// Whether the view cube is drawn in the corner while editing.
     pub view_cube: bool,
+    /// Whether the wind dial (the Workspace's `GlobalWind`, to see and
+    /// drag) is drawn under the view cube while editing.
+    pub wind_dial: bool,
     /// How far down from the top what's drawn at the top left (the view
     /// mode legend) starts, below the app's viewport bar.
     pub top_inset: f32,
@@ -1252,6 +1259,7 @@ impl Viewport {
             console,
             light_cones,
             view_cube: show_cube,
+            wind_dial: show_wind_dial,
             ray_badge: show_ray_badge,
             grid: show_grid,
             move_guide,
@@ -1999,6 +2007,18 @@ impl Viewport {
                 ui.ctx().request_repaint();
             }
         }
+        // While editing, the wind dial shows the world's wind on the
+        // ground, under the cube, and dragging on it sets it.
+        let wind = (editing && show_wind_dial)
+            .then(|| {
+                let now = world
+                    .get(world.workspace())
+                    .and_then(|workspace| workspace.property("GlobalWind"))
+                    .and_then(Value::as_vector3)
+                    .unwrap_or_default();
+                wind_dial::show(ui, rect, self.camera.forward(), now, cube)
+            })
+            .flatten();
         let drop = self.drop_target(ui, rect, &screen, world, &ui_scene);
         if let Some(target) = &drop
             && let Some(at) = screen.point(target.point)
@@ -2035,6 +2055,7 @@ impl Viewport {
             plugin_handle,
             render: Some(render),
             shader_errors,
+            wind,
         }
     }
 

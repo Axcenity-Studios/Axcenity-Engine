@@ -1474,6 +1474,7 @@ impl EditorApp {
                             console: std::mem::take(&mut console),
                             light_cones: self.light_cones,
                             view_cube: self.view_cube && !game_window,
+                            wind_dial: self.wind_dial && !game_window,
                             top_inset,
                             ray_badge: self.ray_badge && !game_window,
                             grid: self.grid && !game_window,
