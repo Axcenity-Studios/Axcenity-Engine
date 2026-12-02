@@ -868,6 +868,26 @@ impl Network {
     /// Parts physics holds still on this device because another moves
     /// them: hosting, the other players' characters and what they own;
     /// joined, every unanchored part but this device's own.
+    /// Hosting: the players' characters that stand on parts physics moves,
+    /// as their devices move them (advanced physics AP2a): each one's
+    /// parts and the part under it, for `Physics::add_riders` before the
+    /// step, so a lift or a boat on the server moves under them. Empty
+    /// otherwise.
+    pub fn riders(&self, world: &World) -> Vec<(Vec<InstanceId>, InstanceId)> {
+        if !matches!(self.session, Session::Hosting(_)) {
+            return Vec::new();
+        }
+        self.checks
+            .iter()
+            .filter_map(|(client, check)| {
+                let part = check.ridden_part()?;
+                let player = *self.players.get(client)?;
+                world.get(part)?;
+                Some((character_parts(world, player), part))
+            })
+            .collect()
+    }
+
     pub fn held_parts(&self, world: &World, scripts: &ScriptRuntime) -> BTreeSet<InstanceId> {
         match &self.session {
             Session::Offline => BTreeSet::new(),

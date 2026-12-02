@@ -154,6 +154,8 @@ mod replay_tests;
 #[cfg(test)]
 mod replication_tests;
 #[cfg(test)]
+mod riding_tests;
+#[cfg(test)]
 mod secure_tests;
 #[cfg(test)]
 mod shield_detection_tests;

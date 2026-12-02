@@ -812,11 +812,24 @@ impl Controllers {
         if let Some(speed) = fall.landed.take() {
             self.landings.push((id, speed));
         }
-        let footing = if fall.grounded {
+        let mut footing = if fall.grounded {
             standing_on(world, assets, &body).and_then(|part| Footing::of(world, part))
         } else {
             None
         };
+        // On a part physics moves (AP2a), it goes ahead with it by this
+        // frame's share of its speed, so it's on top of it where physics
+        // leaves it; the next step's carry makes up any difference.
+        if let Some(footing) = &mut footing
+            && let Some(ahead) = lead(world, footing.part, dt)
+        {
+            body.shift(world, ahead.x, ahead.y, ahead.z);
+            footing.position = Vector3::new(
+                footing.position.x + ahead.x,
+                footing.position.y + ahead.y,
+                footing.position.z + ahead.z,
+            );
+        }
         match footing {
             Some(footing) => self.footings.insert(id, footing),
             None => self.footings.remove(&id),
@@ -1071,6 +1084,23 @@ impl Controllers {
     /// controller has a body.
     pub fn stepped_character(&self, world: &World) -> Option<InstanceId> {
         world.get(self.active?)?.parent()
+    }
+
+    /// The characters standing on parts physics moves (AP2a): each one's
+    /// parts and the part under it, for `physics::Physics::add_riders`
+    /// before the physics step. A character on an anchored part isn't
+    /// listed (nothing is needed there).
+    pub fn riders(&self, world: &World) -> Vec<(Vec<InstanceId>, InstanceId)> {
+        self.footings
+            .iter()
+            .filter(|(id, footing)| {
+                self.falls.get(id).is_some_and(|fall| fall.grounded)
+                    && !self.seated.contains_key(id)
+                    && world.get(footing.part).is_some()
+                    && !flag(world, footing.part, "Anchored")
+            })
+            .map(|(&id, footing)| (parts_of(world, id), footing.part))
+            .collect()
     }
 
     /// Anchors every part a character controller moves, so the physics
@@ -1942,15 +1972,31 @@ fn fly(
     }
 }
 
-/// The anchored part right under the middle of the body's feet, if any:
-/// what a script, a tween or a SplineFollower moves. A part physics moves
-/// isn't ridden: the character, held still for physics, would press into
-/// it as it follows it down, and push it further.
+/// The part right under the middle of the body's feet, if any: what a
+/// script, a tween or a SplineFollower moves (Phase 73), or what physics
+/// moves (AP2a). Physics leaves out the contacts between a character and
+/// a part it rides ([`Controllers::riders`]), so the character, held still
+/// for physics, doesn't press into it or stop it rising.
 fn standing_on(world: &World, assets: &Assets, body: &Body) -> Option<InstanceId> {
     let origin = Vector3::new(body.pivot_x, body.feet_y + SKIN, body.pivot_z);
     let direction = Vector3::new(0.0, -(4.0 * SKIN + 0.1), 0.0);
-    let part = solid_hit(world, assets, body, origin, direction)?.instance;
-    flag(world, part, "Anchored").then_some(part)
+    Some(solid_hit(world, assets, body, origin, direction)?.instance)
+}
+
+/// How far a part physics moves will go in `dt` at the speed it had at
+/// the last step; `None` for an anchored part (a script or a tween moves
+/// it, and it's ridden as before, a step behind) or a still one.
+fn lead(world: &World, part: InstanceId, dt: f32) -> Option<Vector3> {
+    if flag(world, part, "Anchored") {
+        return None;
+    }
+    let velocity = world
+        .get(part)?
+        .property("AssemblyLinearVelocity")
+        .and_then(Value::as_vector3)?;
+    let ahead = Vector3::new(velocity.x * dt, velocity.y * dt, velocity.z * dt);
+    let far = (ahead.x * ahead.x + ahead.y * ahead.y + ahead.z * ahead.z).sqrt();
+    (finite(ahead) && far > 1e-6 && far < MAX_CARRY).then_some(ahead)
 }
 
 /// Moves the body as far as the part under it moved (and round it, as far

@@ -5,7 +5,9 @@
 //! the weighted average when both weights are 1. A collider with another
 //! weight keeps its weights in `user_data` and turns on the contact hook,
 //! which [`Weighted`] answers with `(a * wa + b * wb) / (wa + wb)`. Pairs
-//! without one never run the hook, so they simulate as before.
+//! without one never run the hook, so they simulate as before. (A riding
+//! character's colliders also get the pair filter, from `riders`, which
+//! answers both through `riders::Hooks`.)
 
 use axcenity_core::PhysicalProperties;
 use rapier3d::prelude::{
