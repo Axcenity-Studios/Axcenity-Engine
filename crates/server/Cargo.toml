@@ -40,6 +40,8 @@ axcenity-workspace-hack.workspace = true
 [dev-dependencies]
 # An in-process relay for `tests/relay.rs` (MP5).
 axcenity-relay.workspace = true
+# Signs throwaway Shield rule bundles in `tests/shield_exchange.rs`.
+minisign.workspace = true
 
 [features]
 # Sends profiler spans to Tracy (roadmap I1): `--features profile-tracy`.
