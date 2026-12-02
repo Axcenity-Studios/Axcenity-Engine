@@ -3399,6 +3399,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::GrassLayer,
+        "PaintSlot",
+        "0 (the default) grows it over the whole Terrain by its rules. 1 to 8 grows it only where the Terrain Studio's Grass brush painted it, in that painted grass slot of the Terrain; the brush gives each grass type its own.",
+    ),
+    (
+        ClassName::GrassLayer,
         "MaxDistance",
         "How far from the camera it's drawn, in units. 150 by default.",
     ),
