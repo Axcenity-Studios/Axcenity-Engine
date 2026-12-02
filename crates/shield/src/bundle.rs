@@ -193,7 +193,7 @@ impl RuleBundle {
                 .unwrap_or(crate::policy::DEFAULT_FLAG_EVERY_SECONDS);
             if every != was {
                 lines.push(format!(
-                    "{name} flags at most every {every} s (the game's policy says {was} s)"
+                    "makes {name} flag at most every {every} s (the game's policy says {was} s)"
                 ));
             }
         }

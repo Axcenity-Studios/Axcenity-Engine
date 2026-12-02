@@ -1009,7 +1009,15 @@ fn the_security_page_shows_the_policy_and_plays_evidence() {
         {
             crate::snapshot::snapshot(
                 &folder.join(picture),
-                egui::vec2(width, 1500.0),
+                // The bundle pictures show the page's end too.
+                egui::vec2(
+                    width,
+                    if picture.contains("bundle") {
+                        3200.0
+                    } else {
+                        1500.0
+                    },
+                ),
                 vec![Vec::new(); 3],
                 &mut draw,
             );
@@ -1043,6 +1051,81 @@ fn the_security_page_shows_the_policy_and_plays_evidence() {
         assert!(text.contains(words), "{words:?} not drawn:\n{text}");
     }
     let (_, wide) = page(&mut app, 260.0, Some("settings-security-narrow.png"));
+    assert!(wide.is_empty(), "fits a 260-point column: {wide:?}");
+
+    // Phase 10: a signed rule bundle checked with its key, and a server's
+    // export opened like an evidence file.
+    let keys = minisign::KeyPair::generate_unencrypted_keypair().unwrap();
+    let bundle = folder.join("castle.shield-rules.json");
+    let json = r#"{ "format_version": 1, "name": "Castle community rules", "version": 3,
+        "rules": { "game.dash": { "flag_every_seconds": 0.5 } },
+        "blocked_content": { "2222222222222222222222222222222222222222222222222222222222222222": "a known speed-hack build" } }"#;
+    std::fs::write(&bundle, json).unwrap();
+    let signature = minisign::sign(
+        Some(&keys.pk),
+        &keys.sk,
+        std::io::Cursor::new(json.as_bytes()),
+        None,
+        None,
+    )
+    .unwrap();
+    std::fs::write(
+        folder.join("castle.shield-rules.json.minisig"),
+        signature.to_string(),
+    )
+    .unwrap();
+    let mut bans = shield::BanList::default();
+    bans.add(shield::NewBan {
+        target: shield::BanTarget::Player {
+            user_id: 76_561_001,
+            name: "Mallory".to_owned(),
+            identity: shield::Identity::Steam,
+        },
+        reason: "speed hacking".to_owned(),
+        decided_by: "enforcement.steps[1]".to_owned(),
+        at: shield::Moment {
+            game_seconds: 0.0,
+            unix_ms: 1_764_700_000_000,
+        },
+        days: Some(30.0),
+        session: "theirs".to_owned(),
+        evidence: Vec::new(),
+    })
+    .unwrap();
+    let export = shield::ShieldExport::new(
+        shield::ExportAbout {
+            engine: "0.3.0".to_owned(),
+            source: "Castle (server 0123-4567-89ab-cdef)".to_owned(),
+            game: "Castle".to_owned(),
+            profile: shield::Profile::Strict,
+            revision: 2,
+            content: None,
+            signature: None,
+            written_unix_ms: 1_764_700_000_000,
+        },
+        Vec::new(),
+        bans.all().to_vec(),
+        false,
+    );
+    let export_file = folder.join("castle.shield-export.json");
+    std::fs::write(&export_file, export.to_json()).unwrap();
+    app.project.as_mut().unwrap().security.open_for_test(
+        &keys.pk.to_base64(),
+        bundle,
+        export_file,
+    );
+    let (text, _) = page(&mut app, 640.0, Some("settings-security-bundle.png"));
+    for words in [
+        "Castle community rules version 3, signed by this key.",
+        "makes game.dash flag at most every 0.5 s",
+        "refuses 1 known-bad build",
+        "A server would take it.",
+        "From Castle (server 0123-4567-89ab-cdef)",
+        "speed hacking",
+    ] {
+        assert!(text.contains(words), "{words:?} not drawn:\n{text}");
+    }
+    let (_, wide) = page(&mut app, 260.0, Some("settings-security-bundle-narrow.png"));
     assert!(wide.is_empty(), "fits a 260-point column: {wide:?}");
 
     // In Play: the server's evidence, and the policy can't change.
