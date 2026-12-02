@@ -13,6 +13,13 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 
 ## 2026-12-02
 
+- **Axcenity Shield, Phase 10** ([ADR-0057](../Architecture/Architecture-Decisions/ADR-0057-Shield-Is-A-Policy-Layer-Over-The-Existing-Server-Authority.md)): exports and signed rule bundles, Shield's side of a future Hub with nothing hosted.
+  - `ShieldExport` (`*.shield-export.json`) holds a server's evidence and bans. Its manifest carries the source, profile, content hash and the SHA-256 of each part, so damage or an edit is refused. It's written by `axcenity-server --shield-export` or the console's `export`.
+  - The console's `bans import` takes in only bans of Steam-proved players that are in force (`BanList::import`, `Network::import_bans`). A key-proved UserId means that player only on the server that saw the key. A ban is never imported twice.
+  - `RuleBundle` (`*.shield-rules.json` plus `.minisig`) is checked with minisign against `--shield-rules-key`. It carries rule settings, known-bad builds (refused at the door, `hosting::blocked_build`), revoked developer keys and bans.
+  - A bundle may only tighten: `apply` refuses anything `weakened` names, and a bad signature or a loosening stops the server.
+  - The Security page checks a bundle against the game's policy and opens exports.
+  - `docs/architecture/shield.md`, "Exports and signed rule bundles".
 - **Axcenity Shield, Phase 9** ([ADR-0057](../Architecture/Architecture-Decisions/ADR-0057-Shield-Is-A-Policy-Layer-Over-The-Existing-Server-Authority.md)): the editor's Security page (Settings > Project > Security, `app/settings/security.rs`) edits `shield.json`: profile (with what each does), join requirements, `matching_content`, dry run, kick, cap, the ladder's steps, NetworkEvent argument kinds and cooldowns, currencies and the item ID attribute, and a Sign switch on each build profile (`BuildProfiles::set_sign`). One checker: `shield::PolicyDraft` writes the setting into the file's JSON and `Policy::parse` reads it back before anything is saved; settings the page doesn't show are kept. `shield::weakened(before, after)` names everything a change turns off or loosens, and such a change waits for Save anyway. During Play it shows the server Shield's evidence and bans (`Play::shield`); `shield::read_evidence_file` opens a session's evidence file. `docs/architecture/shield.md`, "The editor's Security section".
 
 ## 2026-12-01
