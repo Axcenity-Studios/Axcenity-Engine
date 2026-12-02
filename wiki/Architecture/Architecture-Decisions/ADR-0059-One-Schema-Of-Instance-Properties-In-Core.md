@@ -8,7 +8,7 @@ supersedes:
 superseded_by:
 affects: [core, script, editor, project, net]
 source: [crates/core/src/schema.rs, crates/core/src/class.rs, crates/script/src/types.rs, crates/editor/src/properties/values.rs, crates/project/src/world_file.rs]
-docs: [docs/architecture/data-model.md, docs/research/engineering-audit/README.md]
+docs: [docs/architecture/data-model.md, docs/research/feature-expansion/README.md, docs/research/engineering-audit/README.md]
 tags: [adr, core, scripting, editor]
 ---
 
@@ -63,4 +63,4 @@ Enums with a Rust type of their own (`Material`, `PartType`, `TextureChannel`, `
 
 - `crates/core/src/schema.rs`, `schema_tests.rs`; `World::set_known_property` (`PropertyError::BadEnumItem`)
 - `crates/script/src/types.rs` (`EnumType::item_names`), `crates/editor/src/properties/values.rs` (`enum_items`), `crates/project/src/world_file.rs` (`apply_properties`)
-- Feature expansion AE-00.1 (the program roadmap, PR #699), engineering audit EA01-7, roadmap R25
+- Feature expansion AE-00.1 (`docs/research/feature-expansion/README.md`), engineering audit EA01-7, roadmap R25
