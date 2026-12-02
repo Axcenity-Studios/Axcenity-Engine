@@ -2,6 +2,7 @@
 //! focus and redraws, which run a frame; plus the small helpers they use.
 
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::mpsc;
 use std::time::Duration;
 
 use super::*;
@@ -209,6 +210,72 @@ fn suspend_every(value: Option<&str>) -> Option<u32> {
     value?.trim().parse().ok().filter(|&frames| frames > 0)
 }
 
+/// How often the event loop looks for the renderer while it is made.
+const STARTING_CHECK: Duration = Duration::from_millis(30);
+
+/// The window's renderer being made on a thread of its own: opening the
+/// device and compiling every pipeline took 13 to 48 s on a Radeon 610M
+/// under DirectX 12 (AXP1 Windows checks, 2026-12-02), and a window whose
+/// thread is busy that long is "Not Responding" on Windows, ignores its
+/// close button, and on Android would be "isn't responding".
+pub(crate) struct Starting {
+    made: mpsc::Receiver<anyhow::Result<(Renderer, GraphicsSettings)>>,
+    /// A suspend came while it was made: the surface it draws into is gone.
+    surface_lost: bool,
+    /// And a resume after it: the window has a surface again.
+    back: bool,
+}
+
+impl Starting {
+    /// Makes a renderer for `window` on a new thread, with the settings
+    /// `settings` picks for the card. The window's surface is made here,
+    /// on the window's own thread, as macOS and iOS need.
+    fn begin(
+        window: &Arc<Window>,
+        settings: impl FnOnce(&Capabilities) -> GraphicsSettings + Send + 'static,
+    ) -> anyhow::Result<Self> {
+        let surface = axcenity_render::WindowSurface::new(window.clone())?;
+        let size = window.inner_size();
+        let (send, made) = mpsc::channel();
+        std::thread::Builder::new()
+            .name("graphics start".to_owned())
+            .spawn(move || {
+                let mut chosen = None;
+                // GPU setup is `async`; `pollster::block_on` simply waits
+                // for it to finish.
+                let renderer = pollster::block_on(Renderer::on_surface(
+                    surface,
+                    size.width,
+                    size.height,
+                    |capabilities| {
+                        let settings = settings(capabilities);
+                        chosen = Some(settings.clone());
+                        settings
+                    },
+                ));
+                let made = renderer.map(|renderer| (renderer, chosen.unwrap_or_default()));
+                // The player may have closed meanwhile: nobody to tell.
+                let _ = send.send(made);
+            })?;
+        Ok(Self {
+            made,
+            surface_lost: false,
+            back: false,
+        })
+    }
+
+    /// The renderer once it's made (or why it couldn't be), else `None`.
+    fn ready(&self) -> Option<anyhow::Result<(Renderer, GraphicsSettings)>> {
+        match self.made.try_recv() {
+            Ok(made) => Some(made),
+            Err(mpsc::TryRecvError::Empty) => None,
+            Err(mpsc::TryRecvError::Disconnected) => Some(Err(anyhow::anyhow!(
+                "the graphics setup stopped before it finished"
+            ))),
+        }
+    }
+}
+
 impl ApplicationHandler for App {
     /// Android and iOS: the app went to the background and its window's
     /// surface is going away. The game keeps its GPU device and everything
@@ -217,11 +284,20 @@ impl ApplicationHandler for App {
         if let Some(renderer) = &mut self.renderer {
             renderer.release_surface();
         }
+        if let Some(starting) = &mut self.starting {
+            starting.surface_lost = true;
+            starting.back = false;
+        }
     }
 
     /// Called when the app is ready to create windows (at startup on desktop),
     /// and on Android and iOS when the app comes back from the background.
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if let Some(starting) = &mut self.starting {
+            // Its surface is taken again once the renderer is made.
+            starting.back = starting.surface_lost;
+            return;
+        }
         if let Some(window) = &self.window {
             // Back from the background: the same GPU and everything on it
             // draws into the window's new surface.
@@ -266,76 +342,40 @@ impl ApplicationHandler for App {
         } else {
             axcenity_render::FramePacer::new(refresh_of(&window))
         };
-        // GPU setup is `async`; `pollster::block_on` simply waits for it to finish.
-        let size = window.inner_size();
-        match pollster::block_on(Renderer::new(window.clone(), size.width, size.height)) {
-            Ok(mut renderer) => {
-                let folder = self.data_folder.as_deref();
-                let capabilities = *renderer.capabilities();
-                // A LocalScript may have changed them as it started.
-                let settings = match self.sim.scripts.take_graphics_change() {
-                    Some(change) => graphics::changed(folder, change, &capabilities),
-                    None => graphics::start(folder, &capabilities, self.ray_traced_start),
-                };
-                // `--quality` or `--graphics`: held for the run, not saved.
-                let settings = match &self.fixed_graphics {
-                    Some(fixed) => graphics::fit_machine(fixed.clone(), &capabilities),
-                    None => settings,
-                };
-                if self.bench.is_some() {
-                    // Frames as fast as they're drawn, each timed on the GPU.
-                    // Frames as fast as they're drawn, each timed on the
-                    // GPU. `AXCENITY_VSYNC=on` keeps vertical sync and the
-                    // display's pacing, to time frames as a player gets them.
-                    let as_played =
-                        bench_as_played(std::env::var("AXCENITY_VSYNC").ok().as_deref());
-                    renderer.set_vsync(as_played);
-                    renderer.set_gpu_timing(true);
-                    if !as_played {
-                        self.pacer = axcenity_render::FramePacer::free_running();
-                    }
-                    // `AXCENITY_BENCH_LATENCY=on` times each frame from its
-                    // start to its finished picture, and
-                    // `AXCENITY_FRAMES_AHEAD=unlimited` lets frames queue as
-                    // deep as the swapchain, to see what the limit of one
-                    // is worth (`docs/benchmarks.md`).
-                    renderer.watch_latency(asks_on(
-                        std::env::var("AXCENITY_BENCH_LATENCY").ok().as_deref(),
-                    ));
-                    if std::env::var("AXCENITY_FRAMES_AHEAD").as_deref() == Ok("unlimited") {
-                        renderer.set_one_frame_ahead(false);
-                    }
-                }
-                self.sim.scripts.set_graphics(&settings, &capabilities);
-                set_graphics(&mut renderer, &settings);
-                // What the camera turns or cuts away from stays on the GPU
-                // while it fits the budgets, so coming back to it doesn't
-                // stall a frame uploading it again.
-                renderer.set_keep_undrawn(true);
-                // A player has no settings screen: the log says what the
-                // memory budgets came to on this card.
-                let effective = renderer.graphics();
-                log::info!(
-                    "memory budgets: {} MB of textures, {} MB of meshes ({})",
-                    effective.texture_budget >> 20,
-                    effective.mesh_budget >> 20,
-                    match capabilities.video_memory {
-                        Some(memory) =>
-                            format!("this card has {} GB", axcenity_render::whole_gib(memory)),
-                        None => "this card doesn't say how much memory it has".to_owned(),
-                    },
-                );
-                self.renderer = Some(renderer);
+        // The window answers while its renderer is made (`Starting`);
+        // `about_to_wait` takes it when it's ready.
+        // The settings to start with, worked out on the graphics thread
+        // once the card is known, so the pipelines are made only once.
+        let folder = self.data_folder.clone();
+        let ray_traced_start = self.ray_traced_start;
+        let fixed = self.fixed_graphics.clone();
+        // A LocalScript may have changed them as it started.
+        let change = self.sim.scripts.take_graphics_change();
+        let settings = move |capabilities: &Capabilities| {
+            let folder = folder.as_deref();
+            let settings = match change {
+                Some(change) => graphics::changed(folder, change, capabilities),
+                None => graphics::start(folder, capabilities, ray_traced_start),
+            };
+            // `--quality` or `--graphics`: held for the run, not saved.
+            match fixed {
+                Some(fixed) => graphics::fit_machine(fixed, capabilities),
+                None => settings,
             }
+        };
+        match Starting::begin(&window, settings) {
+            Ok(starting) => self.starting = Some(starting),
             Err(err) => return self.fail(event_loop, err),
         }
-
-        window.request_redraw();
         self.window = Some(window);
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         if self.window.is_none() || self.renderer.is_none() {
+            // Closing works while the renderer is still being made.
+            if matches!(event, WindowEvent::CloseRequested) {
+                event_loop.exit();
+            }
             return;
         }
 
@@ -526,6 +566,10 @@ impl ApplicationHandler for App {
 
     /// Called once all pending events are handled: ask for the next frame.
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        if !self.take_started(event_loop) {
+            event_loop.set_control_flow(ControlFlow::WaitUntil(Instant::now() + STARTING_CHECK));
+            return;
+        }
         let (Some(window), Some(renderer)) = (&self.window, &self.renderer) else {
             return;
         };
@@ -584,6 +628,94 @@ impl App {
         log::info!("AXCENITY_TEST_SUSPEND_EVERY: suspending and resuming after frame {shown}");
         self.suspended(event_loop);
         self.resumed(event_loop);
+    }
+}
+
+impl App {
+    /// Takes the renderer `Starting` made, if it's ready, and sets it up
+    /// for the game. True once there's no renderer still being made.
+    fn take_started(&mut self, event_loop: &ActiveEventLoop) -> bool {
+        let Some(starting) = &self.starting else {
+            return true;
+        };
+        let Some(made) = starting.ready() else {
+            return false;
+        };
+        let (surface_lost, back) = (starting.surface_lost, starting.back);
+        self.starting = None;
+        let (mut renderer, settings) = match made {
+            Ok(made) => made,
+            Err(err) => {
+                self.fail(event_loop, err);
+                return true;
+            }
+        };
+        let Some(window) = self.window.clone() else {
+            return true;
+        };
+        // Android and iOS: the surface went away while it was made.
+        if surface_lost {
+            renderer.release_surface();
+            if back {
+                let size = window.inner_size();
+                if let Err(err) = renderer.attach_surface(window.clone(), size.width, size.height) {
+                    self.fail(event_loop, err);
+                    return true;
+                }
+            }
+        }
+        let capabilities = *renderer.capabilities();
+        // A LocalScript that changed them while the renderer was made.
+        let settings = match self.sim.scripts.take_graphics_change() {
+            Some(change) if self.fixed_graphics.is_none() => {
+                graphics::changed(self.data_folder.as_deref(), change, &capabilities)
+            }
+            _ => settings,
+        };
+        if self.bench.is_some() {
+            // Frames as fast as they're drawn, each timed on the GPU.
+            // Frames as fast as they're drawn, each timed on the
+            // GPU. `AXCENITY_VSYNC=on` keeps vertical sync and the
+            // display's pacing, to time frames as a player gets them.
+            let as_played = bench_as_played(std::env::var("AXCENITY_VSYNC").ok().as_deref());
+            renderer.set_vsync(as_played);
+            renderer.set_gpu_timing(true);
+            if !as_played {
+                self.pacer = axcenity_render::FramePacer::free_running();
+            }
+            // `AXCENITY_BENCH_LATENCY=on` times each frame from its
+            // start to its finished picture, and
+            // `AXCENITY_FRAMES_AHEAD=unlimited` lets frames queue as
+            // deep as the swapchain, to see what the limit of one
+            // is worth (`docs/benchmarks.md`).
+            renderer.watch_latency(asks_on(
+                std::env::var("AXCENITY_BENCH_LATENCY").ok().as_deref(),
+            ));
+            if std::env::var("AXCENITY_FRAMES_AHEAD").as_deref() == Ok("unlimited") {
+                renderer.set_one_frame_ahead(false);
+            }
+        }
+        self.sim.scripts.set_graphics(&settings, &capabilities);
+        set_graphics(&mut renderer, &settings);
+        // What the camera turns or cuts away from stays on the GPU
+        // while it fits the budgets, so coming back to it doesn't
+        // stall a frame uploading it again.
+        renderer.set_keep_undrawn(true);
+        // A player has no settings screen: the log says what the
+        // memory budgets came to on this card.
+        let effective = renderer.graphics();
+        log::info!(
+            "memory budgets: {} MB of textures, {} MB of meshes ({})",
+            effective.texture_budget >> 20,
+            effective.mesh_budget >> 20,
+            match capabilities.video_memory {
+                Some(memory) => format!("this card has {} GB", axcenity_render::whole_gib(memory)),
+                None => "this card doesn't say how much memory it has".to_owned(),
+            },
+        );
+        self.renderer = Some(renderer);
+        window.request_redraw();
+        true
     }
 }
 
