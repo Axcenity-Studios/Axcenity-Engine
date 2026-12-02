@@ -1,6 +1,8 @@
 //! The Water section (LE4): floods the terrain's hollows up to a level, and
 //! sets the look of that and the Water brush's painted water: the
-//! renderer's waves, foam and reflections (`docs/terrain.md`).
+//! renderer's waves, foam and reflections (`docs/terrain.md`); and how it
+//! acts on what's in it, its density, drag, buoyancy, swimming and wave
+//! physics (advanced physics AP1e, `docs/architecture/water.md`).
 
 use super::*;
 
@@ -103,7 +105,54 @@ impl TerrainStudio {
                         }
                         ui.end_row();
                     }
+                    // How it acts on what's in it (advanced physics AP1).
+                    for (name, label, otherwise, range, tip) in [
+                        ("FluidDensity", "Density", 1.0, 0.1..=10.0, "How heavy the water is, in parts' Density units: 1 is fresh water, where Wood floats, Plastic hovers and Metal sinks."),
+                        ("FluidDrag", "Drag", 1.0, 0.0..=5.0, "How hard the water slows what moves in it. 1 is water's own; more is like mud."),
+                    ] {
+                        field(ui, label);
+                        let mut value = number(name, otherwise);
+                        if ui
+                            .add(egui::Slider::new(&mut value, range))
+                            .on_hover_text(tip)
+                            .changed()
+                        {
+                            set(name, Value::Number(value));
+                        }
+                        ui.end_row();
+                    }
                 });
+            let flag = |name: &str, otherwise: bool| {
+                instance
+                    .property(name)
+                    .and_then(Value::as_bool)
+                    .unwrap_or(otherwise)
+            };
+            for (name, label, otherwise, tip) in [
+                (
+                    "Buoyancy",
+                    "Holds things up",
+                    true,
+                    "Parts float, sink or drift in it by their density. Off, it's water to look at and swim in.",
+                ),
+                (
+                    "Swimmable",
+                    "Characters swim in it",
+                    true,
+                    "Characters swim where it's over their chest. Off, they wade through it however deep.",
+                ),
+                (
+                    "WavePhysics",
+                    "Waves move what floats",
+                    false,
+                    "What floats rides the waves that are drawn, and swimmers bob with them. Off, everything floats on the surface at rest.",
+                ),
+            ] {
+                let mut on = flag(name, otherwise);
+                if ui.checkbox(&mut on, label).on_hover_text(tip).changed() {
+                    set(name, Value::Bool(on));
+                }
+            }
         });
     }
 }
