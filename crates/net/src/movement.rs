@@ -37,6 +37,14 @@ pub(crate) const SUPPORT_REACH: f64 = 1.5;
 pub(crate) const AIR_GRACE: f64 = 0.3;
 /// Units over the highest a jump reaches.
 pub(crate) const AIR_SLACK: f64 = 2.0;
+/// The slowest a device's game may run against the server's clock while
+/// its character falls (Shield Phase 11): a player's frame steps at most
+/// 0.1 s, so a game at 2.5 frames a second, or one that hitches, falls
+/// slower than real time, and was flagged for keeping its character in
+/// the air off the edge of a map. The fall after a jump's top counts at
+/// this share of the server's seconds: hovering at a jump's top is moved
+/// back after about 1.3 s instead of 0.75 s.
+pub(crate) const SLOWEST_FALL: f64 = 0.25;
 /// Parts an unanchored part on a path is passed by, at most.
 pub(crate) const SKIPS: usize = 4;
 
@@ -205,8 +213,9 @@ fn feet_below(world: &World, character: InstanceId) -> Option<(f64, f64)> {
 
 /// The highest a character may be `seconds` after it last stood at
 /// `height`, with `jump_height`: a jump's arc, flat at its top for as long
-/// as it rises, then falling at `Workspace.Gravity`, with the policy's
-/// `tolerance` on the jump. `None` when nothing pulls it down.
+/// as it rises, then falling at `Workspace.Gravity` for [`SLOWEST_FALL`]
+/// of the time, with the policy's `tolerance` on the jump. `None` when
+/// nothing pulls it down.
 pub fn highest(
     world: &World,
     height: f64,
@@ -221,7 +230,7 @@ pub fn highest(
     let launch = (2.0 * f64::from(axcenity_physics::GRAVITY) * jump_height.max(0.0)).sqrt();
     let rises = launch / fall;
     let top = height + launch * launch / (2.0 * fall) * tolerance + AIR_SLACK;
-    let falling = (seconds - AIR_GRACE - rises).max(0.0);
+    let falling = (seconds - AIR_GRACE - rises).max(0.0) * SLOWEST_FALL;
     Some(top - 0.5 * fall * falling * falling)
 }
 
@@ -388,7 +397,10 @@ mod tests {
         // JumpHeight 7.2: the top is reached in about a quarter second.
         let top = highest(&world, 0.0, 7.2, 0.4, 1.15).unwrap();
         assert!(top > 7.2, "{top}");
-        assert!(highest(&world, 0.0, 7.2, 1.0, 1.15).unwrap() < 3.0);
-        assert!(highest(&world, 10.0, 7.2, 2.0, 1.15).unwrap() < 0.0);
+        // Hovering at the top is refused within a second and a half
+        // (Phase 11 lets a game at 2.5 frames a second fall).
+        assert!(highest(&world, 0.0, 7.2, 1.0, 1.15).unwrap() > top - 2.0);
+        assert!(highest(&world, 0.0, 7.2, 1.5, 1.15).unwrap() < 7.2);
+        assert!(highest(&world, 10.0, 7.2, 4.0, 1.15).unwrap() < 0.0);
     }
 }

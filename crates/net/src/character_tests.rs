@@ -620,7 +620,7 @@ fn players_who_spawn_on_one_spawn_location_stand_apart_and_are_never_moved_back(
 }
 
 /// Only a 12-unit SpawnLocation, with nothing around it to stand on.
-fn ledge() -> World {
+pub(crate) fn ledge() -> World {
     let mut world = spawn_arena();
     let floor = world.find_first_child(world.workspace(), "Floor").unwrap();
     world.set_parent(floor, None).unwrap();
