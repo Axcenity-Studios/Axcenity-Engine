@@ -2,7 +2,7 @@
 
 Where the water is and what it does to what's in it: the advanced physics program's AP1 ([research/advanced-physics/README.md](../research/advanced-physics/README.md), section 8.1). How water is drawn is [rendering/water.md](../rendering/water.md).
 
-**Built so far:** one query for where the water is, shared by every host and the server; the `WaterVolume` class; the water properties on Terrains and WaterVolumes; `workspace:GetWaterAt` (AP1a). Parts float, sink and drift in it (buoyancy and drag, AP1b), and ride its waves where `WavePhysics` is on (AP1c). Swimming (AP1d) follows.
+**Built so far:** one query for where the water is, shared by every host and the server; the `WaterVolume` class; the water properties on Terrains and WaterVolumes; `workspace:GetWaterAt` (AP1a). Parts float, sink and drift in it (buoyancy and drag, AP1b), and ride its waves where `WavePhysics` is on (AP1c). Characters swim in it (AP1d).
 
 ## Bodies of water
 
@@ -56,7 +56,7 @@ A Part with a water material is still only drawn as water: to make it hold water
 - **Current.** The drag pulls toward the water's velocity, so what floats drifts with `WaterCurrent`.
 - **Cost.** Only awake dynamic bodies are looked at (a body added this frame counts); one whose colliders' boxes miss every body of water's bounds costs a box test. A body that comes to rest floating falls asleep like any other (buoyancy doesn't wake it), and costs nothing then. A world without water costs one check a step.
 - **Reading the water** (`core::water::WaterCache`): the bodies of water are read again only when a Terrain or WaterVolume (or its terrain data) changes, comes or goes; other changes to the Workspace's tree only cost a look through it. When the water changes, the bodies in it before or after are woken (`buoyancy::wake_in`), so a part asleep on a lake bed floats when a flood rises and one in a drained pool falls; parts elsewhere stay asleep.
-- **Not yet:** characters don't swim (AP1d), splashes and wakes (AP1e). The water's own motion in waves (its orbits) doesn't drag what floats, only its current.
+- **Not yet:** splashes and wakes (AP1e). The water's own motion in waves (its orbits) doesn't drag what floats, only its current.
 
 ## Waves (AP1c)
 
@@ -68,13 +68,23 @@ With `WavePhysics` on, a body of water's surface is where the drawn waves are, s
 - **Cost:** a point in wave water costs six evaluations of four waves; only bodies in such water pay.
 - **Limits:** the shore's calm is from the depth to the ground, not the screen's depth the shader reads, so near a shore the two can differ a little; painted water's soft edges (`edge_mask`) aren't followed. `DrawList::time` is an `f32`, so after about a day of a server running the waves' phase coarsens (as surface shaders' time always has).
 
+## Swimming (AP1d)
+
+`character/src/swim.rs`, in the character controllers' own step (characters are ray-probe controllers stepped once a frame, ADR-0007, not physics bodies, so this isn't in `Physics::step`: it's time-based, as falling is). The controllers keep a `WaterCache` of their own.
+
+- **When.** A character swims while swimmable water (`Swimmable` on) is over its chest: the point `SwimDepth` (0.7) of its standing height above its feet, under its middle. It keeps swimming until that point is a tenth of its height out of the water, so one at the surface doesn't flicker in and out. A character rising from a jump or a leap doesn't start until it comes down. Noclip flies through water.
+- **How.** Across at `SwimSpeed` (12 units a second) from the keys or `MoveDirection`, plus the water's `WaterCurrent`; up at `SwimVerticalSpeed` (8) while Jump is held, down while Crouch is held (it doesn't crouch in water: a crouched character that starts swimming stands up when there's room), and otherwise toward its swimming line, where the surface is at its chest (pulled 4 a second per unit away, no faster than `SwimVerticalSpeed`). Its rise or sink closes on that at 6 a second (`SWIM_RESPONSE`, × `FluidDrag`, at least a quarter), harder in proportion to the speed above 10 units a second off it, so a fall from high up stops within a few units: a fall into deep water never lands (no `Landed`, no fall damage). It doesn't rise above its swimming line, stops under ceilings and at the bottom. On waves (`WavePhysics`) the line rides them.
+- **In and out.** Walls stop it as they stop a walker, and it steps up onto walkable ground within `MaxStepHeight` as it walks, so it walks out up a bank: once its chest is out it walks, settling onto the ground with no landing. At its swimming line, Jump leaps out with the jump's own speed, as from the ground (so a ledge up to about `JumpHeight` above the water can be climbed out onto); it comes back down into the water and swims.
+- **State.** `Controllers::swimming(id)`; swimming is neither grounded nor in the air. The Avatar's state is Swimming, and its Animator plays `Swim` moving and `SwimIdle` still (both in the default humanoid's state machine). `Movement` keeps its value ("Walk", "Run"), so a script's choice is there when it leaves the water.
+- **Not in the controller:** breath and drowning (a game system on `Health`, later), swimming in any direction the camera looks (it swims flat, up and down with keys), and splashes (AP1e).
+
 ## Scripts
 
 `workspace:GetWaterAt(position)` returns nil, or a table with `Instance` (the Terrain or WaterVolume), `Surface`, `Depth`, `Density`, `Current`, `Buoyancy` and `Swimmable` (`script/src/water.rs`). A Terrain's own `GetWaterLevelAt` and `IsUnderwater` (`docs/terrain.md`) still answer for that terrain alone.
 
 ## Multiplayer
 
-The class and its defaults raised `net::PROTOCOL_VERSION` to 22. The query reads only replicated properties and terrain data, so a server and its players agree on where the water is. Buoyancy runs in `physics`, which needs no renderer, so a headless server floats parts itself and sends their motion as for any part (nothing new is sent). Waves run on the game's clock, which every device takes from the server (above), so a player sees what floats on the waves the server floated it on.
+The class and its defaults raised `net::PROTOCOL_VERSION` to 22, and the controllers' swimming properties to 23. The query reads only replicated properties and terrain data, so a server and its players agree on where the water is. Buoyancy runs in `physics`, which needs no renderer, so a headless server floats parts itself and sends their motion as for any part (nothing new is sent). Waves run on the game's clock, which every device takes from the server (above), so a player sees what floats on the waves the server floated it on. Swimming is the controller's, so it's predicted like the rest of a character's movement: `CharacterState` has `swimming` (bit 8 of `Moved`'s flags, so the answer stayed the same size), and a device that takes its moves again after a correction swims them the same. The server's movement checks (`ownership.rs`) count a character whose root is in swimmable water as standing (swimming isn't flying, and it falls from where it leaves the water), and let it go as fast as its `SwimSpeed` with the current.
 
 ## Tests
 
@@ -85,4 +95,5 @@ The class and its defaults raised `net::PROTOCOL_VERSION` to 22. The query reads
 - `core/src/water/waves_tests.rs` and `water_tests.rs`: still water has no waves; the height over a point is the wave that moved there; waves stay within their reach and roll on; short waves fade on a coarse grid; with `WavePhysics` the surface is the waves on the game's clock (a point under a crest is in, above isn't); a Terrain's flood has waves.
 - `physics/src/buoyancy_tests.rs` (AP1c): a raft rides the waves within 0.003 of the surface under it, and doesn't move on still water. `player/src/water_waves_tests.rs`: CPU against GPU (above). `sim/src/clock_tests.rs`: each frame moves the clock on. `net/src/smoothing_tests.rs`: every player's clock stays a moment behind the server's and never goes back, with jitter and with nothing moving.
 - `physics/src/baseline_tests.rs` (`ap1b_floating_parts`, ignored, release): 200 and 1,000 parts dropped into a pool, the step and the buoyancy in it.
+- `character/src/tests/swim.rs` (AP1d): walking down a beach into water deeper than the chest it swims, floating with its feet within 0.05 of its line; Crouch dives to the bottom without crouching and Jump brings it back up in under 40 frames; Jump at the surface leaps the jump's height and it falls back in without a landing; it walks out up the bank onto the land; a fall from 30 units into water 10 deep stops before the bottom and never lands; water with `Swimmable` off is walked through along the bottom; a current carries a swimmer; a swimmer's steps taken again from its state end where they did. `player/src/humanoid_tests.rs`: the Avatar goes from Running to Swimming. `net/src/swim_tests.rs`: under 75 ms each way, 10 ms jitter and 2% loss, a player walks in, dives, surfaces and swims out with `CharacterAuthority` Client and Server: never flagged or corrected, and the device and server agree within 0.05 at the end.
 - `scene/src/terrain_water.rs` (`volume_tests`): a WaterVolume (even with Shape Ball) drawn once, on the water grid at its box, with its own look; not drawn when fully see-through.
