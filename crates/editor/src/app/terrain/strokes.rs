@@ -198,6 +198,31 @@ impl EditorApp {
                     "Paint Terrain Water".to_owned(),
                 )
             }
+            TerrainTool::Grass => {
+                let layer = self.grass_type_to_paint(terrain)?;
+                let name = self
+                    .world
+                    .get(layer)
+                    .map_or("Grass".to_owned(), |l| l.name().to_owned());
+                let slot = self
+                    .world
+                    .get(layer)
+                    .and_then(axcenity_scene::grass_paint_slot)?;
+                let all = shift && self.terrain.grass_erase_all;
+                let label = match (shift, all) {
+                    (false, _) => format!("Paint {name}"),
+                    (true, true) => "Erase Grass".to_owned(),
+                    (true, false) => format!("Erase {name}"),
+                };
+                (
+                    Operation::Grass {
+                        slot,
+                        erase: shift,
+                        all,
+                    },
+                    label,
+                )
+            }
             TerrainTool::Paint if shift => (
                 Operation::Erase {
                     locked: studio.locked,
@@ -270,7 +295,7 @@ impl EditorApp {
     }
 
     /// Ctrl+click: Flatten and Water take the height there, Paint the
-    /// layer showing.
+    /// layer showing, Grass the type growing most.
     pub(super) fn sample_terrain(&mut self, terrain: InstanceId, tool: TerrainTool, point: Vec3) {
         match tool {
             TerrainTool::Flatten => {
@@ -281,6 +306,7 @@ impl EditorApp {
                 self.terrain.water_level = point.y;
                 self.terrain.water_from_stroke = false;
             }
+            TerrainTool::Grass => self.sample_grass(terrain, point),
             TerrainTool::Paint => {
                 let Some(placement) = self.world.get(terrain).and_then(Placement::of) else {
                     return;
