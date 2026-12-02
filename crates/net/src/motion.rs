@@ -295,8 +295,12 @@ pub struct MotionSender {
 }
 
 /// More changes than one part in this many since the last frame: going
-/// through every part in order is cheaper than finding each.
-const REVISED_SHARE: usize = 8;
+/// through every part in order is cheaper than finding each. It was 8,
+/// but a Strict server on S10k (its characters moved on the server, so a
+/// little over one part in nine changes a frame) then went through all
+/// 10,000 parts for one player in twenty, missing the cache for each:
+/// that was most of what Strict's senders cost over Standard's.
+const REVISED_SHARE: usize = 2;
 
 impl MotionSender {
     /// For a player who has `world`'s parts as they are now (just sent a
