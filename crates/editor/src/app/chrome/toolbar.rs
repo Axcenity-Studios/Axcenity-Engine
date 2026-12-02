@@ -1170,7 +1170,7 @@ impl EditorApp {
                     .dropdown();
                 let button = ui
                     .add_enabled(!playing && can_play, button)
-                    .tip("Pick a terrain tool: sculpt, paint or generate.")
+                    .tip("Pick a terrain tool: sculpt, paint, grow grass or generate.")
                     .on_disabled_hover_text(if playing {
                         "Press Stop to edit."
                     } else {
@@ -1180,6 +1180,7 @@ impl EditorApp {
                     for tool in [
                         TerrainTool::Raise,
                         TerrainTool::Paint,
+                        TerrainTool::Grass,
                         TerrainTool::Water,
                         TerrainTool::Generate,
                     ] {
