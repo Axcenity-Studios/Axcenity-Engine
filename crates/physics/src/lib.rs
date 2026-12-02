@@ -69,6 +69,7 @@ mod material;
 mod memory;
 mod movers;
 mod owners;
+mod progressive;
 mod query;
 mod riders;
 mod shapes;
@@ -185,6 +186,8 @@ pub struct Physics {
     breakables: BTreeMap<InstanceId, fracture::Breakable>,
     /// The pieces of each shatter, until their `DebrisLifetime` is up.
     debris: Vec<fracture::Debris>,
+    /// Progressive Fractures hit at least once (AP3b), by Fracture.
+    progressive: BTreeMap<InstanceId, progressive::Progressive>,
     /// Fractures that shattered since the last
     /// [`take_shattered`](Self::take_shattered).
     shattered: Vec<InstanceId>,
@@ -562,6 +565,7 @@ impl Physics {
             broken: Vec::new(),
             breakables: BTreeMap::new(),
             debris: Vec::new(),
+            progressive: BTreeMap::new(),
             shattered: Vec::new(),
             held: BTreeSet::new(),
             far_sleep: None,
@@ -731,6 +735,9 @@ impl Physics {
                 self.buoyancy_time += floating.elapsed();
             }
             vehicles::drive(&mut self.rapier, &mut self.vehicles, &mut self.rolling);
+            for fracture in self.progressive.values_mut() {
+                fracture.new_step();
+            }
             let before = self.motions_before_step();
             self.substep();
             self.broken.extend(joints::break_overloaded(
@@ -742,6 +749,7 @@ impl Physics {
             self.find_touches();
             self.shatter_hit_parts(world, &before);
             fracture::age(world, &mut self.debris, STEP_SECONDS);
+            self.step_progressive(world);
             self.unsimulated_seconds = (self.unsimulated_seconds - STEP_SECONDS).max(0.0);
             steps += 1;
         }
@@ -838,6 +846,14 @@ impl Physics {
             return false;
         };
         let velocity = vector("AssemblyLinearVelocity").unwrap_or_default();
+        // A Progressive one lets everything go at once (AP3b).
+        if let Some(state) = self.progressive_state(world, fracture) {
+            let outcome = state.shatter_all(world, to_vec3(point), force);
+            if outcome.first_break {
+                self.shattered.push(fracture);
+            }
+            return outcome.changed;
+        }
         let shattered = fracture::shatter(world, &self.assets, fracture, point, force, velocity);
         let Some(debris) = shattered else {
             return false;
@@ -845,6 +861,84 @@ impl Physics {
         self.shattered.push(fracture);
         self.debris.push(debris);
         true
+    }
+
+    /// Damages a Progressive Fracture's pieces near `point` as a hit with
+    /// `force` would (AP3b; a script's `fracture:Damage(point, amount)`),
+    /// breaking what that breaks. The pieces change at once; physics
+    /// catches up at its next step. False, changing nothing, for a
+    /// Fracture that isn't Progressive or whose pieces or connections
+    /// can't be read.
+    pub fn damage(
+        &mut self,
+        world: &mut World,
+        fracture: InstanceId,
+        point: Vector3,
+        force: f32,
+    ) -> bool {
+        if !finite(point) || !force.is_finite() {
+            return false;
+        }
+        let velocity = world
+            .get(fracture)
+            .and_then(Instance::parent)
+            .and_then(|part| world.get(part))
+            .and_then(|part| part.property("AssemblyLinearVelocity"))
+            .and_then(Value::as_vector3)
+            .map_or(Vec3::ZERO, to_vec3);
+        let Some(state) = self.progressive_state(world, fracture) else {
+            return false;
+        };
+        let outcome = state.hit(world, to_vec3(point), force, velocity);
+        if outcome.first_break {
+            self.shattered.push(fracture);
+        }
+        true
+    }
+
+    /// The state of the Progressive Fracture `fracture`, started now if
+    /// it hasn't been hit before. `None` for one that isn't Progressive, or
+    /// whose pieces or connections can't be read.
+    fn progressive_state(
+        &mut self,
+        world: &World,
+        fracture: InstanceId,
+    ) -> Option<&mut progressive::Progressive> {
+        if !self.progressive.contains_key(&fracture) {
+            let instance = world.get(fracture)?;
+            if !progressive::is_progressive(instance) {
+                return None;
+            }
+            let state = progressive::Progressive::start(world, &self.assets, fracture)?;
+            self.progressive.insert(fracture, state);
+        }
+        self.progressive.get_mut(&fracture)
+    }
+
+    /// After each step: lets go the groups of Progressive Fractures waiting
+    /// for the budget, ages what they let go, and forgets the ones gone.
+    fn step_progressive(&mut self, world: &mut World) {
+        if self.progressive.is_empty() {
+            return;
+        }
+        let waiting = self
+            .progressive
+            .values()
+            .any(|fracture| fracture.is_waiting());
+        if waiting {
+            self.write_to_world(world);
+            for fracture in self.progressive.values_mut() {
+                fracture.release_waiting(world);
+            }
+        }
+        for fracture in self.progressive.values_mut() {
+            fracture.age(world, STEP_SECONDS);
+        }
+        self.progressive
+            .retain(|_, fracture| !fracture.is_gone(world));
+        if waiting {
+            self.sync_from_world(world);
+        }
     }
 
     /// Removes and returns the Fractures whose parts shattered since the
@@ -954,8 +1048,22 @@ impl Physics {
         // Shattering reads where the part is and how fast it moves, which
         // the world only has after a write-back.
         self.write_to_world(world);
+        let mut changed = false;
         for (part, impact) in impacts {
             let fracture = self.breakables[&part].fracture;
+            // A Progressive one is damaged near the hit (AP3b), and what
+            // hit it bounces off as from anything else.
+            if self.breakables[&part].progressive
+                && let Some(state) = self.progressive_state(world, fracture)
+            {
+                let outcome = state.hit(world, impact.point, impact.force, impact.velocity);
+                if outcome.first_break {
+                    self.shattered.push(fracture);
+                }
+                changed |= outcome.changed;
+                continue;
+            }
+            changed = true;
             let Some(debris) = fracture::shatter(
                 world,
                 &self.assets,
@@ -976,7 +1084,9 @@ impl Physics {
             }
         }
         // The part goes and its pieces come before the next step.
-        self.sync_from_world(world);
+        if changed {
+            self.sync_from_world(world);
+        }
     }
 
     /// How many parts are being simulated (anchored ones included).
@@ -1304,6 +1414,9 @@ mod break_tests;
 
 #[cfg(test)]
 mod fracture_tests;
+
+#[cfg(test)]
+mod progressive_tests;
 
 #[cfg(test)]
 mod blend_tests;
