@@ -72,14 +72,27 @@ def binary(bin_dir: Path, name: str, example: bool = False) -> Path:
 
 
 def scene(args, name: str) -> Path:
-    """The scene's project folder, written by axcenity-test the first time."""
+    """The scene's project folder, written by axcenity-test the first time.
+
+    The crowd scene is the graphics reference scene, whose players get no
+    character (`Players.CharacterAutoLoads` is off): the run plays a copy
+    of it where they do, so Shield has players' moves to check.
+    """
     folder = ROOT / "target" / name
-    if not (folder / "world.json").exists() and not any(folder.glob("*.axproj")):
+    if not (folder / "world.json").exists():
         subprocess.run(
             [str(binary(args.bin_dir, "axcenity-test")), f"--make-{name}", str(folder)],
             check=True,
         )
-    return folder
+    world = json.loads((folder / "world.json").read_text())
+    if world.get("players", {}).get("properties", {}).get("CharacterAutoLoads") is not False:
+        return folder
+    played = ROOT / "target" / "shield-cost" / f"{name}-with-characters"
+    if not (played / "world.json").exists():
+        shutil.copytree(folder, played, dirs_exist_ok=True)
+        world["players"]["properties"]["CharacterAutoLoads"] = True
+        (played / "world.json").write_text(json.dumps(world))
+    return played
 
 
 def bundle(args, out: Path) -> tuple[Path, Path]:
