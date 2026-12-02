@@ -16,6 +16,8 @@ mod steps;
 #[cfg(test)]
 mod blend_tests;
 #[cfg(test)]
+mod clock_tests;
+#[cfg(test)]
 mod golden;
 #[cfg(test)]
 mod memory_tests;

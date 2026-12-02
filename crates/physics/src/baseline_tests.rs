@@ -461,3 +461,97 @@ fn ap0_rapier_soft_bodies() {
         );
     }
 }
+
+/// `count` 2×2×2 parts (every fifth a ball, densities 0.3 to 0.9) dropped
+/// into a 400-wide pool, in a square spaced 3 apart.
+fn floating(count: usize) -> World {
+    let mut world = World::new();
+    let pool = world.create(ClassName::WaterVolume).unwrap();
+    world.set_parent(pool, Some(world.workspace())).unwrap();
+    set(
+        &mut world,
+        pool,
+        "Size",
+        Value::Vector3(v(400.0, 100.0, 400.0)),
+    );
+    set(
+        &mut world,
+        pool,
+        "Position",
+        Value::Vector3(v(0.0, -50.0, 0.0)),
+    );
+    let side = (count as f32).sqrt().ceil() as usize;
+    for i in 0..count {
+        let x = (i % side) as f32 * 3.0 - side as f32 * 1.5;
+        let z = (i / side) as f32 * 3.0 - side as f32 * 1.5;
+        let id = part(
+            &mut world,
+            v(x, 2.0 + (i % 3) as f32, z),
+            v(2.0, 2.0, 2.0),
+            false,
+        );
+        let density = 0.3 + 0.15 * (i % 5) as f32;
+        let physical = axcenity_core::PhysicalProperties::new(density, 0.5, 0.25, 1.0, 1.0);
+        set(
+            &mut world,
+            id,
+            "CustomPhysicalProperties",
+            Value::PhysicalProperties(Some(physical)),
+        );
+        if i % 5 == 4 {
+            set(&mut world, id, "Shape", Value::PartType(PartType::Ball));
+        }
+    }
+    world
+}
+
+/// AP1b: parts floating in a pool, the whole step and the buoyancy in it
+/// (budget: 200 parts 0.3 ms, 1,000 parts 1.5 ms on the reference
+/// desktop), and reading the water when the Workspace's tree changes.
+#[test]
+#[ignore]
+fn ap1b_floating_parts() {
+    for count in [200, 1_000] {
+        let mut world = floating(count);
+        let mut physics = Physics::new();
+        // The first 2 s: dropping in and bobbing.
+        let buoyancy_before = physics.buoyancy_time;
+        let bobbing = Spread::of(&time_frames(&mut physics, &mut world, 120));
+        let bobbing_buoyancy =
+            (physics.buoyancy_time - buoyancy_before).as_secs_f64() * 1e3 / 120.0;
+        time_frames(&mut physics, &mut world, 480);
+        let buoyancy_before = physics.buoyancy_time;
+        let floating = Spread::of(&time_frames(&mut physics, &mut world, FRAMES));
+        let floating_buoyancy =
+            (physics.buoyancy_time - buoyancy_before).as_secs_f64() * 1e3 / FRAMES as f64;
+        println!(
+            "AP1b floating {count}: bobbing (2 s) {bobbing}, buoyancy {bobbing_buoyancy:.3} ms a frame"
+        );
+        println!(
+            "AP1b floating {count}: after 10 s {floating}, buoyancy {floating_buoyancy:.3} ms a frame; {}",
+            counts(&physics)
+        );
+    }
+    // The water is read again only when a Terrain or WaterVolume changes,
+    // but any change to the tree makes the cache look through it.
+    let mut world = grid();
+    let mut cache = axcenity_core::water::WaterCache::default();
+    cache.update(&world);
+    let mut times = Vec::new();
+    for i in 0..200 {
+        part(
+            &mut world,
+            v(1000.0 + i as f32, 0.0, 0.0),
+            v(1.0, 1.0, 1.0),
+            true,
+        );
+        let started = Instant::now();
+        let (_, read) = cache.update(&world);
+        times.push(started.elapsed().as_secs_f64() * 1e3);
+        assert!(!read);
+    }
+    println!(
+        "AP1b water cache, 10,000 parts, a part added each frame: {}",
+        Spread::of(&times)
+    );
+}
