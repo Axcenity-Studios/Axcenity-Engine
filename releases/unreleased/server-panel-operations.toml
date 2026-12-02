@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "networking"
+title = "The dedicated server is ready for Pelican Panel: AXC_* settings, [READY] lines, RCON and a master server heartbeat"
+details = "axcenity-server reads AXC_WORLD_PATH, AXC_PORT, AXC_TICK_RATE, AXC_RCON_PORT, AXC_RCON_PASSWORD and AXC_MASTER_URL when its command line leaves those flags out, prints [READY], [PLAYER_JOIN] and [PLAYER_LEAVE] lines a panel's console can match, answers its console's commands over a password-checked TCP port (--rcon-password; status answers JSON), and POSTs a JSON heartbeat to --master-url every 10 seconds. packaging/server has a Pelican egg."
+features = ["networking.dedicated-server"]
+prs = [758]
