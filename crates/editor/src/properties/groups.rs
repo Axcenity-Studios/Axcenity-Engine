@@ -445,6 +445,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 39] = [
     (
         "Movement",
         &[
+            "MovementPreset",
             "Movement",
             "WalkSpeed",
             "RunSpeed",

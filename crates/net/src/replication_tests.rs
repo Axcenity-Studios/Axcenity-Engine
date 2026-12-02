@@ -606,6 +606,69 @@ _G.second = second
     }
 }
 
+/// AP2e: a MovementPreset writes others where it's set, so a value tuned
+/// after it (even back to the class default) must still win on every
+/// device, in a join's snapshot and in a frame's changes.
+#[test]
+fn a_movement_preset_and_values_tuned_after_it_reach_every_device() {
+    let (mut server, mut players) = three_players();
+    server
+        .scripts
+        .run_command(
+            &mut server.world,
+            r#"
+local mover = Instance.new("ThirdPersonController")
+mover.Name = "Mover"
+mover.Parent = workspace
+mover.MovementPreset = "Platformer"
+mover.MaxJumps = 1
+"#,
+        )
+        .unwrap();
+    frames(&mut server, &mut players, 1);
+    let client = server.network.connect_loopback().unwrap();
+    players.push(player(client, 104.0));
+    frames(&mut server, &mut players, 5);
+    let mover = server
+        .world
+        .find_first_child(server.world.workspace(), "Mover")
+        .unwrap();
+    let check = |players: &[Device], expect: &[(&str, Value)]| {
+        for player in players {
+            let controller = player.world.get(mover).expect("the controller");
+            for (name, value) in expect {
+                assert_eq!(controller.property(name), Some(value), "{name}");
+            }
+        }
+    };
+    check(
+        &players,
+        &[
+            ("MovementPreset", Value::String("Platformer".into())),
+            ("MaxJumps", Value::Number(1.0)),
+            ("WallJump", Value::Bool(true)),
+        ],
+    );
+    // Another preset and a value tuned back to what it was, in one frame.
+    server
+        .scripts
+        .run_command(
+            &mut server.world,
+            r#"workspace.Mover.MovementPreset = "Arcade"; workspace.Mover.JumpHeight = 10"#,
+        )
+        .unwrap();
+    frames(&mut server, &mut players, 1);
+    check(
+        &players,
+        &[
+            ("MovementPreset", Value::String("Arcade".into())),
+            ("JumpHeight", Value::Number(10.0)),
+            ("WalkSpeed", Value::Number(20.0)),
+            ("WallJump", Value::Bool(false)),
+        ],
+    );
+}
+
 #[test]
 fn animator_parameters_and_layer_weights_a_server_script_sets_reach_every_device() {
     let (mut server, mut players) = three_players();

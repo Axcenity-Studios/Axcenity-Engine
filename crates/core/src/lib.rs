@@ -29,6 +29,7 @@ pub mod items;
 mod journal;
 mod material_values;
 pub mod memory;
+pub mod movement_preset;
 pub mod prefab;
 pub mod renames;
 mod revisions;
@@ -65,6 +66,7 @@ pub use material_values::{
     MATERIAL_COLOUR_AMOUNT, MATERIAL_COLOUR_MAP, MATERIAL_COLOUR_TOWARD, MATERIAL_VALUE_PREFIX,
     material_value_attribute,
 };
+pub use movement_preset::{may_write, writes_others};
 pub use revisions::REVISIONS_KEPT;
 pub use sequence::{
     ColorKeypoint, ColorSequence, MAX_KEYPOINTS, NumberKeypoint, NumberSequence, SequenceError,

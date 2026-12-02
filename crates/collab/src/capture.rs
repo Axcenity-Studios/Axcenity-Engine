@@ -180,6 +180,17 @@ pub fn capture(
             continue;
         };
         let mut properties: Vec<(String, Value)> = Vec::new();
+        // A Material or a MovementPreset that changed writes others where
+        // it's applied, so what it writes that ended where it started (a
+        // preset's value tuned back) is sent too.
+        let rewritten: Vec<&str> = t
+            .fields
+            .iter()
+            .filter(|&(name, before)| {
+                axcenity_core::writes_others(name) && instance.property(name) != Some(before)
+            })
+            .flat_map(|(name, _)| axcenity_core::may_write(name).iter().copied())
+            .collect();
         for (name, before) in &t.fields {
             let now = if *name == "Name" {
                 Value::String(instance.name().to_owned())
@@ -189,12 +200,12 @@ pub fn capture(
                     None => continue,
                 }
             };
-            if now != *before {
+            if now != *before || rewritten.contains(name) {
                 properties.push(((*name).to_owned(), now));
             }
         }
-        // Material first: setting it resets Metalness and Roughness.
-        properties.sort_by_key(|(name, _)| name != "Material");
+        // Material and MovementPreset first: setting them writes others.
+        properties.sort_by_key(|(name, _)| !axcenity_core::writes_others(name));
         if !properties.is_empty() {
             ops.push(Op::SetProps {
                 id: *id,

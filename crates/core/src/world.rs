@@ -1719,6 +1719,14 @@ impl World {
         // Material brings its preset: setting the one a part has keeps the
         // Metalness and Roughness someone tuned (EA01-11).
         let material = if count > 0 { value.as_material() } else { None };
+        // Likewise only a new MovementPreset writes its values (AP2e).
+        let preset = if count > 0 && key == "MovementPreset" {
+            value
+                .as_str()
+                .and_then(crate::movement_preset::movement_preset)
+        } else {
+            None
+        };
         *slot = value;
         if count > 0 {
             instance.revision += 1;
@@ -1748,12 +1756,33 @@ impl World {
                 }
             }
         }
+        // A movement preset's values, as a Material's above but more of
+        // them (a list only then, so other sets still allocate nothing).
+        let mut written: Vec<&'static str> = Vec::new();
+        if let Some(preset) = preset {
+            for (name, value) in preset.properties() {
+                if let Some(slot) = instance.properties.get_mut(name)
+                    && slot.kind() == value.kind()
+                    && *slot != value
+                {
+                    let before = std::mem::replace(slot, value);
+                    if recording {
+                        replaced.push((name, before));
+                    }
+                    written.push(name);
+                }
+            }
+            if !written.is_empty() {
+                instance.revision += 1;
+                self.revisions.note(id);
+            }
+        }
         // Side effects first, so undoing in reverse puts Material back
         // before Metalness and Roughness (putting Material back resets them).
         for (name, before) in replaced.into_iter().rev() {
             self.journal(Edit::Property { id, name, before });
         }
-        for &name in &changed[..count] {
+        for &name in changed[..count].iter().chain(&written) {
             self.changed(Change::Property { instance: id, name });
         }
         Ok(())
