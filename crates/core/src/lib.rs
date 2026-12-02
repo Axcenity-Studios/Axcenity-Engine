@@ -7,6 +7,7 @@
 //! - [`CollisionGroups`] is the project's collision groups, kept by the world.
 //! - [`UiSettings`] is the player's game UI settings (text scale, contrast, motion), kept by the world.
 //! - [`prefab`] links placed copies to their prefab files and works out their overrides.
+//! - [`schema`] describes Instance properties: so far the enums they hold.
 //! - [`Value`] is a typed property value, such as a [`Vector3`] or [`Color3`].
 
 pub mod ability;
@@ -30,6 +31,7 @@ pub mod memory;
 pub mod prefab;
 pub mod renames;
 mod revisions;
+pub mod schema;
 mod sequence;
 pub mod sound;
 pub mod spline;
@@ -68,9 +70,9 @@ pub use sequence::{
 pub use strings::StringTable;
 pub use terrain::{
     CHUNK_CELLS, DEFAULT_TERRAIN_HEIGHT, DEFAULT_TERRAIN_SAMPLES, FoliageInstance, FoliagePlant,
-    FoliageProp, FoliageSource, MAX_FOLIAGE_INSTANCES, MAX_TERRAIN_LAYERS, MAX_TERRAIN_SAMPLES,
-    MIN_TERRAIN_SAMPLES, NO_WATER, PaintWeights, SampleRect, TerrainData, TerrainError,
-    TerrainRegion, valid_terrain_size,
+    FoliageProp, FoliageSource, GrassWeights, MAX_FOLIAGE_INSTANCES, MAX_GRASS_TYPES,
+    MAX_TERRAIN_LAYERS, MAX_TERRAIN_SAMPLES, MIN_TERRAIN_SAMPLES, NO_WATER, PaintWeights,
+    SampleRect, TerrainData, TerrainError, TerrainRegion, keep_grass_in_range, valid_terrain_size,
 };
 pub use ui_settings::{TEXT_SCALE_RANGE, UI_SETTING_NAMES, UI_SETTING_PREFIX, UiSettings};
 pub use value::{
