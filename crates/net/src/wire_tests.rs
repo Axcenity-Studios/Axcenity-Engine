@@ -164,6 +164,7 @@ fn every_message() -> Vec<Message> {
                 paint: vec![[255, 0, 0, 0, 0, 0, 0, 0], [0, 128, 127, 0, 0, 0, 0, 0]],
                 holes: vec![false, true],
                 water: vec![0.75, -1.0],
+                grass: vec![[0, 0, 200, 0, 0, 0, 0, 0], [0; 8]],
                 foliage: vec![crate::WireFoliage {
                     source: "plant:Bush".to_owned(),
                     x: 0.5,
