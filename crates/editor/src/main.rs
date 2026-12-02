@@ -196,7 +196,7 @@ fn usage() -> String {
          \x20      axcenity-editor {studio}\n\
          \x20      axcenity-editor {build} <project folder> <output folder> [--target windows|macos|linux[,...]|all] [--profile <name>]\n\
          \x20      axcenity-editor {cook} <project folder>\n\
-         \x20      axcenity-editor {grow} <project folder> [<species> | <recipe> | <name>=<species>[,seed=..][,height=..][,detail=..][,bark=..]...]\n\
+         \x20      axcenity-editor {grow} <project folder> [<species> | <recipe> | <name>=<species>[,seed=..][,height=..][,detail=..][,bark=..][,girth=..][,spread=..]...]\n\
          \x20      {movie}\n\
          \x20      axcenity-editor {mcp} <project folder>   (an MCP server for AI clients)\n\
          \x20      axcenity-editor --version [--json]\n\
