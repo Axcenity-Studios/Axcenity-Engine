@@ -20,6 +20,13 @@ fn server(world: World, scripts: ScriptRuntime, assets: Assets) -> Server {
             version: "1".to_owned(),
         }),
         evidence: None,
+        about: crate::exchange::About {
+            source: "Test (an unsecured server)".to_owned(),
+            game: "Test".to_owned(),
+            content: None,
+            signature: None,
+        },
+        imports: std::sync::mpsc::channel(),
     }
 }
 

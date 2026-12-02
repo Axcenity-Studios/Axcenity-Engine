@@ -177,6 +177,20 @@ impl Requirements {
     }
 }
 
+/// Why a player whose game content a rule bundle lists as a known-bad
+/// build is refused (Phase 10), whatever `matching_content` says; `why`
+/// is the bundle's reason.
+pub fn blocked_build(why: &str) -> JoinRefusal {
+    JoinRefusal {
+        rule: JOIN_CONTENT,
+        category: Category::Integrity,
+        to_player: "Your copy of this game is a known-bad build this server refuses: download \
+                    the game again from where it's published."
+            .to_owned(),
+        for_host: format!("their game is a known-bad build: {why} (Shield rule bundle)"),
+    }
+}
+
 /// What a content that isn't the host's is kept as, worded for each end.
 fn content_finding(
     content: ContentMatch,
