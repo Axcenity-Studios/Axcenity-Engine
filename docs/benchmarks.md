@@ -618,6 +618,24 @@ The linux cloud container above, release build, `axcenity-server target/s10k --b
 - **The replication diff** skips a part whose only change was its motion (`revision_without_motion`) and compares what did change in place, so the 1,000 falling parts no longer each copy all their properties every frame.
 - With no players, the server's frame is unchanged (Network send 0.65 vs 0.70, Physics 7.7 vs 7.7 over six alternating runs, within noise).
 
+### What Shield costs (Shield Phase 11)
+
+`scripts/shield-cost.py run` hosts S10k and the crowd scene (in a copy whose players get characters) with honest `axcenity-bots` under each Shield profile, and reads the server's `--stats` lines, which give Shield's checks' time as `shield_ms` ([shield.md](architecture/shield.md), "What Shield costs and what it stops"). "Strict+bundle" is Strict under a signed bundle that makes every network rule flag twice as often and lists 1,000 known-bad builds, 100 revoked keys and 1,000 Steam bans. "Strict, client-moved" is Strict with `requirements.server_moved_characters` off, so that Shield's checks can be told apart from the server moving every character. The two targets are no flags on honest bots, and Strict's median frame at most 5% over Standard's at 64 players.
+
+**Cloud container, 2026-12-02** (4 vCPUs, release build, the server pinned to 2 CPUs and the bots to the other 2, `--no-scripts`, 60 s a case). Frame p50 in ms, then Shield's checks in ms a frame:
+
+| Scene, players | Standard | Enhanced | Strict | Strict+bundle | Strict, client-moved |
+|---|---|---|---|---|---|
+| S10k, 8 | 11.6 · 0.64 | 12.9 · 0.73 | 12.3 · 0.005 | 11.4 · 0.004 | 12.0 · 0.66 |
+| S10k, 32 | 34.8 · 1.85 | 29.9 · 1.56 | 30.7 · 0.012 | 49.1 · 0.017 | 22.7 · 1.40 |
+| S10k, 64 | 54.9 · 1.97 | 91.7 · 2.14 | 133.4 · 0.033 | 107.3 · 0.024 | 81.4 · 2.02 |
+| Crowd, 8 | 14.5 · 0.61 | 13.5 · 0.59 | 18.1 · 0.004 | 17.0 · 0.004 | 16.5 · 0.62 |
+| Crowd, 32 | 30.8 · 1.21 | 34.9 · 1.00 | 31.5 · 0.011 | 76.0 · 0.024 | 42.3 · 1.43 |
+
+- **No honest bot was flagged** in any case, once the two false positives the runs found were fixed (falls of slow games, seats just taken).
+- **Shield's own checks are small:** about 0.6 ms a frame at 8 players and 2 ms at 64. Under Strict they're nearly nothing, because the server moves characters itself and there are no device moves to check. Strict's cost is the server moving 64 characters: their physics, their moves and sending them back, which shows in the Network, Physics and Network send steps.
+- **The container can't decide the 5% target.** 32 or 64 bots on 2 CPUs starve: each receives a fraction of what it does at 8 players (0.1 to 3 KB/s against 13), and identical cases differ by half. The 64-player cases are run on the reference desktop instead.
+
 ### Fast builtins and native code (L3)
 
 `cargo test -p axcenity-script --release --lib -- --ignored bench_native --nocapture` starts one script per case and times it (best of five), with and without `--!native`. Cloud container, two runs, milliseconds; "main" is the same case before this change (no `safeenv`, see [scripting/sandbox.md](scripting/sandbox.md#fast-builtins-roadmap-l3)):
