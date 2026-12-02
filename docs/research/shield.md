@@ -468,6 +468,28 @@ The editor's Security section. What it does now: `docs/architecture/shield.md` (
 - Deviation: the evidence view during Play reads the play server's in-memory evidence, not a file: the editor's Play doesn't write evidence files.
 - Not done: editing budgets, movement numbers, rules' settings and argument limits on the page; following a running server's evidence file.
 
+## 10l. Phase 10 as built (2026-12-02)
+
+Exports and signed rule bundles. What they do now: `docs/architecture/shield.md` ("Exports and signed rule bundles").
+
+- The audit found:
+  - bans keyed by UserId with how it was proved;
+  - key-proved UserIds that are trust-on-first-use per server (`net/src/identity.rs`);
+  - evidence in `shield-*.jsonl` files;
+  - minisign already used for release manifests (`minisign-verify`, with `minisign` as a dev-dependency);
+  - an Ed25519 developer key for builds.
+
+  Bundles use minisign, as Q6 recommended. The developer key stays for games: a bundle is an operator's or a community's, signed offline with the minisign tool they may already use for releases.
+- Deviation: only Steam bans are imported. The proposal said "only bans of proved identities", but a key proves a UserId only on the server that saw it, so a `Key` ban from elsewhere could fall on someone else here. Address bans stay out too: addresses change hands.
+- A bundle may only tighten (your answer to Phase 9's question). `RuleBundle::apply` reuses `weakened`, so the loosening rules are those the Security page already uses, and there's no flag to let a bundle loosen.
+- Exports aren't signed. The SHA-256 of each part in the manifest catches damage and a careless edit. Anyone writing a whole new file could make one, so `bans import` stays a console command the operator types, with a list of what it took and left out.
+- Deviation: `history` doesn't read exports. Another server's evidence names its own UserIds, which for key-proved players aren't this server's.
+- The Security page's bundle view reads a bundle the developer picks with a key they type. It shows what a server would do, since in the editor there's no server running a bundle.
+- Not done:
+  - downloading bundles and uploading exports (they wait for the Hub);
+  - reputation shared between games;
+  - a rollback check on bundles. An older bundle still only tightens.
+
 ## 11. Limitations Shield will document
 
 - A listen server's host can do anything; Shield protects them from clients, not clients from them.

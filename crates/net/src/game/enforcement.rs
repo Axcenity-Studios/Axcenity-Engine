@@ -7,7 +7,7 @@
 use std::path::Path;
 
 use axcenity_core::{InstanceId, World};
-use axcenity_shield::{Action, BanList, BanTarget, Category, Identity};
+use axcenity_shield::{Action, Ban, BanList, BanTarget, Category, Identity, ImportReport};
 
 use super::{Network, Session};
 use crate::handshake::Message;
@@ -227,11 +227,19 @@ impl Network {
             "Shield banned {target} by {by}: {}",
             ban.describe()
         ));
+        self.take_out(&target, &ban.to_player());
+        self.after_shield();
+        Ok(id)
+    }
+
+    /// Takes out the connected players `target` covers, telling them
+    /// `message`.
+    fn take_out(&mut self, target: &BanTarget, message: &str) {
         if let Session::Hosting(host) = &mut self.session {
             let covered: Vec<u32> = host
                 .players()
                 .into_iter()
-                .filter(|peer| match &target {
+                .filter(|peer| match target {
                     BanTarget::Player { user_id, .. } => peer.user_id == *user_id,
                     BanTarget::Addresses { range } => host
                         .address_of_player(peer.id)
@@ -240,11 +248,34 @@ impl Network {
                 .map(|peer| peer.id)
                 .collect();
             for peer in covered {
-                host.kick(peer, &ban.to_player());
+                host.kick(peer, message);
             }
         }
+    }
+
+    /// Hosting: takes in the bans another server's export or a Shield
+    /// rule bundle holds (`source`, in words; Phase 10). Only players a
+    /// Steam account proved, in force there and not imported before, are
+    /// taken; whoever they cover who's connected is taken out.
+    pub fn import_bans(&mut self, source: &str, bans: &[Ban]) -> ImportReport {
+        let at = self.moment();
+        let report = self.shield.import_bans(at, source, bans);
+        for id in &report.added {
+            let Some(ban) = self.shield.bans().get(*id).cloned() else {
+                continue;
+            };
+            self.take_out(&ban.target, &ban.to_player());
+        }
+        if !report.added.is_empty() || !report.skipped.is_empty() {
+            self.log.push(format!(
+                "Shield imported {} ban(s) from {}; {} left out",
+                report.added.len(),
+                source.trim(),
+                report.skipped.len()
+            ));
+        }
         self.after_shield();
-        Ok(id)
+        report
     }
 
     /// Hosting: lifts ban `id` for `reason`, as `by` decided. The ban is

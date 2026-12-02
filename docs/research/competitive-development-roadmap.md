@@ -1169,6 +1169,7 @@ The following is the recommended order for execution. **Status** is on main `514
 | 27 | Game feel and gameplay depth | New (R27) | Proposed ([audit](engineering-audit/README.md#r27--game-feel-and-gameplay-depth)) | Camera collision and look settings first |
 | 28 | First launch to shipped game | New (R28); extends C8, R13, R19 O1 | Proposed ([audit](engineering-audit/README.md#r28--first-launch-to-shipped-game)) | Learn samples in packages; Build Game and guides threads own their parts |
 | 29 | Renderer frame structure | New (R29); ADR-0009 revisit | Proposed ([audit](engineering-audit/README.md#r29--renderer-frame-structure)) | Frame phases with one bindings key, after PI-18 settles |
+| 30 | Feature expansion and production readiness | New (AE-00 to AE-18) | Phase 0 done (2026-12-02): [feature-expansion/README.md](feature-expansion/README.md) | Approved 2026-12-02 with the recommended defaults; AE-00 (parts of R24 and R25) first |
 
 Also done: G14 (Run without a player, #245) and G15 (physics debug views, #253). Still open: G13 (LAN scale test) when Paul's machines are free.
 

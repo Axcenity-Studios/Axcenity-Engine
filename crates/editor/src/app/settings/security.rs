@@ -8,6 +8,10 @@
 //! policy refuses shows why and changes nothing. A change that weakens
 //! protection (`shield::weakened`) is never saved silently: it waits,
 //! listing what it turns off, for Save anyway.
+//!
+//! Phase 10: a signed rule bundle can be checked here with its key, to see
+//! what a server would change under it or why it would refuse it, and a
+//! server's export opens like an evidence file, with its bans.
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -16,7 +20,7 @@ use super::*;
 
 use axcenity_net::shield::{
     self, Category, Change, ContentCheck, CurrencyLimits, EventSchema, EvidenceRead, POLICY_FILE,
-    Penalty, PolicyDraft, Profile, SecurityEvent, Step,
+    Penalty, Policy, PolicyDraft, Profile, RuleBundle, SecurityEvent, Step,
 };
 
 /// The most events the view lists.
@@ -45,8 +49,26 @@ pub(crate) struct SecurityState {
     item_id: String,
     /// Numbers being dragged or typed, by field, until they're let go.
     held: std::collections::BTreeMap<String, f64>,
-    /// An evidence file opened for viewing.
-    evidence_file: Option<(PathBuf, Result<EvidenceRead, String>)>,
+    /// An evidence file or export opened for viewing.
+    evidence_file: Option<(PathBuf, Result<Opened, String>)>,
+    /// The minisign public key rule bundles are checked with, as typed.
+    bundle_key: String,
+    /// A rule bundle opened to check, or why it isn't believed.
+    bundle: Option<(PathBuf, Result<RuleBundle, String>)>,
+}
+
+/// A file opened in the evidence view.
+#[derive(Debug)]
+enum Opened {
+    /// A session's evidence file.
+    Evidence(EvidenceRead),
+    /// A server's export (Phase 10): what it says it is, its newest
+    /// events, and its bans in words.
+    Export {
+        about: Vec<String>,
+        events: Vec<SecurityEvent>,
+        bans: Vec<String>,
+    },
 }
 
 /// A change that weakens protection, and what it turns off.
@@ -90,6 +112,8 @@ impl SecurityState {
             item_id: String::new(),
             held: Default::default(),
             evidence_file: None,
+            bundle_key: String::new(),
+            bundle: None,
         };
         state.read();
         state
@@ -172,9 +196,50 @@ impl SecurityState {
     }
 
     fn open_evidence_file(&mut self, path: PathBuf) {
-        let read = shield::read_evidence_file(&path, EVENTS_SHOWN)
-            .map_err(|error| format!("couldn't read it: {error}"));
+        let export = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.ends_with(shield::EXPORT_EXTENSION));
+        let read = if export {
+            shield::read_export_file(&path).map(|export| {
+                let start = export.events.len().saturating_sub(EVENTS_SHOWN);
+                Opened::Export {
+                    about: export.describe(),
+                    events: export.events[start..].to_vec(),
+                    bans: export.bans.iter().map(|ban| ban.describe()).collect(),
+                }
+            })
+        } else {
+            shield::read_evidence_file(&path, EVENTS_SHOWN)
+                .map(Opened::Evidence)
+                .map_err(|error| format!("couldn't read it: {error}"))
+        };
         self.evidence_file = Some((path, read));
+    }
+
+    /// Tests: checks `bundle` with `key` and opens `file` as the page's
+    /// buttons do.
+    #[cfg(test)]
+    pub(crate) fn open_for_test(&mut self, key: &str, bundle: PathBuf, file: PathBuf) {
+        self.bundle_key = key.to_owned();
+        self.check_bundle(bundle);
+        self.open_evidence_file(file);
+    }
+
+    /// Reads the rule bundle at `path` and checks its signature with the
+    /// key typed. Nothing of the game's changes.
+    fn check_bundle(&mut self, path: PathBuf) {
+        let key = self.bundle_key.trim();
+        let read = if key.is_empty() {
+            Err(
+                "type the minisign public key the bundle is signed with first: a bundle \
+                 is believed only when that key signed it"
+                    .to_owned(),
+            )
+        } else {
+            RuleBundle::load(&path, key).map_err(|error| error.to_string())
+        };
+        self.bundle = Some((path, read));
     }
 }
 
@@ -332,6 +397,11 @@ impl EditorApp {
         section(ui, "Signed builds");
         let folder = state.folder.clone();
         ui.add_enabled_ui(editing, |ui| self.signed_builds(ui, &folder));
+        ui.add_space(space::S);
+        section(ui, "Rule bundles");
+        if let Some(project) = &mut self.project {
+            bundle_view(ui, &mut project.security);
+        }
         ui.add_space(space::S);
         section(ui, "Evidence and bans");
         let Some(project) = &mut self.project else {
@@ -884,6 +954,83 @@ fn currency_row(
     change
 }
 
+/// What `bundle` would change over `policy`, and whether a server would
+/// take it or why not.
+fn bundle_words(bundle: &RuleBundle, policy: &Policy) -> (Vec<String>, Result<(), String>) {
+    (
+        bundle.changes(policy),
+        bundle
+            .apply(policy)
+            .map(|_| ())
+            .map_err(|error| error.to_string()),
+    )
+}
+
+/// Checking a signed rule bundle against this game's policy (Phase 10).
+fn bundle_view(ui: &mut egui::Ui, state: &mut SecurityState) {
+    let palette = theme::palette(ui.ctx());
+    small(
+        ui,
+        "A server can run under a signed rule bundle over this policy \
+         (--shield-rules with --shield-rules-key). It may only tighten it: turn rules on, \
+         flag sooner, refuse known-bad builds, revoke developer keys and bring bans.",
+    );
+    ui.label("Public key (minisign)");
+    ui.add(
+        // Wrapped, so a key fits a narrow column.
+        egui::TextEdit::multiline(&mut state.bundle_key)
+            .desired_rows(2)
+            .hint_text("RW…")
+            .desired_width(ui.available_width()),
+    );
+    let check = ui
+        .button("Check rule bundle…")
+        .tip("Reads a .shield-rules.json and its .minisig beside it. Nothing here is changed.");
+    if check.clicked()
+        && let Some(path) = rfd::FileDialog::new()
+            .set_title("Check a Shield rule bundle")
+            .add_filter("Shield rule bundle", &["json"])
+            .pick_file()
+    {
+        state.check_bundle(path);
+    }
+    let policy = state.draft.as_ref().ok().map(PolicyDraft::policy);
+    let Some((path, read)) = &state.bundle else {
+        return;
+    };
+    small(ui, path.display().to_string());
+    match (read, policy) {
+        (Err(error), _) => {
+            ui.colored_label(palette.error, error);
+        }
+        (Ok(_), None) => small(ui, "Fix shield.json first, to see what it would change."),
+        (Ok(bundle), Some(policy)) => {
+            ui.label(format!(
+                "{} version {}, signed by this key.",
+                bundle.name, bundle.version
+            ));
+            let (changes, verdict) = bundle_words(bundle, policy);
+            if changes.is_empty() {
+                small(ui, "It changes nothing here.");
+            }
+            for change in changes {
+                ui.label(format!("• It {change}"));
+            }
+            match verdict {
+                Ok(()) => {
+                    ui.colored_label(palette.success, "A server would take it.");
+                }
+                Err(why) => {
+                    ui.colored_label(
+                        palette.error,
+                        format!("A server would refuse to start: {why}"),
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// The session's evidence and bans during Play, and an evidence file.
 fn evidence_view(ui: &mut egui::Ui, state: &mut SecurityState, session: Option<&SessionEvidence>) {
     let palette = theme::palette(ui.ctx());
@@ -912,13 +1059,14 @@ fn evidence_view(ui: &mut egui::Ui, state: &mut SecurityState, session: Option<&
              shield-evidence.",
         ),
     }
-    let open = ui
-        .button("Open evidence file…")
-        .tip("Read a session's shield-*.jsonl, newest events last. Nothing in it is changed.");
+    let open = ui.button("Open evidence file…").tip(
+        "Read a session's shield-*.jsonl, or a server's .shield-export.json, newest events \
+         last. Nothing in it is changed.",
+    );
     if open.clicked()
         && let Some(path) = rfd::FileDialog::new()
-            .set_title("Open a Shield evidence file")
-            .add_filter("Shield evidence", &["jsonl"])
+            .set_title("Open a Shield evidence file or export")
+            .add_filter("Shield evidence or export", &["jsonl", "json"])
             .pick_file()
     {
         state.open_evidence_file(path);
@@ -926,7 +1074,23 @@ fn evidence_view(ui: &mut egui::Ui, state: &mut SecurityState, session: Option<&
     if let Some((path, read)) = &state.evidence_file {
         small(ui, path.display().to_string());
         match read {
-            Ok(read) => {
+            Ok(Opened::Export {
+                about,
+                events,
+                bans,
+            }) => {
+                for line in about {
+                    small(ui, line.clone());
+                }
+                event_list(ui, "export evidence", events);
+                if bans.is_empty() {
+                    small(ui, "No bans in it.");
+                }
+                for ban in bans {
+                    ui.label(egui::RichText::new(ban).color(palette.warning));
+                }
+            }
+            Ok(Opened::Evidence(read)) => {
                 small(
                     ui,
                     format!(
@@ -1081,6 +1245,148 @@ mod tests {
         assert_eq!(
             state.draft.as_ref().unwrap().policy().profile,
             Profile::Enhanced
+        );
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    /// A rule bundle in `folder` signed by `keys`: its path.
+    fn signed_bundle(folder: &Path, json: &str, keys: &minisign::KeyPair) -> PathBuf {
+        let path = folder.join("castle.shield-rules.json");
+        std::fs::write(&path, json).unwrap();
+        let signature = minisign::sign(
+            Some(&keys.pk),
+            &keys.sk,
+            std::io::Cursor::new(json.as_bytes()),
+            None,
+            None,
+        )
+        .unwrap();
+        std::fs::write(
+            folder.join("castle.shield-rules.json.minisig"),
+            signature.to_string(),
+        )
+        .unwrap();
+        path
+    }
+
+    #[test]
+    fn a_rule_bundle_is_checked_with_its_key_and_says_what_a_server_would_do() {
+        let folder = project("bundle");
+        std::fs::write(
+            folder.join(POLICY_FILE),
+            r#"{ "format_version": 1, "rules": { "game.dash": { "enabled": false, "flag_every_seconds": 5 } } }"#,
+        )
+        .unwrap();
+        let mut state = SecurityState::load(&folder);
+        let keys = minisign::KeyPair::generate_unencrypted_keypair().unwrap();
+        let tighter = signed_bundle(
+            &folder,
+            r#"{ "format_version": 1, "name": "Castle rules", "version": 2,
+                "rules": { "game.dash": { "enabled": true, "flag_every_seconds": 2 } } }"#,
+            &keys,
+        );
+        // Without the key, it says so and checks nothing.
+        state.check_bundle(tighter.clone());
+        let (_, read) = state.bundle.as_ref().unwrap();
+        assert!(read.as_ref().is_err_and(|e| e.contains("key")), "{read:?}");
+
+        state.bundle_key = keys.pk.to_base64();
+        state.check_bundle(tighter);
+        let policy = state.draft.as_ref().unwrap().policy().clone();
+        let (_, read) = state.bundle.as_ref().unwrap();
+        let (changes, verdict) = bundle_words(read.as_ref().unwrap(), &policy);
+        assert!(
+            changes.iter().any(|c| c.contains("turns game.dash on")),
+            "{changes:?}"
+        );
+        assert!(verdict.is_ok(), "{verdict:?}");
+
+        // One that loosens: a server would refuse it, and says why.
+        let looser = signed_bundle(
+            &folder,
+            r#"{ "format_version": 1, "name": "Castle rules", "version": 3,
+                "rules": { "game.dash": { "flag_every_seconds": 60 } } }"#,
+            &keys,
+        );
+        state.check_bundle(looser.clone());
+        let (_, read) = state.bundle.as_ref().unwrap();
+        let (_, verdict) = bundle_words(read.as_ref().unwrap(), &policy);
+        assert!(
+            verdict
+                .as_ref()
+                .is_err_and(|e| e.contains("may only tighten")),
+            "{verdict:?}"
+        );
+        // Another key's signature doesn't hold.
+        state.bundle_key = minisign::KeyPair::generate_unencrypted_keypair()
+            .unwrap()
+            .pk
+            .to_base64();
+        state.check_bundle(looser);
+        let (_, read) = state.bundle.as_ref().unwrap();
+        assert!(
+            read.as_ref().is_err_and(|e| e.contains("signature")),
+            "{read:?}"
+        );
+        // Nothing of the game's own changed.
+        assert!(!saved(&folder).rules["game.dash"].enabled);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn an_export_opens_like_an_evidence_file_with_its_bans() {
+        let folder = project("export");
+        let mut bans = shield::BanList::default();
+        bans.add(shield::NewBan {
+            target: shield::BanTarget::Player {
+                user_id: 76_561_001,
+                name: "Mallory".to_owned(),
+                identity: shield::Identity::Steam,
+            },
+            reason: "speed hacking".to_owned(),
+            decided_by: "console".to_owned(),
+            at: shield::Moment::default(),
+            days: None,
+            session: "theirs".to_owned(),
+            evidence: Vec::new(),
+        })
+        .unwrap();
+        let export = shield::ShieldExport::new(
+            shield::ExportAbout {
+                engine: "0.3.0".to_owned(),
+                source: "Castle (server 0123-4567)".to_owned(),
+                game: "Castle".to_owned(),
+                profile: Profile::Strict,
+                revision: 2,
+                content: None,
+                signature: None,
+                written_unix_ms: 0,
+            },
+            Vec::new(),
+            bans.all().to_vec(),
+            false,
+        );
+        let path = folder.join("castle.shield-export.json");
+        std::fs::write(&path, export.to_json()).unwrap();
+        let mut state = SecurityState::load(&folder);
+        state.open_evidence_file(path.clone());
+        let (_, opened) = state.evidence_file.as_ref().unwrap();
+        let Ok(Opened::Export { about, bans, .. }) = opened else {
+            panic!("{opened:?}");
+        };
+        assert!(
+            about
+                .iter()
+                .any(|line| line.contains("Castle (server 0123-4567)"))
+        );
+        assert!(bans[0].contains("speed hacking"), "{bans:?}");
+        // Edited: refused, with why.
+        std::fs::write(&path, export.to_json().replace("speed hacking", "nothing")).unwrap();
+        state.open_evidence_file(path);
+        let (_, opened) = state.evidence_file.as_ref().unwrap();
+        assert!(
+            opened.as_ref().is_err_and(|e| e.contains("edited")),
+            "{opened:?}"
         );
         let _ = std::fs::remove_dir_all(&folder);
     }
