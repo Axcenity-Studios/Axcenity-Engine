@@ -617,6 +617,10 @@ pub struct EditorApp {
     /// Whether the viewport shows the view cube (Playtest > View, View > View
     /// Cube). On unless turned off; saved between runs.
     view_cube: bool,
+    /// Whether the viewport shows the wind dial under the view cube
+    /// (Viewport > Wind Dial, Playtest > View). On unless turned off; saved
+    /// between runs.
+    wind_dial: bool,
     /// Whether the viewport bar shows over the Scene View's top left
     /// (`viewport_bar.rs`, Viewport > Viewport Bar). On unless turned off;
     /// saved between runs.
@@ -957,6 +961,7 @@ const LAYOUT_KEY: &str = "panel layout";
 const RIBBON_TABS_KEY: &str = "ribbon tabs";
 const LIGHT_CONES_KEY: &str = "light cones";
 const VIEW_CUBE_KEY: &str = "view cube";
+const WIND_DIAL_KEY: &str = "wind dial";
 const PLAY_WINDOW_KEY: &str = "play window";
 const RAY_BADGE_KEY: &str = "ray tracing badge";
 const AI_CONNECTIONS_KEY: &str = "ai connections";
@@ -977,6 +982,10 @@ const MOVE_GUIDE_HINT: &str = "While a part is moved, resized or turned: the lin
 /// What Viewport > Viewport Bar and its setting say on hover.
 const VIEWPORT_BAR_HINT: &str = "The bar at the viewport's top left: the camera's speed, grid \
     snap, Shaded or Wireframe, and frames a second with draw calls.";
+/// What Viewport > Wind Dial, its ribbon button and its setting say on hover.
+pub(crate) const WIND_DIAL_HINT: &str = "The dial under the view cube that shows the world's \
+    wind (Workspace GlobalWind) on the ground: drag the way it should blow, farther out for \
+    stronger. Grass, trees, particles, rain and snow all follow it.";
 const GRID_STRENGTH_KEY: &str = "grid strength";
 const COLOR_PALETTES_KEY: &str = "color palettes";
 const DEFAULT_GRID_STRENGTH: f32 = 1.0;
@@ -1285,6 +1294,7 @@ impl EditorApp {
             world_presets: Default::default(),
             light_cones: false,
             view_cube: true,
+            wind_dial: true,
             viewport_bar: true,
             viewport_bar_state: Default::default(),
             ray_badge: true,
@@ -1399,6 +1409,7 @@ impl EditorApp {
                 self.steam_sdk = text;
             }
             self.view_cube = storage.get_string(VIEW_CUBE_KEY).as_deref() != Some("off");
+            self.wind_dial = storage.get_string(WIND_DIAL_KEY).as_deref() != Some("off");
             if let Some(text) = storage.get_string(PLAY_WINDOW_KEY) {
                 self.play_window = PlayWindow::from_text(&text);
             }
@@ -1569,6 +1580,8 @@ impl eframe::App for EditorApp {
         storage.set_string(STEAM_SDK_KEY, self.steam_sdk.clone());
         let cube = if self.view_cube { "on" } else { "off" };
         storage.set_string(VIEW_CUBE_KEY, cube.to_owned());
+        let dial = if self.wind_dial { "on" } else { "off" };
+        storage.set_string(WIND_DIAL_KEY, dial.to_owned());
         storage.set_string(PLAY_WINDOW_KEY, self.play_window.to_text().to_owned());
         let bar = if self.viewport_bar { "on" } else { "off" };
         storage.set_string(VIEWPORT_BAR_KEY, bar.to_owned());
@@ -2308,6 +2321,10 @@ impl EditorApp {
         }
         if let Some(moved) = output.plugin_handle {
             self.drag_plugin_handle(moved);
+            ctx.request_repaint();
+        }
+        if let Some(action) = output.wind {
+            self.wind_dial_action(action);
             ctx.request_repaint();
         }
         if self.constraint_tool.is_some()
