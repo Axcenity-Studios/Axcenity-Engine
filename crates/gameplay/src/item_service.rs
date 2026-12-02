@@ -3,7 +3,14 @@
 //! sides read them (a ClientScript reads what its device has). Every
 //! change is a transaction that returns `true`, or `false` and why it was
 //! refused; a wrong argument is an error. `Changed(container)` fires on
-//! both sides after each change, with the other change events.
+//! both sides after each change, with the other change events: it follows
+//! the store's revisions, so it fires on a player's device too when the
+//! server's changes arrive there.
+//!
+//! A ClientScript asks for moves with `RequestMove`, `RequestSplit` and
+//! `RequestSwap` ([`crate::item_requests`]); the server serves them here,
+//! and `RequestRefused(player, why)` fires on the server for each it turns
+//! down.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -15,16 +22,18 @@ use axcenity_script::system::{self, type_name};
 use axcenity_script::{GameSystem, LuaInstance, ScriptRuntime, Side, lent_world, lent_world_mut};
 use mlua::{FromLua, IntoLua, Lua, MetaMethod, MultiValue, Table, UserData, UserDataMethods};
 
+use crate::item_requests::{self, ItemRequest};
 use crate::items::{self, Ledger, Target};
 
 const SERVICE: &str = "ItemService";
 
-/// What the system keeps between calls: the ledger and the containers
-/// whose `Changed` hasn't fired yet.
+/// What the system keeps between calls: the ledger, the store's version
+/// `Changed` last fired for, and players' requests not served yet.
 #[derive(Default)]
 struct ItemState {
     ledger: Ledger,
-    changed: Vec<InstanceId>,
+    seen: u64,
+    requests: Vec<(InstanceId, ItemRequest)>,
 }
 
 #[derive(Clone, Default)]
@@ -196,12 +205,36 @@ fn outcome(lua: &Lua, result: Result<(), String>) -> mlua::Result<MultiValue> {
     Ok(out)
 }
 
-/// Runs a change with the World and the ledger, noting the containers it
-/// changed when it worked.
+/// Refuses a request from a Script, which changes items itself.
+fn client_only(lua: &Lua, method: &str, instead: &str) -> mlua::Result<()> {
+    if system::side(lua) == Side::Server {
+        return Err(bad(
+            method,
+            format!(
+                "is how a ClientScript asks the server; a Script changes items itself with \
+                 ItemService:{instead}"
+            ),
+        ));
+    }
+    Ok(())
+}
+
+/// Sends `request` to the server for the local player: false when there's
+/// no player to ask for.
+fn ask(lua: &Lua, request: ItemRequest) -> bool {
+    let Some(player) = system::local_player(lua) else {
+        return false;
+    };
+    let (target, args) = request.to_message();
+    system::send_request(lua, request.name(), target, player, args);
+    true
+}
+
+/// Runs a change with the World and the ledger. The store notes what
+/// changed, for `Changed`.
 fn changing(
     lua: &Lua,
     method: &str,
-    containers: &[InstanceId],
     change: impl FnOnce(&mut World, &mut Ledger) -> Result<(), String>,
 ) -> mlua::Result<Result<(), String>> {
     server_only(lua, method)?;
@@ -209,25 +242,17 @@ fn changing(
         .app_data_ref::<Shared>()
         .map(|shared| shared.clone())
         .ok_or_else(|| bad(method, "ItemService isn't set up"))?;
-    let result = {
-        let mut world = lent_world_mut(lua)?;
-        let mut state = shared.0.borrow_mut();
-        change(&mut world, &mut state.ledger)
-    };
-    if result.is_ok() {
-        let mut state = shared.0.borrow_mut();
-        for &container in containers {
-            if !state.changed.contains(&container) {
-                state.changed.push(container);
-            }
-        }
-    }
-    Ok(result)
+    let mut world = lent_world_mut(lua)?;
+    let mut state = shared.0.borrow_mut();
+    Ok(change(&mut world, &mut state.ledger))
 }
 
 impl UserData for LuaItemService {
     fn add_fields<F: mlua::UserDataFields<Self>>(fields: &mut F) {
         fields.add_field_method_get("Changed", |_, _| Ok(system::signal(SERVICE, "Changed")));
+        fields.add_field_method_get("RequestRefused", |_, _| {
+            Ok(system::signal(SERVICE, "RequestRefused"))
+        });
     }
 
     fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
@@ -245,7 +270,7 @@ impl UserData for LuaItemService {
                 let count = count_arg(lua, count, "Give")?.unwrap_or(1);
                 let attributes = attributes_arg(lua, attributes)?;
                 let assets = system::assets(lua);
-                let result = changing(lua, "Give", &[container], |world, ledger| {
+                let result = changing(lua, "Give", |world, ledger| {
                     items::give(world, &assets, ledger, container, &item, count, attributes)
                 })?;
                 outcome(lua, result)
@@ -260,7 +285,7 @@ impl UserData for LuaItemService {
                     other => Target::Record(id_arg(lua, other, "Take")?),
                 };
                 let count = count_arg(lua, count, "Take")?;
-                let result = changing(lua, "Take", &[container], |world, ledger| {
+                let result = changing(lua, "Take", |world, ledger| {
                     items::take(world, ledger, container, &target, count)
                 })?;
                 outcome(lua, result)
@@ -281,7 +306,7 @@ impl UserData for LuaItemService {
                 let id = id_arg(lua, &id, "Move")?;
                 let count = count_arg(lua, count, "Move")?;
                 let assets = system::assets(lua);
-                let result = changing(lua, "Move", &[from, to], |world, _| {
+                let result = changing(lua, "Move", |world, _| {
                     items::move_item(world, &assets, from, to, id, count)
                 })?;
                 outcome(lua, result)
@@ -293,7 +318,7 @@ impl UserData for LuaItemService {
                 let from = container_arg(lua, from, "MoveAll")?;
                 let to = container_arg(lua, to, "MoveAll")?;
                 let assets = system::assets(lua);
-                let result = changing(lua, "MoveAll", &[from, to], |world, _| {
+                let result = changing(lua, "MoveAll", |world, _| {
                     items::move_all(world, &assets, from, to)
                 })?;
                 outcome(lua, result)
@@ -306,7 +331,7 @@ impl UserData for LuaItemService {
                 let id = id_arg(lua, &id, "Split")?;
                 let count = count_arg(lua, Some(count), "Split")?.unwrap_or(0);
                 let mut made = None;
-                let result = changing(lua, "Split", &[container], |world, _| {
+                let result = changing(lua, "Split", |world, _| {
                     made = Some(items::split(world, container, id, count)?);
                     Ok(())
                 })?;
@@ -326,9 +351,7 @@ impl UserData for LuaItemService {
             "Swap",
             |lua, _, (container, a, b): (mlua::Value, usize, usize)| {
                 let container = container_arg(lua, container, "Swap")?;
-                let result = changing(lua, "Swap", &[container], |world, _| {
-                    items::swap(world, container, a, b)
-                })?;
+                let result = changing(lua, "Swap", |world, _| items::swap(world, container, a, b))?;
                 outcome(lua, result)
             },
         );
@@ -343,7 +366,7 @@ impl UserData for LuaItemService {
                         "a durability is a finite number or nil",
                     ));
                 }
-                let result = changing(lua, "SetDurability", &[container], |world, _| {
+                let result = changing(lua, "SetDurability", |world, _| {
                     items::change(world, container, id, |record| record.durability = value)
                 })?;
                 outcome(lua, result)
@@ -355,7 +378,7 @@ impl UserData for LuaItemService {
                 let container = container_arg(lua, container, "SetItemAttribute")?;
                 let id = id_arg(lua, &id, "SetItemAttribute")?;
                 let value = attribute_arg(lua, value, "SetItemAttribute")?;
-                let result = changing(lua, "SetItemAttribute", &[container], |world, _| {
+                let result = changing(lua, "SetItemAttribute", |world, _| {
                     items::change(world, container, id, |record| match value {
                         Some(value) => {
                             record.attributes.insert(name, value);
@@ -403,6 +426,50 @@ impl UserData for LuaItemService {
             items::weight(&assets, world.items().records(container))
                 .map_err(|why| bad("Weight", why))
         });
+        methods.add_method(
+            "RequestMove",
+            |lua,
+             _,
+             (from, to, id, count): (
+                mlua::Value,
+                mlua::Value,
+                mlua::Value,
+                Option<mlua::Value>,
+            )| {
+                client_only(lua, "RequestMove", "Move")?;
+                let request = ItemRequest::Move {
+                    from: container_arg(lua, from, "RequestMove")?,
+                    to: container_arg(lua, to, "RequestMove")?,
+                    id: id_arg(lua, &id, "RequestMove")?,
+                    count: count_arg(lua, count, "RequestMove")?,
+                };
+                Ok(ask(lua, request))
+            },
+        );
+        methods.add_method(
+            "RequestSplit",
+            |lua, _, (container, id, count): (mlua::Value, mlua::Value, mlua::Value)| {
+                client_only(lua, "RequestSplit", "Split")?;
+                let request = ItemRequest::Split {
+                    container: container_arg(lua, container, "RequestSplit")?,
+                    id: id_arg(lua, &id, "RequestSplit")?,
+                    count: count_arg(lua, Some(count), "RequestSplit")?.unwrap_or(0),
+                };
+                Ok(ask(lua, request))
+            },
+        );
+        methods.add_method(
+            "RequestSwap",
+            |lua, _, (container, a, b): (mlua::Value, usize, usize)| {
+                client_only(lua, "RequestSwap", "Swap")?;
+                let request = ItemRequest::Swap {
+                    container: container_arg(lua, container, "RequestSwap")?,
+                    a,
+                    b,
+                };
+                Ok(ask(lua, request))
+            },
+        );
         methods.add_meta_method(MetaMethod::ToString, |_, _, ()| Ok(SERVICE));
     }
 }
@@ -424,10 +491,52 @@ impl GameSystem for ItemService {
         lua.set_app_data(self.state.clone());
     }
 
-    /// Fires `Changed(container)` on both sides for each changed container
+    fn requested(
+        &self,
+        name: &str,
+        target: InstanceId,
+        player: InstanceId,
+        args: &[axcenity_script::RemoteValue],
+    ) {
+        if let Some(request) = ItemRequest::from_message(name, target, args) {
+            self.state.0.borrow_mut().requests.push((player, request));
+        }
+    }
+
+    /// Serves players' requests, firing `RequestRefused` on the server
+    /// for each turned down; then fires `Changed(container)` on both sides
+    /// for each container whose records changed since it last looked and
     /// that's still there.
     fn fire_events(&self, runtime: &mut ScriptRuntime, world: &mut World) -> bool {
-        let changed = std::mem::take(&mut self.state.0.borrow_mut().changed);
+        let requests = std::mem::take(&mut self.state.0.borrow_mut().requests);
+        let mut refused = Vec::new();
+        if !requests.is_empty() {
+            let assets = runtime.assets();
+            for (player, request) in requests {
+                if let Err(why) = item_requests::serve(world, &assets, player, &request) {
+                    refused.push((player, why));
+                }
+            }
+        }
+        if !refused.is_empty() {
+            runtime.run_on(Side::Server, world, |lua| {
+                for (player, why) in refused {
+                    system::fire(lua, SERVICE, "RequestRefused", (LuaInstance(player), why));
+                }
+            });
+            runtime.fire_change_rounds(world);
+        }
+        let store = world.items();
+        let changed: Vec<InstanceId> = {
+            let mut state = self.state.0.borrow_mut();
+            // A world swapped for another (a level, a load) starts over.
+            if store.version() < state.seen {
+                state.seen = 0;
+            }
+            let changed = store.changed_since(state.seen);
+            state.seen = store.version();
+            changed
+        };
         let changed: Vec<InstanceId> = changed
             .into_iter()
             .filter(|&id| world.contains(id))

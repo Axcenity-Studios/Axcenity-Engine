@@ -14,7 +14,15 @@ Items as records (feature expansion AE-01.2), from `game:GetService("ItemService
 ItemService.Changed: Signal
 ```
 
-Fires on both sides after a container's items change: `function(container) ... end`.
+Fires on both sides after a container's items change, on a player's device when the server's change arrives: `function(container) ... end`.
+
+#### RequestRefused
+
+```luau
+ItemService.RequestRefused: Signal
+```
+
+Fires on the server when it turns down a player's request (`RequestMove`, `RequestSplit`, `RequestSwap`): `function(player, why) ... end`.
 
 ### Functions
 
@@ -113,4 +121,28 @@ ItemService:Weight(container: Instance): number
 ```
 
 What the container's items weigh together.
+
+#### RequestMove
+
+```luau
+ItemService:RequestMove(from: Instance, to: Instance, id: number, count: number?): boolean
+```
+
+From a ClientScript: asks the server to move `count` (all) of the record `id` between two containers the local player may use (their own, under their Player or character, or a Public one within 12 studs of their character). The server checks again and runs `Move`; returns whether it asked. A refusal fires `RequestRefused` on the server.
+
+#### RequestSplit
+
+```luau
+ItemService:RequestSplit(container: Instance, id: number, count: number): boolean
+```
+
+From a ClientScript: asks the server to split `count` off the record `id`, as `Split` does, in a container the local player may use. Returns whether it asked.
+
+#### RequestSwap
+
+```luau
+ItemService:RequestSwap(container: Instance, a: number, b: number): boolean
+```
+
+From a ClientScript: asks the server to swap two slots (from 1), as `Swap` does, in a container the local player may use. Returns whether it asked.
 

@@ -32,6 +32,7 @@ pub mod gameplay_id;
 mod gameplay_service;
 pub mod health;
 pub mod humanoid;
+pub mod item_requests;
 mod item_service;
 pub mod items;
 mod path_service;

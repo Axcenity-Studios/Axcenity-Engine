@@ -62,7 +62,8 @@ impl Definitions for Assets {
             .row(key)
             .ok_or_else(|| format!("the table {table_name} has no item {key}"))?;
         let cell = |name: &str| table.column(name).map(|column| row.cell(column));
-        let number = |name: &str| match cell(name) {
+        // A cell left empty takes the kind's default, not the column's 0.
+        let number = |name: &str| match row.cells.get(name).cloned() {
             Some(Cell::Number(n)) => Some(n),
             Some(Cell::Integer(n)) => Some(n as f64),
             _ => None,
@@ -506,14 +507,14 @@ pub fn change(
     edit: impl FnOnce(&mut ItemRecord),
 ) -> Result<(), String> {
     let name = limits(world, container)?.name;
-    let records = world.items_mut().records_mut(container);
-    let record = records
-        .iter_mut()
-        .find(|record| record.id == id)
-        .ok_or_else(|| format!("{name} has no item {}", id.0));
-    let result = record.map(edit);
-    world.items_mut().tidy();
-    result
+    let index = world
+        .items()
+        .records(container)
+        .iter()
+        .position(|record| record.id == id)
+        .ok_or_else(|| format!("{name} has no item {}", id.0))?;
+    edit(&mut world.items_mut().records_mut(container)[index]);
+    Ok(())
 }
 
 #[cfg(test)]

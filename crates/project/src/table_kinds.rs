@@ -313,11 +313,13 @@ fn check_items(table: &DataTable, problems: &mut Vec<TableProblem>) {
             check_conditions(table, column, problems);
         }
     }
+    // A cell left empty takes the kind's default (MaxStack 1), not the
+    // column's 0.
     let number = |row: &axcenity_assets::Row, name: &str| -> Option<f64> {
-        let column = table.column(name)?;
-        match row.cell(column) {
-            Cell::Number(n) => Some(n),
-            Cell::Integer(n) => Some(n as f64),
+        table.column(name)?;
+        match row.cells.get(name)? {
+            Cell::Number(n) => Some(*n),
+            Cell::Integer(n) => Some(*n as f64),
             _ => None,
         }
     };

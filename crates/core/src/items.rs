@@ -54,6 +54,11 @@ pub struct ItemStore {
     containers: FxHashMap<InstanceId, Vec<ItemRecord>>,
     /// How many of each item went with containers that were destroyed.
     lost: BTreeMap<String, u64>,
+    /// Goes up with every change, so readers (`ItemService.Changed`, the
+    /// network) can tell what changed since they last looked.
+    version: u64,
+    /// The [`version`](Self::version) each container last changed at.
+    revisions: FxHashMap<InstanceId, u64>,
 }
 
 impl ItemStore {
@@ -90,7 +95,39 @@ impl ItemStore {
     /// `container`'s records, to change. Only `gameplay`'s item rules call
     /// this; an empty list is dropped by [`tidy`](Self::tidy).
     pub fn records_mut(&mut self, container: InstanceId) -> &mut Vec<ItemRecord> {
+        self.touch(container);
         self.containers.entry(container).or_default()
+    }
+
+    fn touch(&mut self, container: InstanceId) {
+        self.version += 1;
+        self.revisions.insert(container, self.version);
+    }
+
+    /// Goes up with every change to any container's records.
+    pub fn version(&self) -> u64 {
+        self.version
+    }
+
+    /// The [`version`](Self::version) `container`'s records last changed
+    /// at; 0 when they never have.
+    pub fn revision(&self, container: InstanceId) -> u64 {
+        self.revisions.get(&container).copied().unwrap_or(0)
+    }
+
+    /// The containers whose records changed after `version`, in ID order.
+    pub fn changed_since(&self, version: u64) -> Vec<InstanceId> {
+        if version >= self.version {
+            return Vec::new();
+        }
+        let mut ids: Vec<InstanceId> = self
+            .revisions
+            .iter()
+            .filter(|&(_, &at)| at > version)
+            .map(|(&id, _)| id)
+            .collect();
+        ids.sort_unstable();
+        ids
     }
 
     /// Replaces `container`'s records, as a load does. The counter moves
@@ -99,6 +136,10 @@ impl ItemStore {
         if let Some(highest) = records.iter().map(|record| record.id.0).max() {
             self.next_id = self.next_id.max(highest);
         }
+        if self.records(container) == records.as_slice() {
+            return;
+        }
+        self.touch(container);
         if records.is_empty() {
             self.containers.remove(&container);
         } else {
@@ -144,6 +185,9 @@ impl ItemStore {
 
     /// A container was destroyed: its records go, counted as lost.
     pub(crate) fn container_destroyed(&mut self, container: InstanceId) {
+        if self.revisions.remove(&container).is_some() {
+            self.version += 1;
+        }
         if let Some(records) = self.containers.remove(&container) {
             for record in records {
                 *self.lost.entry(record.item).or_default() += u64::from(record.count);
@@ -212,5 +256,26 @@ mod tests {
         let mut c = b.clone();
         c.durability = Some(3.0);
         assert!(!a.stacks_with(&c));
+    }
+
+    #[test]
+    fn changes_are_versioned_by_container() {
+        let mut world = World::new();
+        let a = world.create(ClassName::Model).unwrap();
+        let b = world.create(ClassName::Model).unwrap();
+        let store = world.items_mut();
+        let start = store.version();
+        let potion = record(store, "a:b", 2);
+        store.set_records(a, vec![potion.clone()]);
+        let after_a = store.version();
+        assert_eq!(store.changed_since(start), vec![a]);
+        // Setting the same records again isn't a change.
+        store.set_records(a, vec![potion]);
+        assert_eq!(store.version(), after_a);
+        store.records_mut(b);
+        assert_eq!(store.changed_since(after_a), vec![b]);
+        assert_eq!(store.changed_since(start), vec![a, b]);
+        assert!(store.changed_since(store.version()).is_empty());
+        assert!(store.revision(b) > store.revision(a));
     }
 }

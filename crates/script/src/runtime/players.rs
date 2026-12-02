@@ -207,9 +207,9 @@ impl ScriptRuntime {
     /// in the next [`step`](Self::step), as this device's own do.
     pub fn receive_remote_messages(&mut self, messages: Vec<Message>) {
         for message in messages {
-            if message.kind == MessageKind::Activate {
+            if message.kind.is_for_systems() {
                 if message.to == Side::Server && !self.client_only {
-                    self.activation_requested(&message);
+                    self.system_requested(&message);
                 }
                 continue;
             }

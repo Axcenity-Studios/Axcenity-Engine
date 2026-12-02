@@ -19,6 +19,7 @@ use axcenity_script::{ConsoleRun, JoinInfo, LanGame, NetworkRequest, ScriptRunti
 use crate::discovery::{HostInfo, LanAnswerer, LanSearch};
 use crate::handshake::{GameInfo, Message};
 use crate::identity::PlayerKey;
+use crate::item_sync::{self, ItemSync};
 use crate::motion::{MOTION_BUDGET, Motion, MotionSender, Smoother};
 use crate::movement::Strikes;
 use crate::ownership::{
@@ -139,6 +140,8 @@ pub struct Network {
     /// The Terrain chunks server Scripts changed that each player still
     /// needs, while hosting (scripting coverage SC3).
     terrain: TerrainSync,
+    /// The item records (AE-01.2) each player's device has been sent.
+    items: ItemSync,
     /// The code to start again once joined (see [`ScriptCode`]).
     client_scripts: Vec<ScriptCode>,
     /// Seconds since the session started: the server's clock, which
@@ -324,6 +327,7 @@ impl Network {
             replicator: Replicator::default(),
             need_snapshot: BTreeSet::new(),
             terrain: TerrainSync::default(),
+            items: ItemSync::default(),
             client_scripts: Vec::new(),
             clock: 0.0,
             seconds: 0.0,
@@ -2133,6 +2137,7 @@ impl Network {
                     self.motion
                         .insert(peer, MotionSender::new(world, theirs, self.motion_budget));
                     self.terrain.joined(peer, scripts.all_terrain_edits());
+                    self.items.joined(peer);
                 }
                 self.terrain.retain(|peer| self.players.contains_key(&peer));
                 for &peer in self.players.keys() {
@@ -2140,6 +2145,16 @@ impl Network {
                     if !chunks.is_empty() {
                         host.send_to(peer, &Message::TerrainPatch { chunks });
                     }
+                }
+                // Item records (AE-01.2): each player's own containers and
+                // the Public ones, after the Instances that hold them.
+                self.items.retain(|peer| self.players.contains_key(&peer));
+                let streams = &self.streams;
+                let sends = self.items.frame(world, &self.players, |peer, id| {
+                    streams.snapshot_has(peer, id)
+                });
+                for (peer, containers) in sends {
+                    host.send_to(peer, &Message::Items { containers });
                 }
                 // Then each player's share of the parts that moved.
                 for (&peer, sender) in &mut self.motion {
@@ -2426,6 +2441,13 @@ impl Network {
                 if !self.is_hosting() {
                     for chunk in &chunks {
                         terrain_sync::apply(world, chunk);
+                    }
+                }
+            }
+            SessionEvent::Items(containers) => {
+                if !self.is_hosting() {
+                    for container in &containers {
+                        item_sync::apply(world, container);
                     }
                 }
             }
@@ -2807,11 +2829,14 @@ impl Network {
             let remote = InstanceId::from_bits(message.remote);
             let reachable = |id: InstanceId| world.contains(id) && !world.is_server_only(id);
             // An activation names an Ability (Phase 76); the server checks
-            // it's theirs, its cost, cooldown and tags.
+            // it's theirs, its cost, cooldown and tags. A game system's
+            // request (AE-01.2) names what it's for, which the system
+            // checks.
             let is_remote = world
                 .get(remote)
                 .is_some_and(|instance| match message.kind {
                     WireKind::Activate => instance.class() == ClassName::Ability,
+                    WireKind::Request { .. } => true,
                     _ => matches!(
                         instance.class(),
                         ClassName::RemoteEvent | ClassName::RemoteFunction

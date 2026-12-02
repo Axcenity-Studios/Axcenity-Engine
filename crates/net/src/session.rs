@@ -119,6 +119,8 @@ pub enum SessionEvent {
     StreamedAround(u64),
     /// Chunks of Terrains server Scripts changed (SC3).
     TerrainPatch(Vec<crate::terrain_sync::WireTerrainChunk>),
+    /// Item records of containers this player may see (AE-01.2).
+    Items(Vec<crate::item_sync::WireContainer>),
 }
 
 /// What a host is.
@@ -1075,6 +1077,9 @@ impl Join {
                 }
                 Some(Message::TerrainPatch { chunks }) => {
                     events.push(SessionEvent::TerrainPatch(chunks));
+                }
+                Some(Message::Items { containers }) => {
+                    events.push(SessionEvent::Items(containers));
                 }
                 Some(Message::StreamedAround { request }) => {
                     events.push(SessionEvent::StreamedAround(request));
