@@ -119,3 +119,147 @@ print(pcall(function() Items:Give(world.Bag, "loot:heal") end))
     assert_eq!(lines[0], "2 2", "{lines:?}");
     assert!(lines[1].contains("only works in a Script"), "{lines:?}");
 }
+
+/// A Model named `name` at `x` holding an ItemContainer `name`, `Public`.
+fn chest(world: &mut World, name: &str, x: f32) -> axcenity_core::InstanceId {
+    use axcenity_core::{Value, Vector3};
+    let model = world.create(ClassName::Model).unwrap();
+    world.set_name(model, name).unwrap();
+    world.set_parent(model, Some(world.workspace())).unwrap();
+    let part = world.create(ClassName::Part).unwrap();
+    world
+        .set_property(part, "Position", Value::Vector3(Vector3::new(x, 0.0, 0.0)))
+        .unwrap();
+    world.set_parent(part, Some(model)).unwrap();
+    let container = world.create(ClassName::ItemContainer).unwrap();
+    world.set_name(container, name).unwrap();
+    world
+        .set_property(container, "Public", Value::Bool(true))
+        .unwrap();
+    world.set_parent(container, Some(model)).unwrap();
+    container
+}
+
+#[test]
+fn a_players_requests_reach_their_own_and_near_public_containers_only() {
+    use axcenity_core::Value;
+    let mut world = World::new();
+    let near = chest(&mut world, "Near", 6.0);
+    let far = chest(&mut world, "Far", 40.0);
+    let shelf = world.create(ClassName::ItemContainer).unwrap();
+    world.set_name(shelf, "Shelf").unwrap();
+    world.set_parent(shelf, Some(world.workspace())).unwrap();
+    let mut runtime = crate::script_runtime();
+    runtime.set_assets(assets());
+    // The first step joins the player; their character stands at 0.
+    runtime.step(&mut world, 0.0);
+    let player = runtime.local_player().unwrap();
+    let character = chest(&mut world, "Me", 0.0);
+    let character = world.get(character).unwrap().parent().unwrap();
+    world
+        .set_property(player, "Character", Value::Instance(Some(character)))
+        .unwrap();
+    let bag = world.create(ClassName::ItemContainer).unwrap();
+    world.set_name(bag, "Backpack").unwrap();
+    world.set_parent(bag, Some(player)).unwrap();
+    let lines = run(
+        &mut runtime,
+        &mut world,
+        ClassName::Script,
+        r#"
+local Items = game:GetService("ItemService")
+local me = game.Players:GetPlayers()[1]
+print(Items:Give(me.Backpack, "loot:heal", 4))
+print(Items:Give(world.Far.Far, "loot:sword"))
+print(Items:Give(world.Shelf, "loot:sword"))
+Items.RequestRefused:Connect(function(player, why) print("refused", player.Name, why) end)
+print(pcall(function() Items:RequestSwap(world.Shelf, 1, 1) end))
+"#,
+    );
+    assert_eq!(&lines[..3], ["true", "true", "true"], "{lines:?}");
+    assert!(
+        lines[3].starts_with("false") && lines[3].contains("a Script changes items itself"),
+        "{lines:?}"
+    );
+    let heal = world.items().records(bag)[0].id.0;
+    let sword = world.items().records(far)[0].id.0;
+    let shelved = world.items().records(shelf)[0].id.0;
+    let lines = run(
+        &mut runtime,
+        &mut world,
+        ClassName::LocalScript,
+        &format!(
+            r#"
+local Items = game:GetService("ItemService")
+local bag = game.Players.LocalPlayer.Backpack
+print(Items:RequestMove(bag, world.Near.Near, {heal}, 3))
+Items:RequestMove(world.Far.Far, bag, {sword})
+Items:RequestMove(world.Shelf, bag, {shelved})
+Items:RequestSplit(bag, {heal}, 5)
+"#
+        ),
+    );
+    // Served as the next round's events fire.
+    runtime.step(&mut world, 0.0);
+    let mut lines = lines;
+    lines.extend(
+        runtime
+            .take_output()
+            .into_iter()
+            .map(|line| line.text.replace('\t', " ")),
+    );
+    assert_eq!(lines[0], "true", "{lines:?}");
+    assert_eq!(world.items().records(near)[0].count, 3);
+    assert_eq!(world.items().records(bag)[0].count, 1);
+    assert_eq!(world.items().records(far).len(), 1);
+    assert_eq!(world.items().records(shelf).len(), 1);
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("Far is out of reach (40 studs away, 12 at most)")),
+        "{lines:?}"
+    );
+    assert!(
+        lines.iter().any(|l| l.contains("Shelf isn't yours")),
+        "{lines:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("a split takes 1 to 0 of the 1, not 5")),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn a_request_with_the_wrong_arguments_is_no_request() {
+    use axcenity_script::RemoteValue;
+    let mut world = World::new();
+    let a = world.create(ClassName::ItemContainer).unwrap();
+    let read = |name: &str, args: &[RemoteValue]| {
+        crate::item_requests::ItemRequest::from_message(name, a, args).is_some()
+    };
+    assert!(read(
+        "ItemService.Move",
+        &[RemoteValue::Instance(a), RemoteValue::Integer(3)]
+    ));
+    assert!(!read("ItemService.Move", &[RemoteValue::Integer(3)]));
+    assert!(!read(
+        "ItemService.Move",
+        &[RemoteValue::Instance(a), RemoteValue::Integer(0)]
+    ));
+    assert!(!read(
+        "ItemService.Move",
+        &[
+            RemoteValue::Instance(a),
+            RemoteValue::Integer(3),
+            RemoteValue::Number(0.5)
+        ]
+    ));
+    assert!(!read("ItemService.Split", &[RemoteValue::Integer(3)]));
+    assert!(!read(
+        "ItemService.Swap",
+        &[RemoteValue::Integer(-1), RemoteValue::Integer(2)]
+    ));
+    assert!(!read("ItemService.Destroy", &[]));
+}

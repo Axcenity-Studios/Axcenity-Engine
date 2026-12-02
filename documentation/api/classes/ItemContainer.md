@@ -38,3 +38,11 @@ ItemContainer.Accepts: string
 
 The item category it takes, and those under it ("Weapon" takes Weapon.Sword), from each item's Category column. Empty: any.
 
+#### Public
+
+```luau
+ItemContainer.Public: boolean
+```
+
+On, every player's device gets its records, as a chest's, and players may move items in and out of it from within 12 studs. Off, only the player it's under (inside their Player or their character) gets them. A container under ServerStorage or ServerScriptService reaches no device.
+

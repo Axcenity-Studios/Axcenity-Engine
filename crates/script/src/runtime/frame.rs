@@ -347,9 +347,17 @@ impl ScriptRuntime {
 
     /// A player's request to activate `message.remote`, for this device's
     /// server: each game system's [`GameSystem::activation_requested`].
-    pub(crate) fn activation_requested(&self, message: &Message) {
+    pub(crate) fn system_requested(&self, message: &Message) {
         for system in &self.systems {
-            system.activation_requested(message.remote, message.player);
+            match &message.kind {
+                MessageKind::Activate => {
+                    system.activation_requested(message.remote, message.player);
+                }
+                MessageKind::Request { name } => {
+                    system.requested(name, message.remote, message.player, &message.args);
+                }
+                _ => {}
+            }
         }
     }
 

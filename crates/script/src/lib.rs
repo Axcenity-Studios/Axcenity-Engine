@@ -1028,9 +1028,9 @@ impl ScriptRuntime {
             };
             if elsewhere {
                 self.outgoing.push(message);
-            } else if message.kind == MessageKind::Activate {
+            } else if message.kind.is_for_systems() {
                 // For this device's server: a game system serves it.
-                self.activation_requested(&message);
+                self.system_requested(&message);
             } else {
                 self.transport.send(message);
             }

@@ -152,6 +152,19 @@ pub trait GameSystem: Any {
     /// A player asked to activate `target` (`MessageKind::Activate`, from
     /// this device or another), for the server to serve.
     fn activation_requested(&self, _target: InstanceId, _player: InstanceId) {}
+
+    /// A player asked for `name` on `target` with `args`
+    /// (`MessageKind::Request`, from this device or another; the network
+    /// sets `player` from the connection), for the server to serve. Check
+    /// everything: a modified device can send anything.
+    fn requested(
+        &self,
+        _name: &str,
+        _target: InstanceId,
+        _player: InstanceId,
+        _args: &[crate::RemoteValue],
+    ) {
+    }
 }
 
 /// Services the API definitions (`definitions/tables.rs`) describe that
@@ -489,6 +502,29 @@ pub fn send_activation(lua: &Lua, target: InstanceId, player: InstanceId) {
             player,
             kind: crate::MessageKind::Activate,
             args: Vec::new(),
+        });
+    }
+}
+
+/// From a LocalScript: asks the server's game systems for `name` on
+/// `target` for `player` (`MessageKind::Request`); the server's systems get
+/// [`GameSystem::requested`].
+pub fn send_request(
+    lua: &Lua,
+    name: &str,
+    target: InstanceId,
+    player: InstanceId,
+    args: Vec<crate::RemoteValue>,
+) {
+    if let Some(mut outbox) = lua.app_data_mut::<crate::remote::Outbox>() {
+        outbox.0.push(crate::Message {
+            to: Side::Server,
+            remote: target,
+            player,
+            kind: crate::MessageKind::Request {
+                name: name.to_owned(),
+            },
+            args,
         });
     }
 }

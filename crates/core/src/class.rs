@@ -3284,6 +3284,9 @@ impl ClassName {
                 // The item category it takes (and those under it); empty:
                 // any.
                 ("Accepts", Value::String(String::new())),
+                // Every player's device gets its records (a chest); off:
+                // only the player it's under (their Backpack).
+                ("Public", Value::Bool(false)),
             ],
             ClassName::Humanoid => vec![
                 // On, dying breaks the Model's welds and joints (not its
