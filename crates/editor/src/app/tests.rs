@@ -647,7 +647,7 @@ fn every_panel_fits_a_narrow_column_and_a_short_strip() {
     // A new tree, so the Behavior Tree tab shows its graph and a problem.
     app.behavior.create("assets/ai/Fit.behaviortree.json");
     // A table with a column of each type and a row, for the Data Table tab.
-    app.new_data_table("fit");
+    app.new_data_table("fit", None);
     for edit in crate::data_table::every_column() {
         app.data_tables.edit(edit).unwrap();
     }

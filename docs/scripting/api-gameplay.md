@@ -1,0 +1,98 @@
+# Gameplay framework
+
+Feature expansion AE-01 ([design](../research/feature-expansion/ae-01-gameplay.md)): the shared pieces that abilities, quests, shops, recipes and AI build on. Code: `crates/gameplay/src/condition.rs` (conditions, no Lua in it), `gameplay_service.rs` (`GameplayService`), `gameplay_id.rs` (`FindById`) and `faction.rs` (factions and `FactionService`). Tags, including `HasTagUnder` and `GetTaggedUnder`, are in [api-core.md](api-core.md); stats (`GetStatBase`, `SetStatBase`, Effects as modifiers) in [api-abilities.md](api-abilities.md#stats). The example is `crates/samples/projects/gameplay-foundations`: a factions, an abilities and an effects table; Q smites the factions the hero's is hostile to, once a `Requires` condition (Level 2, no `Status` tag) holds; Rage, Blessing and Frost change Strength as a stat, by their stacking policies. Its game tests are in `tests/`.
+
+## Conditions
+
+One way to write "may this happen?", as JSON (a data table cell, a string property) or a Lua table:
+
+```json
+{ "all": [
+  { "tag": "Status.Stunned", "not": true },
+  { "attribute": "Mana", "atLeast": 20 },
+  { "attribute": "Class", "equals": "Mage", "of": "other" }
+] }
+```
+
+| Key | Means |
+|---|---|
+| `all`, `any` | A list of conditions: every one holds, or one of them does. An empty `any` never holds. |
+| `not` | One condition that must not hold, or `"not": true` beside a leaf. |
+| `tag` | The Model has the tag, or one under it (`Status` is true for `Status.Stunned`). |
+| `attribute` with `atLeast`, `atMost` or `equals` | Compares a number, string or boolean attribute. A missing number attribute counts as 0, as Effects count it; a missing one equals `false`. |
+| `faction` | The Model is in that faction (see Factions below). |
+| `relation` | `Friendly`, `Neutral` or `Hostile`: the Model's faction regards the other Model's faction that way, or the faction named by `toward` (`{ "relation": "Hostile", "toward": "Bandits" }`). |
+| `of` | `"subject"` (the default) or `"other"`: whose tags, attributes and faction a leaf reads. For `relation`, `"other"` asks how the other regards the subject. |
+
+Ability `Requires` is a condition too, checked on the ability's character, else its parent ([api-abilities.md](api-abilities.md)). Items, stats and quests add leaves in later subphases.
+
+A data table's `condition` column holds conditions as text; the Data Table tab reads each as it's typed, and Asset Check lists any that can't be read ([../project/data-tables.md](../project/data-tables.md)). The format is `assets::condition` (parsing and describing), evaluated by `gameplay::condition`.
+
+## GameplayService
+
+`game:GetService("GameplayService")`, on both sides. A ClientScript reads what its device has replicated.
+
+- `Check(condition, subject, other?)` returns `true`, or `false` and the first reason it fails in words: "its Mana is 5, below 20", "it has the tag Status.Stunned", "the other hasn't the tag Shop". `condition` is JSON text (parsed once and kept) or a table; `subject` and `other` are Instances, usually Models. A condition that can't be read is an error that names the bad part ("the attribute Mana needs `atLeast`, `atMost` or `equals`").
+- `FindById(id)` is the Instance in the game whose `GameplayId` string attribute is `id`, or nil (`crates/gameplay/src/gameplay_id.rs`). Instance IDs change between runs, so game data that must name an Instance (a shop's keeper, a quest's chest) names its gameplay ID. Each runtime remembers where it last found each ID and checks it's still true, so finding one again is one look; only an ID it hasn't found walks the game. IDs should be unique; with two, which one is found isn't fixed. A non-string is an error.
+
+```lua
+local Gameplay = game:GetService("GameplayService")
+local ok, why = Gameplay:Check({ attribute = "Mana", atLeast = 20 }, character)
+if not ok then print(why) end
+local keeper = Gameplay:FindById("shop.keeper")
+```
+
+## Factions
+
+Who is friendly, neutral or hostile to whom, for team rules, AI targets and conditions.
+
+- **The table.** The project's `factions` data table (`assets/data/factions.data.json`, [data-tables.md](../project/data-tables.md)) has a row per faction and a column per other faction. Each cell is `Friendly`, `Neutral` or `Hostile`: how the row's faction regards the column's, so the table can be one-sided. A missing row, column or empty cell is Neutral, and a faction is Friendly to itself. With no table, every pair is Neutral. A cell with any other word is an error that names it.
+- **A Model's faction** is its `Faction` attribute, else its Player's Team's `Faction` property. A Player's is its Team's.
+- **Changes while the game runs** win over the table. They're kept as JSON in the Teams service's `FactionRelations` attribute, so they replicate to players' devices like any attribute, and a saved world keeps them.
+
+`game:GetService("FactionService")`, on both sides:
+
+- `GetFaction(instance)`: its faction, or nil.
+- `GetRelation(a, b)`: how `a` regards `b`, as `"Friendly"`, `"Neutral"` or `"Hostile"`. Each is a faction's name or an Instance; nil when an Instance is in no faction.
+- `SetRelation(a, b, relation)`: Scripts only. From now on `a` regards `b` as `relation`; `b`'s view of `a` doesn't change, so call it twice for both. In a ClientScript it's an error that says to ask the server.
+
+```lua
+local Factions = game:GetService("FactionService")
+if Factions:GetRelation(guard, intruder) == "Hostile" then
+    -- attack
+end
+Factions:SetRelation("Town", "Bandits", "Neutral") -- a truce
+```
+
+## Items
+
+Feature expansion AE-01.2 ([design](../research/feature-expansion/ae-01-items.md)). An item is a row of an `items` data table ([data-tables.md](../project/data-tables.md)), named `"table:key"` as `Tool.Item` names one: `MaxStack` (1), `Weight` (0), `Category` (a hierarchical tag) and `Durability` (0: none) are what the rules read. What a player or a chest holds isn't Instances but **records** (`core::items`): an `Id` that stays the same through moves, saves and loads, the `Item`, a `Count`, its `Durability` and its own `Attributes`. Records of one item with the same durability and attributes stack up to `MaxStack`.
+
+An **ItemContainer** holds them: up to `Slots` records (20; 0: no limit), `MaxWeight` (0: no limit) and `Accepts`, a category it takes with those under it (empty: any). `Public` (off) says who sees them in multiplayer: off, only the player it's under (inside their Player or their character, such as `Players.Bob.Backpack`); on, every player, as a chest's. Nothing in ServerStorage or ServerScriptService reaches a device. Destroying it destroys its records.
+
+`StartingItems` (`"weapons:sword, potions:heal*3"`, each `table:key` or `table:key*count`) is a container's contents when the game starts: the server gives them if it's empty then, after what a player kept comes back, and to a copy that comes into the Workspace or a Player later (a PlayerSetup Backpack, a chest a Script clones from ServerStorage), before any Script's first ItemService change. One emptied later isn't filled again; what can't be given is a warning in Output, and Asset Check lists a `StartingItems` or `Tool.Item` naming an item that isn't in a table ([data-tables.md](../project/data-tables.md)). A `SaveWithPlayer` container its player emptied keeps nothing, so it gets its StartingItems again when they rejoin. A player's items: put an ItemContainer (a `Backpack`) in PlayerSetup and each joining Player gets a copy before `PlayerAdded` fires. With `SaveWithPlayer` on, a container directly in a Player is kept with the player's data by UserId, as `SaveService:SetPlayerData` keeps values, and comes back, with new `Id`s, when they join again: before `PlayerAdded` for a PlayerSetup copy, else before ItemService first changes it ([../architecture/saves.md](../architecture/saves.md)). A game that drops a player's items when they die moves them in a `Died` handler (`MoveAll`). Save slots keep them with the world ([../architecture/saves.md](../architecture/saves.md)).
+
+`game:GetService("ItemService")` (`crates/gameplay/src/item_service.rs`; the rules, with no Lua, are `items.rs` and `world_items.rs`). Each change is a transaction: it checks everything first, changes nothing when it fails, and returns `true`, or `false` and why ("Bag is full (20 slots)", "1 weapons:sword weigh 4, and Pack has room for 2 more", "Rack takes only Weapon items, and ores:iron is Material"). A wrong argument (a count of 0, a non-container) is an error. Changes are Scripts only; in a ClientScript they're errors that say to ask the server.
+
+- `Give(container, item, count?, attributes?)`: tops up its stacks first, then makes records.
+- `Take(container, itemOrId, count?)`: by item (1 by default, from the last stacks first) or by a record's `Id` (all of it by default).
+- `Move(from, to, id, count?)`, `MoveAll(from, to)`: a whole record that doesn't stack onto another keeps its `Id`.
+- `Split(container, id, count)`: returns the new record's `Id`, or nil and why. `Swap(container, slotA, slotB)` (from 1).
+- `SetDurability(container, id, value)`, `SetItemAttribute(container, id, name, value)` (a boolean, number or string; nil removes).
+- Both sides: `GetItems(container)` (records in slot order, each `{Id, Item, Count, Durability, Attributes}`), `GetItem(id)` (with its `Container`), `Count(container, item)`, `Weight(container)`, and `Changed(container)`, which fires on both sides after a change, once per container per round. A player's device reads what it has been sent and hears `Changed` as the server's changes arrive.
+- `Drop(container, id, count?, position?)`: the record moves into a **world item**, a Model in the Workspace (named after the item) with a small anchored `Handle` part, a `Pickup` InteractPrompt and a Public ItemContainer named `WorldItem` holding it (`crates/gameplay/src/world_items.rs`). With no position it lands 3 studs ahead of the character of the Player the container is in. Returns the Model, or nil and why. `Pickup(worldItem, container)` moves it all back, all or nothing, and the Model goes. A player's `Pickup` prompt picks it up into the first ItemContainer directly in their Player that takes it (on their device, as a request to the server). Every device sees a world item's record, and slots save it with the world. A game styles its world items by finding the Models (or its own `Drop` handler code).
+- **Equipment** (`crates/gameplay/src/equipment.rs`): an ItemContainer with `EquipmentSlots` (`"Head,Chest,MainHand,OffHand"`) holds one item per named slot, each an item whose `EquipSlot` column names that slot. Its holder is the Model it's in, or the character of the Player it's in. `Equip(from, equipment, id)` moves one of the record into its slot, moving what's there back to `from`, once the holder meets the item's `Requires` condition; `Unequip(equipment, slot, to)` moves it out; `GetEquipped(equipment, slot)` (both sides) reads it. `Move`, `Give` and `Pickup` into equipment keep to the slots but don't check `Requires`; a player's `RequestMove` can't put items into equipment at all, and `Pickup` by prompt skips it. While an item is equipped, each `Stat.<name>` column is an Add modifier on the holder's stat `<name>` ([stats](api-abilities.md#stats), the same as a lasting Effect's, so it comes off exactly), and an item with a Tool template (a Tool whose `Item` names it, in ReplicatedStorage or ServerStorage) is in the holder's hand: a copy in its Inventory with `CanBeDropped` off, so everything Tools do keeps working. The server keeps both following the records each round, so a respawned character wears them again. A Health's `Health` isn't a stat equipment changes; use `MaxHealth`.
+- `OpenFor(player, container)` and `CloseFor(player, container)` (Scripts only): a container opened for a player reaches their device and they may use it with requests from anywhere, as their own, until it's closed or destroyed (a shop's stock, a bank, a trade window). Not for one in ServerStorage or ServerScriptService. `CloseFor` returns whether it was open.
+- ClientScripts ask: `RequestMove(from, to, id, count?)`, `RequestSplit(container, id, count)`, `RequestSwap(container, slotA, slotB)`, `RequestDrop(container, id, count?)` (ahead of their character), `RequestPickup(worldItem)` (within 12 studs), `RequestEquip(from, equipment, id)` and `RequestUnequip(equipment, slot, to)` return whether they asked (`crates/gameplay/src/item_requests.rs`). The server checks that the player may use every container named (their own, one a Script opened for them, or a `Public` one whose part or Model is within 12 studs of their character), then runs the same transaction; whatever a modified device sends, it gets nothing a Script wouldn't give it. Each refusal fires `RequestRefused(player, why)` on the server, for the game to tell the player. In a Script these are errors that say to call `Move`, `Split` or `Swap`.
+- **ItemGrid** (a UI element, [ui.md](../ui.md)): shows a container's records on the device it's drawn on, from that device's own records, so nothing is added to the tree or sent. It shows its `Container` when that's set (an ItemContainer, else nothing), otherwise the local player's container named `ContainerName` (`"Backpack"`; `crates/gameplay/src/item_grid.rs`, `bound_container`). Dragging an item from one grid onto another (or onto another cell of the same one) fires the target grid's `ItemDropped(id, fromGrid, cell)` on ClientScripts (`cell` from 1, nil between cells) and, while its `MovesItems` is on (the default), asks the server for what the drop means: onto an equipment container `RequestEquip`, off one `RequestUnequip`, within one plain container `RequestSwap` with the cell dropped on (nothing on an empty cell past the records or its own), and between containers `RequestMove` of the whole record (`drop_request`). The server checks it like any other request, so a grid can't move what the player may not. Turn `MovesItems` off to decide in the script instead.
+
+```lua
+local Items = game:GetService("ItemService")
+local ok, why = Items:Give(player.Backpack, "potions:heal", 3)
+if not ok then print(why) end
+for _, item in Items:GetItems(player.Backpack) do
+    print(item.Id, item.Item, item.Count)
+end
+```
+
+ItemService keeps a ledger of what it gave and took (`ItemService::ledger` in Rust): the records held plus what destroyed containers took (`ItemStore::lost`) always equal given minus taken, which `items_tests.rs` checks over thousands of random operations. How records reach devices: [networking.md](../architecture/networking.md) ("Item records"). The example is `crates/samples/projects/items`: a `gear` and a `potions` items table, a hero's Backpack (8 slots, 20 weight) and Equipment (`Head, MainHand`) and a Public chest that start with their `StartingItems`; E at the chest takes everything, H drinks a potion (an ability that `Take`s one and heals by its `Heals` column) and G equips the gear, so the sword adds 5 Strength and is in hand from its Tool template, and the crown waits for Level 5. Its game tests cover stacking, splitting, a refused heavy give, equipment, dropping and picking up, and the chest's prompt. The UI's ItemGrids are above.

@@ -32,6 +32,7 @@
 
 mod asset_id;
 mod color_grading;
+pub mod condition;
 mod cooked;
 mod data_table;
 mod derived;

@@ -10,7 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axcenity_core::streaming::Settings;
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
@@ -19,6 +19,7 @@ use axcenity_script::{ConsoleRun, JoinInfo, LanGame, NetworkRequest, ScriptRunti
 use crate::discovery::{HostInfo, LanAnswerer, LanSearch};
 use crate::handshake::{GameInfo, Message};
 use crate::identity::PlayerKey;
+use crate::item_sync::{self, ItemSync};
 use crate::motion::{MOTION_BUDGET, Motion, MotionSender, Smoother};
 use crate::movement::Strikes;
 use crate::ownership::{
@@ -139,6 +140,8 @@ pub struct Network {
     /// The Terrain chunks server Scripts changed that each player still
     /// needs, while hosting (scripting coverage SC3).
     terrain: TerrainSync,
+    /// The item records (AE-01.2) each player's device has been sent.
+    items: ItemSync,
     /// The code to start again once joined (see [`ScriptCode`]).
     client_scripts: Vec<ScriptCode>,
     /// Seconds since the session started: the server's clock, which
@@ -261,6 +264,9 @@ pub struct Network {
     follows: u64,
     /// Hosting: every flag so far.
     flag_count: u64,
+    /// Hosting: time spent in the checks Shield governs since it was last
+    /// taken (Phase 11, `take_shield_time`).
+    shield_time: Duration,
     /// Hosting: the policy's event schemas were checked against the
     /// game's remotes (a typo in a name protects nothing).
     events_checked: bool,
@@ -326,6 +332,7 @@ impl Network {
             replicator: Replicator::default(),
             need_snapshot: BTreeSet::new(),
             terrain: TerrainSync::default(),
+            items: ItemSync::default(),
             client_scripts: Vec::new(),
             clock: 0.0,
             seconds: 0.0,
@@ -377,6 +384,7 @@ impl Network {
             rejoins: 0,
             follows: 0,
             flag_count: 0,
+            shield_time: Duration::ZERO,
             events_checked: false,
             authority_noted: false,
             shield: Shield::default(),
@@ -788,6 +796,15 @@ impl Network {
     /// Hosting: how many times players were flagged since hosting began.
     pub fn flag_count(&self) -> u64 {
         self.flag_count
+    }
+
+    /// Hosting: the time spent in the checks Shield governs since this was
+    /// last called (Phase 11): players' moves and owned parts, NetworkEvent
+    /// schemas and cooldowns, the ledger, Scripts' `ShieldService`
+    /// requests, and enforcement after them, each with the evidence it
+    /// records. A joined device spends none.
+    pub fn take_shield_time(&mut self) -> Duration {
+        std::mem::take(&mut self.shield_time)
     }
 
     /// Hosting: each player's Shield risk score now, highest first, by
@@ -1901,7 +1918,11 @@ impl Network {
         for event in events {
             self.apply(world, scripts, event);
         }
+        let checking = Instant::now();
         self.after_shield();
+        if self.is_hosting() {
+            self.shield_time += checking.elapsed();
+        }
         scripts.set_network_status(self.is_hosting(), self.is_hosting() || self.is_joined());
         scripts.set_steam_running(self.steam.is_some());
         scripts.set_join_info(world, &self.join_info());
@@ -1979,8 +2000,12 @@ impl Network {
     pub fn send(&mut self, world: &mut World, scripts: &mut ScriptRuntime) {
         // Scripts' ShieldService calls first (Phase 8): an AllowGain this
         // frame counts in this frame's ledger check.
+        let checking = Instant::now();
         self.follow_shield_requests(world, scripts);
         self.check_ledger(world, scripts);
+        if self.is_hosting() {
+            self.shield_time += checking.elapsed();
+        }
         let world = &*world;
         self.record_targets(world);
         // Replays (Phase 81) note the world as this frame left it.
@@ -2154,6 +2179,7 @@ impl Network {
                     self.motion
                         .insert(peer, MotionSender::new(world, theirs, self.motion_budget));
                     self.terrain.joined(peer, scripts.all_terrain_edits());
+                    self.items.joined(peer);
                 }
                 self.terrain.retain(|peer| self.players.contains_key(&peer));
                 for &peer in self.players.keys() {
@@ -2161,6 +2187,16 @@ impl Network {
                     if !chunks.is_empty() {
                         host.send_to(peer, &Message::TerrainPatch { chunks });
                     }
+                }
+                // Item records (AE-01.2): each player's own containers and
+                // the Public ones, after the Instances that hold them.
+                self.items.retain(|peer| self.players.contains_key(&peer));
+                let streams = &self.streams;
+                let sends = self.items.frame(world, &self.players, |peer, id| {
+                    streams.snapshot_has(peer, id)
+                });
+                for (peer, containers) in sends {
+                    host.send_to(peer, &Message::Items { containers });
                 }
                 // Then each player's share of the parts that moved.
                 for (&peer, sender) in &mut self.motion {
@@ -2456,6 +2492,13 @@ impl Network {
                     }
                 }
             }
+            SessionEvent::Items(containers) => {
+                if !self.is_hosting() {
+                    for container in &containers {
+                        item_sync::apply(world, container);
+                    }
+                }
+            }
             SessionEvent::Update(update) => {
                 if !self.is_hosting() && scripts.is_client_only() {
                     self.hear_clock(update.time);
@@ -2497,6 +2540,8 @@ impl Network {
                         && let Some(mut owned) = Owned::from_bytes(&bytes)
                         && let Some(&player) = self.players.get(&from)
                     {
+                        // Shield's share of the frame (Phase 11).
+                        let checking = Instant::now();
                         // The server moves a server-moved character: where
                         // its device says it is doesn't count (MP6a).
                         if server_moves_characters(world) {
@@ -2526,6 +2571,7 @@ impl Network {
                             allowance: self.shield.movement_allowance(from, self.clock),
                             teleport: self.shield.teleport_expected(from, self.clock),
                             flag_every: &flag_every,
+                            frame: self.seconds,
                         };
                         let received = self.checks.entry(from).or_default().receive(
                             world,
@@ -2556,6 +2602,7 @@ impl Network {
                         if let Some(refusal) = received.flag {
                             self.flag_refusal(world, scripts, from, refusal);
                         }
+                        self.shield_time += checking.elapsed();
                     }
                 } else if scripts.is_client_only() && bytes.first() == Some(&MOVED_TAG) {
                     if let Some(moved) = Moved::from_bytes(&bytes) {
@@ -2847,11 +2894,14 @@ impl Network {
             let remote = InstanceId::from_bits(message.remote);
             let reachable = |id: InstanceId| world.contains(id) && !world.is_server_only(id);
             // An activation names an Ability (Phase 76); the server checks
-            // it's theirs, its cost, cooldown and tags.
+            // it's theirs, its cost, cooldown and tags. A game system's
+            // request (AE-01.2) names what it's for, which the system
+            // checks.
             let is_remote = world
                 .get(remote)
                 .is_some_and(|instance| match message.kind {
                     WireKind::Activate => instance.class() == ClassName::Ability,
+                    WireKind::Request { .. } => true,
                     _ => matches!(
                         instance.class(),
                         ClassName::RemoteEvent | ClassName::RemoteFunction
@@ -2863,6 +2913,7 @@ impl Network {
             }
             // The game's schema for this remote, and its cooldown (Shield
             // Phase 2b).
+            let checking = Instant::now();
             let refused = match message.kind {
                 WireKind::Event | WireKind::Invoke { .. }
                     if !self.shield.policy().events.is_empty() =>
@@ -2876,8 +2927,10 @@ impl Network {
             };
             if let Some(finding) = refused {
                 self.refuse_remote(world, scripts, from, message, finding);
+                self.shield_time += checking.elapsed();
                 return;
             }
+            self.shield_time += checking.elapsed();
             let message = message.to_message(Side::Server, player, &reachable);
             scripts.receive_remote_messages(vec![message]);
         } else if scripts.is_client_only() {

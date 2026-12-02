@@ -76,7 +76,10 @@ fn a_weapons_table_made_in_the_grid_is_read_by_a_script() {
     let ctx = theme::test_context();
 
     // New table, then its columns and a row, as the grid's menus ask.
-    app.data_table_action(TableAction::New("weapons".to_owned()));
+    app.data_table_action(TableAction::New {
+        name: "weapons".to_owned(),
+        kind: None,
+    });
     draw(&mut app, &ctx, "new");
     assert_eq!(app.data_tables.current(), Some(WEAPONS));
     for (name, kind) in [
@@ -274,4 +277,38 @@ fn a_missing_row_or_asset_in_a_table_is_in_asset_check_and_its_fixes_work() {
         Cell::Text("darts".to_owned())
     );
     let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_new_abilities_table_has_its_kind_and_columns_and_saves_them() {
+    let folder = copy_of_example("data", "data-kind");
+    let mut app = EditorApp::new(Some(&folder));
+    let ctx = theme::test_context();
+    app.data_table_action(TableAction::New {
+        name: "abilities".to_owned(),
+        kind: Some("abilities".to_owned()),
+    });
+    draw(&mut app, &ctx, "abilities");
+    let path = "assets/data/abilities.data.json";
+    let table = &app.data_tables.document(path).unwrap().table;
+    assert_eq!(table.kind.as_deref(), Some("abilities"));
+    assert!(
+        table
+            .column("Requires")
+            .is_some_and(|c| c.kind == ColumnType::Condition)
+    );
+    assert!(app.save());
+    let text = std::fs::read_to_string(folder.join(path)).unwrap();
+    assert!(text.contains("\"kind\": \"abilities\""), "{text}");
+
+    // A kind that doesn't exist makes nothing.
+    app.data_table_action(TableAction::New {
+        name: "spells".to_owned(),
+        kind: Some("spells".to_owned()),
+    });
+    assert!(
+        app.data_tables
+            .document("assets/data/spells.data.json")
+            .is_none()
+    );
 }

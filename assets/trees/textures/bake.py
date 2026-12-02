@@ -1,0 +1,825 @@
+#!/usr/bin/env python3
+"""Bakes the Tree Studio's bark and leaf maps in this folder.
+
+    python3 assets/trees/textures/bake.py <folder of ambientCG 4K sets> [bark] [leaves] [needles]
+
+The folder holds ambientCG's CC0 4K JPG downloads, each in its own
+`<Set>_4K-JPG/` folder (Bark001, Bark003, Bark013, Bark014, Bark016,
+LeafSet024, LeafSet030), anywhere below it. Needs numpy and Pillow only.
+
+What it makes (see README.md for the table):
+
+- Bark: each set's colour, normal (OpenGL) and an ORM map (glTF's packing:
+  red ambient occlusion, green roughness, blue metalness 0) at 2048 texels,
+  the colour calibrated to measured bark albedo (dark, low saturation).
+- Leaf sprays: 2048² atlases of eight tall cells (four across, two down),
+  each a twig with its leaves at their real size, stem at the bottom middle
+  (`SPRAY_CELLS` in recipe.rs). Broad leaves are cut from LeafSet024's
+  scans, autumn leaves from LeafSet030's, needles are drawn. Each leaf is
+  turned and tilted in 3D, so its normals lean as a real spray's do, and
+  leaves shade the ones under them (the ORM's red). Colours are calibrated
+  to measured leaf albedo (a summer leaf is about sRGB 80, 96, 40 on
+  average, far darker and yellower than a backlit scan).
+- A grey "paint" copy of each spray atlas for the any-colour looks.
+
+The same inputs give the same files (every random choice is seeded).
+"""
+
+from __future__ import annotations
+
+import math
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+OUT = Path(__file__).resolve().parent
+# Drawn at twice the size and averaged down, for clean edges.
+SUPER = 2
+ATLAS = 2048
+COLUMNS, ROWS = 4, 2
+CELL_W, CELL_H = ATLAS // COLUMNS, ATLAS // ROWS
+
+
+# ---------------------------------------------------------------- helpers
+
+
+def find_set(root: Path, name: str) -> Path:
+    for folder in root.rglob(f"{name}_4K-JPG"):
+        if folder.is_dir():
+            return folder
+    sys.exit(f"no {name}_4K-JPG folder under {root}")
+
+
+def load(path: Path, mode: str) -> np.ndarray:
+    return np.asarray(Image.open(path).convert(mode), dtype=np.float32) / 255.0
+
+
+def to_linear(c: np.ndarray) -> np.ndarray:
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def to_srgb(c: np.ndarray) -> np.ndarray:
+    c = np.clip(c, 0.0, 1.0)
+    return np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055)
+
+
+def srgb8(rgb) -> np.ndarray:
+    return to_linear(np.array(rgb, dtype=np.float32) / 255.0)
+
+
+def luminance(c: np.ndarray) -> np.ndarray:
+    return c[..., 0] * 0.2126 + c[..., 1] * 0.7152 + c[..., 2] * 0.0722
+
+
+def resize(img: np.ndarray, size) -> np.ndarray:
+    """`img` (H, W[, C], 0 to 1) resized to `size` (W, H) with Lanczos."""
+    if img.ndim == 2:
+        return np.asarray(
+            Image.fromarray(img.astype(np.float32), "F").resize(size, Image.LANCZOS),
+            dtype=np.float32,
+        )
+    return np.stack([resize(img[..., i], size) for i in range(img.shape[2])], -1)
+
+
+def box_down(img: np.ndarray, k: int) -> np.ndarray:
+    h, w = img.shape[:2]
+    shape = (h // k, k, w // k, k) + img.shape[2:]
+    return img[: h // k * k, : w // k * k].reshape(shape).mean(axis=(1, 3))
+
+
+def blur(img: np.ndarray, radius: int) -> np.ndarray:
+    """Three box blurs: about a Gaussian of `radius`."""
+    out = img.astype(np.float32)
+    for _ in range(3):
+        for axis in (0, 1):
+            pad = [(0, 0)] * out.ndim
+            pad[axis] = (radius + 1, radius)
+            c = np.cumsum(np.pad(out, pad, mode="edge"), axis=axis)
+            n = out.shape[axis]
+            hi = np.take(c, np.arange(2 * radius + 1, 2 * radius + 1 + n), axis=axis)
+            lo = np.take(c, np.arange(0, n), axis=axis)
+            out = (hi - lo) / (2 * radius + 1)
+    return out
+
+
+def bilinear(img: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """`img` read at pixel coordinates (`x` across, `y` down); 0 outside."""
+    h, w = img.shape[:2]
+    x0 = np.floor(x).astype(np.int64)
+    y0 = np.floor(y).astype(np.int64)
+    fx, fy = x - x0, y - y0
+    out = 0.0
+    for dy, wy in ((0, 1 - fy), (1, fy)):
+        for dx, wx in ((0, 1 - fx), (1, fx)):
+            xi, yi = x0 + dx, y0 + dy
+            ok = (xi >= 0) & (xi < w) & (yi >= 0) & (yi < h)
+            v = img[np.clip(yi, 0, h - 1), np.clip(xi, 0, w - 1)]
+            wgt = (wx * wy * ok).astype(np.float32)
+            out = out + (v * wgt[..., None] if img.ndim == 3 else v * wgt)
+    return out
+
+
+def pull_push(rgb: np.ndarray, alpha: np.ndarray) -> np.ndarray:
+    """`rgb` with its clear pixels filled from the nearest covered colours,
+    so filtering and mip maps never blend in a fringe."""
+    levels = [(rgb * alpha[..., None], alpha)]
+    while min(levels[-1][1].shape) > 4:
+        c, a = levels[-1]
+        h, w = a.shape
+        h2, w2 = h // 2 * 2, w // 2 * 2
+        levels.append((box_down(c[:h2, :w2], 2), box_down(a[:h2, :w2], 2)))
+    c, a = levels[-1]
+    filled = c / np.maximum(a, 1e-6)[..., None]
+    for c, a in reversed(levels[:-1]):
+        h, w = a.shape
+        up = np.repeat(np.repeat(filled, 2, 0), 2, 1)
+        up = np.pad(up, ((0, h - up.shape[0]), (0, w - up.shape[1]), (0, 0)), mode="edge")
+        own = c / np.maximum(a, 1e-6)[..., None]
+        k = np.clip(a * 4.0, 0.0, 1.0)[..., None]
+        filled = own * k + up * (1 - k)
+    return filled
+
+
+def save_rgb(path: Path, rgb: np.ndarray, quality=90):
+    data = (np.clip(rgb, 0, 1) * 255 + 0.5).astype(np.uint8)
+    Image.fromarray(data, "RGB").save(path, quality=quality, optimize=True)
+    print("wrote", path.name, data.shape[1], "x", data.shape[0])
+
+
+def save_rgba(path: Path, rgb: np.ndarray, alpha: np.ndarray):
+    data = np.concatenate([rgb, alpha[..., None]], -1)
+    data = (np.clip(data, 0, 1) * 255 + 0.5).astype(np.uint8)
+    Image.fromarray(data, "RGBA").save(path, optimize=True)
+    print("wrote", path.name, data.shape[1], "x", data.shape[0])
+
+
+# ---------------------------------------------------------------- bark
+
+# Measured bark albedo is about 0.05 to 0.2 linear (sRGB 60 to 120):
+# scans are often exposed brighter. Each set's average is moved to its
+# target here, its own light and dark kept.
+BARKS = [
+    # (set, file stem, target average sRGB, roughness range, saturation,
+    # normal strength: the scans' normals are shallow for bark seen close)
+    ("Bark001", "bark_oak", (92, 86, 78), (0.72, 0.95), 0.75, 2.2),
+    ("Bark014", "bark_pine", (96, 70, 54), (0.7, 0.95), 0.9, 2.0),
+    ("Bark013", "bark_birch", (182, 178, 168), (0.55, 0.85), 0.25, 1.6),
+    ("Bark016", "bark_mossy", (78, 80, 58), (0.75, 0.98), 0.85, 2.0),
+    ("Bark003", "bark_smooth", (120, 112, 98), (0.6, 0.85), 0.6, 1.0),
+]
+
+
+def bake_bark(root: Path):
+    for name, stem, target, rough, saturation, strength in BARKS:
+        folder = find_set(root, name)
+        prefix = folder / f"{name}_4K-JPG_"
+        color = to_linear(load(Path(f"{prefix}Color.jpg"), "RGB"))
+        h, w = color.shape[:2]
+        size = (2048, 2048 * h // w) if w <= h else (2048 * w // h, 2048)
+        if w > h:
+            size = (2048, 2048)
+        color = resize(color, size)
+        normal = resize(load(Path(f"{prefix}NormalGL.jpg"), "RGB"), size) * 2 - 1
+        normal[..., :2] *= strength
+        normal /= np.maximum(np.linalg.norm(normal, axis=-1, keepdims=True), 1e-5)
+        normal = normal * 0.5 + 0.5
+        roughness = resize(load(Path(f"{prefix}Roughness.jpg"), "L"), size)
+        height = resize(load(Path(f"{prefix}Displacement.jpg"), "L"), size)
+        ao_file = Path(f"{prefix}AmbientOcclusion.jpg")
+        if ao_file.exists():
+            ao = resize(load(ao_file, "L"), size)
+        else:
+            # Cavities from the height map: below its local average.
+            local = blur(height, 24)
+            ao = np.clip(1.0 - (local - height) * 2.5, 0.35, 1.0)
+        # Calibrated colour: the average moved to the target, saturation
+        # pulled toward grey, the cavities darker.
+        lum = luminance(color)[..., None]
+        color = lum + (color - lum) * saturation
+        mean = color.reshape(-1, 3).mean(0)
+        color = color * (srgb8(target) / np.maximum(mean, 1e-4))
+        color = color * (0.6 + 0.4 * ao[..., None])
+        mean_after = color.reshape(-1, 3).mean(0)
+        color = color * (srgb8(target) / np.maximum(mean_after, 1e-4))
+        lo, hi = rough
+        r = lo + (hi - lo) * (roughness - roughness.min()) / max(np.ptp(roughness), 1e-4)
+        # Deep cracks are rougher still (and darker, above).
+        r = np.clip(r + (1 - ao) * 0.1, 0, 1)
+        orm = np.stack([ao, r, np.zeros_like(r)], -1)
+        save_rgb(OUT / f"{stem}_color.jpg", to_srgb(color), 90)
+        save_rgb(OUT / f"{stem}_normal.jpg", normal, 92)
+        save_rgb(OUT / f"{stem}_orm.jpg", orm, 88)
+
+
+# ---------------------------------------------------------------- leaves
+
+
+class Leaf:
+    """One leaf cut from a scan: its maps (linear colour, normal as a
+    vector, roughness, height, alpha), the base of its stalk and the way
+    to its tip, in its own pixels."""
+
+    def __init__(self, color, normal, rough, height, alpha, base, tip):
+        self.color, self.normal, self.rough = color, normal, rough
+        self.height, self.alpha = height, alpha
+        self.base = np.array(base, np.float32)
+        tip = np.array(tip, np.float32)
+        d = tip - self.base
+        self.length = float(np.linalg.norm(d))
+        self.along = d / self.length
+        self.across = np.array([-self.along[1], self.along[0]], np.float32)
+        a = alpha > 0.5
+        self.mean = color[a].mean(0)
+
+
+def cut_leaves(folder: Path, name: str, grid, stem_right: bool) -> list[Leaf]:
+    prefix = folder / f"{name}_4K-JPG_"
+    scale = 0.5  # 2K is plenty: a leaf is drawn about 300 pixels long.
+    color = to_linear(load(Path(f"{prefix}Color.jpg"), "RGB"))
+    size = (int(color.shape[1] * scale), int(color.shape[0] * scale))
+    color = resize(color, size)
+    normal = resize(load(Path(f"{prefix}NormalGL.jpg"), "RGB"), size) * 2 - 1
+    rough = resize(load(Path(f"{prefix}Roughness.jpg"), "L"), size)
+    height = resize(load(Path(f"{prefix}Displacement.jpg"), "L"), size)
+    alpha = np.clip(resize(load(Path(f"{prefix}Opacity.jpg"), "L"), size), 0, 1)
+    h, w = alpha.shape
+    leaves = []
+    for cell in grid:
+        x0, y0, x1, y1 = (int(cell[0] * w), int(cell[1] * h), int(cell[2] * w), int(cell[3] * h))
+        a = alpha[y0:y1, x0:x1]
+        ys, xs = np.nonzero(a > 0.5)
+        if len(xs) < 100:
+            continue
+        bx0, bx1 = max(xs.min() - 4, 0), min(xs.max() + 5, a.shape[1])
+        by0, by1 = max(ys.min() - 4, 0), min(ys.max() + 5, a.shape[0])
+        sl = (slice(y0 + by0, y0 + by1), slice(x0 + bx0, x0 + bx1))
+        a = alpha[sl]
+        ys, xs = np.nonzero(a > 0.5)
+        if stem_right:
+            # The stalk's end is the rightmost covered pixels.
+            right = xs.max()
+            base = (right, ys[xs >= right - 2].mean())
+            left = xs.min()
+            tip = (left, ys[xs <= left + 2].mean())
+        else:
+            bottom = ys.max()
+            base = (xs[ys >= bottom - 2].mean(), bottom)
+            top = ys.min()
+            tip = (xs[ys <= top + 2].mean(), top)
+        leaves.append(Leaf(color[sl], normal[sl], rough[sl], height[sl], a, base, tip))
+    return leaves
+
+
+class Canvas:
+    """One cell being drawn, at `SUPER` times its size: linear colour, the
+    normal as a vector, roughness, occlusion and alpha."""
+
+    def __init__(self, w, h):
+        self.w, self.h = w, h
+        self.color = np.zeros((h, w, 3), np.float32)
+        self.normal = np.zeros((h, w, 3), np.float32)
+        self.normal[..., 2] = 1
+        self.rough = np.full((h, w), 0.5, np.float32)
+        self.ao = np.ones((h, w), np.float32)
+        self.alpha = np.zeros((h, w), np.float32)
+
+    def shade_under(self, cover: np.ndarray, box, strength: float, offset=(3, 5)):
+        """Darkens what's already drawn under a new piece's shadow (`cover`
+        in `box`), cast a little down and to the side, softly."""
+        x0, y0, x1, y1 = box
+        pad = 12 * SUPER
+        X0, Y0 = max(x0 - pad, 0), max(y0 - pad, 0)
+        X1, Y1 = min(x1 + pad, self.w), min(y1 + pad, self.h)
+        big = np.zeros((Y1 - Y0, X1 - X0), np.float32)
+        big[y0 - Y0 : y1 - Y0, x0 - X0 : x1 - X0] = cover
+        ox, oy = offset[0] * SUPER, offset[1] * SUPER
+        big = np.roll(np.roll(big, oy, 0), ox, 1)
+        shadow = blur(big, 5 * SUPER) * strength
+        self.ao[Y0:Y1, X0:X1] *= 1 - shadow * self.alpha[Y0:Y1, X0:X1]
+
+    def put(self, box, cover, color, normal, rough, ao):
+        x0, y0, x1, y1 = box
+        a = cover[..., None]
+        for target, value in ((self.color, color), (self.normal, normal)):
+            region = target[y0:y1, x0:x1]
+            region[:] = region * (1 - a) + value * a
+        for target, value in ((self.rough, rough), (self.ao, ao)):
+            region = target[y0:y1, x0:x1]
+            region[:] = region * (1 - cover) + value * cover
+        region = self.alpha[y0:y1, x0:x1]
+        region[:] = region + cover * (1 - region)
+
+
+def frame(d):
+    """The way along `d` (pixel coordinates, y down) and across it (to its
+    right, seen pointing up)."""
+    d = np.asarray(d, np.float32)
+    d = d / np.linalg.norm(d)
+    return d, np.array([-d[1], d[0]], np.float32)
+
+
+def up_frame(v):
+    """A pixel-space direction (y down) as a vector with y up."""
+    return np.array([v[0], -v[1], 0.0], np.float32)
+
+
+def draw_leaf(canvas: Canvas, leaf: Leaf, base, direction, length, roll, pitch,
+              fold, tint, mirror, shade=0.4):
+    """`leaf` drawn with its stalk at `base`, toward `direction`, `length`
+    pixels long, turned `roll` radians round its midrib and `pitch` toward
+    or away from the viewer, folded by `fold` across, its colour times
+    `tint` (linear RGB)."""
+    D, A = frame(direction)
+    s_len = length / leaf.length * math.cos(pitch)
+    s_wid = length / leaf.length * math.cos(roll)
+    # The leaf's box on the canvas.
+    corners = []
+    ys, xs = np.nonzero(leaf.alpha > 0.1)
+    for sx, sy in ((xs.min(), ys.min()), (xs.max(), ys.min()), (xs.min(), ys.max()), (xs.max(), ys.max())):
+        rel = np.array([sx, sy], np.float32) - leaf.base
+        v, u = rel @ leaf.along, rel @ leaf.across
+        if mirror:
+            u = -u
+        corners.append(base + D * v * s_len + A * u * s_wid)
+    corners = np.array(corners)
+    x0 = int(max(math.floor(corners[:, 0].min()) - 2, 0))
+    y0 = int(max(math.floor(corners[:, 1].min()) - 2, 0))
+    x1 = int(min(math.ceil(corners[:, 0].max()) + 3, canvas.w))
+    y1 = int(min(math.ceil(corners[:, 1].max()) + 3, canvas.h))
+    if x1 <= x0 or y1 <= y0:
+        return
+    py, px = np.mgrid[y0:y1, x0:x1].astype(np.float32)
+    rx, ry = px - base[0], py - base[1]
+    v = (rx * D[0] + ry * D[1]) / s_len
+    u = (rx * A[0] + ry * A[1]) / s_wid
+    if mirror:
+        u = -u
+    sx = leaf.base[0] + v * leaf.along[0] + u * leaf.across[0]
+    sy = leaf.base[1] + v * leaf.along[1] + u * leaf.across[1]
+    cover = np.clip(bilinear(leaf.alpha, sx, sy), 0, 1)
+    if cover.max() <= 0:
+        return
+    color = bilinear(leaf.color, sx, sy) * tint
+    n = bilinear(leaf.normal, sx, sy)
+    rough = bilinear(leaf.rough, sx, sy)
+    height = bilinear(leaf.height, sx, sy)
+    # The source normal in the leaf's own frame: across, along, out.
+    src_across = up_frame(leaf.across)
+    src_along = up_frame(leaf.along)
+    nu = n[..., 0] * src_across[0] + n[..., 1] * src_across[1]
+    nv = n[..., 0] * src_along[0] + n[..., 1] * src_along[1]
+    nz = n[..., 2]
+    if mirror:
+        nu = -nu
+    # Folded along the midrib (the halves turn up), then the whole leaf
+    # rolled and pitched.
+    half = np.clip(u / (leaf.length * 0.3), -1, 1)
+    turn = roll + fold * half
+    c, s = np.cos(turn), np.sin(turn)
+    nu, nz = nu * c + nz * s, -nu * s + nz * c
+    c, s = math.cos(pitch), math.sin(pitch)
+    nv, nz = nv * c + nz * s, -nv * s + nz * c
+    out_a, out_d = up_frame(A), up_frame(D)
+    normal = (nu[..., None] * out_a + nv[..., None] * out_d)
+    normal[..., 2] += nz
+    normal /= np.maximum(np.linalg.norm(normal, axis=-1, keepdims=True), 1e-5)
+    # Its own relief's shade (veins and dents), a little.
+    local = blur(height, 4 * SUPER)
+    ao = np.clip(1.0 - (local - height) * 1.5, 0.75, 1.0)
+    # Leaves facing away from the light above are a little darker.
+    color = color * (0.85 + 0.15 * np.clip(normal[..., 1] * 0.5 + 0.5, 0, 1))[..., None]
+    canvas.shade_under(cover, (x0, y0, x1, y1), shade)
+    canvas.put((x0, y0, x1, y1), cover, color, normal, rough, ao)
+
+
+def draw_stalk(canvas: Canvas, points, widths, color, rough=0.7):
+    """A tapering round stalk through `points` (pixels), `widths` wide at
+    each, drawn as a tube (its normals turn across it)."""
+    points = np.asarray(points, np.float32)
+    for i in range(len(points) - 1):
+        a, b = points[i], points[i + 1]
+        wa, wb = widths[i], widths[i + 1]
+        pad = max(wa, wb) + 2
+        x0 = int(max(min(a[0], b[0]) - pad, 0))
+        y0 = int(max(min(a[1], b[1]) - pad, 0))
+        x1 = int(min(max(a[0], b[0]) + pad + 1, canvas.w))
+        y1 = int(min(max(a[1], b[1]) + pad + 1, canvas.h))
+        if x1 <= x0 or y1 <= y0:
+            continue
+        py, px = np.mgrid[y0:y1, x0:x1].astype(np.float32)
+        d = b - a
+        ll = max(float(d @ d), 1e-6)
+        t = np.clip(((px - a[0]) * d[0] + (py - a[1]) * d[1]) / ll, 0, 1)
+        cx, cy = a[0] + d[0] * t, a[1] + d[1] * t
+        dx, dy = px - cx, py - cy
+        dist = np.sqrt(dx * dx + dy * dy)
+        half = (wa + (wb - wa) * t) * 0.5
+        cover = np.clip(half - dist + 0.5, 0, 1)
+        if cover.max() <= 0:
+            continue
+        across = np.clip(dist / np.maximum(half, 0.5), 0, 1)
+        side = np.sign(dx * (-d[1]) + dy * d[0])
+        _, A = frame(d)
+        a3 = up_frame(A)
+        k = (across * side)[..., None]
+        normal = a3 * k
+        normal[..., 2] = np.sqrt(np.clip(1 - k[..., 0] ** 2, 0.05, 1))
+        shade = (0.7 + 0.3 * np.sqrt(np.clip(1 - across ** 2, 0, 1)))[..., None]
+        col = np.asarray(color, np.float32) * shade
+        canvas.put((x0, y0, x1, y1), cover, col, normal, np.full_like(cover, rough), np.ones_like(cover))
+
+
+def curve(start, direction, length, bend, steps, rng, wander=0.04):
+    """Points along a gently curving stalk from `start`."""
+    pts = [np.array(start, np.float32)]
+    d = np.array(direction, np.float32)
+    d /= np.linalg.norm(d)
+    step = length / steps
+    for _ in range(steps):
+        ang = bend / steps + rng.normal(0, wander)
+        c, s = math.cos(ang), math.sin(ang)
+        d = np.array([d[0] * c - d[1] * s, d[0] * s + d[1] * c], np.float32)
+        pts.append(pts[-1] + d * step)
+    return np.array(pts)
+
+
+def along_polyline(points, t):
+    """The point and direction a share `t` along `points`."""
+    seg = np.linalg.norm(np.diff(points, axis=0), axis=1)
+    total = seg.sum()
+    goal = t * total
+    acc = 0.0
+    for i, s in enumerate(seg):
+        if acc + s >= goal or i == len(seg) - 1:
+            f = (goal - acc) / max(s, 1e-6)
+            p = points[i] + (points[i + 1] - points[i]) * f
+            d = points[i + 1] - points[i]
+            return p, d / max(np.linalg.norm(d), 1e-6)
+        acc += s
+    return points[-1], points[-1] - points[-2]
+
+
+def rotate(d, angle):
+    c, s = math.cos(angle), math.sin(angle)
+    return np.array([d[0] * c - d[1] * s, d[0] * s + d[1] * c], np.float32)
+
+
+def leaf_tint(leaf: Leaf, target, rng, spread):
+    """How to multiply `leaf`'s colour so its average is `target` (linear),
+    varied a little leaf by leaf (a few younger and yellower, a few darker)."""
+    value = rng.uniform(1 - spread, 1 + spread)
+    yellow = rng.uniform(-0.12, 0.18)
+    t = np.array(target, np.float32) * value
+    t = t * np.array([1 + yellow, 1 + yellow * 0.4, 1 - yellow * 0.5], np.float32)
+    return t / np.maximum(leaf.mean, 1e-4)
+
+
+def flatten_scan(leaves: list[Leaf], saturation: float):
+    """Pulls each scan's colours toward their own grey a little (scans are
+    lit through, so their colour is stronger than a leaf seen by day)."""
+    for leaf in leaves:
+        lum = luminance(leaf.color)[..., None]
+        leaf.color = lum + (leaf.color - lum) * saturation
+        a = leaf.alpha > 0.5
+        leaf.mean = leaf.color[a].mean(0)
+
+
+def broad_spray(canvas: Canvas, leaves, rng, target, *, count, leaf_len, width_scale=1.0,
+                angle=(35, 65), droop=0.0, stem_color=(0.06, 0.045, 0.025), side_shoots=1):
+    """A twig with `count` alternate leaves (each about `leaf_len` of the
+    cell's height) and a few side shoots: a broadleaf's spray."""
+    w, h = canvas.w, canvas.h
+    base = np.array([w * 0.5, h - 2 * SUPER], np.float32)
+    lean = rng.normal(0, 0.12)
+    stem = curve(base, rotate(np.array([0, -1.0]), lean), h * 0.82, rng.normal(0, 0.35) + droop, 24, rng)
+    stem_w = np.linspace(7.0, 2.0, len(stem)) * SUPER
+    shoots = [(stem, stem_w, count)]
+    for k in range(side_shoots):
+        t = rng.uniform(0.25, 0.55)
+        p, d = along_polyline(stem, t)
+        side = 1 if (k + rng.integers(2)) % 2 else -1
+        sd = rotate(d, side * math.radians(rng.uniform(30, 50)))
+        length = h * rng.uniform(0.3, 0.42)
+        pts = curve(p, sd, length, -side * rng.uniform(0.1, 0.4), 12, rng)
+        shoots.append((pts, np.linspace(4.0, 1.5, len(pts)) * SUPER, max(count // 3, 3)))
+    pieces = []  # (depth, kind, args): stalks first, then leaves by depth
+    for pts, widths, n in shoots:
+        draw_stalk(canvas, pts, widths, stem_color)
+        for i in range(n):
+            t = 0.12 + 0.86 * (i + rng.uniform(-0.25, 0.25)) / max(n - 1, 1)
+            t = float(np.clip(t, 0.06, 1.0))
+            p, d = along_polyline(pts, t)
+            side = 1 if i % 2 else -1
+            if i == n - 1:
+                ang = rng.normal(0, 0.15)  # the tip's leaf carries on
+            else:
+                ang = side * math.radians(rng.uniform(*angle))
+            ld = rotate(d, ang)
+            # Leaves are smallest at a twig's foot and near its tip.
+            size = leaf_len * h * (0.65 + 0.45 * math.sin(math.pi * min(t * 1.1, 1.0))) * rng.uniform(0.85, 1.12)
+            if pts is not stem:
+                size *= 0.8
+            stalk = size * rng.uniform(0.08, 0.16)
+            pieces.append((rng.uniform(), p, ld, size, stalk, side))
+    pieces.sort(key=lambda x: x[0])
+    for depth, p, ld, size, stalk, side in pieces:
+        leaf = leaves[rng.integers(len(leaves))]
+        end = p + ld * stalk
+        draw_stalk(canvas, [p, end], [1.8 * SUPER, 1.2 * SUPER], stem_color)
+        roll = rng.uniform(-0.8, 0.8)
+        pitch = rng.uniform(-0.6, 0.5)
+        draw_leaf(
+            canvas, leaf, end, ld, size, roll, pitch, fold=rng.uniform(0.2, 0.5) * width_scale,
+            tint=leaf_tint(leaf, target, rng, 0.18) * (0.82 + 0.18 * depth),
+            mirror=bool(rng.integers(2)),
+        )
+
+
+def narrow_leaves(leaves: list[Leaf], width: float) -> list[Leaf]:
+    """Copies of `leaves` squeezed across, for willow's long blades."""
+    out = []
+    for leaf in leaves:
+        h, w = leaf.alpha.shape
+        # Squeeze along the leaf's across direction by resampling.
+        new_w = max(int(w * width), 8)
+        def sq(img):
+            return resize(img, (new_w, h))
+        n = sq(leaf.normal)
+        n[..., 0] /= width  # steeper across, as the blade is narrower
+        n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-5)
+        base = (leaf.base[0] * width, leaf.base[1])
+        tip = (leaf.base[0] * width + leaf.along[0] * leaf.length * width, leaf.base[1] + leaf.along[1] * leaf.length)
+        out.append(Leaf(sq(leaf.color), n, sq(leaf.rough), sq(leaf.height), np.clip(sq(leaf.alpha), 0, 1), base, tip))
+    return out
+
+
+def needle(canvas: Canvas, start, direction, length, width, color, tip_color, rng):
+    """One needle: a thin tapering blade, its tip lighter."""
+    end = start + direction * length
+    mid = (start + end) / 2 + rotate(direction, math.pi / 2) * rng.normal(0, length * 0.03)
+    pts = [start, mid, end]
+    steps = 4
+    col = np.asarray(color, np.float32)
+    tip = np.asarray(tip_color, np.float32)
+    for i in range(steps):
+        a = pts[0] + (pts[2] - pts[0]) * (i / steps)
+        b = pts[0] + (pts[2] - pts[0]) * ((i + 1) / steps)
+        f = (i + 0.5) / steps
+        draw_stalk(canvas, [a, b], [width * (1 - 0.35 * i / steps), width * (1 - 0.35 * (i + 1) / steps)],
+                   col * (1 - f * 0.5) + tip * f * 0.5, rough=0.45)
+
+
+def pine_spray(canvas: Canvas, rng, target):
+    """A pine twig's tip: a bare stalk ending in a brush of long needles in
+    pairs, angled forward."""
+    w, h = canvas.w, canvas.h
+    base = np.array([w * 0.5, h - 2 * SUPER], np.float32)
+    stem = curve(base, rotate(np.array([0, -1.0]), rng.normal(0, 0.1)), h * 0.72, rng.normal(0, 0.25), 20, rng)
+    draw_stalk(canvas, stem, np.linspace(9.0, 4.0, len(stem)) * SUPER, (0.07, 0.05, 0.03))
+    green = np.array(target, np.float32)
+    count = 320
+    items = []
+    for i in range(count):
+        t = 0.3 + 0.7 * (i / count) ** 0.8
+        p, d = along_polyline(stem, min(t, 1.0))
+        side = rng.choice([-1, 1])
+        ang = side * math.radians(rng.uniform(18, 60) * (1.1 - 0.5 * t))
+        nd = rotate(d, ang)
+        length = h * rng.uniform(0.22, 0.32) * (0.75 + 0.25 * t)
+        items.append((rng.uniform(), p, nd, length))
+    items.sort(key=lambda x: x[0])
+    for depth, p, nd, length in items:
+        v = rng.uniform(0.7, 1.15) * (0.75 + 0.25 * depth)
+        needle(canvas, p, nd, length * math.cos(rng.uniform(0, 0.8)), rng.uniform(3.2, 4.4) * SUPER,
+               green * v, green * v * np.array([1.5, 1.4, 0.9]), rng)
+    # A few at the very tip, pointing on.
+    p, d = along_polyline(stem, 1.0)
+    for _ in range(24):
+        nd = rotate(d, rng.normal(0, 0.35))
+        needle(canvas, p, nd, h * rng.uniform(0.14, 0.24), 3.6 * SUPER, green, green * 1.4, rng)
+
+
+def spruce_spray(canvas: Canvas, rng, target):
+    """A spruce or fir spray: a flat, branching twig densely set with short
+    needles to both sides, pointing a little forward."""
+    w, h = canvas.w, canvas.h
+    base = np.array([w * 0.5, h - 2 * SUPER], np.float32)
+    stem = curve(base, rotate(np.array([0, -1.0]), rng.normal(0, 0.1)), h * 0.9, rng.normal(0, 0.25), 24, rng)
+    shoots = [(stem, np.linspace(6.0, 2.5, len(stem)) * SUPER, 1.0)]
+    n_side = rng.integers(5, 8)
+    for k in range(n_side):
+        t = 0.15 + 0.75 * k / n_side
+        p, d = along_polyline(stem, t)
+        side = 1 if k % 2 else -1
+        sd = rotate(d, side * math.radians(rng.uniform(40, 60)))
+        length = w * rng.uniform(0.35, 0.48) * (1.1 - 0.5 * t)
+        pts = curve(p, sd, length, -side * rng.uniform(0.05, 0.3), 10, rng)
+        shoots.append((pts, np.linspace(3.5, 1.5, len(pts)) * SUPER, 0.75))
+        # Its own side shoots, shorter.
+        for j in range(rng.integers(1, 4)):
+            q, qd = along_polyline(pts, rng.uniform(0.3, 0.75))
+            s2 = 1 if j % 2 else -1
+            more = curve(q, rotate(qd, s2 * math.radians(rng.uniform(35, 55))), length * rng.uniform(0.3, 0.45),
+                         0.0, 6, rng)
+            shoots.append((more, np.linspace(2.2, 1.2, len(more)) * SUPER, 0.6))
+    green = np.array(target, np.float32)
+    for pts, widths, scale in shoots:
+        draw_stalk(canvas, pts, widths, (0.09, 0.06, 0.035))
+    for pts, widths, scale in shoots:
+        total = np.linalg.norm(np.diff(pts, axis=0), axis=1).sum()
+        count = int(total / (1.6 * SUPER))
+        items = []
+        for i in range(count):
+            t = i / count
+            p, d = along_polyline(pts, t)
+            for side in (-1, 1):
+                ang = side * math.radians(rng.uniform(30, 80))
+                nd = rotate(d, ang)
+                length = h * 0.05 * scale * rng.uniform(0.6, 1.25) * (1.0 - 0.3 * t)
+                items.append((rng.uniform(), p, nd, length))
+            if rng.uniform() < 0.5:
+                # One seen end on, pointing up out of the spray: short.
+                nd = rotate(d, rng.normal(0, 0.6))
+                items.append((rng.uniform() + 1.0, p, nd, h * 0.015))
+        items.sort(key=lambda x: x[0])
+        for depth, p, nd, length in items:
+            v = rng.uniform(0.7, 1.15) * (0.8 + 0.2 * min(depth, 1.0))
+            needle(canvas, p, nd, length, rng.uniform(2.6, 3.4) * SUPER, green * v,
+                   green * v * np.array([1.2, 1.3, 1.15]), rng)
+
+
+def fit(canvas: Canvas, cw: int, ch: int) -> Canvas:
+    """`canvas` (drawn roomier than a cell) cut to what it covers, kept
+    centred on the stem's foot at its bottom middle, and scaled to fit a
+    `cw` × `ch` cell, its foot at the cell's bottom middle."""
+    ys, xs = np.nonzero(canvas.alpha > 0.02)
+    middle = canvas.w / 2
+    half = max(middle - xs.min(), xs.max() + 1 - middle) + 2
+    top = max(ys.min() - 2, 0)
+    x0, x1 = int(max(middle - half, 0)), int(min(middle + half, canvas.w))
+    crop_w, crop_h = x1 - x0, canvas.h - top
+    scale = min(cw / crop_w, ch / crop_h)
+    w, h = max(int(crop_w * scale), 1), max(int(crop_h * scale), 1)
+    out = Canvas(cw, ch)
+    ox, oy = (cw - w) // 2, ch - h
+    sl = (slice(top, canvas.h), slice(x0, x1))
+    out.color[oy:, ox : ox + w] = resize(canvas.color[sl], (w, h))
+    out.normal[oy:, ox : ox + w] = resize(canvas.normal[sl], (w, h))
+    out.rough[oy:, ox : ox + w] = resize(canvas.rough[sl], (w, h))
+    out.ao[oy:, ox : ox + w] = resize(canvas.ao[sl], (w, h))
+    out.alpha[oy:, ox : ox + w] = np.clip(resize(canvas.alpha[sl], (w, h)), 0, 1)
+    return out
+
+
+def finish(canvases, roughness_range):
+    """The cells joined into the atlas, averaged down to its size: the
+    colour (clear pixels filled), normal, ORM and alpha."""
+    cw, ch = CELL_W * SUPER, CELL_H * SUPER
+    color = np.zeros((ATLAS * SUPER, ATLAS * SUPER, 3), np.float32)
+    normal = np.zeros_like(color)
+    normal[..., 2] = 1
+    rough = np.zeros(color.shape[:2], np.float32)
+    ao = np.ones_like(rough)
+    alpha = np.zeros_like(rough)
+    for i, c in enumerate(canvases):
+        x, y = (i % COLUMNS) * cw, (i // COLUMNS) * ch
+        c = fit(c, cw, ch)
+        color[y : y + ch, x : x + cw] = c.color
+        normal[y : y + ch, x : x + cw] = c.normal
+        rough[y : y + ch, x : x + cw] = c.rough
+        ao[y : y + ch, x : x + cw] = c.ao
+        alpha[y : y + ch, x : x + cw] = c.alpha
+    lo, hi = roughness_range
+    rough = lo + (hi - lo) * np.clip(rough, 0, 1)
+    color = box_down(color * alpha[..., None], SUPER)
+    normal = box_down(normal, SUPER)
+    rough = box_down(rough * alpha, SUPER)
+    ao = box_down(ao * alpha + (1 - alpha), SUPER)
+    alpha = box_down(alpha, SUPER)
+    covered = np.maximum(alpha, 1e-5)
+    color = color / covered[..., None]
+    rough = rough / covered
+    color = pull_push(color, alpha)
+    rough = pull_push(rough[..., None], alpha)[..., 0]
+    normal /= np.maximum(np.linalg.norm(normal, axis=-1, keepdims=True), 1e-5)
+    # Leaves are thin: what lies under them stays fairly lit.
+    ao = np.clip(ao, 0.3, 1)
+    orm = np.stack([ao, rough, np.zeros_like(rough)], -1)
+    return color, normal * 0.5 + 0.5, orm, alpha
+
+
+def write_atlas(stem: str, canvases, roughness_range, paint=False):
+    color, normal, orm, alpha = finish(canvases, roughness_range)
+    # Hard-ish alpha for the cut-out test, its edge kept soft for mips.
+    alpha = np.clip((alpha - 0.5) * 2.5 + 0.5, 0, 1)
+    save_rgba(OUT / f"{stem}.png", to_srgb(color), alpha)
+    save_rgb(OUT / f"{stem}_normal.jpg", normal, 92)
+    save_rgb(OUT / f"{stem}_orm.jpg", orm, 90)
+    mean = color[alpha > 0.5].mean(0)
+    print("   average sRGB", (to_srgb(mean) * 255).round().astype(int))
+    if paint:
+        lum = luminance(color)
+        lum = lum / max(lum[alpha > 0.5].mean(), 1e-5) * 0.88
+        grey = to_srgb(np.repeat(np.clip(lum, 0, 1)[..., None], 3, -1) * 1.0)
+        # The grey is a linear share: written as sRGB of it, as the colour
+        # maps are read as sRGB.
+        save_rgba(OUT / f"{stem}_paint.png", grey, alpha)
+
+
+def cells(make, seed):
+    rng = np.random.default_rng(seed)
+    out = []
+    for i in range(COLUMNS * ROWS):
+        # Roomier than the cell: cut to fit afterwards (`fit`).
+        c = Canvas(int(CELL_W * SUPER * 2.6), int(CELL_H * SUPER * 1.3))
+        make(c, rng, i)
+        out.append(c)
+    return out
+
+
+# Calibrated summer leaf albedo (linear): about sRGB (80, 96, 40).
+SUMMER = srgb8((80, 96, 40))
+# A birch's or poplar's lighter, yellower green.
+LIGHT = srgb8((92, 106, 44))
+# A willow's grey-green.
+WILLOW = srgb8((92, 104, 62))
+PINE = srgb8((72, 86, 46))
+SPRUCE = srgb8((54, 72, 50))
+
+
+def bake_leaves(root: Path):
+    grid = [
+        (c / 3, r / 3, (c + 1) / 3, (r + 1) / 3) for r in range(3) for c in range(3)
+    ]
+    broad = cut_leaves(find_set(root, "LeafSet024"), "LeafSet024", grid, stem_right=False)
+    flatten_scan(broad, 0.75)
+    print(len(broad), "broad leaves")
+    # The bottom row's leaves are chewed: used, but less often.
+    broad_pick = broad[:6] * 3 + broad[6:]
+
+    def broad_cell(target, pick=broad_pick, **kw):
+        def make(c, rng, i):
+            broad_spray(c, pick, rng, target, **kw)
+        return make
+
+    write_atlas(
+        "leaves_broad_sprays",
+        cells(broad_cell(SUMMER, count=11, leaf_len=0.23, side_shoots=1), 24),
+        (0.38, 0.6),
+        paint=True,
+    )
+    write_atlas(
+        "leaves_small_sprays",
+        cells(broad_cell(LIGHT, count=15, leaf_len=0.16, side_shoots=2, angle=(30, 55)), 25),
+        (0.4, 0.62),
+    )
+    narrow = narrow_leaves(broad, 0.32)
+    write_atlas(
+        "leaves_willow_sprays",
+        cells(broad_cell(WILLOW, pick=narrow, count=16, leaf_len=0.2, angle=(15, 35), droop=0.2, side_shoots=0), 26),
+        (0.45, 0.65),
+    )
+
+    grid16 = [
+        [0.011, 0.041, 0.249, 0.189], [0.255, 0.058, 0.498, 0.205], [0.513, 0.055, 0.744, 0.214],
+        [0.753, 0.051, 0.987, 0.207], [0.013, 0.294, 0.252, 0.439], [0.258, 0.296, 0.500, 0.439],
+        [0.500, 0.315, 0.752, 0.446], [0.748, 0.320, 0.998, 0.448], [0.021, 0.563, 0.239, 0.690],
+        [0.248, 0.559, 0.497, 0.690], [0.502, 0.552, 0.750, 0.688], [0.764, 0.571, 0.978, 0.688],
+        [0.017, 0.820, 0.231, 0.937], [0.279, 0.811, 0.477, 0.933], [0.511, 0.812, 0.748, 0.933],
+        [0.753, 0.814, 0.990, 0.941],
+    ]
+    autumn = cut_leaves(find_set(root, "LeafSet030"), "LeafSet030", grid16, stem_right=True)
+    print(len(autumn), "autumn leaves")
+
+    def autumn_cell(c, rng, i):
+        target = [srgb8((150, 82, 30)), srgb8((168, 118, 40)), srgb8((120, 58, 28))][i % 3]
+        broad_spray(c, autumn, rng, target, count=10, leaf_len=0.24, side_shoots=1,
+                    stem_color=(0.05, 0.035, 0.02))
+    write_atlas("leaves_autumn_sprays", cells(autumn_cell, 30), (0.5, 0.75))
+
+    bake_needles()
+
+
+def bake_needles():
+    write_atlas("needles_pine", cells(lambda c, rng, i: pine_spray(c, rng, PINE), 40), (0.3, 0.55))
+    write_atlas("needles_spruce", cells(lambda c, rng, i: spruce_spray(c, rng, SPRUCE), 41), (0.35, 0.6),
+                paint=True)
+
+
+def main():
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    root = Path(sys.argv[1])
+    only = set(sys.argv[2:])
+    if not only or "bark" in only:
+        bake_bark(root)
+    if not only or "leaves" in only:
+        bake_leaves(root)
+    if "needles" in only:
+        bake_needles()
+
+
+if __name__ == "__main__":
+    main()

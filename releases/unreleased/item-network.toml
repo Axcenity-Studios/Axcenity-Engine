@@ -1,0 +1,6 @@
+category = "breaking"
+subsystem = "gameplay"
+title = "Items in multiplayer"
+details = "Each player's device now gets the item records it may see: the ItemContainers under their own Player or character, and Public ones such as a chest. ClientScripts ask the server to move, split and swap items with ItemService:RequestMove, RequestSplit and RequestSwap; the server checks the player owns the container or stands within 12 studs of a Public one, and fires RequestRefused when it says no. ItemService.Changed fires on players' devices as changes arrive. The network protocol changes (26 to 27): host and players need the same Axcenity version."
+features = ["gameplay.framework", "networking.multiplayer"]
+prs = [727]

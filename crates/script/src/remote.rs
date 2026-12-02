@@ -92,6 +92,18 @@ pub enum MessageKind {
     /// A player asking the server to activate the Ability `remote`
     /// (Phase 76). The runtime takes it before scripts see messages.
     Activate,
+    /// A player asking the server's game systems for `name` on the
+    /// Instance `remote`, with `args` (`ItemService:RequestMove`). The
+    /// runtime takes it before scripts see messages; each system serves
+    /// the names it knows and checks everything again.
+    Request { name: String },
+}
+
+impl MessageKind {
+    /// Whether game systems serve it rather than scripts.
+    pub fn is_for_systems(&self) -> bool {
+        matches!(self, MessageKind::Activate | MessageKind::Request { .. })
+    }
 }
 
 impl RemoteValue {
@@ -162,7 +174,7 @@ pub fn deliver(lua: &Lua, messages: Vec<Message>) {
             MessageKind::Event => deliver_one(lua, &message),
             MessageKind::Invoke { call } => serve(lua, &message, call),
             MessageKind::Reply { call, ref error } => answer(lua, &message, call, error.clone()),
-            MessageKind::Activate => Ok(()),
+            MessageKind::Activate | MessageKind::Request { .. } => Ok(()),
         };
         if let Err(err) = result {
             push_error(lua, &err);
