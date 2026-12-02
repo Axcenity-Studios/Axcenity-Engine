@@ -206,6 +206,14 @@ ThirdPersonController.GroundFriction: number
 
 Above 0, speeding up and slowing down (Acceleration and Deceleration) scale with how much the ground under the feet grips, against Plastic's friction, times this: on Ice a character slides. 0 (the default) grips the same everywhere.
 
+#### CollisionMode
+
+```luau
+ThirdPersonController.CollisionMode: string
+```
+
+How the character finds walls as it walks. "Rays" (the default) casts rays across at a few heights. "Sweep" also sweeps the body's shape (an upright cylinder from just over MaxStepHeight to the head) along each move, so a thin rail, a pillar or an edge between the rays stops it as well; it costs a little more each step.
+
 #### Sit
 
 ```luau
