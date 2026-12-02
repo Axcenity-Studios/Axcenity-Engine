@@ -19,7 +19,7 @@ use crate::tool::{self, Fired, SharedToolChanges, Tools};
 #[derive(Default)]
 pub struct ToolSystem {
     /// What scripts on both sides changed, until the next sync.
-    changes: SharedToolChanges,
+    pub(crate) changes: SharedToolChanges,
     /// What was last fired, and the player's hotbar keys.
     tools: RefCell<Tools>,
 }
@@ -50,11 +50,6 @@ impl GameSystem for ToolSystem {
 
     fn methods(&self, lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function)>> {
         tool::methods(lua)
-    }
-
-    fn read_only(&self, class: ClassName, key: &str) -> Option<String> {
-        (class == ClassName::Inventory && key == "Equipped")
-            .then(|| tool::EQUIPPED_READ_ONLY.to_owned())
     }
 
     /// Fires `Unequipped` and `Equipped` for the Inventories scripts and

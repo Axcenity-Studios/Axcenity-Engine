@@ -307,6 +307,10 @@ pub(crate) enum PseudoElement {
     Ring,
     /// The chat window's input bar (`TextChatService::input`).
     Input,
+    /// An ItemGrid's cell (`ItemGrid::slot`).
+    Slot,
+    /// The count in an ItemGrid's cell (`ItemGrid::count`).
+    Count,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1429,6 +1433,8 @@ fn parse_selector(selector: &str) -> Option<Selector> {
                         "key" => PseudoElement::Key,
                         "ring" => PseudoElement::Ring,
                         "input" => PseudoElement::Input,
+                        "slot" => PseudoElement::Slot,
+                        "count" => PseudoElement::Count,
                         _ => return None,
                     });
                     specificity.2 += 1;

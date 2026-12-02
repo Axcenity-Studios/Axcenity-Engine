@@ -1027,7 +1027,8 @@ impl EditorApp {
                     axcenity_ui::UiEvent::MouseLeave(id) => {
                         plugin.fire_ui_event(world, *id, "MouseLeave")
                     }
-                    axcenity_ui::UiEvent::PlaySound(_) => {}
+                    axcenity_ui::UiEvent::PlaySound(_)
+                    | axcenity_ui::UiEvent::ItemDropped { .. } => {}
                 }
             }
             if let Some(button) = activated {
