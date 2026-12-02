@@ -27,7 +27,7 @@ use axcenity_shield::{EvidenceValue, MovementAllowance, MovementPolicy, Observat
 use crate::motion::{Motion, PartState, exact_motion};
 use crate::movement::{
     IN_THE_AIR, PART_THROUGH_WALL, PART_TOO_FAST, SEAT_REFUSED, Strikes, THROUGH_WALL, TOO_FAST,
-    below_the_world, clings, highest, supported, through_wall,
+    below_the_world, character_through_wall, clings, highest, supported, through_wall,
 };
 use crate::replicate::{Op, Update};
 
@@ -714,9 +714,10 @@ impl CharacterCheck {
                 .path(was, to));
         }
         if !allowance.through_walls
-            && through_wall(
+            && character_through_wall(
                 world,
                 check.assets,
+                controller,
                 collision_group(world, root),
                 check.characters.to_vec(),
                 was,

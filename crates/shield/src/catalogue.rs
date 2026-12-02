@@ -82,11 +82,16 @@ pub const ENGINE_RULES: &[EngineRule] = &[
         Category::Movement,
         "a character faster than its controller goes",
     ),
-    rule(
-        "net.movement.wall",
-        Category::Movement,
-        "a character through an anchored wall",
-    ),
+    // 2: also through a wall at a height its walking probes look at, so a
+    // part between them isn't one (Shield Phase 11).
+    EngineRule {
+        version: 2,
+        ..rule(
+            "net.movement.wall",
+            Category::Movement,
+            "a character through an anchored wall its walking probes meet, or a floor or ceiling",
+        )
+    },
     rule(
         "net.movement.air",
         Category::Movement,

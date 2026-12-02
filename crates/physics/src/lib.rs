@@ -359,27 +359,25 @@ impl PartState {
     /// it is left out of physics instead of breaking the simulation.
     pub(crate) fn read(world: &World, id: InstanceId, assets: &Assets) -> Option<Self> {
         let instance = world.get(id)?;
-        let vector = |name| instance.property(name).and_then(Value::as_vector3);
         if instance.class() == ClassName::Terrain {
             return Self::read_terrain(world, id, instance, assets);
         }
+        let own = Self::read_own(instance, world, assets)?;
+        own.carried(world, id)
+    }
+
+    /// What a part's own properties make it (and the collision groups and
+    /// assets they name), as if nothing carried it: [`read`](Self::read)
+    /// without [`carried`](Self::carried). Queries keep it per part until
+    /// the part's revision changes (Shield Phase 11: reading a dozen
+    /// properties by name for every part near every character's ray was 40%
+    /// of a Strict host's frame at 64 players).
+    pub(crate) fn read_own(instance: &Instance, world: &World, assets: &Assets) -> Option<Self> {
+        let vector = |name| instance.property(name).and_then(Value::as_vector3);
         let anchored = match instance.property("Anchored") {
             Some(Value::Bool(anchored)) => *anchored,
             _ => return None,
         };
-        // A Tool put away in an Inventory is out of the world; one in hand
-        // follows the hand, held still and walked through (Phase 45).
-        let carried = axcenity_core::tool::carried(world, id);
-        if carried == Some(Carried::Stored) {
-            return None;
-        }
-        // The parts kept inside a UnionOperation are out of the world too
-        // (Phase 50).
-        if axcenity_core::csg::in_union(world, id) {
-            return None;
-        }
-        let held = carried == Some(Carried::Held);
-        let anchored = anchored || held;
         let shape = match instance.class() {
             _ if axcenity_core::csg::uses_model(instance) => {
                 let mesh_id = instance.property("MeshId").and_then(Value::as_str)?;
@@ -391,8 +389,7 @@ impl PartState {
             }
             _ => Form::Primitive(instance.property("Shape").and_then(Value::as_part_type)?),
         };
-        let can_collide =
-            !held && instance.property("CanCollide").and_then(Value::as_bool) != Some(false);
+        let can_collide = instance.property("CanCollide").and_then(Value::as_bool) != Some(false);
         let wind_affected =
             instance.property("WindAffected").and_then(Value::as_bool) == Some(true);
         let massless = instance.property("Massless").and_then(Value::as_bool) == Some(true);
@@ -438,6 +435,26 @@ impl PartState {
                 .unwrap_or_default(),
             spin: Some(state.spin).filter(|v| finite(*v)).unwrap_or_default(),
             ..state
+        })
+    }
+
+    /// This part's own state as where it is in the tree makes it: `None`
+    /// for a Tool put away in an Inventory, which is out of the world, and
+    /// for the parts kept inside a UnionOperation (Phase 50); a Tool in
+    /// hand follows the hand, held still and walked through (Phase 45).
+    pub(crate) fn carried(self, world: &World, id: InstanceId) -> Option<Self> {
+        let carried = axcenity_core::tool::carried(world, id);
+        if carried == Some(Carried::Stored) || axcenity_core::csg::in_union(world, id) {
+            return None;
+        }
+        Some(if carried == Some(Carried::Held) {
+            Self {
+                anchored: true,
+                can_collide: false,
+                ..self
+            }
+        } else {
+            self
         })
     }
 
@@ -1411,6 +1428,8 @@ mod revised_tests;
 
 #[cfg(test)]
 mod bounds_tree_tests;
+#[cfg(test)]
+mod query_cache_tests;
 
 #[cfg(test)]
 mod assembly_tests;

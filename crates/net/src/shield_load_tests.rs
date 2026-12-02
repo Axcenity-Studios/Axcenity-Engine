@@ -11,10 +11,10 @@
 
 use std::time::Duration;
 
-use axcenity_core::Vector3;
+use axcenity_core::{ClassName, PartType, Value, Vector3, World};
 
 use crate::character_tests::{forward, frames, game_in, ledge, spawn_arena};
-use crate::movement::TOO_FAST;
+use crate::movement::{THROUGH_WALL, TOO_FAST};
 use crate::movement_tests::{cheat, flagged};
 use crate::replication_tests::SECONDS;
 
@@ -137,4 +137,75 @@ fn a_server_that_stalls_takes_in_the_moves_it_missed_without_a_flag() {
         "it walked on the server: {start:?} -> {walked:?}"
     );
     assert_eq!(players[0].network.corrections(), 0, "{:?}", players[0].log);
+}
+
+/// The arena with an anchored ball at chest height ahead of the spawn,
+/// between the heights the character's walking probes look for walls at
+/// (over its hips, under its head): a lamp or a sign it walks through.
+fn floating_ball() -> World {
+    let mut world = spawn_arena();
+    let ball = world.create(ClassName::Part).unwrap();
+    world.set_parent(ball, Some(world.workspace())).unwrap();
+    for (name, value) in [
+        ("Position", Value::Vector3(Vector3::new(0.0, 3.75, -12.0))),
+        ("Size", Value::Vector3(Vector3::new(2.2, 2.2, 2.2))),
+        ("Shape", Value::PartType(PartType::Ball)),
+        ("Anchored", Value::Bool(true)),
+    ] {
+        world.set_property(ball, name, value).unwrap();
+    }
+    world
+}
+
+/// Found by the bots at 64 players on the crowd scene (PC run, after
+/// #745): the controller looks for walls with rays at a few heights, so
+/// a small part between them (the crowd's Beacon, a ball at chest height)
+/// never stops it, and an honest character walked into it. The server
+/// checked only its root's path, which went deep through the ball, and
+/// flagged it "through a wall" until it was kicked.
+#[test]
+fn walking_through_what_the_characters_probes_never_touch_is_not_a_wall() {
+    let (mut server, mut players) = game_in(floating_ball, 1, Duration::ZERO);
+    let me = players[0].scripts.local_player().unwrap();
+    frames(&mut server, &mut players, 120, &[forward()]);
+    let walked = server.character_at(me).unwrap();
+    let on_device = players[0].character_at(me).unwrap();
+    assert!(
+        on_device.z < -20.0,
+        "its probes let it through: {on_device:?}"
+    );
+    assert!(walked.z < -20.0, "the server took it: {walked:?}");
+    assert!(!flagged(&server, THROUGH_WALL), "{:?}", server.log);
+    assert_eq!(server.network.flag_count(), 0, "{:?}", server.log);
+    assert_eq!(players[0].network.corrections(), 0, "{:?}", players[0].log);
+}
+
+/// A wall the probes do touch is still one: the same walk through a
+/// block as tall as the character is refused.
+#[test]
+fn walking_through_a_wall_the_probes_touch_is_still_refused() {
+    let (mut server, mut players) = game_in(floating_ball, 1, Duration::ZERO);
+    let ball = server
+        .world
+        .descendants(server.world.workspace())
+        .into_iter()
+        .find(|&id| {
+            server.world.get(id).is_some_and(|i| {
+                i.property("Shape").and_then(Value::as_part_type) == Some(PartType::Ball)
+            })
+        })
+        .unwrap();
+    for (name, value) in [
+        ("Shape", Value::PartType(PartType::Block)),
+        ("Size", Value::Vector3(Vector3::new(8.0, 8.0, 2.0))),
+        ("Position", Value::Vector3(Vector3::new(0.0, 4.0, -12.0))),
+    ] {
+        server.world.set_property(ball, name, value).unwrap();
+    }
+    frames(&mut server, &mut players, 30, &[]);
+    // Walking pace, straight through it.
+    cheat(&mut server, &mut players, 150, |at| {
+        Vector3::new(at.x, at.y, at.z - 0.2)
+    });
+    assert!(flagged(&server, THROUGH_WALL), "{:?}", server.log);
 }
