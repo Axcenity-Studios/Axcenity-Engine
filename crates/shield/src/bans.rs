@@ -533,6 +533,37 @@ impl BanList {
         Ok(ban)
     }
 
+    /// Takes in what `other` (another room's copy of this list, on a
+    /// multi-room server) has that this list lacks: bans it added, known by
+    /// their session, time and target and given numbers here, and lifts of
+    /// bans both hold. Whether anything changed.
+    pub fn merge_from(&mut self, other: &BanList) -> bool {
+        let same = |a: &Ban, b: &Ban| {
+            a.session == b.session && a.issued_unix_ms == b.issued_unix_ms && a.target == b.target
+        };
+        let mut changed = false;
+        for ban in &other.bans {
+            if let Some(mine) = self.bans.iter_mut().find(|mine| same(mine, ban)) {
+                if mine.lifted.is_none() && ban.lifted.is_some() {
+                    mine.lifted = ban.lifted.clone();
+                    changed = true;
+                }
+                continue;
+            }
+            let now = ban.issued_unix_ms;
+            if self.bans.len() >= MOST_BANS {
+                let Some(oldest) = self.bans.iter().position(|old| !old.in_force(now)) else {
+                    continue;
+                };
+                self.bans.remove(oldest);
+            }
+            let id = self.bans.iter().map(|old| old.id).max().unwrap_or(0) + 1;
+            self.bans.push(Ban { id, ..ban.clone() });
+            changed = true;
+        }
+        changed
+    }
+
     /// The bans in force at `now_ms`, without their evidence: what a host
     /// checks joins against.
     pub fn for_admission(&self, now_ms: u64) -> BanList {
@@ -643,5 +674,61 @@ mod tests {
         // 2026-12-01 22:13:42 UTC.
         assert_eq!(utc_text(1_796_163_222_000), "2026-12-01 22:13 UTC");
         assert_eq!(utc_text(951_782_400_000), "2000-02-29 00:00 UTC");
+    }
+
+    fn player_ban(user_id: u64, session: &str, unix_ms: u64) -> NewBan {
+        NewBan {
+            target: BanTarget::Player {
+                user_id,
+                name: format!("Player{user_id}"),
+                identity: crate::Identity::Key,
+            },
+            reason: "flying".to_owned(),
+            decided_by: "console".to_owned(),
+            at: crate::Moment {
+                game_seconds: 1.0,
+                unix_ms,
+            },
+            days: None,
+            session: session.to_owned(),
+            evidence: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn rooms_copies_of_a_list_merge_their_new_bans_and_lifts_once() {
+        let mut server = BanList::default();
+        server.add(player_ban(7, "a", 1_000)).unwrap();
+        // Two rooms start from the server's list, and each bans someone.
+        let mut room_a = server.clone();
+        let mut room_b = server.clone();
+        room_a.add(player_ban(8, "a", 2_000)).unwrap();
+        room_b.add(player_ban(9, "b", 2_000)).unwrap();
+        assert!(server.merge_from(&room_a));
+        assert!(server.merge_from(&room_b));
+        let users: Vec<u64> = server
+            .all()
+            .iter()
+            .map(|ban| match &ban.target {
+                BanTarget::Player { user_id, .. } => *user_id,
+                BanTarget::Addresses { .. } => 0,
+            })
+            .collect();
+        assert_eq!(users, [7, 8, 9]);
+        let ids: Vec<u64> = server.all().iter().map(|ban| ban.id).collect();
+        assert_eq!(ids, [1, 2, 3]);
+        // Nothing new the second time.
+        assert!(!server.merge_from(&room_a));
+        // A lift in a room reaches the list; one the list made stays.
+        let at = crate::Moment {
+            game_seconds: 2.0,
+            unix_ms: 3_000,
+        };
+        room_b.lift(1, "console", "appealed", at).unwrap();
+        assert!(server.merge_from(&room_b));
+        assert!(server.get(1).unwrap().lifted.is_some());
+        let mut room = server.clone();
+        room.merge_from(&room_a);
+        assert!(room.get(1).unwrap().lifted.is_some());
     }
 }

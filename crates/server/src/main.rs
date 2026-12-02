@@ -59,10 +59,12 @@ mod heartbeat;
 mod output;
 mod rate;
 mod rcon;
+mod rooms;
 mod stats;
 mod status;
+mod template;
 
-const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame | --world-path <game>> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--health <[address:]port>] [--log-format text|json] [--emulate <ms>[,<jitter ms>[,<loss %>]]] [--lan-discovery] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--script-memory <MiB>] [--shield-evidence <folder|off>] [--shield-dry-run] [--require-signed-by <key>] [--shield-rules <file.shield-rules.json> --shield-rules-key <key|file.pub>] [--stats <seconds> [--stats-file <path>]] [--rcon-port <[address:]port>] [--rcon-password <text>] [--master-url <url>] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --shield-replay <file.replay> [--shield-policy <shield.json>], or --shield-export <file.shield-export.json>, or --version [--json])\n\
+const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame | --world-path <game>> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--health <[address:]port>] [--log-format text|json] [--emulate <ms>[,<jitter ms>[,<loss %>]]] [--lan-discovery] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--script-memory <MiB>] [--shield-evidence <folder|off>] [--shield-dry-run] [--require-signed-by <key>] [--shield-rules <file.shield-rules.json> --shield-rules-key <key|file.pub>] [--stats <seconds> [--stats-file <path>]] [--rcon-port <[address:]port>] [--rcon-password <text>] [--master-url <url>] [--server-mode single|lobby|instanced|persistent] [--max-rooms <n>] [--players-per-room <n>] [--idle-room-timeout <seconds>] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --shield-replay <file.replay> [--shield-policy <shield.json>], or --shield-export <file.shield-export.json>, or --version [--json])\n\
                      example: cargo run -p axcenity-server -- crates/samples/projects/part --port 47800\n\
                      The server is secured: players get a connect token from TCP on the same port, \
                      and every packet is encrypted. --insecure turns that off (LAN only); \
@@ -199,6 +201,19 @@ struct Arguments {
     rcon_password: Option<String>,
     /// `--master-url <url>`: where the heartbeat goes every 10 s.
     master_url: Option<String>,
+    /// `--server-mode lobby|instanced|persistent`: rooms (`rooms.rs`)
+    /// instead of one world; any room flag turns them on (instanced).
+    server_mode: Option<axcenity_net::rooms::ServerMode>,
+    /// `--server-mode single`: one world, whatever room flags say (a
+    /// panel's defaults set them all).
+    one_world: bool,
+    /// `--max-rooms <n>`: rooms open at once at most (8).
+    max_rooms: Option<usize>,
+    /// `--players-per-room <n>`: each room's `Players.MaxPlayers` (16).
+    players_per_room: Option<usize>,
+    /// `--idle-room-timeout <seconds>`: how long a room stays open empty
+    /// (30).
+    idle_room_timeout: Option<u64>,
 }
 
 /// Each environment variable a panel (Pelican, Docker) can set instead of
@@ -210,6 +225,10 @@ const ENVIRONMENT: &[(&str, &str)] = &[
     ("AXC_RCON_PORT", "--rcon-port"),
     ("AXC_RCON_PASSWORD", "--rcon-password"),
     ("AXC_MASTER_URL", "--master-url"),
+    ("AXC_SERVER_MODE", "--server-mode"),
+    ("AXC_MAX_ROOMS", "--max-rooms"),
+    ("AXC_PLAYERS_PER_ROOM", "--players-per-room"),
+    ("AXC_IDLE_ROOM_TIMEOUT", "--idle-room-timeout"),
 ];
 
 /// The default RCON port, when only `--rcon-password` is given.
@@ -506,6 +525,50 @@ impl Arguments {
                     };
                     parsed.master_url = Some(url);
                 }
+                "--server-mode" => {
+                    let text = arguments
+                        .next()
+                        .map(|mode| mode.to_string_lossy().trim().to_ascii_lowercase())
+                        .unwrap_or_default();
+                    if text == "single" {
+                        parsed.one_world = true;
+                        parsed.server_mode = None;
+                    } else {
+                        let Some(mode) = axcenity_net::rooms::ServerMode::parse(&text) else {
+                            bail!(
+                                "--server-mode takes single (one world, no rooms), lobby, instanced (rooms open as players come) or persistent\n\n{USAGE}"
+                            );
+                        };
+                        parsed.server_mode = Some(mode);
+                        parsed.one_world = false;
+                    }
+                }
+                "--max-rooms" | "--players-per-room" => {
+                    let n = arguments
+                        .next()
+                        .and_then(|n| n.to_str()?.parse::<usize>().ok())
+                        .filter(|&n| (1..=1024).contains(&n));
+                    let Some(n) = n else {
+                        bail!("{text} takes a number from 1 to 1024, such as 8\n\n{USAGE}");
+                    };
+                    if text == "--max-rooms" {
+                        parsed.max_rooms = Some(n);
+                    } else {
+                        parsed.players_per_room = Some(n);
+                    }
+                }
+                "--idle-room-timeout" => {
+                    let seconds = arguments
+                        .next()
+                        .and_then(|seconds| seconds.to_str()?.parse::<u64>().ok())
+                        .filter(|&seconds| seconds <= 86_400);
+                    let Some(seconds) = seconds else {
+                        bail!(
+                            "--idle-room-timeout takes how many seconds an empty room stays open, such as 30\n\n{USAGE}"
+                        );
+                    };
+                    parsed.idle_room_timeout = Some(seconds);
+                }
                 "--help" | "-h" => bail!("{USAGE}"),
                 _ if text.starts_with("--") => bail!("unknown option `{text}`\n\n{USAGE}"),
                 _ if parsed.game.is_none() => parsed.game = Some(PathBuf::from(argument)),
@@ -560,6 +623,20 @@ impl Arguments {
                 "--master-url" => {
                     parsed.master_url = parsed.master_url.take().or(from_env.master_url);
                 }
+                "--server-mode" => {
+                    if parsed.server_mode.is_none() && !parsed.one_world {
+                        parsed.server_mode = from_env.server_mode;
+                        parsed.one_world = from_env.one_world;
+                    }
+                }
+                "--max-rooms" => parsed.max_rooms = parsed.max_rooms.or(from_env.max_rooms),
+                "--players-per-room" => {
+                    parsed.players_per_room = parsed.players_per_room.or(from_env.players_per_room);
+                }
+                "--idle-room-timeout" => {
+                    parsed.idle_room_timeout =
+                        parsed.idle_room_timeout.or(from_env.idle_room_timeout);
+                }
                 _ => unreachable!("every variable has its flag"),
             }
         }
@@ -577,11 +654,55 @@ impl Arguments {
         if let Err(reason) = parsed.rates() {
             bail!("{reason}\n\n{USAGE}");
         }
+        if parsed.rooms().is_some() {
+            let not_with_rooms = [
+                ("--bench", parsed.bench.is_some()),
+                ("--stats", parsed.stats.is_some()),
+                ("--relay", parsed.relay.is_some()),
+                ("--lan-discovery", parsed.lan_discovery),
+                ("--emulate", parsed.emulate.is_some()),
+                ("--max-players", parsed.max_players.is_some()),
+            ];
+            if let Some((flag, _)) = not_with_rooms.iter().find(|(_, given)| *given) {
+                bail!(
+                    "{flag} doesn't go with rooms (--server-mode, --max-rooms, --players-per-room, --idle-room-timeout){}\n\n{USAGE}",
+                    if *flag == "--max-players" {
+                        ": give --players-per-room"
+                    } else {
+                        ""
+                    }
+                );
+            }
+        }
         Ok(parsed)
     }
 }
 
 impl Arguments {
+    /// The rooms' rules when any room flag is given (a multi-room server),
+    /// else `None` (one world).
+    fn rooms(&self) -> Option<axcenity_net::rooms::RoomRules> {
+        if self.one_world {
+            return None;
+        }
+        if self.server_mode.is_none()
+            && self.max_rooms.is_none()
+            && self.players_per_room.is_none()
+            && self.idle_room_timeout.is_none()
+        {
+            return None;
+        }
+        let defaults = axcenity_net::rooms::RoomRules::default();
+        Some(axcenity_net::rooms::RoomRules {
+            mode: self.server_mode.unwrap_or_default(),
+            max_rooms: self.max_rooms.unwrap_or(defaults.max_rooms),
+            players_per_room: self.players_per_room.unwrap_or(defaults.players_per_room),
+            idle_timeout: self
+                .idle_room_timeout
+                .map_or(defaults.idle_timeout, Duration::from_secs),
+        })
+    }
+
     fn rates(&self) -> Result<rate::Rates, String> {
         rate::Rates::new(self.tick_rate, self.idle_tick_rate)
     }
@@ -722,12 +843,6 @@ fn main() -> Result<()> {
     if let Some(path) = &arguments.shield_export {
         return export_saves(path, &arguments, &project.folder, &project.manifest.name);
     }
-    let mut scripts = axcenity_sim::script_runtime();
-    scripts.set_dedicated();
-    if let Some(mebibytes) = arguments.script_memory {
-        scripts.set_memory_limit(mebibytes << 20);
-    }
-    scripts.set_assets(assets.clone());
     // Saves and replays live in `--data` when given, else in the user's
     // data folder; one server at a time per folder (EA07-3).
     let save_folder = match &arguments.data {
@@ -738,50 +853,25 @@ fn main() -> Result<()> {
         Some(folder) => lock_save_folder(folder, arguments.port)?,
         None => None,
     };
-    scripts.set_save_folder(save_folder.clone());
-    if let Err(err) = axcenity_project::load_starter_character(&project.folder, &mut world) {
-        output::server(Level::Warning, &err.to_string());
-    }
-    scripts.set_input_map(project.input_map.clone());
-    // Scripts inside objects in levels LevelService loads later, and in
-    // the StarterCharacter each player spawns as (G2).
-    let worlds = levels.values().chain([&world]);
-    for (path, source) in axcenity_project::level_code(&project.folder, worlds) {
-        scripts.know_code(&path, &source);
-    }
-    scripts.set_levels(&start_level, &start_level, levels);
-    // Scripts and the ModuleScripts they require; LocalScripts run on
-    // players' devices, and this server has no player.
-    for script in &project.scripts {
-        let class = world.get(script.instance).map(|instance| instance.class());
-        if class == Some(ClassName::LocalScript) {
-            continue;
-        }
-        scripts.start_script(&mut world, script.instance, &script.path, &script.source);
-        print_output(&mut scripts);
-    }
-
-    if let Some(authority) = &arguments.character_authority {
-        let players = world.players();
-        let _ = world.set_property(
-            players,
-            "CharacterAuthority",
-            axcenity_core::Value::String(authority.clone()),
-        );
-    }
-    if let Some(max) = arguments.max_players {
-        let players = world.players();
-        let _ = world.set_property(
-            players,
-            "MaxPlayers",
-            axcenity_core::Value::Number(f64::from(max)),
-        );
-    }
-
     let game_info = GameInfo {
         name: project.manifest.name.clone(),
         version: project.manifest.version.clone(),
     };
+    // The game as loaded, once: the one world runs on it, or every room
+    // starts from it (`--server-mode`).
+    let mut template = template::from_project(
+        &project.folder,
+        &project.scripts,
+        project.input_map.clone(),
+        world,
+        levels,
+        start_level,
+        assets.clone(),
+    );
+    template.script_memory = arguments.script_memory;
+    template.save_folder = save_folder.clone();
+    template.character_authority = arguments.character_authority.clone();
+    template.max_players = arguments.max_players;
     let mut network = Network::new(game_info.clone());
     network.set_hosting_kind(axcenity_net::shield::Hosting::Dedicated);
     // The game's Shield policy (`shield.json`, ADR-0057): a file that
@@ -938,8 +1028,66 @@ fn main() -> Result<()> {
     network.set_port_mapping(!arguments.no_port_map && arguments.bench.is_none());
     // `ReplayService:StopRecording` saves beside the server's saves (Phase 81).
     network.set_replay_folder(save_folder.as_ref().map(|data| data.join("replays")));
+    // Shield's evidence for each session, as JSON lines (Phase 5): beside
+    // the saves unless `--shield-evidence` says where, or off.
+    let evidence_folder = match &arguments.shield_evidence {
+        Some(folder) => folder.clone(),
+        None => save_folder
+            .as_ref()
+            .map(|data| data.join(axcenity_net::shield::EVIDENCE_FOLDER)),
+    };
+    // Rooms (`--server-mode` and the other room flags): every room starts
+    // from the template on a thread of its own, behind one socket.
+    if let Some(rules) = arguments.rooms() {
+        template.max_players = u32::try_from(rules.players_per_room).ok();
+        let certificate = (!arguments.insecure).then(|| network.server_certificate());
+        let fingerprint = certificate.as_ref().map(|cert| cert.fingerprint());
+        let setup = rooms::RoomSetup {
+            game: game_info.clone(),
+            policy: network.shield().policy().clone(),
+            kick_flags: arguments.kick_flags,
+            content: about_content.clone(),
+            blocked_content: bundle
+                .as_ref()
+                .map(|bundle| bundle.blocked_content.clone())
+                .unwrap_or_default(),
+            signature: (
+                signature.describe(),
+                !matches!(signature, axcenity_net::Signature::Broken(_)),
+            ),
+            spare_this_computer: std::env::var_os("AXCENITY_SHIELD_SPARE_THIS_COMPUTER")
+                .is_none_or(|value| value != "0"),
+            data_folder: arguments.data.clone().or_else(axcenity_save::saves_folder),
+            replay_folder: save_folder.as_ref().map(|data| data.join("replays")),
+            evidence_folder: evidence_folder.clone(),
+            password: arguments.password.clone(),
+            about: exchange::About {
+                source: exchange::source(&project.manifest.name, fingerprint.as_deref()),
+                game: project.manifest.name.clone(),
+                content: about_content.clone(),
+                signature: about_signature.clone(),
+            },
+            rates,
+        };
+        return rooms::serve(
+            template,
+            setup,
+            network,
+            rooms::Serve {
+                mode: rules.mode,
+                rules,
+                port: arguments.port.unwrap_or(axcenity_net::DEFAULT_PORT),
+                certificate,
+                health: arguments.health,
+                rcon: arguments.rcon.zip(arguments.rcon_password.clone()),
+                master_url: arguments.master_url.clone(),
+            },
+        );
+    }
+    // One world: the template's own.
+    let mut sim = template.into_sim();
     let mut bench_clients = if arguments.bench_clients > 0 {
-        let first = network.host_in_memory(&mut world, &mut scripts, false);
+        let first = network.host_in_memory(&mut sim.world, &mut sim.scripts, false);
         BenchClients::join(
             &mut network,
             first,
@@ -949,8 +1097,8 @@ fn main() -> Result<()> {
         )
     } else {
         if let Err(reason) = network.host(
-            &mut world,
-            &mut scripts,
+            &mut sim.world,
+            &mut sim.scripts,
             arguments.port,
             arguments.password,
             false,
@@ -973,14 +1121,6 @@ fn main() -> Result<()> {
         &signature.describe(),
         !matches!(signature, axcenity_net::Signature::Broken(_)),
     );
-    // Shield's evidence for this session, as JSON lines (Phase 5): beside
-    // the saves unless `--shield-evidence` says where, or off.
-    let evidence_folder = match &arguments.shield_evidence {
-        Some(folder) => folder.clone(),
-        None => save_folder
-            .as_ref()
-            .map(|data| data.join(axcenity_net::shield::EVIDENCE_FOLDER)),
-    };
     let mut evidence = None;
     if let Some(folder) = evidence_folder.filter(|_| arguments.bench.is_none()) {
         match network.write_evidence(&folder) {
@@ -1000,7 +1140,7 @@ fn main() -> Result<()> {
             ),
         }
     }
-    print_log(&mut network);
+    print_log(&mut network, None);
 
     // The physics, and the characters, agents and animators the server
     // leaves to players' devices, are made here with nothing to do yet.
@@ -1011,11 +1151,12 @@ fn main() -> Result<()> {
         signature: about_signature,
     };
     let mut server = Server {
-        sim: Sim::new(world, scripts, assets),
+        sim,
         network,
         evidence,
         about,
         imports: std::sync::mpsc::channel(),
+        room: None,
     };
     let schedule = Schedule::for_host(Hosts::SERVER);
     let mut bench = arguments
@@ -1181,7 +1322,7 @@ fn main() -> Result<()> {
                 let mut out = String::new();
                 obey(
                     &command,
-                    console,
+                    Some(console),
                     &mut server,
                     up.elapsed().as_secs(),
                     rate,
@@ -1204,7 +1345,7 @@ fn main() -> Result<()> {
                         );
                         obey(
                             &command,
-                            console,
+                            Some(console),
                             &mut server,
                             up.elapsed().as_secs(),
                             rate,
@@ -1221,7 +1362,7 @@ fn main() -> Result<()> {
             }
             take_in_imports(&mut server);
             if console.stopping() {
-                shut_down(&mut server);
+                shut_down(&mut server, console::SHUTTING_DOWN);
                 return Ok(());
             }
         }
@@ -1263,6 +1404,8 @@ struct Server {
         std::sync::mpsc::Sender<exchange::ReadImport>,
         std::sync::mpsc::Receiver<exchange::ReadImport>,
     ),
+    /// The room it is, on a multi-room server (`rooms.rs`), for the log.
+    room: Option<String>,
 }
 
 impl HostIo for Server {
@@ -1285,7 +1428,7 @@ impl HostIo for Server {
         for (request, _) in self.network.take_viewer_requests() {
             scripts.finish_stream_around(world, request);
         }
-        print_log(&mut self.network);
+        print_log(&mut self.network, self.room.as_deref());
         ControlFlow::Continue(())
     }
 
@@ -1524,7 +1667,7 @@ fn bytes_sent(network: &Network) -> u64 {
 /// as JSON, for RCON; typed, it's a line of text.
 fn obey(
     command: &console::Command,
-    console: &console::Console,
+    console: Option<&console::Console>,
     server: &mut Server,
     seconds_up: u64,
     rate: u32,
@@ -1649,7 +1792,25 @@ fn obey(
         Command::Usage(usage) => {
             let _ = writeln!(out, "Usage: {usage}");
         }
-        Command::Quit => console.ask_to_stop(),
+        Command::Quit => {
+            if let Some(console) = console {
+                console.ask_to_stop();
+            }
+        }
+        Command::Rooms | Command::CreateRoom(_) | Command::CloseRoom(_) => {
+            let _ = writeln!(
+                out,
+                "This server runs one world: start it with --server-mode for rooms."
+            );
+        }
+        Command::Redirect { who, link } => match player_named_or_numbered(&server.sim.world, who) {
+            Some(player) if server.network.redirect(player, link) => {
+                let _ = writeln!(out, "Sending {who} to {link}");
+            }
+            _ => {
+                let _ = writeln!(out, "Nobody called `{who}` is connected.");
+            }
+        },
         Command::Help => {
             let _ = writeln!(out, "{}", console::HELP);
         }
@@ -1879,7 +2040,7 @@ fn player_names(world: &World) -> Vec<String> {
 /// as each leaves (`PlayerRemoving`, then SaveService), and removes the
 /// router's port mapping. The unpacked game's folder goes as `main`
 /// returns.
-fn shut_down(server: &mut Server) {
+fn shut_down(server: &mut Server, reason: &str) {
     let players = player_count(&server.sim.world);
     output::server(
         Level::Info,
@@ -1889,17 +2050,17 @@ fn shut_down(server: &mut Server) {
         ),
     );
     let Sim { world, scripts, .. } = &mut server.sim;
-    server
-        .network
-        .shut_down(world, scripts, console::SHUTTING_DOWN);
+    server.network.shut_down(world, scripts, reason);
     print_output(scripts);
-    print_log(&mut server.network);
-    output::server(Level::Info, "Stopped.");
+    print_log(&mut server.network, server.room.as_deref());
+    if server.room.is_none() {
+        output::server(Level::Info, "Stopped.");
+    }
 }
 
-fn print_log(network: &mut Network) {
+fn print_log(network: &mut Network, room: Option<&str>) {
     for line in network.take_log() {
-        output::network(&line);
+        output::network_in(room, &line);
     }
 }
 
@@ -1953,6 +2114,9 @@ fn print_output(scripts: &mut ScriptRuntime) {
 mod npc_tests;
 
 #[cfg(test)]
+mod rooms_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -1999,6 +2163,11 @@ mod tests {
                 rcon: None,
                 rcon_password: None,
                 master_url: None,
+                server_mode: None,
+                one_world: false,
+                max_rooms: None,
+                players_per_room: None,
+                idle_room_timeout: None,
             }
         );
         assert_eq!(
@@ -2173,13 +2342,34 @@ mod tests {
         let done: serde_json::Value =
             serde_json::from_str(egg["config"]["startup"].as_str().unwrap()).unwrap();
         assert_eq!(done["done"], "[READY]");
-        for variable in egg["variables"].as_array().unwrap() {
+        let variables = egg["variables"].as_array().unwrap();
+        for variable in variables {
             let name = variable["env_variable"].as_str().unwrap();
             assert!(
                 ENVIRONMENT.iter().any(|(known, _)| *known == name),
                 "the egg sets {name}, which the server doesn't read"
             );
         }
+        // Its defaults start the server, with rooms (instanced).
+        let defaults = |name: &str| {
+            variables
+                .iter()
+                .find(|variable| variable["env_variable"] == name)
+                .and_then(|variable| variable["default_value"].as_str())
+                .map(str::to_owned)
+        };
+        let parsed =
+            Arguments::parse_with_env(words[1..].iter().map(OsString::from), defaults).unwrap();
+        let rules = parsed.rooms().expect("the egg's servers have rooms");
+        assert_eq!(rules, axcenity_net::rooms::RoomRules::default());
+        // `single` is one world, whatever the room variables say.
+        let single = |name: &str| match name {
+            "AXC_SERVER_MODE" => Some("single".to_owned()),
+            _ => defaults(name),
+        };
+        let parsed =
+            Arguments::parse_with_env(words[1..].iter().map(OsString::from), single).unwrap();
+        assert_eq!(parsed.rooms(), None);
     }
 
     #[test]
@@ -2233,6 +2423,67 @@ mod tests {
         assert!(err.to_string().contains("RCON needs a password"), "{err}");
         let err = parse(&["castle", "--master-url", "hub.example.com"]).unwrap_err();
         assert!(err.to_string().contains("--master-url takes"), "{err}");
+    }
+
+    #[test]
+    fn room_flags_and_their_variables_turn_rooms_on() {
+        use axcenity_net::rooms::ServerMode;
+        let none = |_: &str| None;
+        let one_world = Arguments::parse_with_env(["castle"].iter().map(OsString::from), none);
+        assert_eq!(one_world.unwrap().rooms(), None);
+        let env = |name: &str| {
+            match name {
+                "AXC_SERVER_MODE" => Some("lobby"),
+                "AXC_MAX_ROOMS" => Some("4"),
+                "AXC_PLAYERS_PER_ROOM" => Some("10"),
+                "AXC_IDLE_ROOM_TIMEOUT" => Some("5"),
+                _ => None,
+            }
+            .map(str::to_owned)
+        };
+        let rules = Arguments::parse_with_env(["castle"].iter().map(OsString::from), env)
+            .unwrap()
+            .rooms()
+            .unwrap();
+        assert_eq!(rules.mode, ServerMode::Lobby);
+        assert_eq!((rules.max_rooms, rules.players_per_room), (4, 10));
+        assert_eq!(rules.idle_timeout, Duration::from_secs(5));
+        // Any room flag turns rooms on, instanced unless the mode is given;
+        // the command line wins.
+        let rules = Arguments::parse_with_env(
+            ["castle", "--max-rooms", "2"].iter().map(OsString::from),
+            none,
+        )
+        .unwrap()
+        .rooms()
+        .unwrap();
+        assert_eq!(rules.mode, ServerMode::Instanced);
+        assert_eq!((rules.max_rooms, rules.players_per_room), (2, 16));
+        let rules = Arguments::parse_with_env(
+            ["castle", "--server-mode", "persistent"]
+                .iter()
+                .map(OsString::from),
+            env,
+        )
+        .unwrap()
+        .rooms()
+        .unwrap();
+        assert_eq!(rules.mode, ServerMode::Persistent);
+        // What rooms don't do yet.
+        for flag in [
+            &["--bench", "60"][..],
+            &["--max-players", "8"],
+            &["--lan-discovery"],
+        ] {
+            let mut line = vec!["castle", "--server-mode", "instanced"];
+            line.extend_from_slice(flag);
+            let err = Arguments::parse_with_env(line.iter().map(OsString::from), none).unwrap_err();
+            assert!(err.to_string().contains("doesn't go with rooms"), "{err}");
+        }
+        let err = parse(&["castle", "--server-mode", "match"]).unwrap_err();
+        assert!(err.to_string().contains("--server-mode takes"), "{err}");
+        let err = parse(&["castle", "--max-rooms", "0"]).unwrap_err();
+        assert!(err.to_string().contains("--max-rooms takes"), "{err}");
     }
 
     #[test]

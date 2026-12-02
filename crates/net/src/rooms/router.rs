@@ -79,7 +79,8 @@ enum State {
         reserved: Option<RoomId>,
     },
     InRoom(RoomId),
-    /// Refused before a room had it: closed at `until`.
+    /// Refused before a room had it, or closed by its room: closed at
+    /// `until`, so the last messages arrive first.
     Refusing {
         until: Duration,
     },
@@ -556,11 +557,14 @@ impl Router {
                 }
                 FromRoom::Disconnect { room, id } => {
                     if self.room_of(id) == Some(&room) {
+                        // Closed a moment later, so what the room sent it
+                        // last (why it was kicked) arrives first.
                         if let Some(seat) = self.seats.get_mut(&id) {
-                            seat.state = State::Closing;
+                            seat.state = State::Refusing {
+                                until: self.clock + REFUSAL_GRACE,
+                            };
                         }
                         self.manager.leave(&room, now);
-                        self.server.disconnect(id);
                     }
                 }
                 FromRoom::Gone { room } => {

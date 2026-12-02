@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "networking"
+title = "The dedicated server can host many rooms of a game in one process"
+details = "axcenity-server --server-mode instanced (or lobby, or persistent) loads the game once and opens rooms as players come: each player joins the oldest room with a free seat, a new room opens when all are full (up to --max-rooms), and \"The server is full.\" after that; an empty room closes after --idle-room-timeout seconds. Each room is its own world and Scripts on a thread of its own, with --players-per-room players; players only ever get their own room's world. The same settings come from AXC_SERVER_MODE, AXC_MAX_ROOMS, AXC_PLAYERS_PER_ROOM and AXC_IDLE_ROOM_TIMEOUT, and the Pelican egg has them. The console and RCON gain rooms, rooms create, rooms close and redirect; [ROOM_SPAWNED] and [ROOM_DESTROYED] lines mark rooms opening and closing; Shield's bans hold in every room."
+features = ["networking.dedicated-server"]
+prs = [760]
