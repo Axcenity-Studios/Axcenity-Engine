@@ -132,7 +132,8 @@
         "class": "Model",
         "name": "Guard",
         "attributes": {
-          "Faction": "Guards"
+          "Faction": "Guards",
+          "GameplayId": "guard.captain"
         },
         "children": [
           {
