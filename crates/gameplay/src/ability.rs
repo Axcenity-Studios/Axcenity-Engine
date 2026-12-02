@@ -268,7 +268,7 @@ pub fn can_activate(world: &World, ability: InstanceId) -> Result<(), Blocked> {
     for tag in tag_list(&text(world, ability, "BlockedByTags")) {
         if holders
             .iter()
-            .any(|&holder| world.get(holder).is_some_and(|h| h.has_tag(&tag)))
+            .any(|&holder| world.get(holder).is_some_and(|h| h.has_tag_under(&tag)))
         {
             return Err(Blocked::Tag(tag));
         }
@@ -921,17 +921,4 @@ pub fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function
         (ClassName::Ability, "Cancel", cancel),
         (ClassName::Model, "ApplyEffect", apply),
     ])
-}
-
-/// Properties the runtime keeps, which scripts only read.
-pub fn read_only(class: ClassName, key: &str) -> Option<String> {
-    match (class, key) {
-        (ClassName::Ability, "CooldownLeft" | "Active") => Some(format!(
-            "Ability.{key} is read-only: Activate starts the cooldown and Cancel ends it early"
-        )),
-        (ClassName::Effect, "Stacks" | "TimeLeft") => Some(format!(
-            "Effect.{key} is read-only: model:ApplyEffect(effect) adds stacks and starts the time over"
-        )),
-        _ => None,
-    }
 }
