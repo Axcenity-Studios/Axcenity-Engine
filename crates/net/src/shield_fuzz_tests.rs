@@ -96,6 +96,7 @@ fn samples(server: &Device) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
         motion: motion(),
         running: true,
         seat: Some(42),
+        pushes: vec![(7, [3.0, -1.5])],
     };
     let moves: Vec<Move> = (0..4)
         .map(|seq| Move {

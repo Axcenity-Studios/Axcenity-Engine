@@ -186,6 +186,7 @@ pub fn check_replay(
                 },
                 running: true,
                 seat,
+                pushes: Vec::new(),
             };
             let sender = Sender {
                 player,

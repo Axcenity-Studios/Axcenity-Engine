@@ -4132,6 +4132,10 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         // the surface, Crouch dives).
         ("SwimSpeed", Value::Number(12.0)),
         ("SwimVerticalSpeed", Value::Number(8.0)),
+        // Advanced physics AP2a. How hard it pushes the loose parts it
+        // walks into, in force units (mass times units a second squared);
+        // 0 doesn't push, and loose parts are walls, as before.
+        ("PushForce", Value::Number(0.0)),
         // True while it sits on a Seat. Set false to stand it up.
         ("Sit", Value::Bool(false)),
         // Phase 46. Where a controller that doesn't receive input walks:

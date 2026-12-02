@@ -74,30 +74,64 @@ pub struct Owned {
     pub running: bool,
     /// The seat its character sits in (a network ID).
     pub seat: Option<u64>,
+    /// Loose parts its character pushed since the last packet (a network
+    /// ID each) and how much it sped them up across the ground, x and z
+    /// (advanced physics AP2a, `crate::push`). At most [`MOST_PUSHES`].
+    pub pushes: Vec<(u64, [f32; 2])>,
 }
 
+/// The most pushed parts one packet carries.
+pub const MOST_PUSHES: usize = 16;
+
+/// One push on the wire: a network ID and two `f32`s.
+const PUSH_BYTES: usize = 16;
+
 impl Owned {
+    /// The motion, then each push, how many pushes (one byte), whether it
+    /// runs (one byte) and the seat (eight bytes).
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut bytes = self.motion.to_bytes();
         bytes[0] = OWNED_TAG;
+        let pushes = &self.pushes[..self.pushes.len().min(MOST_PUSHES)];
+        for (id, [x, z]) in pushes {
+            bytes.extend(id.to_le_bytes());
+            bytes.extend(x.to_le_bytes());
+            bytes.extend(z.to_le_bytes());
+        }
+        bytes.push(pushes.len() as u8);
         bytes.push(u8::from(self.running));
         bytes.extend(self.seat.unwrap_or(0).to_le_bytes());
         bytes
     }
 
     pub fn from_bytes(bytes: &[u8]) -> Option<Owned> {
-        if bytes.first() != Some(&OWNED_TAG) || bytes.len() < 10 {
+        if bytes.first() != Some(&OWNED_TAG) || bytes.len() < 11 {
             return None;
         }
-        let (body, trailer) = bytes.split_at(bytes.len() - 9);
+        let (rest, trailer) = bytes.split_at(bytes.len() - 10);
+        let count = usize::from(trailer[0]);
+        if count > MOST_PUSHES || rest.len() < 1 + count * PUSH_BYTES {
+            return None;
+        }
+        let (body, pushed) = rest.split_at(rest.len() - count * PUSH_BYTES);
+        let pushes = pushed
+            .chunks_exact(PUSH_BYTES)
+            .map(|push| {
+                let id = u64::from_le_bytes(push[0..8].try_into().ok()?);
+                let x = f32::from_le_bytes(push[8..12].try_into().ok()?);
+                let z = f32::from_le_bytes(push[12..16].try_into().ok()?);
+                Some((id, [x, z]))
+            })
+            .collect::<Option<Vec<_>>>()?;
         let mut body = body.to_vec();
         body[0] = crate::motion::MOTION_TAG;
         let motion = Motion::from_bytes(&body)?;
-        let seat = u64::from_le_bytes(trailer[1..9].try_into().ok()?);
+        let seat = u64::from_le_bytes(trailer[2..10].try_into().ok()?);
         Some(Owned {
             motion,
-            running: trailer[0] != 0,
+            running: trailer[1] != 0,
             seat: (seat != 0).then_some(seat),
+            pushes,
         })
     }
 }
@@ -859,12 +893,15 @@ pub struct OwnedSender {
 impl OwnedSender {
     /// The packet for this frame, of `parts`' changes (all of them every
     /// [`RESEND_ALL`]), or `None` when nothing is due.
+    /// `pushes` go with it whenever there are any (AP2a).
+    #[allow(clippy::too_many_arguments)]
     pub fn frame(
         &mut self,
         world: &World,
         parts: &[InstanceId],
         running: bool,
         seat: Option<InstanceId>,
+        pushes: Vec<(u64, [f32; 2])>,
         seconds: f64,
         time: f64,
     ) -> Option<Owned> {
@@ -887,10 +924,11 @@ impl OwnedSender {
             }
         }
         self.sent.retain(|id, _| parts.contains(id));
-        (!motion.parts.is_empty() || all).then(|| Owned {
+        (!motion.parts.is_empty() || all || !pushes.is_empty()).then(|| Owned {
             motion,
             running,
             seat: seat.map(InstanceId::to_bits),
+            pushes,
         })
     }
 }

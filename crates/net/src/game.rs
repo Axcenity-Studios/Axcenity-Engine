@@ -185,6 +185,11 @@ pub struct Network {
     owned: BTreeSet<InstanceId>,
     /// Joined: what was sent of them.
     owned_sender: OwnedSender,
+    /// Joined with "Client": loose parts this device's character pushed
+    /// and how much, not sent yet (AP2a), by network ID.
+    pushed: BTreeMap<u64, [f32; 2]>,
+    /// Hosting: when each player's pushes last came (AP2a).
+    pushes: crate::push::Pushes,
     /// Joined: whether this device's player holds Run.
     running: bool,
     /// Why the player on this device was kicked (`Player:Kick`), for the
@@ -346,6 +351,8 @@ impl Network {
             owned_by: BTreeMap::new(),
             owned: BTreeSet::new(),
             owned_sender: OwnedSender::default(),
+            pushed: BTreeMap::new(),
+            pushes: crate::push::Pushes::default(),
             running: false,
             kicked: None,
             streams: Streams::default(),
@@ -490,6 +497,20 @@ impl Network {
         scripts: &ScriptRuntime,
         controllers: &mut axcenity_character::Controllers,
     ) {
+        let pushes = controllers.take_pushes();
+        // Under "Client" this device's pushes go to the server, which
+        // moves the parts (AP2a); the parts this device moves itself
+        // already have them.
+        if matches!(self.session, Session::Joined(_)) && !server_moves_characters(world) {
+            for (part, change) in pushes {
+                if part.is_local() || self.owned.contains(&part) {
+                    continue;
+                }
+                let sum = self.pushed.entry(part.to_bits()).or_default();
+                sum[0] += change.x;
+                sum[1] += change.z;
+            }
+        }
         let Some((id, drive)) = controllers.take_drive() else {
             return;
         };
@@ -1812,6 +1833,7 @@ impl Network {
         self.owned_by.clear();
         self.owned.clear();
         self.owned_sender = OwnedSender::default();
+        self.pushed.clear();
         self.remove_players(world, scripts);
     }
 
@@ -2246,11 +2268,16 @@ impl Network {
                         }
                     }
                     let seat = own_seat(world, scripts);
+                    let pushes: Vec<(u64, [f32; 2])> = std::mem::take(&mut self.pushed)
+                        .into_iter()
+                        .take(crate::ownership::MOST_PUSHES)
+                        .collect();
                     if let Some(owned) = self.owned_sender.frame(
                         world,
                         &mine,
                         self.running,
                         seat,
+                        pushes,
                         self.seconds,
                         self.clock,
                     ) {
@@ -2351,6 +2378,7 @@ impl Network {
                     self.departed_strikes.insert(key, check.strikes());
                 }
                 self.streams.remove(id);
+                self.pushes.forget(id);
                 if let Some(player) = self.players.remove(&id) {
                     if self.is_hosting() {
                         let name = world
@@ -2555,6 +2583,22 @@ impl Network {
                         if received.teleported {
                             self.shield.take_teleport(from, self.clock);
                         }
+                        // What its character pushed, within what it could
+                        // (AP2a). A server-moved character pushes as the
+                        // server steps it.
+                        if !server_moves_characters(world) && !owned.pushes.is_empty() {
+                            let moved: BTreeSet<InstanceId> =
+                                self.owned_by.values().flatten().copied().collect();
+                            self.pushes.receive(
+                                world,
+                                &scripts.assets(),
+                                from,
+                                player,
+                                &owned.pushes,
+                                &moved,
+                                self.clock,
+                            );
+                        }
                         if let Some(refusal) = received.flag {
                             self.flag_refusal(world, scripts, from, refusal);
                         }
@@ -2655,6 +2699,7 @@ impl Network {
                 self.session = Session::Offline;
                 self.owned.clear();
                 self.owned_sender = OwnedSender::default();
+                self.pushed.clear();
                 self.predictor = Predictor::default();
                 self.log.push(format!(
                     "warning: Lost the connection to the server: {reason} Trying to rejoin for {} seconds.",

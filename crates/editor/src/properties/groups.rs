@@ -458,6 +458,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 39] = [
             "SwimSpeed",
             "SwimVerticalSpeed",
             "SwimDepth",
+            "PushForce",
             "TurnSpeed",
             "CameraDistance",
             "CameraMinZoomDistance",
