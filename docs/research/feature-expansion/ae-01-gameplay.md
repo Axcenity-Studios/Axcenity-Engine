@@ -2,7 +2,7 @@
 
 Part of the [feature expansion program](README.md). Evidence for what exists is in [inventory.md](inventory.md#ae-01-advanced-gameplay-framework); this file is the design, written before each subphase's code (workflow step 2). Decisions Paul already made: AE-D2 (items are server-held records, not Instances), AE-D3 (the Data Table tab grows typed table kinds; no separate Gameplay Designer).
 
-**State (2026-12-02):** AE-01.1 designed; nothing built. The choices that need Paul are marked **Decision**.
+**State (2026-12-02):** AE-01.1 designed; hierarchical tags and conditions built (PRs 1 and 2). The choices that need Paul are marked **Decision**.
 
 ## Principles
 
