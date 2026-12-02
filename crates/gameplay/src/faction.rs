@@ -18,6 +18,7 @@
 
 use std::sync::Arc;
 
+pub use axcenity_assets::condition::{RELATION_NAMES as NAMES, Relation};
 use axcenity_assets::{Assets, DataTable, data_table_path};
 use axcenity_core::{ClassName, InstanceId, Value, World};
 use axcenity_script::system::{self, type_name};
@@ -30,33 +31,6 @@ pub const FACTIONS_TABLE: &str = "factions";
 
 /// The Teams attribute that holds relations changed while the game runs.
 pub const CHANGED_RELATIONS: &str = "FactionRelations";
-
-/// How one faction regards another.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Relation {
-    Friendly,
-    Neutral,
-    Hostile,
-}
-
-impl Relation {
-    pub const ALL: [Relation; 3] = [Relation::Friendly, Relation::Neutral, Relation::Hostile];
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Relation::Friendly => "Friendly",
-            Relation::Neutral => "Neutral",
-            Relation::Hostile => "Hostile",
-        }
-    }
-
-    pub fn from_name(name: &str) -> Option<Relation> {
-        Relation::ALL.into_iter().find(|r| r.name() == name)
-    }
-}
-
-/// "Friendly, Neutral or Hostile", for errors.
-const NAMES: &str = "Friendly, Neutral or Hostile";
 
 /// The faction `id` is in: its `Faction` attribute, else its Player's
 /// (or, for a Player, its own) Team's `Faction`. `None` for none.

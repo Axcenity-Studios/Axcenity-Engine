@@ -26,6 +26,8 @@ One way to write "may this happen?", as JSON (a data table cell, a string proper
 
 Ability `Requires` is a condition too, checked on the ability's character, else its parent ([api-abilities.md](api-abilities.md)). Items, stats and quests add leaves in later subphases.
 
+A data table's `condition` column holds conditions as text; the Data Table tab reads each as it's typed, and Asset Check lists any that can't be read ([../project/data-tables.md](../project/data-tables.md)). The format is `assets::condition` (parsing and describing), evaluated by `gameplay::condition`.
+
 ## GameplayService
 
 `game:GetService("GameplayService")`, on both sides. A ClientScript reads what its device has replicated.
