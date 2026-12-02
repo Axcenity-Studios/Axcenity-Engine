@@ -121,6 +121,16 @@ pub enum SessionEvent {
     TerrainPatch(Vec<crate::terrain_sync::WireTerrainChunk>),
     /// Item records of containers this player may see (AE-01.2).
     Items(Vec<crate::item_sync::WireContainer>),
+    /// The multi-room server put this device in room `room`, called
+    /// `name`.
+    InRoom { room: String, name: String },
+    /// This device moved to room `room`: it greets again, and the room's
+    /// players and world follow as at a join.
+    Transferred { room: String, name: String },
+    /// A move this device asked for wasn't made, and why.
+    TransferRefused(String),
+    /// The server sent this device to another server (a join link).
+    Redirected(String),
 }
 
 /// What a host is.
@@ -478,6 +488,9 @@ impl Host {
         // Then the players' game messages, each within its budget (MP3).
         let clock = self.clock;
         let mut flags: Vec<(ConnectionId, u32, &'static str)> = Vec::new();
+        // Moves asked of a host without rooms (a multi-room host's router
+        // answers them before its rooms see them).
+        let mut no_rooms: Vec<ConnectionId> = Vec::new();
         for (&id, peer) in &self.players {
             let budgets = &self.budgets;
             let limits = self
@@ -527,6 +540,14 @@ impl Host {
                             position,
                         },
                     ),
+                    Some(Message::TransferRoom { .. }) => {
+                        if limits.take(Kind::Console, 1.0, clock, budgets) {
+                            no_rooms.push(id);
+                        } else {
+                            flag(Kind::Console.reason());
+                        }
+                        continue;
+                    }
                     // Tables nested too deep, or bytes that aren't a message.
                     None => {
                         flag(UNREADABLE);
@@ -555,6 +576,14 @@ impl Host {
                     });
                 }
             }
+        }
+        for id in no_rooms {
+            self.send(
+                id,
+                &Message::TransferRefused {
+                    reason: "This server has no other rooms.".to_owned(),
+                },
+            );
         }
         // One flag a frame for each player and reason, however much their
         // device sent: how often a flag counts is the game's Shield policy
@@ -932,6 +961,8 @@ pub struct Join {
     /// The parts of a join snapshot so far, waiting for its last
     /// ([`Message::SnapshotPart`]).
     snapshot_parts: Vec<crate::replicate::Op>,
+    /// The room a multi-room server put this device in ([`Message::InRoom`]).
+    room: Option<String>,
 }
 
 impl Join {
@@ -956,13 +987,36 @@ impl Join {
                 defaults: crate::handshake::class_defaults(),
                 rejoin: 0,
                 content: String::new(),
+                room: String::new(),
             },
             asked: None,
             state: JoinState::Asking,
             clock: Duration::ZERO,
             rejoin_key: 0,
             snapshot_parts: Vec::new(),
+            room: None,
         }
+    }
+
+    /// Asks a multi-room server for `room` ([`crate::rooms::RoomRequest`]'s
+    /// text: empty for any, `new`, or a room's ID).
+    pub fn in_room(mut self, room: &str) -> Join {
+        if let Message::Hello { room: hello, .. } = &mut self.hello {
+            *hello = room.to_owned();
+        }
+        self
+    }
+
+    /// The room a multi-room server has this device in, if it has rooms.
+    pub fn room(&self) -> Option<&str> {
+        self.room.as_deref()
+    }
+
+    /// Asks the multi-room server to move this player to the room `to`
+    /// asks for: [`SessionEvent::Transferred`] or
+    /// [`SessionEvent::TransferRefused`] follows.
+    pub fn move_to_room(&mut self, to: crate::rooms::RoomRequest) {
+        self.send(&Message::TransferRoom { to });
     }
 
     /// Says the game's content hash is `content` (Shield Phase 7), for
@@ -1084,8 +1138,44 @@ impl Join {
                 Some(Message::StreamedAround { request }) => {
                     events.push(SessionEvent::StreamedAround(request));
                 }
+                Some(Message::InRoom { room, name }) => {
+                    self.room = Some(room.clone());
+                    // A rejoin asks for this room again.
+                    if let Message::Hello { room: hello, .. } = &mut self.hello {
+                        *hello = room.clone();
+                    }
+                    events.push(SessionEvent::InRoom { room, name });
+                }
+                Some(Message::Transferred { room, name }) => {
+                    // Greets again on this connection; the room's own
+                    // `Welcome` and snapshot follow.
+                    self.room = Some(room.clone());
+                    if let Message::Hello {
+                        room: hello,
+                        rejoin,
+                        ..
+                    } = &mut self.hello
+                    {
+                        *hello = room.clone();
+                        *rejoin = 0;
+                    }
+                    self.state = JoinState::Asking;
+                    self.asked = None;
+                    self.snapshot_parts.clear();
+                    events.push(SessionEvent::Transferred { room, name });
+                    // What follows on this channel is the new room's,
+                    // after the new `Hello`.
+                    break;
+                }
+                Some(Message::TransferRefused { reason }) => {
+                    events.push(SessionEvent::TransferRefused(reason));
+                }
+                Some(Message::Redirect { link }) => {
+                    events.push(SessionEvent::Redirected(link));
+                }
                 Some(
-                    Message::Hello { .. }
+                    Message::TransferRoom { .. }
+                    | Message::Hello { .. }
                     | Message::Chat { .. }
                     | Message::Console { .. }
                     | Message::StreamAround { .. },

@@ -901,6 +901,7 @@ fn names_are_cleaned_and_bounded() {
         defaults: 0,
         rejoin: 0,
         content: String::new(),
+        room: String::new(),
     };
     assert!(check_bounds(Some(&hello(&"é".repeat(32), None)), 200).is_ok());
     let long = check_bounds(Some(&hello(&"x".repeat(10_000), None)), 10_100).unwrap_err();
