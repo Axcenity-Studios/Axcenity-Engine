@@ -110,3 +110,37 @@ fn set_property_refuses_a_bad_enum_item_and_keeps_the_old_one() {
         Some(&item("ActuatorType", "Servo"))
     );
 }
+
+#[test]
+fn every_read_only_entry_names_a_stored_property() {
+    for (class, name, message) in SCRIPT_READ_ONLY {
+        assert!(
+            property(*class, name).is_some(),
+            "{class}.{name} is listed read-only but isn't a property"
+        );
+        assert!(!message.is_empty());
+    }
+}
+
+#[test]
+fn property_info_describes_each_default_once() {
+    let part = properties(ClassName::Part);
+    let defaults = ClassName::Part.default_properties();
+    assert_eq!(part.len(), defaults.len());
+    for (info, (name, default)) in part.iter().zip(&defaults) {
+        assert_eq!((info.name, &info.default), (*name, default));
+    }
+    let position = property(ClassName::Part, "Position").unwrap();
+    assert!(position.motion);
+    assert_eq!(position.kind(), crate::ValueKind::Vector3);
+    assert!(!property(ClassName::Part, "Color").unwrap().motion);
+    // Only BaseParts move with physics.
+    assert!(!property(ClassName::Attachment, "Position").unwrap().motion);
+
+    let hinge = property(ClassName::HingeConstraint, "ActuatorType").unwrap();
+    assert_eq!(hinge.enum_items, Some(&["None", "Motor", "Servo"][..]));
+
+    let equipped = property(ClassName::Inventory, "Equipped").unwrap();
+    assert!(equipped.read_only.unwrap().contains("inventory:Equip"));
+    assert_eq!(property(ClassName::Part, "Colour"), None);
+}

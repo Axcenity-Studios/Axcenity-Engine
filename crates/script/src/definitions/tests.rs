@@ -726,3 +726,15 @@ fn the_api_summary_replaces_only_its_own_section() {
         "Part.Touched's example is on its page"
     );
 }
+
+#[test]
+fn properties_scripts_only_read_say_so_in_their_description() {
+    // core's schema decides (ADR-0059); the description must agree.
+    for &(class, name, _) in axcenity_core::schema::SCRIPT_READ_ONLY {
+        let doc = property_doc(class, name).unwrap_or("");
+        assert!(
+            doc.to_lowercase().contains("read-only"),
+            "{class}.{name} is read-only to scripts, but its description doesn't say so: {doc:?}"
+        );
+    }
+}
