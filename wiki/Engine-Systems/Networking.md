@@ -82,6 +82,7 @@ LAN discovery answers only local networks (loopback, private, link-local, 100.64
 - No matchmaking, and no public relay (Axcenity runs none; anyone can run `axcenity-relay`). Replays don't record animation poses, sounds, particles or screen GUIs, and the timeline isn't clickable. Lag compensation covers `workspace:Raycast` only, and a part's pose between two recorded frames is interpolated linearly.
 - Replays don't record script terrain edits (SC3); a player whose copy of a Terrain is another sample size (another game version) keeps theirs.
 - A RemoteEvent message with no handler is dropped.
+- Shield's Strict profile (the server moves every character) costs about 1 to 1.6 ms a frame more than Standard at 64 players: +8% on S10k, +18% on the crowd scene on the desktop, against Phase 11's 5% target. Paul accepted it (2026-12-02) after PRs #745, #753 and #760 cut it from +85 to +270% (`docs/research/shield.md` §10m).
 - Steam: games host and join over Steam (SH2/SH3) with friends-only lobbies, overlay invites and Join Game from the friends list (SH4), set in Project Settings and shipped by Build Game (SH5): `docs/research/player-hosted-multiplayer.md`. Only the fake backend runs in the cloud; real Steam is checked by hand. No Steam game servers (the dedicated server has no Steam). When a listen server's host leaves, the game ends for everyone (no host migration).
 
 ## Development guidance
