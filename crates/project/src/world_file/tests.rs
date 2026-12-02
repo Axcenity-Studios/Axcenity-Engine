@@ -780,6 +780,44 @@ fn wrong_property_shape_explains_what_was_expected() {
 }
 
 #[test]
+fn an_enum_item_must_belong_to_the_property_enum() {
+    let message = parse_err(
+        r#"{ "format_version": 1, "workspace": { "children": [
+                { "class": "HingeConstraint",
+                  "properties": { "ActuatorType": "ActuatorType.Rocket" } } ] } }"#,
+    );
+    assert_eq!(
+        message,
+        "World.HingeConstraint.ActuatorType: ActuatorType has no item `Rocket`; \
+         it has None, Motor, Servo"
+    );
+    let message = parse_err(
+        r#"{ "format_version": 1, "workspace": { "children": [
+                { "class": "HingeConstraint",
+                  "properties": { "ActuatorType": "FracturePattern.Uniform" } } ] } }"#,
+    );
+    assert!(
+        message.contains("expected an item of ActuatorType"),
+        "{message}"
+    );
+
+    let world = parse_world(
+        r#"{ "format_version": 1, "workspace": { "children": [
+                { "class": "HingeConstraint",
+                  "properties": { "ActuatorType": "ActuatorType.Servo" } } ] } }"#,
+    )
+    .unwrap();
+    let hinge = world.get(world.workspace()).unwrap().children()[0];
+    assert_eq!(
+        world.get(hinge).unwrap().property("ActuatorType"),
+        Some(&Value::EnumItem(axcenity_core::EnumItem {
+            enum_name: "ActuatorType".to_owned(),
+            item: "Servo".to_owned(),
+        }))
+    );
+}
+
+#[test]
 fn color_out_of_range_suggests_dividing_by_255() {
     let message = parse_err(
         r#"{ "format_version": 1, "workspace": { "children": [
