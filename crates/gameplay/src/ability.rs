@@ -965,16 +965,3 @@ pub fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function
         (ClassName::Model, "SetStatBase", set_base),
     ])
 }
-
-/// Properties the runtime keeps, which scripts only read.
-pub fn read_only(class: ClassName, key: &str) -> Option<String> {
-    match (class, key) {
-        (ClassName::Ability, "CooldownLeft" | "Active") => Some(format!(
-            "Ability.{key} is read-only: Activate starts the cooldown and Cancel ends it early"
-        )),
-        (ClassName::Effect, "Stacks" | "TimeLeft") => Some(format!(
-            "Effect.{key} is read-only: model:ApplyEffect(effect) adds stacks and starts the time over"
-        )),
-        _ => None,
-    }
-}
