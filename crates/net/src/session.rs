@@ -160,6 +160,9 @@ pub struct Host {
     requirements: Requirements,
     /// The game's content hash as the host loaded it (Shield Phase 7).
     content: Option<String>,
+    /// Known-bad builds' content hashes, and why (a rule bundle's, Shield
+    /// Phase 10).
+    blocked_content: std::collections::BTreeMap<String, String>,
     /// Addresses refused too often, turned away (Shield Phase 4).
     guard: AddressGuard,
     cool_off: CoolOffPolicy,
@@ -215,6 +218,7 @@ impl Host {
             budgets: NetworkPolicy::STANDARD,
             requirements: Requirements::default(),
             content: None,
+            blocked_content: std::collections::BTreeMap::new(),
             guard: AddressGuard::default(),
             cool_off: CoolOffPolicy::OFF,
             turn_away: TurnAway::default(),
@@ -266,6 +270,12 @@ impl Host {
     /// players' are compared with (Shield Phase 7); `None` checks none.
     pub fn set_content(&mut self, content: Option<String>) {
         self.content = content.filter(|content| !content.is_empty());
+    }
+
+    /// The content hashes of known-bad builds, refused whatever the
+    /// requirements say, with why (Shield Phase 10).
+    pub fn set_blocked_content(&mut self, blocked: std::collections::BTreeMap<String, String>) {
+        self.blocked_content = blocked;
     }
 
     /// How a joining player's content hash compares with the host's.
@@ -667,7 +677,14 @@ impl Host {
             to_player: ban.to_player(),
             for_host: format!("banned (ban {}): {}", ban.id, ban.reason),
         });
-        if let Some(refusal) = banned.or_else(|| self.requirements.check_join(&facts)) {
+        let blocked = self
+            .blocked_content
+            .get(&content.to_ascii_lowercase())
+            .map(|why| axcenity_shield::blocked_build(why));
+        if let Some(refusal) = banned
+            .or(blocked)
+            .or_else(|| self.requirements.check_join(&facts))
+        {
             self.send(
                 id,
                 &Message::Refused {

@@ -20,12 +20,14 @@
 pub mod abuse;
 pub mod authority;
 pub mod bans;
+pub mod bundle;
 pub mod catalogue;
 pub mod context;
 pub mod editing;
 pub mod enforcement;
 pub mod event;
 pub mod evidence;
+pub mod export;
 pub mod hosting;
 pub mod policy;
 pub mod rules;
@@ -43,9 +45,10 @@ pub use authority::{
     MovementAllowance,
 };
 pub use bans::{
-    AddressRange, BAN_FILE, BAN_FORMAT_VERSION, Ban, BanError, BanList, BanTarget, Lifted,
-    MOST_BAN_EVIDENCE, MOST_BANS, NewBan, utc_text,
+    AddressRange, BAN_FILE, BAN_FORMAT_VERSION, Ban, BanError, BanList, BanTarget, ImportReport,
+    Lifted, MOST_BAN_EVIDENCE, MOST_BANS, NewBan, utc_text,
 };
+pub use bundle::{BUNDLE_EXTENSION, BUNDLE_FORMAT_VERSION, BundleError, RuleBundle};
 pub use catalogue::{ENGINE_RULES, EngineRule, engine_rule, rule_id};
 pub use context::{Hosting, Identity, PlayerRef, SessionRef, Transport};
 pub use editing::{Change, PolicyDraft, args_from_words, args_in_words, step_in_words, weakened};
@@ -55,9 +58,13 @@ pub use event::{
     SecurityEvent, Severity,
 };
 pub use evidence::Evidence;
+pub use export::{
+    EXPORT_EXTENSION, EXPORT_FORMAT, EXPORT_FORMAT_VERSION, ExportAbout, ExportError,
+    ExportManifest, ExportSession, ShieldExport,
+};
 pub use hosting::{
     CONTENT_DIFFERS, ContentCheck, ContentMatch, JOIN_CONTENT, JOIN_UNSECURED, JOIN_UNVERIFIED,
-    JoinFacts, JoinRefusal, Link,
+    JoinFacts, JoinRefusal, Link, blocked_build,
 };
 pub use policy::{
     Budget, DEFAULT_FLAG_EVERY_SECONDS, EnforcementPolicy, EvidencePolicy, FORMAT_VERSION,
@@ -68,8 +75,10 @@ pub use policy::{
 pub use rules::{Claim, Failure, Rule, RuleInput, ShieldError, Verdict};
 pub use score::{SCORE_HALF_LIFE_SECONDS, weight};
 pub use telemetry::{
-    EVIDENCE_FOLDER, EventSink, EvidenceFile, EvidenceRead, MOST_EVIDENCE_FILE_BYTES,
-    PlayerHistory, ThreadSink, player_history, read_evidence_file, remove_expired_evidence,
+    EVIDENCE_FOLDER, EventSink, EvidenceFile, EvidenceRead, GatheredEvidence,
+    MOST_EVIDENCE_FILE_BYTES, MOST_EXPORT_BYTES, MOST_EXPORT_EVIDENCE_BYTES, PlayerHistory,
+    ThreadSink, gather_evidence, player_history, read_evidence_file, read_export_file,
+    remove_expired_evidence,
 };
 
 use authority::{
@@ -1240,6 +1249,40 @@ impl Shield {
         Ok(id)
     }
 
+    /// Takes in the bans another server's export or a rule bundle holds
+    /// (`source`, in words), at `at` (Phase 10): only players a Steam
+    /// account proved, in force, and not imported before. The import is
+    /// recorded as evidence; the host saves the bans and takes out whoever
+    /// they cover who's connected.
+    pub fn import_bans(&mut self, at: Moment, source: &str, bans: &[Ban]) -> ImportReport {
+        let report = self.bans.import(source, bans, at.unix_ms);
+        if report.added.is_empty() && report.skipped.is_empty() {
+            return report;
+        }
+        if !report.added.is_empty() {
+            self.ban_revision += 1;
+        }
+        let words = format!(
+            "imported {} ban(s) from {}; {} left out",
+            report.added.len(),
+            source.trim(),
+            report.skipped.len()
+        );
+        let note = Finding::new(
+            crate::catalogue::rule_id(ACTION),
+            Category::Shield,
+            Severity::Info,
+            Confidence::Certain,
+            &words,
+        )
+        .with("action", EvidenceValue::Text("import".to_owned()))
+        .with("decided_by", EvidenceValue::Text(source.trim().to_owned()))
+        .with("dry_run", EvidenceValue::Bool(false))
+        .with("added", EvidenceValue::Number(report.added.len() as f64));
+        self.record(at, &nobody(), note, Outcome::Reported);
+        report
+    }
+
     /// Lifts ban `id` at `at`, for `reason`, as `by` decided. The ban is
     /// kept, with its lifting, and the lifting is recorded as evidence.
     pub fn lift_ban(
@@ -1394,3 +1437,5 @@ mod order_tests;
 
 #[cfg(test)]
 mod editing_tests;
+#[cfg(test)]
+mod exchange_tests;

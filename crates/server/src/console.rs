@@ -16,7 +16,7 @@ use std::sync::mpsc;
 /// What players see when the server stops.
 pub const SHUTTING_DOWN: &str = "The server is shutting down.";
 
-pub const HELP: &str = "Commands: status (players, time up, frame rate), players (their names), kick <name> [reason], say <text> (a system message to everyone), shield (flags, evidence and each flagged player's risk score), ban <name|UserId|address[/bits]> <30m|12h|7d|forever> <reason>, unban <ban> <reason>, bans (those in force), history <name|UserId> (a player's Shield record across sessions), quit (tell everyone, save and stop), help.";
+pub const HELP: &str = "Commands: status (players, time up, frame rate), players (their names), kick <name> [reason], say <text> (a system message to everyone), shield (flags, evidence and each flagged player's risk score), ban <name|UserId|address[/bits]> <30m|12h|7d|forever> <reason>, unban <ban> <reason>, bans (those in force), bans import <export file> (take in another server's bans of Steam players), export <file> (this server's Shield evidence and bans, to hand on), history <name|UserId> (a player's Shield record across sessions), quit (tell everyone, save and stop), help.";
 
 /// A command typed on the console.
 #[derive(Debug, PartialEq)]
@@ -46,6 +46,10 @@ pub enum Command {
     },
     /// The bans in force.
     Bans,
+    /// Take in the bans of another server's Shield export (Phase 10).
+    ImportBans(String),
+    /// Write a Shield export of the evidence and bans (Phase 10).
+    Export(String),
     /// A player's Shield history across sessions.
     History(String),
     /// A command missing what it needs, and how it goes.
@@ -101,6 +105,16 @@ impl Command {
                 }
             }
             "bans" if rest.is_empty() => Self::Bans,
+            "bans" => match rest.split_once(char::is_whitespace) {
+                Some((word, file)) if word.eq_ignore_ascii_case("import") => {
+                    Self::ImportBans(file.trim().to_owned())
+                }
+                _ => Self::Usage(IMPORT_USAGE),
+            },
+            "export" if !rest.is_empty() => Self::Export(rest.to_owned()),
+            "export" => Self::Usage(
+                "export <file>: this server's Shield evidence and bans, as a .shield-export.json",
+            ),
             "history" if !rest.is_empty() => Self::History(rest.to_owned()),
             "history" => {
                 Self::Usage("history <name|UserId>: a player's Shield record across sessions")
@@ -113,6 +127,7 @@ impl Command {
 }
 
 const BAN_USAGE: &str = "ban <name|UserId|address[/bits]> <30m|12h|7d|forever> <reason>: a connected player is banned by the UserId their key or Steam proved";
+const IMPORT_USAGE: &str = "bans import <export file>: takes in another server's bans of players Steam proved, from its .shield-export.json";
 const UNBAN_USAGE: &str = "unban <ban> <reason>: `bans` lists them by number";
 
 /// A ban's length, `30m`, `12h`, `7d` or `forever`, in days (`Some(None)`
@@ -304,6 +319,26 @@ mod tests {
         );
         assert_eq!(Command::parse("unban x"), Some(Command::Usage(UNBAN_USAGE)));
         assert_eq!(Command::parse("Bans"), Some(Command::Bans));
+        // Shield Phase 10.
+        assert_eq!(
+            Command::parse("bans import /srv/their castle.shield-export.json"),
+            Some(Command::ImportBans(
+                "/srv/their castle.shield-export.json".to_owned()
+            ))
+        );
+        assert!(matches!(
+            Command::parse("bans import"),
+            Some(Command::Usage(_))
+        ));
+        assert!(matches!(
+            Command::parse("bans lift 3"),
+            Some(Command::Usage(_))
+        ));
+        assert_eq!(
+            Command::parse("export castle.shield-export.json"),
+            Some(Command::Export("castle.shield-export.json".to_owned()))
+        );
+        assert!(matches!(Command::parse("export"), Some(Command::Usage(_))));
         assert_eq!(
             Command::parse("history 9800"),
             Some(Command::History("9800".to_owned()))
