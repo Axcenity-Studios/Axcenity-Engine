@@ -1,11 +1,11 @@
 //! Terrains' GrassLayers as the renderer's [`GrassField`]s (foliage plan
 //! G1): each layer's look from its properties, and where it grows as a
 //! grid of samples over its terrain (the ground's height, and how much
-//! grows there by the layer's TerrainLayer, slope and water rules; nothing
-//! over holes).
+//! grows there by the layer's TerrainLayer, slope and water rules and, for a
+//! layer with a `PaintSlot`, by the Grass brush's paint; nothing over holes).
 //!
 //! The grid is kept between frames and only the chunks whose heights,
-//! paint or painted water changed are worked out again (each chunk counts
+//! paint, painted water or painted grass changed are worked out again (each chunk counts
 //! its edits, see `core::TerrainData`), so sculpting stays quick; anything
 //! else about the rules or the terrain makes it again whole.
 
@@ -35,13 +35,15 @@ struct Rules {
     slope_fade: f32,
     underwater: bool,
     water: Option<f32>,
+    /// The painted grass slot (0-based) it grows by, if it's painted.
+    slot: Option<usize>,
 }
 
 /// One layer's kept grid.
 struct Kept {
     rules: Rules,
-    /// Each chunk's (heights, paint, water) versions it was made from.
-    versions: Vec<(u64, u64, u64)>,
+    /// Each chunk's (heights, paint, water, grass) versions it was made from.
+    versions: Vec<(u64, u64, u64, u64)>,
     ground: Arc<GrassGround>,
 }
 
@@ -101,6 +103,13 @@ fn cover(
     rules: &Rules,
     (x, z): (usize, usize),
 ) -> f32 {
+    let painted = match rules.slot {
+        Some(slot) => data.grass_at(x, z, slot),
+        None => 1.0,
+    };
+    if painted <= 0.0 {
+        return 0.0;
+    }
     let height = data.height(x as isize, z as isize);
     let y = placement.world_y(height);
     if !rules.underwater {
@@ -124,7 +133,7 @@ fn cover(
         // Thinning out over the 0.2 below its threshold.
         fit *= ((weight - (rules.threshold - 0.2)) / 0.2).clamp(0.0, 1.0);
     }
-    fit
+    fit * painted
 }
 
 /// The sample at (`x`, `z`): its ground's world Y and how much grows,
@@ -143,6 +152,14 @@ fn sample(
     } else {
         [y, grows]
     }
+}
+
+/// The painted grass slot (0-based) a GrassLayer grows by: its `PaintSlot`
+/// less one, or `None` for 0 (it grows over the whole terrain). A slot past
+/// the last grows nowhere, as a painted slot with nothing in it does.
+pub fn paint_slot(layer: &Instance) -> Option<usize> {
+    let slot = number(layer, "PaintSlot", 0.0).round();
+    (slot >= 1.0).then(|| slot as usize - 1)
 }
 
 fn layer_id(id: InstanceId) -> u64 {
@@ -223,6 +240,7 @@ impl GrassCache {
                 slope_fade: number(layer, "SlopeFade", 8.0),
                 underwater: layer.property("Underwater") == Some(&Value::Bool(true)),
                 water,
+                slot: paint_slot(layer),
             };
             let ground = self.ground(id, data, &placement, &materials_rules, rules);
             fields.push(GrassField {
@@ -249,13 +267,14 @@ impl GrassCache {
     ) -> Arc<GrassGround> {
         let (size_x, size_z) = data.size();
         let (chunks_x, chunks_z) = data.chunk_counts();
-        let versions: Vec<(u64, u64, u64)> = (0..chunks_z)
+        let versions: Vec<(u64, u64, u64, u64)> = (0..chunks_z)
             .flat_map(|cz| (0..chunks_x).map(move |cx| (cx, cz)))
             .map(|(cx, cz)| {
                 (
                     data.chunk_height_version(cx, cz),
                     data.chunk_paint_version(cx, cz),
                     data.chunk_water_version(cx, cz),
+                    data.chunk_grass_version(cx, cz),
                 )
             })
             .collect();
@@ -412,6 +431,42 @@ mod tests {
         let drowned = fields(&world, terrain, &mut cache);
         assert_ne!(drowned[0].ground.key, first);
         assert!(drowned[0].ground.samples.iter().all(|s| s[1] == 0.0));
+    }
+
+    #[test]
+    fn a_painted_layer_grows_only_where_its_slot_is_painted() {
+        let (mut world, terrain) = terrain_world();
+        let layer = world.create(ClassName::GrassLayer).unwrap();
+        world.set_parent(layer, Some(terrain)).unwrap();
+        world
+            .set_property(layer, "PaintSlot", Value::Number(3.0))
+            .unwrap();
+        let mut cache = GrassCache::default();
+        let bare = fields(&world, terrain, &mut cache);
+        assert!(bare[0].ground.samples.iter().all(|s| s[1] == 0.0));
+        let size_x = world.terrain(terrain).unwrap().size().0;
+        {
+            let data = world.terrain_mut(terrain).unwrap();
+            let rect = axcenity_core::SampleRect::new(10, 10, 12, 11);
+            let grass = data.grass_mut_in(rect);
+            grass[10 * size_x + 10][2] = 255;
+            grass[10 * size_x + 11][2] = 51;
+            // Another slot's paint isn't this layer's.
+            grass[10 * size_x + 11][0] = 200;
+        }
+        let painted = fields(&world, terrain, &mut cache);
+        assert_ne!(painted[0].ground.key, bare[0].ground.key);
+        let samples = &painted[0].ground.samples;
+        assert_eq!(samples[10 * size_x + 10][1], 1.0);
+        assert!((samples[10 * size_x + 11][1] - 0.2).abs() < 1e-6);
+        let grown = samples.iter().filter(|s| s[1] > 0.0).count();
+        assert_eq!(grown, 2);
+        // Back to the whole terrain: it grows everywhere again.
+        world
+            .set_property(layer, "PaintSlot", Value::Number(0.0))
+            .unwrap();
+        let whole = fields(&world, terrain, &mut cache);
+        assert!(whole[0].ground.samples.iter().all(|s| s[1] == 1.0));
     }
 
     #[test]

@@ -64,7 +64,7 @@ A Part with a water material is still only drawn as water: to make it hold water
 
 ## Multiplayer
 
-The class and its defaults raised `net::PROTOCOL_VERSION` to 21. The query reads only replicated properties and terrain data, so a server and its players agree on where the water is. Buoyancy runs in `physics`, which needs no renderer, so a headless server floats parts itself and sends their motion as for any part (nothing new is sent).
+The class and its defaults raised `net::PROTOCOL_VERSION` to 22. The query reads only replicated properties and terrain data, so a server and its players agree on where the water is. Buoyancy runs in `physics`, which needs no renderer, so a headless server floats parts itself and sends their motion as for any part (nothing new is sent).
 
 ## Tests
 
