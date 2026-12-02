@@ -399,7 +399,9 @@ fn closing_a_room_by_hand_sends_its_players_away() {
     join(&mut host, &mut devices, &[101.0]);
     assert!(host.router.close_room("room-1"));
     assert!(!host.router.close_room("room-1"));
-    frames(&mut host, &mut devices, 10);
+    // The room says why, and the router closes the connection a second
+    // later.
+    frames(&mut host, &mut devices, 70);
     assert!(host.rooms.is_empty());
     assert!(host.router.is_empty());
     assert_eq!(host.router.server_mut().connection_count(), 0);

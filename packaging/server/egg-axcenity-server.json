@@ -82,6 +82,50 @@
             "rules": "nullable|url|max:255",
             "sort": 5,
             "field_type": "text"
+        },
+        {
+            "name": "Server mode",
+            "description": "single: one world. instanced: rooms open as players come and close when empty. lobby: players land in a lobby room and move to match rooms. persistent: rooms stay open.",
+            "env_variable": "AXC_SERVER_MODE",
+            "default_value": "instanced",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|in:single,lobby,instanced,persistent",
+            "sort": 6,
+            "field_type": "text"
+        },
+        {
+            "name": "Most rooms",
+            "description": "How many rooms may be open at once (1 to 1024).",
+            "env_variable": "AXC_MAX_ROOMS",
+            "default_value": "8",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|integer|between:1,1024",
+            "sort": 7,
+            "field_type": "text"
+        },
+        {
+            "name": "Players per room",
+            "description": "Each room's most players (1 to 1024).",
+            "env_variable": "AXC_PLAYERS_PER_ROOM",
+            "default_value": "16",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|integer|between:1,1024",
+            "sort": 8,
+            "field_type": "text"
+        },
+        {
+            "name": "Idle room timeout",
+            "description": "Seconds an empty room stays open before it closes.",
+            "env_variable": "AXC_IDLE_ROOM_TIMEOUT",
+            "default_value": "30",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|integer|between:0,86400",
+            "sort": 9,
+            "field_type": "text"
         }
     ]
 }

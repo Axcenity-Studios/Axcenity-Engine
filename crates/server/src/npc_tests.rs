@@ -27,6 +27,7 @@ fn server(world: World, scripts: ScriptRuntime, assets: Assets) -> Server {
             signature: None,
         },
         imports: std::sync::mpsc::channel(),
+        room: None,
     }
 }
 

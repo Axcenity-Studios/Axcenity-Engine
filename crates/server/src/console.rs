@@ -16,10 +16,10 @@ use std::sync::mpsc;
 /// What players see when the server stops.
 pub const SHUTTING_DOWN: &str = "The server is shutting down.";
 
-pub const HELP: &str = "Commands: status (players, time up, frame rate), players (their names), kick <name> [reason], say <text> (a system message to everyone), shield (flags, evidence and each flagged player's risk score), ban <name|UserId|address[/bits]> <30m|12h|7d|forever> <reason>, unban <ban> <reason>, bans (those in force), bans import <export file> (take in another server's bans of Steam players), export <file> (this server's Shield evidence and bans, to hand on), history <name|UserId> (a player's Shield record across sessions), quit (tell everyone, save and stop), help.";
+pub const HELP: &str = "Commands: status (players, time up, frame rate), players (their names), kick <name> [reason], say <text> (a system message to everyone), shield (flags, evidence and each flagged player's risk score), ban <name|UserId|address[/bits]> <30m|12h|7d|forever> <reason>, unban <ban> <reason>, bans (those in force), bans import <export file> (take in another server's bans of Steam players), export <file> (this server's Shield evidence and bans, to hand on), history <name|UserId> (a player's Shield record across sessions), rooms [list|create [template]|close <room>] (a multi-room server's rooms), redirect <name|UserId> <join link> (send a player to another server), quit (tell everyone, save and stop), help.";
 
 /// A command typed on the console.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Command {
     Status,
     Players,
@@ -54,6 +54,17 @@ pub enum Command {
     History(String),
     /// A command missing what it needs, and how it goes.
     Usage(&'static str),
+    /// A multi-room server's rooms, one a line.
+    Rooms,
+    /// Open a room, with the game's template override for it.
+    CreateRoom(Option<String>),
+    /// Close a room, sending its players away.
+    CloseRoom(String),
+    /// Send a player to another server's join link.
+    Redirect {
+        who: String,
+        link: String,
+    },
     Quit,
     Help,
     Unknown(String),
@@ -119,6 +130,27 @@ impl Command {
             "history" => {
                 Self::Usage("history <name|UserId>: a player's Shield record across sessions")
             }
+            "rooms" | "room" => {
+                let (word, more) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
+                let more = more.trim();
+                match word.to_ascii_lowercase().as_str() {
+                    "" | "list" if more.is_empty() => Self::Rooms,
+                    "create" | "new" | "open" if !more.contains(char::is_whitespace) => {
+                        Self::CreateRoom((!more.is_empty()).then(|| more.to_owned()))
+                    }
+                    "close" if !more.is_empty() && !more.contains(char::is_whitespace) => {
+                        Self::CloseRoom(more.to_owned())
+                    }
+                    _ => Self::Usage(ROOMS_USAGE),
+                }
+            }
+            "redirect" => match rest.split_once(char::is_whitespace) {
+                Some((who, link)) if !link.trim().is_empty() => Self::Redirect {
+                    who: who.to_owned(),
+                    link: link.trim().to_owned(),
+                },
+                _ => Self::Usage(REDIRECT_USAGE),
+            },
             "quit" | "stop" | "exit" if rest.is_empty() => Self::Quit,
             "help" | "?" => Self::Help,
             _ => Self::Unknown(line.to_owned()),
@@ -128,6 +160,8 @@ impl Command {
 
 const BAN_USAGE: &str = "ban <name|UserId|address[/bits]> <30m|12h|7d|forever> <reason>: a connected player is banned by the UserId their key or Steam proved";
 const IMPORT_USAGE: &str = "bans import <export file>: takes in another server's bans of players Steam proved, from its .shield-export.json";
+const ROOMS_USAGE: &str = "rooms [list] | rooms create [template] | rooms close <room>: a multi-room server's rooms (--server-mode)";
+const REDIRECT_USAGE: &str = "redirect <name|UserId> <join link>: sends a player's device to another server (axcenity://join/host:port#fingerprint)";
 const UNBAN_USAGE: &str = "unban <ban> <reason>: `bans` lists them by number";
 
 /// A ban's length, `30m`, `12h`, `7d` or `forever`, in days (`Some(None)`
@@ -260,6 +294,43 @@ mod tests {
         assert_eq!(
             Command::parse(" dance "),
             Some(Command::Unknown("dance".to_owned()))
+        );
+    }
+
+    #[test]
+    fn room_commands_read_what_to_open_close_and_where_to_send_a_player() {
+        assert_eq!(Command::parse("rooms"), Some(Command::Rooms));
+        assert_eq!(Command::parse("Rooms List"), Some(Command::Rooms));
+        assert_eq!(
+            Command::parse("rooms create"),
+            Some(Command::CreateRoom(None))
+        );
+        assert_eq!(
+            Command::parse("rooms create Dungeon"),
+            Some(Command::CreateRoom(Some("Dungeon".to_owned())))
+        );
+        assert_eq!(
+            Command::parse("rooms close 3f0c-11"),
+            Some(Command::CloseRoom("3f0c-11".to_owned()))
+        );
+        assert_eq!(
+            Command::parse("rooms close"),
+            Some(Command::Usage(ROOMS_USAGE))
+        );
+        assert_eq!(
+            Command::parse("rooms dance"),
+            Some(Command::Usage(ROOMS_USAGE))
+        );
+        assert_eq!(
+            Command::parse("redirect Ada axcenity://join/192.0.2.7:27015#ab12"),
+            Some(Command::Redirect {
+                who: "Ada".to_owned(),
+                link: "axcenity://join/192.0.2.7:27015#ab12".to_owned()
+            })
+        );
+        assert_eq!(
+            Command::parse("redirect Ada"),
+            Some(Command::Usage(REDIRECT_USAGE))
         );
     }
 

@@ -278,6 +278,47 @@ impl Network {
         report
     }
 
+    /// Takes in the bans and lifts in `other` (a room's copy of this list,
+    /// on a multi-room server) that this one lacks, then shares and saves
+    /// them as any change (`BanList::merge_from`). Whether anything changed.
+    pub fn merge_bans(&mut self, other: &BanList) -> bool {
+        let mut bans = self.shield.bans().clone();
+        if !bans.merge_from(other) {
+            return false;
+        }
+        self.shield.set_bans(bans);
+        self.after_shield();
+        true
+    }
+
+    /// A room of a multi-room server takes the server's bans (`server`,
+    /// every room's merged): its own new ones are kept, and connected
+    /// players a ban from another room covers are taken out.
+    pub fn take_in_bans(&mut self, server: &BanList) {
+        let now = self.moment().unix_ms;
+        let before: Vec<BanTarget> = self
+            .shield
+            .bans()
+            .in_force(now)
+            .map(|ban| ban.target.clone())
+            .collect();
+        let mut bans = server.clone();
+        bans.merge_from(self.shield.bans());
+        if &bans == self.shield.bans() {
+            return;
+        }
+        let new: Vec<Ban> = bans
+            .in_force(now)
+            .filter(|ban| !before.contains(&ban.target))
+            .cloned()
+            .collect();
+        self.shield.set_bans(bans);
+        for ban in new {
+            self.take_out(&ban.target, &ban.to_player());
+        }
+        self.after_shield();
+    }
+
     /// Hosting: lifts ban `id` for `reason`, as `by` decided. The ban is
     /// kept, with its lifting.
     pub fn lift_ban(&mut self, id: u64, reason: &str, by: &str) -> Result<(), String> {
