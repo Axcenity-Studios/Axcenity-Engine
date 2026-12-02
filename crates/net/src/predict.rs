@@ -22,7 +22,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::time::Instant;
 
 use axcenity_assets::Assets;
-use axcenity_character::{CharacterState, Controllers, Drive, FeelState, MoveInput};
+use axcenity_character::{CharacterState, ClimbState, Controllers, Drive, FeelState, MoveInput};
 use axcenity_core::{InstanceId, Vector3, World};
 use serde::{Deserialize, Serialize};
 
@@ -168,14 +168,16 @@ pub struct Moved {
     pub facing: f32,
     pub rising: f32,
     /// Grounded 1, airborne 2, crouched 4, swimming 8 (AP1d), Jump held
-    /// 16 and a jump that letting go cuts 32 (AP2b).
+    /// 16, a jump that letting go cuts 32 (AP2b) and climbing 64 (AP2d).
     pub flags: u8,
     /// AP2b's movement feel: how it moved across the ground (x, z), the
-    /// seconds since it stood and of a buffered Jump, and its jumps since
-    /// it stood.
+    /// seconds since it stood and of a buffered Jump, then (AP2d) before
+    /// it may grab a ladder again, and its jumps since it stood.
     pub run: [f32; 2],
-    pub timers: [f32; 2],
+    pub timers: [f32; 3],
     pub jumps: u8,
+    /// While it climbs (AP2d), the way the face it holds points (x, z).
+    pub wall: [f32; 2],
 }
 
 impl Moved {
@@ -190,10 +192,16 @@ impl Moved {
                 | (u8::from(state.crouched) << 2)
                 | (u8::from(state.swimming) << 3)
                 | (u8::from(state.feel.held) << 4)
-                | (u8::from(state.feel.cut) << 5),
+                | (u8::from(state.feel.cut) << 5)
+                | (u8::from(state.climb.wall.is_some()) << 6),
             run: state.feel.run,
-            timers: [state.feel.since_ground, state.feel.buffer],
+            timers: [
+                state.feel.since_ground,
+                state.feel.buffer,
+                state.climb.regrab,
+            ],
             jumps: state.feel.jumps,
+            wall: state.climb.wall.unwrap_or_default(),
         }
     }
 
@@ -214,6 +222,10 @@ impl Moved {
                 jumps: self.jumps,
                 held: self.flags & 16 != 0,
                 cut: self.flags & 32 != 0,
+            },
+            climb: ClimbState {
+                wall: (self.flags & 64 != 0).then_some(self.wall),
+                regrab: self.timers[2],
             },
         }
     }

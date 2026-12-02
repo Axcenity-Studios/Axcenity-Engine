@@ -229,6 +229,50 @@ pub fn below_the_world(world: &World, characters: &[InstanceId], points: &[Vecto
 
 /// How far its root is above the bottom of `character`'s lowest part, and
 /// how wide its root is, as the server has them.
+/// Whether `character`, its root at `at`, is beside a ladder or (with
+/// `WallClimb` on its controller) a wall it climbs (advanced physics
+/// AP2d): held there, it's supported however high it is.
+pub fn clings(
+    world: &World,
+    assets: &Assets,
+    character: InstanceId,
+    controller: InstanceId,
+    at: Vector3,
+) -> bool {
+    let Some((feet, _)) = feet_below(world, character) else {
+        return false;
+    };
+    axcenity_character::climb::clings(
+        world,
+        assets,
+        character,
+        controller,
+        at,
+        half_width(world, character) as f32,
+        feet as f32,
+    )
+}
+
+/// How far across the ground `character`'s parts reach from its root,
+/// however they're turned: a device measures its body by all of them
+/// when it has no root part.
+fn half_width(world: &World, character: InstanceId) -> f64 {
+    let vector = |id: InstanceId, name: &str| world.get(id)?.property(name)?.as_vector3();
+    let Some(root) =
+        crate::ownership::root_of(world, character).and_then(|r| vector(r, "Position"))
+    else {
+        return 0.0;
+    };
+    world
+        .descendants_iter(character)
+        .filter(|&id| world.get(id).is_some_and(|i| i.class().is_base_part()))
+        .filter_map(|id| Some((vector(id, "Position")?, vector(id, "Size")?)))
+        .map(|(at, s)| {
+            f64::from((at.x - root.x).hypot(at.z - root.z)) + 0.5 * f64::from(s.x.hypot(s.z))
+        })
+        .fold(0.0, f64::max)
+}
+
 fn feet_below(world: &World, character: InstanceId) -> Option<(f64, f64)> {
     let root = crate::ownership::root_of(world, character)?;
     let vector = |id: InstanceId, name: &str| world.get(id)?.property(name)?.as_vector3();

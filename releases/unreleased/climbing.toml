@@ -1,0 +1,9 @@
+category = "feature"
+subsystem = "physics"
+title = "Characters climb ladders, and walls when you let them"
+details = "Tag any part \"Ladder\" (or a Model around it) and characters climb it: walk into it to grab it, push toward it to climb up and away to climb down, go sideways along it, climb over the top or step off at the bottom, Jump to leap off and Crouch to let go. ClimbSpeed (8) sets how fast, and 0 turns climbing off. WallClimb lets a character climb any wall too steep to walk on. The Avatar's state is Climbing, and a Climb animation plays where the character has one. Multiplayer predicts it, and the server lets a climbing character be high up a ladder. Games on this version can't play with older ones (network protocol 35)."
+features = ["gameplay.humanoid"]
+prs = []
+stability = "experimental"
+public = true
+evidence = "verified"
