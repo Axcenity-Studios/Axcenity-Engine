@@ -29,7 +29,9 @@
 //! quits. `--shield-dry-run` records what Shield's enforcement would do
 //! and does none of it (Phase 6). Shield's bans are kept in
 //! `shield-bans.json` beside the saves, and the console's `ban`, `unban`,
-//! `bans` and `history` manage them.
+//! `bans` and `history` manage them. At start it hashes the game's
+//! scripts and data and checks their developer signature (Phase 7);
+//! `--require-signed-by <key>` won't serve a game that key didn't sign.
 //! `--stats <seconds>` prints a line that often while serving: frame times,
 //! players, and their round trips, loss and bandwidth; `--stats-file
 //! <path>` also writes each as a JSON line.
@@ -56,7 +58,7 @@ mod output;
 mod rate;
 mod stats;
 
-const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--health <[address:]port>] [--log-format text|json] [--emulate <ms>[,<jitter ms>[,<loss %>]]] [--lan-discovery] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--script-memory <MiB>] [--shield-evidence <folder|off>] [--shield-dry-run] [--stats <seconds> [--stats-file <path>]] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --shield-replay <file.replay> [--shield-policy <shield.json>], or --version [--json])\n\
+const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--health <[address:]port>] [--log-format text|json] [--emulate <ms>[,<jitter ms>[,<loss %>]]] [--lan-discovery] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--script-memory <MiB>] [--shield-evidence <folder|off>] [--shield-dry-run] [--require-signed-by <key>] [--stats <seconds> [--stats-file <path>]] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --shield-replay <file.replay> [--shield-policy <shield.json>], or --version [--json])\n\
                      example: cargo run -p axcenity-server -- crates/samples/projects/part --port 47800\n\
                      The server is secured: players get a connect token from TCP on the same port, \
                      and every packet is encrypted. --insecure turns that off (LAN only); \
@@ -75,6 +77,7 @@ const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--po
                      --lan-discovery answers LAN searches (FindLanGames) from local networks; off unless given. \
                      --shield-evidence is where the session's Shield evidence is written as JSON lines (shield-evidence beside its saves unless given; off writes none); files older than shield.json's retention_days are removed at start. \
                      --shield-dry-run records what Shield's enforcement (shield.json's kicks, steps and bans) would do, and does none of it; bans are kept in shield-bans.json beside the saves. \
+                     --require-signed-by won't serve a game unless the developer key it names (its hex, or at least its first 16 digits) signed it with Build Game, and its scripts and data haven't changed since. \
                      --shield-replay checks a recorded game (ReplayService) against the game's shield.json, or --shield-policy's, prints what it would refuse, flag and kick, and quits. \
                      SIGTERM, Ctrl+C or `quit` typed on its input stop it cleanly: players are told and their data saved. \
                      Type `help` for the other commands.";
@@ -167,6 +170,9 @@ struct Arguments {
     /// `--shield-dry-run`: Shield records what it would do, and does
     /// none of it (Phase 6).
     shield_dry_run: bool,
+    /// `--require-signed-by <key>`: serve the game only when that
+    /// developer key signed it (Phase 7).
+    require_signed_by: Option<String>,
 }
 
 impl Arguments {
@@ -366,6 +372,21 @@ impl Arguments {
                     });
                 }
                 "--shield-dry-run" => parsed.shield_dry_run = true,
+                "--require-signed-by" => {
+                    let Some(key) = arguments.next().and_then(|key| key.into_string().ok()) else {
+                        bail!("--require-signed-by takes a developer key (its hex)\n\n{USAGE}");
+                    };
+                    let key = key.trim().to_ascii_lowercase();
+                    if key.len() < axcenity_net::FINGERPRINT_DIGITS
+                        || !key.bytes().all(|byte| byte.is_ascii_hexdigit())
+                    {
+                        bail!(
+                            "--require-signed-by takes a developer key's hex, at least its first {} digits\n\n{USAGE}",
+                            axcenity_net::FINGERPRINT_DIGITS
+                        );
+                    }
+                    parsed.require_signed_by = Some(key);
+                }
                 "--shield-replay" | "--shield-policy" => {
                     let Some(file) = arguments.next() else {
                         bail!(
@@ -628,6 +649,31 @@ fn main() -> Result<()> {
             "Shield is in a dry run: it records what it would warn, restrict, kick and ban for, and does none of it",
         );
     }
+    // The game's content hash and its developer signature (Phase 7):
+    // players' devices are compared with the hash as shield.json says.
+    let content = axcenity_project::content_hash(&project.folder)
+        .with_context(|| format!("could not hash the game in `{}`", project.folder.display()))?;
+    let signature = axcenity_net::check_signature(&project.folder, &content);
+    if let Some(expected) = &arguments.require_signed_by
+        && !signature.is_by(expected)
+    {
+        bail!(
+            "the game isn't signed by developer key {expected} (--require-signed-by): it's {}",
+            signature.describe()
+        );
+    }
+    output::server(
+        match signature {
+            axcenity_net::Signature::Broken(_) => Level::Warning,
+            _ => Level::Info,
+        },
+        &format!(
+            "Shield: game content {}, {}",
+            &content[..axcenity_net::FINGERPRINT_DIGITS],
+            signature.describe()
+        ),
+    );
+    network.set_content(Some(content));
     // Shield's bans, beside the saves (Phase 6): a file that doesn't read
     // stops the server, since an empty list would let banned players in.
     let ban_file = save_folder
@@ -700,6 +746,11 @@ fn main() -> Result<()> {
         }
         BenchClients::default()
     };
+    // Kept as evidence now the session has its name.
+    network.record_content_signature(
+        &signature.describe(),
+        !matches!(signature, axcenity_net::Signature::Broken(_)),
+    );
     // Shield's evidence for this session, as JSON lines (Phase 5): beside
     // the saves unless `--shield-evidence` says where, or off.
     let evidence_folder = match &arguments.shield_evidence {
@@ -1422,8 +1473,18 @@ mod tests {
                 shield_replay: None,
                 shield_policy: None,
                 shield_dry_run: false,
+                require_signed_by: None,
             }
         );
+        assert_eq!(
+            parse(&["castle", "--require-signed-by", "0123456789ABCDEF"])
+                .unwrap()
+                .require_signed_by
+                .as_deref(),
+            Some("0123456789abcdef")
+        );
+        assert!(parse(&["castle", "--require-signed-by", "0123"]).is_err());
+        assert!(parse(&["castle", "--require-signed-by", "not-hex-not-hex-not"]).is_err());
         assert!(
             parse(&["castle", "--shield-dry-run"])
                 .unwrap()

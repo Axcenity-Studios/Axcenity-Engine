@@ -38,6 +38,9 @@ pub enum Cheat {
     Teleport,
     Forge,
     Rejoin,
+    /// Runs an edited copy of the game: its device sends another content
+    /// hash, and otherwise plays honestly (Shield Phase 7).
+    Content,
 }
 
 impl Cheat {
@@ -50,8 +53,9 @@ impl Cheat {
             "teleport" => Cheat::Teleport,
             "forge" => Cheat::Forge,
             "rejoin" => Cheat::Rejoin,
+            "content" => Cheat::Content,
             _ => bail!(
-                "--cheat takes speed, noclip, fly, seat, teleport, forge or rejoin, not `{text}`"
+                "--cheat takes speed, noclip, fly, seat, teleport, forge, rejoin or content, not `{text}`"
             ),
         })
     }
@@ -113,7 +117,9 @@ impl Cheat {
                 (2.0 * walk * way, 0.0, 0.0)
             }
             Cheat::Noclip => (0.0, -walk, 0.0),
-            Cheat::Seat | Cheat::Forge | Cheat::Rejoin => unreachable!("handled elsewhere"),
+            Cheat::Seat | Cheat::Forge | Cheat::Rejoin | Cheat::Content => {
+                unreachable!("handled elsewhere")
+            }
             Cheat::Teleport => {
                 let tick = (time / 0.1) as u64;
                 if tick == ((time - seconds).max(0.0) / 0.1) as u64 {

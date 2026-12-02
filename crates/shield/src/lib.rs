@@ -53,7 +53,10 @@ pub use event::{
     SecurityEvent, Severity,
 };
 pub use evidence::Evidence;
-pub use hosting::{JOIN_UNSECURED, JOIN_UNVERIFIED, JoinFacts, JoinRefusal, Link};
+pub use hosting::{
+    CONTENT_DIFFERS, ContentCheck, ContentMatch, JOIN_CONTENT, JOIN_UNSECURED, JOIN_UNVERIFIED,
+    JoinFacts, JoinRefusal, Link,
+};
 pub use policy::{
     Budget, DEFAULT_FLAG_EVERY_SECONDS, EnforcementPolicy, EvidencePolicy, FORMAT_VERSION,
     HitPolicy, LedgerPolicy, MOST_BAN_DAYS, MOST_RESTRICT_SECONDS, MOST_STEPS, MovementPolicy,
@@ -95,6 +98,9 @@ pub const ACTION: &str = "shield.action";
 pub const ACTION_CAP: &str = "shield.action-cap";
 /// The rule a join refused for a ban is recorded under.
 pub const JOIN_BANNED: &str = "shield.join.banned";
+/// The rule the host's own game's signature check is recorded under
+/// (Phase 7).
+pub const CONTENT_SIGNATURE: &str = "shield.content.signature";
 /// The most lines [`Shield::take_notes`] keeps waiting.
 const MOST_NOTES: usize = 256;
 
@@ -684,6 +690,36 @@ impl Shield {
         self.record(at, player, note, Outcome::Rejected);
     }
 
+    /// Keeps what `note` (from [`Requirements::note_join`]) says about a
+    /// player who was let in (Phase 7). Never a flag: it doesn't count
+    /// towards a step.
+    pub fn record_join_note(&mut self, at: Moment, player: &PlayerRef, note: &JoinRefusal) {
+        let finding = Finding::new(
+            crate::catalogue::rule_id(note.rule),
+            note.category,
+            Severity::Info,
+            Confidence::Certain,
+            &note.for_host,
+        );
+        self.record(at, player, finding, Outcome::Allowed);
+    }
+
+    /// Keeps what the host found checking its own game's developer
+    /// signature at start (Phase 7): `detail` says signed by whom, unsigned,
+    /// or broken.
+    pub fn record_content_signature(&mut self, at: Moment, detail: &str, sound: bool) {
+        // Information: it's about the host's own files, not a player.
+        let finding = Finding::new(
+            crate::catalogue::rule_id(CONTENT_SIGNATURE),
+            Category::Integrity,
+            Severity::Info,
+            Confidence::Certain,
+            detail,
+        )
+        .with("sound", EvidenceValue::Bool(sound));
+        self.record(at, &nobody(), finding, Outcome::Reported);
+    }
+
     pub fn evidence(&self) -> &Evidence {
         &self.evidence
     }
@@ -1241,3 +1277,6 @@ mod detection_tests;
 
 #[cfg(test)]
 mod enforcement_tests;
+
+#[cfg(test)]
+mod integrity_tests;

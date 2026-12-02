@@ -267,6 +267,9 @@ pub struct Network {
     ban_file: Option<std::path::PathBuf>,
     /// The ban revision last shared and saved.
     bans_seen: u64,
+    /// The game's content hash as this device loaded it (Shield Phase 7):
+    /// sent when joining, compared with players' when hosting.
+    content: Option<String>,
 }
 
 impl Network {
@@ -360,6 +363,7 @@ impl Network {
             turn_away: crate::TurnAway::default(),
             ban_file: None,
             bans_seen: 0,
+            content: None,
             hosting_kind: Hosting::Listen,
         }
     }
@@ -567,6 +571,40 @@ impl Network {
             host.set_cool_off(self.shield.policy().cool_off);
             host.spare_this_computer(self.spare_this_computer);
             self.note_unsecured_hosting();
+            self.note_unchecked_content();
+        }
+    }
+
+    /// The game's content hash as this device loaded it
+    /// (`axcenity_project::content_hash`, Shield Phase 7): a joining device
+    /// sends it, and a host compares players' with it as the game's
+    /// `requirements.matching_content` says. `None` (the editor's Play, a
+    /// game whose files didn't hash) sends and checks none.
+    pub fn set_content(&mut self, content: Option<String>) {
+        self.content = content.filter(|content| !content.is_empty());
+        if let Session::Hosting(host) = &mut self.session {
+            host.set_content(self.content.clone());
+        }
+        self.note_unchecked_content();
+    }
+
+    /// The game's content hash as this device loaded it, if it has one.
+    pub fn content(&self) -> Option<&str> {
+        self.content.as_deref()
+    }
+
+    /// Hosting under a policy that checks content, with no hash to check
+    /// against: says so, rather than letting everyone in silently.
+    fn note_unchecked_content(&mut self) {
+        let check = self.shield.policy().requirements.matching_content;
+        if self.is_hosting()
+            && self.content.is_none()
+            && check != axcenity_shield::ContentCheck::Off
+        {
+            self.log.push(format!(
+                "warning: Shield's matching_content is \"{}\", but this host has no content hash of its game, so it checks no one's",
+                check.name()
+            ));
         }
     }
 
@@ -686,6 +724,7 @@ impl Network {
         self.turn_away.set_bans(self.shield.bans());
         host.set_budgets(self.shield.policy().network);
         host.set_requirements(self.shield.policy().requirements);
+        host.set_content(self.content.clone());
         host.set_cool_off(self.shield.policy().cool_off);
         host.spare_this_computer(self.spare_this_computer);
         let id = format!("{:016x}", crate::session::fresh_session_id());
@@ -693,6 +732,7 @@ impl Network {
             .set_session(SessionRef::new(&id, self.hosting_kind, transport));
         self.authority_noted = false;
         self.note_unsecured_hosting();
+        self.note_unchecked_content();
     }
 
     /// Hosting: how many times players were flagged since hosting began.
@@ -1588,6 +1628,7 @@ impl Network {
             .unwrap_or_else(|| self.local_name(world, scripts));
         let user_id = scripts.user_id() as u64;
         Join::start(client, &self.game, &name, password, user_id)
+            .with_content(self.content.as_deref())
     }
 
     /// While rejoining, tries again when it's time; gives up at the
@@ -2256,6 +2297,17 @@ impl Network {
                 };
                 let at = self.moment();
                 self.shield.record_join_refusal(at, &who, &refusal);
+            }
+            SessionEvent::JoinNoted { player, note } => {
+                let Some(who) = self.player_ref(world, player) else {
+                    return;
+                };
+                self.log.push(format!(
+                    "warning: Shield noted {}: {}",
+                    who.name, note.for_host
+                ));
+                let at = self.moment();
+                self.shield.record_join_note(at, &who, &note);
             }
             SessionEvent::Snapshot { you, update } => {
                 if !self.is_hosting() {

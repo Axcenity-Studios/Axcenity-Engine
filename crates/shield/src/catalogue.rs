@@ -232,6 +232,22 @@ pub const ENGINE_RULES: &[EngineRule] = &[
         Category::Identity,
         "a join by a banned player or address",
     ),
+    // Game content (Phase 7).
+    rule(
+        "shield.join.content",
+        Category::Integrity,
+        "a join whose game content isn't the host's, refused",
+    ),
+    rule(
+        "shield.content.differs",
+        Category::Integrity,
+        "a player let in whose game content isn't the host's",
+    ),
+    rule(
+        "shield.content.signature",
+        Category::Integrity,
+        "the host's own game: its developer signature, or none",
+    ),
 ];
 
 /// The engine's rule named `name`, if it is one.

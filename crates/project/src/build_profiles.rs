@@ -73,6 +73,13 @@ pub struct BuildProfile {
     /// Never in a build players get: Steam starts those.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub steam_app_id_file: bool,
+    /// Sign the game's scripts and data with this computer's developer
+    /// key (Axcenity Shield Phase 7): `axcenity-server --require-signed-by`
+    /// serves only games its key signed, and players are told when a
+    /// signed game's files changed. The key stays in the saves folder,
+    /// never in the project.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sign: bool,
 }
 
 fn yes() -> bool {
@@ -88,6 +95,7 @@ impl Default for BuildProfile {
             developer_console: None,
             stop_on_problems: false,
             steam_app_id_file: false,
+            sign: false,
         }
     }
 }
@@ -153,6 +161,7 @@ pub fn built_in_profiles() -> [(&'static str, BuildProfile); 2] {
                 developer_console: Some(true),
                 stop_on_problems: false,
                 steam_app_id_file: true,
+                sign: false,
             },
         ),
     ]

@@ -44,6 +44,9 @@ pub struct BotSettings {
     /// Where the bots keep their player key, so another run proves the
     /// same UserIds (`--key-folder`, Shield Phase 6's ban tests).
     pub key_folder: Option<std::path::PathBuf>,
+    /// The game's content hash the bots send (Shield Phase 7): the
+    /// project's, or another for `--cheat content`.
+    pub content: Option<String>,
 }
 
 /// Pixels of mouse look that turn a character half round: the controllers
@@ -216,6 +219,7 @@ impl Bot {
         if settings.key_folder.is_some() {
             network.set_data_folder(settings.key_folder.clone());
         }
+        network.set_content(settings.content.clone());
         network.set_relay(settings.relay.clone());
         network.set_punching(settings.punch);
         network
@@ -236,7 +240,8 @@ impl Bot {
             brain: Brain::new(index),
             idle: settings.idle,
             roam: settings.roam,
-            cheat: settings.cheat,
+            // An edited game is the device's files, not how it plays.
+            cheat: settings.cheat.filter(|&cheat| cheat != Cheat::Content),
             seconds: 0.0,
             home: None,
             started: Instant::now(),

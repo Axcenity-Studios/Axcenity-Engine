@@ -900,6 +900,7 @@ fn names_are_cleaned_and_bounded() {
         user_id: 0,
         defaults: 0,
         rejoin: 0,
+        content: String::new(),
     };
     assert!(check_bounds(Some(&hello(&"é".repeat(32), None)), 200).is_ok());
     let long = check_bounds(Some(&hello(&"x".repeat(10_000), None)), 10_100).unwrap_err();
@@ -992,7 +993,7 @@ fn under_strict_a_secured_server_takes_a_player_whose_key_proves_them_and_moves_
     // The profile says what it does, and does it.
     host.output.extend(host.network.take_log());
     assert!(
-        host.said("Shield's Strict profile: refusing unsecured joins from outside the local network, refusing players whose identity nothing proved, moving players' characters on the server"),
+        host.said("Shield's Strict profile: refusing unsecured joins from outside the local network, refusing players whose identity nothing proved, moving players' characters on the server, refusing players whose game content isn't the server's"),
         "{:?}",
         host.output
     );

@@ -207,6 +207,22 @@ enum Report {
     Failed(usize, String),
 }
 
+/// The content hash the bots send: the game's, as a player's device
+/// hashes it (Shield Phase 7), or for `--cheat content` one that isn't.
+fn bot_content(game: &std::path::Path, cheat: Option<Cheat>) -> Result<Option<String>> {
+    let content = axcenity_project::content_hash(game)
+        .map_err(|err| anyhow::anyhow!("could not hash the game in `{}`: {err}", game.display()))?;
+    if cheat != Some(Cheat::Content) {
+        return Ok(Some(content));
+    }
+    // What a copy with one script edited would say.
+    let edited: String = content
+        .chars()
+        .map(|digit| if digit == '0' { '1' } else { '0' })
+        .collect();
+    Ok(Some(edited))
+}
+
 fn main() -> Result<()> {
     env_logger::Builder::from_env(
         env_logger::Env::default().default_filter_or(axcenity_net::LOG_FILTER),
@@ -225,6 +241,7 @@ fn main() -> Result<()> {
     let first_user_id = arguments
         .first_user_id
         .unwrap_or_else(|| 1_000_000 + u64::from(std::process::id()) * 1000);
+    let content = bot_content(&game, arguments.cheat)?;
     let settings = BotSettings {
         game,
         address,
@@ -237,6 +254,7 @@ fn main() -> Result<()> {
         relay: arguments.relay.clone(),
         punch: arguments.punch,
         key_folder: arguments.key_folder.clone(),
+        content,
     };
     // A flood's connections only need the game's name and version.
     let flood = match arguments.flood {
