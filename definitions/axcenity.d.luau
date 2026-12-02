@@ -444,6 +444,36 @@ declare extern type FactionService with
 	function SetRelation(self, a: string | Instance, b: string | Instance, relation: string): ()
 end
 
+--- Items as records (feature expansion AE-01.2), from `game:GetService("ItemService")`. An item is a row of an `items` data table, named `"table:key"` (MaxStack, Weight, Category, Durability); ItemContainers hold its records. Scripts change them, each change all or nothing, returning `true` or `false` and why; both sides read them.
+declare extern type ItemService with
+	--- Fires on both sides after a container's items change: `function(container) ... end`.
+	Changed: Signal
+	--- Gives `count` (1) of `item` to the container, topping up its stacks first, with the record's own `attributes` (booleans, numbers, strings). Refused when it's full, too heavy or doesn't take the item's category. Scripts only.
+	function Give(self, container: Instance, item: string, count: number?, attributes: {[string]: any}?): (boolean, string?)
+	--- Takes `count` of an item (`"table:key"`, 1 by default, from the last stacks first) or of one record (its `Id`; all of it by default). Scripts only.
+	function Take(self, container: Instance, item: string | number, count: number?): (boolean, string?)
+	--- Moves `count` of the record `id` (all of it by default) to another container (or the same), stacking where it can; a whole record that doesn't stack keeps its `Id`. Scripts only.
+	function Move(self, from: Instance, to: Instance, id: number, count: number?): (boolean, string?)
+	--- Moves every record to another container, all or nothing. Scripts only.
+	function MoveAll(self, from: Instance, to: Instance): (boolean, string?)
+	--- Splits `count` off a stack into a new record beside it, returning its `Id`, or nil and why. Scripts only.
+	function Split(self, container: Instance, id: number, count: number): (number?, string?)
+	--- Swaps the records in two slots (from 1). Scripts only.
+	function Swap(self, container: Instance, a: number, b: number): (boolean, string?)
+	--- Sets a record's durability (nil: none). Scripts only.
+	function SetDurability(self, container: Instance, id: number, durability: number?): (boolean, string?)
+	--- Sets one of a record's own values (a boolean, number or string; nil removes it). Scripts only.
+	function SetItemAttribute(self, container: Instance, id: number, name: string, value: any): (boolean, string?)
+	--- The container's records in slot order, each `{Id, Item, Count, Durability, Attributes}`.
+	function GetItems(self, container: Instance): {{Id: number, Item: string, Count: number, Durability: number?, Attributes: {[string]: any}}}
+	--- The record `id`, with its `Container`, or nil.
+	function GetItem(self, id: number): {Id: number, Item: string, Count: number, Durability: number?, Attributes: {[string]: any}, Container: Instance}?
+	--- How many of `item` the container holds, in every stack.
+	function Count(self, container: Instance, item: string): number
+	--- What the container's items weigh together.
+	function Weight(self, container: Instance): number
+end
+
 --- Paths across the game's navigation mesh, the one NavigationAgents and Humanoids' `MoveTo` walk on, from `game:GetService("PathService")`: plan a patrol, check that a target can be reached, or move an NPC of your own. Both sides have it.
 declare extern type PathService with
 	--- A new Path, not computed yet. Call `path:Compute(from, to)` on it.
@@ -1928,7 +1958,7 @@ declare extern type Game extends Instance with
 	--- What loads first on the player's side, with `RemoveDefaultLoadingScreen` (same as `game:GetService("LoadFirst")`).
 	LoadFirst: LoadFirst
 	[string]: any
-	--- The service with this class name, such as `"Players"`, `"LoadFirst"`, `"RunService"`, `"SaveService"`, `"LevelService"`, `"NetworkService"`, `"ReplayService"`, `"ShieldService"` (Scripts only), `"LocalizationService"`, `"GuiService"`, `"Cleanup"`, `"HttpService"`, `"ContentProvider"`, `"DataService"`, `"DialogueService"`, `"QuestService"`, `"PathService"`, `"GameplayService"`, `"FactionService"`, `"ConsoleService"`, `"PhysicsService"`, `"TweenService"`, `"TagService"`, `"UserGameSettings"`, `"InputService"` or `"ActionService"`.
+	--- The service with this class name, such as `"Players"`, `"LoadFirst"`, `"RunService"`, `"SaveService"`, `"LevelService"`, `"NetworkService"`, `"ReplayService"`, `"ShieldService"` (Scripts only), `"LocalizationService"`, `"GuiService"`, `"Cleanup"`, `"HttpService"`, `"ContentProvider"`, `"DataService"`, `"DialogueService"`, `"QuestService"`, `"PathService"`, `"GameplayService"`, `"FactionService"`, `"ItemService"`, `"ConsoleService"`, `"PhysicsService"`, `"TweenService"`, `"TagService"`, `"UserGameSettings"`, `"InputService"` or `"ActionService"`.
 	function GetService(self, className: string): Instance
 	--- Like GetService, but nil when there's no service with this name, instead of an error: `if game:FindService("QuestService") then ... end`.
 	function FindService(self, className: string): Instance?
@@ -5925,6 +5955,17 @@ declare extern type Inventory extends Instance with
 	function UnequipAll(self): ()
 end
 
+--- Holds items as records, not Instances (a player's backpack, a chest): up to Slots records and MaxWeight, of the category Accepts. Scripts change them with ItemService (Give, Take, Move, Split, Swap); both sides read them with ItemService:GetItems. Save slots keep them with the world.
+declare extern type ItemContainer extends Instance with
+	--- How many records (slots) it holds; a stack of one item is one record. 0: no limit.
+	Slots: number
+	--- The most its items may weigh together, from each item's Weight column. 0: no limit.
+	MaxWeight: number
+	--- The item category it takes, and those under it ("Weapon" takes Weapon.Sword), from each item's Category column. Empty: any.
+	Accepts: string
+	[string]: any
+end
+
 --- One front for a character, in its Model. It finds the Model's character controller, Health, Inventory and Animator, making each one that's missing during Play, and its WalkSpeed, RunSpeed, JumpHeight, Sit, PlatformStand, AutoRotate and MoveDirection are the controller's, and Health, MaxHealth, DisplayName and HealthDisplayDistance the Health's: there's one value, so the pieces work the same with or without it. It stores only BreakJointsOnDeath and RagdollOnDeath. Its Animator plays its Idle, Walk, Run, Jump and Fall states, if it has them.
 declare extern type Avatar extends Instance with
 	--- If true, dying turns off the WeldConstraints and joints in the character (not its Ragdolls') and unanchors its parts, so they fall apart.
@@ -6945,6 +6986,7 @@ declare extern type InstanceLibrary with
 		& ((className: "Clickable") -> Clickable)
 		& ((className: "Tool") -> Tool)
 		& ((className: "Inventory") -> Inventory)
+		& ((className: "ItemContainer") -> ItemContainer)
 		& ((className: "Avatar") -> Avatar)
 		& ((className: "AvatarLook") -> AvatarLook)
 		& ((className: "Ability") -> Ability)

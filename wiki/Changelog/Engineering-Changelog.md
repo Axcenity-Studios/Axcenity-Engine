@@ -13,6 +13,7 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 
 ## 2026-12-02
 
+- **ItemService** (feature expansion AE-01.2 PR 2): the `ItemContainer` class and `gameplay::items`' all-or-nothing transactions (give, take, move, split, swap) over `core::items`, with a ledger and seeded conservation tests; `ItemService` in Lua. `net::PROTOCOL_VERSION` is 23. `docs/scripting/api-gameplay.md#items`.
 - **Item records** (feature expansion AE-01.2 PR 1): `core::items` keeps item records by their container on the World (AE-D2: records, not Instances), with an ID counter; slots save them with world state; data tables gain the `items` kind. `docs/research/feature-expansion/ae-01-items.md`.
 - **Stable gameplay IDs** (feature expansion AE-01.1): `GameplayService:FindById(id)` finds the Instance whose `GameplayId` attribute is `id`, through a per-runtime index (`gameplay::gameplay_id`). `docs/scripting/api-gameplay.md`.
 - **Gameplay foundations sample** (feature expansion AE-01.1): `crates/samples/projects/gameplay-foundations` puts tags, conditions, factions, stats, stacking and typed tables together, with 8 game tests. `docs/scripting/api-gameplay.md`.

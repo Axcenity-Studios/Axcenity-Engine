@@ -166,6 +166,7 @@ pub const DESCRIBED_SYSTEM_SERVICES: &[&str] = &[
     "PathService",
     "GameplayService",
     "FactionService",
+    "ItemService",
 ];
 
 /// Value types the API definitions describe that game systems make (a
