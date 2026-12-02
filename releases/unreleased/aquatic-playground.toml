@@ -1,0 +1,9 @@
+category = "feature"
+subsystem = "physics"
+title = "Aquatic Playground sample"
+details = "A new sample shows water physics: a pool to swim in, with a bank to walk out up; Wood, Ice, Rubber and Metal dropped in and Plastic hovering; a raft that lists toward a crate on one side; a crate that drops from a diving tower and splashes; a river whose current carries a log; a wave pool where a raft rides the waves; and a mud pit where Rubber floats."
+features = ["physics.water"]
+prs = []
+stability = "experimental"
+public = true
+evidence = "verified"
