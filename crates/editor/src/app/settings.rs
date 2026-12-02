@@ -636,6 +636,13 @@ impl EditorApp {
         found(ui, &row, "Show bodies");
         let row = ui
             .checkbox(
+                &mut self.overlays.water,
+                theme::with_icon(icons::WAVES, "Show water"),
+            )
+            .tip("Where water holds up moving parts, and how hard, during Play.");
+        found(ui, &row, "Show water");
+        let row = ui
+            .checkbox(
                 &mut self.overlays.streaming,
                 theme::with_icon(icons::BROADCAST, "Show streaming"),
             )

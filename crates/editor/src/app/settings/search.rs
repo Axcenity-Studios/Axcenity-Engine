@@ -299,6 +299,12 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Viewport,
+            "Show water",
+            &["Physics debug", "Buoyancy", "Floating"],
+            "Where water holds up moving parts, and how hard, during Play.",
+        ),
+        setting(
+            Viewport,
             "Show streaming",
             &["Streaming diagnostics", "Streaming radius", "Large worlds"],
             "What streams around the camera, with World streaming on.",

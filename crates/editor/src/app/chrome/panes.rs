@@ -1406,7 +1406,7 @@ impl EditorApp {
             _ => Vec::new(),
         };
         let physics_debug = match &self.play {
-            Some(play) if self.overlays.contacts || self.overlays.bodies => {
+            Some(play) if self.overlays.contacts || self.overlays.bodies || self.overlays.water => {
                 Some(play.physics_debug())
             }
             _ => None,
