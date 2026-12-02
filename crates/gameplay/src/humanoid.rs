@@ -69,7 +69,7 @@ pub enum State {
     Landed,
     /// On a Seat.
     Seated,
-    /// Reserved for water, which there isn't yet.
+    /// In water deep enough to swim (advanced physics AP1d).
     Swimming,
     /// A Ragdoll in it is on.
     Ragdoll,
@@ -928,6 +928,7 @@ impl Humanoids {
             }
             Some(State::Jumping) => Some("Jump"),
             Some(State::Freefall) => Some("Fall"),
+            Some(State::Swimming) => Some(if speed < 0.5 { "SwimIdle" } else { "Swim" }),
             _ => None,
         };
         let playing = self.playing.get(&humanoid).copied();
@@ -995,6 +996,9 @@ fn derive(
     };
     if flag(world, controller, "Sit") {
         return State::Seated;
+    }
+    if controllers.swimming(controller) {
+        return State::Swimming;
     }
     match controllers.in_air(controller) {
         Some(rising) if rising > 0.0 => State::Jumping,

@@ -1034,6 +1034,86 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Where volumes overlap, the one with the higher Priority wins (0 by default). Equal ones follow Explorer order, the later winning.",
     ),
     (
+        ClassName::WaterVolume,
+        "Enabled",
+        "If false, it holds no water: nothing floats or swims in it. It's still drawn.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "WaterColor",
+        "The color deep water shows.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "WaterClarity",
+        "How many units of water light crosses before only about a third of what's under it still shows. Bigger is clearer.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "WaveHeight",
+        "How high the biggest wave rises above the water's surface at rest, in units. With more WaveVariation the waves share it more evenly, and they calm where the water is shallow.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "WaveLength",
+        "How long the biggest wave is from crest to crest, in units.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "WaveSpeed",
+        "How fast the waves roll, as a share of how fast real waves of their length would. 0 stills them.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "WaveDirection",
+        "Which way the waves roll, in degrees: 0 toward +X, 90 toward +Z.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "WaveVariation",
+        "How much the waves differ from place to place, 0 to 1: 0 makes every crest alike and straight; more gathers them into drifting patches of higher and calmer water with bent crests.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "FluidDensity",
+        "The water's density, in the same units as parts' Density (1 by default, fresh water's; 0.01 to 100). A part less dense than it floats, a denser one sinks: Wood (0.35) floats high, Plastic (1.0) hovers, Metal (7.85) sinks. Salt water is about 1.03.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "FluidDrag",
+        "How hard the water drags on what moves through it (1 by default, water's own; 0 none, more for mud). Everything that floats settles in about a second at 1. The water's current counts: what's still in a current is carried along.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "FluidAngularDrag",
+        "Spin lost a second on top of FluidDrag, by the share of a part under (1 by default; 0 or more): rolling resistance for balls.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "WaterCurrent",
+        "How the water flows, in units a second (none by default): what's in it is carried along.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "Buoyancy",
+        "Whether the water holds up what's in it (true by default). False makes it water to look at and swim in only.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "Swimmable",
+        "Whether characters swim in it (true by default). False lets them wade through, however deep.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "WavePhysics",
+        "Whether what floats rides the drawn waves (false by default), the same on every device and the server; off, it floats on the surface at rest, which is cheaper and steadier, while the waves are still drawn.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "Priority",
+        "Where waters overlap, the one with the higher Priority wins (0 by default; a Terrain's water is 0); between equals, the higher surface.",
+    ),
+    (
         ClassName::ExposureEffect,
         "Enabled",
         "If false, it changes nothing.",
@@ -2743,6 +2823,41 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "How much the waves differ from place to place, 0 to 1: 0 makes every crest alike and straight; more gathers them into drifting patches of higher and calmer water with bent crests.",
     ),
     (
+        ClassName::Terrain,
+        "FluidDensity",
+        "Its flood's and painted water's density, in the same units as parts' Density (1 by default, fresh water's; 0.01 to 100). A part less dense than it floats, a denser one sinks: Wood (0.35) floats high, Plastic (1.0) hovers, Metal (7.85) sinks. Salt water is about 1.03.",
+    ),
+    (
+        ClassName::Terrain,
+        "FluidDrag",
+        "How hard the water drags on what moves through it (1 by default, water's own; 0 none, more for mud). Everything that floats settles in about a second at 1. The water's current counts: what's still in a current is carried along.",
+    ),
+    (
+        ClassName::Terrain,
+        "FluidAngularDrag",
+        "Spin lost a second on top of FluidDrag, by the share of a part under (1 by default; 0 or more): rolling resistance for balls.",
+    ),
+    (
+        ClassName::Terrain,
+        "WaterCurrent",
+        "How the water flows, in units a second (none by default): what's in it is carried along.",
+    ),
+    (
+        ClassName::Terrain,
+        "Buoyancy",
+        "Whether the water holds up what's in it (true by default). False makes it water to look at and swim in only.",
+    ),
+    (
+        ClassName::Terrain,
+        "Swimmable",
+        "Whether characters swim in it (true by default). False lets them wade through, however deep.",
+    ),
+    (
+        ClassName::Terrain,
+        "WavePhysics",
+        "Whether what floats rides the drawn waves (false by default), the same on every device and the server; off, it floats on the surface at rest, which is cheaper and steadier, while the waves are still drawn.",
+    ),
+    (
         ClassName::TerrainLayer,
         "Color",
         "Tints the layer's color map, or is its color without one.",
@@ -3454,6 +3569,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::ThirdPersonController,
+        "SwimDepth",
+        "0 to 1: how deep swimmable water must be for the character to swim, as a share of its height above its feet (0.7, its chest). Swimming, it floats with the surface this high up its body.",
+    ),
+    (
+        ClassName::ThirdPersonController,
+        "SwimSpeed",
+        "How fast the character swims across, in units a second. The water's WaterCurrent carries it too.",
+    ),
+    (
+        ClassName::ThirdPersonController,
+        "SwimVerticalSpeed",
+        "How fast the character swims up (holding Jump) or down (holding Crouch), in units a second. Jump at the surface leaps out of the water, as from the ground.",
+    ),
+    (
+        ClassName::ThirdPersonController,
         "CameraDistance",
         "How far behind the character the camera sits during Play, in units. The mouse wheel zooms it between CameraMinZoomDistance and CameraMaxZoomDistance and keeps the zoom here.",
     ),
@@ -3526,6 +3656,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::FirstPersonController,
         "CrouchSpeedScale",
         "0 to 1: how much of WalkSpeed or RunSpeed the character keeps while crouched.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "SwimDepth",
+        "0 to 1: how deep swimmable water must be for the character to swim, as a share of its height above its feet (0.7, its chest). Swimming, it floats with the surface this high up its body.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "SwimSpeed",
+        "How fast the character swims across, in units a second. The water's WaterCurrent carries it too.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "SwimVerticalSpeed",
+        "How fast the character swims up (holding Jump) or down (holding Crouch), in units a second. Jump at the surface leaps out of the water, as from the ground.",
     ),
     (
         ClassName::ThirdPersonController,
@@ -6036,7 +6181,7 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Humanoid,
         "StateChanged",
-        "Fires when the character's state changes. The handler gets the old and new `Enum.HumanoidStateType`: Running, Jumping, Freefall, Landed (for the frame it lands), Seated, Ragdoll or Dead. Swimming is reserved.",
+        "Fires when the character's state changes. The handler gets the old and new `Enum.HumanoidStateType`: Running, Jumping, Freefall, Landed (for the frame it lands), Seated, Swimming (in water deeper than its controller's SwimDepth), Ragdoll or Dead.",
     ),
     (
         ClassName::Humanoid,
@@ -6367,6 +6512,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::WeatherVolume => {
             "A Part that sets the weather inside its box by hand, wherever the camera is: whether rain and snow fall there (Precipitation), how much of the world's snow lies (Snow) and how wet surfaces are (Wetness), in place of the shelter the engine finds from roofs. As made it's a shelter, for an interior or under an overhang: no drops, dry and bare. Turn the three up to let the weather into an open shed or deepen a snowdrift. It does nothing without a Weather in Lighting. Where volumes overlap, the higher Priority wins; the 8 nearest the camera are drawn. Invisible, anchored and walked through (CanCollide off) by default. Everything a Part has, and Enabled, Precipitation, Snow, Wetness, BlendDistance and Priority."
+        }
+        ClassName::WaterVolume => {
+            "A Part full of water to its top: drawn as water (WaterColor, the waves), and the water things float in and characters swim in, on every device and on the server. FluidDensity is the water's density in parts' units (1, fresh water's: Wood floats, Metal sinks, Plastic hovers), FluidDrag and FluidAngularDrag slow what moves in it, WaterCurrent makes it flow, Buoyancy and Swimmable switch floating and swimming off. Always a box, whatever its Shape; turned, it's full to its highest face. Where waters overlap the higher Priority wins (a Terrain's water is 0), then the higher surface. `workspace:GetWaterAt(position)` answers where the water is. Anchored and walked through (CanCollide off) by default. Everything a Part has, and the rest above."
         }
         ClassName::ExposureEffect => {
             "Inside a GraphicsVolume: the exposure while the camera is in the volume, in place of Lighting's Exposure."

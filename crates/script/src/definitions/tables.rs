@@ -3710,6 +3710,15 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
     (
         ClassName::Workspace,
         Function {
+            name: "GetWaterAt",
+            doc: "The water `position` is under, or nil: a Terrain's flood or painted water, or a WaterVolume, as physics and swimming see it. Instance is the Terrain or WaterVolume, Surface the world Y of its surface straight above (at rest, or on its waves when its WavePhysics is on), Depth how far under it the point is, Density its FluidDensity, Current its WaterCurrent, and Buoyancy and Swimmable its switches. Where waters overlap, the one with the higher Priority, then the higher surface.",
+            params: &[("position", "Vector3")],
+            returns: "{ Instance: Instance, Surface: number, Depth: number, Density: number, Current: Vector3, Buoyancy: boolean, Swimmable: boolean }?",
+        },
+    ),
+    (
+        ClassName::Workspace,
+        Function {
             name: "Raycast",
             doc: "The first collider along `direction` from `origin`, or nil. The direction's length is how far the ray reaches. Hits sensors (`CanCollide` off) as well as solid parts and terrain, but not parts with `CanQuery` off. `params` (a `RaycastParams`) can pass by or keep to some parts, a collision group, or sensors. The result has Instance, Position, Normal and Distance.",
             params: &[
