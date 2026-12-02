@@ -26,6 +26,7 @@ use mlua::{FromLua, IntoLua, Lua, MetaMethod, MultiValue, Table, UserData, UserD
 
 use crate::ability_system::AbilitySystem;
 use crate::equipment::{self, Worn};
+use crate::item_grid::{self, GridDrop, GridView};
 use crate::item_keeping::{self, Keeping};
 use crate::item_requests::{self, ItemRequest};
 use crate::items::{self, Ledger, Target};
@@ -47,6 +48,8 @@ struct ItemState {
     /// What went wrong giving StartingItems, for Output.
     problems: Vec<String>,
     worn: Worn,
+    /// What this device's ItemGrids show.
+    grids: GridView,
 }
 
 impl ItemState {
@@ -753,6 +756,49 @@ impl ItemService {
     }
 }
 
+/// For hosts: an item was dragged onto an ItemGrid (`ui::UiEvent::ItemDropped`).
+/// `ItemDropped(itemId, fromGrid, cell)` fires on the grid in ClientScripts;
+/// then, with its `MovesItems` on, the local player asks for the move
+/// ([`item_grid::drop_request`]): from this device's server at once, or as
+/// a request to the server this device follows, checked like any other.
+pub fn item_dropped(runtime: &mut ScriptRuntime, world: &mut World, drop: GridDrop) {
+    if !world.contains(drop.to) {
+        return;
+    }
+    runtime.fire_changes(world);
+    let cell = drop.cell.map(|cell| cell as f64 + 1.0);
+    runtime.run_on(Side::Client, world, |lua| {
+        system::fire_instance_event(
+            lua,
+            drop.to,
+            "ItemDropped",
+            (drop.item.0 as f64, LuaInstance(drop.from), cell),
+        );
+    });
+    runtime.fire_change_rounds(world);
+    let moves = world
+        .get(drop.to)
+        .and_then(|grid| grid.property("MovesItems"))
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    let (Some(request), Some(player), true) = (
+        item_grid::drop_request(world, &drop),
+        runtime.local_player(),
+        moves,
+    ) else {
+        return;
+    };
+    if runtime.is_client_only() {
+        runtime.run_on(Side::Client, world, |lua| {
+            let (target, args) = request.to_message();
+            system::send_request(lua, request.name(), target, player, args);
+        });
+    } else if let Some(service) = runtime.system::<ItemService>() {
+        service.state.0.borrow_mut().requests.push((player, request));
+        runtime.fire_changes(world);
+    }
+}
+
 impl GameSystem for ItemService {
     fn services(&self) -> &'static [&'static str] {
         &[SERVICE]
@@ -873,6 +919,16 @@ impl GameSystem for ItemService {
                 });
             }
             self.sync_worn(runtime, world);
+        }
+        {
+            let assets = runtime.assets();
+            let generation = assets.generation();
+            let local = runtime.local_player();
+            self.state
+                .0
+                .borrow_mut()
+                .grids
+                .refresh(world, &assets, local, generation);
         }
         let store = world.items();
         let changed: Vec<InstanceId> = {
