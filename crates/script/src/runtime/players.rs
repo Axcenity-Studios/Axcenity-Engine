@@ -24,6 +24,7 @@ impl ScriptRuntime {
             .expect("both exist");
         self.client.set_local_player(player);
         players::assign_team(world, player);
+        self.player_joining(world, player);
         self.player_events
             .push(players::PlayerEvent::Added { player });
         self.fire_changes(world);
@@ -57,6 +58,7 @@ impl ScriptRuntime {
             .set_parent(player, Some(world.players()))
             .expect("both exist");
         players::assign_team(world, player);
+        self.player_joining(world, player);
         self.player_events
             .push(players::PlayerEvent::Added { player });
         self.joined.push(player);
@@ -207,9 +209,9 @@ impl ScriptRuntime {
     /// in the next [`step`](Self::step), as this device's own do.
     pub fn receive_remote_messages(&mut self, messages: Vec<Message>) {
         for message in messages {
-            if message.kind == MessageKind::Activate {
+            if message.kind.is_for_systems() {
                 if message.to == Side::Server && !self.client_only {
-                    self.activation_requested(&message);
+                    self.system_requested(&message);
                 }
                 continue;
             }
