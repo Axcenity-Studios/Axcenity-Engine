@@ -367,6 +367,8 @@ fn test_materials() -> (Vec<GlbMaterial>, GlbMaterial) {
         emissive: [0.0; 3],
         blend: true,
         base_color_texture: None,
+        surface: None,
+        uv_scale: 1.0,
     };
     let interior = GlbMaterial {
         name: "Inside".into(),
@@ -502,6 +504,87 @@ fn temp_project(name: &str) -> PathBuf {
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).expect("a temp folder");
     folder
+}
+
+#[test]
+fn a_brick_part_s_pieces_keep_its_look() {
+    let project = temp_project("generate-brick");
+    let assets = Assets::new(&project);
+    let mut world = World::new();
+    let wall = world.create(ClassName::Part).unwrap();
+    world.set_name(wall, "Wall").unwrap();
+    world
+        .set_property(wall, "Size", Value::Vector3(Vector3::new(12.0, 4.0, 2.0)))
+        .unwrap();
+    world
+        .set_property(
+            wall,
+            "Material",
+            Value::Material(axcenity_core::Material::Brick),
+        )
+        .unwrap();
+    world.set_parent(wall, Some(world.workspace())).unwrap();
+    let settings = Settings {
+        pieces: 6,
+        ..Settings::default()
+    };
+
+    // The outside keeps Brick, its coordinates in tiles of 8 units: the
+    // 12-unit face spans 1.5 copies, as the part was drawn.
+    let path = generate_for(&world, &assets, &project, wall, &settings).unwrap();
+    let whole = assets.model_blocking(&path).expect("the whole file loads");
+    let outside: Vec<_> = whole
+        .primitives
+        .iter()
+        .filter(|p| p.material.surface == "Brick")
+        .collect();
+    assert!(!outside.is_empty(), "the outside keeps its Brick look");
+    let widest = outside
+        .iter()
+        .flat_map(|p| p.uvs.iter().flatten())
+        .fold(0.0f32, |widest, &uv| widest.max(uv.abs()));
+    assert!((widest - 1.5).abs() < 1e-3, "{widest}");
+    assert!(outside.iter().all(|p| p.material.uv_scale == [1.0; 2]));
+    // The inside is Plastic: no look of its own.
+    assert!(
+        whole
+            .primitives
+            .iter()
+            .any(|p| p.material.surface.is_empty())
+    );
+
+    // A Brick inside repeats every 8 units too.
+    let brick_inside = Settings {
+        interior: axcenity_core::Material::Brick,
+        ..settings.clone()
+    };
+    let path = generate_for(&world, &assets, &project, wall, &brick_inside).unwrap();
+    let whole = assets.model_blocking(&path).expect("the whole file loads");
+    assert!(
+        whole
+            .primitives
+            .iter()
+            .any(|p| p.material.surface == "Brick" && p.material.uv_scale == [1.0 / 8.0; 2])
+    );
+
+    // A Plastic part has no look to keep.
+    world
+        .set_property(
+            wall,
+            "Material",
+            Value::Material(axcenity_core::Material::Plastic),
+        )
+        .unwrap();
+    let path = generate_for(&world, &assets, &project, wall, &settings).unwrap();
+    let whole = assets.model_blocking(&path).expect("the whole file loads");
+    assert!(
+        whole
+            .primitives
+            .iter()
+            .all(|p| p.material.surface.is_empty())
+    );
+
+    let _ = std::fs::remove_dir_all(&project);
 }
 
 #[test]

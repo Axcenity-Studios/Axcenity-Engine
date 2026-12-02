@@ -293,6 +293,7 @@ fn encode_material(out: &mut Output, images: &mut Images, material: &ModelMateri
         sheen,
         anisotropy,
         hair_shell,
+        surface,
     } = material;
     out.text(name);
     out.floats(base_color);
@@ -356,6 +357,7 @@ fn encode_material(out: &mut Output, images: &mut Images, material: &ModelMateri
         None => out.u8(0),
     }
     out.u8(u8::from(*hair_shell));
+    out.text(surface);
     Some(())
 }
 
@@ -837,6 +839,7 @@ fn decode_material(input: &mut Input<'_>, images: &[Arc<Image>]) -> Option<Model
         }
     };
     let hair_shell = input.bool()?;
+    let surface = input.text()?;
     Some(ModelMaterial {
         name,
         base_color,
@@ -873,6 +876,7 @@ fn decode_material(input: &mut Input<'_>, images: &[Arc<Image>]) -> Option<Model
         sheen,
         anisotropy,
         hair_shell,
+        surface,
     })
 }
 
@@ -1132,6 +1136,45 @@ mod tests {
             let shell = model.ends_with("hair.gltf");
             for primitive in &again.primitives {
                 assert_eq!(primitive.material.hair_shell, shell, "{model}");
+            }
+        }
+        let _ = fs::remove_dir_all(project);
+    }
+
+    #[test]
+    fn a_cooked_model_keeps_its_built_in_look() {
+        // A Brick part's fracture pieces: the look by name, its texture
+        // coordinates scaled by `axcenity_uv_scale`.
+        let project = std::env::temp_dir().join(format!(
+            "axcenity-cooked-model-surface-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&project);
+        let folder = project.join("assets/models");
+        fs::create_dir_all(&folder).unwrap();
+        let text = crate::model::tests::pyramid_with(
+            r#"{"axcenity_surface": "Brick", "axcenity_uv_scale": 0.125}"#,
+            "",
+        );
+        // Its texture as a file of its own: a model with embedded maps
+        // isn't kept until they're cooked.
+        let mut file: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let uri = file["images"][0]["uri"].as_str().unwrap().to_owned();
+        fs::write(
+            folder.join("pyramid.png"),
+            crate::model::data_uri(&uri).unwrap(),
+        )
+        .unwrap();
+        file["images"][0] = serde_json::json!({ "uri": "pyramid.png" });
+        fs::write(folder.join("brick.gltf"), file.to_string()).unwrap();
+        let model = "assets/models/brick.gltf";
+        let first = Assets::new(&project).model_blocking(model).unwrap();
+        assert!(read(&project, model, "").is_some());
+        let again = Assets::new(&project).model_blocking(model).unwrap();
+        for loaded in [&first, &again] {
+            for primitive in &loaded.primitives {
+                assert_eq!(primitive.material.surface, "Brick");
+                assert_eq!(primitive.material.uv_scale, [0.125; 2]);
             }
         }
         let _ = fs::remove_dir_all(project);

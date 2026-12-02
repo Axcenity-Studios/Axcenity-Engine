@@ -125,7 +125,12 @@ pub fn generate_for(
             instance.name()
         ));
     }
-    let interior = interior_material(settings.interior, &source.materials);
+    let mut interior = interior_material(settings.interior, &source.materials);
+    // An inside with a built-in look of its own repeats it every
+    // `TileSize` units, as the part's outside does.
+    if interior.surface.is_some() {
+        interior.uv_scale = 1.0 / source.tile;
+    }
     let bytes = write_glb(&pieces, &source.materials, &interior);
 
     let path = file_path(instance, &source.folder, project, &settings.pieces_id);
@@ -157,15 +162,35 @@ struct Source {
     materials: Vec<GlbMaterial>,
     /// Project-relative, with `/` between folders.
     folder: String,
+    /// Units one copy of a built-in look's textures covers (`TileSize`).
+    tile: f32,
 }
 
-/// A Part's shape at its size, in its one look.
+/// A Part's shape at its size, in its one look. A Part whose Material has
+/// a look of its own (Brick, Wood, …) gets coordinates that repeat it every
+/// `TileSize` units, as the part is drawn, so its pieces look as it did.
 fn part_source(part: &Instance) -> Result<Source, String> {
+    let mut mesh = part_mesh(part);
+    let look = part_look(part);
+    let tile = part_tile(part);
+    if look.surface.is_some() {
+        crate::group::tile_part_uvs(&mut mesh, tile);
+    }
     Ok(Source {
-        mesh: part_mesh(part),
-        materials: vec![part_look(part)],
+        mesh,
+        materials: vec![look],
         folder: MODELS_FOLDER.to_owned(),
+        tile,
     })
+}
+
+/// A part's `TileSize`, 8 when it has none or it isn't above 0.
+fn part_tile(part: &Instance) -> f32 {
+    part.property("TileSize")
+        .and_then(Value::as_number)
+        .map(|tile| tile as f32)
+        .filter(|tile| tile.is_finite() && *tile > 0.0)
+        .unwrap_or(8.0)
 }
 
 /// A Part's shape at its `Size`, centered on the origin.
@@ -215,6 +240,8 @@ pub(crate) fn part_look(part: &Instance) -> GlbMaterial {
         emissive: if preset.glows { linear } else { [0.0; 3] },
         blend: preset.opacity < 1.0,
         base_color_texture: None,
+        surface: crate::group::has_built_in_texture(material).then(|| material.as_str().to_owned()),
+        uv_scale: 1.0,
     }
 }
 
@@ -238,6 +265,7 @@ fn mesh_part(part: &Instance, assets: &Assets, project: &Path) -> Result<Source,
         mesh,
         materials: model_materials(&model, &project.join(folder)),
         folder: folder.to_owned(),
+        tile: part_tile(part),
     })
 }
 
@@ -264,6 +292,14 @@ pub(crate) fn model_materials(model: &Model, folder: &Path) -> Vec<GlbMaterial> 
                 emissive: material.emissive,
                 blend: material.alpha_mode == AlphaMode::Blend,
                 base_color_texture: texture,
+                // A model made from a Part's pieces keeps its look, and
+                // only a look's scale is written.
+                surface: (!material.surface.is_empty()).then(|| material.surface.clone()),
+                uv_scale: if material.surface.is_empty() {
+                    1.0
+                } else {
+                    material.uv_scale[0]
+                },
             }
         })
         .collect()
@@ -282,6 +318,8 @@ fn interior_material(material: Material, looks: &[GlbMaterial]) -> GlbMaterial {
         emissive: if preset.glows { [r, g, b] } else { [0.0; 3] },
         blend: preset.opacity < 1.0,
         base_color_texture: None,
+        surface: crate::group::has_built_in_texture(material).then(|| material.as_str().to_owned()),
+        uv_scale: 1.0,
     }
 }
 
