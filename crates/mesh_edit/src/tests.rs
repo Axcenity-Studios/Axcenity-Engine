@@ -545,6 +545,13 @@ fn a_brick_part_s_pieces_keep_its_look() {
         .fold(0.0f32, |widest, &uv| widest.max(uv.abs()));
     assert!((widest - 1.5).abs() < 1e-3, "{widest}");
     assert!(outside.iter().all(|p| p.material.uv_scale == [1.0; 2]));
+    // Every face of every piece gets tangents for the look's normal map,
+    // the ends as well as the front.
+    assert!(
+        outside
+            .iter()
+            .all(|p| p.tangents.len() == p.positions.len())
+    );
     // The inside is Plastic: no look of its own.
     assert!(
         whole
