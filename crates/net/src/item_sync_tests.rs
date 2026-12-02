@@ -371,3 +371,47 @@ fn two_players_items_come_back_after_the_server_restarts() {
     }
     let _ = std::fs::remove_dir_all(&saves);
 }
+
+#[test]
+fn a_dropped_item_reaches_every_device_and_a_pickup_from_out_of_reach_is_refused() {
+    let (mut server, mut players) = game();
+    server
+        .scripts
+        .run_console_lua(
+            &mut server.world,
+            r#"local Items = game:GetService("ItemService")
+            Items:Drop(workspace.Vault, Items:GetItems(workspace.Vault)[1].Id, 1, Vector3.new(0, 5, 0))"#,
+        )
+        .unwrap();
+    frames(&mut server, &mut players, 10);
+    let model = server
+        .world
+        .find_first_child(server.world.workspace(), "heal")
+        .expect("dropped");
+    let item = container(&server.world, model, "WorldItem");
+    for device in &players {
+        assert_eq!(counts(&device.world, item), vec![1]);
+    }
+    // 102's device asks to pick it up; their Player has no character to
+    // reach it with.
+    let me = player_with(&players[1].world, 102.0);
+    let ask = Message::Remote {
+        message: WireMessage {
+            remote: model.to_bits(),
+            player: me.to_bits(),
+            kind: WireKind::Request {
+                name: "ItemService.Pickup".to_owned(),
+            },
+            args: Vec::new(),
+        },
+    };
+    players[1].network.send_raw_reliable(ask.to_bytes());
+    frames(&mut server, &mut players, 10);
+    assert!(
+        server.said("refused 102 WorldItem is out of reach"),
+        "{:?}",
+        server.output
+    );
+    assert!(server.world.contains(model));
+    assert_eq!(counts(&server.world, item), vec![1]);
+}
