@@ -177,6 +177,8 @@ mod streaming_load_tests;
 #[cfg(test)]
 mod streaming_tests;
 #[cfg(test)]
+mod swim_tests;
+#[cfg(test)]
 mod terrain_sync_tests;
 #[cfg(test)]
 mod tests;
