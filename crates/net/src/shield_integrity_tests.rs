@@ -133,3 +133,59 @@ fn a_host_without_a_content_hash_says_it_checks_no_one() {
     let edited = joins(&mut server, 61.0, Some(EDITED));
     assert!(edited.network.is_joined());
 }
+
+/// Shield Phase 10: a rule bundle's known-bad builds are refused whatever
+/// the game's `matching_content` says, with why; any other build joins.
+#[test]
+fn a_known_bad_build_a_rule_bundle_names_is_refused_even_under_standard() {
+    let (mut server, _) = game(COUNTING_SERVER, "", &[], None);
+    server.network.set_content(Some(OURS.to_owned()));
+    let mut blocked = std::collections::BTreeMap::new();
+    blocked.insert(EDITED.to_owned(), "a known speed-hack build".to_owned());
+    server.network.set_blocked_content(blocked);
+    let edited = joins(&mut server, 71.0, Some(EDITED));
+    assert!(!edited.network.is_joined());
+    assert!(
+        saw(&edited, "known-bad build"),
+        "their device says why: {:?}",
+        edited.output
+    );
+    assert!(
+        server
+            .output
+            .iter()
+            .any(|line| line.contains("Refused") && line.contains("a known speed-hack build")),
+        "{:?}",
+        server.output
+    );
+    let refused = kept(&server, JOIN_CONTENT);
+    assert_eq!(refused.len(), 1);
+    assert_eq!(refused[0].player.user_id, 71);
+    // Another edited build isn't on the list: Standard lets it in.
+    let other = "3".repeat(64);
+    let other = joins(&mut server, 72.0, Some(&other));
+    assert!(other.network.is_joined(), "{:?}", other.output);
+    let same = joins(&mut server, 73.0, Some(OURS));
+    assert!(same.network.is_joined(), "{:?}", same.output);
+}
+
+/// A list set before hosting holds once the host starts.
+#[test]
+fn known_bad_builds_set_before_hosting_hold_once_it_starts() {
+    let castle = castle();
+    let mut world = castle.world;
+    let mut scripts = ScriptRuntime::new();
+    let mut network = Network::new(info());
+    let mut blocked = std::collections::BTreeMap::new();
+    blocked.insert(EDITED.to_owned(), "a cheat build".to_owned());
+    network.set_blocked_content(blocked);
+    network.host_in_memory(&mut world, &mut scripts, false);
+    let mut server = Device {
+        world,
+        scripts,
+        network,
+        output: Vec::new(),
+    };
+    let edited = joins(&mut server, 81.0, Some(EDITED));
+    assert!(!edited.network.is_joined());
+}
