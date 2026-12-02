@@ -326,3 +326,84 @@ fn polygons_are_fanned_and_left_handed_meshes_turned_round() {
         left.primitives[0].normals
     );
 }
+
+/// A layer `main.usda` in `folder` that references `reference`, plus a
+/// mesh of its own so it converts either way.
+fn referencing(folder: &Path, reference: &str) -> PathBuf {
+    let main = folder.join("main.usda");
+    std::fs::write(
+        &main,
+        format!(
+            "#usda 1.0\n(\n    defaultPrim = \"World\"\n)\n\ndef Xform \"World\"\n{{\n    def Mesh \"Own\"\n    {{{}    }}\n    def \"Prop\" (\n        prepend references = @{reference}@\n    )\n    {{\n    }}\n}}\n",
+            box_mesh([0.0; 3], [1.0; 3])
+        ),
+    )
+    .unwrap();
+    main
+}
+
+/// `convert` on another thread, or `None` if it hasn't finished in 20 s.
+fn convert_within_20_s(path: PathBuf) -> Option<Result<crate::Converted, crate::ConvertError>> {
+    let (done, wait) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = done.send(crate::convert(&path));
+    });
+    wait.recv_timeout(std::time::Duration::from_secs(20)).ok()
+}
+
+/// A reference to a layer in a sibling folder still composes.
+#[test]
+fn references_to_plain_files_are_followed() {
+    let folder = temp_folder("referenced");
+    std::fs::create_dir_all(folder.join("props")).unwrap();
+    std::fs::write(
+        folder.join("props/crate.usda"),
+        format!(
+            "#usda 1.0\n(\n    defaultPrim = \"Crate\"\n)\n\ndef Mesh \"Crate\"\n{{{}}}\n",
+            box_mesh([2.0; 3], [3.0; 3])
+        ),
+    )
+    .unwrap();
+    let main = referencing(&folder, "./props/crate.usda");
+    let (_, model) = convert_and_load(&main);
+    assert_eq!(
+        model.primitives.len(),
+        2,
+        "its own mesh and the referenced one"
+    );
+}
+
+/// SH-003: a file someone else made names a pipe, a device or a network
+/// share as a layer. Before, a pipe made converting wait forever, a device
+/// was read without end, and on Windows a share was signed in to.
+#[test]
+fn references_to_pipes_devices_and_shares_are_refused() {
+    let folder = temp_folder("hostile-references");
+    let mut hostile = vec![
+        "//203.0.113.9/share/x.usda".to_owned(),
+        "\\\\203.0.113.9\\share\\x.usda".to_owned(),
+    ];
+    #[cfg(unix)]
+    {
+        let pipe = folder.join("pipe.usda");
+        let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+        if made.is_ok_and(|status| status.success()) {
+            hostile.push(pipe.to_string_lossy().into_owned());
+        }
+        hostile.push("/dev/zero".to_owned());
+    }
+    for reference in hostile {
+        let main = referencing(&folder, &reference);
+        let converted = convert_within_20_s(main)
+            .unwrap_or_else(|| panic!("{reference}: still converting after 20 s"));
+        // The file's own mesh converts; the reference is left out.
+        assert!(converted.is_ok(), "{reference}: {:?}", converted.err());
+    }
+    assert!(super::resolver::is_remote(
+        "\\\\?\\UNC\\203.0.113.9\\share\\x.usda"
+    ));
+    assert!(super::resolver::is_remote("\\\\.\\PhysicalDrive0"));
+    assert!(!super::resolver::is_remote("\\\\?\\C:\\Users\\a\\x.usda"));
+    assert!(!super::resolver::is_remote("/home/a/x.usda"));
+    assert!(!super::resolver::is_remote("C:\\a\\x.usdz[inner/y.usda]"));
+}
