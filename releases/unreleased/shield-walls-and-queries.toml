@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "networking"
+title = "Honest players aren't kicked for walking into small floating parts"
+details = "Shield's wall check only counts a part a character's own walking would bump into, so a lamp or sign at chest height no longer gets an honest player kicked; sinking through floors is still caught. Servers that move players' characters also answer their collision queries faster."
+features = ["networking.multiplayer"]
+prs = [753]
