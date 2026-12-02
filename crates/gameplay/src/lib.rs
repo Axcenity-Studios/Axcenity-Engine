@@ -27,6 +27,7 @@ mod debris;
 pub mod description;
 mod description_system;
 pub mod dialogue;
+pub mod equipment;
 pub mod faction;
 pub mod gameplay_id;
 mod gameplay_service;
