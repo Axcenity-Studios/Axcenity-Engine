@@ -1,8 +1,9 @@
 //! `game:GetService("GameplayService")` (feature expansion AE-01.1): the
-//! gameplay framework's shared calls. So far `Check(condition, subject,
-//! other?)`, which tests a [`Condition`] (a JSON string or a Lua table)
-//! against the World and the project's factions table and returns `true`,
-//! or `false` and why not. Both sides have it; a
+//! gameplay framework's shared calls. `Check(condition, subject,
+//! other?)` tests a [`Condition`] (a JSON string or a Lua table) against
+//! the World and the project's factions table and returns `true`, or
+//! `false` and why not. `FindById(id)` is the Instance whose `GameplayId`
+//! attribute is `id` ([`crate::gameplay_id`]). Both sides have it; a
 //! ClientScript reads what its device has replicated.
 
 use std::rc::Rc;
@@ -14,6 +15,7 @@ use mlua::{FromLua, IntoLua, Lua, MetaMethod, MultiValue, UserData, UserDataMeth
 use serde_json::Value as Json;
 
 use crate::condition::{self, Check, Condition, Facts};
+use crate::gameplay_id::IdIndex;
 
 /// The GameplayService system. Both sides have one.
 #[derive(Clone, Copy, Default)]
@@ -52,6 +54,24 @@ impl UserData for LuaGameplayService {
                 Ok(out)
             },
         );
+        methods.add_method("FindById", |lua, _, id: Value| {
+            let Value::String(id) = id else {
+                return Err(mlua::Error::runtime(format!(
+                    "GameplayService:FindById: a gameplay ID is a string, not a {}",
+                    type_name(lua, &id)
+                )));
+            };
+            let id = id.to_string_lossy();
+            // Made before the world is lent, which borrows app data.
+            if lua.app_data_ref::<IdIndex>().is_none() {
+                lua.set_app_data(IdIndex::default());
+            }
+            let world = lent_world(lua)?;
+            let found = lua
+                .app_data_mut::<IdIndex>()
+                .and_then(|mut index| index.find(&world, &id));
+            Ok(found.map(LuaInstance))
+        });
         methods.add_meta_method(MetaMethod::ToString, |_, _, ()| Ok("GameplayService"));
     }
 }

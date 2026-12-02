@@ -1,6 +1,6 @@
 # Gameplay framework
 
-Feature expansion AE-01 ([design](../research/feature-expansion/ae-01-gameplay.md)): the shared pieces that abilities, quests, shops, recipes and AI build on. Code: `crates/gameplay/src/condition.rs` (conditions, no Lua in it), `gameplay_service.rs` (`GameplayService`) and `faction.rs` (factions and `FactionService`). Tags, including `HasTagUnder` and `GetTaggedUnder`, are in [api-core.md](api-core.md); stats (`GetStatBase`, `SetStatBase`, Effects as modifiers) in [api-abilities.md](api-abilities.md#stats). The example is `crates/samples/projects/gameplay-foundations`: a factions, an abilities and an effects table; Q smites the factions the hero's is hostile to, once a `Requires` condition (Level 2, no `Status` tag) holds; Rage, Blessing and Frost change Strength as a stat, by their stacking policies. Its game tests are in `tests/`.
+Feature expansion AE-01 ([design](../research/feature-expansion/ae-01-gameplay.md)): the shared pieces that abilities, quests, shops, recipes and AI build on. Code: `crates/gameplay/src/condition.rs` (conditions, no Lua in it), `gameplay_service.rs` (`GameplayService`), `gameplay_id.rs` (`FindById`) and `faction.rs` (factions and `FactionService`). Tags, including `HasTagUnder` and `GetTaggedUnder`, are in [api-core.md](api-core.md); stats (`GetStatBase`, `SetStatBase`, Effects as modifiers) in [api-abilities.md](api-abilities.md#stats). The example is `crates/samples/projects/gameplay-foundations`: a factions, an abilities and an effects table; Q smites the factions the hero's is hostile to, once a `Requires` condition (Level 2, no `Status` tag) holds; Rage, Blessing and Frost change Strength as a stat, by their stacking policies. Its game tests are in `tests/`.
 
 ## Conditions
 
@@ -33,11 +33,13 @@ A data table's `condition` column holds conditions as text; the Data Table tab r
 `game:GetService("GameplayService")`, on both sides. A ClientScript reads what its device has replicated.
 
 - `Check(condition, subject, other?)` returns `true`, or `false` and the first reason it fails in words: "its Mana is 5, below 20", "it has the tag Status.Stunned", "the other hasn't the tag Shop". `condition` is JSON text (parsed once and kept) or a table; `subject` and `other` are Instances, usually Models. A condition that can't be read is an error that names the bad part ("the attribute Mana needs `atLeast`, `atMost` or `equals`").
+- `FindById(id)` is the Instance in the game whose `GameplayId` string attribute is `id`, or nil (`crates/gameplay/src/gameplay_id.rs`). Instance IDs change between runs, so game data that must name an Instance (a shop's keeper, a quest's chest) names its gameplay ID. Each runtime remembers where it last found each ID and checks it's still true, so finding one again is one look; only an ID it hasn't found walks the game. IDs should be unique; with two, which one is found isn't fixed. A non-string is an error.
 
 ```lua
 local Gameplay = game:GetService("GameplayService")
 local ok, why = Gameplay:Check({ attribute = "Mana", atLeast = 20 }, character)
 if not ok then print(why) end
+local keeper = Gameplay:FindById("shop.keeper")
 ```
 
 ## Factions
