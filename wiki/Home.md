@@ -89,6 +89,7 @@ The engine's persistent engineering memory: what exists, why it exists, how it w
 
 | Date | Page | Change |
 |---|---|---|
+| 2026-12-02 | Editor/Specialized-Editors | Tree Studio realism pass: real-size leaf sprays, PBR bark and leaves, species gallery |
 | 2026-12-02 | Engine-Systems/Terrain | Painted grass: the Terrain Studio's Grass brush and `PaintSlot` |
 | 2026-12-01 | Architecture-Decisions/ADR-0058 | The repository ships only content it may redistribute; samples and the Humanoid template move to the default humanoid |
 | 2026-12-01 | Architecture-Decisions/ADR-0055 | Axcenity's own API names landed, with Update Scripts and the content moved to them |
