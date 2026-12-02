@@ -64,4 +64,4 @@ Per boundary: the classes that apply, what existing tests already guard, and the
 
 | Date | Mode | Commit | Boundaries | Result | PR |
 |---|---|---|---|---|---|
-| 2026-12-02 | Baseline (method added) | `c1f3d6d` | All mapped | Security test set run; secrets scan clean | this PR |
+| 2026-12-02 | Baseline (method added) | `c1f3d6d` | All mapped | Security test set passed (after fixing an unrelated release-history entry that failed the updater's end-to-end tests); secrets scan clean | this PR |
