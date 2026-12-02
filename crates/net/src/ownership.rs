@@ -26,8 +26,8 @@ use axcenity_shield::{EvidenceValue, MovementAllowance, MovementPolicy, Observat
 
 use crate::motion::{Motion, PartState, exact_motion};
 use crate::movement::{
-    IN_THE_AIR, PART_THROUGH_WALL, PART_TOO_FAST, SEAT_REFUSED, Strikes, THROUGH_WALL, TOO_FAST,
-    below_the_world, character_through_wall, clings, highest, supported, through_wall,
+    IN_THE_AIR, PART_THROUGH_WALL, PART_TOO_FAST, SEAT_REFUSED, StillParts, Strikes, THROUGH_WALL,
+    TOO_FAST, below_the_world, character_through_wall, clings, highest, supported, through_wall,
 };
 use crate::replicate::{Op, Update};
 
@@ -351,6 +351,8 @@ pub struct CharacterCheck {
     seat: Option<Option<u64>>,
     /// Where each part a SplineFollower moves was at the last update.
     carriers: BTreeMap<InstanceId, Vector3>,
+    /// Which parts its wall check met have stayed put (Shield Phase 11).
+    still: StillParts,
     /// The unanchored part under the character at the last update, and
     /// where it was: physics moves it, and the device carries the
     /// character with it (advanced physics AP2a).
@@ -719,7 +721,9 @@ impl CharacterCheck {
                 check.assets,
                 controller,
                 collision_group(world, root),
-                check.characters.to_vec(),
+                check.characters,
+                &mut self.still,
+                now,
                 was,
                 to,
             )
