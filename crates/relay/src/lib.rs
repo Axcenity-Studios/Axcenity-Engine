@@ -65,6 +65,12 @@ const CONTROL_WRITE: Duration = Duration::from_secs(10);
 /// host punch towards it, and a UDP source can be forged (EA07-8).
 const NEW_PLAYERS_PER_ADDRESS: u32 = 10;
 const NEW_PLAYERS_PER_GAME: u32 = 64;
+/// A bound player's `Bind` is answered at most this often. The answer
+/// (`Bound`, with two addresses as text) is several times the size of the
+/// `Bind`, and a forged source that is already bound isn't a new player,
+/// so without this the relay would reflect it to that address at any rate
+/// (SH-001). Players send `Bind` every 250 ms until answered.
+const BIND_ANSWER_EVERY: Duration = Duration::from_millis(200);
 
 /// How a relay runs.
 #[derive(Clone, Debug)]
@@ -196,6 +202,8 @@ struct Player {
     seen: Instant,
     /// When the host was last asked to punch towards it.
     punched: Option<Instant>,
+    /// When its last `Bind` was answered.
+    answered: Option<Instant>,
 }
 
 /// How many free UDP ports [`bind_udp_and_tcp`] tries when port 0's pick
@@ -464,12 +472,20 @@ fn bind(shared: &Shared, code: &[u8; CODE_LENGTH], from: SocketAddr) {
                 id: next_id,
                 seen: now,
                 punched: None,
+                answered: None,
             });
             if player.id == next_id {
                 game.next_id += 1;
                 game.by_id.insert(next_id, from);
             }
             player.seen = now;
+            if player
+                .answered
+                .is_some_and(|at| now.duration_since(at) < BIND_ANSWER_EVERY)
+            {
+                return;
+            }
+            player.answered = Some(now);
             if game.host.is_some()
                 && player
                     .punched

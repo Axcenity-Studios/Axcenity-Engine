@@ -330,3 +330,196 @@ fn new_players_are_counted_per_second() {
     let later = now + Duration::from_secs(1);
     assert!(super::allow_per_second(&mut window, later, 10));
 }
+
+/// SH-001: a forged `Bind` from an address that is already bound isn't a
+/// new player, so the per-address limit didn't apply, and each one got a
+/// `Bound` several times its size: the relay reflected it at any rate.
+#[test]
+fn a_bound_players_repeated_binds_are_answered_at_most_every_200_ms() {
+    let relay = relay();
+    let (_control, code, _, _game) = host(&relay);
+    let player = udp();
+    bind(&relay, &player, &code);
+    let code_bytes: [u8; 6] = code.as_bytes().try_into().unwrap();
+    let packet = Packet::Bind { code: code_bytes }.to_bytes();
+    // Past the first answer's window, then a burst well inside one window.
+    std::thread::sleep(Duration::from_millis(250));
+    for _ in 0..50 {
+        player.send_to(&packet, local(relay.port())).unwrap();
+    }
+    player
+        .set_read_timeout(Some(Duration::from_millis(150)))
+        .unwrap();
+    let mut answers = 0;
+    let mut buffer = [0u8; 2048];
+    while let Ok((len, _)) = player.recv_from(&mut buffer) {
+        if matches!(Packet::read(&buffer[..len]), Some(Packet::Bound(_))) {
+            answers += 1;
+        }
+    }
+    assert_eq!(answers, 1, "one answer for a burst of 50 Binds");
+    // A player whose answer was lost asks again 250 ms later, and is
+    // answered.
+    player
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    assert!(matches!(bind(&relay, &player, &code), Bound::To { .. }));
+}
+
+/// xorshift64*: enough randomness for fuzzing, no dependency (as `net`'s
+/// `decode_fuzz_tests`).
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 >> 12;
+        self.0 ^= self.0 << 25;
+        self.0 ^= self.0 >> 27;
+        self.0.wrapping_mul(0x2545_f491_4f6c_dd1d)
+    }
+
+    fn below(&mut self, n: usize) -> usize {
+        (self.next() % n.max(1) as u64) as usize
+    }
+
+    /// `bytes` with a few bytes changed, cut, repeated or added.
+    fn mutate(&mut self, bytes: &[u8]) -> Vec<u8> {
+        let mut out = bytes.to_vec();
+        for _ in 0..1 + self.below(4) {
+            match self.below(5) {
+                0 if !out.is_empty() => {
+                    let at = self.below(out.len());
+                    out[at] = self.next() as u8;
+                }
+                1 if !out.is_empty() => out.truncate(self.below(out.len())),
+                2 => {
+                    let at = self.below(out.len() + 1);
+                    out.insert(at, self.next() as u8);
+                }
+                3 if !out.is_empty() => {
+                    let from = self.below(out.len());
+                    let piece = out[from..].to_vec();
+                    out.extend(piece);
+                }
+                _ => out.push(self.next() as u8),
+            }
+        }
+        out
+    }
+}
+
+/// Mutated packets per test: 100,000 unless `AXCENITY_FUZZ_ROUNDS` says
+/// otherwise.
+fn rounds() -> usize {
+    std::env::var("AXCENITY_FUZZ_ROUNDS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(100_000)
+}
+
+fn seed_packets() -> Vec<Vec<u8>> {
+    let to: SocketAddr = "[2001:db8::1]:47800".parse().unwrap();
+    [
+        Packet::Data {
+            player: 7,
+            payload: b"netcode",
+        },
+        Packet::Punch,
+        Packet::Host { secret: [9; 16] },
+        Packet::Bind { code: *b"K7QM2P" },
+        Packet::Bound(Bound::To {
+            host: Some(to),
+            you: "203.0.113.4:47800".parse().unwrap(),
+        }),
+        Packet::Bound(Bound::NoGame),
+        Packet::Bound(Bound::Full),
+    ]
+    .iter()
+    .map(Packet::to_bytes)
+    .collect()
+}
+
+/// Anyone on the internet can send the relay UDP (B3): changed, cut short
+/// and random packets are read as a relay packet or as none, never a
+/// panic, and a packet that reads back writes the same bytes again.
+#[test]
+fn mutated_and_random_relay_packets_never_panic() {
+    let seeds = seed_packets();
+    let mut rng = Rng(0x5eed_0001);
+    for round in 0..rounds() {
+        let bytes = if round % 8 == 0 {
+            let mut random = b"AXR".to_vec();
+            random.extend((0..rng.below(64)).map(|_| rng.next() as u8));
+            random
+        } else {
+            rng.mutate(&seeds[rng.below(seeds.len())])
+        };
+        if let Some(packet) = Packet::read(&bytes) {
+            // Reading is total and writing is its inverse for what reads.
+            let again = packet.to_bytes();
+            assert_eq!(Packet::read(&again), Some(packet));
+        }
+    }
+}
+
+/// Control lines come from anyone who opens a TCP connection: changed and
+/// over-long lines are an error, never a panic, and no line longer than
+/// the limit is read.
+#[test]
+fn mutated_control_lines_are_errors_not_panics() {
+    let seeds: Vec<Vec<u8>> = [
+        serde_json::to_vec(&ToRelay::Host {
+            game: "Castle".to_owned(),
+            reclaim: Some(("K7QM2P".to_owned(), "00".repeat(16))),
+        }),
+        serde_json::to_vec(&ToRelay::Data {
+            id: 9,
+            secret: "ab".repeat(16),
+        }),
+        serde_json::to_vec(&ToRelay::Join {
+            code: "K7QM2P".to_owned(),
+        }),
+    ]
+    .into_iter()
+    .map(Result::unwrap)
+    .collect();
+    let mut rng = Rng(0x5eed_0002);
+    for _ in 0..rounds() / 4 {
+        let mut line = rng.mutate(&seeds[rng.below(seeds.len())]);
+        line.retain(|b| *b != b'\n');
+        line.push(b'\n');
+        let _ = read_line::<ToRelay>(&mut line.as_slice());
+    }
+    // A line past the limit stops at the limit.
+    let mut long = vec![b'a'; super::protocol::MOST_LINE_BYTES * 4];
+    long.push(b'\n');
+    let mut reader = long.as_slice();
+    assert!(read_line::<ToRelay>(&mut reader).is_err());
+    assert!(reader.len() > super::protocol::MOST_LINE_BYTES * 2);
+}
+
+/// A live relay that is sent thousands of hostile datagrams still binds a
+/// real player and forwards its packets.
+#[test]
+fn a_relay_sent_hostile_datagrams_keeps_working() {
+    let relay = relay();
+    let (_control, code, _, game) = host(&relay);
+    let attacker = udp();
+    let seeds = seed_packets();
+    let mut rng = Rng(0x5eed_0003);
+    for _ in 0..5_000 {
+        let bytes = rng.mutate(&seeds[rng.below(seeds.len())]);
+        let _ = attacker.send_to(&bytes, local(relay.port()));
+    }
+    let player = udp();
+    assert!(matches!(bind(&relay, &player, &code), Bound::To { .. }));
+    player.send_to(b"\x05hello", local(relay.port())).unwrap();
+    loop {
+        let (bytes, _) = receive(&game);
+        if let Some(Packet::Data { payload, .. }) = Packet::read(&bytes)
+            && payload == b"\x05hello"
+        {
+            break;
+        }
+    }
+}
