@@ -58,6 +58,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "FracturePattern",
         items: &["Uniform", "Impact"],
     },
+    // How a Fracture breaks (advanced physics AP3b).
+    PropertyEnum {
+        name: "FractureDamageMode",
+        items: &["Shatter", "Progressive"],
+    },
     // What a MeshPart or UnionPart collides as (Phase 50, R15.2).
     PropertyEnum {
         name: "CollisionFidelity",

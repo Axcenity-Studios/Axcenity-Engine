@@ -507,6 +507,24 @@ impl Physics {
         self.vehicles = vehicles::read(world, &self.parts, &self.rapier.bodies, &self.rolling);
         self.rolling.retain(|id, _| world.contains(*id));
         self.breakables = fracture::breakables(world, &self.parts);
+        // A Progressive Fracture's pieces break further (AP3b).
+        for state in self.progressive.values() {
+            let Some(breakable) = world
+                .get(state.fracture)
+                .map(|instance| fracture::Breakable {
+                    fracture: state.fracture,
+                    progressive: true,
+                    threshold: fracture::threshold_of(instance),
+                })
+            else {
+                continue;
+            };
+            for piece in state.pieces() {
+                if self.parts.contains_key(&piece) {
+                    self.breakables.insert(piece, breakable);
+                }
+            }
+        }
     }
 
     /// True if the parts `members`, with this `root`, already make up one

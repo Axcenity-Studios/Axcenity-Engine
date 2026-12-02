@@ -3080,8 +3080,17 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Fracture,
         Function {
             name: "Shatter",
-            doc: "Replaces the part with its pieces before the next physics step, flying away from `point` (the part's middle if nil) at up to `force` ÷ the part's mass units a second: that much for the nearest pieces, half for the farthest. Fires Shattered. Does nothing until Generate has made the pieces.",
+            doc: "Replaces the part with its pieces before the next physics step, flying away from `point` (the part's middle if nil) at up to `force` ÷ the part's mass units a second: that much for the nearest pieces, half for the farthest. Fires Shattered. In Progressive DamageMode it lets every piece go, the ones still standing included. Does nothing until Generate has made the pieces.",
             params: &[("point", "Vector3?"), ("force", "number?")],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Fracture,
+        Function {
+            name: "Damage",
+            doc: "A Progressive Fracture (DamageMode) takes a hit at `point` with `amount` as its force before the next physics step, as an impact would: the pieces near it take damage, falling off to none about two pieces' size away, and break off past Strength or part where their damage passes ConnectionStrength times the face they share. What no longer reaches a support falls as one welded piece. Fires Shattered when the part first breaks. Does nothing to a Fracture in Shatter mode, or until Generate has made the pieces.",
+            params: &[("point", "Vector3"), ("amount", "number")],
             returns: "()",
         },
     ),

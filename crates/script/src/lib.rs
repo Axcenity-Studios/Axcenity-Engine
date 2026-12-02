@@ -226,12 +226,15 @@ struct ParticleEmits(Vec<(InstanceId, u32)>);
 struct Shatters(Vec<Shatter>);
 
 /// A script's `fracture:Shatter(point, force)`: the Fracture, where the
-/// pieces fly from (`None` for the part's middle), and how hard.
+/// pieces fly from (`None` for the part's middle), and how hard. Or, with
+/// `damage`, its `fracture:Damage(point, amount)` (advanced physics AP3b):
+/// a hit on a Progressive Fracture at `point` with `amount` as its force.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shatter {
     pub fracture: InstanceId,
     pub point: Option<axcenity_core::Vector3>,
     pub force: f32,
+    pub damage: bool,
 }
 
 /// How many recent `workspace:Raycast` calls the editor overlay can show.
@@ -985,9 +988,10 @@ impl ScriptRuntime {
         std::mem::take(&mut self.particle_emits)
     }
 
-    /// Takes the `fracture:Shatter(point, force)` calls since the last
-    /// call, in order, for the host to hand to physics
-    /// (`Physics::shatter`) before it steps.
+    /// Takes the `fracture:Shatter(point, force)` and
+    /// `fracture:Damage(point, amount)` calls since the last call, in
+    /// order, for the host to hand to physics (`Physics::shatter`,
+    /// `Physics::damage`) before it steps.
     pub fn take_shatters(&mut self) -> Vec<Shatter> {
         std::mem::take(&mut self.shatters)
     }

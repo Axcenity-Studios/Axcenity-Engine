@@ -533,6 +533,7 @@ pub enum EnumType {
     OrientationAlignmentMode,
     RaycastFilterType,
     FracturePattern,
+    FractureDamageMode,
     CollisionFidelity,
     ProximityPromptExclusivity,
     HumanoidStateType,
@@ -607,6 +608,7 @@ impl EnumType {
         EnumType::OrientationAlignmentMode,
         EnumType::RaycastFilterType,
         EnumType::FracturePattern,
+        EnumType::FractureDamageMode,
         EnumType::CollisionFidelity,
         EnumType::ProximityPromptExclusivity,
         EnumType::HumanoidStateType,
@@ -678,6 +680,7 @@ impl EnumType {
             EnumType::OrientationAlignmentMode => "OrientationAlignmentMode",
             EnumType::RaycastFilterType => "RaycastFilterType",
             EnumType::FracturePattern => "FracturePattern",
+            EnumType::FractureDamageMode => "FractureDamageMode",
             EnumType::CollisionFidelity => "CollisionFidelity",
             EnumType::ProximityPromptExclusivity => "ProximityPromptExclusivity",
             EnumType::HumanoidStateType => "HumanoidStateType",
@@ -745,6 +748,7 @@ impl EnumType {
             | EnumType::PositionAlignmentMode
             | EnumType::OrientationAlignmentMode
             | EnumType::FracturePattern
+            | EnumType::FractureDamageMode
             | EnumType::CollisionFidelity
             | EnumType::ReverbType
             | EnumType::RollOffMode
@@ -898,6 +902,7 @@ impl LuaEnumItem {
             | EnumType::OrientationAlignmentMode
             | EnumType::RaycastFilterType
             | EnumType::FracturePattern
+            | EnumType::FractureDamageMode
             | EnumType::CollisionFidelity
             | EnumType::ProximityPromptExclusivity
             | EnumType::HumanoidStateType

@@ -1,0 +1,9 @@
+category = "feature"
+subsystem = "physics"
+title = "Walls that break a piece at a time"
+details = "A Fracture can now break progressively: set its DamageMode to Progressive and hits only knock out the pieces near them, while the rest stands. Pieces break off past Strength, cracks open where ConnectionStrength gives, and anything no longer resting on its supports falls as one solid chunk. Scripts can call fracture:Damage(point, amount) for explosions and the like. MaxReleasesPerStep and MaxActivePieces keep big breaks cheap. Generate the pieces again so the Fracture knows which pieces touch. Games on this version can't play with older ones (network protocol 39)."
+features = ["physics.destruction"]
+prs = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -3248,6 +3248,22 @@ impl ClassName {
                 // The pieces' file, set by Generate, such as
                 // "assets/models/Pane.fracture.glb". Empty: not generated yet.
                 ("PiecesId", Value::String(String::new())),
+                // Shatter: one hit past Threshold breaks the whole part.
+                // Progressive (AP3b): hits damage the pieces near them; a
+                // piece breaks off past Strength, and pieces part where
+                // their damage passes ConnectionStrength times the face
+                // they share. What no longer reaches a support falls.
+                ("DamageMode", fracture_damage_mode("Shatter")),
+                // Damage a piece takes before it breaks off on its own.
+                ("Strength", Value::Number(200.0)),
+                // Damage two pieces take between them, per unit of the face
+                // they share, before they part.
+                ("ConnectionStrength", Value::Number(100.0)),
+                // Pieces let go in one physics step at most; the rest wait.
+                ("MaxReleasesPerStep", Value::Number(16.0)),
+                // Pieces broken off that may be about at once; past it the
+                // oldest go early. 0: no limit.
+                ("MaxActivePieces", Value::Number(128.0)),
             ],
             ClassName::Health => vec![
                 ("MaxHealth", Value::Number(100.0)),
@@ -3904,6 +3920,14 @@ fn break_properties() -> [(&'static str, Value); 2] {
 fn fracture_pattern(item: &str) -> Value {
     Value::EnumItem(EnumItem {
         enum_name: "FracturePattern".to_owned(),
+        item: item.to_owned(),
+    })
+}
+
+/// A Fracture's `DamageMode` item: Shatter or Progressive.
+fn fracture_damage_mode(item: &str) -> Value {
+    Value::EnumItem(EnumItem {
+        enum_name: "FractureDamageMode".to_owned(),
         item: item.to_owned(),
     })
 }

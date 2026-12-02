@@ -4,7 +4,7 @@ type: system
 status: current
 implementation: implemented
 crates: [physics]
-source: [crates/physics/src/lib.rs, crates/physics/src/sync.rs, crates/physics/src/assembly.rs, crates/physics/src/joints.rs, crates/physics/src/movers.rs, crates/physics/src/vehicles.rs, crates/physics/src/fracture.rs, crates/physics/src/query.rs, crates/physics/src/shapes.rs, crates/physics/src/material.rs, crates/physics/src/mass.rs, crates/physics/src/api.rs, crates/physics/src/drag.rs]
+source: [crates/physics/src/lib.rs, crates/physics/src/sync.rs, crates/physics/src/assembly.rs, crates/physics/src/joints.rs, crates/physics/src/movers.rs, crates/physics/src/vehicles.rs, crates/physics/src/fracture.rs, crates/physics/src/progressive.rs, crates/physics/src/query.rs, crates/physics/src/shapes.rs, crates/physics/src/material.rs, crates/physics/src/mass.rs, crates/physics/src/api.rs, crates/physics/src/drag.rs]
 docs: [docs/architecture/physics.md, docs/architecture/fracture.md, docs/architecture/solid-modeling.md, crates/physics/CLAUDE.md]
 verified: 2026-11-11
 verified_commit: 19c7179d
@@ -14,7 +14,7 @@ tags: [system/physics]
 # Physics
 
 > [!summary]
-> `physics` simulates the World's unanchored parts with **rapier3d 0.36** (feature `parallel`, on physics' **own rayon pool of at most 12 threads**) at a **fixed 60 Hz** (accumulator, at most 10 steps a frame), and hosts **draw moving parts between steps** (interpolation, G3). Welded parts are one rapier body (assemblies); joints, movers, ray-cast vehicles, ragdolls, breaking joints and shattering Fractures sit on top. It finds script changes by comparing each part with what it last read or wrote, and writes poses and velocities back once per frame. Spatial queries (`raycast`, `shapecast`, `parts_in_*`) never step or write. **Implemented.**
+> `physics` simulates the World's unanchored parts with **rapier3d 0.36** (feature `parallel`, on physics' **own rayon pool of at most 12 threads**) at a **fixed 60 Hz** (accumulator, at most 10 steps a frame), and hosts **draw moving parts between steps** (interpolation, G3). Welded parts are one rapier body (assemblies); joints, movers, ray-cast vehicles, ragdolls, breaking joints, shattering Fractures and Progressive ones that break a piece at a time into welded chunks (AP3b) sit on top. It finds script changes by comparing each part with what it last read or wrote, and writes poses and velocities back once per frame. Spatial queries (`raycast`, `shapecast`, `parts_in_*`) never step or write. **Implemented.**
 
 ## Architecture
 
@@ -75,7 +75,7 @@ rapier keeps its defaults (4 iterations, a stabilization pass): fewer made stack
 
 ## Testing
 
-`cargo nextest run -p axcenity-physics` (128 tests: `sync_tests.rs`, `assembly_tests.rs`, `joint_tests.rs`, `break_tests.rs`, `fracture_tests.rs`, `vehicle_tests.rs`, `query_tests.rs`, `mover_tests.rs`); player tests for vehicles, ragdolls, destruction.
+`cargo nextest run -p axcenity-physics` (128 tests: `sync_tests.rs`, `assembly_tests.rs`, `joint_tests.rs`, `break_tests.rs`, `fracture_tests.rs`, `progressive_tests.rs`, `vehicle_tests.rs`, `query_tests.rs`, `mover_tests.rs`); player tests for vehicles, ragdolls, destruction.
 
 ## Limitations
 
