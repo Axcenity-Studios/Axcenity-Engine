@@ -79,6 +79,9 @@ pub enum Insertable {
     /// An invisible box that sets the weather inside it: a shelter from
     /// rain and snow as made.
     WeatherVolume,
+    /// A box full of water to its top, drawn as water: things float in it
+    /// and characters swim in it.
+    WaterVolume,
     /// A big GraphicsVolume of haze: a FogEffect with a Density in it, lit
     /// by the sun (shafts) and lamps (LE2).
     FogVolume,
@@ -443,6 +446,7 @@ impl Insertable {
             Insertable::LensEffect(class) => class.as_str(),
             Insertable::GraphicsVolume => "Graphics Volume",
             Insertable::WeatherVolume => "Weather Volume",
+            Insertable::WaterVolume => "Water Volume",
             Insertable::FogVolume => "Fog Volume",
             Insertable::InteriorVolume => "Interior",
             Insertable::ExposureEffect => "Exposure",
@@ -534,6 +538,7 @@ impl Insertable {
                 ClassName::GraphicsVolume
             }
             Insertable::WeatherVolume => ClassName::WeatherVolume,
+            Insertable::WaterVolume => ClassName::WaterVolume,
             Insertable::ExposureEffect => ClassName::ExposureEffect,
             Insertable::FogEffect => ClassName::FogEffect,
             Insertable::BloomEffect => ClassName::BloomEffect,
@@ -725,6 +730,12 @@ pub fn create(world: &mut World, what: Insertable, position: Vector3) -> Instanc
         Insertable::ReverbZone | Insertable::GraphicsVolume | Insertable::WeatherVolume => vec![(
             "Position",
             Value::Vector3(Vector3::new(position.x, position.y + 6.0, position.z)),
+        )],
+        // A pool sunk into the ground at the focus point, its surface a
+        // unit below it, so it reads as water at once and can be raised.
+        Insertable::WaterVolume => vec![(
+            "Position",
+            Value::Vector3(Vector3::new(position.x, position.y - 3.0, position.z)),
         )],
         // Big enough to walk into, with its bottom on the ground.
         Insertable::DamageZone => vec![

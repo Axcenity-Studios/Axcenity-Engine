@@ -1744,6 +1744,13 @@ pub fn insert_hint(what: Insertable) -> String {
              (deeper snow, wetter). Fit it to the space; where volumes overlap, the higher \
              Priority wins."
         }
+        Insertable::WaterVolume => {
+            "Insert a Water Volume: a 32 × 8 × 32 box full of water to its top, drawn as \
+             water. Things float in it by their density against its FluidDensity (1, fresh \
+             water: Wood floats, Metal sinks) and characters swim in it. Resize it to fit a \
+             pool, pond or tank; WaterCurrent makes it flow. For lakes and seas, a Terrain's \
+             own Water floods its hollows."
+        }
         Insertable::FogVolume => {
             "Insert a Fog Volume: a big invisible box of haze (200 × 60 × 200 units) that the \
              sun's light shines through in shafts, lit by lamps too. Resize it to fit; its Fog \

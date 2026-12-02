@@ -85,6 +85,7 @@ const WORLD: &[Insertable] = &[
     Insertable::Folder,
     Insertable::GraphicsVolume,
     Insertable::WeatherVolume,
+    Insertable::WaterVolume,
     Insertable::ProjectedDecal,
     Insertable::Sound,
     Insertable::ReverbZone,

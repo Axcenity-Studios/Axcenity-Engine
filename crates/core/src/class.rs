@@ -269,6 +269,12 @@ pub enum ClassName {
     /// finds. By default it's a shelter: an interior, dry and bare. Where
     /// volumes overlap, the higher `Priority` wins.
     WeatherVolume,
+    /// A part full of water to its top (advanced physics AP1): drawn as
+    /// water, and the water things float in and characters swim in
+    /// (`FluidDensity`, `FluidDrag`, `WaterCurrent`, `Buoyancy`,
+    /// `Swimmable`). Always a box, whatever its Shape. Where waters
+    /// overlap, the higher `Priority` wins (a Terrain's water is 0).
+    WaterVolume,
     /// Inside a GraphicsVolume: the exposure there, in place of Lighting's.
     ExposureEffect,
     /// Inside a GraphicsVolume: distance fog there, in place of the world's.
@@ -607,6 +613,7 @@ impl ClassName {
         ClassName::MotionBlurEffect,
         ClassName::GraphicsVolume,
         ClassName::WeatherVolume,
+        ClassName::WaterVolume,
         ClassName::ExposureEffect,
         ClassName::FogEffect,
         ClassName::BloomEffect,
@@ -761,6 +768,7 @@ impl ClassName {
             ClassName::MotionBlurEffect => "MotionBlurEffect",
             ClassName::GraphicsVolume => "GraphicsVolume",
             ClassName::WeatherVolume => "WeatherVolume",
+            ClassName::WaterVolume => "WaterVolume",
             ClassName::ExposureEffect => "ExposureEffect",
             ClassName::FogEffect => "FogEffect",
             ClassName::BloomEffect => "BloomEffect",
@@ -861,6 +869,7 @@ impl ClassName {
             | ClassName::ReverbZone
             | ClassName::GraphicsVolume
             | ClassName::WeatherVolume
+            | ClassName::WaterVolume
             | ClassName::SpawnLocation => &["Part", "BasePart", "PVInstance"],
             ClassName::VehicleSeat => &["Seat", "Part", "BasePart", "PVInstance"],
             ClassName::Model => &["PVInstance"],
@@ -923,8 +932,8 @@ impl ClassName {
     }
 
     /// A Part or one of the classes that are Parts: NegateOperation, Seat,
-    /// VehicleSeat, DamageZone, ReverbZone, GraphicsVolume, WeatherVolume
-    /// and SpawnLocation. They have a
+    /// VehicleSeat, DamageZone, ReverbZone, GraphicsVolume, WeatherVolume,
+    /// WaterVolume and SpawnLocation. They have a
     /// `Shape`, a `Material` and the rest.
     pub fn is_part(self) -> bool {
         matches!(
@@ -937,6 +946,7 @@ impl ClassName {
                 | ClassName::ReverbZone
                 | ClassName::GraphicsVolume
                 | ClassName::WeatherVolume
+                | ClassName::WaterVolume
                 | ClassName::SpawnLocation
         )
     }
@@ -2433,6 +2443,7 @@ impl ClassName {
             | ClassName::ReverbZone
             | ClassName::GraphicsVolume
             | ClassName::WeatherVolume
+            | ClassName::WaterVolume
             | ClassName::SpawnLocation => {
                 let material = Material::Plastic;
                 let preset = material.preset();
@@ -2605,6 +2616,32 @@ impl ClassName {
                         ("Priority", Value::Number(0.0)),
                     ]);
                 }
+                if self == ClassName::WaterVolume {
+                    // A pool to wade into: drawn as water on its top face,
+                    // nothing to bump into or click.
+                    for (name, value) in [
+                        ("Anchored", Value::Bool(true)),
+                        ("CanCollide", Value::Bool(false)),
+                        ("CanQuery", Value::Bool(false)),
+                        ("CastShadow", Value::Bool(false)),
+                        // Tints what's seen through the water.
+                        ("Color", Value::Color3(Color3::new(0.85, 0.97, 1.0))),
+                        ("Size", Value::Vector3(Vector3::new(32.0, 8.0, 32.0))),
+                    ] {
+                        if let Some(slot) = properties.iter_mut().find(|(n, _)| *n == name) {
+                            slot.1 = value;
+                        }
+                    }
+                    properties.push(("Enabled", Value::Bool(true)));
+                    properties.extend(water_look_properties());
+                    properties.extend(water_physics_properties());
+                    properties.push((
+                        // Where waters overlap, the higher one wins, then the
+                        // higher surface. A Terrain's water is 0.
+                        "Priority",
+                        Value::Number(0.0),
+                    ));
+                }
                 if self == ClassName::SpawnLocation {
                     // A pad to stand on.
                     for (name, value) in [
@@ -2731,14 +2768,13 @@ impl ClassName {
                 // reflections (`docs/terrain.md`).
                 ("Water", Value::Bool(false)),
                 ("WaterLevel", Value::Number(0.0)),
-                ("WaterColor", Value::Color3(Color3::new(0.02, 0.16, 0.22))),
-                ("WaterClarity", Value::Number(4.0)),
-                ("WaveHeight", Value::Number(0.25)),
-                ("WaveLength", Value::Number(12.0)),
-                ("WaveSpeed", Value::Number(1.0)),
-                ("WaveDirection", Value::Number(0.0)),
-                ("WaveVariation", Value::Number(0.6)),
-            ],
+            ]
+            .into_iter()
+            .chain(water_look_properties())
+            // What its flood and painted water do to what's in them
+            // (advanced physics AP1, `docs/architecture/water.md`).
+            .chain(water_physics_properties())
+            .collect(),
             ClassName::TerrainLayer => vec![
                 // The material: a tint, the texture maps (files relative to
                 // the project, empty for none) and how they're read, as on a
@@ -3763,6 +3799,7 @@ impl ClassName {
             | ClassName::ReverbZone
             | ClassName::GraphicsVolume
             | ClassName::WeatherVolume
+            | ClassName::WaterVolume
             | ClassName::SpawnLocation => &["Touched", "TouchEnded"],
             // `OnServerEvent` fires in Scripts for each `FireServer`, and
             // `OnClientEvent` in LocalScripts for each `FireClient`.
@@ -3959,6 +3996,44 @@ fn collision_fidelity(item: &str) -> Value {
 
 /// What Parts and MeshParts share about what they collide with, touch and
 /// are found by (Phase 38).
+/// How water looks: a Terrain's flood and painted water, and a WaterVolume
+/// (`docs/rendering/water.md`).
+fn water_look_properties() -> [(&'static str, Value); 7] {
+    [
+        ("WaterColor", Value::Color3(Color3::new(0.02, 0.16, 0.22))),
+        ("WaterClarity", Value::Number(4.0)),
+        ("WaveHeight", Value::Number(0.25)),
+        ("WaveLength", Value::Number(12.0)),
+        ("WaveSpeed", Value::Number(1.0)),
+        ("WaveDirection", Value::Number(0.0)),
+        ("WaveVariation", Value::Number(0.6)),
+    ]
+}
+
+/// What water does to what's in it (`core::water::WaterPhysics`; advanced
+/// physics AP1).
+fn water_physics_properties() -> [(&'static str, Value); 7] {
+    [
+        // Like parts' Density: 1 is fresh water's, so Wood floats, Metal
+        // sinks and Plastic (1.0) hovers.
+        (
+            "FluidDensity",
+            Value::Number(crate::water::DEFAULT_FLUID_DENSITY as f64),
+        ),
+        // How fast what's under water loses its speed and spin against it,
+        // per second.
+        ("FluidDrag", Value::Number(1.0)),
+        ("FluidAngularDrag", Value::Number(1.0)),
+        // How the water flows, in units a second.
+        ("WaterCurrent", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+        // Whether it holds things up, and whether characters swim in it.
+        ("Buoyancy", Value::Bool(true)),
+        ("Swimmable", Value::Bool(true)),
+        // On, what floats rides the waves; off, the surface at rest.
+        ("WavePhysics", Value::Bool(false)),
+    ]
+}
+
 fn collision_properties() -> [(&'static str, Value); 3] {
     [
         // The collision group it's in (`CollisionGroups`). A name that
@@ -4050,6 +4125,13 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         ("CrouchHeight", Value::Number(3.0)),
         // 0 to 1: how much of its walk or run speed it keeps crouched.
         ("CrouchSpeedScale", Value::Number(0.5)),
+        // Advanced physics AP1d. In swimmable water this deep (a share of
+        // its height, from its feet: 0.7 is the chest) the character swims.
+        ("SwimDepth", Value::Number(0.7)),
+        // Units a second it swims across, and up or down (Jump rises to
+        // the surface, Crouch dives).
+        ("SwimSpeed", Value::Number(12.0)),
+        ("SwimVerticalSpeed", Value::Number(8.0)),
         // True while it sits on a Seat. Set false to stand it up.
         ("Sit", Value::Bool(false)),
         // Phase 46. Where a controller that doesn't receive input walks:

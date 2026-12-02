@@ -167,7 +167,7 @@ pub struct Moved {
     pub feet: [f32; 3],
     pub facing: f32,
     pub rising: f32,
-    /// Grounded 1, airborne 2, crouched 4.
+    /// Grounded 1, airborne 2, crouched 4, swimming 8 (AP1d).
     pub flags: u8,
 }
 
@@ -180,7 +180,8 @@ impl Moved {
             rising: state.rising,
             flags: u8::from(state.grounded)
                 | (u8::from(state.airborne) << 1)
-                | (u8::from(state.crouched) << 2),
+                | (u8::from(state.crouched) << 2)
+                | (u8::from(state.swimming) << 3),
         }
     }
 
@@ -193,6 +194,7 @@ impl Moved {
             grounded: self.flags & 1 != 0,
             airborne: self.flags & 2 != 0,
             crouched: self.flags & 4 != 0,
+            swimming: self.flags & 8 != 0,
         }
     }
 
