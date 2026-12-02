@@ -930,11 +930,12 @@ impl GraphicsSettings {
     }
 
     /// The quality that suits the machine, with no overrides: High, or Low
-    /// on a software adapter (one that draws on the CPU).
+    /// on a software adapter (one that draws on the CPU) and on a small card
+    /// built into the processor ([`Capabilities::small_built_in`]).
     pub fn automatic(capabilities: &Capabilities) -> Self {
         Self {
             automatic: true,
-            ..Self::preset(if capabilities.software {
+            ..Self::preset(if capabilities.software || capabilities.small_built_in() {
                 Quality::Low
             } else {
                 Quality::High
@@ -1484,6 +1485,9 @@ pub struct Capabilities {
     pub timestamp_queries: bool,
     /// True when the adapter draws on the CPU, not a graphics card.
     pub software: bool,
+    /// True when the graphics card is built into the processor
+    /// (`wgpu::DeviceType::IntegratedGpu`).
+    pub integrated: bool,
     /// The samples per pixel the scene's color and depth can both be drawn
     /// with, as bits: `n` is set when `n` samples work (1 always is).
     pub msaa_samples: u32,
@@ -1504,7 +1508,25 @@ pub struct Capabilities {
     pub video_memory: Option<u64>,
 }
 
+/// The most memory, in whole GB as [`whole_gib`] counts it, that a card
+/// built into the processor can say it has and still be
+/// [`Capabilities::small_built_in`].
+pub const SMALL_BUILT_IN_GIB: u64 = 2;
+
 impl Capabilities {
+    /// Whether the card is built into the processor and says it has at
+    /// most [`SMALL_BUILT_IN_GIB`] GB of its own, like the Radeon 610M in
+    /// a Ryzen 9000 or most Intel UHD graphics, which drew High at 6 fps
+    /// where Low drew 31 (1080p, the 610M on DirectX 12, 2026-12-02). A
+    /// built-in card that doesn't say how much memory it has, as on Apple
+    /// silicon, isn't counted.
+    pub fn small_built_in(&self) -> bool {
+        self.integrated
+            && self
+                .video_memory
+                .is_some_and(|memory| whole_gib(memory) <= SMALL_BUILT_IN_GIB)
+    }
+
     /// Whether the scene can be drawn with `samples` per pixel.
     pub fn supports_samples(&self, samples: u32) -> bool {
         samples == 1 || (samples.is_power_of_two() && self.msaa_samples & samples != 0)
@@ -1520,6 +1542,7 @@ impl Default for Capabilities {
             max_texture_layers: 256,
             timestamp_queries: false,
             software: false,
+            integrated: false,
             // 1× and the 4× wgpu guarantees for the scene's formats.
             msaa_samples: 1 | 4,
             compute_shaders: true,
@@ -2135,6 +2158,32 @@ mod tests {
     }
 
     #[test]
+    fn a_small_card_built_into_the_processor_starts_on_low() {
+        const GIB: u64 = 1 << 30;
+        let built_in = |memory: Option<u64>| Capabilities {
+            integrated: true,
+            video_memory: memory,
+            ..Capabilities::default()
+        };
+        let quality =
+            |capabilities: &Capabilities| GraphicsSettings::automatic(capabilities).quality;
+        // The Radeon 610M says 2 GB; Intel's built-in cards often say less.
+        assert_eq!(quality(&built_in(Some(2 * GIB))), Quality::Low);
+        assert_eq!(quality(&built_in(Some(2_040_109_465))), Quality::Low);
+        assert_eq!(quality(&built_in(Some(128 << 20))), Quality::Low);
+        // A built-in card with more memory, or one that doesn't say (Apple
+        // silicon), keeps High.
+        assert_eq!(quality(&built_in(Some(4 * GIB))), Quality::High);
+        assert_eq!(quality(&built_in(None)), Quality::High);
+        // A separate card with little memory keeps High.
+        let separate = Capabilities {
+            video_memory: Some(2 * GIB),
+            ..Capabilities::default()
+        };
+        assert_eq!(quality(&separate), Quality::High);
+    }
+
+    #[test]
     fn effective_lowers_what_the_gpu_cant_do_and_says_why() {
         let small = Capabilities {
             max_texture_size: 2048,
@@ -2722,6 +2771,7 @@ mod tests {
                 max_texture_layers: 2048,
                 timestamp_queries: true,
                 software: false,
+                integrated: false,
                 msaa_samples: 1 | 2 | 4 | 8,
                 compute_shaders: true,
                 ray_queries: true,
@@ -2738,6 +2788,7 @@ mod tests {
                 max_texture_layers: 1,
                 timestamp_queries: false,
                 software: true,
+                integrated: false,
                 msaa_samples: 1,
                 compute_shaders: false,
                 ray_queries: false,
