@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "gameplay"
+title = "An Items sample"
+details = "The new items sample shows a backpack, equipment and a chest that start with their items, a potion that heals, a sword that adds Strength and goes in hand, a crown that needs Level 5, and dropping and picking up. Its game tests show how each piece behaves."
+features = ["gameplay.framework"]
+prs = [0]
