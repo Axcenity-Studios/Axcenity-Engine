@@ -2243,6 +2243,7 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::ClickDetector => icons::CURSOR_CLICK,
         ClassName::Tool => icons::SWORD,
         ClassName::Inventory => icons::BACKPACK,
+        ClassName::ItemContainer => icons::BAG,
         ClassName::Humanoid => icons::PERSON,
         ClassName::HumanoidDescription => icons::IDENTIFICATION_CARD,
         ClassName::DamageZone => icons::FIRE,
@@ -2270,6 +2271,7 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::Toggle => icons::TOGGLE_RIGHT,
         ClassName::Dropdown => icons::CARET_CIRCLE_DOWN,
         ClassName::ProgressBar => icons::CHART_BAR_HORIZONTAL,
+        ClassName::ItemGrid => icons::GRID_NINE,
         ClassName::BillboardGui => icons::FLAG,
         ClassName::Sound => icons::MUSIC_NOTE,
         ClassName::PointLight => icons::LIGHTBULB,
@@ -2386,6 +2388,7 @@ pub fn class_color(class: ClassName, visuals: &egui::Visuals) -> Color32 {
         | ClassName::Toggle
         | ClassName::Dropdown
         | ClassName::ProgressBar
+        | ClassName::ItemGrid
         | ClassName::BillboardGui => pick((125, 185, 240), (20, 105, 170)),
         class
             if class == ClassName::Sound

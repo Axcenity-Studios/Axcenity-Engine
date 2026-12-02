@@ -90,24 +90,39 @@ impl Finding {
         }
     }
 
-    /// Clear can empty its reference.
+    /// Clear can empty its reference. Not a `StartingItems` list, which
+    /// names several items: it's mended by hand.
     pub fn can_clear(&self) -> bool {
-        matches!(
+        let list = matches!(
             self.site,
-            Site::Instance { .. }
-                | Site::Prefab { .. }
-                | Site::Level { .. }
-                | Site::ClipSource { .. }
-                | Site::StateClip { .. }
-                | Site::TableCell { .. }
-        )
+            Site::Instance {
+                property: "StartingItems",
+                ..
+            } | Site::Prefab {
+                property: "StartingItems",
+                ..
+            }
+        );
+        !list
+            && matches!(
+                self.site,
+                Site::Instance { .. }
+                    | Site::Prefab { .. }
+                    | Site::Level { .. }
+                    | Site::ClipSource { .. }
+                    | Site::StateClip { .. }
+                    | Site::TableCell { .. }
+            )
     }
 
     /// Delete file can remove it: a file that fails on its own.
     pub fn can_delete(&self) -> bool {
         // A duplicate's own path is the copy to keep: Merge, not Delete.
-        self.kind != FindingKind::DuplicateFile
-            && matches!(self.site, Site::File { .. })
+        // A table wrong for its kind is mended in the Data Table tab.
+        !matches!(
+            self.kind,
+            FindingKind::DuplicateFile | FindingKind::BadTable
+        ) && matches!(self.site, Site::File { .. })
             && safe_path(&self.path).is_some()
     }
 

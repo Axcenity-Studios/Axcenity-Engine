@@ -54,6 +54,14 @@ Ability.BlockedByTags: string
 
 Tags, separated by commas, such as `"Stunned, Silenced"`: while its holder has any of them, it can't activate.
 
+#### Requires
+
+```luau
+Ability.Requires: string
+```
+
+A condition its holder must meet to activate, as JSON, such as `{"attribute": "Level", "atLeast": 5}` (see GameplayService:Check). It's checked on the character, else the parent. Empty: none.
+
 #### GrantsTags
 
 ```luau
@@ -128,7 +136,7 @@ Fires as its cooldown starts, with Cooldown, and as it ends, with 0.
 Ability:CanActivate(): (boolean, string?)
 ```
 
-Whether it can activate now, and if not, why: it's cooling down, it's active, its holder has one of its BlockedByTags, or hasn't CostAmount of its CostAttribute.
+Whether it can activate now, and if not, why: it's cooling down, it's active, its holder has one of its BlockedByTags, doesn't meet its Requires, or hasn't CostAmount of its CostAttribute.
 
 #### Activate
 

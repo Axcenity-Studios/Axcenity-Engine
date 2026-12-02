@@ -288,6 +288,11 @@ pub enum WireKind {
     },
     /// A player asking the server to activate an Ability (Phase 76).
     Activate,
+    /// A player asking the server's game systems for `name` (AE-01.2:
+    /// `ItemService:RequestMove`).
+    Request {
+        name: String,
+    },
 }
 
 /// A RemoteEvent firing, or a RemoteFunction's question or answer, between
@@ -315,6 +320,7 @@ impl WireMessage {
                     error: error.clone(),
                 },
                 MessageKind::Activate => WireKind::Activate,
+                MessageKind::Request { name } => WireKind::Request { name: name.clone() },
             },
             args: message
                 .args
@@ -343,6 +349,7 @@ impl WireMessage {
                     error: error.clone(),
                 },
                 WireKind::Activate => MessageKind::Activate,
+                WireKind::Request { name } => MessageKind::Request { name: name.clone() },
             },
             args: self.args.iter().map(|arg| arg.to_remote(allowed)).collect(),
         }
