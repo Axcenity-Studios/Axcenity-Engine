@@ -279,3 +279,113 @@ fn every_water_class_has_the_water_properties() {
     assert_eq!(value("Priority"), Some(Value::Number(0.0)));
     assert_eq!(value("FluidDensity"), Some(Value::Number(1.0)));
 }
+
+#[test]
+fn the_cache_reads_the_water_again_only_when_it_changed() {
+    let mut world = World::new();
+    let mut cache = WaterCache::default();
+    assert!(cache.update(&world).0.is_empty());
+    assert!(!cache.update(&world).1, "nothing changed");
+    // A part that isn't water changes nothing.
+    let part = world.create(ClassName::Part).unwrap();
+    world.set_parent(part, Some(world.workspace())).unwrap();
+    assert!(!cache.update(&world).1, "a new part isn't water");
+    set(&mut world, part, "Transparency", Value::Number(0.5));
+    assert!(!cache.update(&world).1);
+    // A new pool, moving it, switching it off and on.
+    let pool = volume(&mut world, v(0.0, 0.0, 0.0), v(4.0, 4.0, 4.0));
+    assert_eq!(cache.update(&world).0.bodies.len(), 1);
+    set(&mut world, pool, "Enabled", Value::Bool(false));
+    let (bodies, read) = cache.update(&world);
+    assert!(read && bodies.is_empty());
+    set(&mut world, pool, "Enabled", Value::Bool(true));
+    assert_eq!(cache.update(&world).0.bodies.len(), 1);
+    set(
+        &mut world,
+        pool,
+        "Position",
+        Value::Vector3(v(0.0, 10.0, 0.0)),
+    );
+    let (bodies, read) = cache.update(&world);
+    assert!(read);
+    assert!((bodies.at(v(0.0, 11.0, 0.0)).unwrap().surface - 12.0).abs() < 1e-5);
+    // Painting a terrain's water is a change to its data, not its Instance.
+    let land = terrain(&mut world);
+    cache.update(&world);
+    paint_water(
+        world.terrain_mut(land).unwrap(),
+        SampleRect::new(2, 2, 6, 6),
+        0.3,
+    );
+    let (bodies, read) = cache.update(&world);
+    assert!(read);
+    assert!(bodies.at(v(-27.0, 1.0, -27.0)).is_some());
+    // Taking the pool out is a change.
+    world.set_parent(pool, None).unwrap();
+    let (bodies, read) = cache.update(&world);
+    assert!(read && bodies.at(v(0.0, 11.0, 0.0)).is_none());
+}
+
+#[test]
+fn with_wave_physics_the_surface_is_the_drawn_waves_on_the_game_clock() {
+    let mut world = World::new();
+    let pool = volume(&mut world, v(0.0, -10.0, 0.0), v(200.0, 20.0, 200.0));
+    set(&mut world, pool, "WaveHeight", Value::Number(1.5));
+    set(&mut world, pool, "WaveLength", Value::Number(20.0));
+    // Off by default: the surface at rest.
+    assert_eq!(water_at(&world, v(3.0, -1.0, 4.0)).unwrap().surface, 0.0);
+
+    set(&mut world, pool, "WavePhysics", Value::Bool(true));
+    world.set_game_clock(12.5);
+    let look = WaveLook::of(world.get(pool).unwrap());
+    let cell = 200.0 / waves::WATER_GRID;
+    let mut above_rest = 0;
+    for i in 0..100 {
+        let (x, z) = (i as f32 * 1.7 - 80.0, i as f32 * -1.1 + 50.0);
+        let expected = look.height_over(x, z, 12.5, cell, 1.0);
+        let found = water_at(&world, v(x, -5.0, z)).unwrap();
+        assert!(
+            (found.surface - expected).abs() < 1e-5,
+            "{} vs {expected}",
+            found.surface
+        );
+        // A point between the rest and a crest is in the water.
+        if expected > 0.2 {
+            assert!(water_at(&world, v(x, expected - 0.1, z)).is_some());
+            above_rest += 1;
+        }
+        // Above the wave isn't.
+        assert!(water_at(&world, v(x, expected + 0.05, z)).is_none());
+    }
+    assert!(above_rest > 10, "only {above_rest} crests");
+    // The waves roll on with the clock.
+    let now = water_at(&world, v(7.0, -5.0, 7.0)).unwrap().surface;
+    world.set_game_clock(14.0);
+    assert_ne!(water_at(&world, v(7.0, -5.0, 7.0)).unwrap().surface, now);
+}
+
+#[test]
+fn a_terrains_flood_has_waves_too() {
+    let mut world = World::new();
+    let land = terrain(&mut world);
+    set(&mut world, land, "Water", Value::Bool(true));
+    set(&mut world, land, "WaterLevel", Value::Number(5.0));
+    set(&mut world, land, "WavePhysics", Value::Bool(true));
+    set(&mut world, land, "WaveHeight", Value::Number(1.0));
+    set(&mut world, land, "WaveVariation", Value::Number(0.0));
+    let mut swing = |x: f32| {
+        (0..60)
+            .map(|i| {
+                world.set_game_clock(i as f64 * 0.21);
+                let water = WaterBodies::of(&world);
+                water
+                    .at(v(x, -20.0, 3.0))
+                    .map_or(0.0, |s| (s.surface - 5.0).abs())
+            })
+            .fold(0.0f32, f32::max)
+    };
+    // The -X half's ground is at 0, five under the flood: deep enough
+    // for the waves' full height.
+    let deep = swing(-20.0);
+    assert!(deep > 0.3, "{deep}");
+}

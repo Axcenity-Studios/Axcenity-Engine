@@ -106,7 +106,12 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // How an Effect changes what it changes (Phase 76).
     PropertyEnum {
         name: "EffectOperation",
-        items: &["Add", "Multiply"],
+        items: &["Add", "Multiply", "Override"],
+    },
+    // What applying an Effect again does (feature expansion AE-01.1).
+    PropertyEnum {
+        name: "EffectStackPolicy",
+        items: &["Refresh", "Extend", "Independent", "Strongest"],
     },
     // A part's face: a Decal's `Face` (Phase 75).
     PropertyEnum {

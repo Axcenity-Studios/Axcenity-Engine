@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "editor"
+title = "Data tables can be factions, abilities or effects tables, and hold conditions"
+details = "A data table may say its kind: factions, abilities or effects. The Data Table tab's New table makes one of a kind with its usual columns, shows what a table gets wrong for its kind, and Asset Check lists the same problems as Data table findings. A new Condition column type holds gameplay conditions, read as they are typed."
+features = ["gameplay.framework", "editor.asset-browser", "editor.mcp"]
+prs = [717]

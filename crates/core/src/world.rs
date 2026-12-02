@@ -372,6 +372,8 @@ pub struct World {
     terrains: FxHashMap<InstanceId, Arc<TerrainData>>,
     /// The project's string table, shared with copies of the world.
     strings: Arc<StringTable>,
+    /// Item records, by the container that holds them (AE-01.2).
+    items: crate::items::ItemStore,
     /// The language bound UI text shows (see [`World::language`]).
     language: String,
     /// The player's game UI settings (see [`World::ui_settings`]).
@@ -380,6 +382,8 @@ pub struct World {
     collision_groups: CollisionGroups,
     /// The player's master volume (see [`World::master_volume`]).
     master_volume: f64,
+    /// Seconds on the game's shared clock (see [`World::game_clock`]).
+    game_clock: f64,
     /// Where each Instance a switched-off data layer set aside was: its
     /// parent and its place among that parent's children (roadmap R16.4,
     /// see [`crate::data_layers`]).
@@ -552,10 +556,12 @@ impl World {
             faces: FxHashMap::default(),
             terrains: FxHashMap::default(),
             strings: Arc::default(),
+            items: crate::items::ItemStore::default(),
             language: String::new(),
             ui_settings: UiSettings::default(),
             collision_groups: CollisionGroups::default(),
             master_volume: 1.0,
+            game_clock: 0.0,
             parked: FxHashMap::default(),
             structure_version: 0,
             workspace_moves: VecDeque::new(),
@@ -565,6 +571,18 @@ impl World {
             revisions: RevisionLog::default(),
             identity: WorldIdentity::new(),
         }
+    }
+
+    /// Item records, by the container that holds them
+    /// ([`crate::items`], AE-01.2).
+    pub fn items(&self) -> &crate::items::ItemStore {
+        &self.items
+    }
+
+    /// Item records, to change: only `gameplay`'s item rules (ItemService)
+    /// and loads call this.
+    pub fn items_mut(&mut self) -> &mut crate::items::ItemStore {
+        &mut self.items
     }
 
     /// The project's string table (`strings.json`).
@@ -997,6 +1015,24 @@ impl World {
     pub fn set_master_volume(&mut self, volume: f64) {
         if !volume.is_nan() {
             self.master_volume = volume.clamp(0.0, 1.0);
+        }
+    }
+
+    /// Seconds on the game's shared clock: since the game started on this
+    /// device, or, in a network game, on the server's clock as this device
+    /// shows the world (a player's device shows it a moment behind). What
+    /// moves by time and must look and act the same everywhere reads it:
+    /// waves that move what floats (`water`), and the drawn waves with
+    /// them. The frame loop moves it on (`sim`); `net` sets it while in a
+    /// network game. Not saved.
+    pub fn game_clock(&self) -> f64 {
+        self.game_clock
+    }
+
+    /// Sets the game's clock. Not a finite number leaves it.
+    pub fn set_game_clock(&mut self, seconds: f64) {
+        if seconds.is_finite() {
+            self.game_clock = seconds;
         }
     }
 
@@ -1557,6 +1593,7 @@ impl World {
             self.animation_tracks.remove(&descendant);
             self.faces.remove(&descendant);
             self.terrains.remove(&descendant);
+            self.items.container_destroyed(descendant);
         }
         self.instances.remove(id.0);
         self.animators.remove(&id);
@@ -1564,6 +1601,7 @@ impl World {
         self.animation_tracks.remove(&id);
         self.faces.remove(&id);
         self.terrains.remove(&id);
+        self.items.container_destroyed(id);
         Ok(())
     }
 

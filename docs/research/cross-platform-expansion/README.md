@@ -70,8 +70,9 @@ The MacBook (laptop-mbp-arm64) stays the machine that builds and runs the iOS si
 | AXP1-D surface release and re-attach, suspend and resume | Merged 2026-12-01 | #563 |
 | AXP1-E camera roll and off-axis projection | Merged 2026-12-01 | #578 |
 | AXP1-F small-GPU profile and shader resource table ([gpu-resources.md](gpu-resources.md)) | Merged 2026-12-01 | #580 |
-| AXP1-G ADR-0056 and every AXP1 doc | PR open | this docs PR |
+| AXP1-G ADR-0056 and every AXP1 doc | Merged 2026-12-01 | #582, #665 |
 | AXP1-B0 desktop baselines | Fedora recorded 2026-12-01 by the benchmark thread (branch `claude/project-thread-gco0ax`, not yet merged); Windows (DirectX 12) and the MacBook still to record | — |
 | AXP1 GPU checks on the Fedora PC (RX 9070 XT), 2026-12-01 | On `main` 8cbd88b3, with E and F: `every_example_renders` on the small-GPU profile passed (37 s), and of the whole `axcenity-render` test suite 632 passed and 10 failed, all with a wgpu panic in the pipeline cache (`Cannot get non-existent resource PipelineCacheId`) that `main` had before AXP1 too (a cache handed to another instance's device; fixed by #664, after which two full runs passed). On each PR's own head, F's `gpu_limits` passed and E's failing tests passed run alone. In the cloud, 107 of the 122 tests E could affect passed one at a time, none failed | — |
-| AXP1 hand checks | Not done yet: the suspend soak on Windows and Fedora, and a Windows and Mac start of a built game | — |
+| AXP1 hand checks | Fedora suspend soak passed 2026-12-01 (123 cycles in 10 min, `main` 9caf706c). Windows, 2026-12-02, in a Windows 11 virtual machine on the Radeon 610M ([windows-checks.md](windows-checks.md)): suspend soak passed (11 cycles), sound soak's log clean (Paul's ear check open), built game starts and draws, all 16 launch options pass. Not done: the same on the MacBook | — |
+| Windows start on a small GPU | Found in the Windows checks: 13 s at every DirectX 12 start, 48 s at the first, window not responding; automatic quality 6 fps. Fixes: #703 (Low on small built-in cards), #706 (renderer made on its own thread, pipelines made once). DXC disk cache proposed ([windows-checks.md](windows-checks.md#options)) | #703, #706 |
 | AXP2–AXP8 | Outlined | — |

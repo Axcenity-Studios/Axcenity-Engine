@@ -981,7 +981,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             },
             Function {
                 name: "CreateAbility",
-                doc: "A new Ability (with no Parent) made from the row `key` of the table `name`, named `key`: each column named after an Ability property (Cooldown, CostAttribute, CostAmount, ActivationKey, BlockedByTags, GrantsTags, Duration, Icon) sets it, and the other columns become its attributes.",
+                doc: "A new Ability (with no Parent) made from the row `key` of the table `name`, named `key`: each column named after an Ability property (Cooldown, CostAttribute, CostAmount, ActivationKey, BlockedByTags, Requires, GrantsTags, Duration, Icon) sets it, and the other columns become its attributes.",
                 params: &[("name", "string"), ("key", "string")],
                 returns: "Ability",
             },
@@ -1106,16 +1106,199 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
         doc: "The gameplay framework's shared calls (feature expansion AE-01.1), from `game:GetService(\"GameplayService\")`. Both sides have it; a ClientScript reads what its device has.",
         fields: &[],
         operators: &[],
-        methods: &[Function {
-            name: "Check",
-            doc: "Tests a condition and returns `true`, or `false` and why not (\"its Mana is 10, below 20\"). The condition is JSON text or a table: `all`, `any` and `not` combine; `{tag = \"Status\"}` holds when the model has that tag or one under it; `{attribute = \"Mana\", atLeast = 20}` compares an attribute (`atLeast`, `atMost` or `equals`; a missing number counts as 0); `of = \"other\"` reads `other` instead of `subject`. A bad condition is an error naming the bad part.",
-            params: &[
-                ("condition", "string | {[string]: any}"),
-                ("subject", "Instance"),
-                ("other", "Instance?"),
-            ],
-            returns: "(boolean, string?)",
-        }],
+        methods: &[
+            Function {
+                name: "Check",
+                doc: "Tests a condition and returns `true`, or `false` and why not (\"its Mana is 10, below 20\"). The condition is JSON text or a table: `all`, `any` and `not` combine; `{tag = \"Status\"}` holds when the model has that tag or one under it; `{attribute = \"Mana\", atLeast = 20}` compares an attribute (`atLeast`, `atMost` or `equals`; a missing number counts as 0); `{faction = \"Bandits\"}` holds when the model is in that faction; `{relation = \"Hostile\"}` when its faction regards the other's (or `toward`'s) that way; `of = \"other\"` reads `other` instead of `subject`. A bad condition is an error naming the bad part.",
+                params: &[
+                    ("condition", "string | {[string]: any}"),
+                    ("subject", "Instance"),
+                    ("other", "Instance?"),
+                ],
+                returns: "(boolean, string?)",
+            },
+            Function {
+                name: "FindById",
+                doc: "The Instance in the game whose `GameplayId` attribute is `id`, or nil: a name for it that stays the same between runs and saves, for game data to point at (a shop's keeper, a quest's chest). Finding one again is quick. IDs should be unique; with two, which one is found isn't fixed.",
+                params: &[("id", "string")],
+                returns: "Instance?",
+            },
+        ],
+    },
+    ValueType {
+        class: "FactionService",
+        doc: "Factions and how they regard each other (feature expansion AE-01.1), from `game:GetService(\"FactionService\")`. The project's `factions` data table has a row per faction and a column per other faction, each `Friendly`, `Neutral` or `Hostile`; a missing cell is Neutral and a faction is Friendly to itself. A model's faction is its `Faction` attribute, else its Player's Team's `Faction`. Both sides have it.",
+        fields: &[],
+        operators: &[],
+        methods: &[
+            Function {
+                name: "GetFaction",
+                doc: "The faction `instance` is in: its `Faction` attribute, else its Player's Team's `Faction`. nil for none.",
+                params: &[("instance", "Instance")],
+                returns: "string?",
+            },
+            Function {
+                name: "GetRelation",
+                doc: "How faction `a` regards faction `b`: `\"Friendly\"`, `\"Neutral\"` or `\"Hostile\"`. Each is a faction's name or an Instance (its faction); nil when an Instance is in no faction. A change made with SetRelation wins over the table.",
+                params: &[("a", "string | Instance"), ("b", "string | Instance")],
+                returns: "string?",
+            },
+            Function {
+                name: "SetRelation",
+                doc: "Scripts only. From now on, faction `a` regards `b` as `relation` (`\"Friendly\"`, `\"Neutral\"` or `\"Hostile\"`); `b`'s view of `a` doesn't change. Players' devices see it too.",
+                params: &[
+                    ("a", "string | Instance"),
+                    ("b", "string | Instance"),
+                    ("relation", "string"),
+                ],
+                returns: "()",
+            },
+        ],
+    },
+    ValueType {
+        class: "ItemService",
+        doc: "Items as records (feature expansion AE-01.2), from `game:GetService(\"ItemService\")`. An item is a row of an `items` data table, named `\"table:key\"` (MaxStack, Weight, Category, Durability); ItemContainers hold its records. Scripts change them, each change all or nothing, returning `true` or `false` and why; both sides read them.",
+        fields: &[
+            Field {
+                name: "Changed",
+                ty: "Signal",
+                doc: "Fires on both sides after a container's items change, on a player's device when the server's change arrives: `function(container) ... end`.",
+            },
+            Field {
+                name: "RequestRefused",
+                ty: "Signal",
+                doc: "Fires on the server when it turns down a player's request (`RequestMove`, `RequestSplit`, `RequestSwap`): `function(player, why) ... end`.",
+            },
+        ],
+        operators: &[],
+        methods: &[
+            Function {
+                name: "Give",
+                doc: "Gives `count` (1) of `item` to the container, topping up its stacks first, with the record's own `attributes` (booleans, numbers, strings). Refused when it's full, too heavy or doesn't take the item's category. Scripts only.",
+                params: &[
+                    ("container", "Instance"),
+                    ("item", "string"),
+                    ("count", "number?"),
+                    ("attributes", "{[string]: any}?"),
+                ],
+                returns: "(boolean, string?)",
+            },
+            Function {
+                name: "Take",
+                doc: "Takes `count` of an item (`\"table:key\"`, 1 by default, from the last stacks first) or of one record (its `Id`; all of it by default). Scripts only.",
+                params: &[
+                    ("container", "Instance"),
+                    ("item", "string | number"),
+                    ("count", "number?"),
+                ],
+                returns: "(boolean, string?)",
+            },
+            Function {
+                name: "Move",
+                doc: "Moves `count` of the record `id` (all of it by default) to another container (or the same), stacking where it can; a whole record that doesn't stack keeps its `Id`. Scripts only.",
+                params: &[
+                    ("from", "Instance"),
+                    ("to", "Instance"),
+                    ("id", "number"),
+                    ("count", "number?"),
+                ],
+                returns: "(boolean, string?)",
+            },
+            Function {
+                name: "MoveAll",
+                doc: "Moves every record to another container, all or nothing. Scripts only.",
+                params: &[("from", "Instance"), ("to", "Instance")],
+                returns: "(boolean, string?)",
+            },
+            Function {
+                name: "Split",
+                doc: "Splits `count` off a stack into a new record beside it, returning its `Id`, or nil and why. Scripts only.",
+                params: &[
+                    ("container", "Instance"),
+                    ("id", "number"),
+                    ("count", "number"),
+                ],
+                returns: "(number?, string?)",
+            },
+            Function {
+                name: "Swap",
+                doc: "Swaps the records in two slots (from 1). Scripts only.",
+                params: &[("container", "Instance"), ("a", "number"), ("b", "number")],
+                returns: "(boolean, string?)",
+            },
+            Function {
+                name: "SetDurability",
+                doc: "Sets a record's durability (nil: none). Scripts only.",
+                params: &[
+                    ("container", "Instance"),
+                    ("id", "number"),
+                    ("durability", "number?"),
+                ],
+                returns: "(boolean, string?)",
+            },
+            Function {
+                name: "SetItemAttribute",
+                doc: "Sets one of a record's own values (a boolean, number or string; nil removes it). Scripts only.",
+                params: &[
+                    ("container", "Instance"),
+                    ("id", "number"),
+                    ("name", "string"),
+                    ("value", "any"),
+                ],
+                returns: "(boolean, string?)",
+            },
+            Function {
+                name: "GetItems",
+                doc: "The container's records in slot order, each `{Id, Item, Count, Durability, Attributes}`.",
+                params: &[("container", "Instance")],
+                returns: "{{Id: number, Item: string, Count: number, Durability: number?, Attributes: {[string]: any}}}",
+            },
+            Function {
+                name: "GetItem",
+                doc: "The record `id`, with its `Container`, or nil.",
+                params: &[("id", "number")],
+                returns: "{Id: number, Item: string, Count: number, Durability: number?, Attributes: {[string]: any}, Container: Instance}?",
+            },
+            Function {
+                name: "Count",
+                doc: "How many of `item` the container holds, in every stack.",
+                params: &[("container", "Instance"), ("item", "string")],
+                returns: "number",
+            },
+            Function {
+                name: "Weight",
+                doc: "What the container's items weigh together.",
+                params: &[("container", "Instance")],
+                returns: "number",
+            },
+            Function {
+                name: "RequestMove",
+                doc: "From a ClientScript: asks the server to move `count` (all) of the record `id` between two containers the local player may use (their own, under their Player or character, or a Public one within 12 studs of their character). The server checks again and runs `Move`; returns whether it asked. A refusal fires `RequestRefused` on the server.",
+                params: &[
+                    ("from", "Instance"),
+                    ("to", "Instance"),
+                    ("id", "number"),
+                    ("count", "number?"),
+                ],
+                returns: "boolean",
+            },
+            Function {
+                name: "RequestSplit",
+                doc: "From a ClientScript: asks the server to split `count` off the record `id`, as `Split` does, in a container the local player may use. Returns whether it asked.",
+                params: &[
+                    ("container", "Instance"),
+                    ("id", "number"),
+                    ("count", "number"),
+                ],
+                returns: "boolean",
+            },
+            Function {
+                name: "RequestSwap",
+                doc: "From a ClientScript: asks the server to swap two slots (from 1), as `Swap` does, in a container the local player may use. Returns whether it asked.",
+                params: &[("container", "Instance"), ("a", "number"), ("b", "number")],
+                returns: "boolean",
+            },
+        ],
     },
     ValueType {
         class: "PathService",
@@ -2815,7 +2998,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Ability,
         Function {
             name: "CanActivate",
-            doc: "Whether it can activate now, and if not, why: it's cooling down, it's active, its holder has one of its BlockedByTags, or hasn't CostAmount of its CostAttribute.",
+            doc: "Whether it can activate now, and if not, why: it's cooling down, it's active, its holder has one of its BlockedByTags, doesn't meet its Requires, or hasn't CostAmount of its CostAttribute.",
             params: &[],
             returns: "(boolean, string?)",
         },
@@ -2842,9 +3025,36 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Model,
         Function {
             name: "ApplyEffect",
-            doc: "Scripts only: puts a copy of the Effect `effect` on this Model and returns it, or adds a stack to the copy already here (up to its MaxStacks) and starts its Duration over. An instant Effect changes at once and returns nil.",
-            params: &[("effect", "Effect")],
+            doc: "Scripts only: puts a copy of the Effect `effect` on this Model and returns it. Applying it again does what its StackPolicy says: by default it adds a stack to the copy already here (up to its MaxStacks) and starts its Duration over. `source` (who or what applied it) becomes the copy's Source. An instant Effect changes at once and returns nil.",
+            params: &[("effect", "Effect"), ("source", "Instance?")],
             returns: "Effect?",
+        },
+    ),
+    (
+        ClassName::Model,
+        Function {
+            name: "RemoveEffectsFrom",
+            doc: "Scripts only: removes the Effects on this Model whose Source is `source`, taking their changes back at once, and returns how many.",
+            params: &[("source", "Instance")],
+            returns: "number",
+        },
+    ),
+    (
+        ClassName::Model,
+        Function {
+            name: "GetStatBase",
+            doc: "The base of the stat `name` (an attribute, or its Health's or character controller's number property, as Effects find it): while lasting Effects modify it, the value it has without them; otherwise its value. `GetAttribute` reads the current value.",
+            params: &[("name", "string")],
+            returns: "number",
+        },
+    ),
+    (
+        ClassName::Model,
+        Function {
+            name: "SetStatBase",
+            doc: "Scripts only: sets the base of the stat `name`. Its current value is worked out again from the lasting Effects on it: (base + Adds) × Multiplies. With none, it's the same as setting the value.",
+            params: &[("name", "string"), ("base", "number")],
+            returns: "()",
         },
     ),
     (
@@ -3341,7 +3551,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::DataModel,
         Function {
             name: "GetService",
-            doc: "The service with this class name, such as `\"Players\"`, `\"LoadFirst\"`, `\"RunService\"`, `\"SaveService\"`, `\"LevelService\"`, `\"NetworkService\"`, `\"ReplayService\"`, `\"ShieldService\"` (Scripts only), `\"LocalizationService\"`, `\"GuiService\"`, `\"Cleanup\"`, `\"HttpService\"`, `\"ContentProvider\"`, `\"DataService\"`, `\"DialogueService\"`, `\"QuestService\"`, `\"PathService\"`, `\"GameplayService\"`, `\"ConsoleService\"`, `\"PhysicsService\"`, `\"TweenService\"`, `\"TagService\"`, `\"UserGameSettings\"`, `\"InputService\"` or `\"ActionService\"`.",
+            doc: "The service with this class name, such as `\"Players\"`, `\"LoadFirst\"`, `\"RunService\"`, `\"SaveService\"`, `\"LevelService\"`, `\"NetworkService\"`, `\"ReplayService\"`, `\"ShieldService\"` (Scripts only), `\"LocalizationService\"`, `\"GuiService\"`, `\"Cleanup\"`, `\"HttpService\"`, `\"ContentProvider\"`, `\"DataService\"`, `\"DialogueService\"`, `\"QuestService\"`, `\"PathService\"`, `\"GameplayService\"`, `\"FactionService\"`, `\"ItemService\"`, `\"ConsoleService\"`, `\"PhysicsService\"`, `\"TweenService\"`, `\"TagService\"`, `\"UserGameSettings\"`, `\"InputService\"` or `\"ActionService\"`.",
             params: &[("className", "string")],
             returns: "Instance",
         },
@@ -3422,7 +3632,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Workspace,
         Function {
             name: "GetWaterAt",
-            doc: "The water `position` is under, or nil: a Terrain's flood or painted water, or a WaterVolume, as physics and swimming see it. Instance is the Terrain or WaterVolume, Surface the world Y of its surface straight above (at rest, without the drawn waves), Depth how far under it the point is, Density its FluidDensity, Current its WaterCurrent, and Buoyancy and Swimmable its switches. Where waters overlap, the one with the higher Priority, then the higher surface.",
+            doc: "The water `position` is under, or nil: a Terrain's flood or painted water, or a WaterVolume, as physics and swimming see it. Instance is the Terrain or WaterVolume, Surface the world Y of its surface straight above (at rest, or on its waves when its WavePhysics is on), Depth how far under it the point is, Density its FluidDensity, Current its WaterCurrent, and Buoyancy and Swimmable its switches. Where waters overlap, the one with the higher Priority, then the higher surface.",
             params: &[("position", "Vector3")],
             returns: "{ Instance: Instance, Surface: number, Depth: number, Density: number, Current: Vector3, Buoyancy: boolean, Swimmable: boolean }?",
         },
