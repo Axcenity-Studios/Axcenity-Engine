@@ -961,3 +961,119 @@ fn a_damaged_settings_file_is_kept_and_reported() {
     );
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// Settings > Security (Shield Phase 9) draws a project's `shield.json`,
+/// fits a 260-point column, and in Play shows what the server's Shield
+/// recorded, with the policy's fields disabled.
+#[test]
+fn the_security_page_shows_the_policy_and_plays_evidence() {
+    use axcenity_net::shield;
+    let folder = crate::app::tests::copy_of_example("part", "security-settings");
+    std::fs::write(
+        folder.join(shield::POLICY_FILE),
+        r#"{
+  "format_version": 1,
+  "profile": "Enhanced",
+  "enforcement": {
+    "steps": [
+      { "flags": 2, "action": "warn" },
+      { "score": 15, "action": "ban", "days": 1 }
+    ]
+  },
+  "events": {
+    "SharedStorage.Shop.Buy": {
+      "args": [{ "type": "string", "max_length": 40 }, { "type": "number", "optional": true }],
+      "cooldown_seconds": 0.5
+    }
+  },
+  "ledger": { "currencies": { "Gold": { "max_gain_per_minute": 500, "max": 100000 } } }
+}
+"#,
+    )
+    .unwrap();
+    let mut app = EditorApp::new(Some(&folder));
+    let ctx = theme::test_context();
+    let page = |app: &mut EditorApp, width: f32, picture: Option<&str>| {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(width, 4000.0),
+            )),
+            ..Default::default()
+        };
+        let mut draw = |ui: &mut egui::Ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| app.security_page(ui));
+        };
+        if let Some(picture) = picture
+            && let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS").map(PathBuf::from)
+        {
+            crate::snapshot::snapshot(
+                &folder.join(picture),
+                egui::vec2(width, 1500.0),
+                vec![Vec::new(); 3],
+                &mut draw,
+            );
+        }
+        let output = crate::theme::run(&ctx, input, draw);
+        // What reaches past the column, as text where it's text.
+        let wide: Vec<String> = output
+            .shapes
+            .iter()
+            .filter(|clipped| clipped.shape.visual_bounding_rect().max.x > width + 2.0)
+            .map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) => text.galley.text().to_owned(),
+                other => format!("{:?}", other.visual_bounding_rect()),
+            })
+            .collect();
+        (drawn_texts(&output.shapes), wide)
+    };
+    let (text, _) = page(&mut app, 640.0, Some("settings-security.png"));
+    for words in [
+        "Enhanced",
+        "warn at 2 flags",
+        "ban for 1 day at a risk score of 15",
+        "SharedStorage.Shop.Buy",
+        "string, number?",
+        "Gold",
+        "Sign Release builds",
+        "Sign Development builds",
+        "Open evidence file",
+        "enforcement.steps",
+    ] {
+        assert!(text.contains(words), "{words:?} not drawn:\n{text}");
+    }
+    let (_, wide) = page(&mut app, 260.0, Some("settings-security-narrow.png"));
+    assert!(wide.is_empty(), "fits a 260-point column: {wide:?}");
+
+    // In Play: the server's evidence, and the policy can't change.
+    app.play();
+    let play = app.play.as_mut().expect("playing");
+    let mallory = shield::PlayerRef {
+        connection: 2,
+        user_id: 9,
+        name: "Mallory".to_owned(),
+        identity: shield::Identity::Key,
+    };
+    play.shield_mut().report(
+        shield::Moment {
+            game_seconds: 3.0,
+            unix_ms: 1_764_600_000_000,
+        },
+        &mallory,
+        shield::Finding::new(
+            shield::rule_id("net.movement.speed"),
+            shield::Category::Movement,
+            shield::Severity::Medium,
+            shield::Confidence::Medium,
+            "moved its character faster than it can go",
+        ),
+    );
+    let (text, _) = page(&mut app, 640.0, Some("settings-security-play.png"));
+    assert!(text.contains("stop Play to change it"), "{text}");
+    assert!(text.contains("This Play session: 1 event"), "{text}");
+    assert!(
+        text.contains("Mallory") && text.contains("net.movement.speed"),
+        "{text}"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}

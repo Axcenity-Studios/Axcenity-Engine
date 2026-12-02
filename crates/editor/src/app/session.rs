@@ -388,6 +388,7 @@ impl EditorApp {
             ));
         }
         self.project = Some(OpenProject {
+            security: settings::SecurityState::load(&project.folder),
             multiplayer: settings::MultiplayerDraft::new(
                 &project.manifest.multiplayer,
                 project.manifest.steam.as_ref(),

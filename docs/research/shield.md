@@ -456,6 +456,18 @@ Content hash, signed builds, handshake. What it does now: `docs/architecture/shi
 - Nothing that lowers protection exists in the API; unknown members and any assignment are errors that say so.
 - Not done: a Script's own rules registered with Shield (custom rule IDs from Luau); a Script reading other sessions' history.
 
+## 10k. Phase 9 as built (2026-12-02)
+
+The editor's Security section. What it does now: `docs/architecture/shield.md` ("The editor's Security section").
+
+- The audit found the project's settings in Settings > This project (`app/settings.rs`, one section a system, saved as typed), Build Game's profiles readable but never written by the editor, and `Policy::parse` as the only checker of `shield.json`. The section is a page of its own beside This project, because the policy has more to it than a section of that page holds in a 260-point column.
+- One checker: the editor never builds a `Policy` itself. `PolicyDraft` writes the setting into the file's JSON and `Policy::parse` reads the whole file back; the editor shows whatever it refuses. Writing into the JSON (not `Policy::to_json`) keeps the profile's defaults as defaults, so a developer's file stays small and a later profile change still applies where they set nothing.
+- "Nothing in it can silently weaken a check" is `weakened(before, after)`: it compares the two policies the change makes, not the change, so a profile switch, a removed step and a hand-edited number are judged the same way. Tightening says nothing.
+- The proposal's "schemas and cooldowns": an event's argument kinds and optional marks are edited as words, and limits stay in the file and survive edits that keep the kind. A full schema editor would be most of the page for something few events need.
+- Signed builds went on this page, not the Build Game menu: it's a security choice, and the menu has no room for a switch on each profile.
+- Deviation: the evidence view during Play reads the play server's in-memory evidence, not a file: the editor's Play doesn't write evidence files.
+- Not done: editing budgets, movement numbers, rules' settings and argument limits on the page; following a running server's evidence file.
+
 ## 11. Limitations Shield will document
 
 - A listen server's host can do anything; Shield protects them from clients, not clients from them.

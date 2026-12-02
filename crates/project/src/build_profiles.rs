@@ -144,7 +144,12 @@ impl BuildProfile {
         } else {
             ""
         };
-        format!("For {target}, {sources}{level}{console}{stop}{steam}.")
+        let signed = if self.sign {
+            ", signed with your developer key"
+        } else {
+            ""
+        };
+        format!("For {target}, {sources}{level}{console}{stop}{steam}{signed}.")
     }
 }
 
@@ -226,6 +231,24 @@ impl BuildProfiles {
             }
         }
         names
+    }
+
+    /// Turns signing (`sign`, Shield Phase 7) on or off for the profile
+    /// called `name` and saves `build-profiles.json`: a built-in profile is
+    /// written into the file with its settings, so only `sign` differs.
+    /// The project's other profiles stay as they are. A file that doesn't
+    /// read is an error, and nothing is written.
+    pub fn set_sign(project: &Path, name: &str, sign: bool) -> Result<(), String> {
+        let mut profiles = BuildProfiles::read(project)?;
+        let mut profile = profiles
+            .get(name)
+            .ok_or_else(|| format!("there's no build profile called `{name}`"))?;
+        profile.sign = sign;
+        profiles.profiles.insert(name.to_owned(), profile);
+        profiles.format_version = FORMAT_VERSION;
+        let mut text = serde_json::to_string_pretty(&profiles).map_err(|err| err.to_string())?;
+        text.push('\n');
+        fs::write(project.join(BUILD_PROFILES_FILE), text).map_err(|err| err.to_string())
     }
 
     /// The profile called `name`, if there is one.
@@ -585,6 +608,67 @@ mod tests {
         .unwrap();
         let err = BuildProfiles::read(&project).unwrap_err();
         assert!(err.contains("android"), "{err}");
+        let _ = fs::remove_dir_all(&project);
+    }
+
+    #[test]
+    fn signing_is_switched_on_a_profile_and_the_rest_is_kept() {
+        let project = folder("sign");
+        // A built-in profile is copied into the file with its settings.
+        BuildProfiles::set_sign(&project, RELEASE_PROFILE, true).unwrap();
+        let profiles = BuildProfiles::read(&project).unwrap();
+        let release = profiles.get(RELEASE_PROFILE).unwrap();
+        assert!(release.sign);
+        assert_eq!(
+            release,
+            BuildProfile {
+                sign: true,
+                ..BuildProfile::default()
+            }
+        );
+        assert!(
+            release.describe().contains("signed"),
+            "{}",
+            release.describe()
+        );
+        let text = fs::read_to_string(project.join(BUILD_PROFILES_FILE)).unwrap();
+        assert!(text.ends_with('\n'));
+
+        // A project's own profile keeps its settings, and the others stay.
+        fs::write(
+            project.join(BUILD_PROFILES_FILE),
+            r#"{ "format_version": 1, "profiles": {
+                "Shipping": { "target": "windows", "compression_level": 9 },
+                "Release": { "developer_console": false }
+            } }"#,
+        )
+        .unwrap();
+        BuildProfiles::set_sign(&project, "Shipping", true).unwrap();
+        let profiles = BuildProfiles::read(&project).unwrap();
+        let shipping = profiles.get("Shipping").unwrap();
+        assert!(shipping.sign);
+        assert_eq!(shipping.compression_level, 9);
+        assert_eq!(
+            profiles.get(RELEASE_PROFILE).unwrap().developer_console,
+            Some(false)
+        );
+        BuildProfiles::set_sign(&project, "Shipping", false).unwrap();
+        assert!(
+            !BuildProfiles::read(&project)
+                .unwrap()
+                .get("Shipping")
+                .unwrap()
+                .sign
+        );
+
+        // No such profile, or a damaged file: an error, and nothing written.
+        assert!(BuildProfiles::set_sign(&project, "Nope", true).is_err());
+        fs::write(project.join(BUILD_PROFILES_FILE), "{ damaged").unwrap();
+        assert!(BuildProfiles::set_sign(&project, RELEASE_PROFILE, true).is_err());
+        assert_eq!(
+            fs::read_to_string(project.join(BUILD_PROFILES_FILE)).unwrap(),
+            "{ damaged"
+        );
         let _ = fs::remove_dir_all(&project);
     }
 

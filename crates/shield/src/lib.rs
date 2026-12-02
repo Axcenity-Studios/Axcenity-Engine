@@ -22,6 +22,7 @@ pub mod authority;
 pub mod bans;
 pub mod catalogue;
 pub mod context;
+pub mod editing;
 pub mod enforcement;
 pub mod event;
 pub mod evidence;
@@ -47,6 +48,7 @@ pub use bans::{
 };
 pub use catalogue::{ENGINE_RULES, EngineRule, engine_rule, rule_id};
 pub use context::{Hosting, Identity, PlayerRef, SessionRef, Transport};
+pub use editing::{Change, PolicyDraft, args_from_words, args_in_words, step_in_words, weakened};
 pub use enforcement::{Action, Order};
 pub use event::{
     Category, Confidence, EvidenceValue, Finding, Moment, Observation, Outcome, Retention, RuleId,
@@ -66,8 +68,8 @@ pub use policy::{
 pub use rules::{Claim, Failure, Rule, RuleInput, ShieldError, Verdict};
 pub use score::{SCORE_HALF_LIFE_SECONDS, weight};
 pub use telemetry::{
-    EVIDENCE_FOLDER, EventSink, EvidenceFile, MOST_EVIDENCE_FILE_BYTES, PlayerHistory, ThreadSink,
-    player_history, remove_expired_evidence,
+    EVIDENCE_FOLDER, EventSink, EvidenceFile, EvidenceRead, MOST_EVIDENCE_FILE_BYTES,
+    PlayerHistory, ThreadSink, player_history, read_evidence_file, remove_expired_evidence,
 };
 
 use authority::{
@@ -1389,3 +1391,6 @@ mod integrity_tests;
 
 #[cfg(test)]
 mod order_tests;
+
+#[cfg(test)]
+mod editing_tests;
