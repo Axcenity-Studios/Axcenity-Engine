@@ -5,6 +5,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::looks::{BarkLook, LeafLook};
+
 /// The format a recipe is written in. Bump it only for a change an older
 /// engine would read wrongly.
 pub const TREE_FORMAT: u32 = 1;
@@ -374,6 +376,10 @@ pub struct Leaves {
     /// empty draws plain green blades.
     pub texture: String,
     pub normal_map: String,
+    /// Its occlusion, roughness and metalness map (glTF's packing: red,
+    /// green and blue), relative to the recipe's folder; empty for none.
+    /// The roughness above multiplies the map's.
+    pub orm_map: String,
     /// Where each leaf is in `texture`, as `[u0, v0, u1, v1]` (0 to 1, V
     /// down), its stem at the bottom (or at the right, `stem_right`). Each
     /// leaf picks one.
@@ -408,6 +414,7 @@ impl Default for Leaves {
             flutter: 0.06,
             texture: String::new(),
             normal_map: String::new(),
+            orm_map: String::new(),
             cells: Vec::new(),
             stem_right: false,
         }
@@ -440,55 +447,61 @@ impl Leaves {
 }
 
 /// The pictures that come with the engine for the presets, beside a
-/// recipe in `textures/` (CC0, from ambientCG).
+/// recipe in `textures/` (CC0, from ambientCG; baked by
+/// `assets/trees/textures/bake.py`): each bark and leaf set has a colour
+/// map, an OpenGL normal map and an ORM map (occlusion, roughness,
+/// metalness).
 pub mod textures {
     pub const OAK_BARK: &str = "textures/bark_oak_color.jpg";
     pub const OAK_BARK_NORMAL: &str = "textures/bark_oak_normal.jpg";
+    pub const OAK_BARK_ORM: &str = "textures/bark_oak_orm.jpg";
     pub const PINE_BARK: &str = "textures/bark_pine_color.jpg";
     pub const PINE_BARK_NORMAL: &str = "textures/bark_pine_normal.jpg";
+    pub const PINE_BARK_ORM: &str = "textures/bark_pine_orm.jpg";
     pub const BIRCH_BARK: &str = "textures/bark_birch_color.jpg";
     pub const BIRCH_BARK_NORMAL: &str = "textures/bark_birch_normal.jpg";
-    pub const BROAD_LEAVES: &str = "textures/leaves_broad.png";
-    pub const BROAD_LEAVES_NORMAL: &str = "textures/leaves_broad_normal.jpg";
-    pub const CONIFER: &str = "textures/leaves_conifer.png";
-    pub const CONIFER_NORMAL: &str = "textures/leaves_conifer_normal.jpg";
+    pub const BIRCH_BARK_ORM: &str = "textures/bark_birch_orm.jpg";
     pub const MOSSY_BARK: &str = "textures/bark_mossy_color.jpg";
     pub const MOSSY_BARK_NORMAL: &str = "textures/bark_mossy_normal.jpg";
+    pub const MOSSY_BARK_ORM: &str = "textures/bark_mossy_orm.jpg";
     pub const SMOOTH_BARK: &str = "textures/bark_smooth_color.jpg";
     pub const SMOOTH_BARK_NORMAL: &str = "textures/bark_smooth_normal.jpg";
-    /// Sixteen dry oak leaves, four by four, their stems at the right.
-    pub const AUTUMN_LEAVES: &str = "textures/leaves_autumn.png";
-    pub const AUTUMN_LEAVES_NORMAL: &str = "textures/leaves_autumn_normal.jpg";
-    /// [`BROAD_LEAVES`] and [`CONIFER`] in greys (the leaf's own light and
-    /// dark kept), so the leaves' colour is the colour they come out.
-    pub const BROAD_LEAVES_PAINT: &str = "textures/leaves_broad_paint.png";
-    pub const CONIFER_PAINT: &str = "textures/leaves_conifer_paint.png";
-    /// Each of the leaves in [`AUTUMN_LEAVES`], stems at the right.
-    pub const AUTUMN_LEAF_CELLS: [[f32; 4]; 16] = [
-        [0.011, 0.041, 0.249, 0.189],
-        [0.255, 0.058, 0.498, 0.205],
-        [0.513, 0.055, 0.744, 0.214],
-        [0.753, 0.051, 0.987, 0.207],
-        [0.013, 0.294, 0.252, 0.439],
-        [0.258, 0.296, 0.500, 0.439],
-        [0.500, 0.315, 0.752, 0.446],
-        [0.748, 0.320, 0.998, 0.448],
-        [0.021, 0.563, 0.239, 0.690],
-        [0.248, 0.559, 0.497, 0.690],
-        [0.502, 0.552, 0.750, 0.688],
-        [0.764, 0.571, 0.978, 0.688],
-        [0.017, 0.820, 0.231, 0.937],
-        [0.279, 0.811, 0.477, 0.933],
-        [0.511, 0.812, 0.748, 0.933],
-        [0.753, 0.814, 0.990, 0.941],
-    ];
-    /// The three sprays in [`CONIFER`], small to large, their stems at the
-    /// right.
-    pub const CONIFER_SPRAYS: [[f32; 4]; 3] = [
-        [0.285, 0.062, 0.715, 0.27],
-        [0.078, 0.312, 0.898, 0.609],
-        [0.039, 0.641, 0.934, 0.977],
-    ];
+    pub const SMOOTH_BARK_ORM: &str = "textures/bark_smooth_orm.jpg";
+
+    /// Twigs of broad leaves at their real size (a beech's), eight sprays
+    /// ([`SPRAY_CELLS`]), and the same in greys for any colour.
+    pub const BROAD_SPRAYS: &str = "textures/leaves_broad_sprays.png";
+    pub const BROAD_SPRAYS_NORMAL: &str = "textures/leaves_broad_sprays_normal.jpg";
+    pub const BROAD_SPRAYS_ORM: &str = "textures/leaves_broad_sprays_orm.jpg";
+    pub const BROAD_SPRAYS_PAINT: &str = "textures/leaves_broad_sprays_paint.png";
+    /// Finer twigs of smaller, lighter leaves (birch, poplar, shrubs).
+    pub const SMALL_SPRAYS: &str = "textures/leaves_small_sprays.png";
+    pub const SMALL_SPRAYS_NORMAL: &str = "textures/leaves_small_sprays_normal.jpg";
+    pub const SMALL_SPRAYS_ORM: &str = "textures/leaves_small_sprays_orm.jpg";
+    /// Long, narrow grey-green leaves along hanging shoots.
+    pub const WILLOW_SPRAYS: &str = "textures/leaves_willow_sprays.png";
+    pub const WILLOW_SPRAYS_NORMAL: &str = "textures/leaves_willow_sprays_normal.jpg";
+    pub const WILLOW_SPRAYS_ORM: &str = "textures/leaves_willow_sprays_orm.jpg";
+    /// Twigs of dry oak leaves, rust to gold.
+    pub const AUTUMN_SPRAYS: &str = "textures/leaves_autumn_sprays.png";
+    pub const AUTUMN_SPRAYS_NORMAL: &str = "textures/leaves_autumn_sprays_normal.jpg";
+    pub const AUTUMN_SPRAYS_ORM: &str = "textures/leaves_autumn_sprays_orm.jpg";
+    /// A pine's brushes of long needles.
+    pub const PINE_NEEDLES: &str = "textures/needles_pine.png";
+    pub const PINE_NEEDLES_NORMAL: &str = "textures/needles_pine_normal.jpg";
+    pub const PINE_NEEDLES_ORM: &str = "textures/needles_pine_orm.jpg";
+    /// A spruce's flat, branching sprays of short needles, and the same
+    /// in greys for any colour.
+    pub const SPRUCE_NEEDLES: &str = "textures/needles_spruce.png";
+    pub const SPRUCE_NEEDLES_NORMAL: &str = "textures/needles_spruce_normal.jpg";
+    pub const SPRUCE_NEEDLES_ORM: &str = "textures/needles_spruce_orm.jpg";
+    pub const SPRUCE_NEEDLES_PAINT: &str = "textures/needles_spruce_paint.png";
+
+    /// The eight sprays of every spray picture above: four across, two
+    /// down, each stem at the bottom middle of its cell.
+    pub fn spray_cells() -> Vec<[f32; 4]> {
+        super::Leaves::grid(4, 2)
+    }
 }
 
 /// The bark's look.
@@ -505,6 +518,10 @@ pub struct Bark {
     /// to the recipe's folder; empty for none.
     pub texture: String,
     pub normal_map: String,
+    /// Its occlusion, roughness and metalness map (glTF's packing: red,
+    /// green and blue), relative to the recipe's folder; empty for none.
+    /// The roughness above multiplies the map's.
+    pub orm_map: String,
     /// Degrees the bark's grain turns round a limb per unit along it (a
     /// spiral), continuous along each limb.
     pub twist: f32,
@@ -523,6 +540,7 @@ impl Default for Bark {
             uv_tile: [4.0, 6.0],
             texture: String::new(),
             normal_map: String::new(),
+            orm_map: String::new(),
             twist: 0.0,
             weathering: 0.0,
             weathering_from: 0.5,
@@ -698,7 +716,7 @@ impl TreeRecipe {
                     },
                     BranchLevel {
                         name: "Limbs".to_owned(),
-                        count: 6,
+                        count: 8,
                         angle: 50.0,
                         length: 0.5,
                         radius: 0.55,
@@ -709,35 +727,32 @@ impl TreeRecipe {
                         ..twigs.clone()
                     },
                     BranchLevel {
-                        count: 4,
+                        count: 8,
                         length: 0.4,
                         terminal: true,
                         ..twigs.clone()
                     },
                 ],
                 bark: Bark {
-                    color: [0.85, 0.8, 0.72],
-                    uv_tile: [4.0, 8.0],
-                    texture: textures::OAK_BARK.to_owned(),
-                    normal_map: textures::OAK_BARK_NORMAL.to_owned(),
                     twist: 1.5,
                     weathering: 0.2,
-                    ..Bark::default()
+                    ..BarkLook::named("Rough (oak)").bark()
                 },
                 leaves: Leaves {
-                    per_cluster: 8,
-                    size: 0.6,
-                    spread: 70.0,
-                    fold: 0.1,
+                    clusters: 3.5,
+                    per_cluster: 3,
+                    size: 1.25,
+                    size_jitter: 0.2,
+                    spread: 55.0,
+                    droop: 0.12,
+                    fold: 0.04,
+                    face_out: 0.55,
                     twig_start: 0.2,
-                    limb_start: 0.45,
-                    pockets: 0.35,
+                    limb_start: 0.35,
+                    crossed: 0.35,
+                    pockets: 0.3,
                     pocket_size: 3.5,
-                    color: [0.85, 0.95, 0.8],
-                    texture: textures::BROAD_LEAVES.to_owned(),
-                    normal_map: textures::BROAD_LEAVES_NORMAL.to_owned(),
-                    cells: Leaves::grid(3, 3),
-                    ..Leaves::default()
+                    ..LeafLook::named("Broad (green)").leaves()
                 },
                 ..base
             },
@@ -773,7 +788,7 @@ impl TreeRecipe {
                         ..level.clone()
                     },
                     BranchLevel {
-                        count: 6,
+                        count: 12,
                         angle: 60.0,
                         length: 0.3,
                         gravity: 0.1,
@@ -784,30 +799,22 @@ impl TreeRecipe {
                 ],
                 pipe: 0.3,
                 bark: Bark {
-                    color: [1.0, 1.0, 1.0],
-                    uv_tile: [3.0, 6.0],
-                    texture: textures::PINE_BARK.to_owned(),
-                    normal_map: textures::PINE_BARK_NORMAL.to_owned(),
                     twist: 2.0,
-                    ..Bark::default()
+                    ..BarkLook::named("Plated (pine)").bark()
                 },
                 leaves: Leaves {
-                    clusters: 2.5,
-                    per_cluster: 3,
-                    size: 1.6,
+                    clusters: 3.5,
+                    per_cluster: 4,
+                    size: 1.3,
                     size_jitter: 0.2,
-                    spread: 35.0,
-                    droop: 0.1,
-                    fold: 0.05,
-                    face_out: 0.3,
-                    top_scale: 0.55,
+                    spread: 40.0,
+                    droop: 0.06,
+                    fold: 0.03,
+                    face_out: 0.35,
+                    top_scale: 0.6,
                     top_lift: 0.6,
-                    color: [0.9, 1.0, 0.9],
-                    texture: textures::CONIFER.to_owned(),
-                    normal_map: textures::CONIFER_NORMAL.to_owned(),
-                    cells: textures::CONIFER_SPRAYS.to_vec(),
-                    stem_right: true,
-                    ..Leaves::default()
+                    crossed: 0.5,
+                    ..LeafLook::named("Pine needles").leaves()
                 },
                 ..base
             },
@@ -842,7 +849,7 @@ impl TreeRecipe {
                     },
                     BranchLevel {
                         name: "Fine twigs".to_owned(),
-                        count: 3,
+                        count: 6,
                         start: 0.3,
                         angle: 35.0,
                         length: 0.35,
@@ -853,30 +860,23 @@ impl TreeRecipe {
                     },
                 ],
                 bark: Bark {
-                    color: [1.0, 1.0, 0.95],
-                    roughness: 0.8,
-                    uv_tile: [3.0, 4.0],
-                    texture: textures::BIRCH_BARK.to_owned(),
-                    normal_map: textures::BIRCH_BARK_NORMAL.to_owned(),
-                    ..Bark::default()
+                    ..BarkLook::named("Papery (birch)").bark()
                 },
                 leaves: Leaves {
-                    clusters: 5.0,
-                    per_cluster: 10,
-                    size: 0.42,
-                    spread: 70.0,
-                    droop: 0.25,
-                    fold: 0.1,
-                    twig_start: 0.25,
+                    clusters: 4.0,
+                    per_cluster: 4,
+                    size: 1.0,
+                    size_jitter: 0.25,
+                    spread: 45.0,
+                    droop: 0.3,
+                    fold: 0.03,
+                    face_out: 0.4,
+                    twig_start: 0.2,
                     limb_start: 0.5,
                     pockets: 0.3,
                     pocket_size: 2.5,
-                    color: [0.95, 1.0, 0.85],
                     flutter: 0.09,
-                    texture: textures::BROAD_LEAVES.to_owned(),
-                    normal_map: textures::BROAD_LEAVES_NORMAL.to_owned(),
-                    cells: Leaves::grid(3, 3),
-                    ..Leaves::default()
+                    ..LeafLook::named("Small (birch)").leaves()
                 },
                 mesh: MeshDetail {
                     min_radius: 0.012,
@@ -918,36 +918,32 @@ impl TreeRecipe {
                         ..twigs.clone()
                     },
                     BranchLevel {
-                        count: 4,
+                        count: 8,
                         length: 0.4,
                         terminal: true,
                         ..twigs.clone()
                     },
                 ],
                 bark: Bark {
-                    color: [0.8, 0.78, 0.74],
-                    uv_tile: [3.0, 5.0],
-                    texture: textures::PINE_BARK.to_owned(),
-                    normal_map: textures::PINE_BARK_NORMAL.to_owned(),
                     twist: 1.0,
                     weathering: 0.15,
-                    ..Bark::default()
+                    ..BarkLook::named("Plated (pine)").bark()
                 },
                 leaves: Leaves {
-                    clusters: 4.0,
-                    per_cluster: 8,
-                    size: 0.55,
-                    spread: 70.0,
-                    fold: 0.12,
+                    clusters: 3.5,
+                    per_cluster: 4,
+                    size: 1.2,
+                    size_jitter: 0.2,
+                    spread: 55.0,
+                    droop: 0.1,
+                    fold: 0.04,
+                    face_out: 0.6,
                     twig_start: 0.2,
-                    limb_start: 0.45,
-                    pockets: 0.25,
+                    limb_start: 0.35,
+                    crossed: 0.35,
+                    pockets: 0.2,
                     pocket_size: 3.0,
-                    color: [0.17, 0.3, 0.07],
-                    texture: textures::BROAD_LEAVES_PAINT.to_owned(),
-                    normal_map: textures::BROAD_LEAVES_NORMAL.to_owned(),
-                    cells: Leaves::grid(3, 3),
-                    ..Leaves::default()
+                    ..LeafLook::named("Broad (any colour)").leaves()
                 },
                 ..base
             },
@@ -1005,31 +1001,23 @@ impl TreeRecipe {
                     },
                 ],
                 bark: Bark {
-                    color: [0.8, 0.76, 0.7],
-                    uv_tile: [4.0, 8.0],
-                    texture: textures::OAK_BARK.to_owned(),
-                    normal_map: textures::OAK_BARK_NORMAL.to_owned(),
                     twist: 2.0,
                     weathering: 0.1,
-                    ..Bark::default()
+                    ..BarkLook::named("Rough (oak)").bark()
                 },
                 leaves: Leaves {
-                    clusters: 4.0,
-                    per_cluster: 6,
-                    size: 0.5,
-                    width: 0.28,
-                    spread: 40.0,
-                    droop: 0.3,
-                    fold: 0.15,
-                    face_out: 0.2,
+                    clusters: 3.5,
+                    per_cluster: 3,
+                    size: 1.3,
+                    size_jitter: 0.2,
+                    spread: 25.0,
+                    droop: 0.35,
+                    fold: 0.02,
+                    face_out: 0.15,
                     twig_start: 0.05,
                     limb_start: 0.7,
-                    color: [0.24, 0.36, 0.1],
                     flutter: 0.1,
-                    texture: textures::BROAD_LEAVES_PAINT.to_owned(),
-                    normal_map: textures::BROAD_LEAVES_NORMAL.to_owned(),
-                    cells: Leaves::grid(3, 3),
-                    ..Leaves::default()
+                    ..LeafLook::named("Narrow (willow)").leaves()
                 },
                 mesh: MeshDetail {
                     min_radius: 0.012,
@@ -1072,7 +1060,7 @@ impl TreeRecipe {
                         ..level.clone()
                     },
                     BranchLevel {
-                        count: 6,
+                        count: 10,
                         angle: 28.0,
                         length: 0.45,
                         gravity: 0.1,
@@ -1082,27 +1070,22 @@ impl TreeRecipe {
                     },
                 ],
                 bark: Bark {
-                    color: [0.85, 0.85, 0.82],
-                    uv_tile: [3.0, 5.0],
-                    texture: textures::SMOOTH_BARK.to_owned(),
-                    normal_map: textures::SMOOTH_BARK_NORMAL.to_owned(),
                     weathering: 0.1,
-                    ..Bark::default()
+                    ..BarkLook::named("Smooth").bark()
                 },
                 leaves: Leaves {
-                    clusters: 4.5,
-                    per_cluster: 8,
-                    size: 0.45,
-                    spread: 60.0,
+                    clusters: 3.5,
+                    per_cluster: 4,
+                    size: 1.0,
+                    size_jitter: 0.2,
+                    spread: 40.0,
+                    droop: 0.08,
+                    fold: 0.03,
                     twig_start: 0.15,
                     limb_start: 0.3,
-                    face_out: 0.4,
-                    color: [0.8, 0.95, 0.75],
+                    face_out: 0.45,
                     flutter: 0.12,
-                    texture: textures::BROAD_LEAVES.to_owned(),
-                    normal_map: textures::BROAD_LEAVES_NORMAL.to_owned(),
-                    cells: Leaves::grid(3, 3),
-                    ..Leaves::default()
+                    ..LeafLook::named("Small (birch)").leaves()
                 },
                 // A narrow crown is all shell: the farther copies leave
                 // out a little less of its inside.
@@ -1160,32 +1143,23 @@ impl TreeRecipe {
                 ],
                 pipe: 0.3,
                 bark: Bark {
-                    color: [0.75, 0.68, 0.62],
-                    uv_tile: [3.0, 6.0],
-                    texture: textures::PINE_BARK.to_owned(),
-                    normal_map: textures::PINE_BARK_NORMAL.to_owned(),
                     twist: 1.0,
-                    ..Bark::default()
+                    ..BarkLook::named("Plated (pine)").bark()
                 },
                 leaves: Leaves {
                     clusters: 3.0,
                     per_cluster: 3,
-                    size: 1.4,
+                    size: 1.35,
                     size_jitter: 0.2,
                     spread: 30.0,
-                    droop: 0.15,
-                    fold: 0.05,
+                    droop: 0.12,
+                    fold: 0.03,
                     face_out: 0.3,
                     twig_start: 0.0,
                     limb_start: 0.3,
                     top_scale: 0.5,
                     top_lift: 0.7,
-                    color: [0.08, 0.2, 0.09],
-                    texture: textures::CONIFER_PAINT.to_owned(),
-                    normal_map: textures::CONIFER_NORMAL.to_owned(),
-                    cells: textures::CONIFER_SPRAYS.to_vec(),
-                    stem_right: true,
-                    ..Leaves::default()
+                    ..LeafLook::named("Spruce needles").leaves()
                 },
                 ..base
             },
@@ -1236,26 +1210,21 @@ impl TreeRecipe {
                 ],
                 pipe: 0.4,
                 bark: Bark {
-                    color: [0.75, 0.7, 0.65],
-                    uv_tile: [1.5, 3.0],
-                    texture: textures::BIRCH_BARK.to_owned(),
-                    normal_map: textures::BIRCH_BARK_NORMAL.to_owned(),
-                    ..Bark::default()
+                    ..BarkLook::named("Papery (birch)").bark()
                 },
                 leaves: Leaves {
                     clusters: 5.0,
-                    per_cluster: 7,
-                    size: 0.35,
-                    spread: 75.0,
+                    per_cluster: 4,
+                    size: 0.5,
+                    size_jitter: 0.25,
+                    spread: 60.0,
+                    droop: 0.08,
+                    fold: 0.04,
                     twig_start: 0.1,
                     limb_start: 0.35,
                     face_out: 0.6,
                     shade_thinning: 0.4,
-                    color: [0.75, 0.9, 0.7],
-                    texture: textures::BROAD_LEAVES.to_owned(),
-                    normal_map: textures::BROAD_LEAVES_NORMAL.to_owned(),
-                    cells: Leaves::grid(3, 3),
-                    ..Leaves::default()
+                    ..LeafLook::named("Small (birch)").leaves()
                 },
                 mesh: MeshDetail {
                     segment_length: 0.4,
@@ -1301,14 +1270,10 @@ impl TreeRecipe {
                     },
                 ],
                 bark: Bark {
-                    color: [0.75, 0.72, 0.7],
-                    uv_tile: [4.0, 8.0],
-                    texture: textures::OAK_BARK.to_owned(),
-                    normal_map: textures::OAK_BARK_NORMAL.to_owned(),
                     twist: 3.0,
                     weathering: 0.9,
                     weathering_from: 0.25,
-                    ..Bark::default()
+                    ..BarkLook::named("Rough (oak)").bark()
                 },
                 leaves: Leaves {
                     enabled: false,
