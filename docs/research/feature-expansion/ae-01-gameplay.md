@@ -80,7 +80,9 @@ Instance IDs change between runs, so a reference that must survive saves and ser
 
 ### 7. Typed table kinds (groundwork for AE-01.7)
 
-A data table may say `"kind": "items"` (or `recipes`, `loot`, `shops`, `stats`, `factions`, `abilities`, `effects`). `gameplay::table_kinds` lists each kind's required columns, their types and their checks. The Data Table tab offers New table ▸ *kind* with the columns made, and Asset Check reports a table that breaks its kind. A table with no kind is unchanged. This subphase builds the list and the check; the friendlier editors are AE-01.7.
+A data table may say `"kind": "items"` (or `recipes`, `loot`, `shops`, `stats`, `factions`, `abilities`, `effects`). A kinds list says each kind's columns and checks. The Data Table tab offers New table ▸ *kind* with the columns made, and Asset Check reports a table that breaks its kind. A table with no kind is unchanged. This subphase builds the list and the check; the friendlier editors are AE-01.7.
+
+**As built (PR 6):** the list is `project::table_kinds`, not `gameplay`, because Asset Check (`project`) mustn't depend on `gameplay`; it reads properties from `core::schema` (ADR-0059). The condition *format* (parse, describe) moved to `assets::condition` for the same reason; `gameplay::condition` keeps evaluation (trait `Check`) and re-exports the types. The kinds built are `factions`, `abilities` and `effects`, the ones something reads today; `stats`, `items`, `recipes`, `loot` and `shops` come with the subphases that read them (`stats` has no limits to check yet). Any table may have `condition` columns, checked wherever they are.
 
 ### Files and APIs
 
@@ -90,7 +92,7 @@ A data table may say `"kind": "items"` (or `recipes`, `loot`, `shops`, `stats`, 
 | Stats, modifiers, stacking | `gameplay/src/stats.rs` (new), `ability.rs` (Effects as modifiers), `core/src/class.rs` (Effect `StackPolicy`, `Source`; Team `Faction`), `core/src/schema.rs` (enums) |
 | Conditions | `gameplay/src/condition.rs` (new), `GameplayService` in `gameplay/src/gameplay_service.rs` (new) |
 | Factions | `gameplay/src/faction.rs` (new), `FactionService` |
-| Table kinds | `assets/src/data_table.rs` (`kind`), `gameplay/src/table_kinds.rs` (new), editor `data_table.rs` |
+| Table kinds | `assets/src/data_table.rs` (`kind`, `condition` column), `assets/src/condition.rs` (the format), `project/src/table_kinds.rs` (new), `project/src/validate.rs` (Asset Check), editor `data_table.rs` |
 | Docs | `docs/scripting/api-gameplay.md` (new), `api-abilities.md`, `project/data-tables.md` |
 
 ### Network, saves and compatibility

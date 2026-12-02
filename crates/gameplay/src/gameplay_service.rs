@@ -13,7 +13,7 @@ use axcenity_script::{GameSystem, LuaInstance};
 use mlua::{FromLua, IntoLua, Lua, MetaMethod, MultiValue, UserData, UserDataMethods, Value};
 use serde_json::Value as Json;
 
-use crate::condition::{self, Condition, Facts};
+use crate::condition::{self, Check, Condition, Facts};
 
 /// The GameplayService system. Both sides have one.
 #[derive(Clone, Copy, Default)]
