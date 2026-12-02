@@ -167,6 +167,8 @@ mod shield_integrity_tests;
 #[cfg(test)]
 mod shield_ledger_tests;
 #[cfg(test)]
+mod shield_load_tests;
+#[cfg(test)]
 mod shield_movement_tests;
 #[cfg(test)]
 mod shield_service_tests;
