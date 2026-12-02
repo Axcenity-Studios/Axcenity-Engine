@@ -271,6 +271,8 @@ pub struct Network {
     /// The game's content hash as this device loaded it (Shield Phase 7):
     /// sent when joining, compared with players' when hosting.
     content: Option<String>,
+    /// Known-bad builds a rule bundle names, and why (Shield Phase 10).
+    blocked_content: std::collections::BTreeMap<String, String>,
     /// What Scripts were last told of players' standing with Shield
     /// (Phase 8): the evidence count then, when, and how many times.
     standing: script_shield::Shared,
@@ -368,6 +370,7 @@ impl Network {
             ban_file: None,
             bans_seen: 0,
             content: None,
+            blocked_content: std::collections::BTreeMap::new(),
             hosting_kind: Hosting::Listen,
             standing: script_shield::Shared::default(),
         }
@@ -593,6 +596,19 @@ impl Network {
         self.note_unchecked_content();
     }
 
+    /// Hosting: the content hashes of known-bad builds a Shield rule
+    /// bundle names, and why (Phase 10): a player whose game is one is
+    /// refused, whatever the game's `matching_content` says.
+    pub fn set_blocked_content(&mut self, blocked: std::collections::BTreeMap<String, String>) {
+        self.blocked_content = blocked
+            .into_iter()
+            .map(|(content, why)| (content.to_ascii_lowercase(), why))
+            .collect();
+        if let Session::Hosting(host) = &mut self.session {
+            host.set_blocked_content(self.blocked_content.clone());
+        }
+    }
+
     /// The game's content hash as this device loaded it, if it has one.
     pub fn content(&self) -> Option<&str> {
         self.content.as_deref()
@@ -730,6 +746,7 @@ impl Network {
         host.set_budgets(self.shield.policy().network);
         host.set_requirements(self.shield.policy().requirements);
         host.set_content(self.content.clone());
+        host.set_blocked_content(self.blocked_content.clone());
         host.set_cool_off(self.shield.policy().cool_off);
         host.spare_this_computer(self.spare_this_computer);
         let id = format!("{:016x}", crate::session::fresh_session_id());

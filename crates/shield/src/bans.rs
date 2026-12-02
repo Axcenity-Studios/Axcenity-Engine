@@ -273,6 +273,15 @@ pub enum BanError {
     Unreadable { path: String, message: String },
 }
 
+/// What importing another server's bans did ([`BanList::import`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ImportReport {
+    /// The new bans' numbers here.
+    pub added: Vec<u64>,
+    /// Each ban left out, and why, in words.
+    pub skipped: Vec<String>,
+}
+
 /// Every ban a host keeps, oldest first.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BanList {
@@ -394,6 +403,105 @@ impl BanList {
             lifted: None,
         });
         Ok(id)
+    }
+
+    /// Takes in the bans another server or a rule bundle (`source`, in
+    /// words) holds, as they stand at `now_ms`.
+    pub fn import(&mut self, source: &str, bans: &[Ban], now_ms: u64) -> ImportReport {
+        let mut report = ImportReport::default();
+        for ban in bans {
+            let skip = |why: &str| format!("ban {} on {}: {why}", ban.id, ban.target);
+            let user_id = match &ban.target {
+                BanTarget::Player {
+                    user_id,
+                    identity: Identity::Steam,
+                    ..
+                } => *user_id,
+                BanTarget::Player { .. } => {
+                    report.skipped.push(skip(
+                        "only a Steam account is the same player everywhere; a UserId a key \
+                         proved means that player only on the server that saw the key",
+                    ));
+                    continue;
+                }
+                BanTarget::Addresses { .. } => {
+                    report.skipped.push(skip(
+                        "addresses aren't carried between servers: they change hands, and a \
+                         network another server saw abuse from may be someone else's here",
+                    ));
+                    continue;
+                }
+            };
+            if ban.lifted.is_some() {
+                report.skipped.push(skip("it was lifted there"));
+                continue;
+            }
+            if !ban.in_force(now_ms) {
+                report.skipped.push(skip("it has ended"));
+                continue;
+            }
+            // The same ban keeps its start, so it's known again even after
+            // it was lifted here.
+            if self.bans.iter().any(|ours| {
+                ours.issued_unix_ms == ban.issued_unix_ms
+                    && matches!(ours.target, BanTarget::Player { user_id: theirs, .. } if theirs == user_id)
+            }) {
+                report.skipped.push(skip("it was imported before"));
+                continue;
+            }
+            if let Some(ours) = self.for_player(user_id, now_ms) {
+                report
+                    .skipped
+                    .push(skip(&format!("they're banned here already (ban {})", ours.id)));
+                continue;
+            }
+            let reason = ban.reason.trim();
+            let length = ban.until_unix_ms.map(|until| until.saturating_sub(ban.issued_unix_ms));
+            if user_id == 0
+                || reason.is_empty()
+                || reason.chars().count() > MOST_REASON
+                || length.is_some_and(|ms| ms as f64 > crate::policy::MOST_BAN_DAYS * DAY_MS + 1.0)
+            {
+                report.skipped.push(skip("it isn't a ban this engine would make"));
+                continue;
+            }
+            if self.bans.len() >= MOST_BANS {
+                match self.bans.iter().position(|ours| !ours.in_force(now_ms)) {
+                    Some(oldest) => {
+                        self.bans.remove(oldest);
+                    }
+                    None => {
+                        report.skipped.push(skip("the ban list is full"));
+                        continue;
+                    }
+                }
+            }
+            let id = self.bans.iter().map(|ours| ours.id).max().unwrap_or(0) + 1;
+            let mut evidence = ban.evidence.clone();
+            evidence.truncate(MOST_BAN_EVIDENCE);
+            let mut decided_by: String = format!(
+                "imported from {} (its ban {}, by {})",
+                source.trim(),
+                ban.id,
+                ban.decided_by
+            );
+            if decided_by.chars().count() > MOST_REASON {
+                decided_by = decided_by.chars().take(MOST_REASON).collect();
+            }
+            self.bans.push(Ban {
+                id,
+                target: ban.target.clone(),
+                reason: reason.to_owned(),
+                decided_by,
+                issued_unix_ms: ban.issued_unix_ms,
+                until_unix_ms: ban.until_unix_ms,
+                session: ban.session.clone(),
+                evidence,
+                lifted: None,
+            });
+            report.added.push(id);
+        }
+        report
     }
 
     /// Lifts ban `id`, keeping it with who lifted it and why.
