@@ -4829,9 +4829,9 @@ declare extern type WaterVolume extends Instance with
 	WaveVariation: number
 	--- The water's density, in the same units as parts' Density (1 by default, fresh water's; 0.01 to 100). A part less dense than it floats, a denser one sinks: Wood (0.35) floats high, Plastic (1.0) hovers, Metal (7.85) sinks. Salt water is about 1.03.
 	FluidDensity: number
-	--- How fast what moves under the water loses its speed against it, a share a second (1 by default; 0 or more). The water's current counts: what's still in a current is carried along.
+	--- How hard the water drags on what moves through it (1 by default, water's own; 0 none, more for mud). Everything that floats settles in about a second at 1. The water's current counts: what's still in a current is carried along.
 	FluidDrag: number
-	--- How fast what spins under the water loses its spin, a share a second (1 by default; 0 or more).
+	--- Spin lost a second on top of FluidDrag, by the share of a part under (1 by default; 0 or more): rolling resistance for balls.
 	FluidAngularDrag: number
 	--- How the water flows, in units a second (none by default): what's in it is carried along.
 	WaterCurrent: Vector3
@@ -5337,9 +5337,9 @@ declare extern type Terrain extends Instance with
 	WaveVariation: number
 	--- Its flood's and painted water's density, in the same units as parts' Density (1 by default, fresh water's; 0.01 to 100). A part less dense than it floats, a denser one sinks: Wood (0.35) floats high, Plastic (1.0) hovers, Metal (7.85) sinks. Salt water is about 1.03.
 	FluidDensity: number
-	--- How fast what moves under the water loses its speed against it, a share a second (1 by default; 0 or more). The water's current counts: what's still in a current is carried along.
+	--- How hard the water drags on what moves through it (1 by default, water's own; 0 none, more for mud). Everything that floats settles in about a second at 1. The water's current counts: what's still in a current is carried along.
 	FluidDrag: number
-	--- How fast what spins under the water loses its spin, a share a second (1 by default; 0 or more).
+	--- Spin lost a second on top of FluidDrag, by the share of a part under (1 by default; 0 or more): rolling resistance for balls.
 	FluidAngularDrag: number
 	--- How the water flows, in units a second (none by default): what's in it is carried along.
 	WaterCurrent: Vector3
