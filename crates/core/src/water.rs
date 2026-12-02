@@ -1,0 +1,488 @@
+//! Where the water is, for everything that isn't drawing (advanced physics
+//! AP1a, `docs/architecture/water.md`): buoyancy and swimming (later
+//! phases), scripts (`workspace:GetWaterAt`) and the server, which has no
+//! GPU. The renderer draws the same water from the same properties.
+//!
+//! Three kinds of water, each with its own physical values
+//! ([`WaterPhysics`]):
+//!
+//! - a Terrain's **flood**: with `Water` on, every point over the terrain's
+//!   footprint whose ground is below `WaterLevel` is under water up to it;
+//! - a Terrain's **painted water** (`TerrainData::water`): each painted cell
+//!   whose ground is below its level, up to that level;
+//! - a **WaterVolume**: a box (whatever its Shape), turned or not, full of
+//!   water up to its top.
+//!
+//! [`WaterBodies::of`] reads the world's water once (a short list, each
+//! with its bounds), and [`WaterBodies::at`] answers for one point without
+//! touching the world again, so a caller asking for many points (a body's
+//! buoyancy samples) reads the world once. Where waters overlap, the higher
+//! `Priority` wins (a Terrain's water is 0), then the higher surface.
+//!
+//! Surfaces are at rest: waves move what's drawn, not what floats, unless a
+//! body of water's `WavePhysics` is on, which a later phase reads.
+
+use std::sync::Arc;
+
+use crate::{ClassName, Instance, InstanceId, TerrainData, Value, Vector3, World};
+
+/// Water's density when nothing says otherwise: fresh water's, the unit
+/// part densities are measured in (Plastic is 1.0 too, so it hovers).
+pub const DEFAULT_FLUID_DENSITY: f32 = 1.0;
+
+/// What a body of water does to what's in it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WaterPhysics {
+    /// `FluidDensity`, in the same units as parts' `Density` (0.01 to 100).
+    pub density: f32,
+    /// `FluidDrag` and `FluidAngularDrag`: how fast what's under water
+    /// loses its speed and spin against the water, per second (0 or more).
+    pub drag: f32,
+    pub angular_drag: f32,
+    /// `WaterCurrent`: how the water flows, units a second.
+    pub current: Vector3,
+    /// `Buoyancy`: whether it holds things up.
+    pub buoyancy: bool,
+    /// `Swimmable`: whether characters swim in it.
+    pub swimmable: bool,
+    /// `WavePhysics`: whether what floats rides its waves (off: the surface
+    /// at rest).
+    pub waves: bool,
+}
+
+impl Default for WaterPhysics {
+    fn default() -> Self {
+        WaterPhysics {
+            density: DEFAULT_FLUID_DENSITY,
+            drag: 1.0,
+            angular_drag: 1.0,
+            current: Vector3::new(0.0, 0.0, 0.0),
+            buoyancy: true,
+            swimmable: true,
+            waves: false,
+        }
+    }
+}
+
+impl WaterPhysics {
+    /// A Terrain's or WaterVolume's water properties, kept to sane values
+    /// (a NaN is the default).
+    pub fn of(instance: &Instance) -> Self {
+        let defaults = WaterPhysics::default();
+        let number = |name: &str, otherwise: f32| {
+            instance
+                .property(name)
+                .and_then(Value::as_number)
+                .map(|n| n as f32)
+                .filter(|n| n.is_finite())
+                .unwrap_or(otherwise)
+        };
+        let flag = |name: &str, otherwise: bool| {
+            instance
+                .property(name)
+                .and_then(Value::as_bool)
+                .unwrap_or(otherwise)
+        };
+        let current = instance
+            .property("WaterCurrent")
+            .and_then(Value::as_vector3)
+            .filter(|v| v.x.is_finite() && v.y.is_finite() && v.z.is_finite())
+            .unwrap_or(defaults.current);
+        WaterPhysics {
+            density: number("FluidDensity", defaults.density).clamp(0.01, 100.0),
+            drag: number("FluidDrag", defaults.drag).max(0.0),
+            angular_drag: number("FluidAngularDrag", defaults.angular_drag).max(0.0),
+            current,
+            buoyancy: flag("Buoyancy", defaults.buoyancy),
+            swimmable: flag("Swimmable", defaults.swimmable),
+            waves: flag("WavePhysics", defaults.waves),
+        }
+    }
+}
+
+/// The water at a point that's under it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WaterSample {
+    /// The Terrain or WaterVolume it belongs to.
+    pub source: InstanceId,
+    /// World Y of the surface straight above the point, at rest.
+    pub surface: f32,
+    /// How far under the surface the point is, in units (0 or more).
+    pub depth: f32,
+    pub physics: WaterPhysics,
+}
+
+/// The shape a body of water fills.
+#[derive(Clone, Debug)]
+enum Form {
+    /// A turned box, full to its top.
+    Volume(TurnedBox),
+    /// A Terrain's flood (to `flood`, if on) and painted water.
+    Terrain {
+        data: Arc<TerrainData>,
+        placement: Footprint,
+        flood: Option<f32>,
+    },
+}
+
+/// One body of water in the world.
+#[derive(Clone, Debug)]
+pub struct WaterBody {
+    pub source: InstanceId,
+    pub priority: f64,
+    pub physics: WaterPhysics,
+    /// The world box it lies in (lowest and highest corners): a point
+    /// outside isn't in it.
+    pub min: Vector3,
+    pub max: Vector3,
+    form: Form,
+}
+
+impl WaterBody {
+    /// World Y of its surface straight above `point`, if `point` is in it.
+    fn surface_over(&self, point: Vector3) -> Option<f32> {
+        if !inside_bounds(self.min, self.max, point) {
+            return None;
+        }
+        match &self.form {
+            Form::Volume(volume) => volume.surface_over(point),
+            Form::Terrain {
+                data,
+                placement,
+                flood,
+            } => placement.surface_over(data, *flood, point),
+        }
+    }
+}
+
+fn inside_bounds(min: Vector3, max: Vector3, point: Vector3) -> bool {
+    point.x >= min.x
+        && point.x <= max.x
+        && point.y >= min.y
+        && point.y <= max.y
+        && point.z >= min.z
+        && point.z <= max.z
+}
+
+/// The world's water, read once.
+#[derive(Clone, Debug, Default)]
+pub struct WaterBodies {
+    /// Lowest `Priority` first, equal ones in Explorer order (Terrains
+    /// before WaterVolumes).
+    pub bodies: Vec<WaterBody>,
+}
+
+impl WaterBodies {
+    /// Every Terrain with water (flooded or painted) and every enabled
+    /// WaterVolume in the Workspace (not those kept inside a union).
+    pub fn of(world: &World) -> Self {
+        let mut bodies = Vec::new();
+        let found = world.all_below(world.workspace(), |class| {
+            matches!(class, ClassName::Terrain | ClassName::WaterVolume)
+        });
+        for id in found {
+            if crate::csg::out_of_world(world, id) {
+                continue;
+            }
+            let Some(instance) = world.get(id) else {
+                continue;
+            };
+            let body = match instance.class() {
+                ClassName::Terrain => terrain_body(world, id, instance),
+                _ => volume_body(id, instance),
+            };
+            bodies.extend(body);
+        }
+        // A stable sort, so equal priorities keep Explorer order.
+        bodies.sort_by(|a, b| a.priority.total_cmp(&b.priority));
+        WaterBodies { bodies }
+    }
+
+    /// Whether the world has any water.
+    pub fn is_empty(&self) -> bool {
+        self.bodies.is_empty()
+    }
+
+    /// The water `point` is under, if any: of overlapping waters, the one
+    /// with the higher `Priority`, then the higher surface.
+    pub fn at(&self, point: Vector3) -> Option<WaterSample> {
+        let mut best: Option<(f64, &WaterBody, f32)> = None;
+        for body in &self.bodies {
+            let Some(surface) = body.surface_over(point) else {
+                continue;
+            };
+            let better = match best {
+                None => true,
+                Some((priority, _, best_surface)) => {
+                    body.priority > priority
+                        || (body.priority == priority && surface > best_surface)
+                }
+            };
+            if better {
+                best = Some((body.priority, body, surface));
+            }
+        }
+        best.map(|(_, body, surface)| WaterSample {
+            source: body.source,
+            surface,
+            depth: (surface - point.y).max(0.0),
+            physics: body.physics,
+        })
+    }
+}
+
+/// The water at `point` (see [`WaterBodies::at`]). Reads the world's water
+/// each call: to ask about many points, read [`WaterBodies::of`] once.
+pub fn water_at(world: &World, point: Vector3) -> Option<WaterSample> {
+    WaterBodies::of(world).at(point)
+}
+
+fn priority_of(instance: &Instance) -> f64 {
+    instance
+        .property("Priority")
+        .and_then(Value::as_number)
+        .filter(|n| !n.is_nan())
+        .unwrap_or(0.0)
+}
+
+fn volume_body(id: InstanceId, volume: &Instance) -> Option<WaterBody> {
+    if volume.property("Enabled") == Some(&Value::Bool(false)) {
+        return None;
+    }
+    let vector = |name: &str| volume.property(name).and_then(Value::as_vector3);
+    let (center, size) = (vector("Position")?, vector("Size")?);
+    let half = Vector3::new(size.x.abs() * 0.5, size.y.abs() * 0.5, size.z.abs() * 0.5);
+    let turned = TurnedBox::new(
+        center,
+        vector("Orientation").unwrap_or(Vector3::new(0.0, 0.0, 0.0)),
+        half,
+    );
+    if !turned.is_usable() {
+        return None;
+    }
+    let (min, max) = turned.bounds();
+    Some(WaterBody {
+        source: id,
+        priority: priority_of(volume),
+        physics: WaterPhysics::of(volume),
+        min,
+        max,
+        form: Form::Volume(turned),
+    })
+}
+
+fn terrain_body(world: &World, id: InstanceId, terrain: &Instance) -> Option<WaterBody> {
+    let data = world.terrain(id)?.clone();
+    let placement = Footprint::of(terrain)?;
+    let flood = (terrain.property("Water").and_then(Value::as_bool) == Some(true)).then(|| {
+        terrain
+            .property("WaterLevel")
+            .and_then(Value::as_number)
+            .map(|n| n as f32)
+            .filter(|n| n.is_finite())
+            .unwrap_or(0.0)
+    });
+    let painted_top = data
+        .water()
+        .iter()
+        .copied()
+        .filter(|&level| level != crate::NO_WATER)
+        .fold(None, |top: Option<f32>, level| {
+            Some(top.map_or(level, |top| top.max(level)))
+        })
+        .map(|level| placement.world_y(level));
+    let top = match (flood, painted_top) {
+        (None, None) => return None,
+        (Some(a), Some(b)) => a.max(b),
+        (Some(a), None) | (None, Some(a)) => a,
+    };
+    let (min_x, max_x) = placement.span_x();
+    let (min_z, max_z) = placement.span_z();
+    Some(WaterBody {
+        source: id,
+        priority: 0.0,
+        physics: WaterPhysics::of(terrain),
+        // Under the ground counts too (a hole's water has no floor).
+        min: Vector3::new(min_x, f32::NEG_INFINITY, min_z),
+        max: Vector3::new(max_x, top, max_z),
+        form: Form::Terrain {
+            data,
+            placement,
+            flood,
+        },
+    })
+}
+
+/// A Terrain's footprint in the world: `Position` is the middle of its
+/// footprint at the bottom of its height range, `Size` the footprint and
+/// that range (`terrain::Placement`, which `core` can't use).
+#[derive(Clone, Copy, Debug)]
+struct Footprint {
+    position: Vector3,
+    size: Vector3,
+}
+
+impl Footprint {
+    fn of(terrain: &Instance) -> Option<Footprint> {
+        let vector = |name| terrain.property(name).and_then(Value::as_vector3);
+        let (position, size) = (vector("Position")?, vector("Size")?);
+        let finite = |v: Vector3| v.x.is_finite() && v.y.is_finite() && v.z.is_finite();
+        let usable =
+            finite(position) && finite(size) && size.x > 0.0 && size.y > 0.0 && size.z > 0.0;
+        usable.then_some(Footprint { position, size })
+    }
+
+    fn span_x(&self) -> (f32, f32) {
+        let half = self.size.x * 0.5;
+        (self.position.x - half, self.position.x + half)
+    }
+
+    fn span_z(&self) -> (f32, f32) {
+        let half = self.size.z * 0.5;
+        (self.position.z - half, self.position.z + half)
+    }
+
+    /// A height from 0 to 1 as the world's Y.
+    fn world_y(&self, height: f32) -> f32 {
+        self.position.y + height * self.size.y
+    }
+
+    /// World X and Z as sample coordinates, if over the terrain.
+    fn to_grid(self, data: &TerrainData, x: f32, z: f32) -> Option<(f32, f32)> {
+        let (size_x, size_z) = data.size();
+        let cell_x = self.size.x / (size_x - 1) as f32;
+        let cell_z = self.size.z / (size_z - 1) as f32;
+        let gx = (x - self.position.x + self.size.x * 0.5) / cell_x;
+        let gz = (z - self.position.z + self.size.z * 0.5) / cell_z;
+        let inside =
+            gx >= 0.0 && gz >= 0.0 && gx <= (size_x - 1) as f32 && gz <= (size_z - 1) as f32;
+        inside.then_some((gx, gz))
+    }
+
+    /// The water's surface (world Y) over `point`, if `point` is under the
+    /// flood or a painted cell's water: the higher of the two where both
+    /// are. Ground above the water there keeps it dry, as it's drawn.
+    fn surface_over(&self, data: &TerrainData, flood: Option<f32>, point: Vector3) -> Option<f32> {
+        let (gx, gz) = self.to_grid(data, point.x, point.z)?;
+        // A hole has no ground: water there goes down for ever.
+        let ground = (!data.hole_at(gx, gz)).then(|| self.world_y(data.height_at(gx, gz)));
+        let below = |level: f32| ground.is_none_or(|ground| ground < level);
+        let flooded = flood.filter(|&level| below(level));
+        let (size_x, size_z) = data.size();
+        let cell = (
+            (gx.floor() as usize).min(size_x.saturating_sub(2)),
+            (gz.floor() as usize).min(size_z.saturating_sub(2)),
+        );
+        let painted = data
+            .water_at(cell.0, cell.1)
+            .map(|level| self.world_y(level))
+            .filter(|&level| below(level));
+        let surface = match (flooded, painted) {
+            (Some(a), Some(b)) => a.max(b),
+            (Some(a), None) | (None, Some(a)) => a,
+            (None, None) => return None,
+        };
+        (point.y <= surface).then_some(surface)
+    }
+}
+
+/// A box turned by `Orientation` (degrees, about Y, then X, then Z, as
+/// parts are), full of water to its top.
+#[derive(Clone, Copy, Debug)]
+struct TurnedBox {
+    center: Vector3,
+    /// The turn's sines and cosines, Y, X and Z.
+    turn: [(f32, f32); 3],
+    half: Vector3,
+}
+
+impl TurnedBox {
+    fn new(center: Vector3, orientation: Vector3, half: Vector3) -> Self {
+        let turn = [orientation.y, orientation.x, orientation.z].map(|d| d.to_radians().sin_cos());
+        TurnedBox { center, turn, half }
+    }
+
+    fn is_usable(&self) -> bool {
+        let finite = |v: Vector3| v.x.is_finite() && v.y.is_finite() && v.z.is_finite();
+        finite(self.center)
+            && finite(self.half)
+            && self
+                .turn
+                .iter()
+                .all(|(s, c)| s.is_finite() && c.is_finite())
+            && self.half.x > 0.0
+            && self.half.y > 0.0
+            && self.half.z > 0.0
+    }
+
+    /// A direction in the box's own space (the turn undone: Z, X, then Y
+    /// the other way round, as `Ry * Rx * Rz` is undone).
+    fn to_local(self, v: Vector3) -> Vector3 {
+        let [(sy, cy), (sx, cx), (sz, cz)] = self.turn;
+        // Undo Y: turn by -ay.
+        let (x, z) = (cy * v.x - sy * v.z, sy * v.x + cy * v.z);
+        // Undo X: turn by -ax.
+        let (y, z) = (cx * v.y + sx * z, -sx * v.y + cx * z);
+        // Undo Z: turn by -az.
+        let (x, y) = (cz * x + sz * y, -sz * x + cz * y);
+        Vector3::new(x, y, z)
+    }
+
+    /// A direction in the box's space as the world's.
+    fn to_world(self, v: Vector3) -> Vector3 {
+        let [(sy, cy), (sx, cx), (sz, cz)] = self.turn;
+        let (x, y) = (cz * v.x - sz * v.y, sz * v.x + cz * v.y);
+        let (y, z) = (cx * y - sx * v.z, sx * y + cx * v.z);
+        let (x, z) = (cy * x + sy * z, -sy * x + cy * z);
+        Vector3::new(x, y, z)
+    }
+
+    fn bounds(&self) -> (Vector3, Vector3) {
+        let axes = [
+            self.to_world(Vector3::new(self.half.x, 0.0, 0.0)),
+            self.to_world(Vector3::new(0.0, self.half.y, 0.0)),
+            self.to_world(Vector3::new(0.0, 0.0, self.half.z)),
+        ];
+        let reach = |pick: fn(Vector3) -> f32| axes.iter().map(|&a| pick(a).abs()).sum::<f32>();
+        let (rx, ry, rz) = (reach(|v| v.x), reach(|v| v.y), reach(|v| v.z));
+        let c = self.center;
+        (
+            Vector3::new(c.x - rx, c.y - ry, c.z - rz),
+            Vector3::new(c.x + rx, c.y + ry, c.z + rz),
+        )
+    }
+
+    /// If `point` is in the box, the world Y where a line straight up from
+    /// it leaves the box: the surface above it.
+    fn surface_over(&self, point: Vector3) -> Option<f32> {
+        let offset = Vector3::new(
+            point.x - self.center.x,
+            point.y - self.center.y,
+            point.z - self.center.z,
+        );
+        let local = self.to_local(offset);
+        let half = [self.half.x, self.half.y, self.half.z];
+        let at = [local.x, local.y, local.z];
+        // At the faces counts as in.
+        const SLACK: f32 = 1e-4;
+        if (0..3).any(|i| at[i].abs() > half[i] + SLACK) {
+            return None;
+        }
+        let up = self.to_local(Vector3::new(0.0, 1.0, 0.0));
+        let up = [up.x, up.y, up.z];
+        // How far up until the line crosses the first face it heads for.
+        let mut rise = f32::INFINITY;
+        for i in 0..3 {
+            if up[i] > 1e-6 {
+                rise = rise.min((half[i] - at[i]) / up[i]);
+            } else if up[i] < -1e-6 {
+                rise = rise.min((-half[i] - at[i]) / up[i]);
+            }
+        }
+        rise.is_finite().then(|| point.y + rise.max(0.0))
+    }
+}
+
+#[cfg(test)]
+#[path = "water_tests.rs"]
+mod tests;

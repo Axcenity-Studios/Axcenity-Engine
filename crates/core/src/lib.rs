@@ -41,6 +41,7 @@ mod terrain;
 pub mod tool;
 mod ui_settings;
 mod value;
+pub mod water;
 pub mod weather;
 mod world;
 
@@ -81,5 +82,5 @@ pub use value::{
 pub use world::{
     AttributeError, Change, Descendants, Instance, InstanceId, MASTER_VOLUME_SETTING,
     MAX_ATTRIBUTE_NAME, MOTION_PROPERTIES, PropertyError, RecordedChange, STARTER_CHARACTER,
-    TreeError, WORKSPACE_MOVES_KEPT, World, is_attribute_name,
+    TreeError, WORKSPACE_MOVES_KEPT, World, is_attribute_name, tag_is_under,
 };
