@@ -2878,6 +2878,24 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         },
     ),
     (
+        ClassName::Model,
+        Function {
+            name: "GetStatBase",
+            doc: "The base of the stat `name` (an attribute, or its Health's or character controller's number property, as Effects find it): while lasting Effects modify it, the value it has without them; otherwise its value. `GetAttribute` reads the current value.",
+            params: &[("name", "string")],
+            returns: "number",
+        },
+    ),
+    (
+        ClassName::Model,
+        Function {
+            name: "SetStatBase",
+            doc: "Scripts only: sets the base of the stat `name`. Its current value is worked out again from the lasting Effects on it: (base + Adds) × Multiplies. With none, it's the same as setting the value.",
+            params: &[("name", "string"), ("base", "number")],
+            returns: "()",
+        },
+    ),
+    (
         ClassName::Health,
         Function {
             name: "TakeDamage",

@@ -570,3 +570,70 @@ print(fireball:Activate())
         ]
     );
 }
+
+#[test]
+fn lasting_effects_are_modifiers_so_any_order_gives_the_base_back() {
+    // AE-01.1 stats (S1): (base + Adds) × Multiplies, recomputed as they
+    // come and go; a cost spent meanwhile changes the base.
+    let mut game = Game::new();
+    start(
+        &mut game.world,
+        &mut game.runtime,
+        r#"
+local function effect(name, operation, amount)
+    local e = Instance.new("Effect")
+    e.Name = name
+    e.Attribute = "Strength"
+    e.Operation = operation
+    e.Amount = amount
+    e.Duration = -1
+    e.Parent = game.SharedStorage
+    return e
+end
+local target = world.Target
+target:SetAttribute("Strength", 10)
+local might = target:ApplyEffect(effect("Might", "Add", 5))
+local weak = target:ApplyEffect(effect("Weak", "Multiply", 0.5))
+print(target:GetAttribute("Strength"), target:GetStatBase("Strength"), target:GetAttribute("StrengthBase"))
+might:Destroy()
+_G.weak = weak
+"#,
+    );
+    game.runtime.fire_changes(&mut game.world);
+    assert_eq!(output(&mut game.runtime), ["7.5 10 10"]);
+    game.frame(&[]);
+    let target = game.runtime_target();
+    assert_eq!(attribute(&game.world, target, "Strength"), 5.0);
+    start(
+        &mut game.world,
+        &mut game.runtime,
+        r#"
+local target = world.Target
+target:SetStatBase("Strength", 30)
+print(target:GetAttribute("Strength"), target:GetStatBase("Strength"))
+target.Weak:Destroy()
+"#,
+    );
+    game.runtime.fire_changes(&mut game.world);
+    assert_eq!(output(&mut game.runtime), ["15 30"]);
+    game.frame(&[]);
+    assert_eq!(attribute(&game.world, target, "Strength"), 30.0);
+    assert!(
+        game.world
+            .get(target)
+            .unwrap()
+            .attribute("StrengthBase")
+            .is_none()
+    );
+
+    start_local(
+        &mut game.world,
+        &mut game.runtime,
+        r#"print(pcall(function() world.Target:SetStatBase("Strength", 99) end))"#,
+    );
+    let lines = output(&mut game.runtime);
+    assert!(
+        lines[0].starts_with("false") && lines[0].contains("only be called from a Script"),
+        "{lines:?}"
+    );
+}

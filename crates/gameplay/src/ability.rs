@@ -17,8 +17,9 @@
 //! Health or character controller (what a Humanoid's fields are). An
 //! instant one changes once and is gone; one with a `Duration` and a
 //! `Period` changes again every period, for good; one with a `Duration`
-//! and no period changes once for as long as it lasts, and that change is
-//! undone when it ends or is removed. `Model:ApplyEffect(effect)` clones a
+//! and no period changes once for as long as it lasts: a modifier on the
+//! stat ([`crate::stats`]), taken off when it ends or is removed (a
+//! Health's `Health` is changed and undone instead). `Model:ApplyEffect(effect)` clones a
 //! template onto a Model, or adds a stack to the copy already there.
 //!
 //! The server runs it all: [`Abilities::step`] counts cooldowns, active
@@ -40,6 +41,7 @@ use axcenity_script::system::{self, destroyed, type_name};
 use axcenity_script::{LuaInstance, Side, lent_world as world, lent_world_mut as world_mut};
 
 use crate::health::HealthEvent;
+use crate::stats::{Modify, Place, Stats, is_health_value, read, write};
 
 /// Something an Ability did, waiting to fire on both sides.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -101,16 +103,6 @@ pub struct Request {
     pub player: InstanceId,
 }
 
-/// Where an Effect's change goes.
-#[derive(Clone, Debug, PartialEq)]
-enum Place {
-    /// A number property of an Instance: a Health or a character
-    /// controller.
-    Property(InstanceId, String),
-    /// A number attribute of the Model.
-    Attribute(InstanceId, String),
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Operation {
     Add,
@@ -128,9 +120,12 @@ struct EffectState {
     elapsed: f64,
     /// Seconds since its last periodic change.
     since_tick: f64,
-    /// The lasting change it made, to undo: the amount added, or the
-    /// factor multiplied by.
+    /// The lasting change it made to a Health's `Health`, to undo: the
+    /// amount added, or the factor multiplied by.
     applied: Option<f64>,
+    /// Whether its lasting change is a modifier on a stat (anything but a
+    /// Health's `Health`).
+    modifies: bool,
 }
 
 /// A tag something gave a holder, so it's taken off only when nothing
@@ -160,6 +155,8 @@ pub struct Abilities {
     pub pending: Vec<AbilityEvent>,
     /// Health events Effects caused, for the runtime's Health events.
     pub health: Vec<HealthEvent>,
+    /// Stats with lasting Effects' modifiers on them (AE-01.1).
+    pub stats: Stats,
 }
 
 /// Both sides' handle on the one [`Abilities`].
@@ -313,7 +310,7 @@ fn operation(world: &World, effect: InstanceId) -> Operation {
 
 /// Where an Effect on `model` changing `name` changes it: its Health's
 /// property, its character controller's, or its own attribute.
-fn place(world: &World, model: InstanceId, name: &str) -> Option<Place> {
+pub(crate) fn place(world: &World, model: InstanceId, name: &str) -> Option<Place> {
     if name.is_empty() {
         return None;
     }
@@ -339,50 +336,6 @@ fn place(world: &World, model: InstanceId, name: &str) -> Option<Place> {
         return Some(Place::Property(controller, name.to_owned()));
     }
     Some(Place::Attribute(model, name.to_owned()))
-}
-
-fn read(world: &World, place: &Place) -> Option<f64> {
-    match place {
-        Place::Property(id, name) => world.get(*id)?.property(name)?.as_number(),
-        Place::Attribute(id, name) => {
-            let instance = world.get(*id)?;
-            match instance.attribute(name) {
-                Some(value) => value.as_number(),
-                None => Some(0.0),
-            }
-        }
-    }
-}
-
-fn is_health_value(world: &World, place: &Place) -> Option<InstanceId> {
-    match place {
-        Place::Property(id, name)
-            if name == "Health" && class_of(world, *id) == Some(ClassName::Health) =>
-        {
-            Some(*id)
-        }
-        _ => None,
-    }
-}
-
-/// Sets `place` to `to`, as setting it from a script would: a Health's
-/// `Health` through [`crate::health::set_health`].
-fn write(world: &mut World, place: &Place, to: f64) -> Vec<HealthEvent> {
-    if !to.is_finite() {
-        return Vec::new();
-    }
-    if let Some(health) = is_health_value(world, place) {
-        return crate::health::set_health(world, health, to);
-    }
-    match place {
-        Place::Property(id, name) => {
-            let _ = world.set_property(*id, name, Value::Number(to));
-        }
-        Place::Attribute(id, name) => {
-            let _ = world.set_attribute(*id, name, Some(Value::Number(to)));
-        }
-    }
-    Vec::new()
 }
 
 /// Changes `place` by `amount` (`stacks` times), for good: on a Health's
@@ -418,6 +371,14 @@ fn change(
             let factor = amount.powf(stacks);
             (factor, write(world, place, now * factor))
         }
+    }
+}
+
+/// A lasting Effect's modifier: `amount`, `stacks` times.
+fn modifier(operation: Operation, amount: f64, stacks: f64) -> Modify {
+    match operation {
+        Operation::Add => Modify::Add(amount * stacks),
+        Operation::Multiply => Modify::Multiply(amount.powf(stacks)),
     }
 }
 
@@ -571,7 +532,13 @@ impl Abilities {
             let mut state = self.effects.remove(&effect)?;
             state.elapsed = 0.0;
             // A lasting change follows the new stacks.
-            if let (Some(place), Some(applied)) = (state.place.clone(), state.applied) {
+            if state.modifies
+                && let Some(place) = &state.place
+            {
+                let amount = number(world, effect, "Amount");
+                let modify = modifier(state.operation, amount, stacks);
+                self.stats.set_modifier(world, place, effect, modify);
+            } else if let (Some(place), Some(applied)) = (state.place.clone(), state.applied) {
                 self.health
                     .extend(undo(world, &place, state.operation, applied));
                 let amount = number(world, effect, "Amount");
@@ -616,13 +583,22 @@ impl Abilities {
             elapsed: 0.0,
             since_tick: 0.0,
             applied: None,
+            modifies: false,
         };
         if period <= 0.0
             && let Some(place) = &state.place
         {
-            let (made, events) = change(world, place, operation, amount, stacks, effect);
-            state.applied = Some(made);
-            self.health.extend(events);
+            if is_health_value(world, place).is_some() {
+                // Health itself changes by damage and heals: a lasting
+                // change to it is made and undone, as before stats.
+                let (made, events) = change(world, place, operation, amount, stacks, effect);
+                state.applied = Some(made);
+                self.health.extend(events);
+            } else {
+                let modify = modifier(operation, amount, stacks);
+                self.stats.set_modifier(world, place, effect, modify);
+                state.modifies = true;
+            }
         }
         let tags = tag_list(&text(world, effect, "GrantsTags"));
         self.grant(world, effect, model, &tags);
@@ -636,7 +612,11 @@ impl Abilities {
         let Some(state) = self.effects.remove(&effect) else {
             return;
         };
-        if let (Some(place), Some(applied)) = (&state.place, state.applied) {
+        if state.modifies
+            && let Some(place) = &state.place
+        {
+            self.stats.remove_modifier(world, place, effect);
+        } else if let (Some(place), Some(applied)) = (&state.place, state.applied) {
             self.health
                 .extend(undo(world, place, state.operation, applied));
         }
@@ -652,6 +632,9 @@ impl Abilities {
         } else {
             0.0
         };
+        // Costs, damage and scripts' writes since the last step change
+        // stats' bases.
+        self.stats.sync(world);
         self.serve_requests(world, assets);
         let mut abilities = Vec::new();
         let mut effects = Vec::new();
@@ -937,10 +920,48 @@ pub fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function
             .apply_effect(&mut world, this.0, effect);
         Ok(applied.map(LuaInstance))
     })?;
+    let get_base = lua.create_function(|lua, (this, name): (LuaInstance, String)| {
+        let shared = shared(lua)?;
+        let world = world(lua)?;
+        world.get(this.0).ok_or_else(destroyed)?;
+        let Some(place) = place(&world, this.0, &name) else {
+            return Err(mlua::Error::runtime(
+                "GetStatBase(name) needs a stat's name",
+            ));
+        };
+        let base = shared.0.borrow_mut().stats.base(&world, &place);
+        Ok(base.unwrap_or(0.0))
+    })?;
+    let set_base = lua.create_function(|lua, (this, name, base): (LuaInstance, String, f64)| {
+        if side(lua) == Side::Client {
+            return Err(mlua::Error::runtime(
+                "SetStatBase can only be called from a Script: stats are the server's to change",
+            ));
+        }
+        if !base.is_finite() {
+            return Err(mlua::Error::runtime(format!(
+                "SetStatBase(name, base) needs a finite number, not {base}"
+            )));
+        }
+        let shared = shared(lua)?;
+        let mut world = world_mut(lua)?;
+        world.get(this.0).ok_or_else(destroyed)?;
+        let Some(place) = place(&world, this.0, &name) else {
+            return Err(mlua::Error::runtime(
+                "SetStatBase(name, base) needs a stat's name",
+            ));
+        };
+        let mut abilities = shared.0.borrow_mut();
+        let events = abilities.stats.set_base(&mut world, &place, base);
+        abilities.health.extend(events);
+        Ok(())
+    })?;
     Ok(vec![
         (ClassName::Ability, "CanActivate", can),
         (ClassName::Ability, "Activate", activate),
         (ClassName::Ability, "Cancel", cancel),
         (ClassName::Model, "ApplyEffect", apply),
+        (ClassName::Model, "GetStatBase", get_base),
+        (ClassName::Model, "SetStatBase", set_base),
     ])
 }

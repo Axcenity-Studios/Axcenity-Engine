@@ -2,7 +2,7 @@
 
 Part of the [feature expansion program](README.md). Evidence for what exists is in [inventory.md](inventory.md#ae-01-advanced-gameplay-framework); this file is the design, written before each subphase's code (workflow step 2). Decisions Paul already made: AE-D2 (items are server-held records, not Instances), AE-D3 (the Data Table tab grows typed table kinds; no separate Gameplay Designer).
 
-**State (2026-12-02):** AE-01.1 designed; hierarchical tags, conditions, factions and Ability `Requires` built (PRs 1 to 3). The choices that need Paul are marked **Decision**.
+**State (2026-12-02):** AE-01.1 designed; hierarchical tags, conditions, factions and Ability `Requires` built (PRs 1 to 3); stats on S1 in PR 4 while Decision S is open. The choices that need Paul are marked **Decision**.
 
 ## Principles
 
@@ -30,7 +30,7 @@ Today an Effect writes its change into a number attribute and undoes it by subtr
 - **S2: a `Stat` Instance per stat** (Base, Value read-only, Min, Max) inside the Model, like Health. This is clearer in the Explorer, but scripts must change from `GetAttribute` to `model.Stats.Strength.Value`, and a character holds dozens of Instances.
 - **S3: keep today's write-and-undo.** It costs nothing, but stacking order stays wrong and AE-01.4's armour and resistances can't be exact.
 
-Effects keep `Operation` (Add, Multiply) and gain `Override`. Health's `Health`, `MaxHealth` and an Avatar's `WalkSpeed` are stats with a property as their current value, so a speed buff and a slow combine correctly.
+Built in PR 4 on S1, the recommended option, while the decision was open. Writes from elsewhere (costs, damage, `SetAttribute`) while modifiers are on a stat change its base by what gives that value under the same modifiers, so nothing that worked with write-and-undo breaks. A Health's `Health` is not a stat: damage and heals change it, so a lasting Effect on it is still made and undone. The `stats` table kind's limits come with PR 6. Effects keep `Operation` (Add, Multiply) and gain `Override` in PR 5, beside the stacking policies (the stats code already applies an override). Health's `Health`, `MaxHealth` and an Avatar's `WalkSpeed` are stats with a property as their current value, so a speed buff and a slow combine correctly.
 
 ### 3. Stacking policies
 
