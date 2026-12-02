@@ -196,6 +196,10 @@ impl Context {
                 .expect("creating ProgressBar methods only fails when out of memory"),
         );
         methods.extend(
+            crate::water::methods(&lua)
+                .expect("creating the Workspace's water methods only fails when out of memory"),
+        );
+        methods.extend(
             crate::weather::methods(&lua)
                 .expect("creating Weather methods only fails when out of memory"),
         );
