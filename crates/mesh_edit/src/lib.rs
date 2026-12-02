@@ -56,6 +56,9 @@ mod csg_tests;
 mod cut;
 mod fill;
 mod fracture;
+mod fracture_graph;
+#[cfg(test)]
+mod fracture_graph_tests;
 mod generate;
 mod glb;
 mod group;
@@ -101,7 +104,8 @@ mod uv_tests;
 
 pub use bake::{BakeReport, BakeSettings, Overlap};
 pub use csg::{Operation, boolean};
-pub use fracture::{Pattern, fracture, seed_points, voronoi_pieces};
+pub use fracture::{Pattern, fracture, fracture_cells, seed_points, voronoi_pieces};
+pub use fracture_graph::{SUPPORT_REACH, fracture_graph};
 pub use generate::{Settings, generate, generate_for};
 pub use glb::{
     EmbeddedImage, EmbeddedMaps, GlbMaterial, MaterialMaps, write_glb, write_objects_glb,

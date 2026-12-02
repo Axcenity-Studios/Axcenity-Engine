@@ -159,6 +159,12 @@ pub fn unused_assets(
             }
         },
     );
+    // A fracture's connections go with its pieces (AP3a).
+    let connections: Vec<String> = named
+        .iter()
+        .filter_map(|file| axcenity_assets::fracture_graph_path(file))
+        .collect();
+    named.extend(connections);
     // The game's icon and banner are used by the manifest.
     if let Some(manifest) = crate::read_manifest(folder) {
         named.extend(manifest.branding.icon);
@@ -318,6 +324,23 @@ fn plan_move(
             path: axcenity_assets::import_path(to),
             before: None,
             after: Some(sidecar_bytes),
+        });
+    }
+    // A fracture's connections go with its pieces (AP3a).
+    if let (Some(connections), Some(moved)) = (
+        axcenity_assets::fracture_graph_path(from),
+        axcenity_assets::fracture_graph_path(to),
+    ) && let Ok(graph_bytes) = fs::read(folder.join(&connections))
+    {
+        plan.files.push(FileWrite {
+            path: connections,
+            before: Some(graph_bytes.clone()),
+            after: None,
+        });
+        plan.files.push(FileWrite {
+            path: moved,
+            before: None,
+            after: Some(graph_bytes),
         });
     }
     Ok(plan)

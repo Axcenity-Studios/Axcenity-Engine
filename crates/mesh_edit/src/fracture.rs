@@ -100,6 +100,29 @@ pub fn voronoi_pieces(mesh: &Mesh, seeds: &[Vec3]) -> Vec<Mesh> {
         .collect()
 }
 
+/// [`fracture`], with the seed each piece is the cell of (for its
+/// connections, [`fracture_graph`](crate::fracture_graph)). A mesh left
+/// whole has its middle as its seed.
+pub fn fracture_cells(
+    mesh: &Mesh,
+    count: usize,
+    seed: u64,
+    pattern: Pattern,
+) -> (Vec<Mesh>, Vec<Vec3>) {
+    let count = count.clamp(1, MAX_PIECES);
+    if mesh.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+    if count == 1 {
+        let (min, max) = mesh.bounds();
+        return (vec![mesh.clone()], vec![(min + max) / 2.0]);
+    }
+    let seeds = seed_points(mesh, count, seed, pattern);
+    (0..seeds.len())
+        .filter_map(|index| Some((cell(mesh, &seeds, index)?, seeds[index])))
+        .unzip()
+}
+
 /// [`seed_points`] then [`voronoi_pieces`]. `count` is clamped to 1..=256;
 /// 1 gives the mesh itself.
 pub fn fracture(mesh: &Mesh, count: usize, seed: u64, pattern: Pattern) -> Vec<Mesh> {

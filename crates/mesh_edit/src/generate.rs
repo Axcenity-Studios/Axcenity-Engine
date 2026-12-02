@@ -9,11 +9,14 @@
 
 use std::path::Path;
 
-use axcenity_assets::{AlphaMode, Assets, MODELS_FOLDER, Model, safe_file_name, unique_file_name};
+use axcenity_assets::{
+    AlphaMode, Assets, MODELS_FOLDER, Model, fracture_graph_path, safe_file_name, unique_file_name,
+};
 use axcenity_core::{ClassName, Color3, Instance, InstanceId, Material, PartType, Value, World};
 use glam::Vec3;
 
-use crate::{GlbMaterial, Mesh, Pattern, fracture, write_glb};
+use crate::fracture_graph::graph_for_part;
+use crate::{GlbMaterial, Mesh, Pattern, fracture_cells, write_glb};
 
 /// What a Fracture asks for, read from its properties.
 #[derive(Clone, Debug, PartialEq)]
@@ -76,7 +79,8 @@ impl Settings {
 
 /// Cuts the part that the Fracture `fracture` is parented to into pieces by
 /// the Fracture's `Pieces`, `Seed`, `Pattern` and `InteriorMaterial`, writes
-/// `<name>.fracture.glb`, and returns its project-relative path (to be
+/// `<name>.fracture.glb` and its connections, `<name>.fracture.json`
+/// ([`FractureGraph`](axcenity_assets::FractureGraph)), and returns its project-relative path (to be
 /// stored in the Fracture's `PiecesId`).
 pub fn generate(
     world: &World,
@@ -109,7 +113,7 @@ pub fn generate_for(
         return Err(not_in_a_part());
     };
 
-    let pieces = fracture(
+    let (pieces, seeds) = fracture_cells(
         &source.mesh,
         settings.pieces,
         settings.seed,
@@ -131,6 +135,13 @@ pub fn generate_for(
             .map_err(|err| format!("Could not make the folder for `{path}`: {err}"))?;
     }
     std::fs::write(&full, bytes).map_err(|err| format!("Could not write `{path}`: {err}"))?;
+    // Which pieces touch and which rest on something, beside them (AP3a).
+    if let Some(connections) = fracture_graph_path(&path) {
+        let graph = graph_for_part(world, part, &pieces, &seeds);
+        std::fs::write(project.join(&connections), graph.to_json())
+            .map_err(|err| format!("Could not write `{connections}`: {err}"))?;
+        assets.forget(&connections);
+    }
     // A file written again must be read again, not taken from the cache.
     assets.forget(&path);
     Ok(path)
