@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "gameplay"
+title = "Item records and items tables"
+details = "The groundwork for items and inventories: a world keeps item records (an item, a count, durability and its own values, with an ID that stays the same) by the container that holds them, and save slots keep them. Data tables can be items tables, with the usual columns made and checked. Scripts get items in a later release."
+features = ["gameplay.framework"]
+prs = [0]
