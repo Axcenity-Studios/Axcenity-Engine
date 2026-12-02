@@ -26,7 +26,7 @@ use std::io::Cursor;
 
 use axcenity_core::{
     FoliageInstance, FoliagePlant, FoliageProp, FoliageSource, MAX_FOLIAGE_INSTANCES,
-    MAX_TERRAIN_LAYERS, NO_WATER, PaintWeights, TerrainData, valid_terrain_size,
+    MAX_GRASS_TYPES, MAX_TERRAIN_LAYERS, NO_WATER, PaintWeights, TerrainData, valid_terrain_size,
 };
 use serde::{Deserialize, Serialize};
 
@@ -37,6 +37,9 @@ pub const PAINT_FILES: [&str; 2] = ["paint-1-4.png", "paint-5-8.png"];
 pub const FOLIAGE_FILE: &str = "foliage.json";
 pub const HOLES_FILE: &str = "holes.png";
 pub const WATER_FILE: &str = "water.png";
+/// Painted grass: types 1 to 4, then 5 to 8, as the RGBA of two images
+/// (written only when some grass is painted).
+pub const GRASS_FILES: [&str; 2] = ["grass-1-4.png", "grass-5-8.png"];
 
 #[derive(Debug, thiserror::Error)]
 pub enum FileError {
@@ -161,6 +164,25 @@ pub fn encode(data: &TerrainData) -> Vec<(&'static str, Vec<u8>)> {
     }
     if data.has_water() {
         files.push((WATER_FILE, encode_water(size_x, size_z, data.water())));
+    }
+    if data.has_grass() {
+        for (half, name) in GRASS_FILES.into_iter().enumerate() {
+            let pixels: Vec<u8> = data
+                .grass()
+                .iter()
+                .flat_map(|weights| weights[half * 4..half * 4 + 4].to_vec())
+                .collect();
+            files.push((
+                name,
+                encode_png(
+                    size_x,
+                    size_z,
+                    &pixels,
+                    png::ColorType::Rgba,
+                    png::BitDepth::Eight,
+                ),
+            ));
+        }
     }
     files
 }
@@ -357,6 +379,25 @@ pub fn decode_reporting(
         }
         data.load_water(decode_water(&image.values));
     }
+    let mut grass = Vec::new();
+    for (half, name) in GRASS_FILES.into_iter().enumerate() {
+        let Some(bytes) = read(name) else {
+            continue;
+        };
+        let image = decode_image(&bytes).map_err(invalid(name))?;
+        if (image.width, image.height) != (manifest.size_x, manifest.size_z) {
+            return Err(invalid(name)(
+                "its size doesn't match the heightmap".to_owned(),
+            ));
+        }
+        if grass.is_empty() {
+            grass = vec![[0u8; MAX_GRASS_TYPES]; count];
+        }
+        for (sample, channels) in grass.iter_mut().zip(image.rgba8.as_chunks::<4>().0) {
+            sample[half * 4..half * 4 + 4].copy_from_slice(channels);
+        }
+    }
+    data.load_grass(grass);
     Ok(data)
 }
 
@@ -518,6 +559,31 @@ mod tests {
         // Saving the loaded one gives the same files.
         let again: HashMap<&str, Vec<u8>> = encode(&loaded).into_iter().collect();
         assert_eq!(again, files);
+    }
+
+    #[test]
+    fn painted_grass_saves_only_when_there_is_some_and_loads_the_same() {
+        let mut data = TerrainData::flat(17, 17, 0.5).unwrap();
+        let names = |data: &TerrainData| -> Vec<&str> {
+            encode(data).into_iter().map(|(name, _)| name).collect()
+        };
+        assert!(!names(&data).iter().any(|name| GRASS_FILES.contains(name)));
+        let (size_x, _) = data.size();
+        let grass = data.grass_mut_in(data.bounds());
+        grass[4 * size_x + 3] = [0, 120, 0, 0, 0, 90, 0, 0];
+        grass[9 * size_x + 12] = [0, 0, 0, 0, 0, 0, 0, 255];
+        assert!(GRASS_FILES.iter().all(|name| names(&data).contains(name)));
+        let files: HashMap<&str, Vec<u8>> = encode(&data).into_iter().collect();
+        let loaded = decode(|name| files.get(name).cloned()).unwrap();
+        assert_eq!(loaded.grass(), data.grass());
+        // A terrain saved before grass could be painted loads with none.
+        let older = decode(|name| {
+            (!GRASS_FILES.contains(&name))
+                .then(|| files.get(name).cloned())
+                .flatten()
+        })
+        .unwrap();
+        assert!(older.grass().is_empty());
     }
 
     #[test]

@@ -173,6 +173,12 @@ pub enum TerrainAction {
     AddScatterRules(Vec<RulePreset>, String),
     /// Add a GrassLayer from this preset to the end, as an undo step.
     AddGrass(GrassPreset),
+    /// Paint with this preset's grass type: the terrain's painted layer of
+    /// its name, or a new one (an undo step).
+    PaintGrass(GrassPreset),
+    /// Set a light breeze blowing (the Workspace's GlobalWind), so grass
+    /// sways, as an undo step.
+    Breeze,
     /// Generate the landscape of world preset N (of the context's list);
     /// applying the preview also sets up its objects and water.
     GenerateWorldPreset(usize),
@@ -300,6 +306,12 @@ pub struct TerrainStudio {
     pub water_level: f32,
     /// Layers painting doesn't take from.
     pub locked: [bool; MAX_TERRAIN_LAYERS],
+    /// The painted GrassLayer the Grass brush paints (the terrain's first
+    /// when this isn't one of them).
+    pub grass_type: Option<InstanceId>,
+    /// Whether Shift with the Grass brush erases every type, or only
+    /// `grass_type`.
+    pub grass_erase_all: bool,
     /// The layer whose material is shown for editing.
     pub open_layer: Option<InstanceId>,
     /// What the open layer's texture pickers are searching for.
@@ -362,6 +374,8 @@ impl Default for TerrainStudio {
             water_depth: 3.0,
             water_level: 0.0,
             locked: [false; MAX_TERRAIN_LAYERS],
+            grass_type: None,
+            grass_erase_all: true,
             open_layer: None,
             texture_search: String::new(),
             view: TerrainView::Shaded,
@@ -421,7 +435,10 @@ pub fn terrain_of(world: &World, id: InstanceId) -> Option<InstanceId> {
     let instance = world.get(id)?;
     match instance.class() {
         ClassName::Terrain => Some(id),
-        ClassName::TerrainLayer | ClassName::ScatterRule | ClassName::Biome => {
+        ClassName::TerrainLayer
+        | ClassName::ScatterRule
+        | ClassName::Biome
+        | ClassName::GrassLayer => {
             let parent = instance.parent()?;
             match world.get(parent)?.class() {
                 ClassName::Terrain => Some(parent),
@@ -468,6 +485,19 @@ impl TerrainStudio {
     pub fn brush_color(&self, world: &World, accent: egui::Color32) -> egui::Color32 {
         if self.tool == Some(TerrainTool::Water) {
             return egui::Color32::from_rgb(70, 160, 230);
+        }
+        if self.tool == Some(TerrainTool::Grass) {
+            let painted = self
+                .target
+                .map(|terrain| grass::painted_grass(world, terrain))
+                .unwrap_or_default();
+            let layer = self
+                .grass_type
+                .filter(|id| painted.iter().any(|(p, _)| p == id))
+                .or(painted.first().map(|&(id, _)| id));
+            return layer.map_or(egui::Color32::from_rgb(110, 170, 70), |layer| {
+                grass::swatch(world, layer)
+            });
         }
         if self.tool != Some(TerrainTool::Paint) {
             return accent;
@@ -559,6 +589,7 @@ impl TerrainStudio {
             TerrainTool::Noise => self.noise_settings(ui),
             TerrainTool::Holes => self.brush_settings(ui, None),
             TerrainTool::Paint => self.paint_settings(ui),
+            TerrainTool::Grass => self.grass_brush_settings(ui, cx, terrain, actions),
             TerrainTool::Water => self.water_brush_settings(ui),
             TerrainTool::Auto => self.auto_settings(ui, cx.world, terrain, actions),
             TerrainTool::Generate => self.generate_settings(ui, cx, terrain, actions),
