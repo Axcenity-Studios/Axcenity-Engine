@@ -116,6 +116,7 @@
               "Pieces": 48,
               "Seed": 3,
               "DamageMode": "FractureDamageMode.Progressive",
+              "InteriorMaterial": "Brick",
               "DebrisLifetime": 6,
               "PiecesId": "assets/models/BrickWall.fracture.glb"
             }
