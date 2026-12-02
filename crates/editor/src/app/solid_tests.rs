@@ -203,6 +203,8 @@ fn mesh_parts_with_holes_and_capsules_union_with_parts_and_separate_again() {
         emissive: [0.0; 3],
         blend: false,
         base_color_texture: None,
+        surface: None,
+        uv_scale: 1.0,
     };
     std::fs::create_dir_all(folder.join("assets/models/props")).unwrap();
     std::fs::write(
@@ -379,6 +381,8 @@ fn mesh_parts_and_unions_negate_cut_and_turn_back_as_they_were() {
         emissive: [0.0; 3],
         blend: false,
         base_color_texture: None,
+        surface: None,
+        uv_scale: 1.0,
     };
     std::fs::create_dir_all(folder.join("assets/models")).unwrap();
     std::fs::write(

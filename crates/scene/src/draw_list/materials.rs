@@ -261,7 +261,7 @@ pub(super) fn model_material(material: &ModelMaterial) -> Material {
         // texture has the transparency.
         AlphaMode::Blend => (alpha.min(0.999), 0.0),
     };
-    Material {
+    let mut drawn = Material {
         // glTF colors are linear light; draw lists take sRGB.
         base_color: srgb([r, g, b]),
         base_color_texture: material.base_color_texture.as_ref().map(texture),
@@ -331,7 +331,17 @@ pub(super) fn model_material(material: &ModelMaterial) -> Material {
             }),
         },
         ..Material::default()
+    };
+    // A built-in look the file names (a fracture's pieces of a Brick
+    // part, AP3): that material's own maps in the file's colour, as the
+    // part was drawn. A file with a colour texture keeps its own.
+    if drawn.base_color_texture.is_none()
+        && let Some(surface) =
+            axcenity_core::Material::from_name(&material.surface).and_then(crate::surfaces::of)
+    {
+        surface.apply(&mut drawn);
     }
+    drawn
 }
 
 /// A skin's three makeup and marking masks, read as plain values.
