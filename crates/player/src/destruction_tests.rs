@@ -147,15 +147,58 @@ fn the_pieces_fade_out_and_are_gone_after_the_debris_lifetime() {
 #[test]
 fn the_examples_pieces_are_what_generate_makes_from_the_same_seed() {
     let game = Game::start();
-    let pane = game.find("GlassPane").unwrap();
-    let fracture = game.world.find_first_child(pane, "Fracture").unwrap();
-    let path = "assets/models/GlassPane.fracture.glb";
-    let saved = std::fs::read(game.folder.join(path)).unwrap();
-    let assets = Assets::new(&game.folder);
-    let made = axcenity_mesh_edit::generate(&game.world, &assets, &game.folder, fracture);
-    assert_eq!(made.as_deref(), Ok(path));
-    let generated = std::fs::read(game.folder.join(path)).unwrap();
-    assert_same_pieces(&generated, &saved);
+    for name in ["GlassPane", "BrickWall"] {
+        let part = game.find(name).unwrap();
+        let fracture = game.world.find_first_child(part, "Fracture").unwrap();
+        let path = format!("assets/models/{name}.fracture.glb");
+        // And which pieces touch (AP3a), beside them.
+        let graph = path.replace(".glb", ".json");
+        let saved = std::fs::read(game.folder.join(&path)).unwrap();
+        let saved_graph = std::fs::read(game.folder.join(&graph)).unwrap();
+        let assets = Assets::new(&game.folder);
+        let made = axcenity_mesh_edit::generate(&game.world, &assets, &game.folder, fracture);
+        assert_eq!(made.as_deref(), Ok(path.as_str()));
+        let generated = std::fs::read(game.folder.join(&path)).unwrap();
+        assert_same_pieces(&generated, &saved);
+        let generated_graph = std::fs::read(game.folder.join(&graph)).unwrap();
+        assert_same_json(
+            &serde_json::from_slice(&generated_graph).unwrap(),
+            &serde_json::from_slice(&saved_graph).unwrap(),
+            &graph,
+        );
+    }
+}
+
+#[test]
+fn the_brick_wall_breaks_a_little_at_a_time() {
+    let mut game = Game::start();
+    game.run_until(3.9);
+    assert!(game.find("BrickWall").is_some());
+    assert_eq!(game.said("cracked"), 0);
+    // Hit high on the left at 4 s: the wall is its pieces now, most of
+    // them still standing.
+    game.run_until(4.5);
+    assert!(game.find("BrickWall").is_none(), "{:?}", game.printed);
+    assert_eq!(game.said("the brick wall cracked"), 1);
+    let model = game.find("BrickWallPieces").unwrap();
+    let standing = |game: &Game| {
+        let pieces = game.world.get(model).unwrap().children().to_vec();
+        let anchored = pieces
+            .iter()
+            .filter(|&&piece| {
+                game.world.get(piece).unwrap().property("Anchored") == Some(&Value::Bool(true))
+            })
+            .count();
+        (pieces.len(), anchored)
+    };
+    let (pieces, first) = standing(&game);
+    assert_eq!(pieces, 48);
+    assert!(first < 48 && first > 36, "{first} of 48 standing");
+    // Hit low on the right at 5 s: more go, the rest still stand.
+    game.run_until(5.5);
+    let (_, second) = standing(&game);
+    assert!(second < first && second > 24, "{second} of 48 standing");
+    assert_eq!(game.said("cracked"), 1);
 }
 
 /// How far a number in the pieces may be from the saved one. Another

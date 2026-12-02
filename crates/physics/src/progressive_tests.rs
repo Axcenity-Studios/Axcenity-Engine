@@ -384,6 +384,32 @@ fn damage_does_nothing_to_a_shatter_fracture_and_shatter_lets_everything_go() {
     assert!(assembly::welds(&world).is_empty());
 }
 
+#[test]
+fn the_editor_sees_where_the_pieces_are_and_what_holds_them() {
+    let (mut world, physics, wall, fracture) = wall("view", 24.0, true);
+    let view = fracture_connections(&world, &physics.assets, fracture).unwrap();
+    assert!(view.connected);
+    assert_eq!(view.pieces.len(), 24);
+    assert!(!view.links.is_empty() && !view.supports.is_empty());
+    // Inside the 12×8×1 wall at (0, 4, 0), the supports at its bottom.
+    for at in &view.pieces {
+        assert!(at.x.abs() < 6.0 && at.y > 0.0 && at.y < 8.0 && at.z.abs() < 0.5);
+    }
+    for &support in &view.supports {
+        assert!(view.pieces[support as usize].y < 4.0);
+    }
+    // Moving the part moves them.
+    set(
+        &mut world,
+        wall,
+        "Position",
+        Value::Vector3(v(10.0, 4.0, 0.0)),
+    );
+    let moved = fracture_connections(&world, &physics.assets, fracture).unwrap();
+    assert!((moved.pieces[0].x - view.pieces[0].x - 10.0).abs() < 1e-4);
+    assert_eq!((moved.links, moved.supports), (view.links, view.supports));
+}
+
 /// AP3's budget: a 200-piece wall's worst step as it breaks, in release:
 /// `cargo test -p axcenity-physics --release --lib -- --ignored
 /// bench_a_200_piece_wall_breaking --nocapture`.

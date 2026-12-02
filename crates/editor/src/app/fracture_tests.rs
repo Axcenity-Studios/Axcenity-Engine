@@ -52,3 +52,40 @@ fn generating_a_fracture_outside_a_part_says_why() {
     assert_eq!(pieces_id(&app, fracture), "");
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn a_selected_fracture_shows_its_pieces_connections_and_supports() {
+    let folder = copy_of_example("welds", "fracture-view");
+    let mut app = EditorApp::new(Some(&folder));
+    let top = app
+        .world
+        .find_first_child(app.world.workspace(), "TableTop")
+        .unwrap();
+    let fracture = inserted(&mut app, Insertable::Fracture, Some(top));
+    let mut view = crate::fracture_view::FractureView::default();
+    assert_eq!(
+        crate::fracture_view::shown(&app.world, &[top]),
+        Some(fracture)
+    );
+    assert!(
+        view.connections(&app.world, &app.assets, fracture)
+            .is_none()
+    );
+
+    app.apply(fracture, Edit::GenerateFracture);
+    let shown = view
+        .connections(&app.world, &app.assets, fracture)
+        .unwrap()
+        .clone();
+    assert!(shown.connected);
+    assert_eq!(shown.pieces.len(), 12);
+    assert!(!shown.links.is_empty());
+    assert!(crate::fracture_view::summary(&shown).starts_with("12 pieces, "));
+
+    // Generated again with more pieces, the view follows.
+    app.apply(fracture, Edit::Property("Pieces", Value::Number(20.0)));
+    app.apply(fracture, Edit::GenerateFracture);
+    let shown = view.connections(&app.world, &app.assets, fracture).unwrap();
+    assert_eq!(shown.pieces.len(), 20);
+    let _ = std::fs::remove_dir_all(&folder);
+}

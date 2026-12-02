@@ -1,0 +1,9 @@
+category = "feature"
+subsystem = "editor"
+title = "See what holds a breakable wall up"
+details = "Select a Fracture, or the part it's in, and the viewport shows its pieces, which ones touch and which stand on the ground, so you can see how a Progressive wall will break before you press Play. Properties sums it up under Generate. The destruction sample now has a brick wall that breaks a little at a time."
+features = ["physics.destruction"]
+prs = [752]
+stability = "experimental"
+public = true
+evidence = "verified"
