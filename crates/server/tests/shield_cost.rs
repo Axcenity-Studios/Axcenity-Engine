@@ -70,7 +70,10 @@ fn honest_run(
     arguments: &[&str],
     user_id: u32,
 ) -> (Vec<serde_json::Value>, Vec<String>) {
-    let label = format!("{profile}{}", if arguments.is_empty() { "" } else { "-bundle" });
+    let label = format!(
+        "{profile}{}",
+        if arguments.is_empty() { "" } else { "-bundle" }
+    );
     let game = folder.join(format!("spawn-{label}"));
     copy_folder(Path::new(&example("spawn")), &game);
     std::fs::write(
@@ -119,7 +122,14 @@ fn honest_players_are_never_flagged_under_any_profile_and_stats_say_what_shield_
         ),
     ];
     for (n, (profile, arguments)) in runs.into_iter().enumerate() {
-        let label = format!("{profile}{}", if arguments.is_empty() { "" } else { " with a bundle" });
+        let label = format!(
+            "{profile}{}",
+            if arguments.is_empty() {
+                ""
+            } else {
+                " with a bundle"
+            }
+        );
         let (stats, said) = honest_run(&folder, profile, arguments, 9700 + n as u32 * 10);
         if !arguments.is_empty() {
             assert!(

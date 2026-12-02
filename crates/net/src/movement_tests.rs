@@ -412,7 +412,9 @@ fn a_seat_someone_else_just_took_is_refused_without_a_flag() {
     for n in 0..20 {
         let now = 2.0 + f64::from(n);
         let seat = (n % 2 == 0).then_some(near);
-        let flag = check.receive(world, &assets, &sender, &owned(seat), now).flag;
+        let flag = check
+            .receive(world, &assets, &sender, &owned(seat), now)
+            .flag;
         assert!(flag.is_none(), "{n}");
     }
 }
