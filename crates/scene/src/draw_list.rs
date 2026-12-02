@@ -258,6 +258,8 @@ pub(crate) fn add_instance(
         }
         // Drawn chunk by chunk, by the terrain cache.
         ClassName::Terrain => {}
+        // Water to its top, whatever its Shape (advanced physics AP1a).
+        ClassName::WaterVolume => items.extend(crate::terrain_water::volume_item(instance)),
         class if class.is_joint() => items.extend(crate::constraints::draw_items(world, instance)),
         _ => {
             if let Some(mut item) = part_draw_item(world, instance, assets, glow) {

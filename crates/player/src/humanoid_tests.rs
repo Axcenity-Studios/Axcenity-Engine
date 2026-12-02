@@ -299,6 +299,40 @@ fn a_jump_goes_through_jumping_freefall_and_landed_to_running() {
     );
 }
 
+#[test]
+fn a_character_asked_to_move_in_deep_water_swims() {
+    let mut world = World::new();
+    floor(&mut world);
+    character(&mut world, "Player", -20.0, 20.0);
+    let (npc, _) = character(&mut world, "NPC", 0.0, 0.0);
+    make(&mut world, ClassName::Humanoid, "Avatar", npc, Vec::new());
+    // Water 8 deep round the NPC (its chest is 3.5 up).
+    let workspace = world.workspace();
+    make(
+        &mut world,
+        ClassName::WaterVolume,
+        "Pool",
+        workspace,
+        vec![("Size", v(20.0, 8.0, 20.0)), ("Position", v(0.0, 4.0, 0.0))],
+    );
+    let mut game = Game::new(world, Assets::default());
+    game.run(
+        r#"
+        local humanoid = workspace.NPC.Avatar
+        humanoid.StateChanged:Connect(function(old, new) print(old.Name, new.Name) end)
+        "#,
+    );
+    // Not asked to move, it isn't stepped (Phase 46).
+    game.frames(10);
+    assert!(game.printed.is_empty(), "{:?}", game.printed);
+    // Jump is a swim up in water: it swims, never jumping or falling.
+    game.run("workspace.NPC.Avatar:Jump()");
+    game.frames(180);
+    assert_eq!(game.printed, ["Running Swimming"]);
+    game.run("print(workspace.NPC.Avatar:GetState().Name)");
+    assert_eq!(game.printed.last().map(String::as_str), Some("Swimming"));
+}
+
 /// A floor and the default humanoid on it, with a Ragdoll
 /// built, a Health and a Humanoid with RagdollOnDeath.
 fn dummy() -> (Game, InstanceId, InstanceId, InstanceId) {
