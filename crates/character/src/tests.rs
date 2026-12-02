@@ -4,6 +4,7 @@ use axcenity_physics::Physics;
 use super::*;
 
 mod feet;
+mod swim;
 
 const FRAME: f32 = 1.0 / 60.0;
 

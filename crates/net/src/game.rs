@@ -157,6 +157,11 @@ pub struct Network {
     sent_levels: Option<LevelState>,
     /// Joined: the server's parts, smoothed.
     smoother: Smoother,
+    /// Joined: the server's clock as heard (the newest time an update or
+    /// motion carried), and the estimate of it that moves on each frame
+    /// (AP1c, the game's clock).
+    heard_clock: Option<f64>,
+    server_clock: Option<f64>,
     /// Hosting: each player's character check, by their id (Phase 66).
     checks: BTreeMap<u32, CharacterCheck>,
     /// Each player's key to carry their flags, strikes and balances over a
@@ -327,6 +332,8 @@ impl Network {
             motion_budget: MOTION_BUDGET,
             sent_levels: None,
             smoother: Smoother::default(),
+            heard_clock: None,
+            server_clock: None,
             checks: BTreeMap::new(),
             carry_keys: BTreeMap::new(),
             spare_this_computer: true,
@@ -1864,6 +1871,7 @@ impl Network {
         if scripts.is_client_only() && matches!(self.session, Session::Joined(_)) {
             self.smoother.step(world, self.seconds);
         }
+        self.set_game_clock(world);
         for request in std::mem::take(&mut self.finished_requests) {
             scripts.finish_stream_around(world, request);
         }
@@ -1884,6 +1892,45 @@ impl Network {
             self.search = None;
             scripts.finish_lan_search(world, &games);
         }
+    }
+
+    /// The game's clock is the server's (AP1c): the server's own, and on a
+    /// player's device the moment the parts it shows are at ([`DELAY`]
+    /// behind the server's clock as heard), so the waves under what floats
+    /// are where they were for the server. The estimate moves on with the
+    /// frame and eases toward what's heard, so it never jumps unless it's
+    /// far off (a join, a stall).
+    ///
+    /// [`DELAY`]: crate::motion::DELAY
+    fn set_game_clock(&mut self, world: &mut World) {
+        match self.session {
+            Session::Hosting(_) => world.set_game_clock(self.clock),
+            Session::Joined(_) => {
+                let Some(heard) = self.heard_clock else {
+                    return;
+                };
+                let estimate = match self.server_clock {
+                    Some(clock) if (clock + self.seconds - heard).abs() < 0.5 => {
+                        let clock = clock + self.seconds;
+                        clock + (heard - clock) * 0.1
+                    }
+                    _ => heard,
+                };
+                self.server_clock = Some(estimate);
+                world.set_game_clock(estimate - crate::motion::DELAY);
+                // Until something newer is heard, the server's clock goes on.
+                self.heard_clock = Some(heard + self.seconds);
+            }
+            Session::Offline => {
+                self.heard_clock = None;
+                self.server_clock = None;
+            }
+        }
+    }
+
+    /// Joined: an update or motion carried the server's clock at `time`.
+    fn hear_clock(&mut self, time: f64) {
+        self.heard_clock = Some(self.heard_clock.map_or(time, |heard| heard.max(time)));
     }
 
     /// Frame order's network send, after the frame's scripts and physics.
@@ -2385,6 +2432,7 @@ impl Network {
             }
             SessionEvent::Update(update) => {
                 if !self.is_hosting() && scripts.is_client_only() {
+                    self.hear_clock(update.time);
                     let applied = apply(world, &update);
                     for id in applied.placed {
                         self.smoother.settle(id, update.time);
@@ -2474,6 +2522,7 @@ impl Network {
                 } else if scripts.is_client_only()
                     && let Some(motion) = Motion::from_bytes(&bytes)
                 {
+                    self.hear_clock(motion.time);
                     self.smoother.receive(world, &motion);
                 }
             }

@@ -12,7 +12,7 @@ pub struct Section {
 
 /// The groups, in panel order, and which properties go in each. Name and
 /// ClassName come first, under "Data", and aren't in the property map.
-pub(super) const GROUPS: [(&str, &[&str]); 38] = [
+pub(super) const GROUPS: [(&str, &[&str]); 39] = [
     (
         "Appearance",
         &[
@@ -312,6 +312,29 @@ pub(super) const GROUPS: [(&str, &[&str]); 38] = [
             "Color",
         ],
     ),
+    (
+        "Water",
+        &[
+            "Enabled",
+            "Water",
+            "WaterLevel",
+            "FluidDensity",
+            "FluidDrag",
+            "FluidAngularDrag",
+            "WaterCurrent",
+            "Buoyancy",
+            "Swimmable",
+            "WavePhysics",
+            "WaterColor",
+            "WaterClarity",
+            "WaveHeight",
+            "WaveLength",
+            "WaveSpeed",
+            "WaveDirection",
+            "WaveVariation",
+            "Priority",
+        ],
+    ),
     ("Graphics Volume", &["Enabled", "BlendDistance", "Priority"]),
     (
         "Weather Volume",
@@ -432,6 +455,9 @@ pub(super) const GROUPS: [(&str, &[&str]); 38] = [
             "Crouch",
             "CrouchHeight",
             "CrouchSpeedScale",
+            "SwimSpeed",
+            "SwimVerticalSpeed",
+            "SwimDepth",
             "TurnSpeed",
             "CameraDistance",
             "CameraMinZoomDistance",
@@ -484,6 +510,10 @@ pub fn sections(instance: &Instance) -> Vec<Section> {
             "Lens" => instance.class().is_lens_effect(),
             "Graphics Volume" => instance.class() == ClassName::GraphicsVolume,
             "Weather Volume" => instance.class() == ClassName::WeatherVolume,
+            "Water" => matches!(
+                instance.class(),
+                ClassName::WaterVolume | ClassName::Terrain
+            ),
             "Effect" => matches!(
                 instance.class(),
                 ClassName::ExposureEffect | ClassName::FogEffect | ClassName::BloomEffect
@@ -565,6 +595,8 @@ pub fn is_advanced(class: ClassName, name: &str) -> bool {
             "MaxStepHeight",
             "CrouchHeight",
             "CrouchSpeedScale",
+            "SwimVerticalSpeed",
+            "SwimDepth",
             "CameraMinZoomDistance",
             "CameraMaxZoomDistance",
             "FootPlacement",
