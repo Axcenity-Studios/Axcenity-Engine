@@ -1102,6 +1102,22 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
         ],
     },
     ValueType {
+        class: "GameplayService",
+        doc: "The gameplay framework's shared calls (feature expansion AE-01.1), from `game:GetService(\"GameplayService\")`. Both sides have it; a ClientScript reads what its device has.",
+        fields: &[],
+        operators: &[],
+        methods: &[Function {
+            name: "Check",
+            doc: "Tests a condition and returns `true`, or `false` and why not (\"its Mana is 10, below 20\"). The condition is JSON text or a table: `all`, `any` and `not` combine; `{tag = \"Status\"}` holds when the model has that tag or one under it; `{attribute = \"Mana\", atLeast = 20}` compares an attribute (`atLeast`, `atMost` or `equals`; a missing number counts as 0); `of = \"other\"` reads `other` instead of `subject`. A bad condition is an error naming the bad part.",
+            params: &[
+                ("condition", "string | {[string]: any}"),
+                ("subject", "Instance"),
+                ("other", "Instance?"),
+            ],
+            returns: "(boolean, string?)",
+        }],
+    },
+    ValueType {
         class: "PathService",
         doc: "Paths across the game's navigation mesh, the one NavigationAgents and Humanoids' `MoveTo` walk on, from `game:GetService(\"PathService\")`: plan a patrol, check that a target can be reached, or move an NPC of your own. Both sides have it.",
         fields: &[],
@@ -3325,7 +3341,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::DataModel,
         Function {
             name: "GetService",
-            doc: "The service with this class name, such as `\"Players\"`, `\"LoadFirst\"`, `\"RunService\"`, `\"SaveService\"`, `\"LevelService\"`, `\"NetworkService\"`, `\"ReplayService\"`, `\"ShieldService\"` (Scripts only), `\"LocalizationService\"`, `\"GuiService\"`, `\"Cleanup\"`, `\"HttpService\"`, `\"ContentProvider\"`, `\"DataService\"`, `\"DialogueService\"`, `\"QuestService\"`, `\"PathService\"`, `\"ConsoleService\"`, `\"PhysicsService\"`, `\"TweenService\"`, `\"TagService\"`, `\"UserGameSettings\"`, `\"InputService\"` or `\"ActionService\"`.",
+            doc: "The service with this class name, such as `\"Players\"`, `\"LoadFirst\"`, `\"RunService\"`, `\"SaveService\"`, `\"LevelService\"`, `\"NetworkService\"`, `\"ReplayService\"`, `\"ShieldService\"` (Scripts only), `\"LocalizationService\"`, `\"GuiService\"`, `\"Cleanup\"`, `\"HttpService\"`, `\"ContentProvider\"`, `\"DataService\"`, `\"DialogueService\"`, `\"QuestService\"`, `\"PathService\"`, `\"GameplayService\"`, `\"ConsoleService\"`, `\"PhysicsService\"`, `\"TweenService\"`, `\"TagService\"`, `\"UserGameSettings\"`, `\"InputService\"` or `\"ActionService\"`.",
             params: &[("className", "string")],
             returns: "Instance",
         },
