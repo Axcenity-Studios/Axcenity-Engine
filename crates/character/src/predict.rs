@@ -49,11 +49,16 @@ pub struct CharacterState {
     pub climb: ClimbState,
 }
 
-/// The part of a [`CharacterState`] climbing (AP2d) keeps between steps.
+/// The part of a [`CharacterState`] climbing, ledges, wall jumps and
+/// slope slides (AP2d) keep between steps.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct ClimbState {
     /// While it climbs, hangs or mantles: what it holds.
     pub hold: Option<crate::climb::Hold>,
+    /// A wall jump's fading kick, units a second across the ground.
+    pub kick: [f32; 2],
+    /// While it slides down a steep slope, how fast across the ground.
+    pub slide: Option<[f32; 2]>,
     /// Seconds before it may grab again.
     pub regrab: f32,
 }
@@ -111,6 +116,12 @@ impl CharacterState {
                 (a, b) => a.is_none() && b.is_none(),
             }
             && (self.climb.regrab - other.climb.regrab).abs() <= 0.01
+            && (self.climb.kick[0] - other.climb.kick[0]).abs() <= 0.05
+            && (self.climb.kick[1] - other.climb.kick[1]).abs() <= 0.05
+            && match (self.climb.slide, other.climb.slide) {
+                (Some(a), Some(b)) => (a[0] - b[0]).abs() <= 0.05 && (a[1] - b[1]).abs() <= 0.05,
+                (a, b) => a.is_none() && b.is_none(),
+            }
     }
 }
 
@@ -196,6 +207,8 @@ impl Controllers {
             },
             climb: ClimbState {
                 hold: fall.climb,
+                kick: fall.kick,
+                slide: fall.slide,
                 regrab: fall.regrab,
             },
         })
@@ -261,6 +274,8 @@ impl Controllers {
                     x.is_finite() && z.is_finite() && x.hypot(z) > 1e-3 && hold.top.is_finite()
                 }),
                 regrab: finite_or_0(state.climb.regrab),
+                kick: state.climb.kick.map(finite_or_0),
+                slide: state.climb.slide.map(|v| v.map(finite_or_0)),
             },
         );
     }

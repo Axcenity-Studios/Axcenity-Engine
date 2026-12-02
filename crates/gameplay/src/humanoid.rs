@@ -910,6 +910,15 @@ impl Humanoids {
                         || live.play.as_ref().is_some_and(|play| play.state == LAND)
                 });
         let wanted = match state {
+            Some(State::Running | State::Landed)
+                if pieces
+                    .controller
+                    .is_some_and(|controller| controllers.sliding(controller))
+                    && has("Slide") =>
+            {
+                // Down a steep slope (AP2d, SlopeSlide).
+                Some("Slide")
+            }
             Some(State::Running | State::Landed) => {
                 let controller = pieces.controller.unwrap_or(humanoid);
                 let walk = number(world, controller, "WalkSpeed") as f32;

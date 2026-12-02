@@ -4174,6 +4174,10 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         // hands' reach hangs from it.
         ("MantleHeight", Value::Number(0.0)),
         ("LedgeGrab", Value::Bool(false)),
+        // Jump in the air beside a wall jumps off it, kicked away; and on
+        // ground steeper than MaxSlopeAngle the character slides down.
+        ("WallJump", Value::Bool(false)),
+        ("SlopeSlide", Value::Bool(false)),
         // True while it sits on a Seat. Set false to stand it up.
         ("Sit", Value::Bool(false)),
         // Phase 46. Where a controller that doesn't receive input walks:

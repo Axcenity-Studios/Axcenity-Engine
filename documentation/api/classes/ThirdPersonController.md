@@ -246,6 +246,22 @@ ThirdPersonController.LedgeGrab: boolean
 
 On, a falling character pushed toward a ledge whose top is within its hands' reach hangs from it, its head at the top: pushing toward the wall or Jump pulls up onto it, sideways goes along the ledge to its end, and pushing away or Crouch drops. Off (the default), it falls past.
 
+#### WallJump
+
+```luau
+ThirdPersonController.WallJump: boolean
+```
+
+On, Jump pressed in the air beside a wall (upright, too steep to walk on) jumps as from the ground and kicks the character away from the wall at its walking speed; the kick fades over about half a second. A wall jump counts as the first jump, so with MaxJumps 2 a double jump can follow. Off (the default), Jump in the air does what MaxJumps says.
+
+#### SlopeSlide
+
+```luau
+ThirdPersonController.SlopeSlide: boolean
+```
+
+On, a character standing on ground steeper than MaxSlopeAngle (but not a wall) slides down it: gravity speeds it up along the slope, no faster than it walks (or runs), it steers across the slope but not up it, and it stops sliding where the ground is walkable. Off (the default), it stands still there, as always.
+
 #### Sit
 
 ```luau
