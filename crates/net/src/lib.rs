@@ -37,6 +37,7 @@ mod movement;
 mod ownership;
 mod port_map;
 mod predict;
+mod push;
 mod relayed;
 mod replay;
 mod replay_check;
@@ -98,7 +99,7 @@ pub use terrain_sync::{CHUNKS_PER_FRAME, TerrainSync, WireFoliage, WireTerrainCh
 
 /// The network protocol's version: games on different ones can't play
 /// together, and the handshake says so. Raise it when a message changes.
-pub const PROTOCOL_VERSION: u32 = 31;
+pub const PROTOCOL_VERSION: u32 = 37;
 /// A chat message as sent on: trimmed, at most 200 characters, and not
 /// empty, whatever a modified client sends.
 pub(crate) fn chat_text(text: &str) -> Option<String> {
@@ -125,6 +126,8 @@ mod backlog_tests;
 #[cfg(test)]
 mod character_tests;
 #[cfg(test)]
+mod climb_tests;
+#[cfg(test)]
 mod data_layer_tests;
 #[cfg(test)]
 mod decode_fuzz_tests;
@@ -132,6 +135,8 @@ mod decode_fuzz_tests;
 mod emulate_tests;
 #[cfg(test)]
 mod face_sync_tests;
+#[cfg(test)]
+mod feel_tests;
 #[cfg(test)]
 mod item_sync_tests;
 #[cfg(test)]
@@ -147,6 +152,8 @@ mod object_script_tests;
 #[cfg(test)]
 mod predict_tests;
 #[cfg(test)]
+mod pushing_tests;
+#[cfg(test)]
 mod rejoin_tests;
 #[cfg(test)]
 mod replay_check_tests;
@@ -154,6 +161,8 @@ mod replay_check_tests;
 mod replay_tests;
 #[cfg(test)]
 mod replication_tests;
+#[cfg(test)]
+mod riding_tests;
 #[cfg(test)]
 mod secure_tests;
 #[cfg(test)]
@@ -184,6 +193,8 @@ mod steam_tests;
 mod streaming_load_tests;
 #[cfg(test)]
 mod streaming_tests;
+#[cfg(test)]
+mod sweep_tests;
 #[cfg(test)]
 mod swim_tests;
 #[cfg(test)]

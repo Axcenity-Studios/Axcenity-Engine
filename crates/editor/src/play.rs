@@ -1140,6 +1140,8 @@ impl HostIo for PlayHost<'_> {
             .network
             .held_parts(&session.sim.world, &session.sim.scripts);
         session.sim.physics.set_held(held);
+        let riders = session.network.riders(&session.sim.world);
+        session.sim.physics.add_riders(riders);
         let far = axcenity_core::streaming::Settings::of(&session.sim.world).map(|settings| {
             let at = self.camera.position;
             let mut focuses = vec![axcenity_core::Vector3::new(at.x, at.y, at.z)];

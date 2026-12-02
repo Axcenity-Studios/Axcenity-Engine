@@ -1,0 +1,287 @@
+//! Wall jumps and sliding down steep slopes (advanced physics AP2d,
+//! part 3): `WallJump` and `SlopeSlide`, both off by default.
+
+use super::*;
+
+fn feet(world: &World, body: InstanceId) -> f32 {
+    pos(world, body).y - 1.0
+}
+
+fn jump() -> MoveInput {
+    MoveInput {
+        jump: true,
+        ..MoveInput::default()
+    }
+}
+
+fn on(world: &mut World, controller: InstanceId, name: &str) {
+    world
+        .set_property(controller, name, Value::Bool(true))
+        .unwrap();
+}
+
+#[test]
+fn wall_jumps_and_slope_slides_are_off_by_default() {
+    let (world, controller, _) = standing();
+    let instance = world.get(controller).unwrap();
+    for name in ["WallJump", "SlopeSlide"] {
+        assert_eq!(
+            instance.property(name).and_then(Value::as_bool),
+            Some(false),
+            "{name}"
+        );
+    }
+}
+
+/// [`standing`] with a wall 20 wide and 30 high whose face is 0.2 in
+/// front of the body (at z = -1.2).
+fn by_a_wall() -> (World, InstanceId, InstanceId) {
+    let (mut world, controller, body) = standing();
+    solid(
+        &mut world,
+        PartType::Block,
+        Vector3::new(20.0, 30.0, 2.0),
+        Vector3::new(0.0, 15.0, -2.2),
+    );
+    (world, controller, body)
+}
+
+/// Jumps, and presses Jump again 10 frames later, as it still rises:
+/// where the character is then, and its highest feet and fastest step
+/// across the ground over the next 30 frames.
+fn jump_twice(
+    world: &mut World,
+    controllers: &mut Controllers,
+    body: InstanceId,
+) -> (Vector3, f32, f32) {
+    run(world, controllers, MoveInput::default(), 5);
+    run(world, controllers, jump(), 1);
+    run(world, controllers, MoveInput::default(), 9);
+    let at = pos(world, body);
+    run(world, controllers, jump(), 1);
+    let (mut highest, mut fastest) = (feet(world, body), 0.0_f32);
+    let mut last = pos(world, body);
+    for _ in 0..30 {
+        run(world, controllers, MoveInput::default(), 1);
+        let now = pos(world, body);
+        highest = highest.max(now.y - 1.0);
+        fastest = fastest.max((now.x - last.x).hypot(now.z - last.z));
+        last = now;
+    }
+    (at, highest, fastest)
+}
+
+#[test]
+fn jump_in_the_air_by_a_wall_leaps_up_and_away_with_wall_jump_on_only() {
+    // Off: the second press does nothing, and a jump peaks at JumpHeight.
+    let (mut world, _, body) = by_a_wall();
+    let mut controllers = Controllers::default();
+    let (at, highest, _) = jump_twice(&mut world, &mut controllers, body);
+    assert!(highest < 7.2 + 0.05, "{highest}");
+    assert!((pos(&world, body).z - at.z).abs() < 1e-3);
+
+    // On: it launches again from where it was, away from the wall, never
+    // faster across the ground than it walks.
+    let (mut world, controller, body) = by_a_wall();
+    on(&mut world, controller, "WallJump");
+    let mut controllers = Controllers::default();
+    let (at, highest, fastest) = jump_twice(&mut world, &mut controllers, body);
+    assert!(at.y - 1.0 > 4.0, "it was still rising: {at:?}");
+    assert!(highest > at.y - 1.0 + 7.0, "{highest} from {at:?}");
+    assert!(pos(&world, body).z > at.z + 1.5, "{:?}", pos(&world, body));
+    assert!(fastest <= 16.0 * FRAME + 1e-4, "{fastest}");
+    // And it lands, once.
+    run(&mut world, &mut controllers, MoveInput::default(), 120);
+    assert!(feet(&world, body).abs() < 1e-3);
+    assert_eq!(controllers.take_landings().len(), 1);
+}
+
+#[test]
+fn jump_in_the_air_away_from_walls_does_nothing_with_wall_jump_on() {
+    let (mut world, controller, body) = standing();
+    on(&mut world, controller, "WallJump");
+    let mut controllers = Controllers::default();
+    let (at, highest, _) = jump_twice(&mut world, &mut controllers, body);
+    assert!(highest < 7.2 + 0.05, "{highest}");
+    assert!((pos(&world, body).z - at.z).abs() < 1e-3);
+}
+
+/// A slope 50 degrees steep (over `MaxSlopeAngle`'s 45), 20 high and 40
+/// wide, whose foot is at z = 2 and `lift` above the floor, rising toward
+/// +Z, and the character just over it with its middle at z = 12.
+fn on_a_steep_slope(lift: f32) -> (World, InstanceId, InstanceId) {
+    let (mut world, controller, body) = standing();
+    let length = 20.0 / 50f32.to_radians().tan();
+    solid(
+        &mut world,
+        PartType::Wedge,
+        Vector3::new(40.0, 20.0, length),
+        Vector3::new(0.0, lift + 10.0, 2.0 + length * 0.5),
+    );
+    let under = lift + 10.0 * 50f32.to_radians().tan();
+    world
+        .set_property(
+            body,
+            "Position",
+            Value::Vector3(Vector3::new(0.0, under + 1.05, 12.0)),
+        )
+        .unwrap();
+    (world, controller, body)
+}
+
+#[test]
+fn off_by_default_a_character_stands_still_on_a_steep_slope() {
+    let (mut world, _, body) = on_a_steep_slope(0.0);
+    let mut controllers = Controllers::default();
+    run(&mut world, &mut controllers, MoveInput::default(), 30);
+    let at = pos(&world, body);
+    run(&mut world, &mut controllers, MoveInput::default(), 60);
+    assert_eq!(pos(&world, body), at);
+    assert!(at.y > 10.0, "{at:?}");
+}
+
+#[test]
+fn slope_slide_slides_down_no_faster_than_a_walk_and_stops_on_the_flat() {
+    let (mut world, controller, body) = on_a_steep_slope(0.0);
+    on(&mut world, controller, "SlopeSlide");
+    let mut controllers = Controllers::default();
+    run(&mut world, &mut controllers, MoveInput::default(), 3);
+    assert!(controllers.sliding(controller));
+    let mut last = pos(&world, body);
+    let mut fastest = 0.0_f32;
+    for _ in 0..120 {
+        run(&mut world, &mut controllers, MoveInput::default(), 1);
+        let now = pos(&world, body);
+        // Down the slope, toward -Z, never up it.
+        assert!(now.z <= last.z + 1e-4, "{now:?} after {last:?}");
+        fastest = fastest.max((now.x - last.x).hypot(now.z - last.z));
+        last = now;
+    }
+    assert!(fastest <= 16.0 * FRAME + 1e-4, "{fastest}");
+    assert!(fastest > 15.0 * FRAME, "it reached its walk: {fastest}");
+    // On the floor past its foot, standing, no fall landed.
+    assert!(!controllers.sliding(controller));
+    assert!(feet(&world, body).abs() < 1e-3, "{}", feet(&world, body));
+    assert!(pos(&world, body).z < 2.0, "{:?}", pos(&world, body));
+    assert!(controllers.in_air(controller).is_none());
+    let at = pos(&world, body);
+    run(&mut world, &mut controllers, MoveInput::default(), 30);
+    assert_eq!(pos(&world, body), at);
+}
+
+#[test]
+fn a_slide_steers_across_the_slope_but_never_up_it() {
+    let (mut world, controller, body) = on_a_steep_slope(0.0);
+    on(&mut world, controller, "SlopeSlide");
+    let mut controllers = Controllers::default();
+    run(&mut world, &mut controllers, MoveInput::default(), 3);
+    let start = pos(&world, body);
+    let up_and_left = MoveInput {
+        back: true,
+        left: true,
+        ..MoveInput::default()
+    };
+    run(&mut world, &mut controllers, up_and_left, 20);
+    let now = pos(&world, body);
+    assert!(controllers.sliding(controller));
+    assert!(now.z < start.z, "{now:?} from {start:?}");
+    assert!(now.x < start.x - 1.0, "{now:?} from {start:?}");
+}
+
+#[test]
+fn a_slide_off_a_slopes_edge_falls_and_lands() {
+    // The slope's foot is 6 over the floor, with nothing under it.
+    let (mut world, controller, body) = on_a_steep_slope(6.0);
+    on(&mut world, controller, "SlopeSlide");
+    let mut controllers = Controllers::default();
+    run(&mut world, &mut controllers, MoveInput::default(), 3);
+    controllers.take_landings();
+    assert!(controllers.sliding(controller));
+    run(&mut world, &mut controllers, MoveInput::default(), 180);
+    assert!(!controllers.sliding(controller));
+    assert!(feet(&world, body).abs() < 1e-3, "{}", feet(&world, body));
+    assert!(pos(&world, body).z < 2.0, "{:?}", pos(&world, body));
+    assert_eq!(controllers.take_landings().len(), 1);
+}
+
+/// Steps `inputs` 15 frames each from `controllers`' state, then again
+/// from the same state, and checks both end the same.
+fn again_ends_the_same(
+    world: &mut World,
+    controllers: &mut Controllers,
+    controller: InstanceId,
+    body: InstanceId,
+    inputs: &[MoveInput],
+) {
+    let assets = Assets::default();
+    let start = controllers.state(world, controller).unwrap();
+    let drives: Vec<Drive> = inputs
+        .iter()
+        .flat_map(|&input| std::iter::repeat_n(input, 15))
+        .map(|input| Drive {
+            input,
+            yaw: 0.0,
+            seconds: FRAME,
+            eyes: false,
+        })
+        .collect();
+    for &drive in &drives {
+        controllers.drive(world, &assets, controller, drive);
+    }
+    let first = controllers.state(world, controller).unwrap();
+    let first_at = pos(world, body);
+    controllers.set_state(world, &assets, controller, &start);
+    for &drive in &drives {
+        controllers.drive_again(world, &assets, controller, drive);
+    }
+    let again = controllers.state(world, controller).unwrap();
+    assert!(first.matches(&again), "{first:?} {again:?}");
+    assert_eq!(first_at, pos(world, body));
+}
+
+#[test]
+fn wall_jumps_and_slides_taken_again_from_their_state_end_the_same() {
+    // Mid-kick from a wall jump.
+    let (mut world, controller, body) = by_a_wall();
+    on(&mut world, controller, "WallJump");
+    let mut controllers = Controllers::default();
+    run(&mut world, &mut controllers, MoveInput::default(), 5);
+    run(&mut world, &mut controllers, jump(), 1);
+    run(&mut world, &mut controllers, MoveInput::default(), 9);
+    run(&mut world, &mut controllers, jump(), 1);
+    run(&mut world, &mut controllers, MoveInput::default(), 3);
+    let kick = controllers.state(&world, controller).unwrap().climb.kick;
+    assert!(kick[1] > 1.0, "{kick:?}");
+    again_ends_the_same(
+        &mut world,
+        &mut controllers,
+        controller,
+        body,
+        &[forward(), MoveInput::default(), jump(), forward()],
+    );
+
+    // Mid-slide.
+    let (mut world, controller, body) = on_a_steep_slope(0.0);
+    on(&mut world, controller, "SlopeSlide");
+    let mut controllers = Controllers::default();
+    run(&mut world, &mut controllers, MoveInput::default(), 3);
+    assert!(
+        controllers
+            .state(&world, controller)
+            .unwrap()
+            .climb
+            .slide
+            .is_some()
+    );
+    let left = MoveInput {
+        left: true,
+        ..MoveInput::default()
+    };
+    again_ends_the_same(
+        &mut world,
+        &mut controllers,
+        controller,
+        body,
+        &[MoveInput::default(), left, back(), MoveInput::default()],
+    );
+}

@@ -3,8 +3,15 @@ use axcenity_physics::Physics;
 
 use super::*;
 
+mod climb;
+mod feel;
 mod feet;
+mod ledge;
+mod pushing;
+mod riding;
+mod sweep;
 mod swim;
+mod traverse;
 
 const FRAME: f32 = 1.0 / 60.0;
 

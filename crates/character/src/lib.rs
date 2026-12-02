@@ -26,15 +26,20 @@ use axcenity_assets::Assets;
 use axcenity_core::input::{InputMap, InputState};
 use axcenity_core::water::WaterCache;
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
-use axcenity_physics::{GRAVITY, QueryParams, RayHit, gravity, raycast};
+use axcenity_physics::{CastShape, GRAVITY, QueryParams, RayHit, gravity, raycast, shapecast};
 
 pub mod camera;
+pub mod climb;
+mod feel;
 mod predict;
+mod push;
 pub mod rig;
 mod seat;
+mod slide;
 mod swim;
+mod wall_jump;
 
-pub use predict::{CharacterState, Drive};
+pub use predict::{CharacterState, ClimbState, Drive, FeelState};
 pub use seat::SeatChange;
 
 /// Gap left between the character and a wall or ceiling, in units. Ground
@@ -231,6 +236,35 @@ struct Fall {
     /// True while it swims (AP1d, `swim.rs`): `velocity` is then how fast
     /// it swims up, and it's neither grounded nor airborne.
     swimming: bool,
+    /// How it moved across the ground at its last step, units a second
+    /// (AP2b, `feel.rs`): what a character with momentum speeds up or
+    /// slows down from.
+    run: [f32; 2],
+    /// Seconds since it last stood on the ground (coyote time).
+    since_ground: f32,
+    /// Seconds a Jump pressed in the air is kept for yet (`JumpBuffer`).
+    buffer: f32,
+    /// Jumps since it last stood on the ground (`MaxJumps`).
+    jumps: u8,
+    /// Whether Jump was held at its last step, to tell a press.
+    held: bool,
+    /// True while it rises from a jump Jump still holds, which letting go
+    /// cuts short (`JumpCutoff`).
+    cut: bool,
+    /// While it climbs, hangs from a ledge or mantles (AP2d, `climb.rs`):
+    /// what it holds. It's then neither grounded nor airborne, and
+    /// doesn't fall.
+    climb: Option<climb::Hold>,
+    /// A wall jump's kick away from the wall, units a second across the
+    /// ground (x, z), fading (AP2d, `wall_jump.rs`); 0 without one.
+    kick: [f32; 2],
+    /// While it slides down a steep slope (AP2d, `slide.rs`), how fast
+    /// across the ground (x, z).
+    slide: Option<[f32; 2]>,
+    /// Seconds before it may grab again after leaping off or letting go;
+    /// while it hangs from a ledge it just grabbed, before pushing toward
+    /// the wall pulls it up.
+    regrab: f32,
 }
 
 /// How a crouched character stood, to put back when it stands: each part's
@@ -280,11 +314,17 @@ impl Mode {
 /// What one controller can cross, read from its properties each step.
 struct Limits {
     jump_height: f32,
+    /// The fastest it falls, units a second (`TerminalVelocity`; 0 is no
+    /// limit, as before AP2b).
+    terminal: f32,
     /// Cosine of `MaxSlopeAngle`: ground whose normal points at least this
     /// far up is walkable.
     slope_cos: f32,
     slope_tan: f32,
     step: f32,
+    /// `CollisionMode` "Sweep" (AP2c): walls also sweep the body's shape,
+    /// not only the rays.
+    sweep: bool,
 }
 
 impl Limits {
@@ -295,9 +335,18 @@ impl Limits {
             .to_radians();
         Self {
             jump_height: number(world, id, "JumpHeight").unwrap_or(7.2).max(0.0),
+            terminal: number(world, id, "TerminalVelocity")
+                .filter(|n| n.is_finite())
+                .unwrap_or(0.0)
+                .max(0.0),
             slope_cos: slope.cos(),
             slope_tan: slope.tan(),
             step: number(world, id, "MaxStepHeight").unwrap_or(1.0).max(0.0),
+            sweep: world
+                .get(id)
+                .and_then(|i| i.property("CollisionMode"))
+                .and_then(Value::as_str)
+                .is_some_and(|mode| mode.trim().eq_ignore_ascii_case("sweep")),
         }
     }
 
@@ -425,6 +474,9 @@ pub struct Controllers {
     camera_reach: Option<(InstanceId, f32)>,
     /// The world's water, read again only when it changes (AP1d).
     water: WaterCache,
+    /// The loose parts this frame's step pushed and how their velocity
+    /// changed (AP2a, [`Controllers::take_pushes`]).
+    pushes: Vec<(InstanceId, Vector3)>,
 }
 
 impl Controllers {
@@ -531,6 +583,7 @@ impl Controllers {
         self.headings.retain(|id, _| world.get(*id).is_some());
         self.footings.retain(|id, _| world.get(*id).is_some());
         self.intents.clear();
+        self.pushes.clear();
         let active = self.active_of(world);
         self.update_seats(world, assets, active, input.jump);
         // Controllers without input move once something asks them to,
@@ -660,7 +713,8 @@ impl Controllers {
         // for landing. A controller without input that's moving for the
         // first time settles first, and keeps the request for its next step.
         let settling = view.is_none() && !self.falls.contains_key(&id);
-        let jump = (!settling && take_jump(world, id)) || input.jump;
+        let scripted = !settling && take_jump(world, id);
+        let jump = scripted || input.jump;
         let crouch = wants_crouch(world, id) || input.crouch;
         // What it was driven with, scripts' jump and crouch included.
         if let Some((driven, drive)) = &mut self.driven
@@ -712,8 +766,23 @@ impl Controllers {
                 (dx, dz) = (x * speed * dt, z * speed * dt);
             }
         }
+        // Speeding up, slowing down and steering in the air (AP2b); by
+        // default it goes at the speed asked at once, as it always did.
+        let feel = feel::Feel::read(world, id);
+        if feel.has_momentum() && dt > 0.0 && water.is_none() {
+            let was = self.falls.get(&id).copied().unwrap_or_default();
+            let grip = self
+                .footings
+                .get(&id)
+                .and_then(|footing| feel::friction(world, footing.part));
+            let [vx, vz] = feel.walk(was.run, [dx / dt, dz / dt], was.grounded, grip, dt);
+            (dx, dz) = (vx * dt, vz * dt);
+        }
         let rotates = flag(world, id, "AutoRotate");
-        if rotates {
+        // On a ladder or a wall it faces that (`climb`), not where it goes.
+        let clinging = self.falls.get(&id).is_some_and(|fall| fall.climb.is_some())
+            && !matches!(view, Some((_, Eye::Eyes)));
+        if rotates && !clinging {
             // At the eyes it faces where the camera looks, at once; walking,
             // it turns toward the way it goes under its TurnSpeed, and goes
             // on turning there once the keys are let go.
@@ -796,31 +865,136 @@ impl Controllers {
             fall.airborne = false;
             fall.velocity = fall.velocity.min(0.0);
         }
-        if jump && fall.grounded {
+        // A press is Jump newly held, or a script's jump.
+        let mut pressed = scripted || (input.jump && !fall.held);
+        fall.held = input.jump;
+        // Ladders and climbable walls (AP2d): grabbed by walking into
+        // them; Jump leaps off.
+        let ask = climb::Ask {
+            wish: (dx, dz),
+            full: speed * dt,
+            leap: pressed,
+            let_go: crouch,
+        };
+        let was_climbing = fall.climb.is_some();
+        let grip = climb::Grip::read(world, id);
+        if let Some(face) = climb::climb(world, assets, &mut body, &limits, &grip, fall, &ask, dt) {
+            self.footings.remove(&id);
+            if rotates && !matches!(view, Some((_, Eye::Eyes))) {
+                self.headings.insert(id, face);
+                let face = self.ease_turn(world, &body, id, face, dt);
+                self.turn(world, &body, id, face);
+            }
+            return;
+        }
+        if was_climbing {
+            // It leapt off or let go: that press is spent.
+            pressed = false;
+        }
+        // Jump pressed in the air beside a wall, with WallJump on: up as
+        // from the ground, and kicked away from the wall (AP2d).
+        let mut walled = false;
+        if pressed
+            && !fall.grounded
+            && wall_jump::on(world, id)
+            && let Some([nx, nz]) = wall_jump::wall(world, assets, &body, &limits)
+        {
+            fall.velocity = (2.0 * GRAVITY * limits.jump_height).sqrt();
+            fall.airborne = true;
+            fall.kick = [nx * speed, nz * speed];
+            fall.jumps = 1;
+            fall.buffer = 0.0;
+            fall.cut = input.jump && feel.cutoff > 0.0;
+            walled = true;
+            pressed = false;
+        }
+        if feel::jumps(fall, &feel, jump && !walled, pressed, dt) {
             // The same launch speed whatever the Workspace's Gravity:
             // JumpHeight is how high it reaches at the default, so in
             // lower gravity characters jump higher, as parts fly.
             fall.velocity = (2.0 * GRAVITY * limits.jump_height).sqrt();
             fall.grounded = false;
             fall.airborne = true;
+            fall.cut = input.jump && feel.cutoff > 0.0;
+        } else if fall.cut && !input.jump && fall.velocity > 0.0 {
+            // Let go early: the jump is cut short (AP2b).
+            fall.velocity *= 1.0 - feel.cutoff;
+            fall.cut = false;
         }
-        let slices = (dx.hypot(dz) / MAX_SLICE).ceil().clamp(1.0, MAX_SLICES);
+        if fall.velocity <= 0.0 {
+            fall.cut = false;
+        }
+        let (dx, dz) = wall_jump::kicked(&mut fall.kick, (dx, dz), speed * dt, dt);
+        let (start_x, start_z) = (body.pivot_x, body.pivot_z);
+        let mut pushing = push::Pushing::new(number(world, id, "PushForce").unwrap_or(0.0));
+        // Down a steep slope with SlopeSlide on, it slides (AP2d).
+        let slid = if slide::on(world, id) {
+            slide::slide(world, assets, &mut body, &limits, fall, (dx, dz), speed, dt)
+        } else {
+            fall.slide = None;
+            false
+        };
+        let slices = if slid {
+            0.0
+        } else {
+            (dx.hypot(dz) / MAX_SLICE).ceil().clamp(1.0, MAX_SLICES)
+        };
         for _ in 0..slices as usize {
             let (sx, sz) = (dx / slices, dz / slices);
-            move_slice(world, assets, &mut body, &limits, fall, sx, sz, dt / slices);
+            move_slice(
+                world,
+                assets,
+                &mut body,
+                &limits,
+                fall,
+                &mut pushing,
+                (sx, sz),
+                dt / slices,
+            );
+        }
+        if dt > 0.0 {
+            let pushed = pushing.push(world, assets, dx.hypot(dz) / dt, dt);
+            self.pushes.extend(pushed);
+        }
+        if dt > 0.0 {
+            fall.run = [(body.pivot_x - start_x) / dt, (body.pivot_z - start_z) / dt];
+        }
+        if fall.grounded {
+            fall.kick = [0.0, 0.0];
         }
         if let Some(speed) = fall.landed.take() {
             self.landings.push((id, speed));
         }
-        let footing = if fall.grounded {
+        let mut footing = if fall.grounded {
             standing_on(world, assets, &body).and_then(|part| Footing::of(world, part))
         } else {
             None
         };
+        // On a part physics moves (AP2a), it goes ahead with it by this
+        // frame's share of its speed, so it's on top of it where physics
+        // leaves it; the next step's carry makes up any difference.
+        if let Some(footing) = &mut footing
+            && let Some(ahead) = lead(world, footing.part, dt)
+        {
+            body.shift(world, ahead.x, ahead.y, ahead.z);
+            footing.position = Vector3::new(
+                footing.position.x + ahead.x,
+                footing.position.y + ahead.y,
+                footing.position.z + ahead.z,
+            );
+        }
         match footing {
             Some(footing) => self.footings.insert(id, footing),
             None => self.footings.remove(&id),
         };
+    }
+
+    /// The loose parts the last [`step`](Self::step) pushed (AP2a,
+    /// `PushForce`), each with how its `AssemblyLinearVelocity` changed.
+    /// The step has already changed it; a multiplayer device sends these
+    /// for the server to make the same push.
+    pub fn take_pushes(&mut self) -> Vec<(InstanceId, Vector3)> {
+        std::mem::take(&mut self.pushes)
     }
 
     /// The way the character `id` drives faces after this step's share of
@@ -918,6 +1092,23 @@ impl Controllers {
             .get(&id)
             .filter(|fall| !fall.grounded && fall.airborne)
             .map(|fall| fall.velocity)
+    }
+
+    /// Whether the character `id` drives is on a ladder or a wall, hangs
+    /// from a ledge or mantles (AP2d).
+    pub fn climbing(&self, id: InstanceId) -> bool {
+        self.falls.get(&id).is_some_and(|fall| fall.climb.is_some())
+    }
+
+    /// Whether the character `id` drives is sliding down a steep slope
+    /// (AP2d, `SlopeSlide`).
+    pub fn sliding(&self, id: InstanceId) -> bool {
+        self.falls.get(&id).is_some_and(|fall| fall.slide.is_some())
+    }
+
+    /// What the character `id` drives holds on to, if anything (AP2d).
+    pub fn hold(&self, id: InstanceId) -> Option<climb::HoldKind> {
+        self.falls.get(&id)?.climb.map(|hold| hold.kind)
     }
 
     /// Whether the character `id` drives is swimming (AP1d).
@@ -1071,6 +1262,23 @@ impl Controllers {
     /// controller has a body.
     pub fn stepped_character(&self, world: &World) -> Option<InstanceId> {
         world.get(self.active?)?.parent()
+    }
+
+    /// The characters standing on parts physics moves (AP2a): each one's
+    /// parts and the part under it, for `physics::Physics::add_riders`
+    /// before the physics step. A character on an anchored part isn't
+    /// listed (nothing is needed there).
+    pub fn riders(&self, world: &World) -> Vec<(Vec<InstanceId>, InstanceId)> {
+        self.footings
+            .iter()
+            .filter(|(id, footing)| {
+                self.falls.get(id).is_some_and(|fall| fall.grounded)
+                    && !self.seated.contains_key(id)
+                    && world.get(footing.part).is_some()
+                    && !flag(world, footing.part, "Anchored")
+            })
+            .map(|(&id, footing)| (parts_of(world, id), footing.part))
+            .collect()
     }
 
     /// Anchors every part a character controller moves, so the physics
@@ -1642,7 +1850,8 @@ fn heading(dx: f32, dz: f32) -> Option<(f32, f32)> {
     (len >= 1e-5).then(|| (dx / len, dz / len))
 }
 
-/// One slice of a step: across, then up or down.
+/// One slice of a step: across, then up or down. Loose parts it walks
+/// into are noted in `pushing`.
 #[allow(clippy::too_many_arguments)]
 fn move_slice(
     world: &mut World,
@@ -1650,11 +1859,11 @@ fn move_slice(
     body: &mut Body,
     limits: &Limits,
     fall: &mut Fall,
-    dx: f32,
-    dz: f32,
+    pushing: &mut push::Pushing,
+    (dx, dz): (f32, f32),
     dt: f32,
 ) {
-    let (dx, dz) = walls(world, assets, body, limits, dx, dz);
+    let (dx, dz) = walls(world, assets, body, limits, pushing, dx, dz);
     body.shift(world, dx, 0.0, dz);
     let ahead = heading(dx, dz);
     if fall.grounded {
@@ -1671,7 +1880,7 @@ fn move_slice(
             }
         }
     }
-    fly(world, assets, body, fall, ahead, limits.step, dt);
+    fly(world, assets, body, fall, ahead, limits, dt);
 }
 
 /// The first solid hit along a ray, passing through sensors (`CanCollide`
@@ -1767,16 +1976,22 @@ fn wall_heights(body: &Body, limits: &Limits) -> Vec<f32> {
 
 /// The move left after walls and slopes too steep to climb, which stop the
 /// character and let it slide along them. A low face it can stand on top
-/// of is a step, and does not stop it.
+/// of is a step, and does not stop it. Loose parts among the walls go
+/// into `pushing` (the rays reach only as far as this move takes the body).
 fn walls(
     world: &World,
     assets: &Assets,
     body: &Body,
     limits: &Limits,
+    pushing: &mut push::Pushing,
     dx: f32,
     dz: f32,
 ) -> (f32, f32) {
-    let (mut dx, mut dz) = (dx, dz);
+    let (mut dx, mut dz) = if limits.sweep {
+        sweep(world, assets, body, limits, pushing, dx, dz)
+    } else {
+        (dx, dz)
+    };
     for y in wall_heights(body, limits) {
         if heading(dx, dz).is_none() {
             return (dx, dz);
@@ -1784,6 +1999,7 @@ fn walls(
         if let Some(hit) = ray_across(world, assets, body, y, dx, dz)
             && !limits.walkable(hit.normal)
         {
+            pushing.note(world, &hit, dx, dz);
             (dx, dz) = slide(dx, dz, dx.hypot(dz), body.radius, hit);
         }
     }
@@ -1792,8 +2008,10 @@ fn walls(
     };
     if let Some(hit) = ray_across(world, assets, body, body.feet_y + SKIN, dx, dz)
         && !limits.walkable(hit.normal)
-        && !can_step(world, assets, body, limits, hit, ahead)
+        // A loose part this character pushes is pushed, not stepped onto.
+        && (pushing.takes(world, hit.instance) || !can_step(world, assets, body, limits, hit, ahead))
     {
+        pushing.note(world, &hit, dx, dz);
         (dx, dz) = slide(dx, dz, dx.hypot(dz), body.radius, hit);
     }
     (dx, dz)
@@ -1823,16 +2041,90 @@ fn can_step(
     top.distance > 0.0 && limits.walkable(top.normal) && top.position.y - body.feet_y <= limits.step
 }
 
+/// The body's shape where the wall rays are (an upright cylinder from
+/// just over the step limit to the head, as wide as the rays reach)
+/// swept along the move: up to three walls slid along, as the rays do,
+/// and a fourth stops it. It catches what passes between the rays: a thin
+/// rail, a pillar off to the side, an edge (`CollisionMode` Sweep, AP2c).
+/// Walkable ground it meets (a ramp's face) is left to the feet. A wall
+/// it already touches at the start isn't a hit (the rays after it still
+/// stop those).
+fn sweep(
+    world: &World,
+    assets: &Assets,
+    body: &Body,
+    limits: &Limits,
+    pushing: &mut push::Pushing,
+    dx: f32,
+    dz: f32,
+) -> (f32, f32) {
+    let lowest = body.feet_y + limits.step + 2.0 * SKIN;
+    let top = body.feet_y + body.height - SKIN;
+    // A little inside the rays' reach, so a body the move left at the
+    // rays' distance from a wall doesn't start the next sweep inside it.
+    let radius = body.radius - SKIN;
+    if top - lowest <= SKIN || radius <= SKIN {
+        return (dx, dz);
+    }
+    let shape = CastShape::Cylinder {
+        center: Vector3::new(body.pivot_x, 0.5 * (lowest + top), body.pivot_z),
+        radius,
+        height: top - lowest,
+    };
+    let mut params = QueryParams {
+        filter: body.parts.clone(),
+        collision_group: Some(body.group.clone()),
+        respect_can_collide: true,
+        ..QueryParams::default()
+    };
+    let (mut dx, mut dz) = (dx, dz);
+    let mut walls = 0;
+    for _ in 0..8 {
+        let len = dx.hypot(dz);
+        if len < 1e-6 {
+            break;
+        }
+        let Some(hit) = shapecast(world, assets, shape, Vector3::new(dx, 0.0, dz), &params) else {
+            break;
+        };
+        if limits.walkable(hit.normal) {
+            params.filter.push(hit.instance);
+            continue;
+        }
+        pushing.note(world, &hit, dx, dz);
+        // Stop SKIN short of the wall across it, however slanted the move.
+        let nlen = hit.normal.x.hypot(hit.normal.z);
+        let into = if nlen < 1e-4 {
+            1.0
+        } else {
+            -(dx * hit.normal.x + dz * hit.normal.z) / (len * nlen)
+        };
+        let allowed = (hit.distance - SKIN / into.max(0.1)).clamp(0.0, len);
+        walls += 1;
+        if walls == 4 {
+            return (dx / len * allowed, dz / len * allowed);
+        }
+        (dx, dz) = slide_from(dx, dz, len, allowed, hit.normal);
+    }
+    (dx, dz)
+}
+
 fn slide(dx: f32, dz: f32, len: f32, radius: f32, hit: RayHit) -> (f32, f32) {
     let allowed = (hit.distance - radius - SKIN).clamp(0.0, len);
+    slide_from(dx, dz, len, allowed, hit.normal)
+}
+
+/// The move `allowed` of the way to a wall with `normal`, and the rest
+/// slid along it.
+fn slide_from(dx: f32, dz: f32, len: f32, allowed: f32, normal: Vector3) -> (f32, f32) {
     let moved_x = dx / len * allowed;
     let moved_z = dz / len * allowed;
-    let nlen = hit.normal.x.hypot(hit.normal.z);
+    let nlen = normal.x.hypot(normal.z);
     if nlen < 1e-4 {
         return (moved_x, moved_z);
     }
-    let nx = hit.normal.x / nlen;
-    let nz = hit.normal.z / nlen;
+    let nx = normal.x / nlen;
+    let nz = normal.z / nlen;
     // Whatever is left after reaching the wall slides along it.
     let remain_x = dx - moved_x;
     let remain_z = dz - moved_z;
@@ -1892,11 +2184,15 @@ fn fly(
     body: &mut Body,
     fall: &mut Fall,
     ahead: Option<(f32, f32)>,
-    step: f32,
+    limits: &Limits,
     dt: f32,
 ) {
+    let step = limits.step;
     let start = fall.velocity;
     fall.velocity -= gravity(world) * dt;
+    if limits.terminal > 0.0 {
+        fall.velocity = fall.velocity.max(-limits.terminal);
+    }
     let dy = (start + fall.velocity) * 0.5 * dt;
     if dy > 0.0 {
         let origin = Vector3::new(body.pivot_x, body.feet_y + body.height - SKIN, body.pivot_z);
@@ -1942,15 +2238,31 @@ fn fly(
     }
 }
 
-/// The anchored part right under the middle of the body's feet, if any:
-/// what a script, a tween or a SplineFollower moves. A part physics moves
-/// isn't ridden: the character, held still for physics, would press into
-/// it as it follows it down, and push it further.
+/// The part right under the middle of the body's feet, if any: what a
+/// script, a tween or a SplineFollower moves (Phase 73), or what physics
+/// moves (AP2a). Physics leaves out the contacts between a character and
+/// a part it rides ([`Controllers::riders`]), so the character, held still
+/// for physics, doesn't press into it or stop it rising.
 fn standing_on(world: &World, assets: &Assets, body: &Body) -> Option<InstanceId> {
     let origin = Vector3::new(body.pivot_x, body.feet_y + SKIN, body.pivot_z);
     let direction = Vector3::new(0.0, -(4.0 * SKIN + 0.1), 0.0);
-    let part = solid_hit(world, assets, body, origin, direction)?.instance;
-    flag(world, part, "Anchored").then_some(part)
+    Some(solid_hit(world, assets, body, origin, direction)?.instance)
+}
+
+/// How far a part physics moves will go in `dt` at the speed it had at
+/// the last step; `None` for an anchored part (a script or a tween moves
+/// it, and it's ridden as before, a step behind) or a still one.
+fn lead(world: &World, part: InstanceId, dt: f32) -> Option<Vector3> {
+    if flag(world, part, "Anchored") {
+        return None;
+    }
+    let velocity = world
+        .get(part)?
+        .property("AssemblyLinearVelocity")
+        .and_then(Value::as_vector3)?;
+    let ahead = Vector3::new(velocity.x * dt, velocity.y * dt, velocity.z * dt);
+    let far = (ahead.x * ahead.x + ahead.y * ahead.y + ahead.z * ahead.z).sqrt();
+    (finite(ahead) && far > 1e-6 && far < MAX_CARRY).then_some(ahead)
 }
 
 /// Moves the body as far as the part under it moved (and round it, as far

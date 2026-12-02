@@ -70,6 +70,7 @@ mod memory;
 mod movers;
 mod owners;
 mod query;
+mod riders;
 mod shapes;
 mod sync;
 #[cfg(feature = "parallel")]
@@ -221,6 +222,8 @@ pub struct Physics {
     /// Root parts whose `RollingFriction` was above 0 when synced (see
     /// `drag`); ones that no longer are drop out lazily.
     rolling_parts: BTreeSet<InstanceId>,
+    /// Characters standing on parts physics moves (AP2a).
+    riders: riders::Riders,
 }
 
 /// How a body moved before a step: its velocities and center of mass.
@@ -574,6 +577,7 @@ impl Physics {
             stats: SyncStats::default(),
             blending: blend::Blending::default(),
             rolling_parts: BTreeSet::new(),
+            riders: riders::Riders::default(),
         }
     }
 
@@ -640,6 +644,18 @@ impl Physics {
         self.held = parts;
     }
 
+    /// Characters standing on parts this physics moves, for the next
+    /// frame's steps (advanced physics AP2a): for each, the character's
+    /// parts and the part it stands on. Their parts and that part's body
+    /// make no contacts, so a lift or a boat moves under a character held
+    /// still for physics instead of stalling against it; the character
+    /// controller carries the character along. Hosts add
+    /// `character::Controllers::riders` (and a server `net`'s riders) each
+    /// frame before [`step`](Self::step), which uses them up.
+    pub fn add_riders(&mut self, riders: Vec<(Vec<InstanceId>, InstanceId)>) {
+        self.riders.add(riders);
+    }
+
     /// Frame step 3: catches up with script changes, then runs as many fixed
     /// steps as fit in the time passed (0 to N), and writes positions back to
     /// `world` once after the last one. Returns how many steps ran.
@@ -650,6 +666,7 @@ impl Physics {
         // of blends wrong.
         self.blending.start_frame();
         self.sync_from_world(world);
+        self.riders.apply(&self.parts, &mut self.rapier.colliders);
         self.sleep_far_bodies();
         let wind = global_wind(world);
         let gravity = Vec3::new(0.0, -gravity(world), 0.0);
@@ -744,13 +761,16 @@ impl Physics {
         steps
     }
 
-    /// rapier's step, on physics' own threads (see [`threads`]). The hook
-    /// only runs for colliders with friction or elasticity weights (see
-    /// `material`).
+    /// rapier's step, on physics' own threads (see [`threads`]). The hooks
+    /// only run for colliders with friction or elasticity weights (see
+    /// `material`) and for riding characters' colliders (see `riders`).
     fn substep(&mut self) {
         profiling::scope!("Physics::substep");
         let rapier = &mut self.rapier;
-        let mut step = || rapier.step_with_events(&material::Weighted, &());
+        let hooks = riders::Hooks {
+            riders: &self.riders,
+        };
+        let mut step = || rapier.step_with_events(&hooks, &());
         #[cfg(feature = "parallel")]
         if let Some(pool) = &self.pool {
             pool.run(step);

@@ -106,14 +106,25 @@ pub(crate) fn swim(
     dt: f32,
 ) {
     fall.swimming = true;
+    fall.climb = None;
     fall.grounded = false;
     fall.airborne = false;
     fall.landed = None;
     let current = water.physics.current;
     let (dx, dz) = (dx + current.x * dt, dz + current.z * dt);
     let slices = (dx.hypot(dz) / MAX_SLICE).ceil().clamp(1.0, MAX_SLICES);
+    // Swimming doesn't push what floats yet (AP2a pushes on foot).
+    let mut pushing = crate::push::Pushing::default();
     for _ in 0..slices as usize {
-        let (sx, sz) = walls(world, assets, body, limits, dx / slices, dz / slices);
+        let (sx, sz) = walls(
+            world,
+            assets,
+            body,
+            limits,
+            &mut pushing,
+            dx / slices,
+            dz / slices,
+        );
         body.shift(world, sx, 0.0, sz);
         if let Some(up) = climb(world, assets, body, limits, heading(sx, sz)) {
             body.shift(world, 0.0, up, 0.0);

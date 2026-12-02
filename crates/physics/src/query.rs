@@ -10,7 +10,7 @@ use axcenity_core::{CFrame, ClassName, Instance, InstanceId, TerrainData, Value,
 use rapier3d::glamx::{Quat, Vec3};
 use rapier3d::math::Pose;
 use rapier3d::parry::query::{self, ShapeCastOptions, ShapeCastStatus};
-use rapier3d::parry::shape::{Ball, Cuboid, Shape};
+use rapier3d::parry::shape::{Ball, Cuboid, Cylinder, Shape};
 use rapier3d::prelude::{Collider, Ray};
 
 use super::{Groups, PartState, to_vec3, to_vector3};
@@ -837,6 +837,13 @@ pub enum CastShape {
     /// `workspace:Shapecast`: the part's own collider, where it is. The
     /// part never hits itself.
     Part(InstanceId),
+    /// An upright cylinder around `center`, `height` tall: a character's
+    /// body between its step height and its head (advanced physics AP2c).
+    Cylinder {
+        center: Vector3,
+        radius: f32,
+        height: f32,
+    },
 }
 
 /// Sweeps `shape` along `direction` (its length is how far) and returns
@@ -1006,6 +1013,19 @@ fn query_shape(
             let cuboid: Box<dyn Shape> = Box::new(box_shape(size)?);
             Some((cuboid, pose_of(cframe), None))
         }
+        CastShape::Cylinder {
+            center,
+            radius,
+            height,
+        } => (radius.is_finite()
+            && radius > 0.0
+            && height.is_finite()
+            && height > 0.0
+            && finite(center))
+        .then(|| {
+            let cylinder: Box<dyn Shape> = Box::new(Cylinder::new(0.5 * height, radius));
+            (cylinder, Pose::from_translation(to_vec3(center)), None)
+        }),
         CastShape::Part(id) => {
             let state = PartState::read(world, id, assets)?;
             if matches!(state.shape, Form::Terrain(_)) {

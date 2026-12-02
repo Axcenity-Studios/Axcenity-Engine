@@ -29,7 +29,8 @@ pub struct Drive {
 /// it back: the middle of its feet, which way its first part faces
 /// (`Orientation.Y`, degrees), how fast it rises (units a second, up
 /// positive; while it swims, how fast it swims up), and whether it
-/// stands, has been in the air, crouches, and swims (AP1d).
+/// stands, has been in the air, crouches, and swims (AP1d), and how it
+/// climbs (AP2d).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct CharacterState {
     pub feet: Vector3,
@@ -39,6 +40,46 @@ pub struct CharacterState {
     pub airborne: bool,
     pub crouched: bool,
     pub swimming: bool,
+    /// How it moved across the ground at its last step, and its jump's
+    /// state (AP2b's movement feel: momentum, coyote time, the jump
+    /// buffer, jumps in the air, a jump that letting go cuts short).
+    pub feel: FeelState,
+    /// What it holds on to (a ladder, a wall or a ledge), and how long
+    /// before it may grab again (AP2d).
+    pub climb: ClimbState,
+}
+
+/// The part of a [`CharacterState`] climbing, ledges, wall jumps and
+/// slope slides (AP2d) keep between steps.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ClimbState {
+    /// While it climbs, hangs or mantles: what it holds.
+    pub hold: Option<crate::climb::Hold>,
+    /// A wall jump's fading kick, units a second across the ground.
+    pub kick: [f32; 2],
+    /// While it slides down a steep slope, how fast across the ground.
+    pub slide: Option<[f32; 2]>,
+    /// Seconds before it may grab again.
+    pub regrab: f32,
+}
+
+/// The part of a [`CharacterState`] the movement feel settings (AP2b)
+/// keep between steps. All default for a character that never jumped or
+/// walked.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct FeelState {
+    /// Units a second across the ground, x and z.
+    pub run: [f32; 2],
+    /// Seconds since it last stood on the ground.
+    pub since_ground: f32,
+    /// Seconds a pressed Jump is kept for yet.
+    pub buffer: f32,
+    /// Jumps since it last stood on the ground.
+    pub jumps: u8,
+    /// Jump held at its last step.
+    pub held: bool,
+    /// Rising from a jump that letting go cuts short.
+    pub cut: bool,
 }
 
 impl CharacterState {
@@ -58,6 +99,29 @@ impl CharacterState {
             && self.grounded == other.grounded
             && self.crouched == other.crouched
             && self.swimming == other.swimming
+            && (self.feel.run[0] - other.feel.run[0]).abs() <= 0.05
+            && (self.feel.run[1] - other.feel.run[1]).abs() <= 0.05
+            && (self.feel.since_ground - other.feel.since_ground).abs() <= 0.01
+            && (self.feel.buffer - other.feel.buffer).abs() <= 0.01
+            && self.feel.jumps == other.feel.jumps
+            && self.feel.held == other.feel.held
+            && self.feel.cut == other.feel.cut
+            && match (self.climb.hold, other.climb.hold) {
+                (Some(a), Some(b)) => {
+                    a.kind == b.kind
+                        && (a.wall[0] - b.wall[0]).abs() <= 0.05
+                        && (a.wall[1] - b.wall[1]).abs() <= 0.05
+                        && (a.top - b.top).abs() <= 0.01
+                }
+                (a, b) => a.is_none() && b.is_none(),
+            }
+            && (self.climb.regrab - other.climb.regrab).abs() <= 0.01
+            && (self.climb.kick[0] - other.climb.kick[0]).abs() <= 0.05
+            && (self.climb.kick[1] - other.climb.kick[1]).abs() <= 0.05
+            && match (self.climb.slide, other.climb.slide) {
+                (Some(a), Some(b)) => (a[0] - b[0]).abs() <= 0.05 && (a[1] - b[1]).abs() <= 0.05,
+                (a, b) => a.is_none() && b.is_none(),
+            }
     }
 }
 
@@ -133,6 +197,20 @@ impl Controllers {
             airborne: fall.airborne,
             crouched: self.crouches.contains_key(&id),
             swimming: fall.swimming,
+            feel: FeelState {
+                run: fall.run,
+                since_ground: fall.since_ground,
+                buffer: fall.buffer,
+                jumps: fall.jumps,
+                held: fall.held,
+                cut: fall.cut,
+            },
+            climb: ClimbState {
+                hold: fall.climb,
+                kick: fall.kick,
+                slide: fall.slide,
+                regrab: fall.regrab,
+            },
         })
     }
 
@@ -181,6 +259,23 @@ impl Controllers {
                 airborne: state.airborne,
                 landed: None,
                 swimming: state.swimming,
+                run: if state.feel.run.iter().all(|v| v.is_finite()) {
+                    state.feel.run
+                } else {
+                    [0.0, 0.0]
+                },
+                since_ground: finite_or_0(state.feel.since_ground),
+                buffer: finite_or_0(state.feel.buffer),
+                jumps: state.feel.jumps,
+                held: state.feel.held,
+                cut: state.feel.cut,
+                climb: state.climb.hold.filter(|hold| {
+                    let [x, z] = hold.wall;
+                    x.is_finite() && z.is_finite() && x.hypot(z) > 1e-3 && hold.top.is_finite()
+                }),
+                regrab: finite_or_0(state.climb.regrab),
+                kick: state.climb.kick.map(finite_or_0),
+                slide: state.climb.slide.map(|v| v.map(finite_or_0)),
             },
         );
     }
@@ -206,4 +301,8 @@ fn facing(world: &World, body: &Body) -> Option<f32> {
         .and_then(Value::as_vector3)
         .map(|orientation| orientation.y)
         .filter(|y| y.is_finite())
+}
+
+fn finite_or_0(x: f32) -> f32 {
+    if x.is_finite() { x } else { 0.0 }
 }

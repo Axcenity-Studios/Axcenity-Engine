@@ -310,6 +310,9 @@ fn physics_kinematic(ctx: &mut FrameCtx) {
     let sim = ctx.io.sim();
     sim.characters.keep_kinematic(&mut sim.world);
     sim.agents.keep_kinematic(&mut sim.world);
+    // Characters standing on parts physics moves ride them (AP2a).
+    let riders = sim.characters.riders(&sim.world);
+    sim.physics.add_riders(riders);
 }
 
 fn physics_shatters(ctx: &mut FrameCtx) {

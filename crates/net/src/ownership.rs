@@ -21,12 +21,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use axcenity_assets::Assets;
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
+use axcenity_physics::{QueryParams, raycast};
 use axcenity_shield::{EvidenceValue, MovementAllowance, MovementPolicy, Observation};
 
 use crate::motion::{Motion, PartState, exact_motion};
 use crate::movement::{
     IN_THE_AIR, PART_THROUGH_WALL, PART_TOO_FAST, SEAT_REFUSED, Strikes, THROUGH_WALL, TOO_FAST,
-    below_the_world, highest, supported, through_wall,
+    below_the_world, clings, highest, supported, through_wall,
 };
 use crate::replicate::{Op, Update};
 
@@ -50,6 +51,15 @@ pub(crate) const LONGEST_STALL: f64 = 1.0;
 /// 1/128 unit), not the character's: it costs nothing, so a character
 /// standing still is never moved back, even on its first update.
 const ROUNDING: f64 = 1.0 / 64.0;
+
+/// How far under a character's root the server looks for a part it rides
+/// (AP2a): a tall character's root is this far above its feet at most.
+const RIDE_REACH: f32 = 8.0;
+
+/// How far behind the server's a device may show a part it rides, in
+/// seconds of the part's speed: smoothing's delay and a slow trip both
+/// ways, with room to spare.
+const RIDE_LAG: f64 = 0.6;
 /// The Workspace's default gravity, at which `JumpHeight` is measured.
 pub(crate) const GRAVITY: f64 = 196.2;
 /// A device sends all of its parts this often, in seconds, besides the
@@ -64,30 +74,64 @@ pub struct Owned {
     pub running: bool,
     /// The seat its character sits in (a network ID).
     pub seat: Option<u64>,
+    /// Loose parts its character pushed since the last packet (a network
+    /// ID each) and how much it sped them up across the ground, x and z
+    /// (advanced physics AP2a, `crate::push`). At most [`MOST_PUSHES`].
+    pub pushes: Vec<(u64, [f32; 2])>,
 }
 
+/// The most pushed parts one packet carries.
+pub const MOST_PUSHES: usize = 16;
+
+/// One push on the wire: a network ID and two `f32`s.
+const PUSH_BYTES: usize = 16;
+
 impl Owned {
+    /// The motion, then each push, how many pushes (one byte), whether it
+    /// runs (one byte) and the seat (eight bytes).
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut bytes = self.motion.to_bytes();
         bytes[0] = OWNED_TAG;
+        let pushes = &self.pushes[..self.pushes.len().min(MOST_PUSHES)];
+        for (id, [x, z]) in pushes {
+            bytes.extend(id.to_le_bytes());
+            bytes.extend(x.to_le_bytes());
+            bytes.extend(z.to_le_bytes());
+        }
+        bytes.push(pushes.len() as u8);
         bytes.push(u8::from(self.running));
         bytes.extend(self.seat.unwrap_or(0).to_le_bytes());
         bytes
     }
 
     pub fn from_bytes(bytes: &[u8]) -> Option<Owned> {
-        if bytes.first() != Some(&OWNED_TAG) || bytes.len() < 10 {
+        if bytes.first() != Some(&OWNED_TAG) || bytes.len() < 11 {
             return None;
         }
-        let (body, trailer) = bytes.split_at(bytes.len() - 9);
+        let (rest, trailer) = bytes.split_at(bytes.len() - 10);
+        let count = usize::from(trailer[0]);
+        if count > MOST_PUSHES || rest.len() < 1 + count * PUSH_BYTES {
+            return None;
+        }
+        let (body, pushed) = rest.split_at(rest.len() - count * PUSH_BYTES);
+        let pushes = pushed
+            .chunks_exact(PUSH_BYTES)
+            .map(|push| {
+                let id = u64::from_le_bytes(push[0..8].try_into().ok()?);
+                let x = f32::from_le_bytes(push[8..12].try_into().ok()?);
+                let z = f32::from_le_bytes(push[12..16].try_into().ok()?);
+                Some((id, [x, z]))
+            })
+            .collect::<Option<Vec<_>>>()?;
         let mut body = body.to_vec();
         body[0] = crate::motion::MOTION_TAG;
         let motion = Motion::from_bytes(&body)?;
-        let seat = u64::from_le_bytes(trailer[1..9].try_into().ok()?);
+        let seat = u64::from_le_bytes(trailer[2..10].try_into().ok()?);
         Some(Owned {
             motion,
-            running: trailer[0] != 0,
+            running: trailer[1] != 0,
             seat: (seat != 0).then_some(seat),
+            pushes,
         })
     }
 }
@@ -307,6 +351,10 @@ pub struct CharacterCheck {
     seat: Option<Option<u64>>,
     /// Where each part a SplineFollower moves was at the last update.
     carriers: BTreeMap<InstanceId, Vector3>,
+    /// The unanchored part under the character at the last update, and
+    /// where it was: physics moves it, and the device carries the
+    /// character with it (advanced physics AP2a).
+    ridden: Option<(InstanceId, Vector3)>,
     /// The height and time the character last stood on something, or
     /// `None` until it next does (or the server moved it).
     ground: Option<(f64, f64)>,
@@ -605,16 +653,39 @@ impl CharacterCheck {
             }
             None => speed,
         };
+        // On a ladder or a wall where it was or is (AP2d), it climbs: up
+        // and along at ClimbSpeed, held up however high. Beside a wall with
+        // WallJump on, it may launch again as from the ground. Looked for
+        // only when needed, as it casts rays round the character.
+        let climb_speed = f64::from(axcenity_character::climb::climb_speed(world, controller));
+        let holds_on = axcenity_character::climb::holds_on(world, controller);
+        let mut clung = None;
+        let mut clinging = || {
+            *clung.get_or_insert_with(|| {
+                holds_on
+                    && [was, to]
+                        .into_iter()
+                        .any(|at| clings(world, check.assets, check.character, controller, at))
+            })
+        };
+        let speed = if climb_speed > speed && clinging() {
+            climb_speed
+        } else {
+            speed
+        };
         // A game's exception may let it go faster (Shield Phase 2a).
         let speed = allowance.speed.map_or(speed, |allowed| speed.max(allowed));
         let jump_height = number(world, controller, "JumpHeight").unwrap_or(7.2);
         let launch = (2.0 * GRAVITY * jump_height).sqrt();
+        // More jumps in the air rise that many times as high, and coyote
+        // time lets one start that much after it left the ground (AP2b).
+        let (jumps, coyote) = air_jumps(world, controller);
         // Flying, it may climb as fast as it may go.
         let (climb, most_rise) = if allowance.fly {
             let climb = launch.max(speed);
-            (climb, (jump_height * 1.5).max(climb * BURST))
+            (climb, (jump_height * 1.5 * jumps).max(climb * BURST))
         } else {
-            (launch, jump_height * 1.5)
+            (launch.max(climb_speed), jump_height * 1.5 * jumps)
         };
         // A server that stalled takes in the stall's moves at once, so it
         // may save up its own frame's worth (Shield Phase 11). A device
@@ -624,6 +695,9 @@ impl CharacterCheck {
         self.rise = (self.rise + climb * tolerance * dt).min(most_rise + SLACK);
         // What it stands on carried it this far; the rest is its own.
         let (carried_across, carried_up) = self.carried(world, was);
+        let (ridden_across, ridden_up) = self.ridden(world, check, was);
+        let (carried_across, carried_up) =
+            (carried_across.max(ridden_across), carried_up.max(ridden_up));
         let mut across = (horizontal(was, to) - carried_across * tolerance - ROUNDING).max(0.0);
         let up = (f64::from((to.y - was.y).max(0.0)) - carried_up * tolerance - ROUNDING).max(0.0);
         if across > self.across {
@@ -651,12 +725,23 @@ impl CharacterCheck {
         {
             return Err(Refusal::new(THROUGH_WALL).path(was, to));
         }
-        if allowance.fly || swim.is_some() || supported(world, check.assets, check.character, to) {
+        if allowance.fly
+            || swim.is_some()
+            || supported(world, check.assets, check.character, to)
+            || clinging()
+        {
             // Flying, it falls from where it was when the exception ends;
-            // swimming, from where it leaves the water.
+            // swimming, from where it leaves the water; climbing, from
+            // where it lets go.
             self.ground = Some((f64::from(to.y), now));
         } else if let Some((height, since)) = self.ground
-            && let Some(highest) = highest(world, height, jump_height, now - since, tolerance)
+            && let Some(highest) = highest(
+                world,
+                height,
+                jump_height * jumps,
+                now - since - coyote - (jumps - 1.0) * launch / f64::from(gravity_of(world)),
+                tolerance,
+            )
             && f64::from(to.y) > highest
         {
             return Err(Refusal::new(IN_THE_AIR)
@@ -666,6 +751,48 @@ impl CharacterCheck {
         self.across -= across;
         self.rise -= up;
         Ok(false)
+    }
+
+    /// The unanchored part under the character at the last update, if any.
+    pub(crate) fn ridden_part(&self) -> Option<InstanceId> {
+        self.ridden.map(|(part, _)| part)
+    }
+
+    /// How far across and up the unanchored part the character rides (AP2a)
+    /// went since the last update; notes the part it rides now. The device
+    /// carries the character with that part as it shows it, a moment behind
+    /// the server's (smoothing and the trip here), so a part it rode is
+    /// kept while the character's root (`at`, where the server had it) is
+    /// over where the part was up to [`RIDE_LAG`] ago at its speed; a part
+    /// is found anew straight under the root.
+    fn ridden(&mut self, world: &World, check: &Move, at: Vector3) -> (f64, f64) {
+        let kept = self
+            .ridden
+            .filter(|&(part, before)| rides(world, part, before, at));
+        let under = kept.map(|(part, _)| part).or_else(|| {
+            let params = QueryParams {
+                filter: check.characters.to_vec(),
+                respect_can_collide: true,
+                ..QueryParams::default()
+            };
+            let down = Vector3::new(0.0, -RIDE_REACH, 0.0);
+            raycast(world, check.assets, at, down, &params)
+                .map(|hit| hit.instance)
+                .filter(|&part| unanchored(world, part))
+        });
+        let under = under.and_then(|part| {
+            let position = world.get(part)?.property("Position")?.as_vector3()?;
+            Some((part, position))
+        });
+        let carried = match (kept, under) {
+            (Some((was, before)), Some((part, now))) if was == part => (
+                horizontal(before, now),
+                f64::from((now.y - before.y).max(0.0)),
+            ),
+            _ => (0.0, 0.0),
+        };
+        self.ridden = under;
+        carried
     }
 
     /// How far across and up the SplineFollower-moved part under `at` (a
@@ -800,12 +927,15 @@ pub struct OwnedSender {
 impl OwnedSender {
     /// The packet for this frame, of `parts`' changes (all of them every
     /// [`RESEND_ALL`]), or `None` when nothing is due.
+    /// `pushes` go with it whenever there are any (AP2a).
+    #[allow(clippy::too_many_arguments)]
     pub fn frame(
         &mut self,
         world: &World,
         parts: &[InstanceId],
         running: bool,
         seat: Option<InstanceId>,
+        pushes: Vec<(u64, [f32; 2])>,
         seconds: f64,
         time: f64,
     ) -> Option<Owned> {
@@ -828,12 +958,60 @@ impl OwnedSender {
             }
         }
         self.sent.retain(|id, _| parts.contains(id));
-        (!motion.parts.is_empty() || all).then(|| Owned {
+        (!motion.parts.is_empty() || all || !pushes.is_empty()).then(|| Owned {
             motion,
             running,
             seat: seat.map(InstanceId::to_bits),
+            pushes,
         })
     }
+}
+
+/// The controller's `MaxJumps` (at least 1) and `CoyoteTime` (seconds, at
+/// most 1), for the rise and air checks (AP2b).
+fn air_jumps(world: &World, controller: InstanceId) -> (f64, f64) {
+    let jumps = number(world, controller, "MaxJumps")
+        .filter(|n| n.is_finite())
+        .map_or(1.0, |n| n.round().clamp(1.0, 255.0));
+    let coyote = number(world, controller, "CoyoteTime")
+        .filter(|n| n.is_finite())
+        .map_or(0.0, |n| n.clamp(0.0, 1.0));
+    (jumps, coyote)
+}
+
+/// The Workspace's gravity, never 0 (a time over it stays finite).
+fn gravity_of(world: &World) -> f32 {
+    axcenity_physics::gravity(world).max(1e-3)
+}
+
+/// Whether `part` is unanchored, so physics moves it.
+fn unanchored(world: &World, part: InstanceId) -> bool {
+    world
+        .get(part)
+        .and_then(|i| i.property("Anchored"))
+        .and_then(Value::as_bool)
+        == Some(false)
+}
+
+/// Whether a root at `at` still rides `part`, which was at `before` at the
+/// last update: over its top (up to a tall character's height above it),
+/// within its half width of where it was, or of where it was up to
+/// [`RIDE_LAG`] earlier at its speed now.
+fn rides(world: &World, part: InstanceId, before: Vector3, at: Vector3) -> bool {
+    let Some(instance) = world.get(part) else {
+        return false;
+    };
+    let vector = |name: &str| instance.property(name).and_then(Value::as_vector3);
+    let (Some(size), Some(velocity)) = (vector("Size"), vector("AssemblyLinearVelocity")) else {
+        return false;
+    };
+    if !unanchored(world, part) {
+        return false;
+    }
+    let above = at.y - (before.y + 0.5 * size.y);
+    let lag = f64::from(velocity.x.hypot(velocity.z)) * RIDE_LAG;
+    let reach = 0.5 * f64::from(size.x.max(size.z)) + 2.0 + lag;
+    (-1.0..=RIDE_REACH).contains(&above) && horizontal(before, at) <= reach
 }
 
 /// The parts SplineFollowers move: a follower's part and the parts welded

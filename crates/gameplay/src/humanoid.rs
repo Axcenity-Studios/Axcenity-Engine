@@ -18,6 +18,7 @@ use axcenity_anim::files::Motion;
 use axcenity_anim::read_state_machine;
 use axcenity_assets::Assets;
 use axcenity_character::Controllers;
+use axcenity_character::climb::HoldKind;
 use axcenity_core::{ClassName, InstanceId, PlayRequest, Value, Vector3, World};
 use axcenity_nav::{NavMesh, SharedNavMesh};
 use mlua::{FromLua, Function, Lua};
@@ -71,6 +72,8 @@ pub enum State {
     Seated,
     /// In water deep enough to swim (advanced physics AP1d).
     Swimming,
+    /// On a ladder or a wall (advanced physics AP2d).
+    Climbing,
     /// A Ragdoll in it is on.
     Ragdoll,
     /// Its Health is 0.
@@ -78,13 +81,14 @@ pub enum State {
 }
 
 impl State {
-    pub const ALL: [State; 8] = [
+    pub const ALL: [State; 9] = [
         State::Running,
         State::Jumping,
         State::Freefall,
         State::Landed,
         State::Seated,
         State::Swimming,
+        State::Climbing,
         State::Ragdoll,
         State::Dead,
     ];
@@ -97,6 +101,7 @@ impl State {
             State::Landed => "Landed",
             State::Seated => "Seated",
             State::Swimming => "Swimming",
+            State::Climbing => "Climbing",
             State::Ragdoll => "Ragdoll",
             State::Dead => "Dead",
         }
@@ -905,6 +910,15 @@ impl Humanoids {
                         || live.play.as_ref().is_some_and(|play| play.state == LAND)
                 });
         let wanted = match state {
+            Some(State::Running | State::Landed)
+                if pieces
+                    .controller
+                    .is_some_and(|controller| controllers.sliding(controller))
+                    && has("Slide") =>
+            {
+                // Down a steep slope (AP2d, SlopeSlide).
+                Some("Slide")
+            }
             Some(State::Running | State::Landed) => {
                 let controller = pieces.controller.unwrap_or(humanoid);
                 let walk = number(world, controller, "WalkSpeed") as f32;
@@ -929,6 +943,17 @@ impl Humanoids {
             Some(State::Jumping) => Some("Jump"),
             Some(State::Freefall) => Some("Fall"),
             Some(State::Swimming) => Some(if speed < 0.5 { "SwimIdle" } else { "Swim" }),
+            // Climb on a ladder or a wall, Hang from a ledge and ClimbUp
+            // over one; a state machine without it stands still.
+            Some(State::Climbing) => {
+                let controller = pieces.controller.unwrap_or(humanoid);
+                let take = match controllers.hold(controller) {
+                    Some(HoldKind::Hang) => "Hang",
+                    Some(HoldKind::Mantle) => "ClimbUp",
+                    _ => "Climb",
+                };
+                Some(if has(take) { take } else { "Idle" })
+            }
             _ => None,
         };
         let playing = self.playing.get(&humanoid).copied();
@@ -999,6 +1024,9 @@ fn derive(
     }
     if controllers.swimming(controller) {
         return State::Swimming;
+    }
+    if controllers.climbing(controller) {
+        return State::Climbing;
     }
     match controllers.in_air(controller) {
         Some(rising) if rising > 0.0 => State::Jumping,

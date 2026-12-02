@@ -126,6 +126,142 @@ FirstPersonController.SwimVerticalSpeed: number
 
 How fast the character swims up (holding Jump) or down (holding Crouch), in units a second. Jump at the surface leaps out of the water, as from the ground.
 
+#### PushForce
+
+```luau
+FirstPersonController.PushForce: number
+```
+
+How hard the character pushes the loose (unanchored) parts it walks into, in force units: each step a part gains PushForce × the step's seconds ÷ its assembly's mass in speed, never more than the character walks into it. 0 (the default) doesn't push, so loose parts stop the character like walls. Around 1500 slides a 1 × 1 × 1 Plastic crate ahead at WalkSpeed; a part far heavier than the push holds still.
+
+#### Acceleration
+
+```luau
+FirstPersonController.Acceleration: number
+```
+
+How fast the character speeds up toward the way it's asked to go, in units a second squared. 0 (the default) reaches its speed at once, as characters always have. 100 reaches WalkSpeed 16 in about a sixth of a second.
+
+#### Deceleration
+
+```luau
+FirstPersonController.Deceleration: number
+```
+
+How fast the character slows down when nothing asks it to move, in units a second squared. 0 (the default) stops at once. Below Acceleration it slides to a stop.
+
+#### AirControl
+
+```luau
+FirstPersonController.AirControl: number
+```
+
+0 to 1: how much steering the character has in the air, as a share of what Acceleration and Deceleration give it on the ground. 1 (the default) steers in the air as on the ground; 0 keeps the speed it left the ground with.
+
+#### CoyoteTime
+
+```luau
+FirstPersonController.CoyoteTime: number
+```
+
+Seconds after walking off an edge that a jump still works, as if from the ground. 0 (the default) jumps only from the ground. 0.1 is forgiving without being noticed.
+
+#### JumpBuffer
+
+```luau
+FirstPersonController.JumpBuffer: number
+```
+
+Seconds a Jump pressed in the air is kept: landing within that time jumps at once. 0 (the default) keeps none (holding Jump through the landing still jumps again).
+
+#### MaxJumps
+
+```luau
+FirstPersonController.MaxJumps: number
+```
+
+How many jumps the character makes before it lands again, the first one included; each in the air needs Jump pressed again. 1 (the default) is one jump; 2 is a double jump.
+
+#### JumpCutoff
+
+```luau
+FirstPersonController.JumpCutoff: number
+```
+
+0 to 1: how much of its rising speed a jump loses when Jump is let go before the top, so a tap hops lower than a hold. 0 (the default) always jumps JumpHeight; a script's jump is never cut.
+
+#### TerminalVelocity
+
+```luau
+FirstPersonController.TerminalVelocity: number
+```
+
+The fastest the character falls, in units a second. 0 (the default) has no limit.
+
+#### GroundFriction
+
+```luau
+FirstPersonController.GroundFriction: number
+```
+
+Above 0, speeding up and slowing down (Acceleration and Deceleration) scale with how much the ground under the feet grips, against Plastic's friction, times this: on Ice a character slides. 0 (the default) grips the same everywhere.
+
+#### CollisionMode
+
+```luau
+FirstPersonController.CollisionMode: string
+```
+
+How the character finds walls as it walks. "Rays" (the default) casts rays across at a few heights. "Sweep" also sweeps the body's shape (an upright cylinder from just over MaxStepHeight to the head) along each move, so a thin rail, a pillar or an edge between the rays stops it as well; it costs a little more each step.
+
+#### ClimbSpeed
+
+```luau
+FirstPersonController.ClimbSpeed: number
+```
+
+Units a second the character climbs at. Walking into a ladder (a part tagged "Ladder", or any part in a Model tagged so) as high as its middle grabs it: pushing toward it climbs up, pulling away climbs down, sideways goes along it, Jump leaps off and Crouch lets go. At the top it climbs over; at the bottom it stands. 0 never climbs. 8 is the default.
+
+#### WallClimb
+
+```luau
+FirstPersonController.WallClimb: boolean
+```
+
+On, the character climbs any wall too steep to walk on (steeper than MaxSlopeAngle, not an overhang) as it climbs ladders, at ClimbSpeed. Off (the default), only ladders.
+
+#### MantleHeight
+
+```luau
+FirstPersonController.MantleHeight: number
+```
+
+Ledges the character climbs onto: walking or jumping into one whose top is over MaxStepHeight and no higher than this over its feet, with room to stand on it, climbs up onto it at ClimbSpeed and walks on (over a thin wall it carries on off the far side, a vault). Crouch lets go. 0 (the default) never mantles.
+
+#### LedgeGrab
+
+```luau
+FirstPersonController.LedgeGrab: boolean
+```
+
+On, a falling character pushed toward a ledge whose top is within its hands' reach hangs from it, its head at the top: pushing toward the wall or Jump pulls up onto it, sideways goes along the ledge to its end, and pushing away or Crouch drops. Off (the default), it falls past.
+
+#### WallJump
+
+```luau
+FirstPersonController.WallJump: boolean
+```
+
+On, Jump pressed in the air beside a wall (upright, too steep to walk on) jumps as from the ground and kicks the character away from the wall at its walking speed; the kick fades over about half a second. A wall jump counts as the first jump, so with MaxJumps 2 a double jump can follow. Off (the default), Jump in the air does what MaxJumps says.
+
+#### SlopeSlide
+
+```luau
+FirstPersonController.SlopeSlide: boolean
+```
+
+On, a character standing on ground steeper than MaxSlopeAngle (but not a wall) slides down it: gravity speeds it up along the slope, no faster than it walks (or runs), it steers across the slope but not up it, and it stops sliding where the ground is walkable. Off (the default), it stands still there, as always.
+
 #### Sit
 
 ```luau

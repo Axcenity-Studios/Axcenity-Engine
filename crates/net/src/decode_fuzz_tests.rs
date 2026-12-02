@@ -290,6 +290,7 @@ fn motion_and_an_owners_motion_survive_damaged_bytes() {
         motion: motion(),
         running: true,
         seat: Some(42),
+        pushes: vec![(7, [3.0, -1.5])],
     };
     fuzz(0x5eed_0004, &[owned.to_bytes()], |bytes| {
         Owned::from_bytes(bytes).is_some()
@@ -316,6 +317,13 @@ fn moves_and_their_answers_survive_damaged_bytes() {
         facing: 0.5,
         rising: -1.0,
         flags: 1,
+        run: [4.0, -2.0],
+        timers: [0.1, 0.0, 0.2],
+        jumps: 1,
+        hold: [0.0, 1.0, 4.0],
+        kind: 1,
+        kick: [2.0, 0.0],
+        slide: [0.0, -3.0],
     };
     fuzz(0x5eed_0006, &[moved.to_bytes()], |bytes| {
         Moved::from_bytes(bytes).is_some()
