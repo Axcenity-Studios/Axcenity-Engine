@@ -1269,6 +1269,24 @@ fn asset_check_finds_tables_wrong_for_their_kind() {
 /// `StartingItems` and a Tool's `Item` must be rows of an items table. A
 /// list that can't be read is a finding too, and Clear isn't offered for a
 /// list (it names other items).
+/// The items sample names only items its tables have.
+#[test]
+fn the_items_sample_names_only_items_it_has() {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects/items");
+    let project = load(&folder).unwrap();
+    let report = crate::check_assets(&folder, &project.world);
+    let broken: Vec<&str> = report
+        .findings
+        .iter()
+        .filter(|f| {
+            f.kind == crate::FindingKind::BrokenDependency
+                || f.kind == crate::FindingKind::InvalidReference
+        })
+        .map(|f| f.message.as_str())
+        .collect();
+    assert!(broken.is_empty(), "{broken:#?}");
+}
+
 #[test]
 fn asset_check_finds_items_the_world_names_that_arent_there() {
     use axcenity_core::{ClassName, Value};

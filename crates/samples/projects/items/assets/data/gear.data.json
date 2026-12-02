@@ -1,0 +1,54 @@
+{
+  "kind": "items",
+  "columns": [
+    { "name": "DisplayName", "type": "string" },
+    { "name": "Category", "type": "string" },
+    { "name": "Rarity", "type": "string" },
+    { "name": "MaxStack", "type": "integer" },
+    { "name": "Weight", "type": "number" },
+    { "name": "EquipSlot", "type": "string" },
+    { "name": "Requires", "type": "condition" },
+    { "name": "Stat.Strength", "type": "number" },
+    { "name": "Stat.Defense", "type": "number" }
+  ],
+  "rows": [
+    {
+      "key": "sword",
+      "cells": {
+        "DisplayName": "Iron Sword",
+        "Category": "Gear.Weapon",
+        "Rarity": "Common",
+        "MaxStack": 1,
+        "Weight": 4,
+        "EquipSlot": "MainHand",
+        "Stat.Strength": 5
+      }
+    },
+    {
+      "key": "helm",
+      "cells": {
+        "DisplayName": "Leather Helm",
+        "Category": "Gear.Armour",
+        "Rarity": "Common",
+        "MaxStack": 1,
+        "Weight": 3,
+        "EquipSlot": "Head",
+        "Stat.Defense": 2
+      }
+    },
+    {
+      "key": "crown",
+      "cells": {
+        "DisplayName": "Old Crown",
+        "Category": "Gear.Armour",
+        "Rarity": "Rare",
+        "MaxStack": 1,
+        "Weight": 2,
+        "EquipSlot": "Head",
+        "Requires": "{ \"attribute\": \"Level\", \"atLeast\": 5 }",
+        "Stat.Strength": 2,
+        "Stat.Defense": 4
+      }
+    }
+  ]
+}

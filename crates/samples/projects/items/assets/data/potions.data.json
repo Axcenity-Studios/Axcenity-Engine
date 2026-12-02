@@ -1,0 +1,25 @@
+{
+  "kind": "items",
+  "columns": [
+    { "name": "DisplayName", "type": "string" },
+    { "name": "Category", "type": "string" },
+    { "name": "Rarity", "type": "string" },
+    { "name": "MaxStack", "type": "integer" },
+    { "name": "Weight", "type": "number" },
+    { "name": "EquipSlot", "type": "string" },
+    { "name": "Heals", "type": "number" }
+  ],
+  "rows": [
+    {
+      "key": "heal",
+      "cells": {
+        "DisplayName": "Healing Potion",
+        "Category": "Consumable.Potion",
+        "Rarity": "Common",
+        "MaxStack": 5,
+        "Weight": 0.5,
+        "Heals": 25
+      }
+    }
+  ]
+}
