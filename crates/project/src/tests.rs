@@ -1214,3 +1214,145 @@ fn the_relay_and_steam_are_saved_in_the_manifest_and_taken_out_when_unset() {
     );
     let _ = fs::remove_dir_all(&parent);
 }
+
+/// Asset Check reads a table's kind: a factions table with a relation it
+/// doesn't know, and a condition column that can't be read, are findings
+/// at their cells that Clear can empty, and a column of the wrong type is
+/// one at the file that Delete isn't offered for.
+#[test]
+fn asset_check_finds_tables_wrong_for_their_kind() {
+    let parent = temp_folder("table-kinds-check");
+    let folder = create_project_from(&parent, "Kinds", Template::Empty).unwrap();
+    let data = folder.join("assets/data");
+    fs::create_dir_all(&data).unwrap();
+    fs::write(
+        data.join("factions.data.json"),
+        r#"{"kind": "factions",
+            "columns": [{"name": "Bandits", "type": "string"}, {"name": "Gold", "type": "number"}],
+            "rows": [{"key": "Bandits", "cells": {"Bandits": "Angry"}}]}"#,
+    )
+    .unwrap();
+    fs::write(
+        data.join("quests.data.json"),
+        r#"{"columns": [{"name": "Needs", "type": "condition"}],
+            "rows": [{"key": "intro", "cells": {"Needs": "{\"level\": 2}"}},
+                     {"key": "outro", "cells": {"Needs": ""}}]}"#,
+    )
+    .unwrap();
+    let project = load(&folder).unwrap();
+    let report = crate::check_assets(&folder, &project.world);
+    let tables: Vec<_> = report
+        .findings
+        .iter()
+        .filter(|finding| finding.kind == crate::FindingKind::BadTable)
+        .collect();
+    assert_eq!(tables.len(), 3, "{:#?}", report.findings);
+    let cells: Vec<_> = tables
+        .iter()
+        .filter_map(|finding| match &finding.site {
+            crate::Site::TableCell { row, column, .. } => Some((row.as_str(), column.as_str())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(cells, [("Bandits", "Bandits"), ("intro", "Needs")]);
+    assert!(tables.iter().all(|finding| !finding.can_delete()));
+    assert!(
+        tables
+            .iter()
+            .filter(|finding| matches!(finding.site, crate::Site::TableCell { .. }))
+            .all(|finding| finding.can_clear())
+    );
+    let _ = fs::remove_dir_all(parent);
+}
+
+/// Asset Check reads the items the world names: a container's
+/// `StartingItems` and a Tool's `Item` must be rows of an items table. A
+/// list that can't be read is a finding too, and Clear isn't offered for a
+/// list (it names other items).
+/// The items sample names only items its tables have.
+#[test]
+fn the_items_sample_names_only_items_it_has() {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects/items");
+    let project = load(&folder).unwrap();
+    let report = crate::check_assets(&folder, &project.world);
+    let broken: Vec<&str> = report
+        .findings
+        .iter()
+        .filter(|f| {
+            f.kind == crate::FindingKind::BrokenDependency
+                || f.kind == crate::FindingKind::InvalidReference
+        })
+        .map(|f| f.message.as_str())
+        .collect();
+    assert!(broken.is_empty(), "{broken:#?}");
+}
+
+#[test]
+fn asset_check_finds_items_the_world_names_that_arent_there() {
+    use axcenity_core::{ClassName, Value};
+    let parent = temp_folder("item-names-check");
+    let folder = create_project_from(&parent, "Items", Template::Empty).unwrap();
+    let data = folder.join("assets/data");
+    fs::create_dir_all(&data).unwrap();
+    fs::write(
+        data.join("weapons.data.json"),
+        r#"{"kind": "items", "columns": [{"name": "MaxStack", "type": "integer"}],
+            "rows": [{"key": "sword", "cells": {}}]}"#,
+    )
+    .unwrap();
+    let mut project = load(&folder).unwrap();
+    let world = &mut project.world;
+    let workspace = world.workspace();
+    for (name, list) in [
+        ("Chest", "weapons:sword, weapons:axe*2, potions:heal"),
+        ("Odd", "weapons:sword*0"),
+        ("Fine", "weapons:sword"),
+    ] {
+        let id = world.create(ClassName::ItemContainer).unwrap();
+        world.set_name(id, name).unwrap();
+        world
+            .set_property(id, "StartingItems", Value::String(list.into()))
+            .unwrap();
+        world.set_parent(id, Some(workspace)).unwrap();
+    }
+    let tool = world.create(ClassName::Tool).unwrap();
+    world.set_name(tool, "Bow").unwrap();
+    world
+        .set_property(tool, "Item", Value::String("bow".into()))
+        .unwrap();
+    world.set_parent(tool, Some(workspace)).unwrap();
+    let report = crate::check_assets(&folder, &project.world);
+    let found: Vec<(String, String)> = report
+        .findings
+        .iter()
+        .filter(|f| {
+            f.kind == crate::FindingKind::BrokenDependency
+                || f.kind == crate::FindingKind::InvalidReference
+        })
+        .map(|f| (f.owner.clone(), f.message.clone()))
+        .collect();
+    assert_eq!(found.len(), 4, "{found:#?}");
+    let says = |owner: &str, part: &str| {
+        found
+            .iter()
+            .any(|(o, m)| o.contains(owner) && m.contains(part))
+    };
+    assert!(
+        says("Chest", "the table `weapons` has no row `axe`"),
+        "{found:#?}"
+    );
+    assert!(
+        says("Chest", "there's no data table `potions`"),
+        "{found:#?}"
+    );
+    assert!(says("Odd", "StartingItems can't be read"), "{found:#?}");
+    assert!(says("Bow", "an item is named \"table:key\""), "{found:#?}");
+    assert!(
+        report
+            .findings
+            .iter()
+            .filter(|f| f.owner.contains("Chest"))
+            .all(|f| !f.can_clear())
+    );
+    let _ = fs::remove_dir_all(parent);
+}

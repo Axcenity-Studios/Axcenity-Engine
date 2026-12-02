@@ -16,7 +16,7 @@ use crate::ability::{self, AbilityEvent, Request, SharedAbilities};
 /// [`crate::install`] adds it.
 #[derive(Default)]
 pub struct AbilitySystem {
-    abilities: SharedAbilities,
+    pub(crate) abilities: SharedAbilities,
 }
 
 impl GameSystem for AbilitySystem {
@@ -26,10 +26,6 @@ impl GameSystem for AbilitySystem {
 
     fn methods(&self, lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function)>> {
         ability::methods(lua)
-    }
-
-    fn read_only(&self, class: ClassName, key: &str) -> Option<String> {
-        ability::read_only(class, key)
     }
 
     /// Before the engine's events, so the Health events Effects cause fire
@@ -71,7 +67,12 @@ impl GameSystem for AbilitySystem {
 /// and Effects count down.
 pub(crate) fn step_server(runtime: &ScriptRuntime, world: &mut World, seconds: f64) {
     if let Some(system) = runtime.system::<AbilitySystem>() {
-        system.abilities.0.borrow_mut().step(world, seconds);
+        let assets = runtime.assets();
+        system
+            .abilities
+            .0
+            .borrow_mut()
+            .step(world, &assets, seconds);
     }
 }
 
@@ -112,6 +113,7 @@ pub fn step_abilities(runtime: &mut ScriptRuntime, world: &mut World, seconds: f
     let player = runtime.local_player();
     let locked = runtime.input_locked(world);
     let following = runtime.is_client_only();
+    let assets = runtime.assets();
     let mut asks = Vec::new();
     {
         let mut abilities = shared.0.borrow_mut();
@@ -125,7 +127,7 @@ pub fn step_abilities(runtime: &mut ScriptRuntime, world: &mut World, seconds: f
         for target in pressed {
             let Some(player) = player else { break };
             if following {
-                if ability::can_activate(world, target).is_ok() {
+                if ability::can_activate(world, &assets, target).is_ok() {
                     abilities.predict(world, target);
                     asks.push((target, player));
                 }
@@ -137,7 +139,7 @@ pub fn step_abilities(runtime: &mut ScriptRuntime, world: &mut World, seconds: f
             }
         }
         if !following {
-            abilities.serve_requests(world);
+            abilities.serve_requests(world, &assets);
         }
     }
     // A following device's requests go to the server it follows.

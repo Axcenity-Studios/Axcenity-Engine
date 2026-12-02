@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "ui"
+title = "Inventory grids"
+details = "A new ItemGrid element shows a backpack, a chest or equipment as a grid of slots with each item's icon, count, durability and rarity colour, styled with CSS. Drag an item from one grid to another to move, swap, equip or take it off; the server checks every move. Insert it from the UI menu, and an ItemContainer from Gameplay."
+features = ["ui.game-ui", "gameplay.framework"]
+prs = [737]

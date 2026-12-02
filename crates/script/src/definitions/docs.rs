@@ -413,6 +413,36 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.",
     ),
     (
+        ClassName::ItemGrid,
+        "Selectable",
+        "If true, keyboard and controller navigation can focus it (CSS :focus). On by default for buttons, text boxes, sliders, toggles and dropdowns.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "NextSelectionUp",
+        "The Id of the element focus moves to when up is pressed while this is focused. Empty picks the nearest selectable element that way.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "NextSelectionDown",
+        "The Id of the element focus moves to when down is pressed while this is focused. Empty picks the nearest selectable element that way.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "NextSelectionLeft",
+        "The Id of the element focus moves to when left is pressed while this is focused. Empty picks the nearest selectable element that way.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "NextSelectionRight",
+        "The Id of the element focus moves to when right is pressed while this is focused. Empty picks the nearest selectable element that way.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "AccessibleName",
+        "The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.",
+    ),
+    (
         ClassName::ScreenGui,
         "Class",
         "Space-separated CSS class names used to style this UI Instance.",
@@ -4248,6 +4278,41 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "The data-table row it is, as \"table:key\" (such as \"weapons:sword\"), for scripts to read with DataService. Save slots keep it. Empty for none.",
     ),
     (
+        ClassName::ItemContainer,
+        "Slots",
+        "How many records (slots) it holds; a stack of one item is one record. 0: no limit.",
+    ),
+    (
+        ClassName::ItemContainer,
+        "MaxWeight",
+        "The most its items may weigh together, from each item's Weight column. 0: no limit.",
+    ),
+    (
+        ClassName::ItemContainer,
+        "Accepts",
+        "The item category it takes, and those under it (\"Weapon\" takes Weapon.Sword), from each item's Category column. Empty: any.",
+    ),
+    (
+        ClassName::ItemContainer,
+        "Public",
+        "On, every player's device gets its records, as a chest's, and players may move items in and out of it from within 12 studs. Off, only the player it's under (inside their Player or their character) gets them. A container under ServerStorage or ServerScriptService reaches no device.",
+    ),
+    (
+        ClassName::ItemContainer,
+        "SaveWithPlayer",
+        "On, and directly in a Player (a Backpack, a Bank), its items are kept with the player's data by UserId (as SaveService:SetPlayerData keeps values) and come back when they join again, before any ItemService change to it. A copy from PlayerSetup has them before PlayerAdded fires. Off: they last only as long as the Player.",
+    ),
+    (
+        ClassName::ItemContainer,
+        "EquipmentSlots",
+        "Comma-separated slot names (\"Head,Chest,MainHand,OffHand\"): it's equipment, holding one item per slot, each an item whose EquipSlot column names that slot. Items go in with ItemService:Equip, which checks their Requires against its holder (the Model it's in, or its Player's character); while there, their Stat.<name> columns add to the holder's stats and an item with a Tool template is in hand. Empty: not equipment.",
+    ),
+    (
+        ClassName::ItemContainer,
+        "StartingItems",
+        "Its contents when the game starts, comma-separated: \"weapons:sword, potions:heal*3\". Given on the server if it's empty then (what a player kept with SaveWithPlayer comes back first), and to a copy that comes into the Workspace or a Player later, such as a PlayerSetup Backpack or a chest a Script clones. One emptied later isn't filled again. The records are game state; only this text is saved in the project.",
+    ),
+    (
         ClassName::Inventory,
         "Capacity",
         "How many Tools it holds. A full Inventory leaves a touched Tool on the ground, and Add returns false.",
@@ -4393,6 +4458,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If true, players joining are put on this team, or on the AutoAssignable team with the fewest players when there are several.",
     ),
     (
+        ClassName::Team,
+        "Faction",
+        "The faction its players' characters are in (a row of the `factions` data table), unless a character's own `Faction` attribute says another. Empty: none. FactionService reads it.",
+    ),
+    (
         ClassName::SpawnLocation,
         "Enabled",
         "If false, nobody spawns here.",
@@ -4529,6 +4599,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Ability,
+        "Requires",
+        "A condition its holder must meet to activate, as JSON, such as `{\"attribute\": \"Level\", \"atLeast\": 5}` (see GameplayService:Check). It's checked on the character, else the parent. Empty: none.",
+    ),
+    (
+        ClassName::Ability,
         "GrantsTags",
         "Tags, separated by commas, its holder's character has while it's active (for its Duration).",
     ),
@@ -4560,7 +4635,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Effect,
         "Operation",
-        "`Enum.EffectOperation.Add` adds Amount (a negative Amount on Health is damage); `Multiply` multiplies by it. Each stack does it again.",
+        "`Enum.EffectOperation.Add` adds Amount (a negative Amount on Health is damage); `Multiply` multiplies by it; `Override` sets the value to Amount, whatever else changes it. Each stack of Add or Multiply does it again.",
     ),
     (
         ClassName::Effect,
@@ -4580,7 +4655,17 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Effect,
         "MaxStacks",
-        "How many times applying it to a Model that has it already adds to it. Applying it again also starts its Duration over.",
+        "How many times applying it to a Model that has it already adds to it. Applying it again also starts its Duration over. With StackPolicy Independent, how many copies it may have.",
+    ),
+    (
+        ClassName::Effect,
+        "StackPolicy",
+        "What applying it again to a Model that has it does: `Enum.EffectStackPolicy.Refresh` adds a stack and starts the Duration over; `Extend` adds its Duration to the time left; `Independent` puts another copy with its own time (up to MaxStacks copies; past that, the oldest starts over); `Strongest` puts another copy, but only the copy with the largest Amount changes anything, and the others wait.",
+    ),
+    (
+        ClassName::Effect,
+        "Source",
+        "Who or what applied it: ApplyEffect's second argument. `model:RemoveEffectsFrom(source)` removes theirs.",
     ),
     (
         ClassName::Effect,
@@ -5722,6 +5807,72 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "On, it shows work going on without saying how far: a piece of fill slides along the bar or spins round the ring, whatever Value is. Turn it off and set Value once you know how far along the work is.",
     ),
     (
+        ClassName::ItemGrid,
+        "Class",
+        "Space-separated CSS class names used to style this UI Instance.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "Id",
+        "The CSS identifier used to style this UI Instance.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "Position",
+        "The top-left position relative to the parent, in scale and pixel offsets.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "Size",
+        "The size relative to the parent, in scale and pixel offsets.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "BackgroundColor",
+        "The background color behind its parts.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "BackgroundTransparency",
+        "The background opacity: 0 is opaque and 1 is transparent.",
+    ),
+    (ClassName::ItemGrid, "Visible", "If false, it's hidden."),
+    (
+        ClassName::ItemGrid,
+        "Interactable",
+        "If false, items can't be dragged from or onto it and it takes no hover; CSS :disabled styles it.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "Tooltip",
+        "Text shown in a small box near the pointer after a short hover. Empty shows none. Style the box with a CSS Tooltip rule, such as #play Tooltip.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "ZIndex",
+        "Its place among its siblings: higher is drawn over lower and takes the pointer first, and equal ones keep their order in the tree. CSS `z-index` wins over it. Whole numbers; 1 by default.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "Rotation",
+        "Degrees clockwise: it's drawn turned around its middle, and clicks hit the turned shape. Layout doesn't change, so its Position and Size are those of the upright box. 0 by default.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "Container",
+        "The ItemContainer it shows. Empty: the local player's container named ContainerName, found on each device.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "ContainerName",
+        "With no Container, it shows the local Player's child with this name (\"Backpack\" by default), so one Screen shows each player their own.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "MovesItems",
+        "If true (the default), an item dropped on it asks the server to move it there: RequestMove from another grid, RequestSwap within one, RequestEquip onto equipment and RequestUnequip off it. Off, only ItemDropped fires, for the game to handle.",
+    ),
+    (
         ClassName::LinearVelocity,
         "Attachment0",
         "The Attachment it pushes or turns, on the part it moves (with everything welded to it).",
@@ -6388,6 +6539,21 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
         "MouseLeave",
         "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.",
     ),
+    (
+        ClassName::ItemGrid,
+        "ItemDropped",
+        "Fires in ClientScripts when an item is dragged onto it from an ItemGrid (this one too), with the record's Id, the grid it came from and the cell it was dropped on (from 1). With MovesItems on, the move has already been asked for.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "MouseEnter",
+        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "MouseLeave",
+        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.",
+    ),
 ];
 
 /// What each class is. A `match` with no `_` case, so adding a class won't
@@ -6531,6 +6697,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         ClassName::Inventory => {
             "The Tools a character carries, put in the character's Model: up to Capacity Tools as its children, in hotbar order, and Equipped, the one in hand. The default hotbar shows them; number keys, the mouse wheel (while one is in hand) and the controller bumpers pick one. Styled in CSS as `Inventory` (the bar), `Tool` (each slot, `Tool:checked` in hand) and `Tool::key` (its number). Save slots keep it with the world."
         }
+        ClassName::ItemContainer => {
+            "Holds items as records, not Instances (a player's backpack, a chest): up to Slots records and MaxWeight, of the category Accepts. Scripts change them with ItemService (Give, Take, Move, Split, Swap); both sides read them with ItemService:GetItems. Save slots keep them with the world."
+        }
         ClassName::Humanoid => {
             "One front for a character, in its Model. It finds the Model's character controller, Health, Inventory and Animator, making each one that's missing during Play, and its WalkSpeed, RunSpeed, JumpHeight, Sit, PlatformStand, AutoRotate and MoveDirection are the controller's, and Health, MaxHealth, DisplayName and HealthDisplayDistance the Health's: there's one value, so the pieces work the same with or without it. It stores only BreakJointsOnDeath and RagdollOnDeath. Its Animator plays its Idle, Walk, Run, Jump and Fall states, if it has them."
         }
@@ -6615,6 +6784,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::ProgressBar => {
             "A bar filled as far as Value is from MinValue to MaxValue, for health, loading and the like. Display only; style the filled part with ::fill."
+        }
+        ClassName::ItemGrid => {
+            "The slots of an ItemContainer, drawn from this device's item records: each record's icon (or name), count and durability, or an equipment container's named slots. Items are dragged between grids. Style a cell with ::slot (its border takes the --rarity-<rarity> colour), the count with ::count and the durability bar with ::fill."
         }
         ClassName::BillboardGui => {
             "UI that floats in the world, parented to a Part or MeshPart and drawn on the screen UI overlay. Size is on-screen; UnitsOffset moves it in world units."

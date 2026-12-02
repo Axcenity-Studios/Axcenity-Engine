@@ -60,7 +60,7 @@ const MAX_GROWTH: f32 = 1.8;
 
 /// The most the stand-in's cards grow: it is only seen in far shadows and
 /// reflections, where a few big cards read as the crown.
-const PROXY_GROWTH: f32 = 3.0;
+const PROXY_GROWTH: f32 = 2.0;
 
 /// How much bigger a card is than the leaf it shows: a leaf fills about
 /// 70% of its cell in a picture of leaves.

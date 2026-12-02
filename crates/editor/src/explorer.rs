@@ -1893,6 +1893,14 @@ pub fn insert_hint(what: Insertable) -> String {
             "Insert an Inventory into the selected character's Model: the Tools it carries, \
              shown in the hotbar during Play."
         }
+        Insertable::ItemContainer => {
+            "Insert an ItemContainer: item records, such as a character's Backpack or a \
+             chest's loot. Put one in StarterPlayer to give every player one."
+        }
+        Insertable::ItemGrid => {
+            "Insert an ItemGrid: during Play it shows the local player's container named by \
+             ContainerName (or its Container), and items drag between grids."
+        }
         Insertable::Vehicle => {
             "Insert a ready-to-drive car. During Play, walk into its seat on the left to drive \
              with the move keys or a stick; Jump gets out."

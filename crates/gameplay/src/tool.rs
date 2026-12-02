@@ -795,7 +795,3 @@ fn assets_of(lua: &Lua) -> Assets {
         .map(|assets| assets.clone())
         .unwrap_or_default()
 }
-
-/// What setting `Inventory.Equipped` says.
-pub const EQUIPPED_READ_ONLY: &str =
-    "Inventory.Equipped is read-only; use inventory:Equip(tool) or inventory:UnequipAll()";
