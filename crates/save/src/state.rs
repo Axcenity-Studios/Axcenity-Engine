@@ -23,6 +23,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use axcenity_core::items::{ItemId, ItemRecord};
 use axcenity_core::{
     CFrame, ClassName, Color3, ColorSequence, EnumItem, InstanceId, Material, NumberSequence,
     PartType, ParticleType, PhysicalProperties, TextureChannel, ToneMapping, UDim2, Value,
@@ -63,6 +64,71 @@ pub struct WorldState {
     /// by worlds without layers and by older saves, which load unchanged.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub layers: BTreeMap<String, bool>,
+    /// Item records (feature expansion AE-01.2). Left out by worlds with
+    /// none and by older saves, which load unchanged.
+    #[serde(default, skip_serializing_if = "SavedItems::is_empty")]
+    pub items: SavedItems,
+}
+
+/// The world's item records in a save: each saved container's, by its
+/// entry in [`WorldState::instances`], and the ID counter, so a load never
+/// hands out an ID twice. Records of containers that aren't world state
+/// (a Player's) aren't here.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SavedItems {
+    #[serde(default)]
+    pub next_id: u64,
+    #[serde(default)]
+    pub containers: BTreeMap<usize, Vec<SavedItem>>,
+}
+
+impl SavedItems {
+    fn is_empty(&self) -> bool {
+        self.next_id == 0 && self.containers.is_empty()
+    }
+}
+
+/// One item record in a save ([`axcenity_core::items::ItemRecord`]).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedItem {
+    pub id: u64,
+    pub item: String,
+    pub count: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub durability: Option<f64>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub attributes: BTreeMap<String, SavedValue>,
+}
+
+impl SavedItem {
+    pub(crate) fn of(record: &ItemRecord) -> Self {
+        SavedItem {
+            id: record.id.0,
+            item: record.item.clone(),
+            count: record.count,
+            durability: record.durability.filter(|d| d.is_finite()),
+            attributes: record
+                .attributes
+                .iter()
+                .filter(|(_, value)| saveable(value))
+                .map(|(name, value)| (name.clone(), SavedValue(value.clone())))
+                .collect(),
+        }
+    }
+
+    pub(crate) fn record(&self) -> ItemRecord {
+        ItemRecord {
+            id: ItemId(self.id),
+            item: self.item.clone(),
+            count: self.count.max(1),
+            durability: self.durability,
+            attributes: self
+                .attributes
+                .iter()
+                .map(|(name, value)| (name.clone(), value.0.clone()))
+                .collect(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -361,6 +427,14 @@ pub(crate) fn snapshot_with_ids(world: &World) -> (WorldState, Vec<InstanceId>) 
         .enumerate()
         .map(|(index, &id)| (id, index))
         .collect();
+    let store = world.items();
+    state.items.next_id = store.id_counter();
+    for container in store.containers() {
+        if let Some(&number) = numbers.get(&container) {
+            let records = store.records(container).iter().map(SavedItem::of).collect();
+            state.items.containers.insert(number, records);
+        }
+    }
     for (entry, &id) in state.instances.iter_mut().zip(&ids) {
         let Some(instance) = world.get(id) else {
             continue;
@@ -504,6 +578,25 @@ pub fn restore(world: &mut World, state: &WorldState) -> Vec<Option<InstanceId>>
             let _ = world.set_property(id, name, Value::Instance(target));
         }
     }
+    // Each restored container holds what the save says, and nothing else.
+    for (index, id) in restored.iter().enumerate() {
+        let Some(id) = *id else {
+            continue;
+        };
+        let records = state
+            .items
+            .containers
+            .get(&index)
+            .map_or_else(Vec::new, |saved| {
+                saved.iter().map(SavedItem::record).collect()
+            });
+        if !records.is_empty() || !world.items().records(id).is_empty() {
+            world.items_mut().set_records(id, records);
+        }
+    }
+    // IDs only go up within a run, so a load never hands one out again.
+    let counter = state.items.next_id.max(world.items().id_counter());
+    world.items_mut().set_id_counter(counter);
     restored
 }
 

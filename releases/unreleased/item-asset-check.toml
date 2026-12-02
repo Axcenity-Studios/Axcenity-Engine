@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "editor"
+title = "Asset Check finds missing items"
+details = "Asset Check now lists an ItemContainer's StartingItems or a Tool's Item that names an item no data table has, and a StartingItems list that can't be read."
+features = ["gameplay.framework"]
+prs = [734]

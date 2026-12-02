@@ -49,6 +49,7 @@ pub fn is_styled(class: ClassName) -> bool {
             | ClassName::Toggle
             | ClassName::Dropdown
             | ClassName::ProgressBar
+            | ClassName::ItemGrid
             | ClassName::BillboardGui
     )
 }

@@ -24,6 +24,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use axcenity_core::items::ItemRecord;
 use axcenity_core::{
     ClassName, InstanceId, MASTER_VOLUME_SETTING, UI_SETTING_PREFIX, Value, Vector3, World,
 };
@@ -33,7 +34,8 @@ pub use identity::{user_id, user_id_in};
 pub use lock::{FolderLock, LOCK_FILE, LockError, lock_game_folder};
 pub use migrate::migrate;
 pub use state::{
-    Properties, SavedInstance, SavedParent, SavedValue, WorldState, restore, saveable, snapshot,
+    Properties, SavedInstance, SavedItem, SavedItems, SavedParent, SavedValue, WorldState, restore,
+    saveable, snapshot,
 };
 
 /// The version of the save files this engine writes. An older file is moved
@@ -147,6 +149,9 @@ pub struct Saves {
 #[derive(Debug, Default)]
 struct PlayerData {
     values: BTreeMap<String, Value>,
+    /// The item records of their containers kept with them (AE-01.2), by
+    /// container name.
+    items: BTreeMap<String, Vec<ItemRecord>>,
     dirty: bool,
     /// Their file couldn't be read. It was set aside, and their data isn't
     /// written this run, so nothing they had is overwritten by an empty
@@ -160,6 +165,10 @@ struct PlayerFile {
     version: u32,
     #[serde(default)]
     player_data: Properties,
+    /// Their ItemContainers' records that are kept with them (AE-01.2), by
+    /// container name. Left out when there are none.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    items: BTreeMap<String, Vec<SavedItem>>,
 }
 
 impl Saves {
@@ -204,8 +213,9 @@ impl Saves {
                 .map(|folder| folder.with_extension("json"));
             let player = match path.as_deref().map(read_player_file) {
                 None | Some(Ok(None)) => PlayerData::default(),
-                Some(Ok(Some(values))) => PlayerData {
+                Some(Ok(Some((values, items)))) => PlayerData {
                     values,
+                    items,
                     ..PlayerData::default()
                 },
                 Some(Err(problem)) => {
@@ -240,6 +250,32 @@ impl Saves {
         let changed = match value {
             Some(value) => player.values.insert(name.to_owned(), value.clone()) != Some(value),
             None => player.values.remove(name).is_some(),
+        };
+        player.dirty |= changed;
+    }
+
+    /// The item records kept with the player `user_id` for their container
+    /// named `container` (AE-01.2), as they were saved; empty for none.
+    pub fn player_items(&mut self, user_id: u64, container: &str) -> Vec<ItemRecord> {
+        self.player(user_id)
+            .items
+            .get(container)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// Keeps `records` with the player `user_id` for their container named
+    /// `container` (none removes it). Written by
+    /// [`flush_players`](Self::flush_players), as their data is.
+    pub fn set_player_items(&mut self, user_id: u64, container: &str, records: Vec<ItemRecord>) {
+        let player = self.player(user_id);
+        let changed = if records.is_empty() {
+            player.items.remove(container).is_some()
+        } else if player.items.get(container) == Some(&records) {
+            false
+        } else {
+            player.items.insert(container.to_owned(), records);
+            true
         };
         player.dirty |= changed;
     }
@@ -289,6 +325,11 @@ impl Saves {
         let file = PlayerFile {
             version: SAVE_VERSION,
             player_data: to_properties(&player.values),
+            items: player
+                .items
+                .iter()
+                .map(|(name, records)| (name.clone(), records.iter().map(SavedItem::of).collect()))
+                .collect(),
         };
         let text = serde_json::to_string_pretty(&file).expect("player data always serializes");
         write_atomically(&path, &text).map_err(|err| SaveError::Write {
@@ -534,14 +575,29 @@ fn write_atomically(path: &Path, text: &str) -> std::io::Result<()> {
 
 /// A player's data from their file at `path`: `None` if there's no file,
 /// an error if it's there but can't be read or isn't player data.
-fn read_player_file(path: &Path) -> Result<Option<BTreeMap<String, Value>>, String> {
+/// A player's kept data and item records.
+type PlayerContents = (BTreeMap<String, Value>, BTreeMap<String, Vec<ItemRecord>>);
+
+fn read_player_file(path: &Path) -> Result<Option<PlayerContents>, String> {
     let text = match fs::read_to_string(path) {
         Ok(text) => text,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(err) => return Err(err.to_string()),
     };
     serde_json::from_str::<PlayerFile>(&text)
-        .map(|file| Some(from_properties(&file.player_data)))
+        .map(|file| {
+            let items = file
+                .items
+                .iter()
+                .map(|(name, records)| {
+                    (
+                        name.clone(),
+                        records.iter().map(SavedItem::record).collect(),
+                    )
+                })
+                .collect();
+            Some((from_properties(&file.player_data), items))
+        })
         .map_err(|err| err.to_string())
 }
 

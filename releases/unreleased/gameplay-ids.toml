@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "gameplay"
+title = "Find an object by its gameplay ID"
+details = "GameplayService:FindById(id) returns the object whose GameplayId attribute is id. Instance IDs change between runs, so game data that must name an object, such as a shop's keeper or a quest's chest, can name its gameplay ID. Finding the same ID again is quick."
+features = ["gameplay.framework"]
+prs = [720]

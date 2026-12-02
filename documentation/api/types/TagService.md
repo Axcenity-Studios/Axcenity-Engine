@@ -40,6 +40,14 @@ TagService:HasTag(instance: Instance, tag: string): boolean
 
 Whether `instance` has the tag `tag`.
 
+#### HasTagUnder
+
+```luau
+TagService:HasTagUnder(instance: Instance, prefix: string): boolean
+```
+
+Whether `instance` has the tag `prefix` or one under it: a dot makes the hierarchy, so `"Status"` matches `Status.Stunned` (not `StatusBar`).
+
 #### GetTags
 
 ```luau
@@ -62,6 +70,14 @@ for _, lamp in TagService:GetTagged("Lamp") do
 	lamp.Material = Enum.Material.Neon
 end
 ```
+
+#### GetTaggedUnder
+
+```luau
+TagService:GetTaggedUnder(prefix: string): {Instance}
+```
+
+Every Instance in the game with the tag `prefix` or one under it (`"Status"` finds `Status.Stunned` and `Status.Frozen`), parents before their children.
 
 #### GetAllTags
 

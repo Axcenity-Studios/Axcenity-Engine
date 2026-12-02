@@ -71,6 +71,9 @@ pub enum FindingKind {
     /// Windows and macOS find it, Linux doesn't, so a game works where it
     /// was made and misses the file on a Linux player or server.
     WrongCase,
+    /// A data table that breaks its kind (`table_kinds`), or a condition
+    /// cell that can't be read (feature expansion AE-01.1).
+    BadTable,
 }
 
 impl FindingKind {
@@ -85,6 +88,7 @@ impl FindingKind {
             Self::DuplicateFile => "duplicate-file",
             Self::OrphanedSidecar => "orphaned-sidecar",
             Self::WrongCase => "wrong-case",
+            Self::BadTable => "bad-table",
         }
     }
 
@@ -98,6 +102,7 @@ impl FindingKind {
             Self::DuplicateFile => "Duplicate file",
             Self::OrphanedSidecar => "Orphaned sidecar",
             Self::WrongCase => "Wrong letter case",
+            Self::BadTable => "Data table",
         }
     }
 }
@@ -277,6 +282,7 @@ pub fn check_assets_in_level(folder: &Path, world: &World, open: Option<&str>) -
         models: HashMap::new(),
         sourced: HashSet::new(),
         listings: HashMap::new(),
+        items: Vec::new(),
     };
     scan.world(world, None);
     scan.levels(open);
@@ -305,6 +311,9 @@ struct Scan {
     sourced: HashSet<String>,
     /// The names in each folder [`Scan::spelled_on_disk`] looked in.
     listings: HashMap<PathBuf, Vec<String>>,
+    /// Items the world names (`StartingItems`, `Tool.Item`), checked
+    /// against the data tables: owner, property, the item and where.
+    items: Vec<(String, &'static str, String, Site)>,
 }
 
 impl Scan {
@@ -362,6 +371,20 @@ impl Scan {
             if let Some(link) = instance.prefab() {
                 self.prefab_link(&owner, &link.path, prefab.is_some());
             }
+            let site_of = |property: &'static str| match prefab {
+                None => Site::Instance { id, property },
+                Some((file, roots)) => match prefab_place(world, roots, id) {
+                    Some(place) => Site::Prefab {
+                        file: file.to_owned(),
+                        place,
+                        property,
+                    },
+                    None => Site::File {
+                        file: file.to_owned(),
+                    },
+                },
+            };
+            self.named_items(&owner, instance, site_of);
             for (property, kind) in refs(instance.class()) {
                 let Some(path) = string_prop(instance.property(property)) else {
                     continue;
@@ -381,6 +404,59 @@ impl Scan {
                 };
                 self.reference(&owner, property, path, kind, site);
             }
+        }
+    }
+
+    /// Notes the items an ItemContainer's `StartingItems` or a Tool's
+    /// `Item` names, for [`Scan::data_tables`]; a `StartingItems` that
+    /// can't be read is a finding now.
+    fn named_items(
+        &mut self,
+        owner: &str,
+        instance: &axcenity_core::Instance,
+        site_of: impl Fn(&'static str) -> Site,
+    ) {
+        let text = |name: &str| {
+            instance
+                .property(name)
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|text| !text.is_empty())
+                .map(str::to_owned)
+        };
+        match instance.class() {
+            ClassName::ItemContainer => {
+                let Some(list) = text("StartingItems") else {
+                    return;
+                };
+                match axcenity_core::items::parse_item_list(&list) {
+                    Ok(entries) => {
+                        for (item, _) in entries {
+                            self.items.push((
+                                owner.to_owned(),
+                                "StartingItems",
+                                item,
+                                site_of("StartingItems"),
+                            ));
+                        }
+                    }
+                    Err(why) => self.push(
+                        FindingKind::InvalidReference,
+                        owner.to_owned(),
+                        list,
+                        format!("StartingItems can't be read: {why}"),
+                        site_of("StartingItems"),
+                        None,
+                    ),
+                }
+            }
+            ClassName::Tool => {
+                if let Some(item) = text("Item") {
+                    self.items
+                        .push((owner.to_owned(), "Item", item, site_of("Item")));
+                }
+            }
+            _ => {}
         }
     }
 
@@ -642,6 +718,61 @@ impl Scan {
                     }
                 }
             }
+        }
+        for (path, table) in &tables {
+            let Ok(table) = table else { continue };
+            for problem in crate::table_kinds::check(table) {
+                let site = match (&problem.row, &problem.column) {
+                    (Some(row), Some(column)) => Site::TableCell {
+                        file: path.clone(),
+                        row: row.clone(),
+                        column: column.clone(),
+                    },
+                    _ => Site::File { file: path.clone() },
+                };
+                let owner = match (&problem.row, &problem.column) {
+                    (Some(row), Some(column)) => format!("{path} ({row}.{column})"),
+                    (None, Some(column)) => format!("{path} (column {column})"),
+                    _ => path.clone(),
+                };
+                self.push(
+                    FindingKind::BadTable,
+                    owner,
+                    path.clone(),
+                    problem.message,
+                    site,
+                    None,
+                );
+            }
+        }
+        // Items the world names: "table:key", a row of an items table.
+        for (owner, property, item, site) in std::mem::take(&mut self.items) {
+            let message = match item.split_once(':') {
+                Some((table, key)) if !table.is_empty() && !key.is_empty() => {
+                    match keys_of(table) {
+                        Some(keys) if keys.contains(&key) => continue,
+                        Some(_) => format!(
+                            "{property} names the item {item}, and the table `{table}` has no row `{key}`"
+                        ),
+                        None => format!(
+                            "{property} names the item {item}, and there's no data table \
+                             `{table}` (or it can't be read)"
+                        ),
+                    }
+                }
+                _ => format!(
+                    "{property} names {item:?}; an item is named \"table:key\", such as \
+                     \"weapons:sword\""
+                ),
+            };
+            self.push(
+                FindingKind::BrokenDependency,
+                owner,
+                item,
+                message,
+                site,
+                None,
+            );
         }
         for item in found {
             match item {

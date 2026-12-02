@@ -661,10 +661,20 @@ fn apply_properties(
         }
         let value =
             json_to_value(json, current.kind()).map_err(|message| WorldError::InvalidProperty {
-                path,
+                path: path.clone(),
                 property: property.clone(),
                 message,
             })?;
+        // An enum item must be one of the property's own enum (roadmap R25).
+        if let (Value::EnumItem(held), Value::EnumItem(item)) = (current, &value) {
+            axcenity_core::schema::check_item(&held.enum_name, item).map_err(|error| {
+                WorldError::InvalidProperty {
+                    path,
+                    property: property.clone(),
+                    message: error.to_string(),
+                }
+            })?;
+        }
         world
             .set_property(id, property, value)
             .expect("value was converted to the property's own type");
