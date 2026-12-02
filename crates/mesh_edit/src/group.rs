@@ -494,7 +494,7 @@ pub(crate) fn part_source(
 
 /// Scales a Part's `[0..1]` per-face UVs so textures repeat every `tile` units,
 /// matching `shader.wgsl`'s `DrawItem::uv_tile` projection.
-fn tile_part_uvs(mesh: &mut Mesh, tile: f32) {
+pub(crate) fn tile_part_uvs(mesh: &mut Mesh, tile: f32) {
     let n = mesh.positions.len();
     let mut scales: Vec<Option<Vec2>> = vec![None; n];
     for tri in &mesh.triangles {
@@ -795,8 +795,9 @@ fn variant_surface_properties(
 }
 
 /// The built-in materials drawn with maps of their own (`scene`'s
-/// surfaces), which a model's material can't name without baking.
-fn has_built_in_texture(kind: Material) -> bool {
+/// surfaces), which a model's material can't name without baking (a
+/// fracture's pieces name them: `GlbMaterial::surface`).
+pub(crate) fn has_built_in_texture(kind: Material) -> bool {
     matches!(
         kind,
         Material::Wood

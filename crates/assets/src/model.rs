@@ -179,7 +179,7 @@ impl Model {
             .map(|(index, primitive)| {
                 let material = material(index).unwrap_or_else(|| primitive.material.clone());
                 let tangents = if primitive.tangents.is_empty()
-                    && material.normal_texture.is_some()
+                    && material.has_normal_map()
                     && !primitive.uvs.is_empty()
                 {
                     tangents(
@@ -568,6 +568,26 @@ fn hair_shell_of(extras: &gltf::json::Extras) -> bool {
             .unwrap_or(false)
 }
 
+/// A material's built-in look and how its coordinates are scaled, from its
+/// `extras` (`axcenity_surface`, `axcenity_uv_scale`; a scale missing or
+/// not above 0 is 1). See [`ModelMaterial::surface`].
+fn surface_of(extras: &gltf::json::Extras) -> Option<(String, f32)> {
+    #[derive(serde::Deserialize)]
+    struct Look {
+        axcenity_surface: Option<String>,
+        axcenity_uv_scale: Option<f32>,
+    }
+    let look = serde_json::from_str::<Look>(extras.as_ref()?.get()).ok()?;
+    let surface = look
+        .axcenity_surface
+        .filter(|surface| !surface.is_empty())?;
+    let scale = look
+        .axcenity_uv_scale
+        .filter(|scale| scale.is_finite() && *scale > 0.0)
+        .unwrap_or(1.0);
+    Some((surface, scale))
+}
+
 /// What glTF's `KHR_materials_sheen` and `KHR_materials_anisotropy` say
 /// of one material (their factors; their textures aren't read).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -786,6 +806,12 @@ pub struct ModelMaterial {
     /// `axcenity_hair_shell: true`. A single-sided hair material is one
     /// anyway.
     pub hair_shell: bool,
+    /// The built-in Part material whose look it has (`"Brick"`, `"Wood"`,
+    /// …), drawn with that material's own maps (`scene`'s surfaces) in its
+    /// colour; "" for none. A fracture's pieces of a Brick part are (AP3).
+    /// From glTF `extras`: `axcenity_surface`, with `axcenity_uv_scale`
+    /// multiplying its coordinates.
+    pub surface: String,
 }
 
 /// glTF `KHR_materials_sheen`: the sheen's colour (linear) and roughness,
@@ -859,6 +885,7 @@ impl Default for ModelMaterial {
             sheen: None,
             anisotropy: None,
             hair_shell: false,
+            surface: String::new(),
         }
     }
 }
@@ -880,7 +907,8 @@ impl ModelMaterial {
                 .any(|word| name.contains(word))
     }
 
-    /// True if it has any texture, so it needs texture coordinates.
+    /// True if it has any texture, or a built-in look's, so it needs
+    /// texture coordinates.
     pub fn has_textures(&self) -> bool {
         self.base_color_texture.is_some()
             || self.normal_texture.is_some()
@@ -894,6 +922,14 @@ impl ModelMaterial {
             || !self.skin_masks.is_empty()
             || self.hair_data_texture.is_some()
             || self.hair_flow_texture.is_some()
+            || !self.surface.is_empty()
+    }
+
+    /// True if it's drawn with a normal map: its own, or its built-in
+    /// look's ([`surface`](Self::surface); every look has one), so its
+    /// primitives need tangents.
+    pub fn has_normal_map(&self) -> bool {
+        self.normal_texture.is_some() || !self.surface.is_empty()
     }
 
     /// Takes every texture off, for a mesh with no texture coordinates.
@@ -2287,6 +2323,7 @@ impl Reader<'_> {
             .and_then(|index| self.extensions.get(index))
             .copied()
             .unwrap_or_default();
+        let look = surface_of(material.extras());
         let material = ModelMaterial {
             name: material.name().unwrap_or_default().to_owned(),
             base_color: pbr.base_color_factor(),
@@ -2335,6 +2372,18 @@ impl Reader<'_> {
             anisotropy: extensions.anisotropy,
             hair_shell: hair_shell_of(material.extras()),
             ..wind_of(material.extras())
+        };
+        let material = match look {
+            Some((surface, scale)) if transform.is_none() => ModelMaterial {
+                surface,
+                uv_scale: [scale; 2],
+                ..material
+            },
+            Some((surface, _)) => ModelMaterial {
+                surface,
+                ..material
+            },
+            None => material,
         };
         Ok((material, uv_set))
     }
@@ -2721,7 +2770,7 @@ fn fit_with(
                 .to_array();
         }
         // Worked out after fitting, so they match the fitted triangles.
-        if primitive.material.normal_texture.is_some() && !primitive.uvs.is_empty() {
+        if primitive.material.has_normal_map() && !primitive.uvs.is_empty() {
             primitive.tangents = tangents(
                 &primitive.positions,
                 &primitive.normals,
