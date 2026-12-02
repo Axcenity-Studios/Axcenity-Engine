@@ -9,7 +9,7 @@
 use axcenity_assets::Assets;
 use axcenity_core::{InstanceId, Value, Vector3, World};
 
-use crate::{Body, Controllers, Eye, Fall, MoveInput, set_crouch};
+use crate::{Body, Controllers, Eye, Fall, Limits, MoveInput, SKIN, set_crouch, wall_heights};
 
 /// One step of a character as its device took it: the keys, the camera's
 /// turn (radians) the keys walk by, how long the step was, and whether the
@@ -305,4 +305,21 @@ fn facing(world: &World, body: &Body) -> Option<f32> {
 
 fn finite_or_0(x: f32) -> f32 {
     if x.is_finite() { x } else { 0.0 }
+}
+
+/// The heights controller `id`'s character looks for walls at as it
+/// walks, where it stands now: just over its feet (a low face it steps
+/// onto or stops at) and its wall rays over the step limit. A part between
+/// them never stops it, so the server's wall check looks at these too
+/// (Shield Phase 11). `None` without a body, or under `CollisionMode`
+/// "Sweep", whose swept shape stops at whatever the body meets.
+pub fn wall_probe_heights(world: &World, id: InstanceId) -> Option<Vec<f32>> {
+    let body = Body::read(world, id)?;
+    let limits = Limits::read(world, id);
+    if limits.sweep {
+        return None;
+    }
+    let mut heights = vec![body.feet_y + SKIN];
+    heights.extend(wall_heights(&body, &limits));
+    Some(heights)
 }

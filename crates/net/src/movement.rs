@@ -110,6 +110,50 @@ pub fn through_wall(
     }
 }
 
+/// [`through_wall`] for a character's move: its root's path goes through
+/// a wall, and so does the path at one of the heights its controller's
+/// walking probes look for walls at (`wall_probe_heights`, taken where
+/// the server has it). A part between those heights never stops the
+/// controller, so an honest character's body slips into it (Shield Phase
+/// 11: the crowd scene's Beacon, a ball at chest height, got bots kicked).
+/// The probes look sideways only, so the up and down part of the move is
+/// the root's alone: the feet meet a floor and the head a ceiling, and a
+/// character sinks through a floor feet first, under every probe's height
+/// once its root gets there (the `noclip` bot). Under `CollisionMode`
+/// "Sweep" its root's path alone decides, as before.
+pub fn character_through_wall(
+    world: &World,
+    assets: &Assets,
+    controller: InstanceId,
+    group: Option<String>,
+    skip: Vec<InstanceId>,
+    was: Vector3,
+    to: Vector3,
+) -> bool {
+    if !through_wall(world, assets, group.clone(), skip.clone(), was, to) {
+        return false;
+    }
+    let Some(heights) = axcenity_character::wall_probe_heights(world, controller) else {
+        return true;
+    };
+    let straight_down = Vector3::new(was.x, to.y, was.z);
+    if through_wall(
+        world,
+        assets,
+        group.clone(),
+        skip.clone(),
+        was,
+        straight_down,
+    ) {
+        return true;
+    }
+    heights.into_iter().any(|height| {
+        let up = height - was.y;
+        let at = |p: Vector3| Vector3::new(p.x, p.y + up, p.z);
+        through_wall(world, assets, group.clone(), skip.clone(), at(was), at(to))
+    })
+}
+
 /// Whether `point` is inside `part` further than [`SHALLOW`] from it
 /// along each axis: a ray from each of the six points that far away back
 /// to it starts inside too.
