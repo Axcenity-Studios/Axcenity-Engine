@@ -7,6 +7,7 @@ mod feel;
 mod feet;
 mod pushing;
 mod riding;
+mod sweep;
 mod swim;
 
 const FRAME: f32 = 1.0 / 60.0;

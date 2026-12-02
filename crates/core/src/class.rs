@@ -4078,6 +4078,11 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         // Above 0: speeding up and slowing down scale with how much the
         // ground grips (Ice slides), times this.
         ("GroundFriction", Value::Number(0.0)),
+        // Advanced physics AP2c. How the character finds walls: "Rays"
+        // (the default, as always) or "Sweep", which also sweeps its
+        // body's shape, so thin rails and pillars between the rays stop
+        // it too.
+        ("CollisionMode", Value::String("Rays".to_owned())),
         // True while it sits on a Seat. Set false to stand it up.
         ("Sit", Value::Bool(false)),
         // Phase 46. Where a controller that doesn't receive input walks:
