@@ -52,18 +52,45 @@ const ALPHA_LAYERS_AT_START: u32 = 32;
 pub(super) struct CutOutRaw {
     /// x: its mesh's first triangle in the texture coordinate buffer, y:
     /// its alpha's layer plus 1 (0: no holes, every hit counts), z: the
-    /// alpha cutoff's bits, w: the bits of the share of its shadow it
-    /// leaves out near the end of its shadow's reach (0: none), which only
-    /// shadow rays read ([`CutOutRaw::casting`]).
+    /// alpha cutoff's bits, or without holes [`INSIDE_PASSES`] for a
+    /// solid item rays see apart from where it's drawn
+    /// ([`CutOutRaw::passing_own_rays`]), w: the bits of the share of
+    /// its shadow it leaves out near the end of its shadow's reach (0:
+    /// none), which only shadow rays read ([`CutOutRaw::casting`]).
     mesh: [u32; 4],
     /// The columns of the material's texture coordinate matrix
     /// (`lighting::uv_matrix`).
     uv_matrix: [f32; 4],
-    /// xy: the material's texture coordinate offset.
+    /// xy: the material's texture coordinate offset; for a slot passing
+    /// its own rays, its sway's ground, 1 over its height and its reach.
     uv_offset: [f32; 4],
 }
 
+/// A slot without holes whose hits from inside don't count (`mesh.z`,
+/// `cut_out_covers` in ray_cut_outs.wgsl and ray_shadows.wgsl).
+pub(super) const INSIDE_PASSES: u32 = 1;
+
 impl CutOutRaw {
+    /// A solid item rays see apart from where it's drawn: a swaying plant
+    /// traced at rest past `SWAY_DISTANCE`, or one traced as its stand-in.
+    /// Its own rays start on the drawn surface, which may lie inside that
+    /// copy or (in a strong wind) behind it, so the plant shaded itself in
+    /// black strips down its trunks (Overgrown Street's far trees,
+    /// 2026-12-02). Its triangles are candidates (a non-opaque BLAS), and a
+    /// ray passes on where it meets one from inside (front-facing to rays:
+    /// a mesh's outside is counter-clockwise, rays' front faces clockwise),
+    /// or nearer its start than the wind carries the plant at that height
+    /// (`sway`: its ground, 1 over its height and its reach in this wind,
+    /// in `uv_offset`; zeros for a stand-in that doesn't sway). A ray from
+    /// further off meets it as before.
+    pub(super) fn passing_own_rays(mut self, sway: [f32; 3]) -> Self {
+        if self.mesh[1] == 0 {
+            self.mesh[2] = INSIDE_PASSES;
+            self.uv_offset = [sway[0], sway[1], sway[2], 0.0];
+        }
+        self
+    }
+
     /// Whether rays pass through this slot's holes.
     pub(super) fn has_holes(&self) -> bool {
         self.mesh[1] != 0
