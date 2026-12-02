@@ -10,9 +10,6 @@ use crate::instance::{world, world_mut};
 use crate::sides::Side;
 use crate::types::type_name;
 
-/// Why `DataLayer.Active` can't be set.
-pub const ACTIVE_READ_ONLY: &str = "DataLayer.Active is read-only: use DataLayerService:SetLayerActive(name, active) to switch a layer on or off";
-
 fn layer_name(lua: &Lua, value: &mlua::Value, call: &str) -> mlua::Result<String> {
     match value {
         mlua::Value::String(name) => Ok(name.to_string_lossy()),

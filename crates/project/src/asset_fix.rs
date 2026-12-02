@@ -106,8 +106,11 @@ impl Finding {
     /// Delete file can remove it: a file that fails on its own.
     pub fn can_delete(&self) -> bool {
         // A duplicate's own path is the copy to keep: Merge, not Delete.
-        self.kind != FindingKind::DuplicateFile
-            && matches!(self.site, Site::File { .. })
+        // A table wrong for its kind is mended in the Data Table tab.
+        !matches!(
+            self.kind,
+            FindingKind::DuplicateFile | FindingKind::BadTable
+        ) && matches!(self.site, Site::File { .. })
             && safe_path(&self.path).is_some()
     }
 
