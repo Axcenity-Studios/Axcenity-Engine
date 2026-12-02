@@ -16,6 +16,35 @@ use rustc_hash::FxHashMap;
 
 use crate::{InstanceId, Value};
 
+/// The items and counts in a list such as an ItemContainer's
+/// `StartingItems`: comma-separated, each `table:key` or `table:key*count`.
+pub fn parse_item_list(text: &str) -> Result<Vec<(String, u32)>, String> {
+    let mut out = Vec::new();
+    for entry in text.split(',').map(str::trim).filter(|e| !e.is_empty()) {
+        let (item, count) = match entry.split_once('*') {
+            Some((item, count)) => {
+                let count = count.trim();
+                let count = count
+                    .parse::<u32>()
+                    .ok()
+                    .filter(|&n| n >= 1)
+                    .ok_or_else(|| {
+                        format!(
+                            "\"{entry}\" has a count of {count}; it's a whole number of at least 1"
+                        )
+                    })?;
+                (item.trim(), count)
+            }
+            None => (entry, 1),
+        };
+        if item.is_empty() {
+            return Err(format!("\"{entry}\" names no item"));
+        }
+        out.push((item.to_owned(), count));
+    }
+    Ok(out)
+}
+
 /// An item record's ID: from the world's counter, never reused, kept
 /// through moves, saves and loads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
