@@ -39,6 +39,29 @@ pub struct CharacterState {
     pub airborne: bool,
     pub crouched: bool,
     pub swimming: bool,
+    /// How it moved across the ground at its last step, and its jump's
+    /// state (AP2b's movement feel: momentum, coyote time, the jump
+    /// buffer, jumps in the air, a jump that letting go cuts short).
+    pub feel: FeelState,
+}
+
+/// The part of a [`CharacterState`] the movement feel settings (AP2b)
+/// keep between steps. All default for a character that never jumped or
+/// walked.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct FeelState {
+    /// Units a second across the ground, x and z.
+    pub run: [f32; 2],
+    /// Seconds since it last stood on the ground.
+    pub since_ground: f32,
+    /// Seconds a pressed Jump is kept for yet.
+    pub buffer: f32,
+    /// Jumps since it last stood on the ground.
+    pub jumps: u8,
+    /// Jump held at its last step.
+    pub held: bool,
+    /// Rising from a jump that letting go cuts short.
+    pub cut: bool,
 }
 
 impl CharacterState {
@@ -58,6 +81,13 @@ impl CharacterState {
             && self.grounded == other.grounded
             && self.crouched == other.crouched
             && self.swimming == other.swimming
+            && (self.feel.run[0] - other.feel.run[0]).abs() <= 0.05
+            && (self.feel.run[1] - other.feel.run[1]).abs() <= 0.05
+            && (self.feel.since_ground - other.feel.since_ground).abs() <= 0.01
+            && (self.feel.buffer - other.feel.buffer).abs() <= 0.01
+            && self.feel.jumps == other.feel.jumps
+            && self.feel.held == other.feel.held
+            && self.feel.cut == other.feel.cut
     }
 }
 
@@ -133,6 +163,14 @@ impl Controllers {
             airborne: fall.airborne,
             crouched: self.crouches.contains_key(&id),
             swimming: fall.swimming,
+            feel: FeelState {
+                run: fall.run,
+                since_ground: fall.since_ground,
+                buffer: fall.buffer,
+                jumps: fall.jumps,
+                held: fall.held,
+                cut: fall.cut,
+            },
         })
     }
 
@@ -181,6 +219,16 @@ impl Controllers {
                 airborne: state.airborne,
                 landed: None,
                 swimming: state.swimming,
+                run: if state.feel.run.iter().all(|v| v.is_finite()) {
+                    state.feel.run
+                } else {
+                    [0.0, 0.0]
+                },
+                since_ground: finite_or_0(state.feel.since_ground),
+                buffer: finite_or_0(state.feel.buffer),
+                jumps: state.feel.jumps,
+                held: state.feel.held,
+                cut: state.feel.cut,
             },
         );
     }
@@ -206,4 +254,8 @@ fn facing(world: &World, body: &Body) -> Option<f32> {
         .and_then(Value::as_vector3)
         .map(|orientation| orientation.y)
         .filter(|y| y.is_finite())
+}
+
+fn finite_or_0(x: f32) -> f32 {
+    if x.is_finite() { x } else { 0.0 }
 }

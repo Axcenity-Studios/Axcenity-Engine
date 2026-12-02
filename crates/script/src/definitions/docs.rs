@@ -3619,6 +3619,51 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::ThirdPersonController,
+        "Acceleration",
+        "How fast the character speeds up toward the way it's asked to go, in units a second squared. 0 (the default) reaches its speed at once, as characters always have. 100 reaches WalkSpeed 16 in about a sixth of a second.",
+    ),
+    (
+        ClassName::ThirdPersonController,
+        "Deceleration",
+        "How fast the character slows down when nothing asks it to move, in units a second squared. 0 (the default) stops at once. Below Acceleration it slides to a stop.",
+    ),
+    (
+        ClassName::ThirdPersonController,
+        "AirControl",
+        "0 to 1: how much steering the character has in the air, as a share of what Acceleration and Deceleration give it on the ground. 1 (the default) steers in the air as on the ground; 0 keeps the speed it left the ground with.",
+    ),
+    (
+        ClassName::ThirdPersonController,
+        "CoyoteTime",
+        "Seconds after walking off an edge that a jump still works, as if from the ground. 0 (the default) jumps only from the ground. 0.1 is forgiving without being noticed.",
+    ),
+    (
+        ClassName::ThirdPersonController,
+        "JumpBuffer",
+        "Seconds a Jump pressed in the air is kept: landing within that time jumps at once. 0 (the default) keeps none (holding Jump through the landing still jumps again).",
+    ),
+    (
+        ClassName::ThirdPersonController,
+        "MaxJumps",
+        "How many jumps the character makes before it lands again, the first one included; each in the air needs Jump pressed again. 1 (the default) is one jump; 2 is a double jump.",
+    ),
+    (
+        ClassName::ThirdPersonController,
+        "JumpCutoff",
+        "0 to 1: how much of its rising speed a jump loses when Jump is let go before the top, so a tap hops lower than a hold. 0 (the default) always jumps JumpHeight; a script's jump is never cut.",
+    ),
+    (
+        ClassName::ThirdPersonController,
+        "TerminalVelocity",
+        "The fastest the character falls, in units a second. 0 (the default) has no limit.",
+    ),
+    (
+        ClassName::ThirdPersonController,
+        "GroundFriction",
+        "Above 0, speeding up and slowing down (Acceleration and Deceleration) scale with how much the ground under the feet grips, against Plastic's friction, times this: on Ice a character slides. 0 (the default) grips the same everywhere.",
+    ),
+    (
+        ClassName::ThirdPersonController,
         "CameraDistance",
         "How far behind the character the camera sits during Play, in units. The mouse wheel zooms it between CameraMinZoomDistance and CameraMaxZoomDistance and keeps the zoom here.",
     ),
@@ -3711,6 +3756,51 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::FirstPersonController,
         "PushForce",
         "How hard the character pushes the loose (unanchored) parts it walks into, in force units: each step a part gains PushForce × the step's seconds ÷ its assembly's mass in speed, never more than the character walks into it. 0 (the default) doesn't push, so loose parts stop the character like walls. Around 1500 slides a 1 × 1 × 1 Plastic crate ahead at WalkSpeed; a part far heavier than the push holds still.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "Acceleration",
+        "How fast the character speeds up toward the way it's asked to go, in units a second squared. 0 (the default) reaches its speed at once, as characters always have. 100 reaches WalkSpeed 16 in about a sixth of a second.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "Deceleration",
+        "How fast the character slows down when nothing asks it to move, in units a second squared. 0 (the default) stops at once. Below Acceleration it slides to a stop.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "AirControl",
+        "0 to 1: how much steering the character has in the air, as a share of what Acceleration and Deceleration give it on the ground. 1 (the default) steers in the air as on the ground; 0 keeps the speed it left the ground with.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "CoyoteTime",
+        "Seconds after walking off an edge that a jump still works, as if from the ground. 0 (the default) jumps only from the ground. 0.1 is forgiving without being noticed.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "JumpBuffer",
+        "Seconds a Jump pressed in the air is kept: landing within that time jumps at once. 0 (the default) keeps none (holding Jump through the landing still jumps again).",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "MaxJumps",
+        "How many jumps the character makes before it lands again, the first one included; each in the air needs Jump pressed again. 1 (the default) is one jump; 2 is a double jump.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "JumpCutoff",
+        "0 to 1: how much of its rising speed a jump loses when Jump is let go before the top, so a tap hops lower than a hold. 0 (the default) always jumps JumpHeight; a script's jump is never cut.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "TerminalVelocity",
+        "The fastest the character falls, in units a second. 0 (the default) has no limit.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "GroundFriction",
+        "Above 0, speeding up and slowing down (Acceleration and Deceleration) scale with how much the ground under the feet grips, against Plastic's friction, times this: on Ice a character slides. 0 (the default) grips the same everywhere.",
     ),
     (
         ClassName::ThirdPersonController,
