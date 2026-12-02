@@ -1,0 +1,359 @@
+use axcenity_assets::{Assets, Cell, ColumnType, DataTable, data_table_path};
+use axcenity_core::{ClassName, World};
+use axcenity_script::{OutputKind, ScriptRuntime};
+
+use super::*;
+
+fn assets() -> Assets {
+    let mut table = DataTable {
+        kind: Some("items".into()),
+        ..DataTable::default()
+    };
+    table.add_column("MaxStack", ColumnType::Integer).unwrap();
+    table.add_column("Weight", ColumnType::Number).unwrap();
+    let potion = table.add_row("heal", None);
+    table
+        .set_cell(&potion, "MaxStack", Cell::Integer(5))
+        .unwrap();
+    table
+        .set_cell(&potion, "Weight", Cell::Number(0.5))
+        .unwrap();
+    let sword = table.add_row("sword", None);
+    table
+        .set_cell(&sword, "MaxStack", Cell::Integer(1))
+        .unwrap();
+    let assets = Assets::new(std::env::temp_dir().join("axcenity-item-service-tests"));
+    assets.put_data_table(&data_table_path("loot"), table);
+    assets
+}
+
+fn run(
+    runtime: &mut ScriptRuntime,
+    world: &mut World,
+    class: ClassName,
+    source: &str,
+) -> Vec<String> {
+    let script = world.create(class).unwrap();
+    let parent = if class == ClassName::Script {
+        world.server_script_service()
+    } else {
+        world.starter_player_scripts()
+    };
+    world.set_parent(script, Some(parent)).unwrap();
+    runtime.start_script(world, script, "scripts/items.lua", source);
+    runtime.fire_changes(world);
+    runtime
+        .take_output()
+        .into_iter()
+        .map(|line| match line.kind {
+            OutputKind::Print => line.text.replace('\t', " "),
+            _ => format!("{:?}: {}", line.kind, line.text),
+        })
+        .collect()
+}
+
+#[test]
+fn scripts_give_move_and_read_items_and_hear_changes() {
+    let mut world = World::new();
+    for name in ["Bag", "Chest"] {
+        let id = world.create(ClassName::ItemContainer).unwrap();
+        world.set_name(id, name).unwrap();
+        world.set_parent(id, Some(world.workspace())).unwrap();
+    }
+    let mut runtime = crate::script_runtime();
+    runtime.set_assets(assets());
+    let lines = run(
+        &mut runtime,
+        &mut world,
+        ClassName::Script,
+        r#"
+local Items = game:GetService("ItemService")
+Items.Changed:Connect(function(container) print("changed", container.Name) end)
+print(Items:Give(world.Bag, "loot:heal", 7, { Brand = "Ash" }))
+print(Items:Give(world.Bag, "loot:gold"))
+local items = Items:GetItems(world.Bag)
+print(#items, items[1].Item, items[1].Count, items[2].Count, items[1].Attributes.Brand)
+print(Items:Move(world.Bag, world.Chest, items[2].Id))
+print(Items:Count(world.Chest, "loot:heal"), Items:Weight(world.Bag))
+local half = Items:Split(world.Bag, items[1].Id, 2)
+print(Items:GetItem(half).Count, Items:GetItem(half).Container.Name)
+print(Items:Take(world.Bag, "loot:heal", 9))
+print(pcall(function() Items:Give(world.Bag, "loot:heal", 0) end))
+"#,
+    );
+    assert_eq!(lines[0], "true", "{lines:?}");
+    assert_eq!(
+        lines[1], "false the table loot has no item gold",
+        "{lines:?}"
+    );
+    assert_eq!(lines[2], "2 loot:heal 5 2 Ash", "{lines:?}");
+    assert_eq!(lines[3], "true", "{lines:?}");
+    assert_eq!(lines[4], "2 2.5", "{lines:?}");
+    assert_eq!(lines[5], "2 Bag", "{lines:?}");
+    assert_eq!(lines[6], "false Bag has 5 loot:heal, not 9", "{lines:?}");
+    assert!(
+        lines[7].starts_with("false") && lines[7].contains("at least 1"),
+        "{lines:?}"
+    );
+    // Changed fires once per container per round, on both sides (the
+    // Script's handler is on the server side).
+    assert!(lines[8..].contains(&"changed Bag".to_owned()), "{lines:?}");
+    assert!(
+        lines[8..].contains(&"changed Chest".to_owned()),
+        "{lines:?}"
+    );
+    let given = runtime.system::<ItemService>().unwrap().ledger().given;
+    assert_eq!(given["loot:heal"], 7);
+
+    // A ClientScript reads but can't change.
+    let lines = run(
+        &mut runtime,
+        &mut world,
+        ClassName::LocalScript,
+        r#"
+local Items = game:GetService("ItemService")
+print(#Items:GetItems(world.Bag), Items:Count(world.Chest, "loot:heal"))
+print(pcall(function() Items:Give(world.Bag, "loot:heal") end))
+"#,
+    );
+    assert_eq!(lines[0], "2 2", "{lines:?}");
+    assert!(lines[1].contains("only works in a Script"), "{lines:?}");
+}
+
+/// A Model named `name` at `x` holding an ItemContainer `name`, `Public`.
+fn chest(world: &mut World, name: &str, x: f32) -> axcenity_core::InstanceId {
+    use axcenity_core::{Value, Vector3};
+    let model = world.create(ClassName::Model).unwrap();
+    world.set_name(model, name).unwrap();
+    world.set_parent(model, Some(world.workspace())).unwrap();
+    let part = world.create(ClassName::Part).unwrap();
+    world
+        .set_property(part, "Position", Value::Vector3(Vector3::new(x, 0.0, 0.0)))
+        .unwrap();
+    world.set_parent(part, Some(model)).unwrap();
+    let container = world.create(ClassName::ItemContainer).unwrap();
+    world.set_name(container, name).unwrap();
+    world
+        .set_property(container, "Public", Value::Bool(true))
+        .unwrap();
+    world.set_parent(container, Some(model)).unwrap();
+    container
+}
+
+#[test]
+fn a_players_requests_reach_their_own_and_near_public_containers_only() {
+    use axcenity_core::Value;
+    let mut world = World::new();
+    let near = chest(&mut world, "Near", 6.0);
+    let far = chest(&mut world, "Far", 40.0);
+    let shelf = world.create(ClassName::ItemContainer).unwrap();
+    world.set_name(shelf, "Shelf").unwrap();
+    world.set_parent(shelf, Some(world.workspace())).unwrap();
+    let mut runtime = crate::script_runtime();
+    runtime.set_assets(assets());
+    // The first step joins the player; their character stands at 0.
+    runtime.step(&mut world, 0.0);
+    let player = runtime.local_player().unwrap();
+    let character = chest(&mut world, "Me", 0.0);
+    let character = world.get(character).unwrap().parent().unwrap();
+    world
+        .set_property(player, "Character", Value::Instance(Some(character)))
+        .unwrap();
+    let bag = world.create(ClassName::ItemContainer).unwrap();
+    world.set_name(bag, "Backpack").unwrap();
+    world.set_parent(bag, Some(player)).unwrap();
+    let lines = run(
+        &mut runtime,
+        &mut world,
+        ClassName::Script,
+        r#"
+local Items = game:GetService("ItemService")
+local me = game.Players:GetPlayers()[1]
+print(Items:Give(me.Backpack, "loot:heal", 4))
+print(Items:Give(world.Far.Far, "loot:sword"))
+print(Items:Give(world.Shelf, "loot:sword"))
+Items.RequestRefused:Connect(function(player, why) print("refused", player.Name, why) end)
+print(pcall(function() Items:RequestSwap(world.Shelf, 1, 1) end))
+"#,
+    );
+    assert_eq!(&lines[..3], ["true", "true", "true"], "{lines:?}");
+    assert!(
+        lines[3].starts_with("false") && lines[3].contains("a Script changes items itself"),
+        "{lines:?}"
+    );
+    let heal = world.items().records(bag)[0].id.0;
+    let sword = world.items().records(far)[0].id.0;
+    let shelved = world.items().records(shelf)[0].id.0;
+    let lines = run(
+        &mut runtime,
+        &mut world,
+        ClassName::LocalScript,
+        &format!(
+            r#"
+local Items = game:GetService("ItemService")
+local bag = game.Players.LocalPlayer.Backpack
+print(Items:RequestMove(bag, world.Near.Near, {heal}, 3))
+Items:RequestMove(world.Far.Far, bag, {sword})
+Items:RequestMove(world.Shelf, bag, {shelved})
+Items:RequestSplit(bag, {heal}, 5)
+"#
+        ),
+    );
+    // Served as the next round's events fire.
+    runtime.step(&mut world, 0.0);
+    let mut lines = lines;
+    lines.extend(
+        runtime
+            .take_output()
+            .into_iter()
+            .map(|line| line.text.replace('\t', " ")),
+    );
+    assert_eq!(lines[0], "true", "{lines:?}");
+    assert_eq!(world.items().records(near)[0].count, 3);
+    assert_eq!(world.items().records(bag)[0].count, 1);
+    assert_eq!(world.items().records(far).len(), 1);
+    assert_eq!(world.items().records(shelf).len(), 1);
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("Far is out of reach (40 studs away, 12 at most)")),
+        "{lines:?}"
+    );
+    assert!(
+        lines.iter().any(|l| l.contains("Shelf isn't yours")),
+        "{lines:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("a split takes 1 to 0 of the 1, not 5")),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn a_request_with_the_wrong_arguments_is_no_request() {
+    use axcenity_script::RemoteValue;
+    let mut world = World::new();
+    let a = world.create(ClassName::ItemContainer).unwrap();
+    let read = |name: &str, args: &[RemoteValue]| {
+        crate::item_requests::ItemRequest::from_message(name, a, args).is_some()
+    };
+    assert!(read(
+        "ItemService.Move",
+        &[RemoteValue::Instance(a), RemoteValue::Integer(3)]
+    ));
+    assert!(!read("ItemService.Move", &[RemoteValue::Integer(3)]));
+    assert!(!read(
+        "ItemService.Move",
+        &[RemoteValue::Instance(a), RemoteValue::Integer(0)]
+    ));
+    assert!(!read(
+        "ItemService.Move",
+        &[
+            RemoteValue::Instance(a),
+            RemoteValue::Integer(3),
+            RemoteValue::Number(0.5)
+        ]
+    ));
+    assert!(!read("ItemService.Split", &[RemoteValue::Integer(3)]));
+    assert!(!read(
+        "ItemService.Swap",
+        &[RemoteValue::Integer(-1), RemoteValue::Integer(2)]
+    ));
+    assert!(!read("ItemService.Destroy", &[]));
+}
+
+/// A game whose PlayerSetup has a Backpack kept with the player, saving in
+/// `folder`, after its player joined and its Script ran.
+fn kept_game(folder: &std::path::Path) -> (World, axcenity_script::ScriptRuntime, Vec<String>) {
+    use axcenity_core::Value;
+    let mut world = World::new();
+    let backpack = world.create(ClassName::ItemContainer).unwrap();
+    world.set_name(backpack, "Backpack").unwrap();
+    world
+        .set_property(backpack, "SaveWithPlayer", Value::Bool(true))
+        .unwrap();
+    world
+        .set_parent(backpack, Some(world.starter_player()))
+        .unwrap();
+    let mut runtime = crate::script_runtime();
+    runtime.set_assets(assets());
+    runtime.set_save_folder(Some(folder.to_path_buf()));
+    runtime.set_user_id(42.0);
+    let script = world.create(ClassName::Script).unwrap();
+    world
+        .set_parent(script, Some(world.server_script_service()))
+        .unwrap();
+    runtime.start_script(
+        &mut world,
+        script,
+        "scripts/kept.server.lua",
+        r#"
+local Items = game:GetService("ItemService")
+game.Players.PlayerAdded:Connect(function(player)
+    print("joined with", Items:Count(player.Backpack, "loot:heal"))
+    local bank = Instance.new("ItemContainer")
+    bank.Name = "Bank"
+    bank.SaveWithPlayer = true
+    bank.Parent = player
+    Items:Give(bank, "loot:sword")
+    print("bank", #Items:GetItems(bank))
+    Items:Give(player.Backpack, "loot:heal", 2)
+end)
+"#,
+    );
+    runtime.step(&mut world, 0.0);
+    runtime.step(&mut world, 0.0);
+    let lines = runtime
+        .take_output()
+        .into_iter()
+        .map(|line| line.text.replace('\t', " "))
+        .collect();
+    (world, runtime, lines)
+}
+
+#[test]
+fn a_players_kept_containers_come_back_when_they_join_again() {
+    let folder = std::env::temp_dir().join(format!("axcenity-item-keeping-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    {
+        let (world, runtime, lines) = kept_game(&folder);
+        assert!(lines.contains(&"joined with 0".to_owned()), "{lines:?}");
+        assert!(lines.contains(&"bank 1".to_owned()), "{lines:?}");
+        let player = runtime.local_player().unwrap();
+        let backpack = world.find_first_child(player, "Backpack").unwrap();
+        assert_eq!(world.items().records(backpack)[0].count, 2);
+        runtime.saves_mut().flush_players().unwrap();
+    }
+    // The same player again: the Backpack is back before PlayerAdded, and
+    // the Bank before the Script's first Give to it.
+    let (world, runtime, lines) = kept_game(&folder);
+    assert!(lines.contains(&"joined with 2".to_owned()), "{lines:?}");
+    assert!(lines.contains(&"bank 2".to_owned()), "{lines:?}");
+    let player = runtime.local_player().unwrap();
+    let backpack = world.find_first_child(player, "Backpack").unwrap();
+    assert_eq!(world.items().records(backpack)[0].count, 4);
+    let ledger = runtime.system::<ItemService>().unwrap().ledger();
+    assert_eq!(ledger.restored["loot:heal"], 2);
+    assert_eq!(ledger.restored["loot:sword"], 1);
+    // New IDs from this world, none shared.
+    let mut ids: Vec<_> = world
+        .items()
+        .containers()
+        .into_iter()
+        .flat_map(|c| {
+            world
+                .items()
+                .records(c)
+                .iter()
+                .map(|r| r.id)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let all = ids.len();
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), all);
+    let _ = std::fs::remove_dir_all(&folder);
+}

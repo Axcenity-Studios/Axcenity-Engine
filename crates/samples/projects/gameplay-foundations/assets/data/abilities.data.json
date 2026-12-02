@@ -1,0 +1,22 @@
+{
+  "kind": "abilities",
+  "columns": [
+    { "name": "ActivationKey", "type": "string" },
+    { "name": "Cooldown", "type": "number" },
+    { "name": "CostAmount", "type": "number" },
+    { "name": "CostAttribute", "type": "string" },
+    { "name": "Requires", "type": "condition" }
+  ],
+  "rows": [
+    {
+      "key": "Smite",
+      "cells": {
+        "ActivationKey": "Smite",
+        "Cooldown": 1,
+        "CostAmount": 10,
+        "CostAttribute": "Mana",
+        "Requires": "{ \"all\": [ { \"attribute\": \"Level\", \"atLeast\": 2 }, { \"tag\": \"Status\", \"not\": true } ] }"
+      }
+    }
+  ]
+}

@@ -7,7 +7,8 @@
 //! sync open in the Character Studio tab, and the character open in
 //! Character Studio. "Is anything unsaved?" (the
 //! title's `*`, the close prompts), the prompt's list and "Don't Save" all
-//! read it, so a new editor is added in one place.
+//! read it, so a new editor is added in one place: a studio with documents
+//! of its own implements `studios::Studio` and joins `EditorApp::studios`.
 //!
 //! Some documents are written as they're edited and recorded as undo steps
 //! (animation clips when another is opened, sequences when the mouse is
@@ -103,43 +104,11 @@ impl EditorApp {
         if self.ui_graphs_unsaved() && self.unsaved_ui_graphs().is_empty() {
             add(DocKind::UiGraph, "A UI Event Graph".to_owned());
         }
-        for path in self.behavior.unsaved_paths() {
-            add(DocKind::BehaviorTree, path);
-        }
-        for path in self.dialogues.unsaved_paths() {
-            add(DocKind::Dialogue, path);
-        }
-        for path in self.data_tables.unsaved_paths() {
-            add(DocKind::DataTable, path);
-        }
-        for path in self.materials.unsaved_paths() {
-            add(DocKind::Material, path);
-        }
-        for path in self.animation.unwritten_paths() {
-            add(DocKind::Animation, path);
-        }
-        if let Some(doc) = &self.model_studio.doc
-            && doc.unsaved()
-        {
-            let name = if doc.path.is_empty() {
-                "A new model in the Model Studio".to_owned()
-            } else {
-                doc.path.clone()
-            };
-            add(DocKind::Model, name);
-        }
-        if let Some(document) = &self.tree_studio.document
-            && document.unsaved()
-        {
-            add(DocKind::Tree, document.path.clone());
-        }
-        let lip_sync = &self.character_studio.lip_sync;
-        if lip_sync.dirty {
-            let name = lip_sync
-                .path
-                .clone()
-                .unwrap_or_else(|| "A lip sync in the Character Studio tab".to_owned());
-            add(DocKind::LipSync, name);
+        // The studios' documents (`studios.rs`).
+        for studio in self.studios() {
+            for item in studio.unsaved() {
+                add(item.kind, item.name);
+            }
         }
         if let Some(workspace) = &self.character_workspace
             && workspace.dirty()
@@ -194,17 +163,8 @@ impl EditorApp {
                     .error(format!("Could not put `{}` back: {err}", file.path)),
             }
         }
-        self.animation.forget_unwritten();
-        if let Some(doc) = &mut self.model_studio.doc
-            && doc.unsaved()
-        {
-            self.model_studio.doc = None;
-        }
-        if self.tree_studio.unsaved() {
-            *self.tree_studio = Default::default();
-        }
-        if self.character_studio.lip_sync.dirty {
-            self.character_studio.lip_sync = Default::default();
+        for studio in self.studios_mut() {
+            studio.discard();
         }
     }
 
@@ -212,14 +172,8 @@ impl EditorApp {
     /// from is closing, or another is opening, so none of them may be
     /// saved into it (EA03-4). Save or "Don't Save" came first.
     pub(crate) fn close_studio_documents(&mut self) {
-        *self.animation = AnimationStudio::default();
-        self.behavior = BehaviorTreeStudio::default();
-        self.dialogues = crate::dialogue_editor::DialogueStudio::default();
-        self.data_tables = DataTableStudio::default();
-        self.materials = Default::default();
-        *self.tree_studio = Default::default();
-        self.model_studio.doc = None;
-        self.sequencer.doc = None;
-        *self.character_studio = Default::default();
+        for studio in self.studios_mut() {
+            studio.close();
+        }
     }
 }
