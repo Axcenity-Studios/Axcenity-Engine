@@ -80,23 +80,23 @@ pub struct QueryParams {
 
 /// [`QueryParams`] made ready to test parts against.
 struct Filter<'a> {
+    world: &'a World,
     params: &'a QueryParams,
     listed: HashSet<InstanceId>,
     groups: Option<Groups>,
 }
 
 impl<'a> Filter<'a> {
-    fn new(world: &World, params: &'a QueryParams) -> Self {
-        let mut listed = HashSet::new();
-        for &id in &params.filter {
-            if world.contains(id) {
-                listed.insert(id);
-                listed.extend(world.descendants_iter(id));
-            }
-        }
+    fn new(world: &'a World, params: &'a QueryParams) -> Self {
         Self {
+            world,
             params,
-            listed,
+            // A part is in the filter when it or an ancestor is listed,
+            // which is looked up per part found: listing every listed
+            // Instance's descendants for each query cost more than the
+            // query (Shield Phase 11: a movement check's rays pass by all
+            // 64 players' characters).
+            listed: params.filter.iter().copied().collect(),
             groups: params
                 .collision_group
                 .as_deref()
@@ -104,9 +104,24 @@ impl<'a> Filter<'a> {
         }
     }
 
+    /// True if `id` or an Instance it's inside is in the filter.
+    fn lists(&self, id: InstanceId) -> bool {
+        if self.listed.is_empty() {
+            return false;
+        }
+        let mut at = Some(id);
+        while let Some(current) = at {
+            if self.listed.contains(&current) {
+                return true;
+            }
+            at = self.world.get(current).and_then(Instance::parent);
+        }
+        false
+    }
+
     /// True if the query finds `id`. `solid` is false for a sensor.
     fn admits(&self, id: InstanceId, state: &PartState, solid: bool) -> bool {
-        self.listed.contains(&id) == self.params.include
+        self.lists(id) == self.params.include
             && (solid || !self.params.respect_can_collide)
             && (state.can_query || !self.params.respect_can_query)
             && self
@@ -341,17 +356,37 @@ fn candidates_at(
             if !reach.touches(center, radius) {
                 continue;
             }
-            let Some(mut state) = PartState::read(world, entry.id, assets) else {
+            // Its own state and collider, read again only once it's revised;
+            // whether it's carried, every time (an Inventory's `Equipped`
+            // takes a Tool out of hand without changing its parts).
+            let revision = instance.revision();
+            if entry.own.as_ref().is_none_or(|(read, _)| *read != revision) {
+                entry.own = Some((revision, own_of(world, instance, assets)));
+            }
+            let Some((own, posed)) = entry.own.as_ref().and_then(|(_, own)| own.as_ref()) else {
                 continue;
             };
-            if let Some((position, orientation)) = then {
-                state.position = position;
-                state.orientation = orientation;
-            }
+            // A mesh's shape is the assets', which can change under it.
+            let kept = !matches!(own.shape, Form::Mesh(..));
+            let Some(mut state) = own.clone().carried(world, entry.id) else {
+                if !kept {
+                    entry.own = None;
+                }
+                continue;
+            };
             if filter.admits(entry.id, &state, state.can_collide) {
-                let mut collider = shapes::collider(&state.shape, to_vec3(state.size));
-                collider.set_position(state.pose() * *collider.position());
-                visit(entry.id, &state, &collider, state.can_collide);
+                if let Some((position, orientation)) = then {
+                    state.position = position;
+                    state.orientation = orientation;
+                    let mut collider = shapes::collider(&state.shape, to_vec3(state.size));
+                    collider.set_position(state.pose() * *collider.position());
+                    visit(entry.id, &state, &collider, state.can_collide);
+                } else {
+                    visit(entry.id, &state, posed, state.can_collide);
+                }
+            }
+            if !kept {
+                entry.own = None;
             }
         }};
     }
@@ -428,6 +463,19 @@ struct BoundsEntry {
     /// Center and radius; `None` for anything without a Position and a
     /// Size, which isn't a part.
     ball: Option<(Vec3, f32)>,
+    /// The Instance revision `own` was read at, and its own state
+    /// ([`PartState::read_own`]) with its collider where it is: `None`
+    /// for anything that isn't a part. A change of collision groups is a
+    /// change in the Workspace's tree, which makes the entries again.
+    own: Option<(u64, Option<(PartState, Collider)>)>,
+}
+
+/// A part's own state and its collider, placed where the part is.
+fn own_of(world: &World, instance: &Instance, assets: &Assets) -> Option<(PartState, Collider)> {
+    let state = PartState::read_own(instance, world, assets)?;
+    let mut collider = shapes::collider(&state.shape, to_vec3(state.size));
+    collider.set_position(state.pose() * *collider.position());
+    Some((state, collider))
 }
 
 /// How many Worlds' bounds a thread keeps (the oldest goes first): a game
@@ -497,6 +545,7 @@ impl WorkspaceBounds {
                 terrain,
                 revision: None,
                 ball: None,
+                own: None,
             });
         }
     }

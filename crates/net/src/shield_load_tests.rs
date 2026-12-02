@@ -170,7 +170,10 @@ fn walking_through_what_the_characters_probes_never_touch_is_not_a_wall() {
     frames(&mut server, &mut players, 120, &[forward()]);
     let walked = server.character_at(me).unwrap();
     let on_device = players[0].character_at(me).unwrap();
-    assert!(on_device.z < -20.0, "its probes let it through: {on_device:?}");
+    assert!(
+        on_device.z < -20.0,
+        "its probes let it through: {on_device:?}"
+    );
     assert!(walked.z < -20.0, "the server took it: {walked:?}");
     assert!(!flagged(&server, THROUGH_WALL), "{:?}", server.log);
     assert_eq!(server.network.flag_count(), 0, "{:?}", server.log);
