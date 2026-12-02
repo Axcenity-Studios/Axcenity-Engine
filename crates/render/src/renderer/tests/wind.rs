@@ -513,3 +513,69 @@ fn what_hangs_swings_at_its_foot_and_stays_where_it_hangs_from() {
     let back = foot(&mut renderer, -gale) - foot(&mut renderer, Vec3::ZERO);
     assert!(back < -2.0, "and a wind to -X left: {back} pixels");
 }
+
+/// A swaying plant past [`SWAY_DISTANCE`](crate::renderer::ray_tracing)
+/// is traced at rest while it's drawn swayed. Where the wind carries the
+/// drawn surface into where the plant stands at rest, its ray traced
+/// shadow rays start inside that rest copy: they must not count it, or the
+/// plant shades itself in black strips (Paul's far trunks in Overgrown
+/// Street, 2026-12-02).
+#[test]
+fn a_far_swaying_plant_doesnt_shade_itself_from_where_it_stands_at_rest() {
+    let Some((device, queue)) = ray_test_device() else {
+        eprintln!("skipped: no graphics adapter with ray queries on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    renderer.set_graphics(&crate::GraphicsSettings {
+        shadow_quality: Some(crate::ShadowQuality::Off),
+        ray_traced_shadows: Some(crate::RayTracedShadows::Low),
+        ..crate::GraphicsSettings::preset(crate::Quality::Ultra)
+    });
+    // Seen from 60 units, past the distance plants are bent for rays, lit
+    // by a sun behind the camera, with the wind blowing it away from both.
+    let mut lit_face = |wind: Vec3| {
+        // Round, so it has too many triangles for a still group: only
+        // items with their own instances pass their own rays.
+        let trunk = DrawItem {
+            shape: Shape::Sphere,
+            ..plant(true)
+        };
+        let mut list = list_of(vec![trunk]);
+        list.camera = Camera {
+            position: Vec3::new(0.0, HEIGHT / 2.0, 60.0),
+            look_at: Vec3::new(0.0, HEIGHT / 2.0, 0.0),
+            fov_y_degrees: 12.0,
+        };
+        list.sun.direction = Vec3::new(0.0, 0.3, 1.0).normalize();
+        list.sun.intensity = 2.0;
+        list.wind = wind;
+        renderer.render(&list).unwrap();
+        let pixels = renderer.read_pixels();
+        // The plant's upper half, where the wind carries it furthest.
+        let (top, bottom) = rows_of_heights(&list, HEIGHT * 0.55, HEIGHT * 0.95);
+        let (mut sum, mut count) = (0.0, 0.0);
+        for y in top.round() as usize..bottom.round() as usize {
+            for x in 0..SIZE as usize {
+                let [r, g, b, _] = pixels[(y * SIZE as usize + x) * 4..][..4] else {
+                    unreachable!()
+                };
+                let sky = pixels[(y * SIZE as usize) * 4..][..3].to_vec();
+                if [r, g, b].to_vec() != sky {
+                    sum += f32::from(r);
+                    count += 1.0;
+                }
+            }
+        }
+        assert!(count > 0.0, "the plant is drawn");
+        (sum / count, renderer.stats().ray_tracing.bent)
+    };
+    let (still, _) = lit_face(Vec3::ZERO);
+    let (swayed, bent) = lit_face(Vec3::new(0.0, 0.0, -40.0));
+    assert_eq!(bent, 0, "a plant this far is traced at rest");
+    eprintln!("lit face: still {still}, swayed {swayed}");
+    assert!(
+        swayed > still * 0.85,
+        "the swayed plant's lit face is {swayed} against {still} at rest"
+    );
+}
