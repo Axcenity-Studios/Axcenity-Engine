@@ -35,7 +35,7 @@ pub use skeleton::{Skeleton, Stem};
 
 /// Bump when the same recipe and variant would give a different mesh, so
 /// anything kept from an older one (a cooked model) is made again.
-pub const TREE_GENERATOR_VERSION: u32 = 9;
+pub const TREE_GENERATOR_VERSION: u32 = 10;
 
 /// The sway a generated tree's bark is given ([`ModelMaterial::sway`]): a
 /// built-in tree's (`scene/src/foliage.rs`).
@@ -49,6 +49,10 @@ pub struct MaterialTextures {
     pub color: Option<String>,
     /// OpenGL-style (green up).
     pub normal: Option<String>,
+    /// Occlusion in red, roughness in green, metalness in blue (glTF's
+    /// packing), linked as both the model's occlusion and its
+    /// metal-roughness map.
+    pub orm: Option<String>,
 }
 
 /// A grown and meshed tree.
@@ -349,15 +353,19 @@ impl Tree {
             material: material.to_owned(),
             color: file(&recipe.bark.texture),
             normal: file(&recipe.bark.normal_map),
+            orm: file(&recipe.bark.orm_map),
         };
         let leaves = MaterialTextures {
             material: "Leaves".to_owned(),
             color: file(&recipe.leaves.texture),
             normal: file(&recipe.leaves.normal_map),
+            orm: file(&recipe.leaves.orm_map),
         };
         [bark("TrunkBase"), bark("Bark"), leaves]
             .into_iter()
-            .filter(|textures| textures.color.is_some() || textures.normal.is_some())
+            .filter(|textures| {
+                textures.color.is_some() || textures.normal.is_some() || textures.orm.is_some()
+            })
             .collect()
     }
 
