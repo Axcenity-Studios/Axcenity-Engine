@@ -514,6 +514,7 @@ fn command_description(command: &Command) -> String {
             "With World streaming on, leave out what's far from the camera while editing, as in Play."
         }
         Command::ViewCube => "The cube in the viewport's corner that turns the camera to a face.",
+        Command::WindDial => "The dial under the view cube that shows and sets the world's wind.",
         Command::ViewportBar => {
             "The bar at the viewport's top left: camera speed, grid snap, Shaded or Wireframe, FPS."
         }

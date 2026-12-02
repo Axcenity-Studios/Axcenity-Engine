@@ -1236,6 +1236,14 @@ impl EditorApp {
                 {
                     self.view_cube = !self.view_cube;
                 }
+                let dial = RibbonButton::new(icons::WIND, "Wind").selected(self.wind_dial);
+                if ui
+                    .add(dial)
+                    .tip(format!("Show or hide the wind dial. {WIND_DIAL_HINT}"))
+                    .clicked()
+                {
+                    self.wind_dial = !self.wind_dial;
+                }
                 let grid = RibbonButton::new(icons::GRID_NINE, "Grid").selected(self.grid);
                 if ui
                     .add(grid)
