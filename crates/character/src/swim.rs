@@ -106,6 +106,7 @@ pub(crate) fn swim(
     dt: f32,
 ) {
     fall.swimming = true;
+    fall.climb = None;
     fall.grounded = false;
     fall.airborne = false;
     fall.landed = None;

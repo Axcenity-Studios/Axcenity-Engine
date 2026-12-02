@@ -150,7 +150,7 @@ Fires when a MoveTo ends. The handler gets true if the character got there, or f
 Avatar.StateChanged: Signal
 ```
 
-Fires when the character's state changes. The handler gets the old and new `Enum.HumanoidStateType`: Running, Jumping, Freefall, Landed (for the frame it lands), Seated, Swimming (in water deeper than its controller's SwimDepth), Ragdoll or Dead.
+Fires when the character's state changes. The handler gets the old and new `Enum.HumanoidStateType`: Running, Jumping, Freefall, Landed (for the frame it lands), Seated, Swimming (in water deeper than its controller's SwimDepth), Climbing (on a ladder or, with WallClimb, a wall), Ragdoll or Dead.
 
 #### Died
 

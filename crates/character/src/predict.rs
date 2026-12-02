@@ -29,7 +29,8 @@ pub struct Drive {
 /// it back: the middle of its feet, which way its first part faces
 /// (`Orientation.Y`, degrees), how fast it rises (units a second, up
 /// positive; while it swims, how fast it swims up), and whether it
-/// stands, has been in the air, crouches, and swims (AP1d).
+/// stands, has been in the air, crouches, and swims (AP1d), and how it
+/// climbs (AP2d).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct CharacterState {
     pub feet: Vector3,
@@ -43,6 +44,19 @@ pub struct CharacterState {
     /// state (AP2b's movement feel: momentum, coyote time, the jump
     /// buffer, jumps in the air, a jump that letting go cuts short).
     pub feel: FeelState,
+    /// Whether it's on a ladder or a wall, and how long before it may grab
+    /// one again (AP2d).
+    pub climb: ClimbState,
+}
+
+/// The part of a [`CharacterState`] climbing (AP2d) keeps between steps.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ClimbState {
+    /// While it climbs, the way across the ground the face it holds
+    /// points (x, z; toward the character).
+    pub wall: Option<[f32; 2]>,
+    /// Seconds before it may grab again.
+    pub regrab: f32,
 }
 
 /// The part of a [`CharacterState`] the movement feel settings (AP2b)
@@ -88,6 +102,11 @@ impl CharacterState {
             && self.feel.jumps == other.feel.jumps
             && self.feel.held == other.feel.held
             && self.feel.cut == other.feel.cut
+            && match (self.climb.wall, other.climb.wall) {
+                (Some(a), Some(b)) => (a[0] - b[0]).abs() <= 0.05 && (a[1] - b[1]).abs() <= 0.05,
+                (a, b) => a.is_none() && b.is_none(),
+            }
+            && (self.climb.regrab - other.climb.regrab).abs() <= 0.01
     }
 }
 
@@ -171,6 +190,10 @@ impl Controllers {
                 held: fall.held,
                 cut: fall.cut,
             },
+            climb: ClimbState {
+                wall: fall.climb,
+                regrab: fall.regrab,
+            },
         })
     }
 
@@ -229,6 +252,11 @@ impl Controllers {
                 jumps: state.feel.jumps,
                 held: state.feel.held,
                 cut: state.feel.cut,
+                climb: state
+                    .climb
+                    .wall
+                    .filter(|[x, z]| x.is_finite() && z.is_finite() && x.hypot(*z) > 1e-3),
+                regrab: finite_or_0(state.climb.regrab),
             },
         );
     }

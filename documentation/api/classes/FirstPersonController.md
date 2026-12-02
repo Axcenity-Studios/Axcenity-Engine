@@ -214,6 +214,22 @@ FirstPersonController.CollisionMode: string
 
 How the character finds walls as it walks. "Rays" (the default) casts rays across at a few heights. "Sweep" also sweeps the body's shape (an upright cylinder from just over MaxStepHeight to the head) along each move, so a thin rail, a pillar or an edge between the rays stops it as well; it costs a little more each step.
 
+#### ClimbSpeed
+
+```luau
+FirstPersonController.ClimbSpeed: number
+```
+
+Units a second the character climbs at. Walking into a ladder (a part tagged "Ladder", or any part in a Model tagged so) as high as its middle grabs it: pushing toward it climbs up, pulling away climbs down, sideways goes along it, Jump leaps off and Crouch lets go. At the top it climbs over; at the bottom it stands. 0 never climbs. 8 is the default.
+
+#### WallClimb
+
+```luau
+FirstPersonController.WallClimb: boolean
+```
+
+On, the character climbs any wall too steep to walk on (steeper than MaxSlopeAngle, not an overhang) as it climbs ladders, at ClimbSpeed. Off (the default), only ladders.
+
 #### Sit
 
 ```luau

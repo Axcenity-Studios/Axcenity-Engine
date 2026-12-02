@@ -4163,6 +4163,11 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         // body's shape, so thin rails and pillars between the rays stop
         // it too.
         ("CollisionMode", Value::String("Rays".to_owned())),
+        // Advanced physics AP2d. Units a second it climbs ladders (parts
+        // tagged "Ladder") at; 0 never climbs. With WallClimb on, it climbs
+        // any wall too steep to walk on as well.
+        ("ClimbSpeed", Value::Number(8.0)),
+        ("WallClimb", Value::Bool(false)),
         // True while it sits on a Seat. Set false to stand it up.
         ("Sit", Value::Bool(false)),
         // Phase 46. Where a controller that doesn't receive input walks:

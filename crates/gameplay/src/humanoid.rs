@@ -71,6 +71,8 @@ pub enum State {
     Seated,
     /// In water deep enough to swim (advanced physics AP1d).
     Swimming,
+    /// On a ladder or a wall (advanced physics AP2d).
+    Climbing,
     /// A Ragdoll in it is on.
     Ragdoll,
     /// Its Health is 0.
@@ -78,13 +80,14 @@ pub enum State {
 }
 
 impl State {
-    pub const ALL: [State; 8] = [
+    pub const ALL: [State; 9] = [
         State::Running,
         State::Jumping,
         State::Freefall,
         State::Landed,
         State::Seated,
         State::Swimming,
+        State::Climbing,
         State::Ragdoll,
         State::Dead,
     ];
@@ -97,6 +100,7 @@ impl State {
             State::Landed => "Landed",
             State::Seated => "Seated",
             State::Swimming => "Swimming",
+            State::Climbing => "Climbing",
             State::Ragdoll => "Ragdoll",
             State::Dead => "Dead",
         }
@@ -929,6 +933,8 @@ impl Humanoids {
             Some(State::Jumping) => Some("Jump"),
             Some(State::Freefall) => Some("Fall"),
             Some(State::Swimming) => Some(if speed < 0.5 { "SwimIdle" } else { "Swim" }),
+            // A state machine without a Climb state stands still on it.
+            Some(State::Climbing) => Some(if has("Climb") { "Climb" } else { "Idle" }),
             _ => None,
         };
         let playing = self.playing.get(&humanoid).copied();
@@ -999,6 +1005,9 @@ fn derive(
     }
     if controllers.swimming(controller) {
         return State::Swimming;
+    }
+    if controllers.climbing(controller) {
+        return State::Climbing;
     }
     match controllers.in_air(controller) {
         Some(rising) if rising > 0.0 => State::Jumping,
