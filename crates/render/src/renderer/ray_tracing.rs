@@ -1878,7 +1878,7 @@ impl Default for TextureAverages {
         Self {
             known: FxHashMap::default(),
             colors: TextureJobs::new("ray traced surfaces: texture colors", |texture| {
-                Vec3::from(average_color(texture.rgba()))
+                Vec3::from(average_color(texture.rgba(), texture.size().0))
                     .extend(1.0)
                     .to_array()
             }),
@@ -1899,7 +1899,7 @@ impl TextureAverages {
             self.colors.start(texture);
             return None;
         }
-        let average = Vec3::from(average_color(texture.rgba()));
+        let average = Vec3::from(average_color(texture.rgba(), texture.size().0));
         self.known.insert(key, average.extend(1.0).to_array());
         Some(average)
     }
@@ -1909,7 +1909,7 @@ impl TextureAverages {
         *self
             .known
             .entry(weights.key())
-            .or_insert_with(|| average_channels(weights.rgba()))
+            .or_insert_with(|| average_channels(weights.rgba(), weights.size().0))
     }
 
     /// Takes in the colors worked out away from the frame since the last.
@@ -1972,39 +1972,59 @@ fn terrain_color(
     (total > 0.0).then(|| sum / total)
 }
 
-/// The average of each channel of `rgba` (plain values, not colors), from
-/// at most about 4,096 pixels spread over it.
-pub(super) fn average_channels(rgba: &[u8]) -> [f32; 4] {
+/// About 4,096 of `rgba`'s pixels (`width` a row), spread evenly over the
+/// picture in both directions and in no rows or columns of their own: the
+/// R2 sequence (Martin Roberts' plastic-number points), which no regular
+/// layout of an atlas lines up with. Every `pixels / 4096`th pixel in a
+/// row, as before 2026-12-02, fell in a few columns on a power-of-two
+/// picture (2048 wide: 0, 512, 1024 and 1536 only), which on a leaf atlas
+/// are the see-through gaps between its leaves, so the rays found every
+/// tree in Overgrown Street's forest mid grey.
+fn spread_pixels(rgba: &[u8], width: u32) -> impl Iterator<Item = &[u8]> {
+    const SAMPLES: usize = 4096;
+    // 1/g and 1/g² for g the plastic number, the root of g³ = g + 1.
+    const STEP: [f64; 2] = [0.754_877_666_246_693, 0.569_840_290_998_053];
     let pixels = rgba.len() / 4;
-    if pixels == 0 {
-        return [0.0; 4];
-    }
-    let step = (pixels / 4096).max(1);
+    let width = (width as usize).clamp(1, pixels.max(1));
+    let height = pixels / width;
+    let count = if height == 0 { 0 } else { SAMPLES.min(pixels) };
+    (0..count).map(move |i| {
+        let at = |step: f64, size: usize| {
+            let unit = (0.5 + step * i as f64).fract();
+            ((unit * size as f64) as usize).min(size - 1)
+        };
+        let (x, y) = (at(STEP[0], width), at(STEP[1], height));
+        let index = (y * width + x) * 4;
+        &rgba[index..index + 4]
+    })
+}
+
+/// The average of each channel of `rgba` (plain values, not colors, `width`
+/// a row), from about 4,096 pixels spread over it ([`spread_pixels`]).
+pub(super) fn average_channels(rgba: &[u8], width: u32) -> [f32; 4] {
     let mut sum = [0.0f32; 4];
     let mut count = 0.0;
-    for pixel in rgba.chunks_exact(4).step_by(step) {
+    for pixel in spread_pixels(rgba, width) {
         for (total, &value) in sum.iter_mut().zip(pixel) {
             *total += f32::from(value) / 255.0;
         }
         count += 1.0;
     }
+    if count == 0.0 {
+        return [0.0; 4];
+    }
     sum.map(|total| total / count)
 }
 
-/// The average of sRGB `rgba` pixels in linear light, from at most about
-/// 4,096 of them spread over the picture, each counted by its opacity: a
-/// leaf atlas's see-through background (often black or white) isn't the
-/// leaf's color, and counted whole it greyed and darkened every leaf the
-/// rays hit. Mid grey if there are none.
-pub(super) fn average_color(rgba: &[u8]) -> [f32; 3] {
-    let pixels = rgba.len() / 4;
-    if pixels == 0 {
-        return [0.5; 3];
-    }
-    let step = (pixels / 4096).max(1);
+/// The average of sRGB `rgba` pixels (`width` a row) in linear light, from
+/// about 4,096 of them spread over the picture ([`spread_pixels`]), each
+/// counted by its opacity: a leaf atlas's see-through background (often
+/// black or white) isn't the leaf's color, and counted whole it greyed and
+/// darkened every leaf the rays hit. Mid grey if there are none.
+pub(super) fn average_color(rgba: &[u8], width: u32) -> [f32; 3] {
     let mut sum = Vec3::ZERO;
     let mut count = 0.0;
-    for pixel in rgba.chunks_exact(4).step_by(step) {
+    for pixel in spread_pixels(rgba, width) {
         let srgb = [pixel[0], pixel[1], pixel[2]].map(|c| f32::from(c) / 255.0);
         let weight = f32::from(pixel[3]) / 255.0;
         sum += super::lighting::linear_color(srgb) * weight;
