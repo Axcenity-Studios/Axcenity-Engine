@@ -382,7 +382,8 @@ fn ap0_cars() {
 #[test]
 #[ignore]
 fn ap0_rapier_soft_bodies() {
-    let scenes: [(&str, Box<dyn Fn() -> SoftBodyBuilder>); 4] = [
+    type Make = Box<dyn Fn() -> SoftBodyBuilder>;
+    let scenes: [(&str, Make); 4] = [
         (
             "rope 64 particles, 20 units, one end pinned",
             Box::new(|| {
