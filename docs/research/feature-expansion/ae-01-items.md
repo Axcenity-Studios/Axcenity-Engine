@@ -2,7 +2,7 @@
 
 Feature expansion AE-01.2 ([roadmap](README.md), wave 1, item 5), after the shared foundations of [ae-01-gameplay.md](ae-01-gameplay.md). It follows AE-D2 (approved 2026-12-02): item **definitions** live in typed data tables, item **instances** are server-held records with stable IDs, and Instances exist only for what lies in the world or is in hand. Tools stay as they are.
 
-**State (2026-12-02):** designed; PR 1 built (`core::items`, the `items` kind, saving in slots); PR 2 built (`ItemContainer` with `Slots`, `MaxWeight`, `Accepts`; ItemService's transactions, reads and `Changed`; the ledger); PR 3 built (records to the devices that may see them, `Public`, players' requests as `RequestMove`, `RequestSplit` and `RequestSwap`). PR 4 built (players' containers kept per UserId with `SaveWithPlayer`; PlayerSetup's ItemContainers copied into each joining Player, so a game's `Backpack` is a container it puts there rather than one every game gets). `OpenFor` comes with the UI kit (PR 6); drop and pickup is PR 5. `StartingItems` and `EquipmentSlots` come with the PRs that use them. No choice here needs Paul: every default below follows AE-D2 and the brief's rules (server authority, performance as acceptance, no duplication). Anything that would change a game's design is a property with today's behaviour as its default.
+**State (2026-12-02):** designed; PR 1 built (`core::items`, the `items` kind, saving in slots); PR 2 built (`ItemContainer` with `Slots`, `MaxWeight`, `Accepts`; ItemService's transactions, reads and `Changed`; the ledger); PR 3 built (records to the devices that may see them, `Public`, players' requests as `RequestMove`, `RequestSplit` and `RequestSwap`). PR 4 built (players' containers kept per UserId with `SaveWithPlayer`; PlayerSetup's ItemContainers copied into each joining Player, so a game's `Backpack` is a container it puts there rather than one every game gets). `OpenFor` comes with the UI kit (PR 6); PR 5 built (world items: `Drop`, `Pickup`, the `Pickup` prompt, `RequestDrop`, `RequestPickup`; a world item is a Model holding a Public `WorldItem` container, so replication and slots need nothing new). Tool items in hand move to equipment (PR 6); touch pickup isn't built (the prompt is). `StartingItems` and `EquipmentSlots` come with the PRs that use them. No choice here needs Paul: every default below follows AE-D2 and the brief's rules (server authority, performance as acceptance, no duplication). Anything that would change a game's design is a property with today's behaviour as its default.
 
 ## What exists
 
@@ -127,7 +127,7 @@ Unit tests per operation; conservation tests (seeded random sequences, thousands
 2. `ItemContainer` and ItemService's transactions (`Give`, `Take`, `Move`, `Split`, `Swap`, `MoveAll`, reads, `Changed`), slots, weight and `Accepts`; conservation tests.
 3. Network: records to the devices that may see them, players' requests (built as generic game system requests, `MessageKind::Request`, with ItemService's `RequestMove`, `RequestSplit`, `RequestSwap` and `RequestRefused`; reach is 12 studs).
 4. Players' containers saved per UserId (`SaveWithPlayer`) and PlayerSetup containers copied into each Player.
-5. Drop and pickup (WorldItem), Tool items in hand.
-6. Equipment: slots, `Requires`, `Stat.` modifiers.
+5. Drop and pickup (world items with a `Pickup` prompt).
+6. Equipment: slots, `Requires`, `Stat.` modifiers; Tool items in hand.
 7. UI kit ItemGrid and EquipmentPanel; editor Insert and pickers; Asset Check.
 8. The `items` sample with game tests, the benchmark, docs and wiki.

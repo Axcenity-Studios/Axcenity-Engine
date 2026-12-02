@@ -122,6 +122,22 @@ ItemService:Weight(container: Instance): number
 
 What the container's items weigh together.
 
+#### Drop
+
+```luau
+ItemService:Drop(container: Instance, id: number, count: number?, position: Vector3?): (Instance?, string?)
+```
+
+Drops `count` (all) of the record `id` into the world at `position` (with none: a little ahead of the character of the Player the container is in), as a world item: a Model in the Workspace with a part, a `Pickup` InteractPrompt and a Public ItemContainer named `WorldItem` holding the record. Returns the Model, or nil and why. The record moves, so nothing is made or lost. Scripts only.
+
+#### Pickup
+
+```luau
+ItemService:Pickup(worldItem: Instance, container: Instance): (boolean, string?)
+```
+
+Moves everything in the world item (its Model) into the container, all or nothing; the Model goes once it's empty. A player picks one up with its `Pickup` prompt, into the first ItemContainer directly in their Player that takes it. Scripts only.
+
 #### RequestMove
 
 ```luau
@@ -137,6 +153,22 @@ ItemService:RequestSplit(container: Instance, id: number, count: number): boolea
 ```
 
 From a ClientScript: asks the server to split `count` off the record `id`, as `Split` does, in a container the local player may use. Returns whether it asked.
+
+#### RequestDrop
+
+```luau
+ItemService:RequestDrop(container: Instance, id: number, count: number?): boolean
+```
+
+From a ClientScript: asks the server to drop `count` (all) of the record `id` from a container the local player may use, a little ahead of their character. Returns whether it asked.
+
+#### RequestPickup
+
+```luau
+ItemService:RequestPickup(worldItem: Instance): boolean
+```
+
+From a ClientScript: asks the server to pick up the world item (its Model) into the local player's own containers, as its `Pickup` prompt does. It must be within 12 studs of their character. Returns whether it asked.
 
 #### RequestSwap
 
