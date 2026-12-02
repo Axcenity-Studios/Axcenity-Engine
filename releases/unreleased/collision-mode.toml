@@ -1,0 +1,9 @@
+category = "feature"
+subsystem = "physics"
+title = "Characters can sweep their whole body for walls"
+details = "Character controllers have a CollisionMode setting. \"Rays\", the default, finds walls as before, with rays at a few heights, so a thin rail or a pillar between them can be walked into. \"Sweep\" also sweeps the character's body shape along each move, so those stop it too, while steps, slopes and corners work the same. It costs a little more each step, only for characters that use it. Multiplayer predicts it. Games on this version can't play with older ones (network protocol 34)."
+features = ["gameplay.humanoid"]
+prs = [741]
+stability = "experimental"
+public = true
+evidence = "verified"
