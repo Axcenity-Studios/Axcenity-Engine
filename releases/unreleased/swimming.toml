@@ -1,7 +1,7 @@
 category = "feature"
 subsystem = "physics"
 title = "Characters swim"
-details = "A character in water deeper than its chest swims: across at SwimSpeed, up with Jump and down with Crouch at SwimVerticalSpeed, and otherwise floating with the surface at its chest. It walks out up a bank, Jump at the surface leaps out, and a fall into deep water is slowed with no landing or fall damage. The water's current carries swimmers, and water with Swimmable off is walked through. The Avatar's state is Swimming, which plays the Swim and SwimIdle animations. SwimDepth, SwimSpeed and SwimVerticalSpeed are new on both character controllers. Multiplayer predicts swimming and the server's movement checks allow it. Games on this version can't play with older ones (network protocol 22)."
+details = "A character in water deeper than its chest swims: across at SwimSpeed, up with Jump and down with Crouch at SwimVerticalSpeed, and otherwise floating with the surface at its chest. It walks out up a bank, Jump at the surface leaps out, and a fall into deep water is slowed with no landing or fall damage. The water's current carries swimmers, and water with Swimmable off is walked through. The Avatar's state is Swimming, which plays the Swim and SwimIdle animations. SwimDepth, SwimSpeed and SwimVerticalSpeed are new on both character controllers. Multiplayer predicts swimming and the server's movement checks allow it. Games on this version can't play with older ones (network protocol 23)."
 features = ["physics.water"]
 prs = [724]
 stability = "experimental"

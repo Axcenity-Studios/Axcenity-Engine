@@ -1,6 +1,6 @@
 # Wind and swaying plants
 
-Plants bend in the wind in the vertex shader (graphics Phase 28). The wind is the Workspace's `GlobalWind` (units a second), the same wind that blows particles, rain and snow and carries the clouds. Nothing about it is saved apart from `GlobalWind` and a material file's `sway`.
+Plants bend in the wind in the vertex shader (graphics Phase 28). The wind is the Workspace's `GlobalWind` (units a second), the same wind that blows particles, rain and snow and carries the clouds. Nothing about it is saved apart from `GlobalWind` and a material file's `sway`. In the editor, the **wind dial** under the view cube shows it on the ground and sets it by dragging (direction and strength, one undo step a drag; `docs/editor/transforms.md`).
 
 ## What sways
 
