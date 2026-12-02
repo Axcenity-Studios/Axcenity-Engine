@@ -1127,3 +1127,74 @@ fn the_contacts_and_bodies_overlays_draw_what_the_simulation_is_doing() {
     assert!((4..=5).contains(&bodies), "{bodies}");
     assert_eq!(drawn(crate::viewport::OverlayToggles::default()), 0);
 }
+
+#[test]
+fn the_water_overlay_draws_where_water_holds_a_part_up() {
+    use axcenity_render::Camera;
+    use axcenity_render::glam::Vec3;
+
+    let mut world = World::new();
+    let pool = world.create(ClassName::WaterVolume).unwrap();
+    world.set_parent(pool, Some(world.workspace())).unwrap();
+    for (name, value) in [
+        ("Position", Vector3::new(0.0, -5.0, 0.0)),
+        ("Size", Vector3::new(40.0, 10.0, 40.0)),
+    ] {
+        world
+            .set_property(pool, name, Value::Vector3(value))
+            .unwrap();
+    }
+    // A Wood plank: it floats.
+    let plank = world.create(ClassName::Part).unwrap();
+    world.set_parent(plank, Some(world.workspace())).unwrap();
+    for (name, value) in [
+        ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
+        ("Size", Value::Vector3(Vector3::new(6.0, 1.0, 6.0))),
+        ("Material", Value::Material(axcenity_core::Material::Wood)),
+    ] {
+        world.set_property(plank, name, value).unwrap();
+    }
+    let mut output = Output::default();
+    let mut game = play(&world, &[], 1, &mut output);
+    no_character(game.world_mut());
+    for _ in 0..60 {
+        game.frame(
+            1.0 / 60.0,
+            &[],
+            MoveInput::default(),
+            CameraState::default(),
+            &mut output,
+        )
+        .unwrap();
+    }
+    let view = game.physics_debug();
+    assert!(
+        view.floats.iter().any(|point| point.push > 0.0),
+        "it floats"
+    );
+
+    let ctx = crate::theme::test_context();
+    let camera = Camera {
+        position: Vec3::new(0.0, 10.0, 20.0),
+        look_at: Vec3::ZERO,
+        fov_y_degrees: 60.0,
+    };
+    let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0));
+    let screen = crate::screen::Screen::new(camera, rect);
+    let output = crate::theme::run(&ctx, egui::RawInput::default(), |ui| {
+        let ctx = &ui.ctx().clone();
+        let painter = ctx.layer_painter(egui::LayerId::background());
+        crate::viewport::paint_physics(
+            &painter,
+            &screen,
+            &view,
+            crate::viewport::OverlayToggles {
+                water: true,
+                ..Default::default()
+            },
+        );
+    });
+    // A dot for each point, and an arrow for each one the water pushes.
+    let pushed = view.floats.iter().filter(|point| point.push > 0.0).count();
+    assert_eq!(output.shapes.len(), view.floats.len() + pushed);
+}
