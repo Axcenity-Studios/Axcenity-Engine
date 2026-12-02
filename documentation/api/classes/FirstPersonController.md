@@ -126,6 +126,14 @@ FirstPersonController.SwimVerticalSpeed: number
 
 How fast the character swims up (holding Jump) or down (holding Crouch), in units a second. Jump at the surface leaps out of the water, as from the ground.
 
+#### PushForce
+
+```luau
+FirstPersonController.PushForce: number
+```
+
+How hard the character pushes the loose (unanchored) parts it walks into, in force units: each step a part gains PushForce × the step's seconds ÷ its assembly's mass in speed, never more than the character walks into it. 0 (the default) doesn't push, so loose parts stop the character like walls. Around 1500 slides a 1 × 1 × 1 Plastic crate ahead at WalkSpeed; a part far heavier than the push holds still.
+
 #### Sit
 
 ```luau

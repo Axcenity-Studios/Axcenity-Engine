@@ -290,6 +290,7 @@ fn motion_and_an_owners_motion_survive_damaged_bytes() {
         motion: motion(),
         running: true,
         seat: Some(42),
+        pushes: vec![(7, [3.0, -1.5])],
     };
     fuzz(0x5eed_0004, &[owned.to_bytes()], |bytes| {
         Owned::from_bytes(bytes).is_some()

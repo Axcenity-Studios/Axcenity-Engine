@@ -30,6 +30,7 @@ use axcenity_physics::{GRAVITY, QueryParams, RayHit, gravity, raycast};
 
 pub mod camera;
 mod predict;
+mod push;
 pub mod rig;
 mod seat;
 mod swim;
@@ -425,6 +426,9 @@ pub struct Controllers {
     camera_reach: Option<(InstanceId, f32)>,
     /// The world's water, read again only when it changes (AP1d).
     water: WaterCache,
+    /// The loose parts this frame's step pushed and how their velocity
+    /// changed (AP2a, [`Controllers::take_pushes`]).
+    pushes: Vec<(InstanceId, Vector3)>,
 }
 
 impl Controllers {
@@ -531,6 +535,7 @@ impl Controllers {
         self.headings.retain(|id, _| world.get(*id).is_some());
         self.footings.retain(|id, _| world.get(*id).is_some());
         self.intents.clear();
+        self.pushes.clear();
         let active = self.active_of(world);
         self.update_seats(world, assets, active, input.jump);
         // Controllers without input move once something asks them to,
@@ -804,10 +809,24 @@ impl Controllers {
             fall.grounded = false;
             fall.airborne = true;
         }
+        let mut pushing = push::Pushing::new(number(world, id, "PushForce").unwrap_or(0.0));
         let slices = (dx.hypot(dz) / MAX_SLICE).ceil().clamp(1.0, MAX_SLICES);
         for _ in 0..slices as usize {
             let (sx, sz) = (dx / slices, dz / slices);
-            move_slice(world, assets, &mut body, &limits, fall, sx, sz, dt / slices);
+            move_slice(
+                world,
+                assets,
+                &mut body,
+                &limits,
+                fall,
+                &mut pushing,
+                (sx, sz),
+                dt / slices,
+            );
+        }
+        if dt > 0.0 {
+            let pushed = pushing.push(world, assets, dx.hypot(dz) / dt, dt);
+            self.pushes.extend(pushed);
         }
         if let Some(speed) = fall.landed.take() {
             self.landings.push((id, speed));
@@ -834,6 +853,14 @@ impl Controllers {
             Some(footing) => self.footings.insert(id, footing),
             None => self.footings.remove(&id),
         };
+    }
+
+    /// The loose parts the last [`step`](Self::step) pushed (AP2a,
+    /// `PushForce`), each with how its `AssemblyLinearVelocity` changed.
+    /// The step has already changed it; a multiplayer device sends these
+    /// for the server to make the same push.
+    pub fn take_pushes(&mut self) -> Vec<(InstanceId, Vector3)> {
+        std::mem::take(&mut self.pushes)
     }
 
     /// The way the character `id` drives faces after this step's share of
@@ -1672,7 +1699,8 @@ fn heading(dx: f32, dz: f32) -> Option<(f32, f32)> {
     (len >= 1e-5).then(|| (dx / len, dz / len))
 }
 
-/// One slice of a step: across, then up or down.
+/// One slice of a step: across, then up or down. Loose parts it walks
+/// into are noted in `pushing`.
 #[allow(clippy::too_many_arguments)]
 fn move_slice(
     world: &mut World,
@@ -1680,11 +1708,11 @@ fn move_slice(
     body: &mut Body,
     limits: &Limits,
     fall: &mut Fall,
-    dx: f32,
-    dz: f32,
+    pushing: &mut push::Pushing,
+    (dx, dz): (f32, f32),
     dt: f32,
 ) {
-    let (dx, dz) = walls(world, assets, body, limits, dx, dz);
+    let (dx, dz) = walls(world, assets, body, limits, pushing, dx, dz);
     body.shift(world, dx, 0.0, dz);
     let ahead = heading(dx, dz);
     if fall.grounded {
@@ -1797,12 +1825,14 @@ fn wall_heights(body: &Body, limits: &Limits) -> Vec<f32> {
 
 /// The move left after walls and slopes too steep to climb, which stop the
 /// character and let it slide along them. A low face it can stand on top
-/// of is a step, and does not stop it.
+/// of is a step, and does not stop it. Loose parts among the walls go
+/// into `pushing` (the rays reach only as far as this move takes the body).
 fn walls(
     world: &World,
     assets: &Assets,
     body: &Body,
     limits: &Limits,
+    pushing: &mut push::Pushing,
     dx: f32,
     dz: f32,
 ) -> (f32, f32) {
@@ -1814,6 +1844,7 @@ fn walls(
         if let Some(hit) = ray_across(world, assets, body, y, dx, dz)
             && !limits.walkable(hit.normal)
         {
+            pushing.note(world, &hit, dx, dz);
             (dx, dz) = slide(dx, dz, dx.hypot(dz), body.radius, hit);
         }
     }
@@ -1822,8 +1853,10 @@ fn walls(
     };
     if let Some(hit) = ray_across(world, assets, body, body.feet_y + SKIN, dx, dz)
         && !limits.walkable(hit.normal)
-        && !can_step(world, assets, body, limits, hit, ahead)
+        // A loose part this character pushes is pushed, not stepped onto.
+        && (pushing.takes(world, hit.instance) || !can_step(world, assets, body, limits, hit, ahead))
     {
+        pushing.note(world, &hit, dx, dz);
         (dx, dz) = slide(dx, dz, dx.hypot(dz), body.radius, hit);
     }
     (dx, dz)
