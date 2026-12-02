@@ -107,6 +107,7 @@ impl FloodConnection {
                 defaults: class_defaults(),
                 rejoin: 0,
                 content: String::new(),
+                room: String::new(),
             },
             said: false,
             started: Instant::now(),

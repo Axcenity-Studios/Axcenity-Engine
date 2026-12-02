@@ -155,6 +155,7 @@ fn messages() -> Vec<Message> {
             defaults: crate::handshake::class_defaults(),
             rejoin: 9,
             content: String::new(),
+            room: String::new(),
         },
         Message::Welcome {
             you: peer(2, "Ann"),
