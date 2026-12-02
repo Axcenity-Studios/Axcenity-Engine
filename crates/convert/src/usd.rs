@@ -41,6 +41,7 @@ pub(crate) fn convert(path: &Path) -> Result<Converted, ConvertError> {
         .ok_or_else(|| ConvertError::Usd("its path isn't valid text".into()))?;
     let stage = usd::Stage::builder()
         .schema_registry(openusd_schemas::schema_registry())
+        .resolver(resolver::Confined::new())
         .open(text)
         .map_err(|err| ConvertError::Usd(err.to_string()))?;
     let mut reader = Reader::new(&stage, path);
@@ -978,6 +979,8 @@ fn ints(value: &sdf::Value) -> Option<Vec<i32>> {
         _ => None,
     }
 }
+
+mod resolver;
 
 #[cfg(test)]
 mod tests;
