@@ -15,7 +15,7 @@ Third-party crates pinned in the root `Cargo.toml` `[workspace.dependencies]` (v
 
 | Area | Crate (pin) | Used by | License | Notes |
 |---|---|---|---|---|
-| GPU | `wgpu` 30 (M12, PR #104) | render, editor (via eframe) | MIT/Apache | Moves with winit and eframe |
+| GPU | `wgpu` 30 (M12, PR #104); its `wgpu-hal` 30.0.1 **patched** from `vendor/wgpu-hal` (`[patch.crates-io]`) so DirectX 12 keeps DXC's compiled shaders on disk between launches; see `vendor/README.md` | render, editor (via eframe) | MIT/Apache | Moves with winit and eframe; re-copy wgpu-hal with every wgpu upgrade |
 | Window | `winit` 0.30 | player, editor | Apache | Left out of the workspace hack so the server builds no window crates |
 | Editor shell | `eframe` 0.36 (wgpu backend, persistence, accesskit, wayland, x11), `egui_dock` 0.21, `egui-phosphor` 0.14, `rfd` 0.17 | editor, editor-kit (eframe, egui-phosphor) | MIT/Apache | Upgrade together with wgpu |
 | macOS menu bar | `muda` 0.21, `objc2` 0.6, `objc2-app-kit` 0.3, `objc2-foundation` 0.3 (macOS only) | editor | MIT/Apache (muda Apache-2.0 OR MIT) | The system menu bar and the title bar's double-click setting; versions are the ones rfd and winit already pull in |
