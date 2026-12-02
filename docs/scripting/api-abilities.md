@@ -11,7 +11,7 @@ An `Ability` in a Model or a Player. Its **holders** are that parent, plus that 
 | `Cooldown` | Seconds after activating before it can activate again. |
 | `CostAttribute`, `CostAmount` | Activating spends `CostAmount` of the first holder's number attribute `CostAttribute` (Mana 20). Less than that blocks it. Empty costs nothing. |
 | `ActivationKey` | The input map action that activates it for the player who holds it. Empty: scripts only. |
-| `BlockedByTags` | Comma-separated tags; any holder having one blocks it (`Stunned`). |
+| `BlockedByTags` | Comma-separated tags; any holder having one, or a tag under one (`Status` blocks `Status.Stunned`), blocks it (`Stunned`). |
 | `GrantsTags`, `Duration` | While active (`Duration` seconds after activating), the character (else the parent) has these tags. Duration 0 ends at once. |
 | `Icon` | The ability bar's picture; empty shows its Name. |
 | `CooldownLeft`, `Active` | Read-only, kept by the server. |

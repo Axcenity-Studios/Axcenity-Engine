@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "gameplay"
+title = "Scripts can check one shared kind of condition"
+details = "GameplayService:Check(condition, subject, other?) tests a condition written as JSON text or a Lua table and returns true, or false and why in words (\"its Mana is 5, below 20\"). all, any and not combine conditions; tag matches a tag or one under it, attribute compares with atLeast, atMost or equals, and of = \"other\" reads the second Instance. Abilities, quests, shops and AI will share it."
+features = ["gameplay.framework"]
+prs = [711]
