@@ -503,6 +503,21 @@ impl Session {
                     axcenity_ui::UiEvent::PlaySound(sound_id) => {
                         self.ui_sounds.push(SoundAction::PlayOnce { sound_id });
                     }
+                    axcenity_ui::UiEvent::ItemDropped {
+                        from,
+                        to,
+                        item,
+                        cell,
+                    } => axcenity_gameplay::item_dropped(
+                        &mut self.sim.scripts,
+                        &mut self.sim.world,
+                        axcenity_gameplay::GridDrop {
+                            from,
+                            to,
+                            item,
+                            cell,
+                        },
+                    ),
                 }
                 self.forward_output(output);
             }

@@ -17,6 +17,7 @@ mod gamepad;
 mod hotbar;
 mod hud_look;
 mod interact;
+mod item_grid;
 pub mod kit;
 mod leaderboard;
 mod loading;
@@ -46,6 +47,7 @@ pub use interact::{
     FOCUS_RING_COLOR, NavKey, SCROLL_DRAG_SLOP, TOOLTIP_DELAY, UiCursor, UiEvent, UiInput,
     UiInteraction, UiNavigated, UiScrolled, UiState,
 };
+pub use item_grid::GridCells;
 pub use leaderboard::{LEADERSTATS, SCOREBOARD, leaderboard_items};
 pub use loading::LoadingGui;
 pub use overlay::{OverlayView, overlay_items};
@@ -167,6 +169,8 @@ pub struct UiLayout {
     /// matches no Frame. The same text can repeat every frame; callers
     /// should show each distinct line once.
     pub warnings: Vec<String>,
+    /// Where each ItemGrid's cells are, for dragging items between them.
+    pub item_grids: Vec<GridCells>,
 }
 
 impl UiLayout {
@@ -1475,6 +1479,18 @@ fn place_element(
             &mut out.warnings,
         );
     }
+    if instance.class() == ClassName::ItemGrid {
+        item_grid::lay_out_item_grid(
+            world,
+            id,
+            rect,
+            styles,
+            inherited.opacity,
+            stylesheets,
+            pseudo,
+            out,
+        );
+    }
     if instance.class().is_value_widget() {
         let opacity = inherited.opacity;
         out.elements[elements].track =
@@ -1553,6 +1569,7 @@ fn is_widget(class: ClassName) -> bool {
             | ClassName::Toggle
             | ClassName::Dropdown
             | ClassName::ProgressBar
+            | ClassName::ItemGrid
     )
 }
 
@@ -1863,6 +1880,8 @@ fn finite(value: f32) -> f32 {
 mod accessibility_tests;
 #[cfg(test)]
 mod focus_tests;
+#[cfg(test)]
+mod item_grid_tests;
 #[cfg(test)]
 mod layering_tests;
 #[cfg(test)]

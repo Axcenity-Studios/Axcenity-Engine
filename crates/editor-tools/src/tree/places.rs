@@ -36,8 +36,11 @@ pub enum Place {
     ServerStorage,
     /// ServerScriptService: the server's Scripts.
     ServerScripts,
-    /// StarterPlayer or StarterPlayerScripts: the player's LocalScripts.
+    /// StarterPlayerScripts: the player's LocalScripts.
     PlayerScripts,
+    /// StarterPlayer (PlayerSetup): what each joining Player gets, such
+    /// as a Backpack ItemContainer, and LocalScripts.
+    PlayerSetup,
     /// SoundService: the audio buses.
     SoundService,
     /// A SoundGroup: an audio bus.
@@ -121,6 +124,7 @@ const MODEL: &[Insertable] = &[
     Insertable::Ability,
     Insertable::Effect,
     Insertable::Inventory,
+    Insertable::ItemContainer,
     Insertable::ThirdPersonController,
     Insertable::FirstPersonController,
     Insertable::NavigationAgent,
@@ -189,6 +193,7 @@ const UI: &[Insertable] = &[
     Insertable::Toggle,
     Insertable::Dropdown,
     Insertable::ProgressBar,
+    Insertable::ItemGrid,
     Insertable::Animation,
 ];
 
@@ -295,6 +300,11 @@ pub const FITS: &[Fits] = &[
         scripts: &[ClassName::LocalScript],
     },
     Fits {
+        place: Place::PlayerSetup,
+        objects: &[&[Insertable::ItemContainer]],
+        scripts: &[ClassName::LocalScript],
+    },
+    Fits {
         place: Place::SoundService,
         objects: &[&[Insertable::SoundGroup], SOUND_EFFECTS],
         scripts: &[],
@@ -362,7 +372,7 @@ pub fn place_of(world: &World, id: InstanceId) -> Place {
         (world.replicated_storage(), Place::ReplicatedStorage),
         (world.server_storage(), Place::ServerStorage),
         (world.server_script_service(), Place::ServerScripts),
-        (world.starter_player(), Place::PlayerScripts),
+        (world.starter_player(), Place::PlayerSetup),
         (world.starter_player_scripts(), Place::PlayerScripts),
         (world.sound_service(), Place::SoundService),
         (world.teams(), Place::Teams),
@@ -455,6 +465,7 @@ mod tests {
             Place::ServerStorage,
             Place::ServerScripts,
             Place::PlayerScripts,
+            Place::PlayerSetup,
             Place::SoundService,
             Place::SoundGroup,
             Place::Sound,
@@ -488,7 +499,9 @@ mod tests {
     fn services_offer_what_belongs_in_them() {
         let world = World::new();
         let place = |id| place_of(&world, id);
-        assert_eq!(place(world.starter_player()), Place::PlayerScripts);
+        assert_eq!(place(world.starter_player()), Place::PlayerSetup);
+        assert!(place(world.starter_player()).takes(Insertable::ItemContainer));
+        assert!(!place(world.starter_player_scripts()).takes(Insertable::ItemContainer));
         assert!(place(world.starter_player()).takes_script(ClassName::LocalScript));
         assert!(!place(world.starter_player()).takes(Insertable::Vehicle));
         assert!(!place(world.starter_player()).takes(Insertable::Part(PartType::Block)));

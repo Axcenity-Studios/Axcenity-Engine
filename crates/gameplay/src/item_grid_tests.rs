@@ -78,7 +78,11 @@ fn setup() -> Setup {
     let backpack = child(&mut world, player, ClassName::ItemContainer, "Backpack");
     let gear = child(&mut world, player, ClassName::ItemContainer, "Equipment");
     world
-        .set_property(gear, "EquipmentSlots", Value::String("Head, MainHand".into()))
+        .set_property(
+            gear,
+            "EquipmentSlots",
+            Value::String("Head, MainHand".into()),
+        )
         .unwrap();
     let mut ledger = Ledger::default();
     for (item, count) in [("loot:sword", 1), ("loot:helm", 1), ("loot:heal", 3)] {
@@ -98,7 +102,11 @@ fn setup() -> Setup {
     let bag_grid = child(&mut world, screen, ClassName::ItemGrid, "Bag");
     let gear_grid = child(&mut world, screen, ClassName::ItemGrid, "Gear");
     world
-        .set_property(gear_grid, "ContainerName", Value::String("Equipment".into()))
+        .set_property(
+            gear_grid,
+            "ContainerName",
+            Value::String("Equipment".into()),
+        )
         .unwrap();
     runtime.step(&mut world, 0.0);
     Setup {
