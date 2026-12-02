@@ -1,0 +1,9 @@
+category = "feature"
+subsystem = "physics"
+title = "Characters can wall jump and slide down steep slopes"
+details = "Two new character settings, both off by default. WallJump lets a character press Jump in the air beside a wall to leap up again, kicked away from the wall; jumping between two walls climbs them. SlopeSlide makes a character on ground too steep to stand on slide down it instead of standing still: it speeds up to its walking speed, can steer across the slope but not up it, and falls off the edge if there's one. The Avatar plays a Slide animation where the character has one. Multiplayer predicts both. Games on this version can't play with older ones (network protocol 37)."
+features = ["gameplay.humanoid"]
+prs = []
+stability = "experimental"
+public = true
+evidence = "verified"
