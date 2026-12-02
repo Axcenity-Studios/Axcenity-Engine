@@ -1,0 +1,633 @@
+//! Progressive fractures (advanced physics AP3b): a Fracture whose
+//! `DamageMode` is Progressive breaks a little at a time.
+//!
+//! Each hit past `Threshold` damages the pieces near it: its force (speed
+//! times the reduced mass, as for shattering) for a piece right there,
+//! falling off to nothing at [`Progressive::radius`]. Damage adds up. A
+//! piece past `Strength` breaks away from all its neighbours, and two
+//! neighbours part when their damage together passes `ConnectionStrength`
+//! times the face they share. The links (Generate's `.fracture.json`, AP3a)
+//! that are left split the pieces into connected groups.
+//!
+//! The first break replaces the part with its pieces (in `<part>Pieces`,
+//! as shattering does). A group holding a support of an anchored part stays
+//! anchored; every other group is let go as one welded assembly (one
+//! WeldConstraint per link of a spanning tree, so it's one rapier body),
+//! never as loose pieces while they're joined. A part that isn't anchored
+//! has no supports: its largest group carries on as the part did and the
+//! rest are debris. At most `MaxReleasesPerStep` anchored pieces are let go
+//! in one step; groups past it stay anchored until a later step. Let-go
+//! groups fade out over the last second of `DebrisLifetime`, and past
+//! `MaxActivePieces` the oldest go early.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use axcenity_assets::{Assets, FractureGraph, fracture_graph_path};
+use axcenity_core::{ClassName, Instance, InstanceId, Value, World};
+use rapier3d::glamx::Vec3;
+
+use crate::fracture::{FADE_SECONDS, Layout, debris_lifetime};
+use crate::{to_vec3, to_vector3};
+
+/// True if `fracture`'s `DamageMode` is Progressive.
+pub(crate) fn is_progressive(fracture: &Instance) -> bool {
+    matches!(
+        fracture.property("DamageMode"),
+        Some(Value::EnumItem(item)) if item.item == "Progressive"
+    )
+}
+
+/// A Progressive Fracture's settings, read when it's first hit.
+#[derive(Clone, Copy, Debug)]
+struct Settings {
+    strength: f32,
+    connection: f32,
+    max_releases: usize,
+    /// 0: no limit.
+    max_active: usize,
+    lifetime: f64,
+}
+
+impl Settings {
+    fn of(world: &World, fracture: InstanceId) -> Self {
+        let number = |name, default: f64| {
+            world
+                .get(fracture)
+                .and_then(|instance| instance.property(name))
+                .and_then(Value::as_number)
+                .filter(|n| n.is_finite())
+                .unwrap_or(default)
+        };
+        Self {
+            strength: number("Strength", 200.0).max(0.0) as f32,
+            connection: number("ConnectionStrength", 100.0).max(0.0) as f32,
+            max_releases: number("MaxReleasesPerStep", 16.0).max(1.0) as usize,
+            max_active: number("MaxActivePieces", 128.0).max(0.0) as usize,
+            lifetime: debris_lifetime(world, fracture),
+        }
+    }
+}
+
+/// A group of pieces let go, and how long ago.
+struct Released {
+    pieces: Vec<u32>,
+    age: f64,
+}
+
+/// The pieces once the part has broken.
+struct Split {
+    model: InstanceId,
+    /// By piece; `None` for one that's gone.
+    pieces: Vec<Option<InstanceId>>,
+    anchored: Vec<bool>,
+    /// The WeldConstraint holding each linked pair of let-go pieces.
+    welds: BTreeMap<(u32, u32), InstanceId>,
+    released: Vec<Released>,
+    /// Groups that lost their support but stay anchored for the budget,
+    /// or pieces gone: settle again in the next step.
+    waiting: bool,
+}
+
+/// A Progressive Fracture's damage and pieces.
+pub(crate) struct Progressive {
+    pub(crate) fracture: InstanceId,
+    settings: Settings,
+    layout: Layout,
+    graph: FractureGraph,
+    /// Each link's face in the world's units.
+    area: Vec<f32>,
+    /// Each piece's volume in the world's units.
+    volume: Vec<f32>,
+    /// How far a hit's damage reaches: twice a piece's size on average.
+    radius: f32,
+    damage: Vec<f32>,
+    alive: Vec<bool>,
+    supports: Vec<bool>,
+    /// The part's `Anchored` at the first hit.
+    anchored_part: bool,
+    split: Option<Split>,
+    /// Anchored pieces it may still let go in this step.
+    remaining: usize,
+}
+
+/// What one hit or step did.
+#[derive(Default)]
+pub(crate) struct Outcome {
+    /// The part broke for the first time.
+    pub(crate) first_break: bool,
+    /// Instances were made, let go or welded: physics must sync.
+    pub(crate) changed: bool,
+}
+
+impl Progressive {
+    /// The Fracture `fracture`'s state as its part is now. `None` if its
+    /// pieces or their connections can't be read (it shatters instead).
+    pub(crate) fn start(world: &World, assets: &Assets, fracture: InstanceId) -> Option<Self> {
+        let layout = Layout::of(world, assets, fracture)?;
+        let file = world
+            .get(fracture)?
+            .property("PiecesId")
+            .and_then(Value::as_str)?
+            .to_owned();
+        let path = fracture_graph_path(&assets.resolve(&file))?;
+        let text = String::from_utf8(assets.read_file(&path).ok()?).ok()?;
+        let graph = FractureGraph::from_json(&text).ok()?;
+        // The graph must name the pieces the file has, in its order.
+        if graph.pieces.len() != layout.placed.len()
+            || graph
+                .pieces
+                .iter()
+                .zip(&layout.placed)
+                .any(|(piece, (object, _, _))| piece.name != *object)
+        {
+            return None;
+        }
+        let scale = layout.scale;
+        let volume: Vec<f32> = graph
+            .pieces
+            .iter()
+            .map(|piece| piece.volume * scale.x * scale.y * scale.z)
+            .collect();
+        let area = graph
+            .links
+            .iter()
+            .map(|link| {
+                let n = Vec3::from(link.normal);
+                let stretched = Vec3::new(
+                    scale.y * scale.z * n.x,
+                    scale.x * scale.z * n.y,
+                    scale.x * scale.y * n.z,
+                );
+                link.area * stretched.length()
+            })
+            .collect();
+        let average = volume.iter().sum::<f32>() / volume.len().max(1) as f32;
+        let mut supports = vec![false; graph.pieces.len()];
+        for &piece in &graph.supports {
+            supports[piece as usize] = true;
+        }
+        let anchored_part = world
+            .get(layout.part)?
+            .property("Anchored")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        Some(Self {
+            fracture,
+            settings: Settings::of(world, fracture),
+            radius: 2.0 * average.max(1e-9).cbrt(),
+            damage: vec![0.0; graph.pieces.len()],
+            alive: vec![true; graph.links.len()],
+            area,
+            volume,
+            supports,
+            anchored_part,
+            remaining: Settings::of(world, fracture).max_releases,
+            graph,
+            layout,
+            split: None,
+        })
+    }
+
+    /// The pieces in the game, once it has broken.
+    pub(crate) fn pieces(&self) -> impl Iterator<Item = InstanceId> + '_ {
+        self.split
+            .iter()
+            .flat_map(|split| split.pieces.iter().flatten().copied())
+    }
+
+    /// True once nothing of it is left to break or age.
+    pub(crate) fn is_gone(&self, world: &World) -> bool {
+        match &self.split {
+            None => !world.contains(self.layout.part),
+            Some(split) => !world.contains(split.model),
+        }
+    }
+
+    /// Each piece's middle in the world now.
+    fn centers(&self, world: &World) -> Vec<Option<Vec3>> {
+        match &self.split {
+            None => self
+                .layout
+                .placed
+                .iter()
+                .map(|(_, center, _)| Some(*center))
+                .collect(),
+            Some(split) => split
+                .pieces
+                .iter()
+                .map(|piece| {
+                    world
+                        .get((*piece)?)?
+                        .property("Position")
+                        .and_then(Value::as_vector3)
+                        .map(to_vec3)
+                })
+                .collect(),
+        }
+    }
+
+    /// A new physics step: the budget of pieces to let go starts again.
+    pub(crate) fn new_step(&mut self) {
+        self.remaining = self.settings.max_releases;
+    }
+
+    /// A hit at `point` with `force`: damages the pieces near it, breaks
+    /// what it breaks and lets go what no longer holds (within this step's
+    /// `MaxReleasesPerStep`). `velocity` is the part's, for its pieces if
+    /// it breaks now and isn't anchored.
+    pub(crate) fn hit(
+        &mut self,
+        world: &mut World,
+        point: Vec3,
+        force: f32,
+        velocity: Vec3,
+    ) -> Outcome {
+        let centers = self.centers(world);
+        for (index, center) in centers.iter().enumerate() {
+            if let Some(center) = center {
+                let reach = 1.0 - center.distance(point) / self.radius;
+                if reach > 0.0 {
+                    self.damage[index] += force.max(0.0) * reach;
+                }
+            }
+        }
+        let mut broke = false;
+        for (index, link) in self.graph.links.iter().enumerate() {
+            if !self.alive[index] {
+                continue;
+            }
+            let (a, b) = (self.damage[link.a as usize], self.damage[link.b as usize]);
+            let gone = centers[link.a as usize].is_none() || centers[link.b as usize].is_none();
+            if gone
+                || a >= self.settings.strength
+                || b >= self.settings.strength
+                || a + b >= self.settings.connection * self.area[index]
+            {
+                self.alive[index] = false;
+                broke = true;
+            }
+        }
+        if !broke {
+            return Outcome::default();
+        }
+        let mut outcome = Outcome::default();
+        if self.split.is_none() {
+            if !self.break_part(world, velocity) {
+                return outcome;
+            }
+            outcome.first_break = true;
+        }
+        self.settle(world, Some((point, force)));
+        outcome.changed = true;
+        outcome
+    }
+
+    /// Breaks every link, as a script's `Shatter` does, and lets everything
+    /// go at once.
+    pub(crate) fn shatter_all(&mut self, world: &mut World, point: Vec3, force: f32) -> Outcome {
+        self.alive.iter_mut().for_each(|alive| *alive = false);
+        // Nothing holds on, supports included.
+        self.supports
+            .iter_mut()
+            .for_each(|support| *support = false);
+        let mut outcome = Outcome::default();
+        if self.split.is_none() {
+            let velocity = world
+                .get(self.layout.part)
+                .and_then(|part| part.property("AssemblyLinearVelocity"))
+                .and_then(Value::as_vector3)
+                .map_or(Vec3::ZERO, to_vec3);
+            if !self.break_part(world, velocity) {
+                return outcome;
+            }
+            outcome.first_break = true;
+        }
+        self.remaining = usize::MAX;
+        self.settle(world, Some((point, force)));
+        self.remaining = 0;
+        outcome.changed = true;
+        outcome
+    }
+
+    /// True if groups wait to be let go in a later step.
+    pub(crate) fn is_waiting(&self) -> bool {
+        self.split.as_ref().is_some_and(|split| split.waiting)
+    }
+
+    /// Lets go groups still waiting for the budget. True if it changed
+    /// anything.
+    pub(crate) fn release_waiting(&mut self, world: &mut World) -> bool {
+        if !self.split.as_ref().is_some_and(|split| split.waiting) {
+            return false;
+        }
+        self.settle(world, None);
+        true
+    }
+
+    /// Replaces the part with its pieces, all anchored if it was, all
+    /// moving at `velocity` if not. False if no piece could be made.
+    fn break_part(&mut self, world: &mut World, velocity: Vec3) -> bool {
+        let Some(model) = self.layout.model(world) else {
+            return false;
+        };
+        let pieces: Vec<Option<InstanceId>> = (0..self.layout.placed.len())
+            .map(|index| {
+                self.layout
+                    .make_piece(world, model, index, self.anchored_part, velocity)
+            })
+            .collect();
+        if pieces.iter().all(Option::is_none) {
+            let _ = world.destroy(model);
+            return false;
+        }
+        self.layout.replace_part(world, model);
+        self.split = Some(Split {
+            model,
+            anchored: vec![self.anchored_part; pieces.len()],
+            pieces,
+            welds: BTreeMap::new(),
+            released: Vec::new(),
+            waiting: false,
+        });
+        true
+    }
+
+    /// The groups of pieces the living links join, each in order, in
+    /// order of their first piece. Gone pieces are in none.
+    fn groups(&self) -> Vec<Vec<u32>> {
+        let split = self.split.as_ref();
+        let here = |piece: usize| split.is_none_or(|split| split.pieces[piece].is_some());
+        let mut around: Vec<Vec<u32>> = vec![Vec::new(); self.graph.pieces.len()];
+        for (link, alive) in self.graph.links.iter().zip(&self.alive) {
+            if *alive {
+                around[link.a as usize].push(link.b);
+                around[link.b as usize].push(link.a);
+            }
+        }
+        let mut seen = vec![false; self.graph.pieces.len()];
+        let mut groups = Vec::new();
+        for start in 0..self.graph.pieces.len() {
+            if seen[start] || !here(start) {
+                continue;
+            }
+            seen[start] = true;
+            let mut group = vec![start as u32];
+            let mut next = 0;
+            while next < group.len() {
+                let piece = group[next] as usize;
+                next += 1;
+                for &other in &around[piece] {
+                    if !seen[other as usize] && here(other as usize) {
+                        seen[other as usize] = true;
+                        group.push(other);
+                    }
+                }
+            }
+            group.sort_unstable();
+            groups.push(group);
+        }
+        groups
+    }
+
+    /// Makes the pieces match the links: supported groups anchored, every
+    /// other group let go (anchored ones within `budget`) and welded by a
+    /// spanning tree of its links. `hit` is where and how hard, to throw
+    /// what it lets go.
+    fn settle(&mut self, world: &mut World, hit: Option<(Vec3, f32)>) {
+        let groups = self.groups();
+        let centers = self.centers(world);
+        // A part that wasn't anchored keeps its largest group as the part.
+        let kept = (!self.anchored_part).then(|| {
+            groups
+                .iter()
+                .enumerate()
+                .max_by(|(ia, a), (ib, b)| {
+                    let volume = |group: &Vec<u32>| -> f32 {
+                        group.iter().map(|&p| self.volume[p as usize]).sum()
+                    };
+                    volume(a).total_cmp(&volume(b)).then(ib.cmp(ia))
+                })
+                .map(|(index, _)| index)
+        });
+        let Some(split) = self.split.as_mut() else {
+            return;
+        };
+        let mut waiting = false;
+        let mut free = vec![false; split.pieces.len()];
+        let full = self.settings.max_releases;
+        let remaining = &mut self.remaining;
+        for (index, group) in groups.iter().enumerate() {
+            // A support past its Strength is broken itself: it holds
+            // nothing up.
+            let supported = self.anchored_part
+                && group.iter().any(|&piece| {
+                    self.supports[piece as usize]
+                        && self.damage[piece as usize] < self.settings.strength
+                });
+            if supported {
+                continue;
+            }
+            let anchored = group.iter().any(|&piece| split.anchored[piece as usize]);
+            if anchored {
+                // Let go within the step's budget; the first group in a
+                // step goes however big it is.
+                if group.len() > *remaining && *remaining < full {
+                    waiting = true;
+                    continue;
+                }
+                *remaining = remaining.saturating_sub(group.len());
+                let throw = hit.map_or(Vec3::ZERO, |(point, force)| {
+                    let middle = group
+                        .iter()
+                        .filter_map(|&piece| centers[piece as usize])
+                        .fold(Vec3::ZERO, |sum, c| sum + c)
+                        / group.len() as f32;
+                    // As shattering throws pieces: the force over the
+                    // whole part's mass, less farther from the hit.
+                    let away = (middle - point).normalize_or(Vec3::Y);
+                    let near = (1.0 - middle.distance(point) / (2.0 * self.radius)).clamp(0.0, 1.0);
+                    away * (force.max(0.0) / self.layout.mass) * near
+                });
+                for &piece in group {
+                    let Some(id) = split.pieces[piece as usize] else {
+                        continue;
+                    };
+                    let _ = world.set_property(id, "Anchored", Value::Bool(false));
+                    let _ = world.set_property(
+                        id,
+                        "AssemblyLinearVelocity",
+                        Value::Vector3(to_vector3(throw)),
+                    );
+                    split.anchored[piece as usize] = false;
+                }
+                split.released.push(Released {
+                    pieces: group.clone(),
+                    age: 0.0,
+                });
+            } else if kept != Some(Some(index))
+                && !split
+                    .released
+                    .iter()
+                    .any(|released| released.pieces.contains(&group[0]))
+            {
+                // A loose part's group broken off its largest.
+                split.released.push(Released {
+                    pieces: group.clone(),
+                    age: 0.0,
+                });
+            }
+            for &piece in group {
+                free[piece as usize] = true;
+            }
+        }
+        split.waiting = waiting;
+
+        // The welds a spanning tree of each let-go group's links needs.
+        let mut wanted: BTreeSet<(u32, u32)> = BTreeSet::new();
+        let mut around: Vec<Vec<u32>> = vec![Vec::new(); split.pieces.len()];
+        for (link, alive) in self.graph.links.iter().zip(&self.alive) {
+            if *alive && free[link.a as usize] && free[link.b as usize] {
+                around[link.a as usize].push(link.b);
+                around[link.b as usize].push(link.a);
+            }
+        }
+        let mut seen = vec![false; split.pieces.len()];
+        for group in &groups {
+            let start = group[0] as usize;
+            if !free[start] || seen[start] {
+                continue;
+            }
+            seen[start] = true;
+            let mut queue = vec![start as u32];
+            let mut next = 0;
+            while next < queue.len() {
+                let piece = queue[next];
+                next += 1;
+                for &other in &around[piece as usize] {
+                    if !seen[other as usize] {
+                        seen[other as usize] = true;
+                        wanted.insert((piece.min(other), piece.max(other)));
+                        queue.push(other);
+                    }
+                }
+            }
+        }
+        let stale: Vec<(u32, u32)> = split
+            .welds
+            .keys()
+            .filter(|pair| !wanted.contains(pair))
+            .copied()
+            .collect();
+        for pair in stale {
+            if let Some(weld) = split.welds.remove(&pair)
+                && world.contains(weld)
+            {
+                let _ = world.destroy(weld);
+            }
+        }
+        for pair in wanted {
+            if split.welds.contains_key(&pair) {
+                continue;
+            }
+            let (Some(a), Some(b)) = (split.pieces[pair.0 as usize], split.pieces[pair.1 as usize])
+            else {
+                continue;
+            };
+            let Ok(weld) = world.create(ClassName::WeldConstraint) else {
+                continue;
+            };
+            let _ = world.set_property(weld, "Part0", Value::Instance(Some(a)));
+            let _ = world.set_property(weld, "Part1", Value::Instance(Some(b)));
+            let _ = world.set_parent(weld, Some(a));
+            split.welds.insert(pair, weld);
+        }
+    }
+
+    /// Ages the let-go groups by `seconds`: fading them over their last
+    /// second, destroying them at the end of `DebrisLifetime`, and the
+    /// oldest early past `MaxActivePieces`. Forgets pieces a script
+    /// destroyed.
+    pub(crate) fn age(&mut self, world: &mut World, seconds: f64) {
+        let settings = self.settings;
+        let transparency = self.layout.transparency;
+        let Some(split) = self.split.as_mut() else {
+            return;
+        };
+        // A piece a script destroyed holds nothing up any more: what it
+        // joined is looked at again in the next step.
+        let mut lost = false;
+        for piece in split.pieces.iter_mut() {
+            if piece.is_some_and(|id| !world.contains(id)) {
+                *piece = None;
+                lost = true;
+            }
+        }
+        if lost {
+            for (link, alive) in self.graph.links.iter().zip(self.alive.iter_mut()) {
+                if split.pieces[link.a as usize].is_none()
+                    || split.pieces[link.b as usize].is_none()
+                {
+                    *alive = false;
+                }
+            }
+            split.waiting = true;
+        }
+        split.welds.retain(|_, weld| world.contains(*weld));
+        let mut active: usize = split
+            .released
+            .iter()
+            .map(|released| released.pieces.len())
+            .sum();
+        let mut destroy: Vec<u32> = Vec::new();
+        split.released.retain_mut(|released| {
+            released.age += seconds;
+            let over = settings.max_active > 0 && active > settings.max_active;
+            if over || released.age >= settings.lifetime {
+                active -= released.pieces.len();
+                destroy.extend(&released.pieces);
+                return false;
+            }
+            let fade = FADE_SECONDS.min(settings.lifetime);
+            let faded = ((released.age - (settings.lifetime - fade)) / fade).clamp(0.0, 1.0);
+            if faded > 0.0 {
+                let now = transparency + (1.0 - transparency) * faded;
+                for &piece in &released.pieces {
+                    if let Some(id) = split.pieces[piece as usize] {
+                        let _ = world.set_property(id, "Transparency", Value::Number(now));
+                    }
+                }
+            }
+            true
+        });
+        for piece in destroy {
+            if let Some(id) = split.pieces[piece as usize].take()
+                && world.contains(id)
+            {
+                let _ = world.destroy(id);
+            }
+        }
+    }
+}
+
+/// The damage each piece has taken, by piece, for tests.
+#[cfg(test)]
+impl Progressive {
+    pub(crate) fn damage(&self) -> &[f32] {
+        &self.damage
+    }
+
+    pub(crate) fn piece_ids(&self) -> Vec<Option<InstanceId>> {
+        self.split
+            .as_ref()
+            .map(|split| split.pieces.clone())
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn radius_for_tests(&self) -> f32 {
+        self.radius
+    }
+
+    pub(crate) fn supports(&self) -> &[bool] {
+        &self.supports
+    }
+}

@@ -1,0 +1,385 @@
+//! Advanced physics AP3b: Progressive Fractures break a little at a time.
+
+use std::path::PathBuf;
+
+use axcenity_core::{ClassName, EnumItem, InstanceId, Value, Vector3, World};
+
+use super::*;
+
+fn set(world: &mut World, id: InstanceId, name: &str, value: Value) {
+    world.set_property(id, name, value).unwrap();
+}
+
+fn v(x: f32, y: f32, z: f32) -> Vector3 {
+    Vector3::new(x, y, z)
+}
+
+fn vector(world: &World, id: InstanceId, name: &str) -> Vec3 {
+    to_vec3(
+        world
+            .get(id)
+            .unwrap()
+            .property(name)
+            .and_then(Value::as_vector3)
+            .unwrap(),
+    )
+}
+
+fn anchored(world: &World, id: InstanceId) -> bool {
+    world.get(id).unwrap().property("Anchored") == Some(&Value::Bool(true))
+}
+
+fn part(world: &mut World, name: &str, position: Vector3, size: Vector3) -> InstanceId {
+    let id = world.create(ClassName::Part).unwrap();
+    world.set_name(id, name).unwrap();
+    world.set_parent(id, Some(world.workspace())).unwrap();
+    set(world, id, "Position", Value::Vector3(position));
+    set(world, id, "Size", Value::Vector3(size));
+    id
+}
+
+fn project(name: &str) -> PathBuf {
+    let folder = std::env::temp_dir().join(format!(
+        "axcenity-physics-progressive-{name}-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    folder
+}
+
+/// A world with an anchored floor and a 12×8×1 wall standing on it at the
+/// origin (anchored or not), with `pieces` pieces generated in its
+/// Progressive Fracture.
+fn wall(name: &str, pieces: f64, anchored: bool) -> (World, Physics, InstanceId, InstanceId) {
+    let folder = project(name);
+    let mut world = World::new();
+    let floor = part(&mut world, "Floor", v(0.0, -0.5, 0.0), v(80.0, 1.0, 80.0));
+    set(&mut world, floor, "Anchored", Value::Bool(true));
+    let wall = part(&mut world, "Wall", v(0.0, 4.0, 0.0), v(12.0, 8.0, 1.0));
+    set(&mut world, wall, "Anchored", Value::Bool(anchored));
+    let fracture = world.create(ClassName::Fracture).unwrap();
+    world.set_parent(fracture, Some(wall)).unwrap();
+    set(&mut world, fracture, "Pieces", Value::Number(pieces));
+    set(&mut world, fracture, "Seed", Value::Number(5.0));
+    set(
+        &mut world,
+        fracture,
+        "DamageMode",
+        Value::EnumItem(EnumItem {
+            enum_name: "FractureDamageMode".to_owned(),
+            item: "Progressive".to_owned(),
+        }),
+    );
+    let assets = Assets::new(&folder);
+    let path = axcenity_mesh_edit::generate(&world, &assets, &folder, fracture).unwrap();
+    set(&mut world, fracture, "PiecesId", Value::String(path));
+    let physics = Physics::with_assets(assets);
+    (world, physics, wall, fracture)
+}
+
+fn run(physics: &mut Physics, world: &mut World, seconds: f64) {
+    for _ in 0..(seconds * 60.0).round() as u32 {
+        physics.step(world, 1.0 / 60.0);
+    }
+}
+
+/// The pieces of the Fracture's state, by piece, once broken.
+fn pieces(physics: &Physics, fracture: InstanceId) -> Vec<Option<InstanceId>> {
+    physics.progressive[&fracture].piece_ids()
+}
+
+#[test]
+fn a_weak_hit_only_adds_damage() {
+    let (mut world, mut physics, wall, fracture) = wall("weak", 48.0, true);
+    run(&mut physics, &mut world, 0.1);
+    assert!(physics.damage(&mut world, fracture, v(0.0, 4.0, 0.5), 20.0));
+    assert_eq!(world.get(wall).unwrap().parent(), Some(world.workspace()));
+    assert!(physics.take_shattered().is_empty());
+    let damage = physics.progressive[&fracture].damage();
+    assert!(damage.iter().any(|&d| d > 0.0));
+    assert!(damage.iter().all(|&d| d < 20.0 + 1e-3));
+    assert!(pieces(&physics, fracture).is_empty());
+}
+
+#[test]
+fn a_hard_hit_lets_go_only_the_pieces_near_it() {
+    let (mut world, mut physics, wall, fracture) = wall("local", 48.0, true);
+    run(&mut physics, &mut world, 0.1);
+    let point = Vec3::new(-3.0, 5.0, 0.5);
+    assert!(physics.damage(&mut world, fracture, to_vector3(point), 900.0));
+    assert_eq!(physics.take_shattered(), vec![fracture]);
+    assert_eq!(world.get(wall).unwrap().parent(), None);
+    let state = &physics.progressive[&fracture];
+    let reach = 2.0 * state.radius_for_tests();
+    let ids = pieces(&physics, fracture);
+    assert_eq!(ids.len(), 48);
+    let mut let_go = 0;
+    for id in ids.iter().map(|id| id.unwrap()) {
+        let center = vector(&world, id, "Position");
+        if !anchored(&world, id) {
+            let_go += 1;
+            assert!(
+                center.distance(point) < 2.0 * reach,
+                "a piece {} away was let go",
+                center.distance(point)
+            );
+        } else {
+            assert_eq!(
+                world.get(id).unwrap().property("AssemblyLinearVelocity"),
+                Some(&Value::Vector3(v(0.0, 0.0, 0.0)))
+            );
+        }
+    }
+    assert!(let_go > 0 && let_go < 24, "{let_go} pieces let go");
+
+    // They fall; the rest stays where it was.
+    let before: Vec<(InstanceId, Vec3)> = ids
+        .iter()
+        .map(|id| (id.unwrap(), vector(&world, id.unwrap(), "Position")))
+        .collect();
+    run(&mut physics, &mut world, 0.5);
+    for (id, at) in before {
+        if !world.contains(id) {
+            continue;
+        }
+        let now = vector(&world, id, "Position");
+        if anchored(&world, id) {
+            assert_eq!(now, at);
+        }
+    }
+}
+
+#[test]
+fn taking_its_supports_away_drops_the_rest_as_one_welded_piece() {
+    let (mut world, mut physics, _, fracture) = wall("supports", 48.0, true);
+    run(&mut physics, &mut world, 0.1);
+    // A corner knocked off breaks the wall into its pieces.
+    physics.damage(&mut world, fracture, v(6.0, 8.0, 0.5), 900.0);
+    run(&mut physics, &mut world, 2.0 / 60.0);
+    let supports = physics.progressive[&fracture].supports().to_vec();
+    let ids: Vec<InstanceId> = pieces(&physics, fracture)
+        .into_iter()
+        .map(Option::unwrap)
+        .collect();
+    let standing: Vec<InstanceId> = ids
+        .iter()
+        .copied()
+        .filter(|&id| anchored(&world, id))
+        .collect();
+    assert!(standing.len() > 30);
+    for (index, &id) in ids.iter().enumerate() {
+        if supports[index] {
+            assert!(anchored(&world, id), "support Piece{}", index + 1);
+        }
+    }
+    // Something takes the bottom away (a script here).
+    for (index, &id) in ids.iter().enumerate() {
+        if supports[index] {
+            world.destroy(id).unwrap();
+        }
+    }
+    let rest: Vec<InstanceId> = standing
+        .into_iter()
+        .filter(|&id| world.contains(id))
+        .collect();
+    let start: Vec<Vec3> = rest
+        .iter()
+        .map(|&id| vector(&world, id, "Position"))
+        .collect();
+    run(&mut physics, &mut world, 2.0 / 60.0);
+    // What stood is let go as one welded body, not loose pieces.
+    assert!(rest.iter().all(|&id| !anchored(&world, id)));
+    let welds = assembly::welds(&world);
+    let groups = assembly::group(&rest, &welds);
+    assert_eq!(groups.len(), 1, "one body");
+    assert_eq!(
+        welds
+            .iter()
+            .filter(|(a, b)| rest.contains(a) && rest.contains(b))
+            .count(),
+        rest.len() - 1
+    );
+    run(&mut physics, &mut world, 0.4);
+    let end: Vec<Vec3> = rest
+        .iter()
+        .map(|&id| vector(&world, id, "Position"))
+        .collect();
+    assert!(
+        end[0].y < start[0].y - 0.3,
+        "it fell: {} -> {}",
+        start[0],
+        end[0]
+    );
+    for i in 1..rest.len() {
+        let (was, is) = (start[i] - start[0], end[i] - end[0]);
+        assert!(
+            (was.length() - is.length()).abs() < 1e-2,
+            "pieces of one body stay apart as they were"
+        );
+    }
+}
+
+#[test]
+fn no_more_than_max_releases_per_step_are_let_go() {
+    let (mut world, mut physics, _, fracture) = wall("budget", 48.0, true);
+    set(
+        &mut world,
+        fracture,
+        "MaxReleasesPerStep",
+        Value::Number(4.0),
+    );
+    set(&mut world, fracture, "Strength", Value::Number(1.0));
+    run(&mut physics, &mut world, 0.1);
+    // Every piece far past its Strength: each is its own group.
+    for x in [-5.0, -2.5, 0.0, 2.5, 5.0] {
+        for y in [1.0, 4.0, 7.0] {
+            physics.damage(&mut world, fracture, v(x, y, 0.0), 1e6);
+        }
+    }
+    let let_go = |world: &World, physics: &Physics| {
+        pieces(physics, fracture)
+            .into_iter()
+            .flatten()
+            .filter(|&id| !anchored(world, id))
+            .count()
+    };
+    assert_eq!(let_go(&world, &physics), 4);
+    run(&mut physics, &mut world, 1.0 / 60.0);
+    assert_eq!(let_go(&world, &physics), 8);
+    run(&mut physics, &mut world, 1.0);
+    // Supports past their Strength go too.
+    assert_eq!(let_go(&world, &physics), 48);
+}
+
+#[test]
+fn let_go_pieces_fade_out_and_the_oldest_go_past_max_active_pieces() {
+    let (mut world, mut physics, _, fracture) = wall("debris", 48.0, true);
+    set(&mut world, fracture, "DebrisLifetime", Value::Number(0.5));
+    set(&mut world, fracture, "MaxActivePieces", Value::Number(3.0));
+    set(&mut world, fracture, "Strength", Value::Number(1.0));
+    run(&mut physics, &mut world, 0.1);
+    physics.damage(&mut world, fracture, v(0.0, 7.0, 0.0), 1e6);
+    run(&mut physics, &mut world, 1.0 / 60.0);
+    let alive = |world: &World, physics: &Physics| {
+        pieces(physics, fracture)
+            .into_iter()
+            .flatten()
+            .filter(|&id| world.contains(id) && !anchored(world, id))
+            .count()
+    };
+    assert!(alive(&world, &physics) <= 3);
+    run(&mut physics, &mut world, 2.0);
+    // Everything let go is gone; the supports stay.
+    assert_eq!(alive(&world, &physics), 0);
+    assert!(
+        pieces(&physics, fracture)
+            .into_iter()
+            .flatten()
+            .any(|id| world.contains(id) && anchored(&world, id))
+    );
+}
+
+#[test]
+fn a_loose_part_keeps_its_largest_group() {
+    let (mut world, _, wall, fracture) = wall("loose", 24.0, false);
+    set(&mut world, wall, "Size", Value::Vector3(v(4.0, 4.0, 4.0)));
+    set(
+        &mut world,
+        wall,
+        "Position",
+        Value::Vector3(v(0.0, 2.0, 0.0)),
+    );
+    let folder = project("loose-again");
+    let assets = Assets::new(&folder);
+    let path = axcenity_mesh_edit::generate(&world, &assets, &folder, fracture).unwrap();
+    set(&mut world, fracture, "PiecesId", Value::String(path));
+    let mut physics = Physics::with_assets(assets);
+    run(&mut physics, &mut world, 0.2);
+    assert!(physics.damage(&mut world, fracture, v(2.0, 3.5, 0.0), 400.0));
+    let ids: Vec<InstanceId> = pieces(&physics, fracture).into_iter().flatten().collect();
+    assert_eq!(ids.len(), 24);
+    assert!(ids.iter().all(|&id| !anchored(&world, id)));
+    // A corner came off; the rest is one welded body.
+    let welds = assembly::welds(&world);
+    let groups = assembly::group(&ids, &welds);
+    assert!(groups.len() > 1);
+    assert!(groups.iter().map(Vec::len).max().unwrap() > 12);
+    // It lasts: only what broke off ages away.
+    set(&mut world, fracture, "DebrisLifetime", Value::Number(5.0));
+    run(&mut physics, &mut world, 6.5);
+    let left: Vec<InstanceId> = ids
+        .iter()
+        .copied()
+        .filter(|&id| world.contains(id))
+        .collect();
+    assert_eq!(left.len(), groups.iter().map(Vec::len).max().unwrap());
+}
+
+#[test]
+fn a_thrown_ball_breaks_a_progressive_wall_and_bounces_off() {
+    let (mut world, mut physics, wall, fracture) = wall("thrown", 48.0, true);
+    let ball = part(&mut world, "Ball", v(0.0, 5.0, 6.0), v(2.0, 2.0, 2.0));
+    set(
+        &mut world,
+        ball,
+        "Shape",
+        Value::PartType(axcenity_core::PartType::Ball),
+    );
+    set(
+        &mut world,
+        ball,
+        "AssemblyLinearVelocity",
+        Value::Vector3(v(0.0, 0.0, -120.0)),
+    );
+    run(&mut physics, &mut world, 0.5);
+    assert_eq!(physics.take_shattered(), vec![fracture]);
+    assert_eq!(world.get(wall).unwrap().parent(), None);
+    let ids: Vec<InstanceId> = pieces(&physics, fracture).into_iter().flatten().collect();
+    let still = ids.iter().filter(|&&id| anchored(&world, id)).count();
+    assert!(still > 24, "most of the wall stands: {still} of 48");
+    assert!(still < 48, "something broke off");
+}
+
+#[test]
+fn breaking_is_the_same_every_time() {
+    let outcome = || {
+        let (mut world, mut physics, _, fracture) = wall("same", 48.0, true);
+        run(&mut physics, &mut world, 0.1);
+        physics.damage(&mut world, fracture, v(-3.0, 5.0, 0.5), 900.0);
+        physics.damage(&mut world, fracture, v(2.0, 2.0, 0.5), 700.0);
+        run(&mut physics, &mut world, 0.5);
+        pieces(&physics, fracture)
+            .into_iter()
+            .map(|id| {
+                id.filter(|&id| world.contains(id))
+                    .map(|id| (anchored(&world, id), vector(&world, id, "Position")))
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(outcome(), outcome());
+}
+
+#[test]
+fn damage_does_nothing_to_a_shatter_fracture_and_shatter_lets_everything_go() {
+    let (mut world, mut physics, _, fracture) = wall("modes", 24.0, true);
+    set(
+        &mut world,
+        fracture,
+        "DamageMode",
+        Value::EnumItem(EnumItem {
+            enum_name: "FractureDamageMode".to_owned(),
+            item: "Shatter".to_owned(),
+        }),
+    );
+    assert!(!physics.damage(&mut world, fracture, v(0.0, 4.0, 0.5), 1e6));
+
+    let (mut world, mut physics, wall, fracture) = wall("shatter-all", 24.0, true);
+    run(&mut physics, &mut world, 0.1);
+    assert!(physics.shatter(&mut world, fracture, None, 0.0));
+    assert_eq!(world.get(wall).unwrap().parent(), None);
+    let ids: Vec<InstanceId> = pieces(&physics, fracture).into_iter().flatten().collect();
+    assert_eq!(ids.len(), 24);
+    assert!(ids.iter().all(|&id| !anchored(&world, id)));
+    assert!(assembly::welds(&world).is_empty());
+}
