@@ -2,7 +2,7 @@
 
 The central roadmap for Paul's brief of 2026-12-02, "Axcenity Engine — Comprehensive Feature Expansion and Production Readiness Program". It tracks every initiative **AE-01 to AE-18** (with numbered subphases such as AE-01.2) from assessment to acceptance. Future sessions update this file as work lands: status, decisions, test evidence and what is left.
 
-**State:** Phase 0 (assessment and plan) done on `main` at `51d15fd`. **Nothing past Phase 0 starts until Paul approves the order and the decisions in section 4.**
+**State:** Phase 0 (assessment and plan) done on `main` at `51d15fd`. **Paul approved the order and every recommended option of AE-D1 to AE-D14 on 2026-12-02 (03:36 UTC).** AE-00.1 is under way.
 
 | File | What it holds |
 |---|---|
@@ -156,3 +156,4 @@ A subphase is **done** only when its acceptance criteria pass, or the outstandin
 | Date | Item | Result | Evidence |
 |---|---|---|---|
 | 2026-12-02 | Phase 0 | Inventory, gap analysis, dependency map, overlap, debt, security, baselines, licences, hardware, order and decisions written; nothing built or run | This folder; base `main` `51d15fd` |
+| 2026-12-02 | Approval | Paul approved the plan with all recommended defaults (AE-D1 to AE-D14) | Decision card in the project thread, 03:36 UTC |
