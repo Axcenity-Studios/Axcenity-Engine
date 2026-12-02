@@ -22,6 +22,7 @@
 
 use std::collections::HashMap;
 
+use axcenity_core::items::ItemId;
 use axcenity_core::{ClassName, InstanceId, Value, World, is_attribute_name};
 
 use crate::health::HealthEvent;
@@ -67,14 +68,34 @@ pub enum Modify {
     Override(f64),
 }
 
+/// What gave a modifier: a lasting Effect, or an equipped item's record
+/// (AE-01.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Source {
+    Effect(InstanceId),
+    Item(ItemId),
+}
+
+impl From<InstanceId> for Source {
+    fn from(effect: InstanceId) -> Self {
+        Source::Effect(effect)
+    }
+}
+
+impl From<ItemId> for Source {
+    fn from(item: ItemId) -> Self {
+        Source::Item(item)
+    }
+}
+
 /// A stat with modifiers on it.
 #[derive(Clone, Debug)]
 struct Stat {
     base: f64,
     /// The current value as last written, to notice other writes.
     written: f64,
-    /// By source (an Effect), in the order they came.
-    modifiers: Vec<(InstanceId, Modify)>,
+    /// By source, in the order they came.
+    modifiers: Vec<(Source, Modify)>,
 }
 
 impl Stat {
@@ -122,9 +143,10 @@ impl Stats {
         &mut self,
         world: &mut World,
         place: &Place,
-        source: InstanceId,
+        source: impl Into<Source>,
         modify: Modify,
     ) {
+        let source = source.into();
         self.sync_one(world, place);
         let stat = self.stats.entry(place.clone()).or_insert_with(|| {
             let base =
@@ -143,7 +165,8 @@ impl Stats {
     }
 
     /// Takes `source`'s modifier off `place`.
-    pub fn remove_modifier(&mut self, world: &mut World, place: &Place, source: InstanceId) {
+    pub fn remove_modifier(&mut self, world: &mut World, place: &Place, source: impl Into<Source>) {
+        let source = source.into();
         self.sync_one(world, place);
         let Some(stat) = self.stats.get_mut(place) else {
             return;

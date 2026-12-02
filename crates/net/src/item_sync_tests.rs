@@ -66,7 +66,11 @@ fn assets() -> Assets {
     table
         .set_cell(&heal, "MaxStack", Cell::Integer(10))
         .unwrap();
-    table.add_row("sword", None);
+    table.add_column("EquipSlot", ColumnType::String).unwrap();
+    let sword = table.add_row("sword", None);
+    table
+        .set_cell(&sword, "EquipSlot", Cell::Text("MainHand".into()))
+        .unwrap();
     let assets = Assets::new(std::env::temp_dir().join("axcenity-net-item-sync-tests"));
     assets.put_data_table(&data_table_path("loot"), table);
     assets
@@ -414,4 +418,106 @@ fn a_dropped_item_reaches_every_device_and_a_pickup_from_out_of_reach_is_refused
     );
     assert!(server.world.contains(model));
     assert_eq!(counts(&server.world, item), vec![1]);
+}
+
+const EQUIPPING: &str = r#"
+local Items = game:GetService("ItemService")
+game.Players.PlayerAdded:Connect(function(player)
+    for _, name in { "Backpack", "Equipment" } do
+        local bag = Instance.new("ItemContainer")
+        bag.Name = name
+        if name == "Equipment" then
+            bag.EquipmentSlots = "MainHand"
+        end
+        bag.Parent = player
+    end
+    Items:Give(player.Backpack, "loot:sword")
+end)
+Items.RequestRefused:Connect(function(player, why)
+    print("refused", player.UserId, why)
+end)
+"#;
+
+/// Waits for its sword, then asks to equip it.
+const EQUIP: &str = r#"
+local Items = game:GetService("ItemService")
+local me = game.Players.LocalPlayer
+local bag = me:WaitForChild("Backpack")
+local gear = me:WaitForChild("Equipment")
+while #Items:GetItems(bag) == 0 do
+    task.wait()
+end
+print("asked", Items:RequestEquip(bag, gear, Items:GetItems(bag)[1].Id))
+"#;
+
+#[test]
+fn a_player_equips_their_own_items_and_a_forged_equip_or_move_is_refused() {
+    let (mut server, first) = server_with(EQUIPPING, |_| {}, None);
+    let mut players = vec![player(first, 101.0, EQUIP)];
+    frames(&mut server, &mut players, 10);
+    let link = server.network.connect_loopback().unwrap();
+    players.push(player(link, 102.0, ""));
+    frames(&mut server, &mut players, 40);
+    let one = player_with(&server.world, 101.0);
+    let two = player_with(&server.world, 102.0);
+    let gear_one = container(&server.world, one, "Equipment");
+    let bag_two = container(&server.world, two, "Backpack");
+    let gear_two = container(&server.world, two, "Equipment");
+    assert_eq!(
+        counts(&server.world, gear_one),
+        vec![1],
+        "{:?}",
+        server.output
+    );
+    // 101's device sees its sword equipped.
+    let mine = player_with(&players[0].world, 101.0);
+    let mine = container(&players[0].world, mine, "Equipment");
+    assert_eq!(counts(&players[0].world, mine), vec![1]);
+
+    // 102's device asks to equip its sword into 101's Equipment, and to
+    // move it into its own Equipment past RequestEquip.
+    let sword = server.world.items().records(bag_two)[0].id;
+    let forged = |name: &str, from: InstanceId, args: Vec<WireArg>| Message::Remote {
+        message: WireMessage {
+            remote: from.to_bits(),
+            player: two.to_bits(),
+            kind: WireKind::Request {
+                name: name.to_owned(),
+            },
+            args,
+        },
+    };
+    let before = server.world.items().clone();
+    for ask in [
+        forged(
+            "ItemService.Equip",
+            bag_two,
+            vec![
+                WireArg::Instance(gear_one.to_bits()),
+                WireArg::Integer(sword.0 as i64),
+            ],
+        ),
+        forged(
+            "ItemService.Move",
+            bag_two,
+            vec![
+                WireArg::Instance(gear_two.to_bits()),
+                WireArg::Integer(sword.0 as i64),
+            ],
+        ),
+    ] {
+        players[1].network.send_raw_reliable(ask.to_bytes());
+    }
+    frames(&mut server, &mut players, 10);
+    assert_eq!(*server.world.items(), before, "{:?}", server.output);
+    assert!(
+        server.said("refused 102 Equipment isn't yours"),
+        "{:?}",
+        server.output
+    );
+    assert!(
+        server.said("refused 102 Equipment is equipment: put items in it with RequestEquip"),
+        "{:?}",
+        server.output
+    );
 }

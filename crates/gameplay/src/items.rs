@@ -7,7 +7,9 @@
 //! `"table:key"`: `MaxStack` (1), `Weight` (0), `Category` (a hierarchical
 //! tag) and `Durability` (0: none). A container is an `ItemContainer`:
 //! `Slots` records at most (0: no limit), `MaxWeight` (0: no limit) and
-//! `Accepts`, a category it takes (empty: any).
+//! `Accepts`, a category it takes (empty: any). One with `EquipmentSlots`
+//! is equipment: one record per named slot, each an item whose `EquipSlot`
+//! names it (`crate::equipment`).
 //!
 //! A [`Ledger`] counts what was given and taken, so tests (and Shield,
 //! later) can check that records only appear and vanish through
@@ -20,6 +22,8 @@ use axcenity_assets::{Assets, Cell};
 use axcenity_core::items::{ItemId, ItemRecord};
 use axcenity_core::{ClassName, InstanceId, Value, World, tag_is_under};
 
+use crate::condition::Facts;
+
 /// What the rules read of an item's definition.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ItemDef {
@@ -28,6 +32,13 @@ pub struct ItemDef {
     pub category: String,
     /// Starting durability; `None` for an item without one.
     pub durability: Option<f64>,
+    /// The equipment slot it goes in; empty: not equipment.
+    pub equip_slot: String,
+    /// A condition its holder meets to equip it; empty: none.
+    pub requires: String,
+    /// While equipped, Add modifiers on its holder's stats: the
+    /// `Stat.<name>` columns, by name.
+    pub stats: Vec<(String, f64)>,
 }
 
 impl Default for ItemDef {
@@ -37,6 +48,9 @@ impl Default for ItemDef {
             weight: 0.0,
             category: String::new(),
             durability: None,
+            equip_slot: String::new(),
+            requires: String::new(),
+            stats: Vec::new(),
         }
     }
 }
@@ -45,6 +59,12 @@ impl Default for ItemDef {
 /// list (tests).
 pub trait Definitions {
     fn definition(&self, item: &str) -> Result<ItemDef, String>;
+
+    /// What a `Requires` condition reads: the World, and the project's
+    /// factions table where there is one.
+    fn facts<'a>(&'a self, world: &'a World) -> Facts<'a> {
+        Facts::new(world)
+    }
 }
 
 impl Definitions for Assets {
@@ -75,15 +95,32 @@ impl Definitions for Assets {
                 "the item {item}'s MaxStack is {max_stack}; it's at least 1"
             ));
         }
+        let text = |name: &str| match cell(name) {
+            Some(Cell::Text(text)) => text.trim().to_owned(),
+            _ => String::new(),
+        };
+        let stats = table
+            .columns
+            .iter()
+            .filter_map(|column| {
+                let stat = column.name.strip_prefix("Stat.")?;
+                let amount = number(&column.name).filter(|n| n.is_finite() && *n != 0.0)?;
+                (!stat.is_empty()).then(|| (stat.to_owned(), amount))
+            })
+            .collect();
         Ok(ItemDef {
             max_stack: max_stack.min(f64::from(u32::MAX)) as u32,
             weight: number("Weight").unwrap_or(0.0).max(0.0),
-            category: match cell("Category") {
-                Some(Cell::Text(text)) => text.trim().to_owned(),
-                _ => String::new(),
-            },
+            category: text("Category"),
             durability: number("Durability").filter(|d| *d > 0.0),
+            equip_slot: text("EquipSlot"),
+            requires: text("Requires"),
+            stats,
         })
+    }
+
+    fn facts<'a>(&'a self, world: &'a World) -> Facts<'a> {
+        Facts::with_assets(world, self)
     }
 }
 
@@ -121,14 +158,27 @@ impl Ledger {
 
 /// A container's limits.
 #[derive(Clone, Debug, PartialEq)]
-struct Limits {
-    name: String,
+pub(crate) struct Limits {
+    pub(crate) name: String,
     slots: usize,
     max_weight: f64,
     accepts: String,
+    /// Its `EquipmentSlots`; empty: not equipment.
+    pub(crate) equipment: Vec<String>,
 }
 
-fn limits(world: &World, container: InstanceId) -> Result<Limits, String> {
+/// The slot names in an `EquipmentSlots` list.
+pub fn slot_names(list: &str) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for name in list.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+        if !names.iter().any(|kept| kept == name) {
+            names.push(name.to_owned());
+        }
+    }
+    names
+}
+
+pub(crate) fn limits(world: &World, container: InstanceId) -> Result<Limits, String> {
     let instance = world
         .get(container)
         .ok_or("the container has been destroyed")?;
@@ -153,6 +203,12 @@ fn limits(world: &World, container: InstanceId) -> Result<Limits, String> {
             .unwrap_or_default()
             .trim()
             .to_owned(),
+        equipment: slot_names(
+            instance
+                .property("EquipmentSlots")
+                .and_then(Value::as_str)
+                .unwrap_or_default(),
+        ),
     })
 }
 
@@ -178,8 +234,9 @@ pub fn count(world: &World, container: InstanceId, item: &str) -> u64 {
 
 /// `records` with `incoming` added: topping up stacks of the same item
 /// first, then new records. Errors when the container's limits refuse.
-/// New records take IDs from `new_id`, in order.
-fn added(
+/// New records take IDs from `new_id`, in order. Equipment takes one
+/// item into its free slot.
+pub(crate) fn added(
     defs: &impl Definitions,
     limits: &Limits,
     mut records: Vec<ItemRecord>,
@@ -214,6 +271,9 @@ fn added(
             ));
         }
     }
+    if !limits.equipment.is_empty() {
+        return equipped(defs, limits, records, incoming, &def, new_id, keep_id);
+    }
     let mut left = incoming.count;
     for record in records.iter_mut() {
         if left == 0 {
@@ -244,6 +304,51 @@ fn added(
         });
         left -= here;
     }
+    Ok(records)
+}
+
+/// `records` of an equipment container with `incoming` (one item) in the
+/// slot its `EquipSlot` names, if that slot is free.
+fn equipped(
+    defs: &impl Definitions,
+    limits: &Limits,
+    mut records: Vec<ItemRecord>,
+    incoming: ItemRecord,
+    def: &ItemDef,
+    new_id: &mut dyn FnMut() -> ItemId,
+    keep_id: bool,
+) -> Result<Vec<ItemRecord>, String> {
+    let slot = &def.equip_slot;
+    if slot.is_empty() {
+        return Err(format!(
+            "{} holds equipment, and {} has no EquipSlot",
+            limits.name, incoming.item
+        ));
+    }
+    if !limits.equipment.contains(slot) {
+        return Err(format!(
+            "{} has no {slot} slot (it has {})",
+            limits.name,
+            limits.equipment.join(", ")
+        ));
+    }
+    if incoming.count != 1 {
+        return Err(format!(
+            "an equipment slot holds one item, not {}",
+            incoming.count
+        ));
+    }
+    if let Some(there) = records.iter().find(|record| {
+        defs.definition(&record.item)
+            .is_ok_and(|other| other.equip_slot == *slot)
+    }) {
+        return Err(format!(
+            "{}'s {slot} slot holds {}; unequip it first",
+            limits.name, there.item
+        ));
+    }
+    let id = if keep_id { incoming.id } else { new_id() };
+    records.push(ItemRecord { id, ..incoming });
     Ok(records)
 }
 
@@ -313,7 +418,7 @@ pub fn take(
 
 /// Takes `count` of `target` out of `records`, returning what came out
 /// (a whole record keeps its ID).
-fn remove(
+pub(crate) fn remove(
     records: &mut Vec<ItemRecord>,
     name: &str,
     target: &Target,

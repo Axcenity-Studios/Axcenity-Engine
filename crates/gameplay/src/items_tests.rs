@@ -10,7 +10,7 @@ fn defs() -> BTreeMap<String, ItemDef> {
         max_stack,
         weight,
         category: category.to_owned(),
-        durability: None,
+        ..ItemDef::default()
     };
     BTreeMap::from([
         (
