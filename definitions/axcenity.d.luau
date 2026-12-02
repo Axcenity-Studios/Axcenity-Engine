@@ -1456,6 +1456,7 @@ declare extern type EnumHumanoidStateTypeItems with
 	Landed: EnumHumanoidStateType
 	Seated: EnumHumanoidStateType
 	Swimming: EnumHumanoidStateType
+	Climbing: EnumHumanoidStateType
 	Ragdoll: EnumHumanoidStateType
 	Dead: EnumHumanoidStateType
 	function GetEnumItems(self): { EnumHumanoidStateType }
@@ -5623,6 +5624,40 @@ declare extern type ThirdPersonController extends Instance with
 	SwimSpeed: number
 	--- How fast the character swims up (holding Jump) or down (holding Crouch), in units a second. Jump at the surface leaps out of the water, as from the ground.
 	SwimVerticalSpeed: number
+	--- How hard the character pushes the loose (unanchored) parts it walks into, in force units: each step a part gains PushForce × the step's seconds ÷ its assembly's mass in speed, never more than the character walks into it. 0 (the default) doesn't push, so loose parts stop the character like walls. Around 1500 slides a 1 × 1 × 1 Plastic crate ahead at WalkSpeed; a part far heavier than the push holds still.
+	PushForce: number
+	--- How fast the character speeds up toward the way it's asked to go, in units a second squared. 0 (the default) reaches its speed at once, as characters always have. 100 reaches WalkSpeed 16 in about a sixth of a second.
+	Acceleration: number
+	--- How fast the character slows down when nothing asks it to move, in units a second squared. 0 (the default) stops at once. Below Acceleration it slides to a stop.
+	Deceleration: number
+	--- 0 to 1: how much steering the character has in the air, as a share of what Acceleration and Deceleration give it on the ground. 1 (the default) steers in the air as on the ground; 0 keeps the speed it left the ground with.
+	AirControl: number
+	--- Seconds after walking off an edge that a jump still works, as if from the ground. 0 (the default) jumps only from the ground. 0.1 is forgiving without being noticed.
+	CoyoteTime: number
+	--- Seconds a Jump pressed in the air is kept: landing within that time jumps at once. 0 (the default) keeps none (holding Jump through the landing still jumps again).
+	JumpBuffer: number
+	--- How many jumps the character makes before it lands again, the first one included; each in the air needs Jump pressed again. 1 (the default) is one jump; 2 is a double jump.
+	MaxJumps: number
+	--- 0 to 1: how much of its rising speed a jump loses when Jump is let go before the top, so a tap hops lower than a hold. 0 (the default) always jumps JumpHeight; a script's jump is never cut.
+	JumpCutoff: number
+	--- The fastest the character falls, in units a second. 0 (the default) has no limit.
+	TerminalVelocity: number
+	--- Above 0, speeding up and slowing down (Acceleration and Deceleration) scale with how much the ground under the feet grips, against Plastic's friction, times this: on Ice a character slides. 0 (the default) grips the same everywhere.
+	GroundFriction: number
+	--- How the character finds walls as it walks. "Rays" (the default) casts rays across at a few heights. "Sweep" also sweeps the body's shape (an upright cylinder from just over MaxStepHeight to the head) along each move, so a thin rail, a pillar or an edge between the rays stops it as well; it costs a little more each step.
+	CollisionMode: string
+	--- Units a second the character climbs at. Walking into a ladder (a part tagged "Ladder", or any part in a Model tagged so) as high as its middle grabs it: pushing toward it climbs up, pulling away climbs down, sideways goes along it, Jump leaps off and Crouch lets go. At the top it climbs over; at the bottom it stands. 0 never climbs. 8 is the default.
+	ClimbSpeed: number
+	--- On, the character climbs any wall too steep to walk on (steeper than MaxSlopeAngle, not an overhang) as it climbs ladders, at ClimbSpeed. Off (the default), only ladders.
+	WallClimb: boolean
+	--- Ledges the character climbs onto: walking or jumping into one whose top is over MaxStepHeight and no higher than this over its feet, with room to stand on it, climbs up onto it at ClimbSpeed and walks on (over a thin wall it carries on off the far side, a vault). Crouch lets go. 0 (the default) never mantles.
+	MantleHeight: number
+	--- On, a falling character pushed toward a ledge whose top is within its hands' reach hangs from it, its head at the top: pushing toward the wall or Jump pulls up onto it, sideways goes along the ledge to its end, and pushing away or Crouch drops. Off (the default), it falls past.
+	LedgeGrab: boolean
+	--- On, Jump pressed in the air beside a wall (upright, too steep to walk on) jumps as from the ground and kicks the character away from the wall at its walking speed; the kick fades over about half a second. A wall jump counts as the first jump, so with MaxJumps 2 a double jump can follow. Off (the default), Jump in the air does what MaxJumps says.
+	WallJump: boolean
+	--- On, a character standing on ground steeper than MaxSlopeAngle (but not a wall) slides down it: gravity speeds it up along the slope, no faster than it walks (or runs), it steers across the slope but not up it, and it stops sliding where the ground is walkable. Off (the default), it stands still there, as always.
+	SlopeSlide: boolean
 	--- True while the character sits on a Seat (its Movement reads "Seated"). Set it false to stand the character up a little in front of the seat, as Jump does. Setting it true does nothing; use `seat:Sit(controller)`.
 	Sit: boolean
 	--- Where the character walks while no move key is held for it, across the ground (Y is ignored); a length under 1 walks that much slower. A controller that doesn't receive input (an NPC's) walks it too. Avatar:Move and MoveTo set it.
@@ -5678,6 +5713,40 @@ declare extern type FirstPersonController extends Instance with
 	SwimSpeed: number
 	--- How fast the character swims up (holding Jump) or down (holding Crouch), in units a second. Jump at the surface leaps out of the water, as from the ground.
 	SwimVerticalSpeed: number
+	--- How hard the character pushes the loose (unanchored) parts it walks into, in force units: each step a part gains PushForce × the step's seconds ÷ its assembly's mass in speed, never more than the character walks into it. 0 (the default) doesn't push, so loose parts stop the character like walls. Around 1500 slides a 1 × 1 × 1 Plastic crate ahead at WalkSpeed; a part far heavier than the push holds still.
+	PushForce: number
+	--- How fast the character speeds up toward the way it's asked to go, in units a second squared. 0 (the default) reaches its speed at once, as characters always have. 100 reaches WalkSpeed 16 in about a sixth of a second.
+	Acceleration: number
+	--- How fast the character slows down when nothing asks it to move, in units a second squared. 0 (the default) stops at once. Below Acceleration it slides to a stop.
+	Deceleration: number
+	--- 0 to 1: how much steering the character has in the air, as a share of what Acceleration and Deceleration give it on the ground. 1 (the default) steers in the air as on the ground; 0 keeps the speed it left the ground with.
+	AirControl: number
+	--- Seconds after walking off an edge that a jump still works, as if from the ground. 0 (the default) jumps only from the ground. 0.1 is forgiving without being noticed.
+	CoyoteTime: number
+	--- Seconds a Jump pressed in the air is kept: landing within that time jumps at once. 0 (the default) keeps none (holding Jump through the landing still jumps again).
+	JumpBuffer: number
+	--- How many jumps the character makes before it lands again, the first one included; each in the air needs Jump pressed again. 1 (the default) is one jump; 2 is a double jump.
+	MaxJumps: number
+	--- 0 to 1: how much of its rising speed a jump loses when Jump is let go before the top, so a tap hops lower than a hold. 0 (the default) always jumps JumpHeight; a script's jump is never cut.
+	JumpCutoff: number
+	--- The fastest the character falls, in units a second. 0 (the default) has no limit.
+	TerminalVelocity: number
+	--- Above 0, speeding up and slowing down (Acceleration and Deceleration) scale with how much the ground under the feet grips, against Plastic's friction, times this: on Ice a character slides. 0 (the default) grips the same everywhere.
+	GroundFriction: number
+	--- How the character finds walls as it walks. "Rays" (the default) casts rays across at a few heights. "Sweep" also sweeps the body's shape (an upright cylinder from just over MaxStepHeight to the head) along each move, so a thin rail, a pillar or an edge between the rays stops it as well; it costs a little more each step.
+	CollisionMode: string
+	--- Units a second the character climbs at. Walking into a ladder (a part tagged "Ladder", or any part in a Model tagged so) as high as its middle grabs it: pushing toward it climbs up, pulling away climbs down, sideways goes along it, Jump leaps off and Crouch lets go. At the top it climbs over; at the bottom it stands. 0 never climbs. 8 is the default.
+	ClimbSpeed: number
+	--- On, the character climbs any wall too steep to walk on (steeper than MaxSlopeAngle, not an overhang) as it climbs ladders, at ClimbSpeed. Off (the default), only ladders.
+	WallClimb: boolean
+	--- Ledges the character climbs onto: walking or jumping into one whose top is over MaxStepHeight and no higher than this over its feet, with room to stand on it, climbs up onto it at ClimbSpeed and walks on (over a thin wall it carries on off the far side, a vault). Crouch lets go. 0 (the default) never mantles.
+	MantleHeight: number
+	--- On, a falling character pushed toward a ledge whose top is within its hands' reach hangs from it, its head at the top: pushing toward the wall or Jump pulls up onto it, sideways goes along the ledge to its end, and pushing away or Crouch drops. Off (the default), it falls past.
+	LedgeGrab: boolean
+	--- On, Jump pressed in the air beside a wall (upright, too steep to walk on) jumps as from the ground and kicks the character away from the wall at its walking speed; the kick fades over about half a second. A wall jump counts as the first jump, so with MaxJumps 2 a double jump can follow. Off (the default), Jump in the air does what MaxJumps says.
+	WallJump: boolean
+	--- On, a character standing on ground steeper than MaxSlopeAngle (but not a wall) slides down it: gravity speeds it up along the slope, no faster than it walks (or runs), it steers across the slope but not up it, and it stops sliding where the ground is walkable. Off (the default), it stands still there, as always.
+	SlopeSlide: boolean
 	--- True while the character sits on a Seat (its Movement reads "Seated"). Set it false to stand the character up a little in front of the seat, as Jump does. Setting it true does nothing; use `seat:Sit(controller)`.
 	Sit: boolean
 	--- Where the character walks while no move key is held for it, across the ground (Y is ignored); a length under 1 walks that much slower. A controller that doesn't receive input (an NPC's) walks it too. Avatar:Move and MoveTo set it.
@@ -6262,7 +6331,7 @@ declare extern type Avatar extends Instance with
 	HealthDisplayDistance: number
 	--- Fires when a MoveTo ends. The handler gets true if the character got there, or false if it couldn't (no path on the navigation mesh, 8 seconds passed, or it died).
 	MoveToFinished: Signal
-	--- Fires when the character's state changes. The handler gets the old and new `Enum.HumanoidStateType`: Running, Jumping, Freefall, Landed (for the frame it lands), Seated, Swimming (in water deeper than its controller's SwimDepth), Ragdoll or Dead.
+	--- Fires when the character's state changes. The handler gets the old and new `Enum.HumanoidStateType`: Running, Jumping, Freefall, Landed (for the frame it lands), Seated, Swimming (in water deeper than its controller's SwimDepth), Climbing (on a ladder or, with WallClimb, a wall; hanging from a ledge or mantling), Ragdoll or Dead. While it slides down a steep slope (SlopeSlide) it is Running, and an Animator with a Slide state plays it.
 	StateChanged: Signal
 	--- Fires once when the character's Health reaches 0, after the Health's own Died and StateChanged to Dead. By then the controller has stopped and RagdollOnDeath and BreakJointsOnDeath are done.
 	Died: Signal

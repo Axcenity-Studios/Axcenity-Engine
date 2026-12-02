@@ -22,7 +22,8 @@ use std::collections::{BTreeMap, VecDeque};
 use std::time::Instant;
 
 use axcenity_assets::Assets;
-use axcenity_character::{CharacterState, Controllers, Drive, MoveInput};
+use axcenity_character::climb::{Hold, HoldKind};
+use axcenity_character::{CharacterState, ClimbState, Controllers, Drive, FeelState, MoveInput};
 use axcenity_core::{InstanceId, Vector3, World};
 use serde::{Deserialize, Serialize};
 
@@ -167,8 +168,25 @@ pub struct Moved {
     pub feet: [f32; 3],
     pub facing: f32,
     pub rising: f32,
-    /// Grounded 1, airborne 2, crouched 4, swimming 8 (AP1d).
+    /// Grounded 1, airborne 2, crouched 4, swimming 8 (AP1d), Jump held
+    /// 16, a jump that letting go cuts 32 (AP2b), holding on 64 and
+    /// sliding down a slope 128 (AP2d).
     pub flags: u8,
+    /// AP2b's movement feel: how it moved across the ground (x, z), the
+    /// seconds since it stood and of a buffered Jump, then (AP2d) before
+    /// it may grab a ladder again, and its jumps since it stood.
+    pub run: [f32; 2],
+    pub timers: [f32; 3],
+    pub jumps: u8,
+    /// While it holds on (AP2d), the way the face it holds points (x, z)
+    /// and a ledge's top, and what it holds (0 climbs, 1 hangs, 2
+    /// mantles).
+    pub hold: [f32; 3],
+    pub kind: u8,
+    /// A wall jump's fading kick and, while it slides down a steep slope
+    /// (flag 128), how fast, across the ground (AP2d).
+    pub kick: [f32; 2],
+    pub slide: [f32; 2],
 }
 
 impl Moved {
@@ -181,7 +199,25 @@ impl Moved {
             flags: u8::from(state.grounded)
                 | (u8::from(state.airborne) << 1)
                 | (u8::from(state.crouched) << 2)
-                | (u8::from(state.swimming) << 3),
+                | (u8::from(state.swimming) << 3)
+                | (u8::from(state.feel.held) << 4)
+                | (u8::from(state.feel.cut) << 5)
+                | (u8::from(state.climb.hold.is_some()) << 6)
+                | (u8::from(state.climb.slide.is_some()) << 7),
+            run: state.feel.run,
+            timers: [
+                state.feel.since_ground,
+                state.feel.buffer,
+                state.climb.regrab,
+            ],
+            jumps: state.feel.jumps,
+            hold: state
+                .climb
+                .hold
+                .map_or([0.0; 3], |hold| [hold.wall[0], hold.wall[1], hold.top]),
+            kind: state.climb.hold.map_or(0, |hold| hold.kind.index()),
+            kick: state.climb.kick,
+            slide: state.climb.slide.unwrap_or_default(),
         }
     }
 
@@ -195,6 +231,24 @@ impl Moved {
             airborne: self.flags & 2 != 0,
             crouched: self.flags & 4 != 0,
             swimming: self.flags & 8 != 0,
+            feel: FeelState {
+                run: self.run,
+                since_ground: self.timers[0],
+                buffer: self.timers[1],
+                jumps: self.jumps,
+                held: self.flags & 16 != 0,
+                cut: self.flags & 32 != 0,
+            },
+            climb: ClimbState {
+                hold: (self.flags & 64 != 0).then_some(Hold {
+                    wall: [self.hold[0], self.hold[1]],
+                    kind: HoldKind::from_index(self.kind),
+                    top: self.hold[2],
+                }),
+                regrab: self.timers[2],
+                kick: self.kick,
+                slide: (self.flags & 128 != 0).then_some(self.slide),
+            },
         }
     }
 

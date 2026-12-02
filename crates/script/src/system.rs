@@ -581,8 +581,8 @@ pub fn humanoid_state_name(lua: &Lua, value: &mlua::Value) -> Option<String> {
 }
 
 /// `Enum.HumanoidStateType`'s items, in order.
-pub const HUMANOID_STATES: [&str; 8] = [
-    "Running", "Jumping", "Freefall", "Landed", "Seated", "Swimming", "Ragdoll", "Dead",
+pub const HUMANOID_STATES: [&str; 9] = [
+    "Running", "Jumping", "Freefall", "Landed", "Seated", "Swimming", "Climbing", "Ragdoll", "Dead",
 ];
 
 /// Fires the event `event` of the Instance `id` (`ability.Activated`) on

@@ -102,11 +102,30 @@ fn moves_and_answers_survive_the_wire() {
         feet: [1.0, 2.0, 3.0],
         facing: 90.0,
         rising: -4.0,
-        flags: 1 | 4,
+        flags: 1 | 4 | 16 | 64,
+        run: [3.0, -8.0],
+        timers: [0.25, 0.1, 0.3],
+        jumps: 2,
+        hold: [0.6, -0.8, 12.5],
+        kind: 1,
+        kick: [4.0, -1.0],
+        slide: [0.5, 2.0],
     };
     assert_eq!(Moved::from_bytes(&moved.to_bytes()), Some(moved));
     let state = moved.state();
     assert!(state.grounded && state.crouched && !state.airborne);
+    // AP2b's movement feel goes too.
+    assert_eq!(state.feel.run, [3.0, -8.0]);
+    assert_eq!((state.feel.since_ground, state.feel.buffer), (0.25, 0.1));
+    assert!(state.feel.jumps == 2 && state.feel.held && !state.feel.cut);
+    // And AP2d's climbing.
+    let hold = state.climb.hold.unwrap();
+    assert_eq!(hold.wall, [0.6, -0.8]);
+    assert_eq!(hold.kind, axcenity_character::climb::HoldKind::Hang);
+    assert_eq!(hold.top, 12.5);
+    assert_eq!(state.climb.kick, [4.0, -1.0]);
+    assert_eq!(state.climb.slide, None, "flag 128 is off");
+    assert_eq!(state.climb.regrab, 0.3);
 }
 
 #[test]
