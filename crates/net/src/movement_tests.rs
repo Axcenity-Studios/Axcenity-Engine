@@ -125,6 +125,34 @@ fn a_modified_client_that_walks_through_a_wall_is_held_on_its_side_and_flagged()
     );
 }
 
+/// The `noclip` bot (`--cheat noclip`): sinking through the floor at
+/// `WalkSpeed`. Falling is never too fast, so only the wall check holds
+/// it. Its walking probes look for walls sideways, but its feet meet the
+/// floor, so the floor is a wall to it (Shield Phase 11 kept that when
+/// the probes' heights joined the check).
+#[test]
+fn a_modified_client_that_sinks_through_the_floor_is_held_on_it_and_flagged() {
+    let (mut server, mut players) = game_in(spawn_arena, 1, Duration::ZERO);
+    let me = players[0].scripts.local_player().unwrap();
+    let step = (16.0 * SECONDS) as f32;
+    cheat(&mut server, &mut players, 240, |at| {
+        Vector3::new(at.x, at.y - step, at.z)
+    });
+    // The spawn's slab is 0 to 1 and the floor under it -1 to 0: its root
+    // is held a little way into the slab, never under the floor.
+    let server_at = server.character_at(me).unwrap();
+    assert!(
+        server_at.y > 0.5,
+        "the server never has it under the floor: {server_at:?}"
+    );
+    assert!(players[0].network.corrections() > 0);
+    assert!(
+        flagged(&server, crate::movement::THROUGH_WALL),
+        "{:?}",
+        server.log
+    );
+}
+
 #[test]
 fn a_modified_client_that_flies_is_held_to_a_jumps_height_and_flagged() {
     let (mut server, mut players) = game_in(spawn_arena, 1, Duration::ZERO);

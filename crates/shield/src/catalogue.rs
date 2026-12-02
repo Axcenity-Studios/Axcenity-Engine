@@ -89,7 +89,7 @@ pub const ENGINE_RULES: &[EngineRule] = &[
         ..rule(
             "net.movement.wall",
             Category::Movement,
-            "a character through an anchored wall its walking probes meet",
+            "a character through an anchored wall its walking probes meet, or a floor or ceiling",
         )
     },
     rule(
