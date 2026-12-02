@@ -1,0 +1,216 @@
+//! Item records (feature expansion AE-01.2, AE-D2): an item a player or a
+//! chest holds is a record here, not an Instance. Its definition is a row
+//! of an `items` data table, named `"table:key"` (`"weapons:sword"`, as
+//! `Tool.Item` names one). Records are kept by the container Instance that
+//! holds them (an `ItemContainer`), so the world's copies, saves and
+//! replication reach them without `gameplay`, which makes every change
+//! (`ItemService`, `docs/research/feature-expansion/ae-01-items.md`).
+//!
+//! The store is plain data: no rules about slots, weight or stacking live
+//! here, only the records, the ID counter and what a destroyed container
+//! took with it (so totals still balance).
+
+use std::collections::BTreeMap;
+
+use rustc_hash::FxHashMap;
+
+use crate::{InstanceId, Value};
+
+/// An item record's ID: from the world's counter, never reused, kept
+/// through moves, saves and loads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ItemId(pub u64);
+
+/// One item, or one stack of the same item.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ItemRecord {
+    pub id: ItemId,
+    /// The definition: `"table:key"`.
+    pub item: String,
+    /// How many: at least 1.
+    pub count: u32,
+    /// Its durability now, for an item that has one.
+    pub durability: Option<f64>,
+    /// Its own values, beside its definition's (an engraved name, a roll).
+    pub attributes: BTreeMap<String, Value>,
+}
+
+impl ItemRecord {
+    /// Whether `other` could share a stack with this one: the same item,
+    /// durability and attributes.
+    pub fn stacks_with(&self, other: &ItemRecord) -> bool {
+        self.item == other.item
+            && self.durability == other.durability
+            && self.attributes == other.attributes
+    }
+}
+
+/// Every item record in a world, by the container that holds it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ItemStore {
+    /// The next ID to hand out.
+    next_id: u64,
+    /// Each container's records, in its slot order.
+    containers: FxHashMap<InstanceId, Vec<ItemRecord>>,
+    /// How many of each item went with containers that were destroyed.
+    lost: BTreeMap<String, u64>,
+}
+
+impl ItemStore {
+    /// A new ID, never handed out before by this store.
+    pub fn new_id(&mut self) -> ItemId {
+        self.next_id += 1;
+        ItemId(self.next_id)
+    }
+
+    /// The ID the next [`new_id`](Self::new_id) is above: saved with the
+    /// world so a load never hands out an ID twice.
+    pub fn id_counter(&self) -> u64 {
+        self.next_id
+    }
+
+    /// Sets the counter, as a load does. It never goes below an ID the
+    /// store holds.
+    pub fn set_id_counter(&mut self, counter: u64) {
+        let highest = self
+            .containers
+            .values()
+            .flatten()
+            .map(|record| record.id.0)
+            .max()
+            .unwrap_or(0);
+        self.next_id = counter.max(highest);
+    }
+
+    /// `container`'s records, in slot order (empty for one with none).
+    pub fn records(&self, container: InstanceId) -> &[ItemRecord] {
+        self.containers.get(&container).map_or(&[], Vec::as_slice)
+    }
+
+    /// `container`'s records, to change. Only `gameplay`'s item rules call
+    /// this; an empty list is dropped by [`tidy`](Self::tidy).
+    pub fn records_mut(&mut self, container: InstanceId) -> &mut Vec<ItemRecord> {
+        self.containers.entry(container).or_default()
+    }
+
+    /// Replaces `container`'s records, as a load does. The counter moves
+    /// above their IDs.
+    pub fn set_records(&mut self, container: InstanceId, records: Vec<ItemRecord>) {
+        if let Some(highest) = records.iter().map(|record| record.id.0).max() {
+            self.next_id = self.next_id.max(highest);
+        }
+        if records.is_empty() {
+            self.containers.remove(&container);
+        } else {
+            self.containers.insert(container, records);
+        }
+    }
+
+    /// Every container that holds records, in ID order.
+    pub fn containers(&self) -> Vec<InstanceId> {
+        let mut ids: Vec<InstanceId> = self.containers.keys().copied().collect();
+        ids.sort_unstable();
+        ids
+    }
+
+    /// The record `id` and the container holding it.
+    pub fn find(&self, id: ItemId) -> Option<(InstanceId, &ItemRecord)> {
+        self.containers.iter().find_map(|(&container, records)| {
+            records
+                .iter()
+                .find(|record| record.id == id)
+                .map(|record| (container, record))
+        })
+    }
+
+    /// Drops empty lists.
+    pub fn tidy(&mut self) {
+        self.containers.retain(|_, records| !records.is_empty());
+    }
+
+    /// How many of each item every container holds, by item.
+    pub fn totals(&self) -> BTreeMap<String, u64> {
+        let mut totals = BTreeMap::new();
+        for record in self.containers.values().flatten() {
+            *totals.entry(record.item.clone()).or_default() += u64::from(record.count);
+        }
+        totals
+    }
+
+    /// How many of each item went with destroyed containers.
+    pub fn lost(&self) -> &BTreeMap<String, u64> {
+        &self.lost
+    }
+
+    /// A container was destroyed: its records go, counted as lost.
+    pub(crate) fn container_destroyed(&mut self, container: InstanceId) {
+        if let Some(records) = self.containers.remove(&container) {
+            for record in records {
+                *self.lost.entry(record.item).or_default() += u64::from(record.count);
+            }
+        }
+    }
+
+    /// Whether no container holds a record.
+    pub fn is_empty(&self) -> bool {
+        self.containers.values().all(Vec::is_empty)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{ClassName, World};
+
+    fn record(store: &mut ItemStore, item: &str, count: u32) -> ItemRecord {
+        ItemRecord {
+            id: store.new_id(),
+            item: item.to_owned(),
+            count,
+            durability: None,
+            attributes: BTreeMap::new(),
+        }
+    }
+
+    #[test]
+    fn records_are_kept_by_container_and_counted() {
+        let mut world = World::new();
+        let chest = world.create(ClassName::Model).unwrap();
+        world.set_parent(chest, Some(world.workspace())).unwrap();
+        let store = world.items_mut();
+        let sword = record(store, "weapons:sword", 1);
+        let potions = record(store, "potions:heal", 3);
+        assert_ne!(sword.id, potions.id);
+        store.records_mut(chest).extend([sword.clone(), potions]);
+        assert_eq!(
+            store.find(sword.id).map(|(c, r)| (c, r.count)),
+            Some((chest, 1))
+        );
+        assert_eq!(store.totals()["potions:heal"], 3);
+
+        // A destroyed container takes its records, counted as lost.
+        world.destroy(chest).unwrap();
+        assert!(world.items().is_empty());
+        assert_eq!(world.items().lost()["potions:heal"], 3);
+        assert_eq!(world.items().totals().len(), 0);
+    }
+
+    #[test]
+    fn the_counter_never_goes_back_below_a_held_id() {
+        let mut world = World::new();
+        let chest = world.create(ClassName::Model).unwrap();
+        let mut store = ItemStore::default();
+        let mut taken = record(&mut store, "a:b", 1);
+        taken.id = ItemId(40);
+        store.set_records(chest, vec![taken]);
+        assert_eq!(store.id_counter(), 40);
+        store.set_id_counter(7);
+        assert_eq!(store.new_id(), ItemId(41));
+        let a = record(&mut store, "a:b", 1);
+        let b = record(&mut store, "a:b", 1);
+        assert!(a.stacks_with(&b));
+        let mut c = b.clone();
+        c.durability = Some(3.0);
+        assert!(!a.stacks_with(&c));
+    }
+}

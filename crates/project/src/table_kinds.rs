@@ -11,7 +11,7 @@
 //! subphases that read them (`docs/research/feature-expansion/ae-01-gameplay.md`).
 
 use axcenity_assets::condition::{Condition, RELATION_NAMES, Relation};
-use axcenity_assets::{Cell, Column, ColumnType, DataTable};
+use axcenity_assets::{AssetType, Cell, Column, ColumnType, DataTable};
 use axcenity_core::schema::{self, PropertyInfo};
 use axcenity_core::{ClassName, Value};
 
@@ -42,6 +42,11 @@ pub const TABLE_KINDS: &[TableKind] = &[
         name: "effects",
         label: "Effects",
         description: "A row per effect; columns named after Effect properties set them (DataService:CreateEffect).",
+    },
+    TableKind {
+        name: "items",
+        label: "Items",
+        description: "A row per item, named \"table:key\": how many stack, weight, icon, equipment slot, Stat.<name> bonuses; other columns are the item's own values.",
     },
 ];
 
@@ -104,6 +109,20 @@ pub fn new_table(name: &str) -> Option<DataTable> {
             column("Requires", ColumnType::Condition),
             column("GrantsTags", ColumnType::String),
         ],
+        "items" => vec![
+            column("DisplayName", ColumnType::String),
+            column("Category", ColumnType::String),
+            column("Rarity", ColumnType::String),
+            column("MaxStack", ColumnType::Integer),
+            column("Weight", ColumnType::Number),
+            column(
+                "Icon",
+                ColumnType::Asset {
+                    asset: AssetType::Texture,
+                },
+            ),
+            column("EquipSlot", ColumnType::String),
+        ],
         _ => vec![
             column("Attribute", ColumnType::String),
             enum_column("Operation"),
@@ -152,6 +171,7 @@ pub fn check(table: &DataTable) -> Vec<TableProblem> {
         Some("factions") => check_factions(table, &mut problems),
         Some("abilities") => check_properties(table, ClassName::Ability, &mut problems),
         Some("effects") => check_properties(table, ClassName::Effect, &mut problems),
+        Some("items") => check_items(table, &mut problems),
         _ => {
             let names: Vec<&str> = TABLE_KINDS.iter().map(|kind| kind.name).collect();
             problems.push(TableProblem::table(format!(
@@ -238,6 +258,93 @@ fn check_properties(table: &DataTable, class: ClassName, problems: &mut Vec<Tabl
             && column.kind == ColumnType::String
         {
             check_conditions(table, column, problems);
+        }
+    }
+}
+
+/// The columns an `items` table knows, and the types they must be.
+const ITEM_COLUMNS: &[(&str, &[&str])] = &[
+    ("DisplayName", &["String"]),
+    ("Category", &["String"]),
+    ("Rarity", &["String", "Enum"]),
+    ("MaxStack", &["Integer"]),
+    ("Weight", &["Number", "Integer"]),
+    ("Icon", &["Asset"]),
+    ("Durability", &["Number", "Integer"]),
+    ("EquipSlot", &["String", "Enum"]),
+    ("Tool", &["Asset"]),
+    ("Requires", &["Condition", "String"]),
+];
+
+/// An `items` table (AE-01.2): its known columns have their types, stacks
+/// hold at least one, weights aren't negative, equipment doesn't stack,
+/// `Stat.<name>` bonuses are numbers and `Requires` reads.
+fn check_items(table: &DataTable, problems: &mut Vec<TableProblem>) {
+    for column in &table.columns {
+        let label = column.kind.label();
+        let kind_name = match &column.kind {
+            ColumnType::Asset { .. } => "Asset",
+            ColumnType::Enum { .. } => "Enum",
+            _ => label.as_str(),
+        };
+        if let Some((_, types)) = ITEM_COLUMNS.iter().find(|(name, _)| *name == column.name) {
+            if !types.contains(&kind_name) {
+                problems.push(TableProblem::column(
+                    &column.name,
+                    format!(
+                        "an items table's {} column is {}, not {label}",
+                        column.name,
+                        types.join(" or ")
+                    ),
+                ));
+            }
+        } else if column.name.starts_with("Stat.")
+            && !matches!(column.kind, ColumnType::Number | ColumnType::Integer)
+        {
+            problems.push(TableProblem::column(
+                &column.name,
+                format!(
+                    "{} is a bonus to a stat: a Number, not {label}",
+                    column.name
+                ),
+            ));
+        }
+        if column.name == "Requires" && column.kind == ColumnType::String {
+            check_conditions(table, column, problems);
+        }
+    }
+    let number = |row: &axcenity_assets::Row, name: &str| -> Option<f64> {
+        let column = table.column(name)?;
+        match row.cell(column) {
+            Cell::Number(n) => Some(n),
+            Cell::Integer(n) => Some(n as f64),
+            _ => None,
+        }
+    };
+    for row in &table.rows {
+        let stack = number(row, "MaxStack");
+        if stack.is_some_and(|n| n < 1.0) {
+            problems.push(TableProblem::cell(
+                &row.key,
+                "MaxStack",
+                "MaxStack is at least 1 (1: each one is its own)".to_owned(),
+            ));
+        }
+        if number(row, "Weight").is_some_and(|n| n < 0.0) {
+            problems.push(TableProblem::cell(
+                &row.key,
+                "Weight",
+                "a weight can't be below 0".to_owned(),
+            ));
+        }
+        let slot = table.column("EquipSlot").map(|column| row.cell(column));
+        let equipment = matches!(&slot, Some(Cell::Text(text)) if !text.trim().is_empty());
+        if equipment && stack.is_some_and(|n| n > 1.0) {
+            problems.push(TableProblem::cell(
+                &row.key,
+                "MaxStack",
+                "equipment doesn't stack: an item with an EquipSlot has MaxStack 1".to_owned(),
+            ));
         }
     }
 }

@@ -25,6 +25,7 @@ mod enums;
 pub mod face;
 mod index;
 pub mod input;
+pub mod items;
 mod journal;
 mod material_values;
 pub mod memory;

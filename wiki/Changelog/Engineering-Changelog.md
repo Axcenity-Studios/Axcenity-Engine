@@ -13,6 +13,7 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 
 ## 2026-12-02
 
+- **Item records** (feature expansion AE-01.2 PR 1): `core::items` keeps item records by their container on the World (AE-D2: records, not Instances), with an ID counter; slots save them with world state; data tables gain the `items` kind. `docs/research/feature-expansion/ae-01-items.md`.
 - **Stable gameplay IDs** (feature expansion AE-01.1): `GameplayService:FindById(id)` finds the Instance whose `GameplayId` attribute is `id`, through a per-runtime index (`gameplay::gameplay_id`). `docs/scripting/api-gameplay.md`.
 - **Gameplay foundations sample** (feature expansion AE-01.1): `crates/samples/projects/gameplay-foundations` puts tags, conditions, factions, stats, stacking and typed tables together, with 8 game tests. `docs/scripting/api-gameplay.md`.
 - **Data table kinds and condition columns** (feature expansion AE-01.1): a table may say its `kind` (`factions`, `abilities`, `effects`); `project::table_kinds` checks it against `core::schema` and makes new ones with their columns (Data Table tab: New table ▸ kind). A `condition` column type, read as you type. Asset Check's new *Data table* findings (`bad-table`). The condition format moved to `assets::condition` so `project` can read it; `gameplay::condition` evaluates. `docs/project/data-tables.md`.
