@@ -114,13 +114,14 @@ fn a_ladder_is_climbed_without_flags_or_corrections_with_either_authority() {
 }
 
 /// A modified client that holds its character 20 units up beside a wall
-/// is held to a jump's height and flagged; beside a ladder, it climbs.
+/// is held to a jump's height and flagged, with `LedgeGrab` on too (the
+/// wall's top is 10 over it); beside a ladder, it climbs.
 #[test]
 fn only_a_ladder_holds_a_character_up_on_the_server() {
     use crate::character_tests::game_in;
     use crate::movement_tests::{cheat, flagged};
     use crate::replication_tests::SECONDS;
-    for ladder in [false, true] {
+    for (ladder, ledges) in [(false, false), (false, true), (true, false)] {
         let (mut server, mut players) = game_in(spawn_arena, 1, Duration::ZERO);
         let me = players[0].scripts.local_player().unwrap();
         frames(&mut server, &mut players, 30, &[]);
@@ -134,6 +135,14 @@ fn only_a_ladder_holds_a_character_up_on_the_server() {
             server
                 .world
                 .add_tag(wall, axcenity_character::climb::LADDER)
+                .unwrap();
+        }
+        if ledges {
+            let character = server.character(me).unwrap();
+            let controller = crate::ownership::controller_of(&server.world, character).unwrap();
+            server
+                .world
+                .set_property(controller, "LedgeGrab", Value::Bool(true))
                 .unwrap();
         }
         frames(&mut server, &mut players, 30, &[]);
@@ -159,6 +168,83 @@ fn only_a_ladder_holds_a_character_up_on_the_server() {
                 "{:?}",
                 server.log
             );
+        }
+    }
+}
+
+/// Part 2: with `MantleHeight` 4 a character climbs onto a box 3.5 high,
+/// and with `LedgeGrab` it jumps at a wall 12 high (far over a jump),
+/// hangs from its top and pulls up onto it, under `--emulate 75,10,2`
+/// with either authority.
+#[test]
+fn a_ledge_is_mantled_and_hung_from_without_flags_or_corrections_with_either_authority() {
+    let conditions = Conditions {
+        latency: Duration::from_millis(75),
+        jitter: Duration::from_millis(10),
+        loss: 0.02,
+    };
+    for (make, authority) in [
+        (spawn_arena as fn() -> World, "Client"),
+        (server_arena as fn() -> World, "Server"),
+    ] {
+        for (height, setting) in [(3.5, "MantleHeight"), (12.0, "LedgeGrab")] {
+            let (mut server, mut players) = game_with(make, 1, conditions);
+            let me = players[0].scripts.local_player().unwrap();
+            frames(&mut server, &mut players, 30, &[]);
+            let character = server.character(me).unwrap();
+            let controller = crate::ownership::controller_of(&server.world, character).unwrap();
+            let value = if setting == "LedgeGrab" {
+                Value::Bool(true)
+            } else {
+                Value::Number(4.0)
+            };
+            server
+                .world
+                .set_property(controller, setting, value)
+                .unwrap();
+            let start = server.character_at(me).unwrap();
+            let face = start.z - 9.0;
+            block(
+                &mut server.world,
+                Vector3::new(40.0, height, 40.0),
+                Vector3::new(start.x, height * 0.5, face - 20.0),
+            );
+            frames(&mut server, &mut players, 30, &[]);
+            let input = MoveInput {
+                forward: true,
+                jump: setting == "LedgeGrab",
+                ..MoveInput::default()
+            };
+            frames(&mut server, &mut players, 150, &[input]);
+            frames(&mut server, &mut players, 60, &[]);
+            let up = server.character_at(me).unwrap();
+            assert!(
+                up.y > height + 1.0 && up.z < face,
+                "{authority} {setting}: {up:?}"
+            );
+            let device = players[0].character_at(me).unwrap();
+            let gap =
+                ((device.x - up.x).powi(2) + (device.y - up.y).powi(2) + (device.z - up.z).powi(2))
+                    .sqrt();
+            assert!(
+                gap < 0.05,
+                "{authority} {setting}: device {device:?}, server {up:?}"
+            );
+            assert_eq!(
+                server.network.flag_count(),
+                0,
+                "{authority} {setting}: {:?}",
+                server.log
+            );
+            assert_eq!(
+                players[0].network.corrections(),
+                0,
+                "{authority} {setting}: {:?}",
+                players[0].log
+            );
+            let stats = players[0].network.prediction();
+            assert_eq!(stats.snaps, 0, "{authority} {setting}: {stats:?}");
+            assert!(stats.largest < 0.5, "{authority} {setting}: {stats:?}");
         }
     }
 }

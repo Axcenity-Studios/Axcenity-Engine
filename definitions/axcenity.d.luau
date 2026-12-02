@@ -5650,6 +5650,10 @@ declare extern type ThirdPersonController extends Instance with
 	ClimbSpeed: number
 	--- On, the character climbs any wall too steep to walk on (steeper than MaxSlopeAngle, not an overhang) as it climbs ladders, at ClimbSpeed. Off (the default), only ladders.
 	WallClimb: boolean
+	--- Ledges the character climbs onto: walking or jumping into one whose top is over MaxStepHeight and no higher than this over its feet, with room to stand on it, climbs up onto it at ClimbSpeed and walks on (over a thin wall it carries on off the far side, a vault). Crouch lets go. 0 (the default) never mantles.
+	MantleHeight: number
+	--- On, a falling character pushed toward a ledge whose top is within its hands' reach hangs from it, its head at the top: pushing toward the wall or Jump pulls up onto it, sideways goes along the ledge to its end, and pushing away or Crouch drops. Off (the default), it falls past.
+	LedgeGrab: boolean
 	--- True while the character sits on a Seat (its Movement reads "Seated"). Set it false to stand the character up a little in front of the seat, as Jump does. Setting it true does nothing; use `seat:Sit(controller)`.
 	Sit: boolean
 	--- Where the character walks while no move key is held for it, across the ground (Y is ignored); a length under 1 walks that much slower. A controller that doesn't receive input (an NPC's) walks it too. Avatar:Move and MoveTo set it.
@@ -5731,6 +5735,10 @@ declare extern type FirstPersonController extends Instance with
 	ClimbSpeed: number
 	--- On, the character climbs any wall too steep to walk on (steeper than MaxSlopeAngle, not an overhang) as it climbs ladders, at ClimbSpeed. Off (the default), only ladders.
 	WallClimb: boolean
+	--- Ledges the character climbs onto: walking or jumping into one whose top is over MaxStepHeight and no higher than this over its feet, with room to stand on it, climbs up onto it at ClimbSpeed and walks on (over a thin wall it carries on off the far side, a vault). Crouch lets go. 0 (the default) never mantles.
+	MantleHeight: number
+	--- On, a falling character pushed toward a ledge whose top is within its hands' reach hangs from it, its head at the top: pushing toward the wall or Jump pulls up onto it, sideways goes along the ledge to its end, and pushing away or Crouch drops. Off (the default), it falls past.
+	LedgeGrab: boolean
 	--- True while the character sits on a Seat (its Movement reads "Seated"). Set it false to stand the character up a little in front of the seat, as Jump does. Setting it true does nothing; use `seat:Sit(controller)`.
 	Sit: boolean
 	--- Where the character walks while no move key is held for it, across the ground (Y is ignored); a length under 1 walks that much slower. A controller that doesn't receive input (an NPC's) walks it too. Avatar:Move and MoveTo set it.
@@ -6315,7 +6323,7 @@ declare extern type Avatar extends Instance with
 	HealthDisplayDistance: number
 	--- Fires when a MoveTo ends. The handler gets true if the character got there, or false if it couldn't (no path on the navigation mesh, 8 seconds passed, or it died).
 	MoveToFinished: Signal
-	--- Fires when the character's state changes. The handler gets the old and new `Enum.HumanoidStateType`: Running, Jumping, Freefall, Landed (for the frame it lands), Seated, Swimming (in water deeper than its controller's SwimDepth), Climbing (on a ladder or, with WallClimb, a wall), Ragdoll or Dead.
+	--- Fires when the character's state changes. The handler gets the old and new `Enum.HumanoidStateType`: Running, Jumping, Freefall, Landed (for the frame it lands), Seated, Swimming (in water deeper than its controller's SwimDepth), Climbing (on a ladder or, with WallClimb, a wall; hanging from a ledge or mantling), Ragdoll or Dead.
 	StateChanged: Signal
 	--- Fires once when the character's Health reaches 0, after the Health's own Died and StateChanged to Dead. By then the controller has stopped and RagdollOnDeath and BreakJointsOnDeath are done.
 	Died: Signal

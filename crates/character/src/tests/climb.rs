@@ -251,7 +251,7 @@ fn a_climbers_steps_taken_again_from_its_state_end_the_same() {
     let (mut world, controller, body, mut controllers) = up_the_cliff();
     let assets = Assets::default();
     let start = controllers.state(&world, controller).unwrap();
-    assert!(start.climb.wall.is_some());
+    assert!(start.climb.hold.is_some());
     let drives: Vec<Drive> = [forward(), left(), back(), forward(), jump(), forward()]
         .into_iter()
         .flat_map(|input| std::iter::repeat_n(input, 15))

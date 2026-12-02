@@ -249,11 +249,13 @@ struct Fall {
     /// True while it rises from a jump Jump still holds, which letting go
     /// cuts short (`JumpCutoff`).
     cut: bool,
-    /// While it climbs (AP2d, `climb.rs`): the way across the ground the
-    /// face it holds points (toward the character). It's then neither
-    /// grounded nor airborne, and doesn't fall.
-    climb: Option<[f32; 2]>,
-    /// Seconds before it may grab again after leaping off or letting go.
+    /// While it climbs, hangs from a ledge or mantles (AP2d, `climb.rs`):
+    /// what it holds. It's then neither grounded nor airborne, and
+    /// doesn't fall.
+    climb: Option<climb::Hold>,
+    /// Seconds before it may grab again after leaping off or letting go;
+    /// while it hangs from a ledge it just grabbed, before pushing toward
+    /// the wall pulls it up.
     regrab: f32,
 }
 
@@ -1052,9 +1054,15 @@ impl Controllers {
             .map(|fall| fall.velocity)
     }
 
-    /// Whether the character `id` drives is on a ladder or a wall (AP2d).
+    /// Whether the character `id` drives is on a ladder or a wall, hangs
+    /// from a ledge or mantles (AP2d).
     pub fn climbing(&self, id: InstanceId) -> bool {
         self.falls.get(&id).is_some_and(|fall| fall.climb.is_some())
+    }
+
+    /// What the character `id` drives holds on to, if anything (AP2d).
+    pub fn hold(&self, id: InstanceId) -> Option<climb::HoldKind> {
+        self.falls.get(&id)?.climb.map(|hold| hold.kind)
     }
 
     /// Whether the character `id` drives is swimming (AP1d).

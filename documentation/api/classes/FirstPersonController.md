@@ -230,6 +230,22 @@ FirstPersonController.WallClimb: boolean
 
 On, the character climbs any wall too steep to walk on (steeper than MaxSlopeAngle, not an overhang) as it climbs ladders, at ClimbSpeed. Off (the default), only ladders.
 
+#### MantleHeight
+
+```luau
+FirstPersonController.MantleHeight: number
+```
+
+Ledges the character climbs onto: walking or jumping into one whose top is over MaxStepHeight and no higher than this over its feet, with room to stand on it, climbs up onto it at ClimbSpeed and walks on (over a thin wall it carries on off the far side, a vault). Crouch lets go. 0 (the default) never mantles.
+
+#### LedgeGrab
+
+```luau
+FirstPersonController.LedgeGrab: boolean
+```
+
+On, a falling character pushed toward a ledge whose top is within its hands' reach hangs from it, its head at the top: pushing toward the wall or Jump pulls up onto it, sideways goes along the ledge to its end, and pushing away or Crouch drops. Off (the default), it falls past.
+
 #### Sit
 
 ```luau

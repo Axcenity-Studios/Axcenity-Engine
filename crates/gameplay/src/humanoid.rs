@@ -18,6 +18,7 @@ use axcenity_anim::files::Motion;
 use axcenity_anim::read_state_machine;
 use axcenity_assets::Assets;
 use axcenity_character::Controllers;
+use axcenity_character::climb::HoldKind;
 use axcenity_core::{ClassName, InstanceId, PlayRequest, Value, Vector3, World};
 use axcenity_nav::{NavMesh, SharedNavMesh};
 use mlua::{FromLua, Function, Lua};
@@ -933,8 +934,17 @@ impl Humanoids {
             Some(State::Jumping) => Some("Jump"),
             Some(State::Freefall) => Some("Fall"),
             Some(State::Swimming) => Some(if speed < 0.5 { "SwimIdle" } else { "Swim" }),
-            // A state machine without a Climb state stands still on it.
-            Some(State::Climbing) => Some(if has("Climb") { "Climb" } else { "Idle" }),
+            // Climb on a ladder or a wall, Hang from a ledge and ClimbUp
+            // over one; a state machine without it stands still.
+            Some(State::Climbing) => {
+                let controller = pieces.controller.unwrap_or(humanoid);
+                let take = match controllers.hold(controller) {
+                    Some(HoldKind::Hang) => "Hang",
+                    Some(HoldKind::Mantle) => "ClimbUp",
+                    _ => "Climb",
+                };
+                Some(if has(take) { take } else { "Idle" })
+            }
             _ => None,
         };
         let playing = self.playing.get(&humanoid).copied();

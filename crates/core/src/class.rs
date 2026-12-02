@@ -4168,6 +4168,12 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         // any wall too steep to walk on as well.
         ("ClimbSpeed", Value::Number(8.0)),
         ("WallClimb", Value::Bool(false)),
+        // Above MaxStepHeight: ledges whose top is no higher than this over
+        // the feet are climbed onto (a mantle; a vault over a thin wall).
+        // 0 never mantles. LedgeGrab: falling into a ledge within the
+        // hands' reach hangs from it.
+        ("MantleHeight", Value::Number(0.0)),
+        ("LedgeGrab", Value::Bool(false)),
         // True while it sits on a Seat. Set false to stand it up.
         ("Sit", Value::Bool(false)),
         // Phase 46. Where a controller that doesn't receive input walks:
