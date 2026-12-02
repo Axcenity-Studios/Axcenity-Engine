@@ -469,6 +469,8 @@ pub(super) const GROUPS: [(&str, &[&str]); 39] = [
             "TerminalVelocity",
             "GroundFriction",
             "CollisionMode",
+            "ClimbSpeed",
+            "WallClimb",
             "TurnSpeed",
             "CameraDistance",
             "CameraMinZoomDistance",

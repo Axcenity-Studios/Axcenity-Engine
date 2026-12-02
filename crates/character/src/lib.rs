@@ -29,6 +29,7 @@ use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 use axcenity_physics::{CastShape, GRAVITY, QueryParams, RayHit, gravity, raycast, shapecast};
 
 pub mod camera;
+pub mod climb;
 mod feel;
 mod predict;
 mod push;
@@ -36,7 +37,7 @@ pub mod rig;
 mod seat;
 mod swim;
 
-pub use predict::{CharacterState, Drive, FeelState};
+pub use predict::{CharacterState, ClimbState, Drive, FeelState};
 pub use seat::SeatChange;
 
 /// Gap left between the character and a wall or ceiling, in units. Ground
@@ -248,6 +249,12 @@ struct Fall {
     /// True while it rises from a jump Jump still holds, which letting go
     /// cuts short (`JumpCutoff`).
     cut: bool,
+    /// While it climbs (AP2d, `climb.rs`): the way across the ground the
+    /// face it holds points (toward the character). It's then neither
+    /// grounded nor airborne, and doesn't fall.
+    climb: Option<[f32; 2]>,
+    /// Seconds before it may grab again after leaping off or letting go.
+    regrab: f32,
 }
 
 /// How a crouched character stood, to put back when it stands: each part's
@@ -762,7 +769,10 @@ impl Controllers {
             (dx, dz) = (vx * dt, vz * dt);
         }
         let rotates = flag(world, id, "AutoRotate");
-        if rotates {
+        // On a ladder or a wall it faces that (`climb`), not where it goes.
+        let clinging = self.falls.get(&id).is_some_and(|fall| fall.climb.is_some())
+            && !matches!(view, Some((_, Eye::Eyes)));
+        if rotates && !clinging {
             // At the eyes it faces where the camera looks, at once; walking,
             // it turns toward the way it goes under its TurnSpeed, and goes
             // on turning there once the keys are let go.
@@ -846,8 +856,31 @@ impl Controllers {
             fall.velocity = fall.velocity.min(0.0);
         }
         // A press is Jump newly held, or a script's jump.
-        let pressed = scripted || (input.jump && !fall.held);
+        let mut pressed = scripted || (input.jump && !fall.held);
         fall.held = input.jump;
+        // Ladders and climbable walls (AP2d): grabbed by walking into
+        // them; Jump leaps off.
+        let ask = climb::Ask {
+            wish: (dx, dz),
+            full: speed * dt,
+            leap: pressed,
+            let_go: crouch,
+        };
+        let was_climbing = fall.climb.is_some();
+        let grip = climb::Grip::read(world, id);
+        if let Some(face) = climb::climb(world, assets, &mut body, &limits, &grip, fall, &ask, dt) {
+            self.footings.remove(&id);
+            if rotates && !matches!(view, Some((_, Eye::Eyes))) {
+                self.headings.insert(id, face);
+                let face = self.ease_turn(world, &body, id, face, dt);
+                self.turn(world, &body, id, face);
+            }
+            return;
+        }
+        if was_climbing {
+            // It leapt off or let go: that press is spent.
+            pressed = false;
+        }
         if feel::jumps(fall, &feel, jump, pressed, dt) {
             // The same launch speed whatever the Workspace's Gravity:
             // JumpHeight is how high it reaches at the default, so in
@@ -1017,6 +1050,11 @@ impl Controllers {
             .get(&id)
             .filter(|fall| !fall.grounded && fall.airborne)
             .map(|fall| fall.velocity)
+    }
+
+    /// Whether the character `id` drives is on a ladder or a wall (AP2d).
+    pub fn climbing(&self, id: InstanceId) -> bool {
+        self.falls.get(&id).is_some_and(|fall| fall.climb.is_some())
     }
 
     /// Whether the character `id` drives is swimming (AP1d).

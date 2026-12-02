@@ -3,6 +3,7 @@ use axcenity_physics::Physics;
 
 use super::*;
 
+mod climb;
 mod feel;
 mod feet;
 mod pushing;
