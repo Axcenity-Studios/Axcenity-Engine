@@ -94,8 +94,14 @@ pub(crate) struct Device {
 
 impl Device {
     pub(crate) fn frame(&mut self, input: MoveInput) {
+        self.frame_for(input, SECONDS);
+    }
+
+    /// A frame that takes `seconds` on this device's clock, as a server
+    /// that stalls has: the world steps once, by the whole of it.
+    pub(crate) fn frame_for(&mut self, input: MoveInput, seconds: f64) {
         self.network
-            .receive(&mut self.world, &mut self.scripts, SECONDS);
+            .receive(&mut self.world, &mut self.scripts, seconds);
         self.network
             .step_characters(&mut self.world, &self.assets, &mut self.characters);
         self.log.extend(self.network.take_log());
@@ -104,18 +110,18 @@ impl Device {
         self.characters
             .set_players(self.scripts.local_player(), others);
         self.characters
-            .step(&mut self.world, &self.assets, input, SECONDS as f32);
+            .step(&mut self.world, &self.assets, input, seconds as f32);
         if !following {
-            self.scripts.step_players(&mut self.world, SECONDS);
+            self.scripts.step_players(&mut self.world, seconds);
         }
-        self.scripts.step(&mut self.world, SECONDS);
+        self.scripts.step(&mut self.world, seconds);
         if !following || self.network.simulates_physics() {
             let held = self.network.held_parts(&self.world, &self.scripts);
             self.physics.set_held(held);
             self.characters.keep_kinematic(&mut self.world);
-            self.physics.step(&mut self.world, SECONDS);
+            self.physics.step(&mut self.world, seconds);
         }
-        self.scripts.heartbeat(&mut self.world, SECONDS);
+        self.scripts.heartbeat(&mut self.world, seconds);
         self.network.set_running(input.run);
         self.network
             .record_move(&self.world, &self.scripts, &mut self.characters);
@@ -620,7 +626,7 @@ fn players_who_spawn_on_one_spawn_location_stand_apart_and_are_never_moved_back(
 }
 
 /// Only a 12-unit SpawnLocation, with nothing around it to stand on.
-fn ledge() -> World {
+pub(crate) fn ledge() -> World {
     let mut world = spawn_arena();
     let floor = world.find_first_child(world.workspace(), "Floor").unwrap();
     world.set_parent(floor, None).unwrap();
