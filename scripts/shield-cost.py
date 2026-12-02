@@ -490,28 +490,46 @@ def pass_case(args, out: Path, attack: str, profile: str, port: int) -> dict:
             bot.kill()
     stop(server)
     server_log.close()
+    return summarise_pass(folder, attack, profile)
 
+
+# The attacks that move a character: under server-moved characters (Strict)
+# the server moves it from the player's input and the device's claims are
+# answered back, so they do nothing.
+MOVING = {"speed", "noclip", "fly", "teleport"}
+
+
+def summarise_pass(folder: Path, attack: str, profile: str) -> dict:
     def summary(name: str) -> dict:
         lines = read_jsonl(folder / f"{name}.jsonl")
         return next((line for line in reversed(lines) if line.get("summary")), {}) or {}
 
-    found = events(evidence)
+    found = events(folder / "evidence")
     counted = [e for e in found if e.get("score") is not None]
-    attacker_flags = [e for e in counted if (e.get("player") or {}).get("user_id") == ATTACKER_ID]
-    honest_flags = [e for e in counted if HONEST_ID <= (e.get("player") or {}).get("user_id", 0) < HONEST_ID + 10]
+
+    def user(event: dict) -> int:
+        return (event.get("player") or {}).get("user_id", 0)
+
+    honest_ids = range(HONEST_ID, HONEST_ID + 10)
+    # A flood's bare connections have no UserId (0); a cheat's is its own.
+    attacker_ids = {0} if attack.startswith("flood") else {ATTACKER_ID}
+    attacker_flags = [e for e in counted if user(e) in attacker_ids]
+    honest_flags = [e for e in counted if user(e) in honest_ids]
     actions = [context_text(e, "action") for e in found
-               if rule_name(e) == "shield.action" and (e.get("player") or {}).get("user_id") == ATTACKER_ID]
+               if rule_name(e) == "shield.action" and user(e) in attacker_ids]
     rules = sorted({rule_name(e) for e in attacker_flags})
-    seen = [e for e in found if (e.get("player") or {}).get("user_id") == ATTACKER_ID and e.get("score") is None
+    seen = [e for e in found if user(e) in attacker_ids and e.get("score") is None
             and rule_name(e) != "shield.action"]
-    said = (folder / "server.log").read_text(errors="replace")
     a, h = summary("attacker"), summary("honest")
     ended = a.get("ended") or {}
+    said = (folder / "server.log").read_text(errors="replace")
     if attack.startswith("flood"):
-        kicked = any("kick" in why.lower() or "flagged" in why.lower() for why in ended)
-        outcome = "stopped" if ended else ("unseen" if not attacker_flags else "recorded")
-        if kicked:
-            outcome = "stopped (kicked)"
+        if ended:
+            outcome = "stopped (dropped or kicked)"
+        elif attacker_flags:
+            outcome = "recorded (held to its budgets and flagged, never kicked)"
+        else:
+            outcome = "unseen"
     elif a.get("joined", 0) == 0:
         outcome = "stopped (refused at the door)"
     elif "ban" in actions:
@@ -519,9 +537,11 @@ def pass_case(args, out: Path, attack: str, profile: str, port: int) -> dict:
     elif "kick" in actions or any("kick" in why.lower() for why in ended):
         outcome = "stopped (kicked)"
     elif attacker_flags:
-        outcome = "recorded (flagged, not kicked)"
+        outcome = "recorded (flagged, never kicked)"
     elif a.get("corrections", 0) > 0:
         outcome = "held back (moved back, not flagged)"
+    elif attack in MOVING and a.get("predict_corrections", 0) > 0:
+        outcome = "no effect (the server moves characters), not recorded"
     elif seen:
         outcome = "recorded (noted, never counts)"
     else:
@@ -536,12 +556,14 @@ def pass_case(args, out: Path, attack: str, profile: str, port: int) -> dict:
         "attacker_rules": rules,
         "attacker_actions": actions,
         "attacker_corrections": a.get("corrections", 0),
+        "attacker_answered_back": a.get("predict_corrections", 0),
         "attacker_ended": ended,
         "notes": sorted({rule_name(e) for e in seen}),
         "honest_joined": h.get("joined", 0),
         "honest_connected": h.get("connected", 0),
         "honest_flags": len(honest_flags),
-        "server_fps_ok": "panicked" not in said,
+        "honest_flag_rules": sorted({rule_name(e) for e in honest_flags}),
+        "server_panicked": "panicked" in said,
     }
 
 
@@ -569,14 +591,29 @@ def write_pass_report(out: Path, results: list[dict]) -> bool:
             cells.append(f"{r['outcome']}" + (f"; {detail}" if detail else ""))
         if any(cells):
             rows.append(f"| {attack} | " + " | ".join(cells) + " |")
-    bad = [r for r in results if r["honest_flags"] or r["honest_joined"] < 2 or r["honest_connected"] < 2]
+    bad = [r for r in results if r["honest_flags"] or r["honest_joined"] < 2 or r["honest_connected"] < 2
+           or r["server_panicked"]]
     rows += ["", "## Honest players beside each attack", ""]
     rows.append("- Every case: both honest bots joined, stayed and were never flagged." if not bad else
-                "- Missed in: " + ", ".join(f"{r['folder']} ({r['honest_flags']} flags, "
-                                            f"{r['honest_connected']}/2 connected)" for r in bad))
+                "- Missed in: " + ", ".join(f"{r['folder']} ({r['honest_flags']} flags "
+                                            f"{r['honest_flag_rules']}, {r['honest_connected']}/2 connected)"
+                                            for r in bad))
     (out / "pass.md").write_text("\n".join(rows) + "\n")
     (out / "pass.json").write_text(json.dumps(results, indent=1) + "\n")
     return not bad
+
+
+def command_pass_report(args) -> None:
+    out = Path(args.folder)
+    results = []
+    for attack in ATTACKS:
+        for profile in PASS_PROFILES:
+            folder = out / f"pass-{attack.replace(' ', '-')}-{profile}"
+            if folder.exists():
+                results.append(summarise_pass(folder, attack, profile))
+    ok = write_pass_report(out, results)
+    print((out / "pass.md").read_text())
+    sys.exit(0 if ok else 1)
 
 
 def command_pass(args) -> None:
@@ -628,6 +665,9 @@ def main() -> None:
     adversarial.add_argument("--bin-dir", type=Path, default=ROOT / "target" / "release")
     adversarial.add_argument("--out", type=Path)
     adversarial.set_defaults(func=command_pass)
+    pass_report = sub.add_parser("pass-report", help="the pass's table again from its run folder")
+    pass_report.add_argument("folder")
+    pass_report.set_defaults(func=command_pass_report)
     report = sub.add_parser("report", help="one report from run folders' results.json")
     report.add_argument("folders", nargs="+")
     report.set_defaults(func=command_report)
