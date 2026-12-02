@@ -7,7 +7,7 @@ Map only. Open the one file that matches the change.
 - Crates and who may depend on whom: [architecture/crates.md](architecture/crates.md)
 - Instances and generational IDs: [architecture/data-model.md](architecture/data-model.md)
 - Frame order: [architecture/frame-loop.md](architecture/frame-loop.md)
-- Physics: [architecture/physics.md](architecture/physics.md)
+- Physics: [architecture/physics.md](architecture/physics.md); water: [architecture/water.md](architecture/water.md)
 - Navigation mesh: [architecture/navigation.md](architecture/navigation.md)
 - Splines, SplineFollowers, riding moving parts, SplineMeshes and SplineScatters: [architecture/splines.md](architecture/splines.md)
 - Play mode: [architecture/play-mode.md](architecture/play-mode.md)
