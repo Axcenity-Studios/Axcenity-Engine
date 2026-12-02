@@ -153,6 +153,13 @@ pub trait GameSystem: Any {
     /// this device or another), for the server to serve.
     fn activation_requested(&self, _target: InstanceId, _player: InstanceId) {}
 
+    /// The Player `player` is joining this device's server (the local
+    /// player, or one from another device): it's in `Players`, and
+    /// `PlayerAdded` hasn't fired yet, so what a system puts in it is
+    /// there for the game's handlers (ItemService's containers from
+    /// PlayerSetup, with what was kept for the player).
+    fn player_joining(&self, _runtime: &ScriptRuntime, _world: &mut World, _player: InstanceId) {}
+
     /// A player asked for `name` on `target` with `args`
     /// (`MessageKind::Request`, from this device or another; the network
     /// sets `player` from the connection), for the server to serve. Check

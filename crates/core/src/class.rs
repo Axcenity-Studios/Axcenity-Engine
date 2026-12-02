@@ -3287,6 +3287,10 @@ impl ClassName {
                 // Every player's device gets its records (a chest); off:
                 // only the player it's under (their Backpack).
                 ("Public", Value::Bool(false)),
+                // Directly in a Player: its records are kept with the
+                // player's data by UserId and come back when they join
+                // again.
+                ("SaveWithPlayer", Value::Bool(false)),
             ],
             ClassName::Humanoid => vec![
                 // On, dying breaks the Model's welds and joints (not its

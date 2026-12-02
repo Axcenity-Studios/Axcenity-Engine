@@ -347,6 +347,13 @@ impl ScriptRuntime {
 
     /// A player's request to activate `message.remote`, for this device's
     /// server: each game system's [`GameSystem::activation_requested`].
+    /// Game systems' [`GameSystem::player_joining`], before `PlayerAdded`.
+    pub(crate) fn player_joining(&self, world: &mut World, player: InstanceId) {
+        for system in self.systems.clone() {
+            system.player_joining(self, world, player);
+        }
+    }
+
     pub(crate) fn system_requested(&self, message: &Message) {
         for system in &self.systems {
             match &message.kind {

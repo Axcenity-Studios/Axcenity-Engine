@@ -101,7 +101,7 @@ pub struct SavedItem {
 }
 
 impl SavedItem {
-    fn of(record: &ItemRecord) -> Self {
+    pub(crate) fn of(record: &ItemRecord) -> Self {
         SavedItem {
             id: record.id.0,
             item: record.item.clone(),
@@ -116,7 +116,7 @@ impl SavedItem {
         }
     }
 
-    fn record(&self) -> ItemRecord {
+    pub(crate) fn record(&self) -> ItemRecord {
         ItemRecord {
             id: ItemId(self.id),
             item: self.item.clone(),

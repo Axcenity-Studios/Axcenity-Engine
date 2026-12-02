@@ -22,6 +22,7 @@ use axcenity_script::system::{self, type_name};
 use axcenity_script::{GameSystem, LuaInstance, ScriptRuntime, Side, lent_world, lent_world_mut};
 use mlua::{FromLua, IntoLua, Lua, MetaMethod, MultiValue, Table, UserData, UserDataMethods};
 
+use crate::item_keeping::{self, Keeping};
 use crate::item_requests::{self, ItemRequest};
 use crate::items::{self, Ledger, Target};
 
@@ -34,6 +35,7 @@ struct ItemState {
     ledger: Ledger,
     seen: u64,
     requests: Vec<(InstanceId, ItemRequest)>,
+    keeping: Keeping,
 }
 
 #[derive(Clone, Default)]
@@ -244,6 +246,13 @@ fn changing(
         .ok_or_else(|| bad(method, "ItemService isn't set up"))?;
     let mut world = lent_world_mut(lua)?;
     let mut state = shared.0.borrow_mut();
+    // What was kept for a player comes back before the first change.
+    if let Ok(saves) = system::saves(lua) {
+        let ItemState {
+            keeping, ledger, ..
+        } = &mut *state;
+        keeping.restore_pending(&mut world, &mut saves.borrow_mut(), ledger);
+    }
     Ok(change(&mut world, &mut state.ledger))
 }
 
@@ -491,6 +500,20 @@ impl GameSystem for ItemService {
         lua.set_app_data(self.state.clone());
     }
 
+    /// ItemContainers in PlayerSetup are copied into the joining Player,
+    /// with what was kept for them, before `PlayerAdded` fires.
+    fn player_joining(&self, runtime: &ScriptRuntime, world: &mut World, player: InstanceId) {
+        if runtime.is_client_only() {
+            return;
+        }
+        item_keeping::copy_setup(world, player);
+        let mut state = self.state.0.borrow_mut();
+        let ItemState {
+            keeping, ledger, ..
+        } = &mut *state;
+        keeping.restore_pending(world, &mut runtime.saves_mut(), ledger);
+    }
+
     fn requested(
         &self,
         name: &str,
@@ -526,6 +549,14 @@ impl GameSystem for ItemService {
             });
             runtime.fire_change_rounds(world);
         }
+        let server = !runtime.is_client_only();
+        if server {
+            let mut state = self.state.0.borrow_mut();
+            let ItemState {
+                keeping, ledger, ..
+            } = &mut *state;
+            keeping.restore_pending(world, &mut runtime.saves_mut(), ledger);
+        }
         let store = world.items();
         let changed: Vec<InstanceId> = {
             let mut state = self.state.0.borrow_mut();
@@ -541,6 +572,9 @@ impl GameSystem for ItemService {
             .into_iter()
             .filter(|&id| world.contains(id))
             .collect();
+        if server {
+            item_keeping::keep_changed(world, &mut runtime.saves_mut(), &changed);
+        }
         if changed.is_empty() {
             return false;
         }
