@@ -123,6 +123,7 @@ mod to_terrain;
 mod toolbox;
 mod tree_ops;
 mod trees;
+pub(crate) use trees::{GROW_FLAG as GROW_TREES_FLAG, grow_trees_from_command_line};
 mod ui_graphs;
 mod ui_links;
 mod ui_selection;
