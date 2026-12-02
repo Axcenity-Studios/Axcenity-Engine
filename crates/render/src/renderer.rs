@@ -464,6 +464,39 @@ impl RenderStats {
     }
 }
 
+/// A window's drawing surface and the graphics instance it was made with:
+/// the part of [`Renderer::new`] that must be done on the window's own
+/// thread (macOS and iOS make a window's layer only there). The rest,
+/// [`Renderer::on_surface`], can be done on another thread, so the
+/// window keeps answering while shaders compile.
+pub struct WindowSurface {
+    instance: wgpu::Instance,
+    surface: wgpu::Surface<'static>,
+    made: std::time::Instant,
+}
+
+impl WindowSurface {
+    /// Makes the drawing surface for `target`, which is usually a window.
+    pub fn new(target: impl Into<wgpu::SurfaceTarget<'static>>) -> Result<Self> {
+        // DirectX 12 on Windows, Metal on macOS, Vulkan on Linux
+        // (`adapters`).
+        let made = std::time::Instant::now();
+        let instance = crate::adapters::instance();
+        log::debug!(
+            "graphics instance made in {} ms",
+            made.elapsed().as_millis()
+        );
+        let surface = instance
+            .create_surface(target)
+            .context("could not create a drawing surface for the window")?;
+        Ok(Self {
+            instance,
+            surface,
+            made,
+        })
+    }
+}
+
 impl Renderer {
     /// Sets up the GPU to draw into `target`, which is usually a window.
     /// `width` and `height` are the target's size in physical pixels.
@@ -472,17 +505,29 @@ impl Renderer {
         width: u32,
         height: u32,
     ) -> Result<Self> {
-        // DirectX 12 on Windows, Metal on macOS, Vulkan on Linux
-        // (`adapters`).
-        let starting = std::time::Instant::now();
-        let instance = crate::adapters::instance();
-        log::debug!(
-            "graphics instance made in {} ms",
-            starting.elapsed().as_millis()
-        );
-        let surface = instance
-            .create_surface(target)
-            .context("could not create a drawing surface for the window")?;
+        Self::on_surface(WindowSurface::new(target)?, width, height, |_| {
+            GraphicsSettings::default()
+        })
+        .await
+    }
+
+    /// Sets up the GPU to draw into `window`'s surface: opens the device
+    /// and makes every pipeline, which can take many seconds on a small
+    /// card the first time. Can run on any thread. `settings` gives the
+    /// settings to start with once the device's capabilities are known:
+    /// the pipelines are made for them, so setting them after
+    /// (`set_graphics`) doesn't make the pipelines again.
+    pub async fn on_surface(
+        window: WindowSurface,
+        width: u32,
+        height: u32,
+        settings: impl FnOnce(&Capabilities) -> GraphicsSettings,
+    ) -> Result<Self> {
+        let WindowSurface {
+            instance,
+            surface,
+            made: starting,
+        } = window;
         let adapter = crate::adapters::adapter(&instance, Some(&surface))
             .await
             .context("no compatible graphics card found")?;
@@ -542,8 +587,16 @@ impl Renderer {
         let pipeline_cache =
             crate::pipeline_cache::DiskPipelineCache::open(&device, &adapter.get_info());
         let building = std::time::Instant::now();
-        let mut scene =
-            ScenePipeline::new(device, queue, config.format, width, height, capabilities);
+        let settings = settings(&capabilities);
+        let mut scene = ScenePipeline::new(
+            device,
+            queue,
+            config.format,
+            width,
+            height,
+            capabilities,
+            settings,
+        );
         scene.time_gpu = false;
         // A window's frames are shown: never more than one waiting behind
         // the one the GPU draws (`TextureRenderer::set_one_frame_ahead`).
@@ -955,6 +1008,7 @@ impl TextureRenderer {
             width,
             height,
             read_capabilities(device, None),
+            GraphicsSettings::default(),
         );
         let (texture, draw_view, view) = create_target_texture(device, width, height);
         Self {
