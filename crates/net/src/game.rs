@@ -219,6 +219,12 @@ pub struct Network {
     /// Joined over UDP: the address, password and trusted certificate, to
     /// rejoin with.
     joined_to: Option<JoinedTo>,
+    /// Joined to a multi-room server: the room it put this device in (its
+    /// ID and name), which a rejoin asks for again.
+    room: Option<(String, String)>,
+    /// A join link the server sent this device to (`Message::Redirect`),
+    /// joined after this frame's events.
+    redirect: Option<String>,
     /// Hosting on the network: secured with connect tokens (MP4), unless
     /// it's a LAN game or `--insecure`.
     secure: bool,
@@ -383,6 +389,8 @@ impl Network {
             map_gateways: None,
             rejoin_key: 0,
             rejoining: None,
+            room: None,
+            redirect: None,
             rejoin_seconds: REJOIN_SECONDS,
             rejoins: 0,
             follows: 0,
@@ -1067,9 +1075,9 @@ impl Network {
     /// frame, not the idle one's (performance initiative PI-1b). Otherwise
     /// it just sleeps. An error means the socket couldn't be made
     /// non-blocking again: stop hosting rather than block in a frame.
-    pub fn rest(&self, timeout: Duration) -> std::io::Result<bool> {
-        match &self.session {
-            Session::Hosting(host) => host.server().wait_for_packet(timeout),
+    pub fn rest(&mut self, timeout: Duration) -> std::io::Result<bool> {
+        match &mut self.session {
+            Session::Hosting(host) => host.server_mut().wait_for_packet(timeout),
             _ => {
                 std::thread::sleep(timeout);
                 Ok(false)
@@ -1689,6 +1697,93 @@ impl Network {
         Ok(())
     }
 
+    /// Joined to a multi-room server: the room this device is in, its ID
+    /// and name.
+    pub fn room(&self) -> Option<(&str, &str)> {
+        self.room
+            .as_ref()
+            .map(|(id, name)| (id.as_str(), name.as_str()))
+    }
+
+    /// Joined to a multi-room server: asks to move this player to the
+    /// room `to` asks for, on the same connection. The log says when it's
+    /// refused.
+    pub fn move_to_room(&mut self, to: crate::rooms::RoomRequest) {
+        if let Session::Joined(join) = &mut self.session {
+            join.move_to_room(to);
+        }
+    }
+
+    /// Hosting: sends `player`'s device to the server at `link` (a join
+    /// link, `axcenity://join/host:port#fingerprint`): it leaves and joins
+    /// there with a token of its own. False when `player` isn't a
+    /// connected player's.
+    pub fn redirect(&mut self, player: InstanceId, link: &str) -> bool {
+        let Some(peer) = self
+            .players
+            .iter()
+            .find(|(_, id)| **id == player)
+            .map(|(peer, _)| *peer)
+        else {
+            return false;
+        };
+        let Session::Hosting(host) = &mut self.session else {
+            return false;
+        };
+        host.send_to(
+            peer,
+            &Message::Redirect {
+                link: link.to_owned(),
+            },
+        );
+        true
+    }
+
+    /// Hosts one room of a multi-room server (`rooms::Router`): its
+    /// players come from the router over `port`, which owns the socket
+    /// (and the certificate, when secured). `Players.MaxPlayers` is the
+    /// room's cap.
+    pub fn host_routed(
+        &mut self,
+        world: &mut World,
+        scripts: &mut ScriptRuntime,
+        port: crate::rooms::RoomPort,
+        password: Option<String>,
+    ) {
+        self.disconnect(world, scripts);
+        let max_players = max_players(world);
+        let room = port.room().clone();
+        let server = Server::routed(port);
+        let secured = server.fingerprint().is_some();
+        let mut host = Host::new(
+            server,
+            HostSettings {
+                game: self.game.clone(),
+                max_players,
+                password,
+                own_player: None,
+            },
+        );
+        host.set_key_folder(self.data_folder.as_deref());
+        let transport = if secured {
+            Transport::Secured
+        } else {
+            Transport::Unsecured
+        };
+        self.start_shield_session(&mut host, transport);
+        self.session = Session::Hosting(Box::new(host));
+        self.log.push(format!(
+            "Hosting \"{}\" (version {}) in room {room}, for {max_players} players.",
+            self.game.name, self.game.version
+        ));
+    }
+
+    /// Hosting a room of a multi-room server whose router closed it (the
+    /// room closes, or the host stops): time to shut down.
+    pub fn is_room_closed(&self) -> bool {
+        matches!(&self.session, Session::Hosting(host) if host.server().is_router_gone())
+    }
+
     /// Joins with `name` instead of the local Player's name, which a
     /// headless device such as a bot (`axcenity-bots`) doesn't have.
     pub fn set_join_name(&mut self, name: impl Into<String>) {
@@ -1759,9 +1854,11 @@ impl Network {
         };
         match self.client_for(&to, scripts.user_id() as u64) {
             Ok(client) => {
+                let room = self.room.as_ref().map_or("", |(id, _)| id.as_str());
                 let join = self
                     .start_join(world, scripts, client, to.password)
-                    .rejoining(self.rejoin_key);
+                    .rejoining(self.rejoin_key)
+                    .in_room(room);
                 self.session = Session::Joined(Box::new(join));
                 self.log.push(format!("Rejoining {}...", to.address));
             }
@@ -1920,6 +2017,15 @@ impl Network {
         };
         for event in events {
             self.apply(world, scripts, event);
+        }
+        if let Some(link) = self.redirect.take() {
+            self.log
+                .push(format!("The server sent this device to {link}."));
+            let password = self.joined_to.as_ref().and_then(|to| to.password.clone());
+            if let Err(why) = self.join(world, scripts, &link, password) {
+                self.log.push(format!("warning: {why}"));
+                scripts.fire_connection_failed(world, &why);
+            }
         }
         let checking = Instant::now();
         self.after_shield();
@@ -2697,6 +2803,28 @@ impl Network {
             SessionEvent::StreamedAround(request) => {
                 scripts.finish_stream_around(world, request);
             }
+            SessionEvent::InRoom { room, name } => {
+                self.log.push(format!("In room \"{name}\" ({room})."));
+                self.room = Some((room, name));
+            }
+            // Moving room on the same connection: this room's players and
+            // what this device moved go; the new room's `Welcome` and
+            // snapshot follow, as at a join.
+            SessionEvent::Transferred { room, name } => {
+                self.owned.clear();
+                self.owned_sender = OwnedSender::default();
+                self.pushed.clear();
+                self.predictor = Predictor::default();
+                self.remove_players(world, scripts);
+                self.log
+                    .push(format!("Moving to room \"{name}\" ({room})..."));
+                self.room = Some((room, name));
+            }
+            SessionEvent::TransferRefused(reason) => {
+                self.log
+                    .push(format!("warning: Couldn't move room: {reason}"));
+            }
+            SessionEvent::Redirected(link) => self.redirect = Some(link),
             // Lost after joining (the server crashed or stopped, or the
             // network failed): the world stays as it was while this device
             // tries to rejoin (MP2).
