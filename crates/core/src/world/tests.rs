@@ -1466,3 +1466,31 @@ fn generated_foliage_changes_keep_the_terrains_identity() {
     assert_ne!(world.terrain(terrain).unwrap().uid(), uid);
     drop(shared);
 }
+
+#[test]
+fn tags_under_a_prefix_follow_the_dots() {
+    assert!(tag_is_under("Status.Stunned", "Status"));
+    assert!(tag_is_under("Status", "Status"));
+    assert!(tag_is_under("Status.Cold.Frozen", "Status.Cold"));
+    assert!(!tag_is_under("StatusBar", "Status"));
+    assert!(!tag_is_under("Stat", "Status"));
+    assert!(!tag_is_under("Status", "Status.Stunned"));
+
+    let mut world = World::new();
+    let workspace = world.workspace();
+    let make = |world: &mut World, tag: &str| {
+        let part = world.create(ClassName::Part).unwrap();
+        world.set_parent(part, Some(workspace)).unwrap();
+        world.add_tag(part, tag).unwrap();
+        part
+    };
+    let stunned = make(&mut world, "Status.Stunned");
+    let frozen = make(&mut world, "Status.Cold.Frozen");
+    let bar = make(&mut world, "StatusBar");
+    let plain = make(&mut world, "Status");
+    assert!(world.get(stunned).unwrap().has_tag_under("Status"));
+    assert!(!world.get(bar).unwrap().has_tag_under("Status"));
+    assert_eq!(world.tagged_under("Status"), vec![stunned, frozen, plain]);
+    assert_eq!(world.tagged_under("Status.Cold"), vec![frozen]);
+    assert!(world.tagged_under("Nothing").is_empty());
+}

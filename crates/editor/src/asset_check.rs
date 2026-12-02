@@ -284,6 +284,7 @@ impl Row<'_> {
             FindingKind::DuplicateFile => (icons::COPY, palette.text_weak),
             FindingKind::OrphanedSidecar => (icons::LINK, palette.text_weak),
             FindingKind::WrongCase => (icons::WARNING, palette.warning),
+            FindingKind::BadTable => (icons::WARNING, palette.warning),
         };
         let mut action = CheckAction::None;
         let mut tick = None;

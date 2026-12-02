@@ -73,6 +73,14 @@ pub struct Instance {
     motion_revision: u64,
 }
 
+/// Whether `tag` is `prefix` or under it, a dot making the hierarchy
+/// (feature expansion AE-01.1): `Status.Stunned` and `Status` are under
+/// `Status`; `Statue` and `StatusBar` aren't.
+pub fn tag_is_under(tag: &str, prefix: &str) -> bool {
+    tag.strip_prefix(prefix)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+}
+
 /// A BasePart's motion: the properties physics writes every step while it
 /// moves. Readers that send or keep motion on its own (replication) skip
 /// them, and [`Instance::revision_without_motion`] doesn't count them.
@@ -183,6 +191,12 @@ impl Instance {
         self.tags.iter().any(|t| t == tag)
     }
 
+    /// Whether it has `prefix` or a tag under it ([`tag_is_under`]):
+    /// `Status` matches `Status.Stunned`.
+    pub fn has_tag_under(&self, prefix: &str) -> bool {
+        self.tags.iter().any(|t| tag_is_under(t, prefix))
+    }
+
     /// The prefab this Instance is the root of a placed copy of, if any.
     pub fn prefab(&self) -> Option<&PrefabLink> {
         self.prefab.as_deref()
@@ -254,6 +268,14 @@ pub enum PropertyError {
         name: &'static str,
         expected: ValueKind,
         actual: ValueKind,
+    },
+    /// An enum item its enum doesn't have, or of another enum
+    /// ([`schema::check_item`](crate::schema::check_item)).
+    #[error("{class}.{name}: {error}")]
+    BadEnumItem {
+        class: ClassName,
+        name: &'static str,
+        error: crate::schema::EnumItemError,
     },
 }
 
@@ -1650,6 +1672,17 @@ impl World {
                 actual: value.kind(),
             });
         }
+        // Only enum items are checked further, so other sets (physics
+        // writes thousands of positions a frame) cost nothing more.
+        if let (Value::EnumItem(held), Value::EnumItem(item)) = (&*slot, &value) {
+            crate::schema::check_item(&held.enum_name, item).map_err(|error| {
+                PropertyError::BadEnumItem {
+                    class,
+                    name: key,
+                    error,
+                }
+            })?;
+        }
         // The properties that really change, for the change log: this one
         // and a Material's Metalness and Roughness at most. An array, so a
         // set (physics writes thousands a frame) allocates nothing.
@@ -1818,6 +1851,19 @@ impl World {
     /// [`descendants`](Self::descendants) order.
     pub fn tagged(&self, tag: &str) -> Vec<InstanceId> {
         self.in_tree_order(self.index.with_tag(tag).iter().copied().collect())
+    }
+
+    /// Every Instance in the game with `prefix` or a tag under it
+    /// ([`tag_is_under`]), in [`descendants`](Self::descendants) order.
+    pub fn tagged_under(&self, prefix: &str) -> Vec<InstanceId> {
+        let ids: std::collections::BTreeSet<InstanceId> = self
+            .index
+            .tags_from(prefix)
+            .take_while(|(tag, _)| tag.starts_with(prefix))
+            .filter(|(tag, _)| tag_is_under(tag, prefix))
+            .flat_map(|(_, ids)| ids.iter().copied())
+            .collect();
+        self.in_tree_order(ids.into_iter().collect())
     }
 
     /// Every Instance in the game with the tag `tag`, by ID, without

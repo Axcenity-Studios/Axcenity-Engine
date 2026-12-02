@@ -32,6 +32,10 @@ Android and iOS take a window's surface away when the app goes to the background
 
 Desktop windows never get `suspended`, so the path is tested there by `surface_tests.rs` (100 times around drawn frames, no memory change; needs an X display, `xvfb-run` in a container) and by a soak switch: `AXCENITY_TEST_SUSPEND_EVERY=<frames>` suspends and resumes the player every so many frames shown.
 
+## Starting the renderer
+
+Making the window's renderer opens the device and compiles every pipeline, which took 13 s at every start and 48 s at the first on a Radeon 610M under DirectX 12 (DXC on every launch, then AMD's own compiler; AXP1 Windows checks, 2026-12-02). A window whose thread is busy that long is "Not Responding" on Windows and ignores its close button, and Android reports an app that doesn't answer. So the player makes its window's surface on the window's thread (`render::WindowSurface`, which macOS and iOS need there) and the rest on a thread of its own (`Renderer::on_surface`, `player::window::Starting`); the event loop looks for it every 30 ms and closes at once if asked. The settings the game starts with are worked out on that thread as soon as the card is known (`on_surface`'s `settings`), so the pipelines are made once, for their sample count, not once for the defaults and again for the game's. A suspend while it is made drops the new renderer's surface when it arrives, and a resume after that takes the window's surface again.
+
 ## Headset views
 
 A headset eye's camera can tilt with the head and its picture is off-centre. `DrawList::view` (`render_types::View`, AXP1-E) holds both: `up` rolls the picture around the line of sight (`None` keeps the world's +Y), and `projection` is `Projection::Symmetric` (the desktop camera: `Camera::fov_y_degrees` tall, as wide as the target) or `Projection::Angles { left, right, up, down }`, each edge's angle in radians as OpenXR reports an eye's field of view (`XrFovf`: left and down negative). The default view is the desktop's, and `scene::build_draw_list` always sets it; a headset host sets it per eye.

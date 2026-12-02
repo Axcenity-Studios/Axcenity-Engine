@@ -4353,6 +4353,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If true, players joining are put on this team, or on the AutoAssignable team with the fewest players when there are several.",
     ),
     (
+        ClassName::Team,
+        "Faction",
+        "The faction its players' characters are in (a row of the `factions` data table), unless a character's own `Faction` attribute says another. Empty: none. FactionService reads it.",
+    ),
+    (
         ClassName::SpawnLocation,
         "Enabled",
         "If false, nobody spawns here.",
@@ -4489,6 +4494,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Ability,
+        "Requires",
+        "A condition its holder must meet to activate, as JSON, such as `{\"attribute\": \"Level\", \"atLeast\": 5}` (see GameplayService:Check). It's checked on the character, else the parent. Empty: none.",
+    ),
+    (
+        ClassName::Ability,
         "GrantsTags",
         "Tags, separated by commas, its holder's character has while it's active (for its Duration).",
     ),
@@ -4520,7 +4530,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Effect,
         "Operation",
-        "`Enum.EffectOperation.Add` adds Amount (a negative Amount on Health is damage); `Multiply` multiplies by it. Each stack does it again.",
+        "`Enum.EffectOperation.Add` adds Amount (a negative Amount on Health is damage); `Multiply` multiplies by it; `Override` sets the value to Amount, whatever else changes it. Each stack of Add or Multiply does it again.",
     ),
     (
         ClassName::Effect,
@@ -4540,7 +4550,17 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Effect,
         "MaxStacks",
-        "How many times applying it to a Model that has it already adds to it. Applying it again also starts its Duration over.",
+        "How many times applying it to a Model that has it already adds to it. Applying it again also starts its Duration over. With StackPolicy Independent, how many copies it may have.",
+    ),
+    (
+        ClassName::Effect,
+        "StackPolicy",
+        "What applying it again to a Model that has it does: `Enum.EffectStackPolicy.Refresh` adds a stack and starts the Duration over; `Extend` adds its Duration to the time left; `Independent` puts another copy with its own time (up to MaxStacks copies; past that, the oldest starts over); `Strongest` puts another copy, but only the copy with the largest Amount changes anything, and the others wait.",
+    ),
+    (
+        ClassName::Effect,
+        "Source",
+        "Who or what applied it: ApplyEffect's second argument. `model:RemoveEffectsFrom(source)` removes theirs.",
     ),
     (
         ClassName::Effect,
