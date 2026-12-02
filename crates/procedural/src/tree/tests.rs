@@ -1214,3 +1214,25 @@ fn print_species_sizes() {
         );
     }
 }
+
+#[test]
+#[ignore]
+fn print_preset_stats() {
+    for preset in Preset::ALL {
+        let recipe = TreeRecipe::preset(preset);
+        let tree = generate(&recipe, 0);
+        let full = &tree.levels[0];
+        println!(
+            "{:8} anchors {:5} clusters {:5} bark tris {:6} leaf tris {:6} lods {:?}",
+            preset.name(),
+            tree.leaf_anchors.len(),
+            tree.leaf_clusters,
+            full.bark.indices.len() / 3 + full.base.indices.len() / 3,
+            full.leaves.indices.len() / 3,
+            tree.levels
+                .iter()
+                .map(|l| l.triangles())
+                .collect::<Vec<_>>()
+        );
+    }
+}
