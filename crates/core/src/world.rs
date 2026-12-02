@@ -380,6 +380,8 @@ pub struct World {
     collision_groups: CollisionGroups,
     /// The player's master volume (see [`World::master_volume`]).
     master_volume: f64,
+    /// Seconds on the game's shared clock (see [`World::game_clock`]).
+    game_clock: f64,
     /// Where each Instance a switched-off data layer set aside was: its
     /// parent and its place among that parent's children (roadmap R16.4,
     /// see [`crate::data_layers`]).
@@ -556,6 +558,7 @@ impl World {
             ui_settings: UiSettings::default(),
             collision_groups: CollisionGroups::default(),
             master_volume: 1.0,
+            game_clock: 0.0,
             parked: FxHashMap::default(),
             structure_version: 0,
             workspace_moves: VecDeque::new(),
@@ -997,6 +1000,24 @@ impl World {
     pub fn set_master_volume(&mut self, volume: f64) {
         if !volume.is_nan() {
             self.master_volume = volume.clamp(0.0, 1.0);
+        }
+    }
+
+    /// Seconds on the game's shared clock: since the game started on this
+    /// device, or, in a network game, on the server's clock as this device
+    /// shows the world (a player's device shows it a moment behind). What
+    /// moves by time and must look and act the same everywhere reads it:
+    /// waves that move what floats (`water`), and the drawn waves with
+    /// them. The frame loop moves it on (`sim`); `net` sets it while in a
+    /// network game. Not saved.
+    pub fn game_clock(&self) -> f64 {
+        self.game_clock
+    }
+
+    /// Sets the game's clock. Not a finite number leaves it.
+    pub fn set_game_clock(&mut self, seconds: f64) {
+        if seconds.is_finite() {
+            self.game_clock = seconds;
         }
     }
 
