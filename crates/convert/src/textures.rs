@@ -51,6 +51,14 @@ impl Files {
     /// The file an asset path names, as its file name and bytes, if it's
     /// found. Paths may be `./textures/a.png`, `textures\a.png` or, inside a
     /// `.usdz`, `kitchen.usdz[textures/a.png]`.
+    ///
+    /// On disk only files inside the model's folders are read (SH-002): an
+    /// absolute path, a drive, a `\\server\share` path or `..` in a file
+    /// someone else made would read anything on this computer, a device
+    /// such as `/dev/zero` without end, or, on Windows, sign in to another
+    /// computer's share. For those the file's name is looked for next to
+    /// the model and in a `textures` folder beside it instead, as FBX
+    /// textures are (`assets::safe_path`).
     pub(crate) fn read(&self, asset: &str) -> Option<(String, Vec<u8>)> {
         let asset = asset.trim().trim_matches('@');
         let inner = match (asset.find('['), asset.rfind(']')) {
@@ -78,15 +86,57 @@ impl Files {
                 return Some((name, bytes.clone()));
             }
         }
-        let path = Path::new(normal);
-        if path.is_absolute() {
-            return std::fs::read(path).ok().map(|bytes| (name, bytes));
-        }
-        self.folders
+        let candidates = [
+            inside_path(normal),
+            inside_path(&name),
+            inside_path(&format!("textures/{name}")),
+        ];
+        candidates
             .iter()
-            .find_map(|folder| std::fs::read(folder.join(path)).ok())
+            .flatten()
+            .find_map(|path| {
+                self.folders
+                    .iter()
+                    .find_map(|folder| read_file(&folder.join(path)))
+            })
             .map(|bytes| (name, bytes))
     }
+}
+
+/// The most a texture file may be.
+const MOST_TEXTURE_BYTES: u64 = 512 << 20;
+
+/// `path` as a path inside a folder: `None` for an absolute path, one with
+/// a drive, scheme or stream (`:`), or one with `..`.
+fn inside_path(path: &str) -> Option<PathBuf> {
+    if path.contains(':') || path.starts_with(['/', '\\']) {
+        return None;
+    }
+    let mut inside = PathBuf::new();
+    for part in path.split(['/', '\\']) {
+        match part {
+            "" | "." => {}
+            ".." => return None,
+            part => inside.push(part),
+        }
+    }
+    (!inside.as_os_str().is_empty()).then_some(inside)
+}
+
+/// The bytes of `path` if it's a plain file no bigger than a texture may
+/// be (not a device, pipe or folder).
+fn read_file(path: &Path) -> Option<Vec<u8>> {
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > MOST_TEXTURE_BYTES {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .ok()?
+        .take(MOST_TEXTURE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    (bytes.len() as u64 <= MOST_TEXTURE_BYTES).then_some(bytes)
 }
 
 /// Every file in a `.usdz` (a zip archive) besides its USD layers.
@@ -351,6 +401,42 @@ mod tests {
         assert!(embed("c.png", b"not an image".to_vec()).is_none());
     }
 
+    /// SH-002: a model from someone else names files outside its folder.
+    #[test]
+    fn texture_paths_never_read_outside_the_models_folders() {
+        let root =
+            std::env::temp_dir().join(format!("axcenity-convert-outside-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let model = root.join("downloads").join("chair");
+        std::fs::create_dir_all(&model).unwrap();
+        // A private image beside the folder the model came in.
+        std::fs::write(root.join("private.png"), b"private").unwrap();
+        let files = Files::new(&model.join("chair.usda"), &[]);
+        let private = root.join("private.png");
+        for path in [
+            private.to_string_lossy().into_owned(),
+            "../../private.png".to_owned(),
+            "..\\..\\private.png".to_owned(),
+            "textures/../../../private.png".to_owned(),
+            "\\\\203.0.113.9\\share\\private.png".to_owned(),
+            "//203.0.113.9/share/private.png".to_owned(),
+            "file:///private.png".to_owned(),
+            "/dev/zero".to_owned(),
+        ] {
+            assert_eq!(files.read(&path), None, "{path}");
+        }
+        assert_eq!(inside_path("a/../b"), None);
+        assert_eq!(inside_path("C:wood.png"), None);
+        assert_eq!(
+            inside_path("./textures\\a.png"),
+            Some(Path::new("textures").join("a.png"))
+        );
+        // Not a plain file: a folder named like a texture.
+        std::fs::create_dir_all(model.join("folder.png")).unwrap();
+        assert_eq!(files.read("folder.png"), None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn asset_paths_are_found_in_any_of_their_spellings() {
         let folder =
@@ -370,6 +456,12 @@ mod tests {
             );
         }
         assert_eq!(files.read("textures/missing.png"), None);
+        // A path given from somewhere else on the computer finds the file
+        // by its name beside the model instead.
+        assert_eq!(
+            files.read("C:/Users/artist/maps/wood.png"),
+            Some(("wood.png".to_owned(), b"wood".to_vec()))
+        );
         assert_eq!(Channel::from_output("outputs:g"), Channel::Green);
         assert_eq!(Channel::from_output("outputs:rgb"), Channel::Color);
     }

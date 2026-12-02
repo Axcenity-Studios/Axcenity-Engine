@@ -2028,6 +2028,8 @@ mod cutscene_tests;
 #[cfg(test)]
 mod destruction_tests;
 #[cfg(test)]
+mod movement_tests;
+#[cfg(test)]
 mod physics_tests;
 
 #[cfg(test)]

@@ -187,6 +187,32 @@ pub(super) fn value_edit(ui: &mut egui::Ui, name: &str, value: Value) -> Option<
             choice_control(ui, name, current, &["Fixed", "Fit", "Scale"], |mode| mode)
                 .map(|mode| Value::String(mode.to_owned()))
         }
+        // A character controller's movement preset (AP2e): the built-in
+        // ones and Custom; picking one writes its values.
+        Value::String(text) if name == "MovementPreset" => {
+            let choices: Vec<&'static str> = axcenity_core::movement_preset::MOVEMENT_PRESETS
+                .iter()
+                .map(|preset| preset.name)
+                .chain([axcenity_core::movement_preset::CUSTOM])
+                .collect();
+            let current = choices
+                .iter()
+                .copied()
+                .find(|choice| text.eq_ignore_ascii_case(choice))
+                .unwrap_or(axcenity_core::movement_preset::CUSTOM);
+            choice_control(ui, name, current, &choices, |choice| choice)
+                .map(|choice| Value::String(choice.to_owned()))
+        }
+        // How a character controller finds walls (AP2c).
+        Value::String(text) if name == "CollisionMode" => {
+            let current = if text.eq_ignore_ascii_case("Sweep") {
+                "Sweep"
+            } else {
+                "Rays"
+            };
+            choice_control(ui, name, current, &["Rays", "Sweep"], |mode| mode)
+                .map(|mode| Value::String(mode.to_owned()))
+        }
         // A ScrollingFrame's axes.
         Value::String(text) if name == "ScrollingDirection" || name == "AutomaticCanvasSize" => {
             // What the layout makes of anything else.

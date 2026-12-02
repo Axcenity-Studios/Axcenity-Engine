@@ -71,7 +71,7 @@ The engine's persistent engineering memory: what exists, why it exists, how it w
 ## Development
 
 - [Coding standards](Development/Coding-Standards.md) · [Implementation patterns](Development/Implementation-Patterns.md)
-- [Testing strategy](Development/Testing-Strategy.md) · [Debugging](Development/Debugging.md)
+- [Testing strategy](Development/Testing-Strategy.md) · [Security testing](Development/Security-Testing.md) · [Debugging](Development/Debugging.md)
 - [Contribution workflow](Development/Contribution-Workflow.md): branches, local verification, docs in the same change · [Release process](Development/Release-Process.md)
 - Guides: [Add a script API](Guides/Recipes/Add-a-Script-API.md) · [Add a frame step](Guides/Recipes/Add-a-Frame-Step.md) · [Add a dependency](Guides/Recipes/Add-a-Dependency.md) · [Change a file format](Guides/Recipes/Change-a-File-Format.md) · [Add a render feature](Guides/Recipes/Add-a-Render-Feature.md) · [Optimize safely](Guides/Optimize-Safely.md) · [Troubleshooting](Guides/Troubleshooting.md)
 
@@ -89,11 +89,11 @@ The engine's persistent engineering memory: what exists, why it exists, how it w
 
 | Date | Page | Change |
 |---|---|---|
+| 2026-12-02 | Development/Security-Testing | Security testing: the security-hunt method, trust boundaries B1–B16, `security-check.py`, the ledger |
 | 2026-12-02 | Editor/Specialized-Editors | Tree Studio realism pass: real-size leaf sprays, PBR bark and leaves, species gallery |
 | 2026-12-02 | Engine-Systems/Terrain | Painted grass: the Terrain Studio's Grass brush and `PaintSlot` |
 | 2026-12-01 | Architecture-Decisions/ADR-0058 | The repository ships only content it may redistribute; samples and the Humanoid template move to the default humanoid |
 | 2026-12-01 | Architecture-Decisions/ADR-0055 | Axcenity's own API names landed, with Update Scripts and the content moved to them |
-| 2026-12-01 | Architecture-Decisions/ADR-0056, Architecture/Platform-Support | The player is a library each platform hosts; suspend and resume, headset views, small-GPU check (AXP1) |
 | 2026-12-01 | Architecture/Execution-Lifecycle | The player is a library (`run(Launch)`), game from a folder, a file or bytes (AXP1-C) |
 
 Keep the five newest rows here; the full list is [Documentation history](Changelog/Documentation-History.md).
