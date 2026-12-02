@@ -6,7 +6,7 @@ All third-party dependencies are centrally pinned in root [`Cargo.toml`](../../.
 
 | Crate | Version | Scope | License | Purpose & Risk Notes |
 |---|---:|---|---|---|
-| `wgpu` | `30` (`static-dxc`) | Render / Player / Editor | MIT / Apache-2.0 | GPU backend (DX12, Vulkan, Metal). Locked in version step with `eframe`, `glyphon`, `egui_dock`. Uses experimental ray queries via `unsafe`. |
+| `wgpu` | `30` (`static-dxc`; `wgpu-hal` **patched**) | Render / Player / Editor | MIT / Apache-2.0 | GPU backend (DX12, Vulkan, Metal). `vendor/wgpu-hal` keeps DirectX 12's compiled shaders on disk between launches. Locked in version step with `eframe`, `glyphon`, `egui_dock`. Uses experimental ray queries via `unsafe`. |
 | `winit` | `0.30` | Player / Editor | Apache-2.0 | Cross-platform windowing & input. |
 | `rapier3d` | `0.36` (**patched**) | Physics | Apache-2.0 | Patched in `vendor/rapier3d` (preserves contact persistence when contact hooks only modify friction/restitution). Maintenance burden on upstream upgrades. |
 | `mlua` + `luau0-src` | `0.12` / `=0.22.0` | Script / Plugins | MIT | Embedded Luau VM + optional JIT (`--!native`). **Strict pin**: `luau0-src 0.22.1` emits bytecode v13 which `mlua-sys 0.13.0` rejects (guarded by `luau_pin_tests.rs`). Requires C++ compiler. |
