@@ -24,7 +24,21 @@ pub fn watch_device(device: &wgpu::Device, who: &'static str) {
 /// A wgpu instance for every API this machine has, or only the ones
 /// `WGPU_BACKEND` names.
 pub fn instance() -> wgpu::Instance {
+    keep_compiled_shaders();
     wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env())
+}
+
+/// DirectX 12: keeps DXC's compiled shaders in the pipeline cache's folder
+/// (`Pipelines\DXIL`), so later launches skip the compiler, which took
+/// about 10 s at every start on a Radeon 610M and 0.9 s on an RX 9070 XT
+/// (`vendor/wgpu-hal`, `docs/research/cross-platform-expansion/windows-checks.md`).
+/// `AXCENITY_PIPELINE_CACHE=off` turns it off too.
+fn keep_compiled_shaders() {
+    #[cfg(windows)]
+    if let Some(folder) = crate::pipeline_cache::folder() {
+        // A second instance in the same process finds it set: fine.
+        wgpu::hal::dx12::set_shader_cache_folder(folder.join("DXIL"));
+    }
 }
 
 /// The graphics card to draw with: the best of `instance`'s that can draw
