@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "scripting"
+title = "Tags can form a hierarchy with dots"
+details = "A dot in a tag makes a hierarchy: Status.Stunned is under Status. instance:HasTagUnder(\"Status\") is true for Status itself and any Status.* tag, and TagService:GetTaggedUnder(\"Status\") lists them. HasTag stays exact. An Ability's BlockedByTags matches the same way, so BlockedByTags = \"Status\" blocks a stunned or frozen holder."
+features = ["scripting.scripts", "gameplay.abilities"]
+prs = [710]

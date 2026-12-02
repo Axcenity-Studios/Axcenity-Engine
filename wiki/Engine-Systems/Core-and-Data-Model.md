@@ -41,6 +41,7 @@ flowchart TB
 | `crates/core/src/world.rs` and `world/` | `World`, `Instance`, create/destroy/reparent, properties, attributes, tags, change recording, `descendants_iter`, `copy_from`, `duplicate` |
 | `crates/core/src/arena.rs` | `Arena<T>`, `Id { index, generation }`, `insert_at` for replicas |
 | `crates/core/src/class.rs`, `enums.rs`, `value.rs` | Class schema, enums, `Value` |
+| `crates/core/src/schema.rs` | The property schema (ADR-0059): so far the enums properties hold, which `set_property`, world files, scripts and the editor read |
 | `crates/core/src/sequence.rs` | `NumberSequence`, `ColorSequence` (2–20 keypoints from time 0 to 1), not attributes |
 | `crates/core/src/index.rs` | Class and tag index; `World::check_index` cross-checks it in debug game tests |
 | `crates/core/src/prefab.rs`, `prefab/` | Placed prefab copies (`PrefabLink`), overrides, `sync` |
@@ -89,10 +90,10 @@ None at runtime. Debug game tests run `World::check_index` every 60 frames.
 - Never cache a reference to an Instance as anything but an `InstanceId`.
 - Add shared plain types here when two crates need them, rather than creating a dependency between those crates.
 - Use `FxHashMap` for engine-keyed maps, SipHash for strings from outside; never depend on hash-map iteration order.
-- A new class or property: update `class.rs`, then project parsing and writing ([Change a file format](../Guides/Recipes/Change-a-File-Format.md)), the Lua definitions ([Add a script API](../Guides/Recipes/Add-a-Script-API.md)), and raise `net::PROTOCOL_VERSION` if a default changed.
+- A new class or property: update `class.rs` (and `schema.rs` for a new enum, [ADR-0059](../Architecture/Architecture-Decisions/ADR-0059-One-Schema-Of-Instance-Properties-In-Core.md)), then project parsing and writing ([Change a file format](../Guides/Recipes/Change-a-File-Format.md)), the Lua definitions ([Add a script API](../Guides/Recipes/Add-a-Script-API.md)), and raise `net::PROTOCOL_VERSION` if a default changed.
 
 ## Related documentation
 
 - Topic docs: `docs/architecture/data-model.md`; crate rules: `crates/core/CLAUDE.md`
-- [ADR-0002](../Architecture/Architecture-Decisions/ADR-0002-Instance-Tree-In-A-Generational-Arena.md), [ADR-0005](../Architecture/Architecture-Decisions/ADR-0005-Deferred-Change-Events.md)
+- [ADR-0002](../Architecture/Architecture-Decisions/ADR-0002-Instance-Tree-In-A-Generational-Arena.md), [ADR-0059](../Architecture/Architecture-Decisions/ADR-0059-One-Schema-Of-Instance-Properties-In-Core.md), [ADR-0005](../Architecture/Architecture-Decisions/ADR-0005-Deferred-Change-Events.md)
 - [Memory architecture](../Architecture/Memory-Architecture.md)

@@ -27,6 +27,8 @@ A Part with a water material's `MaterialVariant` draws as water: the top of its 
 
 A Terrain floods its hollows with the same water from its own `Water` properties (`docs/terrain.md`, LE4): one item per flooded chunk, on the same grid.
 
+A **WaterVolume** (advanced physics AP1a) is drawn the same way from its own look properties (`WaterColor`, `WaterClarity` and the wave values, as a Terrain has): the top of its box on the water grid, whatever its Shape, tinted by its `Color` and faded by its `Transparency` (`scene/src/terrain_water.rs`, `volume_item`). It also holds water for physics and scripts ([architecture/water.md](../architecture/water.md)); a Part with a water material is only drawn.
+
 ## Drawing
 
 `render::Material::water` (`render::Water`) marks an item. Its values ride in the material uniform's surface parameters (`renderer/water.rs`, `water_params`), so water materials differ in their binding keys and never in pipelines. `plan_draws` puts water with the see-through items, first among them (nearest last), so it's drawn after solid items and the sky and before glass and sprites.

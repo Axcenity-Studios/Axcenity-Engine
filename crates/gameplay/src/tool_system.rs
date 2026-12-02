@@ -52,11 +52,6 @@ impl GameSystem for ToolSystem {
         tool::methods(lua)
     }
 
-    fn read_only(&self, class: ClassName, key: &str) -> Option<String> {
-        (class == ClassName::Inventory && key == "Equipped")
-            .then(|| tool::EQUIPPED_READ_ONLY.to_owned())
-    }
-
     /// Fires `Unequipped` and `Equipped` for the Inventories scripts and
     /// the tools step changed.
     fn fire_events(&self, runtime: &mut ScriptRuntime, world: &mut World) -> bool {
