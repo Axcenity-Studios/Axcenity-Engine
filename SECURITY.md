@@ -26,3 +26,7 @@ In scope, among others:
 - Asset downloads in the Depot (Toolbox), and opening untrusted projects, models and saves.
 
 Out of scope: a project's own scripts doing what their author wrote, problems that need an attacker who already controls the computer, and third-party services the engine only links to.
+
+## How we test
+
+The maintainers hunt for vulnerabilities in these areas with a written method, a map of every trust boundary and a ledger of what was tested and fixed: [docs/security/](docs/security/README.md).
