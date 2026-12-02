@@ -183,6 +183,8 @@ pub const DESCRIBED_SYSTEM_METHODS: &[(ClassName, &str)] = &[
     (ClassName::Ability, "Activate"),
     (ClassName::Ability, "Cancel"),
     (ClassName::Model, "ApplyEffect"),
+    (ClassName::Model, "GetStatBase"),
+    (ClassName::Model, "SetStatBase"),
     (ClassName::Health, "TakeDamage"),
     (ClassName::Health, "Heal"),
     (ClassName::Humanoid, "MoveTo"),
