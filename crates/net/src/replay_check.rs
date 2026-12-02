@@ -195,6 +195,8 @@ pub fn check_replay(
                 allowance: MovementAllowance::NONE,
                 teleport: false,
                 flag_every: &flag_every,
+                // Frame by frame: a recording has no stalls of the server's.
+                frame: 0.0,
             };
             let received = entry.check.receive(world, assets, &sender, &owned, time);
             for (id, state) in &now {

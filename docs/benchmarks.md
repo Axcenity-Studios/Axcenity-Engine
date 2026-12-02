@@ -632,9 +632,21 @@ The linux cloud container above, release build, `axcenity-server target/s10k --b
 | Crowd, 8 | 14.5 · 0.61 | 13.5 · 0.59 | 18.1 · 0.004 | 17.0 · 0.004 | 16.5 · 0.62 |
 | Crowd, 32 | 30.8 · 1.21 | 34.9 · 1.00 | 31.5 · 0.011 | 76.0 · 0.024 | 42.3 · 1.43 |
 
-- **No honest bot was flagged** in any case, once the two false positives the runs found were fixed (falls of slow games, seats just taken).
+- **No honest bot was flagged** in any case, once the false positives the runs found were fixed: falls of slow games, seats just taken, and (on the desktop) characters thrown about far below a map and a server's stall taking in a stall's worth of moves.
 - **Shield's own checks are small:** about 0.6 ms a frame at 8 players and 2 ms at 64. Under Strict they're nearly nothing, because the server moves characters itself and there are no device moves to check. Strict's cost is the server moving 64 characters: their physics, their moves and sending them back, which shows in the Network, Physics and Network send steps.
 - **The container can't decide the 5% target.** 32 or 64 bots on 2 CPUs starve: each receives a fraction of what it does at 8 players (0.1 to 3 KB/s against 13), and identical cases differ by half. The 64-player cases are run on the reference desktop instead.
+
+**Reference desktop, 2026-12-02** (Fedora 45, Ryzen 9 9950X3D, 16 cores / 32 threads, 60 GiB, no VM running; release build, the server on CPUs 0-7 and the bots on 8-31 in 8 processes, `--no-scripts`, 45 s a case, three repeats a profile). Median of the three repeats, frame p50 in ms, then Shield's checks in ms a frame:
+
+| Scene, players | Standard | Enhanced | Strict | Strict+bundle | Strict, client-moved |
+|---|---|---|---|---|---|
+| S10k, 64 | 42.5 · 12.8 | 57.8 · 14.2 | 157.3 · 0.019 | 154.4 · 0.019 | 44.3 · 13.0 |
+| Crowd, 64 | 39.4 · 6.5 | 32.9 · 4.1 | 73.1 · 0.024 | 64.2 · 0.028 | 39.4 · 5.7 |
+
+- **Strict misses the 5% target at 64 players** (+270% on S10k, +85% on the crowd), and Shield's checks aren't why: with server-moved characters off, Strict is within 5% of Standard on both (+4.4%, -0.2%). The cost is the server moving 64 characters (MP6a); under Strict it sends about twice the bytes a player.
+- **The movement checks cost more on the desktop than the container showed**: 13 ms a frame on S10k and 4 to 6 ms on the crowd at 64 players, where every bot's moves arrive (the container's bots starved). Standard has the same checks as before Shield (MP3b).
+- **Repeats vary a lot** (crowd Standard 118, 39 and 37 ms), partly because CPUs 16-23, the server's cores' second threads, ran bots: keep both threads of a core on one side (`--server-cpus 0-7,16-23 --bot-cpus 8-15,24-31`).
+- **Honest bots were flagged in 3 of the 30 crowd cases** and fixed (below). Every 64-player case runs under 60 frames a second, Standard too; Network send is the largest step (about 25 ms).
 
 ### Fast builtins and native code (L3)
 

@@ -2453,6 +2453,7 @@ impl Network {
                             allowance: self.shield.movement_allowance(from, self.clock),
                             teleport: self.shield.teleport_expected(from, self.clock),
                             flag_every: &flag_every,
+                            frame: self.seconds,
                         };
                         let received = self.checks.entry(from).or_default().receive(
                             world,

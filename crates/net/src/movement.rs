@@ -193,6 +193,40 @@ pub fn supported(world: &World, assets: &Assets, character: InstanceId, at: Vect
     shapecast(world, assets, ball, down, &params).is_some()
 }
 
+/// How far below the lowest part fixed in place (anchored, or Terrain) a
+/// character is lost: nothing is in reach that far down.
+pub(crate) const BELOW_THE_WORLD: f64 = 100.0;
+
+/// Whether every one of `points` is more than [`BELOW_THE_WORLD`] under
+/// every anchored part
+/// and Terrain in the Workspace (each taken as low as half its diagonal,
+/// however it's turned), the players' `characters` aside. Never in a world
+/// with none, which has no map to fall off.
+pub fn below_the_world(world: &World, characters: &[InstanceId], points: &[Vector3]) -> bool {
+    let theirs: std::collections::HashSet<InstanceId> = characters
+        .iter()
+        .flat_map(|&character| world.descendants_iter(character))
+        .collect();
+    let vector = |id: InstanceId, name: &str| world.get(id)?.property(name)?.as_vector3();
+    let lowest = world
+        .descendants_iter(world.workspace())
+        .filter(|id| !theirs.contains(id))
+        .filter(|&id| {
+            world.get(id).is_some_and(|i| {
+                i.class() == ClassName::Terrain
+                    || (i.class().is_base_part()
+                        && i.property("Anchored").and_then(Value::as_bool) == Some(true))
+            })
+        })
+        .filter_map(|id| Some((vector(id, "Position")?, vector(id, "Size")?)))
+        .map(|(p, s)| f64::from(p.y) - 0.5 * f64::from(s.x.hypot(s.y).hypot(s.z)))
+        .fold(f64::INFINITY, f64::min);
+    lowest.is_finite()
+        && points
+            .iter()
+            .all(|at| f64::from(at.y) < lowest - BELOW_THE_WORLD)
+}
+
 /// How far its root is above the bottom of `character`'s lowest part, and
 /// how wide its root is, as the server has them.
 fn feet_below(world: &World, character: InstanceId) -> Option<(f64, f64)> {

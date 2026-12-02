@@ -103,11 +103,20 @@ def bundle(args, out: Path) -> tuple[Path, Path]:
     return folder / "cost.shield-rules.json", folder / "cost.pub"
 
 
+def cpu_set(cpus: str) -> set[int]:
+    """CPUs written as `taskset` takes them: "0,1", "0-7" or "0-7,16-23"."""
+    chosen: set[int] = set()
+    for part in cpus.split(","):
+        first, _, last = part.strip().partition("-")
+        chosen.update(range(int(first), int(last or first) + 1))
+    return chosen
+
+
 def pinned(cpus: str | None):
-    """A preexec_fn keeping a process on `cpus` ("0,1"), on Linux; else none."""
+    """A preexec_fn keeping a process on `cpus` ("0-7,16-23"), on Linux; else none."""
     if not cpus or not hasattr(os, "sched_setaffinity"):
         return None
-    chosen = {int(n) for n in cpus.split(",")}
+    chosen = cpu_set(cpus)
     return lambda: os.sched_setaffinity(0, chosen)
 
 
@@ -650,8 +659,8 @@ def main() -> None:
     run.add_argument("--report", type=float, default=5, help="seconds between stats reports")
     run.add_argument("--bot-processes", type=int, default=4)
     run.add_argument("--no-scripts", action="store_true", help="bots run none of the game's client scripts")
-    run.add_argument("--server-cpus", help="Linux: keep the server on these CPUs, such as 0,1")
-    run.add_argument("--bot-cpus", help="Linux: keep the bots on these CPUs, such as 2,3")
+    run.add_argument("--server-cpus", help="Linux: keep the server on these CPUs, such as 0,1 or 0-7,16-23 (keep both threads of a core on one side)")
+    run.add_argument("--bot-cpus", help="Linux: keep the bots on these CPUs, such as 2,3 or 8-15,24-31")
     run.add_argument("--port", type=int, default=47900)
     run.add_argument("--bin-dir", type=Path, default=ROOT / "target" / "release")
     run.add_argument("--out", type=Path)
