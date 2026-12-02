@@ -1,0 +1,9 @@
+category = "feature"
+subsystem = "physics"
+title = "Splashes, a Water overlay and water physics in the Terrain Studio"
+details = "Parts and characters that drop into water fast, or leap out of it, throw up droplets and foam where they cross the surface. They're only for show, made on each player's device, and don't appear while editing. Viewport > Overlays > Water shows each moving part's buoyancy points, with a line up for how hard the water pushes there. The Terrain Studio's Water section now sets the water's Density and Drag, and whether it holds things up, whether characters swim in it and whether waves move what floats."
+features = ["physics.water"]
+prs = []
+stability = "experimental"
+public = true
+evidence = "verified"

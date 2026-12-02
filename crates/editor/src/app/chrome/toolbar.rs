@@ -1283,7 +1283,7 @@ impl EditorApp {
     /// bar's Viewport menu.
     pub(in crate::app) fn overlay_items(&mut self, ui: &mut egui::Ui) {
         let overlays = &mut self.overlays;
-        let items: [(&mut bool, &'static str, &'static str, &'static str); 13] = [
+        let items: [(&mut bool, &'static str, &'static str, &'static str); 14] = [
             (
                 &mut overlays.colliders,
                 icons::CUBE,
@@ -1337,6 +1337,12 @@ impl EditorApp {
                 icons::CROSSHAIR,
                 "Bodies",
                 "During Play, mark each moving part's (or welded group's) center of mass: yellow while it's simulated, blue with a z once it's asleep.",
+            ),
+            (
+                &mut overlays.water,
+                icons::WAVES,
+                "Water",
+                "During Play, mark the points where water holds up each moving part that reaches it, with an arrow up as long as the water pushes there (grey above the surface).",
             ),
             (
                 &mut overlays.streaming,
