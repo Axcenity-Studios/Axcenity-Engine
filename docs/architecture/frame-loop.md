@@ -2,6 +2,8 @@
 
 The fixed order of one frame. Do not reorder it casually.
 
+Before the first step, `Schedule::run` moves the world's game clock (`World::game_clock`) on by the frame's time (advanced physics AP1c; in a network game `net.receive` then sets it to the server's, `docs/architecture/networking.md`).
+
 The order is one table, `STANDARD` in `crates/sim/src/steps.rs` (roadmap M1): every step, its stage and the hosts that run it. `crates/sim/src/golden.rs` writes out each host's order, so moving a step fails a test. The player, editor Play, the dedicated server and the test runner all run that table, each through its own `HostIo` (input, sound, network, drawing). Each step is named and timed in a profiler span. The steps by stage, and which hosts run each (`the_frame_loop_doc_lists_the_schedule` checks this table against the schedule and prints the new one when a step changes):
 
 | Step | Stage | Player | Editor Play | Server | Test runner |

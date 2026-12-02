@@ -1701,7 +1701,14 @@ impl Viewport {
         ));
         draw_list.ui.extend(console);
         axcenity_scene::attach_ui_textures(&mut draw_list.ui, assets);
-        draw_list.time = shader_time(ui, &draw_list);
+        let shown_time = shader_time(ui, &draw_list);
+        // In Play, the game's clock (AP1c), so the drawn waves are the
+        // ones what floats rides.
+        draw_list.time = if game_playing {
+            world.game_clock() as f32
+        } else {
+            shown_time
+        };
         // Behind the loading screen, everything in the world is sent, seen
         // from here or not, so the editor is ready to look around in.
         if self.opening {
