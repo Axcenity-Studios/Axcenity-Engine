@@ -2872,9 +2872,18 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Model,
         Function {
             name: "ApplyEffect",
-            doc: "Scripts only: puts a copy of the Effect `effect` on this Model and returns it, or adds a stack to the copy already here (up to its MaxStacks) and starts its Duration over. An instant Effect changes at once and returns nil.",
-            params: &[("effect", "Effect")],
+            doc: "Scripts only: puts a copy of the Effect `effect` on this Model and returns it. Applying it again does what its StackPolicy says: by default it adds a stack to the copy already here (up to its MaxStacks) and starts its Duration over. `source` (who or what applied it) becomes the copy's Source. An instant Effect changes at once and returns nil.",
+            params: &[("effect", "Effect"), ("source", "Instance?")],
             returns: "Effect?",
+        },
+    ),
+    (
+        ClassName::Model,
+        Function {
+            name: "RemoveEffectsFrom",
+            doc: "Scripts only: removes the Effects on this Model whose Source is `source`, taking their changes back at once, and returns how many.",
+            params: &[("source", "Instance")],
+            returns: "number",
         },
     ),
     (
