@@ -543,6 +543,7 @@ pub enum EnumType {
     SplineFollowMode,
     BuildingRoofStyle,
     EffectOperation,
+    EffectStackPolicy,
     NormalId,
     ModelStreamingMode,
     StreamingState,
@@ -616,6 +617,7 @@ impl EnumType {
         EnumType::SplineFollowMode,
         EnumType::BuildingRoofStyle,
         EnumType::EffectOperation,
+        EnumType::EffectStackPolicy,
         EnumType::NormalId,
         EnumType::ModelStreamingMode,
         EnumType::StreamingState,
@@ -686,6 +688,7 @@ impl EnumType {
             EnumType::SplineFollowMode => "SplineFollowMode",
             EnumType::BuildingRoofStyle => "BuildingRoofStyle",
             EnumType::EffectOperation => "EffectOperation",
+            EnumType::EffectStackPolicy => "EffectStackPolicy",
             EnumType::NormalId => "NormalId",
             EnumType::ModelStreamingMode => "ModelStreamingMode",
             EnumType::StreamingState => "StreamingState",
@@ -750,6 +753,7 @@ impl EnumType {
             | EnumType::SplineFollowMode
             | EnumType::BuildingRoofStyle
             | EnumType::EffectOperation
+            | EnumType::EffectStackPolicy
             | EnumType::NormalId
             | EnumType::ModelStreamingMode
             | EnumType::ParticleEmitterShape
@@ -904,6 +908,7 @@ impl LuaEnumItem {
             | EnumType::SplineFollowMode
             | EnumType::BuildingRoofStyle
             | EnumType::EffectOperation
+            | EnumType::EffectStackPolicy
             | EnumType::NormalId
             | EnumType::ModelStreamingMode
             | EnumType::StreamingState

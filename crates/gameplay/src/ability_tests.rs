@@ -596,7 +596,6 @@ local might = target:ApplyEffect(effect("Might", "Add", 5))
 local weak = target:ApplyEffect(effect("Weak", "Multiply", 0.5))
 print(target:GetAttribute("Strength"), target:GetStatBase("Strength"), target:GetAttribute("StrengthBase"))
 might:Destroy()
-_G.weak = weak
 "#,
     );
     game.runtime.fire_changes(&mut game.world);
@@ -636,4 +635,85 @@ target.Weak:Destroy()
         lines[0].starts_with("false") && lines[0].contains("only be called from a Script"),
         "{lines:?}"
     );
+}
+
+#[test]
+fn stack_policies_override_and_sources() {
+    // AE-01.1: Effect.StackPolicy, the Override operation, and Source with
+    // RemoveEffectsFrom.
+    let mut game = Game::new();
+    start(
+        &mut game.world,
+        &mut game.runtime,
+        r#"
+local function effect(name, attribute, policy, operation, amount, duration)
+    local e = Instance.new("Effect")
+    e.Name = name
+    e.Attribute = attribute
+    e.StackPolicy = policy
+    e.Operation = operation
+    e.Amount = amount
+    e.Duration = duration
+    e.MaxStacks = 2
+    e.Parent = game.SharedStorage
+    return e
+end
+local t = world.Target
+for _, name in { "Speed", "Armor", "Agility", "Luck", "Power" } do
+    t:SetAttribute(name, 10)
+end
+-- Extend: one copy, more time.
+local haste = effect("Haste", "Speed", "Extend", "Add", 5, 2)
+local first = t:ApplyEffect(haste)
+print(first == t:ApplyEffect(haste), first.TimeLeft, first.Stacks, t:GetAttribute("Speed"))
+-- Independent: a copy each, up to MaxStacks.
+local plate = effect("Plate", "Armor", "Independent", "Add", 3, 2)
+t:ApplyEffect(plate) t:ApplyEffect(plate) t:ApplyEffect(plate)
+local plates = 0
+for _, child in t:GetChildren() do
+    if child.Name == "Plate" then plates += 1 end
+end
+print(plates, t:GetAttribute("Armor"))
+-- Strongest: the deeper slow applies; the other waits.
+t:ApplyEffect(effect("Slow", "Agility", "Strongest", "Multiply", 0.5, 1))
+t:ApplyEffect(effect("Slow", "Agility", "Strongest", "Multiply", 0.7, 3))
+print(t:GetAttribute("Agility"))
+-- Override wins over an Add, which shows again once it's gone.
+t:ApplyEffect(effect("Lucky", "Luck", "Refresh", "Add", 1, -1))
+t:ApplyEffect(effect("Jinx", "Luck", "Refresh", "Override", 99, -1))
+print(t:GetAttribute("Luck"))
+-- Sources: take back one giver's.
+local a, b = Instance.new("Folder"), Instance.new("Folder")
+t:ApplyEffect(effect("Rage", "Power", "Independent", "Add", 4, -1), a)
+t:ApplyEffect(effect("Rage", "Power", "Independent", "Add", 6, -1), b)
+print(t:GetAttribute("Power"), t:RemoveEffectsFrom(a), t:GetAttribute("Power"))
+"#,
+    );
+    game.runtime.fire_changes(&mut game.world);
+    assert_eq!(
+        output(&mut game.runtime),
+        ["true 4 1 15", "2 16", "5", "99", "20 1 16"]
+    );
+    let target = game.runtime_target();
+    let at = |game: &Game, name: &str| attribute(&game.world, target, name);
+
+    game.seconds(1.1);
+    // The 0.5 slow ended; the waiting 0.7 one applies now.
+    assert!((at(&game, "Agility") - 7.0).abs() < 1e-9);
+    game.seconds(1.0);
+    // Two seconds in: Plate's copies ended, Haste (4 s) still runs.
+    assert_eq!(at(&game, "Armor"), 10.0);
+    assert_eq!(at(&game, "Speed"), 15.0);
+    game.seconds(1.0);
+    assert_eq!(at(&game, "Agility"), 10.0);
+    game.seconds(1.0);
+    assert_eq!(at(&game, "Speed"), 10.0);
+
+    start(
+        &mut game.world,
+        &mut game.runtime,
+        "world.Target.Jinx:Destroy()",
+    );
+    game.frame(&[]);
+    assert_eq!(at(&game, "Luck"), 11.0);
 }
