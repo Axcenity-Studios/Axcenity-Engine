@@ -69,6 +69,7 @@ mod input_map;
 mod scripts;
 mod strings;
 mod stylesheets;
+pub mod table_kinds;
 mod templates;
 mod ui_graphs;
 mod update_scripts;
