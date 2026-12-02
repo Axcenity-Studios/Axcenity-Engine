@@ -8,7 +8,6 @@
 
 use std::time::Duration;
 
-use super::*;
 use crate::character_tests::{forward, frames, game_in, ledge, spawn_arena};
 
 #[test]
