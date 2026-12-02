@@ -488,3 +488,20 @@ print(pcall(function() return DataService:CreateAbility("spells", "Nope") end))
     assert_eq!(lines[1], "Effect true");
     assert!(lines[2].contains("has no row \"Nope\""), "{}", lines[2]);
 }
+
+#[test]
+fn blocked_by_a_tag_blocks_the_tags_under_it() {
+    // `BlockedByTags = "Status"` blocks a holder with `Status.Stunned` but
+    // not one with `StatusBar` (AE-01.1 hierarchical tags).
+    let mut game = Game::new();
+    let ability = fireball(&mut game);
+    game.world
+        .set_property(ability, "BlockedByTags", Value::String("Status".to_owned()))
+        .unwrap();
+    game.world.add_tag(game.character, "StatusBar").unwrap();
+    assert!(crate::ability::can_activate(&game.world, ability).is_ok());
+    game.world
+        .add_tag(game.character, "Status.Stunned")
+        .unwrap();
+    assert!(crate::ability::can_activate(&game.world, ability).is_err());
+}

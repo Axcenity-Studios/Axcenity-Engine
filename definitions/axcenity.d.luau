@@ -499,10 +499,14 @@ declare extern type TagService with
 	function RemoveTag(self, instance: Instance, tag: string): ()
 	--- Whether `instance` has the tag `tag`.
 	function HasTag(self, instance: Instance, tag: string): boolean
+	--- Whether `instance` has the tag `prefix` or one under it: a dot makes the hierarchy, so `"Status"` matches `Status.Stunned` (not `StatusBar`).
+	function HasTagUnder(self, instance: Instance, prefix: string): boolean
 	--- The tags of `instance`, in the order they were added.
 	function GetTags(self, instance: Instance): {string}
 	--- Every Instance in the game with the tag `tag`, parents before their children.
 	function GetTagged(self, tag: string): {Instance}
+	--- Every Instance in the game with the tag `prefix` or one under it (`"Status"` finds `Status.Stunned` and `Status.Frozen`), parents before their children.
+	function GetTaggedUnder(self, prefix: string): {Instance}
 	--- Every tag an Instance in the game has, sorted.
 	function GetAllTags(self): {string}
 	--- An event that fires with an Instance when it gets the tag `tag` while in the game, or joins the game with it (such as a tagged clone put in the World).
@@ -1800,6 +1804,8 @@ declare extern type Instance with
 	function RemoveTag(self, tag: string): ()
 	--- Whether this Instance has the tag `tag`.
 	function HasTag(self, tag: string): boolean
+	--- Whether this Instance has the tag `prefix` or one under it: a dot makes the hierarchy, so `"Status"` matches `Status.Stunned` (not `StatusBar`).
+	function HasTagUnder(self, prefix: string): boolean
 	--- This Instance's tags, in the order they were added.
 	function GetTags(self): {string}
 end
