@@ -15,7 +15,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axcenity_core::{
-    CHUNK_CELLS, MAX_TERRAIN_LAYERS, PaintWeights, SampleRect, TerrainData, TerrainRegion,
+    CHUNK_CELLS, GrassWeights, MAX_GRASS_TYPES, MAX_TERRAIN_LAYERS, PaintWeights, SampleRect,
+    TerrainData, TerrainRegion,
 };
 use glam::{Vec2, Vec3};
 
@@ -424,6 +425,15 @@ pub enum Operation {
         level: f32,
         erase: bool,
     },
+    /// Paints grass type `slot` (0-based, see `core::GrassWeights`),
+    /// taking from the other types so they never add up to more than
+    /// the whole ground. With `erase`, takes it away instead: only `slot`,
+    /// or every type when `all` is set.
+    Grass {
+        slot: usize,
+        erase: bool,
+        all: bool,
+    },
 }
 
 impl Operation {
@@ -436,6 +446,7 @@ impl Operation {
                 | Operation::Scatter(_)
                 | Operation::Holes { .. }
                 | Operation::Water { .. }
+                | Operation::Grass { .. }
         )
     }
 }
@@ -626,6 +637,46 @@ fn apply_one(
         return changed;
     }
 
+    if let Operation::Grass { slot, erase, all } = *operation {
+        // Only the samples that change are written, so a stamp that
+        // changes nothing (the brush held still over full grass) marks no
+        // chunk as changed.
+        let current = data.grass();
+        let mut changes = Vec::new();
+        let mut index = 0;
+        for z in rect.z0..rect.z1 {
+            for x in rect.x0..rect.x1 {
+                let weight = weights[index];
+                index += 1;
+                if weight <= 0.0 {
+                    continue;
+                }
+                let before = current
+                    .get(z * size_x + x)
+                    .copied()
+                    .unwrap_or([0; MAX_GRASS_TYPES]);
+                let after = grass_sample(before, slot, erase, all, weight * brush.strength);
+                if after != before {
+                    changes.push((x, z, after));
+                }
+            }
+        }
+        let Some(changed) = changes
+            .iter()
+            .fold(None, |bounds: Option<SampleRect>, &(x, z, _)| {
+                let one = SampleRect::new(x, z, x + 1, z + 1);
+                Some(bounds.map_or(one, |bounds| bounds.union(one)))
+            })
+        else {
+            return SampleRect::default();
+        };
+        let grass = data.grass_mut_in(changed);
+        for (x, z, after) in changes {
+            grass[z * size_x + x] = after;
+        }
+        return changed;
+    }
+
     if !operation.sculpts() {
         let paint = data.paint_mut_in(rect);
         let mut index = 0;
@@ -767,7 +818,8 @@ fn apply_one(
                 | Operation::Erase { .. }
                 | Operation::Scatter(_)
                 | Operation::Holes { .. }
-                | Operation::Water { .. } => height,
+                | Operation::Water { .. }
+                | Operation::Grass { .. } => height,
             };
             let new = match limits {
                 // Raising stops at the top limit and lowering at the bottom;
@@ -815,6 +867,60 @@ fn limits_mask(
         }
     }
     1.0
+}
+
+/// One sample's painted grass after painting type `slot` with `amount` (0
+/// to 1), or erasing it (or every type, with `all`). Painting moves `slot`
+/// toward the whole ground and takes the rest from the other types, so
+/// another type painted over grass replaces it; at least one step of 255 is
+/// taken, so a light brush still gets there.
+pub fn grass_sample(
+    sample: GrassWeights,
+    slot: usize,
+    erase: bool,
+    all: bool,
+    amount: f32,
+) -> GrassWeights {
+    let amount = amount.clamp(0.0, 1.0);
+    if amount <= 0.0 || slot >= MAX_GRASS_TYPES {
+        return sample;
+    }
+    let step = |weight: u8, toward: u8| -> u8 {
+        let (from, to) = (f32::from(weight), f32::from(toward));
+        let moved = from + (to - from) * amount;
+        let moved = if to > from {
+            moved.ceil().max(from + 1.0).min(to)
+        } else {
+            moved.floor().min(from - 1.0).max(to)
+        };
+        moved as u8
+    };
+    let mut out = sample;
+    if erase {
+        for (i, weight) in out.iter_mut().enumerate() {
+            if (all || i == slot) && *weight > 0 {
+                *weight = step(*weight, 0);
+            }
+        }
+        return out;
+    }
+    if out[slot] < 255 {
+        out[slot] = step(out[slot], 255);
+    }
+    // The others share what's left, each keeping its part of it.
+    let room = 255 - u32::from(out[slot]);
+    let others: u32 = (0..MAX_GRASS_TYPES)
+        .filter(|&i| i != slot)
+        .map(|i| u32::from(out[i]))
+        .sum();
+    if others > room {
+        for (i, weight) in out.iter_mut().enumerate() {
+            if i != slot {
+                *weight = (u32::from(*weight) * room / others) as u8;
+            }
+        }
+    }
+    out
 }
 
 /// One sample's paint after painting or erasing with `amount` (0 to 1).
