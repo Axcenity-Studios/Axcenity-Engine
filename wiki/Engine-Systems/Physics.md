@@ -83,7 +83,7 @@ rapier keeps its defaults (4 iterations, a stabilization pass): fewer made stack
 - Ragdolls can push a joint past its limit for a few frames on a hard landing.
 - Lag compensation (Phase 81) not built.
 - One friction coefficient (no separate static friction); acceleration isn't a property (CP6).
-- Water holds parts up and drags them (AP1b, `physics/src/buoyancy.rs`, `docs/architecture/water.md`), but its waves don't move what floats (AP1c) and characters don't swim in it yet (`Swimming` is reserved, AP1d). Buoyancy samples at most 27 points a collider, so a thin long part floats by a coarse grid. There are no force volumes besides the global wind, and characters can't push or ride dynamic bodies (EA05-05). The advanced physics program's AP0 audit plans these (`docs/research/advanced-physics/README.md`).
+- Water holds parts up and drags them (AP1b, `physics/src/buoyancy.rs`, `docs/architecture/water.md`), and with `WavePhysics` on floats ride the drawn waves (AP1c, the CPU copy `core::water::waves` must match `water.wgsl`), but characters don't swim in it yet (`Swimming` is reserved, AP1d). Buoyancy samples at most 27 points a collider, so a thin long part floats by a coarse grid. There are no force volumes besides the global wind, and characters can't push or ride dynamic bodies (EA05-05). The advanced physics program's AP0 audit plans these (`docs/research/advanced-physics/README.md`).
 - The vendored rapier 0.36.1 includes a soft-body solver (`vendor/rapier3d/src/dynamics/soft_body/`: ropes, cloth, volumes, attachments to rigid bodies, tearing) that the engine doesn't use yet; AP0 measured it (a 64-particle rope 0.07 ms a step, a 32 × 32 cloth ~2 ms on the cloud container) and plans ropes and cloth on it.
 
 ## Development guidance

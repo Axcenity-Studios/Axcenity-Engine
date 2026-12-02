@@ -180,7 +180,7 @@ Whether characters swim in it (true by default). False lets them wade through, h
 Terrain.WavePhysics: boolean
 ```
 
-Whether what floats rides the waves (false by default): off, it floats on the surface at rest, which is cheaper and steadier, while the waves are still drawn.
+Whether what floats rides the drawn waves (false by default), the same on every device and the server; off, it floats on the surface at rest, which is cheaper and steadier, while the waves are still drawn.
 
 ### Functions
 

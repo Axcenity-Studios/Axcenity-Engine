@@ -139,6 +139,8 @@ struct Under {
     turn: Mat3,
     /// `FluidAngularDrag`, weighted by volume under.
     angular_drag: f32,
+    /// Whether any of it is in water whose waves move what floats.
+    waves: bool,
 }
 
 impl Floats {
@@ -221,18 +223,24 @@ impl Floats {
                         - Mat3::from_cols(r * r.x, r * r.y, r * r.z))
                         * hold;
                     under.angular_drag += physics.angular_drag * displaced;
+                    under.waves |= physics.waves;
                 }
             }
             if forces.is_empty() {
                 continue;
             }
             // Without waking: only awake bodies get here, and a body that
-            // has come to rest floating may fall asleep like any other.
+            // has come to rest floating on still water may fall asleep
+            // like any other.
             for (force, point) in forces {
                 body.add_force_at_point(force, point, false);
             }
             pushed.push(handle);
             slow(body, &under, dt);
+            // Waves never rest, so neither does what rides them.
+            if under.waves {
+                body.wake_up(true);
+            }
         }
     }
 
