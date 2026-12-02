@@ -4,7 +4,7 @@ type: system
 status: current
 implementation: implemented
 crates: [mesh_edit, physics, script]
-source: [crates/mesh_edit/src/lib.rs, crates/mesh_edit/src/cut.rs, crates/mesh_edit/src/fill.rs, crates/mesh_edit/src/merge.rs, crates/mesh_edit/src/fracture.rs, crates/mesh_edit/src/csg.rs, crates/mesh_edit/src/csg/open.rs, crates/mesh_edit/src/csg/winding.rs, crates/mesh_edit/src/csg/tidy.rs, crates/mesh_edit/src/solid.rs, crates/mesh_edit/src/group.rs, crates/mesh_edit/src/optimize.rs, crates/mesh_edit/src/half_edge.rs, crates/mesh_edit/src/ops.rs, crates/physics/src/fracture.rs, crates/script/src/csg.rs, crates/editor/src/app/group_mesh.rs, crates/core/src/csg.rs]
+source: [crates/mesh_edit/src/lib.rs, crates/mesh_edit/src/cut.rs, crates/mesh_edit/src/fill.rs, crates/mesh_edit/src/merge.rs, crates/mesh_edit/src/fracture.rs, crates/mesh_edit/src/fracture_graph.rs, crates/mesh_edit/src/csg.rs, crates/mesh_edit/src/csg/open.rs, crates/mesh_edit/src/csg/winding.rs, crates/mesh_edit/src/csg/tidy.rs, crates/mesh_edit/src/solid.rs, crates/mesh_edit/src/group.rs, crates/mesh_edit/src/optimize.rs, crates/mesh_edit/src/half_edge.rs, crates/mesh_edit/src/ops.rs, crates/physics/src/fracture.rs, crates/script/src/csg.rs, crates/editor/src/app/group_mesh.rs, crates/core/src/csg.rs]
 docs: [docs/architecture/fracture.md, docs/architecture/solid-modeling.md, docs/editor/model-studio.md, crates/mesh_edit/CLAUDE.md]
 verified: 2026-11-30
 verified_commit: ab6bd1f6
@@ -22,6 +22,7 @@ tags: [system/mesh-edit, csg, modeling]
 flowchart LR
   subgraph Editor
     G[Fracture: Generate] --> V["voronoi_pieces: cut by planes<br/>halfway to each seed point"] --> GLB1[name.fracture.glb]
+    V --> J["fracture_graph: links, supports"] --> JSON1[name.fracture.json]
     U[Union / Negate / Intersect] --> B["csg.rs boolean (f64, unit box)<br/>clean solids → closed mesh;<br/>others → csg/open.rs, winding numbers"] --> GLB2[name.union.glb]
     MS[Model Studio] --> EM[EditMesh, MeshOp, modifiers,<br/>uv, paint, rig]
   end

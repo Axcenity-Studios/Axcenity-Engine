@@ -133,6 +133,50 @@ fn unused_lists_only_what_nothing_names() {
 }
 
 #[test]
+fn a_fracture_s_connections_go_with_its_pieces() {
+    let (folder, world, _) = project("fracture");
+    write(&folder, "assets/models/Wall.fracture.glb", "glb");
+    write(&folder, "assets/models/Wall.fracture.json", "{}");
+    let mut world = world;
+    let workspace = world.workspace();
+    let wall = add(&mut world, ClassName::Part, workspace, "Wall");
+    let fracture = add(&mut world, ClassName::Fracture, wall, "Fracture");
+    world
+        .set_property(
+            fracture,
+            "PiecesId",
+            Value::String("assets/models/Wall.fracture.glb".into()),
+        )
+        .unwrap();
+    let assets = vec![
+        "assets/models/Wall.fracture.glb".to_owned(),
+        "assets/models/Wall.fracture.json".to_owned(),
+    ];
+    assert!(unused_assets(&folder, &world, None, &assets).is_empty());
+
+    let plan = plan_rename(
+        &folder,
+        &world,
+        None,
+        "assets/models/Wall.fracture.glb",
+        "assets/models/Tower.fracture.glb",
+    )
+    .unwrap();
+    let moved = |path: &str| {
+        plan.files
+            .iter()
+            .find(|write| write.path == path)
+            .map(|write| write.after.clone())
+    };
+    assert_eq!(moved("assets/models/Wall.fracture.json"), Some(None));
+    assert_eq!(
+        moved("assets/models/Tower.fracture.json"),
+        Some(Some(b"{}".to_vec()))
+    );
+    assert_eq!(plan.properties.len(), 1, "the Fracture's PiecesId");
+}
+
+#[test]
 fn a_rename_moves_the_file_and_every_reference() {
     let (folder, world, look) = project("rename");
     let to = "assets/textures/oak/oak.png";
