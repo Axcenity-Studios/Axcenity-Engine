@@ -8,8 +8,9 @@
 //! Script wouldn't give it: whatever it sends, the server decides.
 //!
 //! A player may use the ItemContainers under their own Player or
-//! character, and `Public` ones whose place is within [`REACH`] of their
-//! character. Nothing server-only, ever. Items go into equipment only
+//! character, `Public` ones whose place is within [`REACH`] of their
+//! character, and ones a Script opened for them (`ItemService:OpenFor`,
+//! from anywhere). Nothing server-only, ever. Items go into equipment only
 //! with `RequestEquip`, which checks their `Requires`.
 
 use axcenity_core::items::ItemId;
@@ -318,6 +319,9 @@ pub(crate) fn may_use(
             return Ok(());
         }
         at = world.get(id).and_then(|instance| instance.parent());
+    }
+    if world.items().is_open_for(container, player) {
+        return Ok(());
     }
     if instance.property("Public").and_then(Value::as_bool) != Some(true) {
         return Err(format!("{name} isn't yours"));
