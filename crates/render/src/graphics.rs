@@ -36,6 +36,7 @@ pub fn read_capabilities(
         max_texture_layers: limits.max_texture_array_layers,
         timestamp_queries: device.features().contains(wgpu::Features::TIMESTAMP_QUERY),
         software: adapter.is_some_and(|info| info.device_type == wgpu::DeviceType::Cpu),
+        integrated: adapter.is_some_and(|info| info.device_type == wgpu::DeviceType::IntegratedGpu),
         msaa_samples: msaa_samples(device.features()),
         // Devices limited to WebGL 2 report no compute workgroups.
         compute_shaders: limits.max_compute_workgroups_per_dimension > 0

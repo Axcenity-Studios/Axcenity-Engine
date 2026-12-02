@@ -2243,6 +2243,7 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::ClickDetector => icons::CURSOR_CLICK,
         ClassName::Tool => icons::SWORD,
         ClassName::Inventory => icons::BACKPACK,
+        ClassName::ItemContainer => icons::BAG,
         ClassName::Humanoid => icons::PERSON,
         ClassName::HumanoidDescription => icons::IDENTIFICATION_CARD,
         ClassName::DamageZone => icons::FIRE,

@@ -14,14 +14,16 @@ use axcenity_mesh_edit::MaterialMaps;
 use axcenity_procedural::tree::{self, Preset, Tree, TreeRecipe, textures};
 
 use super::*;
-use crate::tree_studio::{GrowStats, Grown, TreeAction, TreeDocument, model_of, species_named};
+use crate::tree_studio::{
+    GrowStats, Grown, PICTURE_SIZE, Picture, Subject, TreeAction, TreeDocument, model_of,
+    species_named,
+};
 
-/// Where a project keeps its grown trees.
-pub(crate) const TREES_FOLDER: &str = "assets/trees";
+pub(crate) use crate::tree_studio::TREES_FOLDER;
 
 /// The bark and leaf maps the built-in looks name, by their path relative
 /// to the trees folder (`assets/trees/textures/README.md`).
-const TEXTURES: [(&str, &[u8]); 18] = [
+const TEXTURES: [(&str, &[u8]); 35] = [
     (
         textures::OAK_BARK,
         include_bytes!("../../../../assets/trees/textures/bark_oak_color.jpg"),
@@ -29,6 +31,10 @@ const TEXTURES: [(&str, &[u8]); 18] = [
     (
         textures::OAK_BARK_NORMAL,
         include_bytes!("../../../../assets/trees/textures/bark_oak_normal.jpg"),
+    ),
+    (
+        textures::OAK_BARK_ORM,
+        include_bytes!("../../../../assets/trees/textures/bark_oak_orm.jpg"),
     ),
     (
         textures::PINE_BARK,
@@ -39,12 +45,20 @@ const TEXTURES: [(&str, &[u8]); 18] = [
         include_bytes!("../../../../assets/trees/textures/bark_pine_normal.jpg"),
     ),
     (
+        textures::PINE_BARK_ORM,
+        include_bytes!("../../../../assets/trees/textures/bark_pine_orm.jpg"),
+    ),
+    (
         textures::BIRCH_BARK,
         include_bytes!("../../../../assets/trees/textures/bark_birch_color.jpg"),
     ),
     (
         textures::BIRCH_BARK_NORMAL,
         include_bytes!("../../../../assets/trees/textures/bark_birch_normal.jpg"),
+    ),
+    (
+        textures::BIRCH_BARK_ORM,
+        include_bytes!("../../../../assets/trees/textures/bark_birch_orm.jpg"),
     ),
     (
         textures::MOSSY_BARK,
@@ -55,6 +69,10 @@ const TEXTURES: [(&str, &[u8]); 18] = [
         include_bytes!("../../../../assets/trees/textures/bark_mossy_normal.jpg"),
     ),
     (
+        textures::MOSSY_BARK_ORM,
+        include_bytes!("../../../../assets/trees/textures/bark_mossy_orm.jpg"),
+    ),
+    (
         textures::SMOOTH_BARK,
         include_bytes!("../../../../assets/trees/textures/bark_smooth_color.jpg"),
     ),
@@ -63,36 +81,88 @@ const TEXTURES: [(&str, &[u8]); 18] = [
         include_bytes!("../../../../assets/trees/textures/bark_smooth_normal.jpg"),
     ),
     (
-        textures::BROAD_LEAVES,
-        include_bytes!("../../../../assets/trees/textures/leaves_broad.png"),
+        textures::SMOOTH_BARK_ORM,
+        include_bytes!("../../../../assets/trees/textures/bark_smooth_orm.jpg"),
     ),
     (
-        textures::BROAD_LEAVES_NORMAL,
-        include_bytes!("../../../../assets/trees/textures/leaves_broad_normal.jpg"),
+        textures::BROAD_SPRAYS,
+        include_bytes!("../../../../assets/trees/textures/leaves_broad_sprays.png"),
     ),
     (
-        textures::BROAD_LEAVES_PAINT,
-        include_bytes!("../../../../assets/trees/textures/leaves_broad_paint.png"),
+        textures::BROAD_SPRAYS_NORMAL,
+        include_bytes!("../../../../assets/trees/textures/leaves_broad_sprays_normal.jpg"),
     ),
     (
-        textures::AUTUMN_LEAVES,
-        include_bytes!("../../../../assets/trees/textures/leaves_autumn.png"),
+        textures::BROAD_SPRAYS_ORM,
+        include_bytes!("../../../../assets/trees/textures/leaves_broad_sprays_orm.jpg"),
     ),
     (
-        textures::AUTUMN_LEAVES_NORMAL,
-        include_bytes!("../../../../assets/trees/textures/leaves_autumn_normal.jpg"),
+        textures::BROAD_SPRAYS_PAINT,
+        include_bytes!("../../../../assets/trees/textures/leaves_broad_sprays_paint.png"),
     ),
     (
-        textures::CONIFER,
-        include_bytes!("../../../../assets/trees/textures/leaves_conifer.png"),
+        textures::SMALL_SPRAYS,
+        include_bytes!("../../../../assets/trees/textures/leaves_small_sprays.png"),
     ),
     (
-        textures::CONIFER_NORMAL,
-        include_bytes!("../../../../assets/trees/textures/leaves_conifer_normal.jpg"),
+        textures::SMALL_SPRAYS_NORMAL,
+        include_bytes!("../../../../assets/trees/textures/leaves_small_sprays_normal.jpg"),
     ),
     (
-        textures::CONIFER_PAINT,
-        include_bytes!("../../../../assets/trees/textures/leaves_conifer_paint.png"),
+        textures::SMALL_SPRAYS_ORM,
+        include_bytes!("../../../../assets/trees/textures/leaves_small_sprays_orm.jpg"),
+    ),
+    (
+        textures::WILLOW_SPRAYS,
+        include_bytes!("../../../../assets/trees/textures/leaves_willow_sprays.png"),
+    ),
+    (
+        textures::WILLOW_SPRAYS_NORMAL,
+        include_bytes!("../../../../assets/trees/textures/leaves_willow_sprays_normal.jpg"),
+    ),
+    (
+        textures::WILLOW_SPRAYS_ORM,
+        include_bytes!("../../../../assets/trees/textures/leaves_willow_sprays_orm.jpg"),
+    ),
+    (
+        textures::AUTUMN_SPRAYS,
+        include_bytes!("../../../../assets/trees/textures/leaves_autumn_sprays.png"),
+    ),
+    (
+        textures::AUTUMN_SPRAYS_NORMAL,
+        include_bytes!("../../../../assets/trees/textures/leaves_autumn_sprays_normal.jpg"),
+    ),
+    (
+        textures::AUTUMN_SPRAYS_ORM,
+        include_bytes!("../../../../assets/trees/textures/leaves_autumn_sprays_orm.jpg"),
+    ),
+    (
+        textures::PINE_NEEDLES,
+        include_bytes!("../../../../assets/trees/textures/needles_pine.png"),
+    ),
+    (
+        textures::PINE_NEEDLES_NORMAL,
+        include_bytes!("../../../../assets/trees/textures/needles_pine_normal.jpg"),
+    ),
+    (
+        textures::PINE_NEEDLES_ORM,
+        include_bytes!("../../../../assets/trees/textures/needles_pine_orm.jpg"),
+    ),
+    (
+        textures::SPRUCE_NEEDLES,
+        include_bytes!("../../../../assets/trees/textures/needles_spruce.png"),
+    ),
+    (
+        textures::SPRUCE_NEEDLES_NORMAL,
+        include_bytes!("../../../../assets/trees/textures/needles_spruce_normal.jpg"),
+    ),
+    (
+        textures::SPRUCE_NEEDLES_ORM,
+        include_bytes!("../../../../assets/trees/textures/needles_spruce_orm.jpg"),
+    ),
+    (
+        textures::SPRUCE_NEEDLES_PAINT,
+        include_bytes!("../../../../assets/trees/textures/needles_spruce_paint.png"),
     ),
 ];
 
@@ -117,12 +187,18 @@ fn texture_maps(folder: &Path, recipe: &TreeRecipe) -> Result<Vec<(String, Mater
     for textures in Tree::textures(recipe) {
         write(&textures.color)?;
         write(&textures.normal)?;
+        write(&textures.orm)?;
         let link = |file: Option<String>| file.filter(|file| folder.join(file).exists());
+        // One ORM picture is both glTF's occlusion map (red) and its
+        // metal-roughness map (green and blue).
+        let orm = link(textures.orm);
         maps.push((
             textures.material,
             MaterialMaps {
                 base_color: link(textures.color),
                 normal: link(textures.normal),
+                metal_rough: orm.clone(),
+                occlusion: orm,
                 ..MaterialMaps::default()
             },
         ));
@@ -187,6 +263,147 @@ pub(crate) fn tree_files_named(
         size: Vector3::new(size[0], size[1], size[2]),
         grown: stale,
     })
+}
+
+/// The Tree Studio gallery's pictures, in the cache folder.
+const PICTURES_FOLDER: &str = "tree-pictures";
+/// Bump to draw every gallery picture again (the framing changed).
+const PICTURE_VERSION: u32 = 1;
+
+/// A 64-bit FNV-1a hash: stable across builds, so the cache keeps its keys.
+fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
+}
+
+/// The gallery's picture of `subject` (RGBA rows of [`PICTURE_SIZE`]):
+/// from the cache when it's there, else drawn and cached. A species is
+/// grown from its built-in recipe into the cache's own scratch project; a
+/// project's tree is drawn from its saved model.
+pub(crate) fn tree_picture(
+    device: &axcenity_render::wgpu::Device,
+    queue: &axcenity_render::wgpu::Queue,
+    cache: &Path,
+    project: Option<&Path>,
+    subject: &Subject,
+) -> Result<Vec<u8>, String> {
+    let scratch = cache.join("grown");
+    let (folder, mesh_id, what) = match subject {
+        Subject::Species(preset) => {
+            let recipe = TreeRecipe::preset(*preset);
+            let what = format!("{}\n{}", tree::TREE_GENERATOR_VERSION, recipe.to_json());
+            (scratch.clone(), None, what)
+        }
+        Subject::Recipe(path) => {
+            let project = project.ok_or("no project is open")?;
+            let model = model_of(path);
+            let written = std::fs::metadata(project.join(&model))
+                .and_then(|m| m.modified())
+                .map_err(|_| format!("`{model}` isn't saved yet"))?;
+            let what = format!("{path}\n{written:?}\n{}", project.display());
+            (project.to_owned(), Some(model), what)
+        }
+    };
+    let key = format!(
+        "{:016x}",
+        fnv1a(format!("{PICTURE_VERSION}\n{}\n{what}", env!("CARGO_PKG_VERSION")).as_bytes())
+    );
+    let file = cache.join(format!("{key}.png"));
+    let (width, height) = PICTURE_SIZE;
+    if let Some(rgba) = std::fs::read(&file)
+        .ok()
+        .and_then(|bytes| image::load_from_memory(&bytes).ok())
+        .map(|image| image.to_rgba8())
+        .filter(|image| image.dimensions() == (width, height))
+    {
+        return Ok(rgba.into_raw());
+    }
+    let mesh_id = match (subject, mesh_id) {
+        (_, Some(mesh_id)) => mesh_id,
+        (Subject::Species(preset), None) => {
+            // Its recipe written afresh, so its model is grown again.
+            let stem = preset.file_stem();
+            let trees = folder.join(TREES_FOLDER);
+            let _ = std::fs::remove_file(trees.join(format!("{stem}.axtree")));
+            let _ = std::fs::remove_file(trees.join(format!("{stem}.glb")));
+            tree_files(&folder, *preset)?.mesh_id
+        }
+        (Subject::Recipe(path), None) => model_of(path),
+    };
+    let rgba = draw_tree_picture(device, queue, &folder, &mesh_id)?;
+    std::fs::create_dir_all(cache).map_err(|e| e.to_string())?;
+    let _ = image::save_buffer(&file, &rgba, width, height, image::ColorType::Rgba8);
+    Ok(rgba)
+}
+
+/// The model `mesh_id` of the project in `folder`, alone under the default
+/// sky, seen from a little above and to the side, filling a portrait
+/// picture of [`PICTURE_SIZE`].
+fn draw_tree_picture(
+    device: &axcenity_render::wgpu::Device,
+    queue: &axcenity_render::wgpu::Queue,
+    folder: &Path,
+    mesh_id: &str,
+) -> Result<Vec<u8>, String> {
+    use axcenity_render::TextureRenderer;
+    use axcenity_render::glam::Vec3;
+    let assets = axcenity_assets::Assets::new(folder);
+    let model = assets
+        .model_blocking(mesh_id)
+        .ok_or_else(|| format!("couldn't load `{mesh_id}`"))?;
+    let size = Vec3::from(model.size).max(Vec3::splat(0.1));
+    let mut world = World::new();
+    let workspace = world.workspace();
+    let part = world
+        .create(ClassName::MeshPart)
+        .map_err(|e| e.to_string())?;
+    for (name, value) in [
+        ("Anchored", Value::Bool(true)),
+        ("MeshId", Value::String(mesh_id.to_owned())),
+        ("Size", Value::Vector3(Vector3::new(size.x, size.y, size.z))),
+        (
+            "Position",
+            Value::Vector3(Vector3::new(0.0, size.y / 2.0, 0.0)),
+        ),
+    ] {
+        world
+            .set_property(part, name, value)
+            .map_err(|e| e.to_string())?;
+    }
+    world
+        .set_parent(part, Some(workspace))
+        .map_err(|e| e.to_string())?;
+    let (width, height) = PICTURE_SIZE;
+    let aspect = width as f32 / height as f32;
+    let fov: f32 = 30.0;
+    let half = (fov.to_radians() / 2.0).tan();
+    // Far enough that its height, and its width, fit with a margin.
+    let across = size.x.max(size.z);
+    let distance = (size.y * 0.56 / half).max(across * 0.56 / (half * aspect)) + across * 0.5;
+    let look_at = Vec3::new(0.0, size.y * 0.47, 0.0);
+    let camera = axcenity_render::Camera {
+        position: look_at + Vec3::new(0.35, 0.12, 1.0).normalize() * distance,
+        look_at,
+        fov_y_degrees: fov,
+    };
+    let mut renderer = TextureRenderer::new(device, queue, width, height);
+    let mut settled = 0;
+    // Drawn until its textures have reached the GPU, then a few more times
+    // so temporal anti-aliasing settles.
+    for _ in 0..40 {
+        let list = axcenity_scene::build_draw_list(&world, &assets, camera);
+        renderer
+            .render(&list)
+            .map_err(|error| format!("couldn't draw the tree: {error:#}"))?;
+        if renderer.pending_uploads() == 0 {
+            settled += 1;
+            if settled == 4 {
+                break;
+            }
+        }
+    }
+    Ok(renderer.read_pixels())
 }
 
 /// Grows `recipe` as the model file written beside it in `folder` (the
@@ -309,6 +526,7 @@ impl EditorApp {
         render_state: Option<&RenderState>,
     ) {
         self.tree_studio_frame();
+        self.tree_gallery_frame(render_state);
         let action = self.tree_studio.show(ui, render_state, &self.assets);
         if let Some(action) = action {
             self.tree_action(action);
@@ -329,6 +547,40 @@ impl EditorApp {
         if let Some(recipe) = self.tree_studio.needs_growing().cloned() {
             self.tree_studio
                 .start_growing(recipe, move |recipe| grow(&folder, recipe));
+        }
+    }
+
+    /// Lists the project's trees for the gallery and starts drawing the
+    /// pictures its cards are missing, on a thread on the editor's GPU.
+    fn tree_gallery_frame(&mut self, render_state: Option<&RenderState>) {
+        let project = self.project.as_ref().map(|project| project.folder.clone());
+        let gallery = &mut self.tree_studio.gallery;
+        gallery.scan(project.as_deref());
+        let wanted = gallery.wanted();
+        let Some(render_state) = render_state else {
+            return;
+        };
+        if wanted.is_empty() {
+            return;
+        }
+        let Some(cache) = axcenity_platform::cache_folder().map(|f| f.join(PICTURES_FOLDER)) else {
+            return;
+        };
+        let (device, queue) = (render_state.device.clone(), render_state.queue.clone());
+        let (send, receive) = std::sync::mpsc::channel();
+        let subjects = wanted.clone();
+        let started = std::thread::Builder::new()
+            .name("tree pictures".to_owned())
+            .spawn(move || {
+                for subject in subjects {
+                    let rgba = tree_picture(&device, &queue, &cache, project.as_deref(), &subject);
+                    if send.send(Picture { subject, rgba }).is_err() {
+                        return;
+                    }
+                }
+            });
+        if let Ok(_thread) = started {
+            gallery.drawing(&wanted, receive);
         }
     }
 
@@ -410,6 +662,7 @@ impl EditorApp {
     pub(super) fn tree_action(&mut self, action: TreeAction) {
         match action {
             TreeAction::OpenSpecies(species) => self.open_tree_species(species),
+            TreeAction::OpenRecipe(path) => self.open_tree(&path),
             TreeAction::Save => {
                 self.save_open_tree();
             }
@@ -774,7 +1027,7 @@ mod tests {
         assert!(leaves.material.base_color_texture.is_some());
         assert!(
             folder
-                .join("assets/trees/textures/leaves_broad_paint.png")
+                .join("assets/trees/textures/leaves_broad_sprays_paint.png")
                 .exists()
         );
 
@@ -943,6 +1196,94 @@ mod tests {
         crate::snapshot::save_png(&out.join("tree-species.png"), (width, height), &pixels);
     }
 
+    /// Draws an oak's trunk and lower crown up close, and the gallery's
+    /// picture of each species, into `AXCENITY_SNAPSHOTS` (a folder):
+    /// `cargo test -p axcenity-editor tree_close_up_picture -- --ignored`.
+    #[test]
+    #[ignore]
+    fn tree_close_up_picture() {
+        use axcenity_render::TextureRenderer;
+        use axcenity_render::glam::Vec3;
+        let Some(out) = std::env::var_os("AXCENITY_SNAPSHOTS").map(PathBuf::from) else {
+            return;
+        };
+        let instance = axcenity_render::adapters::instance();
+        let Some((device, queue)) =
+            pollster::block_on(axcenity_render::adapters::adapter(&instance, None))
+                .ok()
+                .and_then(|adapter| {
+                    pollster::block_on(adapter.request_device(&Default::default())).ok()
+                })
+        else {
+            eprintln!("skipped: no graphics adapter on this machine");
+            return;
+        };
+        std::fs::create_dir_all(&out).unwrap();
+        let project = crate::character_studio::test_folder("tree-close-up-picture");
+        let species: Vec<Preset> = match std::env::var("AXCENITY_TREES") {
+            Ok(only) => Preset::ALL
+                .into_iter()
+                .filter(|preset| only.split(',').any(|name| name == preset.file_stem()))
+                .collect(),
+            Err(_) => Preset::ALL.to_vec(),
+        };
+        // The gallery's pictures, side by side.
+        let cache = project.join("cache");
+        let (w, h) = PICTURE_SIZE;
+        let mut sheet = vec![0u8; (w * h * 4) as usize * species.len()];
+        let row = (w * 4) as usize * species.len();
+        for (i, preset) in species.iter().enumerate() {
+            let rgba =
+                tree_picture(&device, &queue, &cache, None, &Subject::Species(*preset)).unwrap();
+            for y in 0..h as usize {
+                let from = y * (w * 4) as usize;
+                let to = y * row + i * (w * 4) as usize;
+                sheet[to..to + (w * 4) as usize]
+                    .copy_from_slice(&rgba[from..from + (w * 4) as usize]);
+            }
+        }
+        crate::snapshot::save_png(
+            &out.join("tree-gallery-pictures.png"),
+            (w * species.len() as u32, h),
+            &sheet,
+        );
+        // Up close: the trunk and the leaves overhead.
+        let preset = species.first().copied().unwrap_or(Preset::Oak);
+        let files = tree_files(&project, preset).unwrap();
+        let mut world = World::new();
+        let workspace = world.workspace();
+        let part = world.create(ClassName::MeshPart).unwrap();
+        for (name, value) in [
+            ("Anchored", Value::Bool(true)),
+            ("MeshId", Value::String(files.mesh_id.clone())),
+            ("Size", Value::Vector3(files.size)),
+            (
+                "Position",
+                Value::Vector3(Vector3::new(0.0, files.size.y / 2.0, 0.0)),
+            ),
+        ] {
+            world.set_property(part, name, value).unwrap();
+        }
+        world.set_parent(part, Some(workspace)).unwrap();
+        let assets = axcenity_assets::Assets::new(&project);
+        let camera = axcenity_render::Camera {
+            position: Vec3::new(1.5, 3.0, 7.0),
+            look_at: Vec3::new(0.0, 6.5, 0.0),
+            fov_y_degrees: 60.0,
+        };
+        let (width, height) = (1600, 900);
+        let mut renderer = TextureRenderer::new(&device, &queue, width, height);
+        for _ in 0..6 {
+            let list = axcenity_scene::build_draw_list(&world, &assets, camera);
+            renderer.render(&list).unwrap();
+        }
+        crate::snapshot::save_png(
+            &out.join("tree-close-up.png"),
+            (width, height),
+            &renderer.read_pixels(),
+        );
+    }
+
     #[test]
     fn a_tree_writes_its_recipe_and_model_once_and_loads_as_a_model() {
         let project = crate::character_studio::test_folder("insert-tree");
@@ -982,7 +1323,7 @@ mod tests {
             assert!(material.normal_texture.is_some(), "{}", material.name);
         }
         assert!(folder.join(textures::OAK_BARK).exists());
-        assert!(!folder.join(textures::CONIFER).exists());
+        assert!(!folder.join(textures::PINE_NEEDLES).exists());
         let leaves = &model.primitives[2].material;
         assert!(matches!(
             leaves.alpha_mode,

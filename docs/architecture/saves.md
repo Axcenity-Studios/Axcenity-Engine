@@ -37,6 +37,8 @@ Each saved Instance also keeps its attributes and tags (`attributes`, `tags`), a
 
 Data layers (roadmap R16.4): `layers` keeps whether each `DataLayer` was on, by name. `restore` switches them first (`core::data_layers::set_active`), so what a switched-off layer holds is parked before the Workspace is matched, and a part saved while parked isn't made a second time; a layer the game no longer has is skipped. Checkpoints keep it too, being world state. The field is optional and left out without layers, so `SAVE_VERSION` stays 2 ([../editor/layers.md](../editor/layers.md#in-a-game)).
 
+Item records (feature expansion AE-01.2, `core::items`): `items` keeps each saved container's records (`containers`, by its entry in `instances`: ID, item, count, durability, attributes) and the ID counter (`next_id`). `restore` gives every restored Instance exactly the records the save has for it (none if it has none), and the counter only goes up, so a load never hands out an ID twice. Records of containers that aren't world state (under a Player) aren't saved here; the item design ([../research/feature-expansion/ae-01-items.md](../research/feature-expansion/ae-01-items.md)) saves them per player. The field is optional and left out without items, so `SAVE_VERSION` stays 2.
+
 Not world state, never saved, made or destroyed: scripts, Players, AnimationTracks and ScreenGuis (with everything in them). A Terrain's landscape isn't saved, only its properties. A recreated Instance doesn't get back a script that was inside it.
 
 ## Files

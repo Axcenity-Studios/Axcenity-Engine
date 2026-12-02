@@ -33,7 +33,8 @@ pub use identity::{user_id, user_id_in};
 pub use lock::{FolderLock, LOCK_FILE, LockError, lock_game_folder};
 pub use migrate::migrate;
 pub use state::{
-    Properties, SavedInstance, SavedParent, SavedValue, WorldState, restore, saveable, snapshot,
+    Properties, SavedInstance, SavedItem, SavedItems, SavedParent, SavedValue, WorldState, restore,
+    saveable, snapshot,
 };
 
 /// The version of the save files this engine writes. An older file is moved
