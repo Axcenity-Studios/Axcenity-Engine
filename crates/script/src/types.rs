@@ -732,53 +732,36 @@ impl EnumType {
             EnumType::MouseBehavior => MouseBehavior::ALL.iter().map(|b| b.as_str()).collect(),
             EnumType::CameraType => CameraType::ALL.iter().map(|t| t.as_str()).collect(),
             EnumType::RenderPriority => RENDER_PRIORITIES.iter().map(|(name, _)| *name).collect(),
-            // What drives a hinge, prismatic or cylindrical constraint.
-            EnumType::ActuatorType => vec!["None", "Motor", "Servo"],
-            // The axes a mover's vector is in.
-            EnumType::ActuatorRelativeTo => vec!["Attachment0", "Attachment1", "World"],
-            // What an align follows: Attachment1, or its own target.
-            EnumType::PositionAlignmentMode | EnumType::OrientationAlignmentMode => {
-                vec!["OneAttachment", "TwoAttachment"]
-            }
             // Whether a query's filter list is passed by or the only parts found.
             EnumType::RaycastFilterType => vec!["Exclude", "Include"],
-            // How a Fracture's pieces are spread (Phase 42).
-            EnumType::FracturePattern => vec!["Uniform", "Impact"],
-            EnumType::CollisionFidelity => {
-                vec!["Default", "Box", "Hull", "PreciseConvexDecomposition"]
-            }
-            // The room a ReverbZone sounds like (Phase 52).
-            EnumType::ReverbType => axcenity_core::sound::REVERB_TYPES.to_vec(),
-            EnumType::RollOffMode => axcenity_core::sound::ROLL_OFF_MODES.to_vec(),
-            // What a Weather lets fall (graphics Phase 27).
-            EnumType::Precipitation => vec!["None", "Rain", "Snow"],
-            // How a SplinePoint's handles are made (Phase 73).
-            EnumType::SplineTangentMode => axcenity_core::spline::TangentMode::NAMES.to_vec(),
-            // What a SplineFollower does at the ends of its spline.
-            EnumType::SplineFollowMode => vec!["Loop", "PingPong", "Once"],
-            // A BuildingGenerator's roof (procedural worlds PW6).
-            EnumType::BuildingRoofStyle => vec!["Flat", "Gable"],
-            // How an Effect changes what it changes (Phase 76).
-            EnumType::EffectOperation => vec!["Add", "Multiply"],
-            // A part's face: a Decal's `Face` (Phase 75).
-            EnumType::NormalId => vec!["Right", "Top", "Back", "Left", "Bottom", "Front"],
-            // How a Model streams, and whether something is on this device
-            // (Phase 80).
-            EnumType::ModelStreamingMode => axcenity_core::streaming::STREAMING_MODES.to_vec(),
+            // Whether something is on this device (Phase 80).
             EnumType::StreamingState => vec!["StreamedIn", "StreamedOut"],
-            // Where a ParticleEmitter's particles are born (roadmap R17.2).
-            EnumType::ParticleEmitterShape => vec!["Box", "Sphere", "Cylinder", "Disc"],
-            EnumType::ParticleEmitterShapeStyle => vec!["Volume", "Surface"],
-            // Which way they head from it (roadmap R17.2b).
-            EnumType::ParticleEmitterShapeInOut => vec!["Outward", "Inward", "InAndOut"],
-            // When a sub-emitter gives off particles (roadmap R17.4).
-            EnumType::ParticleEmitterEmitOn => vec!["Always", "Birth", "Death", "Collision"],
-            // A particle texture's frames (roadmap R17.2c).
-            EnumType::ParticleFlipbookLayout => vec!["None", "Grid2x2", "Grid4x4", "Grid8x8"],
-            EnumType::ParticleFlipbookMode => vec!["Loop", "OneShot", "PingPong", "Random"],
-            // Which ProximityPrompts in reach show (Phase 44).
-            EnumType::ProximityPromptExclusivity => {
-                vec!["OnePerButton", "OneGlobally", "AlwaysShow"]
+            // The enums properties hold: core's registry (roadmap R25).
+            EnumType::ActuatorType
+            | EnumType::ActuatorRelativeTo
+            | EnumType::PositionAlignmentMode
+            | EnumType::OrientationAlignmentMode
+            | EnumType::FracturePattern
+            | EnumType::CollisionFidelity
+            | EnumType::ReverbType
+            | EnumType::RollOffMode
+            | EnumType::Precipitation
+            | EnumType::SplineTangentMode
+            | EnumType::SplineFollowMode
+            | EnumType::BuildingRoofStyle
+            | EnumType::EffectOperation
+            | EnumType::NormalId
+            | EnumType::ModelStreamingMode
+            | EnumType::ParticleEmitterShape
+            | EnumType::ParticleEmitterShapeStyle
+            | EnumType::ParticleEmitterShapeInOut
+            | EnumType::ParticleEmitterEmitOn
+            | EnumType::ParticleFlipbookLayout
+            | EnumType::ParticleFlipbookMode
+            | EnumType::ProximityPromptExclusivity => {
+                axcenity_core::schema::enum_items(self.name())
+                    .expect("a property enum is in core::schema")
+                    .to_vec()
             }
             // What a Humanoid's character is doing (Phase 46).
             EnumType::HumanoidStateType => crate::system::HUMANOID_STATES.to_vec(),
