@@ -446,8 +446,10 @@ end
 
 --- Items as records (feature expansion AE-01.2), from `game:GetService("ItemService")`. An item is a row of an `items` data table, named `"table:key"` (MaxStack, Weight, Category, Durability); ItemContainers hold its records. Scripts change them, each change all or nothing, returning `true` or `false` and why; both sides read them.
 declare extern type ItemService with
-	--- Fires on both sides after a container's items change: `function(container) ... end`.
+	--- Fires on both sides after a container's items change, on a player's device when the server's change arrives: `function(container) ... end`.
 	Changed: Signal
+	--- Fires on the server when it turns down a player's request (`RequestMove`, `RequestSplit`, `RequestSwap`): `function(player, why) ... end`.
+	RequestRefused: Signal
 	--- Gives `count` (1) of `item` to the container, topping up its stacks first, with the record's own `attributes` (booleans, numbers, strings). Refused when it's full, too heavy or doesn't take the item's category. Scripts only.
 	function Give(self, container: Instance, item: string, count: number?, attributes: {[string]: any}?): (boolean, string?)
 	--- Takes `count` of an item (`"table:key"`, 1 by default, from the last stacks first) or of one record (its `Id`; all of it by default). Scripts only.
@@ -472,6 +474,12 @@ declare extern type ItemService with
 	function Count(self, container: Instance, item: string): number
 	--- What the container's items weigh together.
 	function Weight(self, container: Instance): number
+	--- From a ClientScript: asks the server to move `count` (all) of the record `id` between two containers the local player may use (their own, under their Player or character, or a Public one within 12 studs of their character). The server checks again and runs `Move`; returns whether it asked. A refusal fires `RequestRefused` on the server.
+	function RequestMove(self, from: Instance, to: Instance, id: number, count: number?): boolean
+	--- From a ClientScript: asks the server to split `count` off the record `id`, as `Split` does, in a container the local player may use. Returns whether it asked.
+	function RequestSplit(self, container: Instance, id: number, count: number): boolean
+	--- From a ClientScript: asks the server to swap two slots (from 1), as `Swap` does, in a container the local player may use. Returns whether it asked.
+	function RequestSwap(self, container: Instance, a: number, b: number): boolean
 end
 
 --- Paths across the game's navigation mesh, the one NavigationAgents and Humanoids' `MoveTo` walk on, from `game:GetService("PathService")`: plan a patrol, check that a target can be reached, or move an NPC of your own. Both sides have it.
@@ -6138,6 +6146,8 @@ declare extern type ItemContainer extends Instance with
 	MaxWeight: number
 	--- The item category it takes, and those under it ("Weapon" takes Weapon.Sword), from each item's Category column. Empty: any.
 	Accepts: string
+	--- On, every player's device gets its records, as a chest's, and players may move items in and out of it from within 12 studs. Off, only the player it's under (inside their Player or their character) gets them. A container under ServerStorage or ServerScriptService reaches no device.
+	Public: boolean
 	[string]: any
 end
 
