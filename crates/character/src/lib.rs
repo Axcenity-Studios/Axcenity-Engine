@@ -24,6 +24,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use axcenity_anim::Poses;
 use axcenity_assets::Assets;
 use axcenity_core::input::{InputMap, InputState};
+use axcenity_core::water::WaterCache;
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 use axcenity_physics::{GRAVITY, QueryParams, RayHit, gravity, raycast};
 
@@ -31,6 +32,7 @@ pub mod camera;
 mod predict;
 pub mod rig;
 mod seat;
+mod swim;
 
 pub use predict::{CharacterState, Drive};
 pub use seat::SeatChange;
@@ -226,6 +228,9 @@ struct Fall {
     airborne: bool,
     /// How fast it was falling when it last landed, until `step` takes it.
     landed: Option<f32>,
+    /// True while it swims (AP1d, `swim.rs`): `velocity` is then how fast
+    /// it swims up, and it's neither grounded nor airborne.
+    swimming: bool,
 }
 
 /// How a crouched character stood, to put back when it stands: each part's
@@ -418,6 +423,8 @@ pub struct Controllers {
     /// is from where it looks, while a wall holds it closer than its
     /// `CameraDistance` or it's easing back out (EA05-03, `camera.rs`).
     camera_reach: Option<(InstanceId, f32)>,
+    /// The world's water, read again only when it changes (AP1d).
+    water: WaterCache,
 }
 
 impl Controllers {
@@ -662,7 +669,20 @@ impl Controllers {
             drive.input.jump = jump;
             drive.input.crouch = crouch;
         }
-        set_crouch(world, assets, id, &mut self.crouches, crouch);
+        // In water deep enough it swims (AP1d): it stands up, and Crouch
+        // dives instead. Noclip flies through water as through walls.
+        let water = if self.noclip && view.is_some() {
+            None
+        } else {
+            self.water_at_chest(world, id)
+        };
+        set_crouch(
+            world,
+            assets,
+            id,
+            &mut self.crouches,
+            crouch && water.is_none(),
+        );
         let Some(mut body) = Body::read(world, id) else {
             return;
         };
@@ -674,8 +694,12 @@ impl Controllers {
             carry(world, &mut body, footing);
         }
         let limits = Limits::read(world, id);
-        let mut speed = speed_of(world, id, input.run);
-        if self.crouches.contains_key(&id) {
+        let mut speed = if let Some((_, stroke)) = &water {
+            stroke.speed
+        } else {
+            speed_of(world, id, input.run)
+        };
+        if water.is_none() && self.crouches.contains_key(&id) {
             speed *= crouch_speed_scale(world, id);
         }
         let (mut dx, mut dz) = match view {
@@ -747,6 +771,31 @@ impl Controllers {
             return;
         }
         let fall = self.falls.entry(id).or_default();
+        if let Some((water, stroke)) = water {
+            let rise = f32::from(u8::from(jump)) - f32::from(u8::from(crouch));
+            swim::swim(
+                world,
+                assets,
+                &mut body,
+                &limits,
+                fall,
+                &water,
+                &stroke,
+                (dx, dz),
+                rise,
+                dt,
+            );
+            self.footings.remove(&id);
+            return;
+        }
+        if fall.swimming {
+            // Out of the water (up a bank, or it drained): it walks from
+            // here, settling onto the ground without a landing.
+            fall.swimming = false;
+            fall.grounded = false;
+            fall.airborne = false;
+            fall.velocity = fall.velocity.min(0.0);
+        }
         if jump && fall.grounded {
             // The same launch speed whatever the Workspace's Gravity:
             // JumpHeight is how high it reaches at the default, so in
@@ -869,6 +918,33 @@ impl Controllers {
             .get(&id)
             .filter(|fall| !fall.grounded && fall.airborne)
             .map(|fall| fall.velocity)
+    }
+
+    /// Whether the character `id` drives is swimming (AP1d).
+    pub fn swimming(&self, id: InstanceId) -> bool {
+        self.falls.get(&id).is_some_and(|fall| fall.swimming)
+    }
+
+    /// The swimmable water the character `id` drives is in deep enough to
+    /// swim, if any (`swim::water_for`), and how it swims.
+    fn water_at_chest(
+        &mut self,
+        world: &World,
+        id: InstanceId,
+    ) -> Option<(axcenity_core::water::WaterSample, swim::Stroke)> {
+        // A world without water costs a look at the cache.
+        if self.water.update(world).0.is_empty() {
+            return None;
+        }
+        let body = Body::read(world, id)?;
+        let standing = self
+            .crouches
+            .get(&id)
+            .map_or(body.height, |crouched| crouched.height);
+        let fall = self.falls.get(&id).copied().unwrap_or_default();
+        let stroke = swim::Stroke::read(world, id);
+        swim::water_for(self.water.bodies(), &body, standing, &stroke, &fall)
+            .map(|water| (water, stroke))
     }
 
     /// Whether the character `id` drives is crouched.

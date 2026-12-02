@@ -30,6 +30,7 @@ pub(super) enum Overlay {
     Constraints,
     Contacts,
     Bodies,
+    Water,
     Streaming,
     LightProbes,
     Culling,
@@ -37,7 +38,7 @@ pub(super) enum Overlay {
 }
 
 impl Overlay {
-    pub(super) const ALL: [Overlay; 13] = [
+    pub(super) const ALL: [Overlay; 14] = [
         Overlay::Colliders,
         Overlay::Raycasts,
         Overlay::Bounds,
@@ -47,6 +48,7 @@ impl Overlay {
         Overlay::Constraints,
         Overlay::Contacts,
         Overlay::Bodies,
+        Overlay::Water,
         Overlay::Streaming,
         Overlay::LightProbes,
         Overlay::Culling,
@@ -64,6 +66,7 @@ impl Overlay {
             Overlay::Constraints => "Constraints",
             Overlay::Contacts => "Contacts",
             Overlay::Bodies => "Bodies",
+            Overlay::Water => "Water",
             Overlay::Streaming => "Streaming",
             Overlay::LightProbes => "Light Probes",
             Overlay::Culling => "Culling",
@@ -82,6 +85,7 @@ impl Overlay {
             Overlay::Constraints => &mut overlays.constraints,
             Overlay::Contacts => &mut overlays.contacts,
             Overlay::Bodies => &mut overlays.bodies,
+            Overlay::Water => &mut overlays.water,
             Overlay::Streaming => &mut overlays.streaming,
             Overlay::LightProbes => &mut overlays.light_probes,
             Overlay::Culling => &mut overlays.culling,

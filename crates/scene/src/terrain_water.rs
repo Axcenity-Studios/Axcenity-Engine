@@ -36,34 +36,85 @@ pub(crate) struct TerrainWater {
 
 impl TerrainWater {
     pub(crate) fn of(terrain: &Instance) -> Self {
-        let number = |name: &str, otherwise: f32| {
-            terrain
-                .property(name)
-                .and_then(Value::as_number)
-                .map(|value| value as f32)
-                .filter(|value| value.is_finite())
-                .unwrap_or(otherwise)
-        };
-        let defaults = Water::default();
-        let deep_color = terrain
-            .property("WaterColor")
-            .and_then(Value::as_color3)
-            .map_or(defaults.deep_color, |color| [color.r, color.g, color.b]);
         let flooded = terrain.property("Water").and_then(Value::as_bool) == Some(true);
         Self {
-            level: flooded.then(|| number("WaterLevel", 0.0)),
-            water: Water {
-                deep_color,
-                clarity: number("WaterClarity", defaults.clarity).max(0.01),
-                wave_height: number("WaveHeight", defaults.wave_height).max(0.0),
-                wave_length: number("WaveLength", defaults.wave_length).max(0.5),
-                wave_speed: number("WaveSpeed", defaults.wave_speed).max(0.0),
-                wave_direction: number("WaveDirection", defaults.wave_direction),
-                wave_variation: number("WaveVariation", defaults.wave_variation).clamp(0.0, 1.0),
-                ..defaults
-            },
+            level: flooded.then(|| finite_number(terrain, "WaterLevel", 0.0)),
+            water: water_look(terrain),
         }
     }
+}
+
+fn finite_number(instance: &Instance, name: &str, otherwise: f32) -> f32 {
+    instance
+        .property(name)
+        .and_then(Value::as_number)
+        .map(|value| value as f32)
+        .filter(|value| value.is_finite())
+        .unwrap_or(otherwise)
+}
+
+/// How a Terrain's or WaterVolume's water looks, from its own `WaterColor`
+/// and wave properties.
+pub(crate) fn water_look(instance: &Instance) -> Water {
+    let number = |name: &str, otherwise: f32| finite_number(instance, name, otherwise);
+    let defaults = Water::default();
+    let deep_color = instance
+        .property("WaterColor")
+        .and_then(Value::as_color3)
+        .map_or(defaults.deep_color, |color| [color.r, color.g, color.b]);
+    Water {
+        deep_color,
+        clarity: number("WaterClarity", defaults.clarity).max(0.01),
+        wave_height: number("WaveHeight", defaults.wave_height).max(0.0),
+        wave_length: number("WaveLength", defaults.wave_length).max(0.5),
+        wave_speed: number("WaveSpeed", defaults.wave_speed).max(0.0),
+        wave_direction: number("WaveDirection", defaults.wave_direction),
+        wave_variation: number("WaveVariation", defaults.wave_variation).clamp(0.0, 1.0),
+        ..defaults
+    }
+}
+
+/// A WaterVolume's water: the top of its box (whatever its Shape), with
+/// its own look, tinted by its `Color` and faded by its `Transparency`,
+/// as a part with a water material is drawn. `core::water` fills the same
+/// box to the same top.
+pub(crate) fn volume_item(volume: &Instance) -> Option<DrawItem> {
+    let vector = |name| {
+        let v = volume.property(name).and_then(Value::as_vector3)?;
+        Some(Vec3::new(v.x, v.y, v.z))
+    };
+    let transform = Mat4::from_scale_rotation_translation(
+        vector("Size")?.abs(),
+        crate::orientation::rotation_from_orientation(
+            volume.property("Orientation").and_then(Value::as_vector3)?,
+        ),
+        vector("Position")?,
+    );
+    let color = volume
+        .property("Color")
+        .and_then(Value::as_color3)
+        .map_or([1.0; 3], |color| [color.r, color.g, color.b]);
+    let opacity = (1.0 - finite_number(volume, "Transparency", 0.0)).clamp(0.0, 1.0);
+    if opacity <= 0.0 {
+        return None;
+    }
+    Some(DrawItem {
+        shape: Shape::Mesh(axcenity_render::water_surface()),
+        transform,
+        material: Material {
+            water: Some(water_look(volume)),
+            base_color: color,
+            opacity,
+            ..Material::default()
+        },
+        uv_tile: 0.0,
+        casts_shadow: false,
+        id: 0,
+        cull_distance: 0.0,
+        skin: None,
+        sway: None,
+        decal_role: Default::default(),
+    })
 }
 
 /// What a terrain's water keeps between frames: each chunk's lowest ground
@@ -571,5 +622,56 @@ mod wet_tests {
             }
         }
         assert!(!cache.note_wet(&data));
+    }
+}
+
+#[cfg(test)]
+mod volume_tests {
+    use axcenity_assets::Assets;
+    use axcenity_core::{ClassName, Color3, Value, Vector3, World};
+    use axcenity_render::Camera;
+    use axcenity_render::glam::Vec3;
+
+    #[test]
+    fn a_water_volume_draws_the_top_of_its_box_as_its_own_water() {
+        let mut world = World::new();
+        let pool = world.create(ClassName::WaterVolume).unwrap();
+        world.set_parent(pool, Some(world.workspace())).unwrap();
+        let mut set = |name: &str, value: Value| world.set_property(pool, name, value).unwrap();
+        set("Shape", Value::PartType(axcenity_core::PartType::Ball));
+        set("WaveHeight", Value::Number(0.5));
+        set("WaterColor", Value::Color3(Color3::new(0.1, 0.2, 0.3)));
+        set("Size", Value::Vector3(Vector3::new(10.0, 4.0, 6.0)));
+        let assets = Assets::new(std::env::temp_dir().join("axcenity-water-volume-draw"));
+        let camera = Camera {
+            position: Vec3::new(0.0, 20.0, 20.0),
+            look_at: Vec3::ZERO,
+            fov_y_degrees: 50.0,
+        };
+        let list = crate::build_draw_list(&world, &assets, camera);
+        assert_eq!(list.items.len(), 1, "one item, even for a Ball");
+        let item = &list.items[0];
+        let water = item.material.water.expect("drawn as water");
+        assert_eq!(water.wave_height, 0.5);
+        assert_eq!(water.deep_color, [0.1, 0.2, 0.3]);
+        let axcenity_render::Shape::Mesh(mesh) = &item.shape else {
+            panic!("water is drawn on the wave grid");
+        };
+        assert_eq!(mesh.key(), axcenity_render::water_surface().key());
+        // Stretched to the box: the grid's top at the box's top.
+        let scale = item.transform.to_scale_rotation_translation().0;
+        assert!(
+            (scale - Vec3::new(10.0, 4.0, 6.0)).length() < 1e-4,
+            "{scale}"
+        );
+        // See-through all the way, it's not drawn.
+        world
+            .set_property(pool, "Transparency", Value::Number(1.0))
+            .unwrap();
+        assert!(
+            crate::build_draw_list(&world, &assets, camera)
+                .items
+                .is_empty()
+        );
     }
 }

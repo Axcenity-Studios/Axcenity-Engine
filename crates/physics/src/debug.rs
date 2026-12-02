@@ -38,11 +38,27 @@ pub struct DebugBody {
     pub sleeping: bool,
 }
 
+/// Most buoyancy sample points [`Physics::debug_view`] lists.
+pub const MAX_DEBUG_FLOATS: usize = 4096;
+
+/// One buoyancy sample point of a moving body in or near water (AP1e).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DebugFloat {
+    /// Where it is in the world.
+    pub point: Vector3,
+    /// How hard the water pushes it up, in mass × units/s²: 0 above the
+    /// surface.
+    pub push: f32,
+}
+
 /// The simulation's state for the overlays, in `core` types.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DebugView {
     pub contacts: Vec<DebugContact>,
     pub bodies: Vec<DebugBody>,
+    /// The sample points of moving bodies whose colliders have reached
+    /// water (the Water overlay).
+    pub floats: Vec<DebugFloat>,
 }
 
 impl Physics {
@@ -101,6 +117,21 @@ impl Physics {
                 sleeping: rigid.is_sleeping(),
             });
         }
+        view.floats = self
+            .floats
+            .debug_points(
+                self.water.bodies(),
+                self.rapier.gravity,
+                &self.rapier.bodies,
+                &self.rapier.colliders,
+                MAX_DEBUG_FLOATS,
+            )
+            .into_iter()
+            .map(|(point, push)| DebugFloat {
+                point: to_vector3(point),
+                push,
+            })
+            .collect();
         view
     }
 }
