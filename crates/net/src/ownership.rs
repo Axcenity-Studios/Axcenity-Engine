@@ -657,12 +657,15 @@ impl CharacterCheck {
         let speed = allowance.speed.map_or(speed, |allowed| speed.max(allowed));
         let jump_height = number(world, controller, "JumpHeight").unwrap_or(7.2);
         let launch = (2.0 * GRAVITY * jump_height).sqrt();
+        // More jumps in the air rise that many times as high, and coyote
+        // time lets one start that much after it left the ground (AP2b).
+        let (jumps, coyote) = air_jumps(world, controller);
         // Flying, it may climb as fast as it may go.
         let (climb, most_rise) = if allowance.fly {
             let climb = launch.max(speed);
-            (climb, (jump_height * 1.5).max(climb * BURST))
+            (climb, (jump_height * 1.5 * jumps).max(climb * BURST))
         } else {
-            (launch, jump_height * 1.5)
+            (launch, jump_height * 1.5 * jumps)
         };
         // A server that stalled takes in the stall's moves at once, so it
         // may save up its own frame's worth (Shield Phase 11). A device
@@ -707,7 +710,13 @@ impl CharacterCheck {
             // swimming, from where it leaves the water.
             self.ground = Some((f64::from(to.y), now));
         } else if let Some((height, since)) = self.ground
-            && let Some(highest) = highest(world, height, jump_height, now - since, tolerance)
+            && let Some(highest) = highest(
+                world,
+                height,
+                jump_height * jumps,
+                now - since - coyote - (jumps - 1.0) * launch / f64::from(gravity_of(world)),
+                tolerance,
+            )
             && f64::from(to.y) > highest
         {
             return Err(Refusal::new(IN_THE_AIR)
@@ -931,6 +940,23 @@ impl OwnedSender {
             pushes,
         })
     }
+}
+
+/// The controller's `MaxJumps` (at least 1) and `CoyoteTime` (seconds, at
+/// most 1), for the rise and air checks (AP2b).
+fn air_jumps(world: &World, controller: InstanceId) -> (f64, f64) {
+    let jumps = number(world, controller, "MaxJumps")
+        .filter(|n| n.is_finite())
+        .map_or(1.0, |n| n.round().clamp(1.0, 255.0));
+    let coyote = number(world, controller, "CoyoteTime")
+        .filter(|n| n.is_finite())
+        .map_or(0.0, |n| n.clamp(0.0, 1.0));
+    (jumps, coyote)
+}
+
+/// The Workspace's gravity, never 0 (a time over it stays finite).
+fn gravity_of(world: &World) -> f32 {
+    axcenity_physics::gravity(world).max(1e-3)
 }
 
 /// Whether `part` is unanchored, so physics moves it.
