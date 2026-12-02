@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "networking"
+title = "Servers that move players' characters spend less on sending motion"
+details = "With Shield's Strict profile on a big world, a server no longer looks through every part for some players each frame to find what moved."
+features = ["networking.multiplayer"]
+prs = [760]
