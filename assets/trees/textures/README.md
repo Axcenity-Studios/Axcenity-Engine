@@ -1,17 +1,38 @@
 # Tree textures
 
-The bark and leaf maps Insert > Tree's recipes use (foliage plan T5, `docs/research/foliage-grass-seasons.md`). They're CC0 1.0 Universal sets from ambientCG (see `LICENSE.txt`), resized and cut down from their 4K JPG downloads. Credit isn't required, but appreciated.
+The bark and leaf maps the Tree Studio's looks and the built-in species use (`crates/procedural/src/tree/looks.rs`). Every map is baked by `bake.py` from ambientCG's CC0 1.0 Universal 4K sets (see `LICENSE.txt`; credit isn't required, but appreciated):
 
-| File | Set | Changes |
+```
+python3 assets/trees/textures/bake.py <folder holding the <Set>_4K-JPG folders>
+```
+
+Each set has three maps: a colour map (sRGB; the leaves' PNG carries the cut-out in its alpha), an OpenGL normal map, and an ORM map in glTF's packing (red ambient occlusion, green roughness, blue metalness 0), which the tree's model links as both its occlusion and its metal-roughness map.
+
+Colours are calibrated to measured albedo rather than the scans' exposure: real bark is about sRGB 60 to 120, and a summer leaf averages about sRGB 80, 96, 40 (the colour the reference photographs in the project's `Trees/Tree References` show), far darker and yellower than a backlit scan. That is most of what made the old trees look vivid and cartoony.
+
+## Bark (2048 texels across)
+
+| Files | Set | Notes |
 |---|---|---|
-| `bark_oak_color.jpg`, `bark_oak_normal.jpg` | Bark001 (https://ambientcg.com/a/Bark001) | 1024 × 2048, Color and NormalGL |
-| `bark_pine_color.jpg`, `bark_pine_normal.jpg` | Bark014 (https://ambientcg.com/a/Bark014) | 1024 × 1024, Color and NormalGL |
-| `bark_birch_color.jpg`, `bark_birch_normal.jpg` | Bark013 (https://ambientcg.com/a/Bark013) | 1024 × 1024, NormalGL; the Color map made grey and pale, for a birch |
-| `leaves_broad.png`, `leaves_broad_normal.jpg` | LeafSet024 (https://ambientcg.com/a/LeafSet024) | 1024 × 1024; the Opacity map is the PNG's alpha. A 3 × 3 grid of leaves, stems down |
-| `leaves_conifer.png`, `leaves_conifer_normal.jpg` | LeafSet019 (https://ambientcg.com/a/LeafSet019) | 1024 × 1024; Opacity as alpha. Three sprays, stems at the right (`textures::CONIFER_SPRAYS`) |
-| `bark_mossy_color.jpg`, `bark_mossy_normal.jpg` | Bark016 (https://ambientcg.com/a/Bark016) | 1024 × 1024, Color and NormalGL |
-| `bark_smooth_color.jpg`, `bark_smooth_normal.jpg` | Bark003 (https://ambientcg.com/a/Bark003) | 1024 × 1024, Color and NormalGL |
-| `leaves_autumn.png`, `leaves_autumn_normal.jpg` | LeafSet030 (https://ambientcg.com/a/LeafSet030) | 1024 × 1024; Opacity as alpha. Sixteen dry oak leaves, four by four, stems at the right (`textures::AUTUMN_LEAF_CELLS`) |
-| `leaves_broad_paint.png`, `leaves_conifer_paint.png` | LeafSet024, LeafSet019 | `leaves_broad.png` and `leaves_conifer.png` in greys, their average lifted to about 88%, so a leaf colour is the leaves' own (the Tree Studio's "any colour" looks) |
+| `bark_oak_*` | Bark001 (https://ambientcg.com/a/Bark001) | 2048 × 4096. Deep grey plates. No AO map in the set: the occlusion is worked out from its height map |
+| `bark_pine_*` | Bark014 (https://ambientcg.com/a/Bark014) | Red-brown plates |
+| `bark_birch_*` | Bark013 (https://ambientcg.com/a/Bark013) | Made pale and grey, for a birch |
+| `bark_mossy_*` | Bark016 (https://ambientcg.com/a/Bark016) | Brown with moss |
+| `bark_smooth_*` | Bark003 (https://ambientcg.com/a/Bark003) | Pale, smooth |
 
-The editor embeds them (`crates/editor/src/app/trees.rs`) and writes them to a project's `assets/trees/textures/` beside the first tree's recipe; the recipe's `texture` and `normal_map` name them relative to its own folder, so a recipe can point at a project's own maps instead.
+The normal maps are steepened (about twice, except Bark003's) so the bark's relief reads up close.
+
+## Leaf sprays (2048 × 2048, eight cells: four across, two down)
+
+A card is a twig with its leaves at their real size, not one leaf: a crown made of them has the fine, many-leaved texture a real one has. Each cell holds one spray, its stem's foot at the bottom middle (`textures::spray_cells`). Each leaf is turned and tilted in 3D as it's drawn, so its normals lean as a real spray's do, and leaves darken the ones under them (the ORM's red).
+
+| Files | Made from | Look |
+|---|---|---|
+| `leaves_broad_sprays*` | LeafSet024 (https://ambientcg.com/a/LeafSet024) | Broad green leaves (beech-like) on twigs; `_paint.png` is it in greys, for any colour |
+| `leaves_small_sprays*` | LeafSet024 | Smaller, lighter leaves on finer twigs (birch, poplar, shrubs) |
+| `leaves_willow_sprays*` | LeafSet024, narrowed | Long narrow grey-green leaves |
+| `leaves_autumn_sprays*` | LeafSet030 (https://ambientcg.com/a/LeafSet030) | Dry oak leaves, rust to gold |
+| `needles_pine*` | Drawn | Brushes of long pine needles |
+| `needles_spruce*` | Drawn | Flat branching spruce sprays of short needles; `_paint.png` in greys |
+
+The editor embeds them (`crates/editor/src/app/trees.rs`) and writes them to a project's `assets/trees/textures/` beside the first tree's recipe; the recipe's `texture`, `normal_map` and `orm_map` name them relative to its own folder, so a recipe can point at a project's own maps instead.

@@ -4,7 +4,7 @@ type: system
 status: current
 implementation: implemented
 crates: [gameplay, script, sim]
-source: [crates/script/src/system.rs, crates/gameplay/src/lib.rs, crates/gameplay/src/ability_system.rs, crates/gameplay/src/tool_system.rs, crates/gameplay/src/character_system.rs, crates/gameplay/src/story.rs, crates/gameplay/src/debris.rs, crates/gameplay/src/description_system.rs, crates/gameplay/src/description.rs]
+source: [crates/script/src/system.rs, crates/gameplay/src/lib.rs, crates/gameplay/src/ability_system.rs, crates/gameplay/src/tool_system.rs, crates/gameplay/src/character_system.rs, crates/gameplay/src/story.rs, crates/gameplay/src/debris.rs, crates/gameplay/src/description_system.rs, crates/gameplay/src/description.rs, crates/gameplay/src/gameplay_service.rs, crates/gameplay/src/faction.rs]
 docs: [docs/architecture/game-systems.md, crates/gameplay/CLAUDE.md]
 verified: 2026-11-14
 verified_commit: f903964e
@@ -31,9 +31,10 @@ flowchart LR
     H[Health and Humanoids]
     S["Story: DialogueService,<br/>QuestService"]
     C["Character descriptions<br/>(DescriptionSystem)"]
+    G["GameplayService (conditions),<br/>FactionService"]
   end
-  D & A & T & H & S & C -- implement --> GS
-  D & A & T & H & S & C -- use only --> SYS
+  D & A & T & H & S & C & G -- implement --> GS
+  D & A & T & H & S & C & G -- use only --> SYS
   INST["gameplay::install(runtime)"] --> RT
   SIMRT["sim::script_runtime()<br/>= ScriptRuntime::new() + install"] --> INST
   HOSTS[player, editor Play, server, test runner] --> SIMRT
@@ -53,7 +54,7 @@ flowchart LR
 
 ## Testing
 
-`crates/gameplay/src/*_tests.rs` (Debris, abilities, health, humanoids, tools, descriptions, dialogue, system lists); `net/src/ability_tests.rs`; editor dialogue tests.
+`crates/gameplay/src/*_tests.rs` (Debris, abilities, health, humanoids, tools, descriptions, dialogue, conditions, factions, system lists); `net/src/ability_tests.rs`; editor dialogue tests.
 
 ## Related documentation
 

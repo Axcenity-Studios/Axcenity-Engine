@@ -1,0 +1,6 @@
+category = "breaking"
+subsystem = "gameplay"
+title = "Factions, and abilities that require a condition"
+details = "A project's factions data table says how each faction regards the others (Friendly, Neutral or Hostile; a missing cell is Neutral). A model's faction is its Faction attribute, else its player's Team's new Faction property. FactionService's GetFaction and GetRelation work on both sides, and SetRelation in a Script changes a relation while the game runs, which players' devices see too. Conditions gain faction and relation leaves, and an Ability's new Requires holds a condition its holder must meet. The new properties change the network protocol (22 to 23): host and players need the same Axcenity version."
+features = ["gameplay.framework", "gameplay.abilities", "networking.multiplayer"]
+prs = [712]

@@ -380,7 +380,7 @@ end
 declare extern type DataService with
 	--- The table named `name`: `"weapons"` is `assets/data/weapons.data.json`. A table that isn't there, or can't be read, is an error saying why.
 	function GetTable(self, name: string): DataTable
-	--- A new Ability (with no Parent) made from the row `key` of the table `name`, named `key`: each column named after an Ability property (Cooldown, CostAttribute, CostAmount, ActivationKey, BlockedByTags, GrantsTags, Duration, Icon) sets it, and the other columns become its attributes.
+	--- A new Ability (with no Parent) made from the row `key` of the table `name`, named `key`: each column named after an Ability property (Cooldown, CostAttribute, CostAmount, ActivationKey, BlockedByTags, Requires, GrantsTags, Duration, Icon) sets it, and the other columns become its attributes.
 	function CreateAbility(self, name: string, key: string): Ability
 	--- A new Effect (with no Parent) made from the row `key` of the table `name`, named `key`: each column named after an Effect property (Attribute, Operation, Amount, Duration, Period, MaxStacks, GrantsTags) sets it, and the other columns become its attributes.
 	function CreateEffect(self, name: string, key: string): Effect
@@ -424,6 +424,22 @@ declare extern type QuestService with
 	function GetObjectives(self, quest: string): { { Key: string, Kind: string, Target: string, Text: string, Count: number, Progress: number, Done: boolean } }
 	--- The quest's Title, in the player's language.
 	function GetTitle(self, quest: string): string
+end
+
+--- The gameplay framework's shared calls (feature expansion AE-01.1), from `game:GetService("GameplayService")`. Both sides have it; a ClientScript reads what its device has.
+declare extern type GameplayService with
+	--- Tests a condition and returns `true`, or `false` and why not ("its Mana is 10, below 20"). The condition is JSON text or a table: `all`, `any` and `not` combine; `{tag = "Status"}` holds when the model has that tag or one under it; `{attribute = "Mana", atLeast = 20}` compares an attribute (`atLeast`, `atMost` or `equals`; a missing number counts as 0); `{faction = "Bandits"}` holds when the model is in that faction; `{relation = "Hostile"}` when its faction regards the other's (or `toward`'s) that way; `of = "other"` reads `other` instead of `subject`. A bad condition is an error naming the bad part.
+	function Check(self, condition: string | {[string]: any}, subject: Instance, other: Instance?): (boolean, string?)
+end
+
+--- Factions and how they regard each other (feature expansion AE-01.1), from `game:GetService("FactionService")`. The project's `factions` data table has a row per faction and a column per other faction, each `Friendly`, `Neutral` or `Hostile`; a missing cell is Neutral and a faction is Friendly to itself. A model's faction is its `Faction` attribute, else its Player's Team's `Faction`. Both sides have it.
+declare extern type FactionService with
+	--- The faction `instance` is in: its `Faction` attribute, else its Player's Team's `Faction`. nil for none.
+	function GetFaction(self, instance: Instance): string?
+	--- How faction `a` regards faction `b`: `"Friendly"`, `"Neutral"` or `"Hostile"`. Each is a faction's name or an Instance (its faction); nil when an Instance is in no faction. A change made with SetRelation wins over the table.
+	function GetRelation(self, a: string | Instance, b: string | Instance): string?
+	--- Scripts only. From now on, faction `a` regards `b` as `relation` (`"Friendly"`, `"Neutral"` or `"Hostile"`); `b`'s view of `a` doesn't change. Players' devices see it too.
+	function SetRelation(self, a: string | Instance, b: string | Instance, relation: string): ()
 end
 
 --- Paths across the game's navigation mesh, the one NavigationAgents and Humanoids' `MoveTo` walk on, from `game:GetService("PathService")`: plan a patrol, check that a target can be reached, or move an NPC of your own. Both sides have it.
@@ -499,10 +515,14 @@ declare extern type TagService with
 	function RemoveTag(self, instance: Instance, tag: string): ()
 	--- Whether `instance` has the tag `tag`.
 	function HasTag(self, instance: Instance, tag: string): boolean
+	--- Whether `instance` has the tag `prefix` or one under it: a dot makes the hierarchy, so `"Status"` matches `Status.Stunned` (not `StatusBar`).
+	function HasTagUnder(self, instance: Instance, prefix: string): boolean
 	--- The tags of `instance`, in the order they were added.
 	function GetTags(self, instance: Instance): {string}
 	--- Every Instance in the game with the tag `tag`, parents before their children.
 	function GetTagged(self, tag: string): {Instance}
+	--- Every Instance in the game with the tag `prefix` or one under it (`"Status"` finds `Status.Stunned` and `Status.Frozen`), parents before their children.
+	function GetTaggedUnder(self, prefix: string): {Instance}
 	--- Every tag an Instance in the game has, sorted.
 	function GetAllTags(self): {string}
 	--- An event that fires with an Instance when it gets the tag `tag` while in the game, or joins the game with it (such as a tagged clone put in the World).
@@ -1800,6 +1820,8 @@ declare extern type Instance with
 	function RemoveTag(self, tag: string): ()
 	--- Whether this Instance has the tag `tag`.
 	function HasTag(self, tag: string): boolean
+	--- Whether this Instance has the tag `prefix` or one under it: a dot makes the hierarchy, so `"Status"` matches `Status.Stunned` (not `StatusBar`).
+	function HasTagUnder(self, prefix: string): boolean
 	--- This Instance's tags, in the order they were added.
 	function GetTags(self): {string}
 end
@@ -1889,7 +1911,7 @@ declare extern type Game extends Instance with
 	--- What loads first on the player's side, with `RemoveDefaultLoadingScreen` (same as `game:GetService("LoadFirst")`).
 	LoadFirst: LoadFirst
 	[string]: any
-	--- The service with this class name, such as `"Players"`, `"LoadFirst"`, `"RunService"`, `"SaveService"`, `"LevelService"`, `"NetworkService"`, `"ReplayService"`, `"ShieldService"` (Scripts only), `"LocalizationService"`, `"GuiService"`, `"Cleanup"`, `"HttpService"`, `"ContentProvider"`, `"DataService"`, `"DialogueService"`, `"QuestService"`, `"PathService"`, `"ConsoleService"`, `"PhysicsService"`, `"TweenService"`, `"TagService"`, `"UserGameSettings"`, `"InputService"` or `"ActionService"`.
+	--- The service with this class name, such as `"Players"`, `"LoadFirst"`, `"RunService"`, `"SaveService"`, `"LevelService"`, `"NetworkService"`, `"ReplayService"`, `"ShieldService"` (Scripts only), `"LocalizationService"`, `"GuiService"`, `"Cleanup"`, `"HttpService"`, `"ContentProvider"`, `"DataService"`, `"DialogueService"`, `"QuestService"`, `"PathService"`, `"GameplayService"`, `"FactionService"`, `"ConsoleService"`, `"PhysicsService"`, `"TweenService"`, `"TagService"`, `"UserGameSettings"`, `"InputService"` or `"ActionService"`.
 	function GetService(self, className: string): Instance
 	--- Like GetService, but nil when there's no service with this name, instead of an error: `if game:FindService("QuestService") then ... end`.
 	function FindService(self, className: string): Instance?
@@ -3230,6 +3252,10 @@ declare extern type Model extends Instance with
 	[string]: any
 	--- Scripts only: puts a copy of the Effect `effect` on this Model and returns it, or adds a stack to the copy already here (up to its MaxStacks) and starts its Duration over. An instant Effect changes at once and returns nil.
 	function ApplyEffect(self, effect: Effect): Effect?
+	--- The base of the stat `name` (an attribute, or its Health's or character controller's number property, as Effects find it): while lasting Effects modify it, the value it has without them; otherwise its value. `GetAttribute` reads the current value.
+	function GetStatBase(self, name: string): number
+	--- Scripts only: sets the base of the stat `name`. Its current value is worked out again from the lasting Effects on it: (base + Adds) × Multiplies. With none, it's the same as setting the value.
+	function SetStatBase(self, name: string, base: number): ()
 	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
 	function GetPivot(self): Transform
 	--- Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
@@ -6008,6 +6034,10 @@ declare extern type Tool extends Instance with
 	[string]: any
 	--- Scripts only: puts a copy of the Effect `effect` on this Model and returns it, or adds a stack to the copy already here (up to its MaxStacks) and starts its Duration over. An instant Effect changes at once and returns nil.
 	function ApplyEffect(self, effect: Effect): Effect?
+	--- The base of the stat `name` (an attribute, or its Health's or character controller's number property, as Effects find it): while lasting Effects modify it, the value it has without them; otherwise its value. `GetAttribute` reads the current value.
+	function GetStatBase(self, name: string): number
+	--- Scripts only: sets the base of the stat `name`. Its current value is worked out again from the lasting Effects on it: (base + Adds) × Multiplies. With none, it's the same as setting the value.
+	function SetStatBase(self, name: string, base: number): ()
 	--- Takes it out of its Inventory (and the hand) and puts its Handle on the ground in front of the character, in the World. The character picks it up again once it has stepped off it and touches it. Returns false if it's not carried or CanBeDropped is off.
 	function Drop(self): boolean
 	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
@@ -6127,6 +6157,8 @@ declare extern type Ability extends Instance with
 	ActivationKey: string
 	--- Tags, separated by commas, such as `"Stunned, Silenced"`: while its holder has any of them, it can't activate.
 	BlockedByTags: string
+	--- A condition its holder must meet to activate, as JSON, such as `{"attribute": "Level", "atLeast": 5}` (see GameplayService:Check). It's checked on the character, else the parent. Empty: none.
+	Requires: string
 	--- Tags, separated by commas, its holder's character has while it's active (for its Duration).
 	GrantsTags: string
 	--- Seconds it stays active after activating, giving its GrantsTags, before Ended fires. 0 ends at once.
@@ -6144,7 +6176,7 @@ declare extern type Ability extends Instance with
 	--- Fires as its cooldown starts, with Cooldown, and as it ends, with 0.
 	CooldownChanged: Signal
 	[string]: any
-	--- Whether it can activate now, and if not, why: it's cooling down, it's active, its holder has one of its BlockedByTags, or hasn't CostAmount of its CostAttribute.
+	--- Whether it can activate now, and if not, why: it's cooling down, it's active, its holder has one of its BlockedByTags, doesn't meet its Requires, or hasn't CostAmount of its CostAttribute.
 	function CanActivate(self): (boolean, string?)
 	--- From a Script: activates it if it can (spends the cost, starts the cooldown, fires Activated) and returns whether it did. From a ClientScript: asks the server, which checks again, and returns whether it asked; the ability bar's sweep starts at once.
 	function Activate(self): boolean
@@ -6191,6 +6223,8 @@ declare extern type Team extends Instance with
 	TeamColor: Color
 	--- If true, players joining are put on this team, or on the AutoAssignable team with the fewest players when there are several.
 	AutoAssignable: boolean
+	--- The faction its players' characters are in (a row of the `factions` data table), unless a character's own `Faction` attribute says another. Empty: none. FactionService reads it.
+	Faction: string
 	[string]: any
 	--- The Players on this team (their Team is it, and Neutral is off).
 	function GetPlayers(self): {Player}

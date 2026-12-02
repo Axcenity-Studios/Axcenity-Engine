@@ -4353,6 +4353,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If true, players joining are put on this team, or on the AutoAssignable team with the fewest players when there are several.",
     ),
     (
+        ClassName::Team,
+        "Faction",
+        "The faction its players' characters are in (a row of the `factions` data table), unless a character's own `Faction` attribute says another. Empty: none. FactionService reads it.",
+    ),
+    (
         ClassName::SpawnLocation,
         "Enabled",
         "If false, nobody spawns here.",
@@ -4486,6 +4491,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::Ability,
         "BlockedByTags",
         "Tags, separated by commas, such as `\"Stunned, Silenced\"`: while its holder has any of them, it can't activate.",
+    ),
+    (
+        ClassName::Ability,
+        "Requires",
+        "A condition its holder must meet to activate, as JSON, such as `{\"attribute\": \"Level\", \"atLeast\": 5}` (see GameplayService:Check). It's checked on the character, else the parent. Empty: none.",
     ),
     (
         ClassName::Ability,

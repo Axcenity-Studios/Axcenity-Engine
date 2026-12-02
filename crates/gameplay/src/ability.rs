@@ -17,8 +17,9 @@
 //! Health or character controller (what a Humanoid's fields are). An
 //! instant one changes once and is gone; one with a `Duration` and a
 //! `Period` changes again every period, for good; one with a `Duration`
-//! and no period changes once for as long as it lasts, and that change is
-//! undone when it ends or is removed. `Model:ApplyEffect(effect)` clones a
+//! and no period changes once for as long as it lasts: a modifier on the
+//! stat ([`crate::stats`]), taken off when it ends or is removed (a
+//! Health's `Health` is changed and undone instead). `Model:ApplyEffect(effect)` clones a
 //! template onto a Model, or adds a stack to the copy already there.
 //!
 //! The server runs it all: [`Abilities::step`] counts cooldowns, active
@@ -31,6 +32,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use axcenity_assets::Assets;
 use axcenity_core::input::{InputMap, InputState};
 use axcenity_core::{ClassName, InstanceId, Value, World};
 use mlua::{FromLua, Function, Lua};
@@ -39,6 +41,7 @@ use axcenity_script::system::{self, destroyed, type_name};
 use axcenity_script::{LuaInstance, Side, lent_world as world, lent_world_mut as world_mut};
 
 use crate::health::HealthEvent;
+use crate::stats::{Modify, Place, Stats, is_health_value, read, write};
 
 /// Something an Ability did, waiting to fire on both sides.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -66,6 +69,10 @@ pub enum Blocked {
     Cooldown(f64),
     Active,
     Tag(String),
+    /// Its holder doesn't meet its `Requires`: why.
+    Requires(String),
+    /// Its `Requires` can't be read: why.
+    BadRequires(String),
     /// Its holders haven't `amount` of the attribute.
     Cost {
         attribute: String,
@@ -80,6 +87,8 @@ impl Blocked {
             Blocked::Cooldown(left) => format!("it's cooling down ({left:.1} s left)"),
             Blocked::Active => "it's already active".to_owned(),
             Blocked::Tag(tag) => format!("its holder has the {tag} tag"),
+            Blocked::Requires(why) => format!("its holder doesn't meet its Requires ({why})"),
+            Blocked::BadRequires(why) => format!("its Requires can't be read: {why}"),
             Blocked::Cost { attribute, amount } => {
                 format!("its holder hasn't {amount} {attribute}")
             }
@@ -92,16 +101,6 @@ impl Blocked {
 pub struct Request {
     pub ability: InstanceId,
     pub player: InstanceId,
-}
-
-/// Where an Effect's change goes.
-#[derive(Clone, Debug, PartialEq)]
-enum Place {
-    /// A number property of an Instance: a Health or a character
-    /// controller.
-    Property(InstanceId, String),
-    /// A number attribute of the Model.
-    Attribute(InstanceId, String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -121,9 +120,12 @@ struct EffectState {
     elapsed: f64,
     /// Seconds since its last periodic change.
     since_tick: f64,
-    /// The lasting change it made, to undo: the amount added, or the
-    /// factor multiplied by.
+    /// The lasting change it made to a Health's `Health`, to undo: the
+    /// amount added, or the factor multiplied by.
     applied: Option<f64>,
+    /// Whether its lasting change is a modifier on a stat (anything but a
+    /// Health's `Health`).
+    modifies: bool,
 }
 
 /// A tag something gave a holder, so it's taken off only when nothing
@@ -153,6 +155,8 @@ pub struct Abilities {
     pub pending: Vec<AbilityEvent>,
     /// Health events Effects caused, for the runtime's Health events.
     pub health: Vec<HealthEvent>,
+    /// Stats with lasting Effects' modifiers on them (AE-01.1).
+    pub stats: Stats,
 }
 
 /// Both sides' handle on the one [`Abilities`].
@@ -247,8 +251,9 @@ fn payer(world: &World, holders: &[InstanceId], name: &str) -> Option<(InstanceI
     })
 }
 
-/// Whether `ability` can activate now, and if not, why.
-pub fn can_activate(world: &World, ability: InstanceId) -> Result<(), Blocked> {
+/// Whether `ability` can activate now, and if not, why. `assets` gives
+/// `Requires` the project's factions table.
+pub fn can_activate(world: &World, assets: &Assets, ability: InstanceId) -> Result<(), Blocked> {
     let holders = holders(world, ability);
     if holders.is_empty() || class_of(world, ability) != Some(ClassName::Ability) {
         return Err(Blocked::NoHolder);
@@ -268,10 +273,19 @@ pub fn can_activate(world: &World, ability: InstanceId) -> Result<(), Blocked> {
     for tag in tag_list(&text(world, ability, "BlockedByTags")) {
         if holders
             .iter()
-            .any(|&holder| world.get(holder).is_some_and(|h| h.has_tag(&tag)))
+            .any(|&holder| world.get(holder).is_some_and(|h| h.has_tag_under(&tag)))
         {
             return Err(Blocked::Tag(tag));
         }
+    }
+    let requires = text(world, ability, "Requires");
+    if !requires.trim().is_empty() {
+        let condition = crate::condition::parsed(&requires).map_err(Blocked::BadRequires)?;
+        let holder = tag_holder(world, &holders).expect("checked not empty above");
+        let facts = crate::condition::Facts::with_assets(world, assets);
+        condition
+            .check_in(&facts, holder, None)
+            .map_err(Blocked::Requires)?;
     }
     let attribute = text(world, ability, "CostAttribute");
     let amount = number(world, ability, "CostAmount");
@@ -296,7 +310,7 @@ fn operation(world: &World, effect: InstanceId) -> Operation {
 
 /// Where an Effect on `model` changing `name` changes it: its Health's
 /// property, its character controller's, or its own attribute.
-fn place(world: &World, model: InstanceId, name: &str) -> Option<Place> {
+pub(crate) fn place(world: &World, model: InstanceId, name: &str) -> Option<Place> {
     if name.is_empty() {
         return None;
     }
@@ -322,50 +336,6 @@ fn place(world: &World, model: InstanceId, name: &str) -> Option<Place> {
         return Some(Place::Property(controller, name.to_owned()));
     }
     Some(Place::Attribute(model, name.to_owned()))
-}
-
-fn read(world: &World, place: &Place) -> Option<f64> {
-    match place {
-        Place::Property(id, name) => world.get(*id)?.property(name)?.as_number(),
-        Place::Attribute(id, name) => {
-            let instance = world.get(*id)?;
-            match instance.attribute(name) {
-                Some(value) => value.as_number(),
-                None => Some(0.0),
-            }
-        }
-    }
-}
-
-fn is_health_value(world: &World, place: &Place) -> Option<InstanceId> {
-    match place {
-        Place::Property(id, name)
-            if name == "Health" && class_of(world, *id) == Some(ClassName::Health) =>
-        {
-            Some(*id)
-        }
-        _ => None,
-    }
-}
-
-/// Sets `place` to `to`, as setting it from a script would: a Health's
-/// `Health` through [`crate::health::set_health`].
-fn write(world: &mut World, place: &Place, to: f64) -> Vec<HealthEvent> {
-    if !to.is_finite() {
-        return Vec::new();
-    }
-    if let Some(health) = is_health_value(world, place) {
-        return crate::health::set_health(world, health, to);
-    }
-    match place {
-        Place::Property(id, name) => {
-            let _ = world.set_property(*id, name, Value::Number(to));
-        }
-        Place::Attribute(id, name) => {
-            let _ = world.set_attribute(*id, name, Some(Value::Number(to)));
-        }
-    }
-    Vec::new()
 }
 
 /// Changes `place` by `amount` (`stacks` times), for good: on a Health's
@@ -404,6 +374,14 @@ fn change(
     }
 }
 
+/// A lasting Effect's modifier: `amount`, `stacks` times.
+fn modifier(operation: Operation, amount: f64, stacks: f64) -> Modify {
+    match operation {
+        Operation::Add => Modify::Add(amount * stacks),
+        Operation::Multiply => Modify::Multiply(amount.powf(stacks)),
+    }
+}
+
 fn identity(operation: Operation) -> f64 {
     match operation {
         Operation::Add => 0.0,
@@ -432,10 +410,11 @@ impl Abilities {
     pub fn activate(
         &mut self,
         world: &mut World,
+        assets: &Assets,
         ability: InstanceId,
         player: Option<InstanceId>,
     ) -> Result<(), Blocked> {
-        can_activate(world, ability)?;
+        can_activate(world, assets, ability)?;
         let holders = holders(world, ability);
         let attribute = text(world, ability, "CostAttribute");
         let amount = number(world, ability, "CostAmount");
@@ -553,7 +532,13 @@ impl Abilities {
             let mut state = self.effects.remove(&effect)?;
             state.elapsed = 0.0;
             // A lasting change follows the new stacks.
-            if let (Some(place), Some(applied)) = (state.place.clone(), state.applied) {
+            if state.modifies
+                && let Some(place) = &state.place
+            {
+                let amount = number(world, effect, "Amount");
+                let modify = modifier(state.operation, amount, stacks);
+                self.stats.set_modifier(world, place, effect, modify);
+            } else if let (Some(place), Some(applied)) = (state.place.clone(), state.applied) {
                 self.health
                     .extend(undo(world, &place, state.operation, applied));
                 let amount = number(world, effect, "Amount");
@@ -598,13 +583,22 @@ impl Abilities {
             elapsed: 0.0,
             since_tick: 0.0,
             applied: None,
+            modifies: false,
         };
         if period <= 0.0
             && let Some(place) = &state.place
         {
-            let (made, events) = change(world, place, operation, amount, stacks, effect);
-            state.applied = Some(made);
-            self.health.extend(events);
+            if is_health_value(world, place).is_some() {
+                // Health itself changes by damage and heals: a lasting
+                // change to it is made and undone, as before stats.
+                let (made, events) = change(world, place, operation, amount, stacks, effect);
+                state.applied = Some(made);
+                self.health.extend(events);
+            } else {
+                let modify = modifier(operation, amount, stacks);
+                self.stats.set_modifier(world, place, effect, modify);
+                state.modifies = true;
+            }
         }
         let tags = tag_list(&text(world, effect, "GrantsTags"));
         self.grant(world, effect, model, &tags);
@@ -618,7 +612,11 @@ impl Abilities {
         let Some(state) = self.effects.remove(&effect) else {
             return;
         };
-        if let (Some(place), Some(applied)) = (&state.place, state.applied) {
+        if state.modifies
+            && let Some(place) = &state.place
+        {
+            self.stats.remove_modifier(world, place, effect);
+        } else if let (Some(place), Some(applied)) = (&state.place, state.applied) {
             self.health
                 .extend(undo(world, place, state.operation, applied));
         }
@@ -628,13 +626,16 @@ impl Abilities {
     /// The server's step of `seconds`: players' requests, then cooldowns,
     /// active abilities and Effects. What fires waits in `pending` and
     /// `health`.
-    pub fn step(&mut self, world: &mut World, seconds: f64) {
+    pub fn step(&mut self, world: &mut World, assets: &Assets, seconds: f64) {
         let dt = if seconds.is_finite() {
             seconds.max(0.0)
         } else {
             0.0
         };
-        self.serve_requests(world);
+        // Costs, damage and scripts' writes since the last step change
+        // stats' bases.
+        self.stats.sync(world);
+        self.serve_requests(world, assets);
         let mut abilities = Vec::new();
         let mut effects = Vec::new();
         for place in [world.workspace(), world.players()] {
@@ -747,10 +748,10 @@ impl Abilities {
     }
 
     /// Activates what players asked for, for those it belongs to.
-    pub fn serve_requests(&mut self, world: &mut World) {
+    pub fn serve_requests(&mut self, world: &mut World, assets: &Assets) {
         for request in std::mem::take(&mut self.requests) {
             if belongs_to(world, request.ability, request.player) {
-                let _ = self.activate(world, request.ability, Some(request.player));
+                let _ = self.activate(world, assets, request.ability, Some(request.player));
             }
         }
     }
@@ -847,22 +848,24 @@ fn ability_arg(lua: &Lua, value: mlua::Value, call: &str) -> mlua::Result<Instan
 /// `model:ApplyEffect(effect)`.
 pub fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function)>> {
     let can = lua.create_function(|lua, this: LuaInstance| {
+        let assets = system::assets(lua);
         let world = world(lua)?;
         world.get(this.0).ok_or_else(destroyed)?;
-        Ok(match can_activate(&world, this.0) {
+        Ok(match can_activate(&world, &assets, this.0) {
             Ok(()) => (true, None),
             Err(blocked) => (false, Some(blocked.reason())),
         })
     })?;
     let activate = lua.create_function(|lua, this: LuaInstance| {
         let shared = shared(lua)?;
+        let assets = system::assets(lua);
         let mut world = world_mut(lua)?;
         world.get(this.0).ok_or_else(destroyed)?;
         match side(lua) {
             Side::Server => Ok(shared
                 .0
                 .borrow_mut()
-                .activate(&mut world, this.0, None)
+                .activate(&mut world, &assets, this.0, None)
                 .is_ok()),
             // A LocalScript asks the server, which checks again; the bar
             // sweeps at once.
@@ -870,7 +873,9 @@ pub fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function
                 let Some(player) = system::local_player(lua) else {
                     return Ok(false);
                 };
-                if !belongs_to(&world, this.0, player) || can_activate(&world, this.0).is_err() {
+                if !belongs_to(&world, this.0, player)
+                    || can_activate(&world, &assets, this.0).is_err()
+                {
                     return Ok(false);
                 }
                 shared.0.borrow_mut().predict(&world, this.0);
@@ -915,23 +920,48 @@ pub fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function
             .apply_effect(&mut world, this.0, effect);
         Ok(applied.map(LuaInstance))
     })?;
+    let get_base = lua.create_function(|lua, (this, name): (LuaInstance, String)| {
+        let shared = shared(lua)?;
+        let world = world(lua)?;
+        world.get(this.0).ok_or_else(destroyed)?;
+        let Some(place) = place(&world, this.0, &name) else {
+            return Err(mlua::Error::runtime(
+                "GetStatBase(name) needs a stat's name",
+            ));
+        };
+        let base = shared.0.borrow_mut().stats.base(&world, &place);
+        Ok(base.unwrap_or(0.0))
+    })?;
+    let set_base = lua.create_function(|lua, (this, name, base): (LuaInstance, String, f64)| {
+        if side(lua) == Side::Client {
+            return Err(mlua::Error::runtime(
+                "SetStatBase can only be called from a Script: stats are the server's to change",
+            ));
+        }
+        if !base.is_finite() {
+            return Err(mlua::Error::runtime(format!(
+                "SetStatBase(name, base) needs a finite number, not {base}"
+            )));
+        }
+        let shared = shared(lua)?;
+        let mut world = world_mut(lua)?;
+        world.get(this.0).ok_or_else(destroyed)?;
+        let Some(place) = place(&world, this.0, &name) else {
+            return Err(mlua::Error::runtime(
+                "SetStatBase(name, base) needs a stat's name",
+            ));
+        };
+        let mut abilities = shared.0.borrow_mut();
+        let events = abilities.stats.set_base(&mut world, &place, base);
+        abilities.health.extend(events);
+        Ok(())
+    })?;
     Ok(vec![
         (ClassName::Ability, "CanActivate", can),
         (ClassName::Ability, "Activate", activate),
         (ClassName::Ability, "Cancel", cancel),
         (ClassName::Model, "ApplyEffect", apply),
+        (ClassName::Model, "GetStatBase", get_base),
+        (ClassName::Model, "SetStatBase", set_base),
     ])
-}
-
-/// Properties the runtime keeps, which scripts only read.
-pub fn read_only(class: ClassName, key: &str) -> Option<String> {
-    match (class, key) {
-        (ClassName::Ability, "CooldownLeft" | "Active") => Some(format!(
-            "Ability.{key} is read-only: Activate starts the cooldown and Cancel ends it early"
-        )),
-        (ClassName::Effect, "Stacks" | "TimeLeft") => Some(format!(
-            "Effect.{key} is read-only: model:ApplyEffect(effect) adds stacks and starts the time over"
-        )),
-        _ => None,
-    }
 }
