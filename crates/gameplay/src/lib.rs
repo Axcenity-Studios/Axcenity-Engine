@@ -32,6 +32,8 @@ pub mod gameplay_id;
 mod gameplay_service;
 pub mod health;
 pub mod humanoid;
+mod item_service;
+pub mod items;
 mod path_service;
 pub mod quest;
 pub mod stats;
@@ -66,6 +68,7 @@ pub use debris::Debris;
 pub use description_system::DescriptionSystem;
 pub use faction::FactionService;
 pub use gameplay_service::GameplayService;
+pub use item_service::ItemService;
 pub use path_service::PathService;
 pub use story::{Story, dialogue_active, dialogue_view, quest_tracker};
 pub use tool_system::{ToolSystem, place_tools, player_inventory, step_tools};
@@ -84,6 +87,7 @@ pub fn install(runtime: &mut ScriptRuntime) {
     runtime.add_system(PathService::default());
     runtime.add_system(GameplayService);
     runtime.add_system(FactionService);
+    runtime.add_system(ItemService::default());
 }
 
 /// A [`ScriptRuntime`] with every game system, for hosts and tests.

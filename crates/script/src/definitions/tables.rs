@@ -1156,6 +1156,117 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
         ],
     },
     ValueType {
+        class: "ItemService",
+        doc: "Items as records (feature expansion AE-01.2), from `game:GetService(\"ItemService\")`. An item is a row of an `items` data table, named `\"table:key\"` (MaxStack, Weight, Category, Durability); ItemContainers hold its records. Scripts change them, each change all or nothing, returning `true` or `false` and why; both sides read them.",
+        fields: &[Field {
+            name: "Changed",
+            ty: "Signal",
+            doc: "Fires on both sides after a container's items change: `function(container) ... end`.",
+        }],
+        operators: &[],
+        methods: &[
+            Function {
+                name: "Give",
+                doc: "Gives `count` (1) of `item` to the container, topping up its stacks first, with the record's own `attributes` (booleans, numbers, strings). Refused when it's full, too heavy or doesn't take the item's category. Scripts only.",
+                params: &[
+                    ("container", "Instance"),
+                    ("item", "string"),
+                    ("count", "number?"),
+                    ("attributes", "{[string]: any}?"),
+                ],
+                returns: "(boolean, string?)",
+            },
+            Function {
+                name: "Take",
+                doc: "Takes `count` of an item (`\"table:key\"`, 1 by default, from the last stacks first) or of one record (its `Id`; all of it by default). Scripts only.",
+                params: &[
+                    ("container", "Instance"),
+                    ("item", "string | number"),
+                    ("count", "number?"),
+                ],
+                returns: "(boolean, string?)",
+            },
+            Function {
+                name: "Move",
+                doc: "Moves `count` of the record `id` (all of it by default) to another container (or the same), stacking where it can; a whole record that doesn't stack keeps its `Id`. Scripts only.",
+                params: &[
+                    ("from", "Instance"),
+                    ("to", "Instance"),
+                    ("id", "number"),
+                    ("count", "number?"),
+                ],
+                returns: "(boolean, string?)",
+            },
+            Function {
+                name: "MoveAll",
+                doc: "Moves every record to another container, all or nothing. Scripts only.",
+                params: &[("from", "Instance"), ("to", "Instance")],
+                returns: "(boolean, string?)",
+            },
+            Function {
+                name: "Split",
+                doc: "Splits `count` off a stack into a new record beside it, returning its `Id`, or nil and why. Scripts only.",
+                params: &[
+                    ("container", "Instance"),
+                    ("id", "number"),
+                    ("count", "number"),
+                ],
+                returns: "(number?, string?)",
+            },
+            Function {
+                name: "Swap",
+                doc: "Swaps the records in two slots (from 1). Scripts only.",
+                params: &[("container", "Instance"), ("a", "number"), ("b", "number")],
+                returns: "(boolean, string?)",
+            },
+            Function {
+                name: "SetDurability",
+                doc: "Sets a record's durability (nil: none). Scripts only.",
+                params: &[
+                    ("container", "Instance"),
+                    ("id", "number"),
+                    ("durability", "number?"),
+                ],
+                returns: "(boolean, string?)",
+            },
+            Function {
+                name: "SetItemAttribute",
+                doc: "Sets one of a record's own values (a boolean, number or string; nil removes it). Scripts only.",
+                params: &[
+                    ("container", "Instance"),
+                    ("id", "number"),
+                    ("name", "string"),
+                    ("value", "any"),
+                ],
+                returns: "(boolean, string?)",
+            },
+            Function {
+                name: "GetItems",
+                doc: "The container's records in slot order, each `{Id, Item, Count, Durability, Attributes}`.",
+                params: &[("container", "Instance")],
+                returns: "{{Id: number, Item: string, Count: number, Durability: number?, Attributes: {[string]: any}}}",
+            },
+            Function {
+                name: "GetItem",
+                doc: "The record `id`, with its `Container`, or nil.",
+                params: &[("id", "number")],
+                returns: "{Id: number, Item: string, Count: number, Durability: number?, Attributes: {[string]: any}, Container: Instance}?",
+            },
+            Function {
+                name: "Count",
+                doc: "How many of `item` the container holds, in every stack.",
+                params: &[("container", "Instance"), ("item", "string")],
+                returns: "number",
+            },
+            Function {
+                name: "Weight",
+                doc: "What the container's items weigh together.",
+                params: &[("container", "Instance")],
+                returns: "number",
+            },
+        ],
+    },
+    ValueType {
         class: "PathService",
         doc: "Paths across the game's navigation mesh, the one NavigationAgents and Humanoids' `MoveTo` walk on, from `game:GetService(\"PathService\")`: plan a patrol, check that a target can be reached, or move an NPC of your own. Both sides have it.",
         fields: &[],
@@ -3406,7 +3517,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::DataModel,
         Function {
             name: "GetService",
-            doc: "The service with this class name, such as `\"Players\"`, `\"LoadFirst\"`, `\"RunService\"`, `\"SaveService\"`, `\"LevelService\"`, `\"NetworkService\"`, `\"ReplayService\"`, `\"ShieldService\"` (Scripts only), `\"LocalizationService\"`, `\"GuiService\"`, `\"Cleanup\"`, `\"HttpService\"`, `\"ContentProvider\"`, `\"DataService\"`, `\"DialogueService\"`, `\"QuestService\"`, `\"PathService\"`, `\"GameplayService\"`, `\"FactionService\"`, `\"ConsoleService\"`, `\"PhysicsService\"`, `\"TweenService\"`, `\"TagService\"`, `\"UserGameSettings\"`, `\"InputService\"` or `\"ActionService\"`.",
+            doc: "The service with this class name, such as `\"Players\"`, `\"LoadFirst\"`, `\"RunService\"`, `\"SaveService\"`, `\"LevelService\"`, `\"NetworkService\"`, `\"ReplayService\"`, `\"ShieldService\"` (Scripts only), `\"LocalizationService\"`, `\"GuiService\"`, `\"Cleanup\"`, `\"HttpService\"`, `\"ContentProvider\"`, `\"DataService\"`, `\"DialogueService\"`, `\"QuestService\"`, `\"PathService\"`, `\"GameplayService\"`, `\"FactionService\"`, `\"ItemService\"`, `\"ConsoleService\"`, `\"PhysicsService\"`, `\"TweenService\"`, `\"TagService\"`, `\"UserGameSettings\"`, `\"InputService\"` or `\"ActionService\"`.",
             params: &[("className", "string")],
             returns: "Instance",
         },
