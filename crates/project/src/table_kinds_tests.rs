@@ -98,3 +98,16 @@ fn property_columns_fit_their_properties_and_conditions_read() {
         "`weapons` isn't a kind of table; the kinds are factions, abilities, effects"
     );
 }
+
+/// The gameplay-foundations sample's tables (one of each kind) check clean.
+#[test]
+fn the_sample_tables_of_each_kind_check_clean() {
+    let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../samples/projects/gameplay-foundations/assets/data");
+    for kind in TABLE_KINDS {
+        let path = data.join(format!("{}.data.json", kind.name));
+        let table = DataTable::from_json(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(table.kind.as_deref(), Some(kind.name));
+        assert_eq!(check(&table), [], "{}", path.display());
+    }
+}
