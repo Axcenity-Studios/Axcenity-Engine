@@ -2,7 +2,7 @@
 
 Part of the [feature expansion program](README.md). Evidence for what exists is in [inventory.md](inventory.md#ae-01-advanced-gameplay-framework); this file is the design, written before each subphase's code (workflow step 2). Decisions Paul already made: AE-D2 (items are server-held records, not Instances), AE-D3 (the Data Table tab grows typed table kinds; no separate Gameplay Designer).
 
-**State (2026-12-02):** AE-01.1 designed; hierarchical tags, conditions, factions and Ability `Requires` built (PRs 1 to 3); stats on S1 in PR 4 while Decision S is open. The choices that need Paul are marked **Decision**.
+**State (2026-12-02):** AE-01.1 designed; hierarchical tags, conditions, factions and Ability `Requires` built (PRs 1 to 3); stats on S1 in PR 4 while Decision S is open; stacking policies, `Override` and `Source` in PR 5. The choices that need Paul are marked **Decision**.
 
 ## Principles
 
@@ -42,6 +42,8 @@ Built in PR 4 on S1, the recommended option, while the decision was open. Writes
 - `Strongest`: copies of the same Name don't add. The largest Amount applies, and the others wait.
 
 `Effect.Source` (an Instance, set by `ApplyEffect`'s optional second argument) lets `model:RemoveEffectsFrom(source)` take back one source's modifiers.
+
+Built in PR 5. `Independent` caps copies at MaxStacks and restarts the oldest when full; `Strongest` keeps every copy (MaxStacks doesn't cap it) and weighs them by the size of an Add, the distance of a factor from 1, or an Override's value. Refresh and Extend hand the copy to the latest source. `EffectStackPolicy` is in `core::schema` (ADR-0059), so this PR also carries #704 and #707.
 
 ### 4. Conditions
 

@@ -250,7 +250,13 @@ Items: `Flat`, `Gable`
 
 The choices of `Enum.EffectOperation`.
 
-Items: `Add`, `Multiply`
+Items: `Add`, `Multiply`, `Override`
+
+## Enum.EffectStackPolicy
+
+The choices of `Enum.EffectStackPolicy`.
+
+Items: `Refresh`, `Extend`, `Independent`, `Strongest`
 
 ## Enum.NormalId
 

@@ -1483,7 +1483,21 @@ end
 declare extern type EnumEffectOperationItems with
 	Add: EnumEffectOperation
 	Multiply: EnumEffectOperation
+	Override: EnumEffectOperation
 	function GetEnumItems(self): { EnumEffectOperation }
+end
+
+--- One choice of `Enum.EffectStackPolicy`.
+declare extern type EnumEffectStackPolicy extends EnumItem with
+end
+
+--- The choices of `Enum.EffectStackPolicy`.
+declare extern type EnumEffectStackPolicyItems with
+	Refresh: EnumEffectStackPolicy
+	Extend: EnumEffectStackPolicy
+	Independent: EnumEffectStackPolicy
+	Strongest: EnumEffectStackPolicy
+	function GetEnumItems(self): { EnumEffectStackPolicy }
 end
 
 --- One choice of `Enum.NormalId`.
@@ -1705,6 +1719,7 @@ declare extern type EnumLibrary with
 	SplineFollowMode: EnumSplineFollowModeItems
 	BuildingRoofStyle: EnumBuildingRoofStyleItems
 	EffectOperation: EnumEffectOperationItems
+	EffectStackPolicy: EnumEffectStackPolicyItems
 	NormalId: EnumNormalIdItems
 	ModelStreamingMode: EnumModelStreamingModeItems
 	StreamingState: EnumStreamingStateItems
@@ -3250,8 +3265,10 @@ declare extern type Model extends Instance with
 	--- If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
 	Locked: boolean
 	[string]: any
-	--- Scripts only: puts a copy of the Effect `effect` on this Model and returns it, or adds a stack to the copy already here (up to its MaxStacks) and starts its Duration over. An instant Effect changes at once and returns nil.
-	function ApplyEffect(self, effect: Effect): Effect?
+	--- Scripts only: puts a copy of the Effect `effect` on this Model and returns it. Applying it again does what its StackPolicy says: by default it adds a stack to the copy already here (up to its MaxStacks) and starts its Duration over. `source` (who or what applied it) becomes the copy's Source. An instant Effect changes at once and returns nil.
+	function ApplyEffect(self, effect: Effect, source: Instance?): Effect?
+	--- Scripts only: removes the Effects on this Model whose Source is `source`, taking their changes back at once, and returns how many.
+	function RemoveEffectsFrom(self, source: Instance): number
 	--- The base of the stat `name` (an attribute, or its Health's or character controller's number property, as Effects find it): while lasting Effects modify it, the value it has without them; otherwise its value. `GetAttribute` reads the current value.
 	function GetStatBase(self, name: string): number
 	--- Scripts only: sets the base of the stat `name`. Its current value is worked out again from the lasting Effects on it: (base + Adds) × Multiplies. With none, it's the same as setting the value.
@@ -6032,8 +6049,10 @@ declare extern type Tool extends Instance with
 	--- Fires when the Primary action is let go after Activated, or the Tool leaves the hand first.
 	Deactivated: Signal
 	[string]: any
-	--- Scripts only: puts a copy of the Effect `effect` on this Model and returns it, or adds a stack to the copy already here (up to its MaxStacks) and starts its Duration over. An instant Effect changes at once and returns nil.
-	function ApplyEffect(self, effect: Effect): Effect?
+	--- Scripts only: puts a copy of the Effect `effect` on this Model and returns it. Applying it again does what its StackPolicy says: by default it adds a stack to the copy already here (up to its MaxStacks) and starts its Duration over. `source` (who or what applied it) becomes the copy's Source. An instant Effect changes at once and returns nil.
+	function ApplyEffect(self, effect: Effect, source: Instance?): Effect?
+	--- Scripts only: removes the Effects on this Model whose Source is `source`, taking their changes back at once, and returns how many.
+	function RemoveEffectsFrom(self, source: Instance): number
 	--- The base of the stat `name` (an attribute, or its Health's or character controller's number property, as Effects find it): while lasting Effects modify it, the value it has without them; otherwise its value. `GetAttribute` reads the current value.
 	function GetStatBase(self, name: string): number
 	--- Scripts only: sets the base of the stat `name`. Its current value is worked out again from the lasting Effects on it: (base + Adds) × Multiplies. With none, it's the same as setting the value.
@@ -6188,16 +6207,20 @@ end
 declare extern type Effect extends Instance with
 	--- What it changes on the Model it's in: a property of its Health (`Health`, `MaxHealth`, `RegenRate`), of its character controller, as the Avatar's (`WalkSpeed`, `JumpHeight`), or else the Model's number attribute of this name.
 	Attribute: string
-	--- `Enum.EffectOperation.Add` adds Amount (a negative Amount on Health is damage); `Multiply` multiplies by it. Each stack does it again.
-	Operation: EnumEffectOperation | "Add" | "Multiply"
+	--- `Enum.EffectOperation.Add` adds Amount (a negative Amount on Health is damage); `Multiply` multiplies by it; `Override` sets the value to Amount, whatever else changes it. Each stack of Add or Multiply does it again.
+	Operation: EnumEffectOperation | "Add" | "Multiply" | "Override"
 	--- How much it adds, or what it multiplies by.
 	Amount: number
 	--- Seconds it lasts. 0 is instant: it changes once and is gone. Below 0 it lasts until it's removed.
 	Duration: number
 	--- With a Duration: above 0, it changes again every Period seconds, for good (poison, a heal over time). 0 changes once for as long as it lasts, and removing it undoes that.
 	Period: number
-	--- How many times applying it to a Model that has it already adds to it. Applying it again also starts its Duration over.
+	--- How many times applying it to a Model that has it already adds to it. Applying it again also starts its Duration over. With StackPolicy Independent, how many copies it may have.
 	MaxStacks: number
+	--- What applying it again to a Model that has it does: `Enum.EffectStackPolicy.Refresh` adds a stack and starts the Duration over; `Extend` adds its Duration to the time left; `Independent` puts another copy with its own time (up to MaxStacks copies; past that, the oldest starts over); `Strongest` puts another copy, but only the copy with the largest Amount changes anything, and the others wait.
+	StackPolicy: EnumEffectStackPolicy | "Refresh" | "Extend" | "Independent" | "Strongest"
+	--- Who or what applied it: ApplyEffect's second argument. `model:RemoveEffectsFrom(source)` removes theirs.
+	Source: Instance?
 	--- Tags, separated by commas, its Model has while it's active.
 	GrantsTags: string
 	--- Read-only: how many times it's applied.

@@ -30,15 +30,17 @@ An `Effect` is active while its Parent is a Model in the Workspace. Keep templat
 | Property | Does |
 |---|---|
 | `Attribute` | What it changes on its Model: a number property of its Health (`Health`, `MaxHealth`, `RegenRate`), else of its character controller (`WalkSpeed`, `JumpHeight`: the Avatar's fields), else the Model's number attribute (a missing one counts as 0). Empty changes nothing (a tag-only effect, such as a stun). |
-| `Operation` | `Enum.EffectOperation.Add` or `Multiply`; each stack does it again. Adding below 0 to `Health` is `TakeDamage` (source: the Effect; Invulnerable and ForceFields apply), above 0 is `Heal`. |
+| `Operation` | `Enum.EffectOperation.Add`, `Multiply` or `Override` (sets the value to Amount; as a lasting change it wins over every Add and Multiply on the stat until it goes); each stack of Add or Multiply does it again. Adding below 0 to `Health` is `TakeDamage` (source: the Effect; Invulnerable and ForceFields apply), above 0 is `Heal`. |
 | `Amount` | What it adds or multiplies by. |
 | `Duration` | 0: instant, changes once and is destroyed. Above 0: lasts that long, then is destroyed. Below 0: until removed. |
 | `Period` | With a Duration: above 0 changes again every `Period` seconds, for good (first change after one period; a 10 s poison with Period 1 hits 10 times). 0 makes one lasting change: a modifier on the stat, taken off when it ends or is removed (see Stats below). A lasting change to a Health's `Health` itself is made and undone (subtracted, or divided by the factor). |
-| `MaxStacks` | `ApplyEffect` again adds a stack up to this, and starts the Duration over. |
+| `MaxStacks` | `ApplyEffect` again adds a stack up to this, and starts the Duration over. With `Independent`, the most copies. |
+| `StackPolicy` | What `ApplyEffect` again does (AE-01.1). `Refresh` (the default, as before): a stack, and the Duration starts over. `Extend`: one copy, and its Duration is added to the time left. `Independent`: another copy with its own time and its own change, up to `MaxStacks` copies; past that, the oldest starts over. `Strongest`: another copy with its own time, but only the copy with the largest change (the biggest Add, the factor furthest from 1, the highest Override) applies; the others wait, with no change and no ticks, and the next strongest takes over when it ends. |
+| `Source` | Who or what applied it: `ApplyEffect`'s second argument. `RemoveEffectsFrom` uses it. Applying it again sets it to the latest source. |
 | `GrantsTags` | Tags its Model has while it's active. |
 | `Stacks`, `TimeLeft` | Read-only. |
 
-`model:ApplyEffect(effect)` (Scripts) copies the template onto the Model, or adds a stack to the copy of the same Name already there; it returns that Effect, or nil for an instant one. Effects placed by other means (dragged in, `Parent` set) start at the next abilities step. Removing an Effect (`Destroy`, or moving it out of its Model) stops it at the next step: a lasting change is taken off, periodic changes already made stay.
+`model:ApplyEffect(effect, source?)` (Scripts) copies the template onto the Model, or does what its `StackPolicy` says with the copy of the same Name already there; it returns that Effect, or nil for an instant one. `model:RemoveEffectsFrom(source)` (Scripts) removes the Effects whose `Source` is `source` at once, taking their changes back, and returns how many. Effects placed by other means (dragged in, `Parent` set) start at the next abilities step. Removing an Effect (`Destroy`, or moving it out of its Model) stops it at the next step: a lasting change is taken off, periodic changes already made stay.
 
 ### Stats
 

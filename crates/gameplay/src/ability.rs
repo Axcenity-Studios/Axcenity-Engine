@@ -107,6 +107,23 @@ pub struct Request {
 enum Operation {
     Add,
     Multiply,
+    /// Sets the value (AE-01.1).
+    Override,
+}
+
+/// What applying an Effect again does (`Effect.StackPolicy`, AE-01.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum StackPolicy {
+    /// One copy: a stack (up to MaxStacks), and the Duration starts over.
+    Refresh,
+    /// One copy: its Duration is added to the time left.
+    Extend,
+    /// Another copy with its own time, up to MaxStacks copies; past that,
+    /// the oldest starts over.
+    Independent,
+    /// Every copy keeps its own time, but only the strongest one's change
+    /// applies; the others wait.
+    Strongest,
 }
 
 /// An active Effect, as the server follows it.
@@ -126,6 +143,11 @@ struct EffectState {
     /// Whether its lasting change is a modifier on a stat (anything but a
     /// Health's `Health`).
     modifies: bool,
+    /// A `Strongest` copy that a stronger one of its Name holds back: no
+    /// lasting or periodic change while it waits.
+    waiting: bool,
+    /// For a `Strongest` Effect, its Name: the copies it's weighed with.
+    strongest_of: Option<String>,
 }
 
 /// A tag something gave a holder, so it's taken off only when nothing
@@ -304,7 +326,35 @@ fn operation(world: &World, effect: InstanceId) -> Operation {
         .and_then(|instance| instance.property("Operation"))
     {
         Some(Value::EnumItem(item)) if item.item == "Multiply" => Operation::Multiply,
+        Some(Value::EnumItem(item)) if item.item == "Override" => Operation::Override,
         _ => Operation::Add,
+    }
+}
+
+fn stack_policy(world: &World, effect: InstanceId) -> StackPolicy {
+    match world
+        .get(effect)
+        .and_then(|instance| instance.property("StackPolicy"))
+    {
+        Some(Value::EnumItem(item)) => match item.item.as_str() {
+            "Extend" => StackPolicy::Extend,
+            "Independent" => StackPolicy::Independent,
+            "Strongest" => StackPolicy::Strongest,
+            _ => StackPolicy::Refresh,
+        },
+        _ => StackPolicy::Refresh,
+    }
+}
+
+/// How strong an Effect's change is, for `Strongest`: the size of what it
+/// adds, how far its factor is from 1, or the value it sets.
+fn strength(world: &World, effect: InstanceId) -> f64 {
+    let amount = number(world, effect, "Amount");
+    match operation(world, effect) {
+        Operation::Add => amount.abs(),
+        Operation::Multiply if amount > 0.0 => amount.ln().abs(),
+        Operation::Multiply => f64::INFINITY,
+        Operation::Override => amount,
     }
 }
 
@@ -371,6 +421,8 @@ fn change(
             let factor = amount.powf(stacks);
             (factor, write(world, place, now * factor))
         }
+        // What it was, to put back.
+        Operation::Override => (now, write(world, place, amount)),
     }
 }
 
@@ -379,6 +431,7 @@ fn modifier(operation: Operation, amount: f64, stacks: f64) -> Modify {
     match operation {
         Operation::Add => Modify::Add(amount * stacks),
         Operation::Multiply => Modify::Multiply(amount.powf(stacks)),
+        Operation::Override => Modify::Override(amount),
     }
 }
 
@@ -386,11 +439,12 @@ fn identity(operation: Operation) -> f64 {
     match operation {
         Operation::Add => 0.0,
         Operation::Multiply => 1.0,
+        Operation::Override => f64::NAN,
     }
 }
 
-/// Takes back a lasting change: subtracts what was added, or divides by
-/// the factor.
+/// Takes back a lasting change: subtracts what was added, divides by the
+/// factor, or puts back what an override replaced.
 fn undo(world: &mut World, place: &Place, operation: Operation, applied: f64) -> Vec<HealthEvent> {
     let Some(now) = read(world, place) else {
         return Vec::new();
@@ -399,6 +453,7 @@ fn undo(world: &mut World, place: &Place, operation: Operation, applied: f64) ->
         Operation::Add => now - applied,
         Operation::Multiply if applied != 0.0 => now / applied,
         Operation::Multiply => return Vec::new(),
+        Operation::Override => applied,
     };
     write(world, place, to)
 }
@@ -507,55 +562,182 @@ impl Abilities {
         }
     }
 
-    /// `model:ApplyEffect(template)`: adds a stack to the copy of it
-    /// already on `model` (up to its MaxStacks) and starts its Duration
-    /// over, or puts a new copy on `model`. An instant Effect changes at
-    /// once and is gone, so it returns `None`.
+    /// `model:ApplyEffect(template, source)`: by the template's
+    /// `StackPolicy`, adds a stack to the copy of it already on `model` (up
+    /// to its MaxStacks) and starts its Duration over (Refresh), adds its
+    /// Duration to that copy's time (Extend), or puts a new copy on `model`
+    /// (the first, Independent and Strongest). The copy's `Source` is
+    /// `source`. An instant Effect changes at once and is gone, so it
+    /// returns `None`.
     pub fn apply_effect(
         &mut self,
         world: &mut World,
         model: InstanceId,
         template: InstanceId,
+        source: Option<InstanceId>,
     ) -> Option<InstanceId> {
         let name = world.get(template)?.name().to_owned();
-        let existing = world.get(model)?.children().iter().copied().find(|&child| {
-            child != template
-                && self.effects.contains_key(&child)
-                && world
-                    .get(child)
-                    .is_some_and(|c| c.class() == ClassName::Effect && c.name() == name)
-        });
-        if let Some(effect) = existing {
-            let max = number(world, effect, "MaxStacks").max(1.0).floor();
-            let stacks = (number(world, effect, "Stacks").max(1.0) + 1.0).min(max);
-            let _ = world.set_property(effect, "Stacks", Value::Number(stacks));
-            let mut state = self.effects.remove(&effect)?;
-            state.elapsed = 0.0;
-            // A lasting change follows the new stacks.
-            if state.modifies
-                && let Some(place) = &state.place
-            {
-                let amount = number(world, effect, "Amount");
-                let modify = modifier(state.operation, amount, stacks);
-                self.stats.set_modifier(world, place, effect, modify);
-            } else if let (Some(place), Some(applied)) = (state.place.clone(), state.applied) {
-                self.health
-                    .extend(undo(world, &place, state.operation, applied));
-                let amount = number(world, effect, "Amount");
-                let (made, events) = change(world, &place, state.operation, amount, stacks, effect);
-                state.applied = Some(made);
-                self.health.extend(events);
+        let policy = stack_policy(world, template);
+        let copies: Vec<InstanceId> = world
+            .get(model)?
+            .children()
+            .iter()
+            .copied()
+            .filter(|&child| {
+                child != template
+                    && self.effects.contains_key(&child)
+                    && world
+                        .get(child)
+                        .is_some_and(|c| c.class() == ClassName::Effect && c.name() == name)
+            })
+            .collect();
+        let max = number(world, template, "MaxStacks").max(1.0).floor();
+        let again = match policy {
+            StackPolicy::Refresh | StackPolicy::Extend => copies.first().copied(),
+            // Full: the oldest starts over.
+            StackPolicy::Independent if copies.len() as f64 >= max => copies
+                .iter()
+                .copied()
+                .max_by(|a, b| self.elapsed(*a).total_cmp(&self.elapsed(*b))),
+            StackPolicy::Independent | StackPolicy::Strongest => None,
+        };
+        if let Some(effect) = again {
+            let _ = world.set_property(effect, "Source", Value::Instance(source));
+            match policy {
+                StackPolicy::Refresh => self.stack(world, effect),
+                StackPolicy::Extend => {
+                    let duration = number(world, effect, "Duration");
+                    if let Some(state) = self.effects.get_mut(&effect)
+                        && duration > 0.0
+                    {
+                        state.elapsed -= duration;
+                        let left = duration - state.elapsed;
+                        let _ = world.set_property(effect, "TimeLeft", Value::Number(left));
+                    }
+                }
+                StackPolicy::Independent | StackPolicy::Strongest => {
+                    if let Some(state) = self.effects.get_mut(&effect) {
+                        state.elapsed = 0.0;
+                    }
+                    let duration = number(world, effect, "Duration");
+                    let _ =
+                        world.set_property(effect, "TimeLeft", Value::Number(duration.max(0.0)));
+                }
             }
-            self.effects.insert(effect, state);
-            let duration = number(world, effect, "Duration");
-            let _ = world.set_property(effect, "TimeLeft", Value::Number(duration.max(0.0)));
             return Some(effect);
         }
         let copy = world.duplicate(template).ok()?;
         let _ = world.set_property(copy, "Stacks", Value::Number(1.0));
+        let _ = world.set_property(copy, "Source", Value::Instance(source));
         world.set_parent(copy, Some(model)).ok()?;
         self.start(world, copy, model);
         world.contains(copy).then_some(copy)
+    }
+
+    fn elapsed(&self, effect: InstanceId) -> f64 {
+        self.effects.get(&effect).map_or(0.0, |state| state.elapsed)
+    }
+
+    /// Refresh: one more stack (up to MaxStacks), and the Duration starts
+    /// over; a lasting change follows the new stacks.
+    fn stack(&mut self, world: &mut World, effect: InstanceId) {
+        let max = number(world, effect, "MaxStacks").max(1.0).floor();
+        let stacks = (number(world, effect, "Stacks").max(1.0) + 1.0).min(max);
+        let _ = world.set_property(effect, "Stacks", Value::Number(stacks));
+        let Some(mut state) = self.effects.remove(&effect) else {
+            return;
+        };
+        state.elapsed = 0.0;
+        if state.modifies
+            && let Some(place) = &state.place
+        {
+            let amount = number(world, effect, "Amount");
+            let modify = modifier(state.operation, amount, stacks);
+            self.stats.set_modifier(world, place, effect, modify);
+        } else if let (Some(place), Some(applied)) = (state.place.clone(), state.applied) {
+            self.health
+                .extend(undo(world, &place, state.operation, applied));
+            let amount = number(world, effect, "Amount");
+            let (made, events) = change(world, &place, state.operation, amount, stacks, effect);
+            state.applied = Some(made);
+            self.health.extend(events);
+        }
+        self.effects.insert(effect, state);
+        let duration = number(world, effect, "Duration");
+        let _ = world.set_property(effect, "TimeLeft", Value::Number(duration.max(0.0)));
+    }
+
+    /// `model:RemoveEffectsFrom(source)`: stops and removes the Effects on
+    /// `model` whose `Source` is `source`. Returns how many.
+    pub fn remove_effects_from(
+        &mut self,
+        world: &mut World,
+        model: InstanceId,
+        source: InstanceId,
+    ) -> usize {
+        let theirs: Vec<InstanceId> = world
+            .get(model)
+            .map(|m| m.children().to_vec())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|&child| {
+                world.get(child).is_some_and(|c| {
+                    c.class() == ClassName::Effect
+                        && c.property("Source") == Some(&Value::Instance(Some(source)))
+                })
+            })
+            .collect();
+        for &effect in &theirs {
+            self.stop(world, effect);
+            let _ = world.destroy(effect);
+        }
+        theirs.len()
+    }
+
+    /// For `Strongest` Effects named `name` on `model`: only the strongest
+    /// copy's lasting change applies (the first of equals); the others
+    /// wait.
+    fn settle_strongest(&mut self, world: &mut World, model: InstanceId, name: &str) {
+        let copies: Vec<InstanceId> = world
+            .get(model)
+            .map(|m| m.children().to_vec())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|&child| {
+                self.effects
+                    .get(&child)
+                    .is_some_and(|state| state.strongest_of.as_deref() == Some(name))
+            })
+            .collect();
+        let mut strongest: Option<(InstanceId, f64)> = None;
+        for &copy in &copies {
+            let strength = strength(world, copy);
+            if strongest.is_none_or(|(_, best)| strength > best) {
+                strongest = Some((copy, strength));
+            }
+        }
+        for copy in copies {
+            let wait = strongest.is_some_and(|(best, _)| best != copy);
+            let Some(state) = self.effects.get_mut(&copy) else {
+                continue;
+            };
+            if state.waiting == wait {
+                continue;
+            }
+            state.waiting = wait;
+            let (place, modifies, operation) =
+                (state.place.clone(), state.modifies, state.operation);
+            if let (Some(place), true) = (place, modifies) {
+                if wait {
+                    self.stats.remove_modifier(world, &place, copy);
+                } else {
+                    let amount = number(world, copy, "Amount");
+                    let stacks = number(world, copy, "Stacks").max(1.0);
+                    let modify = modifier(operation, amount, stacks);
+                    self.stats.set_modifier(world, &place, copy, modify);
+                }
+            }
+        }
     }
 
     /// An Effect that's just come into `model`: an instant one changes and
@@ -584,6 +766,10 @@ impl Abilities {
             since_tick: 0.0,
             applied: None,
             modifies: false,
+            waiting: false,
+            strongest_of: (stack_policy(world, effect) == StackPolicy::Strongest)
+                .then(|| world.get(effect).map(|e| e.name().to_owned()))
+                .flatten(),
         };
         if period <= 0.0
             && let Some(place) = &state.place
@@ -603,7 +789,11 @@ impl Abilities {
         let tags = tag_list(&text(world, effect, "GrantsTags"));
         self.grant(world, effect, model, &tags);
         let _ = world.set_property(effect, "TimeLeft", Value::Number(duration.max(0.0)));
+        let strongest_of = state.strongest_of.clone();
         self.effects.insert(effect, state);
+        if let Some(name) = strongest_of {
+            self.settle_strongest(world, model, &name);
+        }
     }
 
     /// An Effect that ended or was removed: its lasting change is undone
@@ -621,6 +811,10 @@ impl Abilities {
                 .extend(undo(world, place, state.operation, applied));
         }
         self.release(world, effect);
+        // A waiting copy of a Strongest one may apply now.
+        if let Some(name) = &state.strongest_of {
+            self.settle_strongest(world, state.target, name);
+        }
     }
 
     /// The server's step of `seconds`: players' requests, then cooldowns,
@@ -729,7 +923,7 @@ impl Abilities {
             }
         }
         let (place, operation) = (state.place.clone(), state.operation);
-        if let Some(place) = place {
+        if let Some(place) = place.filter(|_| !state.waiting) {
             let amount = number(world, effect, "Amount");
             let stacks = number(world, effect, "Stacks").max(1.0);
             for _ in 0..ticks {
@@ -897,28 +1091,47 @@ pub fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function
         shared.0.borrow_mut().cancel(&mut world, this.0);
         Ok(())
     })?;
-    let apply = lua.create_function(|lua, (this, effect): (LuaInstance, mlua::Value)| {
-        let call = "ApplyEffect(effect)";
-        let effect = ability_arg(lua, effect, call)?;
+    let apply = lua.create_function(
+        |lua, (this, effect, source): (LuaInstance, mlua::Value, Option<LuaInstance>)| {
+            let call = "ApplyEffect(effect)";
+            let effect = ability_arg(lua, effect, call)?;
+            if side(lua) == Side::Client {
+                return Err(mlua::Error::runtime(
+                    "ApplyEffect can only be called from a Script: effects run on the server",
+                ));
+            }
+            let shared = shared(lua)?;
+            let mut world = world_mut(lua)?;
+            world.get(this.0).ok_or_else(destroyed)?;
+            if class_of(&world, effect) != Some(ClassName::Effect) {
+                return Err(mlua::Error::runtime(format!(
+                    "{call} needs an Effect, not a {}",
+                    class_of(&world, effect).map_or("destroyed Instance", ClassName::as_str)
+                )));
+            }
+            let applied = shared.0.borrow_mut().apply_effect(
+                &mut world,
+                this.0,
+                effect,
+                source.map(|source| source.0),
+            );
+            Ok(applied.map(LuaInstance))
+        },
+    )?;
+    let remove_from = lua.create_function(|lua, (this, source): (LuaInstance, LuaInstance)| {
         if side(lua) == Side::Client {
             return Err(mlua::Error::runtime(
-                "ApplyEffect can only be called from a Script: effects run on the server",
+                "RemoveEffectsFrom can only be called from a Script: effects run on the server",
             ));
         }
         let shared = shared(lua)?;
         let mut world = world_mut(lua)?;
         world.get(this.0).ok_or_else(destroyed)?;
-        if class_of(&world, effect) != Some(ClassName::Effect) {
-            return Err(mlua::Error::runtime(format!(
-                "{call} needs an Effect, not a {}",
-                class_of(&world, effect).map_or("destroyed Instance", ClassName::as_str)
-            )));
-        }
-        let applied = shared
+        let removed = shared
             .0
             .borrow_mut()
-            .apply_effect(&mut world, this.0, effect);
-        Ok(applied.map(LuaInstance))
+            .remove_effects_from(&mut world, this.0, source.0);
+        Ok(removed)
     })?;
     let get_base = lua.create_function(|lua, (this, name): (LuaInstance, String)| {
         let shared = shared(lua)?;
@@ -961,6 +1174,7 @@ pub fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function
         (ClassName::Ability, "Activate", activate),
         (ClassName::Ability, "Cancel", cancel),
         (ClassName::Model, "ApplyEffect", apply),
+        (ClassName::Model, "RemoveEffectsFrom", remove_from),
         (ClassName::Model, "GetStatBase", get_base),
         (ClassName::Model, "SetStatBase", set_base),
     ])

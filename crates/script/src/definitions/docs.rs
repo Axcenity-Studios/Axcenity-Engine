@@ -4530,7 +4530,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Effect,
         "Operation",
-        "`Enum.EffectOperation.Add` adds Amount (a negative Amount on Health is damage); `Multiply` multiplies by it. Each stack does it again.",
+        "`Enum.EffectOperation.Add` adds Amount (a negative Amount on Health is damage); `Multiply` multiplies by it; `Override` sets the value to Amount, whatever else changes it. Each stack of Add or Multiply does it again.",
     ),
     (
         ClassName::Effect,
@@ -4550,7 +4550,17 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Effect,
         "MaxStacks",
-        "How many times applying it to a Model that has it already adds to it. Applying it again also starts its Duration over.",
+        "How many times applying it to a Model that has it already adds to it. Applying it again also starts its Duration over. With StackPolicy Independent, how many copies it may have.",
+    ),
+    (
+        ClassName::Effect,
+        "StackPolicy",
+        "What applying it again to a Model that has it does: `Enum.EffectStackPolicy.Refresh` adds a stack and starts the Duration over; `Extend` adds its Duration to the time left; `Independent` puts another copy with its own time (up to MaxStacks copies; past that, the oldest starts over); `Strongest` puts another copy, but only the copy with the largest Amount changes anything, and the others wait.",
+    ),
+    (
+        ClassName::Effect,
+        "Source",
+        "Who or what applied it: ApplyEffect's second argument. `model:RemoveEffectsFrom(source)` removes theirs.",
     ),
     (
         ClassName::Effect,
