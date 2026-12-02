@@ -380,7 +380,7 @@ end
 declare extern type DataService with
 	--- The table named `name`: `"weapons"` is `assets/data/weapons.data.json`. A table that isn't there, or can't be read, is an error saying why.
 	function GetTable(self, name: string): DataTable
-	--- A new Ability (with no Parent) made from the row `key` of the table `name`, named `key`: each column named after an Ability property (Cooldown, CostAttribute, CostAmount, ActivationKey, BlockedByTags, GrantsTags, Duration, Icon) sets it, and the other columns become its attributes.
+	--- A new Ability (with no Parent) made from the row `key` of the table `name`, named `key`: each column named after an Ability property (Cooldown, CostAttribute, CostAmount, ActivationKey, BlockedByTags, Requires, GrantsTags, Duration, Icon) sets it, and the other columns become its attributes.
 	function CreateAbility(self, name: string, key: string): Ability
 	--- A new Effect (with no Parent) made from the row `key` of the table `name`, named `key`: each column named after an Effect property (Attribute, Operation, Amount, Duration, Period, MaxStacks, GrantsTags) sets it, and the other columns become its attributes.
 	function CreateEffect(self, name: string, key: string): Effect
@@ -424,6 +424,84 @@ declare extern type QuestService with
 	function GetObjectives(self, quest: string): { { Key: string, Kind: string, Target: string, Text: string, Count: number, Progress: number, Done: boolean } }
 	--- The quest's Title, in the player's language.
 	function GetTitle(self, quest: string): string
+end
+
+--- The gameplay framework's shared calls (feature expansion AE-01.1), from `game:GetService("GameplayService")`. Both sides have it; a ClientScript reads what its device has.
+declare extern type GameplayService with
+	--- Tests a condition and returns `true`, or `false` and why not ("its Mana is 10, below 20"). The condition is JSON text or a table: `all`, `any` and `not` combine; `{tag = "Status"}` holds when the model has that tag or one under it; `{attribute = "Mana", atLeast = 20}` compares an attribute (`atLeast`, `atMost` or `equals`; a missing number counts as 0); `{faction = "Bandits"}` holds when the model is in that faction; `{relation = "Hostile"}` when its faction regards the other's (or `toward`'s) that way; `of = "other"` reads `other` instead of `subject`. A bad condition is an error naming the bad part.
+	function Check(self, condition: string | {[string]: any}, subject: Instance, other: Instance?): (boolean, string?)
+	--- The Instance in the game whose `GameplayId` attribute is `id`, or nil: a name for it that stays the same between runs and saves, for game data to point at (a shop's keeper, a quest's chest). Finding one again is quick. IDs should be unique; with two, which one is found isn't fixed.
+	function FindById(self, id: string): Instance?
+end
+
+--- Factions and how they regard each other (feature expansion AE-01.1), from `game:GetService("FactionService")`. The project's `factions` data table has a row per faction and a column per other faction, each `Friendly`, `Neutral` or `Hostile`; a missing cell is Neutral and a faction is Friendly to itself. A model's faction is its `Faction` attribute, else its Player's Team's `Faction`. Both sides have it.
+declare extern type FactionService with
+	--- The faction `instance` is in: its `Faction` attribute, else its Player's Team's `Faction`. nil for none.
+	function GetFaction(self, instance: Instance): string?
+	--- How faction `a` regards faction `b`: `"Friendly"`, `"Neutral"` or `"Hostile"`. Each is a faction's name or an Instance (its faction); nil when an Instance is in no faction. A change made with SetRelation wins over the table.
+	function GetRelation(self, a: string | Instance, b: string | Instance): string?
+	--- Scripts only. From now on, faction `a` regards `b` as `relation` (`"Friendly"`, `"Neutral"` or `"Hostile"`); `b`'s view of `a` doesn't change. Players' devices see it too.
+	function SetRelation(self, a: string | Instance, b: string | Instance, relation: string): ()
+end
+
+--- Items as records (feature expansion AE-01.2), from `game:GetService("ItemService")`. An item is a row of an `items` data table, named `"table:key"` (MaxStack, Weight, Category, Durability); ItemContainers hold its records. Scripts change them, each change all or nothing, returning `true` or `false` and why; both sides read them.
+declare extern type ItemService with
+	--- Fires on both sides after a container's items change, on a player's device when the server's change arrives: `function(container) ... end`.
+	Changed: Signal
+	--- Fires on the server when it turns down a player's request (`RequestMove`, `RequestSplit`, `RequestSwap`): `function(player, why) ... end`.
+	RequestRefused: Signal
+	--- Gives `count` (1) of `item` to the container, topping up its stacks first, with the record's own `attributes` (booleans, numbers, strings). Refused when it's full, too heavy or doesn't take the item's category. Scripts only.
+	function Give(self, container: Instance, item: string, count: number?, attributes: {[string]: any}?): (boolean, string?)
+	--- Takes `count` of an item (`"table:key"`, 1 by default, from the last stacks first) or of one record (its `Id`; all of it by default). Scripts only.
+	function Take(self, container: Instance, item: string | number, count: number?): (boolean, string?)
+	--- Moves `count` of the record `id` (all of it by default) to another container (or the same), stacking where it can; a whole record that doesn't stack keeps its `Id`. Scripts only.
+	function Move(self, from: Instance, to: Instance, id: number, count: number?): (boolean, string?)
+	--- Moves every record to another container, all or nothing. Scripts only.
+	function MoveAll(self, from: Instance, to: Instance): (boolean, string?)
+	--- Splits `count` off a stack into a new record beside it, returning its `Id`, or nil and why. Scripts only.
+	function Split(self, container: Instance, id: number, count: number): (number?, string?)
+	--- Swaps the records in two slots (from 1). Scripts only.
+	function Swap(self, container: Instance, a: number, b: number): (boolean, string?)
+	--- Sets a record's durability (nil: none). Scripts only.
+	function SetDurability(self, container: Instance, id: number, durability: number?): (boolean, string?)
+	--- Sets one of a record's own values (a boolean, number or string; nil removes it). Scripts only.
+	function SetItemAttribute(self, container: Instance, id: number, name: string, value: any): (boolean, string?)
+	--- The container's records in slot order, each `{Id, Item, Count, Durability, Attributes}`.
+	function GetItems(self, container: Instance): {{Id: number, Item: string, Count: number, Durability: number?, Attributes: {[string]: any}}}
+	--- The record `id`, with its `Container`, or nil.
+	function GetItem(self, id: number): {Id: number, Item: string, Count: number, Durability: number?, Attributes: {[string]: any}, Container: Instance}?
+	--- How many of `item` the container holds, in every stack.
+	function Count(self, container: Instance, item: string): number
+	--- What the container's items weigh together.
+	function Weight(self, container: Instance): number
+	--- Drops `count` (all) of the record `id` into the world at `position` (with none: a little ahead of the character of the Player the container is in), as a world item: a Model in the Workspace with a part, a `Pickup` InteractPrompt and a Public ItemContainer named `WorldItem` holding the record. Returns the Model, or nil and why. The record moves, so nothing is made or lost. Scripts only.
+	function Drop(self, container: Instance, id: number, count: number?, position: Vector3?): (Instance?, string?)
+	--- Moves everything in the world item (its Model) into the container, all or nothing; the Model goes once it's empty. A player picks one up with its `Pickup` prompt, into the first ItemContainer directly in their Player that takes it. Scripts only.
+	function Pickup(self, worldItem: Instance, container: Instance): (boolean, string?)
+	--- Opens the container for the player: its records reach their device and they may use it with requests from anywhere, as their own, until `CloseFor` or it's destroyed (a shop, a bank, a trade). Not for a container in ServerStorage or ServerScriptService. Scripts only.
+	function OpenFor(self, player: Instance, container: Instance): ()
+	--- Closes a container `OpenFor` opened for the player; returns whether it was open. Their device's copy empties. Scripts only.
+	function CloseFor(self, player: Instance, container: Instance): boolean
+	--- Equips one of the record `id` from `from` into the equipment container's slot its `EquipSlot` names, moving what's in that slot to `from`. The item's `Requires` must hold for the equipment's holder (the Model it's in, or its Player's character). While equipped, its `Stat.<name>` columns add to the holder's stats, and an item with a Tool template (a Tool whose `Item` names it, in ReplicatedStorage or ServerStorage) is in the holder's hand. Scripts only.
+	function Equip(self, from: Instance, equipment: Instance, id: number): (boolean, string?)
+	--- Moves the item in the equipment's `slot` to the container `to`, all or nothing. Scripts only.
+	function Unequip(self, equipment: Instance, slot: string, to: Instance): (boolean, string?)
+	--- The record in the equipment's `slot`, as `GetItems` gives each, or nil.
+	function GetEquipped(self, equipment: Instance, slot: string): {Id: number, Item: string, Count: number, Durability: number?, Attributes: {[string]: any}}?
+	--- From a ClientScript: asks the server to `Equip` the record `id` from `from` into the equipment, both containers the local player may use. `RequestMove` can't put items into equipment; this is how a player does. Returns whether it asked.
+	function RequestEquip(self, from: Instance, equipment: Instance, id: number): boolean
+	--- From a ClientScript: asks the server to `Unequip` the equipment's `slot` into `to`, both containers the local player may use. Returns whether it asked.
+	function RequestUnequip(self, equipment: Instance, slot: string, to: Instance): boolean
+	--- From a ClientScript: asks the server to move `count` (all) of the record `id` between two containers the local player may use (their own, under their Player or character, or a Public one within 12 studs of their character). The server checks again and runs `Move`; returns whether it asked. A refusal fires `RequestRefused` on the server.
+	function RequestMove(self, from: Instance, to: Instance, id: number, count: number?): boolean
+	--- From a ClientScript: asks the server to split `count` off the record `id`, as `Split` does, in a container the local player may use. Returns whether it asked.
+	function RequestSplit(self, container: Instance, id: number, count: number): boolean
+	--- From a ClientScript: asks the server to drop `count` (all) of the record `id` from a container the local player may use, a little ahead of their character. Returns whether it asked.
+	function RequestDrop(self, container: Instance, id: number, count: number?): boolean
+	--- From a ClientScript: asks the server to pick up the world item (its Model) into the local player's own containers, as its `Pickup` prompt does. It must be within 12 studs of their character. Returns whether it asked.
+	function RequestPickup(self, worldItem: Instance): boolean
+	--- From a ClientScript: asks the server to swap two slots (from 1), as `Swap` does, in a container the local player may use. Returns whether it asked.
+	function RequestSwap(self, container: Instance, a: number, b: number): boolean
 end
 
 --- Paths across the game's navigation mesh, the one NavigationAgents and Humanoids' `MoveTo` walk on, from `game:GetService("PathService")`: plan a patrol, check that a target can be reached, or move an NPC of your own. Both sides have it.
@@ -499,10 +577,14 @@ declare extern type TagService with
 	function RemoveTag(self, instance: Instance, tag: string): ()
 	--- Whether `instance` has the tag `tag`.
 	function HasTag(self, instance: Instance, tag: string): boolean
+	--- Whether `instance` has the tag `prefix` or one under it: a dot makes the hierarchy, so `"Status"` matches `Status.Stunned` (not `StatusBar`).
+	function HasTagUnder(self, instance: Instance, prefix: string): boolean
 	--- The tags of `instance`, in the order they were added.
 	function GetTags(self, instance: Instance): {string}
 	--- Every Instance in the game with the tag `tag`, parents before their children.
 	function GetTagged(self, tag: string): {Instance}
+	--- Every Instance in the game with the tag `prefix` or one under it (`"Status"` finds `Status.Stunned` and `Status.Frozen`), parents before their children.
+	function GetTaggedUnder(self, prefix: string): {Instance}
 	--- Every tag an Instance in the game has, sorted.
 	function GetAllTags(self): {string}
 	--- An event that fires with an Instance when it gets the tag `tag` while in the game, or joins the game with it (such as a tagged clone put in the World).
@@ -1463,7 +1545,21 @@ end
 declare extern type EnumEffectOperationItems with
 	Add: EnumEffectOperation
 	Multiply: EnumEffectOperation
+	Override: EnumEffectOperation
 	function GetEnumItems(self): { EnumEffectOperation }
+end
+
+--- One choice of `Enum.EffectStackPolicy`.
+declare extern type EnumEffectStackPolicy extends EnumItem with
+end
+
+--- The choices of `Enum.EffectStackPolicy`.
+declare extern type EnumEffectStackPolicyItems with
+	Refresh: EnumEffectStackPolicy
+	Extend: EnumEffectStackPolicy
+	Independent: EnumEffectStackPolicy
+	Strongest: EnumEffectStackPolicy
+	function GetEnumItems(self): { EnumEffectStackPolicy }
 end
 
 --- One choice of `Enum.NormalId`.
@@ -1685,6 +1781,7 @@ declare extern type EnumLibrary with
 	SplineFollowMode: EnumSplineFollowModeItems
 	BuildingRoofStyle: EnumBuildingRoofStyleItems
 	EffectOperation: EnumEffectOperationItems
+	EffectStackPolicy: EnumEffectStackPolicyItems
 	NormalId: EnumNormalIdItems
 	ModelStreamingMode: EnumModelStreamingModeItems
 	StreamingState: EnumStreamingStateItems
@@ -1800,6 +1897,8 @@ declare extern type Instance with
 	function RemoveTag(self, tag: string): ()
 	--- Whether this Instance has the tag `tag`.
 	function HasTag(self, tag: string): boolean
+	--- Whether this Instance has the tag `prefix` or one under it: a dot makes the hierarchy, so `"Status"` matches `Status.Stunned` (not `StatusBar`).
+	function HasTagUnder(self, prefix: string): boolean
 	--- This Instance's tags, in the order they were added.
 	function GetTags(self): {string}
 end
@@ -1889,7 +1988,7 @@ declare extern type Game extends Instance with
 	--- What loads first on the player's side, with `RemoveDefaultLoadingScreen` (same as `game:GetService("LoadFirst")`).
 	LoadFirst: LoadFirst
 	[string]: any
-	--- The service with this class name, such as `"Players"`, `"LoadFirst"`, `"RunService"`, `"SaveService"`, `"LevelService"`, `"NetworkService"`, `"ReplayService"`, `"ShieldService"` (Scripts only), `"LocalizationService"`, `"GuiService"`, `"Cleanup"`, `"HttpService"`, `"ContentProvider"`, `"DataService"`, `"DialogueService"`, `"QuestService"`, `"PathService"`, `"ConsoleService"`, `"PhysicsService"`, `"TweenService"`, `"TagService"`, `"UserGameSettings"`, `"InputService"` or `"ActionService"`.
+	--- The service with this class name, such as `"Players"`, `"LoadFirst"`, `"RunService"`, `"SaveService"`, `"LevelService"`, `"NetworkService"`, `"ReplayService"`, `"ShieldService"` (Scripts only), `"LocalizationService"`, `"GuiService"`, `"Cleanup"`, `"HttpService"`, `"ContentProvider"`, `"DataService"`, `"DialogueService"`, `"QuestService"`, `"PathService"`, `"GameplayService"`, `"FactionService"`, `"ItemService"`, `"ConsoleService"`, `"PhysicsService"`, `"TweenService"`, `"TagService"`, `"UserGameSettings"`, `"InputService"` or `"ActionService"`.
 	function GetService(self, className: string): Instance
 	--- Like GetService, but nil when there's no service with this name, instead of an error: `if game:FindService("QuestService") then ... end`.
 	function FindService(self, className: string): Instance?
@@ -3228,8 +3327,14 @@ declare extern type Model extends Instance with
 	--- If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
 	Locked: boolean
 	[string]: any
-	--- Scripts only: puts a copy of the Effect `effect` on this Model and returns it, or adds a stack to the copy already here (up to its MaxStacks) and starts its Duration over. An instant Effect changes at once and returns nil.
-	function ApplyEffect(self, effect: Effect): Effect?
+	--- Scripts only: puts a copy of the Effect `effect` on this Model and returns it. Applying it again does what its StackPolicy says: by default it adds a stack to the copy already here (up to its MaxStacks) and starts its Duration over. `source` (who or what applied it) becomes the copy's Source. An instant Effect changes at once and returns nil.
+	function ApplyEffect(self, effect: Effect, source: Instance?): Effect?
+	--- Scripts only: removes the Effects on this Model whose Source is `source`, taking their changes back at once, and returns how many.
+	function RemoveEffectsFrom(self, source: Instance): number
+	--- The base of the stat `name` (an attribute, or its Health's or character controller's number property, as Effects find it): while lasting Effects modify it, the value it has without them; otherwise its value. `GetAttribute` reads the current value.
+	function GetStatBase(self, name: string): number
+	--- Scripts only: sets the base of the stat `name`. Its current value is worked out again from the lasting Effects on it: (base + Adds) × Multiplies. With none, it's the same as setting the value.
+	function SetStatBase(self, name: string, base: number): ()
 	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
 	function GetPivot(self): Transform
 	--- Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
@@ -3989,6 +4094,59 @@ declare extern type ProgressBar extends Instance with
 	function Watch(self, event: Signal, count: number, label: Instance?): ProgressTracker
 	--- Stops the bar following what Track, Bind or Watch gave it; it stays where it is.
 	function Unbind(self): ()
+	--- @deprecated Use `BackgroundColor`.
+	BackgroundColor3: Color
+end
+
+--- The slots of an ItemContainer, drawn from this device's item records: each record's icon (or name), count and durability, or an equipment container's named slots. Items are dragged between grids. Style a cell with ::slot (its border takes the --rarity-<rarity> colour), the count with ::count and the durability bar with ::fill.
+declare extern type ItemGrid extends Instance with
+	--- Space-separated CSS class names used to style this UI Instance.
+	Class: string
+	--- The CSS identifier used to style this UI Instance.
+	Id: string
+	--- The top-left position relative to the parent, in scale and pixel offsets.
+	Position: Span2
+	--- The size relative to the parent, in scale and pixel offsets.
+	Size: Span2
+	--- The background color behind its parts.
+	BackgroundColor: Color
+	--- The background opacity: 0 is opaque and 1 is transparent.
+	BackgroundTransparency: number
+	--- If false, it's hidden.
+	Visible: boolean
+	--- If false, items can't be dragged from or onto it and it takes no hover; CSS :disabled styles it.
+	Interactable: boolean
+	--- Text shown in a small box near the pointer after a short hover. Empty shows none. Style the box with a CSS Tooltip rule, such as #play Tooltip.
+	Tooltip: string
+	--- Its place among its siblings: higher is drawn over lower and takes the pointer first, and equal ones keep their order in the tree. CSS `z-index` wins over it. Whole numbers; 1 by default.
+	ZIndex: number
+	--- Degrees clockwise: it's drawn turned around its middle, and clicks hit the turned shape. Layout doesn't change, so its Position and Size are those of the upright box. 0 by default.
+	Rotation: number
+	--- The ItemContainer it shows. Empty: the local player's container named ContainerName, found on each device.
+	Container: Instance?
+	--- With no Container, it shows the local Player's child with this name ("Backpack" by default), so one Screen shows each player their own.
+	ContainerName: string
+	--- If true (the default), an item dropped on it asks the server to move it there: RequestMove from another grid, RequestSwap within one, RequestEquip onto equipment and RequestUnequip off it. Off, only ItemDropped fires, for the game to handle.
+	MovesItems: boolean
+	--- If true, keyboard and controller navigation can focus it (CSS :focus). On by default for buttons, text boxes, sliders, toggles and dropdowns.
+	Selectable: boolean
+	--- The Id of the element focus moves to when up is pressed while this is focused. Empty picks the nearest selectable element that way.
+	NextSelectionUp: string
+	--- The Id of the element focus moves to when down is pressed while this is focused. Empty picks the nearest selectable element that way.
+	NextSelectionDown: string
+	--- The Id of the element focus moves to when left is pressed while this is focused. Empty picks the nearest selectable element that way.
+	NextSelectionLeft: string
+	--- The Id of the element focus moves to when right is pressed while this is focused. Empty picks the nearest selectable element that way.
+	NextSelectionRight: string
+	--- The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.
+	AccessibleName: string
+	--- Fires in ClientScripts when an item is dragged onto it from an ItemGrid (this one too), with the record's Id, the grid it came from and the cell it was dropped on (from 1). With MovesItems on, the move has already been asked for.
+	ItemDropped: Signal
+	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
+	MouseEnter: Signal
+	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
+	MouseLeave: Signal
+	[string]: any
 	--- @deprecated Use `BackgroundColor`.
 	BackgroundColor3: Color
 end
@@ -6062,8 +6220,14 @@ declare extern type Tool extends Instance with
 	--- Fires when the Primary action is let go after Activated, or the Tool leaves the hand first.
 	Deactivated: Signal
 	[string]: any
-	--- Scripts only: puts a copy of the Effect `effect` on this Model and returns it, or adds a stack to the copy already here (up to its MaxStacks) and starts its Duration over. An instant Effect changes at once and returns nil.
-	function ApplyEffect(self, effect: Effect): Effect?
+	--- Scripts only: puts a copy of the Effect `effect` on this Model and returns it. Applying it again does what its StackPolicy says: by default it adds a stack to the copy already here (up to its MaxStacks) and starts its Duration over. `source` (who or what applied it) becomes the copy's Source. An instant Effect changes at once and returns nil.
+	function ApplyEffect(self, effect: Effect, source: Instance?): Effect?
+	--- Scripts only: removes the Effects on this Model whose Source is `source`, taking their changes back at once, and returns how many.
+	function RemoveEffectsFrom(self, source: Instance): number
+	--- The base of the stat `name` (an attribute, or its Health's or character controller's number property, as Effects find it): while lasting Effects modify it, the value it has without them; otherwise its value. `GetAttribute` reads the current value.
+	function GetStatBase(self, name: string): number
+	--- Scripts only: sets the base of the stat `name`. Its current value is worked out again from the lasting Effects on it: (base + Adds) × Multiplies. With none, it's the same as setting the value.
+	function SetStatBase(self, name: string, base: number): ()
 	--- Takes it out of its Inventory (and the hand) and puts its Handle on the ground in front of the character, in the World. The character picks it up again once it has stepped off it and touches it. Returns false if it's not carried or CanBeDropped is off.
 	function Drop(self): boolean
 	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
@@ -6091,6 +6255,25 @@ declare extern type Inventory extends Instance with
 	function Equip(self, tool: Tool): ()
 	--- Puts away the Tool in hand, if any, firing its Unequipped.
 	function UnequipAll(self): ()
+end
+
+--- Holds items as records, not Instances (a player's backpack, a chest): up to Slots records and MaxWeight, of the category Accepts. Scripts change them with ItemService (Give, Take, Move, Split, Swap); both sides read them with ItemService:GetItems. Save slots keep them with the world.
+declare extern type ItemContainer extends Instance with
+	--- How many records (slots) it holds; a stack of one item is one record. 0: no limit.
+	Slots: number
+	--- The most its items may weigh together, from each item's Weight column. 0: no limit.
+	MaxWeight: number
+	--- The item category it takes, and those under it ("Weapon" takes Weapon.Sword), from each item's Category column. Empty: any.
+	Accepts: string
+	--- On, every player's device gets its records, as a chest's, and players may move items in and out of it from within 12 studs. Off, only the player it's under (inside their Player or their character) gets them. A container under ServerStorage or ServerScriptService reaches no device.
+	Public: boolean
+	--- On, and directly in a Player (a Backpack, a Bank), its items are kept with the player's data by UserId (as SaveService:SetPlayerData keeps values) and come back when they join again, before any ItemService change to it. A copy from PlayerSetup has them before PlayerAdded fires. Off: they last only as long as the Player.
+	SaveWithPlayer: boolean
+	--- Comma-separated slot names ("Head,Chest,MainHand,OffHand"): it's equipment, holding one item per slot, each an item whose EquipSlot column names that slot. Items go in with ItemService:Equip, which checks their Requires against its holder (the Model it's in, or its Player's character); while there, their Stat.<name> columns add to the holder's stats and an item with a Tool template is in hand. Empty: not equipment.
+	EquipmentSlots: string
+	--- Its contents when the game starts, comma-separated: "weapons:sword, potions:heal*3". Given on the server if it's empty then (what a player kept with SaveWithPlayer comes back first), and to a copy that comes into the Workspace or a Player later, such as a PlayerSetup Backpack or a chest a Script clones. One emptied later isn't filled again. The records are game state; only this text is saved in the project.
+	StartingItems: string
+	[string]: any
 end
 
 --- One front for a character, in its Model. It finds the Model's character controller, Health, Inventory and Animator, making each one that's missing during Play, and its WalkSpeed, RunSpeed, JumpHeight, Sit, PlatformStand, AutoRotate and MoveDirection are the controller's, and Health, MaxHealth, DisplayName and HealthDisplayDistance the Health's: there's one value, so the pieces work the same with or without it. It stores only BreakJointsOnDeath and RagdollOnDeath. Its Animator plays its Idle, Walk, Run, Jump and Fall states, if it has them.
@@ -6183,6 +6366,8 @@ declare extern type Ability extends Instance with
 	ActivationKey: string
 	--- Tags, separated by commas, such as `"Stunned, Silenced"`: while its holder has any of them, it can't activate.
 	BlockedByTags: string
+	--- A condition its holder must meet to activate, as JSON, such as `{"attribute": "Level", "atLeast": 5}` (see GameplayService:Check). It's checked on the character, else the parent. Empty: none.
+	Requires: string
 	--- Tags, separated by commas, its holder's character has while it's active (for its Duration).
 	GrantsTags: string
 	--- Seconds it stays active after activating, giving its GrantsTags, before Ended fires. 0 ends at once.
@@ -6200,7 +6385,7 @@ declare extern type Ability extends Instance with
 	--- Fires as its cooldown starts, with Cooldown, and as it ends, with 0.
 	CooldownChanged: Signal
 	[string]: any
-	--- Whether it can activate now, and if not, why: it's cooling down, it's active, its holder has one of its BlockedByTags, or hasn't CostAmount of its CostAttribute.
+	--- Whether it can activate now, and if not, why: it's cooling down, it's active, its holder has one of its BlockedByTags, doesn't meet its Requires, or hasn't CostAmount of its CostAttribute.
 	function CanActivate(self): (boolean, string?)
 	--- From a Script: activates it if it can (spends the cost, starts the cooldown, fires Activated) and returns whether it did. From a ClientScript: asks the server, which checks again, and returns whether it asked; the ability bar's sweep starts at once.
 	function Activate(self): boolean
@@ -6212,16 +6397,20 @@ end
 declare extern type Effect extends Instance with
 	--- What it changes on the Model it's in: a property of its Health (`Health`, `MaxHealth`, `RegenRate`), of its character controller, as the Avatar's (`WalkSpeed`, `JumpHeight`), or else the Model's number attribute of this name.
 	Attribute: string
-	--- `Enum.EffectOperation.Add` adds Amount (a negative Amount on Health is damage); `Multiply` multiplies by it. Each stack does it again.
-	Operation: EnumEffectOperation | "Add" | "Multiply"
+	--- `Enum.EffectOperation.Add` adds Amount (a negative Amount on Health is damage); `Multiply` multiplies by it; `Override` sets the value to Amount, whatever else changes it. Each stack of Add or Multiply does it again.
+	Operation: EnumEffectOperation | "Add" | "Multiply" | "Override"
 	--- How much it adds, or what it multiplies by.
 	Amount: number
 	--- Seconds it lasts. 0 is instant: it changes once and is gone. Below 0 it lasts until it's removed.
 	Duration: number
 	--- With a Duration: above 0, it changes again every Period seconds, for good (poison, a heal over time). 0 changes once for as long as it lasts, and removing it undoes that.
 	Period: number
-	--- How many times applying it to a Model that has it already adds to it. Applying it again also starts its Duration over.
+	--- How many times applying it to a Model that has it already adds to it. Applying it again also starts its Duration over. With StackPolicy Independent, how many copies it may have.
 	MaxStacks: number
+	--- What applying it again to a Model that has it does: `Enum.EffectStackPolicy.Refresh` adds a stack and starts the Duration over; `Extend` adds its Duration to the time left; `Independent` puts another copy with its own time (up to MaxStacks copies; past that, the oldest starts over); `Strongest` puts another copy, but only the copy with the largest Amount changes anything, and the others wait.
+	StackPolicy: EnumEffectStackPolicy | "Refresh" | "Extend" | "Independent" | "Strongest"
+	--- Who or what applied it: ApplyEffect's second argument. `model:RemoveEffectsFrom(source)` removes theirs.
+	Source: Instance?
 	--- Tags, separated by commas, its Model has while it's active.
 	GrantsTags: string
 	--- Read-only: how many times it's applied.
@@ -6247,6 +6436,8 @@ declare extern type Team extends Instance with
 	TeamColor: Color
 	--- If true, players joining are put on this team, or on the AutoAssignable team with the fewest players when there are several.
 	AutoAssignable: boolean
+	--- The faction its players' characters are in (a row of the `factions` data table), unless a character's own `Faction` attribute says another. Empty: none. FactionService reads it.
+	Faction: string
 	[string]: any
 	--- The Players on this team (their Team is it, and Neutral is off).
 	function GetPlayers(self): {Player}
@@ -7044,6 +7235,7 @@ declare extern type InstanceLibrary with
 		& ((className: "Toggle") -> Toggle)
 		& ((className: "Dropdown") -> Dropdown)
 		& ((className: "ProgressBar") -> ProgressBar)
+		& ((className: "ItemGrid") -> ItemGrid)
 		& ((className: "Billboard") -> Billboard)
 		& ((className: "Sound") -> Sound)
 		& ((className: "SoundGroup") -> SoundGroup)
@@ -7108,6 +7300,7 @@ declare extern type InstanceLibrary with
 		& ((className: "Clickable") -> Clickable)
 		& ((className: "Tool") -> Tool)
 		& ((className: "Inventory") -> Inventory)
+		& ((className: "ItemContainer") -> ItemContainer)
 		& ((className: "Avatar") -> Avatar)
 		& ((className: "AvatarLook") -> AvatarLook)
 		& ((className: "Ability") -> Ability)

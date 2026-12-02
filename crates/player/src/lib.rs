@@ -849,6 +849,21 @@ fn fire_ui_events(
             UiEvent::MouseEnter(id) => scripts.fire_ui_event(world, id, "MouseEnter"),
             UiEvent::MouseLeave(id) => scripts.fire_ui_event(world, id, "MouseLeave"),
             UiEvent::PlaySound(sound_id) => sounds.push(SoundAction::PlayOnce { sound_id }),
+            UiEvent::ItemDropped {
+                from,
+                to,
+                item,
+                cell,
+            } => axcenity_gameplay::item_dropped(
+                scripts,
+                world,
+                axcenity_gameplay::GridDrop {
+                    from,
+                    to,
+                    item,
+                    cell,
+                },
+            ),
         }
     }
     sounds
@@ -913,6 +928,9 @@ struct App {
     region_waits: Vec<(u64, f64)>,
     window: Option<Arc<Window>>,
     renderer: Option<Renderer>,
+    /// The renderer being made on a thread of its own while the window
+    /// keeps answering (`window::Starting`).
+    starting: Option<window::Starting>,
     /// The player's data for this game (saves and `graphics.json`), if
     /// there's a place for it.
     data_folder: Option<PathBuf>,
@@ -1062,6 +1080,7 @@ impl App {
             region_waits: Vec::new(),
             window: None,
             renderer: None,
+            starting: None,
             data_folder: None,
             ray_traced_start: false,
             error: None,

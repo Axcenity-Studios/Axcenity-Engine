@@ -40,7 +40,8 @@ axcenity-workspace-hack.workspace = true
 [dev-dependencies]
 # An in-process relay for `tests/relay.rs` (MP5).
 axcenity-relay.workspace = true
-# Signs throwaway Shield rule bundles in `tests/shield_exchange.rs`.
+# Signs throwaway Shield rule bundles in `tests/shield_exchange.rs` and
+# `tests/shield_cost.rs`.
 minisign.workspace = true
 
 [features]

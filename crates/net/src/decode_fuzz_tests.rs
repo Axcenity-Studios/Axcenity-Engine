@@ -211,6 +211,31 @@ fn messages() -> Vec<Message> {
             position: [0.0, 5.0, 0.0],
         },
         Message::StreamedAround { request: 1 },
+        Message::Items {
+            containers: vec![crate::item_sync::WireContainer {
+                container: 12,
+                records: vec![crate::item_sync::WireItem {
+                    id: 3,
+                    item: "loot:heal".to_owned(),
+                    count: 2,
+                    durability: Some(0.5),
+                    attributes: vec![(
+                        "Brand".to_owned(),
+                        crate::item_sync::WireItemValue::String("Ash".to_owned()),
+                    )],
+                }],
+            }],
+        },
+        Message::Remote {
+            message: WireMessage {
+                remote: 12,
+                player: 0,
+                kind: WireKind::Request {
+                    name: "ItemService.Move".to_owned(),
+                },
+                args: vec![WireArg::Instance(13), WireArg::Integer(3)],
+            },
+        },
     ]
 }
 

@@ -92,6 +92,7 @@ mod sequencer;
 mod session;
 pub(crate) mod settings;
 mod status_bar;
+mod studios;
 mod update_scripts;
 
 mod buildings;

@@ -488,3 +488,232 @@ print(pcall(function() return DataService:CreateAbility("spells", "Nope") end))
     assert_eq!(lines[1], "Effect true");
     assert!(lines[2].contains("has no row \"Nope\""), "{}", lines[2]);
 }
+
+#[test]
+fn blocked_by_a_tag_blocks_the_tags_under_it() {
+    // `BlockedByTags = "Status"` blocks a holder with `Status.Stunned` but
+    // not one with `StatusBar` (AE-01.1 hierarchical tags).
+    let mut game = Game::new();
+    let ability = fireball(&mut game);
+    game.world
+        .set_property(ability, "BlockedByTags", Value::String("Status".to_owned()))
+        .unwrap();
+    game.world.add_tag(game.character, "StatusBar").unwrap();
+    assert!(crate::ability::can_activate(&game.world, &Default::default(), ability).is_ok());
+    game.world
+        .add_tag(game.character, "Status.Stunned")
+        .unwrap();
+    assert!(crate::ability::can_activate(&game.world, &Default::default(), ability).is_err());
+}
+
+#[test]
+fn requires_is_a_condition_on_the_holder() {
+    // AE-01.1: `Requires` is checked on the character, and a faction leaf
+    // reads the project's factions table through the runtime's Assets.
+    use crate::ability::{Blocked, can_activate};
+    let mut game = Game::new();
+    let ability = fireball(&mut game);
+    let requires = |game: &mut Game, text: &str| {
+        game.world
+            .set_property(ability, "Requires", Value::String(text.to_owned()))
+            .unwrap();
+    };
+    let assets = Assets::default();
+    requires(&mut game, r#"{ "attribute": "Level", "atLeast": 5 }"#);
+    let blocked = can_activate(&game.world, &assets, ability).unwrap_err();
+    assert_eq!(
+        blocked,
+        Blocked::Requires("its Level is 0, below 5".to_owned())
+    );
+    assert_eq!(
+        blocked.reason(),
+        "its holder doesn't meet its Requires (its Level is 0, below 5)"
+    );
+    game.world
+        .set_attribute(game.character, "Level", Some(Value::Number(5.0)))
+        .unwrap();
+    assert_eq!(can_activate(&game.world, &assets, ability), Ok(()));
+
+    requires(&mut game, r#"{ "faction": "Mages" }"#);
+    assert!(can_activate(&game.world, &assets, ability).is_err());
+    game.world
+        .set_attribute(
+            game.character,
+            "Faction",
+            Some(Value::String("Mages".into())),
+        )
+        .unwrap();
+    assert_eq!(can_activate(&game.world, &assets, ability), Ok(()));
+
+    requires(&mut game, r#"{ "level": 5 }"#);
+    assert!(matches!(
+        can_activate(&game.world, &assets, ability),
+        Err(Blocked::BadRequires(_))
+    ));
+
+    // A script's Activate is refused the same way.
+    requires(&mut game, r#"{ "tag": "Mage" }"#);
+    start(
+        &mut game.world,
+        &mut game.runtime,
+        r#"
+local fireball = world.Character.Fireball
+print(fireball:CanActivate())
+print(fireball:Activate())
+"#,
+    );
+    assert_eq!(
+        output(&mut game.runtime),
+        [
+            "false its holder doesn't meet its Requires (it hasn't the tag Mage)",
+            "false"
+        ]
+    );
+}
+
+#[test]
+fn lasting_effects_are_modifiers_so_any_order_gives_the_base_back() {
+    // AE-01.1 stats (S1): (base + Adds) × Multiplies, recomputed as they
+    // come and go; a cost spent meanwhile changes the base.
+    let mut game = Game::new();
+    start(
+        &mut game.world,
+        &mut game.runtime,
+        r#"
+local function effect(name, operation, amount)
+    local e = Instance.new("Effect")
+    e.Name = name
+    e.Attribute = "Strength"
+    e.Operation = operation
+    e.Amount = amount
+    e.Duration = -1
+    e.Parent = game.SharedStorage
+    return e
+end
+local target = world.Target
+target:SetAttribute("Strength", 10)
+local might = target:ApplyEffect(effect("Might", "Add", 5))
+local weak = target:ApplyEffect(effect("Weak", "Multiply", 0.5))
+print(target:GetAttribute("Strength"), target:GetStatBase("Strength"), target:GetAttribute("StrengthBase"))
+might:Destroy()
+"#,
+    );
+    game.runtime.fire_changes(&mut game.world);
+    assert_eq!(output(&mut game.runtime), ["7.5 10 10"]);
+    game.frame(&[]);
+    let target = game.runtime_target();
+    assert_eq!(attribute(&game.world, target, "Strength"), 5.0);
+    start(
+        &mut game.world,
+        &mut game.runtime,
+        r#"
+local target = world.Target
+target:SetStatBase("Strength", 30)
+print(target:GetAttribute("Strength"), target:GetStatBase("Strength"))
+target.Weak:Destroy()
+"#,
+    );
+    game.runtime.fire_changes(&mut game.world);
+    assert_eq!(output(&mut game.runtime), ["15 30"]);
+    game.frame(&[]);
+    assert_eq!(attribute(&game.world, target, "Strength"), 30.0);
+    assert!(
+        game.world
+            .get(target)
+            .unwrap()
+            .attribute("StrengthBase")
+            .is_none()
+    );
+
+    start_local(
+        &mut game.world,
+        &mut game.runtime,
+        r#"print(pcall(function() world.Target:SetStatBase("Strength", 99) end))"#,
+    );
+    let lines = output(&mut game.runtime);
+    assert!(
+        lines[0].starts_with("false") && lines[0].contains("only be called from a Script"),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn stack_policies_override_and_sources() {
+    // AE-01.1: Effect.StackPolicy, the Override operation, and Source with
+    // RemoveEffectsFrom.
+    let mut game = Game::new();
+    start(
+        &mut game.world,
+        &mut game.runtime,
+        r#"
+local function effect(name, attribute, policy, operation, amount, duration)
+    local e = Instance.new("Effect")
+    e.Name = name
+    e.Attribute = attribute
+    e.StackPolicy = policy
+    e.Operation = operation
+    e.Amount = amount
+    e.Duration = duration
+    e.MaxStacks = 2
+    e.Parent = game.SharedStorage
+    return e
+end
+local t = world.Target
+for _, name in { "Speed", "Armor", "Agility", "Luck", "Power" } do
+    t:SetAttribute(name, 10)
+end
+-- Extend: one copy, more time.
+local haste = effect("Haste", "Speed", "Extend", "Add", 5, 2)
+local first = t:ApplyEffect(haste)
+print(first == t:ApplyEffect(haste), first.TimeLeft, first.Stacks, t:GetAttribute("Speed"))
+-- Independent: a copy each, up to MaxStacks.
+local plate = effect("Plate", "Armor", "Independent", "Add", 3, 2)
+t:ApplyEffect(plate) t:ApplyEffect(plate) t:ApplyEffect(plate)
+local plates = 0
+for _, child in t:GetChildren() do
+    if child.Name == "Plate" then plates += 1 end
+end
+print(plates, t:GetAttribute("Armor"))
+-- Strongest: the deeper slow applies; the other waits.
+t:ApplyEffect(effect("Slow", "Agility", "Strongest", "Multiply", 0.5, 1))
+t:ApplyEffect(effect("Slow", "Agility", "Strongest", "Multiply", 0.7, 3))
+print(t:GetAttribute("Agility"))
+-- Override wins over an Add, which shows again once it's gone.
+t:ApplyEffect(effect("Lucky", "Luck", "Refresh", "Add", 1, -1))
+t:ApplyEffect(effect("Jinx", "Luck", "Refresh", "Override", 99, -1))
+print(t:GetAttribute("Luck"))
+-- Sources: take back one giver's.
+local a, b = Instance.new("Folder"), Instance.new("Folder")
+t:ApplyEffect(effect("Rage", "Power", "Independent", "Add", 4, -1), a)
+t:ApplyEffect(effect("Rage", "Power", "Independent", "Add", 6, -1), b)
+print(t:GetAttribute("Power"), t:RemoveEffectsFrom(a), t:GetAttribute("Power"))
+"#,
+    );
+    game.runtime.fire_changes(&mut game.world);
+    assert_eq!(
+        output(&mut game.runtime),
+        ["true 4 1 15", "2 16", "5", "99", "20 1 16"]
+    );
+    let target = game.runtime_target();
+    let at = |game: &Game, name: &str| attribute(&game.world, target, name);
+
+    game.seconds(1.1);
+    // The 0.5 slow ended; the waiting 0.7 one applies now.
+    assert!((at(&game, "Agility") - 7.0).abs() < 1e-9);
+    game.seconds(1.0);
+    // Two seconds in: Plate's copies ended, Haste (4 s) still runs.
+    assert_eq!(at(&game, "Armor"), 10.0);
+    assert_eq!(at(&game, "Speed"), 15.0);
+    game.seconds(1.0);
+    assert_eq!(at(&game, "Agility"), 10.0);
+    game.seconds(1.0);
+    assert_eq!(at(&game, "Speed"), 10.0);
+
+    start(
+        &mut game.world,
+        &mut game.runtime,
+        "world.Target.Jinx:Destroy()",
+    );
+    game.frame(&[]);
+    assert_eq!(at(&game, "Luck"), 11.0);
+}

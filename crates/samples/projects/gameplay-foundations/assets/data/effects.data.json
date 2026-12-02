@@ -1,0 +1,16 @@
+{
+  "kind": "effects",
+  "columns": [
+    { "name": "Amount", "type": "number" },
+    { "name": "Attribute", "type": "string" },
+    { "name": "Duration", "type": "number" },
+    { "name": "GrantsTags", "type": "string" },
+    { "name": "Operation", "type": "enum", "options": ["Add", "Multiply", "Override"] },
+    { "name": "StackPolicy", "type": "enum", "options": ["Refresh", "Extend", "Independent", "Strongest"] }
+  ],
+  "rows": [
+    { "key": "Blessing", "cells": { "Amount": 5, "Attribute": "Strength", "Duration": 10, "GrantsTags": "", "Operation": "Add", "StackPolicy": "Strongest" } },
+    { "key": "Rage", "cells": { "Amount": 2, "Attribute": "Strength", "Duration": 5, "GrantsTags": "", "Operation": "Multiply", "StackPolicy": "Refresh" } },
+    { "key": "Frost", "cells": { "Amount": 0, "Attribute": "", "Duration": 2, "GrantsTags": "Status.Cold.Frozen", "Operation": "Add", "StackPolicy": "Extend" } }
+  ]
+}

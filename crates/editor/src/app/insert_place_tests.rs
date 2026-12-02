@@ -31,6 +31,7 @@ fn row(app: &mut EditorApp, place: Place) -> Option<InstanceId> {
         Place::ServerStorage => app.world.server_storage(),
         Place::ServerScripts => app.world.server_script_service(),
         Place::PlayerScripts => app.world.starter_player_scripts(),
+        Place::PlayerSetup => app.world.starter_player(),
         Place::SoundService => app.world.sound_service(),
         Place::Teams => app.world.teams(),
         Place::Folder => made(app, Insertable::Folder, workspace),
