@@ -255,6 +255,14 @@ pub enum PropertyError {
         expected: ValueKind,
         actual: ValueKind,
     },
+    /// An enum item its enum doesn't have, or of another enum
+    /// ([`schema::check_item`](crate::schema::check_item)).
+    #[error("{class}.{name}: {error}")]
+    BadEnumItem {
+        class: ClassName,
+        name: &'static str,
+        error: crate::schema::EnumItemError,
+    },
 }
 
 /// Something that changed in the tree. Scripts hear about these through
@@ -1628,6 +1636,17 @@ impl World {
                 expected: slot.kind(),
                 actual: value.kind(),
             });
+        }
+        // Only enum items are checked further, so other sets (physics
+        // writes thousands of positions a frame) cost nothing more.
+        if let (Value::EnumItem(held), Value::EnumItem(item)) = (&*slot, &value) {
+            crate::schema::check_item(&held.enum_name, item).map_err(|error| {
+                PropertyError::BadEnumItem {
+                    class,
+                    name: key,
+                    error,
+                }
+            })?;
         }
         // The properties that really change, for the change log: this one
         // and a Material's Metalness and Roughness at most. An array, so a
