@@ -63,3 +63,29 @@ if Factions:GetRelation(guard, intruder) == "Hostile" then
 end
 Factions:SetRelation("Town", "Bandits", "Neutral") -- a truce
 ```
+
+## Items
+
+Feature expansion AE-01.2 ([design](../research/feature-expansion/ae-01-items.md)). An item is a row of an `items` data table ([data-tables.md](../project/data-tables.md)), named `"table:key"` as `Tool.Item` names one: `MaxStack` (1), `Weight` (0), `Category` (a hierarchical tag) and `Durability` (0: none) are what the rules read. What a player or a chest holds isn't Instances but **records** (`core::items`): an `Id` that stays the same through moves, saves and loads, the `Item`, a `Count`, its `Durability` and its own `Attributes`. Records of one item with the same durability and attributes stack up to `MaxStack`.
+
+An **ItemContainer** holds them: up to `Slots` records (20; 0: no limit), `MaxWeight` (0: no limit) and `Accepts`, a category it takes with those under it (empty: any). Destroying it destroys its records. Save slots keep them with the world ([../architecture/saves.md](../architecture/saves.md)).
+
+`game:GetService("ItemService")` (`crates/gameplay/src/item_service.rs`; the rules, with no Lua, are `items.rs`). Each change is a transaction: it checks everything first, changes nothing when it fails, and returns `true`, or `false` and why ("Bag is full (20 slots)", "1 weapons:sword weigh 4, and Pack has room for 2 more", "Rack takes only Weapon items, and ores:iron is Material"). A wrong argument (a count of 0, a non-container) is an error. Changes are Scripts only; in a ClientScript they're errors that say to ask the server.
+
+- `Give(container, item, count?, attributes?)`: tops up its stacks first, then makes records.
+- `Take(container, itemOrId, count?)`: by item (1 by default, from the last stacks first) or by a record's `Id` (all of it by default).
+- `Move(from, to, id, count?)`, `MoveAll(from, to)`: a whole record that doesn't stack onto another keeps its `Id`.
+- `Split(container, id, count)`: returns the new record's `Id`, or nil and why. `Swap(container, slotA, slotB)` (from 1).
+- `SetDurability(container, id, value)`, `SetItemAttribute(container, id, name, value)` (a boolean, number or string; nil removes).
+- Both sides: `GetItems(container)` (records in slot order, each `{Id, Item, Count, Durability, Attributes}`), `GetItem(id)` (with its `Container`), `Count(container, item)`, `Weight(container)`, and `Changed(container)`, which fires on both sides after a change, once per container per round.
+
+```lua
+local Items = game:GetService("ItemService")
+local ok, why = Items:Give(player.Backpack, "potions:heal", 3)
+if not ok then print(why) end
+for _, item in Items:GetItems(player.Backpack) do
+    print(item.Id, item.Item, item.Count)
+end
+```
+
+ItemService keeps a ledger of what it gave and took (`ItemService::ledger` in Rust): the records held plus what destroyed containers took (`ItemStore::lost`) always equal given minus taken, which `items_tests.rs` checks over thousands of random operations. Records reach players' devices, moving items from the UI, dropping and picking up, equipment and the UI kit's grids come in the next AE-01.2 PRs.
