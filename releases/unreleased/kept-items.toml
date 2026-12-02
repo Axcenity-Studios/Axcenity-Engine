@@ -1,0 +1,6 @@
+category = "breaking"
+subsystem = "gameplay"
+title = "Players' items kept between visits"
+details = "An ItemContainer with SaveWithPlayer, directly in a Player, is kept with that player's data and comes back when they join again, on a server after it restarts too. ItemContainers in PlayerSetup are copied into every joining Player before PlayerAdded fires, already holding what was kept, so a game's Backpack is ready for its handlers. The new property changes the network protocol (27 to 28): host and players need the same Axcenity version."
+features = ["gameplay.framework", "networking.multiplayer"]
+prs = [728]

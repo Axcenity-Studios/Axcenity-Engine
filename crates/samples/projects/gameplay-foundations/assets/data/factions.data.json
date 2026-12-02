@@ -1,0 +1,13 @@
+{
+  "kind": "factions",
+  "columns": [
+    { "name": "Bandits", "type": "enum", "options": ["Neutral", "Friendly", "Hostile"] },
+    { "name": "Guards", "type": "enum", "options": ["Neutral", "Friendly", "Hostile"] },
+    { "name": "Town", "type": "enum", "options": ["Neutral", "Friendly", "Hostile"] }
+  ],
+  "rows": [
+    { "key": "Town", "cells": { "Bandits": "Hostile", "Guards": "Friendly", "Town": "Friendly" } },
+    { "key": "Bandits", "cells": { "Bandits": "Friendly", "Guards": "Hostile", "Town": "Hostile" } },
+    { "key": "Guards", "cells": { "Bandits": "Hostile", "Guards": "Friendly", "Town": "Friendly" } }
+  ]
+}

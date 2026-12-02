@@ -465,7 +465,7 @@ mod tests {
             ("Part", Place::Part),
             ("Panel", Place::Ui),
             ("Lighting", Place::Lighting),
-            ("StarterPlayer", Place::PlayerScripts),
+            ("StarterPlayer", Place::PlayerSetup),
             ("Workspace", Place::Workspace),
         ];
         crate::snapshot::snapshot(

@@ -3,7 +3,8 @@
 //! edit to the shared `Assets`, so the game reads it during Play. These
 //! are methods of [`super::EditorApp`].
 
-use axcenity_assets::{DATA_FOLDER, data_table_name, data_table_path, is_data_table};
+use axcenity_assets::{DATA_FOLDER, DataTable, data_table_name, data_table_path, is_data_table};
+use axcenity_project::table_kinds::TABLE_KINDS;
 
 use super::openers::{Editor, unique_name};
 use super::*;
@@ -60,21 +61,34 @@ impl EditorApp {
         let open = self.data_tables.current().map(str::to_owned);
         self.note_opened(Editor::DataTable, 0, open.clone());
         if open.is_none() {
-            let creates = [Create::new(
+            let mut creates = vec![Create::new(
                 icons::PLUS,
                 "New table",
                 "A new data table in assets/data, opened here",
             )];
+            creates.extend(TABLE_KINDS.iter().map(|kind| {
+                Create::new(
+                    icons::PLUS,
+                    format!("New {} table", kind.label.to_lowercase()),
+                    kind.description,
+                )
+            }));
             match self.opener(ui, Editor::DataTable, &files, &creates) {
                 Some(Picked::Open(path)) => self.open_data_table(&path),
-                Some(Picked::Create(_)) => {
+                Some(Picked::Create(index)) => {
+                    let kind = index.checked_sub(1).and_then(|i| TABLE_KINDS.get(i));
                     let folder = self.project.as_ref().map(|project| project.folder.clone());
-                    let name = unique_name("Table", |name| {
+                    // A factions table is found by its name.
+                    let base = kind.map_or("Table", |kind| match kind.name {
+                        "factions" => "factions",
+                        _ => kind.label,
+                    });
+                    let name = unique_name(base, |name| {
                         let path = data_table_path(name);
                         folder.as_ref().is_some_and(|f| f.join(&path).exists())
                             || self.data_tables.document(&path).is_some()
                     });
-                    self.new_data_table(&name);
+                    self.new_data_table(&name, kind.map(|kind| kind.name));
                 }
                 None => {}
             }
@@ -84,7 +98,7 @@ impl EditorApp {
     pub(in crate::app) fn data_table_action(&mut self, action: TableAction) {
         match action {
             TableAction::Show(path) => self.open_data_table(&path),
-            TableAction::New(name) => self.new_data_table(&name),
+            TableAction::New { name, kind } => self.new_data_table(&name, kind.as_deref()),
         }
     }
 
@@ -96,8 +110,9 @@ impl EditorApp {
         }
     }
 
-    /// Starts the table `name` (`assets/data/<name>.data.json`) and shows it.
-    pub(in crate::app) fn new_data_table(&mut self, name: &str) {
+    /// Starts the table `name` (`assets/data/<name>.data.json`), of the
+    /// kind `kind` with its usual columns or of none, and shows it.
+    pub(in crate::app) fn new_data_table(&mut self, name: &str, kind: Option<&str>) {
         let Some(folder) = self.project.as_ref().map(|project| project.folder.clone()) else {
             return;
         };
@@ -107,7 +122,18 @@ impl EditorApp {
                 .error(format!("There's already a data table named `{name}`."));
             return;
         }
-        self.data_tables.create(&path);
+        let table = match kind {
+            Some(kind) => {
+                let Some(table) = axcenity_project::table_kinds::new_table(kind) else {
+                    self.output
+                        .error(format!("`{kind}` isn't a kind of data table."));
+                    return;
+                };
+                table
+            }
+            None => DataTable::default(),
+        };
+        self.data_tables.create(&path, table);
         self.hand_over_tables();
         self.layout.open(Pane::DataTable);
         self.output.info(format!(

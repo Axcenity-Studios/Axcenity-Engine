@@ -60,6 +60,7 @@ fn is_layered(class: ClassName) -> bool {
             | ClassName::Toggle
             | ClassName::Dropdown
             | ClassName::ProgressBar
+            | ClassName::ItemGrid
     )
 }
 

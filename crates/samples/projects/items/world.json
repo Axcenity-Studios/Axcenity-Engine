@@ -1,0 +1,192 @@
+{
+  "format_version": 1,
+  "workspace": {
+    "children": [
+      {
+        "class": "Part",
+        "name": "Floor",
+        "properties": {
+          "Position": [
+            0,
+            -0.5,
+            0
+          ],
+          "Size": [
+            80,
+            1,
+            80
+          ],
+          "Color": [
+            0.35,
+            0.37,
+            0.4
+          ],
+          "Anchored": true
+        }
+      },
+      {
+        "class": "Model",
+        "name": "Hero",
+        "attributes": {
+          "Strength": 10,
+          "Defense": 0,
+          "Level": 1
+        },
+        "children": [
+          {
+            "class": "Part",
+            "name": "Body",
+            "properties": {
+              "Position": [
+                0,
+                2.5,
+                0
+              ],
+              "Size": [
+                2,
+                5,
+                1
+              ],
+              "Color": [
+                0.2,
+                0.55,
+                0.9
+              ]
+            }
+          },
+          {
+            "class": "ThirdPersonController",
+            "name": "ThirdPersonController"
+          },
+          {
+            "class": "Health",
+            "name": "Health",
+            "properties": {
+              "Health": 50,
+              "RegenRate": 0
+            }
+          },
+          {
+            "class": "Inventory",
+            "name": "Inventory",
+            "properties": {
+              "Capacity": 2
+            }
+          },
+          {
+            "class": "ItemContainer",
+            "name": "Backpack",
+            "properties": {
+              "Slots": 8,
+              "MaxWeight": 20,
+              "StartingItems": "potions:heal*3, gear:helm"
+            }
+          },
+          {
+            "class": "ItemContainer",
+            "name": "Equipment",
+            "properties": {
+              "EquipmentSlots": "Head, MainHand"
+            }
+          }
+        ]
+      },
+      {
+        "class": "Model",
+        "name": "Chest",
+        "children": [
+          {
+            "class": "Part",
+            "name": "Box",
+            "properties": {
+              "Position": [
+                0,
+                0.75,
+                -6
+              ],
+              "Size": [
+                3,
+                1.5,
+                2
+              ],
+              "Color": [
+                0.55,
+                0.35,
+                0.18
+              ],
+              "Anchored": true,
+              "Material": "Wood"
+            },
+            "children": [
+              {
+                "class": "InteractPrompt",
+                "name": "Loot",
+                "properties": {
+                  "ActionText": "Take all",
+                  "ObjectText": "Chest"
+                }
+              }
+            ]
+          },
+          {
+            "class": "ItemContainer",
+            "name": "Loot",
+            "properties": {
+              "Public": true,
+              "StartingItems": "gear:sword, gear:crown, potions:heal*4"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "replicated_storage": {
+    "children": [
+      {
+        "class": "Tool",
+        "name": "Sword",
+        "properties": {
+          "Item": "gear:sword",
+          "ToolTip": "Equipped from the Backpack"
+        },
+        "children": [
+          {
+            "class": "Part",
+            "name": "Handle",
+            "properties": {
+              "Position": [
+                0,
+                -20,
+                0
+              ],
+              "Size": [
+                0.4,
+                0.4,
+                4
+              ],
+              "Color": [
+                0.8,
+                0.82,
+                0.86
+              ],
+              "Material": "Metal"
+            },
+            "children": [
+              {
+                "class": "Attachment",
+                "name": "Grip",
+                "properties": {
+                  "Position": [
+                    0,
+                    0,
+                    1.5
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

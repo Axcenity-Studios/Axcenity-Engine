@@ -22,6 +22,7 @@ use axcenity_assets::{
     AssetType, Cell, Column, ColumnType, DataTable, data_table_name, read_data_table,
     write_data_table,
 };
+use axcenity_project::table_kinds::{self, TABLE_KINDS, table_kind};
 use eframe::egui;
 
 use crate::responsive;
@@ -129,12 +130,16 @@ pub struct TableScene<'a> {
 #[derive(Clone, Debug, PartialEq)]
 pub enum TableAction {
     Show(String),
-    /// Make a table with this name.
-    New(String),
+    /// Make a table with this name, of this kind
+    /// (`project::table_kinds`) or of none.
+    New {
+        name: String,
+        kind: Option<String>,
+    },
 }
 
 /// The kinds of column the Add column menu offers, in order.
-const COLUMN_KINDS: [&str; 9] = [
+const COLUMN_KINDS: [&str; 10] = [
     "Number",
     "Integer",
     "String",
@@ -144,6 +149,7 @@ const COLUMN_KINDS: [&str; 9] = [
     "Enum",
     "Asset path",
     "Row of a table",
+    "Condition",
 ];
 
 /// The Add column menu's fields.
@@ -181,7 +187,7 @@ impl NewColumn {
             7 => ColumnType::Asset {
                 asset: AssetType::ALL[self.asset],
             },
-            _ => {
+            8 => {
                 let table = self.table.trim();
                 if table.is_empty() {
                     return Err("pick the table its rows come from".to_owned());
@@ -190,6 +196,7 @@ impl NewColumn {
                     table: table.to_owned(),
                 }
             }
+            _ => ColumnType::Condition,
         })
     }
 }
@@ -216,6 +223,8 @@ pub struct DataTableStudio {
     column_name: String,
     new_column: NewColumn,
     new_table: String,
+    /// The kind New table makes (`project::table_kinds`), or none.
+    new_kind: Option<&'static str>,
     /// Tables edited since [`take_changed`](Self::take_changed).
     changed: Vec<String>,
     problem: Option<String>,
@@ -291,11 +300,11 @@ impl DataTableStudio {
 
     /// Starts an empty table at `path` and shows it. It's written at the
     /// next save.
-    pub fn create(&mut self, path: &str) {
+    pub fn create(&mut self, path: &str, table: DataTable) {
         if self.document(path).is_none() {
             self.documents.push(TableDocument {
                 path: path.to_owned(),
-                table: DataTable::default(),
+                table,
                 saved: None,
                 undo: Vec::new(),
                 redo: Vec::new(),
@@ -505,6 +514,7 @@ impl DataTableStudio {
         };
         let mut edits = Vec::new();
         self.view_tools(ui, &table);
+        kind_notes(ui, &table);
         ui.separator();
         let rect = ui.available_rect_before_wrap();
         egui::ScrollArea::both()
@@ -567,6 +577,24 @@ impl DataTableStudio {
                         .hint_text("weapons")
                         .desired_width(90.0),
                 );
+                let kind_label = self
+                    .new_kind
+                    .and_then(table_kind)
+                    .map_or("Plain", |kind| kind.label);
+                // A combo box wraps as one piece, so make room for it.
+                responsive::room_for(ui, 110.0);
+                egui::ComboBox::from_id_salt("new table kind")
+                    .selected_text(kind_label)
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut self.new_kind, None, "Plain")
+                            .on_hover_text("Any columns and rows.");
+                        for kind in TABLE_KINDS {
+                            ui.selectable_value(&mut self.new_kind, Some(kind.name), kind.label)
+                                .on_hover_text(kind.description);
+                        }
+                    })
+                    .response
+                    .on_hover_text("The kind of table New table makes");
                 let name = self.new_table.trim();
                 let new = ui
                     .add_enabled(
@@ -578,7 +606,10 @@ impl DataTableStudio {
                          DataService:GetTable(\"<name>\")",
                     );
                 if new.clicked() {
-                    actions.push(TableAction::New(name.to_owned()));
+                    actions.push(TableAction::New {
+                        name: name.to_owned(),
+                        kind: self.new_kind.map(str::to_owned),
+                    });
                     self.new_table.clear();
                 }
             });
@@ -1035,6 +1066,25 @@ fn cell_editor(
                 });
             (chosen != *key).then_some(Cell::Text(chosen))
         }
+        (ColumnType::Condition, Cell::Text(text)) => {
+            // Checked as it's typed (feature expansion AE-01.1).
+            let mut text = text.clone();
+            let size = egui::vec2(CELL_WIDTH, ui.spacing().interact_size.y);
+            let error = (!text.trim().is_empty())
+                .then(|| axcenity_assets::condition::Condition::parse(&text).err())
+                .flatten();
+            let mut edit = egui::TextEdit::singleline(&mut text).hint_text("{ \"tag\": \"…\" }");
+            if error.is_some() {
+                edit = edit.text_color(palette.error);
+            }
+            let response = ui.add_sized(size, edit);
+            let changed = response.changed();
+            match error {
+                Some(why) => response.on_hover_text(format!("{} {why}", icons::WARNING)),
+                None => response.on_hover_text("A condition, as JSON"),
+            };
+            changed.then_some(Cell::Text(text))
+        }
         (_, Cell::Text(text)) => {
             let mut text = text.clone();
             let size = egui::vec2(CELL_WIDTH, ui.spacing().interact_size.y);
@@ -1046,6 +1096,44 @@ fn cell_editor(
 }
 
 /// Adds a column of each type, for tests.
+/// The table's kind, and what it gets wrong for it (the same as Asset
+/// Check's Data table findings), under the toolbar.
+fn kind_notes(ui: &mut egui::Ui, table: &DataTable) {
+    let problems = table_kinds::check(table);
+    let kind = table.kind.as_deref();
+    if kind.is_none() && problems.is_empty() {
+        return;
+    }
+    let palette = theme::palette(ui.ctx());
+    responsive::toolbar(ui, |ui| {
+        if let Some(kind) = kind {
+            let label = table_kind(kind).map_or(kind, |kind| kind.label);
+            let shown = ui.weak(format!("Kind: {label}"));
+            if let Some(kind) = table_kind(kind) {
+                shown.on_hover_text(kind.description);
+            }
+        }
+        if !problems.is_empty() {
+            let text = match problems.len() {
+                1 => "1 problem".to_owned(),
+                n => format!("{n} problems"),
+            };
+            let list: Vec<String> = problems.iter().map(describe_problem).collect();
+            ui.colored_label(palette.error, theme::with_icon(icons::WARNING, &text))
+                .on_hover_text(list.join("\n"));
+        }
+    });
+}
+
+/// One kind problem as a line: where, then what.
+fn describe_problem(problem: &table_kinds::TableProblem) -> String {
+    match (&problem.row, &problem.column) {
+        (Some(row), Some(column)) => format!("{row} / {column}: {}", problem.message),
+        (None, Some(column)) => format!("Column {column}: {}", problem.message),
+        _ => problem.message.clone(),
+    }
+}
+
 #[cfg(test)]
 pub fn every_column() -> Vec<TableEdit> {
     let column = |name: &str, kind| TableEdit::AddColumn {
@@ -1077,5 +1165,6 @@ pub fn every_column() -> Vec<TableEdit> {
                 table: "ammo".to_owned(),
             },
         ),
+        column("Needs", ColumnType::Condition),
     ]
 }

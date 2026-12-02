@@ -42,6 +42,9 @@ fn described_system_methods_are_the_installed_ones_and_exist() {
         &tools,
         &story,
         &paths,
+        &crate::GameplayService,
+        &crate::FactionService,
+        &crate::ItemService::default(),
     ]
     .iter()
     .flat_map(|system| system.methods(&lua).unwrap())
@@ -106,6 +109,9 @@ fn described_system_services_are_the_installed_ones_and_their_members_exist() {
         &tools,
         &story,
         &paths,
+        &crate::GameplayService,
+        &crate::FactionService,
+        &crate::ItemService::default(),
     ]
     .iter()
     .flat_map(|system| system.services().iter().copied())
@@ -183,6 +189,9 @@ fn described_system_fields_are_kept_and_read() {
         &tools,
         &story,
         &paths,
+        &crate::GameplayService,
+        &crate::FactionService,
+        &crate::ItemService::default(),
     ];
     let mut checks = vec![
         "local humanoid = Instance.new('Avatar')\nhumanoid.Parent = Instance.new('Model')"

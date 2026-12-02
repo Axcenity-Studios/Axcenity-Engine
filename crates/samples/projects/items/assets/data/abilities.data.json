@@ -1,0 +1,11 @@
+{
+  "kind": "abilities",
+  "columns": [
+    { "name": "ActivationKey", "type": "string" },
+    { "name": "Cooldown", "type": "number" }
+  ],
+  "rows": [
+    { "key": "Drink", "cells": { "ActivationKey": "Drink", "Cooldown": 0.5 } },
+    { "key": "Gear", "cells": { "ActivationKey": "Gear", "Cooldown": 0 } }
+  ]
+}
