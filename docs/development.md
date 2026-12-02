@@ -15,6 +15,8 @@ cargo install cargo-hakari --locked
 
 On Windows, Visual Studio 2022 (17.11 or later) or its Build Tools needs the **Desktop development with C++** workload and the individual component **C++ ATL for latest v143 build tools (x86 & x64)**. wgpu's `static-dxc` feature links Microsoft's DXC shader compiler into the build, and its link needs ATL's `atls.lib` (without it: `LNK1104: cannot open file 'atls.lib'`). Its build script also downloads the compiler with `curl` and `tar`, which Windows 10 and 11 include. GitHub's Windows runners have all of this.
 
+Windows gives a program's main thread the stack its executable asks for, 1 MiB by default, where Linux and macOS give 8 MiB. A debug editor needs more than 1 MiB just to build its state, so the editor's and the player's `build.rs` ask the linker for 8 MiB on Windows (`/STACK` with MSVC, `--stack` with MinGW). A new program that opens the editor or a game on its main thread needs the same; a thread of its own takes `std::thread::Builder::stack_size` instead (`--mcp`). On Linux, `ulimit -s 1024` before running a debug build shows what Windows would do.
+
 ## Run the tests with nextest
 
 | Task | Command |
