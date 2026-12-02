@@ -159,3 +159,4 @@ A subphase is **done** only when its acceptance criteria pass, or the outstandin
 | 2026-12-02 | Approval | Paul approved the plan with all recommended defaults (AE-D1 to AE-D14) | Decision card in the project thread, 03:36 UTC |
 | 2026-12-02 | AE-01 design | [ae-01-gameplay.md](ae-01-gameplay.md): AE-01.1's shared foundations (tags, stats, stacking, conditions, factions, IDs, table kinds); Decision S (stats) asked | Design only |
 | 2026-12-02 | AE-01.1 tags | Hierarchical tags: `tag_is_under`, `World::tagged_under`, Lua `HasTagUnder` and `GetTaggedUnder`; `BlockedByTags` matches hierarchically | core, script and gameplay tests |
+| 2026-12-02 | AE-01.1 conditions | `gameplay::condition` (`all`, `any`, `not`, `tag`, `attribute`; parsed once, says why not) and `GameplayService:Check` on both sides | gameplay condition tests, incl. one through Lua |

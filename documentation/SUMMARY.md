@@ -252,6 +252,7 @@
     * [DataService](api/types/DataService.md)
     * [DialogueService](api/types/DialogueService.md)
     * [QuestService](api/types/QuestService.md)
+    * [GameplayService](api/types/GameplayService.md)
     * [PathService](api/types/PathService.md)
     * [Path](api/types/Path.md)
     * [ConsoleService](api/types/ConsoleService.md)

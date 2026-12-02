@@ -13,6 +13,7 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 
 ## 2026-12-02
 
+- **Conditions and `GameplayService`** (feature expansion AE-01.1, `docs/research/feature-expansion/ae-01-gameplay.md`): one condition type for "may this happen?", `gameplay::condition`, written as JSON or a Lua table with `all`, `any`, `not`, `tag` (hierarchical) and `attribute` leaves, parsed once and checked against a World with the reason in words. `GameplayService:Check(condition, subject, other?)` on both sides; text is cached per runtime. `docs/scripting/api-gameplay.md`.
 - **Hierarchical tags** (feature expansion AE-01.1, `docs/research/feature-expansion/ae-01-gameplay.md`): a dot makes tags a hierarchy. `core::tag_is_under`, `Instance::has_tag_under` and `World::tagged_under` (a range over the sorted tag index), Lua `HasTagUnder` and TagService's `GetTaggedUnder`; `HasTag` stays exact. Abilities' `BlockedByTags` matches hierarchically. `docs/scripting/api-core.md`.
 - **Axcenity Shield, Phase 10** ([ADR-0057](../Architecture/Architecture-Decisions/ADR-0057-Shield-Is-A-Policy-Layer-Over-The-Existing-Server-Authority.md)): exports and signed rule bundles, Shield's side of a future Hub with nothing hosted.
   - `ShieldExport` (`*.shield-export.json`) holds a server's evidence and bans. Its manifest carries the source, profile, content hash and the SHA-256 of each part, so damage or an edit is refused. It's written by `axcenity-server --shield-export` or the console's `export`.
