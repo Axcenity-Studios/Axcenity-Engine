@@ -38,6 +38,8 @@ pub enum Insertable {
     Toggle,
     Dropdown,
     ProgressBar,
+    /// An ItemContainer's slots, drawn from the device's item records.
+    ItemGrid,
     BillboardGui,
     /// A ready-made health bar (see [`health_bar`]): a BillboardGui over
     /// the nearest Health's character and a HUD bar, both bound to it.
@@ -155,6 +157,8 @@ pub enum Insertable {
     Tool,
     /// The Tools the selected character carries.
     Inventory,
+    /// Holds item records: a backpack or a chest (AE-01.2).
+    ItemContainer,
     /// One place for the selected character's pieces.
     Humanoid,
     /// A pad players' characters spawn on (Phase 47).
@@ -197,7 +201,7 @@ impl Insertable {
     /// The classes that group other Instances.
     pub const GROUPS: [Insertable; 2] = [Insertable::Model, Insertable::Folder];
     /// UI objects, for the toolbar's UI group and the Explorer's Insert menu.
-    pub const UI: [Insertable; 16] = [
+    pub const UI: [Insertable; 17] = [
         Insertable::ScreenGui,
         Insertable::Frame,
         Insertable::TextLabel,
@@ -212,6 +216,7 @@ impl Insertable {
         Insertable::Toggle,
         Insertable::Dropdown,
         Insertable::ProgressBar,
+        Insertable::ItemGrid,
         Insertable::BillboardGui,
         Insertable::HealthBar,
     ];
@@ -330,7 +335,11 @@ impl Insertable {
     /// Where players' characters spawn, and the teams they're on.
     pub const SPAWNING: [Insertable; 2] = [Insertable::SpawnLocation, Insertable::Team];
     /// Tools, and the Inventory a character carries them in.
-    pub const TOOLS: [Insertable; 2] = [Insertable::Tool, Insertable::Inventory];
+    pub const TOOLS: [Insertable; 3] = [
+        Insertable::Tool,
+        Insertable::Inventory,
+        Insertable::ItemContainer,
+    ];
     /// Grown plants.
     pub const NATURE: [Insertable; 1] = [Insertable::Tree];
     /// A ready car, and the pieces to build one's own.
@@ -400,6 +409,7 @@ impl Insertable {
             Insertable::Toggle => "Toggle",
             Insertable::Dropdown => "Dropdown",
             Insertable::ProgressBar => "ProgressBar",
+            Insertable::ItemGrid => "ItemGrid",
             Insertable::BillboardGui => "Billboard",
             Insertable::HealthBar => "Health bar",
             Insertable::Sound => "Sound",
@@ -469,6 +479,7 @@ impl Insertable {
             Insertable::ClickDetector => "Click Detector",
             Insertable::Tool => "Tool",
             Insertable::Inventory => "Inventory",
+            Insertable::ItemContainer => "ItemContainer",
             Insertable::Humanoid => "Avatar",
             Insertable::SpawnLocation => "Spawn",
             Insertable::Team => "Team",
@@ -505,6 +516,7 @@ impl Insertable {
             Insertable::Toggle => ClassName::Toggle,
             Insertable::Dropdown => ClassName::Dropdown,
             Insertable::ProgressBar => ClassName::ProgressBar,
+            Insertable::ItemGrid => ClassName::ItemGrid,
             Insertable::BillboardGui => ClassName::BillboardGui,
             Insertable::HealthBar => ClassName::ProgressBar,
             Insertable::Sound => ClassName::Sound,
@@ -559,6 +571,7 @@ impl Insertable {
             Insertable::ClickDetector => ClassName::ClickDetector,
             Insertable::Tool => ClassName::Tool,
             Insertable::Inventory => ClassName::Inventory,
+            Insertable::ItemContainer => ClassName::ItemContainer,
             Insertable::Humanoid => ClassName::Humanoid,
             Insertable::SpawnLocation => ClassName::SpawnLocation,
             Insertable::Team => ClassName::Team,
@@ -590,6 +603,7 @@ impl Insertable {
                 | Insertable::Toggle
                 | Insertable::Dropdown
                 | Insertable::ProgressBar
+                | Insertable::ItemGrid
         )
     }
 }
@@ -1121,6 +1135,8 @@ pub fn insert_parent(world: &World, near: Option<InstanceId>, what: Insertable) 
         id == world.replicated_storage()
             || id == world.server_storage()
             || (is_group && is_saved(world, id))
+            // PlayerSetup's ItemContainers are copied into each Player.
+            || (what == Insertable::ItemContainer && id == world.starter_player())
             // A Value object goes inside whatever is selected.
             || (matches!(what, Insertable::Value(_)) && is_saved(world, id))
             || (matches!(

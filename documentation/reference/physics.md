@@ -1,7 +1,7 @@
 ---
 description: How physics steps, assemblies and welds, collision shapes, materials and physical properties, touches, joints and movers, spatial queries and network ownership.
 icon: atom
-samples: [physics, joints, movers, vehicle, destruction]
+samples: [physics, joints, movers, vehicle, destruction, aquatic]
 ---
 
 # Physics
@@ -35,6 +35,10 @@ Physics uses **rapier**, a Rust physics engine, on its own pool of threads. Lear
 ## Materials and physical properties
 
 Each **Material** sets a density, friction and elasticity. `Part.CustomPhysicalProperties` overrides them with `PhysicalProperties.new()`; `Part.CurrentPhysicalProperties` is what's in effect. `World.Gravity` is 196.2 units/s² to start, and `World.GlobalWind` pushes parts with `Part.WindAffected` on.
+
+## Water
+
+A **WaterVolume** (a box) and a Terrain's water hold up what's in them. Each body of water has a `FluidDensity` in the same units as parts' density: 1 is fresh water, where Wood floats, Ice floats mostly under, Plastic hovers and Metal sinks. `FluidDrag` slows what moves in it, `WaterCurrent` carries it, and `WavePhysics` makes what floats ride the drawn waves. Characters swim where swimmable water is over their chest (`SwimSpeed`, Jump to rise, Crouch to dive), and anything that crosses the surface fast splashes. `World:GetWaterAt(position)` says whether a point is in water. Viewport > Overlays > Water shows where water pushes each moving part. The **Aquatic Playground** sample has all of these.
 
 ## Collisions and touches
 

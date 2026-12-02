@@ -849,6 +849,21 @@ fn fire_ui_events(
             UiEvent::MouseEnter(id) => scripts.fire_ui_event(world, id, "MouseEnter"),
             UiEvent::MouseLeave(id) => scripts.fire_ui_event(world, id, "MouseLeave"),
             UiEvent::PlaySound(sound_id) => sounds.push(SoundAction::PlayOnce { sound_id }),
+            UiEvent::ItemDropped {
+                from,
+                to,
+                item,
+                cell,
+            } => axcenity_gameplay::item_dropped(
+                scripts,
+                world,
+                axcenity_gameplay::GridDrop {
+                    from,
+                    to,
+                    item,
+                    cell,
+                },
+            ),
         }
     }
     sounds
@@ -2004,6 +2019,8 @@ mod material_graph_tests;
 #[cfg(test)]
 mod accessibility_tests;
 
+#[cfg(test)]
+mod aquatic_tests;
 #[cfg(test)]
 mod csg_tests;
 #[cfg(test)]

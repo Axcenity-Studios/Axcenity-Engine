@@ -193,25 +193,10 @@ impl Floats {
                 for &local in &samples.points {
                     let point = pose * local;
                     under.total += samples.volume;
-                    // Asked at the bottom of the point's cell, so a cell part
-                    // out of the water still finds it; at the point itself
-                    // when the bottom is below a volume's floor.
-                    let bottom = point - Vec3::new(0.0, height / 2.0, 0.0);
-                    let Some(found) = water
-                        .at(to_vector3(bottom))
-                        .or_else(|| water.at(to_vector3(point)))
-                    else {
+                    let Some((found, share)) = submerged(water, point, height) else {
                         continue;
                     };
                     let physics = &found.physics;
-                    if !physics.buoyancy {
-                        continue;
-                    }
-                    // The share of the point's little cube under the surface.
-                    let share = ((found.surface - point.y) / height + 0.5).clamp(0.0, 1.0);
-                    if share <= 0.0 {
-                        continue;
-                    }
                     let displaced = samples.volume * share;
                     forces.push((Vec3::new(0.0, physics.density * g * displaced, 0.0), point));
                     let hold = physics.density * physics.drag * displaced;
@@ -244,6 +229,51 @@ impl Floats {
         }
     }
 
+    /// Every sample point of the dynamic bodies' colliders that have
+    /// reached water, where it is and how hard the water pushes it up
+    /// (the Water overlay, AP1e). At most `most`. Read only: what the next
+    /// step would push with, from where the bodies are now.
+    pub(crate) fn debug_points(
+        &self,
+        water: &WaterBodies,
+        gravity: Vec3,
+        bodies: &RigidBodySet,
+        colliders: &ColliderSet,
+        most: usize,
+    ) -> Vec<(Vec3, f32)> {
+        let mut found = Vec::new();
+        if water.is_empty() {
+            return found;
+        }
+        let g = gravity.length();
+        for (_, body) in bodies.iter() {
+            if !body.is_dynamic() {
+                continue;
+            }
+            for collider_handle in body.colliders() {
+                let (Some(collider), Some(samples)) = (
+                    colliders.get(*collider_handle),
+                    self.samples.get(collider_handle),
+                ) else {
+                    continue;
+                };
+                let pose = *collider.position();
+                let height = samples.height(pose.rotation);
+                for &local in &samples.points {
+                    if found.len() == most {
+                        return found;
+                    }
+                    let point = pose * local;
+                    let push = submerged(water, point, height).map_or(0.0, |(water, share)| {
+                        water.physics.density * g * samples.volume * share
+                    });
+                    found.push((point, push));
+                }
+            }
+        }
+        found
+    }
+
     /// Forgets the samples of colliders that are gone. Only colliders that
     /// reached water have any, so this is cheap every frame.
     pub(crate) fn forget_removed(&mut self, colliders: &ColliderSet) {
@@ -253,6 +283,29 @@ impl Floats {
         self.samples
             .retain(|&handle, _| colliders.get(handle).is_some());
     }
+}
+
+/// The water a sample point at `point` whose cell stands `height` tall
+/// is in, and the share of its cell under the surface, if any of it is and
+/// the water holds things up.
+fn submerged(
+    water: &WaterBodies,
+    point: Vec3,
+    height: f32,
+) -> Option<(axcenity_core::water::WaterSample, f32)> {
+    // Asked at the bottom of the point's cell, so a cell part out of the
+    // water still finds it; at the point itself when the bottom is below a
+    // volume's floor.
+    let bottom = point - Vec3::new(0.0, height / 2.0, 0.0);
+    let found = water
+        .at(to_vector3(bottom))
+        .or_else(|| water.at(to_vector3(point)))?;
+    if !found.physics.buoyancy {
+        return None;
+    }
+    // The share of the point's little cube under the surface.
+    let share = ((found.surface - point.y) / height + 0.5).clamp(0.0, 1.0);
+    (share > 0.0).then_some((found, share))
 }
 
 /// Slows `body` against the water it is in. Every point under drags with

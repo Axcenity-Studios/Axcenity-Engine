@@ -10,21 +10,29 @@
 //! A ClientScript asks for moves with `RequestMove`, `RequestSplit` and
 //! `RequestSwap` ([`crate::item_requests`]); the server serves them here,
 //! and `RequestRefused(player, why)` fires on the server for each it turns
-//! down.
+//! down. Equipment (`Equip`, `Unequip`, `GetEquipped`) is
+//! [`crate::equipment`]; the server keeps holders' stat modifiers and
+//! Tools in hand following it each round.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use axcenity_core::items::{ItemId, ItemRecord};
-use axcenity_core::{InstanceId, Value, World};
-use axcenity_script::system::{self, type_name};
+use axcenity_core::{ClassName, InstanceId, Value, World};
+use axcenity_script::system::{self, LuaVector3, type_name};
 use axcenity_script::{GameSystem, LuaInstance, ScriptRuntime, Side, lent_world, lent_world_mut};
 use mlua::{FromLua, IntoLua, Lua, MetaMethod, MultiValue, Table, UserData, UserDataMethods};
 
+use crate::ability_system::AbilitySystem;
+use crate::equipment::{self, Worn};
+use crate::item_grid::{self, GridDrop, GridView};
 use crate::item_keeping::{self, Keeping};
 use crate::item_requests::{self, ItemRequest};
 use crate::items::{self, Ledger, Target};
+use crate::starting_items::Starting;
+use crate::tool_system::ToolSystem;
+use crate::world_items;
 
 const SERVICE: &str = "ItemService";
 
@@ -36,6 +44,27 @@ struct ItemState {
     seen: u64,
     requests: Vec<(InstanceId, ItemRequest)>,
     keeping: Keeping,
+    starting: Starting,
+    /// What went wrong giving StartingItems, for Output.
+    problems: Vec<String>,
+    worn: Worn,
+    /// What this device's ItemGrids show.
+    grids: GridView,
+}
+
+impl ItemState {
+    /// What players kept comes back, then empty containers get their
+    /// StartingItems.
+    fn fill_pending(
+        &mut self,
+        world: &mut World,
+        saves: &mut axcenity_save::Saves,
+        defs: &impl items::Definitions,
+    ) {
+        self.keeping.restore_pending(world, saves, &mut self.ledger);
+        let problems = self.starting.seed_pending(world, defs, &mut self.ledger);
+        self.problems.extend(problems);
+    }
 }
 
 #[derive(Clone, Default)]
@@ -71,6 +100,27 @@ fn container_arg(lua: &Lua, value: mlua::Value, method: &str) -> mlua::Result<In
                 "a container is an ItemContainer, not a {}",
                 type_name(lua, &value)
             ),
+        )),
+    }
+}
+
+fn player_arg(lua: &Lua, value: mlua::Value, method: &str) -> mlua::Result<InstanceId> {
+    let id = match LuaInstance::from_lua(value.clone(), lua) {
+        Ok(LuaInstance(id)) => Some(id),
+        Err(_) => None,
+    };
+    let is_player = id.is_some_and(|id| {
+        lent_world(lua).is_ok_and(|world| {
+            world
+                .get(id)
+                .is_some_and(|p| p.class() == ClassName::Player)
+        })
+    });
+    match id {
+        Some(id) if is_player => Ok(id),
+        _ => Err(bad(
+            method,
+            format!("a player is a Player, not {}", shown(lua, &value)),
         )),
     }
 }
@@ -246,12 +296,14 @@ fn changing(
         .ok_or_else(|| bad(method, "ItemService isn't set up"))?;
     let mut world = lent_world_mut(lua)?;
     let mut state = shared.0.borrow_mut();
-    // What was kept for a player comes back before the first change.
+    // What was kept for a player comes back, and StartingItems are given,
+    // before the first change.
     if let Ok(saves) = system::saves(lua) {
-        let ItemState {
-            keeping, ledger, ..
-        } = &mut *state;
-        keeping.restore_pending(&mut world, &mut saves.borrow_mut(), ledger);
+        let assets = system::assets(lua);
+        state.fill_pending(&mut world, &mut saves.borrow_mut(), &assets);
+        for problem in std::mem::take(&mut state.problems) {
+            system::warn(lua, problem);
+        }
     }
     Ok(change(&mut world, &mut state.ledger))
 }
@@ -479,7 +531,276 @@ impl UserData for LuaItemService {
                 Ok(ask(lua, request))
             },
         );
+        methods.add_method(
+            "Drop",
+            |lua,
+             _,
+             (container, id, count, position): (
+                mlua::Value,
+                mlua::Value,
+                Option<mlua::Value>,
+                Option<mlua::Value>,
+            )| {
+                let container = container_arg(lua, container, "Drop")?;
+                let id = id_arg(lua, &id, "Drop")?;
+                let count = count_arg(lua, count, "Drop")?;
+                let position = match position {
+                    None | Some(mlua::Value::Nil) => None,
+                    Some(value) => Some(
+                        LuaVector3::from_lua(value.clone(), lua)
+                            .map_err(|_| {
+                                bad(
+                                    "Drop",
+                                    format!("a position is a Vector3, not {}", shown(lua, &value)),
+                                )
+                            })?
+                            .0,
+                    ),
+                };
+                let assets = system::assets(lua);
+                let mut model = None;
+                let result = changing(lua, "Drop", |world, _| {
+                    let at = match position {
+                        Some(at) => at,
+                        None => world
+                            .get(container)
+                            .and_then(|c| c.parent())
+                            .and_then(|player| world_items::drop_position(world, player))
+                            .ok_or_else(|| {
+                                "with no position, Drop needs a container in a Player with a \
+                                 character"
+                                    .to_owned()
+                            })?,
+                    };
+                    model = Some(world_items::drop(world, &assets, container, id, count, at)?);
+                    Ok(())
+                })?;
+                let mut out = MultiValue::new();
+                match (result, model) {
+                    (Ok(()), Some(model)) => out.push_back(LuaInstance(model).into_lua(lua)?),
+                    (Err(why), _) => {
+                        out.push_back(mlua::Value::Nil);
+                        out.push_back(why.into_lua(lua)?);
+                    }
+                    (Ok(()), None) => out.push_back(mlua::Value::Nil),
+                }
+                Ok(out)
+            },
+        );
+        methods.add_method(
+            "Pickup",
+            |lua, _, (world_item, container): (mlua::Value, mlua::Value)| {
+                let world_item = match LuaInstance::from_lua(world_item.clone(), lua) {
+                    Ok(LuaInstance(id)) => id,
+                    Err(_) => {
+                        return Err(bad(
+                            "Pickup",
+                            format!("a world item is its Model, not {}", shown(lua, &world_item)),
+                        ));
+                    }
+                };
+                let container = container_arg(lua, container, "Pickup")?;
+                let assets = system::assets(lua);
+                let result = changing(lua, "Pickup", |world, _| {
+                    world_items::pickup(world, &assets, world_item, container)
+                })?;
+                outcome(lua, result)
+            },
+        );
+        methods.add_method(
+            "OpenFor",
+            |lua, _, (player, container): (mlua::Value, mlua::Value)| {
+                let player = player_arg(lua, player, "OpenFor")?;
+                let container = container_arg(lua, container, "OpenFor")?;
+                server_only(lua, "OpenFor")?;
+                let mut world = lent_world_mut(lua)?;
+                let instance = world.get(container).ok_or_else(system::destroyed)?;
+                let name = instance.name().to_owned();
+                if instance.class() != ClassName::ItemContainer {
+                    return Err(bad("OpenFor", format!("{name} isn't an ItemContainer")));
+                }
+                if world.is_server_only(container) {
+                    return Err(bad(
+                        "OpenFor",
+                        format!(
+                            "{name} is in ServerStorage or ServerScriptService, which no \
+                             player's device gets; move it somewhere they can reach"
+                        ),
+                    ));
+                }
+                world.items_mut().open_for(container, player);
+                Ok(())
+            },
+        );
+        methods.add_method(
+            "CloseFor",
+            |lua, _, (player, container): (mlua::Value, mlua::Value)| {
+                let player = player_arg(lua, player, "CloseFor")?;
+                let container = container_arg(lua, container, "CloseFor")?;
+                server_only(lua, "CloseFor")?;
+                Ok(lent_world_mut(lua)?
+                    .items_mut()
+                    .close_for(container, player))
+            },
+        );
+        methods.add_method(
+            "Equip",
+            |lua, _, (from, equipment, id): (mlua::Value, mlua::Value, mlua::Value)| {
+                let from = container_arg(lua, from, "Equip")?;
+                let equipment = container_arg(lua, equipment, "Equip")?;
+                let id = id_arg(lua, &id, "Equip")?;
+                let assets = system::assets(lua);
+                let result = changing(lua, "Equip", |world, _| {
+                    equipment::equip(world, &assets, from, equipment, id)
+                })?;
+                outcome(lua, result)
+            },
+        );
+        methods.add_method(
+            "Unequip",
+            |lua, _, (equipment, slot, to): (mlua::Value, String, mlua::Value)| {
+                let equipment = container_arg(lua, equipment, "Unequip")?;
+                let to = container_arg(lua, to, "Unequip")?;
+                let assets = system::assets(lua);
+                let result = changing(lua, "Unequip", |world, _| {
+                    equipment::unequip(world, &assets, equipment, &slot, to)
+                })?;
+                outcome(lua, result)
+            },
+        );
+        methods.add_method(
+            "GetEquipped",
+            |lua, _, (equipment, slot): (mlua::Value, String)| {
+                let equipment = container_arg(lua, equipment, "GetEquipped")?;
+                let assets = system::assets(lua);
+                let world = lent_world(lua)?;
+                world.get(equipment).ok_or_else(system::destroyed)?;
+                let Some(id) = equipment::equipped_in(&world, &assets, equipment, &slot) else {
+                    return Ok(mlua::Value::Nil);
+                };
+                let record = world.items().records(equipment).iter().find(|r| r.id == id);
+                match record {
+                    Some(record) => Ok(mlua::Value::Table(record_table(lua, record)?)),
+                    None => Ok(mlua::Value::Nil),
+                }
+            },
+        );
+        methods.add_method(
+            "RequestEquip",
+            |lua, _, (from, equipment, id): (mlua::Value, mlua::Value, mlua::Value)| {
+                client_only(lua, "RequestEquip", "Equip")?;
+                let request = ItemRequest::Equip {
+                    from: container_arg(lua, from, "RequestEquip")?,
+                    equipment: container_arg(lua, equipment, "RequestEquip")?,
+                    id: id_arg(lua, &id, "RequestEquip")?,
+                };
+                Ok(ask(lua, request))
+            },
+        );
+        methods.add_method(
+            "RequestUnequip",
+            |lua, _, (equipment, slot, to): (mlua::Value, String, mlua::Value)| {
+                client_only(lua, "RequestUnequip", "Unequip")?;
+                let request = ItemRequest::Unequip {
+                    equipment: container_arg(lua, equipment, "RequestUnequip")?,
+                    slot,
+                    to: container_arg(lua, to, "RequestUnequip")?,
+                };
+                Ok(ask(lua, request))
+            },
+        );
+        methods.add_method(
+            "RequestDrop",
+            |lua, _, (container, id, count): (mlua::Value, mlua::Value, Option<mlua::Value>)| {
+                client_only(lua, "RequestDrop", "Drop")?;
+                let request = ItemRequest::Drop {
+                    container: container_arg(lua, container, "RequestDrop")?,
+                    id: id_arg(lua, &id, "RequestDrop")?,
+                    count: count_arg(lua, count, "RequestDrop")?,
+                };
+                Ok(ask(lua, request))
+            },
+        );
+        methods.add_method("RequestPickup", |lua, _, world_item: mlua::Value| {
+            client_only(lua, "RequestPickup", "Pickup")?;
+            let Ok(LuaInstance(world_item)) = LuaInstance::from_lua(world_item.clone(), lua) else {
+                return Err(bad(
+                    "RequestPickup",
+                    format!("a world item is its Model, not {}", shown(lua, &world_item)),
+                ));
+            };
+            Ok(ask(lua, ItemRequest::Pickup { world_item }))
+        });
         methods.add_meta_method(MetaMethod::ToString, |_, _, ()| Ok(SERVICE));
+    }
+}
+
+impl ItemService {
+    /// Holders' stat modifiers and Tools in hand follow what's equipped.
+    fn sync_worn(&self, runtime: &ScriptRuntime, world: &mut World) {
+        let (Some(abilities), Some(tools)) = (
+            runtime.system::<AbilitySystem>(),
+            runtime.system::<ToolSystem>(),
+        ) else {
+            return;
+        };
+        let assets = runtime.assets();
+        let abilities = abilities.abilities.clone();
+        let changes = tools.changes.clone();
+        self.state.0.borrow_mut().worn.sync(
+            world,
+            &assets,
+            &mut abilities.0.borrow_mut().stats,
+            &mut changes.0.borrow_mut(),
+        );
+    }
+}
+
+/// For hosts: an item was dragged onto an ItemGrid (`ui::UiEvent::ItemDropped`).
+/// `ItemDropped(itemId, fromGrid, cell)` fires on the grid in ClientScripts;
+/// then, with its `MovesItems` on, the local player asks for the move
+/// ([`item_grid::drop_request`]): from this device's server at once, or as
+/// a request to the server this device follows, checked like any other.
+pub fn item_dropped(runtime: &mut ScriptRuntime, world: &mut World, drop: GridDrop) {
+    if !world.contains(drop.to) {
+        return;
+    }
+    runtime.fire_changes(world);
+    let cell = drop.cell.map(|cell| cell as f64 + 1.0);
+    runtime.run_on(Side::Client, world, |lua| {
+        system::fire_instance_event(
+            lua,
+            drop.to,
+            "ItemDropped",
+            (drop.item.0 as f64, LuaInstance(drop.from), cell),
+        );
+    });
+    runtime.fire_change_rounds(world);
+    let moves = world
+        .get(drop.to)
+        .and_then(|grid| grid.property("MovesItems"))
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    let (Some(request), Some(player), true) = (
+        item_grid::drop_request(world, &drop),
+        runtime.local_player(),
+        moves,
+    ) else {
+        return;
+    };
+    if runtime.is_client_only() {
+        runtime.run_on(Side::Client, world, |lua| {
+            let (target, args) = request.to_message();
+            system::send_request(lua, request.name(), target, player, args);
+        });
+    } else if let Some(service) = runtime.system::<ItemService>() {
+        service
+            .state
+            .0
+            .borrow_mut()
+            .requests
+            .push((player, request));
+        runtime.fire_changes(world);
     }
 }
 
@@ -507,11 +828,49 @@ impl GameSystem for ItemService {
             return;
         }
         item_keeping::copy_setup(world, player);
-        let mut state = self.state.0.borrow_mut();
-        let ItemState {
-            keeping, ledger, ..
-        } = &mut *state;
-        keeping.restore_pending(world, &mut runtime.saves_mut(), ledger);
+        let assets = runtime.assets();
+        self.state
+            .0
+            .borrow_mut()
+            .fill_pending(world, &mut runtime.saves_mut(), &assets);
+    }
+
+    /// A world item's Pickup prompt picks it up for the local player: on
+    /// this device's server at once, or as a request to the server this
+    /// device follows.
+    fn prompt_triggered(
+        &self,
+        runtime: &mut ScriptRuntime,
+        world: &mut World,
+        prompt: InstanceId,
+        _input: &axcenity_script::PromptInput,
+    ) {
+        let is_pickup = world
+            .get(prompt)
+            .is_some_and(|p| p.class() == ClassName::ProximityPrompt && p.name() == "Pickup");
+        let Some(container) = is_pickup
+            .then(|| world_items::world_item_container(world, prompt))
+            .flatten()
+        else {
+            return;
+        };
+        let Some(player) = runtime.local_player() else {
+            return;
+        };
+        let world_item = world
+            .get(container)
+            .and_then(|c| c.parent())
+            .unwrap_or(container);
+        let request = ItemRequest::Pickup { world_item };
+        if runtime.is_client_only() {
+            runtime.run_on(Side::Client, world, |lua| {
+                let (target, args) = request.to_message();
+                system::send_request(lua, request.name(), target, player, args);
+            });
+        } else {
+            self.state.0.borrow_mut().requests.push((player, request));
+            runtime.fire_changes(world);
+        }
     }
 
     fn requested(
@@ -551,11 +910,30 @@ impl GameSystem for ItemService {
         }
         let server = !runtime.is_client_only();
         if server {
-            let mut state = self.state.0.borrow_mut();
-            let ItemState {
-                keeping, ledger, ..
-            } = &mut *state;
-            keeping.restore_pending(world, &mut runtime.saves_mut(), ledger);
+            let assets = runtime.assets();
+            let problems = {
+                let mut state = self.state.0.borrow_mut();
+                state.fill_pending(world, &mut runtime.saves_mut(), &assets);
+                std::mem::take(&mut state.problems)
+            };
+            if !problems.is_empty() {
+                runtime.run_on(Side::Server, world, |lua| {
+                    for problem in problems {
+                        system::warn(lua, problem);
+                    }
+                });
+            }
+            self.sync_worn(runtime, world);
+        }
+        {
+            let assets = runtime.assets();
+            let generation = assets.generation();
+            let local = runtime.local_player();
+            self.state
+                .0
+                .borrow_mut()
+                .grids
+                .refresh(world, &assets, local, generation);
         }
         let store = world.items();
         let changed: Vec<InstanceId> = {

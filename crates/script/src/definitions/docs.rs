@@ -413,6 +413,36 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.",
     ),
     (
+        ClassName::ItemGrid,
+        "Selectable",
+        "If true, keyboard and controller navigation can focus it (CSS :focus). On by default for buttons, text boxes, sliders, toggles and dropdowns.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "NextSelectionUp",
+        "The Id of the element focus moves to when up is pressed while this is focused. Empty picks the nearest selectable element that way.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "NextSelectionDown",
+        "The Id of the element focus moves to when down is pressed while this is focused. Empty picks the nearest selectable element that way.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "NextSelectionLeft",
+        "The Id of the element focus moves to when left is pressed while this is focused. Empty picks the nearest selectable element that way.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "NextSelectionRight",
+        "The Id of the element focus moves to when right is pressed while this is focused. Empty picks the nearest selectable element that way.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "AccessibleName",
+        "The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.",
+    ),
+    (
         ClassName::ScreenGui,
         "Class",
         "Space-separated CSS class names used to style this UI Instance.",
@@ -4263,6 +4293,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "On, and directly in a Player (a Backpack, a Bank), its items are kept with the player's data by UserId (as SaveService:SetPlayerData keeps values) and come back when they join again, before any ItemService change to it. A copy from PlayerSetup has them before PlayerAdded fires. Off: they last only as long as the Player.",
     ),
     (
+        ClassName::ItemContainer,
+        "EquipmentSlots",
+        "Comma-separated slot names (\"Head,Chest,MainHand,OffHand\"): it's equipment, holding one item per slot, each an item whose EquipSlot column names that slot. Items go in with ItemService:Equip, which checks their Requires against its holder (the Model it's in, or its Player's character); while there, their Stat.<name> columns add to the holder's stats and an item with a Tool template is in hand. Empty: not equipment.",
+    ),
+    (
+        ClassName::ItemContainer,
+        "StartingItems",
+        "Its contents when the game starts, comma-separated: \"weapons:sword, potions:heal*3\". Given on the server if it's empty then (what a player kept with SaveWithPlayer comes back first), and to a copy that comes into the Workspace or a Player later, such as a PlayerSetup Backpack or a chest a Script clones. One emptied later isn't filled again. The records are game state; only this text is saved in the project.",
+    ),
+    (
         ClassName::Inventory,
         "Capacity",
         "How many Tools it holds. A full Inventory leaves a touched Tool on the ground, and Add returns false.",
@@ -5757,6 +5797,72 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "On, it shows work going on without saying how far: a piece of fill slides along the bar or spins round the ring, whatever Value is. Turn it off and set Value once you know how far along the work is.",
     ),
     (
+        ClassName::ItemGrid,
+        "Class",
+        "Space-separated CSS class names used to style this UI Instance.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "Id",
+        "The CSS identifier used to style this UI Instance.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "Position",
+        "The top-left position relative to the parent, in scale and pixel offsets.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "Size",
+        "The size relative to the parent, in scale and pixel offsets.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "BackgroundColor",
+        "The background color behind its parts.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "BackgroundTransparency",
+        "The background opacity: 0 is opaque and 1 is transparent.",
+    ),
+    (ClassName::ItemGrid, "Visible", "If false, it's hidden."),
+    (
+        ClassName::ItemGrid,
+        "Interactable",
+        "If false, items can't be dragged from or onto it and it takes no hover; CSS :disabled styles it.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "Tooltip",
+        "Text shown in a small box near the pointer after a short hover. Empty shows none. Style the box with a CSS Tooltip rule, such as #play Tooltip.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "ZIndex",
+        "Its place among its siblings: higher is drawn over lower and takes the pointer first, and equal ones keep their order in the tree. CSS `z-index` wins over it. Whole numbers; 1 by default.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "Rotation",
+        "Degrees clockwise: it's drawn turned around its middle, and clicks hit the turned shape. Layout doesn't change, so its Position and Size are those of the upright box. 0 by default.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "Container",
+        "The ItemContainer it shows. Empty: the local player's container named ContainerName, found on each device.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "ContainerName",
+        "With no Container, it shows the local Player's child with this name (\"Backpack\" by default), so one Screen shows each player their own.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "MovesItems",
+        "If true (the default), an item dropped on it asks the server to move it there: RequestMove from another grid, RequestSwap within one, RequestEquip onto equipment and RequestUnequip off it. Off, only ItemDropped fires, for the game to handle.",
+    ),
+    (
         ClassName::LinearVelocity,
         "Attachment0",
         "The Attachment it pushes or turns, on the part it moves (with everything welded to it).",
@@ -6423,6 +6529,21 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
         "MouseLeave",
         "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.",
     ),
+    (
+        ClassName::ItemGrid,
+        "ItemDropped",
+        "Fires in ClientScripts when an item is dragged onto it from an ItemGrid (this one too), with the record's Id, the grid it came from and the cell it was dropped on (from 1). With MovesItems on, the move has already been asked for.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "MouseEnter",
+        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.",
+    ),
+    (
+        ClassName::ItemGrid,
+        "MouseLeave",
+        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.",
+    ),
 ];
 
 /// What each class is. A `match` with no `_` case, so adding a class won't
@@ -6653,6 +6774,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::ProgressBar => {
             "A bar filled as far as Value is from MinValue to MaxValue, for health, loading and the like. Display only; style the filled part with ::fill."
+        }
+        ClassName::ItemGrid => {
+            "The slots of an ItemContainer, drawn from this device's item records: each record's icon (or name), count and durability, or an equipment container's named slots. Items are dragged between grids. Style a cell with ::slot (its border takes the --rarity-<rarity> colour), the count with ::count and the durability bar with ::fill."
         }
         ClassName::BillboardGui => {
             "UI that floats in the world, parented to a Part or MeshPart and drawn on the screen UI overlay. Size is on-screen; UnitsOffset moves it in world units."
