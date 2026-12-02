@@ -55,6 +55,7 @@ Frame steps (from [Frame schedule](Frame-Schedule.md)): `physics.hold` (network-
 | Step part 1 (#84): forces reset only on pushed bodies, sorted touch merge with a per-collider owner table (`owners.rs`), `set_known_property`, motion-only re-reads, `Changed` skip for unwatched Instances | S10k test runner Physics 6.12 → 4.73 ms, Heartbeat 1.10 → 0.54, frame 8.07 → 6.09 (container) |
 | Own thread pool (#86, #93) | Desktop unpinned S10k Physics 2.71 → 2.19 ms, frame 3.37 → 2.81; rayon's global pool (32 threads) oversubscribed. Steps sharing the pool take turns (fixed a deadlock) |
 | Drag properties (CP6, container, 7 alternating rounds, step medians) | 1k bodies 1.18 → 1.33 ms, 5k 5.10 → 5.37, 10k 10.56 → 10.99: within this container's ±20% swing; recheck on the PC |
+| AP0 baseline (2026-12-02, `51d15fd`; `docs/research/advanced-physics/README.md` §5) | Desktop (9950X3D): S10k Physics 1.4 ms of a 2.0 ms frame; piles of 4k/10k bodies 6.4/18.6 ms a step falling, 5.9/8.1 at rest; 2,000 ball sockets 2.8 ms; raycast across 7.9 µs over 10,000 parts. Server with 8 players: Network send 1.4 ms (S10k) to 3.7 ms (4,000 bodies), as much as physics or more. Cloud container about 2.5–3.5× slower |
 | What's left on S10k | Mostly rapier itself; ~0.8 µs per `World::set_property` in write-back for ~1,100 moving parts; 58% of S10k frame instructions are physics (PR #59 Callgrind) |
 
 `parallel` costs a little in tiny scenes (`vehicle` 0.05–0.07 → 0.19 ms).
@@ -82,6 +83,8 @@ rapier keeps its defaults (4 iterations, a stabilization pass): fewer made stack
 - Ragdolls can push a joint past its limit for a few frames on a hard landing.
 - Lag compensation (Phase 81) not built.
 - One friction coefficient (no separate static friction); acceleration isn't a property (CP6).
+- Water has no physical effect (no buoyancy, drag or swimming; `Swimming` is reserved), there are no force volumes besides the global wind, and characters can't push or ride dynamic bodies (EA05-05). The advanced physics program's AP0 audit plans these (`docs/research/advanced-physics/README.md`).
+- The vendored rapier 0.36.1 includes a soft-body solver (`vendor/rapier3d/src/dynamics/soft_body/`: ropes, cloth, volumes, attachments to rigid bodies, tearing) that the engine doesn't use yet; AP0 measured it (a 64-particle rope 0.07 ms a step, a 32 × 32 cloth ~2 ms on the cloud container) and plans ropes and cloth on it.
 
 ## Development guidance
 
