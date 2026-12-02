@@ -1158,11 +1158,18 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
     ValueType {
         class: "ItemService",
         doc: "Items as records (feature expansion AE-01.2), from `game:GetService(\"ItemService\")`. An item is a row of an `items` data table, named `\"table:key\"` (MaxStack, Weight, Category, Durability); ItemContainers hold its records. Scripts change them, each change all or nothing, returning `true` or `false` and why; both sides read them.",
-        fields: &[Field {
-            name: "Changed",
-            ty: "Signal",
-            doc: "Fires on both sides after a container's items change: `function(container) ... end`.",
-        }],
+        fields: &[
+            Field {
+                name: "Changed",
+                ty: "Signal",
+                doc: "Fires on both sides after a container's items change, on a player's device when the server's change arrives: `function(container) ... end`.",
+            },
+            Field {
+                name: "RequestRefused",
+                ty: "Signal",
+                doc: "Fires on the server when it turns down a player's request (`RequestMove`, `RequestSplit`, `RequestSwap`): `function(player, why) ... end`.",
+            },
+        ],
         operators: &[],
         methods: &[
             Function {
@@ -1263,6 +1270,33 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 doc: "What the container's items weigh together.",
                 params: &[("container", "Instance")],
                 returns: "number",
+            },
+            Function {
+                name: "RequestMove",
+                doc: "From a ClientScript: asks the server to move `count` (all) of the record `id` between two containers the local player may use (their own, under their Player or character, or a Public one within 12 studs of their character). The server checks again and runs `Move`; returns whether it asked. A refusal fires `RequestRefused` on the server.",
+                params: &[
+                    ("from", "Instance"),
+                    ("to", "Instance"),
+                    ("id", "number"),
+                    ("count", "number?"),
+                ],
+                returns: "boolean",
+            },
+            Function {
+                name: "RequestSplit",
+                doc: "From a ClientScript: asks the server to split `count` off the record `id`, as `Split` does, in a container the local player may use. Returns whether it asked.",
+                params: &[
+                    ("container", "Instance"),
+                    ("id", "number"),
+                    ("count", "number"),
+                ],
+                returns: "boolean",
+            },
+            Function {
+                name: "RequestSwap",
+                doc: "From a ClientScript: asks the server to swap two slots (from 1), as `Swap` does, in a container the local player may use. Returns whether it asked.",
+                params: &[("container", "Instance"), ("a", "number"), ("b", "number")],
+                returns: "boolean",
             },
         ],
     },

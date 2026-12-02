@@ -4103,6 +4103,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "The item category it takes, and those under it (\"Weapon\" takes Weapon.Sword), from each item's Category column. Empty: any.",
     ),
     (
+        ClassName::ItemContainer,
+        "Public",
+        "On, every player's device gets its records, as a chest's, and players may move items in and out of it from within 12 studs. Off, only the player it's under (inside their Player or their character) gets them. A container under ServerStorage or ServerScriptService reaches no device.",
+    ),
+    (
         ClassName::Inventory,
         "Capacity",
         "How many Tools it holds. A full Inventory leaves a touched Tool on the ground, and Add returns false.",
