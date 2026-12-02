@@ -43,6 +43,7 @@ TESTS = [
     ("axcenity-script", "memory_limit_tests"),
     ("axcenity-updater", None),
     ("axcenity-plugins", None),
+    ("axcenity-convert", None),
     ("axcenity-toolbox", "guard"),
     ("axcenity-toolbox", "download"),
     ("axcenity-project", "user_templates"),
@@ -213,7 +214,7 @@ def cmd_tests(args: argparse.Namespace) -> int:
         if wanted and pkg not in wanted and pkg.removeprefix("axcenity-") not in wanted:
             continue
         cmd = ["cargo", "test", "-p", pkg, "--lib"]
-        if pkg in ("axcenity-relay", "axcenity-updater", "axcenity-shield", "axcenity-plugins"):
+        if pkg in ("axcenity-relay", "axcenity-updater", "axcenity-shield", "axcenity-plugins", "axcenity-convert"):
             cmd = ["cargo", "test", "-p", pkg]
         if name:
             cmd.append(name)

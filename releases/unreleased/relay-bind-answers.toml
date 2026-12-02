@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "networking"
+title = "The relay answers a player's repeated join requests at most five times a second"
+details = "A relay answered every `Bind` from an address it already knew, with an answer several times the request's size, so someone could forge requests from another computer's address and have the relay send it traffic at any rate. An address now gets at most one answer every 200 ms; players ask every 250 ms, so joining is unchanged."
+features = ["networking.multiplayer"]
+prs = [748]
