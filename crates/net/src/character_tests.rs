@@ -87,8 +87,8 @@ pub(crate) struct Device {
     pub(crate) scripts: ScriptRuntime,
     pub(crate) network: Network,
     pub(crate) characters: Controllers,
-    physics: Physics,
-    assets: Assets,
+    pub(crate) physics: Physics,
+    pub(crate) assets: Assets,
     pub(crate) log: Vec<String>,
 }
 

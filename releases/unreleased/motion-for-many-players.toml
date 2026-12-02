@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "networking"
+title = "Servers send moving parts to many players for less"
+details = "A server reads each moving part once a frame for all its players, and sorts only the parts each player's share of bandwidth can carry. Players get exactly what they did; a 32-player server's frame took about half as long in our tests, under every Shield profile."
+features = ["networking.multiplayer"]
+prs = [745]
