@@ -4041,6 +4041,13 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         ("CrouchHeight", Value::Number(3.0)),
         // 0 to 1: how much of its walk or run speed it keeps crouched.
         ("CrouchSpeedScale", Value::Number(0.5)),
+        // Advanced physics AP1d. In swimmable water this deep (a share of
+        // its height, from its feet: 0.7 is the chest) the character swims.
+        ("SwimDepth", Value::Number(0.7)),
+        // Units a second it swims across, and up or down (Jump rises to
+        // the surface, Crouch dives).
+        ("SwimSpeed", Value::Number(12.0)),
+        ("SwimVerticalSpeed", Value::Number(8.0)),
         // True while it sits on a Seat. Set false to stand it up.
         ("Sit", Value::Bool(false)),
         // Phase 46. Where a controller that doesn't receive input walks:
