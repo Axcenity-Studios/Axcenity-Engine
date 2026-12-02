@@ -643,3 +643,76 @@ fn water_brush_falloff_blends_existing_water_levels_smoothly() {
         "falloff smoothly blends water levels: center={center}, mid={mid}, outside={outside}"
     );
 }
+
+/// The Grass brush paints one type, replaces another painted under it,
+/// erases one type or all, and leaves heights and paint alone.
+#[test]
+fn the_grass_brush_paints_replaces_and_erases_one_type() {
+    let (mut data, placement) = flat(0.2);
+    let brush = Brush {
+        radius: 6.0,
+        falloff: 0.0,
+        strength: 1.0,
+        ..Brush::default()
+    };
+    let middle = Vec3::new(0.0, 20.0, 0.0);
+    let heights = data.heights().to_vec();
+    let paint = data.paint().to_vec();
+    let lawn = Operation::Grass {
+        slot: 1,
+        erase: false,
+        all: false,
+    };
+    let rect = apply(&mut data, &placement, &brush, &lawn, middle);
+    assert!(!rect.is_empty());
+    assert_eq!(data.heights(), heights.as_slice());
+    assert_eq!(data.paint(), paint.as_slice());
+    assert_eq!(data.grass_at(32, 32, 1), 1.0);
+    assert_eq!(data.grass_at(2, 2, 1), 0.0, "outside the brush");
+    // Painting it again changes nothing, so marks no chunk.
+    assert!(apply(&mut data, &placement, &brush, &lawn, middle).is_empty());
+    // Another type painted over it takes its place.
+    let meadow = Operation::Grass {
+        slot: 4,
+        erase: false,
+        all: false,
+    };
+    apply(&mut data, &placement, &brush, &meadow, middle);
+    assert_eq!(data.grass_at(32, 32, 4), 1.0);
+    assert_eq!(data.grass_at(32, 32, 1), 0.0);
+    // Erasing another type leaves this one.
+    let erase_lawn = Operation::Grass {
+        slot: 1,
+        erase: true,
+        all: false,
+    };
+    assert!(apply(&mut data, &placement, &brush, &erase_lawn, middle).is_empty());
+    assert_eq!(data.grass_at(32, 32, 4), 1.0);
+    let erase_all = Operation::Grass {
+        slot: 1,
+        erase: true,
+        all: true,
+    };
+    apply(&mut data, &placement, &brush, &erase_all, middle);
+    assert!(!data.has_grass());
+}
+
+#[test]
+fn a_light_grass_brush_blends_and_keeps_the_total_within_the_ground() {
+    let mut sample = [0u8; axcenity_core::MAX_GRASS_TYPES];
+    sample[0] = 200;
+    let once = grass_sample(sample, 3, false, false, 0.25);
+    assert!(once[3] > 0 && once[3] < 255);
+    let total: u32 = once.iter().map(|&w| u32::from(w)).sum();
+    assert!(total <= 255, "{once:?}");
+    // A very light brush still moves it a step each stamp, and gets there.
+    let mut weights = [0u8; axcenity_core::MAX_GRASS_TYPES];
+    for _ in 0..300 {
+        weights = grass_sample(weights, 2, false, false, 0.001);
+    }
+    assert_eq!(weights[2], 255);
+    for _ in 0..300 {
+        weights = grass_sample(weights, 2, true, false, 0.001);
+    }
+    assert_eq!(weights[2], 0);
+}
