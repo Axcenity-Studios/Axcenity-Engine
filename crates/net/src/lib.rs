@@ -30,6 +30,7 @@ mod game;
 mod handshake;
 mod host_socket;
 mod identity;
+mod item_sync;
 pub mod limits;
 mod motion;
 mod movement;
@@ -131,6 +132,8 @@ mod emulate_tests;
 #[cfg(test)]
 mod face_sync_tests;
 #[cfg(test)]
+mod item_sync_tests;
+#[cfg(test)]
 mod lag_tests;
 #[cfg(test)]
 mod motion_log_tests;
@@ -180,6 +183,8 @@ mod steam_tests;
 mod streaming_load_tests;
 #[cfg(test)]
 mod streaming_tests;
+#[cfg(test)]
+mod swim_tests;
 #[cfg(test)]
 mod terrain_sync_tests;
 #[cfg(test)]
