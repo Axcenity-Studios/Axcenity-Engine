@@ -10,7 +10,7 @@ The animation production work of 2026-11-14 also used the names AP1–AP7 ([anim
 - **The biggest finding: our vendored rapier 0.36.1 already contains a complete soft-body solver** (`vendor/rapier3d/src/dynamics/soft_body/`, about 25,700 lines): ropes, cloth, tubes and tetrahedral volumes, pinned particles, two-way attachment to rigid bodies, contacts with rigid colliders, shape matching, volume preservation, corotational and Neo-Hookean elasticity, plasticity, tearing, sleeping and a NaN quarantine, solved in the same island as the rigid bodies. It is compiled in and unused. AP6 and AP7 should build on it instead of a new XPBD solver (section 6.6). AP0 measured it at the engine's scale (section 5.4).
 - **Genuinely missing**: any physical effect of water (it is GPU-only), swimming, force volumes beyond the global wind, characters pushing or riding dynamic bodies (EA05-05), the movement niceties (coyote time, buffering, acceleration, air control, multiple jumps), traversal (ladders, mantling, ledges), progressive or partial destruction, drivetrains and watercraft, ropes and cloth as Instances, active ragdolls and soft bodies as Instances.
 - **Two things in the brief conflict with the code or the policy** and are re-planned (section 7): characters are kinematic ray-probe controllers stepped once a frame (ADR-0007), so swimming and new movement are controller modes rather than physics-solver work; and mobile and VR are deferred by the development policy and being assessed by the AXP thread, so this program keeps costs configurable but claims no platform.
-- **Baseline** (section 5): physics is 75% to 90% of the frame on every physics-heavy scene, and it scales with awake bodies and contacts (a 10,000-body pile: 46 ms a step falling, 18 ms at rest, on the cloud container). Our own sync and write-back are under a millisecond. On a server with 8 players, sending the world costs as much as physics once bodies move (4.5 ms on S10k, 11 ms with 4,000 bodies), so destruction and ropes are budgeted on the server's network step too. rapier's soft bodies are stable at our scale: a 64-particle rope is 0.07 ms a step, a 32 × 32 cloth about 2 ms on the container. Desktop numbers (Ryzen 9 9950X3D) are being measured now and will be added to this file.
+- **Baseline** (section 5): physics is 75% to 90% of the frame on every physics-heavy scene, and it scales with awake bodies and contacts (a 10,000-body pile: 46 ms a step falling, 18 ms at rest, on the cloud container). Our own sync and write-back are under a millisecond. On a server with 8 players, sending the world costs as much as physics once bodies move (4.5 ms on S10k, 11 ms with 4,000 bodies), so destruction and ropes are budgeted on the server's network step too. rapier's soft bodies are stable at our scale: a 64-particle rope is 0.07 ms a step, a 32 × 32 cloth about 2 ms on the container. On the reference desktop (Ryzen 9 9950X3D) S10k's frame is 2.0 ms with 1.4 ms of physics, and the server with 8 players and 4,000 bodies spends 3.7 ms sending against 2.6 ms of physics.
 - **Recommendation**: approve AP1 (water and buoyancy) in the shape of section 8.1, starting with one shared, GPU-free water query; and answer the decisions in section 10, the first being what density water has against Plastic's 1.0.
 
 ## 2. Method
@@ -142,10 +142,10 @@ Research only, as the brief says. rapier has no fluid solver; runtime fracture w
 
 | Machine | CPU | Memory | OS | Build |
 |---|---|---|---|---|
-| Cloud container (this report's numbers) | 4 vCPU Xeon (about 2.5× slower than the desktop by earlier runs) | 15 GB | Linux 6.18 | `51d15fd`, `cargo build --release` (optimized + debuginfo), Rust 1.97.0 |
-| Fedora desktop (pending) | AMD Ryzen 9 9950X3D, 16 cores / 32 threads | 60 GB | Fedora 45, kernel 7.3.6 | same commit, built in `Axcenity-Engine-physics` (a separate worktree) |
+| Cloud container | 4 vCPU Xeon (about 2.5× slower than the desktop by earlier runs) | 15 GB | Linux 6.18 | `51d15fd`, `cargo build --release` (optimized + debuginfo), Rust 1.97.0 |
+| Fedora desktop (the reference) | AMD Ryzen 9 9950X3D, 16 cores / 32 threads, governor `performance` | 60 GB | Fedora 45, kernel 7.3.6 | `51d15fd` plus the ignored `ap0_` tests (`1ee96a5`), same build, in a separate worktree |
 
-Methodology: each host's `--bench 600` (60-frame warm-up, 600 frames at a fixed 1/60 s of game time each), two rounds, the median of each run reported; the container varies ±20% between sessions, so it is for shape, and later phases compare on the same machine back to back.
+Desktop conditions (2026-12-02, 21:50 local): an idle Windows VM stayed resident (16 GB, not among the top 20 processes by CPU); load 0.7 at the start, 98.8% idle. Methodology: each host's `--bench 600` (60-frame warm-up, 600 frames at a fixed 1/60 s of game time each), two rounds, the median of each run reported; the container varies ±20% between sessions, so it is for shape, and later phases compare on the same machine back to back.
 
 ### 5.2 Whole-engine scenes
 
@@ -159,6 +159,21 @@ Methodology: each host's `--bench 600` (60-frame warm-up, 600 frames at a fixed 
 | Bodies mainstream (4,000) | 11.33 / 14.15 | 23.9 / 29.0 | 9.80 / 12.70 | 0.90 / 1.63 | – | 39 / 31 | 36 / 28 | 120 |
 | Bodies high (10,000) | 36.01 / 38.41 | 66.3 / 71.9 | 30.07 / 31.10 | 3.40 / 3.94 | – | 14 / 13 | 13 / 12 | 289 |
 | Bodies mainstream, server + 8 clients | 22.26 / 24.78 | 42.9 / 49.3 | 10.27 / 11.51 | – | 10.82 / 11.59 | 21 / 15 | 19 / 7 | 136 |
+
+The same on the desktop:
+
+| Scene (desktop, rounds 1 / 2) | Frame p50 ms | Frame p99 ms | Physics ms | Characters ms | Network send ms | 1% low fps | 0.1% low fps | Peak memory MB |
+|---|---|---|---|---|---|---|---|---|
+| S10k, test runner | 2.02 / 1.98 | 3.96 / 3.94 | 1.43 / 1.39 | 0.17 / 0.16 | – | 233 / 232 | 212 / 196 | 227 |
+| S10k, headless server | 1.95 / 1.74 | 3.45 / 3.44 | 1.55 / 1.35 | – | 0.05 / 0.05 | 274 / 268 | 247 / 258 | 186 |
+| S10k, server + 8 clients | 3.15 / 3.23 | 5.23 / 5.08 | 1.38 / 1.45 | – | 1.36 / 1.37 | 180 / 186 | 173 / 177 | 244 |
+| Crowd | 2.18 / 2.24 | 3.27 / 3.43 | 1.56 / 1.62 | 0.00 / 0.00 | – | 272 / 271 | 208 / 251 | 84 |
+| Bodies low (1,000) | 0.82 / 0.74 | 1.30 / 1.38 | 0.64 / 0.56 | 0.06 / 0.06 | – | 663 / 654 | 564 / 573 | 46 |
+| Bodies mainstream (4,000) | 3.42 / 3.27 | 5.90 / 5.47 | 2.54 / 2.53 | 0.36 / 0.32 | – | 165 / 174 | 161 / 162 | 122 |
+| Bodies high (10,000) | 12.13 / 11.93 | 18.8 / 18.7 | 9.63 / 9.66 | 1.38 / 1.36 | – | 52 / 53 | 51 / 51 | 289 |
+| Bodies mainstream, server + 8 clients | 7.46 / 7.46 | 9.86 / 10.02 | 2.62 / 2.64 | – | 3.65 / 3.71 | 99 / 97 | 95 / 93 | 136 |
+
+Traffic with 8 players, all channels, at the bench's 1/60 s a frame: S10k 5.45 kB a frame to all (snapshot 1.02 MB, all in after 19 frames), bodies mainstream 14.9 kB (snapshot 486 kB, 10 frames); the desktop's clients read for 0.02 to 0.035 ms a frame. Each run is 600 frames, so a 0.1% low is about the single worst frame: indicative only.
 
 ### 5.3 Focused physics scenes
 
@@ -178,6 +193,21 @@ Methodology: each host's `--bench 600` (60-frame warm-up, 600 frames at a fixed 
 
 Queries over a 100 × 100 grid of 10,000 anchored parts (each the mean of thousands of calls, `api.rs`'s `raycast`, `shapecast`, `parts_in_*`): raycast straight down 40 units **3.8 µs**; raycast across the grid 60 units **21.1 µs**; spherecast radius 1 down **8.7 µs**; `parts_in_radius` radius 8 **50.2 µs**; `parts_in_box` 16 units **64.4 µs**. A buoyancy or volume pass that asked one query per body would cost 1,000 × 4 µs = 4 ms; section 8.1 avoids that by using rapier's own sensor pairs.
 
+On the desktop (one run; the falling 1,000 pile, the downward raycast and the rope weren't in the run's report):
+
+| Scene (desktop) | Step median ms | Step p99 ms | Worst ms |
+|---|---|---|---|
+| Pile of 1,000 at rest | 1.13 | 1.33 | 1.40 |
+| Pile of 4,000, falling | 6.43 | 8.74 | 9.99 (first step 10.0) |
+| Same pile at rest | 5.88 | 6.58 | 6.92 |
+| Pile of 10,000, falling | 18.63 | 23.4 | 23.8 (first step 31.3) |
+| Same pile at rest | 8.13 | 10.5 | 11.4 |
+| 2,000 ball sockets | 2.77 | 4.60 | 4.91 |
+| 500 welded assemblies of 4 | 1.25 | 2.52 | 3.03 (first step 5.8) |
+| 32 cars driving | 0.55 | 0.67 | 0.71 |
+
+Desktop queries: raycast across 60 units **7.9 µs**, spherecast **4.3 µs**, `parts_in_radius` **21.3 µs**, `parts_in_box` **23.9 µs**.
+
 ### 5.4 rapier's soft bodies at the engine's scale
 
 Each in a plain rapier `PhysicsWorld` (gravity −196.2, the engine's), 600 steps of 1/60 s, on the cloud container, one thread (`ap0_rapier_soft_bodies`). Every particle stayed finite in every case.
@@ -188,8 +218,11 @@ Each in a plain rapier `PhysicsWorld` (gravity −196.2, the engine's), 600 step
 | Cloth 10 × 10 units, top row pinned | 32 × 32 = 1,024 | 1.26 | 1.94 | 3.37 | 5.76 |
 | Cloth 10 × 10 units, top row pinned | 64 × 64 = 4,096 | 5.29 | 5.94 | 13.8 | 21.8 |
 | Jelly cube 4 units, dropped on a floor | 6 × 6 × 6 = 216 | 0.54 | 0.003 (asleep) | 4.04 | 8.19 |
+| *Desktop:* cloth 32 × 32 | 1,024 | 0.73 | 1.01 | 1.42 | 3.07 |
+| *Desktop:* cloth 64 × 64 | 4,096 | 3.28 | 3.03 | 4.26 | 9.87 |
+| *Desktop:* jelly cube | 216 | 0.34 | 0.002 (asleep) | 1.69 | 1.91 |
 
-So a rope is nearly free, a 32 × 32 cloth is about a cape's worth at ~2 ms on this container (likely ~0.8 ms on the desktop by the usual 2.5× ratio), and a 64 × 64 cloth is too dear for a default. The jelly cube's p99 is while it moves; it sleeps once it settles, as rigid bodies do. These are rapier's defaults (no tuning, no self contacts); AP6.1 measures tuned settings on the desktop.
+So a rope is nearly free, a 32 × 32 cloth is about a cape's worth at ~2 ms on the container and 1.0 ms on the desktop (one thread: rapier's soft bodies gain less from cores than its rigid bodies), and a 64 × 64 cloth at 3 ms on the desktop is too dear for a default. The jelly cube's p99 is while it moves; it sleeps once it settles, as rigid bodies do. These are rapier's defaults (no tuning, no self contacts); AP6.1 measures tuned settings on the desktop.
 
 ### 5.5 What the numbers say
 
@@ -328,7 +361,7 @@ Reports with prototypes, after AP6/AP7, as the brief says.
 | Server network send, 8 players | no more than today's +10% | no more than today's +10% on bodies mainstream | `Network send` stage, `--bench-clients 8` |
 | Bandwidth | ≤ 24 kB/s per player of motion (today's budget) | same, with priority | `--bench-clients` |
 
-These are set from this baseline and will be revisited when the desktop numbers are in (section 5.1).
+These are set from this baseline, desktop and cloud (section 5); each phase's PR measures against the desktop column.
 
 ## 9. Compatibility and other risks
 
