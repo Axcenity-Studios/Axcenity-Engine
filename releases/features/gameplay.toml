@@ -47,3 +47,15 @@ docs = "docs/scripting/api-dialogue.md"
 version = "unreleased"
 evidence = "reconstructed"
 source = "commit fcd181d7 (Dialogue and Quests), after v0.1.0-alpha.3"
+
+[[feature]]
+id = "gameplay.framework"
+name = "Gameplay framework"
+subsystem = "gameplay"
+description = "Shared conditions, factions and other building blocks for abilities, quests, shops and AI."
+status = "active"
+docs = "docs/scripting/api-gameplay.md"
+[feature.introduced]
+version = "unreleased"
+evidence = "verified"
+source = "PR #711"

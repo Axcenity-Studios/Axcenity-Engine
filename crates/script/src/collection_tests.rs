@@ -268,3 +268,29 @@ fn value_objects_hold_their_value_and_changed_fires_with_the_new_value() {
     assert_eq!(lines(&mut runtime), ["nil"]);
     let _ = Vector3::default();
 }
+
+#[test]
+fn tags_under_a_prefix_are_found_from_lua() {
+    let mut world = World::new();
+    let stunned = part(&mut world, "Stunned");
+    world.add_tag(stunned, "Status.Stunned").unwrap();
+    let bar = part(&mut world, "Bar");
+    world.add_tag(bar, "StatusBar").unwrap();
+    let mut runtime = ScriptRuntime::new();
+    start(
+        &mut runtime,
+        &mut world,
+        "Tags",
+        r#"
+local tags = game:GetService("TagService")
+print(world.Stunned:HasTagUnder("Status"), world.Bar:HasTagUnder("Status"))
+print(world.Stunned:HasTag("Status"), tags:HasTagUnder(world.Stunned, "Status"))
+local found = tags:GetTaggedUnder("Status")
+print(#found, found[1].Name)
+"#,
+    );
+    assert_eq!(
+        lines(&mut runtime),
+        ["true false", "false true", "1 Stunned"]
+    );
+}

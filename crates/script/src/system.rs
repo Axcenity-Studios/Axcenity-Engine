@@ -159,8 +159,14 @@ pub trait GameSystem: Any {
 /// `ScriptRuntime::new` lacks them, so `script`'s definition tests skip
 /// them and the `gameplay` crate's tests check them instead.
 #[doc(hidden)]
-pub const DESCRIBED_SYSTEM_SERVICES: &[&str] =
-    &["Cleanup", "DialogueService", "QuestService", "PathService"];
+pub const DESCRIBED_SYSTEM_SERVICES: &[&str] = &[
+    "Cleanup",
+    "DialogueService",
+    "QuestService",
+    "PathService",
+    "GameplayService",
+    "FactionService",
+];
 
 /// Value types the API definitions describe that game systems make (a
 /// PathService's `Path`), skipped and checked as
@@ -177,6 +183,8 @@ pub const DESCRIBED_SYSTEM_METHODS: &[(ClassName, &str)] = &[
     (ClassName::Ability, "Activate"),
     (ClassName::Ability, "Cancel"),
     (ClassName::Model, "ApplyEffect"),
+    (ClassName::Model, "GetStatBase"),
+    (ClassName::Model, "SetStatBase"),
     (ClassName::Health, "TakeDamage"),
     (ClassName::Health, "Heal"),
     (ClassName::Humanoid, "MoveTo"),
