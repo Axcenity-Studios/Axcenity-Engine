@@ -808,6 +808,9 @@ pub struct Viewport {
     /// True from the left button going down with a terrain brush until
     /// it's let go.
     terrain_stroke: bool,
+    /// The selected Fracture's pieces and connections (AP3d), kept while
+    /// its part doesn't change.
+    fracture_view: crate::fracture_view::FractureView,
     /// The left button went down over the viewport for a plugin and is held.
     plugin_press: bool,
     /// Terrains' chunk meshes and weights, kept between frames, and the
@@ -962,6 +965,7 @@ impl Viewport {
                 particles
             },
             terrain_stroke: false,
+            fracture_view: Default::default(),
             plugin_press: false,
             terrain: TerrainCache::new(),
             character_look: (0.0, 0.0),
@@ -1817,6 +1821,12 @@ impl Viewport {
             selection,
             overlays.constraints,
         );
+        if !game_playing
+            && let Some(fracture) = crate::fracture_view::shown(world, selection)
+            && let Some(view) = self.fracture_view.connections(world, assets, fracture)
+        {
+            crate::fracture_view::paint(&ui.painter_at(rect), &screen, view);
+        }
         if tool.is_some() {
             let adding = self
                 .spline_drag
