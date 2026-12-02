@@ -61,7 +61,8 @@ pub use face_sync::{LIP_SYNC_DRIFT, WireExpression, WireFace, WireFaceLayer, Wir
 pub use game::{Network, PeerStats, ScriptCode};
 pub use handshake::{GameInfo, Message, Peer, Refusal, class_defaults};
 pub use motion::{
-    DELAY, ENTRY_BYTES, MOTION_BUDGET, Motion, MotionSender, PartState, SETTLE_TIME, Smoother,
+    DELAY, ENTRY_BYTES, MOTION_BUDGET, Motion, MotionSender, MotionStates, PartState, SETTLE_TIME,
+    Smoother,
 };
 pub use ownership::{
     ASSEMBLY_SPEED, CharacterCheck, Owned, OwnedSender, Received, Sender, TELEPORT_DISTANCE,
@@ -152,6 +153,8 @@ mod replay_tests;
 mod replication_tests;
 #[cfg(test)]
 mod secure_tests;
+#[cfg(test)]
+mod server_load_bench;
 #[cfg(test)]
 mod shield_detection_tests;
 #[cfg(test)]
