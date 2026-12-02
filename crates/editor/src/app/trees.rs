@@ -265,6 +265,218 @@ pub(crate) fn tree_files_named(
     })
 }
 
+/// `axcenity-editor --grow-trees <project folder> [<name>...]`: grows each
+/// named tree's model in the project's trees folder, without a window, as
+/// Insert ▸ Nature would: a species (`Oak`, `Dead Tree` or `DeadTree`)
+/// writes its recipe the first time, any other name is a recipe already
+/// there (`assets/trees/<name>.axtree`), and `<name>=<species>[,seed=<n>]
+/// [,height=<units>][,detail=<share>][,bark=<share>][,girth=<share>]
+/// [,spread=<share>]` writes `<name>`'s recipe as that species with another
+/// seed, its trunk made that long (`TreeRecipe::set_height`: leaves keep
+/// their size), with every level's triangle budget scaled by `detail`, its
+/// bark's corners and rings by `bark`, its trunk's and limbs' thickness by
+/// `girth` and the length of the limbs off its trunk by `spread`, unless the
+/// recipe there is that already. With no names, every recipe there.
+/// A model is grown again only when it's older than its recipe, so a project's build scripts can call this each run. Prints
+/// one JSON line a tree: its name, model, size in units, triangles by
+/// level of detail (then the stand-in's), its trunk's radius at the ground
+/// in units, and whether it was grown now.
+pub(crate) const GROW_FLAG: &str = "--grow-trees";
+
+pub(crate) fn grow_trees_from_command_line(
+    mut args: impl Iterator<Item = std::ffi::OsString>,
+) -> bool {
+    let Some(project) = args.next().map(PathBuf::from) else {
+        eprintln!(
+            "usage: axcenity-editor {GROW_FLAG} <project folder> [<species> | <recipe> | \
+             <name>=<species>[,seed=<n>][,height=<units>][,detail=<share>][,bark=<share>]\
+             [,girth=<share>][,spread=<share>]...]"
+        );
+        return false;
+    };
+    if !project.is_dir() {
+        eprintln!("{GROW_FLAG}: `{}` is not a folder", project.display());
+        return false;
+    }
+    let mut names: Vec<String> = args.map(|a| a.to_string_lossy().into_owned()).collect();
+    if names.is_empty() {
+        let folder = project.join(TREES_FOLDER);
+        let mut found: Vec<String> = std::fs::read_dir(&folder)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|entry| {
+                let path = entry.path();
+                if path.extension()? != "axtree" {
+                    return None;
+                }
+                Some(path.file_stem()?.to_string_lossy().into_owned())
+            })
+            .collect();
+        found.sort();
+        if found.is_empty() {
+            eprintln!(
+                "{GROW_FLAG}: no recipes in `{}`; name a species",
+                folder.display()
+            );
+            return false;
+        }
+        names = found;
+    }
+    let mut all_grown = true;
+    for name in names {
+        match grow_one(&project, &name) {
+            Ok(line) => println!("{line}"),
+            Err(error) => {
+                eprintln!("{GROW_FLAG}: {name}: {error}");
+                all_grown = false;
+            }
+        }
+    }
+    all_grown
+}
+
+/// The recipe `<species>[,seed=<n>][,height=<units>][,detail=<share>][,bark=<share>]`
+/// names (see [`grow_trees_from_command_line`]).
+fn recipe_from_spec(spec: &str) -> Result<TreeRecipe, String> {
+    let mut parts = spec.split(',');
+    let species_name = parts.next().unwrap_or_default();
+    let species = species_named(species_name)
+        .or_else(|| {
+            Preset::ALL
+                .into_iter()
+                .find(|preset| preset.file_stem().eq_ignore_ascii_case(species_name.trim()))
+        })
+        .ok_or_else(|| format!("`{species_name}` is not a species"))?;
+    let mut recipe = TreeRecipe::preset(species);
+    for part in parts {
+        let (key, value) = part
+            .split_once('=')
+            .ok_or_else(|| format!("`{part}` is not key=value"))?;
+        let number = |value: &str| {
+            value
+                .trim()
+                .parse::<f64>()
+                .ok()
+                .filter(|n| n.is_finite() && *n >= 0.0)
+                .ok_or_else(|| format!("`{key}` must be a number, not `{value}`"))
+        };
+        match key.trim() {
+            "seed" => recipe.seed = number(value)? as u64,
+            "height" => recipe.set_height(number(value)? as f32),
+            "detail" => {
+                let share = number(value)?;
+                let scaled =
+                    |triangles: u32| (f64::from(triangles) * share).round().max(1.0) as u32;
+                recipe.mesh.triangles = scaled(recipe.mesh.triangles);
+                for lod in recipe.mesh.lods.iter_mut().chain(&mut recipe.mesh.proxy) {
+                    lod.triangles = scaled(lod.triangles);
+                }
+            }
+            "bark" => {
+                // Coarser bark: fewer corners round a limb and rings
+                // farther apart, so a tall tree's bark doesn't take its
+                // leaves' share of the triangle budget.
+                let share = (number(value)? as f32).max(0.05);
+                recipe.mesh.radial_per_stud *= share;
+                recipe.mesh.segment_length = (recipe.mesh.segment_length / share).clamp(0.2, 8.0);
+            }
+            "girth" => {
+                // Thinner or thicker trunk and limbs (limbs are shares of
+                // what they grow on), keeping the same limbs: the
+                // thinnest made goes with them.
+                let share = (number(value)? as f32).max(0.01);
+                recipe.trunk.radius *= share;
+                recipe.mesh.min_radius *= share;
+                for lod in recipe.mesh.lods.iter_mut().chain(&mut recipe.mesh.proxy) {
+                    lod.min_radius *= share;
+                }
+            }
+            "spread" => {
+                // A narrower or wider crown: the limbs off the trunk
+                // longer or shorter (those beyond are shares of them).
+                let share = (number(value)? as f32).max(0.05);
+                if let Some(level) = recipe.levels.first_mut() {
+                    level.length *= share;
+                }
+            }
+            other => {
+                return Err(format!(
+                    "unknown setting `{other}` (seed, height, detail, bark, girth, spread)"
+                ));
+            }
+        }
+    }
+    Ok(recipe)
+}
+
+/// One tree for [`grow_trees_from_command_line`], as its JSON line.
+fn grow_one(project: &Path, name: &str) -> Result<String, String> {
+    if let Some((stem, spec)) = name.split_once('=') {
+        let stem = stem.trim();
+        if stem.is_empty()
+            || !stem
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        {
+            return Err(format!(
+                "`{stem}` can't name a recipe file (letters, digits, _ and -)"
+            ));
+        }
+        let mut recipe = recipe_from_spec(spec)?;
+        recipe.name = stem.to_owned();
+        let folder = project.join(TREES_FOLDER);
+        std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        let path = folder.join(format!("{stem}.axtree"));
+        let json = recipe.to_json();
+        // Written only when it changes, so its model isn't grown again.
+        if std::fs::read_to_string(&path).ok().as_deref() != Some(json.as_str()) {
+            std::fs::write(&path, json).map_err(|e| e.to_string())?;
+        }
+        return grow_one(project, stem);
+    }
+    let species = species_named(name).or_else(|| {
+        Preset::ALL
+            .into_iter()
+            .find(|preset| preset.file_stem().eq_ignore_ascii_case(name.trim()))
+    });
+    let files = match species {
+        Some(preset) => tree_files(project, preset)?,
+        None => {
+            let recipe = project.join(TREES_FOLDER).join(format!("{name}.axtree"));
+            if !recipe.is_file() {
+                return Err(format!(
+                    "not a species, and `{}` isn't there",
+                    recipe.display()
+                ));
+            }
+            tree_files_named(project, name, || unreachable!("the recipe is there"))?
+        }
+    };
+    let stem = files
+        .mesh_id
+        .rsplit('/')
+        .next()
+        .and_then(|file| file.strip_suffix(".glb"))
+        .unwrap_or(name);
+    let text = std::fs::read_to_string(project.join(TREES_FOLDER).join(format!("{stem}.axtree")))
+        .map_err(|e| e.to_string())?;
+    let recipe = TreeRecipe::from_json(&text).map_err(|e| e.to_string())?;
+    let tree = tree::generate(&recipe, 0);
+    let mut triangles: Vec<usize> = tree.levels.iter().map(|level| level.triangles()).collect();
+    triangles.extend(tree.proxy.as_ref().map(|proxy| proxy.triangles()));
+    Ok(serde_json::json!({
+        "name": stem,
+        "mesh": files.mesh_id,
+        "size": [files.size.x, files.size.y, files.size.z],
+        "triangles": triangles,
+        "stand_in": tree.proxy.is_some(),
+        "trunk_radius": recipe.trunk.radius,
+        "grown": files.grown,
+    })
+    .to_string())
+}
+
 /// The Tree Studio gallery's pictures, in the cache folder.
 const PICTURES_FOLDER: &str = "tree-pictures";
 /// Bump to draw every gallery picture again (the framing changed).
@@ -973,6 +1185,85 @@ mod tests {
             Some(Value::Vector3(size)) => *size,
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn grow_trees_grows_species_and_edited_recipes_without_a_window() {
+        let folder = copy_of_example("touched", "grow-trees");
+        // A species writes its recipe and model the first time.
+        let line: serde_json::Value =
+            serde_json::from_str(&grow_one(&folder, "Dead Tree").unwrap()).unwrap();
+        assert_eq!(line["name"], "DeadTree");
+        assert_eq!(line["mesh"], "assets/trees/DeadTree.glb");
+        assert_eq!(line["grown"], true);
+        assert_eq!(line["stand_in"], true);
+        let triangles = line["triangles"].as_array().unwrap();
+        assert!(triangles.len() >= 4, "{triangles:?}");
+        assert!(folder.join("assets/trees/DeadTree.glb").exists());
+        // Asked again, its model is up to date.
+        let again: serde_json::Value =
+            serde_json::from_str(&grow_one(&folder, "DeadTree").unwrap()).unwrap();
+        assert_eq!(again["grown"], false);
+        // A copy of its recipe with another seed, as a build script would
+        // write, grows a tree of its own.
+        let trees = folder.join(TREES_FOLDER);
+        let mut recipe =
+            TreeRecipe::from_json(&std::fs::read_to_string(trees.join("DeadTree.axtree")).unwrap())
+                .unwrap();
+        recipe.seed += 1;
+        std::fs::write(trees.join("SnagB.axtree"), recipe.to_json()).unwrap();
+        let other: serde_json::Value =
+            serde_json::from_str(&grow_one(&folder, "SnagB").unwrap()).unwrap();
+        assert_eq!(other["mesh"], "assets/trees/SnagB.glb");
+        assert_eq!(other["grown"], true);
+        assert_ne!(
+            std::fs::read(trees.join("SnagB.glb")).unwrap(),
+            std::fs::read(trees.join("DeadTree.glb")).unwrap()
+        );
+        // A species with its own seed and height, named as asked, then
+        // with coarser bark and a smaller budget.
+        let grow = |spec: &str| -> serde_json::Value {
+            serde_json::from_str(&grow_one(&folder, spec).unwrap()).unwrap()
+        };
+        let tall = grow("SnagTall=Dead Tree,seed=7,height=40");
+        assert_eq!(tall["mesh"], "assets/trees/SnagTall.glb");
+        assert_eq!(tall["grown"], true);
+        let (height, first) = (
+            tall["size"][1].as_f64().unwrap(),
+            line["size"][1].as_f64().unwrap(),
+        );
+        assert!(
+            height > first * 1.3,
+            "made taller: {height} against {first}"
+        );
+        let lean = grow("SnagLean=Dead Tree,seed=7,height=40,detail=0.5,bark=0.5");
+        let triangles = |tree: &serde_json::Value| tree["triangles"][0].as_u64().unwrap();
+        assert!(
+            triangles(&lean) < triangles(&tall),
+            "fewer triangles: {} against {}",
+            triangles(&lean),
+            triangles(&tall)
+        );
+        // Thinner: the trunk's radius goes with girth.
+        let thin = grow("SnagThin=Dead Tree,seed=7,height=40,girth=0.5");
+        let radius = |tree: &serde_json::Value| tree["trunk_radius"].as_f64().unwrap();
+        assert!((radius(&thin) / radius(&tall) - 0.5).abs() < 1e-3);
+        // A narrower crown.
+        let narrow = grow("OakNarrow=Oak,seed=7,spread=0.6");
+        let wide = grow("OakWide=Oak,seed=7");
+        let width = |tree: &serde_json::Value| tree["size"][0].as_f64().unwrap();
+        assert!(
+            width(&narrow) < width(&wide) * 0.85,
+            "{} against {}",
+            width(&narrow),
+            width(&wide)
+        );
+        // The same again changes nothing.
+        assert_eq!(grow("SnagTall=Dead Tree,seed=7,height=40")["grown"], false);
+        // Names that are neither, and settings it doesn't know, are refused.
+        assert!(grow_one(&folder, "Nothing").is_err());
+        assert!(grow_one(&folder, "X=Oak,size=3").is_err());
+        assert!(grow_one(&folder, "../X=Oak").is_err());
     }
 
     #[test]

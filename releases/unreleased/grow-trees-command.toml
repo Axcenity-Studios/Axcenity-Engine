@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "Grow Tree Studio trees from a build script"
+details = "axcenity-editor --grow-trees <project> grows tree models from their recipes without opening a window. It can also write a recipe from a species with its own seed, height, triangle budget and bark detail, so a project's build scripts can make a whole forest of Tree Studio trees. It prints each tree's model, size and triangle counts as JSON."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = [757]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

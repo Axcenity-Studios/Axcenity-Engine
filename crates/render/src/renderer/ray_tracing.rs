@@ -392,6 +392,10 @@ struct WantedOne<'a> {
     shadow: f32,
     /// Whether rays pass through its holes.
     holes: bool,
+    /// Whether rays meeting it from inside, or from nearer than its sway
+    /// takes it, pass on: its sway's ground, 1 over its height and reach
+    /// ([`CutOutRaw::passing_own_rays`]).
+    inside_passes: Option<[f32; 3]>,
     /// Whether a skin may pose it.
     posable: bool,
 }
@@ -848,13 +852,39 @@ impl RayScene {
             // of its shadow is gone. One casting none isn't in the shadow
             // rays' mask at all.
             let casts = draw.casts_shadow && shadow > 0.0 && (kind.holes || shadow >= 0.5);
+            // A solid item rays see apart from where it's drawn: a swaying
+            // plant past `SWAY_DISTANCE`, traced at rest while the wind
+            // sways it as drawn, or one traced as its stand-in. Its own
+            // rays start on the drawn surface, which may lie inside that
+            // copy or behind it, and shaded it in black strips: they pass
+            // on (`CutOutRaw::passing_own_rays`), so it's traced as a
+            // cut-out without holes. Only an item too big for a still
+            // group: the wind's reach isn't in the groups' record.
+            let at_rest = (kind.sways
+                && distance > sway_distance()
+                && gpu.index_count / 3 > GROUPED_TRIANGLES)
+                .then(|| bending(item, clock))
+                .flatten();
+            let inside_passes =
+                (!kind.cut_out && !kind.see_through && (at_rest.is_some() || key != drawn))
+                    .then(|| at_rest.map_or([0.0; 3], |(sway, reach)| [sway[0], sway[1], reach]));
+            let traced_as = RayKind {
+                cut_out: kind.cut_out || inside_passes.is_some(),
+                ..kind
+            };
             let one = WantedOne {
-                wanted: ((key, kind.holes), gpu, transform, mask_of(kind, casts)),
+                wanted: (
+                    (key, kind.holes || inside_passes.is_some()),
+                    gpu,
+                    transform,
+                    mask_of(traced_as, casts),
+                ),
                 draw,
                 index,
                 distance,
                 shadow,
                 holes: kind.holes && distance <= holes_reach(),
+                inside_passes,
                 posable: kept.is_none() && item.skin.is_some(),
             };
             (Some(one), seen)
@@ -902,6 +932,8 @@ impl RayScene {
         // Whether rays pass through each one's holes (a cut-out within
         // `HOLES_REACH`).
         let mut wanted_holes = Vec::with_capacity(count);
+        // Whether rays meeting each from inside or near pass on, and its sway.
+        let mut wanted_inside_passes = Vec::with_capacity(count);
         // Whether each may be posed by a skin: an item of a cluster isn't
         // (`Cluster::skinned`), so its item needn't be read to find out.
         let mut wanted_posable = Vec::with_capacity(count);
@@ -951,6 +983,7 @@ impl RayScene {
             wanted_distances.push(one.distance);
             wanted_shadows.push(one.shadow);
             wanted_holes.push(one.holes);
+            wanted_inside_passes.push(one.inside_passes);
             wanted_posable.push(one.posable);
         }
 
@@ -1138,6 +1171,8 @@ impl RayScene {
                         unready.insert(wanted_draws[index]);
                     }
                     raw.casting(wanted_shadows[index])
+                } else if let Some(sway) = wanted_inside_passes[index] {
+                    CutOutRaw::default().passing_own_rays(sway)
                 } else if cut_out {
                     // Past `HOLES_REACH`: every hit on its cards counts,
                     // and its shadow still thins out ray by ray.
