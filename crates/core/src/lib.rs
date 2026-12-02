@@ -41,6 +41,7 @@ mod terrain;
 pub mod tool;
 mod ui_settings;
 mod value;
+pub mod water;
 pub mod weather;
 mod world;
 
