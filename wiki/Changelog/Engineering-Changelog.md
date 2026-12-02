@@ -13,6 +13,7 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 
 ## 2026-12-02
 
+- **Hierarchical tags** (feature expansion AE-01.1, `docs/research/feature-expansion/ae-01-gameplay.md`): a dot makes tags a hierarchy. `core::tag_is_under`, `Instance::has_tag_under` and `World::tagged_under` (a range over the sorted tag index), Lua `HasTagUnder` and TagService's `GetTaggedUnder`; `HasTag` stays exact. Abilities' `BlockedByTags` matches hierarchically. `docs/scripting/api-core.md`.
 - **Axcenity Shield, Phase 10** ([ADR-0057](../Architecture/Architecture-Decisions/ADR-0057-Shield-Is-A-Policy-Layer-Over-The-Existing-Server-Authority.md)): exports and signed rule bundles, Shield's side of a future Hub with nothing hosted.
   - `ShieldExport` (`*.shield-export.json`) holds a server's evidence and bans. Its manifest carries the source, profile, content hash and the SHA-256 of each part, so damage or an edit is refused. It's written by `axcenity-server --shield-export` or the console's `export`.
   - The console's `bans import` takes in only bans of Steam-proved players that are in force (`BanList::import`, `Network::import_bans`). A key-proved UserId means that player only on the server that saw the key. A ban is never imported twice.

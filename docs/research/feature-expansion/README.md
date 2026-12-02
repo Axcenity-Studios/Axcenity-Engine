@@ -157,3 +157,5 @@ A subphase is **done** only when its acceptance criteria pass, or the outstandin
 |---|---|---|---|
 | 2026-12-02 | Phase 0 | Inventory, gap analysis, dependency map, overlap, debt, security, baselines, licences, hardware, order and decisions written; nothing built or run | This folder; base `main` `51d15fd` |
 | 2026-12-02 | Approval | Paul approved the plan with all recommended defaults (AE-D1 to AE-D14) | Decision card in the project thread, 03:36 UTC |
+| 2026-12-02 | AE-01 design | [ae-01-gameplay.md](ae-01-gameplay.md): AE-01.1's shared foundations (tags, stats, stacking, conditions, factions, IDs, table kinds); Decision S (stats) asked | Design only |
+| 2026-12-02 | AE-01.1 tags | Hierarchical tags: `tag_is_under`, `World::tagged_under`, Lua `HasTagUnder` and `GetTaggedUnder`; `BlockedByTags` matches hierarchically | core, script and gameplay tests |

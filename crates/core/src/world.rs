@@ -73,6 +73,14 @@ pub struct Instance {
     motion_revision: u64,
 }
 
+/// Whether `tag` is `prefix` or under it, a dot making the hierarchy
+/// (feature expansion AE-01.1): `Status.Stunned` and `Status` are under
+/// `Status`; `Statue` and `StatusBar` aren't.
+pub fn tag_is_under(tag: &str, prefix: &str) -> bool {
+    tag.strip_prefix(prefix)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+}
+
 /// A BasePart's motion: the properties physics writes every step while it
 /// moves. Readers that send or keep motion on its own (replication) skip
 /// them, and [`Instance::revision_without_motion`] doesn't count them.
@@ -181,6 +189,12 @@ impl Instance {
     #[inline]
     pub fn has_tag(&self, tag: &str) -> bool {
         self.tags.iter().any(|t| t == tag)
+    }
+
+    /// Whether it has `prefix` or a tag under it ([`tag_is_under`]):
+    /// `Status` matches `Status.Stunned`.
+    pub fn has_tag_under(&self, prefix: &str) -> bool {
+        self.tags.iter().any(|t| tag_is_under(t, prefix))
     }
 
     /// The prefab this Instance is the root of a placed copy of, if any.
@@ -1797,6 +1811,19 @@ impl World {
     /// [`descendants`](Self::descendants) order.
     pub fn tagged(&self, tag: &str) -> Vec<InstanceId> {
         self.in_tree_order(self.index.with_tag(tag).iter().copied().collect())
+    }
+
+    /// Every Instance in the game with `prefix` or a tag under it
+    /// ([`tag_is_under`]), in [`descendants`](Self::descendants) order.
+    pub fn tagged_under(&self, prefix: &str) -> Vec<InstanceId> {
+        let ids: std::collections::BTreeSet<InstanceId> = self
+            .index
+            .tags_from(prefix)
+            .take_while(|(tag, _)| tag.starts_with(prefix))
+            .filter(|(tag, _)| tag_is_under(tag, prefix))
+            .flat_map(|(_, ids)| ids.iter().copied())
+            .collect();
+        self.in_tree_order(ids.into_iter().collect())
     }
 
     /// Every Instance in the game with the tag `tag`, by ID, without
