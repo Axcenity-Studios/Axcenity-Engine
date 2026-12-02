@@ -2,7 +2,7 @@
 
 Part of the [feature expansion program](README.md). Evidence for what exists is in [inventory.md](inventory.md#ae-01-advanced-gameplay-framework); this file is the design, written before each subphase's code (workflow step 2). Decisions Paul already made: AE-D2 (items are server-held records, not Instances), AE-D3 (the Data Table tab grows typed table kinds; no separate Gameplay Designer).
 
-**State (2026-12-02):** AE-01.1 designed; hierarchical tags, conditions, factions and Ability `Requires` built (PRs 1 to 3); stats on S1 in PR 4 while Decision S is open; stacking policies, `Override` and `Source` in PR 5; typed table kinds and the `condition` column in PR 6; the `gameplay-foundations` sample in PR 7. Left in AE-01.1: `GameplayService:FindById` (section 6). The choices that need Paul are marked **Decision**.
+**State (2026-12-02):** AE-01.1 designed; hierarchical tags, conditions, factions and Ability `Requires` built (PRs 1 to 3); stats on S1 in PR 4 while Decision S is open; stacking policies, `Override` and `Source` in PR 5; typed table kinds and the `condition` column in PR 6; the `gameplay-foundations` sample in PR 7; `GameplayService:FindById` (section 6) in PR 8, which finishes AE-01.1 (item record IDs are AE-01.2's). The choices that need Paul are marked **Decision**.
 
 ## Principles
 
@@ -124,3 +124,4 @@ Unit tests per module. Gameplay tests for stacking order (Add then Multiply remo
 5. Stacking policies and `Source`.
 6. Table kinds, and the `condition` column.
 7. The sample, docs and wiki.
+8. `GameplayService:FindById` (section 6; left out of this list at first).
