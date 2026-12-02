@@ -13,10 +13,12 @@ pub use focus::{FOCUS_RING_COLOR, NavKey, UiNavigated};
 
 use std::cell::RefCell;
 
+use axcenity_core::items::ItemId;
 use axcenity_core::{ClassName, InstanceId, Value, Vector2, World};
 use axcenity_render::{Camera, UiDrawItem, UiText};
 
 use crate::css::*;
+use crate::item_grid::{self, GridCells};
 use crate::style::{
     PseudoClasses, StyleCache, Stylesheet, focus_rule_applies, resolve_styles,
     resolve_tooltip_styles,
@@ -94,6 +96,26 @@ pub enum UiEvent {
     /// Play this sound file (a project path) once: a button's `HoverSound`
     /// or `ClickSound`.
     PlaySound(String),
+    /// An item was dragged from the ItemGrid `from` onto the ItemGrid `to`
+    /// (perhaps the same one), on its cell `cell` (from 0; `None` between
+    /// cells): hosts pass it to `gameplay::item_dropped`.
+    ItemDropped {
+        from: InstanceId,
+        to: InstanceId,
+        item: ItemId,
+        cell: Option<usize>,
+    },
+}
+
+/// An item held by the pointer: pressed in an ItemGrid's cell, dragged
+/// once it has moved [`SCROLL_DRAG_SLOP`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ItemDrag {
+    grid: InstanceId,
+    item: ItemId,
+    from: [f32; 2],
+    at: [f32; 2],
+    moving: bool,
 }
 
 /// What the pointer and keyboard are doing to the UI this frame.
@@ -139,6 +161,10 @@ pub struct UiInteraction {
     hit: Option<HitLayout>,
     /// Seconds of frames laid out so far, for animated widgets.
     clock: f64,
+    /// Where each ItemGrid's cells were in the last layout.
+    item_grids: Vec<GridCells>,
+    /// The item the pointer holds.
+    item_drag: Option<ItemDrag>,
 }
 
 /// A [`UiInteraction::hit_layout`], kept with the styles it matched.
@@ -433,7 +459,19 @@ impl UiInteraction {
             })
         };
         layout.animating |= self.transitions.borrow().running();
+        // The item being dragged, over everything.
+        if let Some(drag) = self.item_drag.filter(|drag| drag.moving) {
+            let at = input.pointer.unwrap_or(drag.at);
+            layout.draw_items.extend(item_grid::drag_ghost(
+                world,
+                drag.item,
+                at,
+                stylesheets,
+                drag.grid,
+            ));
+        }
         self.elements.clone_from(&layout.elements);
+        self.item_grids.clone_from(&layout.item_grids);
         layout
     }
 
@@ -544,6 +582,40 @@ impl UiInteraction {
     /// wasn't laid out by [`Self::layout`]: the UI Designer's artboard.
     pub fn remember(&mut self, layout: &UiLayout) {
         self.elements.clone_from(&layout.elements);
+        self.item_grids.clone_from(&layout.item_grids);
+    }
+
+    /// The ItemGrid at `pointer` (topmost, interactable) and the cell of
+    /// it under the pointer, from the last layout.
+    fn grid_cell_at(
+        &self,
+        world: &World,
+        pointer: [f32; 2],
+    ) -> Option<(InstanceId, Option<usize>)> {
+        let top = self.top_at(pointer).filter(|top| top.interactable)?;
+        if world.get(top.id)?.class() != ClassName::ItemGrid {
+            return None;
+        }
+        let local = top.local(pointer);
+        let per_unit = top.pixels_per_unit.max(1e-4);
+        let point = [
+            (local[0] - top.rect.x) / per_unit,
+            (local[1] - top.rect.y) / per_unit,
+        ];
+        let cell = self
+            .item_grids
+            .iter()
+            .find(|grid| grid.grid == top.id)
+            .and_then(|grid| grid.cell_at(point));
+        Some((top.id, cell))
+    }
+
+    /// The item the pointer is dragging, once it has moved: the host
+    /// keeps drawing while one is.
+    pub fn dragging_item(&self) -> Option<ItemId> {
+        self.item_drag
+            .filter(|drag| drag.moving)
+            .map(|drag| drag.item)
     }
 
     /// The ScrollingFrames a point is in, innermost first: the top element
@@ -686,6 +758,7 @@ impl UiInteraction {
     pub fn press(&mut self, world: &World, pointer: [f32; 2]) -> UiScrolled {
         self.scroll_drag = None;
         self.widget_press = None;
+        self.item_drag = None;
         // The mouse takes over from the keyboard or controller.
         self.selected = None;
         self.list_cursor = None;
@@ -727,6 +800,22 @@ impl UiInteraction {
                 _ => {}
             }
         }
+        if let Some((grid, Some(cell))) = self.grid_cell_at(world, pointer)
+            && let Some(item) = self
+                .item_grids
+                .iter()
+                .find(|cells| cells.grid == grid)
+                .and_then(|cells| cells.cells[cell].1)
+        {
+            self.item_drag = Some(ItemDrag {
+                grid,
+                item,
+                from: pointer,
+                at: pointer,
+                moving: false,
+            });
+            return UiScrolled::taken();
+        }
         if let Some(element) = scrollers
             .iter()
             .find(|element| element.scroll.is_some_and(|s| s.scrolls[0] || s.scrolls[1]))
@@ -747,6 +836,12 @@ impl UiInteraction {
     /// scrolling, so the host lets go of the button it went down on (it
     /// won't fire).
     pub fn drag(&mut self, world: &World, pointer: [f32; 2]) -> UiScrolled {
+        if let Some(drag) = &mut self.item_drag {
+            drag.at = pointer;
+            let moved = [pointer[0] - drag.from[0], pointer[1] - drag.from[1]];
+            drag.moving |= moved[0].hypot(moved[1]) >= SCROLL_DRAG_SLOP;
+            return UiScrolled::taken();
+        }
         match self.scroll_drag {
             Some(ScrollDrag::Slider { id }) => UiScrolled {
                 value: self.slide(world, id, pointer),
@@ -812,6 +907,19 @@ impl UiInteraction {
     /// that option and closes the list.
     pub fn release(&mut self, world: &World, pointer: Option<[f32; 2]>) -> UiScrolled {
         self.scroll_drag = None;
+        if let Some(drag) = self.item_drag.take() {
+            if drag.moving
+                && let Some((to, cell)) = pointer.and_then(|at| self.grid_cell_at(world, at))
+            {
+                self.events.push(UiEvent::ItemDropped {
+                    from: drag.grid,
+                    to,
+                    item: drag.item,
+                    cell,
+                });
+            }
+            return UiScrolled::taken();
+        }
         let Some(press) = self.widget_press.take() else {
             return UiScrolled::default();
         };

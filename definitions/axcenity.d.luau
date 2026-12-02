@@ -4096,6 +4096,59 @@ declare extern type ProgressBar extends Instance with
 	BackgroundColor3: Color
 end
 
+--- The slots of an ItemContainer, drawn from this device's item records: each record's icon (or name), count and durability, or an equipment container's named slots. Items are dragged between grids. Style a cell with ::slot (its border takes the --rarity-<rarity> colour), the count with ::count and the durability bar with ::fill.
+declare extern type ItemGrid extends Instance with
+	--- Space-separated CSS class names used to style this UI Instance.
+	Class: string
+	--- The CSS identifier used to style this UI Instance.
+	Id: string
+	--- The top-left position relative to the parent, in scale and pixel offsets.
+	Position: Span2
+	--- The size relative to the parent, in scale and pixel offsets.
+	Size: Span2
+	--- The background color behind its parts.
+	BackgroundColor: Color
+	--- The background opacity: 0 is opaque and 1 is transparent.
+	BackgroundTransparency: number
+	--- If false, it's hidden.
+	Visible: boolean
+	--- If false, items can't be dragged from or onto it and it takes no hover; CSS :disabled styles it.
+	Interactable: boolean
+	--- Text shown in a small box near the pointer after a short hover. Empty shows none. Style the box with a CSS Tooltip rule, such as #play Tooltip.
+	Tooltip: string
+	--- Its place among its siblings: higher is drawn over lower and takes the pointer first, and equal ones keep their order in the tree. CSS `z-index` wins over it. Whole numbers; 1 by default.
+	ZIndex: number
+	--- Degrees clockwise: it's drawn turned around its middle, and clicks hit the turned shape. Layout doesn't change, so its Position and Size are those of the upright box. 0 by default.
+	Rotation: number
+	--- The ItemContainer it shows. Empty: the local player's container named ContainerName, found on each device.
+	Container: Instance?
+	--- With no Container, it shows the local Player's child with this name ("Backpack" by default), so one Screen shows each player their own.
+	ContainerName: string
+	--- If true (the default), an item dropped on it asks the server to move it there: RequestMove from another grid, RequestSwap within one, RequestEquip onto equipment and RequestUnequip off it. Off, only ItemDropped fires, for the game to handle.
+	MovesItems: boolean
+	--- If true, keyboard and controller navigation can focus it (CSS :focus). On by default for buttons, text boxes, sliders, toggles and dropdowns.
+	Selectable: boolean
+	--- The Id of the element focus moves to when up is pressed while this is focused. Empty picks the nearest selectable element that way.
+	NextSelectionUp: string
+	--- The Id of the element focus moves to when down is pressed while this is focused. Empty picks the nearest selectable element that way.
+	NextSelectionDown: string
+	--- The Id of the element focus moves to when left is pressed while this is focused. Empty picks the nearest selectable element that way.
+	NextSelectionLeft: string
+	--- The Id of the element focus moves to when right is pressed while this is focused. Empty picks the nearest selectable element that way.
+	NextSelectionRight: string
+	--- The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.
+	AccessibleName: string
+	--- Fires in ClientScripts when an item is dragged onto it from an ItemGrid (this one too), with the record's Id, the grid it came from and the cell it was dropped on (from 1). With MovesItems on, the move has already been asked for.
+	ItemDropped: Signal
+	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
+	MouseEnter: Signal
+	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
+	MouseLeave: Signal
+	[string]: any
+	--- @deprecated Use `BackgroundColor`.
+	BackgroundColor3: Color
+end
+
 --- UI that floats in the world, parented to a Part or MeshPart and drawn on the screen UI overlay. Size is on-screen; UnitsOffset moves it in world units.
 declare extern type Billboard extends Instance with
 	--- Space-separated CSS class names used to style descendants of this billboard.
@@ -6963,6 +7016,7 @@ declare extern type InstanceLibrary with
 		& ((className: "Toggle") -> Toggle)
 		& ((className: "Dropdown") -> Dropdown)
 		& ((className: "ProgressBar") -> ProgressBar)
+		& ((className: "ItemGrid") -> ItemGrid)
 		& ((className: "Billboard") -> Billboard)
 		& ((className: "Sound") -> Sound)
 		& ((className: "SoundGroup") -> SoundGroup)

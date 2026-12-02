@@ -794,7 +794,12 @@ pub fn item_dropped(runtime: &mut ScriptRuntime, world: &mut World, drop: GridDr
             system::send_request(lua, request.name(), target, player, args);
         });
     } else if let Some(service) = runtime.system::<ItemService>() {
-        service.state.0.borrow_mut().requests.push((player, request));
+        service
+            .state
+            .0
+            .borrow_mut()
+            .requests
+            .push((player, request));
         runtime.fire_changes(world);
     }
 }
