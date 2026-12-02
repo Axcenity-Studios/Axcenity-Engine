@@ -20,7 +20,7 @@ use crate::discovery::{HostInfo, LanAnswerer, LanSearch};
 use crate::handshake::{GameInfo, Message};
 use crate::identity::PlayerKey;
 use crate::item_sync::{self, ItemSync};
-use crate::motion::{MOTION_BUDGET, Motion, MotionSender, Smoother};
+use crate::motion::{MOTION_BUDGET, Motion, MotionSender, MotionStates, Smoother};
 use crate::movement::Strikes;
 use crate::ownership::{
     CharacterCheck, OWNED_TAG, Owned, OwnedSender, Refusal, Sender, character_of, character_parts,
@@ -151,6 +151,8 @@ pub struct Network {
     seconds: f64,
     /// Each player's motion, while hosting, by their id.
     motion: BTreeMap<u32, MotionSender>,
+    /// Moved parts' states this frame, read once for every player.
+    motion_states: MotionStates,
     /// Bytes a second of motion each player may get.
     motion_budget: f64,
     /// The levels players were last told of.
@@ -337,6 +339,7 @@ impl Network {
             clock: 0.0,
             seconds: 0.0,
             motion: BTreeMap::new(),
+            motion_states: MotionStates::default(),
             motion_budget: MOTION_BUDGET,
             sent_levels: None,
             smoother: Smoother::default(),
@@ -2199,6 +2202,7 @@ impl Network {
                     host.send_to(peer, &Message::Items { containers });
                 }
                 // Then each player's share of the parts that moved.
+                self.motion_states.clear();
                 for (&peer, sender) in &mut self.motion {
                     let Some(&player) = self.players.get(&peer) else {
                         continue;
@@ -2208,7 +2212,7 @@ impl Network {
                     let mut theirs: BTreeSet<InstanceId> =
                         character_parts(world, player).into_iter().collect();
                     theirs.extend(self.owned_by.get(&peer).into_iter().flatten().copied());
-                    let (packets, settled) = sender.frame(
+                    let (packets, settled) = sender.frame_sharing(
                         world,
                         self.streams
                             .of(peer)
@@ -2217,6 +2221,7 @@ impl Network {
                         &theirs,
                         self.seconds,
                         self.clock,
+                        &mut self.motion_states,
                     );
                     if !settled.is_empty() {
                         let update = Update {

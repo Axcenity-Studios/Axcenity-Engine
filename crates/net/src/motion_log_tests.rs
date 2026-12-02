@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 
-use crate::motion::MotionSender;
+use crate::motion::{MotionSender, MotionStates};
 
 /// A small random source, the same on every machine.
 struct Dice(u64);
@@ -93,6 +93,93 @@ fn looking_at_only_the_revised_parts_sends_what_looking_at_every_part_does() {
                 "seed {seed} frame {frame}"
             );
             ids.retain(|&id| world.contains(id));
+        }
+    }
+}
+
+/// Players' senders sharing one frame's moved-part states (so each part
+/// is read once a frame, not once per player) send what each sender
+/// reading on its own does (Strict at 64 players, after Shield Phase 11).
+#[test]
+fn senders_sharing_a_frames_part_states_send_what_each_alone_does() {
+    let mut dice = Dice(0x5eed);
+    let mut world = World::new();
+    let ids: Vec<InstanceId> = (0..200).map(|i| part(&mut world, i as f32 * 3.0)).collect();
+    let rates = [2_000.0, 1.0e6];
+    let mut shared: Vec<MotionSender> = rates
+        .iter()
+        .map(|&rate| MotionSender::new(&world, &ids, rate))
+        .collect();
+    let mut alone: Vec<MotionSender> = rates
+        .iter()
+        .map(|&rate| MotionSender::new(&world, &ids, rate))
+        .collect();
+    let mut states = MotionStates::default();
+    let step = 1.0 / 60.0;
+    for frame in 0..300 {
+        for _ in 0..dice.below(40) {
+            let id = ids[dice.below(ids.len())];
+            let at = Vector3::new(dice.number(-50.0, 50.0), 2.0, dice.number(-50.0, 50.0));
+            world
+                .set_property(id, "Position", Value::Vector3(at))
+                .unwrap();
+        }
+        let time = frame as f64 * step;
+        states.clear();
+        for (n, (shared, alone)) in shared.iter_mut().zip(&mut alone).enumerate() {
+            // Each player stands somewhere else and moves their own part.
+            let focus = Some(Vector3::new(n as f32 * 300.0, 0.0, 0.0));
+            let skip = BTreeSet::from([ids[n]]);
+            assert_eq!(
+                shared.frame_sharing(&world, &ids, focus, &skip, step, time, &mut states),
+                alone.frame(&world, &ids, focus, &skip, step, time),
+                "player {n} frame {frame}"
+            );
+        }
+    }
+}
+
+/// A sender that puts in order only as many of its due parts as its
+/// budget can pay for sends what one putting every due part in order
+/// does, ties (parts that moved as far, with no focus) included (Strict
+/// at 64 players: every player's sender sorted every moving part).
+#[test]
+fn ordering_only_the_parts_the_budget_pays_for_sends_what_ordering_all_does() {
+    for seed in 0..4u64 {
+        let mut dice = Dice(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+        let mut world = World::new();
+        let ids: Vec<InstanceId> = (0..400).map(|i| part(&mut world, i as f32 * 3.0)).collect();
+        let rate = [500.0, 3_000.0, 20_000.0, 1.0e6][seed as usize];
+        let mut few = MotionSender::new(&world, &ids, rate);
+        let mut all = MotionSender::new(&world, &ids, rate);
+        all.sort_every_due = true;
+        let skip = BTreeSet::new();
+        let step = 1.0 / 60.0;
+        for frame in 0..300 {
+            // Many parts stepping the same way (equal priorities), some
+            // jumping further.
+            for _ in 0..dice.below(150) {
+                let id = ids[dice.below(ids.len())];
+                let at = world
+                    .get(id)
+                    .and_then(|i| i.property("Position")?.as_vector3())
+                    .unwrap();
+                let far = if dice.below(4) == 0 { 5.0 } else { 1.0 };
+                world
+                    .set_property(
+                        id,
+                        "Position",
+                        Value::Vector3(Vector3::new(at.x + far, at.y, at.z)),
+                    )
+                    .unwrap();
+            }
+            let focus = [None, Some(Vector3::new(600.0, 0.0, 0.0))][dice.below(2)];
+            let time = frame as f64 * step;
+            assert_eq!(
+                few.frame(&world, &ids, focus, &skip, step, time),
+                all.frame(&world, &ids, focus, &skip, step, time),
+                "seed {seed} frame {frame}"
+            );
         }
     }
 }

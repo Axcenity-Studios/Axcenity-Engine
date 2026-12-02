@@ -336,6 +336,8 @@ Container (4 vCPU Xeon, Linux), release `axcenity-server` at `perf/server-tick-r
 
 Strict misses its 5% target at 64 players because the server moves every character (MP6a); with that off it's within 5%. The movement checks cost 13 ms a frame on S10k at 64 players.
 
+Two cuts to the motion sender (`perf/strict-64`: one read of a moved part a frame for every player, and ordering only the parts each player's budget pays for) halved the container's 32-player S10k frame: Strict 44-55 → 24-26 ms, Standard 44 → 18-24 ms. The desktop's 64-player re-run is pending.
+
 ## Raw data
 
 `benchmarks/results/2026-11-10-desktop-9950x3d.jsonl` holds one JSON line per run of the 2026-11-10 before/after comparison.
