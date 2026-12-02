@@ -1211,6 +1211,9 @@ mod tests;
 mod volume_tests;
 
 #[cfg(test)]
+mod baseline_tests;
+
+#[cfg(test)]
 mod sync_tests;
 
 #[cfg(test)]

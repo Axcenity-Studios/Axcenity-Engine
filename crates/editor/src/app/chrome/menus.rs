@@ -619,6 +619,13 @@ impl EditorApp {
         );
         overlay_menu_item(
             ui,
+            &mut self.wind_dial,
+            icons::WIND,
+            "Wind Dial",
+            WIND_DIAL_HINT,
+        );
+        overlay_menu_item(
+            ui,
             &mut self.viewport_bar,
             icons::SLIDERS_HORIZONTAL,
             "Viewport Bar",

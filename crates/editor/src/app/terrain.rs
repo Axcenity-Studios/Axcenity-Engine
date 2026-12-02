@@ -314,6 +314,12 @@ impl EditorApp {
                     self.add_grass_layer(terrain, &preset);
                 }
             }
+            TerrainAction::PaintGrass(preset) => {
+                if let Some(terrain) = target {
+                    self.paint_grass_type(terrain, &preset);
+                }
+            }
+            TerrainAction::Breeze => self.add_breeze(),
             TerrainAction::GenerateWorldPreset(index) => self.generate_world_preset(index),
             TerrainAction::ApplyWorldPreset(index) => {
                 if let Some(terrain) = target {
