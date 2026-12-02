@@ -366,7 +366,11 @@ fn references_to_plain_files_are_followed() {
     .unwrap();
     let main = referencing(&folder, "./props/crate.usda");
     let (_, model) = convert_and_load(&main);
-    assert_eq!(model.primitives.len(), 2, "its own mesh and the referenced one");
+    assert_eq!(
+        model.primitives.len(),
+        2,
+        "its own mesh and the referenced one"
+    );
 }
 
 /// SH-003: a file someone else made names a pipe, a device or a network
@@ -395,7 +399,9 @@ fn references_to_pipes_devices_and_shares_are_refused() {
         // The file's own mesh converts; the reference is left out.
         assert!(converted.is_ok(), "{reference}: {:?}", converted.err());
     }
-    assert!(super::resolver::is_remote("\\\\?\\UNC\\203.0.113.9\\share\\x.usda"));
+    assert!(super::resolver::is_remote(
+        "\\\\?\\UNC\\203.0.113.9\\share\\x.usda"
+    ));
     assert!(super::resolver::is_remote("\\\\.\\PhysicalDrive0"));
     assert!(!super::resolver::is_remote("\\\\?\\C:\\Users\\a\\x.usda"));
     assert!(!super::resolver::is_remote("/home/a/x.usda"));

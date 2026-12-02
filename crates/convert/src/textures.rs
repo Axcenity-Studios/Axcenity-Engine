@@ -427,7 +427,10 @@ mod tests {
         }
         assert_eq!(inside_path("a/../b"), None);
         assert_eq!(inside_path("C:wood.png"), None);
-        assert_eq!(inside_path("./textures\\a.png"), Some(Path::new("textures").join("a.png")));
+        assert_eq!(
+            inside_path("./textures\\a.png"),
+            Some(Path::new("textures").join("a.png"))
+        );
         // Not a plain file: a folder named like a texture.
         std::fs::create_dir_all(model.join("folder.png")).unwrap();
         assert_eq!(files.read("folder.png"), None);
