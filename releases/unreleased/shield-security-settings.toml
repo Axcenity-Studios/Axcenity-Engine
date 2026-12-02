@@ -3,4 +3,4 @@ subsystem = "editor"
 title = "Axcenity Shield: a Security page in Settings"
 details = "Settings > Project > Security edits the game's `shield.json`: pick a profile and read what it does, choose who may join, set the enforcement ladder, dry run and cap, give NetworkEvents their arguments and cooldowns, limit currencies, and switch signing on for each build profile. Every change is checked as a host would read the file before it's saved, and one that weakens protection (a looser profile, a step removed, a cooldown shortened) lists what it turns off and waits for Save anyway. During Play the page shows what Shield recorded about the clients and any bans, and it opens a server's evidence file to read."
 features = ["networking.multiplayer", "editor.play-mode"]
-prs = []
+prs = [697]
