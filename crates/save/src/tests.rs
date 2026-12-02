@@ -1171,3 +1171,60 @@ fn a_damaged_player_file_is_set_aside_never_overwritten() {
         assert!(file.exists());
     }
 }
+
+/// Item records (AE-01.2) are saved with their container and come back
+/// on it after a JSON round trip; a container emptied since is emptied
+/// again, and the ID counter never goes back.
+#[test]
+fn item_records_are_saved_with_their_containers() {
+    use axcenity_core::items::{ItemId, ItemRecord};
+    use std::collections::BTreeMap;
+
+    let mut world = World::new();
+    let workspace = world.workspace();
+    let chest = part(&mut world, workspace, "Chest", Vector3::new(0.0, 0.0, 0.0));
+    let crate_ = part(&mut world, workspace, "Crate", Vector3::new(0.0, 0.0, 0.0));
+    let store = world.items_mut();
+    let mut attributes = BTreeMap::new();
+    attributes.insert("Engraving".to_owned(), Value::String("Ash".into()));
+    let sword = ItemRecord {
+        id: store.new_id(),
+        item: "weapons:sword".into(),
+        count: 1,
+        durability: Some(80.0),
+        attributes,
+    };
+    let potions = ItemRecord {
+        id: store.new_id(),
+        item: "potions:heal".into(),
+        count: 3,
+        durability: None,
+        attributes: BTreeMap::new(),
+    };
+    store
+        .records_mut(chest)
+        .extend([sword.clone(), potions.clone()]);
+    let saved = snapshot(&world);
+    assert_eq!(saved.items.next_id, 2);
+    let text = serde_json::to_string(&saved).unwrap();
+    let saved: WorldState = serde_json::from_str(&text).unwrap();
+
+    // Taken out of the chest and put in the crate, then the save loads.
+    world.items_mut().set_records(chest, Vec::new());
+    let id = world.items_mut().new_id();
+    world.items_mut().records_mut(crate_).push(ItemRecord {
+        id,
+        item: "gems:ruby".into(),
+        count: 1,
+        durability: None,
+        attributes: BTreeMap::new(),
+    });
+    restore(&mut world, &saved);
+    assert_eq!(world.items().records(chest), [sword, potions]);
+    assert!(world.items().records(crate_).is_empty());
+    assert_eq!(world.items_mut().new_id(), ItemId(4));
+
+    // A save without items (an older one) loads with none.
+    let empty: WorldState = serde_json::from_str("{}").unwrap();
+    assert!(!serde_json::to_string(&empty).unwrap().contains("items"));
+}

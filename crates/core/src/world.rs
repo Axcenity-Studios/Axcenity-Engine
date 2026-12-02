@@ -372,6 +372,8 @@ pub struct World {
     terrains: FxHashMap<InstanceId, Arc<TerrainData>>,
     /// The project's string table, shared with copies of the world.
     strings: Arc<StringTable>,
+    /// Item records, by the container that holds them (AE-01.2).
+    items: crate::items::ItemStore,
     /// The language bound UI text shows (see [`World::language`]).
     language: String,
     /// The player's game UI settings (see [`World::ui_settings`]).
@@ -554,6 +556,7 @@ impl World {
             faces: FxHashMap::default(),
             terrains: FxHashMap::default(),
             strings: Arc::default(),
+            items: crate::items::ItemStore::default(),
             language: String::new(),
             ui_settings: UiSettings::default(),
             collision_groups: CollisionGroups::default(),
@@ -568,6 +571,18 @@ impl World {
             revisions: RevisionLog::default(),
             identity: WorldIdentity::new(),
         }
+    }
+
+    /// Item records, by the container that holds them
+    /// ([`crate::items`], AE-01.2).
+    pub fn items(&self) -> &crate::items::ItemStore {
+        &self.items
+    }
+
+    /// Item records, to change: only `gameplay`'s item rules (ItemService)
+    /// and loads call this.
+    pub fn items_mut(&mut self) -> &mut crate::items::ItemStore {
+        &mut self.items
     }
 
     /// The project's string table (`strings.json`).
@@ -1578,6 +1593,7 @@ impl World {
             self.animation_tracks.remove(&descendant);
             self.faces.remove(&descendant);
             self.terrains.remove(&descendant);
+            self.items.container_destroyed(descendant);
         }
         self.instances.remove(id.0);
         self.animators.remove(&id);
@@ -1585,6 +1601,7 @@ impl World {
         self.animation_tracks.remove(&id);
         self.faces.remove(&id);
         self.terrains.remove(&id);
+        self.items.container_destroyed(id);
         Ok(())
     }
 
