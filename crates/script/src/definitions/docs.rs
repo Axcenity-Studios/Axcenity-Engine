@@ -3669,6 +3669,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::ThirdPersonController,
+        "ClimbSpeed",
+        "Units a second the character climbs at. Walking into a ladder (a part tagged \"Ladder\", or any part in a Model tagged so) as high as its middle grabs it: pushing toward it climbs up, pulling away climbs down, sideways goes along it, Jump leaps off and Crouch lets go. At the top it climbs over; at the bottom it stands. 0 never climbs. 8 is the default.",
+    ),
+    (
+        ClassName::ThirdPersonController,
+        "WallClimb",
+        "On, the character climbs any wall too steep to walk on (steeper than MaxSlopeAngle, not an overhang) as it climbs ladders, at ClimbSpeed. Off (the default), only ladders.",
+    ),
+    (
+        ClassName::ThirdPersonController,
         "CameraDistance",
         "How far behind the character the camera sits during Play, in units. The mouse wheel zooms it between CameraMinZoomDistance and CameraMaxZoomDistance and keeps the zoom here.",
     ),
@@ -3811,6 +3821,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::FirstPersonController,
         "CollisionMode",
         "How the character finds walls as it walks. \"Rays\" (the default) casts rays across at a few heights. \"Sweep\" also sweeps the body's shape (an upright cylinder from just over MaxStepHeight to the head) along each move, so a thin rail, a pillar or an edge between the rays stops it as well; it costs a little more each step.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "ClimbSpeed",
+        "Units a second the character climbs at. Walking into a ladder (a part tagged \"Ladder\", or any part in a Model tagged so) as high as its middle grabs it: pushing toward it climbs up, pulling away climbs down, sideways goes along it, Jump leaps off and Crouch lets go. At the top it climbs over; at the bottom it stands. 0 never climbs. 8 is the default.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "WallClimb",
+        "On, the character climbs any wall too steep to walk on (steeper than MaxSlopeAngle, not an overhang) as it climbs ladders, at ClimbSpeed. Off (the default), only ladders.",
     ),
     (
         ClassName::ThirdPersonController,
@@ -6392,7 +6412,7 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Humanoid,
         "StateChanged",
-        "Fires when the character's state changes. The handler gets the old and new `Enum.HumanoidStateType`: Running, Jumping, Freefall, Landed (for the frame it lands), Seated, Swimming (in water deeper than its controller's SwimDepth), Ragdoll or Dead.",
+        "Fires when the character's state changes. The handler gets the old and new `Enum.HumanoidStateType`: Running, Jumping, Freefall, Landed (for the frame it lands), Seated, Swimming (in water deeper than its controller's SwimDepth), Climbing (on a ladder or, with WallClimb, a wall), Ragdoll or Dead.",
     ),
     (
         ClassName::Humanoid,

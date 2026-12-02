@@ -208,7 +208,7 @@ Items: `OnePerButton`, `OneGlobally`, `AlwaysShow`
 
 The choices of `Enum.HumanoidStateType`.
 
-Items: `Running`, `Jumping`, `Freefall`, `Landed`, `Seated`, `Swimming`, `Ragdoll`, `Dead`
+Items: `Running`, `Jumping`, `Freefall`, `Landed`, `Seated`, `Swimming`, `Climbing`, `Ragdoll`, `Dead`
 
 ## Enum.ReverbType
 

@@ -27,7 +27,7 @@ use axcenity_shield::{EvidenceValue, MovementAllowance, MovementPolicy, Observat
 use crate::motion::{Motion, PartState, exact_motion};
 use crate::movement::{
     IN_THE_AIR, PART_THROUGH_WALL, PART_TOO_FAST, SEAT_REFUSED, Strikes, THROUGH_WALL, TOO_FAST,
-    below_the_world, highest, supported, through_wall,
+    below_the_world, clings, highest, supported, through_wall,
 };
 use crate::replicate::{Op, Update};
 
@@ -653,6 +653,24 @@ impl CharacterCheck {
             }
             None => speed,
         };
+        // On a ladder or a wall where it was or is (AP2d), it climbs: up
+        // and along at ClimbSpeed, held up however high. Looked for only
+        // when needed, as it casts rays round the character.
+        let climb_speed = f64::from(axcenity_character::climb::climb_speed(world, controller));
+        let mut clung = None;
+        let mut clinging = || {
+            *clung.get_or_insert_with(|| {
+                climb_speed > 0.0
+                    && [was, to]
+                        .into_iter()
+                        .any(|at| clings(world, check.assets, check.character, controller, at))
+            })
+        };
+        let speed = if climb_speed > speed && clinging() {
+            climb_speed
+        } else {
+            speed
+        };
         // A game's exception may let it go faster (Shield Phase 2a).
         let speed = allowance.speed.map_or(speed, |allowed| speed.max(allowed));
         let jump_height = number(world, controller, "JumpHeight").unwrap_or(7.2);
@@ -665,7 +683,7 @@ impl CharacterCheck {
             let climb = launch.max(speed);
             (climb, (jump_height * 1.5 * jumps).max(climb * BURST))
         } else {
-            (launch, jump_height * 1.5 * jumps)
+            (launch.max(climb_speed), jump_height * 1.5 * jumps)
         };
         // A server that stalled takes in the stall's moves at once, so it
         // may save up its own frame's worth (Shield Phase 11). A device
@@ -705,9 +723,14 @@ impl CharacterCheck {
         {
             return Err(Refusal::new(THROUGH_WALL).path(was, to));
         }
-        if allowance.fly || swim.is_some() || supported(world, check.assets, check.character, to) {
+        if allowance.fly
+            || swim.is_some()
+            || supported(world, check.assets, check.character, to)
+            || clinging()
+        {
             // Flying, it falls from where it was when the exception ends;
-            // swimming, from where it leaves the water.
+            // swimming, from where it leaves the water; climbing, from
+            // where it lets go.
             self.ground = Some((f64::from(to.y), now));
         } else if let Some((height, since)) = self.ground
             && let Some(highest) = highest(
