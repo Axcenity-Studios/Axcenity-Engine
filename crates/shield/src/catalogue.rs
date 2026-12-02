@@ -83,13 +83,14 @@ pub const ENGINE_RULES: &[EngineRule] = &[
         "a character faster than its controller goes",
     ),
     // 2: also through a wall at a height its walking probes look at, so a
-    // part between them isn't one (Shield Phase 11).
+    // part between them isn't one (Shield Phase 11). 3: up and down by its
+    // feet or head over where it went, and a moving part by its root alone.
     EngineRule {
-        version: 2,
+        version: 3,
         ..rule(
             "net.movement.wall",
             Category::Movement,
-            "a character through an anchored wall its walking probes meet, or a floor or ceiling",
+            "a character through an anchored part its controller's probes meet (its root alone for a moving part)",
         )
     },
     rule(

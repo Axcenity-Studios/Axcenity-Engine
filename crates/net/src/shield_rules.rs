@@ -223,14 +223,19 @@ mod tests {
     /// so new evidence says the rule changed, then update this list.
     #[test]
     fn each_flag_reason_is_held_to_its_rules_version() {
-        use crate::movement::{AIR_GRACE, AIR_SLACK, SHALLOW, SKIPS, SUPPORT_REACH, WALL_DEPTH};
+        use crate::movement::{
+            AIR_GRACE, AIR_SLACK, PLACED_MOVES, SHALLOW, SKIPS, STILL_FOR, SUPPORT_REACH,
+            WALL_DEPTH,
+        };
         use crate::ownership::{BURST, GRAVITY, SEAT_REACH, SLACK};
         let numbers = |rule: &str| match rule {
             "net.movement.speed" | "net.physics.part-speed" => {
                 format!(" burst={BURST} slack={SLACK}")
             }
             "net.movement.wall" => {
-                format!(" depth={WALL_DEPTH} shallow={SHALLOW} skips={SKIPS} at=root+probes")
+                format!(
+                    " depth={WALL_DEPTH} shallow={SHALLOW} skips={SKIPS} at=root+probes still={STILL_FOR} placed={PLACED_MOVES}"
+                )
             }
             "net.physics.part-wall" => {
                 format!(" depth={WALL_DEPTH} shallow={SHALLOW} skips={SKIPS}")
@@ -267,7 +272,7 @@ mod tests {
             "net.protocol.unreadable@1 Protocol/Medium/Certain \"sent a message the server can't read\"",
             "net.protocol.server-only@1 Protocol/Medium/Certain \"sent a message only the server sends\"",
             "net.movement.speed@1 Movement/Medium/Medium \"moved its character faster than it can go\" burst=0.25 slack=2",
-            "net.movement.wall@2 Movement/Medium/Medium \"moved its character through a wall\" depth=0.3 shallow=0.25 skips=4 at=root+probes",
+            "net.movement.wall@3 Movement/Medium/Medium \"moved its character through a wall\" depth=0.3 shallow=0.25 skips=4 at=root+probes still=2 placed=8",
             "net.movement.air@1 Movement/Medium/Medium \"kept its character in the air\" reach=1.5 grace=0.3 slack=2 gravity=196.2",
             "net.movement.seat@1 Movement/Low/Medium \"claimed a seat it can't sit in\" reach=6",
             "net.physics.part-speed@1 Physics/Medium/Medium \"moved a part faster than physics does\" burst=0.25 slack=2",

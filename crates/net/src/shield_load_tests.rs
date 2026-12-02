@@ -209,3 +209,62 @@ fn walking_through_a_wall_the_probes_touch_is_still_refused() {
     });
     assert!(flagged(&server, THROUGH_WALL), "{:?}", server.log);
 }
+
+/// The arena with the crowd scene's Spotlight: an anchored cylinder, its
+/// bottom half a unit over a standing character's head.
+fn spotlight() -> World {
+    let mut world = spawn_arena();
+    let lamp = world.create(ClassName::Part).unwrap();
+    world.set_parent(lamp, Some(world.workspace())).unwrap();
+    for (name, value) in [
+        ("Position", Value::Vector3(Vector3::new(1.0, 7.0, 5.0))),
+        ("Size", Value::Vector3(Vector3::new(1.5, 1.2, 1.2))),
+        ("Shape", Value::PartType(PartType::Cylinder)),
+        ("Anchored", Value::Bool(true)),
+    ] {
+        world.set_property(lamp, name, value).unwrap();
+    }
+    world
+}
+
+/// Found by the bots at 64 players on the crowd scene (PC run after
+/// #753): an honest character's root ended up a little way inside the
+/// Spotlight, a lamp between its feet and its head. Its controller
+/// doesn't care (its feet are under the lamp, so it falls), but the
+/// server refused every fall, since the root's path went down through
+/// the lamp, and held it there, flagged, until it was kicked.
+#[test]
+fn falling_out_of_a_part_between_the_feet_and_the_head_is_not_a_wall() {
+    let (mut server, mut players) = game_in(spotlight, 1, Duration::ZERO);
+    let me = players[0].scripts.local_player().unwrap();
+    frames(&mut server, &mut players, 30, &[]);
+    // Where the server had the bot's root, from the floor up as here.
+    let inside = Vector3::new(0.703, 7.313, 4.75);
+    let character = server.character(me).unwrap();
+    let root = server.character_at(me).unwrap();
+    let (dx, dy, dz) = (inside.x - root.x, inside.y - root.y, inside.z - root.z);
+    let parts: Vec<_> = server
+        .world
+        .descendants(character)
+        .into_iter()
+        .filter(|&id| {
+            server
+                .world
+                .get(id)
+                .is_some_and(|i| i.class().is_base_part())
+        })
+        .collect();
+    for part in parts {
+        let p = crate::character_tests::position(&server.world, part).unwrap();
+        let moved = Vector3::new(p.x + dx, p.y + dy, p.z + dz);
+        server
+            .world
+            .set_property(part, "Position", Value::Vector3(moved))
+            .unwrap();
+    }
+    frames(&mut server, &mut players, 120, &[]);
+    let landed = server.character_at(me).unwrap();
+    assert!(landed.y < 5.0, "it fell out: {landed:?}");
+    assert!(!flagged(&server, THROUGH_WALL), "{:?}", server.log);
+    assert_eq!(server.network.flag_count(), 0, "{:?}", server.log);
+}
