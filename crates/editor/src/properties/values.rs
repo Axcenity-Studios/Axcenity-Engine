@@ -465,46 +465,8 @@ pub(crate) fn enum_items(enum_name: &str) -> Option<Vec<&'static str>> {
         "TextureChannel" => TextureChannel::ALL.iter().map(|c| c.as_str()).collect(),
         "ParticleType" => ParticleType::ALL.iter().map(|t| t.as_str()).collect(),
         "ToneMapping" => ToneMapping::ALL.iter().map(|t| t.as_str()).collect(),
-        // What drives a joint (Phase 36).
-        "ActuatorType" => vec!["None", "Motor", "Servo"],
-        // Where a ParticleEmitter's particles are born (roadmap R17.2).
-        "ParticleEmitterShape" => vec!["Box", "Sphere", "Cylinder", "Disc"],
-        "ParticleEmitterShapeStyle" => vec!["Volume", "Surface"],
-        "ParticleEmitterShapeInOut" => vec!["Outward", "Inward", "InAndOut"],
-        // When a sub-emitter gives off particles (roadmap R17.4).
-        "ParticleEmitterEmitOn" => vec!["Always", "Birth", "Death", "Collision"],
-        // A particle texture's frames (roadmap R17.2c).
-        "ParticleFlipbookLayout" => vec!["None", "Grid2x2", "Grid4x4", "Grid8x8"],
-        "ParticleFlipbookMode" => vec!["Loop", "OneShot", "PingPong", "Random"],
-        // A mover's axes and an align's target (Phase 37).
-        "ActuatorRelativeTo" => vec!["Attachment0", "Attachment1", "World"],
-        "PositionAlignmentMode" | "OrientationAlignmentMode" => {
-            vec!["OneAttachment", "TwoAttachment"]
-        }
-        // How a Fracture's pieces are spread (Phase 42).
-        "FracturePattern" => vec!["Uniform", "Impact"],
-        // What a MeshPart or UnionOperation collides as (Phase 50, R15.2).
-        "CollisionFidelity" => vec!["Default", "Box", "Hull", "PreciseConvexDecomposition"],
-        // How a Model streams (Phase 80).
-        "ModelStreamingMode" => axcenity_core::streaming::STREAMING_MODES.to_vec(),
-        // Which ProximityPrompts in reach show (Phase 44).
-        "ProximityPromptExclusivity" => vec!["OnePerButton", "OneGlobally", "AlwaysShow"],
-        // The room a ReverbZone sounds like (Phase 52).
-        "ReverbType" => axcenity_audio::REVERB_TYPES.to_vec(),
-        // How a spatial Sound gets quieter with distance (G8).
-        "RollOffMode" => axcenity_audio::mix::ROLL_OFF_MODES.to_vec(),
-        // What a Weather lets fall (graphics Phase 27).
-        "Precipitation" => vec!["None", "Rain", "Snow"],
-        // A SplinePoint's handles and a SplineFollower's ends (Phase 73).
-        "SplineTangentMode" => axcenity_core::spline::TangentMode::NAMES.to_vec(),
-        "SplineFollowMode" => vec!["Loop", "PingPong", "Once"],
-        // A BuildingGenerator's roof (procedural worlds PW6).
-        "BuildingRoofStyle" => vec!["Flat", "Gable"],
-        // How an Effect changes what it changes (Phase 76).
-        "EffectOperation" => vec!["Add", "Multiply"],
-        // A Decal's face (Phase 75).
-        "NormalId" => vec!["Right", "Top", "Back", "Left", "Bottom", "Front"],
-        _ => return None,
+        // The enums properties hold: core's registry (roadmap R25).
+        name => axcenity_core::schema::enum_items(name)?.to_vec(),
     })
 }
 
