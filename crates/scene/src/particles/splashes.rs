@@ -6,12 +6,11 @@
 //! character controller and by the network's smoothing all splash the
 //! same. Cosmetic only: nothing here changes the world.
 
-use std::collections::{HashMap, HashSet};
-
 use axcenity_core::water::WaterCache;
 use axcenity_core::{ClassName, InstanceId, ParticleType, Value, Vector3, World};
 use axcenity_render::Sprite;
 use axcenity_render::glam::Vec3;
+use rustc_hash::FxHashMap;
 
 use super::{Random, built_in};
 
@@ -57,7 +56,7 @@ pub(crate) struct Splashes {
     /// The world (its identity) and its `revision_version` at the last
     /// update: what moved since is looked at.
     read_from: Option<(u64, u64)>,
-    parts: HashMap<InstanceId, Seen>,
+    parts: FxHashMap<InstanceId, Seen>,
     clock: f64,
     drops: Vec<Drop>,
     random: Random,
@@ -69,7 +68,7 @@ impl Default for Splashes {
             on: true,
             water: WaterCache::default(),
             read_from: None,
-            parts: HashMap::new(),
+            parts: FxHashMap::default(),
             clock: 0.0,
             drops: Vec::new(),
             random: Random(0x5EED_5A1A_D0D5_2D11),
@@ -142,12 +141,8 @@ impl Splashes {
             self.parts.clear();
             return;
         };
-        let mut looked = HashSet::new();
         let mut splashes = Vec::new();
         for id in moved {
-            if !looked.insert(id) {
-                continue;
-            }
             let Some(instance) = world.get(id) else {
                 continue;
             };
@@ -171,6 +166,10 @@ impl Splashes {
             let Some(was) = self.parts.insert(id, seen) else {
                 continue;
             };
+            // Listed again (it changed twice since): looked at already.
+            if was.at == self.clock {
+                continue;
+            }
             if was.wet == wet {
                 continue;
             }
