@@ -1,0 +1,12 @@
+category = "breaking"
+subsystem = "terrain"
+title = "Paint grass onto terrain with the Terrain Studio's Grass brush"
+details = "The Terrain Studio's Materials tab has a Grass tool (also in the ribbon's Brush menu and Ctrl+K): pick any of seven grass types (Wild Meadow, Lawn, Tall Grass, Dry Steppe, Weedy Field, Wildflowers, Reeds) and paint it where it should grow; another type painted over it takes its place, and Shift erases every type or only the picked one. Each type is a GrassLayer with a PaintSlot (1 to 8), so its look stays editable in Properties, and the painted grass saves with the terrain as grass-1-4.png and grass-5-8.png. Grass sways in the Workspace's GlobalWind; a calm world gets a light breeze with its first painted type, in the same undo step. Painted grass travels with terrain edits in a running game and in Collaborate, which changes the network protocol (20 to 21) and Collaborate's message format: host and players, and everyone in a Collaborate session, need the same version."
+features = ["terrain.studio", "renderer.foliage", "networking.multiplayer"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

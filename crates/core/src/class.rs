@@ -2906,6 +2906,10 @@ impl ClassName {
                 ("SlopeFade", Value::Number(8.0)),
                 // Whether it grows under the terrain's water.
                 ("Underwater", Value::Bool(false)),
+                // 0: it grows over the whole terrain (by the rules above).
+                // 1 to 8: only where the Grass brush painted it, in the
+                // terrain's painted grass slot of that number.
+                ("PaintSlot", Value::Number(0.0)),
                 // The farthest it's drawn, in units.
                 ("MaxDistance", Value::Number(150.0)),
                 // The same seed gives the same layout.

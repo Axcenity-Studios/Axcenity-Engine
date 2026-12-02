@@ -550,6 +550,13 @@ impl EditorApp {
         found(ui, &row, "Show the view cube");
         let row = ui
             .checkbox(
+                &mut self.wind_dial,
+                theme::with_icon(icons::WIND, "Show the wind dial"),
+            )
+            .tip(WIND_DIAL_HINT);
+        found(ui, &row, "Show the wind dial");
+        let row = ui
+            .checkbox(
                 &mut self.viewport_bar,
                 theme::with_icon(icons::SLIDERS_HORIZONTAL, "Show the viewport bar"),
             )

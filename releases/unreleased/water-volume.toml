@@ -1,7 +1,7 @@
 category = "feature"
 subsystem = "physics"
 title = "Water Volumes, and water physics settings on terrain water"
-details = "Insert ▸ Water Volume adds a box full of water to its top, drawn as water, that scripts can find with workspace:GetWaterAt. Water Volumes and terrain water have FluidDensity (1, fresh water), FluidDrag, FluidAngularDrag, WaterCurrent, Buoyancy, Swimmable and WavePhysics in a new Water section of Properties. Nothing floats or swims in water yet: buoyancy and swimming come in the next updates. Games on this version can't play with older ones (network protocol 21)."
+details = "Insert ▸ Water Volume adds a box full of water to its top, drawn as water, that scripts can find with workspace:GetWaterAt. Water Volumes and terrain water have FluidDensity (1, fresh water), FluidDrag, FluidAngularDrag, WaterCurrent, Buoyancy, Swimmable and WavePhysics in a new Water section of Properties. Nothing floats or swims in water yet: buoyancy and swimming come in the next updates. Games on this version can't play with older ones (network protocol 22)."
 features = ["physics.water"]
 prs = [709]
 stability = "experimental"
