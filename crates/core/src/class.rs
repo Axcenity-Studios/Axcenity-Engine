@@ -3334,6 +3334,9 @@ impl ClassName {
                 // Comma-separated slot names ("Head,Chest,MainHand"): it's
                 // equipment, one item per slot; empty: not equipment.
                 ("EquipmentSlots", Value::String(String::new())),
+                // Its contents when the game starts, "weapons:sword,
+                // potions:heal*3": given on the server if it's empty then.
+                ("StartingItems", Value::String(String::new())),
             ],
             ClassName::Humanoid => vec![
                 // On, dying breaks the Model's welds and joints (not its

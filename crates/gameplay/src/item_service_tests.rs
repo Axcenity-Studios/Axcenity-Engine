@@ -701,3 +701,103 @@ print(Items:RequestUnequip(me.Equipment, "MainHand", me.Backpack))
     assert!(axcenity_core::tool::equipped(&world, inventory).is_none());
     assert!(crate::tool::items(&world, inventory).is_empty());
 }
+
+#[test]
+fn starting_items_fill_containers_and_a_script_opens_a_container_for_a_player() {
+    use axcenity_core::Value;
+    let mut world = World::new();
+    // A Backpack in PlayerSetup with a starter kit, and a stash far away.
+    let kit = world.create(ClassName::ItemContainer).unwrap();
+    world.set_name(kit, "Backpack").unwrap();
+    world
+        .set_property(
+            kit,
+            "StartingItems",
+            Value::String("loot:sword, loot:heal*2".into()),
+        )
+        .unwrap();
+    world.set_parent(kit, Some(world.starter_player())).unwrap();
+    let stash = chest(&mut world, "Stash", 300.0);
+    world
+        .set_property(stash, "Public", Value::Bool(false))
+        .unwrap();
+    world
+        .set_property(
+            stash,
+            "StartingItems",
+            Value::String("loot:heal*4, loot:gold".into()),
+        )
+        .unwrap();
+    let mut runtime = crate::script_runtime();
+    runtime.set_assets(assets());
+    // The stash has what it could be given before the Script runs.
+    let lines = run(
+        &mut runtime,
+        &mut world,
+        ClassName::Script,
+        r#"
+local Items = game:GetService("ItemService")
+print(Items:Count(world.Stash.Stash, "loot:heal"))
+print(Items:Give(world.Stash.Stash, "loot:heal"))
+print(Items:Count(world.Stash.Stash, "loot:heal"))
+Items.RequestRefused:Connect(function(player, why) print("refused", why) end)
+"#,
+    );
+    assert_eq!(
+        lines[0], "Warning: Stash's StartingItems: the table loot has no item gold",
+        "{lines:?}"
+    );
+    assert_eq!(lines[1..4], ["4", "true", "5"], "{lines:?}");
+    runtime.step(&mut world, 0.0);
+    let player = runtime.local_player().unwrap();
+    let bag = world.find_first_child(player, "Backpack").expect("copied");
+    assert_eq!(crate::items::count(&world, bag, "loot:heal"), 2);
+    assert_eq!(crate::items::count(&world, bag, "loot:sword"), 1);
+
+    // Out of reach and not Public, until a Script opens it for them.
+    let heal = world.items().records(stash)[0].id.0;
+    let ask = format!(
+        r#"
+local Items = game:GetService("ItemService")
+print(Items:RequestMove(world.Stash.Stash, game.Players.LocalPlayer.Backpack, {heal}, 1))
+"#
+    );
+    let mut lines = run(&mut runtime, &mut world, ClassName::LocalScript, &ask);
+    runtime.step(&mut world, 0.0);
+    lines.extend(
+        runtime
+            .take_output()
+            .into_iter()
+            .map(|l| l.text.replace('\t', " ")),
+    );
+    assert!(
+        lines.iter().any(|l| l == "refused Stash isn't yours"),
+        "{lines:?}"
+    );
+    let lines = run(
+        &mut runtime,
+        &mut world,
+        ClassName::Script,
+        r#"
+local Items = game:GetService("ItemService")
+Items:OpenFor(game.Players:GetPlayers()[1], world.Stash.Stash)
+print(pcall(function() Items:OpenFor(world.Stash, world.Stash.Stash) end))
+"#,
+    );
+    assert!(lines[0].contains("a player is a Player"), "{lines:?}");
+    run(&mut runtime, &mut world, ClassName::LocalScript, &ask);
+    runtime.step(&mut world, 0.0);
+    assert_eq!(crate::items::count(&world, bag, "loot:heal"), 3);
+    let lines = run(
+        &mut runtime,
+        &mut world,
+        ClassName::Script,
+        r#"
+local Items = game:GetService("ItemService")
+print(Items:CloseFor(game.Players:GetPlayers()[1], world.Stash.Stash))
+print(Items:CloseFor(game.Players:GetPlayers()[1], world.Stash.Stash))
+"#,
+    );
+    assert_eq!(lines, ["true", "false"]);
+    assert!(!world.items().is_open_for(stash, player));
+}

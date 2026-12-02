@@ -204,6 +204,21 @@ impl ItemSync {
                 None => {}
             }
         }
+        // Containers a Script opened for players (`ItemService:OpenFor`).
+        for (&container, opened) in store.opened() {
+            let reachable = world.get(container).is_some_and(|instance| {
+                instance.class() == ClassName::ItemContainer && !world.is_server_only(container)
+            });
+            if !reachable {
+                continue;
+            }
+            for &player in opened {
+                let list = own.entry(player).or_default();
+                if !list.contains(&container) {
+                    list.push(container);
+                }
+            }
+        }
         let mut out = Vec::new();
         for (&peer, &player) in players {
             let sent = self.sent.entry(peer).or_default();
