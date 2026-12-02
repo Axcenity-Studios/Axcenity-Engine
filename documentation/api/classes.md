@@ -116,6 +116,7 @@ Instance classes: everything that can be in the tree.
 | [Clickable](classes/Clickable.md) | Makes the part it's in clickable. |
 | [Tool](classes/Tool.md) | Something a character carries: a Model of parts with a Handle. |
 | [Inventory](classes/Inventory.md) | The Tools a character carries, put in the character's Model: up to Capacity Tools as its children, in hotbar order, and Equipped, the one in hand. |
+| [ItemContainer](classes/ItemContainer.md) | Holds items as records, not Instances (a player's backpack, a chest): up to Slots records and MaxWeight, of the category Accepts. |
 | [Avatar](classes/Avatar.md) | One front for a character, in its Model. |
 | [AvatarLook](classes/AvatarLook.md) | A character's look as data: its base model, body and face values, what it wears and its material values. |
 | [Ability](classes/Ability.md) | Something a character can do, in its Model or its Player: a Fireball, a dash, a heal. |

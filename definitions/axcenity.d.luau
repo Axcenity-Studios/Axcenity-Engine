@@ -380,7 +380,7 @@ end
 declare extern type DataService with
 	--- The table named `name`: `"weapons"` is `assets/data/weapons.data.json`. A table that isn't there, or can't be read, is an error saying why.
 	function GetTable(self, name: string): DataTable
-	--- A new Ability (with no Parent) made from the row `key` of the table `name`, named `key`: each column named after an Ability property (Cooldown, CostAttribute, CostAmount, ActivationKey, BlockedByTags, GrantsTags, Duration, Icon) sets it, and the other columns become its attributes.
+	--- A new Ability (with no Parent) made from the row `key` of the table `name`, named `key`: each column named after an Ability property (Cooldown, CostAttribute, CostAmount, ActivationKey, BlockedByTags, Requires, GrantsTags, Duration, Icon) sets it, and the other columns become its attributes.
 	function CreateAbility(self, name: string, key: string): Ability
 	--- A new Effect (with no Parent) made from the row `key` of the table `name`, named `key`: each column named after an Effect property (Attribute, Operation, Amount, Duration, Period, MaxStacks, GrantsTags) sets it, and the other columns become its attributes.
 	function CreateEffect(self, name: string, key: string): Effect
@@ -428,8 +428,58 @@ end
 
 --- The gameplay framework's shared calls (feature expansion AE-01.1), from `game:GetService("GameplayService")`. Both sides have it; a ClientScript reads what its device has.
 declare extern type GameplayService with
-	--- Tests a condition and returns `true`, or `false` and why not ("its Mana is 10, below 20"). The condition is JSON text or a table: `all`, `any` and `not` combine; `{tag = "Status"}` holds when the model has that tag or one under it; `{attribute = "Mana", atLeast = 20}` compares an attribute (`atLeast`, `atMost` or `equals`; a missing number counts as 0); `of = "other"` reads `other` instead of `subject`. A bad condition is an error naming the bad part.
+	--- Tests a condition and returns `true`, or `false` and why not ("its Mana is 10, below 20"). The condition is JSON text or a table: `all`, `any` and `not` combine; `{tag = "Status"}` holds when the model has that tag or one under it; `{attribute = "Mana", atLeast = 20}` compares an attribute (`atLeast`, `atMost` or `equals`; a missing number counts as 0); `{faction = "Bandits"}` holds when the model is in that faction; `{relation = "Hostile"}` when its faction regards the other's (or `toward`'s) that way; `of = "other"` reads `other` instead of `subject`. A bad condition is an error naming the bad part.
 	function Check(self, condition: string | {[string]: any}, subject: Instance, other: Instance?): (boolean, string?)
+	--- The Instance in the game whose `GameplayId` attribute is `id`, or nil: a name for it that stays the same between runs and saves, for game data to point at (a shop's keeper, a quest's chest). Finding one again is quick. IDs should be unique; with two, which one is found isn't fixed.
+	function FindById(self, id: string): Instance?
+end
+
+--- Factions and how they regard each other (feature expansion AE-01.1), from `game:GetService("FactionService")`. The project's `factions` data table has a row per faction and a column per other faction, each `Friendly`, `Neutral` or `Hostile`; a missing cell is Neutral and a faction is Friendly to itself. A model's faction is its `Faction` attribute, else its Player's Team's `Faction`. Both sides have it.
+declare extern type FactionService with
+	--- The faction `instance` is in: its `Faction` attribute, else its Player's Team's `Faction`. nil for none.
+	function GetFaction(self, instance: Instance): string?
+	--- How faction `a` regards faction `b`: `"Friendly"`, `"Neutral"` or `"Hostile"`. Each is a faction's name or an Instance (its faction); nil when an Instance is in no faction. A change made with SetRelation wins over the table.
+	function GetRelation(self, a: string | Instance, b: string | Instance): string?
+	--- Scripts only. From now on, faction `a` regards `b` as `relation` (`"Friendly"`, `"Neutral"` or `"Hostile"`); `b`'s view of `a` doesn't change. Players' devices see it too.
+	function SetRelation(self, a: string | Instance, b: string | Instance, relation: string): ()
+end
+
+--- Items as records (feature expansion AE-01.2), from `game:GetService("ItemService")`. An item is a row of an `items` data table, named `"table:key"` (MaxStack, Weight, Category, Durability); ItemContainers hold its records. Scripts change them, each change all or nothing, returning `true` or `false` and why; both sides read them.
+declare extern type ItemService with
+	--- Fires on both sides after a container's items change, on a player's device when the server's change arrives: `function(container) ... end`.
+	Changed: Signal
+	--- Fires on the server when it turns down a player's request (`RequestMove`, `RequestSplit`, `RequestSwap`): `function(player, why) ... end`.
+	RequestRefused: Signal
+	--- Gives `count` (1) of `item` to the container, topping up its stacks first, with the record's own `attributes` (booleans, numbers, strings). Refused when it's full, too heavy or doesn't take the item's category. Scripts only.
+	function Give(self, container: Instance, item: string, count: number?, attributes: {[string]: any}?): (boolean, string?)
+	--- Takes `count` of an item (`"table:key"`, 1 by default, from the last stacks first) or of one record (its `Id`; all of it by default). Scripts only.
+	function Take(self, container: Instance, item: string | number, count: number?): (boolean, string?)
+	--- Moves `count` of the record `id` (all of it by default) to another container (or the same), stacking where it can; a whole record that doesn't stack keeps its `Id`. Scripts only.
+	function Move(self, from: Instance, to: Instance, id: number, count: number?): (boolean, string?)
+	--- Moves every record to another container, all or nothing. Scripts only.
+	function MoveAll(self, from: Instance, to: Instance): (boolean, string?)
+	--- Splits `count` off a stack into a new record beside it, returning its `Id`, or nil and why. Scripts only.
+	function Split(self, container: Instance, id: number, count: number): (number?, string?)
+	--- Swaps the records in two slots (from 1). Scripts only.
+	function Swap(self, container: Instance, a: number, b: number): (boolean, string?)
+	--- Sets a record's durability (nil: none). Scripts only.
+	function SetDurability(self, container: Instance, id: number, durability: number?): (boolean, string?)
+	--- Sets one of a record's own values (a boolean, number or string; nil removes it). Scripts only.
+	function SetItemAttribute(self, container: Instance, id: number, name: string, value: any): (boolean, string?)
+	--- The container's records in slot order, each `{Id, Item, Count, Durability, Attributes}`.
+	function GetItems(self, container: Instance): {{Id: number, Item: string, Count: number, Durability: number?, Attributes: {[string]: any}}}
+	--- The record `id`, with its `Container`, or nil.
+	function GetItem(self, id: number): {Id: number, Item: string, Count: number, Durability: number?, Attributes: {[string]: any}, Container: Instance}?
+	--- How many of `item` the container holds, in every stack.
+	function Count(self, container: Instance, item: string): number
+	--- What the container's items weigh together.
+	function Weight(self, container: Instance): number
+	--- From a ClientScript: asks the server to move `count` (all) of the record `id` between two containers the local player may use (their own, under their Player or character, or a Public one within 12 studs of their character). The server checks again and runs `Move`; returns whether it asked. A refusal fires `RequestRefused` on the server.
+	function RequestMove(self, from: Instance, to: Instance, id: number, count: number?): boolean
+	--- From a ClientScript: asks the server to split `count` off the record `id`, as `Split` does, in a container the local player may use. Returns whether it asked.
+	function RequestSplit(self, container: Instance, id: number, count: number): boolean
+	--- From a ClientScript: asks the server to swap two slots (from 1), as `Swap` does, in a container the local player may use. Returns whether it asked.
+	function RequestSwap(self, container: Instance, a: number, b: number): boolean
 end
 
 --- Paths across the game's navigation mesh, the one NavigationAgents and Humanoids' `MoveTo` walk on, from `game:GetService("PathService")`: plan a patrol, check that a target can be reached, or move an NPC of your own. Both sides have it.
@@ -1473,7 +1523,21 @@ end
 declare extern type EnumEffectOperationItems with
 	Add: EnumEffectOperation
 	Multiply: EnumEffectOperation
+	Override: EnumEffectOperation
 	function GetEnumItems(self): { EnumEffectOperation }
+end
+
+--- One choice of `Enum.EffectStackPolicy`.
+declare extern type EnumEffectStackPolicy extends EnumItem with
+end
+
+--- The choices of `Enum.EffectStackPolicy`.
+declare extern type EnumEffectStackPolicyItems with
+	Refresh: EnumEffectStackPolicy
+	Extend: EnumEffectStackPolicy
+	Independent: EnumEffectStackPolicy
+	Strongest: EnumEffectStackPolicy
+	function GetEnumItems(self): { EnumEffectStackPolicy }
 end
 
 --- One choice of `Enum.NormalId`.
@@ -1695,6 +1759,7 @@ declare extern type EnumLibrary with
 	SplineFollowMode: EnumSplineFollowModeItems
 	BuildingRoofStyle: EnumBuildingRoofStyleItems
 	EffectOperation: EnumEffectOperationItems
+	EffectStackPolicy: EnumEffectStackPolicyItems
 	NormalId: EnumNormalIdItems
 	ModelStreamingMode: EnumModelStreamingModeItems
 	StreamingState: EnumStreamingStateItems
@@ -1901,7 +1966,7 @@ declare extern type Game extends Instance with
 	--- What loads first on the player's side, with `RemoveDefaultLoadingScreen` (same as `game:GetService("LoadFirst")`).
 	LoadFirst: LoadFirst
 	[string]: any
-	--- The service with this class name, such as `"Players"`, `"LoadFirst"`, `"RunService"`, `"SaveService"`, `"LevelService"`, `"NetworkService"`, `"ReplayService"`, `"ShieldService"` (Scripts only), `"LocalizationService"`, `"GuiService"`, `"Cleanup"`, `"HttpService"`, `"ContentProvider"`, `"DataService"`, `"DialogueService"`, `"QuestService"`, `"PathService"`, `"GameplayService"`, `"ConsoleService"`, `"PhysicsService"`, `"TweenService"`, `"TagService"`, `"UserGameSettings"`, `"InputService"` or `"ActionService"`.
+	--- The service with this class name, such as `"Players"`, `"LoadFirst"`, `"RunService"`, `"SaveService"`, `"LevelService"`, `"NetworkService"`, `"ReplayService"`, `"ShieldService"` (Scripts only), `"LocalizationService"`, `"GuiService"`, `"Cleanup"`, `"HttpService"`, `"ContentProvider"`, `"DataService"`, `"DialogueService"`, `"QuestService"`, `"PathService"`, `"GameplayService"`, `"FactionService"`, `"ItemService"`, `"ConsoleService"`, `"PhysicsService"`, `"TweenService"`, `"TagService"`, `"UserGameSettings"`, `"InputService"` or `"ActionService"`.
 	function GetService(self, className: string): Instance
 	--- Like GetService, but nil when there's no service with this name, instead of an error: `if game:FindService("QuestService") then ... end`.
 	function FindService(self, className: string): Instance?
@@ -1928,7 +1993,7 @@ declare extern type World extends Instance with
 	--- Seconds of game time elapsed since the session started. Read-only.
 	DistributedGameTime: number
 	[string]: any
-	--- The water `position` is under, or nil: a Terrain's flood or painted water, or a WaterVolume, as physics and swimming see it. Instance is the Terrain or WaterVolume, Surface the world Y of its surface straight above (at rest, without the drawn waves), Depth how far under it the point is, Density its FluidDensity, Current its WaterCurrent, and Buoyancy and Swimmable its switches. Where waters overlap, the one with the higher Priority, then the higher surface.
+	--- The water `position` is under, or nil: a Terrain's flood or painted water, or a WaterVolume, as physics and swimming see it. Instance is the Terrain or WaterVolume, Surface the world Y of its surface straight above (at rest, or on its waves when its WavePhysics is on), Depth how far under it the point is, Density its FluidDensity, Current its WaterCurrent, and Buoyancy and Swimmable its switches. Where waters overlap, the one with the higher Priority, then the higher surface.
 	function GetWaterAt(self, position: Vector3): { Instance: Instance, Surface: number, Depth: number, Density: number, Current: Vector3, Buoyancy: boolean, Swimmable: boolean }?
 	--- The first collider along `direction` from `origin`, or nil. The direction's length is how far the ray reaches. Hits sensors (`CanCollide` off) as well as solid parts and terrain, but not parts with `CanQuery` off. `params` (a `RaycastParams`) can pass by or keep to some parts, a collision group, or sensors. The result has Instance, Position, Normal and Distance.
 	function Raycast(self, origin: Vector3, direction: Vector3, params: RaycastParams?): RaycastResult?
@@ -3240,8 +3305,14 @@ declare extern type Model extends Instance with
 	--- If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
 	Locked: boolean
 	[string]: any
-	--- Scripts only: puts a copy of the Effect `effect` on this Model and returns it, or adds a stack to the copy already here (up to its MaxStacks) and starts its Duration over. An instant Effect changes at once and returns nil.
-	function ApplyEffect(self, effect: Effect): Effect?
+	--- Scripts only: puts a copy of the Effect `effect` on this Model and returns it. Applying it again does what its StackPolicy says: by default it adds a stack to the copy already here (up to its MaxStacks) and starts its Duration over. `source` (who or what applied it) becomes the copy's Source. An instant Effect changes at once and returns nil.
+	function ApplyEffect(self, effect: Effect, source: Instance?): Effect?
+	--- Scripts only: removes the Effects on this Model whose Source is `source`, taking their changes back at once, and returns how many.
+	function RemoveEffectsFrom(self, source: Instance): number
+	--- The base of the stat `name` (an attribute, or its Health's or character controller's number property, as Effects find it): while lasting Effects modify it, the value it has without them; otherwise its value. `GetAttribute` reads the current value.
+	function GetStatBase(self, name: string): number
+	--- Scripts only: sets the base of the stat `name`. Its current value is worked out again from the lasting Effects on it: (base + Adds) × Multiplies. With none, it's the same as setting the value.
+	function SetStatBase(self, name: string, base: number): ()
 	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
 	function GetPivot(self): Transform
 	--- Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
@@ -4815,9 +4886,9 @@ declare extern type WaterVolume extends Instance with
 	WaveVariation: number
 	--- The water's density, in the same units as parts' Density (1 by default, fresh water's; 0.01 to 100). A part less dense than it floats, a denser one sinks: Wood (0.35) floats high, Plastic (1.0) hovers, Metal (7.85) sinks. Salt water is about 1.03.
 	FluidDensity: number
-	--- How fast what moves under the water loses its speed against it, a share a second (1 by default; 0 or more). The water's current counts: what's still in a current is carried along.
+	--- How hard the water drags on what moves through it (1 by default, water's own; 0 none, more for mud). Everything that floats settles in about a second at 1. The water's current counts: what's still in a current is carried along.
 	FluidDrag: number
-	--- How fast what spins under the water loses its spin, a share a second (1 by default; 0 or more).
+	--- Spin lost a second on top of FluidDrag, by the share of a part under (1 by default; 0 or more): rolling resistance for balls.
 	FluidAngularDrag: number
 	--- How the water flows, in units a second (none by default): what's in it is carried along.
 	WaterCurrent: Vector3
@@ -4825,7 +4896,7 @@ declare extern type WaterVolume extends Instance with
 	Buoyancy: boolean
 	--- Whether characters swim in it (true by default). False lets them wade through, however deep.
 	Swimmable: boolean
-	--- Whether what floats rides the waves (false by default): off, it floats on the surface at rest, which is cheaper and steadier, while the waves are still drawn.
+	--- Whether what floats rides the drawn waves (false by default), the same on every device and the server; off, it floats on the surface at rest, which is cheaper and steadier, while the waves are still drawn.
 	WavePhysics: boolean
 	--- Where waters overlap, the one with the higher Priority wins (0 by default; a Terrain's water is 0); between equals, the higher surface.
 	Priority: number
@@ -5323,9 +5394,9 @@ declare extern type Terrain extends Instance with
 	WaveVariation: number
 	--- Its flood's and painted water's density, in the same units as parts' Density (1 by default, fresh water's; 0.01 to 100). A part less dense than it floats, a denser one sinks: Wood (0.35) floats high, Plastic (1.0) hovers, Metal (7.85) sinks. Salt water is about 1.03.
 	FluidDensity: number
-	--- How fast what moves under the water loses its speed against it, a share a second (1 by default; 0 or more). The water's current counts: what's still in a current is carried along.
+	--- How hard the water drags on what moves through it (1 by default, water's own; 0 none, more for mud). Everything that floats settles in about a second at 1. The water's current counts: what's still in a current is carried along.
 	FluidDrag: number
-	--- How fast what spins under the water loses its spin, a share a second (1 by default; 0 or more).
+	--- Spin lost a second on top of FluidDrag, by the share of a part under (1 by default; 0 or more): rolling resistance for balls.
 	FluidAngularDrag: number
 	--- How the water flows, in units a second (none by default): what's in it is carried along.
 	WaterCurrent: Vector3
@@ -5333,7 +5404,7 @@ declare extern type Terrain extends Instance with
 	Buoyancy: boolean
 	--- Whether characters swim in it (true by default). False lets them wade through, however deep.
 	Swimmable: boolean
-	--- Whether what floats rides the waves (false by default): off, it floats on the surface at rest, which is cheaper and steadier, while the waves are still drawn.
+	--- Whether what floats rides the drawn waves (false by default), the same on every device and the server; off, it floats on the surface at rest, which is cheaper and steadier, while the waves are still drawn.
 	WavePhysics: boolean
 	[string]: any
 	--- The ground's height (world Y) under `position`'s X and Z, blended between samples as it's drawn and collided with. nil off the terrain or over a hole.
@@ -5471,6 +5542,12 @@ declare extern type ThirdPersonController extends Instance with
 	CrouchHeight: number
 	--- 0 to 1: how much of WalkSpeed or RunSpeed the character keeps while crouched.
 	CrouchSpeedScale: number
+	--- 0 to 1: how deep swimmable water must be for the character to swim, as a share of its height above its feet (0.7, its chest). Swimming, it floats with the surface this high up its body.
+	SwimDepth: number
+	--- How fast the character swims across, in units a second. The water's WaterCurrent carries it too.
+	SwimSpeed: number
+	--- How fast the character swims up (holding Jump) or down (holding Crouch), in units a second. Jump at the surface leaps out of the water, as from the ground.
+	SwimVerticalSpeed: number
 	--- True while the character sits on a Seat (its Movement reads "Seated"). Set it false to stand the character up a little in front of the seat, as Jump does. Setting it true does nothing; use `seat:Sit(controller)`.
 	Sit: boolean
 	--- Where the character walks while no move key is held for it, across the ground (Y is ignored); a length under 1 walks that much slower. A controller that doesn't receive input (an NPC's) walks it too. Avatar:Move and MoveTo set it.
@@ -5520,6 +5597,12 @@ declare extern type FirstPersonController extends Instance with
 	CrouchHeight: number
 	--- 0 to 1: how much of WalkSpeed or RunSpeed the character keeps while crouched.
 	CrouchSpeedScale: number
+	--- 0 to 1: how deep swimmable water must be for the character to swim, as a share of its height above its feet (0.7, its chest). Swimming, it floats with the surface this high up its body.
+	SwimDepth: number
+	--- How fast the character swims across, in units a second. The water's WaterCurrent carries it too.
+	SwimSpeed: number
+	--- How fast the character swims up (holding Jump) or down (holding Crouch), in units a second. Jump at the surface leaps out of the water, as from the ground.
+	SwimVerticalSpeed: number
 	--- True while the character sits on a Seat (its Movement reads "Seated"). Set it false to stand the character up a little in front of the seat, as Jump does. Setting it true does nothing; use `seat:Sit(controller)`.
 	Sit: boolean
 	--- Where the character walks while no move key is held for it, across the ground (Y is ignored); a length under 1 walks that much slower. A controller that doesn't receive input (an NPC's) walks it too. Avatar:Move and MoveTo set it.
@@ -6018,8 +6101,14 @@ declare extern type Tool extends Instance with
 	--- Fires when the Primary action is let go after Activated, or the Tool leaves the hand first.
 	Deactivated: Signal
 	[string]: any
-	--- Scripts only: puts a copy of the Effect `effect` on this Model and returns it, or adds a stack to the copy already here (up to its MaxStacks) and starts its Duration over. An instant Effect changes at once and returns nil.
-	function ApplyEffect(self, effect: Effect): Effect?
+	--- Scripts only: puts a copy of the Effect `effect` on this Model and returns it. Applying it again does what its StackPolicy says: by default it adds a stack to the copy already here (up to its MaxStacks) and starts its Duration over. `source` (who or what applied it) becomes the copy's Source. An instant Effect changes at once and returns nil.
+	function ApplyEffect(self, effect: Effect, source: Instance?): Effect?
+	--- Scripts only: removes the Effects on this Model whose Source is `source`, taking their changes back at once, and returns how many.
+	function RemoveEffectsFrom(self, source: Instance): number
+	--- The base of the stat `name` (an attribute, or its Health's or character controller's number property, as Effects find it): while lasting Effects modify it, the value it has without them; otherwise its value. `GetAttribute` reads the current value.
+	function GetStatBase(self, name: string): number
+	--- Scripts only: sets the base of the stat `name`. Its current value is worked out again from the lasting Effects on it: (base + Adds) × Multiplies. With none, it's the same as setting the value.
+	function SetStatBase(self, name: string, base: number): ()
 	--- Takes it out of its Inventory (and the hand) and puts its Handle on the ground in front of the character, in the World. The character picks it up again once it has stepped off it and touches it. Returns false if it's not carried or CanBeDropped is off.
 	function Drop(self): boolean
 	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
@@ -6047,6 +6136,21 @@ declare extern type Inventory extends Instance with
 	function Equip(self, tool: Tool): ()
 	--- Puts away the Tool in hand, if any, firing its Unequipped.
 	function UnequipAll(self): ()
+end
+
+--- Holds items as records, not Instances (a player's backpack, a chest): up to Slots records and MaxWeight, of the category Accepts. Scripts change them with ItemService (Give, Take, Move, Split, Swap); both sides read them with ItemService:GetItems. Save slots keep them with the world.
+declare extern type ItemContainer extends Instance with
+	--- How many records (slots) it holds; a stack of one item is one record. 0: no limit.
+	Slots: number
+	--- The most its items may weigh together, from each item's Weight column. 0: no limit.
+	MaxWeight: number
+	--- The item category it takes, and those under it ("Weapon" takes Weapon.Sword), from each item's Category column. Empty: any.
+	Accepts: string
+	--- On, every player's device gets its records, as a chest's, and players may move items in and out of it from within 12 studs. Off, only the player it's under (inside their Player or their character) gets them. A container under ServerStorage or ServerScriptService reaches no device.
+	Public: boolean
+	--- On, and directly in a Player (a Backpack, a Bank), its items are kept with the player's data by UserId (as SaveService:SetPlayerData keeps values) and come back when they join again, before any ItemService change to it. A copy from PlayerSetup has them before PlayerAdded fires. Off: they last only as long as the Player.
+	SaveWithPlayer: boolean
+	[string]: any
 end
 
 --- One front for a character, in its Model. It finds the Model's character controller, Health, Inventory and Animator, making each one that's missing during Play, and its WalkSpeed, RunSpeed, JumpHeight, Sit, PlatformStand, AutoRotate and MoveDirection are the controller's, and Health, MaxHealth, DisplayName and HealthDisplayDistance the Health's: there's one value, so the pieces work the same with or without it. It stores only BreakJointsOnDeath and RagdollOnDeath. Its Animator plays its Idle, Walk, Run, Jump and Fall states, if it has them.
@@ -6079,7 +6183,7 @@ declare extern type Avatar extends Instance with
 	HealthDisplayDistance: number
 	--- Fires when a MoveTo ends. The handler gets true if the character got there, or false if it couldn't (no path on the navigation mesh, 8 seconds passed, or it died).
 	MoveToFinished: Signal
-	--- Fires when the character's state changes. The handler gets the old and new `Enum.HumanoidStateType`: Running, Jumping, Freefall, Landed (for the frame it lands), Seated, Ragdoll or Dead. Swimming is reserved.
+	--- Fires when the character's state changes. The handler gets the old and new `Enum.HumanoidStateType`: Running, Jumping, Freefall, Landed (for the frame it lands), Seated, Swimming (in water deeper than its controller's SwimDepth), Ragdoll or Dead.
 	StateChanged: Signal
 	--- Fires once when the character's Health reaches 0, after the Health's own Died and StateChanged to Dead. By then the controller has stopped and RagdollOnDeath and BreakJointsOnDeath are done.
 	Died: Signal
@@ -6139,6 +6243,8 @@ declare extern type Ability extends Instance with
 	ActivationKey: string
 	--- Tags, separated by commas, such as `"Stunned, Silenced"`: while its holder has any of them, it can't activate.
 	BlockedByTags: string
+	--- A condition its holder must meet to activate, as JSON, such as `{"attribute": "Level", "atLeast": 5}` (see GameplayService:Check). It's checked on the character, else the parent. Empty: none.
+	Requires: string
 	--- Tags, separated by commas, its holder's character has while it's active (for its Duration).
 	GrantsTags: string
 	--- Seconds it stays active after activating, giving its GrantsTags, before Ended fires. 0 ends at once.
@@ -6156,7 +6262,7 @@ declare extern type Ability extends Instance with
 	--- Fires as its cooldown starts, with Cooldown, and as it ends, with 0.
 	CooldownChanged: Signal
 	[string]: any
-	--- Whether it can activate now, and if not, why: it's cooling down, it's active, its holder has one of its BlockedByTags, or hasn't CostAmount of its CostAttribute.
+	--- Whether it can activate now, and if not, why: it's cooling down, it's active, its holder has one of its BlockedByTags, doesn't meet its Requires, or hasn't CostAmount of its CostAttribute.
 	function CanActivate(self): (boolean, string?)
 	--- From a Script: activates it if it can (spends the cost, starts the cooldown, fires Activated) and returns whether it did. From a ClientScript: asks the server, which checks again, and returns whether it asked; the ability bar's sweep starts at once.
 	function Activate(self): boolean
@@ -6168,16 +6274,20 @@ end
 declare extern type Effect extends Instance with
 	--- What it changes on the Model it's in: a property of its Health (`Health`, `MaxHealth`, `RegenRate`), of its character controller, as the Avatar's (`WalkSpeed`, `JumpHeight`), or else the Model's number attribute of this name.
 	Attribute: string
-	--- `Enum.EffectOperation.Add` adds Amount (a negative Amount on Health is damage); `Multiply` multiplies by it. Each stack does it again.
-	Operation: EnumEffectOperation | "Add" | "Multiply"
+	--- `Enum.EffectOperation.Add` adds Amount (a negative Amount on Health is damage); `Multiply` multiplies by it; `Override` sets the value to Amount, whatever else changes it. Each stack of Add or Multiply does it again.
+	Operation: EnumEffectOperation | "Add" | "Multiply" | "Override"
 	--- How much it adds, or what it multiplies by.
 	Amount: number
 	--- Seconds it lasts. 0 is instant: it changes once and is gone. Below 0 it lasts until it's removed.
 	Duration: number
 	--- With a Duration: above 0, it changes again every Period seconds, for good (poison, a heal over time). 0 changes once for as long as it lasts, and removing it undoes that.
 	Period: number
-	--- How many times applying it to a Model that has it already adds to it. Applying it again also starts its Duration over.
+	--- How many times applying it to a Model that has it already adds to it. Applying it again also starts its Duration over. With StackPolicy Independent, how many copies it may have.
 	MaxStacks: number
+	--- What applying it again to a Model that has it does: `Enum.EffectStackPolicy.Refresh` adds a stack and starts the Duration over; `Extend` adds its Duration to the time left; `Independent` puts another copy with its own time (up to MaxStacks copies; past that, the oldest starts over); `Strongest` puts another copy, but only the copy with the largest Amount changes anything, and the others wait.
+	StackPolicy: EnumEffectStackPolicy | "Refresh" | "Extend" | "Independent" | "Strongest"
+	--- Who or what applied it: ApplyEffect's second argument. `model:RemoveEffectsFrom(source)` removes theirs.
+	Source: Instance?
 	--- Tags, separated by commas, its Model has while it's active.
 	GrantsTags: string
 	--- Read-only: how many times it's applied.
@@ -6203,6 +6313,8 @@ declare extern type Team extends Instance with
 	TeamColor: Color
 	--- If true, players joining are put on this team, or on the AutoAssignable team with the fewest players when there are several.
 	AutoAssignable: boolean
+	--- The faction its players' characters are in (a row of the `factions` data table), unless a character's own `Faction` attribute says another. Empty: none. FactionService reads it.
+	Faction: string
 	[string]: any
 	--- The Players on this team (their Team is it, and Neutral is off).
 	function GetPlayers(self): {Player}
@@ -7064,6 +7176,7 @@ declare extern type InstanceLibrary with
 		& ((className: "Clickable") -> Clickable)
 		& ((className: "Tool") -> Tool)
 		& ((className: "Inventory") -> Inventory)
+		& ((className: "ItemContainer") -> ItemContainer)
 		& ((className: "Avatar") -> Avatar)
 		& ((className: "AvatarLook") -> AvatarLook)
 		& ((className: "Ability") -> Ability)

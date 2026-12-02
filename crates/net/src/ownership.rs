@@ -314,6 +314,9 @@ pub struct CharacterCheck {
     assembly_at: BTreeMap<InstanceId, f64>,
     /// Refused moves.
     strikes: Strikes,
+    /// The world's water, read again only when it changes: a swimmer
+    /// (advanced physics AP1d) isn't flying.
+    water: axcenity_core::water::WaterCache,
 }
 
 impl CharacterCheck {
@@ -582,6 +585,26 @@ impl CharacterCheck {
         let Some(speed) = speed else {
             return Ok(false);
         };
+        // In swimmable water where it was or is (AP1d), it swims: up and
+        // down as it likes, at SwimSpeed with the current.
+        let swim = {
+            let (water, _) = self.water.update(world);
+            [was, to]
+                .into_iter()
+                .filter_map(|at| water.at(at))
+                .filter(|sample| sample.physics.swimmable)
+                .map(|sample| {
+                    let current = sample.physics.current;
+                    f64::from(current.x.hypot(current.z))
+                })
+                .reduce(f64::max)
+        };
+        let speed = match swim {
+            Some(current) => {
+                speed.max(number(world, controller, "SwimSpeed").unwrap_or(0.0)) + current
+            }
+            None => speed,
+        };
         // A game's exception may let it go faster (Shield Phase 2a).
         let speed = allowance.speed.map_or(speed, |allowed| speed.max(allowed));
         let jump_height = number(world, controller, "JumpHeight").unwrap_or(7.2);
@@ -628,8 +651,9 @@ impl CharacterCheck {
         {
             return Err(Refusal::new(THROUGH_WALL).path(was, to));
         }
-        if allowance.fly || supported(world, check.assets, check.character, to) {
-            // Flying, it falls from where it was when the exception ends.
+        if allowance.fly || swim.is_some() || supported(world, check.assets, check.character, to) {
+            // Flying, it falls from where it was when the exception ends;
+            // swimming, from where it leaves the water.
             self.ground = Some((f64::from(to.y), now));
         } else if let Some((height, since)) = self.ground
             && let Some(highest) = highest(world, height, jump_height, now - since, tolerance)

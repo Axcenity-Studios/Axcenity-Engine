@@ -2,7 +2,7 @@
 
 Part of the [feature expansion program](README.md). Evidence for what exists is in [inventory.md](inventory.md#ae-01-advanced-gameplay-framework); this file is the design, written before each subphase's code (workflow step 2). Decisions Paul already made: AE-D2 (items are server-held records, not Instances), AE-D3 (the Data Table tab grows typed table kinds; no separate Gameplay Designer).
 
-**State (2026-12-02):** AE-01.1 designed; hierarchical tags and conditions built (PRs 1 and 2). The choices that need Paul are marked **Decision**.
+**State (2026-12-02):** AE-01.1 designed; hierarchical tags, conditions, factions and Ability `Requires` built (PRs 1 to 3); stats on S1 in PR 4 (Paul chose S1 on 2026-12-02); stacking policies, `Override` and `Source` in PR 5; typed table kinds and the `condition` column in PR 6; the `gameplay-foundations` sample in PR 7; `GameplayService:FindById` (section 6) in PR 8, which finishes AE-01.1 (item record IDs are AE-01.2's). AE-01.2 is designed in [ae-01-items.md](ae-01-items.md). The choices that need Paul are marked **Decision**.
 
 ## Principles
 
@@ -30,7 +30,7 @@ Today an Effect writes its change into a number attribute and undoes it by subtr
 - **S2: a `Stat` Instance per stat** (Base, Value read-only, Min, Max) inside the Model, like Health. This is clearer in the Explorer, but scripts must change from `GetAttribute` to `model.Stats.Strength.Value`, and a character holds dozens of Instances.
 - **S3: keep today's write-and-undo.** It costs nothing, but stacking order stays wrong and AE-01.4's armour and resistances can't be exact.
 
-Effects keep `Operation` (Add, Multiply) and gain `Override`. Health's `Health`, `MaxHealth` and an Avatar's `WalkSpeed` are stats with a property as their current value, so a speed buff and a slow combine correctly.
+Built in PR 4 on S1, the recommended option, while the decision was open. Writes from elsewhere (costs, damage, `SetAttribute`) while modifiers are on a stat change its base by what gives that value under the same modifiers, so nothing that worked with write-and-undo breaks. A Health's `Health` is not a stat: damage and heals change it, so a lasting Effect on it is still made and undone. The `stats` table kind's limits come with PR 6. Effects keep `Operation` (Add, Multiply) and gain `Override` in PR 5, beside the stacking policies (the stats code already applies an override). Health's `Health`, `MaxHealth` and an Avatar's `WalkSpeed` are stats with a property as their current value, so a speed buff and a slow combine correctly.
 
 ### 3. Stacking policies
 
@@ -43,6 +43,8 @@ Effects keep `Operation` (Add, Multiply) and gain `Override`. Health's `Health`,
 
 `Effect.Source` (an Instance, set by `ApplyEffect`'s optional second argument) lets `model:RemoveEffectsFrom(source)` take back one source's modifiers.
 
+Built in PR 5. `Independent` caps copies at MaxStacks and restarts the oldest when full; `Strongest` keeps every copy (MaxStacks doesn't cap it) and weighs them by the size of an Add, the distance of a factor from 1, or an Override's value. Refresh and Extend hand the copy to the latest source. `EffectStackPolicy` is in `core::schema` (ADR-0059), so this PR also carries #704 and #707.
+
 ### 4. Conditions
 
 One condition type, shared by recipes, shops, quests, abilities, dialogue and AI. Its data form is JSON, in a data table `condition` column or a string property:
@@ -52,11 +54,11 @@ One condition type, shared by recipes, shops, quests, abilities, dialogue and AI
   { "tag": "Status.Stunned", "not": true },
   { "stat": "Level", "atLeast": 5 },
   { "item": "wood", "count": 10 },
-  { "faction": "Bandits", "is": "Hostile" }
+  { "relation": "Hostile", "toward": "Bandits" }
 ] }
 ```
 
-- `all`, `any` and `not` nest. The leaves are `tag` (hierarchical), `stat` or `attribute` with `atLeast`/`atMost`/`equals`, `item` with `count` (after AE-01.2), `faction` with `is`, and `quest` with `state`.
+- `all`, `any` and `not` nest. The leaves are `tag` (hierarchical), `stat` or `attribute` with `atLeast`/`atMost`/`equals`, `item` with `count` (after AE-01.2), `faction` (membership), `relation` with an optional `toward` (built in PR 3 as two leaves, so membership and regard read plainly), and `quest` with `state`.
 - `gameplay::condition` parses once (`Condition::parse`, errors name the bad leaf) and evaluates against a subject Model and an optional other Model. Lua: `GameplayService:Check(condition, subject, other?)` returns `true`, or `false` and the first failing leaf in words. Ability gains `Requires` (a condition) beside `BlockedByTags`.
 - The Data Table tab gets a `condition` column type that checks the JSON as you type.
 
@@ -64,7 +66,8 @@ One condition type, shared by recipes, shops, quests, abilities, dialogue and AI
 
 - A `factions` table kind: one row per faction, one `enum` column per other faction with `Friendly`, `Neutral` and `Hostile`. A missing cell is Neutral, and a faction is Friendly to itself.
 - A Model's faction is its `Faction` attribute, else its Player's Team's `Faction` property (a new Team property, empty by default).
-- `FactionService:GetRelation(a, b)` takes faction names or Models. `SetRelation` (Scripts) changes a pair while the game runs. Relations replicate as FactionService attributes.
+- `FactionService:GetRelation(a, b)` takes faction names or Models. `SetRelation` (Scripts) changes one direction of a pair while the game runs. Changes replicate as JSON in the Teams service's `FactionRelations` attribute (FactionService isn't an Instance, so it can't hold attributes; Teams is in every world and already replicates).
+- Until PR 6 adds table kinds, the faction table is the data table named `factions`.
 - AE-01.4's team-damage rule reads it (Hostile can hurt; Friendly can't unless the game says so), replacing the Arena template's script rule. AE-02.3's AI reads it for targets.
 
 ### 6. Stable gameplay IDs
@@ -77,7 +80,9 @@ Instance IDs change between runs, so a reference that must survive saves and ser
 
 ### 7. Typed table kinds (groundwork for AE-01.7)
 
-A data table may say `"kind": "items"` (or `recipes`, `loot`, `shops`, `stats`, `factions`, `abilities`, `effects`). `gameplay::table_kinds` lists each kind's required columns, their types and their checks. The Data Table tab offers New table ▸ *kind* with the columns made, and Asset Check reports a table that breaks its kind. A table with no kind is unchanged. This subphase builds the list and the check; the friendlier editors are AE-01.7.
+A data table may say `"kind": "items"` (or `recipes`, `loot`, `shops`, `stats`, `factions`, `abilities`, `effects`). A kinds list says each kind's columns and checks. The Data Table tab offers New table ▸ *kind* with the columns made, and Asset Check reports a table that breaks its kind. A table with no kind is unchanged. This subphase builds the list and the check; the friendlier editors are AE-01.7.
+
+**As built (PR 6):** the list is `project::table_kinds`, not `gameplay`, because Asset Check (`project`) mustn't depend on `gameplay`; it reads properties from `core::schema` (ADR-0059). The condition *format* (parse, describe) moved to `assets::condition` for the same reason; `gameplay::condition` keeps evaluation (trait `Check`) and re-exports the types. The kinds built are `factions`, `abilities` and `effects`, the ones something reads today; `stats`, `items`, `recipes`, `loot` and `shops` come with the subphases that read them (`stats` has no limits to check yet). Any table may have `condition` columns, checked wherever they are.
 
 ### Files and APIs
 
@@ -87,7 +92,7 @@ A data table may say `"kind": "items"` (or `recipes`, `loot`, `shops`, `stats`, 
 | Stats, modifiers, stacking | `gameplay/src/stats.rs` (new), `ability.rs` (Effects as modifiers), `core/src/class.rs` (Effect `StackPolicy`, `Source`; Team `Faction`), `core/src/schema.rs` (enums) |
 | Conditions | `gameplay/src/condition.rs` (new), `GameplayService` in `gameplay/src/gameplay_service.rs` (new) |
 | Factions | `gameplay/src/faction.rs` (new), `FactionService` |
-| Table kinds | `assets/src/data_table.rs` (`kind`), `gameplay/src/table_kinds.rs` (new), editor `data_table.rs` |
+| Table kinds | `assets/src/data_table.rs` (`kind`, `condition` column), `assets/src/condition.rs` (the format), `project/src/table_kinds.rs` (new), `project/src/validate.rs` (Asset Check), editor `data_table.rs` |
 | Docs | `docs/scripting/api-gameplay.md` (new), `api-abilities.md`, `project/data-tables.md` |
 
 ### Network, saves and compatibility
@@ -119,3 +124,4 @@ Unit tests per module. Gameplay tests for stacking order (Add then Multiply remo
 5. Stacking policies and `Source`.
 6. Table kinds, and the `condition` column.
 7. The sample, docs and wiki.
+8. `GameplayService:FindById` (section 6; left out of this list at first).

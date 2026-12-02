@@ -102,6 +102,30 @@ FirstPersonController.CrouchSpeedScale: number
 
 0 to 1: how much of WalkSpeed or RunSpeed the character keeps while crouched.
 
+#### SwimDepth
+
+```luau
+FirstPersonController.SwimDepth: number
+```
+
+0 to 1: how deep swimmable water must be for the character to swim, as a share of its height above its feet (0.7, its chest). Swimming, it floats with the surface this high up its body.
+
+#### SwimSpeed
+
+```luau
+FirstPersonController.SwimSpeed: number
+```
+
+How fast the character swims across, in units a second. The water's WaterCurrent carries it too.
+
+#### SwimVerticalSpeed
+
+```luau
+FirstPersonController.SwimVerticalSpeed: number
+```
+
+How fast the character swims up (holding Jump) or down (holding Crouch), in units a second. Jump at the surface leaps out of the water, as from the ground.
+
 #### Sit
 
 ```luau

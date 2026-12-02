@@ -17,8 +17,9 @@
 //! Health or character controller (what a Humanoid's fields are). An
 //! instant one changes once and is gone; one with a `Duration` and a
 //! `Period` changes again every period, for good; one with a `Duration`
-//! and no period changes once for as long as it lasts, and that change is
-//! undone when it ends or is removed. `Model:ApplyEffect(effect)` clones a
+//! and no period changes once for as long as it lasts: a modifier on the
+//! stat ([`crate::stats`]), taken off when it ends or is removed (a
+//! Health's `Health` is changed and undone instead). `Model:ApplyEffect(effect)` clones a
 //! template onto a Model, or adds a stack to the copy already there.
 //!
 //! The server runs it all: [`Abilities::step`] counts cooldowns, active
@@ -31,6 +32,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use axcenity_assets::Assets;
 use axcenity_core::input::{InputMap, InputState};
 use axcenity_core::{ClassName, InstanceId, Value, World};
 use mlua::{FromLua, Function, Lua};
@@ -39,6 +41,7 @@ use axcenity_script::system::{self, destroyed, type_name};
 use axcenity_script::{LuaInstance, Side, lent_world as world, lent_world_mut as world_mut};
 
 use crate::health::HealthEvent;
+use crate::stats::{Modify, Place, Stats, is_health_value, read, write};
 
 /// Something an Ability did, waiting to fire on both sides.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -66,6 +69,10 @@ pub enum Blocked {
     Cooldown(f64),
     Active,
     Tag(String),
+    /// Its holder doesn't meet its `Requires`: why.
+    Requires(String),
+    /// Its `Requires` can't be read: why.
+    BadRequires(String),
     /// Its holders haven't `amount` of the attribute.
     Cost {
         attribute: String,
@@ -80,6 +87,8 @@ impl Blocked {
             Blocked::Cooldown(left) => format!("it's cooling down ({left:.1} s left)"),
             Blocked::Active => "it's already active".to_owned(),
             Blocked::Tag(tag) => format!("its holder has the {tag} tag"),
+            Blocked::Requires(why) => format!("its holder doesn't meet its Requires ({why})"),
+            Blocked::BadRequires(why) => format!("its Requires can't be read: {why}"),
             Blocked::Cost { attribute, amount } => {
                 format!("its holder hasn't {amount} {attribute}")
             }
@@ -94,20 +103,27 @@ pub struct Request {
     pub player: InstanceId,
 }
 
-/// Where an Effect's change goes.
-#[derive(Clone, Debug, PartialEq)]
-enum Place {
-    /// A number property of an Instance: a Health or a character
-    /// controller.
-    Property(InstanceId, String),
-    /// A number attribute of the Model.
-    Attribute(InstanceId, String),
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Operation {
     Add,
     Multiply,
+    /// Sets the value (AE-01.1).
+    Override,
+}
+
+/// What applying an Effect again does (`Effect.StackPolicy`, AE-01.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum StackPolicy {
+    /// One copy: a stack (up to MaxStacks), and the Duration starts over.
+    Refresh,
+    /// One copy: its Duration is added to the time left.
+    Extend,
+    /// Another copy with its own time, up to MaxStacks copies; past that,
+    /// the oldest starts over.
+    Independent,
+    /// Every copy keeps its own time, but only the strongest one's change
+    /// applies; the others wait.
+    Strongest,
 }
 
 /// An active Effect, as the server follows it.
@@ -121,9 +137,17 @@ struct EffectState {
     elapsed: f64,
     /// Seconds since its last periodic change.
     since_tick: f64,
-    /// The lasting change it made, to undo: the amount added, or the
-    /// factor multiplied by.
+    /// The lasting change it made to a Health's `Health`, to undo: the
+    /// amount added, or the factor multiplied by.
     applied: Option<f64>,
+    /// Whether its lasting change is a modifier on a stat (anything but a
+    /// Health's `Health`).
+    modifies: bool,
+    /// A `Strongest` copy that a stronger one of its Name holds back: no
+    /// lasting or periodic change while it waits.
+    waiting: bool,
+    /// For a `Strongest` Effect, its Name: the copies it's weighed with.
+    strongest_of: Option<String>,
 }
 
 /// A tag something gave a holder, so it's taken off only when nothing
@@ -153,6 +177,8 @@ pub struct Abilities {
     pub pending: Vec<AbilityEvent>,
     /// Health events Effects caused, for the runtime's Health events.
     pub health: Vec<HealthEvent>,
+    /// Stats with lasting Effects' modifiers on them (AE-01.1).
+    pub stats: Stats,
 }
 
 /// Both sides' handle on the one [`Abilities`].
@@ -247,8 +273,9 @@ fn payer(world: &World, holders: &[InstanceId], name: &str) -> Option<(InstanceI
     })
 }
 
-/// Whether `ability` can activate now, and if not, why.
-pub fn can_activate(world: &World, ability: InstanceId) -> Result<(), Blocked> {
+/// Whether `ability` can activate now, and if not, why. `assets` gives
+/// `Requires` the project's factions table.
+pub fn can_activate(world: &World, assets: &Assets, ability: InstanceId) -> Result<(), Blocked> {
     let holders = holders(world, ability);
     if holders.is_empty() || class_of(world, ability) != Some(ClassName::Ability) {
         return Err(Blocked::NoHolder);
@@ -273,6 +300,16 @@ pub fn can_activate(world: &World, ability: InstanceId) -> Result<(), Blocked> {
             return Err(Blocked::Tag(tag));
         }
     }
+    let requires = text(world, ability, "Requires");
+    if !requires.trim().is_empty() {
+        use crate::condition::Check;
+        let condition = crate::condition::parsed(&requires).map_err(Blocked::BadRequires)?;
+        let holder = tag_holder(world, &holders).expect("checked not empty above");
+        let facts = crate::condition::Facts::with_assets(world, assets);
+        condition
+            .check_in(&facts, holder, None)
+            .map_err(Blocked::Requires)?;
+    }
     let attribute = text(world, ability, "CostAttribute");
     let amount = number(world, ability, "CostAmount");
     if !attribute.is_empty() && amount > 0.0 {
@@ -290,13 +327,41 @@ fn operation(world: &World, effect: InstanceId) -> Operation {
         .and_then(|instance| instance.property("Operation"))
     {
         Some(Value::EnumItem(item)) if item.item == "Multiply" => Operation::Multiply,
+        Some(Value::EnumItem(item)) if item.item == "Override" => Operation::Override,
         _ => Operation::Add,
+    }
+}
+
+fn stack_policy(world: &World, effect: InstanceId) -> StackPolicy {
+    match world
+        .get(effect)
+        .and_then(|instance| instance.property("StackPolicy"))
+    {
+        Some(Value::EnumItem(item)) => match item.item.as_str() {
+            "Extend" => StackPolicy::Extend,
+            "Independent" => StackPolicy::Independent,
+            "Strongest" => StackPolicy::Strongest,
+            _ => StackPolicy::Refresh,
+        },
+        _ => StackPolicy::Refresh,
+    }
+}
+
+/// How strong an Effect's change is, for `Strongest`: the size of what it
+/// adds, how far its factor is from 1, or the value it sets.
+fn strength(world: &World, effect: InstanceId) -> f64 {
+    let amount = number(world, effect, "Amount");
+    match operation(world, effect) {
+        Operation::Add => amount.abs(),
+        Operation::Multiply if amount > 0.0 => amount.ln().abs(),
+        Operation::Multiply => f64::INFINITY,
+        Operation::Override => amount,
     }
 }
 
 /// Where an Effect on `model` changing `name` changes it: its Health's
 /// property, its character controller's, or its own attribute.
-fn place(world: &World, model: InstanceId, name: &str) -> Option<Place> {
+pub(crate) fn place(world: &World, model: InstanceId, name: &str) -> Option<Place> {
     if name.is_empty() {
         return None;
     }
@@ -322,50 +387,6 @@ fn place(world: &World, model: InstanceId, name: &str) -> Option<Place> {
         return Some(Place::Property(controller, name.to_owned()));
     }
     Some(Place::Attribute(model, name.to_owned()))
-}
-
-fn read(world: &World, place: &Place) -> Option<f64> {
-    match place {
-        Place::Property(id, name) => world.get(*id)?.property(name)?.as_number(),
-        Place::Attribute(id, name) => {
-            let instance = world.get(*id)?;
-            match instance.attribute(name) {
-                Some(value) => value.as_number(),
-                None => Some(0.0),
-            }
-        }
-    }
-}
-
-fn is_health_value(world: &World, place: &Place) -> Option<InstanceId> {
-    match place {
-        Place::Property(id, name)
-            if name == "Health" && class_of(world, *id) == Some(ClassName::Health) =>
-        {
-            Some(*id)
-        }
-        _ => None,
-    }
-}
-
-/// Sets `place` to `to`, as setting it from a script would: a Health's
-/// `Health` through [`crate::health::set_health`].
-fn write(world: &mut World, place: &Place, to: f64) -> Vec<HealthEvent> {
-    if !to.is_finite() {
-        return Vec::new();
-    }
-    if let Some(health) = is_health_value(world, place) {
-        return crate::health::set_health(world, health, to);
-    }
-    match place {
-        Place::Property(id, name) => {
-            let _ = world.set_property(*id, name, Value::Number(to));
-        }
-        Place::Attribute(id, name) => {
-            let _ = world.set_attribute(*id, name, Some(Value::Number(to)));
-        }
-    }
-    Vec::new()
 }
 
 /// Changes `place` by `amount` (`stacks` times), for good: on a Health's
@@ -401,6 +422,17 @@ fn change(
             let factor = amount.powf(stacks);
             (factor, write(world, place, now * factor))
         }
+        // What it was, to put back.
+        Operation::Override => (now, write(world, place, amount)),
+    }
+}
+
+/// A lasting Effect's modifier: `amount`, `stacks` times.
+fn modifier(operation: Operation, amount: f64, stacks: f64) -> Modify {
+    match operation {
+        Operation::Add => Modify::Add(amount * stacks),
+        Operation::Multiply => Modify::Multiply(amount.powf(stacks)),
+        Operation::Override => Modify::Override(amount),
     }
 }
 
@@ -408,11 +440,12 @@ fn identity(operation: Operation) -> f64 {
     match operation {
         Operation::Add => 0.0,
         Operation::Multiply => 1.0,
+        Operation::Override => f64::NAN,
     }
 }
 
-/// Takes back a lasting change: subtracts what was added, or divides by
-/// the factor.
+/// Takes back a lasting change: subtracts what was added, divides by the
+/// factor, or puts back what an override replaced.
 fn undo(world: &mut World, place: &Place, operation: Operation, applied: f64) -> Vec<HealthEvent> {
     let Some(now) = read(world, place) else {
         return Vec::new();
@@ -421,6 +454,7 @@ fn undo(world: &mut World, place: &Place, operation: Operation, applied: f64) ->
         Operation::Add => now - applied,
         Operation::Multiply if applied != 0.0 => now / applied,
         Operation::Multiply => return Vec::new(),
+        Operation::Override => applied,
     };
     write(world, place, to)
 }
@@ -432,10 +466,11 @@ impl Abilities {
     pub fn activate(
         &mut self,
         world: &mut World,
+        assets: &Assets,
         ability: InstanceId,
         player: Option<InstanceId>,
     ) -> Result<(), Blocked> {
-        can_activate(world, ability)?;
+        can_activate(world, assets, ability)?;
         let holders = holders(world, ability);
         let attribute = text(world, ability, "CostAttribute");
         let amount = number(world, ability, "CostAmount");
@@ -528,49 +563,182 @@ impl Abilities {
         }
     }
 
-    /// `model:ApplyEffect(template)`: adds a stack to the copy of it
-    /// already on `model` (up to its MaxStacks) and starts its Duration
-    /// over, or puts a new copy on `model`. An instant Effect changes at
-    /// once and is gone, so it returns `None`.
+    /// `model:ApplyEffect(template, source)`: by the template's
+    /// `StackPolicy`, adds a stack to the copy of it already on `model` (up
+    /// to its MaxStacks) and starts its Duration over (Refresh), adds its
+    /// Duration to that copy's time (Extend), or puts a new copy on `model`
+    /// (the first, Independent and Strongest). The copy's `Source` is
+    /// `source`. An instant Effect changes at once and is gone, so it
+    /// returns `None`.
     pub fn apply_effect(
         &mut self,
         world: &mut World,
         model: InstanceId,
         template: InstanceId,
+        source: Option<InstanceId>,
     ) -> Option<InstanceId> {
         let name = world.get(template)?.name().to_owned();
-        let existing = world.get(model)?.children().iter().copied().find(|&child| {
-            child != template
-                && self.effects.contains_key(&child)
-                && world
-                    .get(child)
-                    .is_some_and(|c| c.class() == ClassName::Effect && c.name() == name)
-        });
-        if let Some(effect) = existing {
-            let max = number(world, effect, "MaxStacks").max(1.0).floor();
-            let stacks = (number(world, effect, "Stacks").max(1.0) + 1.0).min(max);
-            let _ = world.set_property(effect, "Stacks", Value::Number(stacks));
-            let mut state = self.effects.remove(&effect)?;
-            state.elapsed = 0.0;
-            // A lasting change follows the new stacks.
-            if let (Some(place), Some(applied)) = (state.place.clone(), state.applied) {
-                self.health
-                    .extend(undo(world, &place, state.operation, applied));
-                let amount = number(world, effect, "Amount");
-                let (made, events) = change(world, &place, state.operation, amount, stacks, effect);
-                state.applied = Some(made);
-                self.health.extend(events);
+        let policy = stack_policy(world, template);
+        let copies: Vec<InstanceId> = world
+            .get(model)?
+            .children()
+            .iter()
+            .copied()
+            .filter(|&child| {
+                child != template
+                    && self.effects.contains_key(&child)
+                    && world
+                        .get(child)
+                        .is_some_and(|c| c.class() == ClassName::Effect && c.name() == name)
+            })
+            .collect();
+        let max = number(world, template, "MaxStacks").max(1.0).floor();
+        let again = match policy {
+            StackPolicy::Refresh | StackPolicy::Extend => copies.first().copied(),
+            // Full: the oldest starts over.
+            StackPolicy::Independent if copies.len() as f64 >= max => copies
+                .iter()
+                .copied()
+                .max_by(|a, b| self.elapsed(*a).total_cmp(&self.elapsed(*b))),
+            StackPolicy::Independent | StackPolicy::Strongest => None,
+        };
+        if let Some(effect) = again {
+            let _ = world.set_property(effect, "Source", Value::Instance(source));
+            match policy {
+                StackPolicy::Refresh => self.stack(world, effect),
+                StackPolicy::Extend => {
+                    let duration = number(world, effect, "Duration");
+                    if let Some(state) = self.effects.get_mut(&effect)
+                        && duration > 0.0
+                    {
+                        state.elapsed -= duration;
+                        let left = duration - state.elapsed;
+                        let _ = world.set_property(effect, "TimeLeft", Value::Number(left));
+                    }
+                }
+                StackPolicy::Independent | StackPolicy::Strongest => {
+                    if let Some(state) = self.effects.get_mut(&effect) {
+                        state.elapsed = 0.0;
+                    }
+                    let duration = number(world, effect, "Duration");
+                    let _ =
+                        world.set_property(effect, "TimeLeft", Value::Number(duration.max(0.0)));
+                }
             }
-            self.effects.insert(effect, state);
-            let duration = number(world, effect, "Duration");
-            let _ = world.set_property(effect, "TimeLeft", Value::Number(duration.max(0.0)));
             return Some(effect);
         }
         let copy = world.duplicate(template).ok()?;
         let _ = world.set_property(copy, "Stacks", Value::Number(1.0));
+        let _ = world.set_property(copy, "Source", Value::Instance(source));
         world.set_parent(copy, Some(model)).ok()?;
         self.start(world, copy, model);
         world.contains(copy).then_some(copy)
+    }
+
+    fn elapsed(&self, effect: InstanceId) -> f64 {
+        self.effects.get(&effect).map_or(0.0, |state| state.elapsed)
+    }
+
+    /// Refresh: one more stack (up to MaxStacks), and the Duration starts
+    /// over; a lasting change follows the new stacks.
+    fn stack(&mut self, world: &mut World, effect: InstanceId) {
+        let max = number(world, effect, "MaxStacks").max(1.0).floor();
+        let stacks = (number(world, effect, "Stacks").max(1.0) + 1.0).min(max);
+        let _ = world.set_property(effect, "Stacks", Value::Number(stacks));
+        let Some(mut state) = self.effects.remove(&effect) else {
+            return;
+        };
+        state.elapsed = 0.0;
+        if state.modifies
+            && let Some(place) = &state.place
+        {
+            let amount = number(world, effect, "Amount");
+            let modify = modifier(state.operation, amount, stacks);
+            self.stats.set_modifier(world, place, effect, modify);
+        } else if let (Some(place), Some(applied)) = (state.place.clone(), state.applied) {
+            self.health
+                .extend(undo(world, &place, state.operation, applied));
+            let amount = number(world, effect, "Amount");
+            let (made, events) = change(world, &place, state.operation, amount, stacks, effect);
+            state.applied = Some(made);
+            self.health.extend(events);
+        }
+        self.effects.insert(effect, state);
+        let duration = number(world, effect, "Duration");
+        let _ = world.set_property(effect, "TimeLeft", Value::Number(duration.max(0.0)));
+    }
+
+    /// `model:RemoveEffectsFrom(source)`: stops and removes the Effects on
+    /// `model` whose `Source` is `source`. Returns how many.
+    pub fn remove_effects_from(
+        &mut self,
+        world: &mut World,
+        model: InstanceId,
+        source: InstanceId,
+    ) -> usize {
+        let theirs: Vec<InstanceId> = world
+            .get(model)
+            .map(|m| m.children().to_vec())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|&child| {
+                world.get(child).is_some_and(|c| {
+                    c.class() == ClassName::Effect
+                        && c.property("Source") == Some(&Value::Instance(Some(source)))
+                })
+            })
+            .collect();
+        for &effect in &theirs {
+            self.stop(world, effect);
+            let _ = world.destroy(effect);
+        }
+        theirs.len()
+    }
+
+    /// For `Strongest` Effects named `name` on `model`: only the strongest
+    /// copy's lasting change applies (the first of equals); the others
+    /// wait.
+    fn settle_strongest(&mut self, world: &mut World, model: InstanceId, name: &str) {
+        let copies: Vec<InstanceId> = world
+            .get(model)
+            .map(|m| m.children().to_vec())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|&child| {
+                self.effects
+                    .get(&child)
+                    .is_some_and(|state| state.strongest_of.as_deref() == Some(name))
+            })
+            .collect();
+        let mut strongest: Option<(InstanceId, f64)> = None;
+        for &copy in &copies {
+            let strength = strength(world, copy);
+            if strongest.is_none_or(|(_, best)| strength > best) {
+                strongest = Some((copy, strength));
+            }
+        }
+        for copy in copies {
+            let wait = strongest.is_some_and(|(best, _)| best != copy);
+            let Some(state) = self.effects.get_mut(&copy) else {
+                continue;
+            };
+            if state.waiting == wait {
+                continue;
+            }
+            state.waiting = wait;
+            let (place, modifies, operation) =
+                (state.place.clone(), state.modifies, state.operation);
+            if let (Some(place), true) = (place, modifies) {
+                if wait {
+                    self.stats.remove_modifier(world, &place, copy);
+                } else {
+                    let amount = number(world, copy, "Amount");
+                    let stacks = number(world, copy, "Stacks").max(1.0);
+                    let modify = modifier(operation, amount, stacks);
+                    self.stats.set_modifier(world, &place, copy, modify);
+                }
+            }
+        }
     }
 
     /// An Effect that's just come into `model`: an instant one changes and
@@ -598,18 +766,35 @@ impl Abilities {
             elapsed: 0.0,
             since_tick: 0.0,
             applied: None,
+            modifies: false,
+            waiting: false,
+            strongest_of: (stack_policy(world, effect) == StackPolicy::Strongest)
+                .then(|| world.get(effect).map(|e| e.name().to_owned()))
+                .flatten(),
         };
         if period <= 0.0
             && let Some(place) = &state.place
         {
-            let (made, events) = change(world, place, operation, amount, stacks, effect);
-            state.applied = Some(made);
-            self.health.extend(events);
+            if is_health_value(world, place).is_some() {
+                // Health itself changes by damage and heals: a lasting
+                // change to it is made and undone, as before stats.
+                let (made, events) = change(world, place, operation, amount, stacks, effect);
+                state.applied = Some(made);
+                self.health.extend(events);
+            } else {
+                let modify = modifier(operation, amount, stacks);
+                self.stats.set_modifier(world, place, effect, modify);
+                state.modifies = true;
+            }
         }
         let tags = tag_list(&text(world, effect, "GrantsTags"));
         self.grant(world, effect, model, &tags);
         let _ = world.set_property(effect, "TimeLeft", Value::Number(duration.max(0.0)));
+        let strongest_of = state.strongest_of.clone();
         self.effects.insert(effect, state);
+        if let Some(name) = strongest_of {
+            self.settle_strongest(world, model, &name);
+        }
     }
 
     /// An Effect that ended or was removed: its lasting change is undone
@@ -618,23 +803,34 @@ impl Abilities {
         let Some(state) = self.effects.remove(&effect) else {
             return;
         };
-        if let (Some(place), Some(applied)) = (&state.place, state.applied) {
+        if state.modifies
+            && let Some(place) = &state.place
+        {
+            self.stats.remove_modifier(world, place, effect);
+        } else if let (Some(place), Some(applied)) = (&state.place, state.applied) {
             self.health
                 .extend(undo(world, place, state.operation, applied));
         }
         self.release(world, effect);
+        // A waiting copy of a Strongest one may apply now.
+        if let Some(name) = &state.strongest_of {
+            self.settle_strongest(world, state.target, name);
+        }
     }
 
     /// The server's step of `seconds`: players' requests, then cooldowns,
     /// active abilities and Effects. What fires waits in `pending` and
     /// `health`.
-    pub fn step(&mut self, world: &mut World, seconds: f64) {
+    pub fn step(&mut self, world: &mut World, assets: &Assets, seconds: f64) {
         let dt = if seconds.is_finite() {
             seconds.max(0.0)
         } else {
             0.0
         };
-        self.serve_requests(world);
+        // Costs, damage and scripts' writes since the last step change
+        // stats' bases.
+        self.stats.sync(world);
+        self.serve_requests(world, assets);
         let mut abilities = Vec::new();
         let mut effects = Vec::new();
         for place in [world.workspace(), world.players()] {
@@ -728,7 +924,7 @@ impl Abilities {
             }
         }
         let (place, operation) = (state.place.clone(), state.operation);
-        if let Some(place) = place {
+        if let Some(place) = place.filter(|_| !state.waiting) {
             let amount = number(world, effect, "Amount");
             let stacks = number(world, effect, "Stacks").max(1.0);
             for _ in 0..ticks {
@@ -747,10 +943,10 @@ impl Abilities {
     }
 
     /// Activates what players asked for, for those it belongs to.
-    pub fn serve_requests(&mut self, world: &mut World) {
+    pub fn serve_requests(&mut self, world: &mut World, assets: &Assets) {
         for request in std::mem::take(&mut self.requests) {
             if belongs_to(world, request.ability, request.player) {
-                let _ = self.activate(world, request.ability, Some(request.player));
+                let _ = self.activate(world, assets, request.ability, Some(request.player));
             }
         }
     }
@@ -847,22 +1043,24 @@ fn ability_arg(lua: &Lua, value: mlua::Value, call: &str) -> mlua::Result<Instan
 /// `model:ApplyEffect(effect)`.
 pub fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function)>> {
     let can = lua.create_function(|lua, this: LuaInstance| {
+        let assets = system::assets(lua);
         let world = world(lua)?;
         world.get(this.0).ok_or_else(destroyed)?;
-        Ok(match can_activate(&world, this.0) {
+        Ok(match can_activate(&world, &assets, this.0) {
             Ok(()) => (true, None),
             Err(blocked) => (false, Some(blocked.reason())),
         })
     })?;
     let activate = lua.create_function(|lua, this: LuaInstance| {
         let shared = shared(lua)?;
+        let assets = system::assets(lua);
         let mut world = world_mut(lua)?;
         world.get(this.0).ok_or_else(destroyed)?;
         match side(lua) {
             Side::Server => Ok(shared
                 .0
                 .borrow_mut()
-                .activate(&mut world, this.0, None)
+                .activate(&mut world, &assets, this.0, None)
                 .is_ok()),
             // A LocalScript asks the server, which checks again; the bar
             // sweeps at once.
@@ -870,7 +1068,9 @@ pub fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function
                 let Some(player) = system::local_player(lua) else {
                     return Ok(false);
                 };
-                if !belongs_to(&world, this.0, player) || can_activate(&world, this.0).is_err() {
+                if !belongs_to(&world, this.0, player)
+                    || can_activate(&world, &assets, this.0).is_err()
+                {
                     return Ok(false);
                 }
                 shared.0.borrow_mut().predict(&world, this.0);
@@ -892,33 +1092,91 @@ pub fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function
         shared.0.borrow_mut().cancel(&mut world, this.0);
         Ok(())
     })?;
-    let apply = lua.create_function(|lua, (this, effect): (LuaInstance, mlua::Value)| {
-        let call = "ApplyEffect(effect)";
-        let effect = ability_arg(lua, effect, call)?;
+    let apply = lua.create_function(
+        |lua, (this, effect, source): (LuaInstance, mlua::Value, Option<LuaInstance>)| {
+            let call = "ApplyEffect(effect)";
+            let effect = ability_arg(lua, effect, call)?;
+            if side(lua) == Side::Client {
+                return Err(mlua::Error::runtime(
+                    "ApplyEffect can only be called from a Script: effects run on the server",
+                ));
+            }
+            let shared = shared(lua)?;
+            let mut world = world_mut(lua)?;
+            world.get(this.0).ok_or_else(destroyed)?;
+            if class_of(&world, effect) != Some(ClassName::Effect) {
+                return Err(mlua::Error::runtime(format!(
+                    "{call} needs an Effect, not a {}",
+                    class_of(&world, effect).map_or("destroyed Instance", ClassName::as_str)
+                )));
+            }
+            let applied = shared.0.borrow_mut().apply_effect(
+                &mut world,
+                this.0,
+                effect,
+                source.map(|source| source.0),
+            );
+            Ok(applied.map(LuaInstance))
+        },
+    )?;
+    let remove_from = lua.create_function(|lua, (this, source): (LuaInstance, LuaInstance)| {
         if side(lua) == Side::Client {
             return Err(mlua::Error::runtime(
-                "ApplyEffect can only be called from a Script: effects run on the server",
+                "RemoveEffectsFrom can only be called from a Script: effects run on the server",
             ));
         }
         let shared = shared(lua)?;
         let mut world = world_mut(lua)?;
         world.get(this.0).ok_or_else(destroyed)?;
-        if class_of(&world, effect) != Some(ClassName::Effect) {
-            return Err(mlua::Error::runtime(format!(
-                "{call} needs an Effect, not a {}",
-                class_of(&world, effect).map_or("destroyed Instance", ClassName::as_str)
-            )));
-        }
-        let applied = shared
+        let removed = shared
             .0
             .borrow_mut()
-            .apply_effect(&mut world, this.0, effect);
-        Ok(applied.map(LuaInstance))
+            .remove_effects_from(&mut world, this.0, source.0);
+        Ok(removed)
+    })?;
+    let get_base = lua.create_function(|lua, (this, name): (LuaInstance, String)| {
+        let shared = shared(lua)?;
+        let world = world(lua)?;
+        world.get(this.0).ok_or_else(destroyed)?;
+        let Some(place) = place(&world, this.0, &name) else {
+            return Err(mlua::Error::runtime(
+                "GetStatBase(name) needs a stat's name",
+            ));
+        };
+        let base = shared.0.borrow_mut().stats.base(&world, &place);
+        Ok(base.unwrap_or(0.0))
+    })?;
+    let set_base = lua.create_function(|lua, (this, name, base): (LuaInstance, String, f64)| {
+        if side(lua) == Side::Client {
+            return Err(mlua::Error::runtime(
+                "SetStatBase can only be called from a Script: stats are the server's to change",
+            ));
+        }
+        if !base.is_finite() {
+            return Err(mlua::Error::runtime(format!(
+                "SetStatBase(name, base) needs a finite number, not {base}"
+            )));
+        }
+        let shared = shared(lua)?;
+        let mut world = world_mut(lua)?;
+        world.get(this.0).ok_or_else(destroyed)?;
+        let Some(place) = place(&world, this.0, &name) else {
+            return Err(mlua::Error::runtime(
+                "SetStatBase(name, base) needs a stat's name",
+            ));
+        };
+        let mut abilities = shared.0.borrow_mut();
+        let events = abilities.stats.set_base(&mut world, &place, base);
+        abilities.health.extend(events);
+        Ok(())
     })?;
     Ok(vec![
         (ClassName::Ability, "CanActivate", can),
         (ClassName::Ability, "Activate", activate),
         (ClassName::Ability, "Cancel", cancel),
         (ClassName::Model, "ApplyEffect", apply),
+        (ClassName::Model, "RemoveEffectsFrom", remove_from),
+        (ClassName::Model, "GetStatBase", get_base),
+        (ClassName::Model, "SetStatBase", set_base),
     ])
 }

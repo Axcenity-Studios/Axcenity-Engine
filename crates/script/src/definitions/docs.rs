@@ -1081,12 +1081,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::WaterVolume,
         "FluidDrag",
-        "How fast what moves under the water loses its speed against it, a share a second (1 by default; 0 or more). The water's current counts: what's still in a current is carried along.",
+        "How hard the water drags on what moves through it (1 by default, water's own; 0 none, more for mud). Everything that floats settles in about a second at 1. The water's current counts: what's still in a current is carried along.",
     ),
     (
         ClassName::WaterVolume,
         "FluidAngularDrag",
-        "How fast what spins under the water loses its spin, a share a second (1 by default; 0 or more).",
+        "Spin lost a second on top of FluidDrag, by the share of a part under (1 by default; 0 or more): rolling resistance for balls.",
     ),
     (
         ClassName::WaterVolume,
@@ -1106,7 +1106,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::WaterVolume,
         "WavePhysics",
-        "Whether what floats rides the waves (false by default): off, it floats on the surface at rest, which is cheaper and steadier, while the waves are still drawn.",
+        "Whether what floats rides the drawn waves (false by default), the same on every device and the server; off, it floats on the surface at rest, which is cheaper and steadier, while the waves are still drawn.",
     ),
     (
         ClassName::WaterVolume,
@@ -2830,12 +2830,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Terrain,
         "FluidDrag",
-        "How fast what moves under the water loses its speed against it, a share a second (1 by default; 0 or more). The water's current counts: what's still in a current is carried along.",
+        "How hard the water drags on what moves through it (1 by default, water's own; 0 none, more for mud). Everything that floats settles in about a second at 1. The water's current counts: what's still in a current is carried along.",
     ),
     (
         ClassName::Terrain,
         "FluidAngularDrag",
-        "How fast what spins under the water loses its spin, a share a second (1 by default; 0 or more).",
+        "Spin lost a second on top of FluidDrag, by the share of a part under (1 by default; 0 or more): rolling resistance for balls.",
     ),
     (
         ClassName::Terrain,
@@ -2855,7 +2855,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Terrain,
         "WavePhysics",
-        "Whether what floats rides the waves (false by default): off, it floats on the surface at rest, which is cheaper and steadier, while the waves are still drawn.",
+        "Whether what floats rides the drawn waves (false by default), the same on every device and the server; off, it floats on the surface at rest, which is cheaper and steadier, while the waves are still drawn.",
     ),
     (
         ClassName::TerrainLayer,
@@ -3569,6 +3569,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::ThirdPersonController,
+        "SwimDepth",
+        "0 to 1: how deep swimmable water must be for the character to swim, as a share of its height above its feet (0.7, its chest). Swimming, it floats with the surface this high up its body.",
+    ),
+    (
+        ClassName::ThirdPersonController,
+        "SwimSpeed",
+        "How fast the character swims across, in units a second. The water's WaterCurrent carries it too.",
+    ),
+    (
+        ClassName::ThirdPersonController,
+        "SwimVerticalSpeed",
+        "How fast the character swims up (holding Jump) or down (holding Crouch), in units a second. Jump at the surface leaps out of the water, as from the ground.",
+    ),
+    (
+        ClassName::ThirdPersonController,
         "CameraDistance",
         "How far behind the character the camera sits during Play, in units. The mouse wheel zooms it between CameraMinZoomDistance and CameraMaxZoomDistance and keeps the zoom here.",
     ),
@@ -3641,6 +3656,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::FirstPersonController,
         "CrouchSpeedScale",
         "0 to 1: how much of WalkSpeed or RunSpeed the character keeps while crouched.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "SwimDepth",
+        "0 to 1: how deep swimmable water must be for the character to swim, as a share of its height above its feet (0.7, its chest). Swimming, it floats with the surface this high up its body.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "SwimSpeed",
+        "How fast the character swims across, in units a second. The water's WaterCurrent carries it too.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "SwimVerticalSpeed",
+        "How fast the character swims up (holding Jump) or down (holding Crouch), in units a second. Jump at the surface leaps out of the water, as from the ground.",
     ),
     (
         ClassName::ThirdPersonController,
@@ -4208,6 +4238,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "The data-table row it is, as \"table:key\" (such as \"weapons:sword\"), for scripts to read with DataService. Save slots keep it. Empty for none.",
     ),
     (
+        ClassName::ItemContainer,
+        "Slots",
+        "How many records (slots) it holds; a stack of one item is one record. 0: no limit.",
+    ),
+    (
+        ClassName::ItemContainer,
+        "MaxWeight",
+        "The most its items may weigh together, from each item's Weight column. 0: no limit.",
+    ),
+    (
+        ClassName::ItemContainer,
+        "Accepts",
+        "The item category it takes, and those under it (\"Weapon\" takes Weapon.Sword), from each item's Category column. Empty: any.",
+    ),
+    (
+        ClassName::ItemContainer,
+        "Public",
+        "On, every player's device gets its records, as a chest's, and players may move items in and out of it from within 12 studs. Off, only the player it's under (inside their Player or their character) gets them. A container under ServerStorage or ServerScriptService reaches no device.",
+    ),
+    (
+        ClassName::ItemContainer,
+        "SaveWithPlayer",
+        "On, and directly in a Player (a Backpack, a Bank), its items are kept with the player's data by UserId (as SaveService:SetPlayerData keeps values) and come back when they join again, before any ItemService change to it. A copy from PlayerSetup has them before PlayerAdded fires. Off: they last only as long as the Player.",
+    ),
+    (
         ClassName::Inventory,
         "Capacity",
         "How many Tools it holds. A full Inventory leaves a touched Tool on the ground, and Add returns false.",
@@ -4353,6 +4408,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If true, players joining are put on this team, or on the AutoAssignable team with the fewest players when there are several.",
     ),
     (
+        ClassName::Team,
+        "Faction",
+        "The faction its players' characters are in (a row of the `factions` data table), unless a character's own `Faction` attribute says another. Empty: none. FactionService reads it.",
+    ),
+    (
         ClassName::SpawnLocation,
         "Enabled",
         "If false, nobody spawns here.",
@@ -4489,6 +4549,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Ability,
+        "Requires",
+        "A condition its holder must meet to activate, as JSON, such as `{\"attribute\": \"Level\", \"atLeast\": 5}` (see GameplayService:Check). It's checked on the character, else the parent. Empty: none.",
+    ),
+    (
+        ClassName::Ability,
         "GrantsTags",
         "Tags, separated by commas, its holder's character has while it's active (for its Duration).",
     ),
@@ -4520,7 +4585,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Effect,
         "Operation",
-        "`Enum.EffectOperation.Add` adds Amount (a negative Amount on Health is damage); `Multiply` multiplies by it. Each stack does it again.",
+        "`Enum.EffectOperation.Add` adds Amount (a negative Amount on Health is damage); `Multiply` multiplies by it; `Override` sets the value to Amount, whatever else changes it. Each stack of Add or Multiply does it again.",
     ),
     (
         ClassName::Effect,
@@ -4540,7 +4605,17 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Effect,
         "MaxStacks",
-        "How many times applying it to a Model that has it already adds to it. Applying it again also starts its Duration over.",
+        "How many times applying it to a Model that has it already adds to it. Applying it again also starts its Duration over. With StackPolicy Independent, how many copies it may have.",
+    ),
+    (
+        ClassName::Effect,
+        "StackPolicy",
+        "What applying it again to a Model that has it does: `Enum.EffectStackPolicy.Refresh` adds a stack and starts the Duration over; `Extend` adds its Duration to the time left; `Independent` puts another copy with its own time (up to MaxStacks copies; past that, the oldest starts over); `Strongest` puts another copy, but only the copy with the largest Amount changes anything, and the others wait.",
+    ),
+    (
+        ClassName::Effect,
+        "Source",
+        "Who or what applied it: ApplyEffect's second argument. `model:RemoveEffectsFrom(source)` removes theirs.",
     ),
     (
         ClassName::Effect,
@@ -6101,7 +6176,7 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Humanoid,
         "StateChanged",
-        "Fires when the character's state changes. The handler gets the old and new `Enum.HumanoidStateType`: Running, Jumping, Freefall, Landed (for the frame it lands), Seated, Ragdoll or Dead. Swimming is reserved.",
+        "Fires when the character's state changes. The handler gets the old and new `Enum.HumanoidStateType`: Running, Jumping, Freefall, Landed (for the frame it lands), Seated, Swimming (in water deeper than its controller's SwimDepth), Ragdoll or Dead.",
     ),
     (
         ClassName::Humanoid,
@@ -6490,6 +6565,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::Inventory => {
             "The Tools a character carries, put in the character's Model: up to Capacity Tools as its children, in hotbar order, and Equipped, the one in hand. The default hotbar shows them; number keys, the mouse wheel (while one is in hand) and the controller bumpers pick one. Styled in CSS as `Inventory` (the bar), `Tool` (each slot, `Tool:checked` in hand) and `Tool::key` (its number). Save slots keep it with the world."
+        }
+        ClassName::ItemContainer => {
+            "Holds items as records, not Instances (a player's backpack, a chest): up to Slots records and MaxWeight, of the category Accepts. Scripts change them with ItemService (Give, Take, Move, Split, Swap); both sides read them with ItemService:GetItems. Save slots keep them with the world."
         }
         ClassName::Humanoid => {
             "One front for a character, in its Model. It finds the Model's character controller, Health, Inventory and Animator, making each one that's missing during Play, and its WalkSpeed, RunSpeed, JumpHeight, Sit, PlatformStand, AutoRotate and MoveDirection are the controller's, and Health, MaxHealth, DisplayName and HealthDisplayDistance the Health's: there's one value, so the pieces work the same with or without it. It stores only BreakJointsOnDeath and RagdollOnDeath. Its Animator plays its Idle, Walk, Run, Jump and Fall states, if it has them."

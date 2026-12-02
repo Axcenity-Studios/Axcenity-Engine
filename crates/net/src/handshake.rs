@@ -147,6 +147,11 @@ pub enum Message {
     SnapshotPart {
         update: Update,
     },
+    /// Item records (AE-01.2) of the containers this player may see that
+    /// changed, each whole, after the Instances they're in.
+    Items {
+        containers: Vec<crate::item_sync::WireContainer>,
+    },
 }
 
 /// The first byte of a postcard message.

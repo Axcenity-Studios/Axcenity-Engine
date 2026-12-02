@@ -124,10 +124,34 @@ Fires when the Primary action is let go after Activated, or the Tool leaves the 
 #### ApplyEffect
 
 ```luau
-Tool:ApplyEffect(effect: Effect): Effect?
+Tool:ApplyEffect(effect: Effect, source: Instance?): Effect?
 ```
 
-Scripts only: puts a copy of the Effect `effect` on this Model and returns it, or adds a stack to the copy already here (up to its MaxStacks) and starts its Duration over. An instant Effect changes at once and returns nil.
+Scripts only: puts a copy of the Effect `effect` on this Model and returns it. Applying it again does what its StackPolicy says: by default it adds a stack to the copy already here (up to its MaxStacks) and starts its Duration over. `source` (who or what applied it) becomes the copy's Source. An instant Effect changes at once and returns nil.
+
+#### RemoveEffectsFrom
+
+```luau
+Tool:RemoveEffectsFrom(source: Instance): number
+```
+
+Scripts only: removes the Effects on this Model whose Source is `source`, taking their changes back at once, and returns how many.
+
+#### GetStatBase
+
+```luau
+Tool:GetStatBase(name: string): number
+```
+
+The base of the stat `name` (an attribute, or its Health's or character controller's number property, as Effects find it): while lasting Effects modify it, the value it has without them; otherwise its value. `GetAttribute` reads the current value.
+
+#### SetStatBase
+
+```luau
+Tool:SetStatBase(name: string, base: number): ()
+```
+
+Scripts only: sets the base of the stat `name`. Its current value is worked out again from the lasting Effects on it: (base + Adds) × Multiplies. With none, it's the same as setting the value.
 
 #### Drop
 

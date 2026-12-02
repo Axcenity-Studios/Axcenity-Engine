@@ -19,6 +19,7 @@ use axcenity_script::{ConsoleRun, JoinInfo, LanGame, NetworkRequest, ScriptRunti
 use crate::discovery::{HostInfo, LanAnswerer, LanSearch};
 use crate::handshake::{GameInfo, Message};
 use crate::identity::PlayerKey;
+use crate::item_sync::{self, ItemSync};
 use crate::motion::{MOTION_BUDGET, Motion, MotionSender, MotionStates, Smoother};
 use crate::movement::Strikes;
 use crate::ownership::{
@@ -139,6 +140,8 @@ pub struct Network {
     /// The Terrain chunks server Scripts changed that each player still
     /// needs, while hosting (scripting coverage SC3).
     terrain: TerrainSync,
+    /// The item records (AE-01.2) each player's device has been sent.
+    items: ItemSync,
     /// The code to start again once joined (see [`ScriptCode`]).
     client_scripts: Vec<ScriptCode>,
     /// Seconds since the session started: the server's clock, which
@@ -156,6 +159,11 @@ pub struct Network {
     sent_levels: Option<LevelState>,
     /// Joined: the server's parts, smoothed.
     smoother: Smoother,
+    /// Joined: the server's clock as heard (the newest time an update or
+    /// motion carried), and the estimate of it that moves on each frame
+    /// (AP1c, the game's clock).
+    heard_clock: Option<f64>,
+    server_clock: Option<f64>,
     /// Hosting: each player's character check, by their id (Phase 66).
     checks: BTreeMap<u32, CharacterCheck>,
     /// Each player's key to carry their flags, strikes and balances over a
@@ -321,6 +329,7 @@ impl Network {
             replicator: Replicator::default(),
             need_snapshot: BTreeSet::new(),
             terrain: TerrainSync::default(),
+            items: ItemSync::default(),
             client_scripts: Vec::new(),
             clock: 0.0,
             seconds: 0.0,
@@ -329,6 +338,8 @@ impl Network {
             motion_budget: MOTION_BUDGET,
             sent_levels: None,
             smoother: Smoother::default(),
+            heard_clock: None,
+            server_clock: None,
             checks: BTreeMap::new(),
             carry_keys: BTreeMap::new(),
             spare_this_computer: true,
@@ -1880,6 +1891,7 @@ impl Network {
         if scripts.is_client_only() && matches!(self.session, Session::Joined(_)) {
             self.smoother.step(world, self.seconds);
         }
+        self.set_game_clock(world);
         for request in std::mem::take(&mut self.finished_requests) {
             scripts.finish_stream_around(world, request);
         }
@@ -1900,6 +1912,45 @@ impl Network {
             self.search = None;
             scripts.finish_lan_search(world, &games);
         }
+    }
+
+    /// The game's clock is the server's (AP1c): the server's own, and on a
+    /// player's device the moment the parts it shows are at ([`DELAY`]
+    /// behind the server's clock as heard), so the waves under what floats
+    /// are where they were for the server. The estimate moves on with the
+    /// frame and eases toward what's heard, so it never jumps unless it's
+    /// far off (a join, a stall).
+    ///
+    /// [`DELAY`]: crate::motion::DELAY
+    fn set_game_clock(&mut self, world: &mut World) {
+        match self.session {
+            Session::Hosting(_) => world.set_game_clock(self.clock),
+            Session::Joined(_) => {
+                let Some(heard) = self.heard_clock else {
+                    return;
+                };
+                let estimate = match self.server_clock {
+                    Some(clock) if (clock + self.seconds - heard).abs() < 0.5 => {
+                        let clock = clock + self.seconds;
+                        clock + (heard - clock) * 0.1
+                    }
+                    _ => heard,
+                };
+                self.server_clock = Some(estimate);
+                world.set_game_clock(estimate - crate::motion::DELAY);
+                // Until something newer is heard, the server's clock goes on.
+                self.heard_clock = Some(heard + self.seconds);
+            }
+            Session::Offline => {
+                self.heard_clock = None;
+                self.server_clock = None;
+            }
+        }
+    }
+
+    /// Joined: an update or motion carried the server's clock at `time`.
+    fn hear_clock(&mut self, time: f64) {
+        self.heard_clock = Some(self.heard_clock.map_or(time, |heard| heard.max(time)));
     }
 
     /// Frame order's network send, after the frame's scripts and physics.
@@ -2089,6 +2140,7 @@ impl Network {
                     self.motion
                         .insert(peer, MotionSender::new(world, theirs, self.motion_budget));
                     self.terrain.joined(peer, scripts.all_terrain_edits());
+                    self.items.joined(peer);
                 }
                 self.terrain.retain(|peer| self.players.contains_key(&peer));
                 for &peer in self.players.keys() {
@@ -2096,6 +2148,16 @@ impl Network {
                     if !chunks.is_empty() {
                         host.send_to(peer, &Message::TerrainPatch { chunks });
                     }
+                }
+                // Item records (AE-01.2): each player's own containers and
+                // the Public ones, after the Instances that hold them.
+                self.items.retain(|peer| self.players.contains_key(&peer));
+                let streams = &self.streams;
+                let sends = self.items.frame(world, &self.players, |peer, id| {
+                    streams.snapshot_has(peer, id)
+                });
+                for (peer, containers) in sends {
+                    host.send_to(peer, &Message::Items { containers });
                 }
                 // Then each player's share of the parts that moved.
                 self.motion_states.clear();
@@ -2387,8 +2449,16 @@ impl Network {
                     }
                 }
             }
+            SessionEvent::Items(containers) => {
+                if !self.is_hosting() {
+                    for container in &containers {
+                        item_sync::apply(world, container);
+                    }
+                }
+            }
             SessionEvent::Update(update) => {
                 if !self.is_hosting() && scripts.is_client_only() {
+                    self.hear_clock(update.time);
                     let applied = apply(world, &update);
                     for id in applied.placed {
                         self.smoother.settle(id, update.time);
@@ -2482,6 +2552,7 @@ impl Network {
                 } else if scripts.is_client_only()
                     && let Some(motion) = Motion::from_bytes(&bytes)
                 {
+                    self.hear_clock(motion.time);
                     self.smoother.receive(world, &motion);
                 }
             }
@@ -2763,11 +2834,14 @@ impl Network {
             let remote = InstanceId::from_bits(message.remote);
             let reachable = |id: InstanceId| world.contains(id) && !world.is_server_only(id);
             // An activation names an Ability (Phase 76); the server checks
-            // it's theirs, its cost, cooldown and tags.
+            // it's theirs, its cost, cooldown and tags. A game system's
+            // request (AE-01.2) names what it's for, which the system
+            // checks.
             let is_remote = world
                 .get(remote)
                 .is_some_and(|instance| match message.kind {
                     WireKind::Activate => instance.class() == ClassName::Ability,
+                    WireKind::Request { .. } => true,
                     _ => matches!(
                         instance.class(),
                         ClassName::RemoteEvent | ClassName::RemoteFunction
