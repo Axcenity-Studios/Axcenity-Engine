@@ -368,6 +368,66 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
             "The game's relay and Steam App ID, saved in the project.",
         ),
         setting(
+            Security,
+            "Profile",
+            &["Shield", "Anti-cheat", "Security profile", "Strict", "Enhanced", "shield.json"],
+            "The game's Axcenity Shield profile: Basic, Standard, Enhanced, Strict or Custom.",
+        ),
+        setting(
+            Security,
+            "Joining",
+            &["Secure connections", "Verified identity", "Server-moved characters"],
+            "Which players a host lets in: secured joins, proved identities.",
+        ),
+        setting(
+            Security,
+            "Game content",
+            &["Matching content", "Modified files", "Content hash"],
+            "Whether players whose scripts and data aren't the server's are noted or refused.",
+        ),
+        setting(
+            Security,
+            "Enforcement",
+            &["Kick after flags", "Dry run", "Actions a minute", "Cheaters"],
+            "When flags turn into a kick, and Shield's dry run and cap.",
+        ),
+        setting(
+            Security,
+            "Enforcement steps",
+            &["Ladder", "Warn", "Restrict", "Ban"],
+            "The enforcement ladder: warnings, restrictions, kicks and bans.",
+        ),
+        setting(
+            Security,
+            "Network events",
+            &["NetworkEvent schema", "Cooldown", "Remote arguments"],
+            "What each NetworkEvent and NetworkFunction may carry, and how often.",
+        ),
+        setting(
+            Security,
+            "Currencies",
+            &["Ledger", "Economy", "Money", "Gold"],
+            "How fast each currency may grow and the most it may be.",
+        ),
+        setting(
+            Security,
+            "Item ID attribute",
+            &["Duplicated items", "Dupes", "Serial number"],
+            "The attribute that finds copied items.",
+        ),
+        setting(
+            Security,
+            "Signed builds",
+            &["Sign builds", "Developer key", "Signature", "require-signed-by"],
+            "Signing each build profile's games with your developer key.",
+        ),
+        setting(
+            Security,
+            "Evidence and bans",
+            &["Evidence file", "Security events", "Ban list", "Flags"],
+            "What Shield recorded in Play, and reading an evidence file.",
+        ),
+        setting(
             Project,
             "Memory budget",
             &[
