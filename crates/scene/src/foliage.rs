@@ -518,7 +518,7 @@ impl FoliageKey {
         let (at, size) = (placement.position, placement.size);
         Self {
             data: data.uid(),
-            revision: data.revision_apart_from_water(),
+            revision: data.revision_for_foliage(),
             placement: [at.x, at.y, at.z, size.x, size.y, size.z].map(f32::to_bits),
             models: paths
                 .iter()

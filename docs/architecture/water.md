@@ -74,7 +74,7 @@ With `WavePhysics` on, a body of water's surface is where the drawn waves are, s
 
 ## Multiplayer
 
-The class and its defaults raised `net::PROTOCOL_VERSION` to 21. The query reads only replicated properties and terrain data, so a server and its players agree on where the water is. Buoyancy runs in `physics`, which needs no renderer, so a headless server floats parts itself and sends their motion as for any part (nothing new is sent). Waves run on the game's clock, which every device takes from the server (above), so a player sees what floats on the waves the server floated it on.
+The class and its defaults raised `net::PROTOCOL_VERSION` to 22. The query reads only replicated properties and terrain data, so a server and its players agree on where the water is. Buoyancy runs in `physics`, which needs no renderer, so a headless server floats parts itself and sends their motion as for any part (nothing new is sent). Waves run on the game's clock, which every device takes from the server (above), so a player sees what floats on the waves the server floated it on.
 
 ## Tests
 
