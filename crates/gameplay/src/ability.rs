@@ -31,6 +31,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use axcenity_assets::Assets;
 use axcenity_core::input::{InputMap, InputState};
 use axcenity_core::{ClassName, InstanceId, Value, World};
 use mlua::{FromLua, Function, Lua};
@@ -66,6 +67,10 @@ pub enum Blocked {
     Cooldown(f64),
     Active,
     Tag(String),
+    /// Its holder doesn't meet its `Requires`: why.
+    Requires(String),
+    /// Its `Requires` can't be read: why.
+    BadRequires(String),
     /// Its holders haven't `amount` of the attribute.
     Cost {
         attribute: String,
@@ -80,6 +85,8 @@ impl Blocked {
             Blocked::Cooldown(left) => format!("it's cooling down ({left:.1} s left)"),
             Blocked::Active => "it's already active".to_owned(),
             Blocked::Tag(tag) => format!("its holder has the {tag} tag"),
+            Blocked::Requires(why) => format!("its holder doesn't meet its Requires ({why})"),
+            Blocked::BadRequires(why) => format!("its Requires can't be read: {why}"),
             Blocked::Cost { attribute, amount } => {
                 format!("its holder hasn't {amount} {attribute}")
             }
@@ -247,8 +254,9 @@ fn payer(world: &World, holders: &[InstanceId], name: &str) -> Option<(InstanceI
     })
 }
 
-/// Whether `ability` can activate now, and if not, why.
-pub fn can_activate(world: &World, ability: InstanceId) -> Result<(), Blocked> {
+/// Whether `ability` can activate now, and if not, why. `assets` gives
+/// `Requires` the project's factions table.
+pub fn can_activate(world: &World, assets: &Assets, ability: InstanceId) -> Result<(), Blocked> {
     let holders = holders(world, ability);
     if holders.is_empty() || class_of(world, ability) != Some(ClassName::Ability) {
         return Err(Blocked::NoHolder);
@@ -272,6 +280,15 @@ pub fn can_activate(world: &World, ability: InstanceId) -> Result<(), Blocked> {
         {
             return Err(Blocked::Tag(tag));
         }
+    }
+    let requires = text(world, ability, "Requires");
+    if !requires.trim().is_empty() {
+        let condition = crate::condition::parsed(&requires).map_err(Blocked::BadRequires)?;
+        let holder = tag_holder(world, &holders).expect("checked not empty above");
+        let facts = crate::condition::Facts::with_assets(world, assets);
+        condition
+            .check_in(&facts, holder, None)
+            .map_err(Blocked::Requires)?;
     }
     let attribute = text(world, ability, "CostAttribute");
     let amount = number(world, ability, "CostAmount");
@@ -432,10 +449,11 @@ impl Abilities {
     pub fn activate(
         &mut self,
         world: &mut World,
+        assets: &Assets,
         ability: InstanceId,
         player: Option<InstanceId>,
     ) -> Result<(), Blocked> {
-        can_activate(world, ability)?;
+        can_activate(world, assets, ability)?;
         let holders = holders(world, ability);
         let attribute = text(world, ability, "CostAttribute");
         let amount = number(world, ability, "CostAmount");
@@ -628,13 +646,13 @@ impl Abilities {
     /// The server's step of `seconds`: players' requests, then cooldowns,
     /// active abilities and Effects. What fires waits in `pending` and
     /// `health`.
-    pub fn step(&mut self, world: &mut World, seconds: f64) {
+    pub fn step(&mut self, world: &mut World, assets: &Assets, seconds: f64) {
         let dt = if seconds.is_finite() {
             seconds.max(0.0)
         } else {
             0.0
         };
-        self.serve_requests(world);
+        self.serve_requests(world, assets);
         let mut abilities = Vec::new();
         let mut effects = Vec::new();
         for place in [world.workspace(), world.players()] {
@@ -747,10 +765,10 @@ impl Abilities {
     }
 
     /// Activates what players asked for, for those it belongs to.
-    pub fn serve_requests(&mut self, world: &mut World) {
+    pub fn serve_requests(&mut self, world: &mut World, assets: &Assets) {
         for request in std::mem::take(&mut self.requests) {
             if belongs_to(world, request.ability, request.player) {
-                let _ = self.activate(world, request.ability, Some(request.player));
+                let _ = self.activate(world, assets, request.ability, Some(request.player));
             }
         }
     }
@@ -847,22 +865,24 @@ fn ability_arg(lua: &Lua, value: mlua::Value, call: &str) -> mlua::Result<Instan
 /// `model:ApplyEffect(effect)`.
 pub fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function)>> {
     let can = lua.create_function(|lua, this: LuaInstance| {
+        let assets = system::assets(lua);
         let world = world(lua)?;
         world.get(this.0).ok_or_else(destroyed)?;
-        Ok(match can_activate(&world, this.0) {
+        Ok(match can_activate(&world, &assets, this.0) {
             Ok(()) => (true, None),
             Err(blocked) => (false, Some(blocked.reason())),
         })
     })?;
     let activate = lua.create_function(|lua, this: LuaInstance| {
         let shared = shared(lua)?;
+        let assets = system::assets(lua);
         let mut world = world_mut(lua)?;
         world.get(this.0).ok_or_else(destroyed)?;
         match side(lua) {
             Side::Server => Ok(shared
                 .0
                 .borrow_mut()
-                .activate(&mut world, this.0, None)
+                .activate(&mut world, &assets, this.0, None)
                 .is_ok()),
             // A LocalScript asks the server, which checks again; the bar
             // sweeps at once.
@@ -870,7 +890,9 @@ pub fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function
                 let Some(player) = system::local_player(lua) else {
                     return Ok(false);
                 };
-                if !belongs_to(&world, this.0, player) || can_activate(&world, this.0).is_err() {
+                if !belongs_to(&world, this.0, player)
+                    || can_activate(&world, &assets, this.0).is_err()
+                {
                     return Ok(false);
                 }
                 shared.0.borrow_mut().predict(&world, this.0);

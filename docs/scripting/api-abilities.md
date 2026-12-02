@@ -12,11 +12,12 @@ An `Ability` in a Model or a Player. Its **holders** are that parent, plus that 
 | `CostAttribute`, `CostAmount` | Activating spends `CostAmount` of the first holder's number attribute `CostAttribute` (Mana 20). Less than that blocks it. Empty costs nothing. |
 | `ActivationKey` | The input map action that activates it for the player who holds it. Empty: scripts only. |
 | `BlockedByTags` | Comma-separated tags; any holder having one, or a tag under one (`Status` blocks `Status.Stunned`), blocks it (`Stunned`). |
+| `Requires` | A [condition](api-gameplay.md#conditions), as JSON, its holder must meet: `{"attribute": "Level", "atLeast": 5}`. It's checked on the character, else the parent. Empty: none. |
 | `GrantsTags`, `Duration` | While active (`Duration` seconds after activating), the character (else the parent) has these tags. Duration 0 ends at once. |
 | `Icon` | The ability bar's picture; empty shows its Name. |
 | `CooldownLeft`, `Active` | Read-only, kept by the server. |
 
-- `CanActivate()` returns `true`, or `false` and why ("it's cooling down (2.1 s left)", "its holder has the Stunned tag", "its holder hasn't 20 Mana", "it's already active").
+- `CanActivate()` returns `true`, or `false` and why ("it's cooling down (2.1 s left)", "its holder has the Stunned tag", "its holder doesn't meet its Requires (its Level is 2, below 5)", "its holder hasn't 20 Mana", "it's already active").
 - `Activate()` in a Script activates it if it can and returns whether it did. In a ClientScript it sends a request to the server (if it passes the local check) and returns whether it asked.
 - `Cancel()` (Scripts) ends it early: tags off, `Ended(true)`. The cooldown carries on.
 - Events, on both sides of the device that runs the server: `Activated(player)` (nil for a Script), `Ended(cancelled)`, `CooldownChanged(left)` as a cooldown starts (`Cooldown`) and ends (0). A script on `Activated` does what the ability does (the damage); cost, cooldown and tags need no script.

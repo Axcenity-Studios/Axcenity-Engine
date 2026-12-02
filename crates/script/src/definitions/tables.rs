@@ -981,7 +981,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             },
             Function {
                 name: "CreateAbility",
-                doc: "A new Ability (with no Parent) made from the row `key` of the table `name`, named `key`: each column named after an Ability property (Cooldown, CostAttribute, CostAmount, ActivationKey, BlockedByTags, GrantsTags, Duration, Icon) sets it, and the other columns become its attributes.",
+                doc: "A new Ability (with no Parent) made from the row `key` of the table `name`, named `key`: each column named after an Ability property (Cooldown, CostAttribute, CostAmount, ActivationKey, BlockedByTags, Requires, GrantsTags, Duration, Icon) sets it, and the other columns become its attributes.",
                 params: &[("name", "string"), ("key", "string")],
                 returns: "Ability",
             },
@@ -1108,7 +1108,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
         operators: &[],
         methods: &[Function {
             name: "Check",
-            doc: "Tests a condition and returns `true`, or `false` and why not (\"its Mana is 10, below 20\"). The condition is JSON text or a table: `all`, `any` and `not` combine; `{tag = \"Status\"}` holds when the model has that tag or one under it; `{attribute = \"Mana\", atLeast = 20}` compares an attribute (`atLeast`, `atMost` or `equals`; a missing number counts as 0); `of = \"other\"` reads `other` instead of `subject`. A bad condition is an error naming the bad part.",
+            doc: "Tests a condition and returns `true`, or `false` and why not (\"its Mana is 10, below 20\"). The condition is JSON text or a table: `all`, `any` and `not` combine; `{tag = \"Status\"}` holds when the model has that tag or one under it; `{attribute = \"Mana\", atLeast = 20}` compares an attribute (`atLeast`, `atMost` or `equals`; a missing number counts as 0); `{faction = \"Bandits\"}` holds when the model is in that faction; `{relation = \"Hostile\"}` when its faction regards the other's (or `toward`'s) that way; `of = \"other\"` reads `other` instead of `subject`. A bad condition is an error naming the bad part.",
             params: &[
                 ("condition", "string | {[string]: any}"),
                 ("subject", "Instance"),
@@ -1116,6 +1116,36 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             ],
             returns: "(boolean, string?)",
         }],
+    },
+    ValueType {
+        class: "FactionService",
+        doc: "Factions and how they regard each other (feature expansion AE-01.1), from `game:GetService(\"FactionService\")`. The project's `factions` data table has a row per faction and a column per other faction, each `Friendly`, `Neutral` or `Hostile`; a missing cell is Neutral and a faction is Friendly to itself. A model's faction is its `Faction` attribute, else its Player's Team's `Faction`. Both sides have it.",
+        fields: &[],
+        operators: &[],
+        methods: &[
+            Function {
+                name: "GetFaction",
+                doc: "The faction `instance` is in: its `Faction` attribute, else its Player's Team's `Faction`. nil for none.",
+                params: &[("instance", "Instance")],
+                returns: "string?",
+            },
+            Function {
+                name: "GetRelation",
+                doc: "How faction `a` regards faction `b`: `\"Friendly\"`, `\"Neutral\"` or `\"Hostile\"`. Each is a faction's name or an Instance (its faction); nil when an Instance is in no faction. A change made with SetRelation wins over the table.",
+                params: &[("a", "string | Instance"), ("b", "string | Instance")],
+                returns: "string?",
+            },
+            Function {
+                name: "SetRelation",
+                doc: "Scripts only. From now on, faction `a` regards `b` as `relation` (`\"Friendly\"`, `\"Neutral\"` or `\"Hostile\"`); `b`'s view of `a` doesn't change. Players' devices see it too.",
+                params: &[
+                    ("a", "string | Instance"),
+                    ("b", "string | Instance"),
+                    ("relation", "string"),
+                ],
+                returns: "()",
+            },
+        ],
     },
     ValueType {
         class: "PathService",
@@ -2815,7 +2845,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Ability,
         Function {
             name: "CanActivate",
-            doc: "Whether it can activate now, and if not, why: it's cooling down, it's active, its holder has one of its BlockedByTags, or hasn't CostAmount of its CostAttribute.",
+            doc: "Whether it can activate now, and if not, why: it's cooling down, it's active, its holder has one of its BlockedByTags, doesn't meet its Requires, or hasn't CostAmount of its CostAttribute.",
             params: &[],
             returns: "(boolean, string?)",
         },
@@ -3341,7 +3371,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::DataModel,
         Function {
             name: "GetService",
-            doc: "The service with this class name, such as `\"Players\"`, `\"LoadFirst\"`, `\"RunService\"`, `\"SaveService\"`, `\"LevelService\"`, `\"NetworkService\"`, `\"ReplayService\"`, `\"ShieldService\"` (Scripts only), `\"LocalizationService\"`, `\"GuiService\"`, `\"Cleanup\"`, `\"HttpService\"`, `\"ContentProvider\"`, `\"DataService\"`, `\"DialogueService\"`, `\"QuestService\"`, `\"PathService\"`, `\"GameplayService\"`, `\"ConsoleService\"`, `\"PhysicsService\"`, `\"TweenService\"`, `\"TagService\"`, `\"UserGameSettings\"`, `\"InputService\"` or `\"ActionService\"`.",
+            doc: "The service with this class name, such as `\"Players\"`, `\"LoadFirst\"`, `\"RunService\"`, `\"SaveService\"`, `\"LevelService\"`, `\"NetworkService\"`, `\"ReplayService\"`, `\"ShieldService\"` (Scripts only), `\"LocalizationService\"`, `\"GuiService\"`, `\"Cleanup\"`, `\"HttpService\"`, `\"ContentProvider\"`, `\"DataService\"`, `\"DialogueService\"`, `\"QuestService\"`, `\"PathService\"`, `\"GameplayService\"`, `\"FactionService\"`, `\"ConsoleService\"`, `\"PhysicsService\"`, `\"TweenService\"`, `\"TagService\"`, `\"UserGameSettings\"`, `\"InputService\"` or `\"ActionService\"`.",
             params: &[("className", "string")],
             returns: "Instance",
         },
