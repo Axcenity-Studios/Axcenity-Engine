@@ -2,6 +2,10 @@
 //! grass drawn on the graphics card with weeds, flowers and dead brush
 //! among it. Layers are added from presets and edited in Properties
 //! (`docs/terrain.md`).
+//!
+//! The Grass brush's settings are here too: its grass types (one painted
+//! GrassLayer each, made from a preset the first time it's picked), the
+//! brush, what Shift erases and the wind the grass sways in.
 
 use super::*;
 
@@ -30,7 +34,7 @@ impl GrassPreset {
     }
 }
 
-pub const GRASS_PRESETS: [GrassPreset; 5] = [
+pub const GRASS_PRESETS: [GrassPreset; 7] = [
     GrassPreset {
         name: "Wild Meadow",
         hint: "Knee-high grass in patches, with weeds, flowers and seed heads among it",
@@ -94,7 +98,101 @@ pub const GRASS_PRESETS: [GrassPreset; 5] = [
         ],
         colors: &[],
     },
+    GrassPreset {
+        name: "Wildflowers",
+        hint: "A flowering meadow: drifts of blossom over soft grass",
+        numbers: &[
+            ("BladeHeight", 1.0),
+            ("Density", 14.0),
+            ("Flowers", 0.3),
+            ("Weeds", 0.08),
+            ("SeedHeads", 0.06),
+            ("Dryness", 0.08),
+            ("DeadBrush", 0.02),
+        ],
+        colors: &[("FlowerColor", [0.72, 0.36, 0.62])],
+    },
+    GrassPreset {
+        name: "Reeds",
+        hint: "Tall, stiff, dark stems in dense clumps, for the edges of water",
+        numbers: &[
+            ("BladeHeight", 3.2),
+            ("BladeWidth", 0.06),
+            ("Density", 10.0),
+            ("Clumping", 0.75),
+            ("ClumpSize", 4.0),
+            ("Lean", 0.15),
+            ("Curvature", 0.2),
+            ("WindResponse", 0.7),
+            ("SeedHeads", 0.22),
+            ("Weeds", 0.0),
+            ("Flowers", 0.0),
+            ("Dryness", 0.2),
+        ],
+        colors: &[
+            ("RootColor", [0.14, 0.18, 0.08]),
+            ("TipColor", [0.36, 0.42, 0.18]),
+        ],
+    },
 ];
+
+/// The terrain's painted grass types: each GrassLayer with a `PaintSlot`,
+/// in order, with its slot (0-based).
+pub fn painted_grass(world: &World, terrain: InstanceId) -> Vec<(InstanceId, usize)> {
+    grass_layers(world, terrain)
+        .into_iter()
+        .filter_map(|id| Some((id, axcenity_scene::grass_paint_slot(world.get(id)?)?)))
+        .collect()
+}
+
+/// A GrassLayer's tip colour, for its swatch (and the brush's ring).
+pub fn swatch(world: &World, layer: InstanceId) -> egui::Color32 {
+    tip_color(world, layer)
+}
+
+fn tip_color(world: &World, layer: InstanceId) -> egui::Color32 {
+    let c = world
+        .get(layer)
+        .and_then(|l| l.property("TipColor"))
+        .and_then(Value::as_color3)
+        .unwrap_or(Color3::new(0.42, 0.52, 0.2));
+    let byte = |c: f32| (c.clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0).round() as u8;
+    egui::Color32::from_rgb(byte(c.r), byte(c.g), byte(c.b))
+}
+
+/// A preset's tip colour, for its swatch before it has a layer.
+fn preset_color(preset: &GrassPreset) -> egui::Color32 {
+    let [r, g, b] = preset
+        .colors
+        .iter()
+        .find(|(name, _)| *name == "TipColor")
+        .map_or([0.42, 0.52, 0.2], |&(_, c)| c);
+    let byte = |c: f32| (c.clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0).round() as u8;
+    egui::Color32::from_rgb(byte(r), byte(g), byte(b))
+}
+
+/// A grass type's button: a leaf in its colour, then its name.
+fn type_button(
+    ui: &mut egui::Ui,
+    picked: bool,
+    color: egui::Color32,
+    name: &str,
+) -> egui::Response {
+    let palette = theme::palette(ui.ctx());
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let mut job = egui::text::LayoutJob::default();
+    job.append(
+        icons::PLANT,
+        0.0,
+        egui::TextFormat::simple(font.clone(), color),
+    );
+    job.append(
+        name,
+        6.0,
+        egui::TextFormat::simple(font, palette.text_strong),
+    );
+    ui.add(egui::Button::selectable(picked, job))
+}
 
 /// The terrain's GrassLayers, in order.
 pub fn grass_layers(world: &World, terrain: InstanceId) -> Vec<InstanceId> {
@@ -108,6 +206,123 @@ pub fn grass_layers(world: &World, terrain: InstanceId) -> Vec<InstanceId> {
 }
 
 impl TerrainStudio {
+    /// The Grass brush: which grass type it paints, the brush, what Shift
+    /// erases, and the wind.
+    pub(super) fn grass_brush_settings(
+        &mut self,
+        ui: &mut egui::Ui,
+        cx: &StudioContext,
+        terrain: InstanceId,
+        actions: &mut Vec<TerrainAction>,
+    ) {
+        let world = cx.world;
+        let painted = painted_grass(world, terrain);
+        let picked = self
+            .grass_type
+            .filter(|id| painted.iter().any(|(p, _)| p == id))
+            .or(painted.first().map(|&(id, _)| id));
+        section(ui, "Grass Types", |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for &(layer, _) in &painted {
+                    let Some(instance) = world.get(layer) else {
+                        continue;
+                    };
+                    let button = type_button(
+                        ui,
+                        picked == Some(layer),
+                        tip_color(world, layer),
+                        instance.name(),
+                    )
+                    .on_hover_text("Paint with this grass. Right-click to change its look.");
+                    if button.clicked() {
+                        self.grass_type = Some(layer);
+                    }
+                    button.context_menu(|ui| {
+                        if ui.button("Change its look in Properties").clicked() {
+                            actions.push(TerrainAction::Select(layer));
+                            ui.close();
+                        }
+                    });
+                }
+                // The presets not yet painted: picking one adds it.
+                for preset in GRASS_PRESETS {
+                    let taken = painted
+                        .iter()
+                        .any(|&(id, _)| world.get(id).is_some_and(|l| l.name() == preset.name));
+                    if taken {
+                        continue;
+                    }
+                    if type_button(ui, false, preset_color(&preset), preset.name)
+                        .on_hover_text(preset.hint)
+                        .clicked()
+                    {
+                        actions.push(TerrainAction::PaintGrass(preset));
+                    }
+                }
+            });
+            if painted.is_empty() {
+                hint(
+                    ui,
+                    "Pick a grass to paint with, or just start painting: Wild Meadow is first.",
+                );
+            }
+        });
+        let mut erase_all = self.grass_erase_all;
+        self.brush_settings(
+            ui,
+            Some(&mut |ui: &mut egui::Ui| {
+                field(ui, "Shift erases").on_hover_text(
+                    "What holding Shift takes away: every grass, or only the picked type.",
+                );
+                widgets::segmented(
+                    ui,
+                    &mut erase_all,
+                    &[(true, None, "All grass"), (false, None, "This type")],
+                );
+                ui.end_row();
+            }),
+        );
+        self.grass_erase_all = erase_all;
+        self.grass_wind(ui, world, actions);
+    }
+
+    /// The wind the grass sways in: how hard it blows, or a breeze to add
+    /// when there's none.
+    fn grass_wind(&mut self, ui: &mut egui::Ui, world: &World, actions: &mut Vec<TerrainAction>) {
+        let wind = world
+            .get(world.workspace())
+            .and_then(|w| w.property("GlobalWind"))
+            .and_then(Value::as_vector3)
+            .map_or(0.0, |w| w.x.hypot(w.z));
+        if wind < 0.01 {
+            hint(
+                ui,
+                "There's no wind, so the grass stands still. Its sway comes from the \
+                 Workspace's GlobalWind.",
+            );
+            let palette = theme::palette(ui.ctx());
+            if ui
+                .add(widgets::button(
+                    Role::Secondary,
+                    Some(icons::WIND),
+                    "Add a breeze",
+                    &palette,
+                ))
+                .on_hover_text("Set a light breeze blowing, as an undo step.")
+                .clicked()
+            {
+                actions.push(TerrainAction::Breeze);
+            }
+        } else {
+            hint(
+                ui,
+                &format!(
+                    "Swaying in a {wind:.0} units a second wind (the Workspace's GlobalWind)."
+                ),
+            );
+        }
+    }
+
     /// The terrain's grass layers: each switched on or off, picked to edit
     /// in Properties, or deleted; and Add grass.
     pub(super) fn grass_section(
@@ -125,7 +340,8 @@ impl TerrainStudio {
                     ui,
                     "Wild grass over the ground, with weeds, flowers and dead brush, \
                      drawn on the graphics card. It sways in the wind and takes snow and \
-                     rain. Set its Layer in Properties to grow it only where that's painted.",
+                     rain. Add it here to cover the whole terrain, or pick the Grass tool \
+                     to paint it where you want it.",
                 );
             }
             for &layer in &layers {
@@ -142,9 +358,19 @@ impl TerrainStudio {
                     {
                         actions.push(TerrainAction::SetLayer(layer, "Enabled", Value::Bool(on)));
                     }
+                    let painted = axcenity_scene::grass_paint_slot(instance).is_some();
+                    let name = if painted {
+                        format!("{} (painted)", instance.name())
+                    } else {
+                        instance.name().to_owned()
+                    };
                     let row = ui
-                        .selectable_label(cx.selected == Some(layer), instance.name())
-                        .on_hover_text("Select it to change its look in Properties");
+                        .selectable_label(cx.selected == Some(layer), name)
+                        .on_hover_text(if painted {
+                            "Grows where the Grass brush painted it. Select it to change its look in Properties"
+                        } else {
+                            "Grows over the whole terrain. Select it to change its look in Properties"
+                        });
                     if row.clicked() {
                         actions.push(TerrainAction::Select(layer));
                     }
@@ -156,7 +382,15 @@ impl TerrainStudio {
                     });
                 });
             }
-            crate::widgets::menu_button(ui, Some(icons::PLANT), "Add grass", |ui| {
+            if self.tool != Some(TerrainTool::Grass)
+                && ui
+                    .button(theme::with_icon(icons::PAINT_BRUSH, "Paint grass"))
+                    .on_hover_text("Pick the Grass brush to paint any grass type where you want it")
+                    .clicked()
+            {
+                self.pick(Some(TerrainTool::Grass));
+            }
+            crate::widgets::menu_button(ui, Some(icons::PLANT), "Add grass everywhere", |ui| {
                 for preset in GRASS_PRESETS {
                     if ui.button(preset.name).on_hover_text(preset.hint).clicked() {
                         actions.push(TerrainAction::AddGrass(preset));
