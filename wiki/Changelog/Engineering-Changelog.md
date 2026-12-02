@@ -13,6 +13,12 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 
 ## 2026-12-02
 
+- **Axcenity Shield, Phase 11** ([ADR-0057](../Architecture/Architecture-Decisions/ADR-0057-Shield-Is-A-Policy-Layer-Over-The-Existing-Server-Authority.md)): measurements with bots and the adversarial pass.
+  - A host times the checks Shield governs (`Network::take_shield_time`), and `axcenity-server --stats` prints it (`shield_ms`).
+  - `scripts/shield-cost.py run` measures S10k and the crowd scene at 8, 32 and 64 honest bots under each profile and checks two targets: no flags on honest bots, and Strict at most 5% over Standard at 64 players. `pass` runs every bot attack against every profile.
+  - Two false positives fixed. A game below 10 frames a second fell slower than the server's clock and was flagged off a map's edge: falls now count at a quarter of it (`movement::SLOWEST_FALL`), and hovering is moved back after about 1.3 s instead of 0.75 s. A seat someone else just took costs one strike instead of a flag.
+  - Strict's extra cost is mostly the server moving players' characters (MP6a), not Shield's checks.
+  - [Benchmark history](../Performance/Benchmark-History.md) and `docs/benchmarks.md`, "What Shield costs".
 - **Axcenity Shield, Phase 10** ([ADR-0057](../Architecture/Architecture-Decisions/ADR-0057-Shield-Is-A-Policy-Layer-Over-The-Existing-Server-Authority.md)): exports and signed rule bundles, Shield's side of a future Hub with nothing hosted.
   - `ShieldExport` (`*.shield-export.json`) holds a server's evidence and bans. Its manifest carries the source, profile, content hash and the SHA-256 of each part, so damage or an edit is refused. It's written by `axcenity-server --shield-export` or the console's `export`.
   - The console's `bans import` takes in only bans of Steam-proved players that are in force (`BanList::import`, `Network::import_bans`). A key-proved UserId means that player only on the server that saw the key. A ban is never imported twice.
