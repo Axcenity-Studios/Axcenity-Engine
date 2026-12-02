@@ -222,6 +222,14 @@ Game.ReplayService: ReplayService
 
 Replays and kill cams (same as `game:GetService("ReplayService")`).
 
+#### ShieldService
+
+```luau
+Game.ShieldService: ShieldService
+```
+
+The game's side of Axcenity Shield, in Scripts only (same as `game:GetService("ShieldService")`). Scripts only.
+
 #### LocalizationService
 
 ```luau
@@ -262,7 +270,7 @@ What loads first on the player's side, with `RemoveDefaultLoadingScreen` (same a
 Game:GetService(className: string): Instance
 ```
 
-The service with this class name, such as `"Players"`, `"LoadFirst"`, `"RunService"`, `"SaveService"`, `"LevelService"`, `"NetworkService"`, `"ReplayService"`, `"LocalizationService"`, `"GuiService"`, `"Cleanup"`, `"HttpService"`, `"ContentProvider"`, `"DataService"`, `"DialogueService"`, `"QuestService"`, `"PathService"`, `"ConsoleService"`, `"PhysicsService"`, `"TweenService"`, `"TagService"`, `"UserGameSettings"`, `"InputService"` or `"ActionService"`.
+The service with this class name, such as `"Players"`, `"LoadFirst"`, `"RunService"`, `"SaveService"`, `"LevelService"`, `"NetworkService"`, `"ReplayService"`, `"ShieldService"` (Scripts only), `"LocalizationService"`, `"GuiService"`, `"Cleanup"`, `"HttpService"`, `"ContentProvider"`, `"DataService"`, `"DialogueService"`, `"QuestService"`, `"PathService"`, `"ConsoleService"`, `"PhysicsService"`, `"TweenService"`, `"TagService"`, `"UserGameSettings"`, `"InputService"` or `"ActionService"`.
 
 ```lua
 local TweenService = game:GetService("TweenService")

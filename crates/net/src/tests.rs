@@ -1102,3 +1102,55 @@ fn an_unsecured_connection_is_local_only_from_a_local_address_never_through_the_
 
 #[path = "shield_abuse_tests.rs"]
 mod abuse;
+
+#[test]
+fn a_script_ban_of_a_player_nothing_proved_kicks_them_instead() {
+    // Shield Phase 8: an unsecured host's joiner could have said any
+    // UserId, so a Script's ban takes them out but bans no one.
+    let mut host = Game::new("1.0");
+    host.network.set_secure(false);
+    let port = host.host_udp();
+    let mut joiner = Game::new("1.0");
+    join_udp(&mut joiner, port);
+    run_until(&mut host, &mut joiner, "the join", |a, b| {
+        a.players().len() == 2 && b.players().len() == 2
+    });
+    host.scripts
+        .run_command(
+            &mut host.world,
+            r#"local Shield = game:GetService("ShieldService")
+            Shield:Ban(game:GetService("Players").Player2, "cheated", 1)"#,
+        )
+        .unwrap();
+    run_until(&mut host, &mut joiner, "the kick", |a, _| {
+        a.players().len() == 1
+    });
+    assert!(host.network.shield().bans().is_empty());
+    let kept = host
+        .network
+        .shield()
+        .evidence()
+        .recent()
+        .find(|event| event.rule.name == axcenity_shield::ACTION)
+        .expect("kept as evidence");
+    assert!(kept.reason.contains("nothing proved"), "{}", kept.reason);
+    assert_eq!(
+        kept.context.get("decided_by"),
+        Some(&axcenity_shield::EvidenceValue::Text(
+            axcenity_shield::SCRIPT.to_owned()
+        ))
+    );
+    // The host's own player isn't Shield's to act on.
+    host.scripts
+        .run_command(
+            &mut host.world,
+            r#"game:GetService("ShieldService"):Kick(game:GetService("Players").Player, "me")"#,
+        )
+        .unwrap();
+    host.frame();
+    assert!(
+        host.said("warning: ShieldService:Kick: the host's own player"),
+        "{:?}",
+        host.output
+    );
+}

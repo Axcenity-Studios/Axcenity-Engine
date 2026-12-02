@@ -69,6 +69,38 @@ impl Action {
     }
 }
 
+/// A warning, restriction, kick or ban a game's server Script orders
+/// (Shield Phase 8, `ShieldService`). [`Shield::order`] carries it out
+/// through the ladder's safeguards. There's no order that lowers
+/// protection: lifting a ban or turning a check off stays with the
+/// host's console and `shield.json`.
+///
+/// [`Shield::order`]: crate::Shield::order
+#[derive(Clone, Debug, PartialEq)]
+pub enum Order {
+    /// Tell the player `message` in their chat.
+    Warn { message: String },
+    /// Refuse what they send in `category` (movement or network) for
+    /// `seconds`.
+    Restrict { category: Category, seconds: f64 },
+    /// Disconnect them.
+    Kick,
+    /// Ban them for `days`, or for good, which needs the same sure
+    /// evidence as a ladder's ban for good.
+    Ban { days: Option<f64> },
+}
+
+impl Order {
+    pub fn penalty(&self) -> Penalty {
+        match self {
+            Order::Warn { .. } => Penalty::Warn,
+            Order::Restrict { .. } => Penalty::Restrict,
+            Order::Kick => Penalty::Kick,
+            Order::Ban { .. } => Penalty::Ban,
+        }
+    }
+}
+
 /// A flag, as enforcement counts it.
 #[derive(Clone, Debug)]
 pub(crate) struct Flagged {
@@ -97,6 +129,8 @@ pub(crate) struct Decided {
     /// `None` for `kick_after_flags`.
     pub step: Option<Step>,
     pub index: Option<usize>,
+    /// Who ordered it, when it isn't the policy (a Script, Phase 8).
+    pub by: Option<String>,
     /// The flags it counted.
     pub count: usize,
     pub evidence: Vec<u64>,
@@ -107,6 +141,9 @@ pub(crate) struct Decided {
 impl Decided {
     /// What decided it, as the policy file names it.
     pub fn decided_by(&self) -> String {
+        if let Some(by) = &self.by {
+            return by.clone();
+        }
         match self.index {
             Some(i) => format!("enforcement.steps[{i}]"),
             None => "enforcement.kick_after_flags".to_owned(),
@@ -188,6 +225,7 @@ impl Enforcement {
                 penalty: Penalty::Kick,
                 step: None,
                 index: None,
+                by: None,
                 count,
                 evidence: ids(None),
                 sure_rules,
@@ -211,6 +249,7 @@ impl Enforcement {
                 penalty: step.action,
                 step: Some(step.clone()),
                 index: Some(i),
+                by: None,
                 count: counted.len(),
                 evidence: counted,
                 sure_rules,
@@ -220,6 +259,30 @@ impl Enforcement {
             record.fired.insert(i, now);
         }
         chosen
+    }
+
+    /// What enforcement holds against `connection` at `now`: its flags
+    /// within `window`, their events, and the rules among them that were
+    /// sure (for an order, which a flag didn't take).
+    pub(crate) fn standing(
+        &mut self,
+        window: f64,
+        connection: u32,
+        now: f64,
+    ) -> (usize, Vec<u64>, usize) {
+        let Some(record) = self.players.get_mut(&connection) else {
+            return (0, Vec::new(), 0);
+        };
+        record.flags.retain(|flag| now - flag.at < window);
+        let sure_rules = record
+            .flags
+            .iter()
+            .filter(|flag| flag.sure)
+            .map(|flag| flag.rule.as_str())
+            .collect::<BTreeSet<&str>>()
+            .len();
+        let evidence = record.flags.iter().map(|flag| flag.event).collect();
+        (record.flags.len(), evidence, sure_rules)
     }
 
     /// Whether an action may be taken at `now` under a cap of `most` a

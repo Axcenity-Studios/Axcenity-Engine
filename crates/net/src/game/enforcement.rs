@@ -15,8 +15,15 @@ use crate::wire::{WireKind, WireMessage};
 
 impl Network {
     /// Carries out `action`, which Shield decided on for the player called
-    /// `name` after a flag for `reason`.
-    pub(super) fn take_action(&mut self, name: &str, action: Action, reason: &str) {
+    /// `name` after a flag for `reason`, or a Script ordered for `reason`
+    /// (`by_script`, Phase 8: its own words, which the player is told).
+    pub(super) fn take_action(
+        &mut self,
+        name: &str,
+        action: Action,
+        reason: &str,
+        by_script: bool,
+    ) {
         let Session::Hosting(host) = &mut self.session else {
             return;
         };
@@ -37,18 +44,29 @@ impl Network {
             Action::Restrict {
                 category, seconds, ..
             } => {
+                let why = if by_script {
+                    format!("a Script's order: {reason}")
+                } else {
+                    format!("their device {reason}")
+                };
                 self.log.push(format!(
-                    "Shield restricted {name}'s {} for {seconds} s: their device {reason}",
+                    "Shield restricted {name}'s {} for {seconds} s: {why}",
                     format!("{category:?}").to_lowercase()
                 ));
             }
             Action::Kick {
                 connection, count, ..
             } => {
-                self.log.push(format!(
-                    "Kicked {name}: flagged {count} times in a minute ({reason})"
-                ));
-                host.kick(connection, &format!("Your device {reason}."));
+                if by_script {
+                    self.log
+                        .push(format!("Shield kicked {name}: a Script's order: {reason}"));
+                    host.kick(connection, reason);
+                } else {
+                    self.log.push(format!(
+                        "Kicked {name}: flagged {count} times in a minute ({reason})"
+                    ));
+                    host.kick(connection, &format!("Your device {reason}."));
+                }
             }
             Action::Ban {
                 connection, ban, ..
@@ -58,9 +76,13 @@ impl Network {
                     .bans()
                     .get(ban)
                     .map_or_else(|| format!("Your device {reason}."), |ban| ban.to_player());
-                self.log.push(format!(
-                    "Shield banned {name} (ban {ban}): their device {reason}"
-                ));
+                let why = if by_script {
+                    format!("a Script's order: {reason}")
+                } else {
+                    format!("their device {reason}")
+                };
+                self.log
+                    .push(format!("Shield banned {name} (ban {ban}): {why}"));
                 host.kick(connection, &told);
             }
         }

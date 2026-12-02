@@ -1025,6 +1025,27 @@ print("The intro finished")"#,
 network:Host(47800, "secret")"#,
     ),
     (
+        "ShieldService.AllowMovement",
+        r#"-- In a Script: a jetpack lets its wearer fly fast for 3 seconds.
+local Shield = game:GetService("ShieldService")
+local function onJetpack(player)
+	Shield:AllowMovement(player, { Speed = 40, Fly = true }, 3)
+end
+game.SharedStorage.UseJetpack.OnServerEvent:Connect(onJetpack)"#,
+    ),
+    (
+        "ShieldService.ActionTaken",
+        r#"local Shield = game:GetService("ShieldService")
+Shield.ActionTaken:Connect(function(player, action, reason, decidedBy)
+	print(player.Name, action, reason, decidedBy)
+end)
+Shield.PlayerFlagged:Connect(function(player, reason, rule)
+	if Shield:GetRiskScore(player) > 10 then
+		Shield:Restrict(player, "Network", 60, "kept breaking " .. rule)
+	end
+end)"#,
+    ),
+    (
         "UserGameSettings.GraphicsQuality",
         r#"-- In a ClientScript: this player's own graphics.
 local settings = game:GetService("UserGameSettings")
