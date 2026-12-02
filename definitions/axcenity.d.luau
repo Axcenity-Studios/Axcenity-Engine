@@ -1922,6 +1922,8 @@ declare extern type World extends Instance with
 	--- Seconds of game time elapsed since the session started. Read-only.
 	DistributedGameTime: number
 	[string]: any
+	--- The water `position` is under, or nil: a Terrain's flood or painted water, or a WaterVolume, as physics and swimming see it. Instance is the Terrain or WaterVolume, Surface the world Y of its surface straight above (at rest, without the drawn waves), Depth how far under it the point is, Density its FluidDensity, Current its WaterCurrent, and Buoyancy and Swimmable its switches. Where waters overlap, the one with the higher Priority, then the higher surface.
+	function GetWaterAt(self, position: Vector3): { Instance: Instance, Surface: number, Depth: number, Density: number, Current: Vector3, Buoyancy: boolean, Swimmable: boolean }?
 	--- The first collider along `direction` from `origin`, or nil. The direction's length is how far the ray reaches. Hits sensors (`CanCollide` off) as well as solid parts and terrain, but not parts with `CanQuery` off. `params` (a `RaycastParams`) can pass by or keep to some parts, a collision group, or sensors. The result has Instance, Position, Normal and Distance.
 	function Raycast(self, origin: Vector3, direction: Vector3, params: RaycastParams?): RaycastResult?
 	--- Sweeps a ball of `radius` from `position` along `direction` (its length is how far) and returns the first part it meets, as `Raycast` does, or nil. Parts it starts inside aren't hit.
@@ -4729,6 +4731,153 @@ declare extern type WeatherVolume extends Instance with
 	CFrame: Transform
 end
 
+--- A Part full of water to its top: drawn as water (WaterColor, the waves), and the water things float in and characters swim in, on every device and on the server. FluidDensity is the water's density in parts' units (1, fresh water's: Wood floats, Metal sinks, Plastic hovers), FluidDrag and FluidAngularDrag slow what moves in it, WaterCurrent makes it flow, Buoyancy and Swimmable switch floating and swimming off. Always a box, whatever its Shape; turned, it's full to its highest face. Where waters overlap the higher Priority wins (a Terrain's water is 0), then the higher surface. `workspace:GetWaterAt(position)` answers where the water is. Anchored and walked through (CanCollide off) by default. Everything a Part has, and the rest above.
+declare extern type WaterVolume extends Instance with
+	--- If true, the part stays where it is. If false, it falls and collides with other parts.
+	Anchored: boolean
+	--- Block, Ball, Cylinder (along X), Wedge, Capsule (along X, with round ends) or CornerWedge (rising to a point over its back right corner).
+	Shape: EnumPartType | "Block" | "Ball" | "Cylinder" | "Wedge" | "Capsule" | "CornerWedge"
+	--- Where the part's center is, in units. Setting it on an unanchored part teleports it and stops it moving.
+	Position: Vector3
+	--- Rotation in degrees around X, Y and Z, applied Z first, then X, then Y.
+	Orientation: Vector3
+	--- The part's size in units along X, Y and Z.
+	Size: Vector3
+	--- Where the part's pivot is, from its center, and how it's turned: the point the editor's Move and Rotate tools hold it by and turn it about (set with the Pivot tool). At the center, unturned, at first.
+	PivotOffset: Transform
+	--- The part's color.
+	Color: Color
+	--- Plastic, Metal, Glass (see-through) or Neon (glows). Setting it resets Metalness and Roughness.
+	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+	--- A material file in the project, such as "assets/materials/brick.material.json", drawn in place of Material, Metalness, Roughness and Emission; Color tints it and Transparency fades it. A SurfaceAppearance inside the part wins over it. Empty for none.
+	MaterialVariant: string
+	--- If true, a plain Plastic part is drawn in a prototype grid texture while editing, to build by. It never shows in Play or in a built game.
+	BlueprintTexture: boolean
+	--- From 0 (not metal) to 1 (metal).
+	Metalness: number
+	--- From 0 (mirror-smooth) to 1 (matte).
+	Roughness: number
+	--- If false, the part casts no sun shadow. It's still shaded by other parts' shadows.
+	CastShadow: boolean
+	--- From 0 (as solid as its material) to 1 (invisible).
+	Transparency: number
+	--- If false, other parts pass through it. It still fires Touched. An unanchored part that can't collide falls through the floor.
+	CanCollide: boolean
+	--- If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.
+	WindAffected: boolean
+	--- The color the part glows in when Emission is above 0.
+	EmissiveColor: Color
+	--- How brightly the part glows in EmissiveColor: 0 is no glow, 1 as bright as a white surface in full light, higher values bloom.
+	Emission: number
+	--- Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
+	TileSize: number
+	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
+	CollisionGroup: string
+	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
+	CanQuery: boolean
+	--- If false, it fires no Touched or TouchEnded, and touching it fires neither on other parts. It still collides.
+	CanTouch: boolean
+	--- If true, the part adds no mass to an assembly it shares with other parts. A part on its own (every part, until welds exist) keeps its own mass.
+	Massless: boolean
+	--- Its own density, friction, elasticity and their weights (`PhysicalProperties.new(...)`), or nil for its Material's. Read `CurrentPhysicalProperties` for the ones in use.
+	CustomPhysicalProperties: PhysicalProperties?
+	--- How fast the part moves, in units a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
+	AssemblyLinearVelocity: Vector3
+	--- How fast the part spins, in radians a second around each world axis. Physics updates it; setting it spins the part.
+	AssemblyAngularVelocity: Vector3
+	--- Air resistance on its speed: each second its assembly loses about that share of it (1 takes away about 63%). 0 at first. Welded parts use their root part's.
+	LinearDrag: number
+	--- Air resistance on its spin, like LinearDrag. 0.5 at first, so a spinning part slows by itself; 0 spins on.
+	AngularDrag: number
+	--- Extra spin slowing while its assembly touches anything, so a ball rolls to a stop on the ground but spins on in the air. 0 at first. Welded parts use their root part's.
+	RollingFriction: number
+	--- If false, it holds no water: nothing floats or swims in it. It's still drawn.
+	Enabled: boolean
+	--- The color deep water shows.
+	WaterColor: Color
+	--- How many units of water light crosses before only about a third of what's under it still shows. Bigger is clearer.
+	WaterClarity: number
+	--- How high the biggest wave rises above the water's surface at rest, in units. With more WaveVariation the waves share it more evenly, and they calm where the water is shallow.
+	WaveHeight: number
+	--- How long the biggest wave is from crest to crest, in units.
+	WaveLength: number
+	--- How fast the waves roll, as a share of how fast real waves of their length would. 0 stills them.
+	WaveSpeed: number
+	--- Which way the waves roll, in degrees: 0 toward +X, 90 toward +Z.
+	WaveDirection: number
+	--- How much the waves differ from place to place, 0 to 1: 0 makes every crest alike and straight; more gathers them into drifting patches of higher and calmer water with bent crests.
+	WaveVariation: number
+	--- The water's density, in the same units as parts' Density (1 by default, fresh water's; 0.01 to 100). A part less dense than it floats, a denser one sinks: Wood (0.35) floats high, Plastic (1.0) hovers, Metal (7.85) sinks. Salt water is about 1.03.
+	FluidDensity: number
+	--- How fast what moves under the water loses its speed against it, a share a second (1 by default; 0 or more). The water's current counts: what's still in a current is carried along.
+	FluidDrag: number
+	--- How fast what spins under the water loses its spin, a share a second (1 by default; 0 or more).
+	FluidAngularDrag: number
+	--- How the water flows, in units a second (none by default): what's in it is carried along.
+	WaterCurrent: Vector3
+	--- Whether the water holds up what's in it (true by default). False makes it water to look at and swim in only.
+	Buoyancy: boolean
+	--- Whether characters swim in it (true by default). False lets them wade through, however deep.
+	Swimmable: boolean
+	--- Whether what floats rides the waves (false by default): off, it floats on the surface at rest, which is cheaper and steadier, while the waves are still drawn.
+	WavePhysics: boolean
+	--- Where waters overlap, the one with the higher Priority wins (0 by default; a Terrain's water is 0); between equals, the higher surface.
+	Priority: number
+	--- If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
+	Locked: boolean
+	--- Its Position and Orientation as one Transform. Setting it sets both; it isn't saved itself.
+	Transform: Transform
+	--- The mass of everything moving with it: the parts welded into its assembly, except Massless ones (a part alone keeps its own mass). Read-only.
+	AssemblyMass: number
+	--- Where its mass is centered, in the world: the middle of a block or ball. Read-only.
+	AssemblyCenterOfMass: Vector3
+	--- Its assembly's mass times its `AssemblyLinearVelocity`: how hard it is to stop. Read-only.
+	AssemblyLinearMomentum: Vector3
+	--- The physical properties in use: `CustomPhysicalProperties`, or its Material's when that's nil. Read-only.
+	CurrentPhysicalProperties: PhysicalProperties
+	--- Fires when another part starts touching this one, once per new contact (not every frame while they touch). The handler gets the other part: `part.Touched:Connect(function(otherPart) ... end)`.
+	Touched: Signal
+	--- Fires when another part stops touching this one: once they've been apart for a few physics steps, or at once when one of them can't touch the other any more (`CanTouch` off, or set not to collide). The handler gets the other part.
+	TouchEnded: Signal
+	[string]: any
+	--- Joins the part and `parts` into one solid and returns it as a new UnionPart (its Parent is nil), with this part's look and physics. CutterParts among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
+	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
+	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionPart (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
+	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
+	--- Keeps only where the part and all of `parts` overlap, as a new UnionPart (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.
+	function IntersectAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
+	--- The part, then the parts welded to it by an enabled WeldConstraint; with `recursive` true, every part in its assembly.
+	function GetConnectedParts(self, recursive: boolean?): {Instance}
+	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
+	function GetRootPart(self): Instance
+	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+	function GetPivot(self): Transform
+	--- Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
+	function PivotTo(self, target: Transform): ()
+	--- Scripts only (Phase 66): `player`'s device simulates this part's whole assembly from now on, so it responds at once for them, and the server sees what it does; nil gives it back to the server. An anchored part has no owner (an error). Scripts only.
+	function SetNetworkOwner(self, player: Instance?): ()
+	--- Scripts only: the Player whose device simulates this part's assembly now, or nil for the server. An anchored part has no owner (an error). Scripts only.
+	function GetNetworkOwner(self): Instance?
+	--- Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 units, else the server. Scripts only.
+	function SetNetworkOwnershipAuto(self): ()
+	--- Scripts only: true after SetNetworkOwnershipAuto, until SetNetworkOwner. Scripts only.
+	function GetNetworkOwnershipAuto(self): boolean
+	--- Pushes the part through its center of mass: its velocity changes by `impulse` divided by its assembly's mass (`AssemblyMass`, which is `GetMass()` for a part alone). Pushes in one frame add up. Anchored parts don't move.
+	function ApplyImpulse(self, impulse: Vector3): ()
+	--- Pushes the part at `position` in the world: it speeds up as `ApplyImpulse` would, and an impulse off its center of mass also spins it.
+	function ApplyImpulseAtPosition(self, impulse: Vector3, position: Vector3): ()
+	--- Spins the part: its `AssemblyAngularVelocity` changes by `impulse` (radians a second times inertia) through its inertia.
+	function ApplyAngularImpulse(self, impulse: Vector3): ()
+	--- Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Update with that frame's time, or use a VectorForce.
+	function ApplyForce(self, force: Vector3, seconds: number?): ()
+	--- Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Update with that frame's time, or use a Torque.
+	function ApplyTorque(self, torque: Vector3, seconds: number?): ()
+	--- Its density times its volume: a 1×1×1 Plastic block weighs 1. MeshParts weigh their collision shape.
+	function GetMass(self): number
+	--- @deprecated Use `Transform`.
+	CFrame: Transform
+end
+
 --- Inside a GraphicsVolume: the exposure while the camera is in the volume, in place of Lighting's Exposure.
 declare extern type ExposureEffect extends Instance with
 	--- If false, it changes nothing.
@@ -5166,6 +5315,20 @@ declare extern type Terrain extends Instance with
 	WaveDirection: number
 	--- How much the waves differ from place to place, 0 to 1: 0 makes every crest alike and straight; more gathers them into drifting patches of higher and calmer water with bent crests.
 	WaveVariation: number
+	--- Its flood's and painted water's density, in the same units as parts' Density (1 by default, fresh water's; 0.01 to 100). A part less dense than it floats, a denser one sinks: Wood (0.35) floats high, Plastic (1.0) hovers, Metal (7.85) sinks. Salt water is about 1.03.
+	FluidDensity: number
+	--- How fast what moves under the water loses its speed against it, a share a second (1 by default; 0 or more). The water's current counts: what's still in a current is carried along.
+	FluidDrag: number
+	--- How fast what spins under the water loses its spin, a share a second (1 by default; 0 or more).
+	FluidAngularDrag: number
+	--- How the water flows, in units a second (none by default): what's in it is carried along.
+	WaterCurrent: Vector3
+	--- Whether the water holds up what's in it (true by default). False makes it water to look at and swim in only.
+	Buoyancy: boolean
+	--- Whether characters swim in it (true by default). False lets them wade through, however deep.
+	Swimmable: boolean
+	--- Whether what floats rides the waves (false by default): off, it floats on the surface at rest, which is cheaper and steadier, while the waves are still drawn.
+	WavePhysics: boolean
 	[string]: any
 	--- The ground's height (world Y) under `position`'s X and Z, blended between samples as it's drawn and collided with. nil off the terrain or over a hole.
 	function GetHeightAt(self, position: Vector3): number?
@@ -6861,6 +7024,7 @@ declare extern type InstanceLibrary with
 		& ((className: "MotionBlurEffect") -> MotionBlurEffect)
 		& ((className: "GraphicsVolume") -> GraphicsVolume)
 		& ((className: "WeatherVolume") -> WeatherVolume)
+		& ((className: "WaterVolume") -> WaterVolume)
 		& ((className: "ExposureEffect") -> ExposureEffect)
 		& ((className: "FogEffect") -> FogEffect)
 		& ((className: "BloomEffect") -> BloomEffect)
