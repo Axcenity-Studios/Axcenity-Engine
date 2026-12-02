@@ -10,14 +10,19 @@ use super::recipe::{Bark, Leaves, TreeRecipe, textures};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BarkLook {
     pub name: &'static str,
-    /// Its colour and normal maps, relative to the recipe's folder; empty
-    /// for plain bark of its colour.
+    /// Its colour, normal and ORM (occlusion, roughness, metalness) maps,
+    /// relative to the recipe's folder; empty for plain bark of its colour.
     pub texture: &'static str,
     pub normal_map: &'static str,
-    /// Units one copy of the picture covers around a limb and along it.
+    pub orm_map: &'static str,
+    /// Units one copy of the picture covers around a limb and along it:
+    /// about the patch of bark the scan was taken of, so the bark is
+    /// its real size (a stud is about 35 cm).
     pub uv_tile: [f32; 2],
-    /// Linear colour, multiplied with the picture.
+    /// Linear colour, multiplied with the picture (its own colour is
+    /// calibrated to real bark's).
     pub color: [f32; 3],
+    /// Multiplies the ORM map's roughness.
     pub roughness: f32,
 }
 
@@ -27,48 +32,54 @@ pub const BARK_LOOKS: [BarkLook; 6] = [
         name: "Rough (oak)",
         texture: textures::OAK_BARK,
         normal_map: textures::OAK_BARK_NORMAL,
-        uv_tile: [4.0, 8.0],
-        color: [0.85, 0.8, 0.72],
-        roughness: 0.9,
+        orm_map: textures::OAK_BARK_ORM,
+        uv_tile: [2.5, 5.0],
+        color: [1.0, 1.0, 1.0],
+        roughness: 1.0,
     },
     BarkLook {
         name: "Plated (pine)",
         texture: textures::PINE_BARK,
         normal_map: textures::PINE_BARK_NORMAL,
-        uv_tile: [3.0, 6.0],
+        orm_map: textures::PINE_BARK_ORM,
+        uv_tile: [2.5, 2.5],
         color: [1.0, 1.0, 1.0],
-        roughness: 0.9,
+        roughness: 1.0,
     },
     BarkLook {
         name: "Papery (birch)",
         texture: textures::BIRCH_BARK,
         normal_map: textures::BIRCH_BARK_NORMAL,
-        uv_tile: [3.0, 4.0],
-        color: [1.0, 1.0, 0.95],
-        roughness: 0.8,
+        orm_map: textures::BIRCH_BARK_ORM,
+        uv_tile: [2.0, 2.0],
+        color: [1.0, 1.0, 1.0],
+        roughness: 1.0,
     },
     BarkLook {
         name: "Mossy",
         texture: textures::MOSSY_BARK,
         normal_map: textures::MOSSY_BARK_NORMAL,
-        uv_tile: [3.0, 5.0],
-        color: [0.9, 0.9, 0.85],
-        roughness: 0.95,
+        orm_map: textures::MOSSY_BARK_ORM,
+        uv_tile: [2.5, 2.5],
+        color: [1.0, 1.0, 1.0],
+        roughness: 1.0,
     },
     BarkLook {
         name: "Smooth",
         texture: textures::SMOOTH_BARK,
         normal_map: textures::SMOOTH_BARK_NORMAL,
-        uv_tile: [3.0, 5.0],
-        color: [0.85, 0.85, 0.82],
-        roughness: 0.75,
+        orm_map: textures::SMOOTH_BARK_ORM,
+        uv_tile: [2.0, 2.0],
+        color: [1.0, 1.0, 1.0],
+        roughness: 1.0,
     },
     BarkLook {
         name: "Plain colour",
         texture: "",
         normal_map: "",
+        orm_map: "",
         uv_tile: [4.0, 6.0],
-        color: [0.24, 0.17, 0.11],
+        color: [0.08, 0.06, 0.045],
         roughness: 0.9,
     },
 ];
@@ -79,6 +90,7 @@ impl BarkLook {
     pub fn apply(&self, bark: &mut Bark) {
         bark.texture = self.texture.to_owned();
         bark.normal_map = self.normal_map.to_owned();
+        bark.orm_map = self.orm_map.to_owned();
         bark.uv_tile = self.uv_tile;
         bark.color = self.color;
         bark.roughness = self.roughness;
@@ -90,115 +102,190 @@ impl BarkLook {
             .iter()
             .position(|look| look.texture == bark.texture)
     }
+
+    /// The look called `name`.
+    ///
+    /// # Panics
+    /// If there is none (a preset naming a look that was renamed).
+    pub fn named(name: &str) -> &'static BarkLook {
+        BARK_LOOKS
+            .iter()
+            .find(|look| look.name == name)
+            .unwrap_or_else(|| panic!("no bark look named {name:?}"))
+    }
+
+    /// Default bark with this look.
+    pub fn bark(&self) -> Bark {
+        let mut bark = Bark::default();
+        self.apply(&mut bark);
+        bark
+    }
 }
 
 /// One kind of leaf.
 #[derive(Clone, Copy, Debug)]
 pub struct LeafLook {
     pub name: &'static str,
-    /// Its picture (cut out by its alpha) and normal map; empty for plain
-    /// blades of its colour.
+    /// Its picture (cut out by its alpha), normal and ORM maps; empty for
+    /// plain blades of its colour.
     pub texture: &'static str,
     pub normal_map: &'static str,
-    /// Where each leaf is in the picture, and whether stems are at the
-    /// right rather than the bottom.
+    pub orm_map: &'static str,
+    /// Where each spray (or leaf) is in the picture, and whether stems are
+    /// at the right rather than the bottom.
     pub cells: fn() -> Vec<[f32; 4]>,
     pub stem_right: bool,
-    /// A leaf's width as a share of its length.
+    /// A card's width as a share of its length.
     pub width: f32,
-    /// Linear colour, multiplied with the picture.
+    /// Linear colour, multiplied with the picture (whose own colour is
+    /// calibrated to real leaves').
     pub color: [f32; 3],
+    /// Multiplies the ORM map's roughness.
+    pub roughness: f32,
+    /// How much light passes through from behind.
+    pub translucency: f32,
     /// The picture is in greys, so the colour is the leaves' own: any
     /// colour comes out as picked.
     pub paintable: bool,
 }
 
-/// The leaf looks, in the editor's order.
-pub const LEAF_LOOKS: [LeafLook; 6] = [
+/// The leaf looks, in the editor's order. Each picture is eight twigs of
+/// leaves (or needles) at their real size, so a card is a spray, as in a
+/// real crown, never one giant leaf.
+pub const LEAF_LOOKS: [LeafLook; 9] = [
     LeafLook {
         name: "Broad (green)",
-        texture: textures::BROAD_LEAVES,
-        normal_map: textures::BROAD_LEAVES_NORMAL,
-        cells: broad_cells,
+        texture: textures::BROAD_SPRAYS,
+        normal_map: textures::BROAD_SPRAYS_NORMAL,
+        orm_map: textures::BROAD_SPRAYS_ORM,
+        cells: textures::spray_cells,
         stem_right: false,
         width: 0.5,
-        color: [0.85, 0.95, 0.8],
+        color: [1.0, 1.0, 1.0],
+        roughness: 1.0,
+        translucency: 0.42,
         paintable: false,
     },
     LeafLook {
         name: "Broad (any colour)",
-        texture: textures::BROAD_LEAVES_PAINT,
-        normal_map: textures::BROAD_LEAVES_NORMAL,
-        cells: broad_cells,
+        texture: textures::BROAD_SPRAYS_PAINT,
+        normal_map: textures::BROAD_SPRAYS_NORMAL,
+        orm_map: textures::BROAD_SPRAYS_ORM,
+        cells: textures::spray_cells,
         stem_right: false,
         width: 0.5,
-        color: [0.17, 0.3, 0.07],
+        color: [0.08, 0.115, 0.022],
+        roughness: 1.0,
+        translucency: 0.42,
         paintable: true,
     },
     LeafLook {
-        name: "Autumn oak",
-        texture: textures::AUTUMN_LEAVES,
-        normal_map: textures::AUTUMN_LEAVES_NORMAL,
-        cells: autumn_cells,
-        stem_right: true,
-        width: 0.6,
+        name: "Small (birch)",
+        texture: textures::SMALL_SPRAYS,
+        normal_map: textures::SMALL_SPRAYS_NORMAL,
+        orm_map: textures::SMALL_SPRAYS_ORM,
+        cells: textures::spray_cells,
+        stem_right: false,
+        width: 0.5,
         color: [1.0, 1.0, 1.0],
+        roughness: 1.0,
+        translucency: 0.45,
         paintable: false,
     },
     LeafLook {
-        name: "Needles (green)",
-        texture: textures::CONIFER,
-        normal_map: textures::CONIFER_NORMAL,
-        cells: conifer_cells,
-        stem_right: true,
+        name: "Narrow (willow)",
+        texture: textures::WILLOW_SPRAYS,
+        normal_map: textures::WILLOW_SPRAYS_NORMAL,
+        orm_map: textures::WILLOW_SPRAYS_ORM,
+        cells: textures::spray_cells,
+        stem_right: false,
         width: 0.5,
-        color: [0.9, 1.0, 0.9],
+        color: [1.0, 1.0, 1.0],
+        roughness: 1.0,
+        translucency: 0.4,
+        paintable: false,
+    },
+    LeafLook {
+        name: "Autumn oak",
+        texture: textures::AUTUMN_SPRAYS,
+        normal_map: textures::AUTUMN_SPRAYS_NORMAL,
+        orm_map: textures::AUTUMN_SPRAYS_ORM,
+        cells: textures::spray_cells,
+        stem_right: false,
+        width: 0.5,
+        color: [1.0, 1.0, 1.0],
+        roughness: 1.0,
+        translucency: 0.5,
+        paintable: false,
+    },
+    LeafLook {
+        name: "Pine needles",
+        texture: textures::PINE_NEEDLES,
+        normal_map: textures::PINE_NEEDLES_NORMAL,
+        orm_map: textures::PINE_NEEDLES_ORM,
+        cells: textures::spray_cells,
+        stem_right: false,
+        width: 0.5,
+        color: [1.0, 1.0, 1.0],
+        roughness: 1.0,
+        translucency: 0.25,
+        paintable: false,
+    },
+    LeafLook {
+        name: "Spruce needles",
+        texture: textures::SPRUCE_NEEDLES,
+        normal_map: textures::SPRUCE_NEEDLES_NORMAL,
+        orm_map: textures::SPRUCE_NEEDLES_ORM,
+        cells: textures::spray_cells,
+        stem_right: false,
+        width: 0.5,
+        color: [1.0, 1.0, 1.0],
+        roughness: 1.0,
+        translucency: 0.2,
         paintable: false,
     },
     LeafLook {
         name: "Needles (any colour)",
-        texture: textures::CONIFER_PAINT,
-        normal_map: textures::CONIFER_NORMAL,
-        cells: conifer_cells,
-        stem_right: true,
+        texture: textures::SPRUCE_NEEDLES_PAINT,
+        normal_map: textures::SPRUCE_NEEDLES_NORMAL,
+        orm_map: textures::SPRUCE_NEEDLES_ORM,
+        cells: textures::spray_cells,
+        stem_right: false,
         width: 0.5,
-        color: [0.08, 0.2, 0.09],
+        color: [0.037, 0.065, 0.031],
+        roughness: 1.0,
+        translucency: 0.2,
         paintable: true,
     },
     LeafLook {
         name: "Plain blades",
         texture: "",
         normal_map: "",
+        orm_map: "",
         cells: Vec::new,
         stem_right: false,
         width: 0.5,
-        color: [0.09, 0.2, 0.045],
+        color: [0.08, 0.115, 0.022],
+        roughness: 0.55,
+        translucency: 0.42,
         paintable: true,
     },
 ];
 
-fn broad_cells() -> Vec<[f32; 4]> {
-    Leaves::grid(3, 3)
-}
-
-fn autumn_cells() -> Vec<[f32; 4]> {
-    textures::AUTUMN_LEAF_CELLS.to_vec()
-}
-
-fn conifer_cells() -> Vec<[f32; 4]> {
-    textures::CONIFER_SPRAYS.to_vec()
-}
-
 impl LeafLook {
-    /// Gives `leaves` this look: its picture, cells, width and colour (how
-    /// many, how big and how they hang stay).
+    /// Gives `leaves` this look: its picture, cells, width, colour,
+    /// roughness and translucency (how many, how big and how they hang
+    /// stay).
     pub fn apply(&self, leaves: &mut Leaves) {
         leaves.texture = self.texture.to_owned();
         leaves.normal_map = self.normal_map.to_owned();
+        leaves.orm_map = self.orm_map.to_owned();
         leaves.cells = (self.cells)();
         leaves.stem_right = self.stem_right;
         leaves.width = self.width;
         leaves.color = self.color;
+        leaves.roughness = self.roughness;
+        leaves.translucency = self.translucency;
     }
 
     /// Which look `leaves` have, by their picture; `None` for a project's
@@ -207,6 +294,24 @@ impl LeafLook {
         LEAF_LOOKS
             .iter()
             .position(|look| look.texture == leaves.texture)
+    }
+
+    /// The look called `name`.
+    ///
+    /// # Panics
+    /// If there is none (a preset naming a look that was renamed).
+    pub fn named(name: &str) -> &'static LeafLook {
+        LEAF_LOOKS
+            .iter()
+            .find(|look| look.name == name)
+            .unwrap_or_else(|| panic!("no leaf look named {name:?}"))
+    }
+
+    /// Default leaves with this look.
+    pub fn leaves(&self) -> Leaves {
+        let mut leaves = Leaves::default();
+        self.apply(&mut leaves);
+        leaves
     }
 }
 
