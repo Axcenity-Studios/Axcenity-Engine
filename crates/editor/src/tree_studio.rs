@@ -13,6 +13,8 @@
 //! Edits have their own undo while the pointer is over the tab: dragging a
 //! slider is one step however many frames it takes.
 
+mod gallery;
+
 use std::sync::mpsc;
 
 use axcenity_editor_tools::object_viewer::ObjectViewer;
@@ -28,6 +30,11 @@ use crate::color_palette;
 use crate::responsive;
 use crate::theme::{self, icons};
 use crate::widgets::{self, Role, Tip};
+
+pub use gallery::{Gallery, PICTURE_SIZE, Picture, Subject};
+
+/// Where a project keeps its grown trees.
+pub const TREES_FOLDER: &str = "assets/trees";
 
 /// Below this width, the preview goes above the settings.
 const STACK_BELOW: f32 = 640.0;
@@ -144,6 +151,8 @@ pub enum TreeAction {
     /// Open (making it first if the project hasn't one) the recipe of this
     /// species.
     OpenSpecies(Preset),
+    /// Open the project's recipe at this project path.
+    OpenRecipe(String),
     /// Write the recipe and its model now.
     Save,
     /// Write a copy of the recipe named this, and use it from now on (and
@@ -177,6 +186,8 @@ pub struct TreeStudio {
     hovered: bool,
     /// The species Insert > Tree grows when no recipe is open.
     pub species: Option<Preset>,
+    /// The species and project trees to pick from, with their pictures.
+    pub gallery: Gallery,
 }
 
 impl TreeStudio {
@@ -302,23 +313,29 @@ impl TreeStudio {
     ) -> Option<TreeAction> {
         self.hovered = ui.rect_contains_pointer(ui.max_rect());
         let mut action = None;
+        self.gallery.poll(ui.ctx());
         if self.document.is_none() {
             // Scrolls, so a short strip still fits it.
             egui::ScrollArea::vertical()
                 .id_salt("tree studio species")
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
-                    widgets::empty_state(
-                        ui,
-                        icons::TREE,
-                        "No tree open",
-                        "Pick a species to shape its trees: their size, branches, bark and leaves.",
-                        None,
-                    );
+                    let palette = theme::palette(ui.ctx());
                     ui.add_space(8.0);
-                    ui.vertical_centered(|ui| {
-                        species_buttons(ui, None, &mut action);
-                    });
+                    ui.label(
+                        egui::RichText::new("Pick a tree to shape")
+                            .size(theme::type_scale::TITLE)
+                            .color(palette.text_strong),
+                    );
+                    ui.label(
+                        egui::RichText::new(
+                            "Each picture is the tree as it starts. Open one to change its \
+                             size, branches, bark and leaves.",
+                        )
+                        .color(palette.text_weak),
+                    );
+                    ui.add_space(10.0);
+                    self.gallery.show(ui, None, card_width(ui), &mut action);
                 });
             return action;
         }
@@ -378,12 +395,19 @@ impl TreeStudio {
             .to_owned();
         let unsaved = document.unsaved();
         let species = document.species();
+        let open = Subject::Recipe(document.path.clone());
         let (can_undo, can_redo) = (!document.undo.is_empty(), !document.redo.is_empty());
         responsive::toolbar(ui, |ui| {
             let title = if unsaved { format!("{name} •") } else { name };
             ui.label(egui::RichText::new(title).strong());
             widgets::menu_button(ui, Some(icons::TREE), "Species", |ui| {
-                species_buttons(ui, Some(species), action);
+                ui.set_width(4.0 * 104.0 + 3.0 * 8.0);
+                egui::ScrollArea::vertical()
+                    .max_height(520.0)
+                    .show(ui, |ui| self.gallery.show(ui, Some(&open), 104.0, action));
+                if action.is_some() {
+                    ui.close();
+                }
             });
             if widgets::icon_button(ui, icons::ARROW_COUNTER_CLOCKWISE, "Undo (Ctrl+Z)", false)
                 .clicked()
@@ -642,23 +666,12 @@ fn thousands(n: usize) -> String {
     out
 }
 
-/// A button for each species, the open one marked.
-fn species_buttons(ui: &mut egui::Ui, open: Option<Preset>, action: &mut Option<TreeAction>) {
-    for preset in Preset::ALL {
-        let icon = match preset {
-            Preset::Pine | Preset::Spruce => icons::TREE_EVERGREEN,
-            Preset::Bush => icons::PLANT,
-            _ => icons::TREE,
-        };
-        let item = egui::Button::selectable(
-            open == Some(preset),
-            theme::menu_item(ui.ctx(), icon, preset.name()),
-        );
-        if ui.add(item).tip(preset.description()).clicked() {
-            *action = Some(TreeAction::OpenSpecies(preset));
-            ui.close();
-        }
-    }
+/// How wide a gallery card is on the empty tab: about four across, kept
+/// between a small and a large card.
+fn card_width(ui: &egui::Ui) -> f32 {
+    let room = ui.available_width();
+    let across = (room / 150.0).floor().clamp(2.0, 6.0);
+    ((room - (across - 1.0) * 8.0) / across).clamp(96.0, 170.0)
 }
 
 /// A name in a form, with what it does on hover.
@@ -1110,13 +1123,15 @@ fn bark(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
 
 /// Leaf colours people reach for, by season, as linear colours for a
 /// paintable leaf.
+/// Measured from photographs of real foliage: a leaf is darker and
+/// yellower than it seems (sRGB about 80, 96, 40 for summer green).
 const SEASON_COLORS: [(&str, [f32; 3]); 6] = [
-    ("Spring", [0.22, 0.42, 0.06]),
-    ("Summer", [0.1, 0.22, 0.04]),
-    ("Dark", [0.04, 0.11, 0.035]),
-    ("Gold", [0.62, 0.38, 0.03]),
-    ("Orange", [0.6, 0.16, 0.02]),
-    ("Red", [0.42, 0.03, 0.02]),
+    ("Spring", [0.127, 0.188, 0.021]),
+    ("Summer", [0.08, 0.117, 0.021]),
+    ("Dark", [0.026, 0.048, 0.017]),
+    ("Gold", [0.376, 0.188, 0.013]),
+    ("Orange", [0.352, 0.061, 0.01]),
+    ("Red", [0.188, 0.013, 0.01]),
 ];
 
 fn leaves(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
@@ -1133,7 +1148,8 @@ fn leaves(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
         name(
             ui,
             "Look",
-            "The leaves' picture: broad leaves, needles or plain blades.",
+            "The leaves' picture: twigs of broad leaves or needles at their real size, \
+             or plain blades.",
         );
         let shown = current.map_or("Project's own", |i| LEAF_LOOKS[i].name);
         egui::ComboBox::from_id_salt("tree leaf look")
@@ -1184,8 +1200,8 @@ fn leaves(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
         ui.end_row();
         number(
             ui,
-            "Leaf size",
-            "A leaf's length.",
+            "Twig size",
+            "How long each leafy twig is (its leaves keep their real size within it).",
             &mut leaves.size,
             0.05..=4.0,
             " units",
@@ -1193,19 +1209,19 @@ fn leaves(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
         share(
             ui,
             "Size variation",
-            "How much leaves' sizes vary, give or take.",
+            "How much twigs' sizes vary, give or take.",
             &mut leaves.size_jitter,
         );
         share(
             ui,
             "Width",
-            "A leaf's width as a share of its length.",
+            "A twig's width as a share of its length.",
             &mut leaves.width,
         );
         number(
             ui,
             "Density",
-            "Clusters of leaves per place on a twig, on average.",
+            "Clusters of leafy twigs per place on a branch, on average.",
             &mut leaves.clusters,
             0.0..=12.0,
             "",
@@ -1213,14 +1229,14 @@ fn leaves(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
         count(
             ui,
             "Per cluster",
-            "Leaves in each cluster, fanned round its stalk.",
+            "Leafy twigs in each cluster, fanned round its stalk.",
             &mut leaves.per_cluster,
             1..=16,
         );
         number(
             ui,
             "Spread",
-            "Degrees each leaf leans out from its cluster's stalk.",
+            "Degrees each twig leans out from its cluster's stalk.",
             &mut leaves.spread,
             0.0..=120.0,
             "°",
@@ -1228,13 +1244,13 @@ fn leaves(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
         share(
             ui,
             "Hang",
-            "How far a leaf's tip hangs down, as a share of its length.",
+            "How far a twig's tip hangs down, as a share of its length.",
             &mut leaves.droop,
         );
         share(
             ui,
             "Fold",
-            "How far a leaf's halves fold up along its middle.",
+            "How far a twig's sides fold up along its middle.",
             &mut leaves.fold,
         );
         share(
@@ -1294,7 +1310,7 @@ pub fn paint_leaves(leaves: &mut axcenity_procedural::tree::Leaves, color: [f32;
     let current = LeafLook::of(leaves);
     let paintable = current.is_some_and(|i| LEAF_LOOKS[i].paintable);
     if !paintable {
-        let needles = leaves.stem_right && leaves.texture.contains("conifer");
+        let needles = leaves.texture.contains("needles");
         let wanted = if needles {
             "Needles (any colour)"
         } else {
