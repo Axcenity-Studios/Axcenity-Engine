@@ -255,6 +255,18 @@ impl Play {
         network.set_shield_policy(policy);
     }
 
+    /// The server's Shield: what it recorded about the clients and whom
+    /// it banned, for Settings > Security.
+    pub fn shield(&self) -> &axcenity_net::shield::Shield {
+        self.devices[0].network.shield()
+    }
+
+    /// The server's Shield, to record evidence in tests.
+    #[cfg(test)]
+    pub fn shield_mut(&mut self) -> &mut axcenity_net::shield::Shield {
+        self.devices[0].network.shield_mut()
+    }
+
     /// Client `n`'s device (0 is the server's).
     #[cfg(test)]
     pub fn device(&self, n: usize) -> Option<&Session> {

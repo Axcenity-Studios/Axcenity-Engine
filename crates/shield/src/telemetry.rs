@@ -399,3 +399,53 @@ pub fn player_history(folder: &Path, user_id: u64) -> std::io::Result<PlayerHist
     }
     Ok(history)
 }
+
+/// A session's evidence file, read back for viewing.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct EvidenceRead {
+    /// The newest events, oldest first.
+    pub events: Vec<SecurityEvent>,
+    /// Events the file holds (read so far).
+    pub events_in_file: usize,
+    /// Lines that aren't events: Shield's notes, or damage.
+    pub other_lines: usize,
+    /// Whether it stopped at the most a view reads.
+    pub cut_short: bool,
+}
+
+/// The most of an evidence file a view reads.
+const MOST_VIEW_BYTES: u64 = 256 * 1024 * 1024;
+
+/// Reads the evidence file at `path` (one `shield-*.jsonl`), keeping the
+/// newest `most` events. Reads a file, so the editor runs it on a command.
+pub fn read_evidence_file(path: &Path, most: usize) -> std::io::Result<EvidenceRead> {
+    let file = File::open(path)?;
+    let mut read = EvidenceRead::default();
+    let mut newest = std::collections::VecDeque::with_capacity(most.min(4096));
+    let mut bytes = 0u64;
+    for line in BufReader::new(file).lines() {
+        let line = line?;
+        bytes += line.len() as u64 + 1;
+        if bytes > MOST_VIEW_BYTES {
+            read.cut_short = true;
+            break;
+        }
+        if line.trim().is_empty() {
+            continue;
+        }
+        match SecurityEvent::from_json(&line) {
+            Ok(event) => {
+                read.events_in_file += 1;
+                if most > 0 {
+                    if newest.len() == most {
+                        newest.pop_front();
+                    }
+                    newest.push_back(event);
+                }
+            }
+            Err(_) => read.other_lines += 1,
+        }
+    }
+    read.events = newest.into();
+    Ok(read)
+}
