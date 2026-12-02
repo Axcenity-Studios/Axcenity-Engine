@@ -6148,6 +6148,8 @@ declare extern type ItemContainer extends Instance with
 	Accepts: string
 	--- On, every player's device gets its records, as a chest's, and players may move items in and out of it from within 12 studs. Off, only the player it's under (inside their Player or their character) gets them. A container under ServerStorage or ServerScriptService reaches no device.
 	Public: boolean
+	--- On, and directly in a Player (a Backpack, a Bank), its items are kept with the player's data by UserId (as SaveService:SetPlayerData keeps values) and come back when they join again, before any ItemService change to it. A copy from PlayerSetup has them before PlayerAdded fires. Off: they last only as long as the Player.
+	SaveWithPlayer: boolean
 	[string]: any
 end
 

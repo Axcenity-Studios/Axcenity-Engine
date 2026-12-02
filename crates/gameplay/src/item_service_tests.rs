@@ -263,3 +263,97 @@ fn a_request_with_the_wrong_arguments_is_no_request() {
     ));
     assert!(!read("ItemService.Destroy", &[]));
 }
+
+/// A game whose PlayerSetup has a Backpack kept with the player, saving in
+/// `folder`, after its player joined and its Script ran.
+fn kept_game(folder: &std::path::Path) -> (World, axcenity_script::ScriptRuntime, Vec<String>) {
+    use axcenity_core::Value;
+    let mut world = World::new();
+    let backpack = world.create(ClassName::ItemContainer).unwrap();
+    world.set_name(backpack, "Backpack").unwrap();
+    world
+        .set_property(backpack, "SaveWithPlayer", Value::Bool(true))
+        .unwrap();
+    world
+        .set_parent(backpack, Some(world.starter_player()))
+        .unwrap();
+    let mut runtime = crate::script_runtime();
+    runtime.set_assets(assets());
+    runtime.set_save_folder(Some(folder.to_path_buf()));
+    runtime.set_user_id(42.0);
+    let script = world.create(ClassName::Script).unwrap();
+    world
+        .set_parent(script, Some(world.server_script_service()))
+        .unwrap();
+    runtime.start_script(
+        &mut world,
+        script,
+        "scripts/kept.server.lua",
+        r#"
+local Items = game:GetService("ItemService")
+game.Players.PlayerAdded:Connect(function(player)
+    print("joined with", Items:Count(player.Backpack, "loot:heal"))
+    local bank = Instance.new("ItemContainer")
+    bank.Name = "Bank"
+    bank.SaveWithPlayer = true
+    bank.Parent = player
+    Items:Give(bank, "loot:sword")
+    print("bank", #Items:GetItems(bank))
+    Items:Give(player.Backpack, "loot:heal", 2)
+end)
+"#,
+    );
+    runtime.step(&mut world, 0.0);
+    runtime.step(&mut world, 0.0);
+    let lines = runtime
+        .take_output()
+        .into_iter()
+        .map(|line| line.text.replace('\t', " "))
+        .collect();
+    (world, runtime, lines)
+}
+
+#[test]
+fn a_players_kept_containers_come_back_when_they_join_again() {
+    let folder = std::env::temp_dir().join(format!("axcenity-item-keeping-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    {
+        let (world, runtime, lines) = kept_game(&folder);
+        assert!(lines.contains(&"joined with 0".to_owned()), "{lines:?}");
+        assert!(lines.contains(&"bank 1".to_owned()), "{lines:?}");
+        let player = runtime.local_player().unwrap();
+        let backpack = world.find_first_child(player, "Backpack").unwrap();
+        assert_eq!(world.items().records(backpack)[0].count, 2);
+        runtime.saves_mut().flush_players().unwrap();
+    }
+    // The same player again: the Backpack is back before PlayerAdded, and
+    // the Bank before the Script's first Give to it.
+    let (world, runtime, lines) = kept_game(&folder);
+    assert!(lines.contains(&"joined with 2".to_owned()), "{lines:?}");
+    assert!(lines.contains(&"bank 2".to_owned()), "{lines:?}");
+    let player = runtime.local_player().unwrap();
+    let backpack = world.find_first_child(player, "Backpack").unwrap();
+    assert_eq!(world.items().records(backpack)[0].count, 4);
+    let ledger = runtime.system::<ItemService>().unwrap().ledger();
+    assert_eq!(ledger.restored["loot:heal"], 2);
+    assert_eq!(ledger.restored["loot:sword"], 1);
+    // New IDs from this world, none shared.
+    let mut ids: Vec<_> = world
+        .items()
+        .containers()
+        .into_iter()
+        .flat_map(|c| {
+            world
+                .items()
+                .records(c)
+                .iter()
+                .map(|r| r.id)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let all = ids.len();
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), all);
+    let _ = std::fs::remove_dir_all(&folder);
+}

@@ -101,6 +101,8 @@ impl Definitions for BTreeMap<String, ItemDef> {
 pub struct Ledger {
     pub given: BTreeMap<String, u64>,
     pub taken: BTreeMap<String, u64>,
+    /// What came back from players' kept data (`SaveWithPlayer`).
+    pub restored: BTreeMap<String, u64>,
 }
 
 impl Ledger {
@@ -110,6 +112,10 @@ impl Ledger {
 
     fn take(&mut self, item: &str, count: u32) {
         *self.taken.entry(item.to_owned()).or_default() += u64::from(count);
+    }
+
+    pub(crate) fn restore(&mut self, item: &str, count: u32) {
+        *self.restored.entry(item.to_owned()).or_default() += u64::from(count);
     }
 }
 

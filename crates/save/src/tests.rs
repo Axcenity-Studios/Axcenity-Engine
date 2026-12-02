@@ -1228,3 +1228,39 @@ fn item_records_are_saved_with_their_containers() {
     let empty: WorldState = serde_json::from_str("{}").unwrap();
     assert!(!serde_json::to_string(&empty).unwrap().contains("items"));
 }
+
+#[test]
+fn a_players_kept_items_are_written_with_their_data_and_read_back() {
+    use axcenity_core::items::{ItemId, ItemRecord};
+    let record = |id: u64, item: &str, count: u32| ItemRecord {
+        id: ItemId(id),
+        item: item.to_owned(),
+        count,
+        durability: (count == 1).then_some(0.5),
+        attributes: [("Brand".to_owned(), Value::String("Ash".to_owned()))]
+            .into_iter()
+            .collect(),
+    };
+    let mut server = Saves::new(Some(folder("player-items")));
+    server.set_player_value(5, "Coins", Some(Value::Number(3.0)));
+    server.set_player_items(
+        5,
+        "Backpack",
+        vec![record(1, "loot:heal", 3), record(2, "loot:sword", 1)],
+    );
+    server.set_player_items(5, "Bank", vec![record(9, "loot:gold", 40)]);
+    server.forget_player(5).unwrap();
+    let mut again = Saves::new(server.folder().map(Path::to_path_buf));
+    assert_eq!(
+        again.player_items(5, "Backpack"),
+        vec![record(1, "loot:heal", 3), record(2, "loot:sword", 1)]
+    );
+    assert_eq!(again.player_value(5, "Coins"), Some(Value::Number(3.0)));
+    // Emptied: gone from the file.
+    again.set_player_items(5, "Bank", Vec::new());
+    again.flush_players().unwrap();
+    let mut third = Saves::new(again.folder().map(Path::to_path_buf));
+    assert!(third.player_items(5, "Bank").is_empty());
+    assert_eq!(third.player_items(5, "Backpack").len(), 2);
+    assert!(third.player_items(6, "Backpack").is_empty());
+}

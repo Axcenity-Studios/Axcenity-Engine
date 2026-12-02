@@ -73,16 +73,26 @@ fn assets() -> Assets {
 }
 
 fn server() -> (Device, Client) {
+    server_with(SERVER, |_| {}, None)
+}
+
+fn server_with(
+    source: &str,
+    setup: impl FnOnce(&mut World),
+    saves: Option<std::path::PathBuf>,
+) -> (Device, Client) {
     let castle = castle();
     let mut world = castle.world;
+    setup(&mut world);
     let mut scripts = axcenity_gameplay::script_runtime();
     scripts.set_assets(assets());
     scripts.set_dedicated();
+    scripts.set_save_folder(saves);
     scripts.start_script(
         &mut world,
         castle.server_script,
         "scripts/main.server.lua",
-        SERVER,
+        source,
     );
     let mut network = Network::new(info()).with_discovery_port(0);
     let client = network.host_in_memory(&mut world, &mut scripts, false);
@@ -286,4 +296,78 @@ fn a_container_that_stops_being_public_empties_on_players_devices() {
     frames(&mut server, &mut players, 10);
     assert!(players[1].world.items().records(chest).is_empty());
     assert_eq!(counts(&server.world, chest), vec![1]);
+}
+
+/// Gives each player who joins with an empty Backpack their starting
+/// potions: 3 for 101, 5 for anyone else.
+const KEPT: &str = r#"
+local Items = game:GetService("ItemService")
+game.Players.PlayerAdded:Connect(function(player)
+    local had = Items:Count(player.Backpack, "loot:heal")
+    print("joined", player.UserId, had)
+    if had == 0 then
+        Items:Give(player.Backpack, "loot:heal", player.UserId == 101 and 3 or 5)
+    end
+end)
+"#;
+
+/// The server, saving in `saves`, and players 101 and 102.
+fn kept_game(saves: &std::path::Path) -> (Device, Vec<Device>) {
+    let setup = |world: &mut World| {
+        let backpack = world
+            .create(axcenity_core::ClassName::ItemContainer)
+            .unwrap();
+        world.set_name(backpack, "Backpack").unwrap();
+        world
+            .set_property(backpack, "SaveWithPlayer", axcenity_core::Value::Bool(true))
+            .unwrap();
+        world
+            .set_parent(backpack, Some(world.starter_player()))
+            .unwrap();
+    };
+    let (mut server, first) = server_with(KEPT, setup, Some(saves.to_path_buf()));
+    let mut players = vec![player(first, 101.0, "")];
+    frames(&mut server, &mut players, 10);
+    let link = server.network.connect_loopback().unwrap();
+    players.push(player(link, 102.0, ""));
+    frames(&mut server, &mut players, 40);
+    (server, players)
+}
+
+#[test]
+fn two_players_items_come_back_after_the_server_restarts() {
+    let saves =
+        std::env::temp_dir().join(format!("axcenity-net-kept-items-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&saves);
+    {
+        let (mut server, mut players) = kept_game(&saves);
+        assert!(server.said("joined 101 0"), "{:?}", server.output);
+        assert!(server.said("joined 102 0"), "{:?}", server.output);
+        // 101 moves 2 of their 3 into nothing they keep: a Take, as a
+        // Script would after a sale.
+        server
+            .scripts
+            .run_console_lua(
+                &mut server.world,
+                r#"local p = game.Players:GetPlayers()[1]
+                game:GetService("ItemService"):Take(p.Backpack, "loot:heal", 2)"#,
+            )
+            .unwrap();
+        frames(&mut server, &mut players, 70);
+        let one = player_with(&server.world, 101.0);
+        let bag = container(&server.world, one, "Backpack");
+        assert_eq!(counts(&server.world, bag), vec![1], "{:?}", server.output);
+        // Their device has their own.
+        assert_eq!(counts(&players[0].world, bag), vec![1]);
+    }
+    // A new run of the server: each gets back what they had.
+    let (server, players) = kept_game(&saves);
+    assert!(server.said("joined 101 1"), "{:?}", server.output);
+    assert!(server.said("joined 102 5"), "{:?}", server.output);
+    for (device, user, count) in [(&players[0], 101.0, 1), (&players[1], 102.0, 5)] {
+        let me = player_with(&device.world, user);
+        let bag = container(&device.world, me, "Backpack");
+        assert_eq!(counts(&device.world, bag), vec![count]);
+    }
+    let _ = std::fs::remove_dir_all(&saves);
 }
