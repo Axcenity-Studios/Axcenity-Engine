@@ -1109,11 +1109,11 @@ fn the_security_page_shows_the_policy_and_plays_evidence() {
     );
     let export_file = folder.join("castle.shield-export.json");
     std::fs::write(&export_file, export.to_json()).unwrap();
-    app.project.as_mut().unwrap().security.open_for_test(
-        &keys.pk.to_base64(),
-        bundle,
-        export_file,
-    );
+    app.project
+        .as_mut()
+        .unwrap()
+        .security
+        .open_for_test(&keys.pk.to_base64(), bundle, export_file);
     let (text, _) = page(&mut app, 640.0, Some("settings-security-bundle.png"));
     for words in [
         "Castle community rules version 3, signed by this key.",

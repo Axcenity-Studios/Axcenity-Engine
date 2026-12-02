@@ -56,7 +56,12 @@ fn steam_ban() -> Ban {
 
 /// Writes `json` as a bundle in `folder`, signed by `keys`, and the
 /// public key's file beside it: their paths.
-fn signed_bundle(folder: &Path, name: &str, json: &str, keys: &minisign::KeyPair) -> (PathBuf, PathBuf) {
+fn signed_bundle(
+    folder: &Path,
+    name: &str,
+    json: &str,
+    keys: &minisign::KeyPair,
+) -> (PathBuf, PathBuf) {
     let bundle = folder.join(format!("{name}.shield-rules.json"));
     std::fs::write(&bundle, json).unwrap();
     let signature = minisign::sign(
@@ -158,7 +163,15 @@ fn a_signed_bundle_refuses_a_known_bad_build_and_its_bans_travel_by_export() {
         run.port,
         &edited_report,
         &[
-            "--count", "1", "--seconds", "4", "--idle", "--user-id", "9750", "--cheat", "content",
+            "--count",
+            "1",
+            "--seconds",
+            "4",
+            "--idle",
+            "--user-id",
+            "9750",
+            "--cheat",
+            "content",
         ],
     );
     run.wait_for_all(
@@ -189,11 +202,17 @@ fn a_signed_bundle_refuses_a_known_bad_build_and_its_bans_travel_by_export() {
     run.wait_for("Shield export written", 20);
     let read = read_export_file(&export).unwrap();
     assert!(
-        read.events.iter().any(|event| event.rule.name == JOIN_CONTENT),
+        read.events
+            .iter()
+            .any(|event| event.rule.name == JOIN_CONTENT),
         "the refusal is in it"
     );
     assert_eq!(read.bans.len(), 1, "{:?}", read.bans);
-    assert!(read.manifest.source.starts_with("Hello Spawn (server "), "{}", read.manifest.source);
+    assert!(
+        read.manifest.source.starts_with("Hello Spawn (server "),
+        "{}",
+        read.manifest.source
+    );
     writeln!(input, "quit").unwrap();
     let _ = run.process.0.wait();
 
@@ -220,7 +239,12 @@ fn a_signed_bundle_refuses_a_known_bad_build_and_its_bans_travel_by_export() {
     other.wait_for("Shield imported 1 ban(s) from Hello Spawn (server ", 20);
     writeln!(input, "bans").unwrap();
     other.wait_for("speed hacking on another server", 10);
-    writeln!(input, "bans import {}", folder.join("missing.json").display()).unwrap();
+    writeln!(
+        input,
+        "bans import {}",
+        folder.join("missing.json").display()
+    )
+    .unwrap();
     other.wait_for("Can't import bans", 10);
     let _ = std::fs::remove_dir_all(&folder);
     let _ = std::fs::remove_dir_all(&saves);
@@ -288,11 +312,7 @@ fn a_bundle_the_server_cant_believe_or_that_loosens_stops_it_with_why() {
     assert!(said.contains("known-bad build"), "{said}");
 
     // One flag without the other.
-    let (ok, said) = run_to_end(
-        &game,
-        &["--shield-rules", bundle.to_str().unwrap()],
-        &saves,
-    );
+    let (ok, said) = run_to_end(&game, &["--shield-rules", bundle.to_str().unwrap()], &saves);
     assert!(!ok);
     assert!(said.contains("--shield-rules-key"), "{said}");
     let _ = std::fs::remove_dir_all(&folder);

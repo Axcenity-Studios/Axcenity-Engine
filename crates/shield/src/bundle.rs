@@ -64,7 +64,11 @@ impl RuleBundle {
     /// The bundle in `json`, once `signature` (a `.minisig` file's text)
     /// shows that `public_key` (a minisign public key, or its file's
     /// text) signed exactly these bytes.
-    pub fn verify(json: &[u8], signature: &str, public_key: &str) -> Result<RuleBundle, BundleError> {
+    pub fn verify(
+        json: &[u8],
+        signature: &str,
+        public_key: &str,
+    ) -> Result<RuleBundle, BundleError> {
         let key = public_key.trim();
         let key = minisign_verify::PublicKey::decode(key)
             .or_else(|_| minisign_verify::PublicKey::from_base64(key))
@@ -97,7 +101,9 @@ impl RuleBundle {
             return Err(invalid("it has no format_version".to_owned()));
         }
         if version > u64::from(BUNDLE_FORMAT_VERSION) {
-            return Err(BundleError::TooNew(u32::try_from(version).unwrap_or(u32::MAX)));
+            return Err(BundleError::TooNew(
+                u32::try_from(version).unwrap_or(u32::MAX),
+            ));
         }
         let mut bundle: RuleBundle =
             serde_json::from_value(value).map_err(|error| invalid(error.to_string()))?;
@@ -109,8 +115,9 @@ impl RuleBundle {
             )));
         }
         bundle.name = name.to_owned();
-        let reason_ok =
-            |why: &str| why.chars().count() <= crate::bans::MOST_REASON && !why.chars().any(char::is_control);
+        let reason_ok = |why: &str| {
+            why.chars().count() <= crate::bans::MOST_REASON && !why.chars().any(char::is_control)
+        };
         let hex = |text: &str| text.chars().all(|c| c.is_ascii_hexdigit());
         let mut blocked = BTreeMap::new();
         for (content, why) in &bundle.blocked_content {
@@ -124,7 +131,10 @@ impl RuleBundle {
         bundle.blocked_content = blocked;
         let mut revoked = BTreeMap::new();
         for (key, why) in &bundle.revoked_keys {
-            if !(crate::bundle::LEAST_KEY_DIGITS..=64).contains(&key.len()) || !hex(key) || !reason_ok(why) {
+            if !(crate::bundle::LEAST_KEY_DIGITS..=64).contains(&key.len())
+                || !hex(key)
+                || !reason_ok(why)
+            {
                 return Err(invalid(format!(
                     "revoked_keys: `{key}` must be a developer key, at least its first {LEAST_KEY_DIGITS} hex digits, with a short reason"
                 )));
@@ -148,9 +158,9 @@ impl RuleBundle {
         for (name, setting) in &self.rules {
             after.rules.insert(name.clone(), *setting);
         }
-        after
-            .validate()
-            .map_err(|error| BundleError::Invalid(error.to_string().replace("`shield.json`'s", "its")))?;
+        after.validate().map_err(|error| {
+            BundleError::Invalid(error.to_string().replace("`shield.json`'s", "its"))
+        })?;
         let what = crate::editing::weakened(policy, &after);
         if !what.is_empty() {
             return Err(BundleError::Loosens {
@@ -207,13 +217,21 @@ impl RuleBundle {
         if !self.blocked_content.is_empty() {
             lines.push(format!(
                 "refuses {} of the game",
-                count(self.blocked_content.len(), "known-bad build", "known-bad builds")
+                count(
+                    self.blocked_content.len(),
+                    "known-bad build",
+                    "known-bad builds"
+                )
             ));
         }
         if !self.revoked_keys.is_empty() {
             lines.push(format!(
                 "won't serve a game signed by {}",
-                count(self.revoked_keys.len(), "revoked developer key", "revoked developer keys")
+                count(
+                    self.revoked_keys.len(),
+                    "revoked developer key",
+                    "revoked developer keys"
+                )
             ));
         }
         if !self.bans.is_empty() {
@@ -237,7 +255,9 @@ impl RuleBundle {
         let unreadable = |what: &std::path::Path, error: std::io::Error| {
             BundleError::Invalid(format!("couldn't read `{}`: {error}", what.display()))
         };
-        let size = std::fs::metadata(path).map_err(|e| unreadable(path, e))?.len();
+        let size = std::fs::metadata(path)
+            .map_err(|e| unreadable(path, e))?
+            .len();
         if size > MOST_BUNDLE_BYTES {
             return Err(BundleError::Invalid(format!(
                 "`{}` is {size} bytes; a bundle is at most {MOST_BUNDLE_BYTES}",

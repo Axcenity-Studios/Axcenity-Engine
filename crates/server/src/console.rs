@@ -326,8 +326,14 @@ mod tests {
                 "/srv/their castle.shield-export.json".to_owned()
             ))
         );
-        assert!(matches!(Command::parse("bans import"), Some(Command::Usage(_))));
-        assert!(matches!(Command::parse("bans lift 3"), Some(Command::Usage(_))));
+        assert!(matches!(
+            Command::parse("bans import"),
+            Some(Command::Usage(_))
+        ));
+        assert!(matches!(
+            Command::parse("bans lift 3"),
+            Some(Command::Usage(_))
+        ));
         assert_eq!(
             Command::parse("export castle.shield-export.json"),
             Some(Command::Export("castle.shield-export.json".to_owned()))
