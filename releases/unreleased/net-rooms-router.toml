@@ -3,4 +3,4 @@ subsystem = "networking"
 title = "Rooms: one server socket can host many rooms, and players move between them on the same connection"
 details = "The network library has rooms (net::rooms): a router owns the one game socket and its secure connections, a room manager opens rooms as players come (a free seat in the oldest room, else a new room up to the limit, else \"The server is full.\") and closes them when empty or finished, and each room hosts its own world over a link to the router. A player can ask to move room (TransferRoom) and is moved without reconnecting or a new connect token; a host can send a player to another server with a join link (Redirect). axcenity-server's rooms come in the next update. The network protocol changes (39 to 40): host and players need the same Axcenity version."
 features = ["networking.dedicated-server", "networking.multiplayer"]
-prs = []
+prs = [759]
