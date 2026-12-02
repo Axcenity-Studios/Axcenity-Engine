@@ -27,7 +27,7 @@ use axcenity_shield::{EvidenceValue, MovementAllowance, MovementPolicy, Observat
 use crate::motion::{Motion, PartState, exact_motion};
 use crate::movement::{
     IN_THE_AIR, PART_THROUGH_WALL, PART_TOO_FAST, SEAT_REFUSED, Strikes, THROUGH_WALL, TOO_FAST,
-    highest, supported, through_wall,
+    below_the_world, highest, supported, through_wall,
 };
 use crate::replicate::{Op, Update};
 
@@ -44,6 +44,9 @@ pub const TELEPORT_DISTANCE: f64 = MovementPolicy::STANDARD.teleport_distance;
 /// The most distance saved up, in seconds of movement, plus [`SLACK`].
 pub(crate) const BURST: f64 = 0.25;
 pub(crate) const SLACK: f64 = 2.0;
+/// The longest server frame whose moves count as one stall: beyond it a
+/// character still goes at most this many seconds' worth at once.
+pub(crate) const LONGEST_STALL: f64 = 1.0;
 /// Movement smaller than this is the wire's rounding (positions go to
 /// 1/128 unit), not the character's: it costs nothing, so a character
 /// standing still is never moved back, even on its first update.
@@ -149,13 +152,22 @@ pub fn character_parts(world: &World, player: InstanceId) -> Vec<InstanceId> {
 /// character's root is within [`SEAT_REACH`] of the seat's box, taken as
 /// the sphere around it, so a turned seat reaches as far.
 fn may_sit(world: &World, seat: InstanceId, character: InstanceId, controller: InstanceId) -> bool {
+    let empty = world
+        .get(seat)
+        .and_then(|instance| instance.property("Occupant"))
+        .and_then(Value::as_instance)
+        .is_none_or(|occupant| occupant == controller);
+    empty && could_sit(world, seat, character)
+}
+
+/// Whether the character could sit in `seat` if it were empty: it's not
+/// `Disabled` and in reach. A claim of such a seat that someone else holds
+/// is an honest race (Shield Phase 11), not a cheat.
+fn could_sit(world: &World, seat: InstanceId, character: InstanceId) -> bool {
     let Some(instance) = world.get(seat) else {
         return false;
     };
-    let occupant = instance.property("Occupant").and_then(Value::as_instance);
-    if occupant.is_some_and(|occupant| occupant != controller)
-        || instance.property("Disabled") == Some(&Value::Bool(true))
-    {
+    if instance.property("Disabled") == Some(&Value::Bool(true)) {
         return false;
     }
     let (Some(position), Some(size)) = (
@@ -238,6 +250,9 @@ pub struct Sender<'a> {
     /// Seconds between flags for a refusal with this reason (its rule's
     /// `flag_every_seconds`, Shield Phase 5).
     pub flag_every: &'a dyn Fn(&'static str) -> f64,
+    /// Seconds the server's own frame took. A server that stalls takes in
+    /// a stall's worth of moves at once (Shield Phase 11).
+    pub frame: f64,
 }
 
 /// Why a move was refused, and what was seen, for Shield's evidence.
@@ -311,6 +326,8 @@ struct Move<'a> {
     running: bool,
     dt: f64,
     now: f64,
+    /// Seconds the server's frame took.
+    frame: f64,
     movement: &'a MovementPolicy,
     allowance: MovementAllowance,
     teleport: bool,
@@ -377,6 +394,7 @@ impl CharacterCheck {
             characters,
             movement,
             allowance,
+            frame,
             ..
         } = *from;
         let mut refused: Option<Refusal> = None;
@@ -400,8 +418,24 @@ impl CharacterCheck {
             if self.seat != Some(owned.seat) {
                 self.seat = Some(owned.seat);
                 if !self.sit(world, character, controller, owned.seat) {
-                    // No honest device claims a seat out of reach.
-                    seat_refused = true;
+                    let in_reach = owned.seat.map(InstanceId::from_bits).is_some_and(|seat| {
+                        world.get(seat).is_some_and(|i| i.class().is_seat())
+                            && could_sit(world, seat, character)
+                    });
+                    if in_reach {
+                        // Someone else took it a moment before this
+                        // device heard (Phase 11): refused, one strike.
+                        let mut refusal = Refusal::new(SEAT_REFUSED);
+                        if let Some(seat) = owned.seat {
+                            refusal
+                                .context
+                                .push(("seat", EvidenceValue::Instance(seat)));
+                        }
+                        refused = Some(refusal);
+                    } else {
+                        // No honest device claims a seat out of reach.
+                        seat_refused = true;
+                    }
                 }
             }
             let check = Move {
@@ -412,6 +446,7 @@ impl CharacterCheck {
                 running: owned.running,
                 dt,
                 now,
+                frame,
                 movement,
                 allowance,
                 teleport: from.teleport,
@@ -535,6 +570,7 @@ impl CharacterCheck {
             running,
             dt,
             now,
+            frame,
             movement: policy,
             allowance,
             ..
@@ -556,11 +592,20 @@ impl CharacterCheck {
             self.ground = Some((f64::from(was.y), now));
         }
         let to = state.position();
+        // Below everything the game has fixed in place, nothing is in
+        // reach, so going across is never a cheat there (Shield Phase 11:
+        // characters that fell off a map knocked each other hundreds of
+        // units sideways). Going up is checked as anywhere else. Looked
+        // for only when a move would be refused, as it scans the world.
+        let mut lost = None;
+        let mut below =
+            || *lost.get_or_insert_with(|| below_the_world(world, check.characters, &[was, to]));
         // Falling is never a teleport: a character falls faster the longer
         // it falls (off the edge of a map, as far as it likes), so only
         // going across or up counts.
-        let jump = horizontal(was, to).hypot(f64::from((to.y - was.y).max(0.0)));
-        if jump > policy.teleport_distance {
+        let up = f64::from((to.y - was.y).max(0.0));
+        let jump = horizontal(was, to).hypot(up);
+        if jump > policy.teleport_distance && (up > policy.teleport_distance || !below()) {
             if check.teleport {
                 // The game's own teleport: it stands where it arrived.
                 self.ground = Some((f64::from(to.y), now));
@@ -619,19 +664,26 @@ impl CharacterCheck {
         } else {
             (launch, jump_height * 1.5)
         };
-        self.across = (self.across + speed * tolerance * dt).min(speed * tolerance * BURST + SLACK);
+        // A server that stalled takes in the stall's moves at once, so it
+        // may save up its own frame's worth (Shield Phase 11). A device
+        // that holds its moves back on a server that keeps up can't.
+        let saved = BURST.max(frame.min(LONGEST_STALL));
+        self.across = (self.across + speed * tolerance * dt).min(speed * tolerance * saved + SLACK);
         self.rise = (self.rise + climb * tolerance * dt).min(most_rise + SLACK);
         // What it stands on carried it this far; the rest is its own.
         let (carried_across, carried_up) = self.carried(world, was);
         let (ridden_across, ridden_up) = self.ridden(world, check, was);
         let (carried_across, carried_up) =
             (carried_across.max(ridden_across), carried_up.max(ridden_up));
-        let across = (horizontal(was, to) - carried_across * tolerance - ROUNDING).max(0.0);
+        let mut across = (horizontal(was, to) - carried_across * tolerance - ROUNDING).max(0.0);
         let up = (f64::from((to.y - was.y).max(0.0)) - carried_up * tolerance - ROUNDING).max(0.0);
         if across > self.across {
-            return Err(Refusal::new(TOO_FAST)
-                .seen("distance", across, self.across)
-                .path(was, to));
+            if !below() {
+                return Err(Refusal::new(TOO_FAST)
+                    .seen("distance", across, self.across)
+                    .path(was, to));
+            }
+            across = 0.0;
         }
         if up > self.rise {
             return Err(Refusal::new(TOO_FAST)

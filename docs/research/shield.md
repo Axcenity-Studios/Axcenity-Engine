@@ -490,6 +490,25 @@ Exports and signed rule bundles. What they do now: `docs/architecture/shield.md`
   - reputation shared between games;
   - a rollback check on bundles. An older bundle still only tightens.
 
+## 10m. Phase 11 as built (2026-12-02)
+
+Measurements and the adversarial pass. What they do now: `docs/architecture/shield.md` ("What Shield costs and what it stops"); numbers: `docs/benchmarks.md` ("What Shield costs").
+
+- The audit found:
+  - `axcenity-bots` with its `--cheat` and `--flood` modes;
+  - `scripts/net-scale.py`;
+  - `--stats` with each step's time but nothing for Shield's checks, which run inside the Network step;
+  - S10k and the crowd scene from `axcenity-test`. The crowd scene is the graphics reference scene, whose players get no character, so the harness plays a copy where they do.
+- Shield's time is a timer around the checks it governs (`Network::take_shield_time`), printed by `--stats` (`shield_ms`). No `--shield-cost` flag was needed.
+- `scripts/shield-cost.py run` checks both targets. `pass` runs the adversarial table. Both are standard-library Python, like `net-scale.py`.
+- Found and fixed, each with a test:
+  - **A slow or hitching game falling off a map was flagged and kicked**, under every profile, Standard included. The engine steps a frame at most 0.1 s, so such a game falls slower than the server's clock. Paul chose to let games down to 2.5 frames a second fall: the fall after a jump's top counts at a quarter of the server's clock (`SLOWEST_FALL`). Hovering is moved back after about 1.3 s instead of 0.75 s.
+  - **An honest player who reached a seat a moment after another player took it was flagged at once.** A seat in reach that someone else holds now costs one strike, so it's never a flag alone. A seat out of reach or `Disabled` still flags at once.
+- The cloud container (4 vCPUs) can't play 64 bots and a server at once: at 64 the bots' own frames starve, and frame times swing by 50% between identical cases. Its numbers show no honest flags at any size, and Shield's own checks at about 0.6 ms a frame at 8 players and 2 ms at 64. The two targets are checked on Paul's PC (16 cores).
+- Strict moves players' characters on the server (MP6a). That, not Shield's checks, is most of what Strict costs. The run's "Strict-client-moved" case keeps Strict's checks with devices moving their characters, to tell the two apart.
+- The desktop run (64 players, three repeats a profile) found two more honest-bot flags in the crowd scene, both fixed with tests: characters thrown sideways far below the map (`movement::below_the_world`) and a stalled server's bunched moves (`ownership::LONGEST_STALL`). It also found Strict far over the 5% target at 64 players, all of it server-moved characters; that is Paul's call, not a Shield change.
+- Not done: no new rules. The pass found that under Strict a device's own moves of its character do nothing but leave no evidence; recording them would be a new rule, and is proposed rather than built.
+
 ## 11. Limitations Shield will document
 
 - A listen server's host can do anything; Shield protects them from clients, not clients from them.
@@ -498,3 +517,9 @@ Exports and signed rule bundles. What they do now: `docs/architecture/shield.md`
 - Bans are as strong as identity: Steam accounts are strong, per-install keys are not.
 - Anything replicated can be read by a modified client.
 - Statistical detections (aim, timing) are low confidence by design.
+- A falling character is held to a quarter of gravity's pull by the server's clock, so a game as slow as 2.5 frames a second falls unflagged (Phase 11); a cheat can hover at a jump's top for about 1.3 s before it's moved back.
+- Under Strict a modified device's moves of its own character have no effect, since the server moves characters, but they leave no evidence either.
+- More than 100 units below every anchored part and Terrain, a character's moves across aren't checked (Phase 11: honest characters fell forever and were thrown about); a script that builds anchored parts far below the map should expect the same.
+- A server stalling up to a second a frame lets a character go a frame's worth at once (Phase 11).
+- Under Strict at 64 players the server moving characters costs far more than the 5% target (Phase 11 desktop run); the movement checks themselves take about 13 ms a frame on S10k at 64 players.
+- Basic and Standard don't compare game content: an edited build plays unseen unless the game asks for Enhanced or Strict.

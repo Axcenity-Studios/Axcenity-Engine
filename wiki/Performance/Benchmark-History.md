@@ -324,6 +324,18 @@ Container (4 vCPU Xeon, Linux), release `axcenity-server` at `perf/server-tick-r
 | `character` | 0 | 60 (main) / idle 10 | 3.4 / 2.0 | — | |
 | S10k | 0 | 60 (main) / 60 / idle 10 | 80.9 / 79.6 / 68.1 | — | means of two runs; physics 6.0 ms a frame at 60, 29.2 at 10 (its fixed 60 steps a second) |
 
+## What Shield costs (Shield Phase 11, 2026-12-02)
+
+`scripts/shield-cost.py run`, honest `axcenity-bots`, `--no-scripts`. Frame p50 ms · Shield's checks ms a frame (`shield_ms`); desktop numbers are the median of three repeats. Details and the cloud's 8- and 32-player rows: `docs/benchmarks.md`, "What Shield costs".
+
+| Machine | Scene, players | Standard | Enhanced | Strict | Strict+bundle | Strict, client-moved |
+|---|---|---|---|---|---|---|
+| Container (4 vCPU) | S10k, 8 | 11.6 · 0.64 | 12.9 · 0.73 | 12.3 · 0.005 | 11.4 · 0.004 | 12.0 · 0.66 |
+| Desktop (9950X3D, Fedora) | S10k, 64 | 42.5 · 12.8 | 57.8 · 14.2 | 157.3 · 0.019 | 154.4 · 0.019 | 44.3 · 13.0 |
+| Desktop (9950X3D, Fedora) | Crowd, 64 | 39.4 · 6.5 | 32.9 · 4.1 | 73.1 · 0.024 | 64.2 · 0.028 | 39.4 · 5.7 |
+
+Strict misses its 5% target at 64 players because the server moves every character (MP6a); with that off it's within 5%. The movement checks cost 13 ms a frame on S10k at 64 players.
+
 ## Raw data
 
 `benchmarks/results/2026-11-10-desktop-9950x3d.jsonl` holds one JSON line per run of the 2026-11-10 before/after comparison.

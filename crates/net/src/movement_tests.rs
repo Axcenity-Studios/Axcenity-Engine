@@ -199,6 +199,7 @@ fn an_owned_part_may_go_as_fast_as_physics_takes_it_but_not_faster() {
         allowance: axcenity_shield::MovementAllowance::NONE,
         teleport: false,
         flag_every: &|_| 1.0,
+        frame: 0.0,
     };
     let mut check = CharacterCheck::default();
     let send = |world: &mut World, check: &mut CharacterCheck, x: f32, now: f64| {
@@ -324,6 +325,7 @@ fn a_seat_claimed_out_of_reach_or_disabled_is_refused_and_flagged() {
         allowance: axcenity_shield::MovementAllowance::NONE,
         teleport: false,
         flag_every: &|_| 1.0,
+        frame: 0.0,
     };
     let mut check = CharacterCheck::default();
     let mut claim = |world: &mut World, seat: Option<InstanceId>, now: f64| {
@@ -354,4 +356,68 @@ fn a_seat_claimed_out_of_reach_or_disabled_is_refused_and_flagged() {
     assert_eq!(occupant(world, near), Some(controller));
     assert_eq!(claim(world, None, 6.0), None);
     assert_eq!(occupant(world, near), None);
+}
+
+/// Found by Shield Phase 11's adversarial pass: an honest player whose
+/// character reached a seat a moment after another player took it (its
+/// device hadn't heard yet) was flagged at once, as if it had claimed a
+/// car across the map. A seat in reach that someone else holds is refused
+/// and costs one strike, as any refused move does: never a flag alone.
+#[test]
+fn a_seat_someone_else_just_took_is_refused_without_a_flag() {
+    let (mut server, _players) = game_in(seats_arena, 1, Duration::ZERO);
+    let world = &mut server.world;
+    let player = world
+        .get(world.players())
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .find(|&id| world.get(id).unwrap().class() == ClassName::Player)
+        .unwrap();
+    let near = world.find_first_child(world.workspace(), "Near").unwrap();
+    let someone = world.create(ClassName::ThirdPersonController).unwrap();
+    world
+        .set_property(near, "Occupant", Value::Instance(Some(someone)))
+        .unwrap();
+    let assets = Assets::default();
+    let assemblies = BTreeSet::new();
+    let sender = Sender {
+        player,
+        assemblies: &assemblies,
+        characters: &[],
+        movement: &axcenity_shield::MovementPolicy::STANDARD,
+        allowance: axcenity_shield::MovementAllowance::NONE,
+        teleport: false,
+        flag_every: &|_| 1.0,
+        frame: 0.0,
+    };
+    let mut check = CharacterCheck::default();
+    let owned = |seat: Option<InstanceId>| Owned {
+        seat: seat.map(InstanceId::to_bits),
+        ..Owned::default()
+    };
+    let received = check.receive(world, &assets, &sender, &owned(Some(near)), 1.0);
+    assert_eq!(
+        received.refused.map(|refusal| refusal.reason),
+        Some(crate::movement::SEAT_REFUSED),
+        "refused, so the device is corrected"
+    );
+    assert!(received.flag.is_none(), "an honest race isn't flagged");
+    let occupant = world
+        .get(near)
+        .unwrap()
+        .property("Occupant")
+        .and_then(Value::as_instance);
+    assert_eq!(occupant, Some(someone), "the seat stays theirs");
+    // Getting up and trying again, back and forth, is a strike each time:
+    // the 40 strikes come back faster than a device can spend them so.
+    for n in 0..20 {
+        let now = 2.0 + f64::from(n);
+        let seat = (n % 2 == 0).then_some(near);
+        let flag = check
+            .receive(world, &assets, &sender, &owned(seat), now)
+            .flag;
+        assert!(flag.is_none(), "{n}");
+    }
 }
