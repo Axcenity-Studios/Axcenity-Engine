@@ -10,7 +10,7 @@
 //! here, only the records, the ID counter and what a destroyed container
 //! took with it (so totals still balance).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use rustc_hash::FxHashMap;
 
@@ -59,6 +59,10 @@ pub struct ItemStore {
     version: u64,
     /// The [`version`](Self::version) each container last changed at.
     revisions: FxHashMap<InstanceId, u64>,
+    /// Containers a Script opened for players (`ItemService:OpenFor`), to
+    /// the Players: those players' devices get their records and they may
+    /// use them. Not saved.
+    opened: BTreeMap<InstanceId, BTreeSet<InstanceId>>,
 }
 
 impl ItemStore {
@@ -183,8 +187,39 @@ impl ItemStore {
         &self.lost
     }
 
+    /// Opens `container` for `player`: their device gets its records and
+    /// they may use it, until [`close_for`](Self::close_for).
+    pub fn open_for(&mut self, container: InstanceId, player: InstanceId) {
+        self.opened.entry(container).or_default().insert(player);
+    }
+
+    /// Closes `container` for `player`; false if it wasn't open for them.
+    pub fn close_for(&mut self, container: InstanceId, player: InstanceId) -> bool {
+        let Some(players) = self.opened.get_mut(&container) else {
+            return false;
+        };
+        let was = players.remove(&player);
+        if players.is_empty() {
+            self.opened.remove(&container);
+        }
+        was
+    }
+
+    /// Whether `container` is open for `player`.
+    pub fn is_open_for(&self, container: InstanceId, player: InstanceId) -> bool {
+        self.opened
+            .get(&container)
+            .is_some_and(|players| players.contains(&player))
+    }
+
+    /// Each opened container and the players it's open for.
+    pub fn opened(&self) -> &BTreeMap<InstanceId, BTreeSet<InstanceId>> {
+        &self.opened
+    }
+
     /// A container was destroyed: its records go, counted as lost.
     pub(crate) fn container_destroyed(&mut self, container: InstanceId) {
+        self.opened.remove(&container);
         if self.revisions.remove(&container).is_some() {
             self.version += 1;
         }

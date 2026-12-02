@@ -138,6 +138,22 @@ ItemService:Pickup(worldItem: Instance, container: Instance): (boolean, string?)
 
 Moves everything in the world item (its Model) into the container, all or nothing; the Model goes once it's empty. A player picks one up with its `Pickup` prompt, into the first ItemContainer directly in their Player that takes it. Scripts only.
 
+#### OpenFor
+
+```luau
+ItemService:OpenFor(player: Instance, container: Instance): ()
+```
+
+Opens the container for the player: its records reach their device and they may use it with requests from anywhere, as their own, until `CloseFor` or it's destroyed (a shop, a bank, a trade). Not for a container in ServerStorage or ServerScriptService. Scripts only.
+
+#### CloseFor
+
+```luau
+ItemService:CloseFor(player: Instance, container: Instance): boolean
+```
+
+Closes a container `OpenFor` opened for the player; returns whether it was open. Their device's copy empties. Scripts only.
+
 #### Equip
 
 ```luau

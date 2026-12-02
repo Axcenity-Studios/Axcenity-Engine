@@ -521,3 +521,36 @@ fn a_player_equips_their_own_items_and_a_forged_equip_or_move_is_refused() {
         server.output
     );
 }
+
+#[test]
+fn a_container_a_script_opens_for_a_player_reaches_only_their_device_until_closed() {
+    let (mut server, mut players) = game();
+    let vault = container(&server.world, server.world.workspace(), "Vault");
+    let vault_on = |device: &Device| counts(&device.world, vault);
+    assert!(vault_on(&players[0]).is_empty());
+    server
+        .scripts
+        .run_console_lua(
+            &mut server.world,
+            r#"local Items = game:GetService("ItemService")
+            for _, player in game.Players:GetPlayers() do
+                if player.UserId == 101 then Items:OpenFor(player, workspace.Vault) end
+            end"#,
+        )
+        .unwrap();
+    frames(&mut server, &mut players, 10);
+    assert_eq!(vault_on(&players[0]), vec![2]);
+    assert!(vault_on(&players[1]).is_empty());
+    server
+        .scripts
+        .run_console_lua(
+            &mut server.world,
+            r#"local Items = game:GetService("ItemService")
+            for _, player in game.Players:GetPlayers() do
+                Items:CloseFor(player, workspace.Vault)
+            end"#,
+        )
+        .unwrap();
+    frames(&mut server, &mut players, 10);
+    assert!(vault_on(&players[0]).is_empty());
+}
