@@ -83,6 +83,7 @@ pub use blend::{Blend, interpolates};
 pub use debug::{
     DebugBody, DebugContact, DebugFloat, DebugView, MAX_DEBUG_CONTACTS, MAX_DEBUG_FLOATS,
 };
+pub use fracture::{FractureConnections, fracture_connections};
 pub use hulls::{ConvexMesh, MAX_PIECES, convex_hull_mesh, convex_pieces};
 pub use mass::Mass;
 pub use query::{

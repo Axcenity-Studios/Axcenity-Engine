@@ -340,6 +340,63 @@ fn shape_bounds(shape: Option<PartType>, size: Vec3) -> Vec3 {
     }
 }
 
+/// A Fracture's pieces where they'd be in its part as it is now, and how
+/// they're connected: for the editor's view of a Fracture (AP3d).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FractureConnections {
+    /// Each piece's middle, in the world.
+    pub pieces: Vec<Vector3>,
+    /// The pieces sharing a face, as indices into `pieces`.
+    pub links: Vec<(u32, u32)>,
+    /// The pieces an anchored part stands on.
+    pub supports: Vec<u32>,
+    /// False when the pieces were generated without their connections
+    /// (before AP3a), or don't match them: Generate again.
+    pub connected: bool,
+}
+
+/// The pieces and connections of the Fracture `fracture` in its part as it
+/// is now. `None` if it isn't in a part or its pieces haven't been
+/// generated or can't be read. Reads the pieces file each time, so a
+/// caller drawing it every frame keeps the answer until the part changes.
+pub fn fracture_connections(
+    world: &World,
+    assets: &Assets,
+    fracture: InstanceId,
+) -> Option<FractureConnections> {
+    let mut files = PieceFiles::default();
+    let layout = Layout::of(world, assets, &mut files, fracture)?;
+    let pieces = layout
+        .placed
+        .iter()
+        .map(|&(_, center, _)| to_vector3(center))
+        .collect();
+    let graph = files
+        .get(assets, pieces_id(world.get(fracture)?))?
+        .graph
+        .clone()
+        .filter(|graph| {
+            graph.pieces.len() == layout.placed.len()
+                && graph
+                    .pieces
+                    .iter()
+                    .zip(&layout.placed)
+                    .all(|(piece, (object, _, _))| piece.name == *object)
+        });
+    let Some(graph) = graph else {
+        return Some(FractureConnections {
+            pieces,
+            ..FractureConnections::default()
+        });
+    };
+    Some(FractureConnections {
+        pieces,
+        links: graph.links.iter().map(|link| (link.a, link.b)).collect(),
+        supports: graph.supports.clone(),
+        connected: true,
+    })
+}
+
 /// A Fracture's pieces file, read once and kept (AP3c): reading a
 /// 200-piece file took half a second, so it's read when the Fracture
 /// first syncs rather than when it's hit.

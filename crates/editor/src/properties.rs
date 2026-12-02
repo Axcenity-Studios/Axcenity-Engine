@@ -263,6 +263,20 @@ pub fn show(
             {
                 edit = Some(Edit::GenerateFracture);
             }
+            // What its pieces are joined by (AP3d), kept between frames
+            // since reading it reads the pieces file.
+            if !playing && instance.class() == ClassName::Fracture {
+                let summary = ui.ctx().data_mut(|data| {
+                    data.get_temp_mut_or_default::<crate::fracture_view::FractureView>(
+                        egui::Id::new("properties_fracture_view"),
+                    )
+                    .connections(world, assets, id)
+                    .map(crate::fracture_view::summary)
+                });
+                if let Some(summary) = summary {
+                    ui.label(egui::RichText::new(summary).color(palette.text_weak));
+                }
+            }
             let generator = axcenity_core::spline::is_generator(instance.class());
             if !playing
                 && generator

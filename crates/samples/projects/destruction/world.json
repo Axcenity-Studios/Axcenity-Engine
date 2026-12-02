@@ -97,6 +97,30 @@
           "Material": "Metal",
           "Anchored": true
         }
+      },
+      {
+        "class": "Part",
+        "name": "BrickWall",
+        "properties": {
+          "Position": [-20, 4, 0],
+          "Size": [12, 8, 1],
+          "Color": [0.62, 0.3, 0.22],
+          "Material": "Brick",
+          "Anchored": true
+        },
+        "children": [
+          {
+            "class": "Fracture",
+            "name": "Fracture",
+            "properties": {
+              "Pieces": 48,
+              "Seed": 3,
+              "DamageMode": "FractureDamageMode.Progressive",
+              "DebrisLifetime": 6,
+              "PiecesId": "assets/models/BrickWall.fracture.glb"
+            }
+          }
+        ]
       }
     ]
   },

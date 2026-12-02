@@ -55,6 +55,7 @@ mod effect_editor;
 mod environment_presets;
 mod explorer;
 mod find_in_scripts;
+mod fracture_view;
 mod game_tests;
 mod global_assets;
 #[cfg(test)]
