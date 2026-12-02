@@ -3250,6 +3250,10 @@ declare extern type Model extends Instance with
 	[string]: any
 	--- Scripts only: puts a copy of the Effect `effect` on this Model and returns it, or adds a stack to the copy already here (up to its MaxStacks) and starts its Duration over. An instant Effect changes at once and returns nil.
 	function ApplyEffect(self, effect: Effect): Effect?
+	--- The base of the stat `name` (an attribute, or its Health's or character controller's number property, as Effects find it): while lasting Effects modify it, the value it has without them; otherwise its value. `GetAttribute` reads the current value.
+	function GetStatBase(self, name: string): number
+	--- Scripts only: sets the base of the stat `name`. Its current value is worked out again from the lasting Effects on it: (base + Adds) × Multiplies. With none, it's the same as setting the value.
+	function SetStatBase(self, name: string, base: number): ()
 	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
 	function GetPivot(self): Transform
 	--- Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
@@ -5867,6 +5871,10 @@ declare extern type Tool extends Instance with
 	[string]: any
 	--- Scripts only: puts a copy of the Effect `effect` on this Model and returns it, or adds a stack to the copy already here (up to its MaxStacks) and starts its Duration over. An instant Effect changes at once and returns nil.
 	function ApplyEffect(self, effect: Effect): Effect?
+	--- The base of the stat `name` (an attribute, or its Health's or character controller's number property, as Effects find it): while lasting Effects modify it, the value it has without them; otherwise its value. `GetAttribute` reads the current value.
+	function GetStatBase(self, name: string): number
+	--- Scripts only: sets the base of the stat `name`. Its current value is worked out again from the lasting Effects on it: (base + Adds) × Multiplies. With none, it's the same as setting the value.
+	function SetStatBase(self, name: string, base: number): ()
 	--- Takes it out of its Inventory (and the hand) and puts its Handle on the ground in front of the character, in the World. The character picks it up again once it has stepped off it and touches it. Returns false if it's not carried or CanBeDropped is off.
 	function Drop(self): boolean
 	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.

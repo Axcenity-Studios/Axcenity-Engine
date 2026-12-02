@@ -33,12 +33,21 @@ An `Effect` is active while its Parent is a Model in the Workspace. Keep templat
 | `Operation` | `Enum.EffectOperation.Add` or `Multiply`; each stack does it again. Adding below 0 to `Health` is `TakeDamage` (source: the Effect; Invulnerable and ForceFields apply), above 0 is `Heal`. |
 | `Amount` | What it adds or multiplies by. |
 | `Duration` | 0: instant, changes once and is destroyed. Above 0: lasts that long, then is destroyed. Below 0: until removed. |
-| `Period` | With a Duration: above 0 changes again every `Period` seconds, for good (first change after one period; a 10 s poison with Period 1 hits 10 times). 0 makes one lasting change, undone (subtracted, or divided by the factor) when it ends or is removed. |
+| `Period` | With a Duration: above 0 changes again every `Period` seconds, for good (first change after one period; a 10 s poison with Period 1 hits 10 times). 0 makes one lasting change: a modifier on the stat, taken off when it ends or is removed (see Stats below). A lasting change to a Health's `Health` itself is made and undone (subtracted, or divided by the factor). |
 | `MaxStacks` | `ApplyEffect` again adds a stack up to this, and starts the Duration over. |
 | `GrantsTags` | Tags its Model has while it's active. |
 | `Stacks`, `TimeLeft` | Read-only. |
 
-`model:ApplyEffect(effect)` (Scripts) copies the template onto the Model, or adds a stack to the copy of the same Name already there; it returns that Effect, or nil for an instant one. Effects placed by other means (dragged in, `Parent` set) start at the next abilities step. Removing an Effect (`Destroy`, or moving it out of its Model) stops it at the next step: a lasting change is undone, periodic changes already made stay.
+`model:ApplyEffect(effect)` (Scripts) copies the template onto the Model, or adds a stack to the copy of the same Name already there; it returns that Effect, or nil for an instant one. Effects placed by other means (dragged in, `Parent` set) start at the next abilities step. Removing an Effect (`Destroy`, or moving it out of its Model) stops it at the next step: a lasting change is taken off, periodic changes already made stay.
+
+### Stats
+
+Feature expansion AE-01.1 (Decision S1, `crates/gameplay/src/stats.rs`). The number an Effect changes (an attribute, or its Health's or character controller's number property, such as `MaxHealth` or `WalkSpeed`) is a **stat**. `GetAttribute` (or the property) reads its *current* value. While lasting Effects are on it, the server keeps its *base* and works the current value out from both: (base + the Adds) × the Multiplies, whatever order they came in. So an Add and a Multiply removed in either order give the base back exactly, and a new stack replaces that Effect's modifier.
+
+- `model:GetStatBase(name)` is the base: the value without the lasting Effects, or the value when none are on it. Both sides.
+- `model:SetStatBase(name, base)` (Scripts) sets the base, and the current value is worked out again.
+- Anything else that changes the current value meanwhile (an ability's cost, a script's `SetAttribute`, an instant or periodic Effect) changes the base by what gives that value under the same modifiers. So spending 20 Mana under a +50 Mana buff still leaves 20 less once the buff ends.
+- While modifiers are on a stat, its base is also kept as the attribute `<name>Base` beside it (`StrengthBase`, or `MaxHealthBase` on the Health), so a world saved mid-effect loads the same, and players' devices read it. It's removed with the last modifier.
 
 ## Data tables
 

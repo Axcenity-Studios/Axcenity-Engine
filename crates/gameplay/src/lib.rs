@@ -33,6 +33,7 @@ pub mod health;
 pub mod humanoid;
 mod path_service;
 pub mod quest;
+pub mod stats;
 mod story;
 pub mod tool;
 mod tool_system;
