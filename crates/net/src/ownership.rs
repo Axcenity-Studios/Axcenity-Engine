@@ -105,13 +105,22 @@ pub fn character_parts(world: &World, player: InstanceId) -> Vec<InstanceId> {
 /// character's root is within [`SEAT_REACH`] of the seat's box, taken as
 /// the sphere around it, so a turned seat reaches as far.
 fn may_sit(world: &World, seat: InstanceId, character: InstanceId, controller: InstanceId) -> bool {
+    let empty = world
+        .get(seat)
+        .and_then(|instance| instance.property("Occupant"))
+        .and_then(Value::as_instance)
+        .is_none_or(|occupant| occupant == controller);
+    empty && could_sit(world, seat, character)
+}
+
+/// Whether the character could sit in `seat` if it were empty: it's not
+/// `Disabled` and in reach. A claim of such a seat that someone else holds
+/// is an honest race (Shield Phase 11), not a cheat.
+fn could_sit(world: &World, seat: InstanceId, character: InstanceId) -> bool {
     let Some(instance) = world.get(seat) else {
         return false;
     };
-    let occupant = instance.property("Occupant").and_then(Value::as_instance);
-    if occupant.is_some_and(|occupant| occupant != controller)
-        || instance.property("Disabled") == Some(&Value::Bool(true))
-    {
+    if instance.property("Disabled") == Some(&Value::Bool(true)) {
         return false;
     }
     let (Some(position), Some(size)) = (
@@ -349,8 +358,24 @@ impl CharacterCheck {
             if self.seat != Some(owned.seat) {
                 self.seat = Some(owned.seat);
                 if !self.sit(world, character, controller, owned.seat) {
-                    // No honest device claims a seat out of reach.
-                    seat_refused = true;
+                    let in_reach = owned.seat.map(InstanceId::from_bits).is_some_and(|seat| {
+                        world.get(seat).is_some_and(|i| i.class().is_seat())
+                            && could_sit(world, seat, character)
+                    });
+                    if in_reach {
+                        // Someone else took it a moment before this
+                        // device heard (Phase 11): refused, one strike.
+                        let mut refusal = Refusal::new(SEAT_REFUSED);
+                        if let Some(seat) = owned.seat {
+                            refusal
+                                .context
+                                .push(("seat", EvidenceValue::Instance(seat)));
+                        }
+                        refused = Some(refusal);
+                    } else {
+                        // No honest device claims a seat out of reach.
+                        seat_refused = true;
+                    }
                 }
             }
             let check = Move {
