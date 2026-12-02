@@ -1,0 +1,9 @@
+category = "feature"
+subsystem = "physics"
+title = "Parts float, sink and drift in water"
+details = "Unanchored parts in terrain water or a Water Volume are held up by the water they displace: a part less dense than the water floats with that share of it under (Wood floats, Metal sinks, Plastic hovers in fresh water), rafts list toward a load and right themselves, and tall floats tip over. Water slows what moves through it (FluidDrag, FluidAngularDrag) and carries what floats along its WaterCurrent. Turn Buoyancy off on a body of water to let things fall through it. Waves don't move what floats yet, and characters don't swim yet."
+features = ["physics.water"]
+prs = [714]
+stability = "experimental"
+public = true
+evidence = "verified"
