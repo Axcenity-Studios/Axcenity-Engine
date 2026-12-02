@@ -118,7 +118,9 @@ impl Device {
         if !following || self.network.simulates_physics() {
             let held = self.network.held_parts(&self.world, &self.scripts);
             self.physics.set_held(held);
+            self.physics.add_riders(self.network.riders(&self.world));
             self.characters.keep_kinematic(&mut self.world);
+            self.physics.add_riders(self.characters.riders(&self.world));
             self.physics.step(&mut self.world, seconds);
         }
         self.scripts.heartbeat(&mut self.world, seconds);

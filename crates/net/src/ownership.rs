@@ -21,6 +21,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use axcenity_assets::Assets;
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
+use axcenity_physics::{QueryParams, raycast};
 use axcenity_shield::{EvidenceValue, MovementAllowance, MovementPolicy, Observation};
 
 use crate::motion::{Motion, PartState, exact_motion};
@@ -50,6 +51,15 @@ pub(crate) const LONGEST_STALL: f64 = 1.0;
 /// 1/128 unit), not the character's: it costs nothing, so a character
 /// standing still is never moved back, even on its first update.
 const ROUNDING: f64 = 1.0 / 64.0;
+
+/// How far under a character's root the server looks for a part it rides
+/// (AP2a): a tall character's root is this far above its feet at most.
+const RIDE_REACH: f32 = 8.0;
+
+/// How far behind the server's a device may show a part it rides, in
+/// seconds of the part's speed: smoothing's delay and a slow trip both
+/// ways, with room to spare.
+const RIDE_LAG: f64 = 0.6;
 /// The Workspace's default gravity, at which `JumpHeight` is measured.
 pub(crate) const GRAVITY: f64 = 196.2;
 /// A device sends all of its parts this often, in seconds, besides the
@@ -307,6 +317,10 @@ pub struct CharacterCheck {
     seat: Option<Option<u64>>,
     /// Where each part a SplineFollower moves was at the last update.
     carriers: BTreeMap<InstanceId, Vector3>,
+    /// The unanchored part under the character at the last update, and
+    /// where it was: physics moves it, and the device carries the
+    /// character with it (advanced physics AP2a).
+    ridden: Option<(InstanceId, Vector3)>,
     /// The height and time the character last stood on something, or
     /// `None` until it next does (or the server moved it).
     ground: Option<(f64, f64)>,
@@ -624,6 +638,9 @@ impl CharacterCheck {
         self.rise = (self.rise + climb * tolerance * dt).min(most_rise + SLACK);
         // What it stands on carried it this far; the rest is its own.
         let (carried_across, carried_up) = self.carried(world, was);
+        let (ridden_across, ridden_up) = self.ridden(world, check, was);
+        let (carried_across, carried_up) =
+            (carried_across.max(ridden_across), carried_up.max(ridden_up));
         let mut across = (horizontal(was, to) - carried_across * tolerance - ROUNDING).max(0.0);
         let up = (f64::from((to.y - was.y).max(0.0)) - carried_up * tolerance - ROUNDING).max(0.0);
         if across > self.across {
@@ -666,6 +683,48 @@ impl CharacterCheck {
         self.across -= across;
         self.rise -= up;
         Ok(false)
+    }
+
+    /// The unanchored part under the character at the last update, if any.
+    pub(crate) fn ridden_part(&self) -> Option<InstanceId> {
+        self.ridden.map(|(part, _)| part)
+    }
+
+    /// How far across and up the unanchored part the character rides (AP2a)
+    /// went since the last update; notes the part it rides now. The device
+    /// carries the character with that part as it shows it, a moment behind
+    /// the server's (smoothing and the trip here), so a part it rode is
+    /// kept while the character's root (`at`, where the server had it) is
+    /// over where the part was up to [`RIDE_LAG`] ago at its speed; a part
+    /// is found anew straight under the root.
+    fn ridden(&mut self, world: &World, check: &Move, at: Vector3) -> (f64, f64) {
+        let kept = self
+            .ridden
+            .filter(|&(part, before)| rides(world, part, before, at));
+        let under = kept.map(|(part, _)| part).or_else(|| {
+            let params = QueryParams {
+                filter: check.characters.to_vec(),
+                respect_can_collide: true,
+                ..QueryParams::default()
+            };
+            let down = Vector3::new(0.0, -RIDE_REACH, 0.0);
+            raycast(world, check.assets, at, down, &params)
+                .map(|hit| hit.instance)
+                .filter(|&part| unanchored(world, part))
+        });
+        let under = under.and_then(|part| {
+            let position = world.get(part)?.property("Position")?.as_vector3()?;
+            Some((part, position))
+        });
+        let carried = match (kept, under) {
+            (Some((was, before)), Some((part, now))) if was == part => (
+                horizontal(before, now),
+                f64::from((now.y - before.y).max(0.0)),
+            ),
+            _ => (0.0, 0.0),
+        };
+        self.ridden = under;
+        carried
     }
 
     /// How far across and up the SplineFollower-moved part under `at` (a
@@ -834,6 +893,36 @@ impl OwnedSender {
             seat: seat.map(InstanceId::to_bits),
         })
     }
+}
+
+/// Whether `part` is unanchored, so physics moves it.
+fn unanchored(world: &World, part: InstanceId) -> bool {
+    world
+        .get(part)
+        .and_then(|i| i.property("Anchored"))
+        .and_then(Value::as_bool)
+        == Some(false)
+}
+
+/// Whether a root at `at` still rides `part`, which was at `before` at the
+/// last update: over its top (up to a tall character's height above it),
+/// within its half width of where it was, or of where it was up to
+/// [`RIDE_LAG`] earlier at its speed now.
+fn rides(world: &World, part: InstanceId, before: Vector3, at: Vector3) -> bool {
+    let Some(instance) = world.get(part) else {
+        return false;
+    };
+    let vector = |name: &str| instance.property(name).and_then(Value::as_vector3);
+    let (Some(size), Some(velocity)) = (vector("Size"), vector("AssemblyLinearVelocity")) else {
+        return false;
+    };
+    if !unanchored(world, part) {
+        return false;
+    }
+    let above = at.y - (before.y + 0.5 * size.y);
+    let lag = f64::from(velocity.x.hypot(velocity.z)) * RIDE_LAG;
+    let reach = 0.5 * f64::from(size.x.max(size.z)) + 2.0 + lag;
+    (-1.0..=RIDE_REACH).contains(&above) && horizontal(before, at) <= reach
 }
 
 /// The parts SplineFollowers move: a follower's part and the parts welded
