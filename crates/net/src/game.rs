@@ -1434,6 +1434,16 @@ impl Network {
         self.player_key.clone()
     }
 
+    /// The fingerprint of the server certificate kept in `folder`, if one
+    /// is (Shield Phase 10: what a stopped server's exports name it by).
+    /// Makes none.
+    pub fn saved_fingerprint(folder: &std::path::Path) -> Option<String> {
+        let text = std::fs::read_to_string(folder.join(CERT_FILE)).ok()?;
+        serde_json::from_str::<ServerCert>(&text)
+            .ok()
+            .map(|cert| cert.fingerprint())
+    }
+
     /// This install's server certificate: the one in the data folder (made
     /// there the first time), else a new one.
     fn certificate(&mut self) -> ServerCert {
