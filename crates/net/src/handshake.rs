@@ -65,6 +65,10 @@ pub enum Message {
         /// an engine before multiplayer readiness MP2. A host that knows the
         /// key drops that player's stale connection and lets them back in.
         rejoin: u64,
+        /// The game's content hash as this device loaded it
+        /// (`axcenity_project::content_hash`, Shield Phase 7); empty when
+        /// it has none, or from an engine before it.
+        content: String,
     },
     Welcome {
         you: Peer,
@@ -167,6 +171,8 @@ enum Greeting {
         defaults: u64,
         #[serde(default)]
         rejoin: u64,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        content: String,
     },
     Refused {
         reason: String,
@@ -197,6 +203,7 @@ impl Message {
                 user_id,
                 defaults,
                 rejoin,
+                content,
             } => Some(Greeting::Hello {
                 protocol: *protocol,
                 game: game.clone(),
@@ -206,6 +213,7 @@ impl Message {
                 user_id: *user_id,
                 defaults: *defaults,
                 rejoin: *rejoin,
+                content: content.clone(),
             }),
             Message::Refused { reason } => Some(Greeting::Refused {
                 reason: reason.clone(),
@@ -236,6 +244,7 @@ impl Message {
                     user_id,
                     defaults,
                     rejoin,
+                    content,
                 } => Message::Hello {
                     protocol,
                     game,
@@ -245,6 +254,7 @@ impl Message {
                     user_id,
                     defaults,
                     rejoin,
+                    content,
                 },
                 Greeting::Refused { reason } => Message::Refused { reason },
             }),

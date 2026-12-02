@@ -53,9 +53,9 @@ pub enum PackError {
 }
 
 /// One file going into a game file.
-struct PackFile {
-    name: String,
-    contents: Vec<u8>,
+pub(crate) struct PackFile {
+    pub(crate) name: String,
+    pub(crate) contents: Vec<u8>,
     /// Its modified time in nanoseconds since 1970, or 0 for none (a
     /// translated block script). Unpacking gives the file this time back,
     /// so a cooked copy's check against its source's length and time
@@ -248,6 +248,29 @@ fn set_packed_developer_console(files: &mut [PackFile], on: bool) {
     }
 }
 
+/// Adds a file named `name` to the packed game `game` (Build Game's
+/// developer signature, Shield Phase 7), checking first that `game` reads
+/// and has no file by that name.
+pub fn add_to_game(game: &mut Vec<u8>, name: &str, contents: &[u8]) -> Result<(), PackError> {
+    let entries = read_entries(game)?;
+    if entries.iter().any(|entry| entry.name == name) {
+        return Err(PackError::InvalidArchive);
+    }
+    let count = u32::try_from(entries.len() + 1).map_err(|_| PackError::TooManyFiles)?;
+    if count as usize > MAX_FILES {
+        return Err(PackError::TooManyFiles);
+    }
+    let mut version = [0; 4];
+    version.copy_from_slice(&game[MAGIC.len()..MAGIC.len() + 4]);
+    if u32::from_le_bytes(version) != VERSION {
+        return Err(PackError::UnsupportedVersion(u32::from_le_bytes(version)));
+    }
+    let at = MAGIC.len() + 4;
+    game[at..at + 4].copy_from_slice(&count.to_le_bytes());
+    append_entry(game, name, contents, 0, ZSTD_LEVEL)?;
+    Ok(())
+}
+
 /// Extracts a packed game into an empty folder, refusing paths that could
 /// escape it and duplicate entries that could overwrite one another.
 ///
@@ -406,7 +429,7 @@ fn write_entry(entry: &Entry<'_>, folder: &Path) -> Result<(), PackError> {
     Ok(())
 }
 
-fn collect_runtime_files(
+pub(crate) fn collect_runtime_files(
     root: &Path,
     directory: &Path,
     files: &mut Vec<PackFile>,
@@ -613,7 +636,7 @@ fn include_runtime_file(root: &Path, path: &Path) -> bool {
         })
 }
 
-fn block_lua_path(path: &str) -> Option<String> {
+pub(crate) fn block_lua_path(path: &str) -> Option<String> {
     for suffix in [".server.blocks.json", ".client.blocks.json"] {
         if let Some(base) = path.strip_suffix(suffix) {
             let script_side = suffix

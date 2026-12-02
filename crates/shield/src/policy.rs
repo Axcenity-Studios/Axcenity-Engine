@@ -554,6 +554,9 @@ pub struct Requirements {
     pub verified_identity: bool,
     /// Require `Players.CharacterAuthority = "Server"`.
     pub server_moved_characters: bool,
+    /// What to do about a player whose game content isn't the host's
+    /// (Phase 7): nothing, keep it as evidence, or refuse them.
+    pub matching_content: crate::hosting::ContentCheck,
 }
 
 /// One rule's setting.
@@ -681,6 +684,7 @@ impl Policy {
             Profile::Basic => policy.enforcement.kick_after_flags = 0,
             Profile::Enhanced => {
                 policy.requirements.secure_connections = true;
+                policy.requirements.matching_content = crate::hosting::ContentCheck::Record;
                 policy.movement.owned_part_walls = true;
                 policy.cool_off = CoolOffPolicy::GUARDED;
                 policy.enforcement.steps = vec![warning_step()];
@@ -709,6 +713,7 @@ impl Policy {
                     secure_connections: true,
                     verified_identity: true,
                     server_moved_characters: true,
+                    matching_content: crate::hosting::ContentCheck::Require,
                 };
             }
         }
@@ -791,6 +796,7 @@ impl Policy {
                 secure_connections: Some(self.requirements.secure_connections),
                 verified_identity: Some(self.requirements.verified_identity),
                 server_moved_characters: Some(self.requirements.server_moved_characters),
+                matching_content: Some(self.requirements.matching_content.name().to_owned()),
             }),
             rules: Some(self.rules.clone()),
             events: (!self.events.is_empty()).then(|| {
@@ -1191,6 +1197,9 @@ struct RequirementsFile {
     verified_identity: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     server_moved_characters: Option<bool>,
+    /// Read as text so a wrong value names its field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    matching_content: Option<String>,
 }
 
 impl PolicyFile {
@@ -1300,6 +1309,15 @@ impl PolicyFile {
             r.server_moved_characters = requirements
                 .server_moved_characters
                 .unwrap_or(r.server_moved_characters);
+            if let Some(text) = requirements.matching_content {
+                r.matching_content =
+                    crate::hosting::ContentCheck::from_name(&text).ok_or_else(|| {
+                        invalid(
+                            "requirements.matching_content",
+                            format!("is \"{text}\"; it's \"off\", \"record\" or \"require\""),
+                        )
+                    })?;
+            }
         }
         if let Some(rules) = self.rules {
             policy.rules = rules;

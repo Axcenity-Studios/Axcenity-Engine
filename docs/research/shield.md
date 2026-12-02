@@ -432,6 +432,18 @@ Enforcement policies and bans. What it does now: `docs/architecture/shield.md` (
 - Cost: one window scan of a player's flags per flag (a few a second at most), a mutex lookup per token request and per join, a file write per ban change. Nothing per frame.
 - Not done: a player-hosted game (the editor's Play and the player) keeps bans in memory only and has no console for them; Scripts can't read or make bans yet (Phase 8); a ban by UserId on an unsecured server is not enforceable (the UserId isn't proved), so the console refuses it and suggests the address; an address range ban is only as good as the player's address (VPNs, shared addresses).
 
+## 10i. Phase 7 as built (2026-12-01)
+
+Content hash, signed builds, handshake. What it does now: `docs/architecture/shield.md` ("Game content and signed builds").
+
+- The audit found the handshake checking protocol, class defaults, game name and version, and nothing about the game's files; Build Game's report hashing the game file (which differs between a project folder and a build, since builds can leave texture sources out and set the console); `ring` already in `net` for player keys (Ed25519, SHA-256), and `sha2` already in the workspace; a packed game's format with no room for a signature.
+- The hash covers what a game runs, not the bytes it ships: scripts (block scripts as their Lua), the world and levels, the manifest without `developer_console`, data and UI files. So a host running from a project folder and a player running a cooked Release build agree, which a hash of the `.axgame` couldn't. Media is left out on purpose (cost and cooked-only builds); the report says so.
+- `Hello.content` is a defaulted JSON field, so older engines join older and newer hosts as before: a `PROTOCOL_VERSION` bump would have refused every older engine for an optional field. The check sits with the other requirements (`Requirements::check_join` refuses, `note_join` notes), after the connection and identity checks.
+- Signing uses `ring`'s Ed25519 as player keys do; the developer key lives beside the player key, never in a project. The signature is one file added to the packed game after packing (`project::add_to_game`), outside what the hash covers.
+- A signature requirement in `shield.json` would ride inside the files it vouches for, so the requirement is the operator's: `axcenity-server --require-signed-by <key>`. The player only warns, because it has nothing better to compare with.
+- Cost: hashing the scripts and data once at load (text files; milliseconds for the samples); one string compare per join.
+- Not done: the editor's switch for signing (Phase 9); media in the hash; a server checking a player's signature (it would be the device's claim, like the hash).
+
 ## 11. Limitations Shield will document
 
 - A listen server's host can do anything; Shield protects them from clients, not clients from them.

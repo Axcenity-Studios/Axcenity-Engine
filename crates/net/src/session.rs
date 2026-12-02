@@ -17,8 +17,8 @@ use crate::transport::{Channel, Client, ConnectionId, LinkStats, Server, ServerE
 use crate::turn_away::TurnAway;
 use crate::wire::WireMessage;
 use axcenity_shield::{
-    AddressGuard, Category, CoolOff, CoolOffPolicy, Identity, JoinFacts, JoinRefusal, Link,
-    NetworkPolicy, Requirements,
+    AddressGuard, Category, ContentMatch, CoolOff, CoolOffPolicy, Identity, JoinFacts, JoinRefusal,
+    Link, NetworkPolicy, Requirements,
 };
 
 /// The most an [`Message::Update`] holds on the wire before it's sent in
@@ -84,6 +84,10 @@ pub enum SessionEvent {
         refusal: JoinRefusal,
         from: String,
     },
+    /// The game's Shield requirements let player `player` in with
+    /// something to keep as evidence (Phase 7: game content that isn't the
+    /// host's).
+    JoinNoted { player: u32, note: JoinRefusal },
     /// The server's world, for this player, whose Player is `you`.
     Snapshot { you: u64, update: Update },
     /// What changed in the server's world.
@@ -154,6 +158,8 @@ pub struct Host {
     budgets: NetworkPolicy,
     /// Who may join (Axcenity Shield's requirements, Phase 3).
     requirements: Requirements,
+    /// The game's content hash as the host loaded it (Shield Phase 7).
+    content: Option<String>,
     /// Addresses refused too often, turned away (Shield Phase 4).
     guard: AddressGuard,
     cool_off: CoolOffPolicy,
@@ -208,6 +214,7 @@ impl Host {
             verified: BTreeSet::new(),
             budgets: NetworkPolicy::STANDARD,
             requirements: Requirements::default(),
+            content: None,
             guard: AddressGuard::default(),
             cool_off: CoolOffPolicy::OFF,
             turn_away: TurnAway::default(),
@@ -253,6 +260,26 @@ impl Host {
     /// until set).
     pub fn set_requirements(&mut self, requirements: Requirements) {
         self.requirements = requirements;
+    }
+
+    /// The game's content hash as the host loaded it, which joining
+    /// players' are compared with (Shield Phase 7); `None` checks none.
+    pub fn set_content(&mut self, content: Option<String>) {
+        self.content = content.filter(|content| !content.is_empty());
+    }
+
+    /// How a joining player's content hash compares with the host's.
+    fn content_match(&self, theirs: &str, link: Link) -> ContentMatch {
+        let Some(ours) = &self.content else {
+            return ContentMatch::Unchecked;
+        };
+        match theirs {
+            // In the host's own process: the host's game.
+            "" if link == Link::Host => ContentMatch::Same,
+            "" => ContentMatch::Missing,
+            theirs if theirs == ours => ContentMatch::Same,
+            _ => ContentMatch::Different,
+        }
     }
 
     /// The budgets players' devices are held to from now on (the game's
@@ -598,7 +625,13 @@ impl Host {
             }
             return events;
         }
-        let Some(Message::Hello { name, user_id, .. }) = hello else {
+        let Some(Message::Hello {
+            name,
+            user_id,
+            content,
+            ..
+        }) = hello
+        else {
             unreachable!("admit only takes a Hello")
         };
         // Over Steam the player is the Steam account on the connection, as
@@ -622,6 +655,11 @@ impl Host {
             }
         };
         let link = self.server.link_of(id);
+        let facts = JoinFacts {
+            link,
+            verified,
+            content: self.content_match(&content, link),
+        };
         // A banned player (Shield Phase 6), then the game's requirements.
         let banned = self.turn_away.player_ban(user_id).map(|ban| JoinRefusal {
             rule: axcenity_shield::JOIN_BANNED,
@@ -629,9 +667,7 @@ impl Host {
             to_player: ban.to_player(),
             for_host: format!("banned (ban {}): {}", ban.id, ban.reason),
         });
-        if let Some(refusal) =
-            banned.or_else(|| self.requirements.check_join(&JoinFacts { link, verified }))
-        {
+        if let Some(refusal) = banned.or_else(|| self.requirements.check_join(&facts)) {
             self.send(
                 id,
                 &Message::Refused {
@@ -702,7 +738,11 @@ impl Host {
         }
         self.limits
             .insert(id, Limits::new(self.clock, &self.budgets));
+        let player = peer.id;
         events.push(SessionEvent::Joined(peer));
+        if let Some(note) = self.requirements.note_join(&facts) {
+            events.push(SessionEvent::JoinNoted { player, note });
+        }
         events
     }
 
@@ -896,6 +936,7 @@ impl Join {
                 user_id,
                 defaults: crate::handshake::class_defaults(),
                 rejoin: 0,
+                content: String::new(),
             },
             asked: None,
             state: JoinState::Asking,
@@ -903,6 +944,15 @@ impl Join {
             rejoin_key: 0,
             snapshot_parts: Vec::new(),
         }
+    }
+
+    /// Says the game's content hash is `content` (Shield Phase 7), for
+    /// the host to compare with its own.
+    pub fn with_content(mut self, content: Option<&str>) -> Join {
+        if let Message::Hello { content: hello, .. } = &mut self.hello {
+            *hello = content.unwrap_or_default().to_owned();
+        }
+        self
     }
 
     /// Joins again after losing the connection, with the key the host gave

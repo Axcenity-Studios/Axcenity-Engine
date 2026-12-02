@@ -6,7 +6,11 @@
 use crate::*;
 
 fn join(link: Link, verified: bool) -> JoinFacts {
-    JoinFacts { link, verified }
+    JoinFacts {
+        link,
+        verified,
+        content: ContentMatch::Same,
+    }
 }
 
 /// Every way to reach a host, proved or not.
@@ -136,10 +140,15 @@ fn a_policy_says_what_it_requires_in_words() {
     let enhanced = Policy::profile(Profile::Enhanced).requirements_in_words();
     assert_eq!(
         enhanced,
-        ["refusing unsecured joins from outside the local network"]
+        [
+            "refusing unsecured joins from outside the local network",
+            // Phase 7.
+            "noting players whose game content isn't the server's"
+        ]
     );
     let strict = Policy::profile(Profile::Strict).requirements_in_words();
-    assert_eq!(strict.len(), 3, "{strict:?}");
+    assert_eq!(strict.len(), 4, "{strict:?}");
+    assert!(strict.contains(&"refusing players whose game content isn't the server's"));
     assert!(strict.contains(&"refusing players whose identity nothing proved"));
     assert!(strict.contains(&"moving players' characters on the server"));
 }

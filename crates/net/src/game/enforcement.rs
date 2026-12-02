@@ -129,6 +129,14 @@ impl Network {
         Ok(in_force)
     }
 
+    /// Hosting: keeps what checking the game's own developer signature
+    /// found as evidence (Shield Phase 7): `detail` in words, and whether
+    /// it holds (signed or unsigned, not broken).
+    pub fn record_content_signature(&mut self, detail: &str, sound: bool) {
+        let at = self.moment();
+        self.shield.record_content_signature(at, detail, sound);
+    }
+
     /// Hosting: who `text` names, to ban: a connected player by name (by
     /// the UserId their key or Steam proved), a UserId, or an address
     /// range (`192.0.2.7`, `192.0.2.0/24`).

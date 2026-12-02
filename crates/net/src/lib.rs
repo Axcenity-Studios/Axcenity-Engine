@@ -23,6 +23,7 @@
 //!   does scripts' `NetworkService` calls, keeps `Players` in step, sends
 //!   the world to players and carries their remote messages.
 
+mod content;
 mod discovery;
 mod face_sync;
 mod game;
@@ -51,6 +52,10 @@ mod wire;
 /// Axcenity Shield (ADR-0057), for hosts: the policy they load and the
 /// evidence they show.
 pub use axcenity_shield as shield;
+pub use content::{
+    DEVELOPER_KEY_FILE, DeveloperKey, FINGERPRINT_DIGITS, SIGNATURE_FILE, Signature,
+    check_signature, fingerprint,
+};
 pub use discovery::{HostInfo, LanAnswerer, LanSearch, SEARCH_TIME};
 pub use face_sync::{LIP_SYNC_DRIFT, WireExpression, WireFace, WireFaceLayer, WireLipSync};
 pub use game::{Network, PeerStats, ScriptCode};
@@ -155,6 +160,8 @@ mod shield_enforcement_tests;
 mod shield_fuzz_tests;
 #[cfg(test)]
 mod shield_hit_tests;
+#[cfg(test)]
+mod shield_integrity_tests;
 #[cfg(test)]
 mod shield_ledger_tests;
 #[cfg(test)]

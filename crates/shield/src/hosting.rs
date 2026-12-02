@@ -4,6 +4,8 @@
 //! characters on the server is the host's to do (`net` sets
 //! `Players.CharacterAuthority`), since it's about the World, not a join.
 
+use serde::{Deserialize, Serialize};
+
 use crate::event::Category;
 use crate::policy::Requirements;
 
@@ -11,6 +13,62 @@ use crate::policy::Requirements;
 pub const JOIN_UNSECURED: &str = "shield.join.unsecured";
 /// The rule a join refused for an unproved identity is recorded under.
 pub const JOIN_UNVERIFIED: &str = "shield.join.unverified";
+/// The rule a join refused for its game content is recorded under
+/// (Phase 7).
+pub const JOIN_CONTENT: &str = "shield.join.content";
+/// The rule a player let in with other game content than the host's is
+/// recorded under (Phase 7, `matching_content: "record"`).
+pub const CONTENT_DIFFERS: &str = "shield.content.differs";
+
+/// How a joining player's game content compares with the host's (Phase
+/// 7): a hash of the game's scripts and data as each end loaded them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ContentMatch {
+    /// The same, or a player in the host's own process.
+    Same,
+    /// Another hash: an edited or another build of the game.
+    Different,
+    /// The player sent none: an engine before Phase 7, or a device that
+    /// left it out.
+    Missing,
+    /// The host has no hash of its own to compare with.
+    Unchecked,
+}
+
+/// What a policy does about a player whose content isn't the host's
+/// (`requirements.matching_content`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ContentCheck {
+    /// Nothing (Standard: as before Shield).
+    #[default]
+    Off,
+    /// Let them in and keep it as evidence (Enhanced).
+    Record,
+    /// Refuse them, with why (Strict).
+    Require,
+}
+
+impl ContentCheck {
+    /// How `shield.json` names it.
+    pub fn name(self) -> &'static str {
+        match self {
+            ContentCheck::Off => "off",
+            ContentCheck::Record => "record",
+            ContentCheck::Require => "require",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<ContentCheck> {
+        [
+            ContentCheck::Off,
+            ContentCheck::Record,
+            ContentCheck::Require,
+        ]
+        .into_iter()
+        .find(|check| check.name() == name)
+    }
+}
 
 /// How a joining player reached the host.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,12 +93,15 @@ pub struct JoinFacts {
     /// Whether their `UserId` was proved: by their key, by Steam, or by
     /// being in the host's process.
     pub verified: bool,
+    /// Their game content against the host's (Phase 7).
+    pub content: ContentMatch,
 }
 
 /// Why a join was refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct JoinRefusal {
-    /// [`JOIN_UNSECURED`] or [`JOIN_UNVERIFIED`].
+    /// [`JOIN_UNSECURED`], [`JOIN_UNVERIFIED`], [`JOIN_CONTENT`] or
+    /// [`CONTENT_DIFFERS`] (a note, not a refusal).
     pub rule: &'static str,
     pub category: Category,
     /// The reason the player's device shows.
@@ -75,6 +136,19 @@ impl Requirements {
                 for_host: "nothing proved who they are (Shield's verified_identity)".to_owned(),
             });
         }
+        if self.matching_content == ContentCheck::Require {
+            return content_finding(facts.content, JOIN_CONTENT, true);
+        }
+        None
+    }
+
+    /// What to keep as evidence about a player these requirements let in
+    /// (Phase 7): their content, when the policy records it and it isn't
+    /// the host's.
+    pub fn note_join(&self, facts: &JoinFacts) -> Option<JoinRefusal> {
+        if self.matching_content == ContentCheck::Record {
+            return content_finding(facts.content, CONTENT_DIFFERS, false);
+        }
         None
     }
 
@@ -90,6 +164,51 @@ impl Requirements {
         if self.server_moved_characters {
             out.push("moving players' characters on the server");
         }
+        match self.matching_content {
+            ContentCheck::Off => {}
+            ContentCheck::Record => {
+                out.push("noting players whose game content isn't the server's");
+            }
+            ContentCheck::Require => {
+                out.push("refusing players whose game content isn't the server's");
+            }
+        }
         out
     }
+}
+
+/// What a content that isn't the host's is kept as, worded for each end.
+fn content_finding(
+    content: ContentMatch,
+    rule: &'static str,
+    refused: bool,
+) -> Option<JoinRefusal> {
+    let (to_player, for_host) = match content {
+        ContentMatch::Same | ContentMatch::Unchecked => return None,
+        ContentMatch::Different => (
+            "Your copy of this game isn't the one the server runs: its files were changed, \
+             or it's another build. Download the game again, or update it.",
+            "their game's files aren't the server's (an edited copy or another build)",
+        ),
+        ContentMatch::Missing => (
+            "This game needs a newer Axcenity that says which build of the game you have: \
+             update the game.",
+            "their device didn't say which build of the game it runs (an older engine, or \
+             one that left it out)",
+        ),
+    };
+    Some(JoinRefusal {
+        rule,
+        category: Category::Integrity,
+        to_player: if refused {
+            to_player.to_owned()
+        } else {
+            String::new()
+        },
+        for_host: if refused {
+            format!("{for_host} (Shield's matching_content)")
+        } else {
+            for_host.to_owned()
+        },
+    })
 }
