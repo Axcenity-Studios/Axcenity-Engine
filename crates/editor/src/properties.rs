@@ -814,6 +814,7 @@ fn section_titled(
         "Lens" => icons::APERTURE,
         "Graphics Volume" => icons::BOUNDING_BOX,
         "Weather Volume" => icons::UMBRELLA,
+        "Water" => icons::WAVES,
         "Effect" => icons::APERTURE,
         "Post-processing" => icons::SPARKLE,
         "Light" => icons::LIGHTBULB,
