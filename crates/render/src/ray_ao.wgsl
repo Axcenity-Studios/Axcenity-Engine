@@ -128,7 +128,7 @@ fn nearest_hit(origin: vec3<f32>, direction: vec3<f32>, near: f32, radius: f32) 
     while rayQueryProceed(&query) {
         let candidate = rayQueryGetCandidateIntersection(&query);
         if candidate.kind == RAY_QUERY_INTERSECTION_TRIANGLE && candidate.t > near
-            && cut_out_covers(candidate) {
+            && cut_out_covers(candidate, origin, direction) {
             rayQueryConfirmIntersection(&query);
         }
     }
