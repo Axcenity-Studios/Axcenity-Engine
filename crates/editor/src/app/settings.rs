@@ -144,16 +144,16 @@ mod appearance;
 mod graphics;
 mod memory_budget;
 mod multiplayer;
-mod security;
 mod search;
+mod security;
 
 use crate::widgets::Tip;
 use appearance::*;
 use graphics::*;
 pub(crate) use multiplayer::MultiplayerDraft;
-pub(crate) use security::SecurityState;
 use search::*;
 pub(super) use search::{SEARCHABLE, find_setting, found, section};
+pub(crate) use security::SecurityState;
 
 /// Whether Settings is open, on which page, and transient Shortcuts UI state.
 #[derive(Default)]

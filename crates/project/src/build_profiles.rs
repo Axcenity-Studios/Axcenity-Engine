@@ -626,7 +626,11 @@ mod tests {
                 ..BuildProfile::default()
             }
         );
-        assert!(release.describe().contains("signed"), "{}", release.describe());
+        assert!(
+            release.describe().contains("signed"),
+            "{}",
+            release.describe()
+        );
         let text = fs::read_to_string(project.join(BUILD_PROFILES_FILE)).unwrap();
         assert!(text.ends_with('\n'));
 
@@ -649,7 +653,13 @@ mod tests {
             Some(false)
         );
         BuildProfiles::set_sign(&project, "Shipping", false).unwrap();
-        assert!(!BuildProfiles::read(&project).unwrap().get("Shipping").unwrap().sign);
+        assert!(
+            !BuildProfiles::read(&project)
+                .unwrap()
+                .get("Shipping")
+                .unwrap()
+                .sign
+        );
 
         // No such profile, or a damaged file: an error, and nothing written.
         assert!(BuildProfiles::set_sign(&project, "Nope", true).is_err());

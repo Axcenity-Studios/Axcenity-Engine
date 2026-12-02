@@ -1071,6 +1071,9 @@ fn the_security_page_shows_the_policy_and_plays_evidence() {
     let (text, _) = page(&mut app, 640.0, Some("settings-security-play.png"));
     assert!(text.contains("stop Play to change it"), "{text}");
     assert!(text.contains("This Play session: 1 event"), "{text}");
-    assert!(text.contains("Mallory") && text.contains("net.movement.speed"), "{text}");
+    assert!(
+        text.contains("Mallory") && text.contains("net.movement.speed"),
+        "{text}"
+    );
     let _ = std::fs::remove_dir_all(&folder);
 }

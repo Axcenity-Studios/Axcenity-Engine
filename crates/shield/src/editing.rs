@@ -169,11 +169,9 @@ impl PolicyDraft {
                 &["requirements", "matching_content"],
                 Some(check.name().into()),
             ),
-            Change::Event { name, schema } => set(
-                &mut file,
-                &["events", name],
-                schema.as_ref().map(json),
-            ),
+            Change::Event { name, schema } => {
+                set(&mut file, &["events", name], schema.as_ref().map(json))
+            }
             Change::Currency { name, limits } => set(
                 &mut file,
                 &["ledger", "currencies", name],
@@ -219,9 +217,7 @@ fn set(map: &mut Map<String, Value>, path: &[&str], value: Option<Value>) {
     if value.is_none() && !map.contains_key(*key) {
         return;
     }
-    let entry = map
-        .entry(*key)
-        .or_insert_with(|| Value::Object(Map::new()));
+    let entry = map.entry(*key).or_insert_with(|| Value::Object(Map::new()));
     if !entry.is_object() {
         *entry = Value::Object(Map::new());
     }
@@ -279,12 +275,14 @@ pub fn step_in_words(step: &Step) -> String {
         ),
         Penalty::Ban => match step.days {
             None => "ban for good".to_owned(),
-            Some(days) if days == 1.0 => "ban for 1 day".to_owned(),
+            Some(1.0) => "ban for 1 day".to_owned(),
             Some(days) => format!("ban for {} days", number(days)),
         },
     };
     let flags = step.flags.map(|flags| {
-        let kind = category.as_deref().map_or(String::new(), |c| format!("{c} "));
+        let kind = category
+            .as_deref()
+            .map_or(String::new(), |c| format!("{c} "));
         let plural = if flags == 1 { "" } else { "s" };
         format!("{flags} {kind}flag{plural}")
     });
@@ -394,7 +392,11 @@ fn requirements_weakened(before: &Policy, after: &Policy, out: &mut Vec<String>)
             ContentCheck::Off
         },
     };
-    out.extend(lost.in_words().into_iter().map(|words| format!("Stops {words}.")));
+    out.extend(
+        lost.in_words()
+            .into_iter()
+            .map(|words| format!("Stops {words}.")),
+    );
 }
 
 fn strength(check: ContentCheck) -> u8 {

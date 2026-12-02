@@ -56,7 +56,9 @@ struct Pending {
 }
 
 fn modified(path: &Path) -> Option<SystemTime> {
-    std::fs::metadata(path).and_then(|meta| meta.modified()).ok()
+    std::fs::metadata(path)
+        .and_then(|meta| meta.modified())
+        .ok()
 }
 
 impl SecurityState {
@@ -243,7 +245,12 @@ impl EditorApp {
             SessionEvidence {
                 events,
                 recorded: evidence.len() as u64 + evidence.evicted(),
-                bans: shield.bans().all().iter().map(|ban| ban.describe()).collect(),
+                bans: shield
+                    .bans()
+                    .all()
+                    .iter()
+                    .map(|ban| ban.describe())
+                    .collect(),
             }
         });
         let Some(project) = &mut self.project else {
@@ -460,7 +467,11 @@ fn policy_sections(
         egui::ComboBox::from_id_salt("shield content")
             .selected_text(content_words(check))
             .show_ui(ui, |ui| {
-                for each in [ContentCheck::Off, ContentCheck::Record, ContentCheck::Require] {
+                for each in [
+                    ContentCheck::Off,
+                    ContentCheck::Record,
+                    ContentCheck::Require,
+                ] {
                     ui.selectable_value(&mut check, each, content_words(each));
                 }
             })
@@ -479,7 +490,10 @@ fn policy_sections(
     let enforcement = &policy.enforcement;
     let mut dry_run = enforcement.dry_run;
     if ui
-        .checkbox(&mut dry_run, "Dry run: record what Shield would do, and do nothing")
+        .checkbox(
+            &mut dry_run,
+            "Dry run: record what Shield would do, and do nothing",
+        )
         .tip("For trying a new ladder on real players: every action is kept as evidence only.")
         .changed()
     {
@@ -539,11 +553,7 @@ fn policy_sections(
     let mut remove = None;
     for (i, step) in enforcement.steps.iter().enumerate() {
         ui.horizontal_wrapped(|ui| {
-            if ui
-                .small_button(icons::X)
-                .tip("Remove this step")
-                .clicked()
-            {
+            if ui.small_button(icons::X).tip("Remove this step").clicked() {
                 remove = Some(i);
             }
             ui.label(shield::step_in_words(step));
@@ -672,7 +682,12 @@ fn step_form(ui: &mut egui::Ui, step: &mut Step) -> Option<Step> {
         egui::ComboBox::from_id_salt("shield new step")
             .selected_text(step.action.name())
             .show_ui(ui, |ui| {
-                for action in [Penalty::Warn, Penalty::Restrict, Penalty::Kick, Penalty::Ban] {
+                for action in [
+                    Penalty::Warn,
+                    Penalty::Restrict,
+                    Penalty::Kick,
+                    Penalty::Ban,
+                ] {
                     ui.selectable_value(&mut step.action, action, action.name());
                 }
             });
@@ -971,10 +986,8 @@ mod tests {
     use super::*;
 
     fn project(name: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!(
-            "axcenity-security-{name}-{}",
-            std::process::id()
-        ));
+        let folder =
+            std::env::temp_dir().join(format!("axcenity-security-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         folder
@@ -1009,7 +1022,11 @@ mod tests {
             "{:?}",
             pending.lost
         );
-        assert_eq!(saved(&folder).profile, Profile::Strict, "nothing written yet");
+        assert_eq!(
+            saved(&folder).profile,
+            Profile::Strict,
+            "nothing written yet"
+        );
         // Cancel keeps Strict; Save anyway writes Basic.
         state.pending = None;
         assert_eq!(saved(&folder).profile, Profile::Strict);
@@ -1041,7 +1058,12 @@ mod tests {
         let folder = project("damaged");
         std::fs::write(folder.join(POLICY_FILE), "{ \"format_version\": 1, ").unwrap();
         let mut state = SecurityState::load(&folder);
-        assert!(state.draft.as_ref().is_err_and(|error| error.contains("line")));
+        assert!(
+            state
+                .draft
+                .as_ref()
+                .is_err_and(|error| error.contains("line"))
+        );
         state.propose(Change::Profile(Profile::Strict));
         assert!(state.problem.is_some());
         assert_eq!(
