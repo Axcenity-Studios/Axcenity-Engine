@@ -1286,6 +1286,12 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 returns: "boolean",
             },
             Function {
+                name: "HasTagUnder",
+                doc: "Whether `instance` has the tag `prefix` or one under it: a dot makes the hierarchy, so `\"Status\"` matches `Status.Stunned` (not `StatusBar`).",
+                params: &[("instance", "Instance"), ("prefix", "string")],
+                returns: "boolean",
+            },
+            Function {
                 name: "GetTags",
                 doc: "The tags of `instance`, in the order they were added.",
                 params: &[("instance", "Instance")],
@@ -1295,6 +1301,12 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 name: "GetTagged",
                 doc: "Every Instance in the game with the tag `tag`, parents before their children.",
                 params: &[("tag", "string")],
+                returns: "{Instance}",
+            },
+            Function {
+                name: "GetTaggedUnder",
+                doc: "Every Instance in the game with the tag `prefix` or one under it (`\"Status\"` finds `Status.Stunned` and `Status.Frozen`), parents before their children.",
+                params: &[("prefix", "string")],
                 returns: "{Instance}",
             },
             Function {
@@ -2381,6 +2393,12 @@ pub(super) const INSTANCE_METHODS: &[Function] = &[
         name: "HasTag",
         doc: "Whether this Instance has the tag `tag`.",
         params: &[("tag", "string")],
+        returns: "boolean",
+    },
+    Function {
+        name: "HasTagUnder",
+        doc: "Whether this Instance has the tag `prefix` or one under it: a dot makes the hierarchy, so `\"Status\"` matches `Status.Stunned` (not `StatusBar`).",
+        params: &[("prefix", "string")],
         returns: "boolean",
     },
     Function {

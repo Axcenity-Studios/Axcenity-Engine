@@ -79,6 +79,16 @@ impl Index {
     }
 
     /// Every tag listed, sorted, with what has it.
+    /// The tags from `from` on, in name order.
+    pub(crate) fn tags_from<'a>(
+        &'a self,
+        from: &str,
+    ) -> impl Iterator<Item = (&'a str, &'a BTreeSet<InstanceId>)> + 'a {
+        self.by_tag
+            .range::<str, _>((std::ops::Bound::Included(from), std::ops::Bound::Unbounded))
+            .map(|(tag, ids)| (&**tag, ids))
+    }
+
     pub(crate) fn tags(&self) -> impl Iterator<Item = (&str, &BTreeSet<InstanceId>)> {
         self.by_tag.iter().map(|(tag, ids)| (&**tag, ids))
     }

@@ -268,7 +268,7 @@ pub fn can_activate(world: &World, ability: InstanceId) -> Result<(), Blocked> {
     for tag in tag_list(&text(world, ability, "BlockedByTags")) {
         if holders
             .iter()
-            .any(|&holder| world.get(holder).is_some_and(|h| h.has_tag(&tag)))
+            .any(|&holder| world.get(holder).is_some_and(|h| h.has_tag_under(&tag)))
         {
             return Err(Blocked::Tag(tag));
         }
