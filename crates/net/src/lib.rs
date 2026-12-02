@@ -42,6 +42,7 @@ mod relayed;
 mod replay;
 mod replay_check;
 mod replicate;
+pub mod rooms;
 mod secure;
 mod session;
 mod shield_rules;
@@ -99,7 +100,7 @@ pub use terrain_sync::{CHUNKS_PER_FRAME, TerrainSync, WireFoliage, WireTerrainCh
 
 /// The network protocol's version: games on different ones can't play
 /// together, and the handshake says so. Raise it when a message changes.
-pub const PROTOCOL_VERSION: u32 = 39;
+pub const PROTOCOL_VERSION: u32 = 40;
 /// A chat message as sent on: trimmed, at most 200 characters, and not
 /// empty, whatever a modified client sends.
 pub(crate) fn chat_text(text: &str) -> Option<String> {

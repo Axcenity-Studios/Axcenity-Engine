@@ -476,6 +476,7 @@ impl Issuer {
             defaults: request.defaults,
             rejoin: 0,
             content: String::new(),
+            room: String::new(),
         };
         let admission = Admission {
             game: &self.rules.game,

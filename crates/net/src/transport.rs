@@ -347,6 +347,9 @@ pub struct Server {
     conditions: Conditions,
     /// Reliable messages waiting for room in their connection's channel.
     backlogs: BTreeMap<ConnectionId, Backlog>,
+    /// A room's server on a multi-room host: its connections come from the
+    /// router, which owns the socket (`rooms`).
+    routed: Option<Box<crate::rooms::link::Routed>>,
 }
 
 /// A connection's reliable messages that didn't fit in its channel yet,
@@ -414,13 +417,37 @@ impl Server {
     /// Who connection `id`'s token was for (R21.3), once; `None` when it
     /// had no token (unsecured, loopback or Steam).
     pub(crate) fn take_claim(&self, id: ConnectionId) -> Option<Claim> {
+        if let Some(routed) = &self.routed {
+            return routed.claim(id);
+        }
         self.tokens.as_ref()?.0.take_claim(id)
+    }
+
+    /// A room's server on a multi-room host: the router sends it
+    /// connections and their messages in plain text over `port`, and takes
+    /// what it sends (`rooms::Router`).
+    pub fn routed(port: crate::rooms::RoomPort) -> Server {
+        Server {
+            routed: Some(Box::new(crate::rooms::link::Routed::new(port))),
+            ..Server::in_memory()
+        }
+    }
+
+    /// Whether this is a room's server whose router has gone (the host is
+    /// stopping).
+    pub fn is_router_gone(&self) -> bool {
+        self.routed
+            .as_ref()
+            .is_some_and(|routed| routed.is_router_gone())
     }
 
     /// Whether connection `id` is a loopback client: one in this process
     /// (the editor's Play with several players, tests), as trusted as the
     /// host itself.
     pub fn is_loopback(&self, id: ConnectionId) -> bool {
+        if let Some(routed) = &self.routed {
+            return routed.info(id).is_some_and(|info| info.loopback);
+        }
         self.loopbacks.iter().any(|(loopback, _)| *loopback == id)
     }
 
@@ -429,6 +456,11 @@ impl Server {
     /// connection (directly or through the relay, both with a token), or
     /// an unsecured one from the local network or further.
     pub fn link_of(&self, id: ConnectionId) -> axcenity_shield::Link {
+        if let Some(routed) = &self.routed {
+            return routed
+                .info(id)
+                .map_or_else(|| unsecured_link(None), |info| info.link);
+        }
         if self.steam_id_of(id).is_some() {
             axcenity_shield::Link::Steam
         } else if self.is_loopback(id) {
@@ -442,6 +474,9 @@ impl Server {
 
     /// A secured server's certificate fingerprint, which join links carry.
     pub fn fingerprint(&self) -> Option<&str> {
+        if let Some(routed) = &self.routed {
+            return routed.fingerprint();
+        }
         self.tokens
             .as_ref()
             .map(|(_, fingerprint)| fingerprint.as_str())
@@ -522,6 +557,7 @@ impl Server {
             next_loopback: FIRST_LOOPBACK,
             conditions: Conditions::default(),
             backlogs: BTreeMap::new(),
+            routed: None,
         }
     }
 
@@ -546,6 +582,9 @@ impl Server {
 
     /// How the connection `id` is doing.
     pub fn stats(&self, id: ConnectionId) -> Option<LinkStats> {
+        if let Some(routed) = &self.routed {
+            return routed.stats(id);
+        }
         self.renet.network_info(id).ok().map(LinkStats::from)
     }
 
@@ -563,7 +602,10 @@ impl Server {
     /// returning early (true) when one arrives; an in-memory server just
     /// sleeps. For a host resting between frames (PI-1b): see
     /// `HostSocket::wait_for_packet`.
-    pub fn wait_for_packet(&self, timeout: Duration) -> io::Result<bool> {
+    pub fn wait_for_packet(&mut self, timeout: Duration) -> io::Result<bool> {
+        if let Some(routed) = &mut self.routed {
+            return Ok(routed.wait(timeout));
+        }
         match &self.udp {
             Some(udp) => udp.wait_for_packet(timeout),
             None => {
@@ -574,11 +616,17 @@ impl Server {
     }
 
     pub fn connection_count(&self) -> usize {
+        if let Some(routed) = &self.routed {
+            return routed.connection_count();
+        }
         self.renet.connected_clients()
     }
 
     /// The UDP port it listens on; `None` in memory.
     pub fn port(&self) -> Option<u16> {
+        if let Some(routed) = &self.routed {
+            return routed.port();
+        }
         self.udp.as_ref()?.local_port()
     }
 
@@ -602,6 +650,9 @@ impl Server {
     /// Receives: advances the connections by `elapsed` and takes in every
     /// packet that arrived, then returns who connected and who left.
     pub fn update(&mut self, elapsed: Duration) -> Vec<ServerEvent> {
+        if let Some(routed) = &mut self.routed {
+            return routed.update();
+        }
         self.renet.update(elapsed);
         if let Some(udp) = &mut self.udp
             && let Err(err) = udp.update(elapsed, &mut self.renet)
@@ -641,6 +692,10 @@ impl Server {
 
     /// Sends everything queued, to every connection.
     pub fn flush(&mut self) {
+        if let Some(routed) = &mut self.routed {
+            routed.flush();
+            return;
+        }
         self.send_backlogs();
         // Steam's and the loopback's packets go first: the UDP socket sends
         // whatever is left for every connection, and drops what isn't one
@@ -672,6 +727,11 @@ impl Server {
     /// connection that falls [`MAX_BACKLOG`] behind, is disconnected, and
     /// the reason is logged.
     pub fn send(&mut self, id: ConnectionId, channel: Channel, message: Vec<u8>) {
+        // The router's real server keeps the backlog.
+        if let Some(routed) = &mut self.routed {
+            routed.send(id, channel, message);
+            return;
+        }
         if !self.renet.is_connected(id) {
             return;
         }
@@ -736,6 +796,9 @@ impl Server {
     }
 
     pub fn receive(&mut self, id: ConnectionId, channel: Channel) -> Option<Vec<u8>> {
+        if let Some(routed) = &mut self.routed {
+            return routed.receive(id, channel);
+        }
         self.renet
             .receive_message(id, channel)
             .map(|bytes| bytes.to_vec())
@@ -743,18 +806,28 @@ impl Server {
 
     /// Closes a connection; its [`ServerEvent::Disconnected`] follows.
     pub fn disconnect(&mut self, id: ConnectionId) {
+        if let Some(routed) = &mut self.routed {
+            routed.disconnect(id);
+            return;
+        }
         self.renet.disconnect(id);
     }
 
     /// Where a UDP connection comes from; `None` for a loopback one (a
     /// relayed player's is its number at the relay, in `fd61:7872::/32`).
     pub fn address_of(&self, id: ConnectionId) -> Option<SocketAddr> {
+        if let Some(routed) = &self.routed {
+            return routed.info(id)?.address;
+        }
         self.udp.as_ref()?.client_addr(id)
     }
 
     /// Where a connection comes from, for the log: its address, or "the
     /// relay".
     pub fn describe(&self, id: ConnectionId) -> Option<String> {
+        if let Some(routed) = &self.routed {
+            return routed.info(id)?.describe.clone();
+        }
         if let Some(account) = self.steam_id_of(id) {
             return Some(format!("Steam account {}", account.account_id()));
         }
@@ -767,6 +840,10 @@ impl Server {
 
     /// Closes every connection now, telling each, for a host that stops.
     pub fn shut_down(&mut self) {
+        if let Some(routed) = &mut self.routed {
+            routed.disconnect_all();
+            return;
+        }
         self.renet.disconnect_all();
         if let Some(udp) = &mut self.udp {
             udp.disconnect_all(&mut self.renet);

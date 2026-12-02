@@ -69,6 +69,10 @@ pub enum Message {
         /// (`axcenity_project::content_hash`, Shield Phase 7); empty when
         /// it has none, or from an engine before it.
         content: String,
+        /// On a multi-room server, the room asked for
+        /// ([`crate::rooms::RoomRequest::from_text`]): empty for any room
+        /// with a seat, `new`, or a room's ID. Other hosts ignore it.
+        room: String,
     },
     Welcome {
         you: Peer,
@@ -152,6 +156,33 @@ pub enum Message {
     Items {
         containers: Vec<crate::item_sync::WireContainer>,
     },
+    /// A player asks a multi-room server to move them to another room on
+    /// the same connection (`Network::move_to_room`).
+    TransferRoom {
+        to: crate::rooms::RoomRequest,
+    },
+    /// The multi-room server put this connection in this room (sent ahead
+    /// of the room's `Welcome`), so a rejoin asks for it again.
+    InRoom {
+        room: String,
+        name: String,
+    },
+    /// The player left their room for this one: the device greets again
+    /// (a new `Hello` on the same connection) and the room's `Welcome` and
+    /// snapshot follow, as at a join.
+    Transferred {
+        room: String,
+        name: String,
+    },
+    /// The move asked for can't be made, and why; the player stays.
+    TransferRefused {
+        reason: String,
+    },
+    /// Join this server instead (a join link): the device leaves and joins
+    /// it with a token of its own, so its host checks the game as usual.
+    Redirect {
+        link: String,
+    },
 }
 
 /// The first byte of a postcard message.
@@ -178,6 +209,8 @@ enum Greeting {
         rejoin: u64,
         #[serde(default, skip_serializing_if = "String::is_empty")]
         content: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        room: String,
     },
     Refused {
         reason: String,
@@ -209,6 +242,7 @@ impl Message {
                 defaults,
                 rejoin,
                 content,
+                room,
             } => Some(Greeting::Hello {
                 protocol: *protocol,
                 game: game.clone(),
@@ -219,6 +253,7 @@ impl Message {
                 defaults: *defaults,
                 rejoin: *rejoin,
                 content: content.clone(),
+                room: room.clone(),
             }),
             Message::Refused { reason } => Some(Greeting::Refused {
                 reason: reason.clone(),
@@ -250,6 +285,7 @@ impl Message {
                     defaults,
                     rejoin,
                     content,
+                    room,
                 } => Message::Hello {
                     protocol,
                     game,
@@ -260,6 +296,7 @@ impl Message {
                     defaults,
                     rejoin,
                     content,
+                    room,
                 },
                 Greeting::Refused { reason } => Message::Refused { reason },
             }),
