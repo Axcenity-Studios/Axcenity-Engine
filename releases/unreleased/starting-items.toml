@@ -3,4 +3,4 @@ subsystem = "gameplay"
 title = "Starting items and containers opened for a player"
 details = "An ItemContainer's StartingItems (\"weapons:sword, potions:heal*3\") fill it when the game starts, or when a copy of it arrives later, such as a PlayerSetup Backpack or a cloned chest. ItemService:OpenFor lets one player see and use a container from anywhere, such as a shop or a bank, until CloseFor."
 features = ["gameplay.framework"]
-prs = [0]
+prs = [733]
