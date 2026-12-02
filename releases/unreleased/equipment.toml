@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "gameplay"
+title = "Equipment slots"
+details = "An ItemContainer with EquipmentSlots (\"Head,Chest,MainHand\") holds one item per slot. ItemService:Equip and Unequip move items in and out, checking each item's Requires against who wears it; while equipped, an item's Stat.<name> columns raise that stat and an item with a matching Tool is in hand. ClientScripts ask with RequestEquip and RequestUnequip, which the server checks."
+features = ["gameplay.framework"]
+prs = [0]

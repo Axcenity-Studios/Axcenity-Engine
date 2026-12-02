@@ -1,6 +1,7 @@
 //! Players' item requests (feature expansion AE-01.2, PR 3): a ClientScript
 //! (or the inventory UI) asks the server to move, split or swap items with
-//! `ItemService:RequestMove`, `RequestSplit` and `RequestSwap`. The request
+//! `ItemService:RequestMove`, `RequestSplit`, `RequestSwap`, `RequestDrop`,
+//! `RequestPickup`, `RequestEquip` and `RequestUnequip`. The request
 //! goes as a game system request (`MessageKind::Request`), and the server
 //! checks that the player may use every container it names before running
 //! the same transaction a Script would. A modified device gets nothing a
@@ -8,12 +9,14 @@
 //!
 //! A player may use the ItemContainers under their own Player or
 //! character, and `Public` ones whose place is within [`REACH`] of their
-//! character. Nothing server-only, ever.
+//! character. Nothing server-only, ever. Items go into equipment only
+//! with `RequestEquip`, which checks their `Requires`.
 
 use axcenity_core::items::ItemId;
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 use axcenity_script::RemoteValue;
 
+use crate::equipment;
 use crate::items::{self, Definitions};
 use crate::world_items;
 
@@ -48,6 +51,16 @@ pub enum ItemRequest {
     },
     /// Pick up a world item into the player's own containers.
     Pickup { world_item: InstanceId },
+    Equip {
+        from: InstanceId,
+        equipment: InstanceId,
+        id: ItemId,
+    },
+    Unequip {
+        equipment: InstanceId,
+        slot: String,
+        to: InstanceId,
+    },
 }
 
 const MOVE: &str = "ItemService.Move";
@@ -55,6 +68,11 @@ const SPLIT: &str = "ItemService.Split";
 const SWAP: &str = "ItemService.Swap";
 const DROP: &str = "ItemService.Drop";
 const PICKUP: &str = "ItemService.Pickup";
+const EQUIP: &str = "ItemService.Equip";
+const UNEQUIP: &str = "ItemService.Unequip";
+
+/// The most bytes a slot's name in a request may have.
+const MAX_SLOT_NAME: usize = 64;
 
 fn whole(value: Option<&RemoteValue>) -> Option<u64> {
     match value? {
@@ -88,12 +106,36 @@ impl ItemRequest {
             ItemRequest::Swap { .. } => SWAP,
             ItemRequest::Drop { .. } => DROP,
             ItemRequest::Pickup { .. } => PICKUP,
+            ItemRequest::Equip { .. } => EQUIP,
+            ItemRequest::Unequip { .. } => UNEQUIP,
         }
     }
 
     /// What goes on the wire: the Instance it's for and its arguments.
     pub(crate) fn to_message(&self) -> (InstanceId, Vec<RemoteValue>) {
         match *self {
+            ItemRequest::Equip {
+                from,
+                equipment,
+                id,
+            } => (
+                from,
+                vec![
+                    RemoteValue::Instance(equipment),
+                    RemoteValue::Integer(id.0 as i64),
+                ],
+            ),
+            ItemRequest::Unequip {
+                equipment,
+                ref slot,
+                to,
+            } => (
+                equipment,
+                vec![
+                    RemoteValue::String(slot.as_bytes().to_vec()),
+                    RemoteValue::Instance(to),
+                ],
+            ),
             ItemRequest::Move {
                 from,
                 to,
@@ -176,6 +218,21 @@ impl ItemRequest {
                 },
             }),
             PICKUP => Some(ItemRequest::Pickup { world_item: target }),
+            EQUIP => Some(ItemRequest::Equip {
+                from: target,
+                equipment: instance(args.first())?,
+                id: id(1)?,
+            }),
+            UNEQUIP => Some(ItemRequest::Unequip {
+                equipment: target,
+                slot: match args.first()? {
+                    RemoteValue::String(bytes) if bytes.len() <= MAX_SLOT_NAME => {
+                        String::from_utf8(bytes.clone()).ok()?
+                    }
+                    _ => return None,
+                },
+                to: instance(args.get(1))?,
+            }),
             _ => None,
         }
     }
@@ -183,6 +240,10 @@ impl ItemRequest {
     fn containers(&self) -> Vec<InstanceId> {
         match *self {
             ItemRequest::Move { from, to, .. } => vec![from, to],
+            ItemRequest::Equip {
+                from, equipment, ..
+            } => vec![from, equipment],
+            ItemRequest::Unequip { equipment, to, .. } => vec![equipment, to],
             ItemRequest::Split { container, .. }
             | ItemRequest::Swap { container, .. }
             | ItemRequest::Drop { container, .. } => vec![container],
@@ -297,7 +358,25 @@ pub(crate) fn serve(
             to,
             id,
             count,
-        } => items::move_item(world, defs, from, to, id, count),
+        } => {
+            if equipment::is_equipment(world, to) && from != to {
+                let name = world.get(to).map_or("that", |c| c.name());
+                return Err(format!(
+                    "{name} is equipment: put items in it with RequestEquip"
+                ));
+            }
+            items::move_item(world, defs, from, to, id, count)
+        }
+        ItemRequest::Equip {
+            from,
+            equipment,
+            id,
+        } => equipment::equip(world, defs, from, equipment, id),
+        ItemRequest::Unequip {
+            equipment,
+            ref slot,
+            to,
+        } => equipment::unequip(world, defs, equipment, slot, to),
         ItemRequest::Split {
             container,
             id,

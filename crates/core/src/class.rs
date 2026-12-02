@@ -3291,6 +3291,9 @@ impl ClassName {
                 // player's data by UserId and come back when they join
                 // again.
                 ("SaveWithPlayer", Value::Bool(false)),
+                // Comma-separated slot names ("Head,Chest,MainHand"): it's
+                // equipment, one item per slot; empty: not equipment.
+                ("EquipmentSlots", Value::String(String::new())),
             ],
             ClassName::Humanoid => vec![
                 // On, dying breaks the Model's welds and joints (not its

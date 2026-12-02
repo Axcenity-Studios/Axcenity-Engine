@@ -478,6 +478,16 @@ declare extern type ItemService with
 	function Drop(self, container: Instance, id: number, count: number?, position: Vector3?): (Instance?, string?)
 	--- Moves everything in the world item (its Model) into the container, all or nothing; the Model goes once it's empty. A player picks one up with its `Pickup` prompt, into the first ItemContainer directly in their Player that takes it. Scripts only.
 	function Pickup(self, worldItem: Instance, container: Instance): (boolean, string?)
+	--- Equips one of the record `id` from `from` into the equipment container's slot its `EquipSlot` names, moving what's in that slot to `from`. The item's `Requires` must hold for the equipment's holder (the Model it's in, or its Player's character). While equipped, its `Stat.<name>` columns add to the holder's stats, and an item with a Tool template (a Tool whose `Item` names it, in ReplicatedStorage or ServerStorage) is in the holder's hand. Scripts only.
+	function Equip(self, from: Instance, equipment: Instance, id: number): (boolean, string?)
+	--- Moves the item in the equipment's `slot` to the container `to`, all or nothing. Scripts only.
+	function Unequip(self, equipment: Instance, slot: string, to: Instance): (boolean, string?)
+	--- The record in the equipment's `slot`, as `GetItems` gives each, or nil.
+	function GetEquipped(self, equipment: Instance, slot: string): {Id: number, Item: string, Count: number, Durability: number?, Attributes: {[string]: any}}?
+	--- From a ClientScript: asks the server to `Equip` the record `id` from `from` into the equipment, both containers the local player may use. `RequestMove` can't put items into equipment; this is how a player does. Returns whether it asked.
+	function RequestEquip(self, from: Instance, equipment: Instance, id: number): boolean
+	--- From a ClientScript: asks the server to `Unequip` the equipment's `slot` into `to`, both containers the local player may use. Returns whether it asked.
+	function RequestUnequip(self, equipment: Instance, slot: string, to: Instance): boolean
 	--- From a ClientScript: asks the server to move `count` (all) of the record `id` between two containers the local player may use (their own, under their Player or character, or a Public one within 12 studs of their character). The server checks again and runs `Move`; returns whether it asked. A refusal fires `RequestRefused` on the server.
 	function RequestMove(self, from: Instance, to: Instance, id: number, count: number?): boolean
 	--- From a ClientScript: asks the server to split `count` off the record `id`, as `Split` does, in a container the local player may use. Returns whether it asked.
@@ -5983,6 +5993,8 @@ declare extern type ItemContainer extends Instance with
 	Public: boolean
 	--- On, and directly in a Player (a Backpack, a Bank), its items are kept with the player's data by UserId (as SaveService:SetPlayerData keeps values) and come back when they join again, before any ItemService change to it. A copy from PlayerSetup has them before PlayerAdded fires. Off: they last only as long as the Player.
 	SaveWithPlayer: boolean
+	--- Comma-separated slot names ("Head,Chest,MainHand,OffHand"): it's equipment, holding one item per slot, each an item whose EquipSlot column names that slot. Items go in with ItemService:Equip, which checks their Requires against its holder (the Model it's in, or its Player's character); while there, their Stat.<name> columns add to the holder's stats and an item with a Tool template is in hand. Empty: not equipment.
+	EquipmentSlots: string
 	[string]: any
 end
 

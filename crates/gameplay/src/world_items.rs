@@ -183,7 +183,7 @@ pub fn pickup(
 }
 
 /// Picks up `world_item` into the first of `player`'s own containers
-/// (directly in their Player, in order) that takes it all.
+/// (directly in their Player, in order; not equipment) that takes it all.
 pub fn pickup_for(
     world: &mut World,
     defs: &impl Definitions,
@@ -199,6 +199,7 @@ pub fn pickup_for(
             world
                 .get(id)
                 .is_some_and(|instance| instance.class() == ClassName::ItemContainer)
+                && !crate::equipment::is_equipment(world, id)
         })
         .collect();
     let mut why = "you have no ItemContainer to put it in".to_owned();

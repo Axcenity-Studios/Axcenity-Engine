@@ -138,6 +138,46 @@ ItemService:Pickup(worldItem: Instance, container: Instance): (boolean, string?)
 
 Moves everything in the world item (its Model) into the container, all or nothing; the Model goes once it's empty. A player picks one up with its `Pickup` prompt, into the first ItemContainer directly in their Player that takes it. Scripts only.
 
+#### Equip
+
+```luau
+ItemService:Equip(from: Instance, equipment: Instance, id: number): (boolean, string?)
+```
+
+Equips one of the record `id` from `from` into the equipment container's slot its `EquipSlot` names, moving what's in that slot to `from`. The item's `Requires` must hold for the equipment's holder (the Model it's in, or its Player's character). While equipped, its `Stat.<name>` columns add to the holder's stats, and an item with a Tool template (a Tool whose `Item` names it, in ReplicatedStorage or ServerStorage) is in the holder's hand. Scripts only.
+
+#### Unequip
+
+```luau
+ItemService:Unequip(equipment: Instance, slot: string, to: Instance): (boolean, string?)
+```
+
+Moves the item in the equipment's `slot` to the container `to`, all or nothing. Scripts only.
+
+#### GetEquipped
+
+```luau
+ItemService:GetEquipped(equipment: Instance, slot: string): {Id: number, Item: string, Count: number, Durability: number?, Attributes: {[string]: any}}?
+```
+
+The record in the equipment's `slot`, as `GetItems` gives each, or nil.
+
+#### RequestEquip
+
+```luau
+ItemService:RequestEquip(from: Instance, equipment: Instance, id: number): boolean
+```
+
+From a ClientScript: asks the server to `Equip` the record `id` from `from` into the equipment, both containers the local player may use. `RequestMove` can't put items into equipment; this is how a player does. Returns whether it asked.
+
+#### RequestUnequip
+
+```luau
+ItemService:RequestUnequip(equipment: Instance, slot: string, to: Instance): boolean
+```
+
+From a ClientScript: asks the server to `Unequip` the equipment's `slot` into `to`, both containers the local player may use. Returns whether it asked.
+
 #### RequestMove
 
 ```luau

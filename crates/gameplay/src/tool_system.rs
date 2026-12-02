@@ -19,7 +19,7 @@ use crate::tool::{self, Fired, SharedToolChanges, Tools};
 #[derive(Default)]
 pub struct ToolSystem {
     /// What scripts on both sides changed, until the next sync.
-    changes: SharedToolChanges,
+    pub(crate) changes: SharedToolChanges,
     /// What was last fired, and the player's hotbar keys.
     tools: RefCell<Tools>,
 }
