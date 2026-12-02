@@ -520,6 +520,12 @@ impl ScriptRuntime {
         self.saves.0.borrow()
     }
 
+    /// For game systems: `SaveService`'s saves, to change (players' kept
+    /// data). Don't hold it across a call into scripts.
+    pub fn saves_mut(&self) -> std::cell::RefMut<'_, Saves> {
+        self.saves.0.borrow_mut()
+    }
+
     /// Every level of the game for `LevelService` (Phase 48), by name, each
     /// a world of its own (only its Workspace is used), with `start` among
     /// them. `current` is the one in the world now: the start level in a

@@ -24,6 +24,7 @@ impl ScriptRuntime {
             .expect("both exist");
         self.client.set_local_player(player);
         players::assign_team(world, player);
+        self.player_joining(world, player);
         self.player_events
             .push(players::PlayerEvent::Added { player });
         self.fire_changes(world);
@@ -57,6 +58,7 @@ impl ScriptRuntime {
             .set_parent(player, Some(world.players()))
             .expect("both exist");
         players::assign_team(world, player);
+        self.player_joining(world, player);
         self.player_events
             .push(players::PlayerEvent::Added { player });
         self.joined.push(player);
