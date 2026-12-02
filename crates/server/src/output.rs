@@ -9,6 +9,11 @@
 //! `network`, `script` or `log` (libraries' logging, with its `target`). Network lines that are a join, leave, kick, flag
 //! or refusal carry `event`, and `player` and `reason` where they have
 //! them. Console replies stay plain text: someone typed for them.
+//!
+//! Lifecycle lines start with a marker a panel's console rules can match
+//! (Pelican's "done" string, a log alert): `[READY]` once players can
+//! join, `[PLAYER_JOIN]` and `[PLAYER_LEAVE]`. They go to standard output
+//! in both formats; as JSON the marker is also the line's `marker` field.
 
 use std::sync::OnceLock;
 
@@ -40,6 +45,47 @@ impl Level {
             Level::Warning => "warning",
             Level::Error => "error",
         }
+    }
+}
+
+/// What a lifecycle line marks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Marker {
+    /// Players can join: the game is loaded and its port is open.
+    Ready,
+    PlayerJoin,
+    PlayerLeave,
+}
+
+impl Marker {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Marker::Ready => "READY",
+            Marker::PlayerJoin => "PLAYER_JOIN",
+            Marker::PlayerLeave => "PLAYER_LEAVE",
+        }
+    }
+}
+
+/// A lifecycle line: `[READY] Serving "Castle" on UDP port 47800`, on
+/// standard output; as JSON with the marker in `marker`, and `fields`.
+pub fn lifecycle(marker: Marker, message: &str, fields: Map<String, Value>) {
+    println!("{}", lifecycle_line(marker, message, fields, is_json()));
+}
+
+/// A lifecycle line as it's printed.
+pub fn lifecycle_line(
+    marker: Marker,
+    message: &str,
+    mut fields: Map<String, Value>,
+    json: bool,
+) -> String {
+    let text = format!("[{}] {message}", marker.as_str());
+    if json {
+        fields.insert("marker".to_owned(), json!(marker.as_str()));
+        line(Level::Info, "server", &text, fields).to_string()
+    } else {
+        text
     }
 }
 
@@ -78,12 +124,29 @@ pub fn script(level: Level, message: &str, trace: &[String]) {
     }
 }
 
-/// A line of the network's log (`Network::take_log`).
+/// A line of the network's log (`Network::take_log`). Joins and leaves
+/// carry their lifecycle marker and go to standard output.
 pub fn network(text: &str) {
     if is_json() {
         println!("{}", network_json(text));
+    } else if let Some(marker) = join_or_leave(text) {
+        println!("[{}] {text}", marker.as_str());
     } else {
         eprintln!("{text}");
+    }
+}
+
+/// `[PLAYER_JOIN]` or `[PLAYER_LEAVE]` for a network line that's a join or
+/// a leave.
+fn join_or_leave(text: &str) -> Option<Marker> {
+    if text.starts_with("warning: ") || text.starts_with("error: ") {
+        None
+    } else if text.ends_with(" joined.") {
+        Some(Marker::PlayerJoin)
+    } else if text.ends_with(" left.") {
+        Some(Marker::PlayerLeave)
+    } else {
+        None
     }
 }
 
@@ -107,6 +170,7 @@ pub fn network_json(text: &str) -> Value {
             fields.insert("reason".to_owned(), json!(reason));
         }
     };
+    let marker = join_or_leave(text);
     if let Some(player) = message.strip_suffix(" joined.") {
         put("join", Some(player), None);
     } else if let Some(player) = message.strip_suffix(" left.") {
@@ -121,7 +185,14 @@ pub fn network_json(text: &str) -> Value {
     } else if let Some(reason) = message.strip_prefix("refused ") {
         put("refusal", None, Some(reason));
     }
-    line(level, "network", message, fields)
+    match marker {
+        Some(marker) => {
+            fields.insert("marker".to_owned(), json!(marker.as_str()));
+            let text = format!("[{}] {message}", marker.as_str());
+            line(level, "network", &text, fields)
+        }
+        None => line(level, "network", message, fields),
+    }
 }
 
 /// A `log` record (the network crate's and its libraries' logging) as
@@ -179,6 +250,34 @@ mod tests {
         assert_eq!(other["event"], Value::Null);
         assert_eq!(other["message"], "Stopped hosting.");
         assert_eq!(other["source"], "network");
+    }
+
+    #[test]
+    fn lifecycle_lines_start_with_their_marker_in_both_formats() {
+        let ready = lifecycle_line(
+            Marker::Ready,
+            "Serving \"Castle\" on UDP port 27015",
+            Map::new(),
+            false,
+        );
+        assert_eq!(ready, "[READY] Serving \"Castle\" on UDP port 27015");
+        let json: Value = serde_json::from_str(&lifecycle_line(
+            Marker::Ready,
+            "Serving",
+            Map::from_iter([("port".to_owned(), json!(27015))]),
+            true,
+        ))
+        .unwrap();
+        assert_eq!(json["marker"], "READY");
+        assert_eq!(json["port"], 27015);
+        assert_eq!(json["message"], "[READY] Serving");
+        let join = network_json("Ada joined.");
+        assert_eq!(join["marker"], "PLAYER_JOIN");
+        assert_eq!(join["message"], "[PLAYER_JOIN] Ada joined.");
+        assert_eq!(network_json("Ada left.")["marker"], "PLAYER_LEAVE");
+        // A warning that ends the same way isn't a leave.
+        assert_eq!(join_or_leave("warning: the bridge left."), None);
+        assert_eq!(join_or_leave("Stopped hosting."), None);
     }
 
     #[test]

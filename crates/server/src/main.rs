@@ -55,11 +55,14 @@ use output::Level;
 mod console;
 mod exchange;
 mod health;
+mod heartbeat;
 mod output;
 mod rate;
+mod rcon;
 mod stats;
+mod status;
 
-const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--health <[address:]port>] [--log-format text|json] [--emulate <ms>[,<jitter ms>[,<loss %>]]] [--lan-discovery] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--script-memory <MiB>] [--shield-evidence <folder|off>] [--shield-dry-run] [--require-signed-by <key>] [--shield-rules <file.shield-rules.json> --shield-rules-key <key|file.pub>] [--stats <seconds> [--stats-file <path>]] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --shield-replay <file.replay> [--shield-policy <shield.json>], or --shield-export <file.shield-export.json>, or --version [--json])\n\
+const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame | --world-path <game>> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--health <[address:]port>] [--log-format text|json] [--emulate <ms>[,<jitter ms>[,<loss %>]]] [--lan-discovery] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--script-memory <MiB>] [--shield-evidence <folder|off>] [--shield-dry-run] [--require-signed-by <key>] [--shield-rules <file.shield-rules.json> --shield-rules-key <key|file.pub>] [--stats <seconds> [--stats-file <path>]] [--rcon-port <[address:]port>] [--rcon-password <text>] [--master-url <url>] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --shield-replay <file.replay> [--shield-policy <shield.json>], or --shield-export <file.shield-export.json>, or --version [--json])\n\
                      example: cargo run -p axcenity-server -- crates/samples/projects/part --port 47800\n\
                      The server is secured: players get a connect token from TCP on the same port, \
                      and every packet is encrypted. --insecure turns that off (LAN only); \
@@ -83,6 +86,10 @@ const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--po
                      --shield-export writes the saves' Shield evidence and bans to an export file another server can take the bans from (`bans import` on its console), and quits. \
                      --shield-replay checks a recorded game (ReplayService) against the game's shield.json, or --shield-policy's, prints what it would refuse, flag and kick, and quits. \
                      SIGTERM, Ctrl+C or `quit` typed on its input stop it cleanly: players are told and their data saved. \
+                     --rcon-password turns on the console over TCP on --rcon-port (27025 unless given; a bare port is this machine only, 0.0.0.0:<port> for others): send `auth <password>` first, then commands; each reply ends with an empty line. \
+                     --master-url gets a JSON POST every 10 s (players, rooms, capacity) for a server list. \
+                     A panel can set AXC_WORLD_PATH, AXC_PORT, AXC_TICK_RATE, AXC_RCON_PORT, AXC_RCON_PASSWORD and AXC_MASTER_URL instead of those flags; a flag given wins. \
+                     Lifecycle lines start with [READY], [PLAYER_JOIN] or [PLAYER_LEAVE] for a panel's console rules. \
                      Type `help` for the other commands.";
 
 /// `--emulate`'s `<ms>[,<jitter ms>[,<loss %>]]`, or `None` when it isn't
@@ -185,7 +192,28 @@ struct Arguments {
     /// `--shield-rules-key <key|file>`: the minisign public key the rule
     /// bundle must be signed by.
     shield_rules_key: Option<String>,
+    /// `--rcon-port <[address:]port>`: the console over TCP (a bare port
+    /// is this machine's only).
+    rcon: Option<std::net::SocketAddr>,
+    /// `--rcon-password <text>`: what RCON connections must send first.
+    rcon_password: Option<String>,
+    /// `--master-url <url>`: where the heartbeat goes every 10 s.
+    master_url: Option<String>,
 }
+
+/// Each environment variable a panel (Pelican, Docker) can set instead of
+/// a flag, and its flag. A flag given on the command line wins.
+const ENVIRONMENT: &[(&str, &str)] = &[
+    ("AXC_WORLD_PATH", "--world-path"),
+    ("AXC_PORT", "--port"),
+    ("AXC_TICK_RATE", "--tick-rate"),
+    ("AXC_RCON_PORT", "--rcon-port"),
+    ("AXC_RCON_PASSWORD", "--rcon-password"),
+    ("AXC_MASTER_URL", "--master-url"),
+];
+
+/// The default RCON port, when only `--rcon-password` is given.
+const RCON_PORT: u16 = 27025;
 
 impl Arguments {
     fn parse(arguments: impl IntoIterator<Item = OsString>) -> Result<Arguments> {
@@ -431,6 +459,53 @@ impl Arguments {
                         parsed.shield_policy = Some(PathBuf::from(file));
                     }
                 }
+                "--world-path" => {
+                    let Some(path) = arguments.next() else {
+                        bail!(
+                            "--world-path takes the game to serve: a project folder or a .axgame\n\n{USAGE}"
+                        );
+                    };
+                    if parsed.game.is_some() {
+                        bail!("only one game can be served at a time\n\n{USAGE}");
+                    }
+                    parsed.game = Some(PathBuf::from(path));
+                }
+                "--rcon-port" => {
+                    let given = arguments
+                        .next()
+                        .map(|a| a.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    let Some(address) = health::parse_address(&given) else {
+                        bail!(
+                            "--rcon-port takes a port, such as 27025 (this machine only), or an address and port, such as 0.0.0.0:27025\n\n{USAGE}"
+                        );
+                    };
+                    parsed.rcon = Some(address);
+                }
+                "--rcon-password" => {
+                    let password = arguments
+                        .next()
+                        .map(|a| a.to_string_lossy().into_owned())
+                        .filter(|password| !password.trim().is_empty());
+                    let Some(password) = password else {
+                        bail!(
+                            "--rcon-password takes the password RCON connections send first\n\n{USAGE}"
+                        );
+                    };
+                    parsed.rcon_password = Some(password);
+                }
+                "--master-url" => {
+                    let url = arguments
+                        .next()
+                        .map(|a| a.to_string_lossy().into_owned())
+                        .filter(|url| heartbeat::valid_url(url));
+                    let Some(url) = url else {
+                        bail!(
+                            "--master-url takes an http:// or https:// address for the heartbeat\n\n{USAGE}"
+                        );
+                    };
+                    parsed.master_url = Some(url);
+                }
                 "--help" | "-h" => bail!("{USAGE}"),
                 _ if text.starts_with("--") => bail!("unknown option `{text}`\n\n{USAGE}"),
                 _ if parsed.game.is_none() => parsed.game = Some(PathBuf::from(argument)),
@@ -453,6 +528,51 @@ impl Arguments {
         }
         if parsed.shield_policy.is_some() && parsed.shield_replay.is_none() {
             bail!("--shield-policy only goes with --shield-replay\n\n{USAGE}");
+        }
+        if let Err(reason) = parsed.rates() {
+            bail!("{reason}\n\n{USAGE}");
+        }
+        Ok(parsed)
+    }
+
+    /// The command line, with the environment's `AXC_*` variables
+    /// ([`ENVIRONMENT`]) for the flags it doesn't give, and RCON's port
+    /// when only its password is given (RCON is on only with a password).
+    fn parse_with_env(
+        arguments: impl IntoIterator<Item = OsString>,
+        env: impl Fn(&str) -> Option<String>,
+    ) -> Result<Arguments> {
+        let mut parsed = Arguments::parse(arguments)?;
+        for &(variable, flag) in ENVIRONMENT {
+            let Some(value) = env(variable).filter(|value| !value.trim().is_empty()) else {
+                continue;
+            };
+            let from_env = Arguments::parse([OsString::from(flag), OsString::from(value.trim())])
+                .map_err(|err| anyhow::anyhow!("{variable}: {err}"))?;
+            match flag {
+                "--world-path" => parsed.game = parsed.game.take().or(from_env.game),
+                "--port" => parsed.port = parsed.port.or(from_env.port),
+                "--tick-rate" => parsed.tick_rate = parsed.tick_rate.or(from_env.tick_rate),
+                "--rcon-port" => parsed.rcon = parsed.rcon.or(from_env.rcon),
+                "--rcon-password" => {
+                    parsed.rcon_password = parsed.rcon_password.take().or(from_env.rcon_password);
+                }
+                "--master-url" => {
+                    parsed.master_url = parsed.master_url.take().or(from_env.master_url);
+                }
+                _ => unreachable!("every variable has its flag"),
+            }
+        }
+        if parsed.rcon.is_some() && parsed.rcon_password.is_none() {
+            bail!(
+                "RCON needs a password: give --rcon-password (or AXC_RCON_PASSWORD) with --rcon-port\n\n{USAGE}"
+            );
+        }
+        if parsed.rcon_password.is_some() && parsed.rcon.is_none() {
+            parsed.rcon = Some(std::net::SocketAddr::from((
+                std::net::Ipv4Addr::LOCALHOST,
+                RCON_PORT,
+            )));
         }
         if let Err(reason) = parsed.rates() {
             bail!("{reason}\n\n{USAGE}");
@@ -541,7 +661,8 @@ fn main() -> Result<()> {
         axcenity_platform::data_folder()
             .map(|data| data.join(axcenity_platform::folder_name("Crashes"))),
     );
-    let arguments = Arguments::parse(std::env::args_os().skip(1))?;
+    let arguments =
+        Arguments::parse_with_env(std::env::args_os().skip(1), |name| std::env::var(name).ok())?;
     output::set_json(arguments.json_log);
     let mut logger = env_logger::Builder::from_env(
         env_logger::Env::default().default_filter_or(axcenity_net::LOG_FILTER),
@@ -941,6 +1062,44 @@ fn main() -> Result<()> {
         }
         _ => None,
     };
+    // RCON (`--rcon-password`) and the master server heartbeat
+    // (`--master-url`), which a bench never starts.
+    let rcon = match (&arguments.rcon, &arguments.rcon_password) {
+        (Some(address), Some(password)) if bench.is_none() => {
+            let rcon = rcon::Rcon::start(*address, password.clone())
+                .with_context(|| format!("couldn't listen for RCON on {address}"))?;
+            output::server(Level::Info, &format!("RCON on {}", rcon.address()));
+            Some(rcon)
+        }
+        _ => None,
+    };
+    let server_port = server.network.port().unwrap_or_default();
+    let heartbeat = match &arguments.master_url {
+        Some(url) if bench.is_none() => {
+            let heartbeat =
+                heartbeat::Heartbeat::start(url.clone(), beat(&server, &game_info, server_port))
+                    .context("couldn't start the heartbeat")?;
+            output::server(
+                Level::Info,
+                &format!("Heartbeat to {url} every {} s", heartbeat::EVERY.as_secs()),
+            );
+            Some(heartbeat)
+        }
+        _ => None,
+    };
+    let mut last_beat = Instant::now();
+    let mut frames = status::FrameTimes::default();
+    let mut cpu = status::Cpu::new();
+    if bench.is_none() {
+        output::lifecycle(
+            output::Marker::Ready,
+            &format!("Serving \"{}\" on UDP port {server_port}", game_info.name),
+            serde_json::Map::from_iter([
+                ("port".to_owned(), serde_json::json!(server_port)),
+                ("game".to_owned(), serde_json::json!(game_info.name)),
+            ]),
+        );
+    }
     let up = Instant::now();
     let mut last = Instant::now();
     loop {
@@ -1010,9 +1169,55 @@ fn main() -> Result<()> {
             let players = player_count(&server.sim.world);
             health.frame(started.elapsed(), players, rate);
         }
+        frames.note(started.elapsed());
+        if let Some(heartbeat) = &heartbeat
+            && last_beat.elapsed() >= Duration::from_secs(1)
+        {
+            last_beat = Instant::now();
+            heartbeat.update(beat(&server, &game_info, server_port));
+        }
         if let Some(console) = &console {
             for command in console.commands() {
-                obey(&command, console, &mut server, up.elapsed().as_secs(), rate);
+                let mut out = String::new();
+                obey(
+                    &command,
+                    console,
+                    &mut server,
+                    up.elapsed().as_secs(),
+                    rate,
+                    None,
+                    &mut out,
+                );
+                print!("{out}");
+            }
+            for request in rcon.iter().flat_map(rcon::Rcon::requests) {
+                let mut out = String::new();
+                match console::Command::parse(&request.line) {
+                    Some(command) => {
+                        let status = status_json(
+                            &server,
+                            &game_info,
+                            up.elapsed().as_secs(),
+                            rate,
+                            &frames,
+                            &mut cpu,
+                        );
+                        obey(
+                            &command,
+                            console,
+                            &mut server,
+                            up.elapsed().as_secs(),
+                            rate,
+                            Some(&status),
+                            &mut out,
+                        );
+                    }
+                    None => out.push_str("Nothing to do."),
+                }
+                if out.trim().is_empty() {
+                    out.push_str("ok");
+                }
+                request.answer(out);
             }
             take_in_imports(&mut server);
             if console.stopping() {
@@ -1122,6 +1327,61 @@ impl HostIo for Server {
     fn net_send(&mut self) {
         self.network
             .send(&mut self.sim.world, &mut self.sim.scripts);
+    }
+}
+
+/// The single-game server's one room, for `status` and the heartbeat.
+fn the_room(server: &Server, game: &GameInfo) -> status::Room {
+    status::Room {
+        id: "main".to_owned(),
+        name: game.name.clone(),
+        players: player_count(&server.sim.world),
+        max_players: max_players(&server.sim.world),
+    }
+}
+
+/// `Players.MaxPlayers`.
+fn max_players(world: &World) -> usize {
+    world
+        .get(world.players())
+        .and_then(|players| players.property("MaxPlayers")?.as_number())
+        .map_or(0, |max| max.max(0.0) as usize)
+}
+
+/// RCON's `status`, as JSON.
+fn status_json(
+    server: &Server,
+    game: &GameInfo,
+    seconds_up: u64,
+    rate: u32,
+    frames: &status::FrameTimes,
+    cpu: &mut status::Cpu,
+) -> serde_json::Value {
+    status::Status {
+        server_mode: "single",
+        uptime_s: seconds_up,
+        tick_rate: rate,
+        frames,
+        cpu_percent: cpu.percent(),
+        memory_mb: status::memory_mb(),
+        max_rooms: 1,
+        rooms: vec![the_room(server, game)],
+    }
+    .json()
+}
+
+/// What the heartbeat says now.
+fn beat(server: &Server, game: &GameInfo, port: u16) -> heartbeat::Beat {
+    let room = the_room(server, game);
+    heartbeat::Beat {
+        name: game.name.clone(),
+        version: game.version.clone(),
+        server_mode: "single".to_owned(),
+        port,
+        rooms_active: 1,
+        room_slots_available: 0,
+        players: room.players,
+        max_players: room.max_players,
     }
 }
 
@@ -1258,18 +1518,29 @@ fn bytes_sent(network: &Network) -> u64 {
 }
 
 /// Does what was typed on the console.
+///
+/// Its answer goes in `out`: printed for a command typed on the server's
+/// input, sent back for one over RCON. `status_json` is `status`'s answer
+/// as JSON, for RCON; typed, it's a line of text.
 fn obey(
     command: &console::Command,
     console: &console::Console,
     server: &mut Server,
     seconds_up: u64,
     rate: u32,
+    status_json: Option<&serde_json::Value>,
+    out: &mut String,
 ) {
     use console::Command;
+    use std::fmt::Write;
     match command {
+        Command::Status if let Some(json) = status_json => {
+            let _ = writeln!(out, "{json}");
+        }
         Command::Status => {
             let players = player_count(&server.sim.world);
-            println!(
+            let _ = writeln!(
+                out,
                 "{players} player{} connected, up {}, {rate} frames a second",
                 if players == 1 { "" } else { "s" },
                 console::uptime(seconds_up),
@@ -1278,12 +1549,12 @@ fn obey(
         Command::Players => {
             let names = player_names(&server.sim.world);
             if names.is_empty() {
-                println!("Nobody is connected.");
+                let _ = writeln!(out, "Nobody is connected.");
             } else {
-                println!("{}", names.join(", "));
+                let _ = writeln!(out, "{}", names.join(", "));
             }
         }
-        Command::Kick { name, reason } => match player_named(&server.sim.world, name) {
+        Command::Kick { name, reason } => match player_named_or_numbered(&server.sim.world, name) {
             Some(player) => {
                 let reason = reason
                     .clone()
@@ -1291,17 +1562,19 @@ fn obey(
                 // The network kicks them at the end of this frame, as it
                 // does for `player:Kick`.
                 server.sim.scripts.kick(player, &reason);
-                println!("Kicking {name}: {reason}");
+                let _ = writeln!(out, "Kicking {name}: {reason}");
             }
-            None => println!("Nobody called `{name}` is connected."),
+            None => {
+                let _ = writeln!(out, "Nobody called `{name}` is connected.");
+            }
         },
         Command::Say(text) => {
             server.sim.scripts.show_system_message(text);
-            println!("Said: {text}");
+            let _ = writeln!(out, "Said: {text}");
         }
         Command::Shield => {
             for line in shield_lines(server) {
-                println!("{line}");
+                let _ = writeln!(out, "{line}");
             }
         }
         Command::Ban { who, days, reason } => {
@@ -1317,14 +1590,20 @@ fn obey(
                         .bans()
                         .get(id)
                         .map(|ban| ban.describe());
-                    println!("Banned: {}", ban.unwrap_or_default());
+                    let _ = writeln!(out, "Banned: {}", ban.unwrap_or_default());
                 }
-                Err(why) => println!("Can't ban {who}: {why}."),
+                Err(why) => {
+                    let _ = writeln!(out, "Can't ban {who}: {why}.");
+                }
             }
         }
         Command::Unban { ban, reason } => match server.network.lift_ban(*ban, reason, "console") {
-            Ok(()) => println!("Lifted ban {ban}: {reason}"),
-            Err(why) => println!("Can't lift ban {ban}: {why}."),
+            Ok(()) => {
+                let _ = writeln!(out, "Lifted ban {ban}: {reason}");
+            }
+            Err(why) => {
+                let _ = writeln!(out, "Can't lift ban {ban}: {why}.");
+            }
         },
         Command::Bans => {
             let now = std::time::SystemTime::now()
@@ -1338,10 +1617,10 @@ fn obey(
                 .map(|ban| ban.describe())
                 .collect();
             if bans.is_empty() {
-                println!("No bans in force.");
+                let _ = writeln!(out, "No bans in force.");
             }
             for line in bans {
-                println!("{line}");
+                let _ = writeln!(out, "{line}");
             }
         }
         Command::History(who) => history(server, who),
@@ -1364,14 +1643,18 @@ fn obey(
             exchange::export_in_background(PathBuf::from(file), about, evidence, in_memory, bans);
         }
         Command::ImportBans(file) => {
-            println!("Reading {file}…");
+            let _ = writeln!(out, "Reading {file}…");
             exchange::read_import_in_background(PathBuf::from(file), server.imports.0.clone());
         }
-        Command::Usage(usage) => println!("Usage: {usage}"),
+        Command::Usage(usage) => {
+            let _ = writeln!(out, "Usage: {usage}");
+        }
         Command::Quit => console.ask_to_stop(),
-        Command::Help => println!("{}", console::HELP),
+        Command::Help => {
+            let _ = writeln!(out, "{}", console::HELP);
+        }
         Command::Unknown(text) => {
-            println!("Unknown command `{text}`. {}", console::HELP);
+            let _ = writeln!(out, "Unknown command `{text}`. {}", console::HELP);
         }
     }
 }
@@ -1562,6 +1845,20 @@ fn player_named(world: &World, name: &str) -> Option<axcenity_core::InstanceId> 
     })
 }
 
+/// The connected player called `who`, or whose UserId it is.
+fn player_named_or_numbered(world: &World, who: &str) -> Option<axcenity_core::InstanceId> {
+    player_named(world, who).or_else(|| {
+        let user_id: f64 = who.parse::<u64>().ok().filter(|&id| id != 0)? as f64;
+        let players = world.get(world.players())?;
+        players.children().iter().copied().find(|&id| {
+            world.get(id).is_some_and(|player| {
+                player.class() == ClassName::Player
+                    && player.property("UserId").and_then(|v| v.as_number()) == Some(user_id)
+            })
+        })
+    })
+}
+
 /// The connected players' names, in `Players` order.
 fn player_names(world: &World) -> Vec<String> {
     world
@@ -1699,6 +1996,9 @@ mod tests {
                 shield_export: None,
                 shield_rules: None,
                 shield_rules_key: None,
+                rcon: None,
+                rcon_password: None,
+                master_url: None,
             }
         );
         assert_eq!(
@@ -1849,6 +2149,90 @@ mod tests {
                 .unwrap_or_else(|err| panic!("{file}: {err}"));
             assert!(parsed.json_log && parsed.health.is_some(), "{file}");
         }
+    }
+
+    #[test]
+    fn the_pelican_egg_starts_the_server_with_flags_and_variables_it_takes() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../packaging/server/egg-axcenity-server.json"
+        );
+        let egg: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let startup = egg["startup"]
+            .as_str()
+            .unwrap()
+            .replace("{{SERVER_PORT}}", "27015");
+        let words: Vec<&str> = startup.split_whitespace().collect();
+        assert_eq!(words[0], "./axcenity-server");
+        let env = |name: &str| (name == "AXC_WORLD_PATH").then(|| "game".to_owned());
+        let parsed = Arguments::parse_with_env(words[1..].iter().map(OsString::from), env).unwrap();
+        assert_eq!(parsed.port, Some(27015));
+        assert_eq!(parsed.game, Some(PathBuf::from("game")));
+        // Pelican waits for this before it shows the server as running.
+        let done: serde_json::Value =
+            serde_json::from_str(egg["config"]["startup"].as_str().unwrap()).unwrap();
+        assert_eq!(done["done"], "[READY]");
+        for variable in egg["variables"].as_array().unwrap() {
+            let name = variable["env_variable"].as_str().unwrap();
+            assert!(
+                ENVIRONMENT.iter().any(|(known, _)| *known == name),
+                "the egg sets {name}, which the server doesn't read"
+            );
+        }
+    }
+
+    #[test]
+    fn the_environment_fills_in_flags_the_command_line_leaves_out() {
+        let env = |name: &str| {
+            match name {
+                "AXC_WORLD_PATH" => Some("/home/container/game"),
+                "AXC_PORT" => Some("27015"),
+                "AXC_TICK_RATE" => Some("30"),
+                "AXC_RCON_PASSWORD" => Some("moat-and-walls"),
+                "AXC_MASTER_URL" => Some("https://hub.example.com/beat"),
+                _ => None,
+            }
+            .map(str::to_owned)
+        };
+        let parsed = Arguments::parse_with_env(Vec::<OsString>::new(), env).unwrap();
+        assert_eq!(parsed.game, Some(PathBuf::from("/home/container/game")));
+        assert_eq!((parsed.port, parsed.tick_rate), (Some(27015), Some(30)));
+        // A password alone turns RCON on, on this machine's port 27025.
+        assert_eq!(parsed.rcon, "127.0.0.1:27025".parse().ok());
+        assert_eq!(parsed.rcon_password.as_deref(), Some("moat-and-walls"));
+        assert_eq!(
+            parsed.master_url.as_deref(),
+            Some("https://hub.example.com/beat")
+        );
+        // The command line wins.
+        let parsed = Arguments::parse_with_env(
+            ["castle", "--port", "4000", "--rcon-port", "0.0.0.0:9000"]
+                .iter()
+                .map(OsString::from),
+            env,
+        )
+        .unwrap();
+        assert_eq!(parsed.game, Some(PathBuf::from("castle")));
+        assert_eq!(parsed.port, Some(4000));
+        assert_eq!(parsed.rcon, "0.0.0.0:9000".parse().ok());
+        // A bad value names its variable.
+        let err = Arguments::parse_with_env(Vec::<OsString>::new(), |name| {
+            (name == "AXC_PORT").then(|| "lots".to_owned())
+        })
+        .unwrap_err();
+        assert!(err.to_string().contains("AXC_PORT"), "{err}");
+        // An RCON port needs a password.
+        let err = Arguments::parse_with_env(
+            ["castle", "--rcon-port", "27025"]
+                .iter()
+                .map(OsString::from),
+            |_| None,
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("RCON needs a password"), "{err}");
+        let err = parse(&["castle", "--master-url", "hub.example.com"]).unwrap_err();
+        assert!(err.to_string().contains("--master-url takes"), "{err}");
     }
 
     #[test]
