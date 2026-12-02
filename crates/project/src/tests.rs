@@ -1264,3 +1264,77 @@ fn asset_check_finds_tables_wrong_for_their_kind() {
     );
     let _ = fs::remove_dir_all(parent);
 }
+
+/// Asset Check reads the items the world names: a container's
+/// `StartingItems` and a Tool's `Item` must be rows of an items table. A
+/// list that can't be read is a finding too, and Clear isn't offered for a
+/// list (it names other items).
+#[test]
+fn asset_check_finds_items_the_world_names_that_arent_there() {
+    use axcenity_core::{ClassName, Value};
+    let parent = temp_folder("item-names-check");
+    let folder = create_project_from(&parent, "Items", Template::Empty).unwrap();
+    let data = folder.join("assets/data");
+    fs::create_dir_all(&data).unwrap();
+    fs::write(
+        data.join("weapons.data.json"),
+        r#"{"kind": "items", "columns": [{"name": "MaxStack", "type": "integer"}],
+            "rows": [{"key": "sword", "cells": {}}]}"#,
+    )
+    .unwrap();
+    let mut project = load(&folder).unwrap();
+    let world = &mut project.world;
+    let workspace = world.workspace();
+    for (name, list) in [
+        ("Chest", "weapons:sword, weapons:axe*2, potions:heal"),
+        ("Odd", "weapons:sword*0"),
+        ("Fine", "weapons:sword"),
+    ] {
+        let id = world.create(ClassName::ItemContainer).unwrap();
+        world.set_name(id, name).unwrap();
+        world
+            .set_property(id, "StartingItems", Value::String(list.into()))
+            .unwrap();
+        world.set_parent(id, Some(workspace)).unwrap();
+    }
+    let tool = world.create(ClassName::Tool).unwrap();
+    world.set_name(tool, "Bow").unwrap();
+    world
+        .set_property(tool, "Item", Value::String("bow".into()))
+        .unwrap();
+    world.set_parent(tool, Some(workspace)).unwrap();
+    let report = crate::check_assets(&folder, &project.world);
+    let found: Vec<(String, String)> = report
+        .findings
+        .iter()
+        .filter(|f| {
+            f.kind == crate::FindingKind::BrokenDependency
+                || f.kind == crate::FindingKind::InvalidReference
+        })
+        .map(|f| (f.owner.clone(), f.message.clone()))
+        .collect();
+    assert_eq!(found.len(), 4, "{found:#?}");
+    let says = |owner: &str, part: &str| {
+        found
+            .iter()
+            .any(|(o, m)| o.contains(owner) && m.contains(part))
+    };
+    assert!(
+        says("Chest", "the table `weapons` has no row `axe`"),
+        "{found:#?}"
+    );
+    assert!(
+        says("Chest", "there's no data table `potions`"),
+        "{found:#?}"
+    );
+    assert!(says("Odd", "StartingItems can't be read"), "{found:#?}");
+    assert!(says("Bow", "an item is named \"table:key\""), "{found:#?}");
+    assert!(
+        report
+            .findings
+            .iter()
+            .filter(|f| f.owner.contains("Chest"))
+            .all(|f| !f.can_clear())
+    );
+    let _ = fs::remove_dir_all(parent);
+}

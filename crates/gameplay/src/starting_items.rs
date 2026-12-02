@@ -12,34 +12,9 @@ use axcenity_core::{ClassName, InstanceId, Value, World};
 
 use crate::items::{self, Definitions, Ledger};
 
-/// The items and counts in a `StartingItems` text: comma-separated, each
-/// `table:key` or `table:key*count`.
-pub fn parse(text: &str) -> Result<Vec<(String, u32)>, String> {
-    let mut out = Vec::new();
-    for entry in text.split(',').map(str::trim).filter(|e| !e.is_empty()) {
-        let (item, count) = match entry.split_once('*') {
-            Some((item, count)) => {
-                let count = count.trim();
-                let count = count
-                    .parse::<u32>()
-                    .ok()
-                    .filter(|&n| n >= 1)
-                    .ok_or_else(|| {
-                        format!(
-                            "\"{entry}\" has a count of {count}; it's a whole number of at least 1"
-                        )
-                    })?;
-                (item.trim(), count)
-            }
-            None => (entry, 1),
-        };
-        if item.is_empty() {
-            return Err(format!("\"{entry}\" names no item"));
-        }
-        out.push((item.to_owned(), count));
-    }
-    Ok(out)
-}
+/// The items and counts in a `StartingItems` text
+/// ([`axcenity_core::items::parse_item_list`]).
+pub use axcenity_core::items::parse_item_list as parse;
 
 /// Which containers have been looked at.
 #[derive(Default)]
