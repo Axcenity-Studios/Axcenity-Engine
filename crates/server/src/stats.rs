@@ -15,6 +15,10 @@
 //! budget, which delay the next), how often a packet woke the server from
 //! its idle rest, and memory against the first interval's, so a slow leak
 //! over hours shows as a growing number.
+//!
+//! Shield Phase 11 adds `shield_ms`: the checks Shield governs a frame on
+//! average (`Network::take_shield_time`), so its cost at 8, 32 and 64
+//! players can be read beside the frame (`scripts/shield-cost.py`).
 
 use std::fs::File;
 use std::io::Write;
@@ -59,6 +63,8 @@ pub struct ServerStats {
     lowest_rate: u32,
     /// Each of [`STEPS`]' time this interval.
     steps: [Duration; STEPS.len()],
+    /// Time in Shield's checks this interval.
+    shield: Duration,
     /// The process's CPU time at the interval's start, where known.
     cpu: Option<Duration>,
     file: Option<File>,
@@ -85,6 +91,7 @@ impl ServerStats {
             idle_frames: 0,
             lowest_rate: u32::MAX,
             steps: [Duration::ZERO; STEPS.len()],
+            shield: Duration::ZERO,
             cpu: process_cpu_time(),
             file,
         })
@@ -96,9 +103,19 @@ impl ServerStats {
     }
 
     /// After each frame, which took `took` to run (not counting the wait),
-    /// at `rate` frames a second, with `laps` its steps.
-    pub fn frame(&mut self, took: Duration, laps: &Laps, rate: u32, network: &Network, sim: &Sim) {
+    /// at `rate` frames a second, with `laps` its steps and `shield` the
+    /// time in Shield's checks.
+    pub fn frame(
+        &mut self,
+        took: Duration,
+        laps: &Laps,
+        rate: u32,
+        shield: Duration,
+        network: &Network,
+        sim: &Sim,
+    ) {
         self.frames.push(took.as_secs_f64() * 1000.0);
+        self.shield += shield;
         if is_spike(took, rate) {
             self.spikes += 1;
         }
@@ -163,6 +180,7 @@ impl ServerStats {
         let idle = std::mem::take(&mut self.idle_frames) as f64 / count;
         let rate = std::mem::replace(&mut self.lowest_rate, u32::MAX);
         self.steps = [Duration::ZERO; STEPS.len()];
+        let shield_ms = std::mem::take(&mut self.shield).as_secs_f64() * 1000.0 / count;
 
         let cpu_text = match cores {
             Some(cores) => format!(
@@ -183,7 +201,7 @@ impl ServerStats {
         println!(
             "[{t:6.1} s] {players} players; {fps:.0} frames a second{}{}, frame mean {mean:.2} ms, p50 {:.2}, \
              p95 {:.2}, p99 {:.2}, max {:.2}, {overruns} over their budget, {spikes} over twice; {cpu_text}; {memory_text}; \
-             network {:.3} ms, send {:.3} ms, physics {:.3} ms, scripts {:.3} ms a frame; \
+             network {:.3} ms, send {:.3} ms, physics {:.3} ms, scripts {:.3} ms, Shield {shield_ms:.3} ms a frame; \
              round trip p50 {:.0} ms, max {:.0}; loss {:.1}%; sending {:.1} KB/s \
              ({:.1} per player), receiving {:.1} KB/s; {instances} Instances, Lua {:.1} MB; {flags} flags",
             if idle > 0.0 {
@@ -234,6 +252,7 @@ impl ServerStats {
                 "network_send_ms": step_ms[1],
                 "physics_ms": step_ms[2],
                 "scripts_ms": step_ms[3],
+                "shield_ms": shield_ms,
                 "rtt_p50_ms": percentile(&rtts, 0.5),
                 "rtt_max_ms": percentile(&rtts, 1.0),
                 "loss_mean": loss,

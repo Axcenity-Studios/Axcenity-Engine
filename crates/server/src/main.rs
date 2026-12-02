@@ -996,7 +996,8 @@ fn main() -> Result<()> {
             continue;
         }
         if let Some(stats) = &mut stats {
-            stats.frame(started.elapsed(), &laps, rate, &server.network, &server.sim);
+            let shield = server.network.take_shield_time();
+            stats.frame(started.elapsed(), &laps, rate, shield, &server.network, &server.sim);
         }
         if let Some(health) = &mut health {
             let players = player_count(&server.sim.world);

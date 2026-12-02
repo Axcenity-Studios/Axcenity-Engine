@@ -153,6 +153,8 @@ mod replication_tests;
 #[cfg(test)]
 mod secure_tests;
 #[cfg(test)]
+mod shield_load_tests;
+#[cfg(test)]
 mod shield_detection_tests;
 #[cfg(test)]
 mod shield_enforcement_tests;
