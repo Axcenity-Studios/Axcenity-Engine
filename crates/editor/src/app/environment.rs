@@ -11,6 +11,24 @@ use super::*;
 use crate::environment_presets::EnvironmentAction;
 
 impl EditorApp {
+    /// Applies what the viewport's wind dial did: a new `GlobalWind` on
+    /// the Workspace (a drag is one undo step, as the Properties panel's
+    /// are), or hiding the dial.
+    pub(in crate::app) fn wind_dial_action(&mut self, action: crate::viewport::WindDialAction) {
+        match action {
+            crate::viewport::WindDialAction::Set(wind) => {
+                let workspace = self.world.workspace();
+                self.change(
+                    workspace,
+                    Field::Property("GlobalWind"),
+                    "Change Wind".to_owned(),
+                    vec![Edit::Property("GlobalWind", Value::Vector3(wind))],
+                );
+            }
+            crate::viewport::WindDialAction::Hide => self.wind_dial = false,
+        }
+    }
+
     pub(in crate::app) fn environment_action(&mut self, action: EnvironmentAction) {
         match action {
             EnvironmentAction::Apply(name) => self.apply_environment_preset(&name),
