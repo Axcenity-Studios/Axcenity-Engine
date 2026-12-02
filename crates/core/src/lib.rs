@@ -7,6 +7,7 @@
 //! - [`CollisionGroups`] is the project's collision groups, kept by the world.
 //! - [`UiSettings`] is the player's game UI settings (text scale, contrast, motion), kept by the world.
 //! - [`prefab`] links placed copies to their prefab files and works out their overrides.
+//! - [`schema`] describes Instance properties: so far the enums they hold.
 //! - [`Value`] is a typed property value, such as a [`Vector3`] or [`Color3`].
 
 pub mod ability;
@@ -30,6 +31,7 @@ pub mod memory;
 pub mod prefab;
 pub mod renames;
 mod revisions;
+pub mod schema;
 mod sequence;
 pub mod sound;
 pub mod spline;

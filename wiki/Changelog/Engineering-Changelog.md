@@ -13,6 +13,7 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 
 ## 2026-12-02
 
+- **One list of property enums** ([ADR-0059](../Architecture/Architecture-Decisions/ADR-0059-One-Schema-Of-Instance-Properties-In-Core.md), feature expansion AE-00.1, R25, EA01-7): `core::schema::PROPERTY_ENUMS` lists the 22 enums properties hold as `Value::EnumItem`; scripts' `EnumType::item_names` and the editor's `enum_items` read it instead of their own copies. `World::set_property` and world files refuse an item its enum lacks or one of another enum (`PropertyError::BadEnumItem`). `docs/architecture/data-model.md`.
 - **Axcenity Shield, Phase 10** ([ADR-0057](../Architecture/Architecture-Decisions/ADR-0057-Shield-Is-A-Policy-Layer-Over-The-Existing-Server-Authority.md)): exports and signed rule bundles, Shield's side of a future Hub with nothing hosted.
   - `ShieldExport` (`*.shield-export.json`) holds a server's evidence and bans. Its manifest carries the source, profile, content hash and the SHA-256 of each part, so damage or an edit is refused. It's written by `axcenity-server --shield-export` or the console's `export`.
   - The console's `bans import` takes in only bans of Steam-proved players that are in force (`BanList::import`, `Network::import_bans`). A key-proved UserId means that player only on the server that saw the key. A ban is never imported twice.
