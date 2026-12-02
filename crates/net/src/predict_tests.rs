@@ -102,11 +102,18 @@ fn moves_and_answers_survive_the_wire() {
         feet: [1.0, 2.0, 3.0],
         facing: 90.0,
         rising: -4.0,
-        flags: 1 | 4,
+        flags: 1 | 4 | 16,
+        run: [3.0, -8.0],
+        timers: [0.25, 0.1],
+        jumps: 2,
     };
     assert_eq!(Moved::from_bytes(&moved.to_bytes()), Some(moved));
     let state = moved.state();
     assert!(state.grounded && state.crouched && !state.airborne);
+    // AP2b's movement feel goes too.
+    assert_eq!(state.feel.run, [3.0, -8.0]);
+    assert_eq!((state.feel.since_ground, state.feel.buffer), (0.25, 0.1));
+    assert!(state.feel.jumps == 2 && state.feel.held && !state.feel.cut);
 }
 
 #[test]

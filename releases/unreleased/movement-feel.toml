@@ -1,0 +1,9 @@
+category = "feature"
+subsystem = "physics"
+title = "Movement feel settings for characters"
+details = "Character controllers have nine new settings for how moving feels. Acceleration and Deceleration make speeding up and stopping take time. AirControl sets how much a jump can be steered. CoyoteTime lets a jump work just after walking off an edge, and JumpBuffer keeps a Jump pressed just before landing. MaxJumps allows double jumps, JumpCutoff makes a tap hop lower than a hold, and TerminalVelocity caps falling speed. With GroundFriction, characters slide on Ice. Every default is how characters moved before, so existing games are unchanged. Multiplayer predicts them and the server's checks allow them. Games on this version can't play with older ones (network protocol 25)."
+features = ["gameplay.humanoid"]
+prs = []
+stability = "experimental"
+public = true
+evidence = "verified"

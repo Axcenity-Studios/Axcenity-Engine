@@ -134,6 +134,78 @@ FirstPersonController.PushForce: number
 
 How hard the character pushes the loose (unanchored) parts it walks into, in force units: each step a part gains PushForce × the step's seconds ÷ its assembly's mass in speed, never more than the character walks into it. 0 (the default) doesn't push, so loose parts stop the character like walls. Around 1500 slides a 1 × 1 × 1 Plastic crate ahead at WalkSpeed; a part far heavier than the push holds still.
 
+#### Acceleration
+
+```luau
+FirstPersonController.Acceleration: number
+```
+
+How fast the character speeds up toward the way it's asked to go, in units a second squared. 0 (the default) reaches its speed at once, as characters always have. 100 reaches WalkSpeed 16 in about a sixth of a second.
+
+#### Deceleration
+
+```luau
+FirstPersonController.Deceleration: number
+```
+
+How fast the character slows down when nothing asks it to move, in units a second squared. 0 (the default) stops at once. Below Acceleration it slides to a stop.
+
+#### AirControl
+
+```luau
+FirstPersonController.AirControl: number
+```
+
+0 to 1: how much steering the character has in the air, as a share of what Acceleration and Deceleration give it on the ground. 1 (the default) steers in the air as on the ground; 0 keeps the speed it left the ground with.
+
+#### CoyoteTime
+
+```luau
+FirstPersonController.CoyoteTime: number
+```
+
+Seconds after walking off an edge that a jump still works, as if from the ground. 0 (the default) jumps only from the ground. 0.1 is forgiving without being noticed.
+
+#### JumpBuffer
+
+```luau
+FirstPersonController.JumpBuffer: number
+```
+
+Seconds a Jump pressed in the air is kept: landing within that time jumps at once. 0 (the default) keeps none (holding Jump through the landing still jumps again).
+
+#### MaxJumps
+
+```luau
+FirstPersonController.MaxJumps: number
+```
+
+How many jumps the character makes before it lands again, the first one included; each in the air needs Jump pressed again. 1 (the default) is one jump; 2 is a double jump.
+
+#### JumpCutoff
+
+```luau
+FirstPersonController.JumpCutoff: number
+```
+
+0 to 1: how much of its rising speed a jump loses when Jump is let go before the top, so a tap hops lower than a hold. 0 (the default) always jumps JumpHeight; a script's jump is never cut.
+
+#### TerminalVelocity
+
+```luau
+FirstPersonController.TerminalVelocity: number
+```
+
+The fastest the character falls, in units a second. 0 (the default) has no limit.
+
+#### GroundFriction
+
+```luau
+FirstPersonController.GroundFriction: number
+```
+
+Above 0, speeding up and slowing down (Acceleration and Deceleration) scale with how much the ground under the feet grips, against Plastic's friction, times this: on Ice a character slides. 0 (the default) grips the same everywhere.
+
 #### Sit
 
 ```luau

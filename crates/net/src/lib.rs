@@ -97,7 +97,7 @@ pub use terrain_sync::{CHUNKS_PER_FRAME, TerrainSync, WireFoliage, WireTerrainCh
 
 /// The network protocol's version: games on different ones can't play
 /// together, and the handshake says so. Raise it when a message changes.
-pub const PROTOCOL_VERSION: u32 = 24;
+pub const PROTOCOL_VERSION: u32 = 25;
 /// A chat message as sent on: trimmed, at most 200 characters, and not
 /// empty, whatever a modified client sends.
 pub(crate) fn chat_text(text: &str) -> Option<String> {
@@ -131,6 +131,8 @@ mod decode_fuzz_tests;
 mod emulate_tests;
 #[cfg(test)]
 mod face_sync_tests;
+#[cfg(test)]
+mod feel_tests;
 #[cfg(test)]
 mod lag_tests;
 #[cfg(test)]

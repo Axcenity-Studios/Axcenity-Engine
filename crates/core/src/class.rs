@@ -4056,6 +4056,28 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         // walks into, in force units (mass times units a second squared);
         // 0 doesn't push, and loose parts are walls, as before.
         ("PushForce", Value::Number(0.0)),
+        // Advanced physics AP2b, how movement feels; each default is how
+        // characters always moved. Units a second squared it speeds up at
+        // toward the way it's asked to go, and slows at when let go (0:
+        // at once).
+        ("Acceleration", Value::Number(0.0)),
+        ("Deceleration", Value::Number(0.0)),
+        // 0 to 1: how much of that steering it has in the air.
+        ("AirControl", Value::Number(1.0)),
+        // Seconds after walking off an edge that a jump still works, and
+        // that a Jump pressed in the air is kept for landing.
+        ("CoyoteTime", Value::Number(0.0)),
+        ("JumpBuffer", Value::Number(0.0)),
+        // Jumps before landing, the first one included.
+        ("MaxJumps", Value::Number(1.0)),
+        // 0 to 1: how much of its rising speed a jump loses when Jump is
+        // let go early (a short hop).
+        ("JumpCutoff", Value::Number(0.0)),
+        // The fastest it falls, units a second (0: no limit).
+        ("TerminalVelocity", Value::Number(0.0)),
+        // Above 0: speeding up and slowing down scale with how much the
+        // ground grips (Ice slides), times this.
+        ("GroundFriction", Value::Number(0.0)),
         // True while it sits on a Seat. Set false to stand it up.
         ("Sit", Value::Bool(false)),
         // Phase 46. Where a controller that doesn't receive input walks:

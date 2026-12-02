@@ -29,13 +29,14 @@ use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 use axcenity_physics::{GRAVITY, QueryParams, RayHit, gravity, raycast};
 
 pub mod camera;
+mod feel;
 mod predict;
 mod push;
 pub mod rig;
 mod seat;
 mod swim;
 
-pub use predict::{CharacterState, Drive};
+pub use predict::{CharacterState, Drive, FeelState};
 pub use seat::SeatChange;
 
 /// Gap left between the character and a wall or ceiling, in units. Ground
@@ -232,6 +233,21 @@ struct Fall {
     /// True while it swims (AP1d, `swim.rs`): `velocity` is then how fast
     /// it swims up, and it's neither grounded nor airborne.
     swimming: bool,
+    /// How it moved across the ground at its last step, units a second
+    /// (AP2b, `feel.rs`): what a character with momentum speeds up or
+    /// slows down from.
+    run: [f32; 2],
+    /// Seconds since it last stood on the ground (coyote time).
+    since_ground: f32,
+    /// Seconds a Jump pressed in the air is kept for yet (`JumpBuffer`).
+    buffer: f32,
+    /// Jumps since it last stood on the ground (`MaxJumps`).
+    jumps: u8,
+    /// Whether Jump was held at its last step, to tell a press.
+    held: bool,
+    /// True while it rises from a jump Jump still holds, which letting go
+    /// cuts short (`JumpCutoff`).
+    cut: bool,
 }
 
 /// How a crouched character stood, to put back when it stands: each part's
@@ -281,6 +297,9 @@ impl Mode {
 /// What one controller can cross, read from its properties each step.
 struct Limits {
     jump_height: f32,
+    /// The fastest it falls, units a second (`TerminalVelocity`; 0 is no
+    /// limit, as before AP2b).
+    terminal: f32,
     /// Cosine of `MaxSlopeAngle`: ground whose normal points at least this
     /// far up is walkable.
     slope_cos: f32,
@@ -296,6 +315,10 @@ impl Limits {
             .to_radians();
         Self {
             jump_height: number(world, id, "JumpHeight").unwrap_or(7.2).max(0.0),
+            terminal: number(world, id, "TerminalVelocity")
+                .filter(|n| n.is_finite())
+                .unwrap_or(0.0)
+                .max(0.0),
             slope_cos: slope.cos(),
             slope_tan: slope.tan(),
             step: number(world, id, "MaxStepHeight").unwrap_or(1.0).max(0.0),
@@ -665,7 +688,8 @@ impl Controllers {
         // for landing. A controller without input that's moving for the
         // first time settles first, and keeps the request for its next step.
         let settling = view.is_none() && !self.falls.contains_key(&id);
-        let jump = (!settling && take_jump(world, id)) || input.jump;
+        let scripted = !settling && take_jump(world, id);
+        let jump = scripted || input.jump;
         let crouch = wants_crouch(world, id) || input.crouch;
         // What it was driven with, scripts' jump and crouch included.
         if let Some((driven, drive)) = &mut self.driven
@@ -716,6 +740,18 @@ impl Controllers {
             if let Some((x, z)) = move_direction(world, id) {
                 (dx, dz) = (x * speed * dt, z * speed * dt);
             }
+        }
+        // Speeding up, slowing down and steering in the air (AP2b); by
+        // default it goes at the speed asked at once, as it always did.
+        let feel = feel::Feel::read(world, id);
+        if feel.has_momentum() && dt > 0.0 && water.is_none() {
+            let was = self.falls.get(&id).copied().unwrap_or_default();
+            let grip = self
+                .footings
+                .get(&id)
+                .and_then(|footing| feel::friction(world, footing.part));
+            let [vx, vz] = feel.walk(was.run, [dx / dt, dz / dt], was.grounded, grip, dt);
+            (dx, dz) = (vx * dt, vz * dt);
         }
         let rotates = flag(world, id, "AutoRotate");
         if rotates {
@@ -801,14 +837,26 @@ impl Controllers {
             fall.airborne = false;
             fall.velocity = fall.velocity.min(0.0);
         }
-        if jump && fall.grounded {
+        // A press is Jump newly held, or a script's jump.
+        let pressed = scripted || (input.jump && !fall.held);
+        fall.held = input.jump;
+        if feel::jumps(fall, &feel, jump, pressed, dt) {
             // The same launch speed whatever the Workspace's Gravity:
             // JumpHeight is how high it reaches at the default, so in
             // lower gravity characters jump higher, as parts fly.
             fall.velocity = (2.0 * GRAVITY * limits.jump_height).sqrt();
             fall.grounded = false;
             fall.airborne = true;
+            fall.cut = input.jump && feel.cutoff > 0.0;
+        } else if fall.cut && !input.jump && fall.velocity > 0.0 {
+            // Let go early: the jump is cut short (AP2b).
+            fall.velocity *= 1.0 - feel.cutoff;
+            fall.cut = false;
         }
+        if fall.velocity <= 0.0 {
+            fall.cut = false;
+        }
+        let (start_x, start_z) = (body.pivot_x, body.pivot_z);
         let mut pushing = push::Pushing::new(number(world, id, "PushForce").unwrap_or(0.0));
         let slices = (dx.hypot(dz) / MAX_SLICE).ceil().clamp(1.0, MAX_SLICES);
         for _ in 0..slices as usize {
@@ -827,6 +875,9 @@ impl Controllers {
         if dt > 0.0 {
             let pushed = pushing.push(world, assets, dx.hypot(dz) / dt, dt);
             self.pushes.extend(pushed);
+        }
+        if dt > 0.0 {
+            fall.run = [(body.pivot_x - start_x) / dt, (body.pivot_z - start_z) / dt];
         }
         if let Some(speed) = fall.landed.take() {
             self.landings.push((id, speed));
@@ -1729,7 +1780,7 @@ fn move_slice(
             }
         }
     }
-    fly(world, assets, body, fall, ahead, limits.step, dt);
+    fly(world, assets, body, fall, ahead, limits, dt);
 }
 
 /// The first solid hit along a ray, passing through sensors (`CanCollide`
@@ -1955,11 +2006,15 @@ fn fly(
     body: &mut Body,
     fall: &mut Fall,
     ahead: Option<(f32, f32)>,
-    step: f32,
+    limits: &Limits,
     dt: f32,
 ) {
+    let step = limits.step;
     let start = fall.velocity;
     fall.velocity -= gravity(world) * dt;
+    if limits.terminal > 0.0 {
+        fall.velocity = fall.velocity.max(-limits.terminal);
+    }
     let dy = (start + fall.velocity) * 0.5 * dt;
     if dy > 0.0 {
         let origin = Vector3::new(body.pivot_x, body.feet_y + body.height - SKIN, body.pivot_z);
