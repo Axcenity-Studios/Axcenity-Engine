@@ -194,6 +194,8 @@ pub(super) enum Command {
     /// Stream While Editing (roadmap R16.3).
     StreamEditing,
     ViewCube,
+    /// Viewport > Wind Dial.
+    WindDial,
     /// Viewport > Viewport Bar.
     ViewportBar,
     /// Viewport > Ray Tracing Badge.
@@ -854,6 +856,20 @@ impl EditorApp {
             when(project, "Open a project first."),
         );
         add(
+            Command::WindDial,
+            "Wind Dial",
+            "Viewport",
+            &[
+                "Wind",
+                "GlobalWind",
+                "Wind direction",
+                "Wind strength",
+                "Wind sock",
+            ],
+            None,
+            when(project, "Open a project first."),
+        );
+        add(
             Command::ViewportBar,
             "Viewport Bar",
             "Viewport",
@@ -1462,6 +1478,7 @@ impl EditorApp {
                 self.overlays.stream_editing = !self.overlays.stream_editing;
             }
             Command::ViewCube => self.view_cube = !self.view_cube,
+            Command::WindDial => self.wind_dial = !self.wind_dial,
             Command::ViewportBar => self.viewport_bar = !self.viewport_bar,
             Command::RayBadge => self.ray_badge = !self.ray_badge,
             Command::Grid => self.grid = !self.grid,
