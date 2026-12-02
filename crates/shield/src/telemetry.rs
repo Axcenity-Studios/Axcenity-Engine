@@ -449,3 +449,86 @@ pub fn read_evidence_file(path: &Path, most: usize) -> std::io::Result<EvidenceR
     read.events = newest.into();
     Ok(read)
 }
+
+/// The evidence files in a folder, read for an export.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct GatheredEvidence {
+    /// Oldest first.
+    pub events: Vec<SecurityEvent>,
+    /// The files read.
+    pub files: usize,
+    /// Whether older files were left out to stay within the limit.
+    pub cut_short: bool,
+}
+
+/// The events in `folder`'s evidence files (`shield-*.jsonl`), the newest
+/// files first until `most_bytes`, returned oldest first.
+pub fn gather_evidence(folder: &Path, most_bytes: u64) -> std::io::Result<GatheredEvidence> {
+    let mut gathered = GatheredEvidence::default();
+    let entries = match std::fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(gathered),
+        Err(err) => return Err(err),
+    };
+    let mut files: Vec<(SystemTime, u64, PathBuf)> = entries
+        .flatten()
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| name.starts_with(PREFIX) && name.ends_with(EXTENSION))
+        })
+        .filter_map(|entry| {
+            let meta = entry.metadata().ok().filter(|meta| meta.is_file())?;
+            Some((
+                meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
+                meta.len(),
+                entry.path(),
+            ))
+        })
+        .collect();
+    // Newest first, so a limit leaves out the oldest sessions.
+    files.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.2.cmp(&a.2)));
+    let mut bytes = 0u64;
+    let mut sessions: Vec<Vec<SecurityEvent>> = Vec::new();
+    for (_, size, path) in files {
+        if bytes.saturating_add(size) > most_bytes {
+            gathered.cut_short = true;
+            break;
+        }
+        bytes += size;
+        let mut events = Vec::new();
+        for line in BufReader::new(File::open(&path)?).lines() {
+            if let Ok(event) = SecurityEvent::from_json(&line?) {
+                events.push(event);
+            }
+        }
+        gathered.files += 1;
+        sessions.push(events);
+    }
+    gathered.events = sessions.into_iter().rev().flatten().collect();
+    Ok(gathered)
+}
+
+/// Reads the Shield export at `path` (`*.shield-export.json`).
+pub fn read_export_file(path: &Path) -> Result<crate::export::ShieldExport, String> {
+    let size = std::fs::metadata(path)
+        .map_err(|error| format!("couldn't read `{}`: {error}", path.display()))?
+        .len();
+    if size > MOST_EXPORT_BYTES {
+        return Err(format!(
+            "`{}` is {} MiB; an export is read up to {} MiB",
+            path.display(),
+            size / (1024 * 1024),
+            MOST_EXPORT_BYTES / (1024 * 1024)
+        ));
+    }
+    let text = std::fs::read_to_string(path)
+        .map_err(|error| format!("couldn't read `{}`: {error}", path.display()))?;
+    crate::export::ShieldExport::from_json(&text).map_err(|error| error.to_string())
+}
+
+/// The most of an export file that's read.
+pub const MOST_EXPORT_BYTES: u64 = 256 * 1024 * 1024;
+/// The most evidence files' bytes an export gathers: its JSON is bigger.
+pub const MOST_EXPORT_EVIDENCE_BYTES: u64 = 128 * 1024 * 1024;

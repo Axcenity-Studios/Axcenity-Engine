@@ -355,6 +355,52 @@ Settings > Project > Security (`editor/src/app/settings/security.rs`) edits the 
 
 `shield` API: `PolicyDraft` (`new`, `read`, `policy`, `text`, `own_settings`, `change`), `Change`, `weakened`, `step_in_words`, `args_in_words`, `args_from_words`, `Profile::about`, `read_evidence_file`, `EvidenceRead`. `axcenity_project::BuildProfiles::set_sign`.
 
+## Exports and signed rule bundles (Phase 10)
+
+Shield's side of a future Hub, with nothing hosted: a file a server writes to hand its evidence and bans on, and a signed file of rules a server takes in. Both work between servers today by copying files.
+
+- **Exports** (`shield/src/export.rs`, `*.shield-export.json`). `ShieldExport` holds a manifest, the events (oldest first) and every ban with its evidence. The manifest says:
+  - the format and its version;
+  - the engine that wrote it, and when;
+  - the source: the game and the server's certificate fingerprint ("Castle (server 0123-4567-89ab-cdef)"), or "an unsecured server";
+  - the profile and revision;
+  - the game's content hash, and what its developer signature said;
+  - each session's event count, whether older evidence was left out, and the SHA-256 of the events and of the bans.
+
+  `ShieldExport::from_json` refuses a file whose parts don't match their hashes and counts, one from a newer engine, and unknown fields. An export isn't signed. It shows what a server wrote, not who ran it.
+  - `axcenity-server <game> --shield-export <file>` writes one from the saves (or `--data`'s) and quits. It only reads, so it works on a running server's saves too.
+  - The console's `export <file>` writes one on a thread.
+  - Both gather the evidence files newest first, up to 128 MB (`telemetry::gather_evidence`), and write the file whole or not at all.
+- **Taking bans in.**
+  - The console's `bans import <export>` reads an export on a thread, and the frame takes its bans in (`Network::import_bans`, `BanList::import`).
+  - Only bans of players a Steam account proved are taken. A UserId a key proved means that player only on the server that saw the key, so `Key` bans are left out. Address ranges are left out too.
+  - Only bans in force are taken: lifted or ended ones aren't. Each skipped ban is listed with why.
+  - An imported ban keeps its start, end, reason, session and evidence. Its `decided_by` says "imported from <source> (its ban N, by …)".
+  - A ban with the same player and start that's already in the list, even one lifted here, isn't imported again.
+  - Connected players a new ban covers are taken out. The import is recorded as evidence (`action` "import"), and the bans are saved.
+- **Rule bundles** (`shield/src/bundle.rs`, `*.shield-rules.json` with its minisign signature beside it as `.minisig`). A bundle is data only:
+  - rule settings (on, `flag_every_seconds`);
+  - `blocked_content`: content hashes of known-bad builds, with why;
+  - `revoked_keys`: developer keys, at least 16 hex digits, with why;
+  - bans, as in a ban file.
+- **Running under a bundle.** `axcenity-server --shield-rules <file> --shield-rules-key <key|file.pub>` checks the signature with minisign-verify, the same scheme as engine releases. One flag without the other is refused. The server stops, with why, when:
+  - the signature doesn't hold: another key, the file changed after signing, or no `.minisig`;
+  - the bundle doesn't read;
+  - it's from a newer engine;
+  - applying it over `shield.json` would loosen anything `weakened` names. A bundle may only tighten, and there's no flag to let it loosen. A loosening belongs in the game's own `shield.json`, where the Security page asks first;
+  - the game itself is one of its known-bad builds, or is signed by a key it revokes.
+
+  Otherwise the server logs the bundle's name and version and what it changes (`RuleBundle::changes`). A player whose content hash it lists is refused at the door whatever `matching_content` says (`hosting::blocked_build`, recorded under `shield.join.content`). Its bans are imported as above at each start.
+- **The Security page.** "Check rule bundle…" reads a bundle with the minisign public key typed above it. It shows what the bundle would change over the game's policy, and whether a server would take it or why it would refuse. "Open evidence file…" also opens a `.shield-export.json`, showing its manifest in words, its newest events and its bans. A damaged or edited export is refused, with why.
+- Limits:
+  - An export isn't signed.
+  - `history` reads only the server's own evidence files. Another server's UserIds from keys aren't the same players, so its exports stay out.
+  - A server reads its bundle once, at start.
+  - An older bundle signed by the same key can be swapped in. It still only tightens, but it may tighten less than the newest.
+  - Downloading bundles and uploading exports wait for the Hub website.
+
+`shield` API: `ShieldExport`, `ExportManifest`, `ExportSession`, `ExportAbout`, `ExportError`, `EXPORT_EXTENSION`, `gather_evidence`, `GatheredEvidence`, `read_export_file`, `MOST_EXPORT_BYTES`, `MOST_EXPORT_EVIDENCE_BYTES`, `BanList::import`, `ImportReport`, `Shield::import_bans`, `RuleBundle` (`verify`, `load`, `apply`, `changes`, `blocks_content`, `revokes_key`, `source`), `BundleError`, `blocked_build`. `net`: `Network::import_bans`, `Network::set_blocked_content`, `Network::saved_fingerprint`.
+
 ## Tests
 
 - `cargo test -p axcenity-shield`: policy files, invalid policies, profiles (`standard_profile_is_todays_behaviour` pins every Standard number), events and their JSON, evidence, rules, enforcement, telemetry and start-up.
@@ -369,4 +415,18 @@ Settings > Project > Security (`editor/src/app/settings/security.rs`) edits the 
 - Phase 7: `cargo test -p axcenity-shield` covers `integrity_tests` (what each profile does with each content match, the wording for both ends, `matching_content` in `shield.json` and a wrong value, notes never counting, the signature evidence). `axcenity-project`'s `content_hash` tests: a project and the games packed and built from it (block scripts, cooked-only, another console setting) have one hash; an edited script, data file or manifest changes it, media and editing state don't; a file added to a game leaves it alone. `net`: `content` (a key is kept and signs; edited files, another key's claim, a damaged or huge file don't hold), `shield_integrity_tests` (require refuses an edited copy with why on both ends and lets the build in; record lets it in and keeps it; Standard checks none; a host with no hash says so), `wire_tests` (an older Hello still reads, a hash round-trips). `crates/server/tests/shield.rs`: under Strict, `axcenity-bots --cheat content` is refused with why while an honest bot joins; a game signed with a developer key is served under `--require-signed-by` and the same game with a script edited after signing, an unsigned one and one signed by another key aren't.
 - Phase 8: `cargo test -p axcenity-shield` covers `order_tests` (a Script's warning, restriction and ban kept as decided by `script` with its own words; a Script's kick resets the count; an unproved player's ban is a kick; a ban for good needs sure evidence from two rules; orders count toward the cap and a dry run only records them; bad orders refused with why; a player's own evidence for Scripts). `axcenity-script`: `shield_tests` (orders and exceptions queue in order; wrong arguments are errors that say what to pass; a ClientScript can't reach the service by any route; no member lowers protection or can be set; standings as the host shares them, as a copy; `ValidateHit` pauses until the host answers; both signals fire). `net`: `shield_service_tests` (a Script's jetpack exception lets a character fly unflagged until it runs out; a Script warns into the player's chat then bans them, told why, kept as `script`, and hears both actions; an order Shield refuses is a warning and does nothing; a flagged player's score and evidence reach Scripts; `PlayerFlagged` names the rule; a Script's `ValidateHit` accepts a hit and refuses a wild one, which is evidence; a game that never asks for the service shares nothing and kicks at five flags as before) and `tests` (over real UDP, a Script's ban of a player nothing proved kicks them and bans no one, and an order about the host's own player is a warning).
 - Phase 9: `cargo test -p axcenity-shield` covers `editing_tests` (a project with no file is Standard; a change is written and reads back, keeps what the section doesn't show, and a refused one names its field and changes nothing; a damaged file says where; steps, events, currencies and the item attribute added and removed; own settings listed and given way to the profile; a stronger profile weakens nothing, a looser one says each thing it turns off; every loosening of the section's settings and events and ledger is named and tightening isn't; steps and profiles in words; arguments as words keep their limits; an evidence file reads back newest last and skips notes). `axcenity-project`: signing switched on a built-in and a project profile, the rest kept, errors for no profile or a damaged file. Editor: `settings::security` (a stronger change saves at once; a weaker one waits for Save anyway and says what it turns off; a refused one writes nothing; a damaged file is shown, never overwritten, and read again when fixed) and the Security page drawn with a project, in Play with evidence (`settings/tests.rs`).
+- Phase 10: `cargo test -p axcenity-shield` covers `exchange_tests`:
+  - an export round trips with its manifest, and an edited event, an edited or removed ban, a cut file, a newer format or an unknown field is refused;
+  - an import takes only Steam bans in force, says why for each other one, and never takes the same ban twice, even after it was lifted here;
+  - `Shield::import_bans` records the import;
+  - a bundle signed by the named key is taken, and one signed by another key or edited after signing isn't;
+  - a bad hash, a short key, a newer format, an unknown field or no name is refused;
+  - a bundle turns rules on and makes them flag sooner, but turning one off or making it flag later is refused with why;
+  - a bundle says what it changes, and its bans import like an export's;
+  - evidence is gathered newest sessions first up to a limit.
+
+  `net`: `shield_integrity_tests` (a known-bad build is refused even under Standard, and a list set before hosting holds) and `shield_enforcement_tests` (imported bans take their player out, turn them away and are saved). `crates/server/tests/shield_exchange.rs` runs the real server:
+  - under a signed bundle, a `--cheat content` bot running a listed build is refused while an honest bot joins, and the bundle's ban is imported;
+  - the console's `export` and `--shield-export` write exports that another server's `bans import` takes in;
+  - a bundle signed by another key, edited, unsigned, loosening, or naming the server's own build stops it with why. The editor's `security` tests check a bundle with and without its key and open an export.
 - `crates/server/tests/shield.rs` runs the real server with a policy and with a damaged one, and kicks `axcenity-bots --cheat forge` (fires every NetworkEvent in SharedStorage with a million and its sword) from a game whose Scripts believe it, while two honest bots play on. Under a Strict `shield.json`, two bots join a secured server while a bot is refused by the same game hosted `--insecure`, with why in its report and the server's log. `axcenity-bots --cheat rejoin` forges and leaves and joins again every 2 seconds, and is kicked anyway (without carry-over it never is). Under Enhanced, `--flood junk` cools 127.0.0.1 off while players already in play on. `tests/operations.rs` kicks `axcenity-bots --cheat teleport` as well as MP3b's cheats. Phase 6: a `shield.json` ladder warns `--cheat rejoin` then bans it; the same bot back with its key (`axcenity-bots --key-folder`) is refused at the door, two honest bots play on, the console's `bans` and `history` show it, a restarted server reads the ban file, and `unban` needs a reason.
