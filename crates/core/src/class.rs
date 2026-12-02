@@ -1238,6 +1238,10 @@ impl ClassName {
                 // On, players joining are put on it (on the one with the
                 // fewest players, when several are).
                 ("AutoAssignable", Value::Bool(true)),
+                // The faction its players' characters are in, when theirs
+                // has no `Faction` attribute (feature expansion AE-01.1).
+                // Empty: none.
+                ("Faction", Value::String(String::new())),
             ],
             ClassName::IntValue | ClassName::NumberValue => vec![("Value", Value::Number(0.0))],
             ClassName::StringValue => vec![("Value", Value::String(String::new()))],
@@ -2181,6 +2185,9 @@ impl ClassName {
                 // Tags, separated by commas, that stop it activating while
                 // its holder has any of them (such as "Stunned").
                 ("BlockedByTags", Value::String(String::new())),
+                // A condition (JSON, `gameplay::condition`) its holder must
+                // meet to activate it. Empty: none (AE-01.1).
+                ("Requires", Value::String(String::new())),
                 // Tags, separated by commas, its holder has while it's
                 // active.
                 ("GrantsTags", Value::String(String::new())),

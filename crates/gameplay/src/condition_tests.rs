@@ -79,7 +79,7 @@ fn a_bad_condition_says_which_part_is_wrong() {
     );
     assert_eq!(
         error(r#"{ "colour": "red" }"#),
-        "a condition needs one of all, any, not, tag or attribute; this one has colour"
+        "a condition needs one of all, any, not, tag, attribute, faction or relation; this one has colour"
     );
     assert_eq!(
         error(r#"{ "all": { "tag": "A" } }"#),

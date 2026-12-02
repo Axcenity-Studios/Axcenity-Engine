@@ -1,18 +1,19 @@
 //! `game:GetService("GameplayService")` (feature expansion AE-01.1): the
 //! gameplay framework's shared calls. So far `Check(condition, subject,
 //! other?)`, which tests a [`Condition`] (a JSON string or a Lua table)
-//! and returns `true`, or `false` and why not. Both sides have it; a
+//! against the World and the project's factions table and returns `true`,
+//! or `false` and why not. Both sides have it; a
 //! ClientScript reads what its device has replicated.
 
-use std::collections::HashMap;
+use std::rc::Rc;
 
 use axcenity_script::lent_world;
-use axcenity_script::system::type_name;
+use axcenity_script::system::{self, type_name};
 use axcenity_script::{GameSystem, LuaInstance};
 use mlua::{FromLua, IntoLua, Lua, MetaMethod, MultiValue, UserData, UserDataMethods, Value};
 use serde_json::Value as Json;
 
-use crate::condition::Condition;
+use crate::condition::{self, Condition, Facts};
 
 /// The GameplayService system. Both sides have one.
 #[derive(Clone, Copy, Default)]
@@ -21,10 +22,6 @@ pub struct GameplayService;
 /// The service, as scripts see it.
 #[derive(Clone, Copy)]
 struct LuaGameplayService;
-
-/// Conditions given as text, parsed once per side (or why they can't be).
-#[derive(Default)]
-struct Parsed(HashMap<String, Result<Condition, String>>);
 
 /// The most a condition table may nest, so a table that holds itself
 /// can't loop.
@@ -41,9 +38,11 @@ impl UserData for LuaGameplayService {
                     None | Some(Value::Nil) => None,
                     Some(value) => Some(instance_arg(lua, value, "the other")?),
                 };
+                let assets = system::assets(lua);
                 let world = lent_world(lua)?;
+                let facts = Facts::with_assets(&world, &assets);
                 let mut out = MultiValue::new();
-                match condition.check(&world, subject, other) {
+                match condition.check_in(&facts, subject, other) {
                     Ok(()) => out.push_back(Value::Boolean(true)),
                     Err(why) => {
                         out.push_back(Value::Boolean(false));
@@ -69,25 +68,13 @@ fn instance_arg(lua: &Lua, value: Value, what: &str) -> mlua::Result<axcenity_co
 
 /// The condition a script gave: JSON text (parsed once and kept) or a
 /// table.
-fn condition_arg(lua: &Lua, value: Value) -> mlua::Result<Condition> {
+fn condition_arg(lua: &Lua, value: Value) -> mlua::Result<Rc<Condition>> {
     let bad = |why: String| mlua::Error::runtime(format!("GameplayService:Check: {why}"));
     match value {
-        Value::String(text) => {
-            let text = text.to_string_lossy();
-            if lua.app_data_ref::<Parsed>().is_none() {
-                lua.set_app_data(Parsed::default());
-            }
-            let mut parsed = lua.app_data_mut::<Parsed>().expect("set just above");
-            parsed
-                .0
-                .entry(text.clone())
-                .or_insert_with(|| Condition::parse(&text))
-                .clone()
-                .map_err(bad)
-        }
+        Value::String(text) => condition::parsed(&text.to_string_lossy()).map_err(bad),
         Value::Table(_) => {
             let json = to_json(lua, &value, 0).map_err(bad)?;
-            Condition::from_json(&json).map_err(bad)
+            Condition::from_json(&json).map(Rc::new).map_err(bad)
         }
         other => Err(bad(format!(
             "the condition is JSON text or a table, not a {}",
