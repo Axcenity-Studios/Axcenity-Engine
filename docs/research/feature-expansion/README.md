@@ -157,5 +157,8 @@ A subphase is **done** only when its acceptance criteria pass, or the outstandin
 |---|---|---|---|
 | 2026-12-02 | Phase 0 | Inventory, gap analysis, dependency map, overlap, debt, security, baselines, licences, hardware, order and decisions written; nothing built or run | This folder; base `main` `51d15fd` |
 | 2026-12-02 | Approval | Paul approved the plan with all recommended defaults (AE-D1 to AE-D14) | Decision card in the project thread, 03:36 UTC |
+| 2026-12-02 | AE-01 design | [ae-01-gameplay.md](ae-01-gameplay.md): AE-01.1's shared foundations (tags, stats, stacking, conditions, factions, IDs, table kinds); Decision S (stats) asked | Design only |
+| 2026-12-02 | AE-01.1 tags | Hierarchical tags: `tag_is_under`, `World::tagged_under`, Lua `HasTagUnder` and `GetTaggedUnder`; `BlockedByTags` matches hierarchically | core, script and gameplay tests |
+| 2026-12-02 | AE-01.1 conditions | `gameplay::condition` (`all`, `any`, `not`, `tag`, `attribute`; parsed once, says why not) and `GameplayService:Check` on both sides | gameplay condition tests, incl. one through Lua |
 | 2026-12-02 | AE-00.1a | One list of property enums: `core::schema::PROPERTY_ENUMS` (22 enums), read by scripts and the editor; `World::set_property` and world files refuse bad items. ADR-0059 records the schema steps (enums, `PropertyInfo`, readers) | `schema_tests`, `world_file` and `joint_tests` tests; core, project, script and gameplay suites pass in the cloud |
 | 2026-12-02 | AE-00.1b | `PropertyInfo` (`schema::properties`, `property`): default, enum items, motion, script read-only reason; read-only rules of stored properties moved from `script` and `gameplay` into `schema::SCRIPT_READ_ONLY` | `schema_tests`; core, script, gameplay and player suites |
