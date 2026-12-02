@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::terrain_studio::grass::GRASS_PRESETS;
-use crate::terrain_studio::grass::grass_layers;
+use crate::terrain_studio::grass::{grass_layers, painted_grass};
 
 #[test]
 fn a_grass_preset_adds_a_selected_layer_as_one_step() {
@@ -53,4 +53,140 @@ fn every_grass_preset_sets_only_grass_layer_properties() {
                 .unwrap_or_else(|e| panic!("{}: {property}: {e:?}", preset.name));
         }
     }
+}
+
+fn grass_app(name: &str) -> (EditorApp, InstanceId, std::path::PathBuf) {
+    let parent = std::env::temp_dir().join(format!(
+        "axcenity-editor-grass-brush-{name}-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&parent);
+    std::fs::create_dir_all(&parent).unwrap();
+    let folder = axcenity_project::create_project(&parent, "Grass Brush Test").unwrap();
+    let mut app = EditorApp::new(Some(&folder));
+    app.terrain_action(TerrainAction::Create {
+        width: 64.0,
+        length: 64.0,
+        height: 16.0,
+        samples: 33,
+    });
+    let terrain = app.terrain.target.expect("the new terrain is the target");
+    (app, terrain, parent)
+}
+
+fn stroke(app: &mut EditorApp, at: Vec3, shift: bool) {
+    let modifiers = if shift {
+        egui::Modifiers::SHIFT
+    } else {
+        egui::Modifiers::NONE
+    };
+    for (pressed, down, released) in [(true, true, false), (false, false, true)] {
+        app.terrain_pointer(TerrainPointer {
+            point: Some(at),
+            pressed,
+            down,
+            released,
+            seconds: 1.0 / 60.0,
+            modifiers,
+            ..Default::default()
+        });
+    }
+}
+
+fn wind(app: &EditorApp) -> Value {
+    app.world
+        .get(app.world.workspace())
+        .unwrap()
+        .property("GlobalWind")
+        .cloned()
+        .unwrap()
+}
+
+/// Paul (2026-12-02): grass as a terrain tool, painting any grass type,
+/// swaying in the wind on its own.
+#[test]
+fn the_grass_brush_paints_a_type_that_sways_saves_undoes_and_shift_erases() {
+    let (mut app, terrain, parent) = grass_app("paint");
+    let calm = wind(&app);
+    app.terrain.pick(Some(TerrainTool::Grass));
+    app.terrain.brush.radius = 4.0;
+    app.terrain.brush.strength = 1.0;
+    app.terrain.brush.falloff = 0.0;
+    // Picking a type adds it as a painted layer, with a breeze, in one step.
+    let tall = GRASS_PRESETS
+        .into_iter()
+        .find(|p| p.name == "Tall Grass")
+        .unwrap();
+    app.terrain_action(TerrainAction::PaintGrass(tall));
+    let painted = painted_grass(&app.world, terrain);
+    assert_eq!(painted.len(), 1);
+    let (layer, slot) = painted[0];
+    assert_eq!(app.terrain.grass_type, Some(layer));
+    assert_eq!(app.world.get(layer).unwrap().name(), "Tall Grass");
+    assert_eq!(app.history.undo_label(), Some("Add Tall Grass Grass"));
+    assert_ne!(wind(&app), calm, "a calm world gets a breeze");
+    // Picking it again picks the same layer, no new step.
+    app.terrain_action(TerrainAction::PaintGrass(tall));
+    assert_eq!(painted_grass(&app.world, terrain).len(), 1);
+    assert_eq!(app.history.undo_label(), Some("Add Tall Grass Grass"));
+    // It grows only where painted.
+    stroke(&mut app, Vec3::ZERO, false);
+    assert_eq!(app.history.undo_label(), Some("Paint Tall Grass"));
+    let data = app.world.terrain(terrain).unwrap();
+    assert_eq!(data.grass_at(16, 16, slot), 1.0);
+    assert_eq!(data.grass_at(1, 1, slot), 0.0);
+    // It saves with the terrain.
+    assert!(app.save());
+    let project = app.project.as_ref().unwrap().folder.clone();
+    assert!(
+        project
+            .join("assets/terrain/Terrain/grass-1-4.png")
+            .exists()
+    );
+    // Shift erases.
+    stroke(&mut app, Vec3::ZERO, true);
+    assert_eq!(app.history.undo_label(), Some("Erase Grass"));
+    assert!(!app.world.terrain(terrain).unwrap().has_grass());
+    app.undo();
+    assert!(app.world.terrain(terrain).unwrap().has_grass());
+    app.undo();
+    assert!(!app.world.terrain(terrain).unwrap().has_grass());
+    // Undoing the type takes the layer and the breeze away together.
+    app.undo();
+    assert!(painted_grass(&app.world, terrain).is_empty());
+    assert_eq!(wind(&app), calm);
+    std::fs::remove_dir_all(parent).unwrap();
+}
+
+#[test]
+fn painting_with_no_type_starts_a_wild_meadow_and_each_type_gets_its_own_slot() {
+    let (mut app, terrain, parent) = grass_app("slots");
+    app.terrain.pick(Some(TerrainTool::Grass));
+    app.terrain.brush.radius = 3.0;
+    stroke(&mut app, Vec3::ZERO, false);
+    let painted = painted_grass(&app.world, terrain);
+    assert_eq!(painted.len(), 1);
+    assert_eq!(app.world.get(painted[0].0).unwrap().name(), "Wild Meadow");
+    assert!(
+        app.world
+            .terrain(terrain)
+            .unwrap()
+            .has_grass_in(painted[0].1)
+    );
+    for preset in GRASS_PRESETS {
+        app.terrain_action(TerrainAction::PaintGrass(preset));
+    }
+    let painted = painted_grass(&app.world, terrain);
+    assert_eq!(painted.len(), GRASS_PRESETS.len());
+    let mut slots: Vec<usize> = painted.iter().map(|&(_, slot)| slot).collect();
+    slots.sort_unstable();
+    slots.dedup();
+    assert_eq!(slots.len(), GRASS_PRESETS.len(), "one slot each");
+    // A GrassLayer selected in Explorer edits its terrain.
+    app.terrain.target = None;
+    assert_eq!(
+        crate::terrain_studio::terrain_of(&app.world, painted[2].0),
+        Some(terrain)
+    );
+    std::fs::remove_dir_all(parent).unwrap();
 }
