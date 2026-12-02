@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "editor"
+title = "Realistic trees: twig-spray leaves, full PBR bark and leaves, and a species gallery in the Tree Studio"
+details = "Every built-in tree species was remade to look like a real tree. Leaves are now twigs of real-size leaves (one atlas per leaf kind: broad, small, willow, autumn, pine and spruce needles) in calibrated natural colours instead of oversized, saturated single leaves, and crowns are denser. Bark and leaves carry colour, normal and roughness/occlusion maps, so close up you see the bark's grooves and each leaf's veins and sheen. The Tree Studio opens to a gallery of grown pictures of each species (and the project's own recipes) instead of a plain list, and its Species menu shows the same pictures. Trees already in a project keep their saved recipe; pick the species again (or Reset) for the new look."
+features = ["editor.building-tools"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
