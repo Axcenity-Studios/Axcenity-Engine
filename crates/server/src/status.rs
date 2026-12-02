@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 const FRAMES: usize = 600;
 
 /// The last [`FRAMES`] frames' work (not the rest between them).
-#[derive(Default)]
+#[derive(Clone, Debug, Default)]
 pub struct FrameTimes {
     frames: Vec<f32>,
     next: usize,
@@ -42,6 +42,17 @@ impl FrameTimes {
 
     pub fn p99_ms(&self) -> f64 {
         f64::from(crate::health::percentile_99(&self.frames))
+    }
+
+    /// Every room's recent frames as one (a multi-room server's `status`).
+    pub fn together<'a>(all: impl IntoIterator<Item = &'a FrameTimes>) -> FrameTimes {
+        FrameTimes {
+            frames: all
+                .into_iter()
+                .flat_map(|times| times.frames.iter().copied())
+                .collect(),
+            next: 0,
+        }
     }
 }
 

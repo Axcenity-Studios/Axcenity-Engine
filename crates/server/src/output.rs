@@ -12,8 +12,11 @@
 //!
 //! Lifecycle lines start with a marker a panel's console rules can match
 //! (Pelican's "done" string, a log alert): `[READY]` once players can
-//! join, `[PLAYER_JOIN]` and `[PLAYER_LEAVE]`. They go to standard output
-//! in both formats; as JSON the marker is also the line's `marker` field.
+//! join, `[PLAYER_JOIN]` and `[PLAYER_LEAVE]`, and on a multi-room server
+//! `[ROOM_SPAWNED]` and `[ROOM_DESTROYED]` (a room's network lines also
+//! name it: `room <id>: ` in text, `room` in JSON). They go to standard
+//! output in both formats; as JSON the marker is also the line's `marker`
+//! field.
 
 use std::sync::OnceLock;
 
@@ -55,6 +58,10 @@ pub enum Marker {
     Ready,
     PlayerJoin,
     PlayerLeave,
+    /// A room of a multi-room server opened.
+    RoomSpawned,
+    /// A room closed (its server stopped).
+    RoomDestroyed,
 }
 
 impl Marker {
@@ -63,6 +70,8 @@ impl Marker {
             Marker::Ready => "READY",
             Marker::PlayerJoin => "PLAYER_JOIN",
             Marker::PlayerLeave => "PLAYER_LEAVE",
+            Marker::RoomSpawned => "ROOM_SPAWNED",
+            Marker::RoomDestroyed => "ROOM_DESTROYED",
         }
     }
 }
@@ -127,12 +136,28 @@ pub fn script(level: Level, message: &str, trace: &[String]) {
 /// A line of the network's log (`Network::take_log`). Joins and leaves
 /// carry their lifecycle marker and go to standard output.
 pub fn network(text: &str) {
+    network_in(None, text);
+}
+
+/// A network log line from `room` (a multi-room server's), or the one
+/// world's.
+pub fn network_in(room: Option<&str>, text: &str) {
     if is_json() {
-        println!("{}", network_json(text));
-    } else if let Some(marker) = join_or_leave(text) {
-        println!("[{}] {text}", marker.as_str());
-    } else {
-        eprintln!("{text}");
+        let mut line = network_json(text);
+        if let (Some(room), Some(fields)) = (room, line.as_object_mut()) {
+            fields.insert("room".to_owned(), json!(room));
+        }
+        println!("{line}");
+        return;
+    }
+    let marker = join_or_leave(text);
+    let text = match room {
+        Some(room) => format!("room {room}: {text}"),
+        None => text.to_owned(),
+    };
+    match marker {
+        Some(marker) => println!("[{}] {text}", marker.as_str()),
+        None => eprintln!("{text}"),
     }
 }
 

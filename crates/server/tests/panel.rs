@@ -59,7 +59,12 @@ fn a_panel_starts_it_from_the_environment_and_stops_it_over_rcon() {
     let ready = wait_for("[READY]");
     assert!(ready.starts_with("[READY] Serving \""), "{ready}");
     assert!(wait_for("frames a second").contains("30 frames a second"));
-    let address = rcon_line.split("RCON on ").nth(1).unwrap().trim().to_owned();
+    let address = rcon_line
+        .split("RCON on ")
+        .nth(1)
+        .unwrap()
+        .trim()
+        .to_owned();
     assert!(address.starts_with("127.0.0.1:"), "{address}");
 
     let stream = TcpStream::connect(&address).unwrap();
