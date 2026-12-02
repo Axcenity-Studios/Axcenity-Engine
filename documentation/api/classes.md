@@ -52,6 +52,7 @@ Instance classes: everything that can be in the tree.
 | [Toggle](classes/Toggle.md) | An on/off switch or checkbox: a click flips its Value. |
 | [Dropdown](classes/Dropdown.md) | A box showing its chosen Value. |
 | [ProgressBar](classes/ProgressBar.md) | A bar filled as far as Value is from MinValue to MaxValue, for health, loading and the like. |
+| [ItemGrid](classes/ItemGrid.md) | The slots of an ItemContainer, drawn from this device's item records: each record's icon (or name), count and durability, or an equipment container's named slots. |
 | [Billboard](classes/Billboard.md) | UI that floats in the world, parented to a Part or MeshPart and drawn on the screen UI overlay. |
 | [Sound](classes/Sound.md) | A sound effect or music track that scripts can play. |
 | [SoundGroup](classes/SoundGroup.md) | An audio bus: the Sounds whose SoundGroup is it, and the SoundGroups inside it, are mixed together at its Volume, through the sound effects inside it. |

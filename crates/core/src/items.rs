@@ -45,6 +45,77 @@ pub fn parse_item_list(text: &str) -> Result<Vec<(String, u32)>, String> {
     Ok(out)
 }
 
+/// The slot names in an `EquipmentSlots` list ("Head, MainHand"), in
+/// order, each once.
+pub fn slot_names(list: &str) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for name in list.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+        if !names.iter().any(|kept| kept == name) {
+            names.push(name.to_owned());
+        }
+    }
+    names
+}
+
+/// One cell of an ItemGrid: an equipment slot's name, and the record in
+/// it, if any.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GridCell {
+    pub slot: Option<String>,
+    pub record: Option<ItemId>,
+}
+
+/// The cells an ItemGrid showing `container` has, in order. Equipment
+/// (`EquipmentSlots`) has a cell per named slot, each holding the record
+/// whose look names that slot. Other containers have a cell per record,
+/// then empty cells up to `Slots` (with no limit, one more empty cell).
+pub fn grid_cells(world: &crate::World, container: InstanceId) -> Vec<GridCell> {
+    let Some(instance) = world.get(container) else {
+        return Vec::new();
+    };
+    let store = world.items();
+    let records = store.records(container);
+    let slots = slot_names(
+        instance
+            .property("EquipmentSlots")
+            .and_then(Value::as_str)
+            .unwrap_or_default(),
+    );
+    if !slots.is_empty() {
+        return slots
+            .into_iter()
+            .map(|slot| {
+                let record = records
+                    .iter()
+                    .find(|r| store.view().look(&r.item).is_some_and(|l| l.slot == slot))
+                    .map(|r| r.id);
+                GridCell {
+                    slot: Some(slot),
+                    record,
+                }
+            })
+            .collect();
+    }
+    let limit = match instance.property("Slots") {
+        Some(Value::Number(n)) if n.is_finite() && *n >= 1.0 => n.floor() as usize,
+        _ => records.len() + 1,
+    };
+    let mut cells: Vec<GridCell> = records
+        .iter()
+        .map(|r| GridCell {
+            slot: None,
+            record: Some(r.id),
+        })
+        .collect();
+    while cells.len() < limit {
+        cells.push(GridCell {
+            slot: None,
+            record: None,
+        });
+    }
+    cells
+}
+
 /// An item record's ID: from the world's counter, never reused, kept
 /// through moves, saves and loads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -74,6 +145,67 @@ impl ItemRecord {
     }
 }
 
+/// How an item looks in an ItemGrid: from its row's `DisplayName`, `Icon`,
+/// `Rarity` and `Durability` columns.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ItemLook {
+    /// What it's called; empty: its key.
+    pub name: String,
+    /// Its image, a project path or asset ID; empty: its name is shown.
+    pub icon: String,
+    /// Free text a stylesheet colours it by (`Common`, `Rare`).
+    pub rarity: String,
+    /// Its full durability, for a durability bar; `None`: it has none.
+    pub durability: Option<f64>,
+    /// The equipment slot it goes in (`EquipSlot`); empty: none.
+    pub slot: String,
+}
+
+/// What this device shows of items: each item's look, and the container
+/// each ItemGrid shows (its `Container`, or the local player's container
+/// named its `ContainerName`). `gameplay` keeps it and `ui` reads it; it's
+/// this device's own, so it's never saved or sent.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ItemView {
+    looks: BTreeMap<String, ItemLook>,
+    grids: BTreeMap<InstanceId, InstanceId>,
+}
+
+impl ItemView {
+    /// How `item` looks, once `gameplay` has read it.
+    pub fn look(&self, item: &str) -> Option<&ItemLook> {
+        self.looks.get(item)
+    }
+
+    pub fn has_look(&self, item: &str) -> bool {
+        self.looks.contains_key(item)
+    }
+
+    pub fn set_look(&mut self, item: &str, look: ItemLook) {
+        self.looks.insert(item.to_owned(), look);
+    }
+
+    /// Forgets every look, so they're read again (the tables changed).
+    pub fn clear_looks(&mut self) {
+        self.looks.clear();
+    }
+
+    /// The container `grid` shows on this device.
+    pub fn container_of(&self, grid: InstanceId) -> Option<InstanceId> {
+        self.grids.get(&grid).copied()
+    }
+
+    /// Sets which container each ItemGrid shows, replacing the last.
+    pub fn set_grids(&mut self, grids: BTreeMap<InstanceId, InstanceId>) {
+        self.grids = grids;
+    }
+
+    /// Each ItemGrid and the container it shows.
+    pub fn grids(&self) -> &BTreeMap<InstanceId, InstanceId> {
+        &self.grids
+    }
+}
+
 /// Every item record in a world, by the container that holds it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ItemStore {
@@ -92,6 +224,8 @@ pub struct ItemStore {
     /// the Players: those players' devices get their records and they may
     /// use them. Not saved.
     opened: BTreeMap<InstanceId, BTreeSet<InstanceId>>,
+    /// What this device's ItemGrids show. Not saved.
+    view: ItemView,
 }
 
 impl ItemStore {
@@ -257,6 +391,15 @@ impl ItemStore {
                 *self.lost.entry(record.item).or_default() += u64::from(record.count);
             }
         }
+    }
+
+    /// What this device's ItemGrids show.
+    pub fn view(&self) -> &ItemView {
+        &self.view
+    }
+
+    pub fn view_mut(&mut self) -> &mut ItemView {
+        &mut self.view
     }
 
     /// Whether no container holds a record.
