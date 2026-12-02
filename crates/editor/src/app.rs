@@ -1068,6 +1068,8 @@ struct OpenProject {
     input_map: axcenity_core::input::InputMap,
     /// The relay and Steam settings as typed (Settings > This project).
     multiplayer: settings::MultiplayerDraft,
+    /// Settings > Security: the project's `shield.json` (Shield Phase 9).
+    security: settings::SecurityState,
     folder: PathBuf,
     stylesheets: Vec<axcenity_ui::Stylesheet>,
     /// Each stylesheet's text as last read or written, by path, to tell the

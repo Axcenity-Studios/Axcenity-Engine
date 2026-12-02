@@ -75,10 +75,13 @@ pub(super) enum SettingsPage {
     /// The open project's own settings, which live in its folder. Listed
     /// apart from the rest, which are the user's.
     Project,
+    /// The project's Axcenity Shield policy, `shield.json`
+    /// (`settings/security.rs`).
+    Security,
 }
 
 impl SettingsPage {
-    const ALL: [SettingsPage; 14] = [
+    const ALL: [SettingsPage; 15] = [
         SettingsPage::Appearance,
         SettingsPage::Typography,
         SettingsPage::Layout,
@@ -93,6 +96,7 @@ impl SettingsPage {
         SettingsPage::TeamCreate,
         SettingsPage::Engine,
         SettingsPage::Project,
+        SettingsPage::Security,
     ];
 
     pub(super) fn label(self) -> &'static str {
@@ -111,6 +115,7 @@ impl SettingsPage {
             SettingsPage::TeamCreate => "Collaborate",
             SettingsPage::Engine => "Engine",
             SettingsPage::Project => "This project",
+            SettingsPage::Security => "Security",
         }
     }
 
@@ -130,6 +135,7 @@ impl SettingsPage {
             SettingsPage::TeamCreate => icons::USERS_THREE,
             SettingsPage::Engine => icons::HAMMER,
             SettingsPage::Project => icons::FOLDER_SIMPLE,
+            SettingsPage::Security => icons::SHIELD_CHECK,
         }
     }
 }
@@ -139,6 +145,7 @@ mod graphics;
 mod memory_budget;
 mod multiplayer;
 mod search;
+mod security;
 
 use crate::widgets::Tip;
 use appearance::*;
@@ -146,6 +153,7 @@ use graphics::*;
 pub(crate) use multiplayer::MultiplayerDraft;
 use search::*;
 pub(super) use search::{SEARCHABLE, find_setting, found, section};
+pub(crate) use security::SecurityState;
 
 /// Whether Settings is open, on which page, and transient Shortcuts UI state.
 #[derive(Default)]
@@ -264,6 +272,7 @@ impl EditorApp {
                                 SettingsPage::TeamCreate => self.team_settings_page(ui),
                                 SettingsPage::Engine => self.engine_page(ui),
                                 SettingsPage::Project => self.project_page(ui),
+                                SettingsPage::Security => self.security_page(ui),
                             });
                         });
                 });
