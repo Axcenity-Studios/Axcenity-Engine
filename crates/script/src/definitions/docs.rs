@@ -4208,6 +4208,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "The data-table row it is, as \"table:key\" (such as \"weapons:sword\"), for scripts to read with DataService. Save slots keep it. Empty for none.",
     ),
     (
+        ClassName::ItemContainer,
+        "Slots",
+        "How many records (slots) it holds; a stack of one item is one record. 0: no limit.",
+    ),
+    (
+        ClassName::ItemContainer,
+        "MaxWeight",
+        "The most its items may weigh together, from each item's Weight column. 0: no limit.",
+    ),
+    (
+        ClassName::ItemContainer,
+        "Accepts",
+        "The item category it takes, and those under it (\"Weapon\" takes Weapon.Sword), from each item's Category column. Empty: any.",
+    ),
+    (
         ClassName::Inventory,
         "Capacity",
         "How many Tools it holds. A full Inventory leaves a touched Tool on the ground, and Add returns false.",
@@ -6510,6 +6525,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::Inventory => {
             "The Tools a character carries, put in the character's Model: up to Capacity Tools as its children, in hotbar order, and Equipped, the one in hand. The default hotbar shows them; number keys, the mouse wheel (while one is in hand) and the controller bumpers pick one. Styled in CSS as `Inventory` (the bar), `Tool` (each slot, `Tool:checked` in hand) and `Tool::key` (its number). Save slots keep it with the world."
+        }
+        ClassName::ItemContainer => {
+            "Holds items as records, not Instances (a player's backpack, a chest): up to Slots records and MaxWeight, of the category Accepts. Scripts change them with ItemService (Give, Take, Move, Split, Swap); both sides read them with ItemService:GetItems. Save slots keep them with the world."
         }
         ClassName::Humanoid => {
             "One front for a character, in its Model. It finds the Model's character controller, Health, Inventory and Animator, making each one that's missing during Play, and its WalkSpeed, RunSpeed, JumpHeight, Sit, PlatformStand, AutoRotate and MoveDirection are the controller's, and Health, MaxHealth, DisplayName and HealthDisplayDistance the Health's: there's one value, so the pieces work the same with or without it. It stores only BreakJointsOnDeath and RagdollOnDeath. Its Animator plays its Idle, Walk, Run, Jump and Fall states, if it has them."

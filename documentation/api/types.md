@@ -35,6 +35,7 @@ Values that aren't Instances, such as Vector3, Transform and Signal.
 | [QuestService](types/QuestService.md) | Quests, from `game:GetService("QuestService")`: rows of the data table `quests` (Title, Description), with objectives from `quest_objectives` (Quest, Kind: Count, Reach or Talk, Target, Count, Text). |
 | [GameplayService](types/GameplayService.md) | The gameplay framework's shared calls (feature expansion AE-01.1), from `game:GetService("GameplayService")`. |
 | [FactionService](types/FactionService.md) | Factions and how they regard each other (feature expansion AE-01.1), from `game:GetService("FactionService")`. |
+| [ItemService](types/ItemService.md) | Items as records (feature expansion AE-01.2), from `game:GetService("ItemService")`. |
 | [PathService](types/PathService.md) | Paths across the game's navigation mesh, the one NavigationAgents and Humanoids' `MoveTo` walk on, from `game:GetService("PathService")`: plan a patrol, check that a target can be reached, or move an NPC of your own. |
 | [Path](types/Path.md) | A walk across the navigation mesh, from `PathService:CreatePath()`. |
 | [ConsoleService](types/ConsoleService.md) | The game's own commands for the Game Console (F9), from `game:GetService("ConsoleService")`. |

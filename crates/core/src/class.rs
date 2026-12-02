@@ -404,6 +404,10 @@ pub enum ClassName {
     /// hand (`Equipped`). The default hotbar shows them while
     /// `HotbarEnabled` is on.
     Inventory,
+    /// Holds item records (feature expansion AE-01.2, `core::items`): a
+    /// player's backpack, a chest. Up to `Slots` records and `MaxWeight`,
+    /// of the category `Accepts`; scripts change them through ItemService.
+    ItemContainer,
     /// One front for a character (Phase 46), in its Model:
     /// it finds (or makes) the Model's controller, Health, Inventory and
     /// Animator, and its properties read and write theirs. It stores none
@@ -637,6 +641,7 @@ impl ClassName {
         ClassName::ClickDetector,
         ClassName::Tool,
         ClassName::Inventory,
+        ClassName::ItemContainer,
         ClassName::Humanoid,
         ClassName::HumanoidDescription,
         ClassName::Ability,
@@ -790,6 +795,7 @@ impl ClassName {
             ClassName::ClickDetector => "Clickable",
             ClassName::Tool => "Tool",
             ClassName::Inventory => "Inventory",
+            ClassName::ItemContainer => "ItemContainer",
             ClassName::Humanoid => "Avatar",
             ClassName::HumanoidDescription => "AvatarLook",
             ClassName::Ability => "Ability",
@@ -3310,6 +3316,15 @@ impl ClassName {
                 // nothing, for a game's own.
                 ("HotbarEnabled", Value::Bool(true)),
             ],
+            ClassName::ItemContainer => vec![
+                // How many records (slots) it holds; 0: no limit.
+                ("Slots", Value::Number(20.0)),
+                // The most its items may weigh together; 0: no limit.
+                ("MaxWeight", Value::Number(0.0)),
+                // The item category it takes (and those under it); empty:
+                // any.
+                ("Accepts", Value::String(String::new())),
+            ],
             ClassName::Humanoid => vec![
                 // On, dying breaks the Model's welds and joints (not its
                 // Ragdolls') and lets its parts fall.
@@ -3586,6 +3601,7 @@ impl ClassName {
             | ClassName::BindableFunction
             | ClassName::Model
             | ClassName::Inventory
+            | ClassName::ItemContainer
             | ClassName::HumanoidDescription
             | ClassName::GroupedParts
             | ClassName::Effect
