@@ -4,7 +4,8 @@ Copies of crates.io releases with small Axcenity fixes, used through
 `[patch.crates-io]` in the workspace `Cargo.toml`. They are left out of the
 workspace (`exclude = ["vendor"]`), so they aren't linted or formatted as ours.
 Each keeps its own license (rapier: Apache-2.0, https://github.com/dimforge/rapier;
-egui-wgpu: MIT OR Apache-2.0, https://github.com/emilk/egui).
+egui-wgpu: MIT OR Apache-2.0, https://github.com/emilk/egui;
+wgpu-hal: MIT OR Apache-2.0, https://github.com/gfx-rs/wgpu).
 Every change is marked `AXCENITY PATCH` in the code.
 
 ## rapier3d 0.36.1
@@ -54,3 +55,33 @@ Copy the new release from `~/.cargo/registry/src/*/egui-wgpu-<version>`
 `pre_present_notify`), and run the editor with `AXCENITY_FRAME_LOG=1` on a
 heavy project, with and without `AXCENITY_FRAME_CALLBACKS=on`
 (`docs/benchmarks.md`). Drop the copy once upstream lets an app choose.
+
+## wgpu-hal 30.0.1
+
+The release as published on crates.io (`.cargo_vcs_info.json` names its
+upstream commit; its `examples` folder, which the build doesn't use, left
+out), with one change:
+
+- `src/dx12/disk_shader_cache.rs` (new) and `src/dx12/device.rs`
+  `load_shader`: DXC's compiled shaders are kept on disk between launches.
+  wgpu keeps DirectX 12 shaders only in memory, so every launch ran naga and
+  DXC again for every shader: about 10 s on all 8 threads at every start on
+  a Radeon 610M, 0.9 s on an RX 9070 XT
+  (`docs/research/cross-platform-expansion/windows-checks.md`). Each shader
+  is a file named by an FNV-1a hash of this wgpu-hal's version, the compile
+  switches, the stage, shader model, entry point and the HLSL naga wrote,
+  and the file holds that key in full: only an exact match is used (as
+  `CompiledShader::Precompiled`, which wgpu-hal already had). Files are
+  written whole and renamed into place. FXC's output isn't kept. Nothing is
+  kept until a folder is set with `wgpu::hal::dx12::set_shader_cache_folder`,
+  which `render::adapters::instance` does on Windows (the pipeline cache's
+  folder, `Pipelines\DXIL`; `AXCENITY_PIPELINE_CACHE=off` turns it off).
+
+### Upgrading wgpu
+
+Copy the new release from `~/.cargo/registry/src/*/wgpu-hal-<version>` (the
+same version as `wgpu`'s), carry the change over (search for `AXCENITY
+PATCH`), `cargo check --target x86_64-pc-windows-gnu -p axcenity-render`,
+and time two starts of a project on Windows: the second's `graphics
+pipelines ready` should be well under the first's. Drop the copy once
+wgpu keeps DirectX 12 shaders between launches itself.
