@@ -143,7 +143,7 @@ impl Health {
 }
 
 /// The 99th percentile (nearest rank) of `frames`.
-fn percentile_99(frames: &[f32]) -> f32 {
+pub fn percentile_99(frames: &[f32]) -> f32 {
     if frames.is_empty() {
         return 0.0;
     }
