@@ -188,6 +188,8 @@ pub struct Physics {
     debris: Vec<fracture::Debris>,
     /// Progressive Fractures hit at least once (AP3b), by Fracture.
     progressive: BTreeMap<InstanceId, progressive::Progressive>,
+    /// Fractures' pieces files, read when they first sync (AP3c).
+    piece_files: fracture::PieceFiles,
     /// Fractures that shattered since the last
     /// [`take_shattered`](Self::take_shattered).
     shattered: Vec<InstanceId>,
@@ -566,6 +568,7 @@ impl Physics {
             breakables: BTreeMap::new(),
             debris: Vec::new(),
             progressive: BTreeMap::new(),
+            piece_files: fracture::PieceFiles::default(),
             shattered: Vec::new(),
             held: BTreeSet::new(),
             far_sleep: None,
@@ -854,7 +857,15 @@ impl Physics {
             }
             return outcome.changed;
         }
-        let shattered = fracture::shatter(world, &self.assets, fracture, point, force, velocity);
+        let shattered = fracture::shatter(
+            world,
+            &self.assets,
+            &mut self.piece_files,
+            fracture,
+            point,
+            force,
+            velocity,
+        );
         let Some(debris) = shattered else {
             return false;
         };
@@ -909,7 +920,12 @@ impl Physics {
             if !progressive::is_progressive(instance) {
                 return None;
             }
-            let state = progressive::Progressive::start(world, &self.assets, fracture)?;
+            let state = progressive::Progressive::start(
+                world,
+                &self.assets,
+                &mut self.piece_files,
+                fracture,
+            )?;
             self.progressive.insert(fracture, state);
         }
         self.progressive.get_mut(&fracture)
@@ -1067,6 +1083,7 @@ impl Physics {
             let Some(debris) = fracture::shatter(
                 world,
                 &self.assets,
+                &mut self.piece_files,
                 fracture,
                 to_vector3(impact.point),
                 impact.force,

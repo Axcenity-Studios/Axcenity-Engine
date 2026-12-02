@@ -487,3 +487,58 @@ fn a_request_for_a_textures_pixels_decodes_a_cooked_texture_ahead() {
     );
     let _ = fs::remove_dir_all(folder);
 }
+
+/// A glTF with two one-triangle objects, `Left` and `Right`, apart.
+fn write_two_objects(folder: &Path, path: &str) {
+    let corners: [f32; 9] = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
+    let bytes: Vec<u8> = corners.iter().flat_map(|c| c.to_le_bytes()).collect();
+    let buffer = format!("{path}.bin");
+    let uri = buffer.rsplit('/').next().unwrap();
+    let gltf = format!(
+        r#"{{
+            "asset": {{ "version": "2.0" }},
+            "scene": 0,
+            "scenes": [ {{ "nodes": [0, 1] }} ],
+            "nodes": [ {{ "name": "Left", "mesh": 0 }},
+                       {{ "name": "Right", "mesh": 0, "translation": [4, 0, 0] }} ],
+            "buffers": [ {{ "uri": "{uri}", "byteLength": 36 }} ],
+            "bufferViews": [ {{ "buffer": 0, "byteLength": 36 }} ],
+            "accessors": [ {{ "bufferView": 0, "componentType": 5126, "count": 3,
+                              "type": "VEC3", "min": [0, 0, 0], "max": [1, 1, 0] }} ],
+            "meshes": [ {{ "primitives": [ {{ "attributes": {{ "POSITION": 0 }} }} ] }} ]
+        }}"#
+    );
+    fs::write(folder.join(&buffer), &bytes).unwrap();
+    fs::write(folder.join(path), gltf).unwrap();
+}
+
+#[test]
+fn several_objects_of_a_file_load_together_as_they_do_one_at_a_time() {
+    let folder = project("objects-together");
+    let two = "assets/models/two.gltf";
+    write_two_objects(&folder, two);
+    write_triangle(&folder, A, 2.0);
+    let ids = [
+        two.to_owned(),
+        format!("{two}#Right"),
+        format!("{two}#Left"),
+        A.to_owned(),
+    ];
+    let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+    let together = Assets::new(&folder).models_blocking(&ids);
+    let alone = Assets::new(&folder);
+    assert_eq!(together.len(), ids.len());
+    for (id, model) in ids.iter().zip(&together) {
+        let one = alone.model_blocking(id);
+        assert_eq!(model.is_some(), one.is_some(), "{id}");
+        if let (Some(model), Some(one)) = (model, one) {
+            assert_eq!((model.center, model.size), (one.center, one.size), "{id}");
+        }
+    }
+    assert!(together[..4].iter().all(Option::is_some));
+    assert_ne!(
+        together[1].as_ref().unwrap().center,
+        together[2].as_ref().unwrap().center
+    );
+    let _ = fs::remove_dir_all(&folder);
+}

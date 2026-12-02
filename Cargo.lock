@@ -1050,6 +1050,7 @@ dependencies = [
  "axcenity-character",
  "axcenity-core",
  "axcenity-gameplay",
+ "axcenity-mesh-edit",
  "axcenity-physics",
  "axcenity-relay",
  "axcenity-script",

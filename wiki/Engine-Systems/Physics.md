@@ -14,7 +14,7 @@ tags: [system/physics]
 # Physics
 
 > [!summary]
-> `physics` simulates the World's unanchored parts with **rapier3d 0.36** (feature `parallel`, on physics' **own rayon pool of at most 12 threads**) at a **fixed 60 Hz** (accumulator, at most 10 steps a frame), and hosts **draw moving parts between steps** (interpolation, G3). Welded parts are one rapier body (assemblies); joints, movers, ray-cast vehicles, ragdolls, breaking joints, shattering Fractures and Progressive ones that break a piece at a time into welded chunks (AP3b) sit on top. It finds script changes by comparing each part with what it last read or wrote, and writes poses and velocities back once per frame. Spatial queries (`raycast`, `shapecast`, `parts_in_*`) never step or write. **Implemented.**
+> `physics` simulates the World's unanchored parts with **rapier3d 0.36** (feature `parallel`, on physics' **own rayon pool of at most 12 threads**) at a **fixed 60 Hz** (accumulator, at most 10 steps a frame), and hosts **draw moving parts between steps** (interpolation, G3). Welded parts are one rapier body (assemblies); joints, movers, ray-cast vehicles, ragdolls, breaking joints, shattering Fractures and Progressive ones that break a piece at a time into welded chunks (AP3b; pieces read and their shapes made when the Fracture loads, AP3c) sit on top. It finds script changes by comparing each part with what it last read or wrote, and writes poses and velocities back once per frame. Spatial queries (`raycast`, `shapecast`, `parts_in_*`) never step or write. **Implemented.**
 
 ## Architecture
 

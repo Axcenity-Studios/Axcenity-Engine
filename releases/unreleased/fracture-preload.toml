@@ -1,0 +1,9 @@
+category = "improvement"
+subsystem = "physics"
+title = "No pause when something shatters"
+details = "A Fracture's pieces are now read when its part loads instead of the moment it breaks, and a file's pieces are read together, so breaking a 200-piece wall no longer stalls the game for half a second. Progressive breaks also look the same on every player's screen, players who join later included."
+features = ["physics.destruction"]
+prs = [751]
+stability = "experimental"
+public = true
+evidence = "verified"
