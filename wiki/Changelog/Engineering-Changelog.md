@@ -13,6 +13,8 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 
 ## 2026-12-02
 
+- **Painted grass** (Paul couldn't find grass and asked for it as a terrain tool): the Terrain Studio's Grass brush paints any grass type, each a GrassLayer with a `PaintSlot` into one of eight per-sample grass slots in `TerrainData` (own chunk versions, region undo, `grass-*.png` files, net protocol 21, Collaborate wire format 12). A calm world gets a light `GlobalWind` with its first painted type so the grass sways. [Terrain](../Engine-Systems/Terrain.md), `docs/terrain.md`.
+
 - **Axcenity Shield, Phase 9** ([ADR-0057](../Architecture/Architecture-Decisions/ADR-0057-Shield-Is-A-Policy-Layer-Over-The-Existing-Server-Authority.md)): the editor's Security page (Settings > Project > Security, `app/settings/security.rs`) edits `shield.json`: profile (with what each does), join requirements, `matching_content`, dry run, kick, cap, the ladder's steps, NetworkEvent argument kinds and cooldowns, currencies and the item ID attribute, and a Sign switch on each build profile (`BuildProfiles::set_sign`). One checker: `shield::PolicyDraft` writes the setting into the file's JSON and `Policy::parse` reads it back before anything is saved; settings the page doesn't show are kept. `shield::weakened(before, after)` names everything a change turns off or loosens, and such a change waits for Save anyway. During Play it shows the server Shield's evidence and bans (`Play::shield`); `shield::read_evidence_file` opens a session's evidence file. `docs/architecture/shield.md`, "The editor's Security section".
 
 ## 2026-12-01

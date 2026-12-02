@@ -542,6 +542,7 @@ fn a_tools_settings_are_under_its_tab() {
     for (tool, setting) in [
         (TerrainTool::Raise, "Strength"),
         (TerrainTool::Paint, "Strength"),
+        (TerrainTool::Grass, "Shift erases"),
         (TerrainTool::Water, "Above where the stroke starts"),
         (TerrainTool::Auto, "Rules"),
         (TerrainTool::Generate, "World Presets"),
