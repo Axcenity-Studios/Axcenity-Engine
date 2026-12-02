@@ -10,6 +10,7 @@ impl ScenePipeline {
         width: u32,
         height: u32,
         capabilities: Capabilities,
+        settings: GraphicsSettings,
     ) -> Self {
         let skinning = Skinning::new(&device);
         let frame_buffer = device.create_buffer(&wgpu::BufferDescriptor {
@@ -193,7 +194,8 @@ impl ScenePipeline {
         // Cut-out casters' shadows, through their texture's holes.
         let shadow_cut_out_pipeline =
             create_shadow_pipeline(&device, &shadow_layout, &skinning, Some(&material_layout));
-        let settings = GraphicsSettings::default();
+        // The pipelines are made for these settings' sample count, so the
+        // first `apply_graphics` doesn't make them all again.
         let graphics = settings.effective(&capabilities);
         let sampler = material_samplers(&device, graphics.texture_quality);
         let (texture_bytes, mesh_bytes) = (GpuBytes::default(), GpuBytes::default());
@@ -391,7 +393,7 @@ impl ScenePipeline {
             point_shadow_map: None,
             point_shadow_maps_alive: Arc::new(()),
             graphics,
-            settings,
+            settings: GraphicsSettings::default(),
             capabilities,
             meshes,
             instance_buffer,
@@ -451,6 +453,11 @@ impl ScenePipeline {
             freed_for_budget: 0,
         };
         pipeline.bind_frame();
+        // The rest of what the settings decide (budgets, targets, dynamic
+        // resolution); the pipelines already have their sample count.
+        if settings != GraphicsSettings::default() {
+            pipeline.apply_graphics(&settings);
+        }
         pipeline
     }
 
