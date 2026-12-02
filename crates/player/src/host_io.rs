@@ -238,7 +238,7 @@ impl HostIo for App {
 
     /// The game's overlays, the particles, the console and the splash or
     /// loading screen, over the draw list.
-    fn draw_ui(&mut self, seconds: f64) {
+    fn draw_ui(&mut self, _seconds: f64) {
         let size = self.frame_size;
         let render_camera = self.shown_camera();
         let mut draw_list = self.frame_draw.take().expect("the scene was drawn first");
@@ -293,8 +293,10 @@ impl HostIo for App {
         self.particles
             .draw(&mut draw_list, &self.sim.world, &self.sim.assets);
         self.particles.add_weather(&mut draw_list);
-        self.shader_time += seconds as f32;
-        draw_list.time = self.shader_time;
+        // The game's clock, which moving surface shaders and the waves
+        // read: in a network game the server's, so every player sees the
+        // same waves as what floats on them (AP1c).
+        draw_list.time = self.sim.world.game_clock() as f32;
         // The console's outlines and readout, then the console, over the
         // game's UI (Phase 71).
         self.take_log();
