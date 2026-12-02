@@ -383,3 +383,46 @@ fn damage_does_nothing_to_a_shatter_fracture_and_shatter_lets_everything_go() {
     assert!(ids.iter().all(|&id| !anchored(&world, id)));
     assert!(assembly::welds(&world).is_empty());
 }
+
+/// AP3's budget: a 200-piece wall's worst step as it breaks, in release:
+/// `cargo test -p axcenity-physics --release --lib -- --ignored
+/// bench_a_200_piece_wall_breaking --nocapture`.
+#[test]
+#[ignore]
+fn bench_a_200_piece_wall_breaking() {
+    let (mut world, mut physics, _, fracture) = wall("bench", 200.0, true);
+    // The first step reads the pieces and makes their shapes (AP3c).
+    let start = std::time::Instant::now();
+    physics.step(&mut world, 1.0 / 60.0);
+    let prepare = start.elapsed().as_secs_f64() * 1000.0;
+    run(&mut physics, &mut world, 0.2);
+    let mut worst: f64 = 0.0;
+    let mut first = 0.0;
+    for (index, point) in [v(-4.0, 6.0, 0.5), v(3.0, 2.0, 0.5), v(0.0, 4.0, 0.5)]
+        .into_iter()
+        .enumerate()
+    {
+        let start = std::time::Instant::now();
+        physics.damage(&mut world, fracture, point, 3000.0);
+        physics.step(&mut world, 1.0 / 60.0);
+        let took = start.elapsed().as_secs_f64() * 1000.0;
+        if index == 0 {
+            first = took;
+        }
+        worst = worst.max(took);
+        for _ in 0..30 {
+            let start = std::time::Instant::now();
+            physics.step(&mut world, 1.0 / 60.0);
+            worst = worst.max(start.elapsed().as_secs_f64() * 1000.0);
+        }
+    }
+    let ids = pieces(&physics, fracture);
+    let free = ids
+        .iter()
+        .flatten()
+        .filter(|&&id| world.contains(id) && !anchored(&world, id))
+        .count();
+    println!(
+        "BENCH 200-piece wall: first step (reading the pieces) {prepare:.3} ms, first break step {first:.3} ms, worst step {worst:.3} ms, {free} pieces let go"
+    );
+}

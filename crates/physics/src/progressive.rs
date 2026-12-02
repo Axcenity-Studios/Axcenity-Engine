@@ -22,11 +22,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use axcenity_assets::{Assets, FractureGraph, fracture_graph_path};
+use std::sync::Arc;
+
+use axcenity_assets::{Assets, FractureGraph};
 use axcenity_core::{ClassName, Instance, InstanceId, Value, World};
 use rapier3d::glamx::Vec3;
 
-use crate::fracture::{FADE_SECONDS, Layout, debris_lifetime};
+use crate::fracture::{FADE_SECONDS, Layout, PieceFiles, debris_lifetime};
 use crate::{to_vec3, to_vector3};
 
 /// True if `fracture`'s `DamageMode` is Progressive.
@@ -93,7 +95,7 @@ pub(crate) struct Progressive {
     pub(crate) fracture: InstanceId,
     settings: Settings,
     layout: Layout,
-    graph: FractureGraph,
+    graph: Arc<FractureGraph>,
     /// Each link's face in the world's units.
     area: Vec<f32>,
     /// Each piece's volume in the world's units.
@@ -122,16 +124,15 @@ pub(crate) struct Outcome {
 impl Progressive {
     /// The Fracture `fracture`'s state as its part is now. `None` if its
     /// pieces or their connections can't be read (it shatters instead).
-    pub(crate) fn start(world: &World, assets: &Assets, fracture: InstanceId) -> Option<Self> {
-        let layout = Layout::of(world, assets, fracture)?;
-        let file = world
-            .get(fracture)?
-            .property("PiecesId")
-            .and_then(Value::as_str)?
-            .to_owned();
-        let path = fracture_graph_path(&assets.resolve(&file))?;
-        let text = String::from_utf8(assets.read_file(&path).ok()?).ok()?;
-        let graph = FractureGraph::from_json(&text).ok()?;
+    pub(crate) fn start(
+        world: &World,
+        assets: &Assets,
+        files: &mut PieceFiles,
+        fracture: InstanceId,
+    ) -> Option<Self> {
+        let layout = Layout::of(world, assets, files, fracture)?;
+        let file = world.get(fracture)?.property("PiecesId")?.as_str()?;
+        let graph = files.get(assets, file)?.graph.clone()?;
         // The graph must name the pieces the file has, in its order.
         if graph.pieces.len() != layout.placed.len()
             || graph
