@@ -2254,19 +2254,50 @@ mod global_illumination {
                 [0, 0, 0, 0]
             });
         }
-        let leaf = average_color(&rgba);
-        let alone = average_color(&[60, 160, 40, 255]);
+        let leaf = average_color(&rgba, 8);
+        let alone = average_color(&[60, 160, 40, 255], 1);
         for (a, b) in leaf.iter().zip(alone) {
             assert!((a - b).abs() < 1e-4, "{leaf:?} vs {alone:?}");
         }
         assert_eq!(
-            average_color(&[9, 9, 9, 0]),
+            average_color(&[9, 9, 9, 0], 1),
             [0.5; 3],
             "nothing to see: mid grey"
         );
         // An opaque picture is averaged as it was.
-        let opaque = average_color(&[0, 0, 0, 255, 255, 255, 255, 255]);
+        let opaque = average_color(&[0, 0, 0, 255, 255, 255, 255, 255], 2);
         assert!((opaque[0] - 0.5).abs() < 1e-4, "{opaque:?}");
+    }
+
+    /// A leaf atlas whose leaves sit in cells with see-through gaps between
+    /// them (Overgrown Street's trees, 2048 × 1024, four cells across) is
+    /// found leaf green, not mid grey: the samples are spread over the
+    /// picture, not lined up on the gaps (before 2026-12-02 every 512th
+    /// pixel of a row, so columns 0, 512, 1024 and 1536 only).
+    #[test]
+    fn a_leaf_atlas_with_gaps_between_its_cells_is_found_its_leaves_color() {
+        use crate::renderer::ray_tracing::{average_channels, average_color};
+        let (width, height) = (2048usize, 1024usize);
+        let leaf = [60u8, 160, 40, 255];
+        let mut rgba = vec![0u8; width * height * 4];
+        for y in 0..height {
+            for x in 0..width {
+                // A see-through gap 16 pixels wide at each 512-pixel cell's
+                // edge, the leaf inside.
+                if x % 512 >= 16 {
+                    rgba[(y * width + x) * 4..][..4].copy_from_slice(&leaf);
+                }
+            }
+        }
+        let found = average_color(&rgba, width as u32);
+        let alone = average_color(&leaf, 1);
+        for (a, b) in found.iter().zip(alone) {
+            assert!((a - b).abs() < 1e-4, "{found:?} vs {alone:?}");
+        }
+        // The same spread for a terrain's weights: the opaque share, not
+        // the gaps' 0.
+        let alpha = average_channels(&rgba, width as u32)[3];
+        assert!((alpha - 496.0 / 512.0).abs() < 0.03, "{alpha}");
     }
 
     /// Rays find a terrain's ground in its layers' colors, by how much of
