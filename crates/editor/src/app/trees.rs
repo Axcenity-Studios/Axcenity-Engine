@@ -270,13 +270,14 @@ pub(crate) fn tree_files_named(
 /// Insert ▸ Nature would: a species (`Oak`, `Dead Tree` or `DeadTree`)
 /// writes its recipe the first time, any other name is a recipe already
 /// there (`assets/trees/<name>.axtree`), and `<name>=<species>[,seed=<n>]
-/// [,height=<units>][,detail=<share>][,bark=<share>]` writes `<name>`'s
-/// recipe as that species with another seed, made that tall
-/// (`TreeRecipe::set_height`: leaves keep their size), with every level's
-/// triangle budget scaled by `detail` and its bark's corners and rings by
-/// `bark`, unless the recipe there is that already. With no names,
-/// every recipe there. A model is grown again only when it's older than
-/// its recipe, so a project's build scripts can call this each run. Prints
+/// [,height=<units>][,detail=<share>][,bark=<share>][,girth=<share>]
+/// [,spread=<share>]` writes `<name>`'s recipe as that species with another
+/// seed, its trunk made that long (`TreeRecipe::set_height`: leaves keep
+/// their size), with every level's triangle budget scaled by `detail`, its
+/// bark's corners and rings by `bark`, its trunk's and limbs' thickness by
+/// `girth` and the length of the limbs off its trunk by `spread`, unless the
+/// recipe there is that already. With no names, every recipe there.
+/// A model is grown again only when it's older than its recipe, so a project's build scripts can call this each run. Prints
 /// one JSON line a tree: its name, model, size in units, triangles by
 /// level of detail (then the stand-in's), its trunk's radius at the ground
 /// in units, and whether it was grown now.
@@ -287,7 +288,9 @@ pub(crate) fn grow_trees_from_command_line(
 ) -> bool {
     let Some(project) = args.next().map(PathBuf::from) else {
         eprintln!(
-            "usage: axcenity-editor {GROW_FLAG} <project folder> [<species or recipe name>...]"
+            "usage: axcenity-editor {GROW_FLAG} <project folder> [<species> | <recipe> | \
+             <name>=<species>[,seed=<n>][,height=<units>][,detail=<share>][,bark=<share>]\
+             [,girth=<share>][,spread=<share>]...]"
         );
         return false;
     };
@@ -378,9 +381,28 @@ fn recipe_from_spec(spec: &str) -> Result<TreeRecipe, String> {
                 recipe.mesh.radial_per_stud *= share;
                 recipe.mesh.segment_length = (recipe.mesh.segment_length / share).clamp(0.2, 8.0);
             }
+            "girth" => {
+                // Thinner or thicker trunk and limbs (limbs are shares of
+                // what they grow on), keeping the same limbs: the
+                // thinnest made goes with them.
+                let share = (number(value)? as f32).max(0.01);
+                recipe.trunk.radius *= share;
+                recipe.mesh.min_radius *= share;
+                for lod in recipe.mesh.lods.iter_mut().chain(&mut recipe.mesh.proxy) {
+                    lod.min_radius *= share;
+                }
+            }
+            "spread" => {
+                // A narrower or wider crown: the limbs off the trunk
+                // longer or shorter (those beyond are shares of them).
+                let share = (number(value)? as f32).max(0.05);
+                if let Some(level) = recipe.levels.first_mut() {
+                    level.length *= share;
+                }
+            }
             other => {
                 return Err(format!(
-                    "unknown setting `{other}` (seed, height, detail, bark)"
+                    "unknown setting `{other}` (seed, height, detail, bark, girth, spread)"
                 ));
             }
         }
@@ -1221,6 +1243,20 @@ mod tests {
             "fewer triangles: {} against {}",
             triangles(&lean),
             triangles(&tall)
+        );
+        // Thinner: the trunk's radius goes with girth.
+        let thin = grow("SnagThin=Dead Tree,seed=7,height=40,girth=0.5");
+        let radius = |tree: &serde_json::Value| tree["trunk_radius"].as_f64().unwrap();
+        assert!((radius(&thin) / radius(&tall) - 0.5).abs() < 1e-3);
+        // A narrower crown.
+        let narrow = grow("OakNarrow=Oak,seed=7,spread=0.6");
+        let wide = grow("OakWide=Oak,seed=7");
+        let width = |tree: &serde_json::Value| tree["size"][0].as_f64().unwrap();
+        assert!(
+            width(&narrow) < width(&wide) * 0.85,
+            "{} against {}",
+            width(&narrow),
+            width(&wide)
         );
         // The same again changes nothing.
         assert_eq!(grow("SnagTall=Dead Tree,seed=7,height=40")["grown"], false);
