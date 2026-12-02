@@ -117,6 +117,7 @@ mod tween;
 mod types;
 mod user_settings;
 mod watchdog;
+mod water;
 mod weather;
 
 use std::cell::Ref;
@@ -1251,6 +1252,8 @@ mod spline_tests;
 mod terrain_tests;
 #[cfg(test)]
 mod utilities_tests;
+#[cfg(test)]
+mod water_tests;
 #[cfg(test)]
 mod weather_tests;
 

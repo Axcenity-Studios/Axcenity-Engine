@@ -28,7 +28,8 @@ pub struct Drive {
 /// Where a character is and how it moves, as prediction compares and puts
 /// it back: the middle of its feet, which way its first part faces
 /// (`Orientation.Y`, degrees), how fast it rises (units a second, up
-/// positive), and whether it stands, has been in the air, and crouches.
+/// positive; while it swims, how fast it swims up), and whether it
+/// stands, has been in the air, crouches, and swims (AP1d).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct CharacterState {
     pub feet: Vector3,
@@ -37,6 +38,7 @@ pub struct CharacterState {
     pub grounded: bool,
     pub airborne: bool,
     pub crouched: bool,
+    pub swimming: bool,
 }
 
 impl CharacterState {
@@ -55,6 +57,7 @@ impl CharacterState {
             && facing <= 0.01
             && self.grounded == other.grounded
             && self.crouched == other.crouched
+            && self.swimming == other.swimming
     }
 }
 
@@ -129,6 +132,7 @@ impl Controllers {
             grounded: fall.grounded,
             airborne: fall.airborne,
             crouched: self.crouches.contains_key(&id),
+            swimming: fall.swimming,
         })
     }
 
@@ -176,6 +180,7 @@ impl Controllers {
                 grounded: state.grounded,
                 airborne: state.airborne,
                 landed: None,
+                swimming: state.swimming,
             },
         );
     }
