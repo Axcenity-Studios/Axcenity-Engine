@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Far trees no longer show black strips on their trunks with ray tracing"
+details = "With ray traced shadows, AO or GI on, trunks of swaying trees more than 32 units away could show thin black vertical strips: rays see far plants at rest while the wind sways them as drawn, so a trunk shaded itself from where it would stand. Such trees now let their own rays through their rest copy, and the strips are gone."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = [755]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

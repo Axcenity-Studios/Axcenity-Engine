@@ -307,19 +307,36 @@ fn finite_or_0(x: f32) -> f32 {
     if x.is_finite() { x } else { 0.0 }
 }
 
-/// The heights controller `id`'s character looks for walls at as it
-/// walks, where it stands now: just over its feet (a low face it steps
-/// onto or stops at) and its wall rays over the step limit. A part between
-/// them never stops it, so the server's wall check looks at these too
-/// (Shield Phase 11). `None` without a body, or under `CollisionMode`
-/// "Sweep", whose swept shape stops at whatever the body meets.
-pub fn wall_probe_heights(world: &World, id: InstanceId) -> Option<Vec<f32>> {
+/// The heights controller `id`'s character probes the world at, where
+/// it stands now (Shield Phase 11: a part none of them meets never stops
+/// it, so the server's wall check looks at these too).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ProbeHeights {
+    /// Just over its feet: its landing rays look down from here.
+    pub feet: f32,
+    /// Just under the top of its head: its ceiling ray looks up from here.
+    pub head: f32,
+    /// Where it looks for walls as it walks: just over its feet (a low
+    /// face it steps onto or stops at) and its wall rays over the step
+    /// limit.
+    pub walls: Vec<f32>,
+}
+
+/// [`ProbeHeights`] for controller `id`. `None` without a body, or under
+/// `CollisionMode` "Sweep", whose swept shape stops at whatever the body
+/// meets.
+pub fn probe_heights(world: &World, id: InstanceId) -> Option<ProbeHeights> {
     let body = Body::read(world, id)?;
     let limits = Limits::read(world, id);
     if limits.sweep {
         return None;
     }
-    let mut heights = vec![body.feet_y + SKIN];
-    heights.extend(wall_heights(&body, &limits));
-    Some(heights)
+    let feet = body.feet_y + SKIN;
+    let mut walls = vec![feet];
+    walls.extend(wall_heights(&body, &limits));
+    Some(ProbeHeights {
+        feet,
+        head: body.feet_y + body.height - SKIN,
+        walls,
+    })
 }

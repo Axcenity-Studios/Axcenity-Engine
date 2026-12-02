@@ -1026,3 +1026,25 @@ fn a_models_stand_in_takes_the_place_of_its_pieces_by_material_and_covers_the_re
     let plain = Arc::new(Model::from_primitives(vec![triangle("Rock", false)]).unwrap());
     assert_eq!(stand_ins(&plain), [None]);
 }
+
+#[test]
+fn a_model_material_with_a_built_in_look_draws_its_textures() {
+    use axcenity_assets::ModelMaterial;
+    // A Brick part's fracture pieces name their look; it brings Brick's
+    // textures, as the part had.
+    let brick = materials::model_material(&ModelMaterial {
+        surface: "Brick".into(),
+        uv_scale: [0.125; 2],
+        ..ModelMaterial::default()
+    });
+    assert!(brick.base_color_texture.is_some());
+    assert_eq!(brick.uv_scale, [0.125; 2]);
+    // Plastic has no textures, and a material without a look keeps none.
+    for surface in ["Plastic", ""] {
+        let plain = materials::model_material(&ModelMaterial {
+            surface: surface.into(),
+            ..ModelMaterial::default()
+        });
+        assert!(plain.base_color_texture.is_none(), "{surface:?}");
+    }
+}

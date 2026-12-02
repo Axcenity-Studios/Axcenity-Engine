@@ -35,6 +35,14 @@ pub struct GlbMaterial {
     /// A texture file's URI, relative to the .glb's folder, for
     /// baseColorTexture (uses TEXCOORD_0), or None.
     pub base_color_texture: Option<String>,
+    /// The built-in Part material whose look it has (`Brick`, `Wood`, …),
+    /// written to its `extras` as `axcenity_surface`: the loader's
+    /// [`ModelMaterial::surface`], drawn with that material's own maps.
+    pub surface: Option<String>,
+    /// Multiplies its texture coordinates when it has a `surface`, written
+    /// beside it as `axcenity_uv_scale` (the look's maps aren't in the
+    /// file, so there's no texture to give a `KHR_texture_transform`).
+    pub uv_scale: f32,
 }
 
 /// An image encoded as PNG bytes, embedded directly inside a `.glb`'s binary
@@ -369,6 +377,8 @@ pub(crate) fn plain_material() -> GlbMaterial {
         emissive: [0.0; 3],
         blend: false,
         base_color_texture: None,
+        surface: None,
+        uv_scale: 1.0,
     }
 }
 
@@ -445,12 +455,19 @@ impl File {
         if let Some(uri) = &material.base_color_texture {
             pbr["baseColorTexture"] = json!({ "index": self.texture(uri) });
         }
-        self.materials.push(json!({
+        let mut json = json!({
             "name": material.name,
             "pbrMetallicRoughness": pbr,
             "emissiveFactor": material.emissive.map(|c| finite(c).clamp(0.0, 1.0)),
             "alphaMode": if material.blend { "BLEND" } else { "OPAQUE" },
-        }));
+        });
+        if let Some(surface) = &material.surface {
+            json["extras"] = json!({
+                "axcenity_surface": surface,
+                "axcenity_uv_scale": finite(material.uv_scale),
+            });
+        }
+        self.materials.push(json);
         self.materials.len() - 1
     }
 
