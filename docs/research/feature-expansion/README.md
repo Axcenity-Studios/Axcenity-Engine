@@ -2,7 +2,7 @@
 
 The central roadmap for Paul's brief of 2026-12-02, "Axcenity Engine — Comprehensive Feature Expansion and Production Readiness Program". It tracks every initiative **AE-01 to AE-18** (with numbered subphases such as AE-01.2) from assessment to acceptance. Future sessions update this file as work lands: status, decisions, test evidence and what is left.
 
-**State:** Phase 0 (assessment and plan) done on `main` at `51d15fd`. **Paul approved the order and every recommended option of AE-D1 to AE-D14 on 2026-12-02 (03:36 UTC).** AE-00.1 is under way.
+**State:** Phase 0 (assessment and plan) done on `main` at `51d15fd`. **Paul approved the order and every recommended option of AE-D1 to AE-D14 on 2026-12-02 (03:36 UTC).** AE-00.1 is under way: step 1 (property enums, [ADR-0059](../../../wiki/Architecture/Architecture-Decisions/ADR-0059-One-Schema-Of-Instance-Properties-In-Core.md)) is built; `PropertyInfo` is next.
 
 | File | What it holds |
 |---|---|
@@ -160,3 +160,4 @@ A subphase is **done** only when its acceptance criteria pass, or the outstandin
 | 2026-12-02 | AE-01 design | [ae-01-gameplay.md](ae-01-gameplay.md): AE-01.1's shared foundations (tags, stats, stacking, conditions, factions, IDs, table kinds); Decision S (stats) asked | Design only |
 | 2026-12-02 | AE-01.1 tags | Hierarchical tags: `tag_is_under`, `World::tagged_under`, Lua `HasTagUnder` and `GetTaggedUnder`; `BlockedByTags` matches hierarchically | core, script and gameplay tests |
 | 2026-12-02 | AE-01.1 conditions | `gameplay::condition` (`all`, `any`, `not`, `tag`, `attribute`; parsed once, says why not) and `GameplayService:Check` on both sides | gameplay condition tests, incl. one through Lua |
+| 2026-12-02 | AE-00.1a | One list of property enums: `core::schema::PROPERTY_ENUMS` (22 enums), read by scripts and the editor; `World::set_property` and world files refuse bad items. ADR-0059 records the schema steps (enums, `PropertyInfo`, readers) | `schema_tests`, `world_file` and `joint_tests` tests; core, project, script and gameplay suites pass in the cloud |
