@@ -31,6 +31,8 @@ axcenity-workspace-hack.workspace = true
 
 [dev-dependencies]
 axcenity-gameplay.workspace = true
+# Fracture tests generate pieces to break.
+axcenity-mesh-edit.workspace = true
 
 [lints]
 workspace = true
