@@ -37,6 +37,7 @@ mod movement;
 mod ownership;
 mod port_map;
 mod predict;
+mod push;
 mod relayed;
 mod replay;
 mod replay_check;
@@ -145,6 +146,8 @@ mod multiplayer_tests;
 mod object_script_tests;
 #[cfg(test)]
 mod predict_tests;
+#[cfg(test)]
+mod pushing_tests;
 #[cfg(test)]
 mod rejoin_tests;
 #[cfg(test)]
