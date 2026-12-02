@@ -103,6 +103,8 @@ axcenity-editor-model-studio = { workspace = true, features = ["test-support"] }
 axcenity-editor-ui-designer = { workspace = true, features = ["test-support"] }
 # Gizmo drags, snapping boxes and shortcut checks for the editor's tests.
 axcenity-editor-tools = { workspace = true, features = ["test-support"] }
+# Signs throwaway Shield rule bundles for the Security page's tests.
+minisign.workspace = true
 # Draws editor UI offscreen in tests (see `snapshot.rs`).
 pollster.workspace = true
 # Builds update archives for the install tests (`app/update_install.rs`).
