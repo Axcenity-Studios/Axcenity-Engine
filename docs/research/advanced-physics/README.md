@@ -294,7 +294,9 @@ Each phase is a few PRs to `main`, opened in merge order, each with tests and a 
 
 **Files.** `core/src/{water.rs,class.rs,lib.rs}`, `physics/src/{water.rs,buoyancy.rs,lib.rs,api.rs}`, `character/src/{lib.rs,predict.rs}`, `gameplay/src/humanoid.rs`, `net/src/{movement.rs,ownership.rs,lib.rs}`, `scene/src/{terrain_water.rs,particles.rs}`, `render/src/water.wgsl` (only if the CPU port shows a mismatch), `script/src/definitions/*`, `editor/src/app/terrain/*`, `editor/src/viewport/*`, docs and wiki pages, `crates/samples/projects/aquatic` (Aquatic Playground).
 
-**PRs (merge order).** AP1a water query + `WaterVolume` + CPU waves (no forces); AP1b buoyancy and drag; AP1c swimming and prediction; AP1d effects and editor; AP1e Aquatic Playground and docs.
+**PRs (merge order).** AP1a water query + `WaterVolume` (no forces); AP1b buoyancy and drag; AP1c CPU waves for `WavePhysics` (moved out of AP1a: with waves off by default (D3) nothing needs them before buoyancy exists, and the port is the largest single piece); AP1d swimming and prediction; AP1e effects and editor; AP1f Aquatic Playground and docs.
+
+**Decided (Paul, 2026-12-02):** D1 water's density 1.0; D2, D3 and D4 as recommended, taken with the plan's approval. **Built:** AP1a ([architecture/water.md](../../architecture/water.md)). Two refinements against the sketch above: a WaterVolume is always a box (any Shape is drawn and filled as its box, so what's drawn and what floats agree), and the drag properties are `FluidDrag`/`FluidAngularDrag`, since `LinearDrag`/`AngularDrag` are already every Part's own.
 
 **Acceptance criteria.**
 - `water_at` agrees with what is drawn: the CPU waves within 0.01 units of the shader's at 1,000 sample points (GPU test); flooded and painted water give the same depth to 0.01 units at the same place.
