@@ -3,4 +3,4 @@ subsystem = "networking"
 title = "Axcenity Shield: exports and signed rule bundles"
 details = "A dedicated server can hand its Shield evidence and bans to another server as an export file (`--shield-export`, or `export` on its console). Another server takes the bans in with `bans import`. Only bans of players Steam proved, and still in force, are taken. A damaged or edited export is refused. A server can also run under a signed rule bundle (`--shield-rules` with `--shield-rules-key`, a minisign key). The bundle can turn rules on, make them flag sooner, refuse known-bad builds of the game, revoke developer keys and bring bans. It is believed only when that key signed it, and it can only tighten the game's `shield.json`: a bundle that would loosen anything stops the server, with why. Settings > Security checks a bundle against the game's policy and opens exports."
 features = ["networking.multiplayer"]
-prs = []
+prs = [698]
