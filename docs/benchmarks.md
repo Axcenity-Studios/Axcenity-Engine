@@ -648,6 +648,15 @@ The linux cloud container above, release build, `axcenity-server target/s10k --b
 - **Repeats vary a lot** (crowd Standard 118, 39 and 37 ms), partly because CPUs 16-23, the server's cores' second threads, ran bots: keep both threads of a core on one side (`--server-cpus 0-7,16-23 --bot-cpus 8-15,24-31`).
 - **Honest bots were flagged in 3 of the 30 crowd cases** and fixed (below). Every 64-player case runs under 60 frames a second, Standard too; Network send is the largest step (about 25 ms).
 
+**After two cuts to the motion sender, 2026-12-02** (perf branch `perf/strict-64`). A `perf` profile of the container's Strict server at 32 players put half its frame in the players' motion senders: each player's sender read every moved part's motion properties by name again (a quarter of the frame), and sorted every moving part though its budget pays for a few. Now every sender reads a part through one `MotionStates` a frame, and only the parts the budget can pay for are put in order; both send exactly what they did (`motion_log_tests.rs`). Container, S10k, 32 players, same settings as above, 45 s a case, the old and new builds taking turns, two runs each, frame p50 ms:
+
+| Build | Standard | Strict |
+|---|---|---|
+| Before | 44.6, 43.6 | 43.9, 54.7 |
+| After | 18.4, 23.9 | 23.9, 25.9 |
+
+The senders went from 49% of the Strict server's frame to 28%; moving the players' characters (`Driven::step`) is about 15%. Standard gains as much, since every host sends motion. `server_load_bench.rs` (`cargo test -p axcenity-net --release --lib -- --ignored bench_host_frame --nocapture`) times a host's frame with 64 players in one process, so they never starve: at 60 frames a second Strict and Standard cost the same there (13 ms), which says the desktop's +270% comes from frames running over and each player's moves piling up. The desktop re-run decides the target.
+
 ### Fast builtins and native code (L3)
 
 `cargo test -p axcenity-script --release --lib -- --ignored bench_native --nocapture` starts one script per case and times it (best of five), with and without `--!native`. Cloud container, two runs, milliseconds; "main" is the same case before this change (no `safeenv`, see [scripting/sandbox.md](scripting/sandbox.md#fast-builtins-roadmap-l3)):
