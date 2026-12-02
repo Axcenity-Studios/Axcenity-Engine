@@ -499,9 +499,74 @@ fn blocked_by_a_tag_blocks_the_tags_under_it() {
         .set_property(ability, "BlockedByTags", Value::String("Status".to_owned()))
         .unwrap();
     game.world.add_tag(game.character, "StatusBar").unwrap();
-    assert!(crate::ability::can_activate(&game.world, ability).is_ok());
+    assert!(crate::ability::can_activate(&game.world, &Default::default(), ability).is_ok());
     game.world
         .add_tag(game.character, "Status.Stunned")
         .unwrap();
-    assert!(crate::ability::can_activate(&game.world, ability).is_err());
+    assert!(crate::ability::can_activate(&game.world, &Default::default(), ability).is_err());
+}
+
+#[test]
+fn requires_is_a_condition_on_the_holder() {
+    // AE-01.1: `Requires` is checked on the character, and a faction leaf
+    // reads the project's factions table through the runtime's Assets.
+    use crate::ability::{Blocked, can_activate};
+    let mut game = Game::new();
+    let ability = fireball(&mut game);
+    let requires = |game: &mut Game, text: &str| {
+        game.world
+            .set_property(ability, "Requires", Value::String(text.to_owned()))
+            .unwrap();
+    };
+    let assets = Assets::default();
+    requires(&mut game, r#"{ "attribute": "Level", "atLeast": 5 }"#);
+    let blocked = can_activate(&game.world, &assets, ability).unwrap_err();
+    assert_eq!(
+        blocked,
+        Blocked::Requires("its Level is 0, below 5".to_owned())
+    );
+    assert_eq!(
+        blocked.reason(),
+        "its holder doesn't meet its Requires (its Level is 0, below 5)"
+    );
+    game.world
+        .set_attribute(game.character, "Level", Some(Value::Number(5.0)))
+        .unwrap();
+    assert_eq!(can_activate(&game.world, &assets, ability), Ok(()));
+
+    requires(&mut game, r#"{ "faction": "Mages" }"#);
+    assert!(can_activate(&game.world, &assets, ability).is_err());
+    game.world
+        .set_attribute(
+            game.character,
+            "Faction",
+            Some(Value::String("Mages".into())),
+        )
+        .unwrap();
+    assert_eq!(can_activate(&game.world, &assets, ability), Ok(()));
+
+    requires(&mut game, r#"{ "level": 5 }"#);
+    assert!(matches!(
+        can_activate(&game.world, &assets, ability),
+        Err(Blocked::BadRequires(_))
+    ));
+
+    // A script's Activate is refused the same way.
+    requires(&mut game, r#"{ "tag": "Mage" }"#);
+    start(
+        &mut game.world,
+        &mut game.runtime,
+        r#"
+local fireball = world.Character.Fireball
+print(fireball:CanActivate())
+print(fireball:Activate())
+"#,
+    );
+    assert_eq!(
+        output(&mut game.runtime),
+        [
+            "false its holder doesn't meet its Requires (it hasn't the tag Mage)",
+            "false"
+        ]
+    );
 }

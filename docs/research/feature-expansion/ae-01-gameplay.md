@@ -2,7 +2,7 @@
 
 Part of the [feature expansion program](README.md). Evidence for what exists is in [inventory.md](inventory.md#ae-01-advanced-gameplay-framework); this file is the design, written before each subphase's code (workflow step 2). Decisions Paul already made: AE-D2 (items are server-held records, not Instances), AE-D3 (the Data Table tab grows typed table kinds; no separate Gameplay Designer).
 
-**State (2026-12-02):** AE-01.1 designed; hierarchical tags and conditions built (PRs 1 and 2). The choices that need Paul are marked **Decision**.
+**State (2026-12-02):** AE-01.1 designed; hierarchical tags, conditions, factions and Ability `Requires` built (PRs 1 to 3). The choices that need Paul are marked **Decision**.
 
 ## Principles
 
@@ -52,11 +52,11 @@ One condition type, shared by recipes, shops, quests, abilities, dialogue and AI
   { "tag": "Status.Stunned", "not": true },
   { "stat": "Level", "atLeast": 5 },
   { "item": "wood", "count": 10 },
-  { "faction": "Bandits", "is": "Hostile" }
+  { "relation": "Hostile", "toward": "Bandits" }
 ] }
 ```
 
-- `all`, `any` and `not` nest. The leaves are `tag` (hierarchical), `stat` or `attribute` with `atLeast`/`atMost`/`equals`, `item` with `count` (after AE-01.2), `faction` with `is`, and `quest` with `state`.
+- `all`, `any` and `not` nest. The leaves are `tag` (hierarchical), `stat` or `attribute` with `atLeast`/`atMost`/`equals`, `item` with `count` (after AE-01.2), `faction` (membership), `relation` with an optional `toward` (built in PR 3 as two leaves, so membership and regard read plainly), and `quest` with `state`.
 - `gameplay::condition` parses once (`Condition::parse`, errors name the bad leaf) and evaluates against a subject Model and an optional other Model. Lua: `GameplayService:Check(condition, subject, other?)` returns `true`, or `false` and the first failing leaf in words. Ability gains `Requires` (a condition) beside `BlockedByTags`.
 - The Data Table tab gets a `condition` column type that checks the JSON as you type.
 
@@ -64,7 +64,8 @@ One condition type, shared by recipes, shops, quests, abilities, dialogue and AI
 
 - A `factions` table kind: one row per faction, one `enum` column per other faction with `Friendly`, `Neutral` and `Hostile`. A missing cell is Neutral, and a faction is Friendly to itself.
 - A Model's faction is its `Faction` attribute, else its Player's Team's `Faction` property (a new Team property, empty by default).
-- `FactionService:GetRelation(a, b)` takes faction names or Models. `SetRelation` (Scripts) changes a pair while the game runs. Relations replicate as FactionService attributes.
+- `FactionService:GetRelation(a, b)` takes faction names or Models. `SetRelation` (Scripts) changes one direction of a pair while the game runs. Changes replicate as JSON in the Teams service's `FactionRelations` attribute (FactionService isn't an Instance, so it can't hold attributes; Teams is in every world and already replicates).
+- Until PR 6 adds table kinds, the faction table is the data table named `factions`.
 - AE-01.4's team-damage rule reads it (Hostile can hurt; Friendly can't unless the game says so), replacing the Arena template's script rule. AE-02.3's AI reads it for targets.
 
 ### 6. Stable gameplay IDs

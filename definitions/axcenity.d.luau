@@ -380,7 +380,7 @@ end
 declare extern type DataService with
 	--- The table named `name`: `"weapons"` is `assets/data/weapons.data.json`. A table that isn't there, or can't be read, is an error saying why.
 	function GetTable(self, name: string): DataTable
-	--- A new Ability (with no Parent) made from the row `key` of the table `name`, named `key`: each column named after an Ability property (Cooldown, CostAttribute, CostAmount, ActivationKey, BlockedByTags, GrantsTags, Duration, Icon) sets it, and the other columns become its attributes.
+	--- A new Ability (with no Parent) made from the row `key` of the table `name`, named `key`: each column named after an Ability property (Cooldown, CostAttribute, CostAmount, ActivationKey, BlockedByTags, Requires, GrantsTags, Duration, Icon) sets it, and the other columns become its attributes.
 	function CreateAbility(self, name: string, key: string): Ability
 	--- A new Effect (with no Parent) made from the row `key` of the table `name`, named `key`: each column named after an Effect property (Attribute, Operation, Amount, Duration, Period, MaxStacks, GrantsTags) sets it, and the other columns become its attributes.
 	function CreateEffect(self, name: string, key: string): Effect
@@ -428,8 +428,18 @@ end
 
 --- The gameplay framework's shared calls (feature expansion AE-01.1), from `game:GetService("GameplayService")`. Both sides have it; a ClientScript reads what its device has.
 declare extern type GameplayService with
-	--- Tests a condition and returns `true`, or `false` and why not ("its Mana is 10, below 20"). The condition is JSON text or a table: `all`, `any` and `not` combine; `{tag = "Status"}` holds when the model has that tag or one under it; `{attribute = "Mana", atLeast = 20}` compares an attribute (`atLeast`, `atMost` or `equals`; a missing number counts as 0); `of = "other"` reads `other` instead of `subject`. A bad condition is an error naming the bad part.
+	--- Tests a condition and returns `true`, or `false` and why not ("its Mana is 10, below 20"). The condition is JSON text or a table: `all`, `any` and `not` combine; `{tag = "Status"}` holds when the model has that tag or one under it; `{attribute = "Mana", atLeast = 20}` compares an attribute (`atLeast`, `atMost` or `equals`; a missing number counts as 0); `{faction = "Bandits"}` holds when the model is in that faction; `{relation = "Hostile"}` when its faction regards the other's (or `toward`'s) that way; `of = "other"` reads `other` instead of `subject`. A bad condition is an error naming the bad part.
 	function Check(self, condition: string | {[string]: any}, subject: Instance, other: Instance?): (boolean, string?)
+end
+
+--- Factions and how they regard each other (feature expansion AE-01.1), from `game:GetService("FactionService")`. The project's `factions` data table has a row per faction and a column per other faction, each `Friendly`, `Neutral` or `Hostile`; a missing cell is Neutral and a faction is Friendly to itself. A model's faction is its `Faction` attribute, else its Player's Team's `Faction`. Both sides have it.
+declare extern type FactionService with
+	--- The faction `instance` is in: its `Faction` attribute, else its Player's Team's `Faction`. nil for none.
+	function GetFaction(self, instance: Instance): string?
+	--- How faction `a` regards faction `b`: `"Friendly"`, `"Neutral"` or `"Hostile"`. Each is a faction's name or an Instance (its faction); nil when an Instance is in no faction. A change made with SetRelation wins over the table.
+	function GetRelation(self, a: string | Instance, b: string | Instance): string?
+	--- Scripts only. From now on, faction `a` regards `b` as `relation` (`"Friendly"`, `"Neutral"` or `"Hostile"`); `b`'s view of `a` doesn't change. Players' devices see it too.
+	function SetRelation(self, a: string | Instance, b: string | Instance, relation: string): ()
 end
 
 --- Paths across the game's navigation mesh, the one NavigationAgents and Humanoids' `MoveTo` walk on, from `game:GetService("PathService")`: plan a patrol, check that a target can be reached, or move an NPC of your own. Both sides have it.
@@ -1901,7 +1911,7 @@ declare extern type Game extends Instance with
 	--- What loads first on the player's side, with `RemoveDefaultLoadingScreen` (same as `game:GetService("LoadFirst")`).
 	LoadFirst: LoadFirst
 	[string]: any
-	--- The service with this class name, such as `"Players"`, `"LoadFirst"`, `"RunService"`, `"SaveService"`, `"LevelService"`, `"NetworkService"`, `"ReplayService"`, `"ShieldService"` (Scripts only), `"LocalizationService"`, `"GuiService"`, `"Cleanup"`, `"HttpService"`, `"ContentProvider"`, `"DataService"`, `"DialogueService"`, `"QuestService"`, `"PathService"`, `"GameplayService"`, `"ConsoleService"`, `"PhysicsService"`, `"TweenService"`, `"TagService"`, `"UserGameSettings"`, `"InputService"` or `"ActionService"`.
+	--- The service with this class name, such as `"Players"`, `"LoadFirst"`, `"RunService"`, `"SaveService"`, `"LevelService"`, `"NetworkService"`, `"ReplayService"`, `"ShieldService"` (Scripts only), `"LocalizationService"`, `"GuiService"`, `"Cleanup"`, `"HttpService"`, `"ContentProvider"`, `"DataService"`, `"DialogueService"`, `"QuestService"`, `"PathService"`, `"GameplayService"`, `"FactionService"`, `"ConsoleService"`, `"PhysicsService"`, `"TweenService"`, `"TagService"`, `"UserGameSettings"`, `"InputService"` or `"ActionService"`.
 	function GetService(self, className: string): Instance
 	--- Like GetService, but nil when there's no service with this name, instead of an error: `if game:FindService("QuestService") then ... end`.
 	function FindService(self, className: string): Instance?
@@ -5976,6 +5986,8 @@ declare extern type Ability extends Instance with
 	ActivationKey: string
 	--- Tags, separated by commas, such as `"Stunned, Silenced"`: while its holder has any of them, it can't activate.
 	BlockedByTags: string
+	--- A condition its holder must meet to activate, as JSON, such as `{"attribute": "Level", "atLeast": 5}` (see GameplayService:Check). It's checked on the character, else the parent. Empty: none.
+	Requires: string
 	--- Tags, separated by commas, its holder's character has while it's active (for its Duration).
 	GrantsTags: string
 	--- Seconds it stays active after activating, giving its GrantsTags, before Ended fires. 0 ends at once.
@@ -5993,7 +6005,7 @@ declare extern type Ability extends Instance with
 	--- Fires as its cooldown starts, with Cooldown, and as it ends, with 0.
 	CooldownChanged: Signal
 	[string]: any
-	--- Whether it can activate now, and if not, why: it's cooling down, it's active, its holder has one of its BlockedByTags, or hasn't CostAmount of its CostAttribute.
+	--- Whether it can activate now, and if not, why: it's cooling down, it's active, its holder has one of its BlockedByTags, doesn't meet its Requires, or hasn't CostAmount of its CostAttribute.
 	function CanActivate(self): (boolean, string?)
 	--- From a Script: activates it if it can (spends the cost, starts the cooldown, fires Activated) and returns whether it did. From a ClientScript: asks the server, which checks again, and returns whether it asked; the ability bar's sweep starts at once.
 	function Activate(self): boolean
@@ -6040,6 +6052,8 @@ declare extern type Team extends Instance with
 	TeamColor: Color
 	--- If true, players joining are put on this team, or on the AutoAssignable team with the fewest players when there are several.
 	AutoAssignable: boolean
+	--- The faction its players' characters are in (a row of the `factions` data table), unless a character's own `Faction` attribute says another. Empty: none. FactionService reads it.
+	Faction: string
 	[string]: any
 	--- The Players on this team (their Team is it, and Neutral is off).
 	function GetPlayers(self): {Player}
