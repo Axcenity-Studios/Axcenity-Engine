@@ -557,7 +557,7 @@ fn get_service_finds_services_and_lists_them_for_a_wrong_name() {
              SharedStorage, ServerScripts, ServerStorage, PlayerSetup, Teams, SoundService, ChatService, \
              DataLayerService, ActionService, ConsoleService, ContentProvider, DataService, GuiService, \
              HttpService, InputService, LevelService, LoadFirst, LocalizationService, NetworkService, \
-             PhysicsService, ReplayService, RunService, SaveService, TagService, TweenService, \
+             PhysicsService, ReplayService, RunService, SaveService, ShieldService, TagService, TweenService, \
              UserGameSettings"
         ),
         "{}",

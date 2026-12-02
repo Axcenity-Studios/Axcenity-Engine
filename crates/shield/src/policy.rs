@@ -508,7 +508,7 @@ impl Step {
 }
 
 /// Whether `text` can be shown to a player as a warning.
-fn fine_message(text: &str) -> bool {
+pub(crate) fn fine_message(text: &str) -> bool {
     let count = text.trim().chars().count();
     (1..=MOST_MESSAGE).contains(&count) && !text.chars().any(char::is_control)
 }
@@ -522,7 +522,7 @@ pub const MOST_RESTRICT_SECONDS: f64 = 86_400.0;
 /// The longest ban with an end: ten years.
 pub const MOST_BAN_DAYS: f64 = 3650.0;
 /// The longest warning.
-const MOST_MESSAGE: usize = 200;
+pub(crate) const MOST_MESSAGE: usize = 200;
 /// The highest `most_actions_per_minute`.
 const MOST_ACTIONS_PER_MINUTE: u32 = 10_000;
 

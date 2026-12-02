@@ -251,6 +251,14 @@ pub const SIDE_ONLY_APIS: &[SideOnlyApi] = &[
         instead: "ask the server with a NetworkFunction's InvokeServer",
     },
     SideOnlyApi {
+        name: "ShieldService",
+        side: Side::Server,
+        because: "Shield's exceptions, orders and evidence belong to the server, and a player's \
+                  device is never trusted with them",
+        instead: "send what happened to the server with a NetworkEvent's FireServer, and decide \
+                  there",
+    },
+    SideOnlyApi {
         name: "OnServerEvent",
         side: Side::Server,
         because: "it receives what ClientScripts send to the server",

@@ -302,11 +302,68 @@ impl ScriptRuntime {
     /// Fires `Players.PlayerFlagged(player, reason)` in Scripts: the server
     /// caught what `player`'s device sent breaking a rule (multiplayer
     /// readiness MP3). The host decides how often.
-    pub fn fire_player_flagged(&mut self, world: &mut World, player: InstanceId, reason: &str) {
+    /// `ShieldService.PlayerFlagged(player, reason, rule)` fires too, with
+    /// the rule's name (Shield Phase 8).
+    pub fn fire_player_flagged(
+        &mut self,
+        world: &mut World,
+        player: InstanceId,
+        reason: &str,
+        rule: &str,
+    ) {
         self.fire_changes(world);
         self.context(Side::Server)
-            .fire_player_flagged(world, player, reason);
+            .fire_player_flagged(world, player, reason, rule);
         self.collect(Side::Server);
+        self.fire_changes(world);
+    }
+
+    /// Fires `ShieldService.ActionTaken(player, action, reason,
+    /// decidedBy)` in Scripts: Shield warned, restricted, kicked or banned
+    /// `player` (`action` is "warn", "restrict", "kick" or "ban"), as its
+    /// ladder or a Script (`decided_by`) decided (Shield Phase 8).
+    pub fn fire_shield_action(
+        &mut self,
+        world: &mut World,
+        player: InstanceId,
+        action: &str,
+        reason: &str,
+        decided_by: &str,
+    ) {
+        self.fire_changes(world);
+        self.context(Side::Server)
+            .fire_shield_action(world, player, action, reason, decided_by);
+        self.collect(Side::Server);
+        self.fire_changes(world);
+    }
+
+    /// The `ShieldService` calls Scripts made since the last call, in the
+    /// order made (Shield Phase 8). The host gives them to Shield in its
+    /// network step. ClientScripts can't reach the service.
+    pub fn take_shield_requests(&mut self) -> Vec<crate::ShieldRequest> {
+        self.server.take_shield_requests()
+    }
+
+    /// Whether a Script asked for `ShieldService`: until then a host
+    /// needn't share standings.
+    pub fn uses_shield(&self) -> bool {
+        self.server.uses_shield()
+    }
+
+    /// Each player's standing with Shield, for `GetRiskScore`,
+    /// `GetEvidence` and `IsRestricted`; players left out have none.
+    pub fn set_shield_standing(&mut self, standing: Vec<(InstanceId, crate::ShieldStanding)>) {
+        self.server.set_shield_standing(standing);
+    }
+
+    /// The host judged `ShieldService:ValidateHit` call `call`: the Script
+    /// waiting in it carries on with `valid`.
+    pub fn finish_hit_check(&mut self, world: &mut World, call: u64, valid: bool) {
+        self.fire_changes(world);
+        self.context(Side::Server)
+            .finish_hit_check(world, call, valid);
+        self.collect(Side::Server);
+        self.fire_change_rounds(world);
         self.fire_changes(world);
     }
 
