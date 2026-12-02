@@ -64,10 +64,22 @@ pub fn through_wall(
     was: Vector3,
     to: Vector3,
 ) -> bool {
+    wall_through(world, assets, group, skip, was, to).is_some()
+}
+
+/// [`through_wall`], with the part (or Terrain) that makes it a wall.
+pub fn wall_through(
+    world: &World,
+    assets: &Assets,
+    group: Option<String>,
+    skip: Vec<InstanceId>,
+    was: Vector3,
+    to: Vector3,
+) -> Option<InstanceId> {
     let path = Vector3::new(to.x - was.x, to.y - was.y, to.z - was.z);
     let length = path.x.hypot(path.y).hypot(path.z);
     if length <= f32::EPSILON {
-        return false;
+        return None;
     }
     let along = |from: Vector3, by: f32| {
         let t = by / length;
@@ -83,75 +95,159 @@ pub fn through_wall(
         respect_can_collide: true,
         ..QueryParams::default()
     };
-    let Some(enters) = wall_hit(world, assets, &mut params, was, path, true) else {
-        return false;
-    };
+    let enters = wall_hit(world, assets, &mut params, was, path, true)?;
     // From the far end back: where the path leaves solid.
     let back = Vector3::new(-path.x, -path.y, -path.z);
-    let Some(leaves) = wall_hit(world, assets, &mut params, to, back, false) else {
-        return false;
-    };
+    let leaves = wall_hit(world, assets, &mut params, to, back, false)?;
     if leaves.distance <= f32::EPSILON && deep_inside(world, assets, to, leaves.instance) {
-        return true;
+        return Some(leaves.instance);
     }
     let inside = length - enters.distance - leaves.distance;
     if f64::from(inside) <= WALL_DEPTH {
-        return false;
+        return None;
     }
     let entry = along(was, enters.distance);
     let exit = along(was, length - leaves.distance);
     if enters.instance == leaves.instance {
         let middle = along(entry, 0.5 * inside);
-        deep_inside(world, assets, middle, enters.instance)
+        deep_inside(world, assets, middle, enters.instance).then_some(enters.instance)
     } else {
         let depth = WALL_DEPTH as f32;
-        deep_inside(world, assets, along(entry, depth), enters.instance)
-            || deep_inside(world, assets, along(exit, -depth), leaves.instance)
+        if deep_inside(world, assets, along(entry, depth), enters.instance) {
+            Some(enters.instance)
+        } else {
+            deep_inside(world, assets, along(exit, -depth), leaves.instance)
+                .then_some(leaves.instance)
+        }
     }
 }
 
-/// [`through_wall`] for a character's move: its root's path goes through
-/// a wall, and so does the path at one of the heights its controller's
-/// walking probes look for walls at (`wall_probe_heights`, taken where
-/// the server has it). A part between those heights never stops the
-/// controller, so an honest character's body slips into it (Shield Phase
-/// 11: the crowd scene's Beacon, a ball at chest height, got bots kicked).
-/// The probes look sideways only, so the up and down part of the move is
-/// the root's alone: the feet meet a floor and the head a ceiling, and a
-/// character sinks through a floor feet first, under every probe's height
-/// once its root gets there (the `noclip` bot). Under `CollisionMode`
-/// "Sweep" its root's path alone decides, as before.
+/// How long a part must stay where it is before the server trusts that a
+/// device sees it in the same place (a lift a SplineFollower or a tween
+/// moves is somewhere else on the device, by the player's latency).
+pub(crate) const STILL_FOR: f64 = 2.0;
+/// How many times a part may have moved, ever, and still count as one
+/// that stays put the first time the wall check meets it: placing it
+/// (loading, a Script building the map) moves it a few times.
+pub(crate) const PLACED_MOVES: u64 = 8;
+
+/// Which parts a character's wall check met have stayed put (Shield
+/// Phase 11), by their `motion_revision`.
+#[derive(Debug, Default)]
+pub struct StillParts {
+    seen: rustc_hash::FxHashMap<InstanceId, (u64, f64)>,
+}
+
+impl StillParts {
+    /// Whether `part` has stayed put for [`STILL_FOR`] seconds by `now`,
+    /// as far as the server knows: a part never moved since it was placed
+    /// has; one that moved since it was last asked about hasn't. Terrain
+    /// always has.
+    pub fn still(&mut self, world: &World, part: InstanceId, now: f64) -> bool {
+        let Some(instance) = world.get(part) else {
+            return true;
+        };
+        let moves = instance.motion_revision();
+        let (seen, since) = self.seen.entry(part).or_insert_with(|| {
+            let since = if moves <= PLACED_MOVES {
+                f64::NEG_INFINITY
+            } else {
+                now
+            };
+            (moves, since)
+        });
+        if *seen != moves {
+            (*seen, *since) = (moves, now);
+        }
+        now - *since >= STILL_FOR
+    }
+}
+
+/// [`through_wall`] for a character's move, checked the way its
+/// controller probes the world (`axcenity_character::probe_heights`,
+/// taken where the server has it), since a part none of its probes meets
+/// never stops it (Shield Phase 11). The controller moves across first,
+/// at the heights it was at, then up or down where it went:
+///
+/// - Across: its root's path, as before, and the level path at one of the
+///   heights its walking probes look for walls at. A part between those
+///   never stops it, so an honest character's body slips into it (the
+///   crowd scene's Beacon, a ball at chest height, got a bot kicked).
+/// - Up or down, over where it went: its feet's path when it falls, its
+///   head's when it rises. A character sinking through a floor goes feet
+///   first (the `noclip` bot); one whose root is in a lamp between its
+///   feet and its head falls out of it (the crowd scene's Spotlight held
+///   an honest bot there).
+///
+/// That holds for parts that stay put ([`StillParts`]). A moving part is
+/// somewhere else on the device by the player's latency (a lift turning
+/// back rises into the feet the device has still going down), so for one
+/// the root's path alone decides, as it did before. So it does for every
+/// part under `CollisionMode` "Sweep".
+#[allow(clippy::too_many_arguments)]
 pub fn character_through_wall(
     world: &World,
     assets: &Assets,
     controller: InstanceId,
     group: Option<String>,
-    skip: Vec<InstanceId>,
+    skip: &[InstanceId],
+    still: &mut StillParts,
+    now: f64,
     was: Vector3,
     to: Vector3,
 ) -> bool {
-    if !through_wall(world, assets, group.clone(), skip.clone(), was, to) {
+    // The part a path at `height` (where the root is at `was.y`) goes
+    // through, passing by `also`.
+    let path = |height: f32, from: Vector3, end: Vector3, also: &[InstanceId]| {
+        let at = |p: Vector3| Vector3::new(p.x, p.y + height - was.y, p.z);
+        let skip = skip.iter().chain(also).copied().collect();
+        wall_through(world, assets, group.clone(), skip, at(from), at(end))
+    };
+    let Some(probes) = axcenity_character::probe_heights(world, controller) else {
+        return path(was.y, was, to, &[]).is_some();
+    };
+    // The root's path through a moving part, or else whether it went
+    // through one that stays put.
+    let mut passed = Vec::new();
+    let mut root_through_still = false;
+    while passed.len() <= SKIPS
+        && let Some(part) = path(was.y, was, to, &passed)
+    {
+        if !still.still(world, part, now) {
+            return true;
+        }
+        root_through_still = true;
+        passed.push(part);
+    }
+    let level = Vector3::new(to.x, was.y, to.z);
+    if root_through_still
+        && probes
+            .walls
+            .iter()
+            .any(|&height| path(height, was, level, &[]).is_some())
+    {
+        return true;
+    }
+    if to.y == was.y {
         return false;
     }
-    let Some(heights) = axcenity_character::wall_probe_heights(world, controller) else {
-        return true;
+    // Up or down, through a part that stays put: moving ones were the
+    // root's.
+    let end = if to.y < was.y {
+        probes.feet
+    } else {
+        probes.head
     };
-    let straight_down = Vector3::new(was.x, to.y, was.z);
-    if through_wall(
-        world,
-        assets,
-        group.clone(),
-        skip.clone(),
-        was,
-        straight_down,
-    ) {
-        return true;
+    let mut passed = Vec::new();
+    while passed.len() <= SKIPS
+        && let Some(part) = path(end, level, to, &passed)
+    {
+        if still.still(world, part, now) {
+            return true;
+        }
+        passed.push(part);
     }
-    heights.into_iter().any(|height| {
-        let up = height - was.y;
-        let at = |p: Vector3| Vector3::new(p.x, p.y + up, p.z);
-        through_wall(world, assets, group.clone(), skip.clone(), at(was), at(to))
-    })
+    false
 }
 
 /// Whether `point` is inside `part` further than [`SHALLOW`] from it
@@ -511,6 +607,44 @@ mod tests {
         // inside its top to just inside the floor: each end is shallow,
         // the path isn't (the noclip bot).
         assert!(wall((20.0, 0.77, 0.0), (20.0, -0.03, 0.0)));
+    }
+
+    #[test]
+    fn parts_placed_once_stay_put_and_moving_ones_count_only_after_resting() {
+        let mut world = floor_and_wall();
+        let floor = world.descendants(world.workspace())[0];
+        let mut still = StillParts::default();
+        assert!(still.still(&world, floor, 0.0), "placed, never moved");
+        // A lift: moved every frame.
+        let lift = world.create(ClassName::Part).unwrap();
+        world.set_parent(lift, Some(world.workspace())).unwrap();
+        for frame in 1..=PLACED_MOVES + 1 {
+            let at = Vector3::new(0.0, frame as f32 * 0.1, 0.0);
+            world
+                .set_property(lift, "Position", Value::Vector3(at))
+                .unwrap();
+        }
+        assert!(!still.still(&world, lift, 10.0), "it has moved");
+        assert!(!still.still(&world, lift, 11.0), "not long enough yet");
+        assert!(still.still(&world, lift, 10.0 + STILL_FOR), "it rested");
+        world
+            .set_property(
+                lift,
+                "Position",
+                Value::Vector3(Vector3::new(0.0, 5.0, 0.0)),
+            )
+            .unwrap();
+        assert!(!still.still(&world, lift, 20.0), "it moved again");
+        // The floor, moved once by a Script: a mover for a while too.
+        world
+            .set_property(
+                floor,
+                "Position",
+                Value::Vector3(Vector3::new(0.0, -1.0, 0.0)),
+            )
+            .unwrap();
+        assert!(!still.still(&world, floor, 20.0));
+        assert!(still.still(&world, floor, 20.0 + STILL_FOR));
     }
 
     #[test]
