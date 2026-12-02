@@ -38,6 +38,13 @@
 //! the water moves with the terrain. Each chunk counts its water edits
 //! (`water_version`) apart from its heights, so painting water rebuilds
 //! only the water. A terrain without painted water keeps no levels.
+//!
+//! **Painted grass** (the Terrain Studio's Grass brush) is how much of each
+//! of up to [`MAX_GRASS_TYPES`] grass types grows at a sample, 0 to 255
+//! each, adding up to at most 255. A GrassLayer whose `PaintSlot` is N
+//! (1 to 8) grows by slot N - 1's weight. Each chunk counts its grass edits
+//! (`grass_version`) apart from everything else, so painting grass remakes
+//! only the grass. A terrain that never had grass painted keeps no weights.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -73,6 +80,14 @@ pub const DEFAULT_TERRAIN_HEIGHT: f32 = 0.25;
 /// up to at most 255: the rest is left to the automatic material rules, so
 /// unpainted ground (all zeros) is entirely automatic.
 pub type PaintWeights = [u8; MAX_TERRAIN_LAYERS];
+
+/// The most painted grass types a terrain keeps apart: a GrassLayer's
+/// `PaintSlot` runs 1 to this.
+pub const MAX_GRASS_TYPES: usize = 8;
+
+/// How much of each painted grass type grows at one sample, 0 to 255. They
+/// add up to at most 255 (the whole ground covered).
+pub type GrassWeights = [u8; MAX_GRASS_TYPES];
 
 /// Each terrain's data gets its own number, so caches can tell two
 /// terrains (or a copy changed after Play started) apart.
@@ -395,6 +410,8 @@ pub struct TerrainRegion {
     pub holes: Vec<bool>,
     /// The painted water levels, row by row; empty when there's none in it.
     pub water: Vec<f32>,
+    /// The painted grass, row by row; empty when there's none in it.
+    pub grass: Vec<GrassWeights>,
 }
 
 /// What a terrain's scatter rules placed in one chunk, and the key of the
@@ -421,11 +438,15 @@ pub struct TerrainData {
     /// One painted water level a sample, row by row ([`NO_WATER`] for
     /// none). Empty while the terrain has never had painted water.
     water: Vec<f32>,
-    /// Per chunk, row by row: bumped each time its heights, paint or
-    /// painted water change.
+    /// One set of painted grass weights a sample, row by row. Empty while
+    /// the terrain has never had grass painted.
+    grass: Vec<GrassWeights>,
+    /// Per chunk, row by row: bumped each time its heights, paint, painted
+    /// water or painted grass change.
     height_versions: Vec<u64>,
     paint_versions: Vec<u64>,
     water_versions: Vec<u64>,
+    grass_versions: Vec<u64>,
     /// Per chunk, row by row: what the scatter rules placed there.
     generated: Vec<GeneratedChunk>,
     /// Bumped each time generated foliage changes (it isn't saved, so it
@@ -436,8 +457,10 @@ pub struct TerrainData {
     generated_collide_version: u64,
     /// Bumped by every change, to tell whether the terrain needs saving.
     revision: u64,
-    /// How many of those bumps were the painted water's alone.
+    /// How many of those bumps were the painted water's alone, and how
+    /// many the painted grass's.
     water_revisions: u64,
+    grass_revisions: u64,
     /// The generator settings (JSON) of the last generated landscape, saved
     /// with the terrain so the result can be made again.
     pub generation: Option<String>,
@@ -455,14 +478,17 @@ impl Clone for TerrainData {
             foliage: self.foliage.clone(),
             holes: self.holes.clone(),
             water: self.water.clone(),
+            grass: self.grass.clone(),
             height_versions: self.height_versions.clone(),
             paint_versions: self.paint_versions.clone(),
             water_versions: self.water_versions.clone(),
+            grass_versions: self.grass_versions.clone(),
             generated: self.generated.clone(),
             generated_version: self.generated_version,
             generated_collide_version: self.generated_collide_version,
             revision: self.revision,
             water_revisions: self.water_revisions,
+            grass_revisions: self.grass_revisions,
             generation: self.generation.clone(),
         }
     }
@@ -535,14 +561,17 @@ impl TerrainData {
             foliage: Vec::new(),
             holes: Vec::new(),
             water: Vec::new(),
+            grass: Vec::new(),
             height_versions: vec![1; chunks],
             paint_versions: vec![1; chunks],
             water_versions: vec![1; chunks],
+            grass_versions: vec![1; chunks],
             generated: vec![GeneratedChunk::default(); chunks],
             generated_version: 0,
             generated_collide_version: 0,
             revision: 0,
             water_revisions: 0,
+            grass_revisions: 0,
             generation: None,
         })
     }
@@ -866,6 +895,65 @@ impl TerrainData {
         true
     }
 
+    /// The painted grass, one set of weights a sample row by row (see the
+    /// module docs), or empty if the terrain never had any.
+    pub fn grass(&self) -> &[GrassWeights] {
+        &self.grass
+    }
+
+    /// Whether any grass is painted.
+    pub fn has_grass(&self) -> bool {
+        self.grass
+            .iter()
+            .any(|weights| weights.iter().any(|&w| w > 0))
+    }
+
+    /// Whether any grass of `slot` (0-based) is painted.
+    pub fn has_grass_in(&self, slot: usize) -> bool {
+        slot < MAX_GRASS_TYPES && self.grass.iter().any(|weights| weights[slot] > 0)
+    }
+
+    /// How much of painted grass type `slot` (0-based) grows at sample
+    /// (`x`, `z`): 0 to 1.
+    pub fn grass_at(&self, x: usize, z: usize, slot: usize) -> f32 {
+        if x >= self.size_x || z >= self.size_z || slot >= MAX_GRASS_TYPES {
+            return 0.0;
+        }
+        self.grass
+            .get(z * self.size_x + x)
+            .map_or(0.0, |weights| f32::from(weights[slot]) / 255.0)
+    }
+
+    /// The painted grass, for changing samples inside `rect` (made if the
+    /// terrain had none). Only the grass's versions count it.
+    pub fn grass_mut_in(&mut self, rect: SampleRect) -> &mut [GrassWeights] {
+        self.touch_grass(rect);
+        if self.grass.is_empty() {
+            self.grass = vec![[0; MAX_GRASS_TYPES]; self.size_x * self.size_z];
+        }
+        &mut self.grass
+    }
+
+    /// Sets all the painted grass at once, as loaded from a file. `grass`
+    /// must have one set of weights a sample, or be empty for none;
+    /// anything else is ignored and `false` returned. Weights adding up to
+    /// more than 255 are scaled back.
+    pub fn load_grass(&mut self, mut grass: Vec<GrassWeights>) -> bool {
+        if !grass.is_empty() && grass.len() != self.size_x * self.size_z {
+            return false;
+        }
+        self.touch_grass(self.bounds());
+        for weights in &mut grass {
+            keep_grass_in_range(weights);
+        }
+        self.grass = if grass.iter().any(|w| w.iter().any(|&w| w > 0)) {
+            grass
+        } else {
+            Vec::new()
+        };
+        true
+    }
+
     /// Puts heights between 0 and 1 again after they were changed in `rect`.
     pub fn clamp_heights_in(&mut self, rect: SampleRect) {
         let rect = self.clip(rect);
@@ -884,6 +972,7 @@ impl TerrainData {
         let mut paint = Vec::with_capacity(rect.width() * rect.depth());
         let mut holes = Vec::new();
         let mut water = Vec::new();
+        let mut grass = Vec::new();
         for z in rect.z0..rect.z1 {
             let row = z * self.size_x;
             heights.extend_from_slice(&self.heights[row + rect.x0..row + rect.x1]);
@@ -894,6 +983,12 @@ impl TerrainData {
             if !self.water.is_empty() {
                 water.extend_from_slice(&self.water[row + rect.x0..row + rect.x1]);
             }
+            if !self.grass.is_empty() {
+                grass.extend_from_slice(&self.grass[row + rect.x0..row + rect.x1]);
+            }
+        }
+        if !grass.iter().any(|w| w.iter().any(|&w| w > 0)) {
+            grass.clear();
         }
         if !holes.iter().any(|&hole| hole) {
             holes.clear();
@@ -914,6 +1009,7 @@ impl TerrainData {
             foliage,
             holes,
             water,
+            grass,
         }
     }
 
@@ -928,7 +1024,8 @@ impl TerrainData {
             && region.heights.len() == count
             && region.paint.len() == count
             && (region.holes.is_empty() || region.holes.len() == count)
-            && (region.water.is_empty() || region.water.len() == count);
+            && (region.water.is_empty() || region.water.len() == count)
+            && (region.grass.is_empty() || region.grass.len() == count);
         if !fits {
             return false;
         }
@@ -969,6 +1066,22 @@ impl TerrainData {
                 }
             }
         }
+        if !region.grass.is_empty() || !self.grass.is_empty() {
+            self.touch_grass(rect);
+        }
+        if !region.grass.is_empty() && self.grass.is_empty() {
+            self.grass = vec![[0; MAX_GRASS_TYPES]; self.size_x * self.size_z];
+        }
+        if !self.grass.is_empty() {
+            for (row, z) in (rect.z0..rect.z1).enumerate() {
+                let at = z * self.size_x + rect.x0;
+                let weights = &mut self.grass[at..at + width];
+                match region.grass.get(row * width..(row + 1) * width) {
+                    Some(from) => weights.copy_from_slice(from),
+                    None => weights.fill([0; MAX_GRASS_TYPES]),
+                }
+            }
+        }
         self.foliage.retain(|instance| !instance.in_rect(rect));
         self.foliage.extend(region.foliage.iter().cloned());
         true
@@ -984,6 +1097,7 @@ impl TerrainData {
         self.paint.clone_from(&other.paint);
         self.holes.clone_from(&other.holes);
         self.water.clone_from(&other.water);
+        self.grass.clone_from(&other.grass);
         self.foliage.clone_from(&other.foliage);
         self.generation.clone_from(&other.generation);
         let chunks = chunk_count(self.size_x) * chunk_count(self.size_z);
@@ -991,6 +1105,7 @@ impl TerrainData {
         self.height_versions = vec![next; chunks];
         self.paint_versions = vec![next; chunks];
         self.water_versions = vec![next; chunks];
+        self.grass_versions = vec![next; chunks];
         self.generated = vec![GeneratedChunk::default(); chunks];
         self.generated_version += 1;
         self.revision += 1;
@@ -1008,6 +1123,7 @@ impl TerrainData {
         let mut paint = Vec::with_capacity(size_x * size_z);
         let mut holes = Vec::new();
         let mut water = Vec::new();
+        let mut grass = Vec::new();
         for z in 0..size_z {
             for x in 0..size_x {
                 let (fx, fz) = (x as f32 * scale_x, z as f32 * scale_z);
@@ -1025,6 +1141,9 @@ impl TerrainData {
                     (fz.round() as usize).min(self.size_z - 1),
                 );
                 paint.push(self.paint[near]);
+                if !self.grass.is_empty() {
+                    grass.push(self.grass[near]);
+                }
                 if !self.holes.is_empty() {
                     // The cell's middle, in the old grid.
                     holes.push(self.hole_at(fx + scale_x / 2.0, fz + scale_z / 2.0));
@@ -1034,6 +1153,7 @@ impl TerrainData {
         let mut data = TerrainData::from_parts(size_x, size_z, heights, paint)?;
         data.load_holes(holes);
         data.load_water(water);
+        data.load_grass(grass);
         data.generation.clone_from(&self.generation);
         let to_new_x = (size_x - 1) as f32 / (self.size_x - 1) as f32;
         let to_new_z = (size_z - 1) as f32 / (self.size_z - 1) as f32;
@@ -1060,11 +1180,11 @@ impl TerrainData {
         self.revision
     }
 
-    /// Bumped by every change but the painted water's: what sits on the
-    /// ground (painted foliage) is built again by it, and a Water brush
-    /// stroke leaves it alone.
-    pub fn revision_apart_from_water(&self) -> u64 {
-        self.revision - self.water_revisions
+    /// Bumped by every change but the painted water's and the painted
+    /// grass's: what sits on the ground (painted foliage) is built again by
+    /// it, and a Water or Grass brush stroke leaves it alone.
+    pub fn revision_for_foliage(&self) -> u64 {
+        self.revision - self.water_revisions - self.grass_revisions
     }
 
     /// Chunks along X and along Z.
@@ -1111,11 +1231,39 @@ impl TerrainData {
         self.water_versions[cz * chunks_x + cx]
     }
 
+    /// Bumped each time painted grass in chunk (`cx`, `cz`) changes.
+    pub fn chunk_grass_version(&self, cx: usize, cz: usize) -> u64 {
+        let (chunks_x, _) = self.chunk_counts();
+        self.grass_versions[cz * chunks_x + cx]
+    }
+
     fn newest_version(&self) -> u64 {
         let newest = |versions: &[u64]| versions.iter().copied().max().unwrap_or(0);
         newest(&self.height_versions)
             .max(newest(&self.paint_versions))
             .max(newest(&self.water_versions))
+            .max(newest(&self.grass_versions))
+    }
+
+    /// Marks the chunks holding `rect`'s samples as having new painted
+    /// grass. A sample on a chunk's edge belongs to the chunks on both
+    /// sides, since each chunk's grass reads its own edge samples.
+    fn touch_grass(&mut self, rect: SampleRect) {
+        let rect = self.clip(rect);
+        if rect.is_empty() {
+            return;
+        }
+        self.revision += 1;
+        self.grass_revisions += 1;
+        let (chunks_x, chunks_z) = self.chunk_counts();
+        let next = self.newest_version() + 1;
+        let first = |sample: usize| sample.saturating_sub(1) / CHUNK_CELLS;
+        let last = |sample: usize, chunks: usize| ((sample - 1) / CHUNK_CELLS).min(chunks - 1);
+        for cz in first(rect.z0)..=last(rect.z1, chunks_z) {
+            for cx in first(rect.x0)..=last(rect.x1, chunks_x) {
+                self.grass_versions[cz * chunks_x + cx] = next;
+            }
+        }
     }
 
     /// Marks the chunks holding `rect`'s cells as having new painted water.
@@ -1168,6 +1316,16 @@ impl TerrainData {
                     self.paint_versions[chunk] = next;
                 }
             }
+        }
+    }
+}
+
+/// Painted grass edited elsewhere may add up to more than 255: scale it back.
+pub fn keep_grass_in_range(weights: &mut GrassWeights) {
+    let total: u32 = weights.iter().map(|&w| u32::from(w)).sum();
+    if total > 255 {
+        for weight in weights.iter_mut() {
+            *weight = (u32::from(*weight) * 255 / total) as u8;
         }
     }
 }
@@ -1311,6 +1469,58 @@ mod tests {
     }
 
     #[test]
+    fn painted_grass_counts_only_its_own_chunks_and_regions_undo_it() {
+        let mut data = TerrainData::flat(65, 65, 0.5).unwrap();
+        assert!(!data.has_grass() && data.grass().is_empty());
+        let before = data.read_region(SampleRect::new(30, 30, 40, 40));
+        assert!(before.grass.is_empty());
+        let (heights, paint, grass) = (
+            data.chunk_height_version(1, 1),
+            data.chunk_paint_version(1, 1),
+            data.chunk_grass_version(1, 1),
+        );
+        let (revision, ground) = (data.revision(), data.revision_for_foliage());
+        let (size_x, _) = data.size();
+        let weights = data.grass_mut_in(SampleRect::new(33, 33, 36, 35));
+        weights[34 * size_x + 34][2] = 200;
+        // Only the grass counts it: nothing else about the ground is made
+        // again, nor painted foliage, though the terrain is saved.
+        assert!(data.chunk_grass_version(1, 1) > grass);
+        assert_eq!(data.chunk_grass_version(0, 0), 1);
+        assert_eq!(data.chunk_height_version(1, 1), heights);
+        assert_eq!(data.chunk_paint_version(1, 1), paint);
+        assert!(data.revision() > revision);
+        assert_eq!(data.revision_for_foliage(), ground);
+        assert!(data.has_grass() && data.has_grass_in(2) && !data.has_grass_in(0));
+        assert!((data.grass_at(34, 34, 2) - 200.0 / 255.0).abs() < 1e-6);
+        assert_eq!(data.grass_at(34, 34, 1), 0.0);
+        // An edge sample belongs to the chunks on both sides.
+        let edge = data.chunk_grass_version(0, 0);
+        data.grass_mut_in(SampleRect::new(32, 10, 33, 11));
+        assert!(data.chunk_grass_version(0, 0) > edge);
+        // Undo and redo through regions.
+        let after = data.read_region(SampleRect::new(30, 30, 40, 40));
+        assert_eq!(after.grass.len(), 100);
+        assert!(data.write_region(&before));
+        assert!(!data.has_grass());
+        assert!(data.write_region(&after));
+        assert_eq!(data.grass()[34 * size_x + 34][2], 200);
+        // Resizing keeps it where it was.
+        let small = data.resampled(33, 33).unwrap();
+        assert_eq!(small.grass()[17 * 33 + 17][2], 200);
+        // Loading scales back weights over 255 and drops an all-zero set.
+        let mut loaded = TerrainData::flat(9, 9, 0.5).unwrap();
+        let mut grass = vec![[0u8; MAX_GRASS_TYPES]; 81];
+        grass[0] = [200, 200, 0, 0, 0, 0, 0, 0];
+        assert!(loaded.load_grass(grass));
+        let total: u32 = loaded.grass()[0].iter().map(|&w| u32::from(w)).sum();
+        assert!(total <= 255);
+        assert!(loaded.load_grass(vec![[0; MAX_GRASS_TYPES]; 81]));
+        assert!(loaded.grass().is_empty());
+        assert!(!loaded.load_grass(vec![[0; MAX_GRASS_TYPES]; 3]));
+    }
+
+    #[test]
     fn painted_water_is_cells_that_regions_undo_and_resizing_keeps() {
         let mut data = TerrainData::flat(65, 65, 0.5).unwrap();
         assert!(!data.has_water() && data.water().is_empty());
@@ -1320,7 +1530,7 @@ mod tests {
             data.chunk_height_version(1, 1),
             data.chunk_water_version(1, 1),
         );
-        let (revision, ground) = (data.revision(), data.revision_apart_from_water());
+        let (revision, ground) = (data.revision(), data.revision_for_foliage());
         let rect = SampleRect::new(33, 33, 36, 35);
         let (size_x, _) = data.size();
         let levels = data.water_mut_in(rect);
@@ -1330,14 +1540,14 @@ mod tests {
             }
         }
         // Only the water counts it: the ground isn't built again, nor what
-        // sits on it (painted foliage follows `revision_apart_from_water`),
+        // sits on it (painted foliage follows `revision_for_foliage`),
         // though the terrain is saved.
         assert!(data.chunk_water_version(1, 1) > water);
         assert_eq!(data.chunk_height_version(1, 1), heights);
         assert!(data.revision() > revision);
-        assert_eq!(data.revision_apart_from_water(), ground);
+        assert_eq!(data.revision_for_foliage(), ground);
         data.foliage_mut();
-        assert_eq!(data.revision_apart_from_water(), ground + 1);
+        assert_eq!(data.revision_for_foliage(), ground + 1);
         assert_eq!(data.chunk_water_version(0, 0), 1);
         assert!(data.has_water());
         assert_eq!(data.water_at(33, 33), Some(0.6));
