@@ -2,7 +2,7 @@
 //!
 //! Every Instance has `SetAttribute`, `GetAttribute`, `GetAttributes`,
 //! `GetAttributeChangedSignal` (and the `AttributeChanged` event), plus the
-//! tag shortcuts `AddTag`, `RemoveTag`, `HasTag` and `GetTags`.
+//! tag shortcuts `AddTag`, `RemoveTag`, `HasTag`, `HasTagUnder` and `GetTags`.
 //! `game:GetService("CollectionService")` has the same tag methods taking
 //! the Instance first, and `GetTagged`, `GetAllTags`,
 //! `GetInstanceAddedSignal(tag)` and `GetInstanceRemovedSignal(tag)`.
@@ -82,6 +82,9 @@ pub fn add_methods<M: UserDataMethods<LuaInstance>>(methods: &mut M) {
     methods.add_method("HasTag", |lua, this, tag: mlua::Value| {
         has_tag(lua, this.0, tag)
     });
+    methods.add_method("HasTagUnder", |lua, this, prefix: mlua::Value| {
+        has_tag_under(lua, this.0, prefix)
+    });
     methods.add_method("GetTags", |lua, this, ()| get_tags(lua, this.0));
 }
 
@@ -124,6 +127,15 @@ fn has_tag(lua: &Lua, id: InstanceId, tag: mlua::Value) -> mlua::Result<bool> {
     Ok(world(lua)?.get(id).ok_or_else(destroyed)?.has_tag(&tag))
 }
 
+/// `HasTagUnder("Status")`: the tag or one under it (`Status.Stunned`).
+fn has_tag_under(lua: &Lua, id: InstanceId, prefix: mlua::Value) -> mlua::Result<bool> {
+    let prefix = tag_arg(lua, prefix, "HasTagUnder")?;
+    Ok(world(lua)?
+        .get(id)
+        .ok_or_else(destroyed)?
+        .has_tag_under(&prefix))
+}
+
 fn get_tags(lua: &Lua, id: InstanceId) -> mlua::Result<Vec<String>> {
     Ok(world(lua)?.get(id).ok_or_else(destroyed)?.tags().to_vec())
 }
@@ -158,6 +170,17 @@ impl UserData for LuaCollectionService {
         methods.add_method("GetTagged", |lua, _, tag: mlua::Value| {
             let tag = tag_arg(lua, tag, "GetTagged")?;
             let tagged = world(lua)?.tagged(&tag);
+            Ok(tagged.into_iter().map(LuaInstance).collect::<Vec<_>>())
+        });
+        methods.add_method(
+            "HasTagUnder",
+            |lua, _, (instance, prefix): (mlua::Value, mlua::Value)| {
+                has_tag_under(lua, instance_arg(lua, instance, "HasTagUnder")?, prefix)
+            },
+        );
+        methods.add_method("GetTaggedUnder", |lua, _, prefix: mlua::Value| {
+            let prefix = tag_arg(lua, prefix, "GetTaggedUnder")?;
+            let tagged = world(lua)?.tagged_under(&prefix);
             Ok(tagged.into_iter().map(LuaInstance).collect::<Vec<_>>())
         });
         methods.add_method("GetAllTags", |lua, _, ()| {

@@ -1034,6 +1034,86 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Where volumes overlap, the one with the higher Priority wins (0 by default). Equal ones follow Explorer order, the later winning.",
     ),
     (
+        ClassName::WaterVolume,
+        "Enabled",
+        "If false, it holds no water: nothing floats or swims in it. It's still drawn.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "WaterColor",
+        "The color deep water shows.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "WaterClarity",
+        "How many units of water light crosses before only about a third of what's under it still shows. Bigger is clearer.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "WaveHeight",
+        "How high the biggest wave rises above the water's surface at rest, in units. With more WaveVariation the waves share it more evenly, and they calm where the water is shallow.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "WaveLength",
+        "How long the biggest wave is from crest to crest, in units.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "WaveSpeed",
+        "How fast the waves roll, as a share of how fast real waves of their length would. 0 stills them.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "WaveDirection",
+        "Which way the waves roll, in degrees: 0 toward +X, 90 toward +Z.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "WaveVariation",
+        "How much the waves differ from place to place, 0 to 1: 0 makes every crest alike and straight; more gathers them into drifting patches of higher and calmer water with bent crests.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "FluidDensity",
+        "The water's density, in the same units as parts' Density (1 by default, fresh water's; 0.01 to 100). A part less dense than it floats, a denser one sinks: Wood (0.35) floats high, Plastic (1.0) hovers, Metal (7.85) sinks. Salt water is about 1.03.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "FluidDrag",
+        "How fast what moves under the water loses its speed against it, a share a second (1 by default; 0 or more). The water's current counts: what's still in a current is carried along.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "FluidAngularDrag",
+        "How fast what spins under the water loses its spin, a share a second (1 by default; 0 or more).",
+    ),
+    (
+        ClassName::WaterVolume,
+        "WaterCurrent",
+        "How the water flows, in units a second (none by default): what's in it is carried along.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "Buoyancy",
+        "Whether the water holds up what's in it (true by default). False makes it water to look at and swim in only.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "Swimmable",
+        "Whether characters swim in it (true by default). False lets them wade through, however deep.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "WavePhysics",
+        "Whether what floats rides the waves (false by default): off, it floats on the surface at rest, which is cheaper and steadier, while the waves are still drawn.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "Priority",
+        "Where waters overlap, the one with the higher Priority wins (0 by default; a Terrain's water is 0); between equals, the higher surface.",
+    ),
+    (
         ClassName::ExposureEffect,
         "Enabled",
         "If false, it changes nothing.",
@@ -2741,6 +2821,41 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::Terrain,
         "WaveVariation",
         "How much the waves differ from place to place, 0 to 1: 0 makes every crest alike and straight; more gathers them into drifting patches of higher and calmer water with bent crests.",
+    ),
+    (
+        ClassName::Terrain,
+        "FluidDensity",
+        "Its flood's and painted water's density, in the same units as parts' Density (1 by default, fresh water's; 0.01 to 100). A part less dense than it floats, a denser one sinks: Wood (0.35) floats high, Plastic (1.0) hovers, Metal (7.85) sinks. Salt water is about 1.03.",
+    ),
+    (
+        ClassName::Terrain,
+        "FluidDrag",
+        "How fast what moves under the water loses its speed against it, a share a second (1 by default; 0 or more). The water's current counts: what's still in a current is carried along.",
+    ),
+    (
+        ClassName::Terrain,
+        "FluidAngularDrag",
+        "How fast what spins under the water loses its spin, a share a second (1 by default; 0 or more).",
+    ),
+    (
+        ClassName::Terrain,
+        "WaterCurrent",
+        "How the water flows, in units a second (none by default): what's in it is carried along.",
+    ),
+    (
+        ClassName::Terrain,
+        "Buoyancy",
+        "Whether the water holds up what's in it (true by default). False makes it water to look at and swim in only.",
+    ),
+    (
+        ClassName::Terrain,
+        "Swimmable",
+        "Whether characters swim in it (true by default). False lets them wade through, however deep.",
+    ),
+    (
+        ClassName::Terrain,
+        "WavePhysics",
+        "Whether what floats rides the waves (false by default): off, it floats on the surface at rest, which is cheaper and steadier, while the waves are still drawn.",
     ),
     (
         ClassName::TerrainLayer,
@@ -6317,6 +6432,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::WeatherVolume => {
             "A Part that sets the weather inside its box by hand, wherever the camera is: whether rain and snow fall there (Precipitation), how much of the world's snow lies (Snow) and how wet surfaces are (Wetness), in place of the shelter the engine finds from roofs. As made it's a shelter, for an interior or under an overhang: no drops, dry and bare. Turn the three up to let the weather into an open shed or deepen a snowdrift. It does nothing without a Weather in Lighting. Where volumes overlap, the higher Priority wins; the 8 nearest the camera are drawn. Invisible, anchored and walked through (CanCollide off) by default. Everything a Part has, and Enabled, Precipitation, Snow, Wetness, BlendDistance and Priority."
+        }
+        ClassName::WaterVolume => {
+            "A Part full of water to its top: drawn as water (WaterColor, the waves), and the water things float in and characters swim in, on every device and on the server. FluidDensity is the water's density in parts' units (1, fresh water's: Wood floats, Metal sinks, Plastic hovers), FluidDrag and FluidAngularDrag slow what moves in it, WaterCurrent makes it flow, Buoyancy and Swimmable switch floating and swimming off. Always a box, whatever its Shape; turned, it's full to its highest face. Where waters overlap the higher Priority wins (a Terrain's water is 0), then the higher surface. `workspace:GetWaterAt(position)` answers where the water is. Anchored and walked through (CanCollide off) by default. Everything a Part has, and the rest above."
         }
         ClassName::ExposureEffect => {
             "Inside a GraphicsVolume: the exposure while the camera is in the volume, in place of Lighting's Exposure."

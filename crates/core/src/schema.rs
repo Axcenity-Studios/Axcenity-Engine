@@ -2,7 +2,12 @@
 //! feature expansion AE-00.1), so scripts, the editor, world files and the
 //! network read one list instead of each keeping a copy.
 //!
-//! This first part is the registry of the enums that properties hold as
+//! [`properties`] gives each class's properties as [`PropertyInfo`]: its
+//! default (and so its kind), the enum it holds, whether physics moves it
+//! and why scripts may only read it. Built from `ClassName::default_properties`
+//! and the tables here, so a class still declares a property once.
+//!
+//! The registry of the enums that properties hold as
 //! [`Value::EnumItem`](crate::Value::EnumItem): a hinge's `ActuatorType`, a
 //! Weather's `Precipitation`. [`World::set_property`](crate::World::set_property)
 //! and world files refuse an item its enum doesn't have, or an item of
@@ -15,7 +20,9 @@
 //! `schema_tests` checks that every property's default names a registered
 //! enum and one of its items.
 
-use crate::value::EnumItem;
+use crate::class::ClassName;
+use crate::value::{EnumItem, Value, ValueKind};
+use crate::world::MOTION_PROPERTIES;
 
 /// An enum that properties hold as `Value::EnumItem`, with its items in the
 /// order the editor's dropdown and `Enum.X:GetEnumItems()` show them.
@@ -187,6 +194,131 @@ pub fn check_item(expected: &str, item: &EnumItem) -> Result<(), EnumItemError> 
         }),
         _ => Ok(()),
     }
+}
+
+/// One property of a class, as the engine describes it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PropertyInfo {
+    pub name: &'static str,
+    /// What a new Instance holds, which is also the property's kind.
+    pub default: Value,
+    /// The items of the enum it holds, when it holds a registered one.
+    pub enum_items: Option<&'static [&'static str]>,
+    /// One of a BasePart's [`MOTION_PROPERTIES`], which physics writes
+    /// every step and the network sends with motion.
+    pub motion: bool,
+    /// Why scripts can only read it, when they can.
+    pub read_only: Option<&'static str>,
+}
+
+impl PropertyInfo {
+    pub fn kind(&self) -> ValueKind {
+        self.default.kind()
+    }
+}
+
+/// `class`'s properties, in `default_properties` order.
+pub fn properties(class: ClassName) -> Vec<PropertyInfo> {
+    class
+        .default_properties()
+        .into_iter()
+        .map(|(name, default)| info(class, name, default))
+        .collect()
+}
+
+/// `class`'s property `name`, if it has one. Old names aren't looked up
+/// here (`renames::member` does that).
+pub fn property(class: ClassName, name: &str) -> Option<PropertyInfo> {
+    class
+        .default_properties()
+        .into_iter()
+        .find(|(n, _)| *n == name)
+        .map(|(name, default)| info(class, name, default))
+}
+
+fn info(class: ClassName, name: &'static str, default: Value) -> PropertyInfo {
+    PropertyInfo {
+        name,
+        enum_items: match &default {
+            Value::EnumItem(item) => enum_items(&item.enum_name),
+            _ => None,
+        },
+        motion: class.is_base_part() && MOTION_PROPERTIES.contains(&name),
+        read_only: read_only(class, name),
+        default,
+    }
+}
+
+/// Stored properties that the engine keeps up to date and scripts only
+/// read, with what to do instead: `(class, property, message)`. Settable
+/// from Rust (`World::set_property`), so the engine itself and the editor
+/// can still write them.
+pub const SCRIPT_READ_ONLY: &[(ClassName, &str, &str)] = &[
+    (
+        ClassName::Player,
+        "UserId",
+        "Player.UserId is read-only: it's who joined, as they joined",
+    ),
+    (
+        ClassName::Player,
+        "DisplayName",
+        "Player.DisplayName is read-only: it's who joined, as they joined",
+    ),
+    (
+        ClassName::Sound,
+        "TimeLength",
+        "Sound.TimeLength is read-only",
+    ),
+    (
+        ClassName::DataLayer,
+        "Active",
+        "DataLayer.Active is read-only: use DataLayerService:SetLayerActive(name, active) to switch a layer on or off",
+    ),
+    (
+        ClassName::Seat,
+        "Occupant",
+        "Seat.Occupant is read-only; use seat:Sit(controller) to sit a character, or set controller.Sit = false to stand it up",
+    ),
+    (
+        ClassName::VehicleSeat,
+        "Occupant",
+        "Seat.Occupant is read-only; use seat:Sit(controller) to sit a character, or set controller.Sit = false to stand it up",
+    ),
+    // Abilities and Effects (Phase 76).
+    (
+        ClassName::Ability,
+        "CooldownLeft",
+        "Ability.CooldownLeft is read-only: Activate starts the cooldown and Cancel ends it early",
+    ),
+    (
+        ClassName::Ability,
+        "Active",
+        "Ability.Active is read-only: Activate starts the cooldown and Cancel ends it early",
+    ),
+    (
+        ClassName::Effect,
+        "Stacks",
+        "Effect.Stacks is read-only: model:ApplyEffect(effect) adds stacks and starts the time over",
+    ),
+    (
+        ClassName::Effect,
+        "TimeLeft",
+        "Effect.TimeLeft is read-only: model:ApplyEffect(effect) adds stacks and starts the time over",
+    ),
+    // Tools and Inventories (Phase 45).
+    (
+        ClassName::Inventory,
+        "Equipped",
+        "Inventory.Equipped is read-only; use inventory:Equip(tool) or inventory:UnequipAll()",
+    ),
+];
+
+/// Why scripts can only read `class`'s property `name`, when they can.
+pub fn read_only(class: ClassName, name: &str) -> Option<&'static str> {
+    SCRIPT_READ_ONLY
+        .iter()
+        .find(|(c, n, _)| *c == class && *n == name)
+        .map(|(_, _, message)| *message)
 }
 
 #[cfg(test)]
