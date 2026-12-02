@@ -1,6 +1,6 @@
 category = "breaking"
 subsystem = "gameplay"
 title = "ItemService and item containers"
-details = "ItemContainers hold items as records (a backpack, a chest), with Slots, MaxWeight and Accepts. Scripts give, take, move, split and swap items through ItemService, each change all or nothing with the reason it was refused, and both sides read them and hear Changed. The new class changes the network protocol (23 to 24): host and players need the same Axcenity version."
+details = "ItemContainers hold items as records (a backpack, a chest), with Slots, MaxWeight and Accepts. Scripts give, take, move, split and swap items through ItemService, each change all or nothing with the reason it was refused, and both sides read them and hear Changed. The new class changes the network protocol (24 to 25): host and players need the same Axcenity version."
 features = ["gameplay.framework", "networking.multiplayer"]
 prs = [723]

@@ -126,6 +126,62 @@ Terrain.WaveVariation: number
 
 How much the waves differ from place to place, 0 to 1: 0 makes every crest alike and straight; more gathers them into drifting patches of higher and calmer water with bent crests.
 
+#### FluidDensity
+
+```luau
+Terrain.FluidDensity: number
+```
+
+Its flood's and painted water's density, in the same units as parts' Density (1 by default, fresh water's; 0.01 to 100). A part less dense than it floats, a denser one sinks: Wood (0.35) floats high, Plastic (1.0) hovers, Metal (7.85) sinks. Salt water is about 1.03.
+
+#### FluidDrag
+
+```luau
+Terrain.FluidDrag: number
+```
+
+How hard the water drags on what moves through it (1 by default, water's own; 0 none, more for mud). Everything that floats settles in about a second at 1. The water's current counts: what's still in a current is carried along.
+
+#### FluidAngularDrag
+
+```luau
+Terrain.FluidAngularDrag: number
+```
+
+Spin lost a second on top of FluidDrag, by the share of a part under (1 by default; 0 or more): rolling resistance for balls.
+
+#### WaterCurrent
+
+```luau
+Terrain.WaterCurrent: Vector3
+```
+
+How the water flows, in units a second (none by default): what's in it is carried along.
+
+#### Buoyancy
+
+```luau
+Terrain.Buoyancy: boolean
+```
+
+Whether the water holds up what's in it (true by default). False makes it water to look at and swim in only.
+
+#### Swimmable
+
+```luau
+Terrain.Swimmable: boolean
+```
+
+Whether characters swim in it (true by default). False lets them wade through, however deep.
+
+#### WavePhysics
+
+```luau
+Terrain.WavePhysics: boolean
+```
+
+Whether what floats rides the drawn waves (false by default), the same on every device and the server; off, it floats on the surface at rest, which is cheaper and steadier, while the waves are still drawn.
+
 ### Functions
 
 #### GetHeightAt
