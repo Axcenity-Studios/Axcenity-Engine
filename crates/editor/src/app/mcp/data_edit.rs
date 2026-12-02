@@ -330,6 +330,7 @@ fn type_text(kind: &ColumnType) -> String {
         ColumnType::Enum { options } => format!("enum:{}", options.join(",")),
         ColumnType::Asset { asset } => format!("asset:{}", asset_text(*asset)),
         ColumnType::Reference { table } => format!("row:{table}"),
+        ColumnType::Condition => "condition".to_owned(),
     }
 }
 
@@ -351,7 +352,8 @@ fn column_type(name: &str, text: &str) -> Result<Json, ToolError> {
     let (head, rest) = text.split_once(':').unwrap_or((text, ""));
     let rest = rest.trim();
     let kind = match head.to_ascii_lowercase().as_str() {
-        plain @ ("number" | "integer" | "string" | "boolean" | "vector3" | "color")
+        plain @ ("number" | "integer" | "string" | "boolean" | "vector3" | "color"
+        | "condition")
             if rest.is_empty() =>
         {
             json!({"type": plain})
