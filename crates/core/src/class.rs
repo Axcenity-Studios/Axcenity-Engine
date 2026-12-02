@@ -172,6 +172,11 @@ pub enum ClassName {
     /// A bar filled as far as `Value` is from `MinValue` to `MaxValue`.
     /// Display only.
     ProgressBar,
+    /// The slots of an ItemContainer (feature expansion AE-01.2): each
+    /// record's icon, count and durability, drawn by the UI from this
+    /// device's records, or an equipment container's named slots. Items are
+    /// dragged between grids.
+    ItemGrid,
     /// UI that floats in the world, on the part it is parented to.
     BillboardGui,
     /// Plays an audio file from the project.
@@ -571,6 +576,7 @@ impl ClassName {
         ClassName::Toggle,
         ClassName::Dropdown,
         ClassName::ProgressBar,
+        ClassName::ItemGrid,
         ClassName::BillboardGui,
         ClassName::Sound,
         ClassName::SoundGroup,
@@ -724,6 +730,7 @@ impl ClassName {
             ClassName::Toggle => "Toggle",
             ClassName::Dropdown => "Dropdown",
             ClassName::ProgressBar => "ProgressBar",
+            ClassName::ItemGrid => "ItemGrid",
             ClassName::BillboardGui => "Billboard",
             ClassName::Sound => "Sound",
             ClassName::SoundGroup => "SoundGroup",
@@ -1084,6 +1091,7 @@ impl ClassName {
                 | ClassName::PageLayout
                 | ClassName::Table
                 | ClassName::ScrollingFrame
+                | ClassName::ItemGrid
         ) || self.is_value_widget()
     }
 
@@ -2037,6 +2045,24 @@ impl ClassName {
                     // a piece of fill slides along the bar, or spins round
                     // the ring, whatever Value is.
                     ("Indeterminate", Value::Bool(false)),
+                ]);
+                properties
+            }
+            ClassName::ItemGrid => {
+                let dark = Color3::new(0.12, 0.12, 0.14);
+                let mut properties =
+                    widget_properties(UDim2::new(0.0, 304.0, 0.0, 128.0), dark, 1.0);
+                properties.extend([
+                    // The ItemContainer it shows. Empty: the local
+                    // player's container named ContainerName.
+                    ("Container", Value::Instance(None)),
+                    // With no Container: the child of the local Player
+                    // with this name (their Backpack), on each device.
+                    ("ContainerName", Value::String("Backpack".to_owned())),
+                    // An item dropped on it asks to move there (RequestMove,
+                    // RequestSwap, RequestEquip or RequestUnequip); off,
+                    // only ItemDropped fires, for the game to handle.
+                    ("MovesItems", Value::Bool(true)),
                 ]);
                 properties
             }
@@ -3757,6 +3783,9 @@ impl ClassName {
             | ClassName::Toggle
             | ClassName::Dropdown
             | ClassName::ProgressBar => &["ValueChanged", "MouseEnter", "MouseLeave"],
+            // `ItemDropped(itemId, fromGrid, slot)` fires in ClientScripts
+            // when an item is dragged onto it from a grid (itself too).
+            ClassName::ItemGrid => &["ItemDropped", "MouseEnter", "MouseLeave"],
             ClassName::TextButton => &["Activated", "MouseEnter", "MouseLeave"],
             // `FocusLost` fires in LocalScripts when the player finishes
             // typing: Enter on one line, or a click away (and Enter, on one
