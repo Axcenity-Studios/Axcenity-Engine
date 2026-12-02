@@ -53,12 +53,13 @@ use axcenity_sim::{FrameCtx, HostIo, Hosts, Schedule, Sim};
 use output::Level;
 
 mod console;
+mod exchange;
 mod health;
 mod output;
 mod rate;
 mod stats;
 
-const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--health <[address:]port>] [--log-format text|json] [--emulate <ms>[,<jitter ms>[,<loss %>]]] [--lan-discovery] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--script-memory <MiB>] [--shield-evidence <folder|off>] [--shield-dry-run] [--require-signed-by <key>] [--stats <seconds> [--stats-file <path>]] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --shield-replay <file.replay> [--shield-policy <shield.json>], or --version [--json])\n\
+const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--health <[address:]port>] [--log-format text|json] [--emulate <ms>[,<jitter ms>[,<loss %>]]] [--lan-discovery] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--script-memory <MiB>] [--shield-evidence <folder|off>] [--shield-dry-run] [--require-signed-by <key>] [--shield-rules <file.shield-rules.json> --shield-rules-key <key|file.pub>] [--stats <seconds> [--stats-file <path>]] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --shield-replay <file.replay> [--shield-policy <shield.json>], or --shield-export <file.shield-export.json>, or --version [--json])\n\
                      example: cargo run -p axcenity-server -- crates/samples/projects/part --port 47800\n\
                      The server is secured: players get a connect token from TCP on the same port, \
                      and every packet is encrypted. --insecure turns that off (LAN only); \
@@ -78,6 +79,8 @@ const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--po
                      --shield-evidence is where the session's Shield evidence is written as JSON lines (shield-evidence beside its saves unless given; off writes none); files older than shield.json's retention_days are removed at start. \
                      --shield-dry-run records what Shield's enforcement (shield.json's kicks, steps and bans) would do, and does none of it; bans are kept in shield-bans.json beside the saves. \
                      --require-signed-by won't serve a game unless the developer key it names (its hex, or at least its first 16 digits) signed it with Build Game, and its scripts and data haven't changed since. \
+                     --shield-rules takes a signed Shield rule bundle over the game's shield.json (its signature is the file with .minisig added), believed only when --shield-rules-key (a minisign public key, or its .pub file) signed it, and refused if it would loosen anything: it can turn rules on, make them flag sooner, refuse known-bad builds, revoke developer keys and bring bans of Steam players. \
+                     --shield-export writes the saves' Shield evidence and bans to an export file another server can take the bans from (`bans import` on its console), and quits. \
                      --shield-replay checks a recorded game (ReplayService) against the game's shield.json, or --shield-policy's, prints what it would refuse, flag and kick, and quits. \
                      SIGTERM, Ctrl+C or `quit` typed on its input stop it cleanly: players are told and their data saved. \
                      Type `help` for the other commands.";
@@ -173,6 +176,15 @@ struct Arguments {
     /// `--require-signed-by <key>`: serve the game only when that
     /// developer key signed it (Phase 7).
     require_signed_by: Option<String>,
+    /// `--shield-export <file>`: write the saves' Shield evidence and bans
+    /// to an export file and quit (Phase 10).
+    shield_export: Option<PathBuf>,
+    /// `--shield-rules <file>`: a signed rule bundle over the game's
+    /// policy, checked with `--shield-rules-key` (Phase 10).
+    shield_rules: Option<PathBuf>,
+    /// `--shield-rules-key <key|file>`: the minisign public key the rule
+    /// bundle must be signed by.
+    shield_rules_key: Option<String>,
 }
 
 impl Arguments {
@@ -387,6 +399,26 @@ impl Arguments {
                     }
                     parsed.require_signed_by = Some(key);
                 }
+                "--shield-export" | "--shield-rules" => {
+                    let Some(file) = arguments.next() else {
+                        bail!(
+                            "{text} takes a file: --shield-export the export to write, --shield-rules a signed .shield-rules.json\n\n{USAGE}"
+                        );
+                    };
+                    if text == "--shield-export" {
+                        parsed.shield_export = Some(PathBuf::from(file));
+                    } else {
+                        parsed.shield_rules = Some(PathBuf::from(file));
+                    }
+                }
+                "--shield-rules-key" => {
+                    let Some(key) = arguments.next().and_then(|key| key.into_string().ok()) else {
+                        bail!(
+                            "--shield-rules-key takes the minisign public key the rule bundle is signed by, or its .pub file\n\n{USAGE}"
+                        );
+                    };
+                    parsed.shield_rules_key = Some(key);
+                }
                 "--shield-replay" | "--shield-policy" => {
                     let Some(file) = arguments.next() else {
                         bail!(
@@ -413,6 +445,11 @@ impl Arguments {
         }
         if parsed.bench_report.is_some() && parsed.bench.is_none() {
             bail!("--bench-report only goes with --bench\n\n{USAGE}");
+        }
+        if parsed.shield_rules.is_some() != parsed.shield_rules_key.is_some() {
+            bail!(
+                "--shield-rules and --shield-rules-key go together: a bundle is taken only when the key you name signed it\n\n{USAGE}"
+            );
         }
         if parsed.shield_policy.is_some() && parsed.shield_replay.is_none() {
             bail!("--shield-policy only goes with --shield-replay\n\n{USAGE}");
@@ -518,7 +555,7 @@ fn main() -> Result<()> {
     logger.init();
     // Checked when parsed.
     let rates = arguments.rates().map_err(anyhow::Error::msg)?;
-    let Some(game) = arguments.game else {
+    let Some(game) = arguments.game.clone() else {
         bail!("no game to serve\n\n{USAGE}");
     };
     let mut _unpacked = None;
@@ -559,6 +596,10 @@ fn main() -> Result<()> {
             &world,
             &assets,
         );
+    }
+    // `--shield-export`: the saves' Shield evidence and bans, no hosting.
+    if let Some(path) = &arguments.shield_export {
+        return export_saves(path, &arguments, &project.folder, &project.manifest.name);
     }
     let mut scripts = axcenity_sim::script_runtime();
     scripts.set_dedicated();
@@ -625,7 +666,7 @@ fn main() -> Result<()> {
     // The game's Shield policy (`shield.json`, ADR-0057): a file that
     // doesn't read stops the server, since running with the Standard
     // profile instead could quietly weaken a game.
-    let policy = axcenity_net::shield::Policy::load(&project.folder)
+    let mut policy = axcenity_net::shield::Policy::load(&project.folder)
         .map_err(|err| anyhow::anyhow!("{err}"))?;
     if policy != axcenity_net::shield::Policy::standard() {
         output::server(
@@ -635,6 +676,36 @@ fn main() -> Result<()> {
                 policy.profile
             ),
         );
+    }
+    // A signed rule bundle over it (Phase 10): one the named key didn't
+    // sign, or one that would loosen the game's policy, stops the server.
+    let bundle = match (&arguments.shield_rules, &arguments.shield_rules_key) {
+        (Some(path), Some(key)) => {
+            Some(exchange::load_bundle(path, key).map_err(anyhow::Error::msg)?)
+        }
+        _ => None,
+    };
+    if let Some(bundle) = &bundle {
+        let changes = bundle.changes(&policy);
+        policy = bundle
+            .apply(&policy)
+            .map_err(|err| anyhow::anyhow!("{err}"))?;
+        output::server(
+            Level::Info,
+            &format!(
+                "Shield: rule bundle {} version {}{}",
+                bundle.name,
+                bundle.version,
+                if changes.is_empty() {
+                    ", which changes nothing here"
+                } else {
+                    ""
+                }
+            ),
+        );
+        for change in changes {
+            output::server(Level::Info, &format!("Shield: the rule bundle {change}"));
+        }
     }
     network.set_shield_policy(policy);
     if let Some(flags) = arguments.kick_flags {
@@ -673,6 +744,26 @@ fn main() -> Result<()> {
             signature.describe()
         ),
     );
+    if let Some(bundle) = &bundle {
+        if let axcenity_net::Signature::Signed { key } = &signature
+            && let Some(why) = bundle.revokes_key(key)
+        {
+            bail!(
+                "the game is signed by developer key {}, which the rule bundle {} revokes: {why}",
+                &key[..key.len().min(axcenity_net::FINGERPRINT_DIGITS)],
+                bundle.name
+            );
+        }
+        if let Some(why) = bundle.blocked_content.get(&content) {
+            bail!(
+                "the game itself is a known-bad build in the rule bundle {}: {why}",
+                bundle.name
+            );
+        }
+        network.set_blocked_content(bundle.blocked_content.clone());
+    }
+    let about_content = Some(content.clone());
+    let about_signature = Some(signature.describe());
     network.set_content(Some(content));
     // Shield's bans, beside the saves (Phase 6): a file that doesn't read
     // stops the server, since an empty list would let banned players in.
@@ -693,6 +784,16 @@ fn main() -> Result<()> {
             (Some(path), n) => format!("Shield: {n} bans in force ({})", path.display()),
         },
     );
+    // The bundle's bans (Steam players' only), saved with the server's.
+    if let Some(bundle) = bundle.as_ref().filter(|bundle| !bundle.bans.is_empty()) {
+        let report = network.import_bans(&bundle.source(), &bundle.bans);
+        for why in report.skipped {
+            output::server(
+                Level::Info,
+                &format!("Shield: left out of the rule bundle's bans: {why}"),
+            );
+        }
+    }
     network.set_lan_discovery(arguments.lan_discovery);
     // Secured unless `--insecure` (MP4); the certificate stays in the
     // engine's data folder (or `--data`), never in the game.
@@ -782,10 +883,18 @@ fn main() -> Result<()> {
 
     // The physics, and the characters, agents and animators the server
     // leaves to players' devices, are made here with nothing to do yet.
+    let about = exchange::About {
+        source: exchange::source(&project.manifest.name, network.fingerprint().as_deref()),
+        game: project.manifest.name.clone(),
+        content: about_content,
+        signature: about_signature,
+    };
     let mut server = Server {
         sim: Sim::new(world, scripts, assets),
         network,
         evidence,
+        about,
+        imports: std::sync::mpsc::channel(),
     };
     let schedule = Schedule::for_host(Hosts::SERVER);
     let mut bench = arguments
@@ -897,6 +1006,7 @@ fn main() -> Result<()> {
             for command in console.commands() {
                 obey(&command, console, &mut server, up.elapsed().as_secs(), rate);
             }
+            take_in_imports(&mut server);
             if console.stopping() {
                 shut_down(&mut server);
                 return Ok(());
@@ -933,6 +1043,13 @@ struct Server {
     network: Network,
     /// Where Shield's evidence for this session is written, if anywhere.
     evidence: Option<PathBuf>,
+    /// What its Shield exports say about it (Phase 10).
+    about: exchange::About,
+    /// Exports `bans import` read on a thread, for the frame to take in.
+    imports: (
+        std::sync::mpsc::Sender<exchange::ReadImport>,
+        std::sync::mpsc::Receiver<exchange::ReadImport>,
+    ),
 }
 
 impl HostIo for Server {
@@ -1219,6 +1336,28 @@ fn obey(
             }
         }
         Command::History(who) => history(server, who),
+        Command::Export(file) => {
+            let shield = server.network.shield();
+            let policy = shield.policy();
+            let about = server.about.for_export(policy.profile, policy.revision);
+            let evidence = server
+                .evidence
+                .as_ref()
+                .and_then(|file| file.parent())
+                .map(std::path::Path::to_path_buf);
+            // No evidence files: what this session kept, oldest first.
+            let mut in_memory = Vec::new();
+            if evidence.is_none() {
+                in_memory = shield.evidence().recent().cloned().collect();
+                in_memory.reverse();
+            }
+            let bans = shield.bans().all().to_vec();
+            exchange::export_in_background(PathBuf::from(file), about, evidence, in_memory, bans);
+        }
+        Command::ImportBans(file) => {
+            println!("Reading {file}…");
+            exchange::read_import_in_background(PathBuf::from(file), server.imports.0.clone());
+        }
         Command::Usage(usage) => println!("Usage: {usage}"),
         Command::Quit => console.ask_to_stop(),
         Command::Help => println!("{}", console::HELP),
@@ -1278,6 +1417,82 @@ fn history(server: &Server, who: &str) {
     if let Err(err) = spawned {
         println!("Can't read the history now: {err}");
     }
+}
+
+/// Takes in the bans of the exports `bans import` read (Shield Phase 10).
+fn take_in_imports(server: &mut Server) {
+    let read: Vec<exchange::ReadImport> = server.imports.1.try_iter().collect();
+    for read in read {
+        match read {
+            Ok((source, bans)) => {
+                let report = server.network.import_bans(&source, &bans);
+                println!(
+                    "Imported {} ban(s) from {source}; {} left out.",
+                    report.added.len(),
+                    report.skipped.len()
+                );
+                for why in report.skipped {
+                    println!("  Left out: {why}");
+                }
+            }
+            Err(why) => println!("Can't import bans: {why}."),
+        }
+    }
+}
+
+/// `--shield-export`: the Shield evidence and bans in the game's saves (or
+/// `--data`'s), as an export file at `path` (Phase 10). Reads only: a
+/// running server's saves can be exported too.
+fn export_saves(
+    path: &std::path::Path,
+    arguments: &Arguments,
+    game_folder: &std::path::Path,
+    name: &str,
+) -> Result<()> {
+    use axcenity_net::shield::{BAN_FILE, BanList, EVIDENCE_FOLDER, Policy};
+    let save_folder = match &arguments.data {
+        Some(data) => Some(axcenity_save::game_folder_in(data, name)),
+        None => axcenity_save::game_folder(name),
+    };
+    let Some(saves) = save_folder else {
+        bail!("there's no data folder to export Shield's evidence and bans from: give --data");
+    };
+    let evidence = match &arguments.shield_evidence {
+        Some(folder) => folder.clone(),
+        None => Some(saves.join(EVIDENCE_FOLDER)),
+    };
+    let bans = BanList::load(&saves.join(BAN_FILE)).map_err(|err| anyhow::anyhow!("{err}"))?;
+    let policy = Policy::load(game_folder).map_err(|err| anyhow::anyhow!("{err}"))?;
+    let content = axcenity_project::content_hash(game_folder).ok();
+    let signature = content
+        .as_ref()
+        .map(|content| axcenity_net::check_signature(game_folder, content).describe());
+    let certificates = arguments.data.clone().or_else(axcenity_save::saves_folder);
+    let fingerprint = certificates
+        .as_deref()
+        .and_then(Network::saved_fingerprint);
+    let about = exchange::About {
+        source: exchange::source(name, fingerprint.as_deref()),
+        game: name.to_owned(),
+        content,
+        signature,
+    };
+    let lines = exchange::write_export(
+        path,
+        about.for_export(policy.profile, policy.revision),
+        evidence.as_deref(),
+        Vec::new(),
+        bans.all().to_vec(),
+    )
+    .map_err(anyhow::Error::msg)?;
+    output::server(
+        Level::Info,
+        &format!("Shield export written to {}", path.display()),
+    );
+    for line in lines {
+        output::server(Level::Info, &line);
+    }
+    Ok(())
 }
 
 /// The `shield` command's answer: the policy, flags and evidence, and
@@ -1474,6 +1689,9 @@ mod tests {
                 shield_policy: None,
                 shield_dry_run: false,
                 require_signed_by: None,
+                shield_export: None,
+                shield_rules: None,
+                shield_rules_key: None,
             }
         );
         assert_eq!(
@@ -1485,6 +1703,30 @@ mod tests {
         );
         assert!(parse(&["castle", "--require-signed-by", "0123"]).is_err());
         assert!(parse(&["castle", "--require-signed-by", "not-hex-not-hex-not"]).is_err());
+        // Shield Phase 10: a bundle needs the key it's checked with.
+        let both = parse(&[
+            "castle",
+            "--shield-rules",
+            "castle.shield-rules.json",
+            "--shield-rules-key",
+            "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3",
+        ])
+        .unwrap();
+        assert_eq!(
+            both.shield_rules.as_deref(),
+            Some(std::path::Path::new("castle.shield-rules.json"))
+        );
+        assert!(both.shield_rules_key.is_some());
+        assert!(parse(&["castle", "--shield-rules", "castle.shield-rules.json"]).is_err());
+        assert!(parse(&["castle", "--shield-rules-key", "key.pub"]).is_err());
+        assert!(parse(&["castle", "--shield-export"]).is_err());
+        assert_eq!(
+            parse(&["castle", "--shield-export", "out.shield-export.json"])
+                .unwrap()
+                .shield_export
+                .as_deref(),
+            Some(std::path::Path::new("out.shield-export.json"))
+        );
         assert!(
             parse(&["castle", "--shield-dry-run"])
                 .unwrap()
