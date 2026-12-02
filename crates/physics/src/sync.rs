@@ -507,6 +507,13 @@ impl Physics {
         self.vehicles = vehicles::read(world, &self.parts, &self.rapier.bodies, &self.rolling);
         self.rolling.retain(|id, _| world.contains(*id));
         self.breakables = fracture::breakables(world, &self.parts);
+        // Their pieces are made ready now, so a hit doesn't wait for them
+        // to be read or their shapes made (AP3c).
+        self.piece_files.forget_gone(world);
+        for breakable in self.breakables.values() {
+            self.piece_files
+                .prepare(world, &self.assets, breakable.fracture);
+        }
         // A Progressive Fracture's pieces break further (AP3b).
         for state in self.progressive.values() {
             let Some(breakable) = world

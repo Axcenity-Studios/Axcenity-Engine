@@ -383,6 +383,73 @@ impl Assets {
         )
     }
 
+    /// As [`model_blocking`](Self::model_blocking) for several `MeshId`s
+    /// of one model file (the file itself, or objects in it, such as a
+    /// Fracture's `file.glb#Piece1`, `file.glb#Piece2`, …), reading and
+    /// decoding the file once for all of them that aren't loaded yet,
+    /// rather than once each (AP3c: a 200-piece wall took half a second
+    /// one by one). Any other `MeshId` (of another file, or derived) is
+    /// loaded as `model_blocking` loads it. In the order given.
+    pub fn models_blocking(&self, mesh_ids: &[&str]) -> Vec<Option<Arc<Model>>> {
+        let resolved: Vec<String> = mesh_ids
+            .iter()
+            .map(|mesh_id| self.resolve(mesh_id).to_owned())
+            .collect();
+        let mut read: Vec<Option<Model>> = resolved.iter().map(|_| None).collect();
+        if let Some(first) = resolved.first() {
+            let file = Pick::of_mesh_id(first).0.to_owned();
+            let (folder, missing) = {
+                let shared = self.lock();
+                let missing: Vec<usize> = (0..resolved.len())
+                    .filter(|&index| {
+                        let mesh_id = &resolved[index];
+                        crate::strip_tags(mesh_id) == mesh_id.as_str()
+                            && Pick::of_mesh_id(mesh_id).0 == file
+                            && !shared.models.contains_key(mesh_id)
+                    })
+                    .collect();
+                (shared.folder.clone(), missing)
+            };
+            if let Some(folder) = folder.filter(|_| missing.len() > 1) {
+                let picks: Vec<Pick> = missing
+                    .iter()
+                    .map(|&index| Pick::of_mesh_id(&resolved[index]).1)
+                    .collect();
+                // A file that can't be read this way is left to the loads
+                // one at a time below, which say why.
+                if let Some(models) = read_models(&folder, &file, &picks) {
+                    for (index, model) in missing.into_iter().zip(models) {
+                        read[index] = Some(model);
+                    }
+                }
+            }
+        }
+        resolved
+            .iter()
+            .zip(read)
+            .map(|(mesh_id, model)| {
+                let Some(model) = model else {
+                    return self.model_blocking(mesh_id);
+                };
+                // Handed to the usual load, so a file being reloaded or
+                // read by another thread meanwhile is handled as it is
+                // there; read again only if that load asks twice.
+                let model = Mutex::new(Some(model));
+                self.load(
+                    Kind::Model,
+                    mesh_id,
+                    None,
+                    |shared| shared.models.get(&mesh_id[..]).cloned(),
+                    |folder| {
+                        let taken = model.lock().unwrap_or_else(PoisonError::into_inner).take();
+                        taken.map_or_else(|| read_model(folder, mesh_id), Ok)
+                    },
+                    |shared, read| store_model(shared, mesh_id, read),
+                )
+            })
+            .collect()
+    }
+
     /// The texture file at `path` (a SurfaceAppearance's map, such as
     /// `assets/textures/wood.png`), decoded the first time. `None` if
     /// `path` is empty or it can't be read; the reason goes to
@@ -1102,6 +1169,24 @@ fn read_model(folder: &Path, mesh_id: &str) -> Result<Model, String> {
         model::cooked_model::write(folder, &relative_text, objects, &bytes, &model);
     }
     Ok(model)
+}
+
+/// The models `picks` of the project model `file` inside `folder`, read
+/// and decoded together, or `None` if any of it fails. Not cooked: one
+/// read of the file is about as quick as their cooked copies.
+fn read_models(folder: &Path, file: &str, picks: &[Pick]) -> Option<Vec<Model>> {
+    let relative = safe_path(file)?;
+    let format = ModelFormat::of(&relative)?;
+    let path = folder.join(&relative);
+    let bytes = std::fs::read(&path).ok()?;
+    let relative = relative.to_string_lossy().replace('\\', "/");
+    let in_project = model::InProject {
+        project: folder,
+        relative: &relative,
+        bytes: &bytes,
+    };
+    let base = path.parent().unwrap_or(folder);
+    model::load_models_in(&bytes, base, Some(in_project), format, picks).ok()
 }
 
 /// Reads the takes of the model file at `path` inside `folder`, or

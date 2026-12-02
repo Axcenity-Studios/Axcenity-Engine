@@ -15,11 +15,15 @@
 //! destroyed.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
-use axcenity_assets::{Assets, ModelFormat, list_objects};
+use axcenity_assets::{
+    Assets, FractureGraph, Model, ModelFormat, fracture_graph_path, list_objects,
+};
 use axcenity_core::{ClassName, Instance, InstanceId, PartType, Value, Vector3, World};
 use rapier3d::glamx::Vec3;
 
+use crate::shapes::{Fidelity, Form, collider};
 use crate::{Body, Mass, finite, orientation_to_quat, to_vec3, to_vector3};
 
 /// How long the pieces take to fade out at the end of their lifetime.
@@ -134,7 +138,12 @@ impl Layout {
     /// The layout of the Fracture `fracture`'s pieces in its part as it is
     /// now. `None` if the Fracture isn't in a part, its pieces haven't been
     /// generated or can't be loaded, or the part has broken numbers.
-    pub(crate) fn of(world: &World, assets: &Assets, fracture: InstanceId) -> Option<Self> {
+    pub(crate) fn of(
+        world: &World,
+        assets: &Assets,
+        files: &mut PieceFiles,
+        fracture: InstanceId,
+    ) -> Option<Self> {
         let instance = world.get(fracture)?;
         if instance.class() != ClassName::Fracture {
             return None;
@@ -151,8 +160,8 @@ impl Layout {
         if ![position, orientation, size].iter().all(|v| finite(*v)) {
             return None;
         }
-        let pieces = load_pieces(assets, &file)?;
-        let whole = assets.model_blocking(&file)?;
+        let loaded = files.get(assets, &file)?;
+        let (pieces, whole) = (&loaded.pieces, &loaded.whole);
         let mass = Mass::of(world, assets, part_id).map_or(1.0, |mass| mass.mass.max(1e-3));
         let copied: Vec<(&'static str, Value)> = [
             "Transparency",
@@ -270,6 +279,7 @@ impl Layout {
 pub(crate) fn shatter(
     world: &mut World,
     assets: &Assets,
+    files: &mut PieceFiles,
     fracture: InstanceId,
     point: Vector3,
     force: f32,
@@ -279,7 +289,7 @@ pub(crate) fn shatter(
         return None;
     }
     let lifetime = debris_lifetime(world, fracture);
-    let layout = Layout::of(world, assets, fracture)?;
+    let layout = Layout::of(world, assets, files, fracture)?;
     let farthest = layout
         .placed
         .iter()
@@ -330,25 +340,131 @@ fn shape_bounds(shape: Option<PartType>, size: Vec3) -> Vec3 {
     }
 }
 
-/// The pieces in the fracture file `file`, by object name, in order.
-fn load_pieces(
-    assets: &Assets,
-    file: &str,
-) -> Option<Vec<(String, std::sync::Arc<axcenity_assets::Model>)>> {
-    // An asset ID says nothing of the format: its path does.
-    let file = &*assets.resolve(file);
-    let format = ModelFormat::of(std::path::Path::new(file))?;
-    let bytes = assets.read_file(file).ok()?;
-    let objects = list_objects(&bytes, format).ok()?;
-    let pieces: Vec<_> = objects
-        .into_iter()
-        .filter(|object| object.has_mesh())
-        .filter_map(|object| {
-            let model = assets.model_blocking(&format!("{file}#{}", object.path))?;
-            Some((object.path, model))
+/// A Fracture's pieces file, read once and kept (AP3c): reading a
+/// 200-piece file took half a second, so it's read when the Fracture
+/// first syncs rather than when it's hit.
+pub(crate) struct PieceFile {
+    /// The whole file as one model, which is the part's shape.
+    pub(crate) whole: Arc<Model>,
+    /// Each piece by object name, in the file's order.
+    pub(crate) pieces: Vec<(String, Arc<Model>)>,
+    /// Its connections (`.fracture.json`, AP3a), if it has them.
+    pub(crate) graph: Option<Arc<FractureGraph>>,
+}
+
+/// The piece files read so far, by `PiecesId`, and what each Fracture
+/// was prepared for.
+#[derive(Default)]
+pub(crate) struct PieceFiles {
+    files: BTreeMap<String, Arc<PieceFile>>,
+    /// Each Fracture's file and its part's size and shape when its pieces'
+    /// collision shapes were made.
+    prepared: BTreeMap<InstanceId, (Arc<PieceFile>, Vector3, Option<PartType>)>,
+}
+
+impl PieceFiles {
+    /// The pieces file `file`, read the first time and again once its
+    /// model has been reloaded. `None` if it can't be read or has no pieces.
+    pub(crate) fn get(&mut self, assets: &Assets, file: &str) -> Option<Arc<PieceFile>> {
+        if let Some(known) = self.files.get(file)
+            && assets
+                .model_blocking(file)
+                .is_some_and(|whole| Arc::ptr_eq(&whole, &known.whole))
+        {
+            return Some(known.clone());
+        }
+        let Some(read) = PieceFile::read(assets, file) else {
+            self.files.remove(file);
+            return None;
+        };
+        let read = Arc::new(read);
+        self.files.insert(file.to_owned(), read.clone());
+        Some(read)
+    }
+
+    /// Reads the Fracture `fracture`'s pieces and makes their collision
+    /// shapes at the size they'd have in its part as it is now (shapes are
+    /// kept by model and size), unless that's done already: breaking it
+    /// then only makes the pieces. Called at every sync, so the check is
+    /// cheap.
+    pub(crate) fn prepare(&mut self, world: &World, assets: &Assets, fracture: InstanceId) {
+        let Some(instance) = world.get(fracture) else {
+            return;
+        };
+        let Some(file) = self.get(assets, pieces_id(instance)) else {
+            return;
+        };
+        let Some(part) = instance.parent().and_then(|part| world.get(part)) else {
+            return;
+        };
+        let size = part.property("Size").and_then(Value::as_vector3);
+        let shape = part.property("Shape").and_then(Value::as_part_type);
+        let (Some(size), true) = (size, part.class().is_base_part()) else {
+            return;
+        };
+        if let Some((known, known_size, known_shape)) = self.prepared.get(&fracture)
+            && Arc::ptr_eq(known, &file)
+            && (*known_size, *known_shape) == (size, shape)
+        {
+            return;
+        }
+        self.prepared.insert(fracture, (file, size, shape));
+        let Some(layout) = Layout::of(world, assets, self, fracture) else {
+            return;
+        };
+        let file = &self.prepared[&fracture].0;
+        for ((_, model), (_, _, size)) in file.pieces.iter().zip(&layout.placed) {
+            let form = Form::Mesh(Some(model.clone()), Fidelity::Default);
+            // As the piece will read it: through the world's numbers.
+            let _ = collider(&form, to_vec3(to_vector3(*size)));
+        }
+    }
+
+    /// Forgets the Fractures that aren't in `world` any more.
+    pub(crate) fn forget_gone(&mut self, world: &World) {
+        self.prepared
+            .retain(|&fracture, _| world.contains(fracture));
+    }
+}
+
+impl PieceFile {
+    fn read(assets: &Assets, file: &str) -> Option<Self> {
+        // An asset ID says nothing of the format: its path does.
+        let resolved = &*assets.resolve(file);
+        let format = ModelFormat::of(std::path::Path::new(resolved))?;
+        let bytes = assets.read_file(resolved).ok()?;
+        let names: Vec<String> = list_objects(&bytes, format)
+            .ok()?
+            .into_iter()
+            .filter(|object| object.has_mesh())
+            .map(|object| object.path)
+            .collect();
+        // The whole file and every piece, from one read of it.
+        let ids: Vec<String> = std::iter::once(resolved.to_owned())
+            .chain(names.iter().map(|name| format!("{resolved}#{name}")))
+            .collect();
+        let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+        let mut models = assets.models_blocking(&ids).into_iter();
+        let whole = models.next()??;
+        let pieces: Vec<_> = names
+            .into_iter()
+            .zip(models)
+            .filter_map(|(name, model)| Some((name, model?)))
+            .collect();
+        if pieces.is_empty() {
+            return None;
+        }
+        let graph = fracture_graph_path(resolved)
+            .and_then(|path| assets.read_file(&path).ok())
+            .and_then(|bytes| String::from_utf8(bytes).ok())
+            .and_then(|text| FractureGraph::from_json(&text).ok())
+            .map(Arc::new);
+        Some(Self {
+            whole,
+            pieces,
+            graph,
         })
-        .collect();
-    (!pieces.is_empty()).then_some(pieces)
+    }
 }
 
 /// Ages every shatter's pieces by `seconds`: fading them out toward the
