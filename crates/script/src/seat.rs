@@ -9,9 +9,6 @@ use mlua::{FromLua, Function, Lua};
 use crate::instance::{LuaInstance, destroyed, world, world_mut};
 use crate::types::type_name;
 
-/// Why `Occupant` can't be set.
-pub const OCCUPANT_READ_ONLY: &str = "Seat.Occupant is read-only; use seat:Sit(controller) to sit a character, or set controller.Sit = false to stand it up";
-
 pub fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function)>> {
     let sit = lua.create_function(|lua, (this, controller): (LuaInstance, mlua::Value)| {
         let wrong = || {
