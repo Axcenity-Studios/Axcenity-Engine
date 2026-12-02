@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "gameplay"
+title = "A Gameplay Foundations sample"
+details = "The new gameplay-foundations sample puts tags, conditions, factions, stats and stacking together, driven by factions, abilities and effects tables. Its game tests show how each piece behaves."
+features = ["gameplay.framework"]
+prs = [0]
