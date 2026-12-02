@@ -15,6 +15,7 @@ use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 use axcenity_script::RemoteValue;
 
 use crate::items::{self, Definitions};
+use crate::world_items;
 
 /// How near a player's character must be to a `Public` container's place
 /// (its part, or its Model's) to use it, in studs.
@@ -39,11 +40,21 @@ pub enum ItemRequest {
         a: usize,
         b: usize,
     },
+    /// Drop from `container` in front of the player's character.
+    Drop {
+        container: InstanceId,
+        id: ItemId,
+        count: Option<u32>,
+    },
+    /// Pick up a world item into the player's own containers.
+    Pickup { world_item: InstanceId },
 }
 
 const MOVE: &str = "ItemService.Move";
 const SPLIT: &str = "ItemService.Split";
 const SWAP: &str = "ItemService.Swap";
+const DROP: &str = "ItemService.Drop";
+const PICKUP: &str = "ItemService.Pickup";
 
 fn whole(value: Option<&RemoteValue>) -> Option<u64> {
     match value? {
@@ -75,6 +86,8 @@ impl ItemRequest {
             ItemRequest::Move { .. } => MOVE,
             ItemRequest::Split { .. } => SPLIT,
             ItemRequest::Swap { .. } => SWAP,
+            ItemRequest::Drop { .. } => DROP,
+            ItemRequest::Pickup { .. } => PICKUP,
         }
     }
 
@@ -111,6 +124,18 @@ impl ItemRequest {
                     RemoteValue::Integer(b as i64),
                 ],
             ),
+            ItemRequest::Drop {
+                container,
+                id,
+                count,
+            } => {
+                let mut args = vec![RemoteValue::Integer(id.0 as i64)];
+                if let Some(count) = count {
+                    args.push(RemoteValue::Integer(i64::from(count)));
+                }
+                (container, args)
+            }
+            ItemRequest::Pickup { world_item } => (world_item, Vec::new()),
         }
     }
 
@@ -142,6 +167,15 @@ impl ItemRequest {
                 a: usize::try_from(whole(args.first())?).ok()?,
                 b: usize::try_from(whole(args.get(1))?).ok()?,
             }),
+            DROP => Some(ItemRequest::Drop {
+                container: target,
+                id: id(0)?,
+                count: match args.get(1) {
+                    None | Some(RemoteValue::Nil) => None,
+                    some => Some(count(some)?),
+                },
+            }),
+            PICKUP => Some(ItemRequest::Pickup { world_item: target }),
             _ => None,
         }
     }
@@ -149,9 +183,11 @@ impl ItemRequest {
     fn containers(&self) -> Vec<InstanceId> {
         match *self {
             ItemRequest::Move { from, to, .. } => vec![from, to],
-            ItemRequest::Split { container, .. } | ItemRequest::Swap { container, .. } => {
-                vec![container]
-            }
+            ItemRequest::Split { container, .. }
+            | ItemRequest::Swap { container, .. }
+            | ItemRequest::Drop { container, .. } => vec![container],
+            // The world item's container, checked in `serve`.
+            ItemRequest::Pickup { .. } => Vec::new(),
         }
     }
 }
@@ -268,5 +304,20 @@ pub(crate) fn serve(
             count,
         } => items::split(world, container, id, count).map(|_| ()),
         ItemRequest::Swap { container, a, b } => items::swap(world, container, a, b),
+        ItemRequest::Drop {
+            container,
+            id,
+            count,
+        } => {
+            let at = world_items::drop_position(world, player)
+                .ok_or_else(|| "you have no character to drop it from".to_owned())?;
+            world_items::drop(world, defs, container, id, count, at).map(|_| ())
+        }
+        ItemRequest::Pickup { world_item } => {
+            let container = world_items::world_item_container(world, world_item)
+                .ok_or_else(|| "that isn't an item lying in the world".to_owned())?;
+            may_use(world, player, container)?;
+            world_items::pickup_for(world, defs, player, world_item)
+        }
     }
 }

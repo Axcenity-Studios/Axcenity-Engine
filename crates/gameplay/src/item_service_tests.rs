@@ -357,3 +357,182 @@ fn a_players_kept_containers_come_back_when_they_join_again() {
     assert_eq!(ids.len(), all);
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn items_drop_into_the_world_and_are_picked_up_again_with_nothing_made_or_lost() {
+    let mut world = World::new();
+    let bag = world.create(ClassName::ItemContainer).unwrap();
+    world.set_name(bag, "Bag").unwrap();
+    world.set_parent(bag, Some(world.workspace())).unwrap();
+    let mut runtime = crate::script_runtime();
+    runtime.set_assets(assets());
+    let lines = run(
+        &mut runtime,
+        &mut world,
+        ClassName::Script,
+        r#"
+local Items = game:GetService("ItemService")
+Items:Give(world.Bag, "loot:heal", 3)
+local id = Items:GetItems(world.Bag)[1].Id
+local dropped = Items:Drop(world.Bag, id, 2, Vector3.new(0, 1, 5))
+print(dropped.Name, dropped.Parent == world, #Items:GetItems(dropped.WorldItem), Items:Count(dropped.WorldItem, "loot:heal"))
+print(dropped.Handle.Pickup.ActionText, dropped.Handle.Position.Z, dropped.WorldItem.Public)
+print(Items:Count(world.Bag, "loot:heal"))
+print(Items:Drop(world.Bag, id, 1))
+print(Items:Drop(world.Bag, 999, 1, Vector3.new(0, 0, 0)))
+print(Items:Pickup(dropped, world.Bag))
+print(Items:Count(world.Bag, "loot:heal"), world:FindFirstChild("heal"))
+print(Items:Pickup(world.Bag, world.Bag))
+"#,
+    );
+    assert_eq!(lines[0], "heal true 1 2", "{lines:?}");
+    assert_eq!(lines[1], "Pick up 5 true", "{lines:?}");
+    assert_eq!(lines[2], "1", "{lines:?}");
+    assert!(
+        lines[3].starts_with("nil") && lines[3].contains("needs a container in a Player"),
+        "{lines:?}"
+    );
+    assert_eq!(lines[4], "nil Bag has no item 999", "{lines:?}");
+    assert_eq!(lines[5], "true", "{lines:?}");
+    assert_eq!(lines[6], "3 nil", "{lines:?}");
+    assert!(
+        lines[7].contains("isn't an item lying in the world"),
+        "{lines:?}"
+    );
+    // Nothing left lying about, and the books balance.
+    assert_eq!(
+        world
+            .get(world.workspace())
+            .unwrap()
+            .children()
+            .iter()
+            .filter(|&&id| world.get(id).unwrap().class() == ClassName::Model)
+            .count(),
+        0
+    );
+    let ledger = runtime.system::<ItemService>().unwrap().ledger();
+    assert_eq!(
+        world.items().totals()["loot:heal"],
+        ledger.given["loot:heal"]
+    );
+}
+
+#[test]
+fn a_player_drops_from_their_bag_and_picks_up_by_the_prompt_or_a_request_in_reach() {
+    use axcenity_core::Value;
+    let mut world = World::new();
+    let mut runtime = crate::script_runtime();
+    runtime.set_assets(assets());
+    runtime.step(&mut world, 0.0);
+    let player = runtime.local_player().unwrap();
+    let character = chest(&mut world, "Me", 0.0);
+    let character = world.get(character).unwrap().parent().unwrap();
+    world
+        .set_property(player, "Character", Value::Instance(Some(character)))
+        .unwrap();
+    let bag = world.create(ClassName::ItemContainer).unwrap();
+    world.set_name(bag, "Backpack").unwrap();
+    world.set_parent(bag, Some(player)).unwrap();
+    run(
+        &mut runtime,
+        &mut world,
+        ClassName::Script,
+        r#"
+local Items = game:GetService("ItemService")
+local me = game.Players:GetPlayers()[1]
+Items:Give(me.Backpack, "loot:heal", 4)
+Items:Drop(me.Backpack, Items:GetItems(me.Backpack)[1].Id, 1, Vector3.new(40, 0, 0))
+Items.RequestRefused:Connect(function(player, why) print("refused", why) end)
+"#,
+    );
+    let heal = world.items().records(bag)[0].id.0;
+    let far = world.find_first_child(world.workspace(), "heal").unwrap();
+    // The player drops 2 ahead of their character (3 studs), then asks to
+    // pick up the far one and the near one.
+    let lines = run(
+        &mut runtime,
+        &mut world,
+        ClassName::LocalScript,
+        &format!(
+            r#"
+local Items = game:GetService("ItemService")
+local bag = game.Players.LocalPlayer.Backpack
+print(Items:RequestDrop(bag, {heal}, 2))
+"#
+        ),
+    );
+    assert_eq!(lines, ["true"]);
+    runtime.step(&mut world, 0.0);
+    assert_eq!(world.items().records(bag)[0].count, 1);
+    let near = world
+        .get(world.workspace())
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .find(|&id| id != far && world.get(id).unwrap().name() == "heal")
+        .expect("dropped ahead of the character");
+    let handle = world.find_first_child(near, "Handle").unwrap();
+    let at = world
+        .get(handle)
+        .unwrap()
+        .property("Position")
+        .and_then(Value::as_vector3)
+        .unwrap();
+    assert!((at.z + 3.0).abs() < 1e-4 && at.x.abs() < 1e-4, "{at:?}");
+    let lines = run(
+        &mut runtime,
+        &mut world,
+        ClassName::LocalScript,
+        r#"
+local Items = game:GetService("ItemService")
+for _, item in world:GetChildren() do
+    if item.Name == "heal" then Items:RequestPickup(item) end
+end
+"#,
+    );
+    runtime.step(&mut world, 0.0);
+    let mut lines = lines;
+    lines.extend(
+        runtime
+            .take_output()
+            .into_iter()
+            .map(|l| l.text.replace('\t', " ")),
+    );
+    assert_eq!(world.items().records(bag)[0].count, 3, "{lines:?}");
+    assert!(!world.contains(near));
+    assert!(world.contains(far));
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("WorldItem is out of reach (40 studs away")),
+        "{lines:?}"
+    );
+
+    // A world item's Pickup prompt picks it up for the player.
+    let left = world.items().records(bag)[0].id;
+    let near = crate::world_items::drop(
+        &mut world,
+        &assets(),
+        bag,
+        left,
+        Some(1),
+        axcenity_core::Vector3::new(2.0, 0.0, 0.0),
+    )
+    .unwrap();
+    assert_eq!(world.items().records(bag)[0].count, 2);
+    let prompt = world
+        .find_first_child(world.find_first_child(near, "Handle").unwrap(), "Pickup")
+        .unwrap();
+    let system = runtime.system::<ItemService>().unwrap().clone();
+    let input = runtime.prompt_input();
+    axcenity_script::GameSystem::prompt_triggered(
+        &system,
+        &mut runtime,
+        &mut world,
+        prompt,
+        &input,
+    );
+    assert_eq!(world.items().records(bag)[0].count, 3);
+    assert!(!world.contains(near));
+}

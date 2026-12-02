@@ -474,10 +474,18 @@ declare extern type ItemService with
 	function Count(self, container: Instance, item: string): number
 	--- What the container's items weigh together.
 	function Weight(self, container: Instance): number
+	--- Drops `count` (all) of the record `id` into the world at `position` (with none: a little ahead of the character of the Player the container is in), as a world item: a Model in the Workspace with a part, a `Pickup` InteractPrompt and a Public ItemContainer named `WorldItem` holding the record. Returns the Model, or nil and why. The record moves, so nothing is made or lost. Scripts only.
+	function Drop(self, container: Instance, id: number, count: number?, position: Vector3?): (Instance?, string?)
+	--- Moves everything in the world item (its Model) into the container, all or nothing; the Model goes once it's empty. A player picks one up with its `Pickup` prompt, into the first ItemContainer directly in their Player that takes it. Scripts only.
+	function Pickup(self, worldItem: Instance, container: Instance): (boolean, string?)
 	--- From a ClientScript: asks the server to move `count` (all) of the record `id` between two containers the local player may use (their own, under their Player or character, or a Public one within 12 studs of their character). The server checks again and runs `Move`; returns whether it asked. A refusal fires `RequestRefused` on the server.
 	function RequestMove(self, from: Instance, to: Instance, id: number, count: number?): boolean
 	--- From a ClientScript: asks the server to split `count` off the record `id`, as `Split` does, in a container the local player may use. Returns whether it asked.
 	function RequestSplit(self, container: Instance, id: number, count: number): boolean
+	--- From a ClientScript: asks the server to drop `count` (all) of the record `id` from a container the local player may use, a little ahead of their character. Returns whether it asked.
+	function RequestDrop(self, container: Instance, id: number, count: number?): boolean
+	--- From a ClientScript: asks the server to pick up the world item (its Model) into the local player's own containers, as its `Pickup` prompt does. It must be within 12 studs of their character. Returns whether it asked.
+	function RequestPickup(self, worldItem: Instance): boolean
 	--- From a ClientScript: asks the server to swap two slots (from 1), as `Swap` does, in a container the local player may use. Returns whether it asked.
 	function RequestSwap(self, container: Instance, a: number, b: number): boolean
 end
