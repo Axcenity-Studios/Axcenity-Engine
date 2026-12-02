@@ -122,10 +122,15 @@ impl Schedule {
     }
 
     /// Runs one frame on `ctx`'s host, in a profiler span per step, timing
-    /// the benchmark steps into `laps`. A step that ends the frame (see
+    /// the benchmark steps into `laps`, after moving the world's game
+    /// clock on by the frame's time. A step that ends the frame (see
     /// [`FrameCtx::end_frame`]) stops it there.
     pub fn run(&self, ctx: &mut FrameCtx, laps: &mut Laps) {
         let host = ctx.host;
+        // The game's clock moves on by the frame (a network game's is set
+        // to the server's in `net.receive`).
+        let world = &mut ctx.io.sim().world;
+        world.set_game_clock(world.game_clock() + ctx.seconds.max(0.0));
         for step in self.steps.iter().filter(|s| s.hosts.contains(host)) {
             profiling::scope!(step.name);
             (step.run)(ctx);

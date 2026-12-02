@@ -1,0 +1,903 @@
+{
+  "format_version": 1,
+  "workspace": {
+    "children": [
+      {
+        "class": "Part",
+        "name": "GroundNorth",
+        "properties": {
+          "Position": [
+            0,
+            -4.5,
+            -26
+          ],
+          "Size": [
+            100,
+            9,
+            28
+          ],
+          "Color": [
+            0.36,
+            0.55,
+            0.3
+          ],
+          "Anchored": true
+        }
+      },
+      {
+        "class": "Part",
+        "name": "GroundSouth",
+        "properties": {
+          "Position": [
+            0,
+            -4.5,
+            26
+          ],
+          "Size": [
+            100,
+            9,
+            28
+          ],
+          "Color": [
+            0.36,
+            0.55,
+            0.3
+          ],
+          "Anchored": true
+        }
+      },
+      {
+        "class": "Part",
+        "name": "GroundWest",
+        "properties": {
+          "Position": [
+            -35,
+            -4.5,
+            0
+          ],
+          "Size": [
+            30,
+            9,
+            24
+          ],
+          "Color": [
+            0.36,
+            0.55,
+            0.3
+          ],
+          "Anchored": true
+        }
+      },
+      {
+        "class": "Part",
+        "name": "GroundEast",
+        "properties": {
+          "Position": [
+            35,
+            -4.5,
+            0
+          ],
+          "Size": [
+            30,
+            9,
+            24
+          ],
+          "Color": [
+            0.36,
+            0.55,
+            0.3
+          ],
+          "Anchored": true
+        }
+      },
+      {
+        "class": "Part",
+        "name": "PoolFloor",
+        "properties": {
+          "Position": [
+            0,
+            -8.5,
+            0
+          ],
+          "Size": [
+            40,
+            1,
+            24
+          ],
+          "Color": [
+            0.35,
+            0.62,
+            0.72
+          ],
+          "Anchored": true
+        }
+      },
+      {
+        "class": "WaterVolume",
+        "name": "Pool",
+        "properties": {
+          "Position": [
+            0,
+            -4.25,
+            0
+          ],
+          "Size": [
+            40,
+            7.5,
+            24
+          ]
+        }
+      },
+      {
+        "class": "Part",
+        "name": "Beach",
+        "properties": {
+          "Position": [
+            14,
+            -4,
+            4
+          ],
+          "Size": [
+            8,
+            8,
+            16
+          ],
+          "Color": [
+            0.86,
+            0.78,
+            0.56
+          ],
+          "Anchored": true,
+          "Material": "Sand",
+          "Shape": "Wedge"
+        }
+      },
+      {
+        "class": "Part",
+        "name": "WoodPlank",
+        "properties": {
+          "Position": [
+            -16,
+            3,
+            -7
+          ],
+          "Size": [
+            6,
+            1,
+            2
+          ],
+          "Color": [
+            0.6,
+            0.42,
+            0.24
+          ],
+          "Material": "Wood"
+        }
+      },
+      {
+        "class": "Part",
+        "name": "IceBlock",
+        "properties": {
+          "Position": [
+            -10,
+            3,
+            -7
+          ],
+          "Size": [
+            2,
+            2,
+            2
+          ],
+          "Color": [
+            0.8,
+            0.92,
+            1.0
+          ],
+          "Material": "Ice"
+        }
+      },
+      {
+        "class": "Part",
+        "name": "PlasticCrate",
+        "properties": {
+          "Position": [
+            -4,
+            -3,
+            -7
+          ],
+          "Size": [
+            2,
+            2,
+            2
+          ],
+          "Color": [
+            0.9,
+            0.3,
+            0.25
+          ],
+          "Material": "Plastic"
+        }
+      },
+      {
+        "class": "Part",
+        "name": "RubberBall",
+        "properties": {
+          "Position": [
+            2,
+            3,
+            -7
+          ],
+          "Size": [
+            2,
+            2,
+            2
+          ],
+          "Color": [
+            0.2,
+            0.2,
+            0.22
+          ],
+          "Material": "Rubber",
+          "Shape": "Ball"
+        }
+      },
+      {
+        "class": "Part",
+        "name": "MetalBlock",
+        "properties": {
+          "Position": [
+            8,
+            3,
+            -7
+          ],
+          "Size": [
+            2,
+            2,
+            2
+          ],
+          "Color": [
+            0.6,
+            0.62,
+            0.66
+          ],
+          "Material": "Metal"
+        }
+      },
+      {
+        "class": "Part",
+        "name": "RaftPlank1",
+        "properties": {
+          "Position": [
+            -11,
+            1,
+            5
+          ],
+          "Size": [
+            2,
+            0.6,
+            6
+          ],
+          "Color": [
+            0.6,
+            0.42,
+            0.24
+          ],
+          "Material": "Wood"
+        }
+      },
+      {
+        "class": "Part",
+        "name": "RaftPlank2",
+        "properties": {
+          "Position": [
+            -9,
+            1,
+            5
+          ],
+          "Size": [
+            2,
+            0.6,
+            6
+          ],
+          "Color": [
+            0.6,
+            0.42,
+            0.24
+          ],
+          "Material": "Wood"
+        },
+        "children": [
+          {
+            "class": "WeldConstraint",
+            "name": "Weld",
+            "properties": {
+              "Part0": [
+                "Workspace",
+                "RaftPlank1"
+              ],
+              "Part1": [
+                "Workspace",
+                "RaftPlank2"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "class": "Part",
+        "name": "RaftPlank3",
+        "properties": {
+          "Position": [
+            -7,
+            1,
+            5
+          ],
+          "Size": [
+            2,
+            0.6,
+            6
+          ],
+          "Color": [
+            0.6,
+            0.42,
+            0.24
+          ],
+          "Material": "Wood"
+        },
+        "children": [
+          {
+            "class": "WeldConstraint",
+            "name": "Weld",
+            "properties": {
+              "Part0": [
+                "Workspace",
+                "RaftPlank2"
+              ],
+              "Part1": [
+                "Workspace",
+                "RaftPlank3"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "class": "Part",
+        "name": "RaftPlank4",
+        "properties": {
+          "Position": [
+            -5,
+            1,
+            5
+          ],
+          "Size": [
+            2,
+            0.6,
+            6
+          ],
+          "Color": [
+            0.6,
+            0.42,
+            0.24
+          ],
+          "Material": "Wood"
+        },
+        "children": [
+          {
+            "class": "WeldConstraint",
+            "name": "Weld",
+            "properties": {
+              "Part0": [
+                "Workspace",
+                "RaftPlank3"
+              ],
+              "Part1": [
+                "Workspace",
+                "RaftPlank4"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "class": "Part",
+        "name": "RaftLoad",
+        "properties": {
+          "Position": [
+            -5.5,
+            2,
+            5
+          ],
+          "Size": [
+            1,
+            1,
+            1
+          ],
+          "Color": [
+            0.6,
+            0.62,
+            0.66
+          ],
+          "Material": "Metal"
+        },
+        "children": [
+          {
+            "class": "WeldConstraint",
+            "name": "Weld",
+            "properties": {
+              "Part0": [
+                "Workspace",
+                "RaftPlank4"
+              ],
+              "Part1": [
+                "Workspace",
+                "RaftLoad"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "class": "Part",
+        "name": "DivingTower",
+        "properties": {
+          "Position": [
+            -16,
+            7,
+            11
+          ],
+          "Size": [
+            4,
+            14,
+            2
+          ],
+          "Color": [
+            0.62,
+            0.6,
+            0.56
+          ],
+          "Anchored": true
+        }
+      },
+      {
+        "class": "Part",
+        "name": "DiveCrate",
+        "properties": {
+          "Position": [
+            -16,
+            16,
+            7
+          ],
+          "Size": [
+            3,
+            3,
+            3
+          ],
+          "Color": [
+            0.6,
+            0.42,
+            0.24
+          ],
+          "Anchored": true,
+          "Material": "Wood"
+        }
+      },
+      {
+        "class": "Part",
+        "name": "RiverBankNorth",
+        "properties": {
+          "Position": [
+            0,
+            1,
+            -29
+          ],
+          "Size": [
+            60,
+            2,
+            1
+          ],
+          "Color": [
+            0.62,
+            0.6,
+            0.56
+          ],
+          "Anchored": true
+        }
+      },
+      {
+        "class": "Part",
+        "name": "RiverBankSouth",
+        "properties": {
+          "Position": [
+            0,
+            1,
+            -21
+          ],
+          "Size": [
+            60,
+            2,
+            1
+          ],
+          "Color": [
+            0.62,
+            0.6,
+            0.56
+          ],
+          "Anchored": true
+        }
+      },
+      {
+        "class": "Part",
+        "name": "RiverEnd",
+        "properties": {
+          "Position": [
+            30.5,
+            1,
+            -25
+          ],
+          "Size": [
+            1,
+            2,
+            9
+          ],
+          "Color": [
+            0.62,
+            0.6,
+            0.56
+          ],
+          "Anchored": true
+        }
+      },
+      {
+        "class": "Part",
+        "name": "RiverStart",
+        "properties": {
+          "Position": [
+            -30.5,
+            1,
+            -25
+          ],
+          "Size": [
+            1,
+            2,
+            9
+          ],
+          "Color": [
+            0.62,
+            0.6,
+            0.56
+          ],
+          "Anchored": true
+        }
+      },
+      {
+        "class": "WaterVolume",
+        "name": "River",
+        "properties": {
+          "Position": [
+            0,
+            0.75,
+            -25
+          ],
+          "Size": [
+            60,
+            1.5,
+            7
+          ],
+          "WaterCurrent": [
+            6,
+            0,
+            0
+          ],
+          "WaveHeight": 0.05
+        }
+      },
+      {
+        "class": "Part",
+        "name": "DriftLog",
+        "properties": {
+          "Position": [
+            -26,
+            1.5,
+            -25
+          ],
+          "Size": [
+            4,
+            1.2,
+            1.2
+          ],
+          "Color": [
+            0.6,
+            0.42,
+            0.24
+          ],
+          "Material": "Wood",
+          "Shape": "Cylinder"
+        }
+      },
+      {
+        "class": "Part",
+        "name": "WavePoolNorth",
+        "properties": {
+          "Position": [
+            -12,
+            1.5,
+            19.5
+          ],
+          "Size": [
+            22,
+            3,
+            1
+          ],
+          "Color": [
+            0.62,
+            0.6,
+            0.56
+          ],
+          "Anchored": true
+        }
+      },
+      {
+        "class": "Part",
+        "name": "WavePoolSouth",
+        "properties": {
+          "Position": [
+            -12,
+            1.5,
+            34.5
+          ],
+          "Size": [
+            22,
+            3,
+            1
+          ],
+          "Color": [
+            0.62,
+            0.6,
+            0.56
+          ],
+          "Anchored": true
+        }
+      },
+      {
+        "class": "Part",
+        "name": "WavePoolWest",
+        "properties": {
+          "Position": [
+            -22.5,
+            1.5,
+            27
+          ],
+          "Size": [
+            1,
+            3,
+            14
+          ],
+          "Color": [
+            0.62,
+            0.6,
+            0.56
+          ],
+          "Anchored": true
+        }
+      },
+      {
+        "class": "Part",
+        "name": "WavePoolEast",
+        "properties": {
+          "Position": [
+            -1.5,
+            1.5,
+            27
+          ],
+          "Size": [
+            1,
+            3,
+            14
+          ],
+          "Color": [
+            0.62,
+            0.6,
+            0.56
+          ],
+          "Anchored": true
+        }
+      },
+      {
+        "class": "WaterVolume",
+        "name": "WavePool",
+        "properties": {
+          "Position": [
+            -12,
+            1.25,
+            27
+          ],
+          "Size": [
+            20,
+            2.5,
+            14
+          ],
+          "WavePhysics": true,
+          "WaveHeight": 0.6,
+          "WaveLength": 10,
+          "WaveVariation": 0.2
+        }
+      },
+      {
+        "class": "Part",
+        "name": "WaveRaft",
+        "properties": {
+          "Position": [
+            -12,
+            3,
+            27
+          ],
+          "Size": [
+            4,
+            0.6,
+            4
+          ],
+          "Color": [
+            0.6,
+            0.42,
+            0.24
+          ],
+          "Material": "Wood"
+        }
+      },
+      {
+        "class": "Part",
+        "name": "MudPitNorth",
+        "properties": {
+          "Position": [
+            13,
+            1.5,
+            19.5
+          ],
+          "Size": [
+            16,
+            3,
+            1
+          ],
+          "Color": [
+            0.62,
+            0.6,
+            0.56
+          ],
+          "Anchored": true
+        }
+      },
+      {
+        "class": "Part",
+        "name": "MudPitSouth",
+        "properties": {
+          "Position": [
+            13,
+            1.5,
+            34.5
+          ],
+          "Size": [
+            16,
+            3,
+            1
+          ],
+          "Color": [
+            0.62,
+            0.6,
+            0.56
+          ],
+          "Anchored": true
+        }
+      },
+      {
+        "class": "Part",
+        "name": "MudPitWest",
+        "properties": {
+          "Position": [
+            5.5,
+            1.5,
+            27
+          ],
+          "Size": [
+            1,
+            3,
+            14
+          ],
+          "Color": [
+            0.62,
+            0.6,
+            0.56
+          ],
+          "Anchored": true
+        }
+      },
+      {
+        "class": "Part",
+        "name": "MudPitEast",
+        "properties": {
+          "Position": [
+            20.5,
+            1.5,
+            27
+          ],
+          "Size": [
+            1,
+            3,
+            14
+          ],
+          "Color": [
+            0.62,
+            0.6,
+            0.56
+          ],
+          "Anchored": true
+        }
+      },
+      {
+        "class": "WaterVolume",
+        "name": "MudPit",
+        "properties": {
+          "Position": [
+            13,
+            1.25,
+            27
+          ],
+          "Size": [
+            14,
+            2.5,
+            14
+          ],
+          "FluidDensity": 1.6,
+          "FluidDrag": 4,
+          "WaterColor": [
+            0.22,
+            0.15,
+            0.08
+          ],
+          "WaterClarity": 0.6,
+          "WaveHeight": 0.02,
+          "Swimmable": false
+        }
+      },
+      {
+        "class": "Part",
+        "name": "MudBall",
+        "properties": {
+          "Position": [
+            10,
+            4,
+            27
+          ],
+          "Size": [
+            2,
+            2,
+            2
+          ],
+          "Color": [
+            0.2,
+            0.2,
+            0.22
+          ],
+          "Material": "Rubber",
+          "Shape": "Ball"
+        }
+      },
+      {
+        "class": "SpawnLocation",
+        "name": "Spawn",
+        "properties": {
+          "Position": [
+            -32,
+            0.5,
+            0
+          ],
+          "Size": [
+            8,
+            1,
+            8
+          ]
+        }
+      }
+    ]
+  }
+}
