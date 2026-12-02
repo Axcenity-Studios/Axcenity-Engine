@@ -1214,3 +1214,53 @@ fn the_relay_and_steam_are_saved_in_the_manifest_and_taken_out_when_unset() {
     );
     let _ = fs::remove_dir_all(&parent);
 }
+
+/// Asset Check reads a table's kind: a factions table with a relation it
+/// doesn't know, and a condition column that can't be read, are findings
+/// at their cells that Clear can empty, and a column of the wrong type is
+/// one at the file that Delete isn't offered for.
+#[test]
+fn asset_check_finds_tables_wrong_for_their_kind() {
+    let parent = temp_folder("table-kinds-check");
+    let folder = create_project_from(&parent, "Kinds", Template::Empty).unwrap();
+    let data = folder.join("assets/data");
+    fs::create_dir_all(&data).unwrap();
+    fs::write(
+        data.join("factions.data.json"),
+        r#"{"kind": "factions",
+            "columns": [{"name": "Bandits", "type": "string"}, {"name": "Gold", "type": "number"}],
+            "rows": [{"key": "Bandits", "cells": {"Bandits": "Angry"}}]}"#,
+    )
+    .unwrap();
+    fs::write(
+        data.join("quests.data.json"),
+        r#"{"columns": [{"name": "Needs", "type": "condition"}],
+            "rows": [{"key": "intro", "cells": {"Needs": "{\"level\": 2}"}},
+                     {"key": "outro", "cells": {"Needs": ""}}]}"#,
+    )
+    .unwrap();
+    let project = load(&folder).unwrap();
+    let report = crate::check_assets(&folder, &project.world);
+    let tables: Vec<_> = report
+        .findings
+        .iter()
+        .filter(|finding| finding.kind == crate::FindingKind::BadTable)
+        .collect();
+    assert_eq!(tables.len(), 3, "{:#?}", report.findings);
+    let cells: Vec<_> = tables
+        .iter()
+        .filter_map(|finding| match &finding.site {
+            crate::Site::TableCell { row, column, .. } => Some((row.as_str(), column.as_str())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(cells, [("Bandits", "Bandits"), ("intro", "Needs")]);
+    assert!(tables.iter().all(|finding| !finding.can_delete()));
+    assert!(
+        tables
+            .iter()
+            .filter(|finding| matches!(finding.site, crate::Site::TableCell { .. }))
+            .all(|finding| finding.can_clear())
+    );
+    let _ = fs::remove_dir_all(parent);
+}

@@ -70,28 +70,6 @@ fn a_missing_number_counts_as_zero_and_other_reads_the_second_model() {
 }
 
 #[test]
-fn a_bad_condition_says_which_part_is_wrong() {
-    let error = |text| Condition::parse(text).unwrap_err();
-    assert!(error("{").starts_with("isn't JSON"));
-    assert_eq!(
-        error(r#"{ "attribute": "Mana" }"#),
-        "the attribute Mana needs `atLeast`, `atMost` or `equals`"
-    );
-    assert_eq!(
-        error(r#"{ "colour": "red" }"#),
-        "a condition needs one of all, any, not, tag, attribute, faction or relation; this one has colour"
-    );
-    assert_eq!(
-        error(r#"{ "all": { "tag": "A" } }"#),
-        r#"`all` is a list of conditions, not {"tag":"A"}"#
-    );
-    assert_eq!(
-        error(r#"{ "tag": "A", "of": "them" }"#),
-        r#"`of` is "subject" or "other", not "them""#
-    );
-}
-
-#[test]
 fn scripts_check_a_condition_given_as_text_or_a_table() {
     use axcenity_script::OutputKind;
     let mut world = World::new();

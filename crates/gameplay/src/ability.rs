@@ -302,6 +302,7 @@ pub fn can_activate(world: &World, assets: &Assets, ability: InstanceId) -> Resu
     }
     let requires = text(world, ability, "Requires");
     if !requires.trim().is_empty() {
+        use crate::condition::Check;
         let condition = crate::condition::parsed(&requires).map_err(Blocked::BadRequires)?;
         let holder = tag_holder(world, &holders).expect("checked not empty above");
         let facts = crate::condition::Facts::with_assets(world, assets);

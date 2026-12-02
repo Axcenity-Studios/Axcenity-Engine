@@ -106,7 +106,7 @@ fn a_model_is_in_its_own_faction_else_its_players_teams() {
 
 #[test]
 fn conditions_read_factions_and_relations() {
-    use crate::condition::{Condition, Facts};
+    use crate::condition::{Check, Condition, Facts};
     let mut world = World::new();
     let faction = |world: &mut World, name: &str| {
         let model = world.create(ClassName::Model).unwrap();
