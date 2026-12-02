@@ -126,12 +126,7 @@ fn about() -> ExportAbout {
 }
 
 fn export() -> ShieldExport {
-    ShieldExport::new(
-        about(),
-        their_events(),
-        their_bans().all().to_vec(),
-        false,
-    )
+    ShieldExport::new(about(), their_events(), their_bans().all().to_vec(), false)
 }
 
 #[test]
@@ -154,7 +149,10 @@ fn an_export_round_trips_with_its_manifest() {
     assert_eq!(back, export);
     assert!(text.ends_with('\n'));
     let words = back.describe().join("\n");
-    assert!(words.contains("Castle (server 0123-4567-89ab-cdef)"), "{words}");
+    assert!(
+        words.contains("Castle (server 0123-4567-89ab-cdef)"),
+        "{words}"
+    );
     assert!(words.contains("3 event(s) from 1 session(s)"), "{words}");
     assert!(words.contains("5 ban(s)"), "{words}");
     assert!(words.contains("Enhanced profile, revision 4"), "{words}");
@@ -206,11 +204,22 @@ fn importing_takes_only_steam_bans_in_force_and_never_twice() {
     let ban = ours.get(report.added[0]).unwrap();
     assert!(ban.in_force(NOW));
     assert!(
-        matches!(ban.target, BanTarget::Player { user_id: 76_561_001, identity: Identity::Steam, .. }),
+        matches!(
+            ban.target,
+            BanTarget::Player {
+                user_id: 76_561_001,
+                identity: Identity::Steam,
+                ..
+            }
+        ),
         "{ban:?}"
     );
     assert_eq!(ban.reason, "speed hacking");
-    assert_eq!(ban.until_unix_ms, Some(NOW - DAY + 30 * DAY), "its end is kept");
+    assert_eq!(
+        ban.until_unix_ms,
+        Some(NOW - DAY + 30 * DAY),
+        "its end is kept"
+    );
     assert!(
         ban.decided_by
             .starts_with("imported from Castle (server 0123-4567-89ab-cdef)"),
@@ -220,19 +229,37 @@ fn importing_takes_only_steam_bans_in_force_and_never_twice() {
     // Why each other one stayed out.
     let skipped = report.skipped.join("\n");
     assert_eq!(report.skipped.len(), 4, "{skipped}");
-    assert!(skipped.contains("Trudy") && skipped.contains("only on the server"), "{skipped}");
-    assert!(skipped.contains("192.0.2.0/24") && skipped.contains("addresses"), "{skipped}");
-    assert!(skipped.contains("Oscar") && skipped.contains("lifted"), "{skipped}");
-    assert!(skipped.contains("Eve") && skipped.contains("ended"), "{skipped}");
+    assert!(
+        skipped.contains("Trudy") && skipped.contains("only on the server"),
+        "{skipped}"
+    );
+    assert!(
+        skipped.contains("192.0.2.0/24") && skipped.contains("addresses"),
+        "{skipped}"
+    );
+    assert!(
+        skipped.contains("Oscar") && skipped.contains("lifted"),
+        "{skipped}"
+    );
+    assert!(
+        skipped.contains("Eve") && skipped.contains("ended"),
+        "{skipped}"
+    );
 
     // Again: nothing new.
     let again = ours.import(&export.manifest.source, &export.bans, NOW);
     assert!(again.added.is_empty(), "{again:?}");
     // Lifted here, then imported again: it stays lifted.
-    ours.lift(report.added[0], "console", "appealed", at(NOW)).unwrap();
+    ours.lift(report.added[0], "console", "appealed", at(NOW))
+        .unwrap();
     let after_lift = ours.import(&export.manifest.source, &export.bans, NOW + 1);
     assert!(after_lift.added.is_empty(), "{after_lift:?}");
-    assert!(after_lift.skipped.iter().any(|why| why.contains("imported before")));
+    assert!(
+        after_lift
+            .skipped
+            .iter()
+            .any(|why| why.contains("imported before"))
+    );
 }
 
 #[test]
@@ -336,15 +363,31 @@ fn a_signed_bundle_that_isnt_one_is_refused_with_why() {
             .to_string()
     };
     let bad_hash = bundle_json("{}").replace(&"2".repeat(64), "not-a-hash");
-    assert!(refused(&bad_hash).contains("blocked_content"), "{}", refused(&bad_hash));
+    assert!(
+        refused(&bad_hash).contains("blocked_content"),
+        "{}",
+        refused(&bad_hash)
+    );
     let short_key = bundle_json("{}").replace("fedcba9876543210", "fedc");
-    assert!(refused(&short_key).contains("revoked_keys"), "{}", refused(&short_key));
+    assert!(
+        refused(&short_key).contains("revoked_keys"),
+        "{}",
+        refused(&short_key)
+    );
     let newer = bundle_json("{}").replace("\"format_version\": 1", "\"format_version\": 9");
     assert!(refused(&newer).contains("newer"), "{}", refused(&newer));
     let unknown = bundle_json("{}").replace("\"version\": 3", "\"version\": 3, \"script\": \"x\"");
-    assert!(refused(&unknown).contains("script"), "{}", refused(&unknown));
+    assert!(
+        refused(&unknown).contains("script"),
+        "{}",
+        refused(&unknown)
+    );
     let nameless = bundle_json("{}").replace("Castle community rules", " ");
-    assert!(refused(&nameless).contains("name"), "{}", refused(&nameless));
+    assert!(
+        refused(&nameless).contains("name"),
+        "{}",
+        refused(&nameless)
+    );
 }
 
 fn applied(policy: &Policy, rules: &str) -> Result<Policy, BundleError> {
@@ -382,7 +425,10 @@ fn a_bundle_only_tightens_the_games_policy() {
     .unwrap();
     assert!(tighter.rules["game.dash"].enabled);
     assert_eq!(tighter.flag_every_seconds("game.dash"), 2.0);
-    assert_eq!(tighter.rules["net.movement.speed"], game.rules["net.movement.speed"]);
+    assert_eq!(
+        tighter.rules["net.movement.speed"],
+        game.rules["net.movement.speed"]
+    );
     assert!(weakened(&game, &tighter).is_empty());
 
     // Turning one off, or flagging less often, is refused with why.
@@ -416,7 +462,10 @@ fn a_bundle_says_what_it_changes() {
     );
     let words = bundle.changes(&game).join("\n");
     assert!(words.contains("turns game.dash on"), "{words}");
-    assert!(words.contains("makes game.dash flag at most every 2 s"), "{words}");
+    assert!(
+        words.contains("makes game.dash flag at most every 2 s"),
+        "{words}"
+    );
     assert!(words.contains("refuses 1 known-bad build"), "{words}");
     assert!(words.contains("1 revoked developer key"), "{words}");
 }
@@ -477,6 +526,11 @@ fn evidence_is_gathered_for_an_export_newest_sessions_first_up_to_a_limit() {
     assert_eq!(read_export_file(&path).unwrap(), export);
     std::fs::write(&path, "{").unwrap();
     assert!(read_export_file(&path).is_err());
-    assert!(gather_evidence(&folder.join("missing"), u64::MAX).unwrap().events.is_empty());
+    assert!(
+        gather_evidence(&folder.join("missing"), u64::MAX)
+            .unwrap()
+            .events
+            .is_empty()
+    );
     std::fs::remove_dir_all(folder).unwrap();
 }

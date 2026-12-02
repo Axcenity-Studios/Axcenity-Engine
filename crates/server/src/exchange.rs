@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
 use axcenity_net::shield::{
-    Ban, ExportAbout, MOST_EXPORT_EVIDENCE_BYTES, Profile, RuleBundle, SecurityEvent,
-    ShieldExport, gather_evidence, read_export_file,
+    Ban, ExportAbout, MOST_EXPORT_EVIDENCE_BYTES, Profile, RuleBundle, SecurityEvent, ShieldExport,
+    gather_evidence, read_export_file,
 };
 
 /// What a server says about itself in its exports.
@@ -72,9 +72,10 @@ pub fn write_export(
 ) -> Result<Vec<String>, String> {
     let (events, cut_short) = match evidence {
         Some(folder) => {
-            let gathered = gather_evidence(folder, MOST_EXPORT_EVIDENCE_BYTES).map_err(|error| {
-                format!("can't read the evidence in {}: {error}", folder.display())
-            })?;
+            let gathered =
+                gather_evidence(folder, MOST_EXPORT_EVIDENCE_BYTES).map_err(|error| {
+                    format!("can't read the evidence in {}: {error}", folder.display())
+                })?;
             (gathered.events, gathered.cut_short)
         }
         None => (in_memory, false),
@@ -106,8 +107,8 @@ pub fn export_in_background(
 ) {
     let spawned = std::thread::Builder::new()
         .name("shield export".to_owned())
-        .spawn(move || {
-            match write_export(&path, about, evidence.as_deref(), in_memory, bans) {
+        .spawn(
+            move || match write_export(&path, about, evidence.as_deref(), in_memory, bans) {
                 Ok(lines) => {
                     println!("Shield export written to {}:", path.display());
                     for line in lines {
@@ -115,8 +116,8 @@ pub fn export_in_background(
                     }
                 }
                 Err(why) => println!("Can't export: {why}."),
-            }
-        });
+            },
+        );
     if let Err(error) = spawned {
         println!("Can't export now: {error}.");
     }
@@ -132,8 +133,7 @@ pub fn read_import_in_background(path: PathBuf, done: mpsc::Sender<ReadImport>) 
     let spawned = std::thread::Builder::new()
         .name("shield import".to_owned())
         .spawn(move || {
-            let read = read_export_file(&path)
-                .map(|export| (export.manifest.source, export.bans));
+            let read = read_export_file(&path).map(|export| (export.manifest.source, export.bans));
             let _ = done.send(read);
         });
     if let Err(error) = spawned {

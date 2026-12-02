@@ -230,15 +230,15 @@ serde_json = "1"
 # precedence, so `0.2.0-alpha.1 < 0.2.0-beta.1 < 0.2.0`. MIT OR Apache-2.0;
 # already in the tree through Cargo tooling crates.
 semver = "1"
-# SHA-256 of release packages for the signed manifest (`crates/release`), and
-# later the updater's download checks. MIT OR Apache-2.0; already in the tree
+# SHA-256 of release packages for the signed manifest (`crates/release`), the
+# updater's download checks, and the parts of a Shield export (`crates/shield`). MIT OR Apache-2.0; already in the tree
 # through rmcp.
 sha2 = "0.11"
 # Checks the minisign signature on a release manifest before the editor
-# trusts it (`crates/release`). Pure Rust, no dependencies; MIT.
+# trusts it (`crates/release`), and on a Shield rule bundle (`crates/shield`). Pure Rust, no dependencies; MIT.
 minisign-verify = "0.2"
-# Signs a throwaway release manifest in the updater's end-to-end test
-# (dev-dependency only; the real key signs in CI with the minisign CLI).
+# Signs a throwaway release manifest in the updater's end-to-end test, and
+# throwaway Shield rule bundles in tests (dev-dependency only; the real key signs in CI with the minisign CLI).
 # MIT.
 minisign = { version = "0.10", default-features = false }
 # Reads the hand-written release records in `releases/` (`crates/release`).

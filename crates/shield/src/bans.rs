@@ -450,19 +450,24 @@ impl BanList {
                 continue;
             }
             if let Some(ours) = self.for_player(user_id, now_ms) {
-                report
-                    .skipped
-                    .push(skip(&format!("they're banned here already (ban {})", ours.id)));
+                report.skipped.push(skip(&format!(
+                    "they're banned here already (ban {})",
+                    ours.id
+                )));
                 continue;
             }
             let reason = ban.reason.trim();
-            let length = ban.until_unix_ms.map(|until| until.saturating_sub(ban.issued_unix_ms));
+            let length = ban
+                .until_unix_ms
+                .map(|until| until.saturating_sub(ban.issued_unix_ms));
             if user_id == 0
                 || reason.is_empty()
                 || reason.chars().count() > MOST_REASON
                 || length.is_some_and(|ms| ms as f64 > crate::policy::MOST_BAN_DAYS * DAY_MS + 1.0)
             {
-                report.skipped.push(skip("it isn't a ban this engine would make"));
+                report
+                    .skipped
+                    .push(skip("it isn't a ban this engine would make"));
                 continue;
             }
             if self.bans.len() >= MOST_BANS {

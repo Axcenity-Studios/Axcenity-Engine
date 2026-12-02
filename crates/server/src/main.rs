@@ -1468,9 +1468,7 @@ fn export_saves(
         .as_ref()
         .map(|content| axcenity_net::check_signature(game_folder, content).describe());
     let certificates = arguments.data.clone().or_else(axcenity_save::saves_folder);
-    let fingerprint = certificates
-        .as_deref()
-        .and_then(Network::saved_fingerprint);
+    let fingerprint = certificates.as_deref().and_then(Network::saved_fingerprint);
     let about = exchange::About {
         source: exchange::source(name, fingerprint.as_deref()),
         game: name.to_owned(),

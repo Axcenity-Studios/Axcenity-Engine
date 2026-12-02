@@ -138,7 +138,9 @@ impl ShieldExport {
         let value: serde_json::Value = serde_json::from_str(text)
             .map_err(|error| ExportError::NotAnExport(error.to_string()))?;
         let manifest = value.get("manifest");
-        let format = manifest.and_then(|m| m.get("format")).and_then(|f| f.as_str());
+        let format = manifest
+            .and_then(|m| m.get("format"))
+            .and_then(|f| f.as_str());
         if format != Some(EXPORT_FORMAT) {
             return Err(ExportError::NotAnExport(format!(
                 "its manifest doesn't say \"{EXPORT_FORMAT}\""
@@ -149,10 +151,14 @@ impl ShieldExport {
             .and_then(|v| v.as_u64())
             .unwrap_or(0);
         if version == 0 {
-            return Err(ExportError::NotAnExport("it has no format_version".to_owned()));
+            return Err(ExportError::NotAnExport(
+                "it has no format_version".to_owned(),
+            ));
         }
         if version > u64::from(EXPORT_FORMAT_VERSION) {
-            return Err(ExportError::TooNew(u32::try_from(version).unwrap_or(u32::MAX)));
+            return Err(ExportError::TooNew(
+                u32::try_from(version).unwrap_or(u32::MAX),
+            ));
         }
         let export: ShieldExport = serde_json::from_value(value)
             .map_err(|error| ExportError::Damaged(error.to_string()))?;
@@ -198,7 +204,10 @@ impl ShieldExport {
                     ""
                 }
             ),
-            format!("{}: the {} profile, revision {}", m.game, m.profile, m.revision),
+            format!(
+                "{}: the {} profile, revision {}",
+                m.game, m.profile, m.revision
+            ),
         ];
         if let Some(content) = &m.content {
             lines.push(format!(

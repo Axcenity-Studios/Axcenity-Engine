@@ -46,8 +46,7 @@ pub use authority::{
 };
 pub use bans::{
     AddressRange, BAN_FILE, BAN_FORMAT_VERSION, Ban, BanError, BanList, BanTarget, ImportReport,
-    Lifted,
-    MOST_BAN_EVIDENCE, MOST_BANS, NewBan, utc_text,
+    Lifted, MOST_BAN_EVIDENCE, MOST_BANS, NewBan, utc_text,
 };
 pub use bundle::{BUNDLE_EXTENSION, BUNDLE_FORMAT_VERSION, BundleError, RuleBundle};
 pub use catalogue::{ENGINE_RULES, EngineRule, engine_rule, rule_id};
@@ -60,8 +59,8 @@ pub use event::{
 };
 pub use evidence::Evidence;
 pub use export::{
-    EXPORT_EXTENSION, EXPORT_FORMAT, EXPORT_FORMAT_VERSION, ExportAbout, ExportError, ExportManifest,
-    ExportSession, ShieldExport,
+    EXPORT_EXTENSION, EXPORT_FORMAT, EXPORT_FORMAT_VERSION, ExportAbout, ExportError,
+    ExportManifest, ExportSession, ShieldExport,
 };
 pub use hosting::{
     CONTENT_DIFFERS, ContentCheck, ContentMatch, JOIN_CONTENT, JOIN_UNSECURED, JOIN_UNVERIFIED,
@@ -76,9 +75,9 @@ pub use policy::{
 pub use rules::{Claim, Failure, Rule, RuleInput, ShieldError, Verdict};
 pub use score::{SCORE_HALF_LIFE_SECONDS, weight};
 pub use telemetry::{
-    EVIDENCE_FOLDER, EventSink, EvidenceFile, EvidenceRead, GatheredEvidence, MOST_EVIDENCE_FILE_BYTES,
-    MOST_EXPORT_BYTES, MOST_EXPORT_EVIDENCE_BYTES,
-    PlayerHistory, ThreadSink, gather_evidence, player_history, read_evidence_file, read_export_file,
+    EVIDENCE_FOLDER, EventSink, EvidenceFile, EvidenceRead, GatheredEvidence,
+    MOST_EVIDENCE_FILE_BYTES, MOST_EXPORT_BYTES, MOST_EXPORT_EVIDENCE_BYTES, PlayerHistory,
+    ThreadSink, gather_evidence, player_history, read_evidence_file, read_export_file,
     remove_expired_evidence,
 };
 

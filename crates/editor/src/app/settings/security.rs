@@ -231,9 +231,11 @@ impl SecurityState {
     fn check_bundle(&mut self, path: PathBuf) {
         let key = self.bundle_key.trim();
         let read = if key.is_empty() {
-            Err("type the minisign public key the bundle is signed with first: a bundle \
+            Err(
+                "type the minisign public key the bundle is signed with first: a bundle \
                  is believed only when that key signed it"
-                .to_owned())
+                    .to_owned(),
+            )
         } else {
             RuleBundle::load(&path, key).map_err(|error| error.to_string())
         };
@@ -957,7 +959,10 @@ fn currency_row(
 fn bundle_words(bundle: &RuleBundle, policy: &Policy) -> (Vec<String>, Result<(), String>) {
     (
         bundle.changes(policy),
-        bundle.apply(policy).map(|_| ()).map_err(|error| error.to_string()),
+        bundle
+            .apply(policy)
+            .map(|_| ())
+            .map_err(|error| error.to_string()),
     )
 }
 
@@ -1004,7 +1009,7 @@ fn bundle_view(ui: &mut egui::Ui, state: &mut SecurityState) {
                 "{} version {}, signed by this key.",
                 bundle.name, bundle.version
             ));
-            let (changes, verdict) = bundle_words(bundle, &policy);
+            let (changes, verdict) = bundle_words(bundle, policy);
             if changes.is_empty() {
                 small(ui, "It changes nothing here.");
             }
@@ -1016,7 +1021,10 @@ fn bundle_view(ui: &mut egui::Ui, state: &mut SecurityState) {
                     ui.colored_label(palette.success, "A server would take it.");
                 }
                 Err(why) => {
-                    ui.colored_label(palette.error, format!("A server would refuse to start: {why}"));
+                    ui.colored_label(
+                        palette.error,
+                        format!("A server would refuse to start: {why}"),
+                    );
                 }
             }
         }
@@ -1287,7 +1295,10 @@ mod tests {
         let policy = state.draft.as_ref().unwrap().policy().clone();
         let (_, read) = state.bundle.as_ref().unwrap();
         let (changes, verdict) = bundle_words(read.as_ref().unwrap(), &policy);
-        assert!(changes.iter().any(|c| c.contains("turns game.dash on")), "{changes:?}");
+        assert!(
+            changes.iter().any(|c| c.contains("turns game.dash on")),
+            "{changes:?}"
+        );
         assert!(verdict.is_ok(), "{verdict:?}");
 
         // One that loosens: a server would refuse it, and says why.
@@ -1301,7 +1312,9 @@ mod tests {
         let (_, read) = state.bundle.as_ref().unwrap();
         let (_, verdict) = bundle_words(read.as_ref().unwrap(), &policy);
         assert!(
-            verdict.as_ref().is_err_and(|e| e.contains("may only tighten")),
+            verdict
+                .as_ref()
+                .is_err_and(|e| e.contains("may only tighten")),
             "{verdict:?}"
         );
         // Another key's signature doesn't hold.
@@ -1311,9 +1324,12 @@ mod tests {
             .to_base64();
         state.check_bundle(looser);
         let (_, read) = state.bundle.as_ref().unwrap();
-        assert!(read.as_ref().is_err_and(|e| e.contains("signature")), "{read:?}");
+        assert!(
+            read.as_ref().is_err_and(|e| e.contains("signature")),
+            "{read:?}"
+        );
         // Nothing of the game's own changed.
-        assert_eq!(saved(&folder).rules["game.dash"].enabled, false);
+        assert!(!saved(&folder).rules["game.dash"].enabled);
         let _ = std::fs::remove_dir_all(&folder);
     }
 
@@ -1358,13 +1374,20 @@ mod tests {
         let Ok(Opened::Export { about, bans, .. }) = opened else {
             panic!("{opened:?}");
         };
-        assert!(about.iter().any(|line| line.contains("Castle (server 0123-4567)")));
+        assert!(
+            about
+                .iter()
+                .any(|line| line.contains("Castle (server 0123-4567)"))
+        );
         assert!(bans[0].contains("speed hacking"), "{bans:?}");
         // Edited: refused, with why.
         std::fs::write(&path, export.to_json().replace("speed hacking", "nothing")).unwrap();
         state.open_evidence_file(path);
         let (_, opened) = state.evidence_file.as_ref().unwrap();
-        assert!(opened.as_ref().is_err_and(|e| e.contains("edited")), "{opened:?}");
+        assert!(
+            opened.as_ref().is_err_and(|e| e.contains("edited")),
+            "{opened:?}"
+        );
         let _ = std::fs::remove_dir_all(&folder);
     }
 }
