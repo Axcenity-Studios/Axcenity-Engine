@@ -5600,6 +5600,8 @@ declare extern type ThirdPersonController extends Instance with
 	FootPlacement: boolean
 	--- "Walk", "Run" or "Crouch", or any other name for a custom mode: the controller stops moving the character, and scripts and blocks move it. Set "" to clear a custom mode; the controller puts back the built-in mode it had. Set and read from a script or the set-property and property blocks.
 	Movement: string
+	--- A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide and SwimSpeed: "Classic" (the default: how characters always moved), "Realistic" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), "Arcade" (fast and snappy, high jumps, pushes crates), "Platformer" (double jump, short hops, coyote time, wall jumps, ledge grabs) or "Shooter" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. "Custom" writes nothing.
+	MovementPreset: string
 	--- How fast Movement "Walk" moves, in units a second, on flat ground.
 	WalkSpeed: number
 	--- How fast Movement "Run" moves, in units a second, on flat ground.
@@ -5689,6 +5691,8 @@ declare extern type FirstPersonController extends Instance with
 	FootPlacement: boolean
 	--- "Walk", "Run" or "Crouch", or any other name for a custom mode: the controller stops moving the character, and scripts and blocks move it. Set "" to clear a custom mode; the controller puts back the built-in mode it had. Set and read from a script or the set-property and property blocks.
 	Movement: string
+	--- A named set of movement settings. Setting a new name writes that preset's values into WalkSpeed, RunSpeed, JumpHeight, MaxSlopeAngle, MaxStepHeight, TurnSpeed, PushForce, Acceleration, Deceleration, AirControl, CoyoteTime, JumpBuffer, MaxJumps, JumpCutoff, TerminalVelocity, GroundFriction, CollisionMode, ClimbSpeed, WallClimb, MantleHeight, LedgeGrab, WallJump, SlopeSlide and SwimSpeed: "Classic" (the default: how characters always moved), "Realistic" (weighty, low jumps, slides on ice and steep slopes, climbs ledges, pushes crates, sweeps for walls), "Arcade" (fast and snappy, high jumps, pushes crates), "Platformer" (double jump, short hops, coyote time, wall jumps, ledge grabs) or "Shooter" (quick starts, low jumps, mantles over cover). Tune any value afterwards: setting the same name again keeps it. "Custom" writes nothing.
+	MovementPreset: string
 	--- How fast Movement "Walk" moves, in units a second, on flat ground.
 	WalkSpeed: number
 	--- How fast Movement "Run" moves, in units a second, on flat ground.

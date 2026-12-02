@@ -214,6 +214,35 @@ fn material_then_metalness_ends_the_same_everywhere() {
 }
 
 #[test]
+fn a_movement_preset_then_a_tuned_value_ends_the_same_everywhere() {
+    let (mut net, ids) = session();
+    let world = net.world_mut(0);
+    let controller = world
+        .create(axcenity_core::ClassName::ThirdPersonController)
+        .unwrap();
+    world.set_parent(controller, Some(ids.workspace)).unwrap();
+    net.capture(0, "Insert");
+    net.settle();
+    let world = net.world_mut(0);
+    world
+        .set_property(controller, "MovementPreset", Value::String("Arcade".into()))
+        .unwrap();
+    world
+        .set_property(controller, "JumpHeight", Value::Number(7.2))
+        .unwrap();
+    net.capture(0, "Preset");
+    net.settle();
+    net.assert_converged();
+    let host = net.host.world().get(controller).unwrap();
+    assert_eq!(
+        host.property("MovementPreset"),
+        Some(&Value::String("Arcade".into()))
+    );
+    assert_eq!(host.property("WalkSpeed"), Some(&Value::Number(20.0)));
+    assert_eq!(host.property("JumpHeight"), Some(&Value::Number(7.2)));
+}
+
+#[test]
 fn two_members_moving_one_part_end_with_the_later_move_in_host_order() {
     let (mut net, ids) = session();
     let spot = |x| Value::Vector3(Vector3 { x, y: 1.0, z: 0.0 });

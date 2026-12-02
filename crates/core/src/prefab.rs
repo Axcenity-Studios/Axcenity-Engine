@@ -543,7 +543,7 @@ fn sync_values(
     let empty = BTreeSet::new();
     let own = overrides.map_or(&empty, |o| &o.properties);
     // The copy's own values, put back after: setting `Material` resets
-    // `Metalness` and `Roughness`.
+    // `Metalness` and `Roughness`, and a `MovementPreset` its values.
     let kept: Vec<(String, Value)> = world.get(copy).map_or_else(Vec::new, |ours| {
         own.iter()
             .filter_map(|name| Some((name.clone(), ours.property(name)?.clone())))
@@ -554,7 +554,7 @@ fn sync_values(
         .filter(|(name, _)| !own.contains(*name))
         .map(|(name, value)| (name, translate(value, pairs)))
         .collect();
-    values.sort_by_key(|(name, _)| *name != "Material");
+    values.sort_by_key(|(name, _)| !crate::writes_others(name));
     for (name, value) in values {
         if world.get(copy).and_then(|i| i.property(name)) != Some(&value) {
             let _ = world.set_property(copy, name, value);

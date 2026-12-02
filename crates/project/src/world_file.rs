@@ -617,11 +617,12 @@ fn apply_properties(
     properties: &Map<String, Json>,
     references: &mut Vec<Reference>,
 ) -> Result<(), WorldError> {
-    // `Material` goes first: setting it resets `Metalness` and `Roughness` to
-    // its preset, and any values the file gives for those must win.
+    // `Material` and `MovementPreset` go first: setting them writes others
+    // (`Metalness` and `Roughness`, a preset's values), and any values the
+    // file gives for those must win.
     let (material, others): (Vec<_>, Vec<_>) = properties
         .iter()
-        .partition(|(property, _)| property.as_str() == "Material");
+        .partition(|(property, _)| axcenity_core::writes_others(property));
 
     for (property, json) in material.into_iter().chain(others) {
         let instance = world.get(id).expect("caller passes a live Instance");
