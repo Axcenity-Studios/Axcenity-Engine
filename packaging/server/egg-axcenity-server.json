@@ -1,0 +1,87 @@
+{
+    "_comment": "A sample Pelican Panel egg for the Axcenity dedicated server (packaging/server/README.md). Import it under Admin > Eggs > Import.",
+    "meta": {
+        "version": "PTDL_v2",
+        "update_url": null
+    },
+    "exported_at": "2026-12-02T00:00:00+00:00",
+    "name": "Axcenity Dedicated Server",
+    "author": "axcenity@example.com",
+    "description": "A headless Axcenity game server. Upload the Linux axcenity-server binary and your game (a project folder or a .axgame) to the server's files; the egg runs it on the primary allocation (UDP for play, TCP on the same number for connect tokens).",
+    "features": null,
+    "docker_images": {
+        "Ubuntu 24.04": "ghcr.io/pelican-eggs/yolks:ubuntu"
+    },
+    "file_denylist": [],
+    "startup": "./axcenity-server --port {{SERVER_PORT}} --data ./data --no-port-map",
+    "config": {
+        "files": "{}",
+        "startup": "{\"done\": \"[READY]\"}",
+        "logs": "{}",
+        "stop": "^C"
+    },
+    "scripts": {
+        "installation": {
+            "script": "#!/bin/bash\n# The server binary and the game are uploaded by hand; this only makes the folders.\nmkdir -p /mnt/server/data /mnt/server/game\necho \"Upload axcenity-server and your game (into game/, or a .axgame named in AXC_WORLD_PATH).\"\n",
+            "container": "ghcr.io/pelican-eggs/installers:ubuntu",
+            "entrypoint": "bash"
+        }
+    },
+    "variables": [
+        {
+            "name": "Game",
+            "description": "The game to serve: a project folder or a .axgame, relative to the server's files.",
+            "env_variable": "AXC_WORLD_PATH",
+            "default_value": "game",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|max:255",
+            "sort": 1,
+            "field_type": "text"
+        },
+        {
+            "name": "Tick rate",
+            "description": "Simulation frames a second (10 to 240).",
+            "env_variable": "AXC_TICK_RATE",
+            "default_value": "60",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|integer|between:10,240",
+            "sort": 2,
+            "field_type": "text"
+        },
+        {
+            "name": "RCON port",
+            "description": "The console over TCP. A bare port listens inside the container only; give 0.0.0.0:PORT with an additional allocation of that port to reach it from outside. Needs the RCON password.",
+            "env_variable": "AXC_RCON_PORT",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string|max:64",
+            "sort": 3,
+            "field_type": "text"
+        },
+        {
+            "name": "RCON password",
+            "description": "Turns RCON on. Connections send `auth <password>` first.",
+            "env_variable": "AXC_RCON_PASSWORD",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string|min:8|max:128",
+            "sort": 4,
+            "field_type": "text"
+        },
+        {
+            "name": "Master server URL",
+            "description": "Where a JSON heartbeat goes every 10 seconds (players, rooms, capacity). Empty for none.",
+            "env_variable": "AXC_MASTER_URL",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|url|max:255",
+            "sort": 5,
+            "field_type": "text"
+        }
+    ]
+}

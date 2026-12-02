@@ -39,7 +39,7 @@ mod slide;
 mod swim;
 mod wall_jump;
 
-pub use predict::{CharacterState, ClimbState, Drive, FeelState, wall_probe_heights};
+pub use predict::{CharacterState, ClimbState, Drive, FeelState, ProbeHeights, probe_heights};
 pub use seat::SeatChange;
 
 /// Gap left between the character and a wall or ceiling, in units. Ground
