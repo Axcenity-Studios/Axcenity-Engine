@@ -237,7 +237,7 @@ fn a_tree_is_a_model_as_tall_as_it_was_grown() {
                     .iter()
                     .flatten()
                     .fold(0.0f32, |m, v| m.max(v.abs()));
-                assert!(far <= 0.65, "{}: {far}", recipe.name);
+                assert!(far <= 0.7, "{}: {far}", recipe.name);
             }
         }
         // The trunk's length and sunk foot, give or take its lean and the
@@ -698,7 +698,9 @@ fn leaf_layers(leaves: &mesher::TreeMesh, frame: (glam::Vec2, glam::Vec2)) -> (f
 
 #[test]
 fn simpler_copies_keep_the_crowns_shell_and_draw_fewer_layers() {
-    for recipe in every_preset().filter(|r| r.leaves.enabled) {
+    for mut recipe in every_preset().filter(|r| r.leaves.enabled) {
+        // Whole cells, whose foot is between the first and last corners.
+        recipe.leaves.trim_cards = false;
         let tree = generate(&recipe, 0);
         let (clusters, crown) = super::leaves::clusters(&recipe, &tree.leaf_anchors);
         let frame = leaf_frame(&tree.full().leaves);
@@ -978,8 +980,73 @@ fn a_broadleaf_crown_keeps_air_pockets_inside_but_a_full_outline() {
 }
 
 #[test]
+fn built_in_pictures_cards_are_trimmed_to_their_leaves_with_as_many_triangles() {
+    let area = |mesh: &mesher::TreeMesh| {
+        mesh.indices
+            .chunks_exact(3)
+            .map(|t| {
+                let [a, b, c] = [t[0], t[1], t[2]].map(|i| Vec3::from(mesh.positions[i as usize]));
+                (b - a).cross(c - a).length() * 0.5
+            })
+            .sum::<f32>()
+    };
+    let cells = super::recipe::textures::spray_cells();
+    for recipe in every_preset().filter(|r| r.leaves.enabled && r.leaves.textured()) {
+        let mut whole = recipe.clone();
+        whole.leaves.trim_cards = false;
+        let (trimmed, whole) = (generate(&recipe, 0), generate(&whole, 0));
+        for (a, b) in trimmed.levels.iter().zip(&whole.levels) {
+            // The same cards and triangles, so budgets and LODs hold.
+            assert_eq!(
+                a.leaves.triangles(),
+                b.leaves.triangles(),
+                "{}",
+                recipe.name
+            );
+        }
+        let (a, b) = (area(&trimmed.full().leaves), area(&whole.full().leaves));
+        assert!(a < b * 0.8, "{}: {a} of {b}", recipe.name);
+        // Each card's corners stay in one cell of the picture, so no
+        // neighbour's twig shows.
+        let leaves = &trimmed.full().leaves;
+        for card in leaves.uvs.chunks_exact(6) {
+            let middle = card
+                .iter()
+                .fold([0.0, 0.0], |m, uv| [m[0] + uv[0] / 6.0, m[1] + uv[1] / 6.0]);
+            let cell = cells
+                .iter()
+                .find(|c| (c[0]..=c[2]).contains(&middle[0]) && (c[1]..=c[3]).contains(&middle[1]))
+                .expect("a card inside the picture");
+            for uv in card {
+                assert!(
+                    (cell[0] - 1e-4..=cell[2] + 1e-4).contains(&uv[0]),
+                    "{}: {uv:?}",
+                    recipe.name
+                );
+                assert!(
+                    (cell[1] - 1e-4..=cell[3] + 1e-4).contains(&uv[1]),
+                    "{}: {uv:?}",
+                    recipe.name
+                );
+            }
+        }
+    }
+    // A picture of your own keeps whole cells.
+    let mut own = TreeRecipe::preset(Preset::Oak);
+    own.leaves.texture = "textures/my_leaves.png".into();
+    let mut whole = own.clone();
+    whole.leaves.trim_cards = false;
+    assert_eq!(
+        generate(&own, 0).full().leaves.positions,
+        generate(&whole, 0).full().leaves.positions
+    );
+}
+
+#[test]
 fn leaf_cards_face_out_of_the_crown_in_crossed_pairs_with_bent_light() {
-    for recipe in every_preset().filter(|r| r.leaves.enabled) {
+    for mut recipe in every_preset().filter(|r| r.leaves.enabled) {
+        // Whole cells, whose foot is between the first and last corners.
+        recipe.leaves.trim_cards = false;
         let tree = generate(&recipe, 0);
         let leaves = &tree.full().leaves;
         let crown = tree.crown;

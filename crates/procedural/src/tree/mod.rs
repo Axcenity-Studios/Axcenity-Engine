@@ -15,6 +15,7 @@
 pub mod leaves;
 pub mod looks;
 pub mod mesher;
+mod outlines;
 mod paint;
 pub mod recipe;
 pub mod skeleton;
@@ -35,7 +36,7 @@ pub use skeleton::{Skeleton, Stem};
 
 /// Bump when the same recipe and variant would give a different mesh, so
 /// anything kept from an older one (a cooked model) is made again.
-pub const TREE_GENERATOR_VERSION: u32 = 10;
+pub const TREE_GENERATOR_VERSION: u32 = 11;
 
 /// The sway a generated tree's bark is given ([`ModelMaterial::sway`]): a
 /// built-in tree's (`scene/src/foliage.rs`).

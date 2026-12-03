@@ -1,0 +1,12 @@
+category = "performance"
+subsystem = "rendering"
+title = "Tree Studio leaf cards trimmed to their leaves"
+details = "Each leaf card of a Tree Studio tree with a built-in leaf picture is now cut to the twig it shows instead of its whole picture cell. That is about half the area with the same triangles, so ray traced shadows under a canopy, the depth prepass and the shadow maps test far fewer clear texels. Trees grow again the next time they are opened or grown. Small leaves also get an any-colour look, so a season colour keeps a birch's small leaves."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
