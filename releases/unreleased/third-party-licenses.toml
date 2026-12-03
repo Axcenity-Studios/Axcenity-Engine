@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "build"
+title = "Games, installers and the server image carry the licenses of everything built into them"
+details = "A built game's LICENSES.txt now holds the player's Apache-2.0 license and the licenses of the open-source libraries built into it, as well as Axcenity's notices. The editor's installers and packages include THIRD_PARTY_LICENSES.txt and .html, and the sample server Dockerfile copies the license files into the image."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

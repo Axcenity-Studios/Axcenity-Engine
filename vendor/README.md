@@ -3,10 +3,15 @@
 Copies of crates.io releases with small Axcenity fixes, used through
 `[patch.crates-io]` in the workspace `Cargo.toml`. They are left out of the
 workspace (`exclude = ["vendor"]`), so they aren't linted or formatted as ours.
-Each keeps its own license (rapier: Apache-2.0, https://github.com/dimforge/rapier;
-egui-wgpu: MIT OR Apache-2.0, https://github.com/emilk/egui;
-wgpu-hal: MIT OR Apache-2.0, https://github.com/gfx-rs/wgpu).
-Every change is marked `AXCENITY PATCH` in the code.
+Each keeps its own license, in its folder (rapier: Apache-2.0, `LICENSE`,
+https://github.com/dimforge/rapier; egui-wgpu: MIT OR Apache-2.0,
+`LICENSE-MIT` and `LICENSE-APACHE`, https://github.com/emilk/egui;
+wgpu-hal: MIT OR Apache-2.0, `LICENSE.MIT` and `LICENSE.APACHE`,
+https://github.com/gfx-rs/wgpu). rapier's and egui-wgpu's crates.io
+releases ship no license file, so theirs are their repositories' at the
+commit `.cargo_vcs_info.json` names. Every change is marked
+`AXCENITY PATCH` in the code (Apache-2.0 asks that changed files say so),
+and `NOTICE` names the three copies.
 
 ## rapier3d 0.36.1
 

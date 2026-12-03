@@ -300,7 +300,7 @@ fn a_models_embedded_textures_are_cooked_in_place_when_it_wasnt_imported() {
     // Replaced by a model with other images: the old copies go once no
     // model uses them.
     let other = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../samples/projects/primitives/assets/models/AWP.glb");
+        .join("../samples/projects/humanoid/assets/models/Humanoid/Humanoid.glb");
     fs::copy(other, folder.join(model)).unwrap();
     let replaced = cook_project(&folder, &stop, |_, _| {});
     assert_eq!(replaced.removed, copies.len(), "{replaced:?}");
@@ -429,7 +429,11 @@ fn a_model_with_embedded_maps_loads_the_same_cooked_as_uncooked() {
             "pbr/assets/models/DamagedHelmet/DamagedHelmet.glb",
             "Helmet.glb",
         ),
-        ("primitives/assets/models/AWP.glb", "AWP.glb"),
+        // JPEG and PNG maps inside.
+        (
+            "humanoid/assets/models/Humanoid/Humanoid.glb",
+            "Humanoid.glb",
+        ),
         // Its image is a `data:` URI.
         ("mesh/assets/models/pyramid.gltf", "pyramid.gltf"),
         // An FBX with its map inside.

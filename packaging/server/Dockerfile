@@ -1,10 +1,15 @@
 # The Axcenity dedicated server in a container (EA07-12): a sample to start
 # from, not an image Axcenity publishes.
 #
-# Build the server, then the image from the folder the binary is in:
+# Build the server, put its license files beside it, then build the image
+# from that folder:
 #
 #   cargo build --release -p axcenity-server
+#   cp LICENSE NOTICE THIRD_PARTY_LICENSES.txt target/release/
 #   docker build -f packaging/server/Dockerfile -t my-game-server target/release
+#
+# An image is a copy of the server: its license, notices and the licenses of
+# the libraries built into it go in it (/usr/share/doc/axcenity-server).
 #
 # Run it with the game (a project folder or a .axgame) mounted at /game and
 # a volume for its certificate and players' saves:
@@ -28,6 +33,7 @@ RUN apt-get update \
     && chown axcenity /data
 
 COPY axcenity-server /usr/local/bin/axcenity-server
+COPY LICENSE NOTICE THIRD_PARTY_LICENSES.txt /usr/share/doc/axcenity-server/
 
 USER axcenity
 VOLUME /data

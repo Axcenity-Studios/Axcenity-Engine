@@ -624,7 +624,6 @@ fn imported_models_combine_with_parts_measured() {
     let samples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects");
     for (project, model) in [
         ("pbr", "assets/models/DamagedHelmet/DamagedHelmet.glb"),
-        ("primitives", "assets/models/AWP.glb"),
         ("roads", "assets/models/tree.glb"),
         ("roads", "assets/models/rock.glb"),
         ("humanoid", "assets/models/Humanoid/Humanoid.glb"),

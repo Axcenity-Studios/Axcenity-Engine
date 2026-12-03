@@ -160,6 +160,8 @@ Section "${PRODUCT}" SecEditor
   File /r "${STAGE}\*.*"
   File "${STAGE}\LICENSE"
   File "${STAGE}\NOTICE"
+  File "${STAGE}\THIRD_PARTY_LICENSES.txt"
+  File "${STAGE}\THIRD_PARTY_LICENSES.html"
   File "${STAGE}\INSTALL.txt"
 
   WriteRegStr HKCU "${SETTINGS_KEY}" "InstallDir" "$INSTDIR"

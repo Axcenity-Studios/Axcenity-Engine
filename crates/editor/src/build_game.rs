@@ -253,6 +253,26 @@ Categories=Game;\n",
     )
 }
 
+/// A game's `LICENSES.txt`. Its program is Axcenity's player, so it carries
+/// the player's license (Apache-2.0 asks for a copy with every copy of the
+/// program), Axcenity's NOTICE and the licenses of the Rust libraries built
+/// into it (`THIRD_PARTY_LICENSES.txt`, made by cargo-about;
+/// `docs/project/licensing.md`).
+fn game_licenses() -> String {
+    const SEPARATOR: &str =
+        "\n\n================================================================================\n\n";
+    [
+        "This game's program is the player from Axcenity Engine, licensed under \
+         the Apache License 2.0 below. Axcenity's notices and the licenses of \
+         the open-source libraries built into the player follow it. The game's \
+         own content belongs to its creators.",
+        include_str!("../../../LICENSE"),
+        include_str!("../../../NOTICE"),
+        include_str!("../../../THIRD_PARTY_LICENSES.txt"),
+    ]
+    .join(SEPARATOR)
+}
+
 /// `CREDITS.txt` for the Toolbox assets still in the project at `folder`,
 /// from its `.axcenity/asset-sources.json`; `None` when it has none.
 fn asset_credits(folder: &Path) -> Result<Option<String>, String> {
@@ -693,13 +713,9 @@ pub fn write_game(
             }
         }
     }
-    let notices = format!(
-        "Axcenity Engine and third-party license notices\n\n{}",
-        include_str!("../../../NOTICE")
-    );
     write(
         data.join("LICENSES.txt"),
-        Contents::Bytes(notices.as_bytes()),
+        Contents::Bytes(game_licenses().as_bytes()),
         false,
     )?;
     if let Some(text) = asset_credits(folder)? {
@@ -1493,11 +1509,18 @@ mod tests {
         let game = fs::read(scratch.out(ExportTarget::Windows, "data/game.axgame")).unwrap();
         project::unpack_game(&game, &scratch.root.join("unpacked")).unwrap();
         assert!(scratch.root.join("unpacked/world.json").is_file());
-        assert!(
-            scratch
-                .out(ExportTarget::Windows, "data/LICENSES.txt")
-                .is_file()
-        );
+        // The player's license, Axcenity's notices and the licenses of the
+        // libraries built into the player go with every game.
+        let licenses =
+            fs::read_to_string(scratch.out(ExportTarget::Windows, "data/LICENSES.txt")).unwrap();
+        for part in [
+            "Apache License\n                           Version 2.0",
+            "Copyright 2026 Paul Janota and contributors",
+            "Third-party licenses in Axcenity Engine",
+            "luau0-src",
+        ] {
+            assert!(licenses.contains(part), "LICENSES.txt has no {part:?}");
+        }
         // Only the program and its data folder: the report is beside.
         let mut names: Vec<_> = fs::read_dir(&built.folder)
             .unwrap()

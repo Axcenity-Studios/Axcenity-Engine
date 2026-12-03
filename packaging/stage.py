@@ -33,6 +33,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CHARACTERS = ROOT / "assets" / "characters"
 GUIDES = Path(__file__).resolve().parent / "guides"
 BRAND = ROOT / "assets" / "branding"
+THIRD_PARTY_LICENSES = ("THIRD_PARTY_LICENSES.txt", "THIRD_PARTY_LICENSES.html")
 # What each OS's stage is installed as, unless --install-kind says otherwise.
 DEFAULT_KIND = {"windows": "windows-setup", "macos": "macos-dmg", "linux": "linux-tarball"}
 INSTALL_KINDS = ("windows-setup", "linux-tarball", "appimage", "deb", "rpm", "pacman", "macos-dmg")
@@ -136,6 +137,10 @@ def stage(args: argparse.Namespace) -> None:
     stage_character_library(out)
     shutil.copy2(ROOT / "LICENSE", out / "LICENSE")
     shutil.copy2(ROOT / "NOTICE", out / "NOTICE")
+    # The licenses of the Rust libraries in the programs (cargo-about,
+    # docs/project/licensing.md).
+    for name in THIRD_PARTY_LICENSES:
+        shutil.copy2(ROOT / name, out / name)
     guide = GUIDES / f"{args.os}.txt"
     shutil.copy2(guide, out / "INSTALL.txt")
     write_install_marker(out, args.install_kind or DEFAULT_KIND[args.os])

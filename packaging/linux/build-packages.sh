@@ -122,7 +122,8 @@ StartupWMClass=axcenity-editor
 MimeType=x-scheme-handler/axcenity;
 EOF
 cp "$APPDIR/axcenity-editor.desktop" "$APPDIR/usr/share/applications/axcenity-editor.desktop"
-cp "$STAGE/LICENSE" "$STAGE/NOTICE" "$STAGE/INSTALL.txt" "$APPDIR/usr/share/doc/axcenity-editor/"
+cp "$STAGE/LICENSE" "$STAGE/NOTICE" "$STAGE/THIRD_PARTY_LICENSES.txt" "$STAGE/THIRD_PARTY_LICENSES.html" \
+  "$STAGE/INSTALL.txt" "$APPDIR/usr/share/doc/axcenity-editor/"
 
 export APPIMAGE_EXTRACT_AND_RUN=1
 ARCH=x86_64 appimagetool "$APPDIR" "$OUT/${FILE_STEM}.AppImage"

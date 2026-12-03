@@ -39,6 +39,10 @@ contents:
     dst: /opt/axcenity/LICENSE
   - src: ${STAGE}/NOTICE
     dst: /opt/axcenity/NOTICE
+  - src: ${STAGE}/THIRD_PARTY_LICENSES.txt
+    dst: /opt/axcenity/THIRD_PARTY_LICENSES.txt
+  - src: ${STAGE}/THIRD_PARTY_LICENSES.html
+    dst: /opt/axcenity/THIRD_PARTY_LICENSES.html
   - src: ${STAGE}/INSTALL.txt
     dst: /opt/axcenity/INSTALL.txt
   - src: ${INSTALL_JSON}
@@ -67,6 +71,10 @@ contents:
     dst: /usr/share/doc/axcenity-editor/LICENSE
   - src: ${STAGE}/NOTICE
     dst: /usr/share/doc/axcenity-editor/NOTICE
+  - src: ${STAGE}/THIRD_PARTY_LICENSES.txt
+    dst: /usr/share/doc/axcenity-editor/THIRD_PARTY_LICENSES.txt
+  - src: ${STAGE}/THIRD_PARTY_LICENSES.html
+    dst: /usr/share/doc/axcenity-editor/THIRD_PARTY_LICENSES.html
   - src: ${STAGE}/INSTALL.txt
     dst: /usr/share/doc/axcenity-editor/INSTALL.txt
 overrides:

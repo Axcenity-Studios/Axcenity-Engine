@@ -29,7 +29,7 @@ When behavior changes, update the topic file. Keep each crate `CLAUDE.md` under 
 - Host and join: `cargo run -p axcenity-player -- --host crates/samples/projects/part`, then `-- --join 127.0.0.1:47800 crates/samples/projects/part`. Dedicated server: `cargo run -p axcenity-server -- crates/samples/projects/part`. Collaborate server: `cargo run -p axcenity-collab-server -- crates/samples/projects/part`
 - Build: `cargo build --workspace`
 - Test: `cargo nextest run --workspace` (one crate: `-p axcenity-x`). Doc tests: `cargo test --workspace --doc`
-- After changing dependencies: `cargo hakari generate` ([docs/development.md](docs/development.md))
+- After changing dependencies: `cargo hakari generate` ([docs/development.md](docs/development.md)), then regenerate `THIRD_PARTY_LICENSES` ([docs/project/licensing.md](docs/project/licensing.md))
 - Lint: `cargo clippy --workspace --all-targets -- -D warnings`
 - Format: `cargo fmt --all`
 

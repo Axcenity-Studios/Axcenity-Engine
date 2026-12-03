@@ -143,7 +143,14 @@ def check_payload(folder: Path, host: str, players: dict) -> None:
         else:
             need(not player.exists(), f"`{player}` is there but wasn't staged")
             print(f"  players/{os_name}: not in this local package (no {os_name} player given)")
-    for name in ("LICENSE", "NOTICE", "INSTALL.txt", "install.json"):
+    for name in (
+        "LICENSE",
+        "NOTICE",
+        "THIRD_PARTY_LICENSES.txt",
+        "THIRD_PARTY_LICENSES.html",
+        "INSTALL.txt",
+        "install.json",
+    ):
         need((folder / name).is_file(), f"`{name}` is missing from `{folder}`")
     check_luau_lsp(folder, host)
     library = folder / "assets" / "characters"
@@ -304,6 +311,7 @@ def make_linux_packages(stage: Path, out: Path, work: Path) -> Path:
     if (out / f"{stem}.rpm").exists() and shutil.which("rpm"):
         listing = run(["rpm", "-qlp", out / f"{stem}.rpm"], capture_output=True, text=True).stdout
         need("/opt/axcenity/axcenity-editor" in listing, "the .rpm has no editor")
+        need("/opt/axcenity/THIRD_PARTY_LICENSES.txt" in listing, "the .rpm has no third-party licenses")
     if (out / f"{stem}.AppImage").exists():
         run([out / f"{stem}.AppImage", "--appimage-extract"], cwd=work, capture_output=True)
         check_payload(work / "squashfs-root/usr/bin", "linux", players_in(stage))

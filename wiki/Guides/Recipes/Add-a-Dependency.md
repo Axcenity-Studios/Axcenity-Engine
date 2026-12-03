@@ -4,7 +4,7 @@ type: guide
 status: current
 verified: 2026-11-11
 verified_commit: 19c7179d
-source: [Cargo.toml, .config/hakari.toml]
+source: [Cargo.toml, .config/hakari.toml, about.toml]
 docs: [docs/development.md, docs/architecture/crates.md, docs/development-policy.md]
 tags: [guide, recipe, dependencies]
 ---
@@ -28,6 +28,7 @@ tags: [guide, recipe, dependencies]
 5. Run `cargo hakari generate` (and `cargo hakari manage-deps` for a new crate). Check `.config/hakari.toml`'s `final-excludes` if it must stay out of the player or server.
 6. Confirm the player and server didn't gain it if they shouldn't: `cargo tree -p axcenity-server -e normal -i <crate>`, and the platform script's "player has no editor code" check.
 7. Update `docs/architecture/crates.md` for a new engine edge, and [Dependencies](../../Reference/Dependencies.md).
+8. Regenerate `THIRD_PARTY_LICENSES.txt` and `.html` with cargo-about (`docs/project/licensing.md`); they ship with every package and every built game. If the crate bundles C or C++ code or other projects' files, look for license or NOTICE files in its subfolders: those go in `NOTICE` by hand.
 
 ## Pitfalls
 
