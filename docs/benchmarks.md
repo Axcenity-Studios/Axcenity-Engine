@@ -510,11 +510,11 @@ Taken on 2026-11-10 in the Linux cloud container, release build: `Assets::model_
 
 | Model | First load (simplifies) | Later loads (cache) |
 |---|---|---|
-| CityPropsCollection.fbx (70.8k triangles) | 180 ms | 62–91 ms |
+| A removed sample FBX (70.8k triangles) | 180 ms | 62–91 ms |
 | DamagedHelmet.glb (15.5k triangles) | 476 ms | 446–451 ms |
 | A removed sample model (39.8k triangles) | 1410 ms | 1195–1398 ms |
 
-- **Simplifying was most of CityPropsCollection's fitting** (68 ms of it; 6 ms with the cache, hashing the primitives for the key included at 0.7 ms). What's left is ufbx parsing (36–42 ms) and reading its nodes (18–20 ms), which only a whole cooked model would remove.
+- **Simplifying was most of the 70.8k-triangle FBX's fitting** (68 ms of it; 6 ms with the cache, hashing the primitives for the key included at 0.7 ms). What's left is ufbx parsing (36–42 ms) and reading its nodes (18–20 ms), which only a whole cooked model would remove.
 - **The two glTF files are mostly texture decoding** (their embedded maps weren't cooked in this test; imported into a project they would be), so the cache saves only their simplifying, about 18 and 70 ms.
 
 ### Cooked models (L2)
@@ -523,7 +523,7 @@ Taken on 2026-11-10 in the Linux cloud container, release build: `Assets::model_
 
 | Model | Parse (textures cooked) | Cooked model |
 |---|---|---|
-| CityPropsCollection.fbx (70.8k triangles) | 143 ms | 1.7–1.9 ms |
+| A removed sample FBX (70.8k triangles) | 143 ms | 1.7–1.9 ms |
 | Walking.fbx (35.2k triangles, skinned) | 178 ms | 19–24 ms |
 | DamagedHelmet.glb (5 embedded 2048² maps) | 71 ms | 8–13 ms |
 | A removed sample model (50 MB, three 4096² maps) | 243 ms | 61–63 ms |

@@ -276,7 +276,8 @@ fn group_as_mesh_needs_two_parts_and_does_nothing_during_play() {
     let _ = std::fs::remove_dir_all(&folder);
 }
 
-/// The mesh example's 31 props (one Model of textured MeshParts),
+/// The mesh example's two pyramids (MeshParts, one with a
+/// SurfaceAppearance's color, normal and glow maps), its ball and crate,
 /// with a plate and a wall of flush bricks, drawn before and after Group
 /// as Mesh from the same camera, lit and as a wireframe: the lit pictures
 /// must match. With `AXCENITY_SNAPSHOTS` naming a folder, the four are
@@ -294,17 +295,37 @@ fn a_grouped_build_looks_the_same() {
         return;
     };
     let folder = copy_of_example("mesh", "group-mesh-look");
+    // The pbr example's maps, for a SurfaceAppearance on the pyramid.
+    let maps = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../samples/projects/pbr/assets/models/maps");
+    let textures = folder.join("assets/textures");
+    std::fs::create_dir_all(&textures).unwrap();
+    for map in ["color.png", "normal.png", "emissive.png"] {
+        std::fs::copy(maps.join(map), textures.join(map)).unwrap();
+    }
     let mut app = EditorApp::new(Some(&folder));
-    let props = app
-        .world
-        .find_first_child(app.world.workspace(), "CityPropsCollection")
-        .unwrap();
-    let mut parts = vec![props];
-    parts.push(part(&mut app, "Plate", [6.0, 0.4, 4.0], [6.0, -7.3, -12.0]));
+    let workspace = app.world.workspace();
+    let mut parts: Vec<InstanceId> = ["Pyramid", "FallingPyramid", "Ball", "Crate"]
+        .into_iter()
+        .map(|name| app.world.find_first_child(workspace, name).unwrap())
+        .collect();
+    let look = app.world.create(ClassName::SurfaceAppearance).unwrap();
+    for (map, file) in [
+        ("ColorMap", "color.png"),
+        ("NormalMap", "normal.png"),
+        ("EmissiveMap", "emissive.png"),
+    ] {
+        let path = format!("assets/textures/{file}");
+        app.world
+            .set_property(look, map, Value::String(path))
+            .unwrap();
+    }
+    app.world.set_parent(look, Some(parts[0])).unwrap();
+    parts.push(part(&mut app, "Plate", [6.0, 0.4, 4.0], [8.0, 0.2, -6.0]));
     for row in 0..4 {
         for x in 0..3 {
             let shift = if row % 2 == 0 { 0.0 } else { 0.5 };
-            let at = [4.5 + x as f32 + shift, -6.85 + row as f32 * 0.5, -13.5];
+            let at = [6.5 + x as f32 + shift, 0.65 + row as f32 * 0.5, -7.5];
             let brick = part(&mut app, "Brick", [1.0, 0.5, 0.5], at);
             let color = if (x + row) % 3 == 0 {
                 axcenity_core::Color3::new(0.7, 0.3, 0.2)
@@ -318,21 +339,20 @@ fn a_grouped_build_looks_the_same() {
         }
     }
     let camera = axcenity_render::Camera {
-        position: Vec3::new(8.0, -1.0, 2.0),
-        look_at: Vec3::new(-3.0, -6.5, -11.0),
+        position: Vec3::new(16.0, 9.0, 14.0),
+        look_at: Vec3::new(3.0, 2.0, -3.0),
         fov_y_degrees: 60.0,
     };
-    // Close by the bricks and the dumpster, to see the triangles.
+    // Close by the bricks, to see the triangles.
     let close = axcenity_render::Camera {
-        position: Vec3::new(5.5, -4.0, -5.0),
-        look_at: Vec3::new(4.0, -6.6, -12.0),
+        position: Vec3::new(9.5, 2.5, -1.0),
+        look_at: Vec3::new(8.0, 1.4, -7.5),
         fov_y_degrees: 60.0,
     };
-    // Close by the ATM, the one prop with textures (a SurfaceAppearance's
-    // color, normal and glow maps).
-    let atm = axcenity_render::Camera {
-        position: Vec3::new(-8.2, -5.1, -16.6),
-        look_at: Vec3::new(-8.75, -5.41, -17.8),
+    // Close by the pyramid with the SurfaceAppearance.
+    let textured = axcenity_render::Camera {
+        position: Vec3::new(0.0, 3.5, 8.0),
+        look_at: Vec3::new(0.0, 2.5, 0.0),
         fov_y_degrees: 60.0,
     };
     let (width, height) = (960, 540);
@@ -357,9 +377,9 @@ fn a_grouped_build_looks_the_same() {
     let before = draw(&app, None, camera);
     let before_wire = draw(&app, Some(DebugView::Wireframe), camera);
     let before_close = draw(&app, Some(DebugView::Wireframe), close);
-    let before_atm = draw(&app, None, atm);
-    let before_atm_color = draw(&app, Some(DebugView::BaseColor), atm);
-    let before_atm_unlit = draw(&app, Some(DebugView::Unlit), atm);
+    let before_textured = draw(&app, None, textured);
+    let before_textured_color = draw(&app, Some(DebugView::BaseColor), textured);
+    let before_textured_unlit = draw(&app, Some(DebugView::Unlit), textured);
     app.select_many(parts);
     app.solid_action(SolidAction::GroupAsMesh);
     app.confirm_group_mesh_dialog();
@@ -376,9 +396,9 @@ fn a_grouped_build_looks_the_same() {
     let after = draw(&app, None, camera);
     let after_wire = draw(&app, Some(DebugView::Wireframe), camera);
     let after_close = draw(&app, Some(DebugView::Wireframe), close);
-    let after_atm = draw(&app, None, atm);
-    let after_atm_color = draw(&app, Some(DebugView::BaseColor), atm);
-    let after_atm_unlit = draw(&app, Some(DebugView::Unlit), atm);
+    let after_textured = draw(&app, None, textured);
+    let after_textured_color = draw(&app, Some(DebugView::BaseColor), textured);
+    let after_textured_unlit = draw(&app, Some(DebugView::Unlit), textured);
 
     if let Some(snapshots) = std::env::var_os("AXCENITY_SNAPSHOTS").map(std::path::PathBuf::from) {
         for (name, pixels) in [
@@ -388,8 +408,8 @@ fn a_grouped_build_looks_the_same() {
             ("after-wireframe", &after_wire),
             ("before-wireframe-close", &before_close),
             ("after-wireframe-close", &after_close),
-            ("before-atm", &before_atm),
-            ("after-atm", &after_atm),
+            ("before-textured", &before_textured),
+            ("after-textured", &after_textured),
         ] {
             let file =
                 std::fs::File::create(snapshots.join(format!("group-mesh-{name}.png"))).unwrap();
@@ -404,14 +424,22 @@ fn a_grouped_build_looks_the_same() {
         }
     }
     // The same pictures: hardly any pixel differs, and none by much on
-    // average. The ATM's normal map is left out: its model has no normal
+    // average. The pyramid's normal map is left out: its model has no normal
     // map of its own, so the scene draws the SurfaceAppearance's with no
     // tangents (all along +X), while the grouped model's own normal map
     // gets real ones; its color and glow are compared.
     for (what, before, after) in [
         ("wide", &before, &after),
-        ("ATM color", &before_atm_color, &after_atm_color),
-        ("ATM unlit", &before_atm_unlit, &after_atm_unlit),
+        (
+            "textured color",
+            &before_textured_color,
+            &after_textured_color,
+        ),
+        (
+            "textured unlit",
+            &before_textured_unlit,
+            &after_textured_unlit,
+        ),
     ] {
         let differing = before
             .chunks(4)

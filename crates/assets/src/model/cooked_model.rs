@@ -960,11 +960,10 @@ mod tests {
         project
     }
 
-    const MODELS: [&str; 6] = [
+    const MODELS: [&str; 5] = [
         "assets/models/pbr_panel.fbx",
         "assets/models/phong_panel.fbx",
         "assets/models/noodle.fbx",
-        "assets/models/CityPropsCollection.fbx",
         "assets/models/tree.glb",
         "assets/models/rock.glb",
     ];
@@ -1339,7 +1338,8 @@ mod tests {
     #[test]
     fn only_a_current_whole_model_is_read_and_each_pick_has_its_own() {
         let project = project("current");
-        let model = "assets/models/CityPropsCollection.fbx";
+        // Its column and its hat are two objects.
+        let model = "assets/models/noodle.fbx";
         let assets = Assets::new(&project);
         let whole = assets.model_blocking(model).unwrap();
         let objects = crate::list_objects(

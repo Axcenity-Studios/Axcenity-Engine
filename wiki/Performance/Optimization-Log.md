@@ -514,7 +514,7 @@ Every significant optimization: the problem, its root cause, the fix, and what i
 | **PRs** | #45 (BC7), #47 (ship in builds), #49 (LOD cache), #50 (asset IDs), #51 (cooked models), #53 (orphans), #55 (cook on change), #57 (BC5 normals) |
 | **Problem** | First frames spent seconds decoding JPEGs, making CPU mips and uploading RGBA8; models parsed FBX/glTF and simplified LODs on every load |
 | **Solution** | Editor cooks offline: BC7 mips (`intel_tex_2`), BC5 normal maps, `.axlod` LOD cache, whole `.axmodel` models |
-| **Before → after** | 4096² map: upload 55–61 → 0.9–1.1 ms, worker read ~650 → ~30 ms, GPU 85 → 21 MiB. Simplifying CityProps 68 → 6 ms. Cooked model CityProps 143 → 1.7–1.9 ms, Walking.fbx 178 → 19–24 ms |
+| **Before → after** | 4096² map: upload 55–61 → 0.9–1.1 ms, worker read ~650 → ~30 ms, GPU 85 → 21 MiB. Simplifying a 70.8k-triangle FBX (since removed) 68 → 6 ms. Its cooked model 143 → 1.7–1.9 ms, Walking.fbx 178 → 19–24 ms |
 | **Trade-offs** | Built games carry sources and cooked copies (the `roads` sample 393 → 830 MB). BC7 "very fast" PSNR 35.8 dB color; normal maps needed BC5. lavapipe shows no first-frame gain (software BC7 decode) |
 
 ### M14: UI layout cache

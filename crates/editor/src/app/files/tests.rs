@@ -812,7 +812,7 @@ fn a_broken_model_is_reported_and_nothing_is_inserted_or_copied() {
 #[test]
 fn a_mesh_part_whose_file_is_missing_is_reported_in_output() {
     let folder = copy_of_example("mesh", "missing-model");
-    fs::remove_file(folder.join("assets/models/CityPropsCollection2.fbx")).unwrap();
+    fs::remove_file(folder.join("assets/models/pyramid.gltf")).unwrap();
     let app = EditorApp::new(Some(&folder));
     // Drawing asks for the model, which reports it once.
     let camera = axcenity_render::Camera {
@@ -823,7 +823,7 @@ fn a_mesh_part_whose_file_is_missing_is_reported_in_output() {
     axcenity_scene::build_draw_list(&app.world, &app.assets, camera);
     let errors = app.assets.take_errors();
     assert_eq!(errors.len(), 1, "{errors:?}");
-    assert!(errors[0].contains("CityPropsCollection2.fbx"), "{errors:?}");
+    assert!(errors[0].contains("pyramid.gltf"), "{errors:?}");
     let _ = fs::remove_dir_all(&folder);
 }
 
@@ -1439,12 +1439,12 @@ fn a_model_imported_with_weld_parts_ticked_is_welded_to_its_largest_part() {
 fn deleting_a_model_deletes_its_asset_id_and_undo_brings_both_back() {
     let folder = copy_of_example("mesh", "delete-asset-id");
     let mut app = EditorApp::new(Some(&folder));
-    let model = "assets/models/CityPropsCollection.fbx";
+    let model = "assets/models/pyramid.gltf";
     axcenity_assets::give_asset_ids(&folder).unwrap();
     let id = axcenity_assets::read_asset_id(&folder, model).expect("an ID");
     let sidecar = folder.join(axcenity_assets::import_path(model));
 
-    app.delete_assets("CityPropsCollection", &[model.to_owned()]);
+    app.delete_assets("pyramid", &[model.to_owned()]);
     assert!(!folder.join(model).exists());
     assert!(!sidecar.exists());
     app.undo();

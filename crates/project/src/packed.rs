@@ -1061,24 +1061,70 @@ mod tests {
         }
     }
 
+    /// A GLB of one rolling `cells` × `cells` grid, 10 units across, with
+    /// no material: enough triangles to be simplified, and nothing that
+    /// keeps it from loading without warnings.
+    fn grid_glb(cells: u32) -> Vec<u8> {
+        let side = cells + 1;
+        let mut positions = Vec::new();
+        for z in 0..side {
+            for x in 0..side {
+                let (u, v) = (x as f32 / cells as f32, z as f32 / cells as f32);
+                let height = 0.3 * (u * 6.0).sin() * (v * 4.0).cos();
+                positions.extend([u * 10.0 - 5.0, height, v * 10.0 - 5.0]);
+            }
+        }
+        let mut indices = Vec::new();
+        for z in 0..cells {
+            for x in 0..cells {
+                let corner = z * side + x;
+                indices.extend([corner, corner + side, corner + 1]);
+                indices.extend([corner + 1, corner + side, corner + side + 1]);
+            }
+        }
+        let mut bin: Vec<u8> = positions.iter().flat_map(|v| v.to_le_bytes()).collect();
+        let index_offset = bin.len();
+        bin.extend(indices.iter().flat_map(|i| i.to_le_bytes()));
+        let json = format!(
+            r#"{{"asset":{{"version":"2.0"}},"scene":0,"scenes":[{{"nodes":[0]}}],
+            "nodes":[{{"name":"Grid","mesh":0}}],
+            "meshes":[{{"primitives":[{{"attributes":{{"POSITION":0}},"indices":1}}]}}],
+            "buffers":[{{"byteLength":{total}}}],
+            "bufferViews":[{{"buffer":0,"byteLength":{index_offset}}},
+                {{"buffer":0,"byteOffset":{index_offset},"byteLength":{index_bytes}}}],
+            "accessors":[{{"bufferView":0,"componentType":5126,"count":{vertices},"type":"VEC3",
+                "min":[-5,-0.3,-5],"max":[5,0.3,5]}},
+                {{"bufferView":1,"componentType":5125,"count":{count},"type":"SCALAR"}}]}}"#,
+            total = bin.len(),
+            index_bytes = bin.len() - index_offset,
+            vertices = positions.len() / 3,
+            count = indices.len(),
+        );
+        let mut json = json.into_bytes();
+        while !json.len().is_multiple_of(4) {
+            json.push(b' ');
+        }
+        let mut glb = Vec::new();
+        glb.extend(b"glTF");
+        glb.extend(2u32.to_le_bytes());
+        glb.extend(((12 + 8 + json.len() + 8 + bin.len()) as u32).to_le_bytes());
+        glb.extend((json.len() as u32).to_le_bytes());
+        glb.extend(b"JSON");
+        glb.extend(json);
+        glb.extend((bin.len() as u32).to_le_bytes());
+        glb.extend(b"BIN\0");
+        glb.extend(bin);
+        glb
+    }
+
     #[test]
     fn a_built_game_carries_its_models_cooked_copies_and_simpler_copies() {
-        let model = "assets/models/CityPropsCollection.fbx";
-        let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects/mesh");
+        let model = "assets/models/Grid.glb";
         let project = temp_folder("mesh-cache");
         let _ = fs::remove_dir_all(&project);
         fs::create_dir_all(project.join("assets/models")).unwrap();
         fs::write(project.join(crate::MANIFEST_FILE), "{}").unwrap();
-        fs::copy(example.join(model), project.join(model)).unwrap();
-        // Its textures, so it loads without warnings and is kept whole.
-        let textures = project.join("assets/textures");
-        fs::create_dir_all(&textures).unwrap();
-        for entry in fs::read_dir(example.join("assets/textures"))
-            .unwrap()
-            .flatten()
-        {
-            fs::copy(entry.path(), textures.join(entry.file_name())).unwrap();
-        }
+        fs::write(project.join(model), grid_glb(64)).unwrap();
         let cached = |folder: &Path| -> Vec<String> {
             let mut names = Vec::new();
             for kind in [

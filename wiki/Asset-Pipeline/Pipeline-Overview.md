@@ -77,7 +77,7 @@ All **Measured**; see the [Optimization log](../Performance/Optimization-Log.md)
 | Player first frame (I11 preload), the `roads` sample | 2,069–5,431 → 341–398 ms |
 | Arid Dry Patch launch to assets in (M5 off-lock) | 5,056 → 3,204 ms |
 | 4096² texture upload on first frame (L2 BC7) | 55–61 → 0.9–1.1 ms; GPU 85 → 21 MiB |
-| CityPropsCollection.fbx load (L2 cooked model) | 143 → 1.7–1.9 ms |
+| 70.8k-triangle FBX load (L2 cooked model, a since-removed sample) | 143 → 1.7–1.9 ms |
 | Simplifying LODs with the cache | 68 → 6 ms |
 
 **Resolved issue (Measured):** Abandoned Farmhouse's player startup regressed after M5 (first frame about 1.05 s at `300bbb5`, about 4.4 s at `39dd258`) because its `.glb` files embed every 4K map. PR #65 cooks embedded images in place: cooked first frame 2,926 → 1,869 ms, launch to assets in 7,224 → 3,330 ms, GPU textures 947 → 311 MB (Windows, pinned, medians of 3). PRs #67 and #69 then decoded terrain layer maps on the loading workers and built the layer arrays in parallel: first frame **212 ms**, assets in 1,579 ms (baselines at `15965da`). See [Known bottlenecks](../Performance/Known-Bottlenecks.md#abandoned-farmhouse-startup-regression).
