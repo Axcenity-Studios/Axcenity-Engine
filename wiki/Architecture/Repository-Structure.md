@@ -27,6 +27,7 @@ What each top-level folder holds and who reads it. Crate responsibilities are in
 | `definitions/` | Generated luau-lsp definitions: `axcenity.d.luau`, `axcenity-plugin.d.luau` | Regenerate with `cargo run -p axcenity-script --bin lua-definitions` |
 | `benchmarks/` | `baselines.json` (per-machine numbers for `axcenity-bench-check`) and `results/` (raw JSONL runs) | Commit with the change that moved them |
 | `assets/` | The engine's own branding, fonts and textures | Not a project's `assets/` |
+| `local/` | Test projects and outside assets being tried out | Ignored by git except its `README.md`; nothing in it is committed (`docs/project/licensing.md`) |
 | `packaging/` | Installers and packages per OS, `stage.py`, release-notes template | Checked by `scripts/check-packages.py` |
 | `scripts/` | `check-platform.sh`, `check-platform.ps1`, `check-packages.py` | The local stand-in for CI |
 | `documentation/`, `gitbook-docs.yaml` | User documentation: the Learn chapters (`learn/`), reference pages (`reference/`) and the generated API pages (`api/`); the same files are the editor's Learn and Documentation pages and the GitBook site | Checked by the editor's `start::docs::tests`; `api/` regenerated with `cargo run -p axcenity-script --bin lua-definitions` (`docs/editor/learn-and-docs.md`) |

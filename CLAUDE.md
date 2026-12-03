@@ -19,6 +19,7 @@ When behavior changes, update the topic file. Keep each crate `CLAUDE.md` under 
 - Instances live in a generational-ID arena; don't make an `Rc<RefCell>` tree.
 - Blocks translate to Lua; there is one scripting runtime. Use Axcenity's own API names ([naming](docs/research/naming.md)); the older Roblox-style names are being renamed and stay only as deprecated aliases. Never another product's branding.
 - Keep the engine cross-platform. Pin new dependencies in the workspace and check Apache-2.0-compatible licensing.
+- Test projects and assets that come from outside (downloaded, copied, the user's own experiments) stay out of git: work on them in the ignored `local/` folder or outside the repo (`~/Projects/Axcenity Projects`). Commit one only when the user says to, with its source and license ([licensing](docs/project/licensing.md)). Before each commit, check `git status` for model, texture or sound files you didn't make (fixtures the engine or a script generates, or that the user made for the repo, are fine).
 - Follow the [development policy](docs/development-policy.md): desktop first (Windows and Linux), no infrastructure before it's needed, local tests for significant changes. GitHub Actions runs only for release tags (CI by hand only), so local runs are the only check.
 
 ## Commands

@@ -9,3 +9,7 @@ packaging/linux/.generated/
 
 # Large local-only example assets
 crates/samples/projects/part/assets/textures/
+
+# Local test projects and outside assets: never committed (docs/project/licensing.md)
+/local/*
+!/local/README.md
