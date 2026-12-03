@@ -774,6 +774,7 @@ def bake_leaves(root: Path):
         "leaves_small_sprays",
         cells(broad_cell(LIGHT, count=15, leaf_len=0.16, side_shoots=2, angle=(30, 55)), 25),
         (0.4, 0.62),
+        paint=True,
     )
     narrow = narrow_leaves(broad, 0.32)
     write_atlas(

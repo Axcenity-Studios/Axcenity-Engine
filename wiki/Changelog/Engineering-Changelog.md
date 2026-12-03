@@ -11,6 +11,10 @@ tags: [history]
 
 Architecture-level changes, newest first. Not every commit: the ones that changed how the engine is built, how it performs, or a decision. Git history (`git log --first-parent origin/main`) and PR descriptions have the rest.
 
+## 2026-12-03
+
+- **Tree Studio leaf cards trimmed to their leaves** (`procedural/src/tree/leaves.rs`, `tree/outlines.rs`, `assets/trees/textures/card_outlines.py`): with a built-in leaf picture each card is a quad round its twig's leaves instead of the whole picture cell (about half its area), bent and folded on the whole cell's surface, with the same six corners and four triangles, so budgets and simpler copies are unchanged. The spray pictures were about 78% clear texels a card, which ray traced shadows under a canopy (2.2× the Blender trees' cost in Overgrown Street), the depth prepass and the shadow maps all tested. `Leaves::trim_cards` turns it off; pictures of one's own keep whole cells. Generator version 11. Also a Small (any colour) leaf look. `docs/editor/building.md`.
+
 ## 2026-12-02
 
 - **Licenses ship with everything; third-party test content purged** ([ADR-0058](../Architecture/Architecture-Decisions/ADR-0058-The-Repository-Ships-Only-Content-It-May-Redistribute.md), `docs/project/licensing.md`): `THIRD_PARTY_LICENSES.txt` and `.html` come from cargo-about with one config and go in every editor package, the sample server image and every built game's `LICENSES.txt` (with the player's Apache-2.0 text and `NOTICE`); `NOTICE` adds OpenUSD's notice and license and names the patched vendor crates. `AWP.glb` and `CityPropsCollection` left the samples and were purged from git history with the downloaded character's files; merged branches were deleted from GitHub.

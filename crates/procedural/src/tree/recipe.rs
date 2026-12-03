@@ -385,6 +385,11 @@ pub struct Leaves {
     /// leaf picks one.
     pub cells: Vec<[f32; 4]>,
     pub stem_right: bool,
+    /// Whether a built-in picture's cards are trimmed to its leaves
+    /// (`outlines.rs`): each card only as big as its twig, with as many
+    /// corners, so rays through the crown and the depth and shadow passes
+    /// test far fewer clear texels. Pictures of your own keep whole cells.
+    pub trim_cards: bool,
 }
 
 impl Default for Leaves {
@@ -417,6 +422,7 @@ impl Default for Leaves {
             orm_map: String::new(),
             cells: Vec::new(),
             stem_right: false,
+            trim_cards: true,
         }
     }
 }
@@ -474,10 +480,12 @@ pub mod textures {
     pub const BROAD_SPRAYS_NORMAL: &str = "textures/leaves_broad_sprays_normal.jpg";
     pub const BROAD_SPRAYS_ORM: &str = "textures/leaves_broad_sprays_orm.jpg";
     pub const BROAD_SPRAYS_PAINT: &str = "textures/leaves_broad_sprays_paint.png";
-    /// Finer twigs of smaller, lighter leaves (birch, poplar, shrubs).
+    /// Finer twigs of smaller, lighter leaves (birch, poplar, shrubs), and
+    /// the same in greys for any colour.
     pub const SMALL_SPRAYS: &str = "textures/leaves_small_sprays.png";
     pub const SMALL_SPRAYS_NORMAL: &str = "textures/leaves_small_sprays_normal.jpg";
     pub const SMALL_SPRAYS_ORM: &str = "textures/leaves_small_sprays_orm.jpg";
+    pub const SMALL_SPRAYS_PAINT: &str = "textures/leaves_small_sprays_paint.png";
     /// Long, narrow grey-green leaves along hanging shoots.
     pub const WILLOW_SPRAYS: &str = "textures/leaves_willow_sprays.png";
     pub const WILLOW_SPRAYS_NORMAL: &str = "textures/leaves_willow_sprays_normal.jpg";

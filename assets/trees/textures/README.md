@@ -29,10 +29,12 @@ A card is a twig with its leaves at their real size, not one leaf: a crown made 
 | Files | Made from | Look |
 |---|---|---|
 | `leaves_broad_sprays*` | LeafSet024 (https://ambientcg.com/a/LeafSet024) | Broad green leaves (beech-like) on twigs; `_paint.png` is it in greys, for any colour |
-| `leaves_small_sprays*` | LeafSet024 | Smaller, lighter leaves on finer twigs (birch, poplar, shrubs) |
+| `leaves_small_sprays*` | LeafSet024 | Smaller, lighter leaves on finer twigs (birch, poplar, shrubs); `_paint.png` in greys |
 | `leaves_willow_sprays*` | LeafSet024, narrowed | Long narrow grey-green leaves |
 | `leaves_autumn_sprays*` | LeafSet030 (https://ambientcg.com/a/LeafSet030) | Dry oak leaves, rust to gold |
 | `needles_pine*` | Drawn | Brushes of long pine needles |
 | `needles_spruce*` | Drawn | Flat branching spruce sprays of short needles; `_paint.png` in greys |
+
+Most of a cell is clear. `card_outlines.py` reads each picture's alpha and writes `crates/procedural/src/tree/outlines.rs`: for each cell, four corners round its leaves, which the generator makes the card instead of the whole cell. Run it again after `bake.py` makes a picture again.
 
 The editor embeds them (`crates/editor/src/app/trees.rs`) and writes them to a project's `assets/trees/textures/` beside the first tree's recipe; the recipe's `texture`, `normal_map` and `orm_map` name them relative to its own folder, so a recipe can point at a project's own maps instead.

@@ -66,6 +66,20 @@ const PROXY_GROWTH: f32 = 2.0;
 /// 70% of its cell in a picture of leaves.
 const CELL_FILL: f32 = 1.3;
 
+/// Each cell's trimmed card for `leaves`' picture (`outlines.rs`): only a
+/// built-in picture, cut into the built-in cells with stems at the bottom,
+/// while [`Leaves::trim_cards`](super::Leaves) is on.
+fn trimmed_cards(leaves: &super::Leaves) -> Option<&'static [[[f32; 2]; 4]; 8]> {
+    if !leaves.trim_cards || leaves.stem_right || leaves.cells != super::textures::spray_cells() {
+        return None;
+    }
+    let picture = leaves.texture.rsplit(['/', '\\']).next()?;
+    super::outlines::OUTLINES
+        .iter()
+        .find(|outlines| outlines.picture.eq_ignore_ascii_case(picture))
+        .map(|outlines| &outlines.cells)
+}
+
 /// Grows the clusters on `anchors`, shade-thinned, in their spread order.
 pub fn clusters(recipe: &TreeRecipe, anchors: &[LeafAnchor]) -> (Vec<Cluster>, Crown) {
     let leaves = &recipe.leaves;
@@ -423,6 +437,7 @@ pub fn mesh(
         .min(copy.max_growth.max(1.0));
     let crossed = leaves.crossed.clamp(0.0, 1.0);
     let detailed = copy.detailed;
+    let trimmed = trimmed_cards(leaves);
     for &cluster in &outer[..kept] {
         let mut rng = Rng::new(cluster.seed, 2);
         let out = crown.normal(cluster.position);
@@ -473,8 +488,11 @@ pub fn mesh(
             }
             // A leaf cut out of a picture fills about 70% of its cell, so
             // the card is a little bigger, and as wide as its cell.
+            let mut outline = None;
             let cell = leaves.textured().then(|| {
-                let cell = leaves.cells[rng.below(leaves.cells.len())];
+                let index = rng.below(leaves.cells.len());
+                let cell = leaves.cells[index];
+                outline = trimmed.map(|cards| &cards[index]);
                 let (across, long) = if leaves.stem_right {
                     (cell[3] - cell[1], cell[2] - cell[0])
                 } else {
@@ -497,6 +515,7 @@ pub fn mesh(
                     droop: leaves.droop,
                     fold: leaves.fold,
                     cell,
+                    outline,
                 },
                 detailed,
                 [out.x, out.y, out.z, cluster.light],
@@ -523,6 +542,47 @@ struct Leaf {
     /// The part of the leaf picture it shows (`[u0, v0, u1, v1]`), and
     /// whether the stem is at its right; `None` for a plain blade.
     cell: Option<([f32; 4], bool)>,
+    /// The card trimmed to the cell's leaves (`outlines.rs`), or `None`
+    /// for the whole cell.
+    outline: Option<&'static [[f32; 2]; 4]>,
+}
+
+/// A trimmed card's four corners (clockwise in (along, across)) turned so
+/// its two nearest the stem's end come first and last, as a whole cell's
+/// card's foot corners do: then its sides run from the first to the second
+/// corner and from the third to the last.
+fn footed(card: &[[f32; 2]; 4]) -> [[f32; 2]; 4] {
+    // The two nearest the stem's end are side by side round a convex card.
+    let start = (0..4)
+        .min_by(|&a, &b| {
+            let pair = |i: usize| card[i][0].max(card[(i + 3) % 4][0]);
+            pair(a).total_cmp(&pair(b))
+        })
+        .unwrap_or(0);
+    std::array::from_fn(|i| card[(start + i) % 4])
+}
+
+/// A trimmed card with a row across it where a whole cell's card bends:
+/// at half its length, or between its foot and its tips where it doesn't
+/// reach. The same six corners and four triangles as a whole cell's card,
+/// so triangle budgets hold.
+fn bent_card(card: &[[f32; 2]; 4]) -> [[f32; 2]; 6] {
+    let [foot, side, tip, other] = *card;
+    let (feet, tips) = (foot[0].max(other[0]), side[0].min(tip[0]));
+    let row = if feet < 0.5 && 0.5 < tips {
+        0.5
+    } else {
+        (feet + tips) * 0.5
+    };
+    let on = |a: [f32; 2], b: [f32; 2]| {
+        let k = ((row - a[0]) / (b[0] - a[0])).clamp(0.0, 1.0);
+        if k.is_finite() {
+            [row, a[1] + (b[1] - a[1]) * k]
+        } else {
+            a
+        }
+    };
+    [foot, on(foot, side), side, tip, on(other, tip), other]
 }
 
 /// One leaf: a blade from its base to its tip, its halves folded up along
@@ -539,7 +599,17 @@ fn leaf(mesh: &mut TreeMesh, leaf: Leaf, detailed: bool, crown: [f32; 4], paint:
     // leaf cut out of a picture, else a leaf's outline.
     // A card is bent along its length (a row of corners across its
     // middle, so it hangs in a curve).
-    let shape: &[[f32; 2]] = if leaf.cell.is_some() {
+    let trimmed: Option<Vec<[f32; 2]>> = leaf.outline.map(|card| {
+        let card = footed(card);
+        if detailed {
+            bent_card(&card).to_vec()
+        } else {
+            card.to_vec()
+        }
+    });
+    let shape: &[[f32; 2]] = if let Some(shape) = &trimmed {
+        shape
+    } else if leaf.cell.is_some() {
         if detailed {
             &[
                 [0.0, 0.5],
@@ -578,7 +648,9 @@ fn leaf(mesh: &mut TreeMesh, leaf: Leaf, detailed: bool, crown: [f32; 4], paint:
             leaf.base
                 + leaf.along * leaf.length * t
                 + across * leaf.width * s
-                + face * leaf.fold * leaf.width * s.abs()
+                // A card's sides fold the same however it's trimmed, so a
+                // trimmed card lies on the whole cell's.
+                + face * leaf.fold * leaf.width * if leaf.cell.is_some() { 0.5 } else { s.abs() }
                 + Vec3::NEG_Y * leaf.droop * leaf.length * t * t
         })
         .collect();

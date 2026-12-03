@@ -23,7 +23,7 @@ pub(crate) use crate::tree_studio::TREES_FOLDER;
 
 /// The bark and leaf maps the built-in looks name, by their path relative
 /// to the trees folder (`assets/trees/textures/README.md`).
-const TEXTURES: [(&str, &[u8]); 35] = [
+const TEXTURES: [(&str, &[u8]); 36] = [
     (
         textures::OAK_BARK,
         include_bytes!("../../../../assets/trees/textures/bark_oak_color.jpg"),
@@ -111,6 +111,10 @@ const TEXTURES: [(&str, &[u8]); 35] = [
     (
         textures::SMALL_SPRAYS_ORM,
         include_bytes!("../../../../assets/trees/textures/leaves_small_sprays_orm.jpg"),
+    ),
+    (
+        textures::SMALL_SPRAYS_PAINT,
+        include_bytes!("../../../../assets/trees/textures/leaves_small_sprays_paint.png"),
     ),
     (
         textures::WILLOW_SPRAYS,
