@@ -37,6 +37,13 @@ The `character` and `events` samples held a character and its walk and run downl
 - Users' own downloads keep working: names are matched by generic rules (any `namespace:` and a first word ending in `rig` are dropped), with no service named in code, docs or the editor.
 - The removed files are purged from git history after the change merges (Paul's choice).
 
+## Update, 2026-12-02: the purge, and two more files
+
+- A licensing audit found two more files that weren't the engine's to ship: `primitives/assets/models/AWP.glb`, a model extracted from a commercial game (its nodes keep the game's model paths), and `mesh/assets/models/CityPropsCollection.fbx` (and its copy `CityPropsCollection2.fbx` and three `ATM_ATM_shader_*` textures), exported from someone's model library with no known source or license. Both left the repository: the cook tests use the default humanoid, the `mesh` sample has its pyramids, ball and crate back (the world its script was written for), and a cooking test generates its own grid GLB.
+- The purge ran the same day (Paul): `git filter-repo` took 245 paths out of every commit (those files under every name they had, and the downloaded character's FBX files and textures), the 735 branches already merged into `main` were deleted from GitHub, and `main`, the 77 unmerged branches and the five release tags were force-pushed. `main`'s files were unchanged by it. A mirror of the repository from before is kept outside it, on Paul's machine.
+- GitHub keeps every pull request's commits (`refs/pull/*`) and caches; only GitHub Support can remove those. Older local clones, worktrees and branches still hold the old history until they are deleted or rewritten.
+- The engine's own fixtures stay: the Noodle, the FBX panels and their maps, `embedded_pyramid.fbx` and the generated `Walking.glb`.
+
 ## Consequences
 
 - A Model Studio model rigged before 2026-12-01 keeps its old bone names; the starter animations play on it through retargeting, not by name.
