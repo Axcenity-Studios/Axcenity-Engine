@@ -102,6 +102,12 @@ The choices of `Enum.CloudQuality`.
 
 Items: `Low`, `Medium`, `High`, `Ultra`
 
+## Enum.GrassDetail
+
+The choices of `Enum.GrassDetail`.
+
+Items: `Low`, `Medium`, `High`, `Ultra`
+
 ## Enum.DepthOfField
 
 The choices of `Enum.DepthOfField`.

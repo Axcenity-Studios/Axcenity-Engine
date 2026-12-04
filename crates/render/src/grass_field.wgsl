@@ -32,6 +32,10 @@ struct GrassField {
     eye: vec4<f32>,
     // The first tile (world tile numbers along X and Z) and how many along each.
     tiles: vec4<f32>,
+    // x: how much wider (a power of 2) a tuft spreads for each level the
+    // tufts round it have thinned (the Grass Detail setting's,
+    // `GrassDetail::reach`); yzw: nothing yet.
+    reach: vec4<f32>,
     // The view's planes (unit normal and offset; inside is >= 0).
     planes: array<vec4<f32>, 6>,
     // Each bucket's first tuft and how many it holds (see `BUCKETS`).

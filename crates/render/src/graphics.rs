@@ -4,11 +4,12 @@
 
 pub use axcenity_render_types::{
     AmbientOcclusion, AntiAliasing, Capabilities, CloudQuality, DecalLimits, DepthOfFieldQuality,
-    EffectiveGraphics, EnvironmentMapSize, GraphicsSettings, MotionBlurQuality, POINT_SHADOW_FACES,
-    PointShadowMapSize, Quality, RAY_TRACING_DISTANCE_RANGE, RENDER_SCALE_RANGE,
-    RayShadowResolution, RayTracedAmbientOcclusion, RayTracedGlobalIllumination,
-    RayTracedReflections, RayTracedShadows, RealtimeGiTier, ReflectionQuality, ShadowMapSize,
-    ShadowQuality, SpotShadowMapSize, TEXTURE_BUDGET_RANGE, TextureQuality,
+    EffectiveGraphics, EnvironmentMapSize, GraphicsSettings, GrassDetail, GrassReach,
+    MotionBlurQuality, POINT_SHADOW_FACES, PointShadowMapSize, Quality, RAY_TRACING_DISTANCE_RANGE,
+    RENDER_SCALE_RANGE, RayShadowResolution, RayTracedAmbientOcclusion,
+    RayTracedGlobalIllumination, RayTracedReflections, RayTracedShadows, RealtimeGiTier,
+    ReflectionQuality, ShadowMapSize, ShadowQuality, SpotShadowMapSize, TEXTURE_BUDGET_RANGE,
+    TextureQuality,
 };
 pub use axcenity_render_types::{
     DynamicResolution, FrameReading, ResolutionSteer, SCALE_STEP, Steering, TARGET_FPS_RANGE,

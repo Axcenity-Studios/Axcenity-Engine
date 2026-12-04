@@ -409,6 +409,26 @@ pub(super) fn graphics_page(
         );
         row(
             ui,
+            "Grass detail",
+            Cost::Medium,
+            "Grass over a whole 2560 × 1405 view: about 1.9 ms at Medium, 2.7 ms at Ultra (RX 9070 XT).",
+            |ui| {
+                choice(
+                    ui,
+                    "grass detail",
+                    &mut settings.grass_detail,
+                    preset.grass_detail(),
+                    &GrassDetail::ALL,
+                    named(GrassDetail::label),
+                )
+                .tip(
+                    "How far terrain grass stays full before it thins out, and how far it's \
+                     drawn. Higher hides the ground under far grass.",
+                );
+            },
+        );
+        row(
+            ui,
             "Volumetric fog",
             Cost::Low,
             "0.38 ms in Desert Homestead at 1920 × 1080.",

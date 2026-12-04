@@ -1765,6 +1765,7 @@ impl ScenePipeline {
                     view_proj,
                     &self.frame_layout,
                     samples,
+                    self.graphics.grass_detail.reach(),
                 );
         }
 

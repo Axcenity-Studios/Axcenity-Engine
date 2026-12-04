@@ -1280,6 +1280,7 @@ fn stats_time_each_pass_the_frame_draws() {
     );
     renderer.set_graphics(&GraphicsSettings {
         cloud_quality: Some(crate::CloudQuality::Low),
+        grass_detail: Some(crate::GrassDetail::Low),
         ..with_occlusion(crate::AmbientOcclusion::High)
     });
     assert!(

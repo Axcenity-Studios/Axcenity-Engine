@@ -49,11 +49,12 @@ pub use draw_list::{
 pub use fonts::{BUILT_IN_FONTS, BuiltInFont, UiFont, font_families};
 pub use graphics::{
     AmbientOcclusion, AntiAliasing, Capabilities, CloudQuality, DecalLimits, DepthOfFieldQuality,
-    EffectiveGraphics, EnvironmentMapSize, GraphicsSettings, MotionBlurQuality, POINT_SHADOW_FACES,
-    PointShadowMapSize, Quality, RAY_TRACING_DISTANCE_RANGE, RENDER_SCALE_RANGE,
-    RayShadowResolution, RayTracedAmbientOcclusion, RayTracedGlobalIllumination,
-    RayTracedReflections, RayTracedShadows, RealtimeGiTier, ReflectionQuality, ShadowMapSize,
-    ShadowQuality, SpotShadowMapSize, TEXTURE_BUDGET_RANGE, TextureQuality, read_capabilities,
+    EffectiveGraphics, EnvironmentMapSize, GraphicsSettings, GrassDetail, GrassReach,
+    MotionBlurQuality, POINT_SHADOW_FACES, PointShadowMapSize, Quality, RAY_TRACING_DISTANCE_RANGE,
+    RENDER_SCALE_RANGE, RayShadowResolution, RayTracedAmbientOcclusion,
+    RayTracedGlobalIllumination, RayTracedReflections, RayTracedShadows, RealtimeGiTier,
+    ReflectionQuality, ShadowMapSize, ShadowQuality, SpotShadowMapSize, TEXTURE_BUDGET_RANGE,
+    TextureQuality, read_capabilities,
 };
 pub use graphics::{DynamicResolution, ResolutionSteer, SCALE_STEP, Steering, TARGET_FPS_RANGE};
 pub use graphics::{MESH_BUDGET_SHARE, texture_budget_for, whole_gib};

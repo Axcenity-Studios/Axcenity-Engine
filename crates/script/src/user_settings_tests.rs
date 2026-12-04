@@ -83,6 +83,7 @@ fn setting_the_quality_and_overrides_is_a_change_the_host_takes_once() {
         s.AmbientOcclusion = Enum.AmbientOcclusion.High
         s.ReflectionQuality = Enum.ReflectionQuality.Ultra
         s.CloudQuality = Enum.CloudQuality.Low
+        s.GrassDetail = Enum.GrassDetail.Low
         s.PostProcessing = true
         s.ContactShadows = false
         s.RealtimeGI = true
@@ -112,6 +113,7 @@ fn setting_the_quality_and_overrides_is_a_change_the_host_takes_once() {
         realtime_gi: Some(true),
         volumetric_fog: Some(true),
         cloud_quality: Some(CloudQuality::Low),
+        grass_detail: Some(axcenity_render_types::GrassDetail::Low),
         ..GraphicsSettings::default()
     };
     assert_eq!(runtime.take_graphics_change(), Some(expected.clone()));

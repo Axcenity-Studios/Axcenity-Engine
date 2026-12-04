@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "Grass detail graphics setting"
+details = "A new Grass detail setting (Low, Medium, High, Ultra; editor Settings > Graphics > Atmosphere, and UserGameSettings.GrassDetail in LocalScripts) sets how far terrain grass stays full before it thins and how far it is drawn. Ultra keeps the full reach, High a middle one, and Medium and Low the cheaper reach from before, so slower computers keep their frame rate. Each graphics preset picks its own."
+features = ["renderer.foliage", "renderer.settings"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

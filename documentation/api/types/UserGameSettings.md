@@ -207,6 +207,14 @@ UserGameSettings.CloudQuality: EnumCloudQuality
 
 How Lighting's Clouds are drawn: Low as a flat sheet, Medium, High and Ultra looked through in 16, 32 or 64 steps (High and Ultra with fine detail and light traced toward the sun). Every quality casts the same shadows.
 
+#### GrassDetail
+
+```luau
+UserGameSettings.GrassDetail: EnumGrassDetail
+```
+
+How far a Terrain's GrassLayers stay full before they thin out, and how far they're drawn: Low, Medium, High or Ultra, the preset's own by default. Higher hides the ground under far grass and costs more.
+
 #### DepthOfField
 
 ```luau
