@@ -411,7 +411,7 @@ pub(super) fn graphics_page(
             ui,
             "Grass detail",
             Cost::Medium,
-            "Grass over a whole 2560 × 1405 view: about 1.9 ms at Medium, 2.7 ms at Ultra (RX 9070 XT).",
+            "A meadow filling a 2560 × 1373 view: 2.6 ms at Ultra, 1.9 ms at High (RX 9070 XT).",
             |ui| {
                 choice(
                     ui,
