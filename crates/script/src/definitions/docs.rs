@@ -3364,6 +3364,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::GrassLayer,
+        "Saturation",
+        "How strong its colours are: 1 as picked, 0 grey, up to 2. 0.75 by default, which tones grass down to sit with the rest of a scene.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "Brightness",
+        "How bright its colours are: 1 as picked. 0.9 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
         "ColorVariation",
         "0 to 1: how much tufts' colour differs from one to the next. 0.5 by default.",
     ),
@@ -3435,7 +3445,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::GrassLayer,
         "MaxDistance",
-        "How far from the camera it's drawn, in units. 150 by default.",
+        "How far from the camera it's drawn, in units. 200 by default.",
     ),
     (
         ClassName::GrassLayer,

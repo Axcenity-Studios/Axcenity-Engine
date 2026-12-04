@@ -32,8 +32,8 @@ use crate::draw_list::{DrawList, GrassGround, GrassLook};
 /// Blades a tuft has and quads along each, by bucket (kind × 2, near
 /// then far). Must match `tuft_shape` in grass.wgsl.
 const SHAPES: [(u32, u32); BUCKETS] = [
-    (7, 4),
-    (4, 2),
+    (8, 4),
+    (5, 2),
     (6, 4),
     (4, 2),
     (4, 4),
@@ -111,7 +111,22 @@ fn shape_indices() -> (Vec<u32>, [(u32, u32); BUCKETS]) {
 /// drawn to, before they start thinning out (`level_reach` in
 /// grass_place.wgsl).
 pub(super) fn full_distance(max_distance: f32) -> f32 {
-    (max_distance * 0.16).clamp(8.0, 32.0)
+    (max_distance * FULL_SHARE).clamp(10.0, 48.0)
+}
+
+/// The share of a layer's reach every tuft is drawn to. 0.16 until
+/// 2026-12-04, when grass thinned out so close that the ground showed
+/// through it a few steps away.
+const FULL_SHARE: f32 = 0.22;
+
+/// `color` (sRGB) in linear light, made `saturation` as strong (1 as it
+/// is, 0 grey) and `brightness` as bright, with `w` after it.
+fn toned(color: [f32; 3], saturation: f32, brightness: f32, w: f32) -> [f32; 4] {
+    let l = super::lighting::linear_color(color);
+    let grey = l.dot(Vec3::new(0.2126, 0.7152, 0.0722));
+    let c = (Vec3::splat(grey) + (l - grey) * saturation.clamp(0.0, 2.0)).max(Vec3::ZERO)
+        * brightness.max(0.0);
+    [c.x, c.y, c.z, w]
 }
 
 /// The uniform for `look` on `ground`, seen from `eye` through `frustum`,
@@ -142,10 +157,7 @@ fn field_uniform(
     let first = (from / TILE).floor();
     let last = (to / TILE).floor();
     let counts = [(last.x - first.x) as u32 + 1, (last.y - first.y) as u32 + 1];
-    let linear = |c: [f32; 3], w: f32| {
-        let l = super::lighting::linear_color(c);
-        [l.x, l.y, l.z, w]
-    };
+    let linear = |c: [f32; 3], w: f32| toned(c, look.saturation, look.brightness, w);
     let bases = bases();
     let quads = |values: [u32; BUCKETS]| {
         [
@@ -710,6 +722,20 @@ mod tests {
             .validate(&module)
             .unwrap_or_else(|err| panic!("{}", err.emit_to_string(source)));
         }
+    }
+
+    #[test]
+    fn colors_are_toned_round_their_own_grey() {
+        let green = [0.42, 0.52, 0.2];
+        let linear = super::super::lighting::linear_color(green);
+        let same = toned(green, 1.0, 1.0, 7.0);
+        assert_eq!(same, [linear.x, linear.y, linear.z, 7.0]);
+        let grey = toned(green, 0.0, 1.0, 0.0);
+        assert!((grey[0] - grey[1]).abs() < 1e-6 && (grey[1] - grey[2]).abs() < 1e-6);
+        let calmer = toned(green, 0.75, 1.0, 0.0);
+        assert!(calmer[1] - calmer[2] < linear.y - linear.z);
+        let darker = toned(green, 1.0, 0.5, 0.0);
+        assert!((darker[1] - linear.y * 0.5).abs() < 1e-6);
     }
 
     #[test]

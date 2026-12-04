@@ -1200,7 +1200,8 @@ fn through_thin(
     light: vec4<f32>,
 ) -> vec3<f32> {
     let sun_visible = soft_sun_visibility(world_position, -geometric, pixel)
-        * cloud_shadow(frame.clouds, world_position, frame.sun_direction.xyz);
+        * cloud_shadow(frame.clouds, world_position, frame.sun_direction.xyz)
+        * sun_through_cover;
     let wrap = light.z;
     let reach = clamp((dot(-n, frame.sun_direction.xyz) + wrap) / (1.0 + wrap), 0.0, 1.0)
         / (1.0 + wrap);
