@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "animation"
+title = "Environment presets keep the whole look"
+details = "Saving the world's look as an environment preset now also keeps exposure compensation, shadow softness, the Atmosphere's aerial perspective and fog, and the colour grade's tints, balance, curve and lookup table, and preset files can hold text values such as the grade's lookup table. Two moods of one place now switch completely from the Environment presets section, a sequence's Environment track or Lighting:TransitionToPreset."
+features = ["animation.environment-presets"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
