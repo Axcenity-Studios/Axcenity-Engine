@@ -28,6 +28,7 @@ use super::culling::Frustum;
 use super::gpu::{GRASS_PLACE_SHADER, GRASS_SHADER, shader_module};
 use super::{DEPTH_FORMAT, HDR_FORMAT, NORMAL_FORMAT};
 use crate::draw_list::{DrawList, GrassGround, GrassLook};
+use crate::graphics::GrassReach;
 
 /// Blades a tuft has and quads along each, by bucket (kind × 2, near
 /// then far). Must match `tuft_shape` in grass.wgsl.
@@ -73,6 +74,7 @@ struct FieldUniform {
     flower_color: [f32; 4],
     eye: [f32; 4],
     tiles: [f32; 4],
+    reach: [f32; 4],
     planes: [[f32; 4]; 6],
     bases: [[u32; 4]; 2],
     capacities: [[u32; 4]; 2],
@@ -109,15 +111,15 @@ fn shape_indices() -> (Vec<u32>, [(u32, u32); BUCKETS]) {
 
 /// The distance every tuft of a layer reaching `max_distance` units is
 /// drawn to, before they start thinning out (`level_reach` in
-/// grass_place.wgsl).
-pub(super) fn full_distance(max_distance: f32) -> f32 {
-    (max_distance * FULL_SHARE).clamp(10.0, 48.0)
+/// grass_place.wgsl), at the Grass Detail setting's `share` of it
+/// ([`GrassReach::full`](crate::graphics::GrassReach)). Every preset drew
+/// to 0.16 of it, 8 to 32 units, until 2026-12-04, when grass thinned out
+/// so close that the ground showed through it a few steps away.
+pub(super) fn full_distance(max_distance: f32, share: f32) -> f32 {
+    // Between 8 and 32 units at 0.16, and as much more or less at others.
+    let scale = share / 0.16;
+    (max_distance * share).clamp(8.0 * scale, 32.0 * scale)
 }
-
-/// The share of a layer's reach every tuft is drawn to. 0.16 until
-/// 2026-12-04, when grass thinned out so close that the ground showed
-/// through it a few steps away.
-const FULL_SHARE: f32 = 0.22;
 
 /// `color` (sRGB) in linear light, made `saturation` as strong (1 as it
 /// is, 0 grey) and `brightness` as bright, with `w` after it.
@@ -137,11 +139,12 @@ fn field_uniform(
     look: &GrassLook,
     eye: Vec3,
     frustum: &Frustum,
+    reach: GrassReach,
 ) -> Option<(FieldUniform, [u32; 2])> {
-    let max_distance = look.max_distance.max(1.0);
+    let max_distance = (look.max_distance * reach.farthest).max(1.0);
     let density = look.density.clamp(0.05, 64.0);
     let step = 1.0 / density.sqrt();
-    let full = full_distance(max_distance);
+    let full = full_distance(max_distance, reach.full);
     let low = glam::Vec2::from(ground.origin);
     let span = glam::Vec2::new(
         ground.samples_x.saturating_sub(1) as f32 * ground.cell[0],
@@ -212,6 +215,7 @@ fn field_uniform(
         flower_color: straw(look.flower_color, full * 0.9),
         eye: [eye.x, eye.y, eye.z, TILE],
         tiles: [first.x, first.y, counts[0] as f32, counts[1] as f32],
+        reach: [reach.widen, 0.0, 0.0, 0.0],
         planes: frustum.planes().map(|plane| plane.to_array()),
         bases: quads(bases),
         capacities: quads(CAPACITIES),
@@ -361,6 +365,7 @@ impl GrassPass {
         view_proj: Mat4,
         frame_layout: &wgpu::BindGroupLayout,
         samples: u32,
+        reach: GrassReach,
     ) {
         self.frame += 1;
         self.order.clear();
@@ -373,7 +378,8 @@ impl GrassPass {
         let frustum = Frustum::of(view_proj);
         let eye = list.camera.position;
         for field in &list.grass {
-            let Some((uniform, tiles)) = field_uniform(&field.ground, &field.look, eye, &frustum)
+            let Some((uniform, tiles)) =
+                field_uniform(&field.ground, &field.look, eye, &frustum, reach)
             else {
                 continue;
             };
@@ -751,8 +757,8 @@ mod tests {
 
     #[test]
     fn the_uniform_matches_the_shaders_layout() {
-        // 18 vec4s of floats, then 4 of words.
-        assert_eq!(size_of::<FieldUniform>(), 22 * 16);
+        // 13 vec4s of floats, 6 planes, then 4 vec4s of words.
+        assert_eq!(size_of::<FieldUniform>(), 23 * 16);
     }
 
     #[test]
@@ -802,9 +808,10 @@ mod tests {
             fov_y_degrees: 60.0,
         };
         let frustum = Frustum::of(super::super::lighting::camera_view_projection(&camera, 1.0));
-        let near = field_uniform(&ground, &look, Vec3::new(4.0, 2.0, 4.0), &frustum);
+        let reach = crate::graphics::GrassDetail::Ultra.reach();
+        let near = field_uniform(&ground, &look, Vec3::new(4.0, 2.0, 4.0), &frustum, reach);
         assert!(near.is_some());
-        let far = field_uniform(&ground, &look, Vec3::new(400.0, 2.0, 4.0), &frustum);
+        let far = field_uniform(&ground, &look, Vec3::new(400.0, 2.0, 4.0), &frustum, reach);
         assert!(far.is_none());
     }
 }

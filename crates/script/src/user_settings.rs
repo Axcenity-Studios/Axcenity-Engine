@@ -22,8 +22,8 @@ use axcenity_core::input::{
 };
 use axcenity_render_types::{
     AmbientOcclusion, AntiAliasing, Capabilities, CloudQuality, DepthOfFieldQuality,
-    DynamicResolution, GraphicsSettings, MotionBlurQuality, Quality, RAY_TRACING_DISTANCE_RANGE,
-    RENDER_SCALE_RANGE, RayShadowResolution, RayTracedAmbientOcclusion,
+    DynamicResolution, GraphicsSettings, GrassDetail, MotionBlurQuality, Quality,
+    RAY_TRACING_DISTANCE_RANGE, RENDER_SCALE_RANGE, RayShadowResolution, RayTracedAmbientOcclusion,
     RayTracedGlobalIllumination, RayTracedReflections, RayTracedShadows, ReflectionQuality,
     ShadowQuality, TEXTURE_BUDGET_RANGE, TextureQuality,
 };
@@ -133,6 +133,10 @@ pub(crate) fn reflection_quality_names() -> Vec<&'static str> {
 
 pub(crate) fn cloud_quality_names() -> Vec<&'static str> {
     CloudQuality::ALL.map(CloudQuality::label).to_vec()
+}
+
+pub(crate) fn grass_detail_names() -> Vec<&'static str> {
+    GrassDetail::ALL.map(GrassDetail::label).to_vec()
 }
 
 pub(crate) fn depth_of_field_quality_names() -> Vec<&'static str> {
@@ -548,6 +552,23 @@ impl UserData for LuaUserGameSettings {
                 value,
             )?;
             change(lua, |settings, _| settings.cloud_quality = chosen);
+            Ok(())
+        });
+
+        fields.add_field_method_get("GrassDetail", |lua, _| {
+            let name = settings(lua).grass_detail().label();
+            Ok(item(EnumType::GrassDetail, name))
+        });
+        fields.add_field_method_set("GrassDetail", |lua, _, value: mlua::Value| {
+            let chosen = enum_choice(
+                lua,
+                "GrassDetail",
+                EnumType::GrassDetail,
+                &GrassDetail::ALL,
+                GrassDetail::label,
+                value,
+            )?;
+            change(lua, |settings, _| settings.grass_detail = chosen);
             Ok(())
         });
 

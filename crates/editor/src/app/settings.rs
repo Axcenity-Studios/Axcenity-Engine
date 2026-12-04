@@ -14,10 +14,10 @@ use crate::theme::{
 use crate::widgets;
 use axcenity_render::{
     AmbientOcclusion, AntiAliasing, Capabilities, CloudQuality, DepthOfFieldQuality,
-    DynamicResolution, EffectiveGraphics, GraphicsSettings, MotionBlurQuality, Quality,
-    RAY_TRACING_DISTANCE_RANGE, RENDER_SCALE_RANGE, RayShadowResolution, RayTracedAmbientOcclusion,
-    RayTracedGlobalIllumination, RayTracedReflections, RayTracedShadows, ReflectionQuality,
-    ShadowQuality, TARGET_FPS_RANGE, TEXTURE_BUDGET_RANGE, TextureQuality,
+    DynamicResolution, EffectiveGraphics, GraphicsSettings, GrassDetail, MotionBlurQuality,
+    Quality, RAY_TRACING_DISTANCE_RANGE, RENDER_SCALE_RANGE, RayShadowResolution,
+    RayTracedAmbientOcclusion, RayTracedGlobalIllumination, RayTracedReflections, RayTracedShadows,
+    ReflectionQuality, ShadowQuality, TARGET_FPS_RANGE, TEXTURE_BUDGET_RANGE, TextureQuality,
 };
 
 /// The file beside eframe's saved settings that says whether the GPU is

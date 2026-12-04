@@ -518,6 +518,7 @@ pub enum EnumType {
     AmbientOcclusion,
     ReflectionQuality,
     CloudQuality,
+    GrassDetail,
     DepthOfField,
     MotionBlur,
     DisplayMode,
@@ -593,6 +594,7 @@ impl EnumType {
         EnumType::AmbientOcclusion,
         EnumType::ReflectionQuality,
         EnumType::CloudQuality,
+        EnumType::GrassDetail,
         EnumType::DepthOfField,
         EnumType::MotionBlur,
         EnumType::DisplayMode,
@@ -654,6 +656,7 @@ impl EnumType {
             EnumType::AmbientOcclusion => "AmbientOcclusion",
             EnumType::ReflectionQuality => "ReflectionQuality",
             EnumType::CloudQuality => "CloudQuality",
+            EnumType::GrassDetail => "GrassDetail",
             EnumType::DepthOfField => "DepthOfField",
             EnumType::MotionBlur => "MotionBlur",
             EnumType::DisplayMode => "DisplayMode",
@@ -717,6 +720,7 @@ impl EnumType {
             EnumType::AmbientOcclusion => user_settings::ambient_occlusion_names(),
             EnumType::ReflectionQuality => user_settings::reflection_quality_names(),
             EnumType::CloudQuality => user_settings::cloud_quality_names(),
+            EnumType::GrassDetail => user_settings::grass_detail_names(),
             EnumType::DepthOfField => user_settings::depth_of_field_quality_names(),
             EnumType::MotionBlur => user_settings::motion_blur_quality_names(),
             EnumType::DisplayMode => user_settings::display_mode_names(),
@@ -882,6 +886,7 @@ impl LuaEnumItem {
             | EnumType::AmbientOcclusion
             | EnumType::ReflectionQuality
             | EnumType::CloudQuality
+            | EnumType::GrassDetail
             | EnumType::DepthOfField
             | EnumType::MotionBlur
             | EnumType::DisplayMode

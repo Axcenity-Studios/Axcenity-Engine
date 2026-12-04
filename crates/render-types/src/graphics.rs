@@ -371,6 +371,63 @@ impl CloudQuality {
     }
 }
 
+/// How far terrain grass (GrassLayers) stays full before it thins out,
+/// and how far it's drawn. Ordered from cheapest to dearest. Measured on
+/// the `grass` stress scene (RX 9070 XT, 2560 × 1405, Ultra, 2026-12-04):
+/// Medium's reach was every preset's before, about 1.9 ms of grass;
+/// Ultra's about 2.7 ms.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum GrassDetail {
+    Low,
+    Medium,
+    High,
+    Ultra,
+}
+
+impl GrassDetail {
+    pub const ALL: [GrassDetail; 4] = [
+        GrassDetail::Low,
+        GrassDetail::Medium,
+        GrassDetail::High,
+        GrassDetail::Ultra,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            GrassDetail::Low => "Low",
+            GrassDetail::Medium => "Medium",
+            GrassDetail::High => "High",
+            GrassDetail::Ultra => "Ultra",
+        }
+    }
+
+    /// The share of a layer's `MaxDistance` every tuft is drawn to; how
+    /// much wider (a power of 2) a tuft spreads for each level the tufts
+    /// round it have thinned; and the share of `MaxDistance` it's drawn to
+    /// at all.
+    pub fn reach(self) -> GrassReach {
+        let (full, widen, farthest) = match self {
+            GrassDetail::Low => (0.12, 0.7, 0.6),
+            GrassDetail::Medium => (0.16, 0.75, 0.8),
+            GrassDetail::High => (0.19, 0.85, 1.0),
+            GrassDetail::Ultra => (0.22, 0.9, 1.0),
+        };
+        GrassReach {
+            full,
+            widen,
+            farthest,
+        }
+    }
+}
+
+/// What a [`GrassDetail`] draws (see [`GrassDetail::reach`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GrassReach {
+    pub full: f32,
+    pub widen: f32,
+    pub farthest: f32,
+}
+
 /// How a `DepthOfFieldEffect` blurs what's out of focus. Ordered from
 /// cheapest to dearest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -861,6 +918,9 @@ pub struct GraphicsSettings {
     pub volumetric_fog: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cloud_quality: Option<CloudQuality>,
+    /// How far terrain grass stays full and is drawn.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grass_detail: Option<GrassDetail>,
     /// The lens effects a world can ask for (`DepthOfFieldEffect`,
     /// `VignetteEffect`, `FilmGrainEffect`, `ChromaticAberrationEffect`,
     /// `SharpenEffect`, `SunRaysEffect`), each drawn only if its setting
@@ -1108,6 +1168,17 @@ impl GraphicsSettings {
             Quality::Medium => CloudQuality::Medium,
             Quality::High => CloudQuality::High,
             Quality::Ultra => CloudQuality::Ultra,
+        })
+    }
+
+    /// How far grass stays full: the override, or the preset's (its own
+    /// name).
+    pub fn grass_detail(&self) -> GrassDetail {
+        self.grass_detail.unwrap_or(match self.quality {
+            Quality::Low => GrassDetail::Low,
+            Quality::Medium => GrassDetail::Medium,
+            Quality::High => GrassDetail::High,
+            Quality::Ultra => GrassDetail::Ultra,
         })
     }
 
@@ -1448,6 +1519,9 @@ impl GraphicsSettings {
             volumetric_fog,
             // Every GPU can draw it: it's worked out in the sky's pixels.
             cloud_quality: self.cloud_quality(),
+            // Grass needs compute shaders, but that's the grass pass's own
+            // check; this is only how far it reaches.
+            grass_detail: self.grass_detail(),
             // Every GPU can draw these: full-screen passes over targets the
             // scene already has, and the prepass's depth.
             depth_of_field: self.depth_of_field(),
@@ -1600,6 +1674,8 @@ pub struct EffectiveGraphics {
     /// prepass's depth).
     pub volumetric_fog: bool,
     pub cloud_quality: CloudQuality,
+    /// How far terrain grass stays full and is drawn.
+    pub grass_detail: GrassDetail,
     /// Depth of field's samples (needs the prepass's depth).
     pub depth_of_field: DepthOfFieldQuality,
     pub vignette: bool,
@@ -2082,6 +2158,21 @@ mod tests {
     }
 
     #[test]
+    fn each_preset_draws_grass_at_its_own_detail_farther_up_the_list() {
+        let details = Quality::ALL.map(|quality| GraphicsSettings::preset(quality).grass_detail());
+        assert_eq!(details, GrassDetail::ALL);
+        let reaches = GrassDetail::ALL.map(GrassDetail::reach);
+        for pair in reaches.windows(2) {
+            assert!(pair[0].full < pair[1].full);
+            assert!(pair[0].widen < pair[1].widen);
+            assert!(pair[0].farthest <= pair[1].farthest);
+        }
+        // Medium draws what every preset drew before Grass Detail.
+        assert_eq!(GrassDetail::Medium.reach().full, 0.16);
+        assert_eq!(GrassDetail::Medium.reach().widen, 0.75);
+    }
+
+    #[test]
     fn settings_round_trip_through_json() {
         let settings = GraphicsSettings {
             quality: Quality::Medium,
@@ -2107,6 +2198,7 @@ mod tests {
             realtime_gi: Some(true),
             volumetric_fog: Some(false),
             cloud_quality: Some(CloudQuality::Low),
+            grass_detail: Some(GrassDetail::High),
             depth_of_field: Some(DepthOfFieldQuality::Low),
             vignette: Some(false),
             film_grain: Some(true),
@@ -2823,6 +2915,7 @@ mod tests {
                         realtime_gi: post,
                         volumetric_fog: post,
                         cloud_quality: Some(CloudQuality::Medium),
+                        grass_detail: Some(GrassDetail::Medium),
                         depth_of_field: Some(DepthOfFieldQuality::Low),
                         vignette: post,
                         film_grain: post,

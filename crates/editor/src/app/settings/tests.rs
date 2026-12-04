@@ -142,6 +142,7 @@ fn graphics_settings_survive_a_restart() {
         realtime_gi: Some(true),
         volumetric_fog: Some(true),
         cloud_quality: Some(CloudQuality::Ultra),
+        grass_detail: Some(axcenity_render::GrassDetail::Ultra),
         depth_of_field: Some(DepthOfFieldQuality::Off),
         vignette: Some(false),
         film_grain: Some(true),

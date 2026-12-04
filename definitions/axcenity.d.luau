@@ -777,6 +777,8 @@ declare extern type UserGameSettings with
 	InvertLook: boolean
 	--- How Lighting's Clouds are drawn: Low as a flat sheet, Medium, High and Ultra looked through in 16, 32 or 64 steps (High and Ultra with fine detail and light traced toward the sun). Every quality casts the same shadows.
 	CloudQuality: EnumCloudQuality
+	--- How far a Terrain's GrassLayers stay full before they thin out, and how far they're drawn: Low, Medium, High or Ultra, the preset's own by default. Higher hides the ground under far grass and costs more.
+	GrassDetail: EnumGrassDetail
 	--- How a DepthOfFieldEffect blurs: Off, Low (16 samples per pixel) or High (32). Off at Low, Low at Medium, High above.
 	DepthOfField: EnumDepthOfField
 	--- Whether a VignetteEffect is drawn. Off at Low, on above.
@@ -1227,6 +1229,19 @@ declare extern type EnumCloudQualityItems with
 	High: EnumCloudQuality
 	Ultra: EnumCloudQuality
 	function GetEnumItems(self): { EnumCloudQuality }
+end
+
+--- One choice of `Enum.GrassDetail`.
+declare extern type EnumGrassDetail extends EnumItem with
+end
+
+--- The choices of `Enum.GrassDetail`.
+declare extern type EnumGrassDetailItems with
+	Low: EnumGrassDetail
+	Medium: EnumGrassDetail
+	High: EnumGrassDetail
+	Ultra: EnumGrassDetail
+	function GetEnumItems(self): { EnumGrassDetail }
 end
 
 --- One choice of `Enum.DepthOfField`.
@@ -1768,6 +1783,7 @@ declare extern type EnumLibrary with
 	AmbientOcclusion: EnumAmbientOcclusionItems
 	ReflectionQuality: EnumReflectionQualityItems
 	CloudQuality: EnumCloudQualityItems
+	GrassDetail: EnumGrassDetailItems
 	DepthOfField: EnumDepthOfFieldItems
 	MotionBlur: EnumMotionBlurItems
 	DisplayMode: EnumDisplayModeItems

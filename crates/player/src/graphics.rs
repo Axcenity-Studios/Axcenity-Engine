@@ -138,6 +138,7 @@ mod tests {
             realtime_gi: Some(true),
             volumetric_fog: Some(false),
             cloud_quality: Some(CloudQuality::Medium),
+            grass_detail: Some(axcenity_render::GrassDetail::Medium),
             depth_of_field: Some(DepthOfFieldQuality::Low),
             vignette: Some(false),
             film_grain: Some(true),
