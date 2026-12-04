@@ -141,7 +141,11 @@ fn field_uniform(
     let max_distance = look.max_distance.max(1.0);
     let density = look.density.clamp(0.05, 64.0);
     let step = 1.0 / density.sqrt();
-    let full = full_distance(max_distance);
+    let full = if probe("oldreach") {
+        (max_distance * 0.16).clamp(8.0, 32.0)
+    } else {
+        full_distance(max_distance)
+    };
     let low = glam::Vec2::from(ground.origin);
     let span = glam::Vec2::new(
         ground.samples_x.saturating_sub(1) as f32 * ground.cell[0],
@@ -301,7 +305,8 @@ impl GrassPass {
                 entry(1, wgpu::ShaderStages::VERTEX, storage(true)),
             ],
         });
-        let module = shader_module(device, "grass placing", GRASS_PLACE_SHADER);
+        let place_source: &'static str = probed(GRASS_PLACE_SHADER).leak();
+        let module = shader_module(device, "grass placing", place_source);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("grass placing"),
             bind_group_layouts: &[Some(&place_layout)],
@@ -557,7 +562,8 @@ impl GrassPass {
         samples: u32,
     ) -> wgpu::RenderPipeline {
         let prepass = drawn == Drawn::Prepass;
-        let module = shader_module(device, "grass", GRASS_SHADER);
+        let source: &'static str = probed(GRASS_SHADER).leak();
+        let module = shader_module(device, "grass", source);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("grass"),
             bind_group_layouts: &[Some(frame_layout), None, Some(&self.draw_layout)],
@@ -807,4 +813,28 @@ mod tests {
         let far = field_uniform(&ground, &look, Vec3::new(400.0, 2.0, 4.0), &frustum);
         assert!(far.is_none());
     }
+}
+
+/// Measuring switches (not for main): `AXCENITY_GRASS_PROBE` lists
+/// `nothatch`, `oldreach` (0.16 and 2^0.75), `nodapple`, `litthatch`.
+fn probe(name: &str) -> bool {
+    std::env::var("AXCENITY_GRASS_PROBE").is_ok_and(|v| v.split(',').any(|p| p == name))
+}
+
+fn probed(source: &str) -> String {
+    let mut s = source.to_owned();
+    if probe("nothatch") {
+        s = s.replace("blade.width = step * (1.0 + 0.3 * q.x) * (1.0 - snowed);", "blade.width = 0.0;");
+    }
+    if probe("oldreach") {
+        s = s.replace("const GRASS_WIDEN: f32 = 0.9;", "const GRASS_WIDEN: f32 = 0.75;");
+    }
+    if probe("nodapple") {
+        s = s.replace("    if near <= 0.0 || share > 0.98 {", "    if true {");
+    }
+    if probe("litthatch") {
+        s = s.replace("select(0.0, 1.0, far || thatch)", "select(0.0, 1.0, far)");
+    }
+    eprintln!("grass probe: {:?}", std::env::var("AXCENITY_GRASS_PROBE").ok());
+    s
 }
