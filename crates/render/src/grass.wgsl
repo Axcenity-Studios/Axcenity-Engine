@@ -22,6 +22,9 @@ const PROFILE_LEAF: u32 = 1u;
 const PROFILE_STEM: u32 = 2u;
 const PROFILE_HEAD: u32 = 3u;
 
+// The thatch narrows away between these shares of a layer's MaxDistance.
+const GRASS_THATCH_FADE: vec2<f32> = vec2<f32>(0.35, 0.65);
+
 // Blades a tuft has and quads along each, near and far, by kind. Must
 // match `SHAPES` in renderer/grass.rs.
 fn tuft_shape(kind: u32, far: bool) -> vec2<u32> {
@@ -260,7 +263,14 @@ fn tuft_blade(root: vec3<f32>, packed: u32, k: u32, count: u32, height: f32, wid
         // Under lying snow the ground's own snow shows instead (as the
         // terrain draws it), not litter halfway to white.
         let snowed = smoothstep(0.2, 0.9, frame.weather.y) * select(0.0, 1.0, frame.weather.z > 0.0);
-        blade.width = step * (1.0 + 0.3 * q.x) * (1.0 - snowed);
+        // Far off it narrows away: there the tufts are few and spread wide,
+        // so each thatch is a big flat quad, and from above a field of
+        // them reads as dark shapes over the ground (Overgrown Street's
+        // high view, 2026-12-04), while the blades left are too thin to
+        // hide the ground anyway.
+        let away = distance(root.xz, grass_field.eye.xz) / max(grass_field.shape.w, 1.0);
+        let far_off = smoothstep(GRASS_THATCH_FADE.x, GRASS_THATCH_FADE.y, away);
+        blade.width = step * (1.0 + 0.3 * q.x) * (1.0 - snowed) * (1.0 - far_off);
         blade.profile = PROFILE_LEAF;
         let litter = mix(grass_field.root_color.rgb * tint, grass_field.dry_color.rgb * 0.6,
             0.3 + 0.6 * dryness);
