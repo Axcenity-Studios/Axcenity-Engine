@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Far grass no longer leaves dark flat patches seen from above"
+details = "Terrain grass's flat thatch under each tuft now narrows away in the far part of a GrassLayer's reach, where the few remaining tufts spread wide and their thatch showed as dark shapes over the ground from high views."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
