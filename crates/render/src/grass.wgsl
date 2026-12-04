@@ -418,8 +418,13 @@ fn vs_grass(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instanc
     out.base_color = vec4<f32>(blade.root_color, 1.0);
     // The blade's colour here, from its root's to its tip's.
     out.emissive = mix(blade.root_color, blade.tip_color, pow(t, 0.8));
-    // x: 1 for a far tuft's shape, which `fs_grass` lights more cheaply.
-    out.surface = vec3<f32>(select(0.0, 1.0, far), blade.roughness, blade.dryness);
+    // x: 1 for a far tuft's shape or a thatch, which `fs_grass` lights
+    // more cheaply.
+    // The thatch is lit as a far tuft is too: deep in the grass's own
+    // shade, the screen-space searches find nothing more there, and it's
+    // much of the ground's pixels.
+    let thatch = kind == KIND_GRASS && k + 1u == shape.x;
+    out.surface = vec3<f32>(select(0.0, 1.0, far || thatch), blade.roughness, blade.dryness);
     out.uv = vec2<f32>(side, t);
     out.tangent = vec4<f32>(along, 1.0);
     out.fade = 1.0;
