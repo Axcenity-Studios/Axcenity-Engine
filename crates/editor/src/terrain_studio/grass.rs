@@ -382,6 +382,9 @@ impl TerrainStudio {
                     });
                 });
             }
+            if let Some(layer) = cx.selected.filter(|selected| layers.contains(selected)) {
+                grass_look(ui, world, layer, actions);
+            }
             if self.tool != Some(TerrainTool::Grass)
                 && ui
                     .button(theme::with_icon(icons::PAINT_BRUSH, "Paint grass"))
@@ -400,4 +403,76 @@ impl TerrainStudio {
             });
         });
     }
+}
+
+/// The picked grass layer's colours and reach, under the list: its
+/// colours, how strong and bright they are (2026-12-04: grass stood out
+/// brighter and greener than the rest of a scene, and its colours were
+/// only in Properties), and how far it's drawn. Its other settings are in
+/// Properties.
+fn grass_look(
+    ui: &mut egui::Ui,
+    world: &World,
+    layer: InstanceId,
+    actions: &mut Vec<TerrainAction>,
+) {
+    let Some(instance) = world.get(layer) else {
+        return;
+    };
+    let defaults = axcenity_render::GrassLook::default();
+    let number = |name: &str, otherwise: f32| {
+        instance
+            .property(name)
+            .and_then(Value::as_number)
+            .map_or(otherwise, |value| value as f32)
+    };
+    hint(ui, &format!("{}'s look", instance.name()));
+    egui::Grid::new(("grass look", layer))
+        .num_columns(2)
+        .spacing([8.0, 4.0])
+        .show(ui, |ui| {
+            for (name, label, otherwise, tip) in [
+                ("RootColor", "Root colour", defaults.root_color, "The colour of blades at their foot."),
+                ("TipColor", "Tip colour", defaults.tip_color, "The colour of blades at their tips."),
+                ("DryColor", "Dry colour", defaults.dry_color, "The colour of dry and dead blades, and of dead brush."),
+            ] {
+                field(ui, label);
+                let color = instance
+                    .property(name)
+                    .and_then(Value::as_color3)
+                    .map_or(otherwise, |c| [c.r, c.g, c.b]);
+                let byte = |c: f32| (c.clamp(0.0, 1.0) * 255.0).round() as u8;
+                let mut rgb = color.map(byte);
+                if crate::color_palette::edit_srgb(ui, &mut rgb)
+                    .on_hover_text(tip)
+                    .changed()
+                {
+                    let [r, g, b] = rgb.map(|c| c as f32 / 255.0);
+                    actions.push(TerrainAction::SetLayer(
+                        layer,
+                        name,
+                        Value::Color3(Color3::new(r, g, b)),
+                    ));
+                }
+                ui.end_row();
+            }
+            for (name, label, otherwise, range, suffix, tip) in [
+                ("Saturation", "Saturation", defaults.saturation, 0.0..=2.0, "", "How strong its colours are: 1 as picked, 0 grey. A little under 1 sits grass with the rest of a scene."),
+                ("Brightness", "Brightness", defaults.brightness, 0.0..=2.0, "", "How bright its colours are: 1 as picked."),
+                ("ColorVariation", "Variation", defaults.color_variation, 0.0..=1.0, "", "How much tufts' colour drifts from patch to patch."),
+                ("Dryness", "Dryness", defaults.dryness, 0.0..=1.0, "", "How much of it has dried out, in patches: 0 green all over, 1 straw."),
+                ("MaxDistance", "Drawn to", defaults.max_distance, 20.0..=600.0, " units", "How far from the camera it's drawn. It thins out gradually toward there, so farther costs more."),
+            ] {
+                field(ui, label);
+                let mut value = number(name, otherwise);
+                if ui
+                    .add(egui::Slider::new(&mut value, range).suffix(suffix))
+                    .on_hover_text(tip)
+                    .changed()
+                {
+                    actions.push(TerrainAction::SetLayer(layer, name, Value::Number(f64::from(value))));
+                }
+                ui.end_row();
+            }
+        });
 }

@@ -7149,6 +7149,10 @@ declare extern type GrassLayer extends Instance with
 	TipColor: Color
 	--- The colour of dry and dead blades, and of dead brush.
 	DryColor: Color
+	--- How strong its colours are: 1 as picked, 0 grey, up to 2. 0.75 by default, which tones grass down to sit with the rest of a scene.
+	Saturation: number
+	--- How bright its colours are: 1 as picked. 0.9 by default.
+	Brightness: number
 	--- 0 to 1: how much tufts' colour differs from one to the next. 0.5 by default.
 	ColorVariation: number
 	--- 0 to 1: how much of it has dried out, in patches. 0 is green all over, 1 straw. 0.15 by default.
@@ -7177,7 +7181,7 @@ declare extern type GrassLayer extends Instance with
 	Underwater: boolean
 	--- 0 (the default) grows it over the whole Terrain by its rules. 1 to 8 grows it only where the Terrain Studio's Grass brush painted it, in that painted grass slot of the Terrain; the brush gives each grass type its own.
 	PaintSlot: number
-	--- How far from the camera it's drawn, in units. 150 by default.
+	--- How far from the camera it's drawn, in units. 200 by default.
 	MaxDistance: number
 	--- Changes where each tuft stands. The same Seed gives the same grass. 1 by default.
 	Seed: number

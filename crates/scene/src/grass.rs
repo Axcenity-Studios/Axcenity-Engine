@@ -82,6 +82,8 @@ pub fn grass_look(instance: &Instance) -> GrassLook {
         root_color: color(instance, "RootColor", d.root_color),
         tip_color: color(instance, "TipColor", d.tip_color),
         dry_color: color(instance, "DryColor", d.dry_color),
+        saturation: number(instance, "Saturation", d.saturation).clamp(0.0, 2.0),
+        brightness: number(instance, "Brightness", d.brightness).clamp(0.0, 4.0),
         color_variation: number(instance, "ColorVariation", d.color_variation),
         dryness: number(instance, "Dryness", d.dryness),
         translucency: number(instance, "Translucency", d.translucency),

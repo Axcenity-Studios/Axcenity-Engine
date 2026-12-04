@@ -110,6 +110,22 @@ GrassLayer.DryColor: Color
 
 The colour of dry and dead blades, and of dead brush.
 
+#### Saturation
+
+```luau
+GrassLayer.Saturation: number
+```
+
+How strong its colours are: 1 as picked, 0 grey, up to 2. 0.75 by default, which tones grass down to sit with the rest of a scene.
+
+#### Brightness
+
+```luau
+GrassLayer.Brightness: number
+```
+
+How bright its colours are: 1 as picked. 0.9 by default.
+
 #### ColorVariation
 
 ```luau
@@ -228,7 +244,7 @@ GrassLayer.PaintSlot: number
 GrassLayer.MaxDistance: number
 ```
 
-How far from the camera it's drawn, in units. 150 by default.
+How far from the camera it's drawn, in units. 200 by default.
 
 #### Seed
 

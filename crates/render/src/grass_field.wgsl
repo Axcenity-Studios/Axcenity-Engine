@@ -53,11 +53,11 @@ const KIND_STALK: u32 = 2u;
 const KIND_DEAD: u32 = 3u;
 
 // A tuft's packed word: kind (2 bits), far (1 bit), fade (8 bits: how much
-// of its size it has, 0 to 1), widen (5 bits: 1 + x/8, how much wider it
+// of its size it has, 0 to 1), widen (5 bits: 1 + x/4, how much wider it
 // spreads to cover for the tufts thinned out round it), seed (16 bits).
 fn pack_tuft(kind: u32, far: bool, fade: f32, widen: f32, seed: u32) -> u32 {
     let f = u32(clamp(fade, 0.0, 1.0) * 255.0 + 0.5);
-    let w = u32(clamp((widen - 1.0) * 8.0 + 0.5, 0.0, 31.0));
+    let w = u32(clamp((widen - 1.0) * 4.0 + 0.5, 0.0, 31.0));
     return kind | (select(0u, 1u, far) << 2u) | (f << 3u) | (w << 11u) | ((seed & 0xffffu) << 16u);
 }
 
@@ -74,7 +74,7 @@ fn tuft_fade(packed: u32) -> f32 {
 }
 
 fn tuft_widen(packed: u32) -> f32 {
-    return 1.0 + f32((packed >> 11u) & 31u) / 8.0;
+    return 1.0 + f32((packed >> 11u) & 31u) / 4.0;
 }
 
 fn tuft_seed(packed: u32) -> u32 {

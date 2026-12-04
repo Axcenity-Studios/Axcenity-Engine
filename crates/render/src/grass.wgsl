@@ -29,7 +29,7 @@ fn tuft_shape(kind: u32, far: bool) -> vec2<u32> {
         case 1u: { return select(vec2<u32>(6u, 4u), vec2<u32>(4u, 2u), far); }
         case 2u: { return select(vec2<u32>(4u, 4u), vec2<u32>(3u, 2u), far); }
         case 3u: { return select(vec2<u32>(5u, 3u), vec2<u32>(3u, 2u), far); }
-        default: { return select(vec2<u32>(7u, 4u), vec2<u32>(4u, 2u), far); }
+        default: { return select(vec2<u32>(8u, 4u), vec2<u32>(5u, 2u), far); }
     }
 }
 
@@ -242,7 +242,32 @@ fn tuft_blade(root: vec3<f32>, packed: u32, k: u32, count: u32, height: f32, wid
         return blade;
     }
 
-    // Grass: blades fanning out from the tuft's foot.
+    // Grass. Its last blade is the thatch at its foot: old blades and
+    // litter lying flat on the ground round it, as wide as the tufts are
+    // apart (and the farther ones, spread wider, apart), so where the grass
+    // is full no bare ground shows between tufts, and it lies in the
+    // grass's own shade (`grass_cover_light`).
+    if k + 1u == count {
+        let step = grass_field.dry_color.w * widen;
+        blade.out = level_dir(turn + 1.1 + r.y);
+        blade.length = step * (1.5 + 0.4 * r.z);
+        // Just off the ground, so the terrain doesn't show through it.
+        blade.root = root - vec3<f32>(blade.out.x, 0.0, blade.out.y) * 0.5 * blade.length
+            + vec3<f32>(0.0, 0.012 + 0.01 * height * widen, 0.0);
+        blade.lean = 1.53;
+        blade.bend = 0.0;
+        blade.twist = 0.0;
+        blade.width = step * (1.0 + 0.3 * q.x);
+        blade.profile = PROFILE_LEAF;
+        let litter = mix(grass_field.root_color.rgb * tint, grass_field.dry_color.rgb * 0.55,
+            0.35 + 0.4 * dryness);
+        blade.root_color = litter * 0.8;
+        blade.tip_color = litter * 0.8;
+        blade.dryness = 0.5 + 0.5 * dryness;
+        blade.roughness = 0.85;
+        return blade;
+    }
+    // Blades fanning out from the tuft's foot.
     let angle = turn + 6.2831853 * (f32(k) / f32(count) + 0.35 * r.y);
     blade.out = level_dir(angle);
     let spread = 0.06 * height * widen;
@@ -264,6 +289,57 @@ fn tuft_blade(root: vec3<f32>, packed: u32, k: u32, count: u32, height: f32, wid
         blade.roughness = 0.7;
     }
     return blade;
+}
+
+// How much light gets down into the grass. A layer's blades block light
+// as a cloud of thin leaves does: each square unit of ground holds
+// `Density` tufts of about `GRASS_BLADES` blades, `BladeWidth` wide, half
+// of whose area faces any one way on average (so a meadow's leaf area is
+// about that of a real one, 3 to 5 times its ground). `depth` is how far
+// below the grass's top a point is and `cover` how full the grass round it
+// is (0 to 1). x: the share of the sun that gets there, along its slant
+// (so a low sun lights only the tops); y: the share of the sky, which
+// comes in from all round above.
+const GRASS_BLADES: f32 = 6.0;
+fn grass_cover_light(depth: f32, cover: f32) -> vec2<f32> {
+    let per_unit = 0.5 * grass_field.shape.z * GRASS_BLADES * grass_field.shape.y * cover;
+    let rise = max(frame.sun_direction.y, 0.12);
+    let sun = exp(-per_unit * depth / rise);
+    let sky = mix(GRASS_DEEP_SKY, 1.0, exp(-1.5 * per_unit * depth));
+    return vec2<f32>(sun, sky);
+}
+// The least of the sky that reaches the ground under the thickest grass.
+const GRASS_DEEP_SKY: f32 = 0.45;
+
+// How full the grass round `place` is (0 to 1): bare and thin between its
+// clumps, as the placing pass thins it (`place_tuft`).
+fn grass_cover_at(place: vec2<f32>) -> f32 {
+    let clump = grass_noise2(place / max(grass_field.form.y, 0.5), grass_seed());
+    return mix(1.0, smoothstep(0.28, 0.62, clump), grass_field.form.x);
+}
+
+// Wind over grass (docs/rendering/grass.md): how far, in radians, the
+// grass at `root` bends over by its tip, downwind. A steady lean from the
+// wind's speed, and waves: gusts a few units across rolling over the field
+// with the wind, which bend whole patches at once and catch the light as
+// they go, and each blade's own quick flutter (`phase`). Plants'
+// `swayed_by` leans by height, which left grass a hand high all but still.
+const GRASS_WIND_SPEED: f32 = 9.0;
+const GRASS_WIND_BEND: f32 = 0.95;
+fn grass_wind_bend(root: vec2<f32>, strength: f32, phase: f32) -> f32 {
+    let wind = frame.clock.yw;
+    let speed = length(wind);
+    if speed < 1e-3 || strength <= 0.0 {
+        return 0.0;
+    }
+    let time = frame.clock.x;
+    let push = 1.0 - exp(-speed / GRASS_WIND_SPEED);
+    let drift = wind * time * 0.85;
+    let wave = grass_noise2((root - drift) / 6.5, grass_seed() + 37u);
+    let swell = cloud_noise2((root - wind * time) * 0.03);
+    let gust = smoothstep(0.3, 0.85, wave) * (0.6 + 0.8 * swell);
+    let flutter = sin(time * (2.6 + 0.2 * speed) + phase) * (0.12 + 0.1 * push);
+    return strength * GRASS_WIND_BEND * push * (0.3 + 0.9 * gust + flutter);
 }
 
 @vertex
@@ -302,13 +378,28 @@ fn vs_grass(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instanc
     if dot(face, out3 * 0.5 + vec3<f32>(0.0, 1.0, 0.0)) < 0.0 {
         face = -face;
     }
-    let normal = normalize(face + across * (side * 2.0 - 1.0) * 0.55);
+    let rested = normalize(face + across * (side * 2.0 - 1.0) * 0.55);
 
-    // Swayed by the same wind as every other plant; dead brush is stiff.
-    let tall = select(height, height * 1.5, kind == KIND_STALK);
+    // Bent over downwind (`grass_wind_bend`), more toward its tip, its
+    // top dropping so it keeps its length; its face turns the wind's way
+    // too, so the waves show in the light. Dead brush is stiff; a flower
+    // or seed head rides on its stem.
     let strength = grass_field.look.x * select(1.0, 0.3, kind == KIND_DEAD);
-    let world = swayed_by(rest, vec4<f32>(tuft.root.y, 1.0 / max(tall, 0.05), strength, 0.0),
-        frame.clock, vec2<f32>(-1.0, 1.0));
+    let phase = f32(tuft_seed(tuft.packed) % 97u) * 0.37 + f32(k) * 1.3;
+    let bend = grass_wind_bend(tuft.root.xz, strength, phase);
+    var world = rest;
+    var normal = rested;
+    if bend != 0.0 {
+        let wind = frame.clock.yw;
+        let downwind = vec3<f32>(wind.x, 0.0, wind.y) / max(length(wind), 1e-4);
+        // How far up its plant this corner is, 0 at the ground to 1 at the top.
+        let reach = select(height, height * 1.5, kind == KIND_STALK);
+        let up = clamp((rest.y - tuft.root.y) / max(reach, 0.05), 0.0, 1.0);
+        let pushed = reach * sin(bend * up) * up;
+        let drop = min(0.5 * pushed * pushed / max(reach * up, 0.02), rest.y - tuft.root.y);
+        world = rest + downwind * pushed - vec3<f32>(0.0, max(drop, 0.0), 0.0);
+        normal = normalize(rested + downwind * (bend * up * 0.9));
+    }
 
     var out: VertexOut;
     out.clip_position = frame.view_proj * vec4<f32>(world, 1.0);
@@ -328,12 +419,45 @@ fn vs_grass(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instanc
     let span = select(select(1.0, 1.4, kind == KIND_STALK), 0.45, kind == KIND_WEED) * height;
     out.item_middle = tuft.root + vec3<f32>(0.0, 0.5 * span, 0.0);
     out.item_half_size = vec3<f32>(spread, 0.5 * max(span, 0.05), spread);
-    out.rise = 0.0;
     out.hangs = 0.0;
-    // x: a little occlusion low in the tuft (on top of `lit_leaf`'s own
-    // foot shade); y below 0: no baked foliage data.
-    out.foliage = vec2<f32>(mix(0.7, 1.0, smoothstep(0.0, 0.6, t)), -1.0);
+    // Light down in the grass (`grass_cover_light`), by how far below the
+    // grass's top this corner is: its share of the sun in `rise` (which
+    // `fs_grass` dapples), and its share of the sky as foliage's x, the
+    // occlusion on top of `lit_leaf`'s own foot shade; y below 0: no baked
+    // foliage data.
+    let top = height * 0.9;
+    let depth = max(top - (world.y - tuft.root.y), 0.0);
+    let light = grass_cover_light(depth, grass_cover_at(tuft.root.xz));
+    out.rise = light.x;
+    out.foliage = vec2<f32>(light.y, -1.0);
     return out;
+}
+
+// The sun down in the grass, near the camera: not an even dimming but
+// flecks of light between the blades' shadows, as many as `share` (the
+// share that gets this deep). The flecks are fixed in the sun's beam, about
+// three blades wide, so blades swaying through them flicker as real ones
+// do; farther than they can be told apart, it's the even share.
+const GRASS_DAPPLE_REACH: vec2<f32> = vec2<f32>(6.0, 16.0);
+fn grass_sun_dapple(world: vec3<f32>, share: f32) -> f32 {
+    let near = 1.0 - smoothstep(GRASS_DAPPLE_REACH.x, GRASS_DAPPLE_REACH.y,
+        distance(frame.camera_position.xyz, world));
+    if near <= 0.0 || share > 0.98 {
+        return share;
+    }
+    let toward = frame.sun_direction.xyz;
+    let side = normalize(select(cross(toward, vec3<f32>(0.0, 1.0, 0.0)), vec3<f32>(1.0, 0.0, 0.0),
+        abs(toward.y) > 0.99));
+    let other = cross(toward, side);
+    let size = max(grass_field.shape.y * 3.0, 0.02);
+    let beam = vec2<f32>(dot(world, side), dot(world, other)) / size;
+    let fleck = grass_noise(beam, grass_seed() + 43u) * 0.7
+        + grass_noise(beam * 2.7 + 3.1, grass_seed() + 44u) * 0.3;
+    // Value noise gathers round a half, so its middle is stretched out to
+    // cover 0 to 1 more evenly before it's compared with the share.
+    let even = clamp((fleck - 0.5) * 1.9 + 0.5, 0.0, 1.0);
+    let lit = smoothstep(even - 0.1, even + 0.1, share);
+    return mix(share, lit, near);
 }
 
 @fragment
@@ -358,6 +482,7 @@ fn fs_grass(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
     // them: there the gaps are smaller than a pixel and the searches' steps
     // were a third of the grass's scene-pass time.
     let solid = in.surface.x < 0.5;
+    sun_through_cover = grass_sun_dapple(in.world_position, clamp(in.rise, 0.0, 1.0));
     let color = lit_leaf(in, shaded, geometric, 0.0, clamp(in.surface.y, 0.04, 1.0), occlusion,
         vec3<f32>(0.04), solid, through, false);
     let seen = fogged(frame.fog, frame.camera_position.xyz, in.world_position, color);

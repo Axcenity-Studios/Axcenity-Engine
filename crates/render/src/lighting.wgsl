@@ -2754,10 +2754,16 @@ fn sun_arrival(world_position: vec3<f32>, geometric: vec3<f32>, pixel: vec2<f32>
     return sun_arrival_parts(world_position, geometric, pixel, solid).arrival;
 }
 
+// The share of the sun that reaches the pixel being lit through cover
+// neither the shadow maps nor the rays see: a grass layer's own blades,
+// set by `fs_grass` for its pixel (grass.wgsl, `grass_cover_light`). 1 for
+// everything else.
+var<private> sun_through_cover: f32 = 1.0;
+
 // `sun_arrival`, with its visibility in parts.
 fn sun_arrival_parts(world_position: vec3<f32>, geometric: vec3<f32>, pixel: vec2<f32>,
     solid: bool) -> ArrivalParts {
-    let shadow = sun_visibility(world_position, geometric, pixel);
+    let shadow = sun_visibility(world_position, geometric, pixel) * sun_through_cover;
     let clouds = cloud_shadow(frame.clouds, world_position, frame.sun_direction.xyz);
     var contact = 1.0;
     // Not where rays traced the sun: they find what contact shadows look

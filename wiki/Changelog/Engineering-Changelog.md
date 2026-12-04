@@ -11,6 +11,10 @@ tags: [history]
 
 Architecture-level changes, newest first. Not every commit: the ones that changed how the engine is built, how it performs, or a decision. Git history (`git log --first-parent origin/main`) and PR descriptions have the rest.
 
+## 2026-12-04
+
+- **Grass shades itself, waves in the wind and reaches farther** (`render/src/grass.wgsl`, `grass_place.wgsl`, `renderer/grass.rs`, `lighting.wgsl` `sun_through_cover`; Overgrown Street feedback: no shadows, no wind, too vibrant, thinned too early): light falls off down into the blades by the layer's density and blade width along the sun's slant, flecked near the camera, and each tuft lays a thatch blade over the ground, so grass reads as a shaded mass under shadow maps and ray traced shadows alike (ADR-0053 still holds: no caster). Grass bends downwind by its own wind (gust waves rolling with the wind, flutter; normals turn too), not plants' height-scaled lean. `Saturation` and `Brightness` (0.75 and 0.9 by default) tone every layer down; the Terrain Studio shows the picked layer's colours and reach. Every tuft is drawn to 22% of `MaxDistance` (16% before), thinned tufts widen to keep about 87% of the cover a level (70%), and `MaxDistance` is 200 by default (150). `docs/rendering/grass.md`.
+
 ## 2026-12-03
 
 - **Tree Studio leaf cards trimmed to their leaves** (`procedural/src/tree/leaves.rs`, `tree/outlines.rs`, `assets/trees/textures/card_outlines.py`): with a built-in leaf picture each card is a quad round its twig's leaves instead of the whole picture cell (about half its area), bent and folded on the whole cell's surface, with the same six corners and four triangles, so budgets and simpler copies are unchanged. The spray pictures were about 78% clear texels a card, which ray traced shadows under a canopy (2.2× the Blender trees' cost in Overgrown Street), the depth prepass and the shadow maps all tested. `Leaves::trim_cards` turns it off; pictures of one's own keep whole cells. Generator version 11. Also a Small (any colour) leaf look. `docs/editor/building.md`.

@@ -32,6 +32,8 @@ struct DrawArgs {
 
 // The highest level tufts thin to.
 const TOP_LEVEL: u32 = 3u;
+// How much wider a tuft spreads a level it's thinned (as a power of 2).
+const GRASS_WIDEN: f32 = 0.9;
 
 fn bucket_base(bucket: u32) -> u32 {
     return grass_field.bases[bucket / 4u][bucket % 4u];
@@ -168,10 +170,13 @@ fn place_tuft(cell: vec2<i32>, step: f32) {
     let height = grass_field.shape.x * tall;
     // Shrinks into the ground over the last fifth of its reach.
     let fade = 1.0 - smoothstep(0.8 * reach, reach, distance);
-    // Wider the more tufts round it have thinned out.
+    // Wider the more tufts round it have thinned out: each level leaves a
+    // quarter of the tufts, and each is spread to cover nearly as much as
+    // the four did (0.75 until 2026-12-04 kept about 70% a level, and the
+    // ground showed through far grass).
     let thinned = clamp(log2(max(distance, grass_field.tip_color.w) / grass_field.tip_color.w),
         0.0, f32(TOP_LEVEL));
-    let widen = exp2(0.75 * thinned);
+    let widen = exp2(GRASS_WIDEN * thinned);
     let up = select(1.6, 1.0, kind == KIND_GRASS || kind == KIND_DEAD);
     let center = root + vec3<f32>(0.0, 0.5 * height * up, 0.0);
     let radius = height * (0.75 + grass_field.form.z) * widen + 0.3 * height;

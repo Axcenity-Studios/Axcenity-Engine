@@ -47,7 +47,7 @@ Foliage meshes carry their per-corner data in a storage table read by `vertex_in
 ## Consequences
 
 - A new frame binding or a share of an existing storage buffer, within wgpu's default of 8 storage buffers per stage.
-- Ray traced shadows and AO fall on grass (they trace from prepass pixels) but grass never shadows anything by rays; contact darkening stands in.
+- Ray traced shadows and AO fall on grass (they trace from prepass pixels) but grass never shadows anything by rays; contact darkening stands in. Since 2026-12-04 grass also shades itself and the ground under it in its own shader (light falling off with depth into the blades, flecked near the camera, and a flat thatch blade per tuft over the ground), the same with shadow maps or rays, so the decision stands: still no shadow-map caster and nothing in the ray traced scene.
 - Revisit if a scene needs grass in the shadow maps beyond cascade 0, or if per-corner data must survive a mesh's re-simplification (the table is per mesh and LOD copy).
 
 ## As built (foliage W3b, 2026-11-28)
