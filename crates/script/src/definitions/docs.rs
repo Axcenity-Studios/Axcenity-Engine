@@ -3365,12 +3365,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::GrassLayer,
         "Saturation",
-        "How strong its colours are: 1 as picked, 0 grey, up to 2. 0.75 by default, which tones grass down to sit with the rest of a scene.",
+        "How strong its colours are: 1 as picked, 0 grey, up to 2 (dry blades and flowers change less). 0.85 by default, which tones grass down to sit with the rest of a scene.",
     ),
     (
         ClassName::GrassLayer,
         "Brightness",
-        "How bright its colours are: 1 as picked. 0.9 by default.",
+        "How bright its colours are: 1 as picked, the default.",
     ),
     (
         ClassName::GrassLayer,

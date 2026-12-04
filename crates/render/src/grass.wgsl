@@ -257,10 +257,13 @@ fn tuft_blade(root: vec3<f32>, packed: u32, k: u32, count: u32, height: f32, wid
         blade.lean = 1.53;
         blade.bend = 0.0;
         blade.twist = 0.0;
-        blade.width = step * (1.0 + 0.3 * q.x);
+        // Under lying snow the ground's own snow shows instead (as the
+        // terrain draws it), not litter halfway to white.
+        let snowed = smoothstep(0.2, 0.9, frame.weather.y) * select(0.0, 1.0, frame.weather.z > 0.0);
+        blade.width = step * (1.0 + 0.3 * q.x) * (1.0 - snowed);
         blade.profile = PROFILE_LEAF;
-        let litter = mix(grass_field.root_color.rgb * tint, grass_field.dry_color.rgb * 0.55,
-            0.35 + 0.4 * dryness);
+        let litter = mix(grass_field.root_color.rgb * tint, grass_field.dry_color.rgb * 0.6,
+            0.3 + 0.6 * dryness);
         blade.root_color = litter * 0.8;
         blade.tip_color = litter * 0.8;
         blade.dryness = 0.5 + 0.5 * dryness;
@@ -295,26 +298,33 @@ fn tuft_blade(root: vec3<f32>, packed: u32, k: u32, count: u32, height: f32, wid
 // as a cloud of thin leaves does: each square unit of ground holds
 // `Density` tufts of about `GRASS_BLADES` blades, `BladeWidth` wide, half
 // of whose area faces any one way on average (so a meadow's leaf area is
-// about that of a real one, 3 to 5 times its ground). `depth` is how far
+// about that of a real one, 3 to 5 times its ground), times
+// `GRASS_OPENNESS`: blades stand mostly upright and in tufts, with gaps
+// between, so light gets down farther than through an even cloud (at 1,
+// the first version on 2026-12-04, the grass went murky). `depth` is how far
 // below the grass's top a point is and `cover` how full the grass round it
 // is (0 to 1). x: the share of the sun that gets there, along its slant
 // (so a low sun lights only the tops); y: the share of the sky, which
 // comes in from all round above.
 const GRASS_BLADES: f32 = 6.0;
+const GRASS_OPENNESS: f32 = 0.5;
 fn grass_cover_light(depth: f32, cover: f32) -> vec2<f32> {
-    let per_unit = 0.5 * grass_field.shape.z * GRASS_BLADES * grass_field.shape.y * cover;
+    let per_unit = 0.5 * GRASS_OPENNESS * grass_field.shape.z * GRASS_BLADES
+        * grass_field.shape.y * cover;
     let rise = max(frame.sun_direction.y, 0.12);
     let sun = exp(-per_unit * depth / rise);
     let sky = mix(GRASS_DEEP_SKY, 1.0, exp(-1.5 * per_unit * depth));
     return vec2<f32>(sun, sky);
 }
 // The least of the sky that reaches the ground under the thickest grass.
-const GRASS_DEEP_SKY: f32 = 0.45;
+const GRASS_DEEP_SKY: f32 = 0.5;
 
 // How full the grass round `place` is (0 to 1): bare and thin between its
 // clumps, as the placing pass thins it (`place_tuft`).
 fn grass_cover_at(place: vec2<f32>) -> f32 {
-    let clump = grass_noise2(place / max(grass_field.form.y, 0.5), grass_seed());
+    // The clumps' first octave alone (the placing pass's `grass_noise2`):
+    // close enough for shade, at half the cost a corner.
+    let clump = grass_noise(place / max(grass_field.form.y, 0.5), grass_seed());
     return mix(1.0, smoothstep(0.28, 0.62, clump), grass_field.form.x);
 }
 
@@ -451,11 +461,10 @@ fn grass_sun_dapple(world: vec3<f32>, share: f32) -> f32 {
     let other = cross(toward, side);
     let size = max(grass_field.shape.y * 3.0, 0.02);
     let beam = vec2<f32>(dot(world, side), dot(world, other)) / size;
-    let fleck = grass_noise(beam, grass_seed() + 43u) * 0.7
-        + grass_noise(beam * 2.7 + 3.1, grass_seed() + 44u) * 0.3;
+    let fleck = grass_noise(beam, grass_seed() + 43u);
     // Value noise gathers round a half, so its middle is stretched out to
     // cover 0 to 1 more evenly before it's compared with the share.
-    let even = clamp((fleck - 0.5) * 1.9 + 0.5, 0.0, 1.0);
+    let even = clamp((fleck - 0.5) * 1.7 + 0.5, 0.0, 1.0);
     let lit = smoothstep(even - 0.1, even + 0.1, share);
     return mix(share, lit, near);
 }
@@ -472,7 +481,17 @@ fn fs_grass(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
     shaded.emissive = vec3<f32>(0.0);
     shaded.opacity = 1.0;
     let screen = screen_occlusion(in.clip_position.xy);
-    let occlusion = pow(screen, LEAF_SCREEN_OCCLUSION) * clamp(in.foliage.x, 0.0, 1.0);
+    // Light down in the grass (`grass_cover_light`), less where snow has
+    // settled among the blades: it fills the dark between them and lies
+    // over the thatch, as bright as the snow on open ground.
+    var sky = clamp(in.foliage.x, 0.0, 1.0);
+    var sun = grass_sun_dapple(in.world_position, clamp(in.rise, 0.0, 1.0));
+    if frame.weather.y > 0.0 && frame.weather.z > 0.0 {
+        let settled = snow_among_blades(in.world_position);
+        sky = mix(sky, 1.0, settled);
+        sun = mix(sun, 1.0, settled);
+    }
+    let occlusion = pow(screen, LEAF_SCREEN_OCCLUSION) * sky;
     // Dry blades let less light through.
     let through = grass_field.look.w * (1.0 - 0.6 * in.surface.z);
     // Near tufts are `solid`: the screen-space searches a solid surface
@@ -482,7 +501,7 @@ fn fs_grass(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
     // them: there the gaps are smaller than a pixel and the searches' steps
     // were a third of the grass's scene-pass time.
     let solid = in.surface.x < 0.5;
-    sun_through_cover = grass_sun_dapple(in.world_position, clamp(in.rise, 0.0, 1.0));
+    sun_through_cover = sun;
     let color = lit_leaf(in, shaded, geometric, 0.0, clamp(in.surface.y, 0.04, 1.0), occlusion,
         vec3<f32>(0.04), solid, through, false);
     let seen = fogged(frame.fog, frame.camera_position.xyz, in.world_position, color);

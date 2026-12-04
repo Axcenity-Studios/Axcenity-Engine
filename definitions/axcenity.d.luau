@@ -7149,9 +7149,9 @@ declare extern type GrassLayer extends Instance with
 	TipColor: Color
 	--- The colour of dry and dead blades, and of dead brush.
 	DryColor: Color
-	--- How strong its colours are: 1 as picked, 0 grey, up to 2. 0.75 by default, which tones grass down to sit with the rest of a scene.
+	--- How strong its colours are: 1 as picked, 0 grey, up to 2 (dry blades and flowers change less). 0.85 by default, which tones grass down to sit with the rest of a scene.
 	Saturation: number
-	--- How bright its colours are: 1 as picked. 0.9 by default.
+	--- How bright its colours are: 1 as picked, the default.
 	Brightness: number
 	--- 0 to 1: how much tufts' colour differs from one to the next. 0.5 by default.
 	ColorVariation: number

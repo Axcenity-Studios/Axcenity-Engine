@@ -158,6 +158,10 @@ fn field_uniform(
     let last = (to / TILE).floor();
     let counts = [(last.x - first.x) as u32 + 1, (last.y - first.y) as u32 + 1];
     let linear = |c: [f32; 3], w: f32| toned(c, look.saturation, look.brightness, w);
+    // Straw and flowers keep more of their own colour: toned like the
+    // green, the dry grass went grey-green and read as green (2026-12-04).
+    let kept = 1.0 - (1.0 - look.saturation) * 0.4;
+    let straw = |c: [f32; 3], w: f32| toned(c, kept, look.brightness, w);
     let bases = bases();
     let quads = |values: [u32; BUCKETS]| {
         [
@@ -204,8 +208,8 @@ fn field_uniform(
         ],
         root_color: linear(look.root_color, (look.seed & 0xff_ffff) as f32),
         tip_color: linear(look.tip_color, full),
-        dry_color: linear(look.dry_color, step),
-        flower_color: linear(look.flower_color, full * 0.9),
+        dry_color: straw(look.dry_color, step),
+        flower_color: straw(look.flower_color, full * 0.9),
         eye: [eye.x, eye.y, eye.z, TILE],
         tiles: [first.x, first.y, counts[0] as f32, counts[1] as f32],
         planes: frustum.planes().map(|plane| plane.to_array()),

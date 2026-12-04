@@ -2935,11 +2935,12 @@ impl ClassName {
                 ("TipColor", Value::Color3(Color3::new(0.42, 0.52, 0.2))),
                 // Dead and dry blades' colour.
                 ("DryColor", Value::Color3(Color3::new(0.66, 0.58, 0.4))),
-                // How strong its colours are (1 as picked, 0 grey) and how
-                // bright (1 as picked): a little under by default, so grass
-                // sits with the rest of a scene.
-                ("Saturation", Value::Number(0.75)),
-                ("Brightness", Value::Number(0.9)),
+                // How strong its colours are (1 as picked, 0 grey; the dry
+                // and flower colours change less), a little under by
+                // default so grass sits with the rest of a scene, and how
+                // bright (1 as picked).
+                ("Saturation", Value::Number(0.85)),
+                ("Brightness", Value::Number(1.0)),
                 // 0 to 1: how much each patch's tone and hue drift.
                 ("ColorVariation", Value::Number(0.5)),
                 // 0 to 1: how much of it has dried (dead blades, browned

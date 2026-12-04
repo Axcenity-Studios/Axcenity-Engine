@@ -2891,10 +2891,11 @@ pub struct GrassLook {
     pub tip_color: [f32; 3],
     /// Dead and dry blades' color.
     pub dry_color: [f32; 3],
-    /// How strong every one of its colors is: 1 as picked, 0 grey; and
-    /// how bright, 1 as picked. Below 1 by default, which tones a layer's
-    /// colors down to sit with the rest of a scene (2026-12-04: grass was
-    /// brighter and greener than anything round it).
+    /// How strong its colors are: 1 as picked, 0 grey (the dry and flower
+    /// colors change less); and how bright, 1 as picked. Saturation is
+    /// below 1 by default, which tones a layer's green down to sit with the
+    /// rest of a scene (2026-12-04: grass was brighter and greener than
+    /// anything round it; 0.75 with brightness 0.9 went murky).
     pub saturation: f32,
     pub brightness: f32,
     /// 0 to 1: how much each patch's tone and hue drift.
@@ -2933,8 +2934,8 @@ impl Default for GrassLook {
             root_color: [0.16, 0.22, 0.08],
             tip_color: [0.42, 0.52, 0.2],
             dry_color: [0.66, 0.58, 0.4],
-            saturation: 0.75,
-            brightness: 0.9,
+            saturation: 0.85,
+            brightness: 1.0,
             color_variation: 0.5,
             dryness: 0.15,
             translucency: 0.35,
