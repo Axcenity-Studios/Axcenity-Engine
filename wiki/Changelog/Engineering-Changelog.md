@@ -13,6 +13,7 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 
 ## 2026-12-05
 
+- **No dark discs round thin grass** (`render/src/grass.wgsl` `GRASS_THATCH_FILL`, `grass_field.wgsl` `tuft_fill`, `grass_place.wgsl`; Overgrown Street's realism pass): each tuft now carries how full the grass is where it stands (paint weight times clump patchiness, 4 bits taken from its seed, which keeps 12), worked out once by the placing pass. A grass tuft's thatch narrows away where the grass is thin, and the grass's own shade follows the real fill instead of the vertex shader's one-octave guess at the clumps (`grass_cover_at`, removed, a noise call a corner saved), so a few tufts on a thin painted edge no longer lay dark litter discs on bare dirt. `docs/rendering/grass.md`.
 - **Trees differ from each other in leaf tone and hue** (`render/src/shader.wgsl` `leaf_tone`, `LEAF_PLANT_TONE`, `LEAF_PLANT_HUE`; Overgrown Street's realism pass): `leaf_tone` varied only each card by the way it faces, so a stand of one species was one flat green. Leaves now also take a brightness (±16%) and a hue shift toward yellow or blue-green (±10%) from a hash of their item's middle, faded in by height so ground plants and grass (which share `lit_leaf`) keep their own colours. No extra inputs or cost. `docs/rendering/models.md`.
 
 ## 2026-12-04
