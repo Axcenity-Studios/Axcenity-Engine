@@ -11,6 +11,10 @@ tags: [history]
 
 Architecture-level changes, newest first. Not every commit: the ones that changed how the engine is built, how it performs, or a decision. Git history (`git log --first-parent origin/main`) and PR descriptions have the rest.
 
+## 2026-12-05
+
+- **Trees differ from each other in leaf tone and hue** (`render/src/shader.wgsl` `leaf_tone`, `LEAF_PLANT_TONE`, `LEAF_PLANT_HUE`; Overgrown Street's realism pass): `leaf_tone` varied only each card by the way it faces, so a stand of one species was one flat green. Leaves now also take a brightness (±16%) and a hue shift toward yellow or blue-green (±10%) from a hash of their item's middle, faded in by height so ground plants and grass (which share `lit_leaf`) keep their own colours. No extra inputs or cost. `docs/rendering/models.md`.
+
 ## 2026-12-04
 
 - **Grass shades itself, waves in the wind and reaches farther** (`render/src/grass.wgsl`, `grass_place.wgsl`, `renderer/grass.rs`, `lighting.wgsl` `sun_through_cover`; Overgrown Street feedback: no shadows, no wind, too vibrant, thinned too early): light falls off down into the blades by the layer's density and blade width along the sun's slant, flecked near the camera, and each tuft lays a thatch blade over the ground, so grass reads as a shaded mass under shadow maps and ray traced shadows alike (ADR-0053 still holds: no caster). Grass bends downwind by its own wind (gust waves rolling with the wind, flutter; normals turn too), not plants' height-scaled lean. `Saturation` and `Brightness` tone every layer down (0.75 and 0.9 at first, see below); the Terrain Studio shows the picked layer's colours and reach. Every tuft is drawn to 22% of `MaxDistance` (16% before), thinned tufts widen to keep about 87% of the cover a level (70%), and `MaxDistance` is 200 by default (150). `docs/rendering/grass.md`.
