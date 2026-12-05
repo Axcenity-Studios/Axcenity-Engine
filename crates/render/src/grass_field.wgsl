@@ -58,11 +58,17 @@ const KIND_DEAD: u32 = 3u;
 
 // A tuft's packed word: kind (2 bits), far (1 bit), fade (8 bits: how much
 // of its size it has, 0 to 1), widen (5 bits: 1 + x/4, how much wider it
-// spreads to cover for the tufts thinned out round it), seed (16 bits).
-fn pack_tuft(kind: u32, far: bool, fade: f32, widen: f32, seed: u32) -> u32 {
+// spreads to cover for the tufts thinned out round it), fill (4 bits: how
+// full the grass is where it stands, 0 to 1, `place_tuft`), seed
+// (`TUFT_SEED_BITS`).
+const TUFT_SEED_BITS: u32 = 12u;
+const TUFT_SEED_MASK: u32 = 0xfffu;
+fn pack_tuft(kind: u32, far: bool, fade: f32, widen: f32, fill: f32, seed: u32) -> u32 {
     let f = u32(clamp(fade, 0.0, 1.0) * 255.0 + 0.5);
     let w = u32(clamp((widen - 1.0) * 4.0 + 0.5, 0.0, 31.0));
-    return kind | (select(0u, 1u, far) << 2u) | (f << 3u) | (w << 11u) | ((seed & 0xffffu) << 16u);
+    let full = u32(clamp(fill, 0.0, 1.0) * 15.0 + 0.5);
+    return kind | (select(0u, 1u, far) << 2u) | (f << 3u) | (w << 11u) | (full << 16u)
+        | ((seed & TUFT_SEED_MASK) << (32u - TUFT_SEED_BITS));
 }
 
 fn tuft_kind(packed: u32) -> u32 {
@@ -81,8 +87,12 @@ fn tuft_widen(packed: u32) -> f32 {
     return 1.0 + f32((packed >> 11u) & 31u) / 4.0;
 }
 
+fn tuft_fill(packed: u32) -> f32 {
+    return f32((packed >> 16u) & 15u) / 15.0;
+}
+
 fn tuft_seed(packed: u32) -> u32 {
-    return packed >> 16u;
+    return packed >> (32u - TUFT_SEED_BITS);
 }
 
 // PCG's output step: a well-mixed word from any word.

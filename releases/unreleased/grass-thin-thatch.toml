@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Thin grass no longer leaves dark discs on bare ground"
+details = "Where terrain grass thins out (a painted edge, between clumps), each tuft's flat litter now shrinks away and the grass is shaded by how full it really is, so scattered tufts on dirt no longer sit on dark discs."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = [771]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
