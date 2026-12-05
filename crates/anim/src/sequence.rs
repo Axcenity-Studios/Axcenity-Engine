@@ -780,8 +780,10 @@ impl SequenceRun {
                 .any(|(on, property)| *on == id && *property == name)
         });
         for target in missing {
-            // A world with no ColorCorrectionEffect just isn't graded.
-            if target != crate::environment::EnvironmentTarget::ColorCorrection {
+            // A world with no ColorCorrectionEffect just isn't graded, and
+            // one without shafts of light or a mist has none.
+            use crate::environment::EnvironmentTarget::{ColorCorrection, Fog, SunRays};
+            if !matches!(target, ColorCorrection | SunRays | Fog) {
                 self.missing.insert(format!(
                     "Lighting/{} (for the Environment track)",
                     target.name()
