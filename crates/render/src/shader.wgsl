@@ -1037,6 +1037,14 @@ const LEAF_SKY_WRAP: f32 = 0.35;
 // How much individual leaves differ in brightness and in hue.
 const LEAF_TONE_VARIATION: f32 = 0.2;
 const LEAF_HUE_VARIATION: f32 = 0.18;
+// How much whole trees differ from each other, by where each stands: a
+// wood of one species isn't one green (every crown came out the same
+// yellow-green in Overgrown Street, 2026-12-04). Brighter crowns lean a
+// little yellower, darker ones bluer, as sun-grown and shade-grown leaves
+// do. Only plants taller than `LEAF_GROUND_HEIGHTS` (grass and ferns have
+// variation of their own).
+const LEAF_PLANT_TONE: f32 = 0.16;
+const LEAF_PLANT_HUE: f32 = 0.1;
 
 // Where a leaf is in its plant.
 struct Canopy {
@@ -1064,15 +1072,21 @@ fn leaf_canopy(world_position: vec3<f32>, middle: vec3<f32>, half_size: vec3<f32
 // to 1, a tree's foliage data; below 0 for none) does. Smooth, so a bent
 // card has no seams.
 fn leaf_tone(unflipped_normal: vec3<f32>, world_position: vec3<f32>, base_color: vec3<f32>,
-    mask: f32) -> vec3<f32> {
+    mask: f32, middle: vec3<f32>, tall: f32) -> vec3<f32> {
     let n = unflipped_normal;
+    // The whole plant's own tone and hue, -1 to 1 each, from where it stands.
+    let plant = fract(sin(vec2<f32>(dot(middle.xz, vec2<f32>(12.9898, 78.233)),
+        dot(middle.xz, vec2<f32>(39.3468, 11.135)))) * 43758.5453) * 2.0 - 1.0;
+    let plant_tone = plant.x * LEAF_PLANT_TONE * tall;
+    let plant_hue = (0.6 * plant.x + 0.4 * plant.y) * LEAF_PLANT_HUE * tall;
     let spray = select(sin(dot(world_position, vec3<f32>(1.13, 0.71, 1.37))), 2.0 * mask - 1.0,
         mask >= 0.0);
     let tone = 0.65 * sin(dot(n, vec3<f32>(41.3, 67.1, 29.7))) + 0.35 * spray;
     let hue = 0.65 * sin(dot(n, vec3<f32>(23.9, 13.7, 57.1))) + 0.35 * spray;
     // Olive one way, blue-green the other.
-    let tint = vec3<f32>(1.0 + LEAF_HUE_VARIATION * hue, 1.0, 1.0 - LEAF_HUE_VARIATION * hue);
-    return base_color * tint * (1.0 + LEAF_TONE_VARIATION * tone);
+    let tint = vec3<f32>(1.0 + LEAF_HUE_VARIATION * hue + plant_hue, 1.0,
+        1.0 - LEAF_HUE_VARIATION * hue - plant_hue);
+    return base_color * tint * (1.0 + LEAF_TONE_VARIATION * tone) * (1.0 + plant_tone);
 }
 
 // A leaf's light: reflected, and come through it from behind.
@@ -1102,7 +1116,7 @@ fn lit_leaf(
     let away = -crown / max(length(crown), 1e-4);
     let far = normalize(away + vec3<f32>(0.0, LEAF_SKY_WRAP, 0.0));
     let base_color = leaf_tone(normalize(in.normal), in.world_position, shaded.base_color,
-        in.foliage.y);
+        in.foliage.y, in.item_middle, 1.0 - low);
     // Darker toward its foot, where the plant shades itself, and deep in
     // its crown; a tree with its own baked occlusion (foliage W3b) has that
     // in `occlusion` already, worked out from its crown's real shape.

@@ -11,6 +11,10 @@ tags: [history]
 
 Architecture-level changes, newest first. Not every commit: the ones that changed how the engine is built, how it performs, or a decision. Git history (`git log --first-parent origin/main`) and PR descriptions have the rest.
 
+## 2026-12-05
+
+- **Trees differ from each other in leaf tone and hue** (`render/src/shader.wgsl` `leaf_tone`, `LEAF_PLANT_TONE`, `LEAF_PLANT_HUE`; Overgrown Street's realism pass): `leaf_tone` varied only each card by the way it faces, so a stand of one species was one flat green. Leaves now also take a brightness (±16%) and a hue shift toward yellow or blue-green (±10%) from a hash of their item's middle, faded in by height so ground plants and grass (which share `lit_leaf`) keep their own colours. No extra inputs or cost. `docs/rendering/models.md`.
+
 ## 2026-12-04
 
 - **Environment presets carry the whole look** (`anim/src/environment.rs`, `CAPTURED`, `PresetValue::of`): text values (the grade's `LookupTable`, `SkyImage`) are held and change half way like choices, and Save as preset also keeps exposure compensation, shadow softness, the Atmosphere's offset, aerial perspective and fog, and the grade's tints, balance, curve and lookup table, so two moods of one place (Overgrown Street's overcast and golden setups, the RDR2 look pass) switch completely.
