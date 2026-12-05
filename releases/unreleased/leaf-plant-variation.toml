@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Trees of one kind no longer share one flat green"
+details = "Each tree's leaves now take a slightly different brightness and hue from where it stands, so a stand of one species reads as many plants. Ground plants and grass keep their own colours."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = [769]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

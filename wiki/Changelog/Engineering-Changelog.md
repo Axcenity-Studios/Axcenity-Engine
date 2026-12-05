@@ -14,6 +14,7 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 ## 2026-12-05
 
 - **Weather-aware footsteps** (`sim/src/footsteps.rs`, `core/src/sound/footsteps.rs`, `audio/src/built_in.rs`, `assets/sounds/footsteps/`; Paul's request): characters' feet sound their steps by the ground (part material, material variant, maps or mesh name, a `FootstepSurface` attribute; Terrain layers blended by weight) and the weather there (eased Weather, WeatherVolumes, roofs and crowns, water), blending dry, wet, muddy, puddle, snow and slush layers. A new `footsteps` frame step after the Animators finds landings from the posed foot sockets (strides as a fallback); a new `SoundAction::PlayAt` plays spatial one-shots with no Sound. 68 CC0 takes (580 KB) are built into the program. `SoundService.Footsteps`, `FootstepVolume`. [Audio](../Engine-Systems/Audio.md#footsteps-2026-12-05), `docs/scripting/api-sound.md`.
+- **Trees differ from each other in leaf tone and hue** (`render/src/shader.wgsl` `leaf_tone`, `LEAF_PLANT_TONE`, `LEAF_PLANT_HUE`; Overgrown Street's realism pass): `leaf_tone` varied only each card by the way it faces, so a stand of one species was one flat green. Leaves now also take a brightness (±16%) and a hue shift toward yellow or blue-green (±10%) from a hash of their item's middle, faded in by height so ground plants and grass (which share `lit_leaf`) keep their own colours. No extra inputs or cost. `docs/rendering/models.md`.
 
 ## 2026-12-04
 
