@@ -131,7 +131,9 @@ impl EnvironmentTarget {
 }
 
 /// One value of a preset: a number, a switch, a color or vector (three
-/// numbers), or a choice by its item's name (`"Rain"`).
+/// numbers), or a choice by its item's name (`"Rain"`) or a text, such as
+/// the grade's `LookupTable` (a file in the project), which both read as a
+/// string.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum PresetValue {
@@ -143,7 +145,7 @@ pub enum PresetValue {
 
 impl PresetValue {
     /// `value` as a preset holds it, or `None` for a kind it can't hold
-    /// (text, most enums).
+    /// (most enums).
     pub fn of(value: &Value) -> Option<PresetValue> {
         Some(match value {
             Value::Number(n) => PresetValue::Number(*n),
@@ -153,6 +155,7 @@ impl PresetValue {
             Value::EnumItem(item) if keyed_choices(&item.enum_name).is_some() => {
                 PresetValue::Choice(item.item.clone())
             }
+            Value::String(text) => PresetValue::Choice(text.clone()),
             _ => return None,
         })
     }
@@ -169,6 +172,7 @@ impl PresetValue {
             (PresetValue::Triple([r, g, b]), Value::Color3(_)) => {
                 Value::Color3(Color3::new(*r, *g, *b))
             }
+            (PresetValue::Choice(text), Value::String(_)) => Value::String(text.clone()),
             (PresetValue::Choice(item), Value::EnumItem(like)) => {
                 let items = keyed_choices(&like.enum_name)?;
                 items.contains(&item.as_str()).then(|| {
@@ -289,11 +293,28 @@ fn like(target: EnvironmentTarget, name: &str) -> Option<&'static Value> {
 pub const CAPTURED: [(EnvironmentTarget, &[&str]); 6] = [
     (
         EnvironmentTarget::Lighting,
-        &["ClockTime", "Exposure", "EnvironmentIntensity"],
+        &[
+            "ClockTime",
+            "Exposure",
+            "ExposureCompensation",
+            "EnvironmentIntensity",
+            "ShadowSoftness",
+        ],
     ),
     (
         EnvironmentTarget::Atmosphere,
-        &["Density", "Haze", "Glare", "Color", "Decay"],
+        &[
+            "Density",
+            "Offset",
+            "Haze",
+            "Glare",
+            "Color",
+            "Decay",
+            "AerialPerspective",
+            "FogDensity",
+            "FogHeight",
+            "FogFalloff",
+        ],
     ),
     (
         EnvironmentTarget::Clouds,
@@ -311,7 +332,18 @@ pub const CAPTURED: [(EnvironmentTarget, &[&str]); 6] = [
     ),
     (
         EnvironmentTarget::ColorCorrection,
-        &["Saturation", "Brightness", "Contrast", "TintColor"],
+        &[
+            "Saturation",
+            "Brightness",
+            "Contrast",
+            "TintColor",
+            "ShadowTint",
+            "HighlightTint",
+            "Balance",
+            "Curve",
+            "CurvePivot",
+            "LookupTable",
+        ],
     ),
     (EnvironmentTarget::Workspace, &["GlobalWind"]),
 ];
@@ -390,6 +422,7 @@ impl EnvironmentPreset {
                     described(value),
                     match like {
                         Value::Number(_) => "a number".to_owned(),
+                        Value::String(_) => "a text".to_owned(),
                         Value::Bool(_) => "true or false".to_owned(),
                         Value::EnumItem(item) => format!(
                             "one of {}",
