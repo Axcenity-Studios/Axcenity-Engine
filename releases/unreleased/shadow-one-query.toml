@@ -1,0 +1,12 @@
+category = "performance"
+subsystem = "renderer"
+title = "Ray traced sun shadows under trees are faster"
+details = "A sun shadow ray stopped by a leaf no longer traces the scene a second time to measure the soft edge, saving up to about 0.9 ms under a forest canopy with no visible change."
+features = ["renderer.foliage"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
