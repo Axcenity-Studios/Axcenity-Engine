@@ -32,7 +32,7 @@ Tools for finding out why something misbehaves. For slowness see [Profiling](../
 
 | Tool | How |
 |---|---|
-| `RUST_LOG` | Both binaries default to `warn,wgpu_hal=error`; set `RUST_LOG=info` or a module filter |
+| `RUST_LOG` | Both binaries default to `warn,wgpu_hal=error,calloop::loop_logic=error` (the player adds `renetcode=off`): graphics driver chatter and calloop's Wayland timer warnings ("Received an event for non-existence source") are hidden; set `RUST_LOG=info` or a module filter |
 | Debug > Panic during Play | Debug builds: tests the Play crash path |
 | `AXCENITY_PHYSICS_VERIFY` | Debug builds: physics checks incremental sync against a full read |
 | `World::check_index` | Debug game tests run it every 60 frames |
