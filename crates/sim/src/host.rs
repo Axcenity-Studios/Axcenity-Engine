@@ -64,7 +64,7 @@ pub trait HostIo {
     /// Plays what scripts asked for and syncs the Sounds. Without an audio
     /// device, what they asked for is let go.
     fn audio(&mut self) {
-        let _ = self.sim().scripts.take_sound_actions();
+        let _ = self.sim().take_sound_actions();
     }
 
     /// Emits and moves the particles. Without drawing, emits are let go.

@@ -3,11 +3,11 @@ title: Audio
 type: system
 status: current
 implementation: implemented
-crates: [audio, core]
-source: [crates/audio/src/lib.rs, crates/audio/src/effects.rs, crates/core/src/sound.rs]
-docs: [docs/architecture/play-mode.md, docs/scripting/api-sound.md, crates/audio/CLAUDE.md]
-verified: 2026-11-11
-verified_commit: 19c7179d
+crates: [audio, core, sim]
+source: [crates/audio/src/lib.rs, crates/audio/src/effects.rs, crates/audio/src/built_in.rs, crates/core/src/sound.rs, crates/core/src/sound/footsteps.rs, crates/sim/src/footsteps.rs]
+docs: [docs/architecture/play-mode.md, docs/scripting/api-sound.md, crates/audio/CLAUDE.md, assets/sounds/footsteps/README.md]
+verified: 2026-12-05
+verified_commit: efae7ee
 tags: [system/audio]
 ---
 
@@ -37,9 +37,28 @@ flowchart LR
 
 `Sound.RollOffMode` (`Inverse`, `Linear`, `LinearSquare`, `InverseTapered`; curve in `core/src/sound/spatial.rs`): the audio engine sets each spatial track's volume itself every frame, gliding over 60 ms. `SoundService.Occlusion`: `sim::Occlusion` casts rays from the listener to playing spatial Sounds in earshot, counting anchored solid parts and Terrain in between (up to 3), at most 8 Sounds and 6 rays each per frame, and hands the result to `GameAudio::set_walls`. The dedicated server skips it.
 
+## Footsteps (2026-12-05)
+
+Characters' feet make sounds by the ground and the weather, with no script.
+
+```mermaid
+flowchart LR
+  AN[animators step: foot sockets posed] --> FS["footsteps step<br/>sim::Footsteps"]
+  FS -->|ray down| G["ground: part's FootstepSurface,<br/>MaterialVariant, maps, Material;<br/>Terrain layers by weight"]
+  FS -->|eased Weather, WeatherVolumes,<br/>ray up for a roof, water| W[StepWeather]
+  G --> L["core::sound::footsteps::layers<br/>dry + wet / mud / puddle / snow / slush"]
+  W --> L
+  L --> A["SoundAction::PlayAt per layer"]
+  A -->|next frame's audio step| K["AudioEngine::play_at<br/>spatial one-shot + zone reverb"]
+```
+
+- **Finding steps**: `sim::Footsteps` (a frame step after `animators`, player, editor Play and test runner) watches each controller's character: a foot socket (Attachment with a `Bone` of `LeftFoot`/`RightFoot`) coming back down to the lowest it has been over the body's bottom after lifting is a step; without posed feet (or when they don't move) a step every stride; a landing is both feet. Two rays a step at most (ground, roof), none while standing.
+- **The blend** is plain data in `core` (`footsteps::layers`): surfaces by share, then wetness (wet slap, mud, dulling, puddle splashes past ~0.55), snow (crunch from a dusting, hides the ground by 0.2 units), slush, wading, and tread by gait.
+- **Playing**: `SoundAction::PlayAt` is a spatial one-shot with no Sound Instance (default `Inverse` roll-off 8 to 100 units, zone reverb, a SoundGroup if given), capped at 32. The 68 CC0 takes are built into the program (`built_in.rs`, `builtin:footsteps/` ids); a game overrides a set with Sounds in SoundService's `Footsteps` Folder. Settings: `SoundService.Footsteps`, `FootstepVolume`, attributes `Footsteps`/`FootstepVolume` on a character and `FootstepSurface` on parts, Models and TerrainLayers. `docs/scripting/api-sound.md` (Footsteps).
+
 ## Dependencies
 
-`core`, `assets` (sound files via `Assets::read_file`), `kira`, `mint`. Never reads project files directly.
+`core`, `assets` (sound files via `Assets::read_file`), `kira`, `mint`. Never reads project files directly. The footsteps' finder lives in `sim` (physics rays, `terrain` layer weights), which must not link `kira`.
 
 ## Performance
 
@@ -47,12 +66,13 @@ flowchart LR
 
 ## Testing
 
-`crates/audio/src/render_tests.rs` hears the output through a capture backend (`AudioEngine` is generic over the backend). 18 tests.
+`crates/audio/src/render_tests.rs` hears the output through a capture backend (`AudioEngine` is generic over the backend), including `PlayAt`'s distance, group and cap. Footsteps: `core`'s `sound::footsteps` tests (the blend, every take ships), `audio`'s `built_in` test (every take decodes) and `sim`'s `footsteps_tests` (strides, posed feet, rain, snow, a roof, overrides).
 
 ## Limitations
 
 - No HRTF; stereo panning only. Occlusion is ray-counted walls, not a sound-propagation model.
 - A file that can't be played is reported once, not every frame.
+- Footsteps: puddles are guessed from wetness, not read from the drawn hollows (`scene`'s weather field is the GPU's); shelter is one ray up, so an open doorway under a roof edge counts as covered; ice and glass sound like concrete (no CC0 takes yet); prints already pressed in the snow don't change the crunch.
 
 ## Related documentation
 

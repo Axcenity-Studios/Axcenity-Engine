@@ -61,6 +61,7 @@ pub(crate) static STANDARD: &[Step] = &[
     step("particles",         Stage::PreAnimation,   GAME, particles),
 
     step("animators",         Stage::Animation,      GAME, animators),
+    step("footsteps",         Stage::Animation,      GAME, footsteps),
     step("tools.place",       Stage::Animation,      GAME, tools_place),
 
     step("levels.loaded",     Stage::PreRender,      GAME, levels_loaded),
@@ -415,6 +416,23 @@ fn animators(ctx: &mut FrameCtx) {
     for error in errors {
         ctx.io.animator_error(error);
     }
+}
+
+/// Feet that came down on the pose just made sound their steps, which the
+/// next frame's audio plays (`footsteps.rs`).
+fn footsteps(ctx: &mut FrameCtx) {
+    let sim = ctx.io.sim();
+    if sim.paused() {
+        return;
+    }
+    let listener = sim.scripts.camera_view().map(|(position, _)| position);
+    sim.footsteps.step(
+        &sim.world,
+        &sim.assets,
+        &sim.characters,
+        listener,
+        ctx.seconds as f32,
+    );
 }
 
 /// Tools in hand follow the posed hands, and a camera at the eyes the
