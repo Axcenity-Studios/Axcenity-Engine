@@ -24,6 +24,8 @@ const PROFILE_HEAD: u32 = 3u;
 
 // The thatch narrows away between these shares of a layer's MaxDistance.
 const GRASS_THATCH_FADE: vec2<f32> = vec2<f32>(0.35, 0.65);
+// And it narrows away where the grass is thinner than these shares of full.
+const GRASS_THATCH_FILL: vec2<f32> = vec2<f32>(0.3, 0.75);
 
 // Blades a tuft has and quads along each, near and far, by kind. Must
 // match `SHAPES` in renderer/grass.rs.
@@ -270,7 +272,12 @@ fn tuft_blade(root: vec3<f32>, packed: u32, k: u32, count: u32, height: f32, wid
         // hide the ground anyway.
         let away = distance(root.xz, grass_field.eye.xz) / max(grass_field.shape.w, 1.0);
         let far_off = smoothstep(GRASS_THATCH_FADE.x, GRASS_THATCH_FADE.y, away);
-        blade.width = step * (1.0 + 0.3 * q.x) * (1.0 - snowed) * (1.0 - far_off);
+        // Where the grass is thin (a painted edge, between clumps) it
+        // narrows away too: a few tufts standing on bare earth have no mat
+        // of litter round them, and lit as deep in the grass each thatch
+        // was a dark disc on the dirt (Overgrown Street, 2026-12-05).
+        let thin = smoothstep(GRASS_THATCH_FILL.x, GRASS_THATCH_FILL.y, tuft_fill(packed));
+        blade.width = step * (1.0 + 0.3 * q.x) * (1.0 - snowed) * (1.0 - far_off) * thin;
         blade.profile = PROFILE_LEAF;
         let litter = mix(grass_field.root_color.rgb * tint, grass_field.dry_color.rgb * 0.6,
             0.3 + 0.6 * dryness);
@@ -328,15 +335,6 @@ fn grass_cover_light(depth: f32, cover: f32) -> vec2<f32> {
 }
 // The least of the sky that reaches the ground under the thickest grass.
 const GRASS_DEEP_SKY: f32 = 0.5;
-
-// How full the grass round `place` is (0 to 1): bare and thin between its
-// clumps, as the placing pass thins it (`place_tuft`).
-fn grass_cover_at(place: vec2<f32>) -> f32 {
-    // The clumps' first octave alone (the placing pass's `grass_noise2`):
-    // close enough for shade, at half the cost a corner.
-    let clump = grass_noise(place / max(grass_field.form.y, 0.5), grass_seed());
-    return mix(1.0, smoothstep(0.28, 0.62, clump), grass_field.form.x);
-}
 
 // Wind over grass (docs/rendering/grass.md): how far, in radians, the
 // grass at `root` bends over by its tip, downwind. A steady lean from the
@@ -452,7 +450,7 @@ fn vs_grass(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instanc
     // foliage data.
     let top = height * 0.9;
     let depth = max(top - (world.y - tuft.root.y), 0.0);
-    let light = grass_cover_light(depth, grass_cover_at(tuft.root.xz));
+    let light = grass_cover_light(depth, tuft_fill(tuft.packed));
     out.rise = light.x;
     out.foliage = vec2<f32>(light.y, -1.0);
     return out;
