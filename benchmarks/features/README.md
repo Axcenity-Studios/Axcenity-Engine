@@ -13,11 +13,11 @@ Graphics settings files for `axcenity-player --graphics <file>`: each holds a be
 
 The presets alone (Low to Ultra) are run with `--quality`, not a file.
 
-The `owner-*` files are the owner's editor settings (Ultra, shadows Ultra to 300 studs, TAA, reflection quality Ultra, contact shadows, an 8 GB texture budget) in the four configurations his frame rate targets of 2026-11-25 name. `baselines.json`'s `homestead-*` runs draw Desert Homestead with them at 1996 × 998 (`docs/rendering/performance.md`, "Encoding on several threads, and one query a ray").
+The `owner-*` files are the owner's editor settings (Ultra, shadows Ultra to 300 studs, TAA, reflection quality Ultra, contact shadows, an 8 GB texture budget) in the four configurations his frame rate targets of 2026-11-25 name. Ray traced shadows are Medium (2 rays a pixel) since 2026-12-05, the owner's choice after Overgrown Street's golden-hour look measured 4 rays at 35.1 and 2 at 38.7 frames a second at its spawn, 0.1 to 0.5% of pixels changed; they were High (4) before, so `homestead-*` baselines recorded earlier ran at High. `baselines.json`'s `homestead-*` runs draw Desert Homestead with them at 1996 × 998 (`docs/rendering/performance.md`, "Encoding on several threads, and one query a ray").
 
 | File | Configuration | Target |
 |---|---|---|
 | `owner-ultra.json` | Standard Ultra: no ray tracing, no real-time GI | 120 frames a second |
 | `owner-ultra-gi.json` | Advanced lighting: real-time GI, no rays | 90 |
-| `owner-rt-shadows-ao.json` | Ray traced shadows and ambient occlusion at High | 90 |
+| `owner-rt-shadows-ao.json` | Ray traced shadows (Medium) and ambient occlusion at High | 90 |
 | `owner-rt-all.json` | Ray traced reflections at High as well (what he runs) | 60 (100 for Desert Homestead) |

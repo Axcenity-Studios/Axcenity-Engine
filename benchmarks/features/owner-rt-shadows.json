@@ -9,5 +9,5 @@
   "contact_shadows": true,
   "realtime_gi": true,
   "ray_tracing": true,
-  "ray_traced_shadows": "High"
+  "ray_traced_shadows": "Medium"
 }
