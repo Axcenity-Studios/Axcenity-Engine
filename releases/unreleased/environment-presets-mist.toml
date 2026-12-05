@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "animation"
+title = "Environment presets also switch sun rays, mist and exposure range"
+details = "A saved environment preset now holds the Sun Rays effect, the air's Fog effect (including a mist placed in a Graphics Volume), the exposure range, the ground colour and the sky image, so two moods of one place each fit in one preset."
+features = ["animation.environment-presets"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
