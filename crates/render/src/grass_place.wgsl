@@ -163,7 +163,7 @@ fn place_tuft(cell: vec2<i32>, step: f32) {
     }
     let dryness = grass_dryness_at(place);
     let kind = kind_at(place, h.w, dryness);
-    let tuft_seed = grass_pcg(word + 41u) & 0xffffu;
+    let tuft_seed = grass_pcg(word + 41u) & TUFT_SEED_MASK;
     let tall = grass_tall(place, tuft_seed);
     let height = grass_field.shape.x * tall;
     // Shrinks into the ground over the last fifth of its reach.
@@ -187,7 +187,7 @@ fn place_tuft(cell: vec2<i32>, step: f32) {
     let slot = atomicAdd(&draws[bucket].instance_count, 1u);
     if slot < bucket_capacity(bucket) {
         tufts[bucket_base(bucket) + slot] = Tuft(root,
-            pack_tuft(kind, far, fade, widen, tuft_seed));
+            pack_tuft(kind, far, fade, widen, groundy.y * patchy, tuft_seed));
     }
 }
 
