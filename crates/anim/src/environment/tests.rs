@@ -398,6 +398,63 @@ fn applying_sets_every_kind_of_value_and_capture_reads_them_back() {
 }
 
 #[test]
+fn a_captured_look_carries_the_whole_grade_and_the_airs_fog() {
+    // Two moods of one place differ in the grade's tints, curve and lookup
+    // table and in the air's fog as much as in the sky: saving one and
+    // applying it over the other must bring all of it back.
+    let mut golden = world();
+    let grade = ColorCorrection.find(&golden).unwrap();
+    let air = Atmosphere.find(&golden).unwrap();
+    for (id, name, value) in [
+        (
+            grade,
+            "ShadowTint",
+            Value::Color3(Color3::new(0.9, 0.95, 1.05)),
+        ),
+        (grade, "Curve", Value::Number(0.2)),
+        (
+            grade,
+            "LookupTable",
+            Value::String("assets/grading/warm.cube".into()),
+        ),
+        (air, "AerialPerspective", Value::Number(0.8)),
+        (air, "FogDensity", Value::Number(0.3)),
+    ] {
+        golden.set_property(id, name, value).unwrap();
+    }
+    let look = capture(&golden);
+    let text = look.to_json();
+    assert!(
+        text.contains("\"LookupTable\": \"assets/grading/warm.cube\""),
+        "{text}"
+    );
+
+    let mut overcast = world();
+    apply_preset(
+        &mut overcast,
+        &EnvironmentPreset::from_json(&text).unwrap(),
+        |_, _| false,
+    );
+    assert_eq!(capture(&overcast), look);
+    assert_eq!(
+        value(&overcast, ColorCorrection, "LookupTable"),
+        Value::String("assets/grading/warm.cube".into())
+    );
+    // Text changes half way, as a choice does.
+    let plain = capture(&world());
+    let early = blend(&plain, &look, 0.4, ClockTurn::Shortest);
+    let late = blend(&plain, &look, 0.6, ClockTurn::Shortest);
+    assert_eq!(
+        early.get(ColorCorrection, "LookupTable"),
+        Some(&PresetValue::Choice(String::new()))
+    );
+    assert_eq!(
+        late.get(ColorCorrection, "LookupTable"),
+        look.get(ColorCorrection, "LookupTable")
+    );
+}
+
+#[test]
 fn a_preset_file_round_trips_and_a_bad_one_says_why() {
     let mut dusk = EnvironmentPreset::new();
     dusk.set(Lighting, "ClockTime", PresetValue::Number(18.25));
@@ -441,11 +498,17 @@ fn a_preset_file_round_trips_and_a_bad_one_says_why() {
         bad(r#"{"format_version": 1, "Weather": {"Precipitation": "Frogs"}}"#)
             .contains("None, Rain, Snow")
     );
-    // Text can't be blended, so a preset doesn't hold it.
-    assert!(
-        bad(r#"{"format_version": 1, "Lighting": {"SkyImage": "a.hdr"}}"#)
-            .contains("Lighting.SkyImage")
+    // Text, such as the grade's lookup table, changes half way as a
+    // choice does; a number where text goes is refused.
+    let graded = EnvironmentPreset::from_json(
+        r#"{"format_version": 1, "ColorCorrectionEffect": {"LookupTable": "assets/grading/warm.cube"}}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        graded.get(ColorCorrection, "LookupTable"),
+        Some(&PresetValue::Choice("assets/grading/warm.cube".into()))
     );
+    assert!(bad(r#"{"format_version": 1, "Lighting": {"SkyImage": 3}}"#).contains("takes a text"));
     // Of the Workspace, only the wind.
     assert!(bad(r#"{"format_version": 1, "Workspace": {"Gravity": 10}}"#).contains("Gravity"));
     assert!(bad(r#"{"format_version": 1, "Sky": {}}"#).contains("Sky"));
