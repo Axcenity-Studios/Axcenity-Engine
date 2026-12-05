@@ -2,8 +2,9 @@
 //! name, blended from one to the next.
 //!
 //! A preset ([`EnvironmentPreset`]) holds values of Lighting, its first
-//! Atmosphere, Clouds, Weather and ColorCorrectionEffect, and the
-//! Workspace's `GlobalWind`. A value it leaves out is one it doesn't touch.
+//! Atmosphere, Clouds, Weather, ColorCorrectionEffect and SunRaysEffect, the
+//! air's FogEffect ([`EnvironmentTarget::Fog`]), and the Workspace's
+//! `GlobalWind`. A value it leaves out is one it doesn't touch.
 //! Six are built in ([`BUILT_IN`]: Clear, Evening, Overcast, Storm, SnowDay
 //! and SnowNight); a project's own are files,
 //! `assets/environments/<name>.environment.json`, and one named like a
@@ -76,16 +77,24 @@ pub enum EnvironmentTarget {
     ColorCorrection,
     /// The Workspace (its `GlobalWind`).
     Workspace,
+    /// Lighting's first SunRaysEffect.
+    SunRays,
+    /// The air's FogEffect: Lighting's first, or else the first in the
+    /// Workspace (parents before their children), such as a mist in a
+    /// GraphicsVolume over a valley.
+    Fog,
 }
 
 impl EnvironmentTarget {
-    pub const ALL: [EnvironmentTarget; 6] = [
+    pub const ALL: [EnvironmentTarget; 8] = [
         EnvironmentTarget::Lighting,
         EnvironmentTarget::Atmosphere,
         EnvironmentTarget::Clouds,
         EnvironmentTarget::Weather,
         EnvironmentTarget::ColorCorrection,
         EnvironmentTarget::Workspace,
+        EnvironmentTarget::SunRays,
+        EnvironmentTarget::Fog,
     ];
 
     pub fn class(self) -> ClassName {
@@ -96,6 +105,8 @@ impl EnvironmentTarget {
             EnvironmentTarget::Weather => ClassName::Weather,
             EnvironmentTarget::ColorCorrection => ClassName::ColorCorrectionEffect,
             EnvironmentTarget::Workspace => ClassName::Workspace,
+            EnvironmentTarget::SunRays => ClassName::SunRaysEffect,
+            EnvironmentTarget::Fog => ClassName::FogEffect,
         }
     }
 
@@ -108,6 +119,8 @@ impl EnvironmentTarget {
             EnvironmentTarget::Weather => "Weather",
             EnvironmentTarget::ColorCorrection => "ColorCorrectionEffect",
             EnvironmentTarget::Workspace => "Workspace",
+            EnvironmentTarget::SunRays => "SunRaysEffect",
+            EnvironmentTarget::Fog => "FogEffect",
         }
     }
 
@@ -119,12 +132,18 @@ impl EnvironmentTarget {
             EnvironmentTarget::Workspace => Some(world.workspace()),
             _ => {
                 let class = self.class();
-                world
+                let is_one =
+                    |id: &InstanceId| world.get(*id).is_some_and(|child| child.class() == class);
+                let in_lighting = world
                     .get(world.lighting())?
                     .children()
                     .iter()
                     .copied()
-                    .find(|&id| world.get(id).is_some_and(|child| child.class() == class))
+                    .find(is_one);
+                if in_lighting.is_some() || self != EnvironmentTarget::Fog {
+                    return in_lighting;
+                }
+                world.descendants_iter(world.workspace()).find(is_one)
             }
         }
     }
@@ -242,6 +261,18 @@ pub struct EnvironmentPreset {
         skip_serializing_if = "BTreeMap::is_empty"
     )]
     pub workspace: PresetValues,
+    #[serde(
+        rename = "SunRaysEffect",
+        default,
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
+    pub sun_rays: PresetValues,
+    #[serde(
+        rename = "FogEffect",
+        default,
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
+    pub fog: PresetValues,
 }
 
 impl Default for EnvironmentPreset {
@@ -254,6 +285,8 @@ impl Default for EnvironmentPreset {
             weather: PresetValues::new(),
             color_correction: PresetValues::new(),
             workspace: PresetValues::new(),
+            sun_rays: PresetValues::new(),
+            fog: PresetValues::new(),
         }
     }
 }
@@ -290,14 +323,18 @@ fn like(target: EnvironmentTarget, name: &str) -> Option<&'static Value> {
 
 /// The properties [`capture`] reads: the look, not the settings around it
 /// (shadows, the Weather's `TransitionTime` and masks stay the world's).
-pub const CAPTURED: [(EnvironmentTarget, &[&str]); 6] = [
+pub const CAPTURED: [(EnvironmentTarget, &[&str]); 8] = [
     (
         EnvironmentTarget::Lighting,
         &[
             "ClockTime",
             "Exposure",
             "ExposureCompensation",
+            "MinExposure",
+            "MaxExposure",
             "EnvironmentIntensity",
+            "GroundColor",
+            "SkyImage",
             "ShadowSoftness",
         ],
     ),
@@ -346,6 +383,22 @@ pub const CAPTURED: [(EnvironmentTarget, &[&str]); 6] = [
         ],
     ),
     (EnvironmentTarget::Workspace, &["GlobalWind"]),
+    (
+        EnvironmentTarget::SunRays,
+        &["Enabled", "Intensity", "Spread"],
+    ),
+    (
+        EnvironmentTarget::Fog,
+        &[
+            "Enabled",
+            "Color",
+            "Start",
+            "End",
+            "Density",
+            "Glare",
+            "HeightFalloff",
+        ],
+    ),
 ];
 
 impl EnvironmentPreset {
@@ -362,6 +415,8 @@ impl EnvironmentPreset {
             EnvironmentTarget::Weather => &self.weather,
             EnvironmentTarget::ColorCorrection => &self.color_correction,
             EnvironmentTarget::Workspace => &self.workspace,
+            EnvironmentTarget::SunRays => &self.sun_rays,
+            EnvironmentTarget::Fog => &self.fog,
         }
     }
 
@@ -373,6 +428,8 @@ impl EnvironmentPreset {
             EnvironmentTarget::Weather => &mut self.weather,
             EnvironmentTarget::ColorCorrection => &mut self.color_correction,
             EnvironmentTarget::Workspace => &mut self.workspace,
+            EnvironmentTarget::SunRays => &mut self.sun_rays,
+            EnvironmentTarget::Fog => &mut self.fog,
         }
     }
 
@@ -843,8 +900,8 @@ fn read(
 }
 
 /// The world's look as a preset: the properties in [`CAPTURED`] of
-/// Lighting, of the Atmosphere, Clouds, Weather and ColorCorrectionEffect
-/// it has, and the wind.
+/// Lighting, of the Atmosphere, Clouds, Weather, ColorCorrectionEffect and
+/// SunRaysEffect it has, of the air's FogEffect, and the wind.
 pub fn capture(world: &World) -> EnvironmentPreset {
     read(
         world,

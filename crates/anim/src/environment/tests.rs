@@ -1007,3 +1007,66 @@ fn a_transition_eases_from_how_the_world_is_and_another_takes_over_from_there() 
         vec![Atmosphere, Clouds, Weather, ColorCorrection]
     );
 }
+
+#[test]
+fn a_look_carries_its_sun_rays_and_a_valleys_mist() {
+    // Overgrown Street's two moods differ in their shafts of light and in
+    // a mist that lies in a GraphicsVolume over the valley, not in
+    // Lighting: a captured look must carry both, and applying it must find
+    // them where they are.
+    fn moody() -> World {
+        let mut world = world();
+        let rays = world.create(ClassName::SunRaysEffect).unwrap();
+        world.set_parent(rays, Some(world.lighting())).unwrap();
+        let valley = world.create(ClassName::Part).unwrap();
+        world.set_parent(valley, Some(world.workspace())).unwrap();
+        let volume = world.create(ClassName::GraphicsVolume).unwrap();
+        world.set_parent(volume, Some(valley)).unwrap();
+        let mist = world.create(ClassName::FogEffect).unwrap();
+        world.set_name(mist, "Mist").unwrap();
+        world.set_parent(mist, Some(volume)).unwrap();
+        world
+    }
+    let mut golden = moody();
+    let rays = EnvironmentTarget::SunRays.find(&golden).unwrap();
+    let mist = EnvironmentTarget::Fog.find(&golden).unwrap();
+    assert_eq!(golden.get(mist).unwrap().name(), "Mist");
+    for (id, name, value) in [
+        (rays, "Intensity", Value::Number(0.15)),
+        (mist, "Density", Value::Number(0.0015)),
+        (mist, "Color", Value::Color3(Color3::new(1.0, 0.85, 0.64))),
+        (golden.lighting(), "MaxExposure", Value::Number(4.5)),
+        (
+            golden.lighting(),
+            "GroundColor",
+            Value::Color3(Color3::new(0.32, 0.27, 0.18)),
+        ),
+    ] {
+        golden.set_property(id, name, value).unwrap();
+    }
+    let look = capture(&golden);
+    assert_eq!(
+        look.number(EnvironmentTarget::SunRays, "Intensity"),
+        Some(0.15)
+    );
+    assert_eq!(look.number(EnvironmentTarget::Fog, "Density"), Some(0.0015));
+
+    let mut overcast = moody();
+    apply_preset(
+        &mut overcast,
+        &EnvironmentPreset::from_json(&look.to_json()).unwrap(),
+        |_, _| false,
+    );
+    assert_eq!(capture(&overcast), look);
+    assert_eq!(number(&overcast, EnvironmentTarget::Fog, "Density"), 0.0015);
+    assert_eq!(number(&overcast, Lighting, "MaxExposure"), 4.5);
+
+    // A FogEffect in Lighting is the air's before any in the Workspace.
+    let air = overcast.create(ClassName::FogEffect).unwrap();
+    overcast.set_parent(air, Some(overcast.lighting())).unwrap();
+    assert_eq!(EnvironmentTarget::Fog.find(&overcast), Some(air));
+    // A world without them leaves their values unused.
+    let mut plain = world();
+    apply_preset(&mut plain, &look, |_, _| false);
+    assert!(EnvironmentTarget::Fog.find(&plain).is_none());
+}
