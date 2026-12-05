@@ -32,6 +32,7 @@
 pub use axcenity_core::sound as mix;
 pub use axcenity_core::sound::SoundAction;
 
+mod built_in;
 mod effects;
 
 use std::collections::{HashMap, HashSet};
@@ -70,6 +71,9 @@ const SPATIALIZATION_STRENGTH: f32 = 0.75;
 /// How long a spatial Sound's distance and wall changes take to apply, so
 /// they never click.
 const ATTENUATION_GLIDE: Duration = Duration::from_millis(60);
+/// The most sounds [`SoundAction::PlayAt`] plays at once (footsteps of a
+/// crowd); past it the oldest stops.
+const MOST_ONE_SHOTS: usize = 32;
 
 #[derive(Debug, Error)]
 pub enum AudioError {
@@ -175,7 +179,9 @@ impl GameAudio {
         let wants_sound = actions.iter().any(|action| {
             matches!(
                 action,
-                SoundAction::Play { .. } | SoundAction::PlayOnce { .. }
+                SoundAction::Play { .. }
+                    | SoundAction::PlayOnce { .. }
+                    | SoundAction::PlayAt { .. }
             )
         }) || sounds(world).any(|(_, sound)| SoundProperties::of(sound).playing);
         if self.engine.is_none() && wants_sound && !self.failed {
@@ -496,6 +502,19 @@ pub struct AudioEngine<B: Backend = DefaultBackend> {
     walls: HashMap<InstanceId, u32>,
     /// A file heard on its own, from no Sound ([`AudioEngine::play_file`]).
     file: Option<StaticSoundHandle>,
+    /// Sounds played at a place, belonging to no Sound
+    /// ([`SoundAction::PlayAt`]), oldest first, until they end.
+    one_shots: Vec<OneShot>,
+}
+
+/// A sound [`SoundAction::PlayAt`] started, with the track it plays on.
+struct OneShot {
+    handle: StaticSoundHandle,
+    // Only held: dropping it removes the track.
+    #[allow(dead_code)]
+    track: SpatialTrackHandle,
+    #[allow(dead_code)]
+    zone: ZoneReverb,
 }
 
 impl AudioEngine {
@@ -559,6 +578,7 @@ where
             monitor: Monitor::default(),
             walls: HashMap::new(),
             file: None,
+            one_shots: Vec::new(),
         })
     }
 
@@ -658,6 +678,26 @@ where
                         message: err.to_string(),
                     })
             }
+            SoundAction::PlayAt {
+                sound_id,
+                position,
+                volume,
+                speed,
+                min_distance,
+                max_distance,
+                group,
+            } => {
+                self.sync_mix(world);
+                self.play_at(
+                    &sound_id,
+                    vector3(position),
+                    volume,
+                    speed,
+                    (min_distance, max_distance),
+                    group,
+                    assets,
+                )
+            }
             SoundAction::Play {
                 instance,
                 sound_id,
@@ -733,6 +773,8 @@ where
         self.settled.retain(|&id| world.contains(id));
 
         self.sync_mix(world);
+        self.one_shots
+            .retain(|shot| shot.handle.state() != PlaybackState::Stopped);
         for (id, sound) in sounds(world) {
             let wanted = SoundProperties::read(world, id, sound);
             self.sync_one(id, wanted, assets, update);
@@ -1109,6 +1151,80 @@ where
         Ok(())
     }
 
+    /// Plays `sound_id` once at `position` ([`SoundAction::PlayAt`]): on a
+    /// spatial track of its own, as loud as the default roll-off makes it
+    /// at its distance from the listener now, with the zone reverb.
+    #[allow(clippy::too_many_arguments)]
+    fn play_at(
+        &mut self,
+        sound_id: &str,
+        position: [f32; 3],
+        volume: f64,
+        speed: f64,
+        (min, max): (f32, f32),
+        group: Option<InstanceId>,
+        assets: &Assets,
+    ) -> Result<(), AudioError> {
+        if !volume.is_finite() || volume < 0.0 {
+            return Err(AudioError::InvalidVolume);
+        }
+        self.one_shots
+            .retain(|shot| shot.handle.state() != PlaybackState::Stopped);
+        if self.one_shots.len() >= MOST_ONE_SHOTS {
+            let mut oldest = self.one_shots.remove(0);
+            oldest.handle.stop(Tween::default());
+        }
+        let (min_distance, max_distance) = rolloff(f64::from(min), f64::from(max));
+        let position = position.map(finite);
+        let listener = self.listener_position;
+        let distance = ((position[0] - listener.x).powi(2)
+            + (position[1] - listener.y).powi(2)
+            + (position[2] - listener.z).powi(2))
+        .sqrt();
+        let heard = RollOff::default().gain(distance, min_distance, max_distance);
+        if heard <= 1e-4 {
+            // Out of earshot: nothing to play.
+            return Ok(());
+        }
+        let gain = self.monitor.sound_gain(&self.groups, group);
+        let data = self
+            .sound_data(sound_id, assets)?
+            .volume(decibels(volume * gain))
+            .playback_rate(speed.clamp(0.01, 20.0));
+        let failed = |message: String| AudioError::Play {
+            sound_id: sound_id.to_owned(),
+            message,
+        };
+        let mut builder = SpatialTrackBuilder::new()
+            .sound_capacity(1)
+            .distances(SpatialTrackDistances {
+                min_distance,
+                max_distance,
+            })
+            .attenuation_function(None)
+            .volume(Decibels(amplitude_db(heard)))
+            .spatialization_strength(SPATIALIZATION_STRENGTH);
+        let zone = ZoneReverb::build(&mut builder, self.zone.reverb, self.zone.blend);
+        let parent = group.and_then(|group| self.buses.get_mut(&group));
+        let mut track = match parent {
+            Some(bus) => {
+                bus.track
+                    .add_spatial_sub_track(&self.listener, mint_vec(position), builder)
+            }
+            None => self
+                .manager
+                .add_spatial_sub_track(&self.listener, mint_vec(position), builder),
+        }
+        .map_err(|err| failed(err.to_string()))?;
+        let handle = track.play(data).map_err(|err| failed(err.to_string()))?;
+        self.one_shots.push(OneShot {
+            handle,
+            track,
+            zone,
+        });
+        Ok(())
+    }
+
     /// The decoded file `sound_id`, read and decoded the first time it's played.
     fn sound_data(
         &mut self,
@@ -1123,6 +1239,11 @@ where
                 sound_id: String::new(),
                 message: "SoundId is empty".to_owned(),
             });
+        }
+        if let Some(bytes) = built_in::built_in(sound_id) {
+            let data = decode_sound(sound_id, bytes.to_vec())?;
+            self.decoded.insert(sound_id.to_owned(), data.clone());
+            return Ok(data);
         }
         let bytes = assets
             .read_file(sound_id)

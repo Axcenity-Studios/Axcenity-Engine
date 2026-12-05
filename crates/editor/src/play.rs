@@ -993,7 +993,7 @@ impl Session {
     }
 
     fn apply_audio(&mut self, camera: CameraState, output: &mut Output) {
-        let mut actions = self.sim.scripts.take_sound_actions();
+        let mut actions = self.sim.take_sound_actions();
         actions.append(&mut self.ui_sounds);
         let listener = axcenity_audio::Listener::from_view(camera.position, camera.orientation);
         let walls = self
@@ -1168,7 +1168,7 @@ impl HostIo for PlayHost<'_> {
             let listener = session.listener(self.camera);
             session.apply_audio(listener, self.output);
         } else {
-            drop(session.sim.scripts.take_sound_actions());
+            drop(session.sim.take_sound_actions());
             session.ui_sounds.clear();
         }
     }

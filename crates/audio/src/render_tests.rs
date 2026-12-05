@@ -447,3 +447,72 @@ fn a_file_plays_on_its_own_until_it_ends_or_is_stopped() {
     assert!(matches!(err, Err(AudioError::Decode { .. })), "{err:?}");
     assert!(!rig.engine.file_playing());
 }
+
+/// A sound played at a place (a footstep, `SoundAction::PlayAt`).
+fn play_at(rig: &mut Rig, x: f32, volume: f64, group: Option<InstanceId>) {
+    let action = SoundAction::PlayAt {
+        sound_id: NOISE.to_owned(),
+        position: Vector3::new(x, 0.0, 0.0),
+        volume,
+        speed: 1.0,
+        min_distance: 5.0,
+        max_distance: 60.0,
+        group,
+    };
+    let (world, assets) = (&rig.world, &rig.assets);
+    rig.engine.apply(action, world, assets).unwrap();
+}
+
+#[test]
+fn a_sound_played_at_a_place_fades_with_distance_follows_its_group_and_ends() {
+    let mut rig = Rig::new();
+    rig.engine
+        .set_listener(Listener::from_view(Vector3::default(), Vector3::default()));
+
+    play_at(&mut rig, 2.0, 1.0, None);
+    let near = rms(&rig.play(0.25));
+    assert!(near > 0.05, "heard close by: {near}");
+
+    // Twice the min distance away is half as loud (Inverse roll-off).
+    let _ = rig.play(1.0);
+    play_at(&mut rig, 10.0, 1.0, None);
+    let farther = rms(&rig.play(0.25));
+    let _ = rig.play(1.0);
+    assert!(
+        (farther / near - 0.5).abs() < 0.1,
+        "half as loud at twice the min distance: {farther} vs {near}"
+    );
+
+    // Out of earshot, nothing plays at all.
+    let _ = rig.play(1.0);
+    play_at(&mut rig, 80.0, 1.0, None);
+    assert!(rig.engine.one_shots.is_empty());
+    assert!(rms(&rig.play(0.25)) < 1e-4);
+
+    // Through a SoundGroup, at the group's volume.
+    let service = rig.world.sound_service();
+    let quiet = rig.add(ClassName::SoundGroup, "Footsteps", service);
+    rig.set(quiet, "Volume", Value::Number(0.25));
+    rig.sync();
+    play_at(&mut rig, 2.0, 1.0, Some(quiet));
+    let grouped = rms(&rig.play(0.25));
+    assert!(
+        (grouped / near - 0.25).abs() < 0.06,
+        "at the group's volume: {grouped} vs {near}"
+    );
+
+    // Each plays to its end and is let go.
+    let _ = rig.play(1.0);
+    rig.sync();
+    assert!(rig.engine.one_shots.is_empty());
+    assert!(rms(&rig.play(0.25)) < 1e-4);
+}
+
+#[test]
+fn a_crowd_of_footsteps_keeps_only_the_newest_playing() {
+    let mut rig = Rig::new();
+    for _ in 0..MOST_ONE_SHOTS + 5 {
+        play_at(&mut rig, 1.0, 0.1, None);
+    }
+    assert_eq!(rig.engine.one_shots.len(), MOST_ONE_SHOTS);
+}
