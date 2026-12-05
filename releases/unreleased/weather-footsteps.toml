@@ -1,0 +1,9 @@
+category = "feature"
+subsystem = "audio"
+title = "Characters make footstep sounds that follow the ground and the weather"
+details = "Every character now makes a sound each time a foot lands, picked from the ground under that foot: concrete, wood, metal, grass, dirt, gravel, sand, snow, fabric or water, read from a part's Material, MaterialVariant, texture or mesh name, or from Terrain's painted layers. Rain makes steps wetter and splashier where the ground is open to the sky, puddles splash, snow crunches by how deep it lies, and wading adds splashes; tree crowns and roofs keep the ground under them drier. Crouching is quieter and running louder, and landing from a jump thuds. SoundService.Footsteps turns them off and FootstepVolume sets their loudness; a FootstepSurface attribute names a part's surface, a SoundGroup named Footsteps mixes them, and Sounds in a SoundService Folder named Footsteps replace the built-in CC0 sets."
+features = ["audio.sound"]
+prs = [770]
+stability = "experimental"
+public = true
+evidence = "verified"

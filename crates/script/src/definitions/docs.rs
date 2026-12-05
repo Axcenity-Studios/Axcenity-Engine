@@ -994,6 +994,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If true (the default), solid parts between a spatial sound and the camera muffle it: each wall, up to three, halves it and takes off more of the highs.",
     ),
     (
+        ClassName::SoundService,
+        "Footsteps",
+        "If true (the default), characters' feet make footstep sounds as they land: by what they step on (the part's Material, MaterialVariant or a FootstepSurface attribute, or the Terrain layer) and the weather there, so the same path sounds dry, wet and squelchy in rain, or crunchy in snow. A Folder named Footsteps in SoundService with Sounds named after a set (Concrete, Wood, Metal, Grass, Dirt, Gravel, Sand, Snow, Fabric, Wet, Splash, Mud) replaces that set's built-in recordings; a SoundGroup named Footsteps in SoundService is what they play through. A character with the attribute Footsteps false is silent.",
+    ),
+    (
+        ClassName::SoundService,
+        "FootstepVolume",
+        "How loud footsteps are (a multiplier like Sound.Volume, 1 by default). A character's FootstepVolume attribute multiplies it again.",
+    ),
+    (
         ClassName::Sound,
         "SoundGroup",
         "The SoundGroup it plays through, so that group's Volume and effects (and its parent groups') apply to it. nil plays it straight out.",

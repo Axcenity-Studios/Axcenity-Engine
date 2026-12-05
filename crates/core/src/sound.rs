@@ -12,6 +12,7 @@
 
 use std::collections::HashSet;
 
+pub mod footsteps;
 mod spatial;
 
 pub use spatial::{
@@ -37,6 +38,21 @@ pub enum SoundAction {
     /// the world, belonging to no Sound: a button's `HoverSound` or
     /// `ClickSound`. Nothing stops it; it plays to its end.
     PlayOnce { sound_id: String },
+    /// Plays a sound file once at a place in the world, belonging to no
+    /// Sound: a footstep ([`footsteps`]). It pans and fades with distance
+    /// as a spatial Sound with the default `Inverse` roll-off from
+    /// `min_distance` to `max_distance` does, takes the ReverbZone reverb
+    /// the listener is in, and plays through `group` (a SoundGroup) when
+    /// given. Nothing stops it; it plays to its end.
+    PlayAt {
+        sound_id: String,
+        position: Vector3,
+        volume: f64,
+        speed: f64,
+        min_distance: f32,
+        max_distance: f32,
+        group: Option<InstanceId>,
+    },
 }
 
 /// `Enum.ReverbType`'s items: the presets a ReverbZone can sound like.

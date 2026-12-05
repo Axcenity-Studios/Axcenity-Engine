@@ -11,6 +11,10 @@ tags: [history]
 
 Architecture-level changes, newest first. Not every commit: the ones that changed how the engine is built, how it performs, or a decision. Git history (`git log --first-parent origin/main`) and PR descriptions have the rest.
 
+## 2026-12-05
+
+- **Weather-aware footsteps** (`sim/src/footsteps.rs`, `core/src/sound/footsteps.rs`, `audio/src/built_in.rs`, `assets/sounds/footsteps/`; Paul's request): characters' feet sound their steps by the ground (part material, material variant, maps or mesh name, a `FootstepSurface` attribute; Terrain layers blended by weight) and the weather there (eased Weather, WeatherVolumes, roofs and crowns, water), blending dry, wet, muddy, puddle, snow and slush layers. A new `footsteps` frame step after the Animators finds landings from the posed foot sockets (strides as a fallback); a new `SoundAction::PlayAt` plays spatial one-shots with no Sound. 68 CC0 takes (580 KB) are built into the program. `SoundService.Footsteps`, `FootstepVolume`. [Audio](../Engine-Systems/Audio.md#footsteps-2026-12-05), `docs/scripting/api-sound.md`.
+
 ## 2026-12-04
 
 - **Environment presets carry the whole look** (`anim/src/environment.rs`, `CAPTURED`, `PresetValue::of`): text values (the grade's `LookupTable`, `SkyImage`) are held and change half way like choices, and Save as preset also keeps exposure compensation, shadow softness, the Atmosphere's offset, aerial perspective and fog, and the grade's tints, balance, curve and lookup table, so two moods of one place (Overgrown Street's overcast and golden setups, the RDR2 look pass) switch completely.

@@ -1371,7 +1371,9 @@ dependencies = [
  "axcenity-nav",
  "axcenity-physics",
  "axcenity-script",
+ "axcenity-terrain",
  "axcenity-workspace-hack",
+ "glam 0.34.3",
  "profiling",
 ]
 

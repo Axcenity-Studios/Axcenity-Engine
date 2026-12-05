@@ -1269,6 +1269,11 @@ impl ClassName {
                 // listener muffle it: quieter and duller with each wall
                 // (roadmap G8).
                 ("Occlusion", Value::Bool(true)),
+                // On, characters' feet make footstep sounds by the ground
+                // they land on and the weather there (`sim::footsteps`).
+                ("Footsteps", Value::Bool(true)),
+                // How loud footsteps are: 1 is the recordings' own level.
+                ("FootstepVolume", Value::Number(1.0)),
             ],
             ClassName::Workspace => vec![
                 // The wind everywhere, in units a second. It pushes particles

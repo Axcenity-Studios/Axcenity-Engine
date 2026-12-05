@@ -8,6 +8,7 @@
 //! [`HostIo`], so this crate stays free of the renderer and the window.
 //! The order is written down in `docs/architecture/frame-loop.md`.
 
+pub mod footsteps;
 mod host;
 pub mod occlusion;
 mod schedule;
@@ -17,6 +18,8 @@ mod steps;
 mod blend_tests;
 #[cfg(test)]
 mod clock_tests;
+#[cfg(test)]
+mod footsteps_tests;
 #[cfg(test)]
 mod golden;
 #[cfg(test)]
@@ -36,6 +39,7 @@ use axcenity_script::ScriptRuntime;
 /// this, never `ScriptRuntime::new`, or scripts miss services such as
 /// Debris.
 pub use axcenity_gameplay::script_runtime;
+pub use footsteps::Footsteps;
 pub use host::{FrameCtx, HostIo};
 pub use occlusion::Occlusion;
 pub use schedule::{Hosts, Schedule, Stage, Step};
@@ -58,6 +62,9 @@ pub struct Sim {
     /// The walls between each spatial Sound and the listener (roadmap
     /// G8); hosts with audio step it and pass it on.
     pub occlusion: Occlusion,
+    /// Characters' footstep sounds, found by the `footsteps` step; hosts
+    /// play them with what scripts asked for ([`Sim::take_sound_actions`]).
+    pub footsteps: Footsteps,
 }
 
 impl Sim {
@@ -78,7 +85,16 @@ impl Sim {
             animators: Animators::with_ground(axcenity_character::foot_ground),
             assets,
             occlusion: Occlusion::default(),
+            footsteps: Footsteps::default(),
         }
+    }
+
+    /// The sounds to play this frame: what scripts asked for, then the
+    /// footsteps since the last call.
+    pub fn take_sound_actions(&mut self) -> Vec<axcenity_core::sound::SoundAction> {
+        let mut actions = self.scripts.take_sound_actions();
+        actions.extend(self.footsteps.take_actions());
+        actions
     }
 
     /// Starts afresh for a device that now follows a server (Phase 64):
@@ -87,6 +103,7 @@ impl Sim {
     pub fn follow_server(&mut self) {
         self.physics = Physics::with_assets(self.assets.clone());
         self.characters = Controllers::default();
+        self.footsteps = Footsteps::default();
         self.agents = Agents::default();
         axcenity_gameplay::share_nav_mesh(&self.scripts, self.agents.nav_mesh());
         self.animators = Animators::with_ground(axcenity_character::foot_ground);
