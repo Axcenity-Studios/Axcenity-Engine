@@ -911,7 +911,7 @@ fn lit_pixel(
         // itself, so screen-space occlusion counts for a share of its strength.
         color = lit_leaf(in, shaded, geometric, metalness, roughness,
             mapped * pow(screen, LEAF_SCREEN_OCCLUSION) * baked, dielectric, solid, maps.shading.y,
-            maps.shading.z > 0.5);
+            maps.shading.z > 0.5, deciduous_leaf());
     } else {
         standard = true;
         // Bump shadowing only with a normal map (`maps.settings.x`, its
@@ -1104,10 +1104,13 @@ fn season_colour(color: vec3<f32>, like: vec3<f32>, brightness: f32) -> vec3<f32
 // cluster's shade (below 0 for none), `middle` its plant's middle, `tall`
 // 1 for a tree's leaf and 0 for a low plant's. A tall plant's leaves turn
 // to its autumn colour cluster by cluster, the last brown in winter; a low
-// plant's dry to straw; spring's leaves come in light.
-fn seasoned_leaf(color: vec3<f32>, mask: f32, middle: vec3<f32>, tall: f32) -> vec3<f32> {
+// plant's dry to straw; spring's leaves come in light. `deciduous` is
+// `deciduous_leaf()`, asked by the caller: grass (grass.wgsl) has no `maps`
+// bound, and a pipeline whose shader reads it fails to build.
+fn seasoned_leaf(color: vec3<f32>, mask: f32, middle: vec3<f32>, tall: f32, deciduous: bool)
+    -> vec3<f32> {
     let season = frame.season;
-    if !deciduous_leaf() || all(season == vec4<f32>(0.0)) {
+    if !deciduous || all(season == vec4<f32>(0.0)) {
         return color;
     }
     let plant = fract(sin(vec2<f32>(dot(middle.xz, vec2<f32>(7.131, 3.717)),
@@ -1186,6 +1189,9 @@ fn lit_leaf(
     // A leaf with a sheen of its own (ivy; `Material::glossy_leaf`): at its
     // own roughness, not raised to a leaf's least.
     glossy_leaf: bool,
+    // A leaf the Season turns and drops (`deciduous_leaf`); false for grass,
+    // which dries by its own `dry`.
+    deciduous: bool,
 ) -> vec3<f32> {
     let canopy = leaf_canopy(in.world_position, in.item_middle, in.item_half_size, shaded.normal);
     let low = 1.0 - smoothstep(LEAF_GROUND_HEIGHTS.x, LEAF_GROUND_HEIGHTS.y,
@@ -1200,7 +1206,7 @@ fn lit_leaf(
     let far = normalize(away + vec3<f32>(0.0, LEAF_SKY_WRAP, 0.0));
     let base_color = seasoned_leaf(leaf_tone(normalize(in.normal), in.world_position,
         shaded.base_color, in.foliage.y, in.item_middle, 1.0 - low), in.foliage.y, in.item_middle,
-        1.0 - low);
+        1.0 - low, deciduous);
     // Darker toward its foot, where the plant shades itself, and deep in
     // its crown; a tree with its own baked occlusion (foliage W3b) has that
     // in `occlusion` already, worked out from its crown's real shape.
