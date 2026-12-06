@@ -64,6 +64,7 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | Axcenity Shield as built: `shield.json`, profiles, security events and evidence, rules, enforcement | [architecture/shield.md](architecture/shield.md) |
 | Scripting coverage (Paul's request of 2026-11-30): what the editor controls that scripts couldn't (graphics settings, terrain, weather presets and queries, examples, blocks), what was already covered and why, stages SC1–SC6 | [research/scripting-coverage.md](research/scripting-coverage.md) |
 | Axcenity's own names (Paul's request of 2026-12-01): what was Roblox-like, the new editor words and API names, the aliases and project upgrade, and the pull-request order (ADR-0055) | [research/naming.md](research/naming.md) |
+| Roblox parity (Paul's request of 2026-12-06): sixteen areas classified against Roblox Studio and the Roblox engine, gaps RP-01 to RP-27 with their owners, the order of work, risks and acceptance tests | [research/roblox-parity.md](research/roblox-parity.md) |
 | How Axcenity compares with Unity, Unreal, Roblox Studio, Godot and s&box, the XB10k cross-engine results, and recommendations C1–C10 with their owners | [research/engine-comparison.md](research/engine-comparison.md) |
 | The editor window, ribbon, or theme | [editor/shell.md](editor/shell.md) |
 | Selection or Properties | [editor/selection.md](editor/selection.md) |
