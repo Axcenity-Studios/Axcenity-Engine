@@ -107,7 +107,7 @@ fn surface_appearances_show_their_maps_then_how_they_are_read() {
         .map(|(name, _)| *name)
         .filter(|name| is_map(name))
         .collect();
-    assert_eq!(maps.len(), 8);
+    assert_eq!(maps.len(), 9);
     assert!(!is_map("NormalMapDirectX") && !is_map("MaterialName"));
 }
 
