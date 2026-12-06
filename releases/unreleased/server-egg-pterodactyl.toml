@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "networking"
+title = "The dedicated server's egg imports into Pterodactyl as well as Pelican Panel"
+details = "packaging/server/egg-axcenity-server.json no longer carries Pelican-only fields on its variables (sort, field_type), which Pterodactyl's egg import refused. The same file now imports into both panels, and a test keeps its variables to the keys both read."
+features = ["networking.dedicated-server"]
+prs = [784]

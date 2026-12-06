@@ -2338,7 +2338,7 @@ mod tests {
         let parsed = Arguments::parse_with_env(words[1..].iter().map(OsString::from), env).unwrap();
         assert_eq!(parsed.port, Some(27015));
         assert_eq!(parsed.game, Some(PathBuf::from("game")));
-        // Pelican waits for this before it shows the server as running.
+        // The panel waits for this before it shows the server as running.
         let done: serde_json::Value =
             serde_json::from_str(egg["config"]["startup"].as_str().unwrap()).unwrap();
         assert_eq!(done["done"], "[READY]");
@@ -2370,6 +2370,41 @@ mod tests {
         let parsed =
             Arguments::parse_with_env(words[1..].iter().map(OsString::from), single).unwrap();
         assert_eq!(parsed.rooms(), None);
+    }
+
+    #[test]
+    fn the_egg_imports_into_pelican_and_pterodactyl() {
+        // Pterodactyl's importer stores every key a variable has, so a Pelican-only one
+        // (`sort`, `field_type`) fails its import; Pelican doesn't need them. Each
+        // variable keeps to the keys both panels read.
+        const SHARED: [&str; 7] = [
+            "name",
+            "description",
+            "env_variable",
+            "default_value",
+            "user_viewable",
+            "user_editable",
+            "rules",
+        ];
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../packaging/server/egg-axcenity-server.json"
+        );
+        let egg: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        assert_eq!(
+            egg["meta"]["version"], "PTDL_v2",
+            "the format both panels import"
+        );
+        for variable in egg["variables"].as_array().unwrap() {
+            for key in variable.as_object().unwrap().keys() {
+                assert!(
+                    SHARED.contains(&key.as_str()),
+                    "{}: `{key}` isn't a key both panels import",
+                    variable["env_variable"]
+                );
+            }
+        }
     }
 
     #[test]

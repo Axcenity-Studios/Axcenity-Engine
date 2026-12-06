@@ -668,6 +668,9 @@ impl ScenePipeline {
         if let Some(fog) = &mut self.volumetric_fog {
             fog.forget_history();
         }
+        if let Some(meter) = &mut self.auto_exposure {
+            meter.forget();
+        }
     }
 
     /// Remakes the scene's targets if they weren't made for this output
@@ -1356,9 +1359,10 @@ impl ScenePipeline {
         let mut post = post_drawn(&list.post, &self.graphics);
         // Automatic exposure: the exposure eased toward the scene's
         // brightness (renderer/auto_exposure.rs), in place of `Exposure`.
+        let loading = self.pending_uploads() > 0;
         let metering = match (&list.post.auto_exposure, &mut self.auto_exposure) {
             (Some(settings), Some(meter)) if post.enabled => {
-                post.exposure = meter.exposure(settings, list.time);
+                post.exposure = meter.exposure(settings, list.time, loading);
                 true
             }
             (_, Some(meter)) => {
