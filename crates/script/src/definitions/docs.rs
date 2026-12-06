@@ -4903,6 +4903,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "The data-table row it is, as \"table:key\" (such as \"weapons:sword\"), for scripts to read with DataService. Save slots keep it. Empty for none.",
     ),
     (
+        ClassName::Tool,
+        "HoldAnimation",
+        "A clip (`*.anim.json`) the holder plays over its own animation while the Tool is in hand, on the bones HoldBones names: the grip, the wrists and the fingers that hold this Tool. It fades in and out over HoldBlendTime. Empty plays none.",
+    ),
+    (
+        ClassName::Tool,
+        "HoldBones",
+        "The bones HoldAnimation moves: \"Arms\" (both arms from the shoulders to the fingertips), \"UpperBody\" (the spine and everything above it, for a stance) or \"All\".",
+    ),
+    (
+        ClassName::Tool,
+        "SupportGrip",
+        "The Attachment in the Tool the holder's left hand reaches for (a pistol's support grip, a rifle's handguard), solved after the Tool is in the right hand so the hand is on it as drawn. nil uses an Attachment in the Tool named \"SupportGrip\"; with none, the left hand is left to the animation.",
+    ),
+    (
+        ClassName::Tool,
+        "SupportHand",
+        "How far the left hand reaches for SupportGrip, 0 to 1; it eases there over HoldBlendTime. Set 0 to take the hand off (to fetch a magazine) and 1 to put it back.",
+    ),
+    (
+        ClassName::Tool,
+        "HoldBlendTime",
+        "Seconds HoldAnimation and the support hand take to ease in and out when the Tool is equipped, put away or SupportHand changes.",
+    ),
+    (
         ClassName::ItemContainer,
         "Slots",
         "How many records (slots) it holds; a stack of one item is one record. 0: no limit.",

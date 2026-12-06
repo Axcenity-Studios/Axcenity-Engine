@@ -130,6 +130,8 @@ pub use animators::FaceStats;
 #[cfg(test)]
 mod face_tests;
 #[cfg(test)]
+mod hold_tests;
+#[cfg(test)]
 mod ik_control_tests;
 #[cfg(test)]
 mod inertial_tests;

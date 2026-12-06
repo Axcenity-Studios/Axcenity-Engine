@@ -57,6 +57,14 @@ use crate::retarget::RetargetProfile;
 use crate::sockets;
 use crate::threads::{ThreadTimes, Threads};
 
+mod held_ik;
+mod hold;
+
+/// The bones a Tool's `HoldBones` names, for `hold_tests.rs`.
+#[cfg(test)]
+pub(crate) fn hold_mask_for_test(rig: &axcenity_assets::Rig, bones: &str) -> Arc<[bool]> {
+    hold::mask(rig, bones)
+}
 mod inspect;
 pub use inspect::{
     AnimatorView, FadeView, FiredView, LayerView, MachineView, MatchView, PlayingView,
@@ -172,6 +180,11 @@ pub struct Animators {
     motion_sets: crate::motion_db::MotionDatabases,
     /// Poses given in place of what plays, by MeshPart ([`Self::hold`]).
     held: HashMap<InstanceId, axcenity_assets::Pose>,
+    /// IKControls whose Target is in a Tool wait for
+    /// [`Self::solve_held_ik`], after Tools are placed (E2).
+    defer_held_ik: bool,
+    /// This update's IKControls waiting for [`Self::solve_held_ik`].
+    late: Vec<held_ik::LateIk>,
 }
 
 /// A pose to work out off the calling thread: everything it needs from
@@ -198,6 +211,7 @@ struct PoseJob {
 
 /// A face's layers this frame (shared with the frames that reuse them
 /// at a lower LOD), and the profile matched to its model.
+#[derive(Clone)]
 struct FaceFrame {
     rig: Arc<FaceRig>,
     layers: Arc<FaceLayers>,
@@ -336,6 +350,10 @@ struct Running {
     ragdoll: RagdollRun,
     /// Each IKControl's progress.
     ik: HashMap<InstanceId, ik_control::Run>,
+    /// The progress of each IKControl solved after Tools are placed.
+    late_ik: HashMap<InstanceId, ik_control::Run>,
+    /// The hold of the Tool its character holds (E1).
+    hold: hold::HoldRun,
     /// Its Animator at the last update, for the inspector.
     animator: Option<InstanceId>,
     /// What it played over the state machine at the last update.
@@ -391,6 +409,9 @@ struct Layer {
     phase: f64,
     weight: f32,
     order: u64,
+    /// The bones it may move (a Tool's hold: `hold.rs`); `None`: every
+    /// bone its clip moves.
+    mask: Option<Arc<[bool]>>,
 }
 
 /// What an animated thing has: its Animator (the first, if several), and
@@ -561,6 +582,7 @@ impl Animators {
     /// what scripts should hear about, in order.
     pub fn update(&mut self, world: &mut World, assets: &Assets, dt: f64) -> Vec<AnimatorEvent> {
         self.local.clear();
+        self.late.clear();
         self.identities.next_frame();
         let mut owners: Vec<(InstanceId, Parts)> = Vec::new();
         let animated = world.all_below(world.workspace(), |class| {
@@ -693,7 +715,8 @@ impl Animators {
                 }
             }
         }
-        self.follow(world, assets, &mut posed);
+        let leaders = self.local.keys().copied().collect();
+        self.follow(world, assets, leaders, &mut posed);
         sockets::place_sockets(world, &self.local);
         // A MeshPart nothing poses any more goes back to its still model.
         self.poses.retain(|part, _| posed.contains(part));
@@ -711,13 +734,18 @@ impl Animators {
     /// follower's blend shapes takes the weight of its leader's shape of
     /// the same name (brows and lashes blink with the face); shapes the
     /// leader hasn't got keep the follower's own weight.
-    fn follow(&mut self, world: &mut World, assets: &Assets, posed: &mut HashSet<InstanceId>) {
+    fn follow(
+        &mut self,
+        world: &mut World,
+        assets: &Assets,
+        mut leaders: Vec<InstanceId>,
+        posed: &mut HashSet<InstanceId>,
+    ) {
         // Derived models come and go (a slider dragged in Character
         // Studio makes one per step): don't keep their maps for ever.
         if self.shape_maps.len() > 512 {
             self.shape_maps.clear();
         }
-        let mut leaders: Vec<InstanceId> = self.local.keys().copied().collect();
         while let Some(leader) = leaders.pop() {
             let Some((rig, pose, shape)) = self.local.get(&leader).cloned() else {
                 continue;
@@ -1022,6 +1050,13 @@ impl Animators {
             }
         }
         layers.sort_by_key(|layer| layer.order);
+        // The hold of a Tool its character holds, over everything (E1).
+        let mut support = None;
+        if let (Some(_), Some(rig), Some(key)) = (parts.animator, &rig, model_key) {
+            let hold = self.tool_hold(world, assets, &mut running, owner, rig, key, game_dt);
+            layers.extend(hold.layer);
+            support = hold.support;
+        }
         running.animator = parts.animator;
         running.layers.clone_from(&layers);
 
@@ -1109,6 +1144,7 @@ impl Animators {
                 || wants_feet
                 || running.feet.busy()
                 || face.is_some()
+                || support.is_some()
             {
                 let live = parts.animator.and_then(|animator| world.animator(animator));
                 let parameters = live.map(|live| live.parameters.clone()).unwrap_or_default();
@@ -1132,6 +1168,7 @@ impl Animators {
                 // made on another thread, with the others (`update`).
                 let only_clips = parts.ragdoll.is_none()
                     && parts.ik.is_empty()
+                    && support.is_none()
                     && !wants_feet
                     && !running.feet.busy();
                 if only_clips {
@@ -1181,9 +1218,12 @@ impl Animators {
                         );
                     }
                     // A ragdoll that's on is physics' to pose: IK waits.
+                    let mut late = Vec::new();
+                    let mut late_support = None;
                     if parts.ragdoll.is_some_and(|ragdoll| is_on(world, ragdoll)) {
                         running.feet = feet::Run::default();
                         running.ik.clear();
+                        running.late_ik.clear();
                     } else {
                         if let (Some(probe), Some((on, holder))) = (self.ground, controller) {
                             match &running.legs {
@@ -1209,18 +1249,56 @@ impl Animators {
                                 None => {}
                             }
                         }
+                        // Controls reaching for a Tool wait until it's in
+                        // the hand this pose puts it in (E2).
+                        let now: Vec<InstanceId> = if self.defer_held_ik {
+                            let (held, now) = parts
+                                .ik
+                                .iter()
+                                .partition(|&&control| held_ik::reaches_into_tool(world, control));
+                            late = held;
+                            now
+                        } else {
+                            parts.ik.clone()
+                        };
                         let problems = ik_control::apply(
                             world,
                             owner,
                             rig,
                             &mut pose,
-                            &parts.ik,
+                            &now,
                             &mut running.ik,
                             game_dt,
                         );
                         for problem in problems {
                             self.report(problem);
                         }
+                        if late.is_empty() {
+                            running.late_ik.clear();
+                        }
+                        // The left hand on a held Tool's support grip (E1),
+                        // after the Tool is placed where the game places it.
+                        if let Some(support) = support {
+                            if self.defer_held_ik {
+                                late_support = Some(support);
+                            } else {
+                                hold::reach_support(world, owner, rig, &mut pose, support);
+                            }
+                        }
+                    }
+                    if !late.is_empty() || late_support.is_some() {
+                        self.late.push(held_ik::LateIk {
+                            owner,
+                            controls: late,
+                            model: Arc::clone(model),
+                            rig: Arc::clone(rig),
+                            face: face.clone(),
+                            worn: worn.clone(),
+                            pose: pose.clone(),
+                            shape: shape.clone(),
+                            dt: game_dt,
+                            support: late_support,
+                        });
                     }
                     let made = skinned(
                         model,
@@ -1487,6 +1565,7 @@ impl Animators {
             clip,
             weight: 1.0,
             order,
+            mask: None,
         })
     }
 
@@ -1592,6 +1671,7 @@ impl Animators {
             clip,
             weight,
             order,
+            mask: None,
         })
     }
 
@@ -1995,7 +2075,14 @@ fn pose_of(
         let mut over = rig.rest_pose();
         layer.clip.sample(layer.phase, rig, &mut over);
         for (bone, moved) in layer.clip.animated_bones().iter().enumerate() {
-            if *moved && let (Some(under), Some(over)) = (pose.get_mut(bone), over.get(bone)) {
+            let allowed = layer
+                .mask
+                .as_ref()
+                .is_none_or(|mask| mask.get(bone).copied().unwrap_or(false));
+            if *moved
+                && allowed
+                && let (Some(under), Some(over)) = (pose.get_mut(bone), over.get(bone))
+            {
                 *under = under.lerp(over, layer.weight);
             }
         }

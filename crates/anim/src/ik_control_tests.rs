@@ -317,3 +317,96 @@ fn an_ikcontrol_waits_quietly_while_its_model_is_still_loading() {
     assert_eq!(animators.take_errors(), Vec::<String>::new());
     assert!(animators.poses().contains_key(&part));
 }
+
+/// A Tool in the Workspace with a part whose `SupportGrip` Attachment is
+/// at `at`; returns the part and the Attachment.
+fn held_tool(world: &mut World, at: Vector3) -> (InstanceId, InstanceId) {
+    let tool = world.create(ClassName::Tool).unwrap();
+    world.set_parent(tool, Some(world.workspace())).unwrap();
+    let handle = world.create(ClassName::Part).unwrap();
+    world
+        .set_property(handle, "Position", Value::Vector3(at))
+        .unwrap();
+    world.set_parent(handle, Some(tool)).unwrap();
+    let grip = world.create(ClassName::Attachment).unwrap();
+    world.set_name(grip, "SupportGrip").unwrap();
+    world.set_parent(grip, Some(handle)).unwrap();
+    (handle, grip)
+}
+
+#[test]
+fn a_support_hand_on_a_held_tool_reaches_where_the_tool_is_placed_this_frame() {
+    // E2: the host places Tools after the Animators pose, so a control
+    // reaching into a Tool is solved after that, not a frame behind.
+    let assets = assets();
+    let rig = rig_of(&assets);
+    let hand = bone(&rig, "LeftHand");
+    let mut world = World::new();
+    let part = character(&mut world);
+    let (handle, grip) = held_tool(&mut world, Vector3::new(0.8, 1.2, 0.8));
+    control(&mut world, part, "Position", "LeftHand", "", grip);
+    let socket = world.create(ClassName::Attachment).unwrap();
+    world
+        .set_attribute(socket, "Bone", Some(Value::String("LeftHand".into())))
+        .unwrap();
+    world.set_parent(socket, Some(part)).unwrap();
+    let mut animators = Animators::new();
+    animators.set_defer_held_ik(true);
+    let frame = |world: &mut World, animators: &mut Animators, tool_at: Vector3| {
+        animators.update(world, &assets, FRAME);
+        // `tools.place`: the hand moved, and the Tool with it.
+        world
+            .set_property(handle, "Position", Value::Vector3(tool_at))
+            .unwrap();
+        assert!(animators.solve_held_ik(world, &assets));
+    };
+    for (x, y, z) in [(0.8, 1.2, 0.8), (0.7, 1.25, 0.85), (0.6, 1.3, 0.9)] {
+        let moved = Vector3::new(x, y, z);
+        frame(&mut world, &mut animators, moved);
+        assert!(animators.take_errors().is_empty());
+        let (at, _) = head_of(&world, &animators, &rig, part, hand);
+        assert!(
+            at.distance(Vec3::new(x, y, z)) < 0.02,
+            "the hand is on the grip as placed this frame ({moved:?}): {at}"
+        );
+        // Sockets follow the pose made after the Tool was placed.
+        let socket_at = crate::ik_control::frame_of(&world, socket)
+            .unwrap()
+            .position;
+        assert!(
+            socket_at.distance(at) < 1e-3,
+            "the hand's socket is on the hand: {socket_at} vs {at}"
+        );
+    }
+}
+
+#[test]
+fn without_deferring_a_support_hand_is_a_frame_behind_its_tool() {
+    // What L-POC-2 found, kept as the contrast: a host that doesn't place
+    // Tools (the editor's preview) solves every control in `update`.
+    let assets = assets();
+    let rig = rig_of(&assets);
+    let hand = bone(&rig, "LeftHand");
+    let mut world = World::new();
+    let part = character(&mut world);
+    let (handle, grip) = held_tool(&mut world, Vector3::new(0.8, 1.2, 0.8));
+    control(&mut world, part, "Position", "LeftHand", "", grip);
+    let mut animators = Animators::new();
+    animators.update(&mut world, &assets, FRAME);
+    world
+        .set_property(
+            handle,
+            "Position",
+            Value::Vector3(Vector3::new(0.7, 1.25, 0.85)),
+        )
+        .unwrap();
+    assert!(
+        !animators.solve_held_ik(&mut world, &assets),
+        "nothing waited"
+    );
+    let (at, _) = head_of(&world, &animators, &rig, part, hand);
+    assert!(
+        at.distance(Vec3::new(0.8, 1.2, 0.8)) < 0.02,
+        "solved where the Tool was before it moved: {at}"
+    );
+}

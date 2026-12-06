@@ -3585,6 +3585,19 @@ impl ClassName {
                 // RemoteEvent inside it are the sender's shots, tested
                 // against moving parts where that player saw them.
                 ("LagCompensated", Value::Bool(false)),
+                // E1: how it's held. A clip played over the holder's
+                // animation on the bones HoldBones names ("Arms",
+                // "UpperBody" or "All"); empty plays none.
+                ("HoldAnimation", Value::String(String::new())),
+                ("HoldBones", Value::String("Arms".into())),
+                // The Attachment the left hand reaches for. Empty is an
+                // Attachment in it named "SupportGrip"; none, no reach.
+                ("SupportGrip", Value::Instance(None)),
+                // How far the left hand reaches for it, 0 to 1 (0 frees
+                // the hand, for a reload).
+                ("SupportHand", Value::Number(1.0)),
+                // Seconds the hold and the support hand ease in and out.
+                ("HoldBlendTime", Value::Number(0.2)),
             ],
             ClassName::Inventory => vec![
                 // How many Tools it holds; touching more leaves them.
