@@ -81,6 +81,7 @@ mod gui_service;
 mod handler_threads;
 pub mod hot_reload;
 mod http;
+mod hub_memory;
 mod hub_service;
 mod input;
 mod instance;
@@ -548,6 +549,11 @@ impl ScriptRuntime {
     /// Whether a script waits on `DatabaseService` (tests).
     pub fn database_busy(&self) -> bool {
         database::busy(&self.server.lua)
+    }
+
+    /// Whether a script waits on the hub's memory store (tests).
+    pub fn hub_busy(&self) -> bool {
+        hub_memory::busy(&self.server.lua)
     }
 
     /// `SaveService`'s player data, settings and active checkpoint.
@@ -1274,6 +1280,8 @@ mod database_tests;
 mod decal_tests;
 #[cfg(test)]
 mod devices_tests;
+#[cfg(test)]
+mod hub_memory_tests;
 #[cfg(test)]
 mod hub_service_tests;
 #[cfg(test)]

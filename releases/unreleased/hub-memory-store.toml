@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "networking"
+title = "HubService memory store: sorted maps and queues every server shares"
+details = "HubService:GetSortedMap(name) keeps keys and values with an optional sort key that every server of the game reads and writes: Get, Set, Update (no update lost when servers write at once), Remove and GetRange to read them in order a page at a time, for server lists and live leaderboards. HubService:GetQueue(name) hands items out in priority order to one server at a time: Add, Read (hides what it took, optionally waiting for an item) and Remove once handled; items not removed come back. Items stay for the seconds they were written with (at most 30 days) and live in the hub's memory, so lasting data still belongs in DatabaseService."
+features = ["networking.dedicated-server", "scripting.scripts"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -82,3 +82,19 @@ HubService:GetAllPresence(): { [string]: any }
 
 Every presence key this server knows, with its data.
 
+#### GetSortedMap
+
+```luau
+HubService:GetSortedMap(name: string): SortedMap
+```
+
+The hub's sorted map named `name`, shared by every server of the game: keys with values that stay for a while (at most 30 days), read back in sort key order. For what changes fast and needn't last, such as a server list or a live leaderboard; what must last goes in `DatabaseService`.
+
+#### GetQueue
+
+```luau
+HubService:GetQueue(name: string, hiddenSeconds: number?): Queue
+```
+
+The hub's queue named `name`, shared by every server of the game, such as players waiting for a match. A `Read` hides what it took from other readers for `hiddenSeconds` (30 unless given, at most 3600); remove it with the read ID once it's handled, or it comes back.
+

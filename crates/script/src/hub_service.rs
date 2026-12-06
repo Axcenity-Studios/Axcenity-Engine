@@ -60,6 +60,18 @@ impl HubLink {
         self.client
             .get_or_insert_with(|| axcenity_hub::Hub::new().connect(&name))
     }
+
+    /// Sends memory store call `id` (RP-03b); its answer comes in
+    /// [`poll`]. A hub that can't be reached now is an error at once.
+    pub(crate) fn call(&mut self, id: u64, call: axcenity_hub::Call) -> mlua::Result<()> {
+        let client = self.client();
+        if !client.is_connected() {
+            return Err(mlua::Error::runtime("the hub can't be reached now"));
+        }
+        client
+            .send(Request::Call { id, call })
+            .map_err(|err| mlua::Error::runtime(err.to_string()))
+    }
 }
 
 /// Uses `client` (named `name` to other servers) from now on.
@@ -73,7 +85,7 @@ pub(crate) fn set(lua: &Lua, client: Option<HubClient>, name: &str) {
     link.presence.clear();
 }
 
-fn with_link<T>(lua: &Lua, f: impl FnOnce(&mut HubLink) -> T) -> T {
+pub(crate) fn with_link<T>(lua: &Lua, f: impl FnOnce(&mut HubLink) -> T) -> T {
     if lua.app_data_ref::<HubLink>().is_none() {
         lua.set_app_data(HubLink::default());
     }
@@ -143,11 +155,18 @@ pub(crate) fn poll(lua: &Lua) {
         // Data that left a server as JSON always reads back.
         let _ = take(lua, event);
     }
+    crate::hub_memory::time_out(lua);
 }
 
 fn take(lua: &Lua, event: HubEvent) -> mlua::Result<()> {
+    let event_is_lost = matches!(event, HubEvent::Lost);
     match event {
-        HubEvent::Reset => {
+        HubEvent::Reply { id, answer } => crate::hub_memory::answer(lua, id, answer),
+        HubEvent::Reset | HubEvent::Lost => {
+            if event_is_lost {
+                // What it was asked won't be answered.
+                crate::hub_memory::fail_all(lua, "the hub was lost before it answered");
+            }
             let gone: Vec<String> = with_link(lua, |link| {
                 std::mem::take(&mut link.presence).into_keys().collect()
             });
@@ -276,6 +295,15 @@ impl UserData for LuaHubService {
                 Value::Table(presence_info(lua, &presence)?),
             ))
         });
+        methods.add_method("GetSortedMap", |lua, _, name: Value| {
+            crate::hub_memory::sorted_map(lua, &name)
+        });
+        methods.add_method(
+            "GetQueue",
+            |lua, _, (name, hidden): (Value, Option<f64>)| {
+                crate::hub_memory::queue(lua, &name, hidden)
+            },
+        );
         methods.add_method("GetAllPresence", |lua, _, ()| {
             sides::check(lua, HUB_SERVICE)?;
             let now = axcenity_hub::now();
@@ -311,8 +339,8 @@ impl UserData for LuaHubService {
                 "Name" | "ClassName" => Ok(Value::String(lua.create_string(HUB_SERVICE)?)),
                 _ => Err(mlua::Error::runtime(format!(
                     "HubService has no {name}; it has Publish, Subscribe, SetPresence, \
-                     RemovePresence, GetPresence, GetAllPresence, PresenceChanged, ServerName \
-                     and IsConnected"
+                     RemovePresence, GetPresence, GetAllPresence, GetSortedMap, GetQueue, \
+                     PresenceChanged, ServerName and IsConnected"
                 ))),
             }
         });

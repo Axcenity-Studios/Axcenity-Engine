@@ -406,6 +406,34 @@ declare extern type HubService with
 	function GetPresence(self, key: string): (any, { Server: string, Expires: number? }?)
 	--- Every presence key this server knows, with its data.
 	function GetAllPresence(self): { [string]: any }
+	--- The hub's sorted map named `name`, shared by every server of the game: keys with values that stay for a while (at most 30 days), read back in sort key order. For what changes fast and needn't last, such as a server list or a live leaderboard; what must last goes in `DatabaseService`.
+	function GetSortedMap(self, name: string): SortedMap
+	--- The hub's queue named `name`, shared by every server of the game, such as players waiting for a match. A `Read` hides what it took from other readers for `hiddenSeconds` (30 unless given, at most 3600); remove it with the read ID once it's handled, or it comes back.
+	function GetQueue(self, name: string, hiddenSeconds: number?): Queue
+end
+
+--- Keys and values in the hub's memory, from `HubService:GetSortedMap`, that every server of the game shares. Each item stays for the seconds it was written with (at most 30 days) and has an optional sort key, a number or text: items are read back with no sort key first, then numbers, then text, and by key among equals. A value is anything `HttpService:JSONEncode` takes, at most 64 KB. Each call pauses the script until the hub answers (an error after 10 seconds, or at once if the hub can't be reached).
+declare extern type SortedMap with
+	--- The key's value and sort key, or nil.
+	function Get(self, key: string): (any, (number | string)?)
+	--- Writes the key's value for `seconds`, whatever another server wrote meanwhile, with `sortKey` (none if left out). To change a value from what it is, use `Update`.
+	function Set(self, key: string, value: any, seconds: number, sortKey: (number | string)?): ()
+	--- Calls `change` with the key's value and sort key (nil if none) and writes what it returns for `seconds`; if another server wrote in between, reads and calls again, so no update is lost. Returning nil leaves it as it is. Returns the new value and sort key.
+	function Update(self, key: string, change: (any, (number | string)?) -> (any, (number | string)?), seconds: number): (any, (number | string)?)
+	--- Takes the key away; whether it was there.
+	function Remove(self, key: string): boolean
+	--- Up to `count` items (at most 200) in order, `"Ascending"` or `"Descending"`, as tables with `Key`, `Value` and `SortKey`. For the next page, pass the last item of this one as `after`.
+	function GetRange(self, direction: string, count: number, after: { Key: string, SortKey: (number | string)? }?): { { Key: string, Value: any, SortKey: (number | string)? } }
+end
+
+--- Items in the hub's memory handed out in order (higher priority first, then oldest), from `HubService:GetQueue`, that every server of the game shares. A read hides its items from other readers for the queue's hidden time; `Remove` them with the read ID once handled, or they come back. Each item stays for the seconds it was added with (at most 30 days). Each call pauses the script until the hub answers.
+declare extern type Queue with
+	--- Adds `value` (anything `HttpService:JSONEncode` takes, at most 64 KB) for `seconds`, with `priority` (0 unless given; higher goes first).
+	function Add(self, value: any, seconds: number, priority: number?): ()
+	--- Takes up to `count` items (at most 100) that aren't hidden, and hides them; returns their values and the read ID, or an empty table and nil. With `waitSeconds`, waits up to that long for an item when there's none.
+	function Read(self, count: number, waitSeconds: number?): ({ any }, string?)
+	--- Removes the items the read `readId` took, if it still holds them (its hidden time isn't over); how many.
+	function Remove(self, readId: string): number
 end
 
 --- A game's lasting data, shared by every server of the game, from `game:GetService("DatabaseService")` (Scripts only). It is kept in a database file (`store.sqlite3` in the game's save folder, or the server's `--store` file), so it outlives a server and servers on one computer share it. Each call pauses the script until the database answers; the game goes on meanwhile.

@@ -258,6 +258,8 @@
     * [ContentProvider](api/types/ContentProvider.md)
     * [DataService](api/types/DataService.md)
     * [HubService](api/types/HubService.md)
+    * [SortedMap](api/types/SortedMap.md)
+    * [Queue](api/types/Queue.md)
     * [DatabaseService](api/types/DatabaseService.md)
     * [TravelService](api/types/TravelService.md)
     * [Store](api/types/Store.md)

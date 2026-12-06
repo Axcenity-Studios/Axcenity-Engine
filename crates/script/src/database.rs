@@ -274,7 +274,7 @@ return store, ranking
 
 /// `task.wait` and `pcall`, as scripts have them (the engine's, which
 /// may pause).
-fn task_functions(lua: &Lua) -> mlua::Result<(Function, Function)> {
+pub(crate) fn task_functions(lua: &Lua) -> mlua::Result<(Function, Function)> {
     let shared = lua
         .app_data_ref::<crate::sandbox::Shared>()
         .ok_or_else(|| mlua::Error::runtime("the script functions aren't ready"))?;

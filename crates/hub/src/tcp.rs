@@ -228,7 +228,7 @@ impl Remote {
             Request::RemovePresence { key } => {
                 lock(&self.shared.presence).remove(key);
             }
-            Request::Publish { .. } => {}
+            Request::Publish { .. } | Request::Call { .. } => {}
         }
         write_request(&self.shared, &request);
     }
@@ -347,5 +347,5 @@ fn session(shared: &Shared, stream: TcpStream, secret: &str, name: &str, events:
     *lock(&shared.writer) = None;
     // Whatever the hub held of anyone is unknown now; the next connection
     // starts with `Reset` and the hub's presence again.
-    let _ = events.send(Event::Reset);
+    let _ = events.send(Event::Lost);
 }
