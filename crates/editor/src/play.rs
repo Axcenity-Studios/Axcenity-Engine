@@ -1001,6 +1001,12 @@ impl Session {
             .occlusion
             .step(&self.sim.world, &self.sim.assets, camera.position);
         self.audio.set_walls(walls);
+        let room = self
+            .sim
+            .acoustics
+            .step(&self.sim.world, &self.sim.assets, camera.position);
+        self.audio
+            .set_auto_reverb(room.map(|room| (room.reverb, room.blend)));
         let update = self
             .audio
             .update(actions, &self.sim.world, &self.sim.assets, listener);
