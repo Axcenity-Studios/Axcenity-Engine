@@ -663,7 +663,7 @@ impl RayScene {
             times_cpu_steps: times_cpu_steps(),
             cpu_steps: None,
             groups: StillGroups::new(compaction_on()),
-            still: StillCache::default(),
+            still: StillCache::new(),
             stats: RayTracingStats::default(),
             changed_besides_bending: true,
             tiny_cover: tiny_cover_radius(),
@@ -806,7 +806,7 @@ impl RayScene {
             (camera, reach, surfaces, frame),
             &mesh,
             &mut self.groups,
-            groups_on() && !grouped_by_item() && super::ray_still_cache::cache_on(),
+            groups_on() && !grouped_by_item(),
         );
         let tiny_cover = self.tiny_cover;
         // Each other draw within reach, worked out on its own: shared among

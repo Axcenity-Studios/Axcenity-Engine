@@ -167,6 +167,9 @@ fn groups_taken_whole_lay_out_what_working_every_item_out_does() {
         cached.render(&list).unwrap();
         fresh.render(&list).unwrap();
         if frame == 0 {
+            // The cache is off by default (`AXCENITY_RAY_GROUP_CACHE`):
+            // on in one, off in the other.
+            cached.scene.ray_scene.as_mut().expect("traced").still.off = false;
             fresh.scene.ray_scene.as_mut().expect("traced").still.off = true;
         }
         let (a, b) = (
