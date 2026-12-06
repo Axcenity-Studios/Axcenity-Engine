@@ -124,6 +124,71 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Climate,
+        "MaxSnowDepth",
+        "The deepest snow lies, in studs, from 0 to 2 (1.5 by default). The Weather's SnowThickness follows the snow's depth up to it.",
+    ),
+    (
+        ClassName::Climate,
+        "SnowfallRate",
+        "Studs of snow an hour of snowfall at full Intensity lays down in the open (0.1 by default). Sleet lays down a seventh as much; under a whole canopy of crowns a third gets through.",
+    ),
+    (
+        ClassName::Climate,
+        "StormVariance",
+        "How much one storm's snowfall and one winter's differ from the usual, from 0 (all alike) to 1 (0.5 by default): some storms bury the ground, some dust it, and some winters are deep.",
+    ),
+    (
+        ClassName::Climate,
+        "MeltRate",
+        "Studs of snow each degree above freezing melts an hour, out of the sun (0.004 by default). Rain on snow melts it faster; the meltwater wets the ground.",
+    ),
+    (
+        ClassName::Climate,
+        "SunMelt",
+        "How much faster the noon sun melts snow in the open under a clear sky (1.5 by default: two and a half times as fast). Clouds take most of it away.",
+    ),
+    (
+        ClassName::Climate,
+        "CanopyMelt",
+        "How fast snow under the crowns melts against the open's, out of the sun, from 0 to 1 (0.4 by default): the shade keeps it after the open's has gone.",
+    ),
+    (
+        ClassName::Climate,
+        "DryingRate",
+        "The share of the ground's wetness that dries an hour at 9 degrees under cloud (0.08 by default); faster warm and in the sun, hardly at all below freezing, and not while it rains.",
+    ),
+    (
+        ClassName::Climate,
+        "DrivesLeaves",
+        "Whether it sets the Season's leaves from its leaf year (true by default): FollowsCalendar off, and LeafColor, LeafFall, Dryness, Freshness, LeafLitter, LitterFreshness and FallingLeaves from the weather.",
+    ),
+    (
+        ClassName::Climate,
+        "LeafTurnTemperature",
+        "Degrees Celsius below which deciduous leaves begin to turn, in the half of the year after midsummer (10 by default).",
+    ),
+    (
+        ClassName::Climate,
+        "LeafTurnRate",
+        "The share of their turn the leaves make a day 8 degrees below LeafTurnTemperature (0.25 by default; frost turns them faster). Days are a 28-day year's: in a longer year it takes as many more days.",
+    ),
+    (
+        ClassName::Climate,
+        "LeafFallRate",
+        "The share of a tree's leaves that falls a day once they've turned (0.25 by default); storms and frost strip them faster. Days are a 28-day year's.",
+    ),
+    (
+        ClassName::Climate,
+        "BudBurstWarmth",
+        "Degree-days above 5 degrees Celsius after midwinter before leaves come out (15 by default): a cold spring leafs late. Days are a 28-day year's.",
+    ),
+    (
+        ClassName::Climate,
+        "LitterDecay",
+        "The share of a full leaf litter that rots away a day (0.05 by default): faster warm and wet, slowly frozen. Days are a 28-day year's.",
+    ),
+    (
+        ClassName::Climate,
         "Temperature",
         "Read-only: the temperature now in degrees Celsius, at height 0.",
     ),
@@ -141,6 +206,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::Climate,
         "Storming",
         "Read-only: whether rain, sleet or snow is falling now.",
+    ),
+    (
+        ClassName::Climate,
+        "SnowDepth",
+        "Read-only: how deep the snow lies now in the open, in studs.",
+    ),
+    (
+        ClassName::Climate,
+        "CanopySnowDepth",
+        "Read-only: how deep the snow lies now under a whole canopy of crowns, in studs.",
+    ),
+    (
+        ClassName::Climate,
+        "LeafColor",
+        "Read-only: how far deciduous leaves have turned now, from 0 to 1.",
+    ),
+    (
+        ClassName::Climate,
+        "LeafFall",
+        "Read-only: the share of deciduous leaves fallen now, from 0 to 1.",
+    ),
+    (
+        ClassName::Climate,
+        "LeafLitter",
+        "Read-only: how thickly fallen leaves lie on the ground now, from 0 to 1.",
     ),
     (
         ClassName::ClimateSeason,
@@ -216,6 +306,46 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::Season,
         "FollowsWeather",
         "When true (the default), snow lying on the world (a Weather's SnowCover, or snow that has settled) takes the trees toward deep winter as it settles: bare, the last leaves brown, low plants dry.",
+    ),
+    (
+        ClassName::Season,
+        "FollowsCalendar",
+        "When true (the default), the leaves follow Season and Progress (the calendar's look). When false, they show LeafColor, LeafFall, Dryness and Freshness instead; a Climate sets it false and drives them from its leaf year.",
+    ),
+    (
+        ClassName::Season,
+        "LeafColor",
+        "How far deciduous trees' leaves have turned to their autumn colours, from 0 (green, the default) to 1, when FollowsCalendar is false. Each cluster turns at its own time; a species with an earlier `axcenity_season_shift` turns sooner.",
+    ),
+    (
+        ClassName::Season,
+        "LeafFall",
+        "The share of deciduous trees' leaf clusters fallen, from 0 (the default) to 1, when FollowsCalendar is false.",
+    ),
+    (
+        ClassName::Season,
+        "Dryness",
+        "How dry low plants and grass are, from 0 (green, the default) to 1 (straw), when FollowsCalendar is false.",
+    ),
+    (
+        ClassName::Season,
+        "Freshness",
+        "How fresh leaves are, from 0 (the default) to 1 (spring's light yellow-green), when FollowsCalendar is false.",
+    ),
+    (
+        ClassName::Season,
+        "LeafLitter",
+        "How thickly fallen leaves lie on the terrain facing up, from 0 (none, the default) to 1 (a carpet), thickest under trees' crowns and none under roofs; snow covers them and rain darkens them. Shown whatever FollowsCalendar says.",
+    ),
+    (
+        ClassName::Season,
+        "LitterFreshness",
+        "The share of the fallen leaves still in their autumn colours, from 0 (all brown, the default) to 1.",
+    ),
+    (
+        ClassName::Season,
+        "FallingLeaves",
+        "How many leaves fall from trees' crowns round the camera now, from 0 (none, the default) to 1: they flutter and tumble down on the wind and settle on the ground under them, then fade into the litter.",
     ),
     (
         ClassName::ParticleEmitter,
@@ -2325,6 +2455,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::Weather,
         "SnowThickness",
         "How deep the snow lies, in units, from 0 to 2 (0.35 by default): snow on terrain rises that far (in drifts a little deeper and shallower), burying the foot of whatever stands on the ground, and footprints press that deep into it.",
+    ),
+    (
+        ClassName::Weather,
+        "OpenSnowShare",
+        "The share of SnowThickness that lies in the open, from 0 to 1 (1 by default). A Climate sets it from its snow depths.",
+    ),
+    (
+        ClassName::Weather,
+        "CanopySnowShare",
+        "The share of SnowThickness that lies under a whole canopy of crowns, from 0 to 1 (0.35 by default: the crowns catch the rest). A Climate sets it from its snow depths, so the shade's snow outlasts the open's in spring.",
     ),
     (
         ClassName::Weather,

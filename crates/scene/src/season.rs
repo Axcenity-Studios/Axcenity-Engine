@@ -68,17 +68,36 @@ fn read(season: &Instance) -> Season {
         _ => 1.0,
     };
     let strength = number("Strength", 1.0);
-    let [turned, bare, dry, fresh] = at(start + number("Progress", 0.5)).map(|v| v * strength);
-    let follows = season
-        .property("FollowsWeather")
-        .and_then(Value::as_bool)
-        .unwrap_or(true);
+    let flag = |name| {
+        season
+            .property(name)
+            .and_then(Value::as_bool)
+            .unwrap_or(true)
+    };
+    // The calendar's look, or the leaves' own values (a Climate's).
+    let look = if flag("FollowsCalendar") {
+        at(start + number("Progress", 0.5))
+    } else {
+        [
+            number("LeafColor", 0.0),
+            number("LeafFall", 0.0),
+            number("Dryness", 0.0),
+            number("Freshness", 0.0),
+        ]
+    };
+    let [turned, bare, dry, fresh] = look.map(|v| v * strength);
     Season {
         turned,
         bare,
         dry,
         fresh,
-        follows_snow: if follows { strength } else { 0.0 },
+        follows_snow: if flag("FollowsWeather") {
+            strength
+        } else {
+            0.0
+        },
+        litter: number("LeafLitter", 0.0) * strength,
+        litter_fresh: number("LitterFreshness", 0.0),
     }
 }
 
@@ -143,6 +162,30 @@ mod tests {
         assert!(winter.bare > 0.9 && winter.turned == 1.0, "{winter:?}");
         let spring = season_of(&world_with("Spring", 0.4));
         assert!(spring.fresh > 0.9 && spring.turned == 0.0, "{spring:?}");
+    }
+
+    #[test]
+    fn a_season_off_the_calendar_shows_its_own_leaves_and_litter() {
+        let mut world = world_with("Summer", 0.5);
+        let id = world.get(world.lighting()).unwrap().children()[0];
+        for (name, value) in [
+            ("FollowsCalendar", Value::Bool(false)),
+            ("LeafColor", Value::Number(0.6)),
+            ("LeafFall", Value::Number(0.3)),
+            ("Dryness", Value::Number(0.2)),
+            ("Freshness", Value::Number(0.0)),
+            ("LeafLitter", Value::Number(0.5)),
+            ("LitterFreshness", Value::Number(0.8)),
+            ("Strength", Value::Number(0.5)),
+        ] {
+            world.set_property(id, name, value).unwrap();
+        }
+        let season = season_of(&world);
+        assert_eq!(
+            [season.turned, season.bare, season.dry, season.fresh],
+            [0.3, 0.15, 0.1, 0.0]
+        );
+        assert_eq!((season.litter, season.litter_fresh), (0.25, 0.8));
     }
 
     #[test]

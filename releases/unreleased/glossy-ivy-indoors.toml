@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Glossy leaves such as ivy no longer shine white inside rooms"
+details = "A leaf marked glossy (axcenity_glossy_leaf, as ivy is) is now at least 0.45 rough. Smoother than that, its sharp reflection of the sky was not darkened by the light probes, so ivy on a wall inside a house with no reflection probe mirrored the open sky and looked white. Glossy leaves still keep a sheen that ordinary leaves don't have."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
