@@ -6,10 +6,17 @@
 //! they meet (`core::sound::absorption`: stone reflects, cloth takes it in)
 //! give a reverb by Sabine's formula, for every spatial Sound while the
 //! listener is in no ReverbZone (a zone still says what it sounds like).
+//!
+//! The same look tells how far out of doors the listener is: rays over a
+//! half sphere ([`OPEN_WAYS`]) that reach open air, and which way most of
+//! them go (a doorway, a window, the sky). A Sound with `Outdoors` on, an
+//! ambience bed of wind and birds, is heard whole outside and indoors
+//! comes in through the openings, quieter, duller and from their side
+//! (`audio::GameAudio::set_outside`).
 
 use axcenity_assets::Assets;
 use axcenity_core::sound::{Reverb, absorption};
-use axcenity_core::{Value, Vector3, World};
+use axcenity_core::{ClassName, Value, Vector3, World};
 use axcenity_physics::QueryParams;
 
 use crate::occlusion::{anchored, wall_of};
@@ -18,6 +25,11 @@ use crate::occlusion::{anchored, wall_of};
 pub const WAYS: usize = 14;
 /// How many of them are cast a frame, in turn.
 pub const RAYS_PER_FRAME: usize = 4;
+/// The rays that look for open air: spread evenly over the upper half
+/// sphere (the ground below doesn't let the outdoors in).
+pub const OPEN_WAYS: usize = 32;
+/// How many of them are cast a frame, in turn.
+pub const OPEN_RAYS_PER_FRAME: usize = 6;
 /// How far a ray looks, in units: past it, open air.
 const REACH: f32 = 60.0;
 /// Metres in a unit (the default humanoid's scale), for Sabine's formula.
@@ -39,27 +51,76 @@ pub struct RoomReverb {
     pub blend: f64,
 }
 
+/// How far out of doors the listener is: the share of the open-air rays
+/// that reach it (1 in the open, about half under a porch, 0 in a shut
+/// room), and the way most of them go, a unit long (up in the open, toward
+/// the door from inside; up when none do).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Outside {
+    pub share: f32,
+    pub way: Vector3,
+}
+
+impl Default for Outside {
+    fn default() -> Self {
+        Self {
+            share: 1.0,
+            way: Vector3::new(0.0, 1.0, 0.0),
+        }
+    }
+}
+
+/// What the listener hears round it: the room's reverb and the way out.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Surroundings {
+    /// `None` with `SoundService.AutoReverb` off or in the open.
+    pub room: Option<RoomReverb>,
+    /// Looked for only while a Sound has `Outdoors` on; else the open.
+    pub outside: Outside,
+}
+
 /// What each way's ray last met: how far, and how much the surface takes
 /// in; `None` for open air.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Acoustics {
     met: [Option<(f32, f32)>; WAYS],
     seen: [bool; WAYS],
     next: usize,
+    /// Whether each open-air ray last reached open air.
+    open: [bool; OPEN_WAYS],
+    open_seen: [bool; OPEN_WAYS],
+    open_next: usize,
     /// Rays cast in the last [`step`](Self::step).
     rays: usize,
 }
 
+impl Default for Acoustics {
+    fn default() -> Self {
+        Self {
+            met: [None; WAYS],
+            seen: [false; WAYS],
+            next: 0,
+            open: [true; OPEN_WAYS],
+            open_seen: [false; OPEN_WAYS],
+            open_next: 0,
+            rays: 0,
+        }
+    }
+}
+
 impl Acoustics {
-    /// Casts the next few rays out from `listener` and gives the room's
-    /// reverb, or `None` with `SoundService.AutoReverb` off or in the open.
-    pub fn step(
-        &mut self,
-        world: &World,
-        assets: &Assets,
-        listener: Vector3,
-    ) -> Option<RoomReverb> {
+    /// Casts the next few rays out from `listener` and gives what it hears
+    /// round it: the room's reverb (with `SoundService.AutoReverb` on) and
+    /// how far out of doors it is (while any Sound has `Outdoors` on).
+    pub fn step(&mut self, world: &World, assets: &Assets, listener: Vector3) -> Surroundings {
         self.rays = 0;
+        Surroundings {
+            room: self.room(world, assets, listener),
+            outside: self.outside(world, assets, listener),
+        }
+    }
+
+    fn room(&mut self, world: &World, assets: &Assets, listener: Vector3) -> Option<RoomReverb> {
         let on = world
             .get(world.sound_service())
             .and_then(|service| service.property("AutoReverb"))
@@ -82,6 +143,47 @@ impl Acoustics {
             self.rays += 1;
         }
         room(&self.met)
+    }
+
+    fn outside(&mut self, world: &World, assets: &Assets, listener: Vector3) -> Outside {
+        let wanted = world.all_of(ClassName::Sound).any(|id| {
+            world
+                .get(id)
+                .and_then(|sound| sound.property("Outdoors"))
+                .is_some_and(|value| *value == Value::Bool(true))
+        });
+        if !wanted {
+            self.open_seen = [false; OPEN_WAYS];
+            return Outside::default();
+        }
+        let count = if self.open_seen.iter().all(|&seen| seen) {
+            OPEN_RAYS_PER_FRAME
+        } else {
+            OPEN_WAYS
+        };
+        let ways = open_ways();
+        for _ in 0..count {
+            let way = self.open_next % OPEN_WAYS;
+            self.open_next = (way + 1) % OPEN_WAYS;
+            self.open[way] = met(world, assets, listener, ways[way]).is_none();
+            self.open_seen[way] = true;
+            self.rays += 1;
+        }
+        let mut sum = Vector3::new(0.0, 0.0, 0.0);
+        let mut reached = 0;
+        for (way, _) in ways.iter().zip(self.open).filter(|(_, open)| *open) {
+            sum = Vector3::new(sum.x + way.x, sum.y + way.y, sum.z + way.z);
+            reached += 1;
+        }
+        let length = (sum.x * sum.x + sum.y * sum.y + sum.z * sum.z).sqrt();
+        Outside {
+            share: reached as f32 / OPEN_WAYS as f32,
+            way: if length > 1e-3 {
+                Vector3::new(sum.x / length, sum.y / length, sum.z / length)
+            } else {
+                Outside::default().way
+            },
+        }
     }
 
     /// Rays cast in the last [`step`](Self::step).
@@ -109,6 +211,18 @@ fn ways() -> [Vector3; WAYS] {
         Vector3::new(-d, -d, d),
         Vector3::new(-d, -d, -d),
     ]
+}
+
+/// [`OPEN_WAYS`] ways spread evenly over the upper half sphere, a unit
+/// long: a Fibonacci spiral from the level ring up to the top.
+fn open_ways() -> [Vector3; OPEN_WAYS] {
+    let turn = std::f32::consts::PI * (3.0 - 5f32.sqrt());
+    std::array::from_fn(|i| {
+        let y = i as f32 / OPEN_WAYS as f32;
+        let ring = (1.0 - y * y).sqrt();
+        let angle = turn * i as f32;
+        Vector3::new(ring * angle.cos(), y, ring * angle.sin())
+    })
 }
 
 /// The first anchored solid a ray from `from` along `way` meets within
@@ -174,7 +288,7 @@ fn smooth(from: f32, to: f32, x: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axcenity_core::{ClassName, InstanceId, Material};
+    use axcenity_core::{InstanceId, Material};
 
     fn part(world: &mut World, at: Vector3, size: Vector3, material: Material) -> InstanceId {
         let part = world.create(ClassName::Part).unwrap();
@@ -212,7 +326,9 @@ mod tests {
 
     fn heard(world: &World) -> Option<RoomReverb> {
         let mut acoustics = Acoustics::default();
-        acoustics.step(world, &Assets::default(), Vector3::new(0.0, 0.0, 0.0))
+        acoustics
+            .step(world, &Assets::default(), Vector3::new(0.0, 0.0, 0.0))
+            .room
     }
 
     fn auto(world: &mut World) {
@@ -295,5 +411,77 @@ mod tests {
         assert_eq!(acoustics.rays(), WAYS);
         acoustics.step(&world, &assets, Vector3::new(0.0, 0.0, 0.0));
         assert_eq!(acoustics.rays(), RAYS_PER_FRAME);
+    }
+
+    fn outdoors_sound(world: &mut World) {
+        let sound = world.create(ClassName::Sound).unwrap();
+        world.set_parent(sound, Some(world.workspace())).unwrap();
+        world
+            .set_property(sound, "Outdoors", Value::Bool(true))
+            .unwrap();
+    }
+
+    fn outside(world: &World) -> Outside {
+        let mut acoustics = Acoustics::default();
+        acoustics
+            .step(world, &Assets::default(), Vector3::new(0.0, 0.0, 0.0))
+            .outside
+    }
+
+    /// Paul's Overgrown Street audit (2026-12-06): the forest's ambience
+    /// played the same indoors. Out of doors all the open-air rays get
+    /// out; in a shut room none; with a doorway in one wall a few, and the
+    /// way out points at it.
+    #[test]
+    fn the_way_outdoors_is_through_the_door() {
+        let mut world = World::new();
+        part(
+            &mut world,
+            Vector3::new(0.0, -2.5, 0.0),
+            Vector3::new(200.0, 1.0, 200.0),
+            Material::Concrete,
+        );
+        // No Outdoors sound: only the room's rays, and the open.
+        let mut acoustics = Acoustics::default();
+        let heard = acoustics.step(&world, &Assets::default(), Vector3::new(0.0, 0.0, 0.0));
+        assert_eq!(heard.outside, Outside::default());
+        assert_eq!(acoustics.rays(), WAYS);
+        outdoors_sound(&mut world);
+        let open = outside(&world);
+        assert_eq!(open.share, 1.0, "{open:?}");
+        assert!(open.way.y > 0.9, "{open:?}");
+
+        let mut world = World::new();
+        outdoors_sound(&mut world);
+        room_of(&mut world, 6.0, Material::Wood);
+        assert_eq!(outside(&world).share, 0.0);
+
+        // The same room with the +X wall's middle 4 units open.
+        let mut world = World::new();
+        outdoors_sound(&mut world);
+        room_of(&mut world, 6.0, Material::Wood);
+        let wall = world
+            .all_of(ClassName::Part)
+            .find(|&id| {
+                world
+                    .get(id)
+                    .and_then(|part| part.property("Position"))
+                    .and_then(Value::as_vector3)
+                    .is_some_and(|at| at.x > 6.0)
+            })
+            .unwrap();
+        world.destroy(wall).unwrap();
+        for z in [-5.0, 5.0] {
+            part(
+                &mut world,
+                Vector3::new(6.5, 0.0, z),
+                Vector3::new(1.0, 14.0, 6.0),
+                Material::Wood,
+            );
+        }
+        let door = outside(&world);
+        eprintln!("{door:?}");
+        assert!(door.share > 0.0 && door.share < 0.3, "{door:?}");
+        assert!(door.way.x > 0.8, "out through the door: {door:?}");
     }
 }

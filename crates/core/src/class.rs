@@ -2586,6 +2586,11 @@ impl ClassName {
                 ("TimeLength", Value::Number(0.0)),
                 // Off, the sound is the same in both ears, wherever it sits.
                 ("Spatial", Value::Bool(false)),
+                // On a sound that isn't Spatial, an outdoor ambience bed (wind,
+                // birds, rain): heard whole out of doors; indoors it comes in
+                // through the doors and windows, quieter, duller and from
+                // their side (`sim::acoustics`).
+                ("Outdoors", Value::Bool(false)),
                 // Used when no ancestor Part, MeshPart or Terrain has a Position.
                 ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
                 // Full volume this close to the listener, in units. Silent at

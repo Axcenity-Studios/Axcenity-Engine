@@ -338,6 +338,43 @@ fn the_room_round_the_listener_rings_and_a_zone_still_wins() {
     assert!(gone < room / 20.0, "it fades out: {gone} vs {room}");
 }
 
+/// Paul's Overgrown Street audit (2026-12-06): the forest's ambience was
+/// the same indoors as out. An `Outdoors` bed is whole out of doors, and
+/// in a shut room quieter and duller; through a doorway between the two.
+#[test]
+fn an_outdoor_bed_is_dulled_indoors_and_comes_in_through_the_door() {
+    let mut rig = Rig::new();
+    let bed = rig.sound(NOISE, None);
+    rig.set(bed, "Outdoors", Value::Bool(true));
+    let heard = |rig: &mut Rig, share: f32, way: Vector3| -> (f32, f32) {
+        rig.engine.outside = Outside::new(share, way);
+        rig.play(0.2);
+        let samples = rig.play(0.3);
+        (rms(&samples), brightness(&samples))
+    };
+    let up = Vector3::new(0.0, 1.0, 0.0);
+    let (open, open_bright) = heard(&mut rig, 1.0, up);
+    let (shut, shut_bright) = heard(&mut rig, 0.0, up);
+    // The rig hears the left ear: a door on the left comes in on it, one
+    // on the right mostly in the other ear.
+    let (door, door_bright) = heard(&mut rig, 0.0625, Vector3::new(-1.0, 0.2, 0.0));
+    let (right, _) = heard(&mut rig, 0.0625, Vector3::new(1.0, 0.2, 0.0));
+    eprintln!(
+        "open {open} {open_bright}, door {door} {door_bright}, right {right}, shut {shut} {shut_bright}"
+    );
+    assert!(open > 0.05, "heard out of doors: {open}");
+    assert!(shut < open / 2.0, "quieter shut in: {shut} vs {open}");
+    assert!(shut_bright < open_bright / 2.0, "duller shut in");
+    assert!(shut < door && door < open, "a door lets some in: {door}");
+    assert!(shut_bright < door_bright && door_bright < open_bright);
+    assert!(
+        right < door * 0.7,
+        "from the door's side: {right} vs {door}"
+    );
+    // It carries no room reverb.
+    assert!(rig.engine.sounds[&bed].zone.is_none());
+}
+
 #[test]
 fn the_mixer_meters_each_group_and_solo_silences_the_rest() {
     let mut rig = Rig::new();
