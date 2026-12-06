@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "physics"
+title = "A part made of several collision pieces comes to rest"
+details = "A MeshPart colliding as several `_COL` pieces kept rocking a fraction of a degree back and forth after it landed, so it never slept and slowly crept (a pistol on its side moved a few millimetres a second). Physics now treats a body that has stayed within 0.01 units of where it last moved for a second as at rest, and lets it sleep. Bodies that are really moving, however slowly, are unaffected."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
