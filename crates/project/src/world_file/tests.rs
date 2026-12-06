@@ -514,6 +514,21 @@ fn remote_events_in_replicated_storage_save_and_load() {
         .unwrap();
     assert_eq!(loaded.get(jump).unwrap().class(), ClassName::RemoteEvent);
     assert_eq!(write_world(&loaded), written);
+
+    // `Unreliable` is written only when it's on, and loads back on (RP-06).
+    world
+        .set_property(remote, "Unreliable", Value::Bool(true))
+        .unwrap();
+    let written = write_world(&world);
+    assert!(written.contains("\"Unreliable\": true"), "{written}");
+    let loaded = parse_world(&written).unwrap();
+    let jump = loaded
+        .find_first_descendant(loaded.replicated_storage(), "Jump")
+        .unwrap();
+    assert_eq!(
+        loaded.get(jump).unwrap().property("Unreliable"),
+        Some(&Value::Bool(true))
+    );
 }
 
 #[test]
