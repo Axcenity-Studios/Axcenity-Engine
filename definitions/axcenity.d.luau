@@ -2140,6 +2140,10 @@ declare extern type Lighting extends Instance with
 	MaxExposure: number
 	--- With AutoExposure on: how quickly it follows a change of light. 1 adapts mostly in a second; higher is faster (1.5 by default).
 	ExposureAdaptationSpeed: number
+	--- With AutoExposure on: how quickly it brightens when the light falls (walking from a bright street into a forest or a room), in the same measure as ExposureAdaptationSpeed. 0 (the default) brightens at ExposureAdaptationSpeed; lower is slower, as an eye adapts to the dark.
+	ExposureBrightenSpeed: number
+	--- With AutoExposure on: the share of a dark scene's darkness it keeps, 0 to 1. 0 (the default) brightens every dark scene to the same level; 0.5 brightens a scene two stops too dark by one, so rooms and deep forest stay darker than the open street.
+	ExposureDarkKeep: number
 	--- The curve that turns bright light into colors a screen can show. Classic (worlds made before it existed) keeps colors under 0.6 as they are and flattens brighter ones; Neutral (new worlds) keeps colors close to how they were picked and rolls highlights off without changing their hue; Filmic adds contrast for a cinematic look; AgX (as in Blender) is gentler over a wider range of light and takes very bright colors toward white instead of neon or clipped.
 	ToneMapping: EnumToneMapping | "Classic" | "Neutral" | "Filmic" | "AgX"
 	--- If false, bright parts don't glow.
