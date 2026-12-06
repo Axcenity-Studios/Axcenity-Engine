@@ -399,6 +399,9 @@ pub(super) struct PostUniform {
     pub(super) vignette: [f32; 4],
     /// The vignette's color (sRGB), then unused.
     pub(super) vignette_color: [f32; 4],
+    /// The lens flare's ghosts' and halo's strength, then its dirt's, then
+    /// unused ([`super::lens::add_lens`]). 0 is off.
+    pub(super) flare: [f32; 4],
 }
 
 /// The largest shadow cascade, in texels per side (Ultra's). The graphics

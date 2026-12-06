@@ -1423,6 +1423,21 @@ pub struct LensEffects {
     pub motion_blur: Option<f32>,
     /// Shafts of light streaming from the sun past what's in front of it.
     pub sun_rays: Option<SunRays>,
+    /// Ghosts and a halo of the brightest lights, and smudges on the lens
+    /// they light up. Drawn from the bloom, so only while bloom is on.
+    pub lens_flare: Option<LensFlare>,
+}
+
+/// A lens flare: the bloom's light mirrored through the middle of the
+/// picture as tinted ghosts and a halo ring, and smudges on the lens lit
+/// by it (post.wgsl's `lens_flare`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LensFlare {
+    /// How bright the ghosts and halo are, 0 to 1.
+    pub intensity: f32,
+    /// How brightly smudges on the lens light up around bright lights, 0
+    /// (a clean lens) to 1.
+    pub dirt: f32,
 }
 
 /// Screen-space sun shafts (god rays): bright sky near the sun smeared
@@ -2521,6 +2536,14 @@ pub struct Material {
     /// A leaf that stays on all year (needles, holly): Lighting's `Season`
     /// neither turns nor drops it. A glossy leaf is taken as one too.
     pub evergreen: bool,
+    /// A clear varnish over the surface (car paint, lacquered wood): 0 is
+    /// none, 1 a whole coat. The coat reflects light and the sky sharply,
+    /// on its own smooth normal (normal maps bump only what's under it),
+    /// and dims what's under it by what it reflects. Standard shading
+    /// only; water and terrain ignore it.
+    pub clear_coat: f32,
+    /// How blurred the coat's reflection is: 0 mirror-smooth, 1 matte.
+    pub clear_coat_roughness: f32,
     /// A line around its silhouette (an inverted hull), for solid items.
     /// Water and terrain ignore it.
     pub outline: Option<Outline>,
@@ -2861,6 +2884,8 @@ impl Default for Material {
             translucency: 0.0,
             glossy_leaf: false,
             evergreen: false,
+            clear_coat: 0.0,
+            clear_coat_roughness: 0.05,
             outline: None,
         }
     }

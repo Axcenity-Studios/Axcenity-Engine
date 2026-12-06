@@ -132,12 +132,12 @@ pub use material::{
 pub use memory::{AssetMemory, CacheUse, model_bytes};
 pub use model::{
     AlphaMode, Anisotropy, Blend, Bone, BoneChange, BoneDelta, BoneTransform, Channel,
-    ChannelTexture, Identity, IdentityLayer, Image, Joint, Keys, LevelReport, LiveIdentity,
-    LodReport, LodWarning, LookReport, MESH_CACHE_FOLDER, MODEL_CACHE_FOLDER, MODEL_EXTENSIONS,
-    MapSlot, MaterialLook, Model, ModelError, ModelFormat, ModelMaterial, ModelObject,
-    ModelShading, MorphTarget, Pick, Pose, Posed, PosedBone, PosedPrimitive, Primitive,
-    PrimitiveMorph, PrimitiveReport, Rig, SKIN_UV_ATTRIBUTE, Sheen, Take, TextureRole, Track,
-    apply_morphs, cached_meshes, cooked_models, derived_mesh_id, embedded_files,
+    ChannelTexture, ClearCoat, Identity, IdentityLayer, Image, Joint, Keys, LevelReport,
+    LiveIdentity, LodReport, LodWarning, LookReport, MESH_CACHE_FOLDER, MODEL_CACHE_FOLDER,
+    MODEL_EXTENSIONS, MapSlot, MaterialLook, Model, ModelError, ModelFormat, ModelMaterial,
+    ModelObject, ModelShading, MorphTarget, Pick, Pose, Posed, PosedBone, PosedPrimitive,
+    Primitive, PrimitiveMorph, PrimitiveReport, Rig, SKIN_UV_ATTRIBUTE, Sheen, Take, TextureRole,
+    Track, apply_morphs, cached_meshes, cooked_models, derived_mesh_id, embedded_files,
     is_collision_piece, list_objects, load_model, load_models, load_takes, lod_level,
     simplify_triangles, split_derived, srgb_to_linear, strip_tags, tangents, texture_pack_name,
     texture_roles,

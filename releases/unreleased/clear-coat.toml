@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "Clear coat for car paint and varnished wood"
+details = "A SurfaceAppearance's new ClearCoat (0 to 1) lays a clear varnish over the surface: a sharp, white reflection of the sun, lamps and sky on top of its colour, as on car paint, lacquered wood or a polished floor. ClearCoatRoughness blurs it. Material files have clearCoat and clearCoatRoughness (Clear coat and Coat roughness in the material editor), and glTF models with KHR_materials_clearcoat keep their coat. Surfaces without a coat look exactly as before."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

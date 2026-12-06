@@ -146,6 +146,7 @@ mod tests {
             chromatic_aberration: Some(false),
             sharpen: None,
             sun_rays: Some(false),
+            lens_flare: Some(true),
             motion_blur: Some(MotionBlurQuality::High),
             ray_tracing_distance: Some(1000.0),
             ray_traced_shadows: Some(RayTracedShadows::High),

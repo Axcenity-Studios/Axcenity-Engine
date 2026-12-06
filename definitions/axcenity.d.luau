@@ -793,6 +793,8 @@ declare extern type UserGameSettings with
 	Sharpen: boolean
 	--- Whether a SunRaysEffect is drawn. Off at Low, on above.
 	SunRays: boolean
+	--- Whether a LensFlareEffect is drawn (it also needs bloom). Off at Low, on above.
+	LensFlare: boolean
 	--- How a MotionBlurEffect streaks what moves: Off, Low (8 samples per pixel) or High (16). Off at Low, Low at Medium, High above.
 	MotionBlur: EnumMotionBlur
 	--- How the game's window shows: Windowed (a window with a title bar), Fullscreen (the whole screen, in the display's own mode where the system allows it) or Borderless (a borderless window filling the screen, so switching away is instant). The player applies a change at once and keeps it for this computer. Nil goes back to Windowed. Only where DisplayModeSupported.
@@ -3426,6 +3428,10 @@ declare extern type SurfaceAppearance extends Instance with
 	EmissiveStrength: number
 	--- Units from the HeightMap's lightest to its darkest, 0 to 0.5 (0 keeps the surface flat). Fades out past about 40 units from the camera.
 	ParallaxDepth: number
+	--- A clear varnish over the surface, 0 (none) to 1: car paint, lacquered wood, a polished floor. The coat gives a sharp white reflection of the light and sky on top of the colour, smooth even where the NormalMap is bumpy. 0 keeps the model's or material file's own coat.
+	ClearCoat: number
+	--- How blurred the clear coat's reflection is, 0 (a mirror) to 1. Only with ClearCoat above 0.
+	ClearCoatRoughness: number
 	--- How many times as often the maps repeat, across and down: `Vector2.new(2, 2)` repeats them twice as often. On a Part, on top of its TileSize.
 	Tiling: Vector2
 	--- Shifts the maps across and down, in copies of the texture: `Vector2.new(0.5, 0)` moves them half a copy across.
@@ -4672,6 +4678,17 @@ declare extern type SunRaysEffect extends Instance with
 	Intensity: number
 	--- How far the shafts reach from the sun across the picture, from 0 (a glow around it) to 1 (the whole way across). 0.5 by default.
 	Spread: number
+	[string]: any
+end
+
+--- Inside Lighting: the sun and bright lamps leave a row of tinted ghosts and a halo ring mirrored across the middle of the picture, as light bouncing inside a camera's lens does, and can light up smudges on the lens (Dirt). Drawn from the bloom, so it shows only with bloom on and only around what's brighter than the bloom's threshold. The first enabled one in Lighting is used; off at Low graphics (UserGameSettings.LensFlare).
+declare extern type LensFlareEffect extends Instance with
+	--- Whether it's drawn. Off (or with no LensFlareEffect in Lighting) it costs nothing.
+	Enabled: boolean
+	--- How bright the ghosts and halo are, from 0 (none) to 1 (strong). 0.3 by default.
+	Intensity: number
+	--- How brightly smudges on the lens light up around bright lights, from 0 (a clean lens) to 1. 0 by default.
+	Dirt: number
 	[string]: any
 end
 
@@ -7363,6 +7380,7 @@ declare extern type InstanceLibrary with
 		& ((className: "ChromaticAberrationEffect") -> ChromaticAberrationEffect)
 		& ((className: "SharpenEffect") -> SharpenEffect)
 		& ((className: "SunRaysEffect") -> SunRaysEffect)
+		& ((className: "LensFlareEffect") -> LensFlareEffect)
 		& ((className: "MotionBlurEffect") -> MotionBlurEffect)
 		& ((className: "GraphicsVolume") -> GraphicsVolume)
 		& ((className: "WeatherVolume") -> WeatherVolume)

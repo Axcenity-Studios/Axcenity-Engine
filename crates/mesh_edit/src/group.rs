@@ -13,7 +13,8 @@
 use std::path::Path;
 
 use axcenity_assets::{
-    AlphaMode, Assets, Channel, Image, MODELS_FOLDER, MapSettings, ModelMaterial, StandardMaterial,
+    AlphaMode, Assets, Channel, ClearCoat, Image, MODELS_FOLDER, MapSettings, ModelMaterial,
+    StandardMaterial,
 };
 use axcenity_assets::{safe_file_name, unique_file_name};
 use axcenity_core::{ClassName, Color3, Instance, InstanceId, Material, Value, Vector3, World};
@@ -690,6 +691,10 @@ fn variant_look(standard: &StandardMaterial, path: &str, part_color: Option<Colo
         uv_scale: standard.tiling,
         uv_offset: standard.offset,
         uv_rotation: 0.0,
+        clear_coat: (standard.clear_coat > 0.0).then_some(ClearCoat {
+            strength: standard.clear_coat,
+            roughness: standard.clear_coat_roughness,
+        }),
         ..ModelMaterial::default()
     };
     let mut look = GroupLook::new(&material, maps);

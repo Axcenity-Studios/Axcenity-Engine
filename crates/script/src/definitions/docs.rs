@@ -2097,6 +2097,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "How far the shafts reach from the sun across the picture, from 0 (a glow around it) to 1 (the whole way across). 0.5 by default.",
     ),
     (
+        ClassName::LensFlareEffect,
+        "Enabled",
+        "Whether it's drawn. Off (or with no LensFlareEffect in Lighting) it costs nothing.",
+    ),
+    (
+        ClassName::LensFlareEffect,
+        "Intensity",
+        "How bright the ghosts and halo are, from 0 (none) to 1 (strong). 0.3 by default.",
+    ),
+    (
+        ClassName::LensFlareEffect,
+        "Dirt",
+        "How brightly smudges on the lens light up around bright lights, from 0 (a clean lens) to 1. 0 by default.",
+    ),
+    (
         ClassName::MotionBlurEffect,
         "Enabled",
         "Whether it's drawn. Off (or with no MotionBlurEffect in Lighting) it costs nothing.",
@@ -2811,6 +2826,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::SurfaceAppearance,
         "ParallaxDepth",
         "Units from the HeightMap's lightest to its darkest, 0 to 0.5 (0 keeps the surface flat). Fades out past about 40 units from the camera.",
+    ),
+    (
+        ClassName::SurfaceAppearance,
+        "ClearCoat",
+        "A clear varnish over the surface, 0 (none) to 1: car paint, lacquered wood, a polished floor. The coat gives a sharp white reflection of the light and sky on top of the colour, smooth even where the NormalMap is bumpy. 0 keeps the model's or material file's own coat.",
+    ),
+    (
+        ClassName::SurfaceAppearance,
+        "ClearCoatRoughness",
+        "How blurred the clear coat's reflection is, 0 (a mirror) to 1. Only with ClearCoat above 0.",
     ),
     (
         ClassName::SurfaceAppearance,
@@ -7091,6 +7116,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::SunRaysEffect => {
             "Inside Lighting: shafts of light streaming from the sun past whatever is in front of it, such as bright sky between leaves or a window, worked out on screen from what's drawn (so they show only while the sun is in or near the view). The first enabled one in Lighting is used; off at Low graphics (UserGameSettings.SunRays)."
+        }
+        ClassName::LensFlareEffect => {
+            "Inside Lighting: the sun and bright lamps leave a row of tinted ghosts and a halo ring mirrored across the middle of the picture, as light bouncing inside a camera's lens does, and can light up smudges on the lens (Dirt). Drawn from the bloom, so it shows only with bloom on and only around what's brighter than the bloom's threshold. The first enabled one in Lighting is used; off at Low graphics (UserGameSettings.LensFlare)."
         }
         ClassName::MotionBlurEffect => {
             "Inside Lighting: streaks what moves across the view along its motion, as a camera's shutter does: parts that move, posed characters, and everything when the camera moves. What moves with the camera stays sharp. The first enabled one in Lighting is used. The player's graphics settings choose how finely it's drawn (UserGameSettings.MotionBlur); it's off at Low."
