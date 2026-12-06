@@ -203,6 +203,10 @@ impl Context {
             crate::weather::methods(&lua)
                 .expect("creating Weather methods only fails when out of memory"),
         );
+        methods.extend(
+            crate::climate::methods(&lua)
+                .expect("creating Climate methods only fails when out of memory"),
+        );
         methods.push((
             axcenity_core::ClassName::DataModel,
             "GetService",

@@ -73,6 +73,7 @@ Decisions with long-term consequences, so later work doesn't silently reverse th
 | [ADR-0057](ADR-0057-Shield-Is-A-Policy-Layer-Over-The-Existing-Server-Authority.md) | Axcenity Shield is one pure-logic crate of policy, evidence, detection and enforcement that the existing network checks take limits from and report to; one per host, no global state; Standard profile is today's behaviour; peer-to-peer means P2P transport under one host | Accepted | 2026-12-01 |
 | [ADR-0058](ADR-0058-The-Repository-Ships-Only-Content-It-May-Redistribute.md) | The repository ships only content it may redistribute: samples and tests use the default humanoid and generated files, the Model Studio's Humanoid template is the default humanoid's skeleton, users' own downloads are matched by generic bone-name rules, and the removed files are purged from history | Accepted | 2026-12-01 |
 | [ADR-0059](ADR-0059-One-Schema-Of-Instance-Properties-In-Core.md) | `core::schema` is the one description of Instance properties that script, editor, project and net read; built in steps (property enums, then `PropertyInfo`, then each reader), storage unchanged; bad enum items are refused | Accepted | 2026-12-02 |
+| [ADR-0060](ADR-0060-The-Climate-Drives-Weather-And-Season.md) | A `Climate` in Lighting drives the existing Weather and Season (and clock, clouds, wind) by writing their properties from a pure, seeded model in `core::climate`, stepped by `sim`'s `climate` step; Sleet joins `Enum.Precipitation` | Accepted | 2026-12-06 |
 
 ## Superseded and changed decisions found in the plans
 

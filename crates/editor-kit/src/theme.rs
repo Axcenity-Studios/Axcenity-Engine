@@ -2283,6 +2283,8 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::Clouds => icons::CLOUD,
         ClassName::Weather => icons::CLOUD_RAIN,
         ClassName::Season => icons::LEAF,
+        ClassName::Climate => icons::THERMOMETER,
+        ClassName::ClimateSeason => icons::CALENDAR_BLANK,
         ClassName::OutlineEffect => icons::PEN_NIB,
         ClassName::ColorCorrectionEffect => icons::SWATCHES,
         ClassName::DepthOfFieldEffect => icons::BINOCULARS,
@@ -2408,6 +2410,8 @@ pub fn class_color(class: ClassName, visuals: &egui::Visuals) -> Color32 {
         | ClassName::Clouds
         | ClassName::Weather
         | ClassName::Season
+        | ClassName::Climate
+        | ClassName::ClimateSeason
         | ClassName::OutlineEffect
         | ClassName::ColorCorrectionEffect
         | ClassName::DepthOfFieldEffect

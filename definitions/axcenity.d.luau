@@ -1531,7 +1531,45 @@ declare extern type EnumPrecipitationItems with
 	None: EnumPrecipitation
 	Rain: EnumPrecipitation
 	Snow: EnumPrecipitation
+	Sleet: EnumPrecipitation
 	function GetEnumItems(self): { EnumPrecipitation }
+end
+
+--- One choice of `Enum.Season`.
+declare extern type EnumSeason extends EnumItem with
+end
+
+--- The choices of `Enum.Season`.
+declare extern type EnumSeasonItems with
+	Spring: EnumSeason
+	Summer: EnumSeason
+	Autumn: EnumSeason
+	Winter: EnumSeason
+	function GetEnumItems(self): { EnumSeason }
+end
+
+--- One choice of `Enum.ClimateBiome`.
+declare extern type EnumClimateBiome extends EnumItem with
+end
+
+--- The choices of `Enum.ClimateBiome`.
+declare extern type EnumClimateBiomeItems with
+	TemperateForest: EnumClimateBiome
+	Boreal: EnumClimateBiome
+	Alpine: EnumClimateBiome
+	Arid: EnumClimateBiome
+	function GetEnumItems(self): { EnumClimateBiome }
+end
+
+--- One choice of `Enum.ClimateLengthUnit`.
+declare extern type EnumClimateLengthUnit extends EnumItem with
+end
+
+--- The choices of `Enum.ClimateLengthUnit`.
+declare extern type EnumClimateLengthUnitItems with
+	GameDays: EnumClimateLengthUnit
+	RealMinutes: EnumClimateLengthUnit
+	function GetEnumItems(self): { EnumClimateLengthUnit }
 end
 
 --- One choice of `Enum.SplineTangentMode`.
@@ -1811,6 +1849,9 @@ declare extern type EnumLibrary with
 	ReverbType: EnumReverbTypeItems
 	RollOffMode: EnumRollOffModeItems
 	Precipitation: EnumPrecipitationItems
+	Season: EnumSeasonItems
+	ClimateBiome: EnumClimateBiomeItems
+	ClimateLengthUnit: EnumClimateLengthUnitItems
 	SplineTangentMode: EnumSplineTangentModeItems
 	SplineFollowMode: EnumSplineFollowModeItems
 	BuildingRoofStyle: EnumBuildingRoofStyleItems
@@ -4537,8 +4578,8 @@ end
 declare extern type Weather extends Instance with
 	--- Turns the weather system on or off (true by default). When false, precipitation stops and surfaces dry and clear over TransitionTime.
 	Enabled: boolean
-	--- What falls around the camera (`Enum.Precipitation`): None, Rain (the default) or Snow. Rain wets surfaces as it falls, up to its Intensity; snow covers the ones facing up.
-	Precipitation: EnumPrecipitation | "None" | "Rain" | "Snow"
+	--- What falls around the camera (`Enum.Precipitation`): None, Rain (the default), Snow or Sleet. Rain wets surfaces as it falls, up to its Intensity; snow covers the ones facing up; sleet (rain with wet flakes that don't settle) wets them.
+	Precipitation: EnumPrecipitation | "None" | "Rain" | "Snow" | "Sleet"
 	--- How hard the rain or snow falls, from 0 to 1 (0.5 by default): more drops, and wetter or deeper on the ground.
 	Intensity: number
 	--- How wet surfaces are whatever is falling, from 0 (dry, the default) to 1 (soaked): darker and glossier, with puddles on level ground from 0.35. Rain wets them at least as much as its Intensity, and while it falls its drops ring the puddles and splash on solid surfaces.
@@ -4571,13 +4612,95 @@ end
 --- Inside Lighting: the time of year. Through autumn a tree's leaves turn yellow, orange or red cluster by cluster and fall, until in winter only a few brown ones hang on; in spring they come in light and fresh. Low plants and grass dry to straw in late summer and autumn. Only trees with foliage data (Tree Studio's) drop their leaves; other leaves only change colour, and evergreen ones (needles, ivy, holly) neither. The first in Lighting is used; without one, or in the middle of Summer, nothing changes. Ray traced shadows, AO and GI still see the leaves that have fallen.
 declare extern type Season extends Instance with
 	--- The time of year (`Enum.Season`): Spring, Summer (the default), Autumn or Winter.
-	Season: any
+	Season: EnumSeason | "Spring" | "Summer" | "Autumn" | "Winter"
 	--- How far through the Season it is, from 0 (its start) to 1 (its end, where the next one starts); 0.5 by default. Leaves turn through autumn, are down by winter's middle and come back through spring.
 	Progress: number
 	--- How much the time of year shows, from 0 (high summer whatever the Season says) to 1 (the default).
 	Strength: number
 	--- When true (the default), snow lying on the world (a Weather's SnowCover, or snow that has settled) takes the trees toward deep winter as it settles: bare, the last leaves brown, low plants dry.
 	FollowsWeather: boolean
+	[string]: any
+end
+
+--- Inside Lighting: the climate. During Play it runs a calendar through Spring, Summer, Autumn and Winter (its Biome's, or a ClimateSeason's for each season that has one), a temperature that rises by day, falls by night and moves with passing cold and warm fronts, and seeded storms whose rain, sleet or snow follows the temperature. It drives Lighting's Weather and Season (making them if there are none), Lighting's ClockTime (DrivesClock), the Clouds (DrivesClouds) and the World's GlobalWind (DrivesWind). The same Seed gives the same year every time; 0 picks a new one each Play. The first in Lighting is used; it does nothing outside Play.
+declare extern type Climate extends Instance with
+	--- Runs the climate during Play (true by default). When false, the Weather and Season stay as they are set.
+	Enabled: boolean
+	--- The preset seasons (`Enum.ClimateBiome`) for every season without a ClimateSeason of its own: TemperateForest (the default), Boreal, Alpine or Arid. Setting it changes the seasons that have no ClimateSeason; Climate:ApplyBiome also rewrites the ClimateSeasons.
+	Biome: EnumClimateBiome | "TemperateForest" | "Boreal" | "Alpine" | "Arid"
+	--- Game days since the first spring began; the fraction is the time of day (0.25 is 06:00, the default, 0.5 noon). It moves on by itself during Play while ClockRunning is on. Set it to jump to another day.
+	Day: number
+	--- How many real seconds a game day takes (1200, twenty minutes, by default).
+	DayLength: number
+	--- Whether Day moves on by itself during Play (true by default). When false, the time stands still but the climate still drives the Weather and Season for that moment.
+	ClockRunning: boolean
+	--- How a ClimateSeason's Length reads (`Enum.ClimateLengthUnit`): GameDays (the default) or RealMinutes.
+	LengthUnit: EnumClimateLengthUnit | "GameDays" | "RealMinutes"
+	--- Every random draw (fronts, storms) starts from it, so the same Seed gives the same year every time. 0 (the default) picks a new seed each Play and writes it here, so a run can be replayed.
+	Seed: number
+	--- The game days over which one season eases into the next, half on each side of the change (3 by default).
+	TransitionDays: number
+	--- How many degrees passing cold and warm fronts move the temperature, at most (4 by default).
+	FrontStrength: number
+	--- How many game days a front lasts, roughly (3.5 by default).
+	FrontDays: number
+	--- The temperature in degrees Celsius below which snow falls instead of rain (0 by default).
+	RainSnowTemperature: number
+	--- Within this many degrees either side of RainSnowTemperature, sleet falls: rain with wet flakes (1 by default; 0 for none).
+	SleetBand: number
+	--- How many degrees colder it is per 100 studs up, for GetTemperatureAt (0.2 by default).
+	LapseRate: number
+	--- Whether it sets Lighting's ClockTime from the time of day in Day (true by default).
+	DrivesClock: boolean
+	--- Whether it sets the Clouds' Cover and Density from the storms: overcast through a storm, clearing after (true by default). Needs Clouds in Lighting.
+	DrivesClouds: boolean
+	--- Whether it sets the World's GlobalWind: a breeze that wanders day by day, rising in storms (false by default).
+	DrivesWind: boolean
+	--- Read-only: the temperature now in degrees Celsius, at height 0.
+	Temperature: number
+	--- Read-only: the season now (`Enum.Season`).
+	CurrentSeason: EnumSeason | "Spring" | "Summer" | "Autumn" | "Winter"
+	--- Read-only: how far through the season it is, from 0 to 1.
+	SeasonProgress: number
+	--- Read-only: whether rain, sleet or snow is falling now.
+	Storming: boolean
+	[string]: any
+	--- Sets this Climate's Biome to a preset (see GetBiomeNames; case and spaces don't matter) and rewrites its ClimateSeasons with the preset's values, in its LengthUnit.
+	function ApplyBiome(self, name: string): ()
+	--- The names ApplyBiome takes: TemperateForest, Boreal, Alpine and Arid.
+	function GetBiomeNames(self): { string }
+	--- The air temperature in degrees Celsius at `position` (its height: LapseRate degrees colder per 100 studs up; nil for height 0) at game day `day` (nil for now), from the same seeded model the climate runs, storms and fronts included.
+	function GetTemperatureAt(self, position: Vector3?, day: number?): number
+	--- The season at game day `day` (nil for now), and how far through it, from 0 to 1.
+	function GetSeasonAt(self, day: number?): (EnumItem, number)
+	--- What the next `days` game days (7 if nil, up to 366) will bring, from today's start, worked out from the same Seed the climate runs, so it comes true: a table a day with Day, Season, Low and High (degrees Celsius), Precipitation (Enum.Precipitation: None, Rain, Sleet or Snow), StormHours and Intensity (the strongest storm's peak, 0 to 1).
+	function GetForecast(self, days: number?): { { Day: number, Season: EnumItem, Low: number, High: number, Precipitation: EnumItem, StormHours: number, Intensity: number } }
+end
+
+--- Inside a Climate: one season's own length, temperatures and storms, in place of the Climate's Biome's for that season. Climate:ApplyBiome rewrites it with the biome's values.
+declare extern type ClimateSeason extends Instance with
+	--- Which season it sets (`Enum.Season`): Spring (the default), Summer, Autumn or Winter. Of two for the same season, the later one is used.
+	Season: EnumSeason | "Spring" | "Summer" | "Autumn" | "Winter"
+	--- How long the season lasts, in the Climate's LengthUnit (7 by default).
+	Length: number
+	--- The season's mean daily low, degrees Celsius, reached around 06:00 (4 by default).
+	MinTemperature: number
+	--- The season's mean daily high, degrees Celsius, reached around 15:00 (15 by default).
+	MaxTemperature: number
+	--- The chance a storm starts on a given day, from 0 to 1 (0.45 by default).
+	PrecipitationChance: number
+	--- The shortest a storm lasts, in game hours (2 by default).
+	StormMinHours: number
+	--- The longest a storm lasts, in game hours (10 by default).
+	StormMaxHours: number
+	--- After a storm, no other starts for at least this many game hours (8 by default).
+	DrySpellMinHours: number
+	--- A drought breaks after this many game hours without a storm (30 by default; 0 for no limit).
+	DrySpellMaxHours: number
+	--- How hard the weakest storm gets at its peak, from 0 to 1 (0.3 by default).
+	IntensityMin: number
+	--- How hard the strongest storm gets at its peak, from 0 to 1 (0.7 by default).
+	IntensityMax: number
 	[string]: any
 end
 
@@ -7386,6 +7509,8 @@ declare extern type InstanceLibrary with
 		& ((className: "Clouds") -> Clouds)
 		& ((className: "Weather") -> Weather)
 		& ((className: "Season") -> Season)
+		& ((className: "Climate") -> Climate)
+		& ((className: "ClimateSeason") -> ClimateSeason)
 		& ((className: "OutlineEffect") -> OutlineEffect)
 		& ((className: "ColorCorrectionEffect") -> ColorCorrectionEffect)
 		& ((className: "DepthOfFieldEffect") -> DepthOfFieldEffect)

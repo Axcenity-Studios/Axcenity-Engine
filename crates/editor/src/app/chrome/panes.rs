@@ -147,6 +147,7 @@ impl EditorApp {
         let mut environment_action = None;
         let preset_names = self.environment_presets.names(&self.assets).to_vec();
         let mut camera_action = None;
+        let mut climate_action = None;
         let looking_through = self.looking_through();
         let edit = properties::show(ui, world, &self.assets, selected, !editing, &kept, |ui| {
             if nothing {
@@ -192,6 +193,11 @@ impl EditorApp {
                     instance.class() == ClassName::Lighting,
                 );
             }
+            if editing && let Some(climate) = crate::climate_inspector::climate_for(world, selected)
+            {
+                climate_action = crate::climate_inspector::show(ui, world, climate)
+                    .map(|action| (climate, action));
+            }
             if editing
                 && let Some(id) = selected
                 && world
@@ -213,6 +219,14 @@ impl EditorApp {
         drop(plugin_rows);
         if let Some((id, action)) = camera_action {
             self.camera_action(id, action);
+            ui.ctx().request_repaint();
+        }
+        if let Some((climate, action)) = climate_action {
+            let before = self.world.clone();
+            if crate::climate_inspector::apply_action(&mut self.world, climate, action) {
+                self.history
+                    .record_world(&mut self.world, "Change Climate".to_owned(), before);
+            }
             ui.ctx().request_repaint();
         }
         if let Some(action) = environment_action {

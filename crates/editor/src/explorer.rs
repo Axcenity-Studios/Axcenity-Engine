@@ -1818,6 +1818,11 @@ pub fn insert_hint(what: Insertable) -> String {
              surfaces or covering their tops in snow. Changes ease in over its TransitionTime, \
              and World's GlobalWind blows the rain and snow."
         }
+        Insertable::Climate => {
+            "Insert a Climate into Lighting: during Play it runs the seasons, a temperature with \
+             days, nights and fronts, and seeded storms whose rain, sleet or snow follows it, and \
+             drives the Weather, Season, clock and clouds. Pick a Biome, or Customize Seasons."
+        }
         Insertable::Season => {
             "Insert a Season into Lighting: the time of year. Set Season and Progress: through \
              autumn trees' leaves turn yellow, orange and red and fall, in winter they're bare, \

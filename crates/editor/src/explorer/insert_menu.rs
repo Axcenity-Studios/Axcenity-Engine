@@ -420,7 +420,7 @@ mod tests {
     fn a_small_menu_has_no_submenus() {
         let lighting = plan(&Filter::In(Place::Lighting));
         assert!(submenus(&lighting).is_empty());
-        assert_eq!(items(&lighting), 12);
+        assert_eq!(items(&lighting), 15);
         assert_eq!(lighting[0], Line::Object(Insertable::Atmosphere));
         assert!(lighting.contains(&Line::Separator));
         assert_ne!(lighting.last(), Some(&Line::Separator));

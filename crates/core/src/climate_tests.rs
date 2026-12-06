@@ -1,0 +1,407 @@
+use super::*;
+
+fn world_with_climate() -> (World, InstanceId) {
+    let mut world = World::new();
+    let climate = world.create(ClassName::Climate).unwrap();
+    world.set_parent(climate, Some(world.lighting())).unwrap();
+    world
+        .set_property(climate, "Seed", Value::Number(42.0))
+        .unwrap();
+    (world, climate)
+}
+
+fn config() -> ClimateConfig {
+    ClimateConfig {
+        seed: 7,
+        ..ClimateConfig::default()
+    }
+}
+
+fn property(world: &World, id: InstanceId, name: &str) -> Value {
+    world.get(id).unwrap().property(name).unwrap().clone()
+}
+
+#[test]
+fn the_year_runs_through_its_four_seasons_and_wraps() {
+    let config = config();
+    assert_eq!(config.year_length(), 28.0);
+    assert_eq!(config.place(0.0).season, 0);
+    assert_eq!(config.place(7.5).season, 1);
+    assert_eq!(config.place(15.0).season, 2);
+    let winter = config.place(24.5);
+    assert_eq!(winter.season, 3);
+    assert!((winter.progress - 0.5).abs() < 1e-9);
+    // The year wraps, and a day before the first is last winter's.
+    assert_eq!(config.place(28.0 + 1.0).season, 0);
+    assert_eq!(config.place(-1.0).season, 3);
+}
+
+#[test]
+fn days_are_warmest_in_the_afternoon_and_coldest_at_dawn() {
+    assert_eq!(diurnal(6.0), 0.0);
+    assert!((diurnal(15.0) - 1.0).abs() < 1e-9);
+    assert!(diurnal(12.0) > diurnal(9.0) && diurnal(21.0) < diurnal(15.0));
+    // Continuous across midnight.
+    assert!((diurnal(23.999) - diurnal(0.0)).abs() < 1e-3);
+    let config = ClimateConfig {
+        front_strength: 0.0,
+        ..config()
+    };
+    // Mid-summer with no fronts and no storm: low at 06:00, high at 15:00.
+    let day = 10.0;
+    if config.storm_at(day + 0.25).is_none() && config.storm_at(day + 0.625).is_none() {
+        assert!((config.temperature(day + 0.25) - 14.0).abs() < 1e-6);
+        assert!((config.temperature(day + 0.625) - 26.0).abs() < 1e-6);
+    }
+}
+
+#[test]
+fn seasons_ease_into_each_other_without_a_jump() {
+    let config = ClimateConfig {
+        front_strength: 0.0,
+        ..config()
+    };
+    // Across every boundary and every hour, the day's low never jumps
+    // more than a few tenths of a degree in an hour.
+    let mut last = config.lows_and_highs(0.0).0;
+    let mut hour = 1.0;
+    while hour < 28.0 * 24.0 * 2.0 {
+        let low = config.lows_and_highs(hour / 24.0).0;
+        assert!(
+            (low - last).abs() < 0.5,
+            "jump at hour {hour}: {last} to {low}"
+        );
+        last = low;
+        hour += 1.0;
+    }
+    // Deep in winter it's winter's own.
+    let winter = config.profile_at(24.5);
+    assert_eq!(winter.min_temperature, -6.0);
+}
+
+#[test]
+fn fronts_move_the_temperature_within_their_strength_and_follow_the_seed() {
+    let config = config();
+    let mut biggest: f64 = 0.0;
+    for step in 0..2000 {
+        let front = config.front(step as f64 * 0.05);
+        assert!(front.abs() <= config.front_strength + 1e-9);
+        biggest = biggest.max(front.abs());
+    }
+    assert!(biggest > 1.0, "fronts should move it: {biggest}");
+    let other = ClimateConfig {
+        seed: 8,
+        ..config.clone()
+    };
+    assert_ne!(config.front(3.3), other.front(3.3));
+    assert_eq!(config.front(3.3), config.clone().front(3.3));
+}
+
+#[test]
+fn rain_sleet_and_snow_follow_the_temperature() {
+    let config = config();
+    assert_eq!(config.phase(5.0), Phase::Rain);
+    assert_eq!(config.phase(0.5), Phase::Sleet);
+    assert_eq!(config.phase(-0.5), Phase::Sleet);
+    assert_eq!(config.phase(-3.0), Phase::Snow);
+    let no_band = ClimateConfig {
+        sleet_band: 0.0,
+        ..config
+    };
+    assert_eq!(no_band.phase(0.0), Phase::Snow);
+    assert_eq!(no_band.phase(0.1), Phase::Rain);
+}
+
+#[test]
+fn storms_keep_their_dry_spells_and_lengths() {
+    let config = config();
+    let storms = config.storms(0, 280);
+    assert!(storms.len() > 40, "{} storms", storms.len());
+    for pair in storms.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let gap_hours = (b.start - a.end) * HOURS;
+        assert!(
+            gap_hours >= a.dry_after.0 - 1e-6,
+            "{a:?} then {b:?}: {gap_hours} hours dry"
+        );
+    }
+    for storm in &storms {
+        assert!(
+            storm.hours() >= 0.25 && storm.hours() <= 16.0 + 1e-6,
+            "{storm:?}"
+        );
+        assert!((0.0..=1.0).contains(&storm.peak));
+    }
+    // The same day's storm whatever range it's asked in.
+    let alone = config.storms(150, 150);
+    let in_range: Vec<_> = storms
+        .iter()
+        .filter(|storm| storm.start.floor() as i64 == 150 || alone.contains(storm))
+        .copied()
+        .collect();
+    assert_eq!(alone, in_range);
+}
+
+#[test]
+fn the_daily_chance_sets_how_often_it_storms() {
+    let mut dry = config();
+    for season in &mut dry.seasons {
+        season.precipitation_chance = 0.0;
+        season.dry_spell_hours.1 = 0.0;
+    }
+    assert!(dry.storms(0, 200).is_empty());
+    let mut wet = config();
+    for season in &mut wet.seasons {
+        season.precipitation_chance = 1.0;
+        season.dry_spell_hours = (0.0, 0.0);
+    }
+    // A storm a day (some pushed into the next by the one before).
+    assert!(wet.storms(0, 99).len() >= 90);
+}
+
+#[test]
+fn a_drought_breaks_by_the_longest_dry_spell() {
+    let mut config = config();
+    for season in &mut config.seasons {
+        season.precipitation_chance = 0.0;
+        season.dry_spell_hours = (6.0, 48.0);
+    }
+    // Nothing rolls, so nothing starts the chain: the schedule stays dry.
+    assert!(config.storms(0, 60).is_empty());
+    // One storm that rolled starts it; then a storm comes at least every
+    // two days and a bit.
+    config.seasons[0].precipitation_chance = 1.0;
+    let storms = config.storms(10, 60);
+    for pair in storms.windows(2) {
+        assert!((pair[1].start - pair[0].end) * HOURS <= 48.0 + 1e-6);
+    }
+    assert!(storms.len() > 15);
+}
+
+#[test]
+fn a_storm_builds_and_eases_off() {
+    let storm = Storm {
+        start: 1.0,
+        end: 2.0,
+        peak: 0.8,
+        dry_after: (0.0, 0.0),
+    };
+    assert_eq!(storm.envelope(0.99), 0.0);
+    assert_eq!(storm.envelope(1.5), 1.0);
+    assert!(storm.envelope(1.05) > 0.0 && storm.envelope(1.05) < 1.0);
+    assert!(storm.envelope(1.9) < 1.0);
+    assert_eq!(storm.envelope(2.0), 0.0);
+}
+
+#[test]
+fn the_same_seed_gives_the_same_year() {
+    let a = config();
+    let b = config();
+    for step in 0..500 {
+        let day = step as f64 * 0.113;
+        assert_eq!(a.state(day), b.state(day));
+    }
+    let other = ClimateConfig {
+        seed: 99,
+        ..config()
+    };
+    assert_ne!(a.storms(0, 60), other.storms(0, 60));
+}
+
+#[test]
+fn a_forecast_lists_each_days_low_high_and_storms() {
+    let config = config();
+    let days = config.forecast(3.4, 10);
+    assert_eq!(days.len(), 10);
+    assert_eq!(days[0].day, 3.0);
+    for day in &days {
+        assert!(day.low <= day.high);
+        assert_eq!(day.phase.is_some(), day.storm_hours > 0.0, "{day:?}");
+    }
+    assert!(days.iter().any(|day| day.phase.is_some()));
+}
+
+#[test]
+fn the_world_reads_a_climate_with_its_season_overrides() {
+    let (mut world, climate) = world_with_climate();
+    world
+        .set_property(
+            climate,
+            "Biome",
+            Value::EnumItem(EnumItem {
+                enum_name: "ClimateBiome".to_owned(),
+                item: "Arid".to_owned(),
+            }),
+        )
+        .unwrap();
+    let config = ClimateConfig::read(&world, climate);
+    assert_eq!(config.seed, 42);
+    assert_eq!(config.seasons, biome("Arid").unwrap().seasons);
+    add_season_overrides(&mut world, climate).unwrap();
+    let winter = world
+        .get(climate)
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .find(|&id| world.get(id).unwrap().name() == "Winter")
+        .unwrap();
+    world
+        .set_property(winter, "MinTemperature", Value::Number(-30.0))
+        .unwrap();
+    world
+        .set_property(winter, "Length", Value::Number(20.0))
+        .unwrap();
+    let config = ClimateConfig::read(&world, climate);
+    assert_eq!(config.seasons[3].min_temperature, -30.0);
+    assert_eq!(config.seasons[3].length, 20.0);
+    assert_eq!(config.seasons[0], biome("Arid").unwrap().seasons[0]);
+    // In real minutes: 20 minutes of 20-minute days is a day.
+    world
+        .set_property(
+            climate,
+            "LengthUnit",
+            Value::EnumItem(EnumItem {
+                enum_name: "ClimateLengthUnit".to_owned(),
+                item: "RealMinutes".to_owned(),
+            }),
+        )
+        .unwrap();
+    assert!((ClimateConfig::read(&world, climate).seasons[3].length - 1.0).abs() < 1e-9);
+    // A biome rewrites the overrides with its own values.
+    apply_biome(&mut world, climate, "boreal").unwrap();
+    let config = ClimateConfig::read(&world, climate);
+    assert_eq!(config.seasons[3].min_temperature, -24.0);
+    assert!((config.seasons[3].length - 12.0).abs() < 1e-9);
+    assert!(apply_biome(&mut world, climate, "Tundra").is_err());
+}
+
+#[test]
+fn stepping_drives_the_weather_season_and_clock() {
+    let (mut world, climate) = world_with_climate();
+    let clouds = world.create(ClassName::Clouds).unwrap();
+    world.set_parent(clouds, Some(world.lighting())).unwrap();
+    let mut sim = ClimateSim::default();
+    sim.step(&mut world, 0.0);
+    // It made the Weather and Season it drives.
+    let weather = crate::weather::find_weather(&world).expect("a Weather");
+    let season = first_in_lighting(&world, ClassName::Season).expect("a Season");
+    assert_eq!(
+        property(&world, season, "Season"),
+        enum_value("Season", "Spring")
+    );
+    // Lighting's clock follows the time of day: Day 0.25 is 06:00.
+    assert_eq!(
+        property(&world, world.lighting(), "ClockTime"),
+        Value::Number(6.0)
+    );
+    // A game day takes DayLength seconds; run ten days an hour at a time.
+    let mut stormed = false;
+    for _ in 0..240 {
+        sim.step(&mut world, 1200.0 / 24.0);
+        let config = ClimateConfig::read(&world, climate);
+        let day = property(&world, climate, "Day").as_number().unwrap();
+        let state = config.state(day);
+        let falling = property(&world, weather, "Precipitation");
+        let expected = state.phase.map_or("None", Phase::name);
+        assert_eq!(falling, enum_value("Precipitation", expected));
+        stormed |= state.intensity > 0.0;
+        let temperature = property(&world, climate, "Temperature")
+            .as_number()
+            .unwrap();
+        assert!((temperature - state.temperature).abs() <= 0.06);
+    }
+    assert!(stormed);
+    let day = property(&world, climate, "Day").as_number().unwrap();
+    assert!((day - 10.25).abs() < 0.01, "{day}");
+    assert_eq!(
+        property(&world, season, "Season"),
+        enum_value("Season", "Summer")
+    );
+}
+
+#[test]
+fn a_script_moving_the_day_jumps_the_climate_there() {
+    let (mut world, climate) = world_with_climate();
+    let mut sim = ClimateSim::default();
+    sim.step(&mut world, 60.0);
+    world
+        .set_property(climate, "Day", Value::Number(24.5))
+        .unwrap();
+    sim.step(&mut world, 0.0);
+    assert_eq!(
+        property(&world, climate, "CurrentSeason"),
+        enum_value("Season", "Winter")
+    );
+    assert_eq!(
+        property(&world, world.lighting(), "ClockTime"),
+        Value::Number(12.0)
+    );
+}
+
+#[test]
+fn seed_zero_picks_a_seed_and_keeps_it() {
+    let mut world = World::new();
+    let climate = world.create(ClassName::Climate).unwrap();
+    world.set_parent(climate, Some(world.lighting())).unwrap();
+    let mut sim = ClimateSim::default();
+    sim.step(&mut world, 1.0);
+    let seed = property(&world, climate, "Seed").as_number().unwrap();
+    assert!(seed >= 1.0);
+    sim.step(&mut world, 1.0);
+    assert_eq!(property(&world, climate, "Seed").as_number().unwrap(), seed);
+}
+
+#[test]
+fn a_disabled_or_missing_climate_changes_nothing() {
+    let mut world = World::new();
+    let mut sim = ClimateSim::default();
+    sim.step(&mut world, 1.0);
+    assert!(crate::weather::find_weather(&world).is_none());
+    let climate = world.create(ClassName::Climate).unwrap();
+    world.set_parent(climate, Some(world.lighting())).unwrap();
+    world
+        .set_property(climate, "Enabled", Value::Bool(false))
+        .unwrap();
+    sim.step(&mut world, 1.0);
+    assert!(crate::weather::find_weather(&world).is_none());
+}
+
+#[test]
+fn preview_writes_the_day_at_once() {
+    let (mut world, climate) = world_with_climate();
+    world
+        .set_property(climate, "Day", Value::Number(16.6))
+        .unwrap();
+    preview(&mut world);
+    let weather = crate::weather::find_weather(&world).unwrap();
+    assert_eq!(
+        property(&world, weather, "TransitionTime"),
+        Value::Number(0.0)
+    );
+    assert_eq!(
+        property(&world, climate, "CurrentSeason"),
+        enum_value("Season", "Autumn")
+    );
+}
+
+#[test]
+fn sleet_falls_as_rain_and_wet_flakes() {
+    let mut world = World::new();
+    let weather = world.create(ClassName::Weather).unwrap();
+    world.set_parent(weather, Some(world.lighting())).unwrap();
+    world
+        .set_property(
+            weather,
+            "Precipitation",
+            enum_value("Precipitation", "Sleet"),
+        )
+        .unwrap();
+    world
+        .set_property(weather, "Intensity", Value::Number(1.0))
+        .unwrap();
+    let target = crate::weather::WeatherTarget::of(&world);
+    assert!(target.rain > 0.5 && target.snowfall > 0.2);
+    assert_eq!(target.cover, 0.0);
+    assert!(target.wetness >= target.rain);
+}

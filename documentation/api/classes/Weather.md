@@ -25,10 +25,10 @@ Turns the weather system on or off (true by default). When false, precipitation 
 #### Precipitation
 
 ```luau
-Weather.Precipitation: EnumPrecipitation | "None" | "Rain" | "Snow"
+Weather.Precipitation: EnumPrecipitation | "None" | "Rain" | "Snow" | "Sleet"
 ```
 
-What falls around the camera (`Enum.Precipitation`): None, Rain (the default) or Snow. Rain wets surfaces as it falls, up to its Intensity; snow covers the ones facing up.
+What falls around the camera (`Enum.Precipitation`): None, Rain (the default), Snow or Sleet. Rain wets surfaces as it falls, up to its Intensity; snow covers the ones facing up; sleet (rain with wet flakes that don't settle) wets them.
 
 ```lua
 local weather = game.Lighting.Weather

@@ -12,6 +12,7 @@ Map only. `render` draws a draw list. It does not know about Instances. Open the
 - Clouds (a `Clouds` layer, its shadows, the wind, cloud quality): [rendering/clouds.md](rendering/clouds.md)
 - Weather (a `Weather`: rain and snow, wet and snow-covered surfaces, easing; a `WeatherVolume`: where they go in a box, by hand): [rendering/weather.md](rendering/weather.md)
 - Seasons (a `Season` in Lighting: leaves turning and falling, grass drying, bare trees under snow): [rendering/seasons.md](rendering/seasons.md)
+- Climate (a `Climate` in Lighting: calendar, temperature, seeded storms, rain, sleet and snow, driving the Weather and Season during Play): [rendering/climate.md](rendering/climate.md)
 - Plants swaying in the wind (`DrawItem::sway`, a material's `sway`, `GlobalWind`): [rendering/wind.md](rendering/wind.md)
 - Terrain grass generated on the GPU (a `GrassLayer`: weeds, flowers and dead brush, the compute pass and indirect draws): [rendering/grass.md](rendering/grass.md)
 - Screen-space reflections (smooth and wet surfaces reflecting what's on the screen from last frame's picture, sky visibility shading the sky's reflection): [rendering/reflections.md](rendering/reflections.md)

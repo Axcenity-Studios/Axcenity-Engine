@@ -30,4 +30,5 @@ What changes, all in shader.wgsl:
 - Ray traced AO and GI, reflections and the path tracer still see every leaf (S4, BLAS steps, is not built).
 - Untextured leaves (opaque, drawn by `vs_shadow`, which has no material) keep their shadow-map shadow.
 - A tree grown before evergreen existed keeps a model without the mark until it's grown again (open and save it in Tree Studio); a needle look is evergreen whatever its recipe says.
-- Not yet: `TransitionTime`, cycling by days, environment presets and the sequencer carrying it, profiles per material (S2) and a Season section in Lighting's properties (S5).
+- A `Climate` ([climate.md](climate.md)) sets `Season` and `Progress` from its calendar during Play.
+- Not yet: `TransitionTime`, environment presets and the sequencer carrying it, profiles per material (S2) and a Season section in Lighting's properties (S5).
