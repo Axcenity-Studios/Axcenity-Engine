@@ -1,0 +1,10 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Lying snow presses grass flat and buries it"
+details = "Terrain grass used to stand green out of a winter's snow. Under lying snow its blades are now pressed over and turn to dead straw, most tufts are matted down, and any blade shorter than the snow is deep is hidden, so a dusting leaves a few tops and stiff seed heads showing and deep snow buries the meadow. Grass under a roof or porch, where no snow lies, is left as it was."
+features = ["renderer.weather"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
