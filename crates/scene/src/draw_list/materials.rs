@@ -146,7 +146,21 @@ pub(super) fn overlay_appearance(material: &mut Material, appearance: &Instance,
         material.maps.height = Some(map);
         material.maps.parallax_depth = number("ParallaxDepth", 0.05).clamp(0.0, 0.5);
     }
+    clear_coat(material, appearance);
     place_maps(material, appearance);
+}
+
+/// Puts `appearance`'s clear coat on `material` when it sets one
+/// (`ClearCoat` above 0); otherwise the material keeps its own (a model's
+/// `KHR_materials_clearcoat`, a material file's `clearCoat`).
+fn clear_coat(material: &mut Material, appearance: &Instance) {
+    let number = |name| appearance.property(name).and_then(Value::as_number);
+    let coat = number("ClearCoat").map_or(0.0, |coat| (coat as f32).clamp(0.0, 1.0));
+    if coat > 0.0 {
+        material.clear_coat = coat;
+        material.clear_coat_roughness = number("ClearCoatRoughness")
+            .map_or(0.05, |roughness| (roughness as f32).clamp(0.0, 1.0));
+    }
 }
 
 /// Places a material's maps by `appearance`'s `Tiling` and `Offset`, in
@@ -254,6 +268,7 @@ pub(super) fn surface_material(
     maps.specular = texture_of("SpecularMap");
     maps.height = channel_map("HeightMap", "HeightChannel", false);
     maps.parallax_depth = number("ParallaxDepth", 0.05).clamp(0.0, 0.5);
+    clear_coat(&mut material, appearance);
     place_maps(&mut material, appearance);
     material
 }
@@ -299,6 +314,8 @@ pub(super) fn model_material(material: &ModelMaterial) -> Material {
         translucency: material.translucency,
         glossy_leaf: material.glossy_leaf,
         evergreen: material.evergreen,
+        clear_coat: material.clear_coat.map_or(0.0, |coat| coat.strength),
+        clear_coat_roughness: material.clear_coat.map_or(0.05, |coat| coat.roughness),
         terrain: None,
         shading: match material.shading {
             ModelShading::Standard => Shading::Standard,

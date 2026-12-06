@@ -59,6 +59,12 @@ pub struct MaterialFile {
     /// Above 0, pixels whose opacity is below it are cut out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub alpha_cutoff: Option<f32>,
+    /// A clear varnish over it, 0 (none) to 1: car paint, lacquered wood.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clear_coat: Option<f32>,
+    /// How blurred the coat's reflection is, 0 (mirror) to 1.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clear_coat_roughness: Option<f32>,
     #[serde(skip_serializing_if = "MaterialMaps::is_empty")]
     pub maps: MaterialMaps,
     /// How many times as often the maps repeat, across and down.
@@ -469,6 +475,8 @@ impl MaterialFile {
             emissive_strength: self.emissive_strength.or(base.emissive_strength),
             opacity: self.opacity.or(base.opacity),
             alpha_cutoff: self.alpha_cutoff.or(base.alpha_cutoff),
+            clear_coat: self.clear_coat.or(base.clear_coat),
+            clear_coat_roughness: self.clear_coat_roughness.or(base.clear_coat_roughness),
             maps: MaterialMaps {
                 color: map(&own.color, &below.color),
                 normal: map(&own.normal, &below.normal),
@@ -532,6 +540,10 @@ impl MaterialFile {
             emissive_strength: self.emissive_strength.unwrap_or(default.emissive_strength),
             opacity: self.opacity.unwrap_or(default.opacity),
             alpha_cutoff: self.alpha_cutoff.unwrap_or(default.alpha_cutoff),
+            clear_coat: self.clear_coat.unwrap_or(default.clear_coat),
+            clear_coat_roughness: self
+                .clear_coat_roughness
+                .unwrap_or(default.clear_coat_roughness),
             maps: StandardMaps {
                 color: map(&maps.color, Channel::Red),
                 normal: map(&maps.normal, Channel::Red),
@@ -580,6 +592,8 @@ pub struct StandardMaterial {
     pub emissive_strength: f32,
     pub opacity: f32,
     pub alpha_cutoff: f32,
+    pub clear_coat: f32,
+    pub clear_coat_roughness: f32,
     pub maps: StandardMaps,
     pub tiling: [f32; 2],
     pub offset: [f32; 2],
@@ -623,6 +637,8 @@ impl Default for StandardMaterial {
             emissive_strength: 0.0,
             opacity: 1.0,
             alpha_cutoff: 0.0,
+            clear_coat: 0.0,
+            clear_coat_roughness: 0.05,
             maps: StandardMaps::default(),
             tiling: [1.0, 1.0],
             offset: [0.0, 0.0],
@@ -889,6 +905,8 @@ mod tests {
             emissive_strength: Some(2.0),
             opacity: Some(0.5),
             alpha_cutoff: Some(0.3),
+            clear_coat: Some(0.8),
+            clear_coat_roughness: Some(0.1),
             maps: MaterialMaps {
                 color: Some(MapFile::of("assets/textures/brick.png")),
                 normal: Some(MapFile {

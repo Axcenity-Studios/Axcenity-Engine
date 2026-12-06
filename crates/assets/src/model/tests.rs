@@ -968,6 +968,42 @@ fn a_cloths_sheen_and_anisotropy_are_read_from_khr_extensions() {
 }
 
 #[test]
+fn a_materials_clear_coat_is_read_from_khr_materials_clearcoat() {
+    let coated = pyramid_with(
+        "",
+        r#"{"KHR_materials_clearcoat": {"clearcoatFactor": 0.8,
+                                        "clearcoatRoughnessFactor": 0.1}}"#,
+    );
+    let model = load_model(coated.as_bytes(), &example_folder(), ModelFormat::Gltf).unwrap();
+    assert_eq!(
+        model.primitives[0].material.clear_coat,
+        Some(ClearCoat {
+            strength: 0.8,
+            roughness: 0.1
+        })
+    );
+    // glTF's defaults: no coat at all is none; a coat's roughness is 0.
+    let none = pyramid_with("", r#"{"KHR_materials_clearcoat": {}}"#);
+    let model = load_model(none.as_bytes(), &example_folder(), ModelFormat::Gltf).unwrap();
+    assert_eq!(model.primitives[0].material.clear_coat, None);
+    let mirror = pyramid_with(
+        "",
+        r#"{"KHR_materials_clearcoat": {"clearcoatFactor": 2.0}}"#,
+    );
+    let model = load_model(mirror.as_bytes(), &example_folder(), ModelFormat::Gltf).unwrap();
+    assert_eq!(
+        model.primitives[0].material.clear_coat,
+        Some(ClearCoat {
+            strength: 1.0,
+            roughness: 0.0
+        })
+    );
+    let plain = pyramid_with("", "");
+    let model = load_model(plain.as_bytes(), &example_folder(), ModelFormat::Gltf).unwrap();
+    assert_eq!(model.primitives[0].material.clear_coat, None);
+}
+
+#[test]
 fn a_hair_cards_data_and_flow_maps_are_read_where_its_colour_map_is() {
     // The pyramid's one texture stands in for both maps.
     let file = pyramid_with(

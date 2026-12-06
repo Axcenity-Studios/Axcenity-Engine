@@ -3672,6 +3672,10 @@ impl ClassName {
                     ("InvertOpacity", Value::Bool(false)),
                     ("EmissiveStrength", Value::Number(1.0)),
                     ("ParallaxDepth", Value::Number(0.05)),
+                    // A clear varnish over it (0 none to 1), and how
+                    // blurred its reflection is.
+                    ("ClearCoat", Value::Number(0.0)),
+                    ("ClearCoatRoughness", Value::Number(0.05)),
                     // Where the maps sit: `Tiling` repeats them that many
                     // times as often, then `Offset` shifts them, in copies
                     // of the texture.
