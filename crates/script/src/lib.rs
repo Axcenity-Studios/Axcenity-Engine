@@ -164,7 +164,9 @@ pub use profile::{FunctionCost, ScriptProfile, WorkCost, WorkKind};
 pub use prompt::ShownPrompt;
 pub use remote::{Loopback, MAX_TABLE_DEPTH, Message, MessageKind, RemoteValue, Transport};
 // EA07-5: RemoteFunction backlog and InvokeClient timeout.
-pub use remote::{BACKLOG_REASON, INVOKE_TIMEOUT, MAX_UNANSWERED};
+pub use remote::{
+    BACKLOG_REASON, INVOKE_TIMEOUT, MAX_UNANSWERED, MAX_UNRELIABLE_BYTES, is_unreliable,
+};
 pub use replay::{MAX_BUFFER_SECONDS, ReplayRequest};
 pub use sandbox::{SyntaxError, find_syntax_error};
 pub use sequence::sound_actions as sequence_sound_actions;
