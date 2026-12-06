@@ -313,6 +313,8 @@ pub(super) const GROUPS: [(&str, &[&str]); 39] = [
             "InFocusRadius",
             "NearIntensity",
             "FarIntensity",
+            "ApertureBlades",
+            "BladeRotation",
             "Intensity",
             "Size",
             "Color",

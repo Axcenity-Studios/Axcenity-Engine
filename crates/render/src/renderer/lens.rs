@@ -33,8 +33,19 @@ pub(super) struct DepthOfFieldUniform {
     /// Focus distance and in-focus radius in units, then near and far
     /// intensity.
     focus: [f32; 4],
-    /// The widest blur in the scene's pixels, samples per pixel, then unused.
+    /// The widest blur in the scene's pixels, samples per pixel, the
+    /// aperture's blade count (0 round) and their turn in radians.
     settings: [f32; 4],
+    /// x: how far the sampling pattern's per-pixel turn moves this frame
+    /// (the frame's index of 64 while TAA, which comes after, averages it;
+    /// otherwise 0, so a still picture stays still).
+    noise: [f32; 4],
+}
+
+/// The blade count depth of field's shader draws with: 0 (round) below
+/// 3, at most 12, past which a polygon is as good as round.
+pub(super) fn aperture_blades(blades: u32) -> u32 {
+    if blades < 3 { 0 } else { blades.min(12) }
 }
 
 /// The depth of field pass's pipeline and uniform, which don't depend on
@@ -142,6 +153,7 @@ impl DepthOfFieldPass {
         aspect: f32,
         height: u32,
         quality: DepthOfFieldQuality,
+        turn: f32,
     ) {
         let Some(blur) = &list.lens.depth_of_field else {
             return;
@@ -156,7 +168,13 @@ impl DepthOfFieldPass {
                 number(blur.near_intensity).clamp(0.0, 1.0),
                 number(blur.far_intensity).clamp(0.0, 1.0),
             ],
-            settings: [height as f32 * MAX_BLUR, quality.samples() as f32, 0.0, 0.0],
+            settings: [
+                height as f32 * MAX_BLUR,
+                quality.samples() as f32,
+                aperture_blades(blur.blades) as f32,
+                number(blur.blade_rotation).to_radians(),
+            ],
+            noise: [turn, 0.0, 0.0, 0.0],
         };
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
     }

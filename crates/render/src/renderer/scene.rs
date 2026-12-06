@@ -1413,12 +1413,25 @@ impl ScenePipeline {
         self.queue
             .write_buffer(&self.post.settings, 0, bytemuck::bytes_of(&post_settings));
         if self.frame_targets.depth_of_field.is_some() {
+            // TAA reads depth of field's result only while it upscales;
+            // otherwise it comes first, and a turning pattern would shimmer.
+            let upscaled = self
+                .frame_targets
+                .temporal
+                .as_ref()
+                .is_some_and(|temporal| temporal.upscales());
+            let turn = if upscaled {
+                (self.frame % 64) as f32
+            } else {
+                0.0
+            };
             self.post.depth_of_field.prepare(
                 &self.queue,
                 list,
                 aspect,
                 self.frame_targets.size.1,
                 self.graphics.depth_of_field,
+                turn,
             );
         }
         self.post

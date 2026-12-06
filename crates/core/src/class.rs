@@ -1622,6 +1622,10 @@ impl ClassName {
                 // at the camera, and at twice the sharp range's far edge.
                 ("NearIntensity", Value::Number(0.75)),
                 ("FarIntensity", Value::Number(0.75)),
+                // The shape a blurred point of light takes: 0 round, or the
+                // lens's blade count (3 to 12), and their turn in degrees.
+                ("ApertureBlades", Value::Number(0.0)),
+                ("BladeRotation", Value::Number(0.0)),
             ],
             ClassName::VignetteEffect => vec![
                 ("Enabled", Value::Bool(true)),
