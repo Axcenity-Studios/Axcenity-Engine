@@ -1,5 +1,7 @@
 # Saves and checkpoints
 
+Data a game's servers share and keep beyond one server (profiles, leaderboards) is `DatabaseService`: [database.md](database.md).
+
 Save slots, player data, settings and checkpoints (unified plan Phase 17), and save versions (Phase 18). Code: `crates/save` (files, world state), `crates/script/src/save.rs` (`SaveService`), the save blocks in `crates/blocks`.
 
 ## SaveService

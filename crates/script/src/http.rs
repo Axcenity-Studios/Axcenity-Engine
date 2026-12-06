@@ -56,7 +56,11 @@ impl UserData for LuaHttpService {
 
 /// `value` as JSON. `tables` holds the tables being written around it, to
 /// catch a table that contains itself. The error finishes "JSONEncode ...".
-fn to_json(lua: &Lua, value: &Value, tables: &mut BTreeSet<usize>) -> Result<Json, String> {
+pub(crate) fn to_json(
+    lua: &Lua,
+    value: &Value,
+    tables: &mut BTreeSet<usize>,
+) -> Result<Json, String> {
     Ok(match value {
         Value::Nil => Json::Null,
         Value::Boolean(b) => Json::Bool(*b),
@@ -134,7 +138,7 @@ fn table_to_json(lua: &Lua, table: &Table, tables: &mut BTreeSet<usize>) -> Resu
 }
 
 /// JSON as a Lua value: arrays are lists from 1, objects tables by key.
-fn from_json(lua: &Lua, json: &Json) -> mlua::Result<Value> {
+pub(crate) fn from_json(lua: &Lua, json: &Json) -> mlua::Result<Value> {
     Ok(match json {
         Json::Null => Value::Nil,
         Json::Bool(b) => Value::Boolean(*b),

@@ -386,6 +386,46 @@ declare extern type DataService with
 	function CreateEffect(self, name: string, key: string): Effect
 end
 
+--- A game's lasting data, shared by every server of the game, from `game:GetService("DatabaseService")` (Scripts only). It is kept in a database file (`store.sqlite3` in the game's save folder, or the server's `--store` file), so it outlives a server and servers on one computer share it. Each call pauses the script until the database answers; the game goes on meanwhile.
+declare extern type DatabaseService with
+	--- The store named `name`: keys and values (tables, text, numbers and booleans), each key versioned. Such as `GetStore("Profiles")`.
+	function GetStore(self, name: string): Store
+	--- The ranking named `name`: a number for each key, read back in order, for leaderboards.
+	function GetRanking(self, name: string): Ranking
+end
+
+--- Keys and values that last, from `DatabaseService:GetStore`. A key is text (or a whole number such as a UserId, used as text). A value is a table, text, number or boolean (as JSON: no Instances, functions or Vector3s), at most 4 MB. Every change gives the key a new version, and the last 10 values are kept.
+declare extern type Store with
+	--- The key's value, or nil, and a table with its `Version` and `Updated` (seconds since 1970). A value that can't be read (damaged) is an error saying so, never nil.
+	function Get(self, key: string | number): (any, { Version: number, Updated: number }?)
+	--- Replaces the key's value, whatever another server wrote meanwhile; its new version. To change a value from what it is, use `Update`.
+	function Set(self, key: string | number, value: any): number
+	--- Calls `change` with the key's value (or nil) and its info, and writes what it returns; if another server wrote in between, reads and calls again, so no update is lost. Returning nil leaves the value as it is. Returns the new value and version. Updates of one key on one server take turns.
+	function Update(self, key: string | number, change: (any, { Version: number, Updated: number }?) -> any): (any, number?)
+	--- Adds `by` (1 unless given) to the number under the key (none counts as 0) in one step that no other server can split, and returns the new number. A key holding something else is an error.
+	function Increment(self, key: string | number, by: number?): number
+	--- Takes the key's value away and returns what it was (nil if none). The removal is kept among its versions.
+	function Remove(self, key: string | number): any
+	--- The key's last values, newest first (at most `count`, 10 unless given): tables with `Value`, `Version` and `Updated`. A removal is a version with a nil `Value`.
+	function GetVersions(self, key: string | number, count: number?): { { Value: any, Version: number, Updated: number } }
+	--- Holds the key for this server for `seconds` (60 unless given), such as a player's session, so another server's `Lock` says it's taken. Asking again renews it. Returns true, or false and who holds it. A crashed server's lock runs out by itself.
+	function Lock(self, key: string | number, seconds: number?): (boolean, string?)
+	--- Lets go of the key if this server holds it; whether it did.
+	function Unlock(self, key: string | number): boolean
+end
+
+--- A number for each key, read back in order, from `DatabaseService:GetRanking`: leaderboards and high scores.
+declare extern type Ranking with
+	--- Sets the key's number (a finite number).
+	function Set(self, key: string | number, score: number): boolean
+	--- The key's number, or nil if it isn't in the ranking.
+	function Get(self, key: string | number): number?
+	--- Takes the key out of the ranking; whether it was in it.
+	function Remove(self, key: string | number): boolean
+	--- The first `count` entries (at most 100), highest first, after skipping `skip`; lowest first when `ascending` is true. Ties go by key. Each is a table with `Key` and `Score`: `for rank, entry in wins:GetTop(10) do`.
+	function GetTop(self, count: number, skip: number?, ascending: boolean?): { { Key: string, Score: number } }
+end
+
 --- Dialogues (`assets/dialogue/*.dialogue.json`, made in the Dialogue tab), from `game:GetService("DialogueService")`. One runs at a time, for the local player: the dialogue box shows its lines and choices, and the character stands still. An InteractPrompt with a `Dialogue` starts one with no script. Both sides share it.
 declare extern type DialogueService with
 	--- True while a dialogue runs.
@@ -2063,7 +2103,7 @@ declare extern type Game extends Instance with
 	--- What loads first on the player's side, with `RemoveDefaultLoadingScreen` (same as `game:GetService("LoadFirst")`).
 	LoadFirst: LoadFirst
 	[string]: any
-	--- The service with this class name, such as `"Players"`, `"LoadFirst"`, `"RunService"`, `"SaveService"`, `"LevelService"`, `"NetworkService"`, `"ReplayService"`, `"ShieldService"` (Scripts only), `"LocalizationService"`, `"GuiService"`, `"Cleanup"`, `"HttpService"`, `"ContentProvider"`, `"DataService"`, `"DialogueService"`, `"QuestService"`, `"PathService"`, `"GameplayService"`, `"FactionService"`, `"ItemService"`, `"ConsoleService"`, `"PhysicsService"`, `"TweenService"`, `"TagService"`, `"UserGameSettings"`, `"InputService"` or `"ActionService"`.
+	--- The service with this class name, such as `"Players"`, `"LoadFirst"`, `"RunService"`, `"SaveService"`, `"LevelService"`, `"NetworkService"`, `"ReplayService"`, `"ShieldService"` (Scripts only), `"LocalizationService"`, `"GuiService"`, `"Cleanup"`, `"HttpService"`, `"ContentProvider"`, `"DataService"`, `"DatabaseService"` (Scripts only), `"DialogueService"`, `"QuestService"`, `"PathService"`, `"GameplayService"`, `"FactionService"`, `"ItemService"`, `"ConsoleService"`, `"PhysicsService"`, `"TweenService"`, `"TagService"`, `"UserGameSettings"`, `"InputService"` or `"ActionService"`.
 	function GetService(self, className: string): Instance
 	--- Like GetService, but nil when there's no service with this name, instead of an error: `if game:FindService("QuestService") then ... end`.
 	function FindService(self, className: string): Instance?

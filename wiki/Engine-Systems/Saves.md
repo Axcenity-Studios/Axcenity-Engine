@@ -14,7 +14,7 @@ tags: [system/saves]
 # Saves
 
 > [!summary]
-> `save` writes and reads game saves: numbered **slots** (`slot-<n>.json`) holding player data, a world-state snapshot, the active **Checkpoint** and settings; per-player data by `UserId` in multiplayer (with the records of a player's `SaveWithPlayer` ItemContainers, AE-01.2). Files live in the **player's data folder for the game** (`save::game_folder`), never the project. A load reads and checks the whole file before touching the world, and restores by matching Instances by name, class and place so scripts' references stay valid. Slot files are versioned (`SAVE_VERSION`) with migrations. Scripts use `SaveService` (`script/src/save.rs`), shared by both sides. **Implemented.**
+> `save` writes and reads game saves: numbered **slots** (`slot-<n>.json`) holding player data, a world-state snapshot, the active **Checkpoint** and settings; per-player data by `UserId` in multiplayer (with the records of a player's `SaveWithPlayer` ItemContainers, AE-01.2). Files live in the **player's data folder for the game** (`save::game_folder`), never the project. A load reads and checks the whole file before touching the world, and restores by matching Instances by name, class and place so scripts' references stay valid. Slot files are versioned (`SAVE_VERSION`) with migrations. Scripts use `SaveService` (`script/src/save.rs`), shared by both sides. **Implemented.** Data a game's servers share (profiles, leaderboards) is `DatabaseService` over the `store` crate ([ADR-0061](../Architecture/Architecture-Decisions/ADR-0061-Lasting-Game-Data-Behind-A-Store-Seam-SQLite-First.md), `docs/architecture/database.md`).
 
 ## Flow
 
