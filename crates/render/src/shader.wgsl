@@ -277,7 +277,14 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
         && instance.surface.z <= 0.0 && !moves && at_rest
         && floor(instance.sway.w) != ROLE_DECAL {
         let facing = world_normal / max(length(world_normal), 1e-6);
-        out.rise = snow_cap(world_position.xyz, facing.y);
+        // No taller than the item is narrow: snow on a picket or a post top
+        // stands about as high as the top is wide, not as deep as on a
+        // table (`SNOW_CAP_ROOM`). The item's box, across the ground.
+        let across = 0.5 * vec2<f32>(
+            abs(instance.model_0.x) + abs(instance.model_1.x) + abs(instance.model_2.x),
+            abs(instance.model_0.z) + abs(instance.model_1.z) + abs(instance.model_2.z));
+        out.rise = min(snow_cap(world_position.xyz, facing.y),
+            SNOW_CAP_ROOM * 2.0 * min(across.x, across.y));
         world_position.y += out.rise;
     }
     out.clip_position = select(frame.view_proj * world_position, FALLEN,
@@ -690,10 +697,21 @@ fn pixel_surface_with(in: VertexOut, facing: f32, specular_aa: bool) -> Surface 
         shaded.roughness = filtered_roughness(shaded.roughness, shaded.normal);
     }
     // What the snow lifted is the snow: the top of the slab, and its sides
-    // (the mesh's skirt), whichever way they face.
+    // (the mesh's skirt), whichever way they face. Its corners carry the
+    // thing's texture coordinates, stretched up the slab's height (the
+    // skirt's run from one face's to another's), so nothing of the thing's
+    // maps is read there: the snow has its own grain in world space, and
+    // where the ragged foot of the slab leaves the thing's side showing it's
+    // the thing's average color, its map's smallest level. Before
+    // 2026-12-06 streaks of the thing's texture ran up the slab's sides and
+    // a roof's shingles showed through its snow.
     if in.rise > 0.0 {
         let snow = snow_cap_cover(in.world_position, in.rise);
-        shaded.base_color = mix(shaded.base_color, SNOW_COLOR, snow);
+        let slab = normalize(in.normal) * facing;
+        let average = in.base_color.rgb
+            * textureSampleLevel(base_color_texture, material_sampler, in.uv, 16.0).rgb;
+        shaded.base_color = mix(average, snow_slab_color(in.world_position), snow);
+        shaded.normal = normalize(mix(slab, snow_slab_normal(in.world_position, slab), snow));
         shaded.metalness = mix(shaded.metalness, 0.0, snow);
         shaded.roughness = mix(shaded.roughness, SNOW_ROUGHNESS, snow);
         shaded.emissive = shaded.emissive * (1.0 - snow);
@@ -989,8 +1007,11 @@ fn lit_pixel(
     let roughness = clamp(shaded.roughness, 0.04, 1.0);
     // The map's, and for solid items the screen-space ambient occlusion's.
     let solid = in.base_color.a >= 1.0;
-    let mapped = mix(
-        1.0, map_value(occlusion_texel, maps.occlusion, maps.invert.z), maps.settings.z);
+    // The occlusion map isn't the snow's: what the snow lifted keeps none
+    // of it (`pixel_surface_with`).
+    let mapped = select(mix(
+        1.0, map_value(occlusion_texel, maps.occlusion, maps.invert.z), maps.settings.z), 1.0,
+        in.rise > 0.0);
     let screen = select(1.0, screen_occlusion(in.clip_position.xy), solid);
     // A plant's own baked occlusion (foliage W3b): darker deep in a crown
     // and in the crotches of its limbs.
