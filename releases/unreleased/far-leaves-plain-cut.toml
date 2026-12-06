@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "renderer"
+title = "Far trees no longer look grainy"
+details = "With TAA on, far leaves were cut out with a threshold that changed from pixel to pixel and frame to frame, and on trees swaying in the wind it never settled, so distant crowns looked pixelated and grainy. Leaves now use their plain alpha cutoff at every distance, which keeps crowns full and still."
+features = ["renderer.foliage"]
+prs = [779]
