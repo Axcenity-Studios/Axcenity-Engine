@@ -1144,6 +1144,11 @@ const CANOPY_LIFT: f32 = 0.3;
 // Rough enough, a leaf seen edge-on doesn't mirror a white sky as grey.
 const LEAF_ROUGHNESS_OUTSIDE: f32 = 0.72;
 const LEAF_ROUGHNESS_INSIDE: f32 = 0.9;
+// How rough a glossy leaf (ivy, `Material::glossy_leaf`) is at least: a
+// waxy sheen, not a mirror, and rough enough that the light probes darken
+// its reflection of the sky (`SKY_SEEN_ROUGHNESS`). Smoother, ivy in a
+// room no reflection probe covers mirrored the open sky and shone white.
+const GLOSSY_LEAF_ROUGHNESS: f32 = 0.45;
 // How far what lies on a leaf (rain, snow) follows its crown's shape and
 // not its own card's, and how much further up the outside of a crown faces
 // for it: snow caps a bush.
@@ -1326,7 +1331,8 @@ fn lit_leaf(
     solid: bool,
     amount: f32,
     // A leaf with a sheen of its own (ivy; `Material::glossy_leaf`): at its
-    // own roughness, not raised to a leaf's least.
+    // own roughness, raised only to `GLOSSY_LEAF_ROUGHNESS`, not to a leaf's
+    // least.
     glossy_leaf: bool,
     // A leaf the Season turns and drops (`deciduous_leaf`); false for grass,
     // which dries by its own `dry`.
@@ -1354,9 +1360,9 @@ fn lit_leaf(
     let open = select(mix(CANOPY_DEPTH_SHADE, 1.0, canopy.openness)
         * mix(mix(LEAF_FOOT_SHADE, LEAF_FOOT_SHADE_LOW, low), 1.0,
             smoothstep(0.0, LEAF_FOOT_REACH, up_it)), 1.0, in.foliage.y >= 0.0);
-    let rough = select(max(roughness,
-        mix(LEAF_ROUGHNESS_INSIDE, LEAF_ROUGHNESS_OUTSIDE, canopy.openness)), roughness,
-        glossy_leaf);
+    let rough = max(roughness, select(
+        mix(LEAF_ROUGHNESS_INSIDE, LEAF_ROUGHNESS_OUTSIDE, canopy.openness),
+        GLOSSY_LEAF_ROUGHNESS, glossy_leaf));
     // Rain and snow lie on the plant, not on each card of it: on the top of
     // its crown, the way the crown faces there, and more on the cards that
     // face up themselves. No water stands on leaves.
