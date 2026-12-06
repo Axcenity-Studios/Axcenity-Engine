@@ -36,6 +36,7 @@ mod push;
 pub mod rig;
 mod seat;
 mod slide;
+mod snow;
 mod swim;
 mod wall_jump;
 
@@ -758,6 +759,10 @@ impl Controllers {
         };
         if water.is_none() && self.crouches.contains_key(&id) {
             speed *= crouch_speed_scale(world, id);
+        }
+        // Wading through deep snow, it goes slower (`SnowSlowdown`).
+        if water.is_none() && self.falls.get(&id).is_some_and(|fall| fall.grounded) {
+            speed *= snow::speed_scale(world, assets, id, &body);
         }
         let (mut dx, mut dz) = match view {
             Some((yaw, _)) => wish(yaw, input, speed * dt),

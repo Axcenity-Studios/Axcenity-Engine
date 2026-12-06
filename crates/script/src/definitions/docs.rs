@@ -2353,6 +2353,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Weather,
+        "SnowSlowdown",
+        "0 to 1: the share of its speed a character loses wading through snow up to its thighs (0.6 by default). Shallower snow slows it less, and snow below its ankle or a roof over it not at all; a controller's SnowSpeedScale says how much of this it feels.",
+    ),
+    (
+        ClassName::Weather,
         "SurfaceMask",
         "Manual interior/exterior surface mask cells painted in the editor (format: \"x,z:I;x,z:E\"). Overrides automatic sky-visibility detection.",
     ),
@@ -3874,6 +3879,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::ThirdPersonController,
+        "SnowSpeedScale",
+        "0 to 1: how much of the Weather's SnowSlowdown the character feels wading through deep snow (1 by default; 0 isn't slowed).",
+    ),
+    (
+        ClassName::ThirdPersonController,
         "SwimDepth",
         "0 to 1: how deep swimmable water must be for the character to swim, as a share of its height above its feet (0.7, its chest). Swimming, it floats with the surface this high up its body.",
     ),
@@ -4051,6 +4061,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::FirstPersonController,
         "CrouchSpeedScale",
         "0 to 1: how much of WalkSpeed or RunSpeed the character keeps while crouched.",
+    ),
+    (
+        ClassName::FirstPersonController,
+        "SnowSpeedScale",
+        "0 to 1: how much of the Weather's SnowSlowdown the character feels wading through deep snow (1 by default; 0 isn't slowed).",
     ),
     (
         ClassName::FirstPersonController,

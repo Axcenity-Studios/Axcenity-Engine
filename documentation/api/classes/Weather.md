@@ -109,6 +109,14 @@ Weather.FootprintFadeTime: number
 
 Seconds a snow footprint or trail takes to fill back in (30 by default).
 
+#### SnowSlowdown
+
+```luau
+Weather.SnowSlowdown: number
+```
+
+0 to 1: the share of its speed a character loses wading through snow up to its thighs (0.6 by default). Shallower snow slows it less, and snow below its ankle or a roof over it not at all; a controller's SnowSpeedScale says how much of this it feels.
+
 #### SurfaceMask
 
 ```luau

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "Characters slow down wading through deep snow"
+details = "A character walking or running through lying snow now goes slower the deeper the snow is against its height. Snow below the ankle has no effect, and snow up to the thighs takes away the Weather's new SnowSlowdown share of its speed (0.6 by default). Characters under a roof aren't slowed. Each character controller has a new SnowSpeedScale (0 to 1) for how much it feels the snow, so a vehicle or a ghost can ignore it. Both can be set in the Properties panel and from scripts."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

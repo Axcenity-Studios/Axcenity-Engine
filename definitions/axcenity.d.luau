@@ -4598,6 +4598,8 @@ declare extern type Weather extends Instance with
 	FootprintsEnabled: boolean
 	--- Seconds a snow footprint or trail takes to fill back in (30 by default).
 	FootprintFadeTime: number
+	--- 0 to 1: the share of its speed a character loses wading through snow up to its thighs (0.6 by default). Shallower snow slows it less, and snow below its ankle or a roof over it not at all; a controller's SnowSpeedScale says how much of this it feels.
+	SnowSlowdown: number
 	--- Manual interior/exterior surface mask cells painted in the editor (format: "x,z:I;x,z:E"). Overrides automatic sky-visibility detection.
 	SurfaceMask: string
 	[string]: any
@@ -5824,6 +5826,8 @@ declare extern type ThirdPersonController extends Instance with
 	CrouchHeight: number
 	--- 0 to 1: how much of WalkSpeed or RunSpeed the character keeps while crouched.
 	CrouchSpeedScale: number
+	--- 0 to 1: how much of the Weather's SnowSlowdown the character feels wading through deep snow (1 by default; 0 isn't slowed).
+	SnowSpeedScale: number
 	--- 0 to 1: how deep swimmable water must be for the character to swim, as a share of its height above its feet (0.7, its chest). Swimming, it floats with the surface this high up its body.
 	SwimDepth: number
 	--- How fast the character swims across, in units a second. The water's WaterCurrent carries it too.
@@ -5915,6 +5919,8 @@ declare extern type FirstPersonController extends Instance with
 	CrouchHeight: number
 	--- 0 to 1: how much of WalkSpeed or RunSpeed the character keeps while crouched.
 	CrouchSpeedScale: number
+	--- 0 to 1: how much of the Weather's SnowSlowdown the character feels wading through deep snow (1 by default; 0 isn't slowed).
+	SnowSpeedScale: number
 	--- 0 to 1: how deep swimmable water must be for the character to swim, as a share of its height above its feet (0.7, its chest). Swimming, it floats with the surface this high up its body.
 	SwimDepth: number
 	--- How fast the character swims across, in units a second. The water's WaterCurrent carries it too.
