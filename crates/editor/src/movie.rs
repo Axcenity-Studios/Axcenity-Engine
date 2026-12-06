@@ -24,8 +24,8 @@
 use std::path::{Path, PathBuf};
 
 use axcenity_render::{
-    Capabilities, GraphicsSettings, MotionBlurQuality, Quality, RayTracedAmbientOcclusion,
-    RayTracedGlobalIllumination, RayTracedReflections, RayTracedShadows,
+    AntiAliasing, Capabilities, GraphicsSettings, MotionBlurQuality, Quality,
+    RayTracedAmbientOcclusion, RayTracedGlobalIllumination, RayTracedReflections, RayTracedShadows,
 };
 
 pub mod cli;
@@ -168,6 +168,10 @@ pub struct MovieSettings {
     pub format: Format,
     /// The file to write, or for a PNG sequence the folder.
     pub output: PathBuf,
+    /// Anti-aliasing in place of the preset's, for tools (the README's
+    /// stills take TAA, so ray traced noise settles); `None` from the
+    /// window.
+    pub anti_aliasing: Option<AntiAliasing>,
 }
 
 impl Default for MovieSettings {
@@ -186,6 +190,7 @@ impl Default for MovieSettings {
             game_ui: true,
             format: Format::Png,
             output: PathBuf::new(),
+            anti_aliasing: None,
         }
     }
 }
@@ -218,6 +223,9 @@ impl MovieSettings {
     /// traced effects at their best where the device traces rays.
     pub fn graphics(&self, capabilities: &Capabilities) -> GraphicsSettings {
         let mut graphics = GraphicsSettings::preset(self.quality);
+        if self.anti_aliasing.is_some() {
+            graphics.anti_aliasing = self.anti_aliasing;
+        }
         // A strength set here is drawn whatever the preset would do.
         if self.motion_blur.is_some_and(|strength| strength > 0.0) {
             graphics.motion_blur = Some(MotionBlurQuality::High);
