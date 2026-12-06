@@ -16,7 +16,7 @@ fn settings(quality: Quality) -> GraphicsSettings {
         contact_shadows: Some(false),
         screen_space_reflections: Some(false),
         volumetric_fog: Some(false),
-        ..GraphicsSettings::preset(quality)
+        ..msaa_preset(quality)
     }
 }
 

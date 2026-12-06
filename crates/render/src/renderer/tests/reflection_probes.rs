@@ -12,7 +12,7 @@ const ROOM_HALF: Vec3 = Vec3::new(6.0, 3.0, 6.0);
 fn with_reflections(quality: ReflectionQuality) -> GraphicsSettings {
     GraphicsSettings {
         reflection_quality: Some(quality),
-        ..GraphicsSettings::default()
+        ..msaa_default()
     }
 }
 

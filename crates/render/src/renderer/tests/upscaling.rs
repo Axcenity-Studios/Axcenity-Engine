@@ -10,7 +10,7 @@ fn scaled(render_scale: f32, anti_aliasing: crate::AntiAliasing) -> GraphicsSett
     GraphicsSettings {
         render_scale: Some(render_scale),
         anti_aliasing: Some(anti_aliasing),
-        ..GraphicsSettings::default()
+        ..msaa_default()
     }
 }
 
@@ -407,7 +407,7 @@ fn dynamic_resolution_lowers_the_scene_and_keeps_the_output_size() {
             min_scale: 0.5,
             max_scale: 1.0,
         }),
-        ..GraphicsSettings::default()
+        ..msaa_default()
     };
     renderer.set_graphics(&settings);
     assert_eq!(
@@ -451,7 +451,7 @@ fn dynamic_resolution_lowers_the_scene_and_keeps_the_output_size() {
     });
     assert_eq!(renderer.graphics().render_scale, scale);
     // Off, the render scale is the settings' again.
-    renderer.set_graphics(&GraphicsSettings::default());
+    renderer.set_graphics(&msaa_default());
     assert_eq!(renderer.graphics().render_scale, 1.0);
     assert!(renderer.resolution_steering().is_none());
     assert_eq!(renderer.steer_resolution(None), None);

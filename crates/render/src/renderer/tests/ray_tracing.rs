@@ -48,7 +48,7 @@ fn a_frame_that_traces_nothing_keeps_the_meshes_built_while_an_effect_is_on() {
     let mut renderer = TextureRenderer::new(&device, &queue, 32, 32);
     let traced = crate::GraphicsSettings {
         ray_traced_shadows: Some(crate::RayTracedShadows::High),
-        ..crate::GraphicsSettings::default()
+        ..msaa_default()
     };
     renderer.set_graphics(&traced);
     let mut list = list_of(vec![
@@ -76,7 +76,7 @@ fn a_frame_that_traces_nothing_keeps_the_meshes_built_while_an_effect_is_on() {
 
     // Every ray traced effect off: freed, and built afresh when one is
     // turned on again.
-    renderer.set_graphics(&crate::GraphicsSettings::default());
+    renderer.set_graphics(&msaa_default());
     renderer.render(&list).unwrap();
     assert!(renderer.scene.ray_scene.is_none());
     assert!(renderer.scene.parked_ray_scene.is_none());
@@ -249,7 +249,7 @@ mod ray_hits {
         let mut renderer = TextureRenderer::new(&device, &queue, 32, 32);
         renderer.set_graphics(&crate::GraphicsSettings {
             ray_tracing_distance: Some(60.0),
-            ..crate::GraphicsSettings::default()
+            ..msaa_default()
         });
         renderer.set_debug_view(Some(DebugView::RayHits));
         // An empty scene traces too: every ray misses.
@@ -442,7 +442,7 @@ mod path_traced {
         renderer.set_graphics(&crate::GraphicsSettings {
             ray_traced_global_illumination: Some(crate::RayTracedGlobalIllumination::Medium),
             anti_aliasing: Some(crate::AntiAliasing::Off),
-            ..crate::GraphicsSettings::default()
+            ..msaa_default()
         });
         let gi = lower_mean(&traced(&mut renderer, &list, 60));
         renderer.set_debug_view(Some(DebugView::PathTraced));
@@ -714,7 +714,7 @@ mod sun_shadows {
             ray_traced_shadows: Some(shadows),
             // Every pixel traced (every preset's is Half).
             ray_traced_shadow_resolution: Some(crate::RayShadowResolution::Full),
-            ..crate::GraphicsSettings::default()
+            ..msaa_default()
         }
     }
 
@@ -725,8 +725,7 @@ mod sun_shadows {
         };
         // The presets: one pixel of each 2 × 2 at every one, Ultra too
         // (2026-11-28); Full is an override.
-        let preset =
-            |quality| crate::GraphicsSettings::preset(quality).ray_traced_shadow_resolution();
+        let preset = |quality| msaa_preset(quality).ray_traced_shadow_resolution();
         assert_eq!(
             preset(crate::Quality::Ultra),
             crate::RayShadowResolution::Half
@@ -1052,7 +1051,7 @@ mod sun_shadows {
         renderer.set_graphics(&traced(RayTracedShadows::Medium));
         renderer.render(&list).unwrap();
         assert!(renderer.stats().buffer_bytes > 64 * 64 * 4);
-        renderer.set_graphics(&crate::GraphicsSettings::default());
+        renderer.set_graphics(&msaa_default());
         renderer.render(&list).unwrap();
         assert!(renderer.scene.ray_shadows.is_none());
         assert_eq!(
@@ -1532,7 +1531,7 @@ mod lamp_shadows {
             // No shadow maps, so any shadow seen is ray traced.
             shadow_quality: Some(ShadowQuality::Off),
             ray_traced_shadows: Some(RayTracedShadows::Low),
-            ..crate::GraphicsSettings::default()
+            ..msaa_default()
         }
     }
 
@@ -1676,7 +1675,7 @@ mod ambient_occlusion {
             ambient_occlusion: Some(screen_space),
             contact_shadows: Some(false),
             ray_traced_ambient_occlusion: Some(rays),
-            ..crate::GraphicsSettings::default()
+            ..msaa_default()
         }
     }
 
@@ -1885,7 +1884,7 @@ mod ambient_occlusion {
         ));
         renderer.render(&list).unwrap();
         assert_ne!(renderer.read_pixels(), before);
-        renderer.set_graphics(&crate::GraphicsSettings::default());
+        renderer.set_graphics(&msaa_default());
         renderer.render(&list).unwrap();
         assert!(renderer.scene.ray_ao.is_none());
         assert_eq!(
@@ -1912,7 +1911,7 @@ mod global_illumination {
         crate::GraphicsSettings {
             shadow_quality: Some(crate::ShadowQuality::Medium),
             ray_traced_global_illumination: Some(gi),
-            ..crate::GraphicsSettings::default()
+            ..msaa_default()
         }
     }
 
@@ -2597,7 +2596,7 @@ fn a_grouped_item_out_of_view_still_casts_its_ray_traced_shadow_into_it() {
             shadow_quality: Some(crate::ShadowQuality::Off),
             ray_traced_shadows: Some(crate::RayTracedShadows::Low),
             anti_aliasing: Some(crate::AntiAliasing::Off),
-            ..crate::GraphicsSettings::default()
+            ..msaa_default()
         });
         for _ in 0..4 {
             renderer.render(list).unwrap();
@@ -2662,7 +2661,7 @@ mod reaches {
             shadow_distance: Some(300.0),
             ray_traced_shadows: Some(rays),
             ray_tracing_distance: Some(reach),
-            ..crate::GraphicsSettings::default()
+            ..msaa_default()
         };
         let mut list = list_of(Vec::new());
         list.shadows.distance = 300.0;
@@ -2782,7 +2781,7 @@ mod build_steps {
         let settings = crate::GraphicsSettings {
             shadow_quality: Some(ShadowQuality::Off),
             ray_traced_shadows: Some(RayTracedShadows::High),
-            ..crate::GraphicsSettings::default()
+            ..msaa_default()
         };
         // A wall and a swaying block in the wind, so there is a bent copy
         // to build each frame and the TLAS with it.

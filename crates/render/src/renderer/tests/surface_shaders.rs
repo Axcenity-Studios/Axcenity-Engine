@@ -136,7 +136,7 @@ fn surface_shaders_draw_with_ambient_occlusion_and_msaa_and_are_compiled_again_f
         renderer.set_graphics(&GraphicsSettings {
             anti_aliasing: Some(anti_aliasing),
             ambient_occlusion: Some(ambient_occlusion),
-            ..GraphicsSettings::default()
+            ..msaa_default()
         });
         list.time = 0.0;
         renderer.render(&list).unwrap();
