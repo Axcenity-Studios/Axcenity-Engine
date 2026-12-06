@@ -1,8 +1,9 @@
 //! Prints the Advisor's look findings for a project, without the editor:
 //! `cargo run --release -p axcenity-editor-advisor --example look_report --
-//! <project folder>...`. Read only: a project saved by an older engine
-//! (which loading would upgrade in place) is skipped, and nothing is
-//! written.
+//! <project folder>...`. It changes no project file: a project saved by
+//! an older engine (which loading would upgrade in place) is skipped. Like
+//! the editor, loading a model writes its cooked copy and simpler levels
+//! into the project's `.axcenity/imported` cache when they aren't there.
 
 use std::path::Path;
 

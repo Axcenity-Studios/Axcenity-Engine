@@ -176,6 +176,20 @@ fn albedo(world: &World, placed: &[Placed]) -> Vec<Finding> {
         if part.class() == ClassName::MeshPart {
             continue;
         }
+        // A SurfaceAppearance's maps or a material file draw it, with the
+        // colour only tinting them (so it's often white).
+        let dressed = part.children().iter().any(|&child| {
+            world
+                .get(child)
+                .is_some_and(|child| child.class() == ClassName::SurfaceAppearance)
+        }) || part
+            .property("MaterialVariant")
+            .and_then(Value::as_str)
+            .is_some_and(|variant| !variant.is_empty())
+            || part.property("Water") == Some(&Value::Bool(true));
+        if dressed {
+            continue;
+        }
         let material = part.property("Material").and_then(Value::as_material);
         if matches!(
             material,
@@ -213,8 +227,8 @@ fn albedo(world: &World, placed: &[Placed]) -> Vec<Finding> {
     }
     if parts > 0 {
         evidence.push(format!(
-            "{} have a colour outside what natural surfaces have. {}",
-            count(parts, "part", "parts"),
+            "{} a colour outside what natural surfaces have. {}",
+            count(parts, "part has", "parts have"),
             example.unwrap_or_default()
         ));
     }

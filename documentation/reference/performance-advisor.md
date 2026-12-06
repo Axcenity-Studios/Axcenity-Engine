@@ -75,7 +75,7 @@ Rule of thumb. With streaming on, a Model of loose parts streams as one piece. A
 
 ## Colours too bright, dark or saturated
 
-How real it looks. A model's material or a part's colour reflects less than 30 or more than 240 of 255 of the light (its sRGB brightness), or is over 90% saturated and bright. Real non-metal surfaces stay between about 30 (charcoal) and 240 (fresh snow), and few are fully saturated, so outside that range light bounces and shades wrongly: the surface looks painted, or seems to glow. Metal, glass, glowing (Neon or emissive), see-through and leaf materials, and skin, hair and cloth, aren't checked. Tone the base colour or its texture into the range, and use emission for something that should glow.
+How real it looks. A model's material or a part's colour reflects less than 30 or more than 240 of 255 of the light (its sRGB brightness), or is over 90% saturated and bright. Real non-metal surfaces stay between about 30 (charcoal) and 240 (fresh snow), and few are fully saturated, so outside that range light bounces and shades wrongly: the surface looks painted, or seems to glow. Metal, glass, glowing (Neon or emissive), see-through and leaf materials, skin, hair and cloth, and parts drawn by a SurfaceAppearance or a MaterialVariant (whose colour only tints them), aren't checked. Tone the base colour or its texture into the range, and use emission for something that should glow.
 
 ## Materials with one roughness everywhere
 

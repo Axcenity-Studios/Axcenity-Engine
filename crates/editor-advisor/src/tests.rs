@@ -548,8 +548,12 @@ fn part_and_model_colours_outside_natures_range_are_listed() {
         Material::SmoothPlastic,
     );
     colored(&mut world, Color3::new(0.5, 0.45, 0.4), Material::Concrete);
-    // Glowing and metal parts follow other rules.
+    // Glowing and metal parts follow other rules, and a SurfaceAppearance's
+    // maps draw a part whose colour only tints them.
     colored(&mut world, Color3::new(1.0, 1.0, 1.0), Material::Neon);
+    let dressed = colored(&mut world, Color3::new(1.0, 1.0, 1.0), Material::Plastic);
+    let appearance = world.create(ClassName::SurfaceAppearance).unwrap();
+    world.set_parent(appearance, Some(dressed)).unwrap();
     colored(&mut world, Color3::new(0.02, 0.02, 0.02), Material::Metal);
     let mesh = world.create(ClassName::MeshPart).unwrap();
     world.set_parent(mesh, Some(workspace)).unwrap();
