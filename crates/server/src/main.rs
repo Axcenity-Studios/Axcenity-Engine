@@ -64,7 +64,7 @@ mod stats;
 mod status;
 mod template;
 
-const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame | --world-path <game>> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--store <file>] [--relay <address:port>] [--no-port-map] [--health <[address:]port>] [--log-format text|json] [--emulate <ms>[,<jitter ms>[,<loss %>]]] [--lan-discovery] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--script-memory <MiB>] [--shield-evidence <folder|off>] [--shield-dry-run] [--require-signed-by <key>] [--shield-rules <file.shield-rules.json> --shield-rules-key <key|file.pub>] [--stats <seconds> [--stats-file <path>]] [--rcon-port <[address:]port>] [--rcon-password <text>] [--master-url <url>] [--server-mode single|lobby|instanced|persistent] [--max-rooms <n>] [--players-per-room <n>] [--idle-room-timeout <seconds>] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --shield-replay <file.replay> [--shield-policy <shield.json>], or --shield-export <file.shield-export.json>, or --version [--json])\n\
+const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame | --world-path <game>> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--store <file>] [--hub <[address:]port> | --hub-join <address:port>] [--hub-secret <text>] [--hub-name <name>] [--relay <address:port>] [--no-port-map] [--health <[address:]port>] [--log-format text|json] [--emulate <ms>[,<jitter ms>[,<loss %>]]] [--lan-discovery] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--script-memory <MiB>] [--shield-evidence <folder|off>] [--shield-dry-run] [--require-signed-by <key>] [--shield-rules <file.shield-rules.json> --shield-rules-key <key|file.pub>] [--stats <seconds> [--stats-file <path>]] [--rcon-port <[address:]port>] [--rcon-password <text>] [--master-url <url>] [--server-mode single|lobby|instanced|persistent] [--max-rooms <n>] [--players-per-room <n>] [--idle-room-timeout <seconds>] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --shield-replay <file.replay> [--shield-policy <shield.json>], or --shield-export <file.shield-export.json>, or --version [--json])\n\
                      example: cargo run -p axcenity-server -- crates/samples/projects/part --port 47800\n\
                      The server is secured: players get a connect token from TCP on the same port, \
                      and every packet is encrypted. --insecure turns that off (LAN only); \
@@ -151,6 +151,15 @@ struct Arguments {
     /// game may share (RP-02); `store.sqlite3` in the save folder unless
     /// given.
     store: Option<PathBuf>,
+    /// `--hub <[address:]port>`: run the game's hub (HubService, RP-03)
+    /// here for other servers to join.
+    hub: Option<std::net::SocketAddr>,
+    /// `--hub-join <address:port>`: use another server's hub.
+    hub_join: Option<String>,
+    /// `--hub-secret`: what servers prove to the hub.
+    hub_secret: Option<String>,
+    /// `--hub-name`: this server's name to the others.
+    hub_name: Option<String>,
     /// `--relay <address:port>`: an `axcenity-relay` for a join code (MP5).
     relay: Option<String>,
     /// `--no-port-map`: don't ask the router to forward the port (MP5b).
@@ -235,6 +244,10 @@ const ENVIRONMENT: &[(&str, &str)] = &[
     ("AXC_PLAYERS_PER_ROOM", "--players-per-room"),
     ("AXC_IDLE_ROOM_TIMEOUT", "--idle-room-timeout"),
     ("AXC_STORE_PATH", "--store"),
+    ("AXC_HUB_PORT", "--hub"),
+    ("AXC_HUB_JOIN", "--hub-join"),
+    ("AXC_HUB_SECRET", "--hub-secret"),
+    ("AXC_HUB_NAME", "--hub-name"),
 ];
 
 /// The default RCON port, when only `--rcon-password` is given.
@@ -411,6 +424,42 @@ impl Arguments {
                         );
                     };
                     parsed.store = Some(PathBuf::from(file));
+                }
+                "--hub" => {
+                    let given = arguments
+                        .next()
+                        .map(|a| a.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    let Some(address) = health::parse_address(&given) else {
+                        bail!(
+                            "--hub takes a port, such as 47830 (this machine only), or an address and port, such as 0.0.0.0:47830\n\n{USAGE}"
+                        );
+                    };
+                    parsed.hub = Some(address);
+                }
+                "--hub-join" | "--hub-secret" | "--hub-name" => {
+                    let Some(value) = arguments
+                        .next()
+                        .map(|a| a.to_string_lossy().trim().to_owned())
+                        .filter(|value| !value.is_empty())
+                    else {
+                        bail!(
+                            "{} takes {}\n\n{USAGE}",
+                            text,
+                            match text.as_str() {
+                                "--hub-join" =>
+                                    "the address and port of the server running the hub, such as 192.168.1.20:47830",
+                                "--hub-secret" =>
+                                    "the hub's secret, at least 12 characters, the same on every server of the game",
+                                _ => "this server's name to the game's other servers, such as eu-1",
+                            }
+                        );
+                    };
+                    match text.as_str() {
+                        "--hub-join" => parsed.hub_join = Some(value),
+                        "--hub-secret" => parsed.hub_secret = Some(value),
+                        _ => parsed.hub_name = Some(value),
+                    }
                 }
                 "--data" => {
                     let Some(folder) = arguments.next() else {
@@ -652,8 +701,30 @@ impl Arguments {
                         parsed.idle_room_timeout.or(from_env.idle_room_timeout);
                 }
                 "--store" => parsed.store = parsed.store.take().or(from_env.store),
+                "--hub" => parsed.hub = parsed.hub.or(from_env.hub),
+                "--hub-join" => parsed.hub_join = parsed.hub_join.take().or(from_env.hub_join),
+                "--hub-secret" => {
+                    parsed.hub_secret = parsed.hub_secret.take().or(from_env.hub_secret);
+                }
+                "--hub-name" => parsed.hub_name = parsed.hub_name.take().or(from_env.hub_name),
                 _ => unreachable!("every variable has its flag"),
             }
+        }
+        if parsed.hub.is_some() && parsed.hub_join.is_some() {
+            bail!(
+                "give --hub (run the game's hub here) or --hub-join (use another server's), not both\n\n{USAGE}"
+            );
+        }
+        if (parsed.hub.is_some() || parsed.hub_join.is_some())
+            && parsed
+                .hub_secret
+                .as_ref()
+                .is_none_or(|secret| secret.chars().count() < axcenity_hub::MIN_SECRET)
+        {
+            bail!(
+                "--hub and --hub-join need --hub-secret (or AXC_HUB_SECRET), at least {} characters, the same on every server of the game\n\n{USAGE}",
+                axcenity_hub::MIN_SECRET
+            );
         }
         if parsed.rcon.is_some() && parsed.rcon_password.is_none() {
             bail!(
@@ -886,6 +957,35 @@ fn main() -> Result<()> {
     template.script_memory = arguments.script_memory;
     template.save_folder = save_folder.clone();
     template.store = arguments.store.clone();
+    // The game's hub (HubService, RP-03): here for other servers with
+    // --hub, another server's with --hub-join, else this process's own
+    // (its rooms talk to each other). Kept open while the server runs.
+    let mut _hub_listener = None;
+    template.hub = match (&arguments.hub, &arguments.hub_join, &arguments.hub_secret) {
+        (Some(address), _, Some(secret)) => {
+            let hub = axcenity_hub::Hub::new();
+            let listener = hub
+                .listen(*address, secret)
+                .map_err(|err| anyhow::anyhow!("can't run the hub on {address}: {err}"))?;
+            output::server(
+                Level::Info,
+                &format!("The game's hub is on {} (--hub)", listener.address()),
+            );
+            _hub_listener = Some(listener);
+            template::HubLink::Own(hub)
+        }
+        (None, Some(address), Some(secret)) => template::HubLink::Join {
+            address: address.clone(),
+            secret: secret.clone(),
+        },
+        _ => template::HubLink::default(),
+    };
+    template.hub_name = arguments.hub_name.clone().unwrap_or_else(|| {
+        format!(
+            "server-{}",
+            arguments.port.unwrap_or(axcenity_net::DEFAULT_PORT)
+        )
+    });
     template.character_authority = arguments.character_authority.clone();
     template.max_players = arguments.max_players;
     let mut network = Network::new(game_info.clone());
@@ -2160,6 +2260,10 @@ mod tests {
                 insecure: false,
                 data: None,
                 store: None,
+                hub: None,
+                hub_join: None,
+                hub_secret: None,
+                hub_name: None,
                 relay: None,
                 no_port_map: false,
                 emulate: None,
@@ -2287,6 +2391,73 @@ mod tests {
         )
         .unwrap();
         assert_eq!(flag_wins.store, Some(PathBuf::from("mine.sqlite3")));
+        // The game's hub (RP-03): one server runs it, the others join it,
+        // all with the same secret.
+        let no_env = |_: &str| None;
+        let with =
+            |words: &[&str]| Arguments::parse_with_env(words.iter().map(OsString::from), no_env);
+        let host = with(&[
+            "castle",
+            "--hub",
+            "0.0.0.0:47830",
+            "--hub-secret",
+            "twelve-chars!",
+        ])
+        .unwrap();
+        assert_eq!(host.hub, "0.0.0.0:47830".parse().ok());
+        assert_eq!(
+            with(&["castle", "--hub", "47830", "--hub-secret", "twelve-chars!"])
+                .unwrap()
+                .hub,
+            "127.0.0.1:47830".parse().ok()
+        );
+        let joiner = with(&[
+            "castle",
+            "--hub-join",
+            "192.168.1.20:47830",
+            "--hub-secret",
+            "twelve-chars!",
+            "--hub-name",
+            "eu-1",
+        ])
+        .unwrap();
+        assert_eq!(joiner.hub_join.as_deref(), Some("192.168.1.20:47830"));
+        assert_eq!(joiner.hub_name.as_deref(), Some("eu-1"));
+        let both = with(&[
+            "castle",
+            "--hub",
+            "47830",
+            "--hub-join",
+            "192.168.1.20:47830",
+            "--hub-secret",
+            "twelve-chars!",
+        ])
+        .unwrap_err();
+        assert!(both.to_string().contains("not both"), "{both}");
+        let short = with(&["castle", "--hub", "47830", "--hub-secret", "short"]).unwrap_err();
+        assert!(short.to_string().contains("--hub-secret"), "{short}");
+        assert!(with(&["castle", "--hub-join", "192.168.1.20:47830"]).is_err());
+        assert!(
+            with(&[
+                "castle",
+                "--hub",
+                "nowhere",
+                "--hub-secret",
+                "twelve-chars!"
+            ])
+            .is_err()
+        );
+        let hub_env = |name: &str| match name {
+            "AXC_HUB_JOIN" => Some("10.0.0.5:47830".to_owned()),
+            "AXC_HUB_SECRET" => Some("from-the-panel".to_owned()),
+            "AXC_HUB_NAME" => Some("panel-1".to_owned()),
+            _ => None,
+        };
+        let from_panel =
+            Arguments::parse_with_env(["castle"].iter().map(OsString::from), hub_env).unwrap();
+        assert_eq!(from_panel.hub_join.as_deref(), Some("10.0.0.5:47830"));
+        assert_eq!(from_panel.hub_secret.as_deref(), Some("from-the-panel"));
+        assert_eq!(from_panel.hub_name.as_deref(), Some("panel-1"));
         assert_eq!(
             parse(&["castle", "--health", "8080"]).unwrap().health,
             "127.0.0.1:8080".parse().ok()

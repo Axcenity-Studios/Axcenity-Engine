@@ -140,3 +140,28 @@ fn every_open_room_holds_the_template_and_lets_go_when_it_closes() {
     drop(shared);
     assert_eq!(Arc::strong_count(&template), 1);
 }
+
+#[test]
+fn a_servers_rooms_share_the_games_hub_under_their_own_names() {
+    let mut template = part_template();
+    template.hub_name = "eu-1".to_owned();
+    let super::template::HubLink::Own(hub) = &template.hub else {
+        panic!("a server runs its own hub unless told to join another");
+    };
+    let hub = hub.clone();
+    let rooms: Vec<_> = (0..2)
+        .map(|n| {
+            template.sim(&RoomStart {
+                id: Some(format!("room-{n}")),
+                template: None,
+            })
+        })
+        .collect();
+    assert_eq!(hub.peer_count(), 2, "each room is on the hub");
+    let mut names = hub.peer_names();
+    names.sort();
+    assert_eq!(names, ["eu-1/room-0", "eu-1/room-1"]);
+    // A closed room leaves the hub.
+    drop(rooms);
+    assert_eq!(hub.peer_count(), 0);
+}

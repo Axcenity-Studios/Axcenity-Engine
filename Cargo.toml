@@ -47,6 +47,7 @@ axcenity-render = { path = "crates/render" }
 axcenity-render-types = { path = "crates/render-types" }
 axcenity-save = { path = "crates/save" }
 axcenity-store = { path = "crates/store" }
+axcenity-hub = { path = "crates/hub" }
 axcenity-steam = { path = "crates/steam" }
 axcenity-samples = { path = "crates/samples" }
 axcenity-scene = { path = "crates/scene" }

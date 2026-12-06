@@ -1314,6 +1314,10 @@ fn service(lua: &Lua, name: &str) -> mlua::Result<Option<mlua::Value>> {
         "LocalizationService" => LuaLocalizationService.into_lua(lua),
         "GuiService" => LuaGuiService.into_lua(lua),
         "HttpService" => LuaHttpService.into_lua(lua),
+        "HubService" => {
+            sides::check(lua, name)?;
+            crate::hub_service::LuaHubService.into_lua(lua)
+        }
         "ContentProvider" => LuaContentProvider.into_lua(lua),
         "DataService" => LuaDataService.into_lua(lua),
         "DatabaseService" => {

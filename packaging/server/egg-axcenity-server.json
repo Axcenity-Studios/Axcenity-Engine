@@ -117,6 +117,42 @@
             "user_viewable": true,
             "user_editable": true,
             "rules": "nullable|string|max:255"
+        },
+        {
+            "name": "Hub port",
+            "description": "Runs the game's hub (HubService: messages and presence between servers) for other servers. Give 0.0.0.0:PORT with an additional allocation of that port. Needs the hub secret. Leave empty on the servers that join it.",
+            "env_variable": "AXC_HUB_PORT",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string|max:64"
+        },
+        {
+            "name": "Join hub",
+            "description": "The address and port of the server running the game's hub, such as 192.168.1.20:47830. Needs the hub secret. Leave empty to use this server's own hub.",
+            "env_variable": "AXC_HUB_JOIN",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string|max:255"
+        },
+        {
+            "name": "Hub secret",
+            "description": "What servers prove to the hub: the same on every server of the game, at least 12 characters.",
+            "env_variable": "AXC_HUB_SECRET",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string|min:12|max:128"
+        },
+        {
+            "name": "Server name",
+            "description": "This server's name to the game's other servers on the hub, such as eu-1. Empty means server-PORT.",
+            "env_variable": "AXC_HUB_NAME",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string|max:100"
         }
     ]
 }

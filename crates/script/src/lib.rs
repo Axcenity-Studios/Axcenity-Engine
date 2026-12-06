@@ -81,6 +81,7 @@ mod gui_service;
 mod handler_threads;
 pub mod hot_reload;
 mod http;
+mod hub_service;
 mod input;
 mod instance;
 mod keypoints;
@@ -165,6 +166,7 @@ pub use profile::{FunctionCost, ScriptProfile, WorkCost, WorkKind};
 pub use prompt::ShownPrompt;
 pub use remote::{Loopback, MAX_TABLE_DEPTH, Message, MessageKind, RemoteValue, Transport};
 // EA07-5: RemoteFunction backlog and InvokeClient timeout.
+pub use hub_service::HUB_SERVICE;
 pub use remote::{
     BACKLOG_REASON, INVOKE_TIMEOUT, MAX_UNANSWERED, MAX_UNRELIABLE_BYTES, is_unreliable,
 };
@@ -532,6 +534,13 @@ impl ScriptRuntime {
         if let Some(mut database) = self.server.lua.app_data_mut::<database::Database>() {
             database.set_path(path);
         }
+    }
+
+    /// The server's link to the game's hub for `HubService` (RP-03), and
+    /// its name to the other servers. Without one, it talks only to
+    /// itself.
+    pub fn set_hub(&mut self, client: Option<axcenity_hub::HubClient>, name: &str) {
+        hub_service::set(&self.server.lua, client, name);
     }
 
     /// Whether a script waits on `DatabaseService` (tests).
@@ -1263,6 +1272,8 @@ mod database_tests;
 mod decal_tests;
 #[cfg(test)]
 mod devices_tests;
+#[cfg(test)]
+mod hub_service_tests;
 #[cfg(test)]
 mod instance_identity_tests;
 #[cfg(test)]

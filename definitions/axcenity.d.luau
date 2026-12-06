@@ -386,6 +386,28 @@ declare extern type DataService with
 	function CreateEffect(self, name: string, key: string): Effect
 end
 
+--- A game's servers talking to each other, from `game:GetService("HubService")` (Scripts only): messages on topics, and presence, values every server sees (such as which server a player is on). It goes through the game's hub: a server's rooms share their server's own, and servers on other computers share one when one runs it (`axcenity-server --hub`) and the others join it (`--hub-join`), all with the same `--hub-secret`. Sending never waits; what other servers send arrives at the start of a frame. Data is anything `HttpService:JSONEncode` takes, at most 64 KB; a server may publish about 100 messages a second.
+declare extern type HubService with
+	--- Fires when a presence key is set, changed or goes (data nil): `function(key, data) ... end`. A key goes when it's removed, its time runs out or the server that set it stops. When the hub can't be reached every key this server knew goes; they come back when it's reached again.
+	PresenceChanged: Signal
+	--- This server's name to the others, such as `"eu-1/room-3"` (`--hub-name`, then the room).
+	ServerName: string
+	--- Whether the hub can be reached now. Messages sent meanwhile wait until it can.
+	IsConnected: boolean
+	--- Sends `data` to every server subscribed to `topic`, this one included. Nothing waits for it, and a server that isn't on the hub just then doesn't get it: keep what must last in `DatabaseService`.
+	function Publish(self, topic: string, data: any): ()
+	--- Calls `handler` with each message on `topic`: `function(data, info) ... end`, `info` having `From` (the sender's ServerName) and `Sent` (seconds since 1970). Returns a Connection; `Disconnect` it to stop.
+	function Subscribe(self, topic: string, handler: (any, { From: string, Sent: number }) -> ()): Connection
+	--- Sets the presence `key` to `data` for every server, for `seconds` (until removed or this server stops, if left out). Setting it again changes it and renews the time.
+	function SetPresence(self, key: string, data: any, seconds: number?): ()
+	--- Takes the presence `key` away for every server.
+	function RemovePresence(self, key: string): ()
+	--- The presence `key`'s data, or nil, and a table with `Server` (who set it) and `Expires` (seconds since 1970, or nil). Read from this server's copy, so it never waits.
+	function GetPresence(self, key: string): (any, { Server: string, Expires: number? }?)
+	--- Every presence key this server knows, with its data.
+	function GetAllPresence(self): { [string]: any }
+end
+
 --- A game's lasting data, shared by every server of the game, from `game:GetService("DatabaseService")` (Scripts only). It is kept in a database file (`store.sqlite3` in the game's save folder, or the server's `--store` file), so it outlives a server and servers on one computer share it. Each call pauses the script until the database answers; the game goes on meanwhile.
 declare extern type DatabaseService with
 	--- The store named `name`: keys and values (tables, text, numbers and booleans), each key versioned. Such as `GetStore("Profiles")`.

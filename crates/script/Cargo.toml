@@ -17,6 +17,7 @@ axcenity-procedural.workspace = true
 axcenity-render-types.workspace = true
 axcenity-save.workspace = true
 axcenity-store.workspace = true
+axcenity-hub.workspace = true
 axcenity-terrain.workspace = true
 glam.workspace = true
 mlua.workspace = true

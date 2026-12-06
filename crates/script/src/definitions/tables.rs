@@ -994,6 +994,69 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
         ],
     },
     ValueType {
+        class: "HubService",
+        doc: "A game's servers talking to each other, from `game:GetService(\"HubService\")` (Scripts only): messages on topics, and presence, values every server sees (such as which server a player is on). It goes through the game's hub: a server's rooms share their server's own, and servers on other computers share one when one runs it (`axcenity-server --hub`) and the others join it (`--hub-join`), all with the same `--hub-secret`. Sending never waits; what other servers send arrives at the start of a frame. Data is anything `HttpService:JSONEncode` takes, at most 64 KB; a server may publish about 100 messages a second.",
+        fields: &[
+            Field {
+                name: "PresenceChanged",
+                ty: "Signal",
+                doc: "Fires when a presence key is set, changed or goes (data nil): `function(key, data) ... end`. A key goes when it's removed, its time runs out or the server that set it stops. When the hub can't be reached every key this server knew goes; they come back when it's reached again.",
+            },
+            Field {
+                name: "ServerName",
+                ty: "string",
+                doc: "This server's name to the others, such as `\"eu-1/room-3\"` (`--hub-name`, then the room).",
+            },
+            Field {
+                name: "IsConnected",
+                ty: "boolean",
+                doc: "Whether the hub can be reached now. While it can't, published messages are lost; subscriptions and this server's presence are sent again when it can.",
+            },
+        ],
+        operators: &[],
+        methods: &[
+            Function {
+                name: "Publish",
+                doc: "Sends `data` to every server subscribed to `topic`, this one included. Nothing waits for it, and a server that isn't on the hub just then doesn't get it: keep what must last in `DatabaseService`.",
+                params: &[("topic", "string"), ("data", "any")],
+                returns: "()",
+            },
+            Function {
+                name: "Subscribe",
+                doc: "Calls `handler` with each message on `topic`: `function(data, info) ... end`, `info` having `From` (the sender's ServerName) and `Sent` (seconds since 1970). Returns a Connection; `Disconnect` it to stop.",
+                params: &[
+                    ("topic", "string"),
+                    ("handler", "(any, { From: string, Sent: number }) -> ()"),
+                ],
+                returns: "Connection",
+            },
+            Function {
+                name: "SetPresence",
+                doc: "Sets the presence `key` to `data` for every server, for `seconds` (until removed or this server stops, if left out). Setting it again changes it and renews the time.",
+                params: &[("key", "string"), ("data", "any"), ("seconds", "number?")],
+                returns: "()",
+            },
+            Function {
+                name: "RemovePresence",
+                doc: "Takes the presence `key` away for every server.",
+                params: &[("key", "string")],
+                returns: "()",
+            },
+            Function {
+                name: "GetPresence",
+                doc: "The presence `key`'s data, or nil, and a table with `Server` (who set it) and `Expires` (seconds since 1970, or nil). Read from this server's copy, so it never waits.",
+                params: &[("key", "string")],
+                returns: "(any, { Server: string, Expires: number? }?)",
+            },
+            Function {
+                name: "GetAllPresence",
+                doc: "Every presence key this server knows, with its data.",
+                params: &[],
+                returns: "{ [string]: any }",
+            },
+        ],
+    },
+    ValueType {
         class: "DatabaseService",
         doc: "A game's lasting data, shared by every server of the game, from `game:GetService(\"DatabaseService\")` (Scripts only). It is kept in a database file (`store.sqlite3` in the game's save folder, or the server's `--store` file), so it outlives a server and servers on one computer share it. Each call pauses the script until the database answers; the game goes on meanwhile.",
         fields: &[],

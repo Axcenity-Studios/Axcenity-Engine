@@ -257,6 +257,7 @@
     * [OverlapParams](api/types/OverlapParams.md)
     * [ContentProvider](api/types/ContentProvider.md)
     * [DataService](api/types/DataService.md)
+    * [HubService](api/types/HubService.md)
     * [DatabaseService](api/types/DatabaseService.md)
     * [Store](api/types/Store.md)
     * [Ranking](api/types/Ranking.md)

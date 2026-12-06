@@ -41,10 +41,44 @@ pub struct WorldTemplate {
     pub save_folder: Option<PathBuf>,
     /// `--store`: the DatabaseService file, if not the save folder's.
     pub store: Option<PathBuf>,
+    /// The game's hub for HubService (RP-03): this process's own (`--hub`,
+    /// or only its rooms'), or another server's (`--hub-join`).
+    pub hub: HubLink,
+    /// This server's name to the others on the hub (`--hub-name`); a
+    /// room's is this and its ID.
+    pub hub_name: String,
     /// `--character-authority`'s `Players.CharacterAuthority`.
     pub character_authority: Option<String>,
     /// `--max-players` (a multi-room server's `--players-per-room`).
     pub max_players: Option<u32>,
+}
+
+/// Where a server's HubService goes.
+#[derive(Clone)]
+pub enum HubLink {
+    /// A hub in this process: its rooms share it, and with `--hub` other
+    /// servers connect to it.
+    Own(axcenity_hub::Hub),
+    /// Another server's hub, by address, with its secret.
+    Join { address: String, secret: String },
+}
+
+impl Default for HubLink {
+    fn default() -> Self {
+        HubLink::Own(axcenity_hub::Hub::new())
+    }
+}
+
+impl HubLink {
+    /// A client for the server or room called `name`.
+    pub fn connect(&self, name: &str) -> axcenity_hub::HubClient {
+        match self {
+            HubLink::Own(hub) => hub.connect(name),
+            HubLink::Join { address, secret } => {
+                axcenity_hub::HubClient::connect(address, secret, name)
+            }
+        }
+    }
 }
 
 /// What a room is started with besides the template.
@@ -93,6 +127,11 @@ impl WorldTemplate {
         scripts.set_assets(self.assets.clone());
         scripts.set_save_folder(self.save_folder.clone());
         scripts.set_store_path(self.store.clone());
+        let hub_name = match &start.id {
+            Some(room) => format!("{}/{room}", self.hub_name),
+            None => self.hub_name.clone(),
+        };
+        scripts.set_hub(Some(self.hub.connect(&hub_name)), &hub_name);
         scripts.set_input_map(self.input_map.clone());
         for (path, source) in &self.code {
             scripts.know_code(path, source);
@@ -157,6 +196,8 @@ pub fn from_project(
         script_memory: None,
         save_folder: None,
         store: None,
+        hub: HubLink::default(),
+        hub_name: "server".to_owned(),
         character_authority: None,
         max_players: None,
     }

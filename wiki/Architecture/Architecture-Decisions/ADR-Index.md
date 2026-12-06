@@ -75,6 +75,7 @@ Decisions with long-term consequences, so later work doesn't silently reverse th
 | [ADR-0059](ADR-0059-One-Schema-Of-Instance-Properties-In-Core.md) | `core::schema` is the one description of Instance properties that script, editor, project and net read; built in steps (property enums, then `PropertyInfo`, then each reader), storage unchanged; bad enum items are refused | Accepted | 2026-12-02 |
 | [ADR-0060](ADR-0060-The-Climate-Drives-Weather-And-Season.md) | A `Climate` in Lighting drives the existing Weather and Season (and clock, clouds, wind) by writing their properties from a pure, seeded model in `core::climate`, stepped by `sim`'s `climate` step; Sleet joins `Enum.Precipitation` | Accepted | 2026-12-06 |
 | [ADR-0061](ADR-0061-Lasting-Game-Data-Behind-A-Store-Seam-SQLite-First.md) | Lasting game data (`DatabaseService`) goes behind a `store::Backend` seam, SQLite first: versioned records, leases and rankings shared by a game's servers | Accepted | 2026-12-06 |
+| [ADR-0062](ADR-0062-A-Games-Servers-Talk-Through-A-Hub-In-The-Server-Process.md) | A game's servers talk through a hub in `axcenity-server` (`HubService`): topics and presence, shared by a server's rooms and, with `--hub`, by other servers over TCP after a shared secret; no cloud service | Accepted | 2026-12-06 |
 
 ## Superseded and changed decisions found in the plans
 
