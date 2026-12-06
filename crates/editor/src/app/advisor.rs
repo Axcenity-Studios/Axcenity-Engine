@@ -5,7 +5,7 @@
 //! a fix is applied, once confirmed, as one undo step through
 //! `EditorApp::change_many`, leaving out any value changed since Analyze.
 
-use axcenity_assets::LodReport;
+use axcenity_assets::{LodReport, LookReport};
 use axcenity_core::InstanceId;
 
 use super::EditorApp;
@@ -81,12 +81,16 @@ impl EditorApp {
         };
         let assets = &self.assets;
         let models = |mesh: &str| assets.model_ready(mesh).map(|model| LodReport::of(&model));
+        let looks = |mesh: &str| assets.model_ready(mesh).map(|model| LookReport::of(&model));
+        let sky_image = |path: &str| assets.sky_image(path);
         let inputs = Inputs {
             world: &self.world,
             frame,
             models: &models,
             scripts: Some(&scripts),
             still: self.advisor.still(),
+            looks: &looks,
+            sky_image: &sky_image,
         };
         let analysis = advisor::advise(&inputs);
         self.advisor.set(analysis);

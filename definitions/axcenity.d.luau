@@ -1093,6 +1093,7 @@ declare extern type EnumToneMappingItems with
 	Classic: EnumToneMapping
 	Neutral: EnumToneMapping
 	Filmic: EnumToneMapping
+	AgX: EnumToneMapping
 	function GetEnumItems(self): { EnumToneMapping }
 end
 
@@ -2135,8 +2136,8 @@ declare extern type Lighting extends Instance with
 	MaxExposure: number
 	--- With AutoExposure on: how quickly it follows a change of light. 1 adapts mostly in a second; higher is faster (1.5 by default).
 	ExposureAdaptationSpeed: number
-	--- The curve that turns bright light into colors a screen can show. Classic (worlds made before it existed) keeps colors under 0.6 as they are and flattens brighter ones; Neutral (new worlds) keeps colors close to how they were picked and rolls highlights off without changing their hue; Filmic adds contrast for a cinematic look.
-	ToneMapping: EnumToneMapping | "Classic" | "Neutral" | "Filmic"
+	--- The curve that turns bright light into colors a screen can show. Classic (worlds made before it existed) keeps colors under 0.6 as they are and flattens brighter ones; Neutral (new worlds) keeps colors close to how they were picked and rolls highlights off without changing their hue; Filmic adds contrast for a cinematic look; AgX (as in Blender) is gentler over a wider range of light and takes very bright colors toward white instead of neon or clipped.
+	ToneMapping: EnumToneMapping | "Classic" | "Neutral" | "Filmic" | "AgX"
 	--- If false, bright parts don't glow.
 	BloomEnabled: boolean
 	--- How strong the glow around bright parts is.

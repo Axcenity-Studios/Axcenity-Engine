@@ -86,8 +86,8 @@ fn changes_list_only_what_apply_would_change() {
 #[test]
 fn changes_has_a_row_for_every_setting() {
     use axcenity_render::{
-        AmbientOcclusion, CloudQuality, DepthOfFieldQuality, MotionBlurQuality, RayTracedShadows,
-        ReflectionQuality, TextureQuality,
+        AmbientOcclusion, CloudQuality, DepthOfFieldQuality, GrassDetail, MotionBlurQuality,
+        RayTracedShadows, ReflectionQuality, TextureQuality,
     };
     /// `a` unless the setting already draws as `a`.
     fn other<T: PartialEq>(now: T, a: T, b: T) -> Option<T> {
@@ -116,6 +116,7 @@ fn changes_has_a_row_for_every_setting() {
         realtime_gi: _,
         volumetric_fog: _,
         cloud_quality: _,
+        grass_detail: _,
         depth_of_field: _,
         vignette: _,
         film_grain: _,
@@ -131,7 +132,7 @@ fn changes_has_a_row_for_every_setting() {
         ray_traced_reflections: _,
         ray_tracing: _,
     } = &high;
-    let edits: [fn(&mut GraphicsSettings); 33] = [
+    let edits: [fn(&mut GraphicsSettings); 34] = [
         |s| s.quality = Quality::Low,
         |s| s.automatic = !s.automatic,
         |s| s.shadow_quality = other(s.shadow_quality(), ShadowQuality::Low, ShadowQuality::Ultra),
@@ -169,6 +170,7 @@ fn changes_has_a_row_for_every_setting() {
         |s| s.realtime_gi = Some(!s.realtime_gi()),
         |s| s.volumetric_fog = Some(!s.volumetric_fog()),
         |s| s.cloud_quality = other(s.cloud_quality(), CloudQuality::Low, CloudQuality::Ultra),
+        |s| s.grass_detail = other(s.grass_detail(), GrassDetail::Low, GrassDetail::Ultra),
         |s| {
             s.depth_of_field = other(
                 s.depth_of_field(),

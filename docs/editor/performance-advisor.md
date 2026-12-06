@@ -15,12 +15,13 @@ View > Panels > Performance Advisor (performance initiative PI-5). It says what 
 - `scripts`: the Profiler's Scripts tab recording (`Profiler::script_profile`, its work rows). Recording only happens while Record is on there.
 - `still`: what the last Play test's `PlayWatch` found.
 - `world` and `models`: the edited world, and `LodReport`s of the models that are loaded (`Assets::model_ready`, never loading anything).
+- `looks` and `sky_image`: `LookReport`s of the same loaded models (each distinct material's average albedo from its texture's stored `sampled_average`, roughness, whether a map varies it; `assets/src/model/look_report.rs`, nothing decoded) and Lighting's sky image if it's loaded (`Assets::sky_image`).
 
 It returns the findings, measured first and then by severity, and notes on what it couldn't look at (no frame drawn, no script recording, no Play test or one under 5 s, models not loaded yet).
 
-## Measured and rules of thumb
+## Measured, rules of thumb and look
 
-Every `Finding` has a `Basis`. **Measured** findings come from a measurement on this computer: a frame's `RenderStats`, a Play test, a script recording. **Rules of thumb** (`Basis::Heuristic`) are counted from the world and its models, not timed. The panel shows them in two sections, and the user page explains both. No finding states a gain: `Finding::estimate` exists for a rule that can say one fairly, is shown as "Estimate, not measured", and no rule sets it yet. The confirm card says what a fix gains isn't measured and points at Profiler reports.
+Every `Finding` has a `Basis`. **Measured** findings come from a measurement on this computer: a frame's `RenderStats`, a Play test, a script recording. **Rules of thumb** (`Basis::Heuristic`) are counted from the world and its models, not timed. **Look** findings (`Basis::Look`, `look.rs`; realism roadmap 2026-12-06) are about how real the world looks, not its speed: its content and setup, none of it costing frame time. The panel shows the three in sections of their own (the look ones last, under "How real it looks"), and the user page explains each. No finding states a gain: `Finding::estimate` exists for a rule that can say one fairly, is shown as "Estimate, not measured", and no rule sets it yet. The confirm card says what a fix gains isn't measured and points at Profiler reports (unless every fix it applies is a look fix).
 
 ## Rules and thresholds
 
@@ -37,6 +38,11 @@ Every `Finding` has a `Basis`. **Measured** findings come from a measurement on 
 | Many lamps cast shadows | Rule of thumb | more than 8 enabled lamps with `Shadows` (`SHADOW_LAMPS`) | High > 24 | Shadows off on lamps with `Range` ≤ 8 units (`SHORT_REACH`) |
 | A big world without streaming | Rule of thumb | `StreamingEnabled` off and > 20,000 BaseParts in the Workspace (`STREAMING_PARTS`) | Medium | None (clients' scripts would need `WaitForChild`) |
 | A Model that streams all at once | Rule of thumb | streaming on and a `Partition` unit over `LARGE_UNIT` members | Medium | None |
+| Colours too bright, dark or saturated | Look | a loaded model's non-metal, opaque, plain Standard material without glow, or a part's `Color` (not MeshPart, Neon, Glass or Metal, `Transparency` < 0.5, no SurfaceAppearance inside, no `MaterialVariant`, not `Water`), has sRGB brightness < 30 (`ALBEDO_DARKEST`) or > 240 (`ALBEDO_BRIGHTEST`), or HSV saturation > 0.9 (`ALBEDO_SATURATION`) at value > 0.6 | Medium | None |
+| Materials with one roughness everywhere | Look | ≥ 3 (`FLAT_ROUGHNESS_MATERIALS`) and ≥ half of the loaded models' textured opaque Standard materials have no roughness map (a built-in `surface` counts as one) | Low | None |
+| The sun is away from the sky picture's sun | Look | `SkyImage`'s sun (`SkyImage::sun_direction`: the pixels within half the brightest's light, when it's ≥ 20× the upper half's median, `CLEAR_SUN`) > 10° (`SUN_SKY_DEGREES`) from `core::sun::sun_direction(ClockTime, GeographicLatitude)` | High | `ClockTime` and `GeographicLatitude` from `core::sun::time_of_day_for` (rounded to 0.01) |
+| Exposure set by hand | Look | `AutoExposure` off and `PostProcessingEnabled` on | Low | `AutoExposure` on (caution names any `ExposureEffect`s it overrides) |
+| No colour grading | Look | no `ColorCorrectionEffect` in Lighting and no `GraphicsVolume` in the Workspace | Low | None |
 
 ## The Play watcher
 

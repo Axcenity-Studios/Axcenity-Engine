@@ -17,6 +17,7 @@ mod identity;
 mod lod;
 mod lod_cache;
 mod lod_report;
+mod look_report;
 mod maps;
 mod morph;
 mod objects;
@@ -35,6 +36,7 @@ pub use identity::{
 pub use lod::level_of as lod_level;
 pub use lod::simplify_triangles;
 pub use lod_report::{LevelReport, LodReport, LodWarning, PrimitiveReport};
+pub use look_report::{LookReport, MaterialLook, srgb_to_linear};
 pub use maps::{MapSlot, TextureRole, texture_pack_name, texture_roles};
 pub use morph::{MorphTarget, PrimitiveMorph, apply as apply_morphs};
 pub use objects::{ModelObject, Pick};
@@ -1169,7 +1171,7 @@ impl Image {
     pub fn sampled_average(&self) -> [u8; 4] {
         match (&self.cooked, self.pixels.get()) {
             (Some(cooked), None) => cooked.average,
-            _ => cooked::sampled_average(self.rgba()),
+            _ => cooked::sampled_average(self.rgba(), self.width),
         }
     }
 }

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "AgX tone mapping"
+details = "Lighting.ToneMapping has a fourth curve, AgX, as Blender uses it. It keeps a wide range of light apart, shows middle grey at the middle of the screen's range and takes very bright colors toward white, so bright greens and skies don't turn neon or clip. Pick it in Lighting's properties, from a script (Enum.ToneMapping.AgX) or with the set tone mapping block. Existing worlds look as before."
+features = ["renderer.pbr"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

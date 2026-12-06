@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "The Performance Advisor checks how real your world looks"
+details = "Analyze in the Performance Advisor now also lists, under How real it looks, the usual reasons a scene looks less real: colours brighter, darker or more saturated than natural surfaces, textured materials with no roughness map, a sun that doesn't stand where the sky picture's sun is, exposure set by hand and no colour grading. The sun and exposure findings have fixes you preview, apply and undo as one step. None of them cost frame time."
+features = ["editor.properties"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

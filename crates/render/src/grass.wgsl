@@ -360,6 +360,44 @@ fn grass_wind_bend(root: vec2<f32>, strength: f32, phase: f32) -> f32 {
     return strength * GRASS_WIND_BEND * push * (0.3 + 0.9 * gust + flutter);
 }
 
+// Grass under lying snow (2026-12-06, Paul: "in reality more grass will
+// either die or be barely visible"). Snow's weight presses blades over and
+// mats them down, and under a winter's snow most of a meadow is dead and
+// flat: of what's left only stiff stems (seed heads, dead brush) and the
+// tops of tall tufts show over the snow. x: how far over the tuft's blades
+// are pressed (0 to 1), y: how deep the snow lies over its root, in units
+// (the terrain's own lift, `snow_ground_lift`, so a tuft and the ground it
+// stands in agree anywhere, inside the weather field or not), z: how much
+// snow lies there at all (0 to 1), w: 1 where the tuft is matted down
+// under the snow and isn't drawn.
+// How much of a tuft's height snow as deep as it presses flat (soft
+// blades; stiff stems take `GRASS_SNOW_STIFF` of it), and the share of
+// tufts that die back flat under lying snow, however shallow.
+const GRASS_SNOW_PRESS: f32 = 2.5;
+const GRASS_SNOW_STIFF: f32 = 0.3;
+const GRASS_SNOW_DIEBACK: f32 = 0.7;
+fn grass_under_snow(root: vec3<f32>, seed: u32, kind: u32, height: f32) -> vec4<f32> {
+    let cover = frame.weather.y;
+    if cover <= 0.0 || frame.weather.z <= 0.0 {
+        return vec4<f32>(0.0);
+    }
+    let at = root + vec3<f32>(0.0, 0.05, 0.0);
+    let sample = weather_sample_as(at, true, true);
+    let lying = smoothstep(0.2, 0.9, cover) * saturate(sample.z);
+    if lying <= 0.0 {
+        return vec4<f32>(0.0);
+    }
+    let depth = snow_ground_lift(root, sample);
+    let stiff = kind == KIND_STALK || kind == KIND_DEAD;
+    let give = select(1.0, GRASS_SNOW_STIFF, stiff);
+    let press = saturate(lying * (0.35 + GRASS_SNOW_PRESS * depth / max(height, 0.05)) * give);
+    // Soft tufts die back by their own chance as the snow settles; stiff
+    // stems stand on (they're what pokes out of a snowy field).
+    let chance = grass_unit(grass_pcg(seed + 61u));
+    let matted = select(select(0.0, 1.0, chance < GRASS_SNOW_DIEBACK * lying), 0.0, stiff);
+    return vec4<f32>(press, depth, lying, matted);
+}
+
 @vertex
 fn vs_grass(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32)
     -> VertexOut {
@@ -377,6 +415,27 @@ fn vs_grass(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instanc
     let widen = tuft_widen(tuft.packed);
     let height = grass_field.shape.x * grass_tall(tuft.root.xz, tuft_seed(tuft.packed)) * fade;
     var blade = tuft_blade(tuft.root, tuft.packed, k, shape.x, height, widen);
+    // Under lying snow (`grass_under_snow`): pressed over toward lying
+    // flat, shorter for it, dead and straw-coloured, and not drawn where
+    // it's matted down or lies wholly under the snow's surface.
+    let snowed = grass_under_snow(tuft.root, tuft_seed(tuft.packed), kind, height);
+    if snowed.z > 0.0 {
+        let press = snowed.x;
+        blade.lean = mix(blade.lean, max(blade.lean, 1.4), press);
+        blade.bend = blade.bend * (1.0 - press);
+        blade.length *= 1.0 - 0.3 * press;
+        let straw = grass_field.dry_color.rgb * vec3<f32>(0.85, 0.8, 0.72);
+        blade.tip_color = mix(blade.tip_color, straw, snowed.z);
+        blade.root_color = mix(blade.root_color, straw * 0.55, snowed.z);
+        blade.dryness = mix(blade.dryness, 1.0, snowed.z);
+        // Where the blade's top ends up over its root.
+        let top = blade_arc(blade.lean, blade.bend, 1.0).y * blade.length
+            + blade.root.y - tuft.root.y;
+        let buried = top < snowed.y + 0.02;
+        if snowed.w > 0.5 || buried {
+            blade.width = 0.0;
+        }
+    }
 
     let out3 = vec3<f32>(blade.out.x, 0.0, blade.out.y);
     let arc = blade_arc(blade.lean, blade.bend, t) * blade.length;
@@ -500,7 +559,10 @@ fn fs_grass(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
     var sky = clamp(in.foliage.x, 0.0, 1.0);
     var sun = grass_sun_dapple(in.world_position, clamp(in.rise, 0.0, 1.0));
     if frame.weather.y > 0.0 && frame.weather.z > 0.0 {
-        let settled = snow_among_blades(in.world_position);
+        // The tuft's root is its ground (`item_middle` is half its span
+        // over it), so this works outside the weather field too.
+        let settled = snow_among_blades_over(in.world_position,
+            in.item_middle.y - in.item_half_size.y);
         sky = mix(sky, 1.0, settled);
         sun = mix(sun, 1.0, settled);
     }

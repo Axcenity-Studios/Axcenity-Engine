@@ -1607,7 +1607,7 @@ pub const SLIDE_EDGES: [&str; 4] = ["Left", "Right", "Top", "Bottom"];
 /// `Enum.CameraType`'s items, which the camera type block offers.
 pub const CAMERA_TYPES: [&str; 5] = ["Scriptable", "Custom", "Follow", "Track", "Fixed"];
 /// `Enum.ToneMapping`'s items, which the tone mapping block offers.
-pub const TONE_MAPPINGS: [&str; 3] = ["Classic", "Neutral", "Filmic"];
+pub const TONE_MAPPINGS: [&str; 4] = ["Classic", "Neutral", "Filmic", "AgX"];
 /// The Atmosphere numbers the atmosphere block sets.
 pub const ATMOSPHERE_NUMBERS: [&str; 4] = ["Density", "Offset", "Glare", "Haze"];
 /// The Weather inspector's one-click presets, which the weather preset

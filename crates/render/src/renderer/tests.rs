@@ -2267,6 +2267,7 @@ fn the_shaders_tone_mapping_curves_match_their_cpu_copies() {
         ToneMapping::Classic,
         ToneMapping::Neutral,
         ToneMapping::Filmic,
+        ToneMapping::AgX,
     ] {
         for color in [[1.0; 3], [1.0, 0.5, 0.2], [0.2, 0.6, 1.0]] {
             for exposure in [0.05, 0.3, 1.0, 2.5, 8.0] {
@@ -2301,6 +2302,7 @@ fn with_post_processing_off_every_curve_is_a_plain_clamp() {
         ToneMapping::Classic,
         ToneMapping::Neutral,
         ToneMapping::Filmic,
+        ToneMapping::AgX,
     ] {
         let post = PostProcessing {
             enabled: false,
