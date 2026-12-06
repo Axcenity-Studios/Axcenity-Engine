@@ -155,6 +155,9 @@ pub(crate) fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, F
         row.raw_set("SnowDepth", lying.open)?;
         row.raw_set("CanopySnowDepth", lying.canopy)?;
         row.raw_set("Wetness", lying.wetness)?;
+        row.raw_set("LeafColor", lying.leaves.turned)?;
+        row.raw_set("LeafFall", lying.leaves.fallen)?;
+        row.raw_set("LeafLitter", lying.leaves.litter)?;
         Ok(row)
     })?;
     Ok(vec![

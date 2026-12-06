@@ -1537,6 +1537,11 @@ pub struct Season {
     /// winter (a Season's `FollowsWeather`, times its `Strength`): 0 not
     /// at all, 1 fully once the snow covers half of what faces up.
     pub follows_snow: f32,
+    /// How thickly fallen leaves lie on the ground (terrain facing up),
+    /// thickest under crowns, and the share of them still bright (autumn
+    /// colours; the rest brown). Snow covers them, rain darkens them.
+    pub litter: f32,
+    pub litter_fresh: f32,
 }
 
 /// Deep winter, which lying snow takes a [`Season`] toward: every
@@ -2578,6 +2583,10 @@ pub struct Material {
     /// A leaf that stays on all year (needles, holly): Lighting's `Season`
     /// neither turns nor drops it. A glossy leaf is taken as one too.
     pub evergreen: bool,
+    /// How much earlier (up to 1) or later (down to -1) a deciduous leaf's
+    /// species turns its autumn colours than the Season says (twice as far
+    /// along at 1, half at -1). It drops its leaves with the rest.
+    pub season_shift: f32,
     /// A clear varnish over the surface (car paint, lacquered wood): 0 is
     /// none, 1 a whole coat. The coat reflects light and the sky sharply,
     /// on its own smooth normal (normal maps bump only what's under it),
@@ -2926,6 +2935,7 @@ impl Default for Material {
             translucency: 0.0,
             glossy_leaf: false,
             evergreen: false,
+            season_shift: 0.0,
             clear_coat: 0.0,
             clear_coat_roughness: 0.05,
             outline: None,

@@ -1027,7 +1027,7 @@ fn lit_pixel(
         // itself, so screen-space occlusion counts for a share of its strength.
         color = lit_leaf(in, shaded, geometric, metalness, roughness,
             mapped * pow(screen, LEAF_SCREEN_OCCLUSION) * baked, dielectric, solid, maps.shading.y,
-            maps.shading.z > 0.5, deciduous_leaf());
+            maps.shading.z > 0.5, deciduous_leaf(), season_shift());
     } else {
         standard = true;
         // Bump shadowing only with a normal map (`maps.settings.x`, its
@@ -1199,6 +1199,13 @@ fn deciduous_leaf() -> bool {
         && maps.shading.z < 0.5 && maps.shading.w < 0.5;
 }
 
+// How much earlier (up to 1) or later (down to -1) a deciduous leaf's
+// species turns (`Material::season_shift`, carried in `Maps::shading.w`
+// at 0.4 a whole shift, below evergreen's 1).
+fn season_shift() -> f32 {
+    return clamp(maps.shading.w * 2.5, -1.0, 1.0);
+}
+
 // Whether a corner of a cluster with shade mask `mask` (a tree's foliage
 // data, below 0 for none) has fallen: the clusters whose mask is under the
 // share fallen (`frame.season.y`). Only a tree with the data drops leaves.
@@ -1225,12 +1232,15 @@ fn season_colour(color: vec3<f32>, like: vec3<f32>, brightness: f32) -> vec3<f32
 // plant's dry to straw; spring's leaves come in light. `deciduous` is
 // `deciduous_leaf()`, asked by the caller: grass (grass.wgsl) has no `maps`
 // bound, and a pipeline whose shader reads it fails to build.
-fn seasoned_leaf(color: vec3<f32>, mask: f32, middle: vec3<f32>, tall: f32, deciduous: bool)
-    -> vec3<f32> {
-    let season = frame.season;
+fn seasoned_leaf(color: vec3<f32>, mask: f32, middle: vec3<f32>, tall: f32, deciduous: bool,
+    shift: f32) -> vec3<f32> {
+    var season = frame.season;
     if !deciduous || all(season == vec4<f32>(0.0)) {
         return color;
     }
+    // A species that feels the cold sooner turns sooner: twice as far
+    // along at a shift of 1, half at -1 (`season_shift`).
+    season.x = saturate(season.x * exp2(shift));
     let plant = fract(sin(vec2<f32>(dot(middle.xz, vec2<f32>(7.131, 3.717)),
         dot(middle.xz, vec2<f32>(5.393, 9.271)))) * 43758.5453);
     let cluster = select(plant.y, mask, mask >= 0.0);
@@ -1310,6 +1320,9 @@ fn lit_leaf(
     // A leaf the Season turns and drops (`deciduous_leaf`); false for grass,
     // which dries by its own `dry`.
     deciduous: bool,
+    // How much earlier (up to 1) or later (down to -1) its species turns
+    // (`season_shift`; 0 for grass).
+    shift: f32,
 ) -> vec3<f32> {
     let canopy = leaf_canopy(in.world_position, in.item_middle, in.item_half_size, shaded.normal);
     let low = 1.0 - smoothstep(LEAF_GROUND_HEIGHTS.x, LEAF_GROUND_HEIGHTS.y,
@@ -1324,7 +1337,7 @@ fn lit_leaf(
     let far = normalize(away + vec3<f32>(0.0, LEAF_SKY_WRAP, 0.0));
     let base_color = seasoned_leaf(leaf_tone(normalize(in.normal), in.world_position,
         shaded.base_color, in.foliage.y, in.item_middle, 1.0 - low), in.foliage.y, in.item_middle,
-        1.0 - low, deciduous);
+        1.0 - low, deciduous, shift);
     // Darker toward its foot, where the plant shades itself, and deep in
     // its crown; a tree with its own baked occlusion (foliage W3b) has that
     // in `occlusion` already, worked out from its crown's real shape.

@@ -336,6 +336,7 @@ pub(super) fn model_material(material: &ModelMaterial) -> Material {
         translucency: material.translucency,
         glossy_leaf: material.glossy_leaf,
         evergreen: material.evergreen,
+        season_shift: material.season_shift,
         clear_coat: material.clear_coat.map_or(0.0, |coat| coat.strength),
         clear_coat_roughness: material.clear_coat.map_or(0.05, |coat| coat.roughness),
         terrain: None,

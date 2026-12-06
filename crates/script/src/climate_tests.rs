@@ -57,6 +57,7 @@ fn a_script_picks_a_biome_and_reads_the_climate() {
         local winter = climate:GetGroundAt(22.25)
         local summer = climate:GetGroundAt(8.625)
         print(winter.SnowDepth >= 0, summer.SnowDepth == 0, winter.Wetness <= 1)
+        print(winter.LeafFall > summer.LeafFall, summer.LeafLitter >= 0)
         "#,
     );
     assert_eq!(printed[0], "TemperateForest, Boreal, Alpine, Arid");
@@ -77,4 +78,5 @@ fn a_script_picks_a_biome_and_reads_the_climate() {
         printed[8]
     );
     assert_eq!(printed[9], "true true true");
+    assert_eq!(printed[10], "true true");
 }

@@ -40,11 +40,12 @@ Weather (rain, snow, wetness, cover, depth) and the Season (leaf colour and drop
 - `Enum.Precipitation` gains Sleet, which every reader of `WeatherTarget` handles (rain and snowfall both above 0).
 - Forecasts (`GetForecast`), the editor's Preview Day and the running game agree, as all three call the same functions.
 - Stage 2: the ground's memory (`climate/ground.rs`) is stepped every quarter game hour from bare and dry two years (at most 400 days) before the day, so a jump replays at most that many steps and agrees with a steady run once a summer has cleared the snow and dried the ground. The snow's depth reaches the shaders as the Weather's thickness plus two shares (open, under a whole canopy) in `Frame::climate`, not a new per-cell channel: one depth pair for the world, with the canopy's from the weather field as before.
+- Stage 3: the leaves' year steps with the ground and reaches the renderer through the Season (new values used when its `FollowsCalendar` is off, so the calendar look stays for worlds without a Climate). A species' timing is a material value (`season_shift`) packed beside evergreen, not a per-item one, so the motion pass (no material) can't know it: a shifted species turns early or late but drops its leaves with the rest.
 - A storm's start depends on the 21 days before it (`STORM_LOOKBACK`); a chain of storms longer than that could start differently depending on the day asked. Accepted: in practice dry spells break chains long before.
 
 ## Implementation references
 
-- `crates/core/src/climate.rs`, `climate/model.rs`, `climate/biomes.rs`, `climate/ground.rs`, `climate_tests.rs`, `climate/ground_tests.rs`
-- `crates/core/src/weather.rs` (`weather_under`, `DEFAULT_SNOW_SHARES`), `crates/render/src/lighting.wgsl` (`weather_open_shares`), `crates/scene/src/weather.rs`
+- `crates/core/src/climate.rs`, `climate/model.rs`, `climate/biomes.rs`, `climate/ground.rs`, `climate/leaves.rs`, `climate_tests.rs`, `climate/ground_tests.rs`
+- `crates/core/src/weather.rs` (`weather_under`, `DEFAULT_SNOW_SHARES`), `crates/render/src/lighting.wgsl` (`weather_open_shares`), `crates/scene/src/weather.rs`, `crates/scene/src/weather/leaves.rs`, `crates/scene/src/season.rs`
 - `crates/sim/src/steps.rs` (`climate`), `crates/sim/src/golden.rs`
 - `crates/script/src/climate.rs`, `crates/editor/src/climate_inspector.rs`

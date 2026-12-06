@@ -514,6 +514,53 @@ fn terrain_ground_with(cell: impl Fn(f32) -> [f32; 4]) -> DrawList {
     list
 }
 
+/// Fallen leaves (`Season::litter`) lie on the ground as reds, oranges and
+/// browns over its grey-green, and snow covers them.
+#[test]
+fn leaf_litter_lies_on_the_ground_and_snow_covers_it() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    let open = |_x: f32| [-1.0e9, 0.0, 0.0, 0.0];
+    // How much redder than green the ground is, at its median.
+    let mut warmth = |list: &DrawList| -> i32 {
+        renderer.render(list).unwrap();
+        let pixels = renderer.read_pixels();
+        let mut values: Vec<i32> = pixels
+            .chunks(4)
+            .map(|p| i32::from(p[0]) - i32::from(p[1]))
+            .collect();
+        values.sort_unstable();
+        values[values.len() / 2]
+    };
+    let bare = warmth(&terrain_ground_with(open));
+    let mut littered = terrain_ground_with(open);
+    littered.season.litter = 1.0;
+    littered.season.litter_fresh = 1.0;
+    let leaves = warmth(&littered);
+    assert!(
+        leaves > bare + 8,
+        "leaves warm the ground: {leaves} against {bare}"
+    );
+    let mut old = littered.clone();
+    old.season.litter_fresh = 0.0;
+    let brown = warmth(&old);
+    assert!(brown > bare, "old leaves are brown: {brown} against {bare}");
+    let mut snowy = littered.clone();
+    snowy.weather = Weather {
+        snow: 1.0,
+        snow_thickness: 0.3,
+        ..Weather::default()
+    };
+    let covered = warmth(&snowy);
+    assert!(
+        covered < leaves - 8,
+        "snow covers them: {covered} against {leaves}"
+    );
+}
+
 /// On the ground (a terrain), the bare ground between the patches of snow
 /// under a crown is winter ground: dark mud and dead leaves, browner than
 /// the grey-green ground is without snow. In the open it's snow.

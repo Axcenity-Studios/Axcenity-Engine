@@ -2609,6 +2609,64 @@ fn weathered(
         metalness, roughness);
 }
 
+// Fallen leaves (`frame.climate.z`, a Climate's or a Season's LeafLitter):
+// the colours they lie in, bright (yellow, orange, red) while fresh and
+// `WINTER_LITTER` brown once old, how rough they are, how far a leaf is
+// across (units), and the distance over which the single leaves blend into
+// their average so far ground doesn't shimmer.
+const LITTER_YELLOW: vec3<f32> = vec3<f32>(0.52, 0.36, 0.06);
+const LITTER_ORANGE: vec3<f32> = vec3<f32>(0.5, 0.2, 0.04);
+const LITTER_RED: vec3<f32> = vec3<f32>(0.34, 0.07, 0.03);
+const LITTER_ROUGHNESS: f32 = 0.75;
+const LITTER_LEAF: f32 = 0.33;
+const LITTER_BLEND: vec2<f32> = vec2<f32>(15.0, 50.0);
+
+// The ground's colour (rgb) and roughness (w) with the fallen leaves on it:
+// single leaves, each its own way round and colour, gathered thicker in
+// drifts and under crowns (the weather field's canopy) and none under a
+// roof. Only on ground facing up (`up`, its normal's height); the weather
+// after it wets them and the snow covers them.
+fn leaf_litter(world_position: vec3<f32>, up: f32, base_color: vec3<f32>, roughness: f32)
+    -> vec4<f32> {
+    let amount = frame.climate.z;
+    if amount <= 0.0 || up < 0.5 {
+        return vec4<f32>(base_color, roughness);
+    }
+    let field = weather_field_sample(world_position, true);
+    let place = world_position.xz;
+    let drift = cloud_noise2(place * 0.3 + 5.0);
+    let here = amount * saturate(field.x * 4.0) * (0.6 + 0.8 * field.w) * (0.5 + drift)
+        * smoothstep(0.5, 0.8, up);
+    if here <= 0.001 {
+        return vec4<f32>(base_color, roughness);
+    }
+    // A leaf a cell, there by the share the litter covers.
+    let cells = place / LITTER_LEAF;
+    let cell = floor(cells);
+    let pick = vec4<f32>(cloud_hash2(cell), cloud_hash2(cell + 31.0), cloud_hash2(cell + 57.0),
+        cloud_hash2(cell + 83.0));
+    let turn = pick.y * 6.2831853;
+    let within = fract(cells) - 0.5 + (pick.zw - 0.5) * 0.3;
+    let along = vec2<f32>(cos(turn) * within.x + sin(turn) * within.y,
+        cos(turn) * within.y - sin(turn) * within.x);
+    let shape = 1.0 - smoothstep(0.3, 0.42, length(along * vec2<f32>(1.0, 1.7)));
+    let share = saturate(here * 1.4);
+    let leaf = shape * step(pick.x, share);
+    // Thick litter is a carpet: the gaps between leaves are leaves too.
+    let carpet = smoothstep(0.55, 1.0, share);
+    let away = distance(frame.camera_position.xyz, world_position);
+    let far = smoothstep(LITTER_BLEND.x, LITTER_BLEND.y, away);
+    let cover = mix(max(leaf, carpet * 0.85), share * 0.8 + carpet * 0.15, far);
+    // Its colour: bright by the share still fresh, else brown.
+    let bright_pick = select(mix(LITTER_ORANGE, LITTER_RED, pick.w * 2.0 - 1.0),
+        mix(LITTER_YELLOW, LITTER_ORANGE, pick.w * 2.0), pick.w < 0.5);
+    let fresh = frame.climate.w;
+    let own = select(WINTER_LITTER * (0.75 + 0.5 * pick.z), bright_pick, pick.z < fresh);
+    let average = mix(WINTER_LITTER, (LITTER_YELLOW + LITTER_ORANGE + LITTER_RED) / 3.0, fresh);
+    let colour = mix(own, average, far);
+    return vec4<f32>(mix(base_color, colour, cover), mix(roughness, LITTER_ROUGHNESS, cover));
+}
+
 // `light_surface` for the ground (the terrain): snow lies on it under what's
 // low and banks against what stands in it (`weather_sample_as`).
 fn light_ground(
@@ -2623,8 +2681,9 @@ fn light_ground(
     dielectric: vec3<f32>,
     cavity: f32,
 ) -> vec3<f32> {
+    let littered = leaf_litter(world_position, geometric.y, base_color, roughness);
     let weather = weathered_lying(world_position, geometric, true, true, false, cavity, n,
-        base_color, metalness, roughness);
+        littered.rgb, metalness, littered.w);
     micro_open = filled_occlusion(micro_open, weather.filled);
     return shade_surface(world_position, geometric, weather.normal, pixel, weather.base_color,
         weather.metalness, weather.roughness, filled_occlusion(occlusion, weather.filled), dielectric,
