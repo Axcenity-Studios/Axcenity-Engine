@@ -6562,6 +6562,16 @@ declare extern type Tool extends Instance with
 	Item: string
 	--- If true, the server's `world:Raycast` calls in handlers of a NetworkEvent inside this Tool are lag compensated for the Player who fired it, until the handler first waits (see RaycastParams.CompensateFor).
 	LagCompensated: boolean
+	--- A clip (`*.anim.json`) the holder plays over its own animation while the Tool is in hand, on the bones HoldBones names: the grip, the wrists and the fingers that hold this Tool. It fades in and out over HoldBlendTime. Empty plays none.
+	HoldAnimation: string
+	--- The bones HoldAnimation moves: "Arms" (both arms from the shoulders to the fingertips), "UpperBody" (the spine and everything above it, for a stance) or "All".
+	HoldBones: string
+	--- The Attachment in the Tool the holder's left hand reaches for (a pistol's support grip, a rifle's handguard), solved after the Tool is in the right hand so the hand is on it as drawn. nil uses an Attachment in the Tool named "SupportGrip"; with none, the left hand is left to the animation.
+	SupportGrip: Instance?
+	--- How far the left hand reaches for SupportGrip, 0 to 1; it eases there over HoldBlendTime. Set 0 to take the hand off (to fetch a magazine) and 1 to put it back.
+	SupportHand: number
+	--- Seconds HoldAnimation and the support hand take to ease in and out when the Tool is equipped, put away or SupportHand changes.
+	HoldBlendTime: number
 	--- Fires when it goes into the hand: Equip, the hotbar, or a save slot loading with it in hand.
 	Equipped: Signal
 	--- Fires when it leaves the hand: put away, another equipped, dropped or removed.

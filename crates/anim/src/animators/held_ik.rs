@@ -38,6 +38,8 @@ pub(super) struct LateIk {
     pub shape: Vec<Vec3>,
     /// The game's seconds this frame, which smoothing moves on by.
     pub dt: f64,
+    /// The left hand's reach for a held Tool's support grip (E1).
+    pub support: Option<super::hold::Support>,
 }
 
 /// Whether `control`'s `Target` or `Pole` is inside a Tool, so a held
@@ -95,6 +97,7 @@ impl Animators {
                 mut pose,
                 mut shape,
                 dt,
+                support,
             } = job;
             let Some(mut running) = self.running.remove(&owner) else {
                 continue;
@@ -111,6 +114,9 @@ impl Animators {
             self.running.insert(owner, running);
             for problem in problems {
                 self.report(problem);
+            }
+            if let Some(support) = support {
+                super::hold::reach_support(world, owner, &rig, &mut pose, support);
             }
             let Some(made) = skinned(
                 &model,

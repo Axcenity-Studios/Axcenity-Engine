@@ -58,6 +58,13 @@ use crate::sockets;
 use crate::threads::{ThreadTimes, Threads};
 
 mod held_ik;
+mod hold;
+
+/// The bones a Tool's `HoldBones` names, for `hold_tests.rs`.
+#[cfg(test)]
+pub(crate) fn hold_mask_for_test(rig: &axcenity_assets::Rig, bones: &str) -> Arc<[bool]> {
+    hold::mask(rig, bones)
+}
 mod inspect;
 pub use inspect::{
     AnimatorView, FadeView, FiredView, LayerView, MachineView, MatchView, PlayingView,
@@ -345,6 +352,8 @@ struct Running {
     ik: HashMap<InstanceId, ik_control::Run>,
     /// The progress of each IKControl solved after Tools are placed.
     late_ik: HashMap<InstanceId, ik_control::Run>,
+    /// The hold of the Tool its character holds (E1).
+    hold: hold::HoldRun,
     /// Its Animator at the last update, for the inspector.
     animator: Option<InstanceId>,
     /// What it played over the state machine at the last update.
@@ -400,6 +409,9 @@ struct Layer {
     phase: f64,
     weight: f32,
     order: u64,
+    /// The bones it may move (a Tool's hold: `hold.rs`); `None`: every
+    /// bone its clip moves.
+    mask: Option<Arc<[bool]>>,
 }
 
 /// What an animated thing has: its Animator (the first, if several), and
@@ -1038,6 +1050,13 @@ impl Animators {
             }
         }
         layers.sort_by_key(|layer| layer.order);
+        // The hold of a Tool its character holds, over everything (E1).
+        let mut support = None;
+        if let (Some(_), Some(rig), Some(key)) = (parts.animator, &rig, model_key) {
+            let hold = self.tool_hold(world, assets, &mut running, owner, rig, key, game_dt);
+            layers.extend(hold.layer);
+            support = hold.support;
+        }
         running.animator = parts.animator;
         running.layers.clone_from(&layers);
 
@@ -1125,6 +1144,7 @@ impl Animators {
                 || wants_feet
                 || running.feet.busy()
                 || face.is_some()
+                || support.is_some()
             {
                 let live = parts.animator.and_then(|animator| world.animator(animator));
                 let parameters = live.map(|live| live.parameters.clone()).unwrap_or_default();
@@ -1148,6 +1168,7 @@ impl Animators {
                 // made on another thread, with the others (`update`).
                 let only_clips = parts.ragdoll.is_none()
                     && parts.ik.is_empty()
+                    && support.is_none()
                     && !wants_feet
                     && !running.feet.busy();
                 if only_clips {
@@ -1198,6 +1219,7 @@ impl Animators {
                     }
                     // A ragdoll that's on is physics' to pose: IK waits.
                     let mut late = Vec::new();
+                    let mut late_support = None;
                     if parts.ragdoll.is_some_and(|ragdoll| is_on(world, ragdoll)) {
                         running.feet = feet::Run::default();
                         running.ik.clear();
@@ -1254,8 +1276,17 @@ impl Animators {
                         if late.is_empty() {
                             running.late_ik.clear();
                         }
+                        // The left hand on a held Tool's support grip (E1),
+                        // after the Tool is placed where the game places it.
+                        if let Some(support) = support {
+                            if self.defer_held_ik {
+                                late_support = Some(support);
+                            } else {
+                                hold::reach_support(world, owner, rig, &mut pose, support);
+                            }
+                        }
                     }
-                    if !late.is_empty() {
+                    if !late.is_empty() || late_support.is_some() {
                         self.late.push(held_ik::LateIk {
                             owner,
                             controls: late,
@@ -1266,6 +1297,7 @@ impl Animators {
                             pose: pose.clone(),
                             shape: shape.clone(),
                             dt: game_dt,
+                            support: late_support,
                         });
                     }
                     let made = skinned(
@@ -1533,6 +1565,7 @@ impl Animators {
             clip,
             weight: 1.0,
             order,
+            mask: None,
         })
     }
 
@@ -1638,6 +1671,7 @@ impl Animators {
             clip,
             weight,
             order,
+            mask: None,
         })
     }
 
@@ -2041,7 +2075,14 @@ fn pose_of(
         let mut over = rig.rest_pose();
         layer.clip.sample(layer.phase, rig, &mut over);
         for (bone, moved) in layer.clip.animated_bones().iter().enumerate() {
-            if *moved && let (Some(under), Some(over)) = (pose.get_mut(bone), over.get(bone)) {
+            let allowed = layer
+                .mask
+                .as_ref()
+                .is_none_or(|mask| mask.get(bone).copied().unwrap_or(false));
+            if *moved
+                && allowed
+                && let (Some(under), Some(over)) = (pose.get_mut(bone), over.get(bone))
+            {
                 *under = under.lerp(over, layer.weight);
             }
         }

@@ -1,0 +1,13 @@
+{
+  "format_version": 2,
+  "duration": 1.0,
+  "loop": true,
+  "link": {
+    "source": "assets/models/Humanoid/HumanoidAnimations.glb",
+    "take": "PistolAim",
+    "start": 0.0,
+    "end": 0.0
+  },
+  "tracks": [],
+  "events": []
+}
