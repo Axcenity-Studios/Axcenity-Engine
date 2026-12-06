@@ -385,6 +385,16 @@ fn a_move_that_cant_be_made_is_refused_and_the_player_stays() {
     devices[0].network.move_to_room(RoomRequest::New);
     frames(&mut host, &mut devices, 4);
     assert!(devices[0].said("warning: Couldn't move room: The server is full."));
+    // The host's log hears the room the player stays in.
+    assert!(
+        host.events.iter().any(|event| matches!(
+            event,
+            RouterEvent::MoveRefused { room: Some(room), reason, .. }
+                if room == "room-1" && reason == "The server is full."
+        )),
+        "{:?}",
+        host.events
+    );
     devices[0]
         .network
         .move_to_room(RoomRequest::Id("room-1".to_owned()));

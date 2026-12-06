@@ -670,8 +670,17 @@ impl Host {
                 RouterEvent::Moved { from, to, .. } => {
                     output::network_in(Some(&from), &format!("A player moved to room {to}."));
                 }
-                RouterEvent::MoveRefused { reason, .. } => {
-                    output::network(&format!("A move between rooms was refused: {reason}"));
+                RouterEvent::MoveRefused {
+                    id,
+                    room,
+                    who,
+                    reason,
+                } => {
+                    let who = who.unwrap_or_else(|| format!("connection {id}"));
+                    output::network_in(
+                        room.as_deref(),
+                        &format!("{who} wasn't moved to another room: {reason}"),
+                    );
                 }
                 RouterEvent::Refused { reason, .. } => {
                     output::network(&format!("warning: A player was turned away: {reason}"));
