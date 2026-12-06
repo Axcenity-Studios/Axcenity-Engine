@@ -139,8 +139,14 @@ struct Frame {
     // how much of its bounce is added, 0 while it isn't gathered.
     screen_gi: vec4<f32>,
     // What a Climate sets: x the share of the snow's thickness lying in
-    // the open, y under a whole canopy (`weather_open_shares`).
+    // the open, y under a whole canopy (`weather_open_shares`), z how
+    // thickly fallen leaves lie and w the share of them still bright
+    // (`leaf_litter`).
     climate: vec4<f32>,
+    // Shelter from the wind, kept in `weather_field` after the far field
+    // over the near field's cells, two to an entry: x its first entry, y 1
+    // while there is one (`wind_open`).
+    wind_shelter: vec4<f32>,
 }
 
 // The most weather boxes drawn at once. Must match `MAX_WEATHER_BOXES` in
@@ -2001,6 +2007,47 @@ fn weather_far_sample(world_position: vec3<f32>, ground: bool) -> vec4<f32> {
     let canopy = weather_far_mix(c, vec4<f32>(weather_cell_canopy(c.c00),
         weather_cell_canopy(c.c10), weather_cell_canopy(c.c01), weather_cell_canopy(c.c11)));
     return vec4<f32>(mix(1.0, exposure, c.fade), 0.0, max(bank, 0.0) * c.fade, canopy * c.fade);
+}
+
+// Shelter from the wind (climate stage 4, 2026-12-06; scene's
+// `weather/shelter.rs`). One near field cell's: how much of the wind it's
+// out of at height `y`, whole up to the height its shelter reaches (half a
+// unit under it) and gone two units over it.
+fn wind_shelter_cell(ix: i32, iz: i32, size: i32, y: f32) -> f32 {
+    let cx = clamp(ix, 0, size - 1);
+    let cz = clamp(iz, 0, size - 1);
+    let index = u32(cz * size + cx);
+    let entry = weather_field[u32(frame.wind_shelter.x) + index / 2u];
+    let cell = select(entry.xy, entry.zw, (index & 1u) == 1u);
+    return cell.x * (1.0 - smoothstep(cell.y - 0.5, cell.y + 2.0, y));
+}
+
+// How much of the wind blows at `world_position`, 0 (none: right behind a
+// wall upwind of it) to 1 (all of it): what plants and grass sway by
+// (`swayed`, `vs_grass`). Spread smoothly between cells, and all of it
+// past the near field, which the shelter fades into over its last cells.
+const WIND_SHELTER_EDGE: f32 = 4.0;
+fn wind_open(world_position: vec3<f32>) -> f32 {
+    if frame.wind_shelter.y <= 0.5 || frame.weather_bounds.w <= 0.0
+        || frame.weather_bounds.z <= 0.0 {
+        return 1.0;
+    }
+    let size = i32(frame.weather_bounds.w);
+    let grid = (world_position.xz - frame.weather_bounds.xy) / frame.weather_bounds.z - 0.5;
+    let edge = min(min(grid.x, grid.y), f32(size - 1) - max(grid.x, grid.y));
+    let fade = saturate(edge / WIND_SHELTER_EDGE);
+    if fade <= 0.0 {
+        return 1.0;
+    }
+    let base = floor(grid);
+    let t = grid - base;
+    let x0 = i32(base.x);
+    let z0 = i32(base.y);
+    let y = world_position.y;
+    let s0 = mix(wind_shelter_cell(x0, z0, size, y), wind_shelter_cell(x0 + 1, z0, size, y), t.x);
+    let s1 = mix(wind_shelter_cell(x0, z0 + 1, size, y), wind_shelter_cell(x0 + 1, z0 + 1, size, y),
+        t.x);
+    return 1.0 - saturate(mix(s0, s1, t.y)) * fade;
 }
 
 // (exposure, footprint depth, bank, canopy) at `world_position` from

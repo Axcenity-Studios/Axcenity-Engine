@@ -32,11 +32,13 @@ What the climate writes into the Weather: `Wetness` is the ground's; `SnowThickn
 
 **The leaves' year** (`climate/leaves.rs`, stage 3) steps with the ground. Rates are per day of a 28-day year (`YEAR_DAYS`), so a longer year stretches them. In the half of the year after midsummer, leaves turn by `LeafTurnRate` times how far the temperature is below `LeafTurnTemperature` (per 8 degrees, up to 1.5), plus 0.5 in frost and up to 0.6 for autumn's short days; turned leaves (from 0.4) fall by `LeafFallRate`, faster in storms (up to three times at full intensity) and hard frost, to 95% (a few hang on). After midwinter, degree-days above 5° build up; at `BudBurstWarmth` the leaves come out (0.3 a day, into early summer for a late spring), new ones green and fresh (fading over the summer); the warmth is forgotten from late autumn. Low plants dry toward 0.75 in the cold and 0.5 in summer heat without rain, at 0.3 a day. What falls adds to the litter, bright at first and browning 0.15 a day; it rots by `LitterDecay` a day, scaled by warmth and wetness (a fifth frozen). The climate writes the Season's `LeafColor`, `LeafFall`, `Dryness`, `Freshness`, `LeafLitter`, `LitterFreshness` and `FallingLeaves` (how fast leaves fall now against `LeafFallRate`), with `FollowsCalendar` and `FollowsWeather` off ([seasons.md](seasons.md)). Its leaf memory may keep a little of a cold year's litter, so after a jump it agrees with a steady run to within a few hundredths, not exactly.
 
+**Wind** (stage 4): what stands upwind shelters what's behind it from the Workspace's `GlobalWind`, for plants, grass, rain, snow, particles, falling and lying leaves and WindAffected parts alike ([wind.md](wind.md#shelter-from-the-wind)). Lying leaves blow along open ground and are picked up from the litter in a strong wind ([seasons.md](seasons.md)).
+
 The editor's Climate section (`editor/src/climate_inspector.rs`, shown for a selected Climate, ClimateSeason or Lighting) has the biome buttons, Customize Seasons, what the climate is doing on its Day, a week's forecast and Preview Day, which writes that day's Weather and Season into the edit world once (`climate::preview`), as an undoable edit.
 
 ## Scripts
 
-`climate:ApplyBiome(name)`, `Climate.GetBiomeNames()`, `climate:GetTemperatureAt(position?, day?)`, `climate:GetSeasonAt(day?)` (an `Enum.Season` and progress) and `climate:GetForecast(days?)` (a table a day: Day, Season, Low, High, Precipitation, StormHours, Intensity) and `climate:GetGroundAt(day?)` (SnowDepth, CanopySnowDepth, Wetness) answer from the same model (`script/src/climate.rs`). Watch an output with `GetPropertyChangedSignal("CurrentSeason")` or `"Storming"`.
+`climate:ApplyBiome(name)`, `Climate.GetBiomeNames()`, `climate:GetTemperatureAt(position?, day?)`, `climate:GetSeasonAt(day?)` (an `Enum.Season` and progress) and `climate:GetForecast(days?)` (a table a day: Day, Season, Low, High, Precipitation, StormHours, Intensity) and `climate:GetGroundAt(day?)` (SnowDepth, CanopySnowDepth, Wetness, LeafColor, LeafFall, LeafLitter) answer from the same model (`script/src/climate.rs`). Watch an output with `GetPropertyChangedSignal("CurrentSeason")` or `"Storming"`.
 
 ## Limits
 
@@ -45,4 +47,5 @@ The editor's Climate section (`editor/src/climate_inspector.rs`, shown for a sel
 - Sleet's pellets fall as snowflakes do (slowly); freezing rain leaves no ice.
 - One snow depth for the open and one for a whole canopy, everywhere: no drifting by wind, no slope or aspect (a north face melts as fast as a south one), no ground heat. Depth stops at 2 studs (the Weather's `SnowThickness` limit).
 - Wetness is one value for the world; puddles in hollows show it as before (`weather.md`).
+- Shelter from the wind reaches 32 units round the camera (the weather field); past it everything takes the open wind. It's one shelter a cell, not a flow: no eddies, no wind speeding round corners or funnelling between houses.
 - `GetGroundAt` works the ground out from two years back on each call (a few milliseconds): don't call it every frame.

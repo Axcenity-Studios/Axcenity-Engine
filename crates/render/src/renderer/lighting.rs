@@ -252,6 +252,7 @@ pub(super) fn frame_uniform(
         // And while screen-space GI is gathered.
         screen_gi: [0.0; 4],
         climate: climate_uniform(&list.weather, &list.season),
+        wind_shelter: [0.0; 4],
     }
 }
 
