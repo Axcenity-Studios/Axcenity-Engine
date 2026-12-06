@@ -61,6 +61,19 @@ fn world_position(world: &World, id: InstanceId) -> glam::Vec3 {
 /// a second. Returns how far the hand's socket is from the grip after the
 /// frames standing, and at most while walking.
 fn support_hand_off(defer: bool) -> (f32, f32) {
+    support_hand_on(defer, Reach::IkControl)
+}
+
+/// How the left hand is put on the grip.
+#[derive(Clone, Copy, PartialEq)]
+enum Reach {
+    /// An IKControl in the Body whose Target is the Tool's Attachment.
+    IkControl,
+    /// The Tool's own `SupportGrip` (E1), with no IKControl.
+    SupportGrip,
+}
+
+fn support_hand_on(defer: bool, reach: Reach) -> (f32, f32) {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects/character");
     let mut world = World::new();
     let workspace = world.workspace();
@@ -100,7 +113,16 @@ fn support_hand_off(defer: bool) -> (f32, f32) {
     );
     // In front of the right hand, toward the left: where a support hand
     // goes on a pistol held in front of the body.
-    let support = child(&mut world, ClassName::Attachment, "SupportGrip", handle);
+    let grip_name = match reach {
+        Reach::IkControl => "SupportTarget",
+        Reach::SupportGrip => "SupportGrip",
+    };
+    let support = child(&mut world, ClassName::Attachment, grip_name, handle);
+    set(
+        &mut world,
+        tool,
+        vec![("HoldBlendTime", Value::Number(0.0))],
+    );
     set(
         &mut world,
         support,
@@ -111,17 +133,31 @@ fn support_hand_off(defer: bool) -> (f32, f32) {
         inventory,
         vec![("Equipped", Value::Instance(Some(tool)))],
     );
-    let ik = child(&mut world, ClassName::IKControl, "SupportHand", body);
-    set(
-        &mut world,
-        ik,
-        vec![
-            ("Type", Value::String("Position".into())),
-            ("EndEffector", Value::String("LeftHand".into())),
-            ("Target", Value::Instance(Some(support))),
-            ("SmoothTime", Value::Number(0.0)),
-        ],
-    );
+    let ik = (reach == Reach::IkControl).then(|| {
+        let ik = child(&mut world, ClassName::IKControl, "SupportHand", body);
+        set(
+            &mut world,
+            ik,
+            vec![
+                ("Type", Value::String("Position".into())),
+                ("EndEffector", Value::String("LeftHand".into())),
+                ("Target", Value::Instance(Some(support))),
+                ("SmoothTime", Value::Number(0.0)),
+            ],
+        );
+        ik
+    });
+    // Off while the grip is put where the left hand hangs.
+    let reaching = |world: &mut World, on: bool| match ik {
+        Some(ik) => world.set_property(ik, "Enabled", Value::Bool(on)).unwrap(),
+        None => world
+            .set_property(
+                tool,
+                "SupportHand",
+                Value::Number(if on { 1.0 } else { 0.0 }),
+            )
+            .unwrap(),
+    };
 
     let assets = Assets::new(&folder);
     let mut scripts = crate::script_runtime();
@@ -146,10 +182,7 @@ fn support_hand_off(defer: bool) -> (f32, f32) {
     };
     // Put the grip a little in front of where the left hand hangs, so it
     // can be reached, then turn the control on.
-    host.0
-        .world
-        .set_property(ik, "Enabled", Value::Bool(false))
-        .unwrap();
+    reaching(&mut host.0.world, false);
     for _ in 0..5 {
         off_at(&mut host, 0.0);
     }
@@ -176,9 +209,7 @@ fn support_hand_off(defer: bool) -> (f32, f32) {
             Value::Vector3(Vector3::new(local.x, local.y, local.z)),
         )
         .unwrap();
-    world
-        .set_property(ik, "Enabled", Value::Bool(true))
-        .unwrap();
+    reaching(world, true);
     let mut standing = 0.0;
     for _ in 0..30 {
         standing = off_at(&mut host, 0.0);
@@ -207,5 +238,16 @@ fn solved_before_the_tool_is_placed_the_support_hand_trails_a_frame_behind() {
     assert!(
         walking > standing + 0.05,
         "a frame behind: {walking} against {standing} standing"
+    );
+}
+
+#[test]
+fn a_tools_support_grip_puts_the_left_hand_on_it_in_the_frame_it_draws() {
+    // E1: no IKControl, only the Tool's SupportGrip.
+    let (standing, walking) = support_hand_on(true, Reach::SupportGrip);
+    assert!(standing < 0.02, "the hand reaches the grip: {standing}");
+    assert!(
+        walking < standing + 0.005,
+        "walking it stays on the grip: {walking} against {standing} standing"
     );
 }
