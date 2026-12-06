@@ -28,10 +28,10 @@ pub use axcenity_render_types::{Camera, Projection, View};
 pub use decal::{Decal, DecalRole, decal_quad};
 pub use draw_list::{
     AmbientLight, AutoExposure, CURVE_ENTRIES, Channel, ChannelMap, ClothShading, Clouds,
-    ColorGrading, ColorLookup, Cone, DEFAULT_SNOW_THICKNESS, DepthOfField, DrawItem, DrawList,
-    Dust, DustBoxes, Edges, FilmGrain, Flipbook, FlipbookFrame, FlipbookMode, Fog, GrassField,
-    GrassGround, GrassLook, GridPlane, GridTint, HairShading, ItemChunk, LensEffects, Light,
-    LightProbeGrid, LightProbeVolume, MAX_DUST_BOXES, MAX_PALETTE_COLORS, MAX_WEATHER_BOXES,
+    ColorGrading, ColorLookup, Cone, DEFAULT_SNOW_THICKNESS, DepthOfField, DetailMap, DrawItem,
+    DrawList, Dust, DustBoxes, Edges, FilmGrain, Flipbook, FlipbookFrame, FlipbookMode, Fog,
+    GrassField, GrassGround, GrassLook, GridPlane, GridTint, HairShading, ItemChunk, LensEffects,
+    Light, LightProbeGrid, LightProbeVolume, MAX_DUST_BOXES, MAX_PALETTE_COLORS, MAX_WEATHER_BOXES,
     Makeup, Material, MeshSource, MorphView, NormalMap, Outline, ParticleCollision, ParticleCurves,
     ParticleEmitter, ParticleLook, PointShadows, PostProcessing, ProbeImage, ProbeSky, RectArea,
     ReflectionProbe, SKIN_MAKEUP_LAYERS, STAND_IN_LEVEL, SURFACE_PARAMETERS, Season, Shading,

@@ -26,6 +26,7 @@ mod cut_out_coverage;
 mod debug_views;
 mod decals;
 mod depth_from_prepass;
+mod detail_maps;
 mod environment_maps;
 mod fog;
 mod foliage_data;
