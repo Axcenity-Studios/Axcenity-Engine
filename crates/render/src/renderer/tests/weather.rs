@@ -215,7 +215,7 @@ fn weather_field_shelters_roof_and_manual_interior_from_snow() {
     );
 
     // Snow that slants in under the roof's edge (`weather_cell_drift`,
-    // the scene's `weather/shelter.rs`: all of it, code 14) lies under it.
+    // the scene's `weather/roof_drift.rs`: all of it, code 14) lies under it.
     let shelter_step = 1_048_576.0;
     let drifted = vec![[12.0, 0.0, 0.0, 14.0 * shelter_step]; (size * size) as usize];
     list.weather_field = Some(std::sync::Arc::new(crate::WeatherField {

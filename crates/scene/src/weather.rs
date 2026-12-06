@@ -42,8 +42,10 @@ mod leaves;
 mod prints;
 #[cfg(test)]
 mod prints_tests;
-mod shelter;
 mod trodden;
+
+// What drifts in under a roof's edge (Paul's Overgrown Street audit).
+mod roof_drift;
 
 /// The most raindrops and snowflakes falling at once, at Intensity 1.
 const MOST_DROPS: usize = 7000;
@@ -588,7 +590,7 @@ struct SkyGrid {
     sampled: Vec<bool>,
     /// What's under each cell's top: solid, or how much snow drifts in
     /// under it ([`shelter`]).
-    shelter: shelter::Shelter,
+    roof_drift: roof_drift::RoofDrift,
     /// Rolling refresh index so moving roofs/doors eventually update.
     cursor: usize,
     /// Last camera Y used for ray height bounds.
@@ -605,7 +607,7 @@ impl SkyGrid {
             canopy_y: vec![OPEN_SKY_Y; count],
             trunk: vec![false; count],
             sampled: vec![false; count],
-            shelter: shelter::Shelter::new(count),
+            roof_drift: roof_drift::RoofDrift::new(count),
             cursor: 0,
             camera_y,
         }
@@ -644,7 +646,7 @@ impl SkyGrid {
                 next_sampled[new_idx] = self.sampled[old_idx];
             }
         }
-        self.shelter.shift(dx, dz, FIELD_SIZE);
+        self.roof_drift.shift(dx, dz, FIELD_SIZE);
         self.origin = new_origin;
         self.roof_y = next_roof;
         self.canopy = next_canopy;
@@ -705,7 +707,7 @@ impl SkyGrid {
         );
         for (&idx, column) in indices.iter().zip(columns) {
             if !self.sampled[idx] || (self.roof_y[idx] - column.roof).abs() > 0.05 {
-                self.shelter.changed(idx, FIELD_SIZE);
+                self.roof_drift.changed(idx, FIELD_SIZE);
             }
             self.roof_y[idx] = column.roof;
             self.canopy[idx] = column.canopy;
@@ -720,7 +722,7 @@ impl SkyGrid {
     /// shelters the ground and how much snow drifts in ([`shelter`]).
     fn look_under(&mut self, surfaces: &mut Surfaces, bottom_y: f32) {
         if self.sampled.iter().all(|&done| done) {
-            self.shelter
+            self.roof_drift
                 .update(surfaces, &self.roof_y, FIELD_SIZE, self.origin, bottom_y);
         }
     }
@@ -729,7 +731,7 @@ impl SkyGrid {
     /// `(x, z)` (0 outside the grid).
     fn drift_at(&self, x: f32, z: f32) -> f32 {
         self.cell_at(x, z)
-            .map_or(0.0, |cell| self.shelter.drift(cell))
+            .map_or(0.0, |cell| self.roof_drift.drift(cell))
     }
 
     /// The cell at world `(x, z)`, if inside the grid.
@@ -1334,8 +1336,8 @@ impl WeatherState {
             && grid.origin == origin
         {
             cells = field_cells(&grid.roof_y, &grid.canopy, &grid.trunk, FIELD_SIZE);
-            for (cell, &code) in cells.iter_mut().zip(grid.shelter.codes()) {
-                cell[3] += shelter::SHELTER_STEP * f32::from(code);
+            for (cell, &code) in cells.iter_mut().zip(grid.roof_drift.codes()) {
+                cell[3] += roof_drift::DRIFT_STEP * f32::from(code);
             }
         }
 
@@ -1796,7 +1798,7 @@ fn spread(canopy: &[f32], side: usize) -> Vec<f32> {
 /// (`bank + 256 × hollow`, whole numbers well inside an `f32`'s exact
 /// range). The prints add the way a boot's tread runs in 16384s over it
 /// (`prints::TREAD_STEP`), and the field round the camera what's under
-/// the cell's top in `shelter::SHELTER_STEP`s. lighting.wgsl's
+/// the cell's top in `roof_drift::DRIFT_STEP`s. lighting.wgsl's
 /// `weather_cell_bank`, `weather_cell_hollow`, `weather_cell_tread` and
 /// `weather_cell_shelter` take it apart.
 fn pack_ground(bank: f32, hollow: f32) -> f32 {
@@ -2950,9 +2952,9 @@ mod tests {
         let code = |x: f32, z: f32| {
             let gx = (x - field.origin[0]).floor() as usize;
             let gz = (z - field.origin[1]).floor() as usize;
-            (field.cells[gz * field.size as usize + gx][3] / shelter::SHELTER_STEP).floor() as u8
+            (field.cells[gz * field.size as usize + gx][3] / roof_drift::DRIFT_STEP).floor() as u8
         };
-        let drift = |x: f32, z: f32| shelter::drift_of(code(x, z));
+        let drift = |x: f32, z: f32| roof_drift::drift_of(code(x, z));
 
         // In from the carport's edge, the snow thins.
         let inward: Vec<f32> = (10..18).map(|x| drift(x as f32 + 0.5, 20.5)).collect();
@@ -2967,7 +2969,7 @@ mod tests {
         assert_eq!(code(8.5, 20.5), 0);
 
         // The wall's cells are solid; the ground beside it isn't.
-        assert_eq!(code(40.5, 20.5), shelter::SOLID);
+        assert_eq!(code(40.5, 20.5), roof_drift::SOLID);
         assert_eq!(code(39.5, 20.5), 0);
         assert_eq!(code(41.5, 20.5), 0);
 
@@ -2982,7 +2984,7 @@ mod tests {
             assert_eq!(drift(x, z), 0.0, "({x}, {z}): code {}", code(x, z));
         }
         // Its walls are solid.
-        assert_eq!(code(49.5, 15.5), shelter::SOLID);
+        assert_eq!(code(49.5, 15.5), roof_drift::SOLID);
 
         // Footprints follow: the ground at the carport's edge holds snow.
         let grid = state.sky_grid.as_ref().unwrap();
