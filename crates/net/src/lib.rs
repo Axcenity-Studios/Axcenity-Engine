@@ -207,6 +207,8 @@ mod terrain_sync_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod travel_tests;
+#[cfg(test)]
 mod unreliable_tests;
 #[cfg(test)]
 mod validation_tests;

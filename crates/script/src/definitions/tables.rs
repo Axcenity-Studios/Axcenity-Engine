@@ -1077,6 +1077,36 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
         ],
     },
     ValueType {
+        class: "TravelService",
+        doc: "Sends players to another room of a multi-room server or to another server, from `game:GetService(\"TravelService\")` in a Script (a ClientScript gets an error: a device never moves itself; on a server with rooms, a device that asks to change room by itself is refused unless the server runs with `--players-change-rooms`). Moves are made at the end of the frame; one that can't be made fires `MoveFailed` and the player stays. Data for another server goes through `DatabaseService`, which a game's servers share: save it under the player's UserId before `SendToServer`, and read it in `PlayerAdded` there.",
+        fields: &[Field {
+            name: "MoveFailed",
+            ty: "Signal",
+            doc: "Fires when a move a Script asked for can't be made: `function(player, reason) ... end`, such as `\"The server is full.\"`, `\"That room isn't open.\"` or that this server has no rooms. The player stays where they are.",
+        }],
+        operators: &[],
+        methods: &[
+            Function {
+                name: "MoveToRoom",
+                doc: "Moves `player` to another room of this multi-room server on the same connection: the room with the ID `room`, `\"new\"` for a new one, or any room with a seat (nil or `\"any\"`). `data` (anything `HttpService:JSONEncode` takes, at most 64 KB as JSON) goes with them to that room's `GetArrivalData`; it never passes through their device, so it can be trusted.",
+                params: &[("player", "Player"), ("room", "string?"), ("data", "any?")],
+                returns: "()",
+            },
+            Function {
+                name: "SendToServer",
+                doc: "Sends `player` to another server by its join link (`axcenity://join/host:port#fingerprint`, or `host:port`): their device leaves and joins there with a token of its own, so that server checks the game as usual.",
+                params: &[("player", "Player"), ("link", "string")],
+                returns: "()",
+            },
+            Function {
+                name: "GetArrivalData",
+                doc: "What the room `player` was moved from gave `MoveToRoom` as data, or nil (they joined, or came without data). It's there when `Players.PlayerAdded` fires.",
+                params: &[("player", "Player")],
+                returns: "any",
+            },
+        ],
+    },
+    ValueType {
         class: "Store",
         doc: "Keys and values that last, from `DatabaseService:GetStore`. A key is text (or a whole number such as a UserId, used as text). A value is a table, text, number or boolean (as JSON: no Instances, functions or Vector3s), at most 4 MB. Every change gives the key a new version, and the last 10 values are kept.",
         fields: &[],
@@ -3847,7 +3877,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::DataModel,
         Function {
             name: "GetService",
-            doc: "The service with this class name, such as `\"Players\"`, `\"LoadFirst\"`, `\"RunService\"`, `\"SaveService\"`, `\"LevelService\"`, `\"NetworkService\"`, `\"ReplayService\"`, `\"ShieldService\"` (Scripts only), `\"LocalizationService\"`, `\"GuiService\"`, `\"Cleanup\"`, `\"HttpService\"`, `\"ContentProvider\"`, `\"DataService\"`, `\"DatabaseService\"` (Scripts only), `\"DialogueService\"`, `\"QuestService\"`, `\"PathService\"`, `\"GameplayService\"`, `\"FactionService\"`, `\"ItemService\"`, `\"ConsoleService\"`, `\"PhysicsService\"`, `\"TweenService\"`, `\"TagService\"`, `\"UserGameSettings\"`, `\"InputService\"` or `\"ActionService\"`.",
+            doc: "The service with this class name, such as `\"Players\"`, `\"LoadFirst\"`, `\"RunService\"`, `\"SaveService\"`, `\"LevelService\"`, `\"NetworkService\"`, `\"ReplayService\"`, `\"ShieldService\"` (Scripts only), `\"LocalizationService\"`, `\"GuiService\"`, `\"Cleanup\"`, `\"HttpService\"`, `\"ContentProvider\"`, `\"DataService\"`, `\"DatabaseService\"` (Scripts only), `\"TravelService\"` (Scripts only), `\"HubService\"` (Scripts only), `\"DialogueService\"`, `\"QuestService\"`, `\"PathService\"`, `\"GameplayService\"`, `\"FactionService\"`, `\"ItemService\"`, `\"ConsoleService\"`, `\"PhysicsService\"`, `\"TweenService\"`, `\"TagService\"`, `\"UserGameSettings\"`, `\"InputService\"` or `\"ActionService\"`.",
             params: &[("className", "string")],
             returns: "Instance",
         },

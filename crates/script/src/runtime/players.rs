@@ -43,10 +43,25 @@ impl ScriptRuntime {
         display_name: &str,
         user_id: f64,
     ) -> InstanceId {
+        self.add_arriving_player(world, name, display_name, user_id, None)
+    }
+
+    /// [`Self::add_remote_player`] for a player another room moved here
+    /// with `arrival` (JSON text): `TravelService:GetArrivalData` has it
+    /// when `PlayerAdded` fires (RP-04).
+    pub fn add_arriving_player(
+        &mut self,
+        world: &mut World,
+        name: &str,
+        display_name: &str,
+        user_id: f64,
+        arrival: Option<String>,
+    ) -> InstanceId {
         self.fire_changes(world);
         let player = world
             .create(ClassName::Player)
             .expect("Player is not a service");
+        self.server.set_arrival_data(player, arrival);
         world.set_name(player, name).expect("just created");
         let _ = world.set_property(player, "UserId", Value::Number(user_id));
         let _ = world.set_property(
@@ -92,6 +107,7 @@ impl ScriptRuntime {
         if self.local_player() == Some(player) || world.get(player).is_none() {
             return;
         }
+        self.server.set_arrival_data(player, None);
         let user = world
             .get(player)
             .and_then(|p| p.property("UserId"))
@@ -344,6 +360,29 @@ impl ScriptRuntime {
     /// network step. ClientScripts can't reach the service.
     pub fn take_shield_requests(&mut self) -> Vec<crate::ShieldRequest> {
         self.server.take_shield_requests()
+    }
+
+    /// The `TravelService` calls Scripts made since the last call, in the
+    /// order made (RP-04). The host moves or sends the players in its
+    /// network step. ClientScripts can't reach the service.
+    pub fn take_travel_requests(&mut self) -> Vec<crate::TravelRequest> {
+        self.server.take_travel_requests()
+    }
+
+    /// `player` arrived from another room carrying `data` (JSON text), for
+    /// `TravelService:GetArrivalData`; `None` forgets it.
+    pub fn set_arrival_data(&mut self, player: InstanceId, data: Option<String>) {
+        self.server.set_arrival_data(player, data);
+    }
+
+    /// Fires `TravelService.MoveFailed(player, reason)` in Scripts: a move
+    /// they asked for can't be made, and the player stays (RP-04).
+    pub fn fire_move_failed(&mut self, world: &mut World, player: InstanceId, reason: &str) {
+        self.fire_changes(world);
+        self.context(Side::Server)
+            .fire_move_failed(world, player, reason);
+        self.collect(Side::Server);
+        self.fire_changes(world);
     }
 
     /// Whether a Script asked for `ShieldService`: until then a host

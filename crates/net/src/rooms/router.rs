@@ -41,6 +41,10 @@ pub struct RouterSettings {
     pub rules: RoomRules,
 }
 
+/// Why a device's own request to change room is refused when the game
+/// moves players itself (`RoomRules::players_change_rooms` off).
+pub const PLAYERS_DONT_CHANGE_ROOMS: &str = "This game moves players between rooms itself.";
+
 /// A room the router opened, for the host to start on a thread of its
 /// own (`Server::routed` over `port`).
 pub struct NewRoom {
@@ -325,6 +329,7 @@ impl Router {
             claim: self.server.take_claim(id),
             loopback: self.server.is_loopback(id),
             describe: self.server.describe(id),
+            arrival: None,
         }
     }
 
@@ -391,7 +396,13 @@ impl Router {
             State::InRoom(room) => {
                 if is_transfer(&bytes) {
                     if let Some(Message::TransferRoom { to }) = Message::from_bytes(&bytes) {
-                        self.transfer(id, &room, &to, now);
+                        if self.manager.rules().players_change_rooms {
+                            self.transfer(id, &room, &to, None, now);
+                        } else {
+                            // The game's scripts move players; a device
+                            // that asks by itself is modified (RP-04).
+                            self.refuse_move(id, None, PLAYERS_DONT_CHANGE_ROOMS.to_owned());
+                        }
                     }
                     return;
                 }
@@ -479,31 +490,50 @@ impl Router {
         self.events.push(RouterEvent::Refused { id, reason });
     }
 
-    /// Moves connection `id` from `from` to the room `to` asks for, or
-    /// says why not and leaves it where it is.
-    fn transfer(&mut self, id: ConnectionId, from: &RoomId, to: &RoomRequest, now: Instant) {
-        if matches!(to, RoomRequest::Id(room) if room == from) {
-            let reason = "You're in that room already.".to_owned();
-            self.send_message(
+    /// A move of connection `id` can't be made: its device hears why when
+    /// it asked, its room's server when that asked (`by_room`).
+    fn refuse_move(&mut self, id: ConnectionId, by_room: Option<&RoomId>, reason: String) {
+        match by_room {
+            Some(room) => self.to_room(
+                room,
+                ToRoom::MoveRefused {
+                    id,
+                    reason: reason.clone(),
+                },
+            ),
+            None => self.send_message(
                 id,
                 &Message::TransferRefused {
                     reason: reason.clone(),
                 },
-            );
-            self.events.push(RouterEvent::MoveRefused { id, reason });
+            ),
+        }
+        self.events.push(RouterEvent::MoveRefused { id, reason });
+    }
+
+    /// Moves connection `id` from `from` to the room `to` asks for, or
+    /// says why not and leaves it where it is. `by_room` is the arrival
+    /// data when the room's server asked (`TravelService:MoveToRoom`);
+    /// `None` when the device did.
+    fn transfer(
+        &mut self,
+        id: ConnectionId,
+        from: &RoomId,
+        to: &RoomRequest,
+        by_room: Option<Option<String>>,
+        now: Instant,
+    ) {
+        let asked_by = by_room.as_ref().map(|_| from);
+        if matches!(to, RoomRequest::Id(room) if room == from) {
+            let reason = "You're in that room already.".to_owned();
+            self.refuse_move(id, asked_by, reason);
             return;
         }
         let placed = match self.manager.place(to, Some(from), now) {
             Ok(placed) => placed,
             Err(err) => {
                 let reason = err.for_player();
-                self.send_message(
-                    id,
-                    &Message::TransferRefused {
-                        reason: reason.clone(),
-                    },
-                );
-                self.events.push(RouterEvent::MoveRefused { id, reason });
+                self.refuse_move(id, asked_by, reason);
                 return;
             }
         };
@@ -536,6 +566,8 @@ impl Router {
                 reserved: Some(room.clone()),
             };
             seat.since = self.clock;
+            // Only the room it goes to now reads what it carries.
+            seat.info.arrival = by_room.flatten();
         }
         self.events.push(RouterEvent::Moved {
             id,
@@ -565,6 +597,16 @@ impl Router {
                             };
                         }
                         self.manager.leave(&room, now);
+                    }
+                }
+                FromRoom::Move {
+                    room,
+                    id,
+                    to,
+                    arrival,
+                } => {
+                    if self.room_of(id) == Some(&room) {
+                        self.transfer(id, &room, &to, Some(arrival), now);
                     }
                 }
                 FromRoom::Gone { room } => {

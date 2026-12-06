@@ -226,6 +226,7 @@ fn weather_field_shelters_roof_and_manual_interior_from_snow() {
         cells: drifted,
         prints: None,
         far: None,
+        shelter: None,
     }));
     let drifted_top = pixel_at(&mut renderer, &list, TOP);
     assert!(
@@ -249,6 +250,7 @@ fn weather_field_shelters_roof_and_manual_interior_from_snow() {
         cells: walled,
         prints: None,
         far: None,
+        shelter: None,
     }));
     let walled_top = pixel_at(&mut renderer, &list, TOP);
     assert!(

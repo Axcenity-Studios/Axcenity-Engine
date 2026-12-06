@@ -82,6 +82,10 @@ fn rain_wets_the_ground_over_time_and_it_dries_after() {
     let mut renderer = TextureRenderer::new(&device, &queue, 160, 90);
     let (mut world, weather) = floor_under_weather(2.0);
     let mut particles = Particles::new();
+    // The renderer's first frame isn't quite its settled one (on lavapipe
+    // the floor's median is a step brighter, weather or none), so the dry
+    // look to come back to is the second frame's.
+    floor_brightness(&mut renderer, &mut particles, &world, 0.25);
     let dry = floor_brightness(&mut renderer, &mut particles, &world, 0.25);
     assert!(
         !particles.is_active(&world),
@@ -170,6 +174,7 @@ fn a_script_sets_the_weather_and_it_saves_with_the_world() {
         wetness: 0.0,
         snow: 0.75,
         snow_thickness: axcenity_render::DEFAULT_SNOW_THICKNESS,
+        snow_shares: axcenity_render::DEFAULT_SNOW_SHARES,
         rain: 0.0,
         snowfall: 0.25,
         lightning: 0.0,

@@ -475,6 +475,7 @@ fn described_fields_and_methods_exist() {
             "Ranking",
             "game:GetService('DatabaseService'):GetRanking('sample')",
         ),
+        ("TravelService", "game:GetService('TravelService')"),
         ("ConsoleService", "game:GetService('ConsoleService')"),
         (
             "DataTable",

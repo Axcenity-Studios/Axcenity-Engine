@@ -30,7 +30,7 @@ This server's name to the others, such as `"eu-1/room-3"` (`--hub-name`, then th
 HubService.IsConnected: boolean
 ```
 
-Whether the hub can be reached now. Messages sent meanwhile wait until it can.
+Whether the hub can be reached now. While it can't, published messages are lost; subscriptions and this server's presence are sent again when it can.
 
 ### Functions
 

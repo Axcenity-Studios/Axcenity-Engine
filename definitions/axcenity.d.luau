@@ -392,7 +392,7 @@ declare extern type HubService with
 	PresenceChanged: Signal
 	--- This server's name to the others, such as `"eu-1/room-3"` (`--hub-name`, then the room).
 	ServerName: string
-	--- Whether the hub can be reached now. Messages sent meanwhile wait until it can.
+	--- Whether the hub can be reached now. While it can't, published messages are lost; subscriptions and this server's presence are sent again when it can.
 	IsConnected: boolean
 	--- Sends `data` to every server subscribed to `topic`, this one included. Nothing waits for it, and a server that isn't on the hub just then doesn't get it: keep what must last in `DatabaseService`.
 	function Publish(self, topic: string, data: any): ()
@@ -414,6 +414,18 @@ declare extern type DatabaseService with
 	function GetStore(self, name: string): Store
 	--- The ranking named `name`: a number for each key, read back in order, for leaderboards.
 	function GetRanking(self, name: string): Ranking
+end
+
+--- Sends players to another room of a multi-room server or to another server, from `game:GetService("TravelService")` in a Script (a ClientScript gets an error: a device never moves itself; on a server with rooms, a device that asks to change room by itself is refused unless the server runs with `--players-change-rooms`). Moves are made at the end of the frame; one that can't be made fires `MoveFailed` and the player stays. Data for another server goes through `DatabaseService`, which a game's servers share: save it under the player's UserId before `SendToServer`, and read it in `PlayerAdded` there.
+declare extern type TravelService with
+	--- Fires when a move a Script asked for can't be made: `function(player, reason) ... end`, such as `"The server is full."`, `"That room isn't open."` or that this server has no rooms. The player stays where they are.
+	MoveFailed: Signal
+	--- Moves `player` to another room of this multi-room server on the same connection: the room with the ID `room`, `"new"` for a new one, or any room with a seat (nil or `"any"`). `data` (anything `HttpService:JSONEncode` takes, at most 64 KB as JSON) goes with them to that room's `GetArrivalData`; it never passes through their device, so it can be trusted.
+	function MoveToRoom(self, player: Player, room: string?, data: any?): ()
+	--- Sends `player` to another server by its join link (`axcenity://join/host:port#fingerprint`, or `host:port`): their device leaves and joins there with a token of its own, so that server checks the game as usual.
+	function SendToServer(self, player: Player, link: string): ()
+	--- What the room `player` was moved from gave `MoveToRoom` as data, or nil (they joined, or came without data). It's there when `Players.PlayerAdded` fires.
+	function GetArrivalData(self, player: Player): any
 end
 
 --- Keys and values that last, from `DatabaseService:GetStore`. A key is text (or a whole number such as a UserId, used as text). A value is a table, text, number or boolean (as JSON: no Instances, functions or Vector3s), at most 4 MB. Every change gives the key a new version, and the last 10 values are kept.
@@ -2125,7 +2137,7 @@ declare extern type Game extends Instance with
 	--- What loads first on the player's side, with `RemoveDefaultLoadingScreen` (same as `game:GetService("LoadFirst")`).
 	LoadFirst: LoadFirst
 	[string]: any
-	--- The service with this class name, such as `"Players"`, `"LoadFirst"`, `"RunService"`, `"SaveService"`, `"LevelService"`, `"NetworkService"`, `"ReplayService"`, `"ShieldService"` (Scripts only), `"LocalizationService"`, `"GuiService"`, `"Cleanup"`, `"HttpService"`, `"ContentProvider"`, `"DataService"`, `"DatabaseService"` (Scripts only), `"DialogueService"`, `"QuestService"`, `"PathService"`, `"GameplayService"`, `"FactionService"`, `"ItemService"`, `"ConsoleService"`, `"PhysicsService"`, `"TweenService"`, `"TagService"`, `"UserGameSettings"`, `"InputService"` or `"ActionService"`.
+	--- The service with this class name, such as `"Players"`, `"LoadFirst"`, `"RunService"`, `"SaveService"`, `"LevelService"`, `"NetworkService"`, `"ReplayService"`, `"ShieldService"` (Scripts only), `"LocalizationService"`, `"GuiService"`, `"Cleanup"`, `"HttpService"`, `"ContentProvider"`, `"DataService"`, `"DatabaseService"` (Scripts only), `"TravelService"` (Scripts only), `"HubService"` (Scripts only), `"DialogueService"`, `"QuestService"`, `"PathService"`, `"GameplayService"`, `"FactionService"`, `"ItemService"`, `"ConsoleService"`, `"PhysicsService"`, `"TweenService"`, `"TagService"`, `"UserGameSettings"`, `"InputService"` or `"ActionService"`.
 	function GetService(self, className: string): Instance
 	--- Like GetService, but nil when there's no service with this name, instead of an error: `if game:FindService("QuestService") then ... end`.
 	function FindService(self, className: string): Instance?

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "networking"
+title = "TravelService: server scripts move players between rooms and servers"
+details = "On a dedicated server with rooms, game:GetService(\"TravelService\"):MoveToRoom(player, room, data) moves a player to another room (by its ID, a new one, or any with a seat) on the same connection, and the data arrives with them: the new room's scripts read it with GetArrivalData(player) in PlayerAdded. It never passes through the player's device, so it can be trusted. SendToServer(player, link) sends a player to another server by its join link. MoveFailed(player, reason) says when a move can't be made. Players can no longer change room by themselves unless the server runs with --players-change-rooms."
+features = ["networking.dedicated-server", "scripting.scripts"]
+fixes = []
+introduces_issues = []
+prs = [822]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

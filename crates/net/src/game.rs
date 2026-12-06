@@ -51,6 +51,13 @@ use axcenity_shield::{
 mod enforcement;
 mod ledger;
 mod script_shield;
+mod script_travel;
+
+/// Why a move between rooms fails on a server without them (tests).
+#[cfg(test)]
+pub(crate) fn script_travel_no_rooms() -> &'static str {
+    script_travel::NO_ROOMS
+}
 mod steam_lobby;
 
 /// Shield events waiting for the evidence file's thread, at most: past
@@ -2127,6 +2134,7 @@ impl Network {
         // frame counts in this frame's ledger check.
         let checking = Instant::now();
         self.follow_shield_requests(world, scripts);
+        self.follow_travel_requests(world, scripts);
         self.check_ledger(world, scripts);
         if self.is_hosting() {
             self.shield_time += checking.elapsed();
@@ -2498,11 +2506,18 @@ impl Network {
                     return;
                 }
                 self.log.push(format!("{} joined.", peer.name));
-                let player = scripts.add_remote_player(
+                // What the room it came from gave it (RP-04), read before
+                // PlayerAdded fires.
+                let arrival = match &self.session {
+                    Session::Hosting(host) => host.arrival_of(peer.id),
+                    _ => None,
+                };
+                let player = scripts.add_arriving_player(
                     world,
                     &peer.name,
                     &peer.display_name,
                     peer.user_id as f64,
+                    arrival,
                 );
                 self.players.insert(peer.id, player);
                 self.need_snapshot.insert(peer.id);

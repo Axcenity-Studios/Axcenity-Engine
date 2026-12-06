@@ -259,6 +259,7 @@
     * [DataService](api/types/DataService.md)
     * [HubService](api/types/HubService.md)
     * [DatabaseService](api/types/DatabaseService.md)
+    * [TravelService](api/types/TravelService.md)
     * [Store](api/types/Store.md)
     * [Ranking](api/types/Ranking.md)
     * [DialogueService](api/types/DialogueService.md)

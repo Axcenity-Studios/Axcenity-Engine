@@ -64,7 +64,7 @@ mod stats;
 mod status;
 mod template;
 
-const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame | --world-path <game>> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--store <file>] [--hub <[address:]port> | --hub-join <address:port>] [--hub-secret <text>] [--hub-name <name>] [--relay <address:port>] [--no-port-map] [--health <[address:]port>] [--log-format text|json] [--emulate <ms>[,<jitter ms>[,<loss %>]]] [--lan-discovery] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--script-memory <MiB>] [--shield-evidence <folder|off>] [--shield-dry-run] [--require-signed-by <key>] [--shield-rules <file.shield-rules.json> --shield-rules-key <key|file.pub>] [--stats <seconds> [--stats-file <path>]] [--rcon-port <[address:]port>] [--rcon-password <text>] [--master-url <url>] [--server-mode single|lobby|instanced|persistent] [--max-rooms <n>] [--players-per-room <n>] [--idle-room-timeout <seconds>] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --shield-replay <file.replay> [--shield-policy <shield.json>], or --shield-export <file.shield-export.json>, or --version [--json])\n\
+const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame | --world-path <game>> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--store <file>] [--hub <[address:]port> | --hub-join <address:port>] [--hub-secret <text>] [--hub-name <name>] [--relay <address:port>] [--no-port-map] [--health <[address:]port>] [--log-format text|json] [--emulate <ms>[,<jitter ms>[,<loss %>]]] [--lan-discovery] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--script-memory <MiB>] [--shield-evidence <folder|off>] [--shield-dry-run] [--require-signed-by <key>] [--shield-rules <file.shield-rules.json> --shield-rules-key <key|file.pub>] [--stats <seconds> [--stats-file <path>]] [--rcon-port <[address:]port>] [--rcon-password <text>] [--master-url <url>] [--server-mode single|lobby|instanced|persistent] [--max-rooms <n>] [--players-per-room <n>] [--idle-room-timeout <seconds>] [--players-change-rooms] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --shield-replay <file.replay> [--shield-policy <shield.json>], or --shield-export <file.shield-export.json>, or --version [--json])\n\
                      example: cargo run -p axcenity-server -- crates/samples/projects/part --port 47800\n\
                      The server is secured: players get a connect token from TCP on the same port, \
                      and every packet is encrypted. --insecure turns that off (LAN only); \
@@ -228,6 +228,10 @@ struct Arguments {
     /// `--idle-room-timeout <seconds>`: how long a room stays open empty
     /// (30).
     idle_room_timeout: Option<u64>,
+    /// `--players-change-rooms`: a player's device may ask to change room
+    /// by itself; otherwise only the game's Scripts move players
+    /// (`TravelService`, RP-04).
+    players_change_rooms: bool,
 }
 
 /// Each environment variable a panel (Pelican, Docker) can set instead of
@@ -393,6 +397,7 @@ impl Arguments {
                     parsed.health = Some(address);
                 }
                 "--lan-discovery" => parsed.lan_discovery = true,
+                "--players-change-rooms" => parsed.players_change_rooms = true,
                 "--character-authority" => {
                     let authority = arguments
                         .next()
@@ -751,7 +756,7 @@ impl Arguments {
             ];
             if let Some((flag, _)) = not_with_rooms.iter().find(|(_, given)| *given) {
                 bail!(
-                    "{flag} doesn't go with rooms (--server-mode, --max-rooms, --players-per-room, --idle-room-timeout){}\n\n{USAGE}",
+                    "{flag} doesn't go with rooms (--server-mode, --max-rooms, --players-per-room, --idle-room-timeout, --players-change-rooms){}\n\n{USAGE}",
                     if *flag == "--max-players" {
                         ": give --players-per-room"
                     } else {
@@ -775,6 +780,7 @@ impl Arguments {
             && self.max_rooms.is_none()
             && self.players_per_room.is_none()
             && self.idle_room_timeout.is_none()
+            && !self.players_change_rooms
         {
             return None;
         }
@@ -786,6 +792,7 @@ impl Arguments {
             idle_timeout: self
                 .idle_room_timeout
                 .map_or(defaults.idle_timeout, Duration::from_secs),
+            players_change_rooms: self.players_change_rooms,
         })
     }
 
@@ -2290,6 +2297,7 @@ mod tests {
                 max_rooms: None,
                 players_per_room: None,
                 idle_room_timeout: None,
+                players_change_rooms: false,
             }
         );
         assert_eq!(
@@ -2704,6 +2712,17 @@ mod tests {
         .unwrap();
         assert_eq!(rules.mode, ServerMode::Instanced);
         assert_eq!((rules.max_rooms, rules.players_per_room), (2, 16));
+        assert!(!rules.players_change_rooms, "only Scripts move players");
+        let rules = Arguments::parse_with_env(
+            ["castle", "--players-change-rooms"]
+                .iter()
+                .map(OsString::from),
+            none,
+        )
+        .unwrap()
+        .rooms()
+        .unwrap();
+        assert!(rules.players_change_rooms);
         let rules = Arguments::parse_with_env(
             ["castle", "--server-mode", "persistent"]
                 .iter()

@@ -101,6 +101,11 @@ pub struct RoomRules {
     pub players_per_room: usize,
     /// How long an empty room stays open (`--idle-room-timeout`).
     pub idle_timeout: Duration,
+    /// Whether a player's device may ask to change room by itself
+    /// (`--players-change-rooms`). Off, only the game's server scripts
+    /// move players (`TravelService:MoveToRoom`), and a device that asks is
+    /// refused.
+    pub players_change_rooms: bool,
 }
 
 impl Default for RoomRules {
@@ -110,6 +115,7 @@ impl Default for RoomRules {
             max_rooms: 8,
             players_per_room: 16,
             idle_timeout: Duration::from_secs(30),
+            players_change_rooms: false,
         }
     }
 }
