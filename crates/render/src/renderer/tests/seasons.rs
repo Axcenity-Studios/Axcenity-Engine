@@ -227,3 +227,34 @@ fn a_low_plant_dries_and_high_summer_changes_nothing() {
         "a spring leaf {fresh} against summer's {summer}"
     );
 }
+
+/// A species' season shift (`Material::season_shift`): one that feels the
+/// cold sooner is further turned partway through autumn, one later less.
+#[test]
+fn an_early_species_turns_before_a_late_one() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = renderer(&device, &queue);
+    let cluster = Some([1.0, 0.0, 0.0, 0.5]);
+    let early_autumn = Season {
+        turned: 0.45,
+        ..Season::default()
+    };
+    let shifted = |shift: f32| Material {
+        season_shift: shift,
+        ..leaf()
+    };
+    let early = lit(&mut renderer, &shifted(1.0), cluster, TREE, early_autumn);
+    let usual = lit(&mut renderer, &shifted(0.0), cluster, TREE, early_autumn);
+    let late = lit(&mut renderer, &shifted(-1.0), cluster, TREE, early_autumn);
+    assert!(
+        warmth(early) > warmth(usual) * 1.2,
+        "early {early} against usual {usual}"
+    );
+    assert!(
+        warmth(late) < warmth(usual) * 0.9,
+        "late {late} against usual {usual}"
+    );
+}
