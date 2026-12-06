@@ -258,7 +258,13 @@ pub fn free_controller_path(project: &Path, name: &str) -> String {
 /// `name` (a number added if taken), and returns its path.
 pub fn new_clip(project: &Path, source: &str, take: &Take, name: &str) -> std::io::Result<Written> {
     let path = free_clip_path(project, &folder_for(source), name);
-    let clip = ClipFile::linked(source, &take.name, 0.0, f64::from(take.duration));
+    let clip = ClipFile::of_take(
+        source,
+        &take.name,
+        &take.clip,
+        0.0,
+        f64::from(take.duration),
+    );
     save_clip(project, &path, &clip)?;
     Ok(written_new(&path, read_text(project, &path)))
 }
@@ -557,6 +563,7 @@ mod tests {
     fn take() -> Take {
         Take {
             skeleton: Default::default(),
+            clip: Default::default(),
             name: "Moves".into(),
             duration: 2.0,
             frame_rate: 30.0,

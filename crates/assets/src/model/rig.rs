@@ -239,6 +239,30 @@ pub struct Take {
     /// takes). Retargeting (G16) reads it to play the take on a skeleton
     /// with other names, rest poses and proportions. Empty when unknown.
     pub skeleton: std::sync::Arc<Vec<Bone>>,
+    /// What the file says about playing it as a clip, if anything.
+    pub clip: TakeClip,
+}
+
+/// What a file says about playing a take as a clip: a glTF animation's
+/// `extras.clip` (`{"loop": false, "events": [{"name": "muzzle_flash",
+/// "time": 0.0}], "frame_rate": 30, ...}`, as a Blender toolkit can write
+/// it). Clips made from the take start with these (L-POC-4).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TakeClip {
+    /// Whether it loops; `None` when the file doesn't say.
+    pub looping: Option<bool>,
+    /// Named moments, in time order, in seconds from the take's start.
+    pub events: Vec<TakeEvent>,
+}
+
+/// A named moment in a take, such as a gun's `shell_eject`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TakeEvent {
+    /// Seconds from the take's start, as the file gives them (not rounded
+    /// to `f32`, so a clip file written from it says `0.3`, not
+    /// `0.30000001192092896`).
+    pub time: f64,
+    pub name: String,
 }
 
 impl Take {

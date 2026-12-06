@@ -148,6 +148,7 @@ fn walk() -> Take {
             },
         ],
         skeleton,
+        clip: Default::default(),
     }
 }
 
@@ -536,6 +537,7 @@ fn fingers_retarget_like_any_other_bone() {
             ..Track::default()
         }],
         skeleton: Arc::new(source),
+        clip: Default::default(),
     };
     let retarget = Retarget::new(&take, &target, &RigDefinitions::default(), None).unwrap();
     let mut pose = target.rest_pose();
@@ -711,6 +713,7 @@ fn hold(hips: Vec3) -> Take {
         frame_rate: 30.0,
         tracks,
         skeleton,
+        clip: Default::default(),
     }
 }
 

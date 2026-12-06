@@ -10,7 +10,7 @@ use glam::{Quat, Vec3};
 use gltf::animation::Interpolation;
 use gltf::animation::util::ReadOutputs;
 
-use super::rig::{Keys, Take, Track};
+use super::rig::{Keys, Take, TakeClip, TakeEvent, Track};
 use super::{ModelError, data_uri, gltf_bones, node_name};
 
 /// The frame rate a take shows its times in when its keys don't say.
@@ -101,7 +101,10 @@ pub(super) fn load_takes(bytes: &[u8]) -> Result<Vec<Take>, ModelError> {
         }
         // Exporters sample at the scene's frame rate: the closest gap
         // between keys gives it back (Blender's 24, 30 or 60).
-        let frame_rate = if step.is_finite() {
+        let clip = take_clip(animation.extras());
+        let frame_rate = if let Some(rate) = clip_frame_rate(animation.extras()) {
+            rate
+        } else if step.is_finite() {
             (1.0 / step).round().clamp(1.0, 240.0)
         } else {
             DEFAULT_FRAME_RATE
@@ -114,6 +117,7 @@ pub(super) fn load_takes(bytes: &[u8]) -> Result<Vec<Take>, ModelError> {
             frame_rate,
             tracks,
             skeleton: Default::default(),
+            clip,
         });
     }
     // The skeleton the takes share: the nodes they move and the skins'
@@ -128,6 +132,47 @@ pub(super) fn load_takes(bytes: &[u8]) -> Result<Vec<Take>, ModelError> {
         take.skeleton = skeleton.clone();
     }
     Ok(takes)
+}
+
+/// An animation's `extras.clip` as JSON, if it has one.
+fn clip_extras(extras: &gltf::json::Extras) -> Option<serde_json::Value> {
+    let raw = extras.as_ref()?;
+    let mut value: serde_json::Value = serde_json::from_str(raw.get()).ok()?;
+    Some(value.get_mut("clip")?.take())
+}
+
+/// What an animation's `extras.clip` says about playing it: its `loop`
+/// flag and its `events` (each a `name` and a `time` in seconds; ones
+/// without both, or at a time that isn't a number of 0 or more, are left
+/// out). Nothing for an animation without one.
+fn take_clip(extras: &gltf::json::Extras) -> TakeClip {
+    let Some(clip) = clip_extras(extras) else {
+        return TakeClip::default();
+    };
+    let mut events: Vec<TakeEvent> = clip
+        .get("events")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|event| {
+            let name = event.get("name")?.as_str()?.to_owned();
+            let time = event.get("time")?.as_f64()?;
+            (time.is_finite() && time >= 0.0).then_some(TakeEvent { time, name })
+        })
+        .collect();
+    events.sort_by(|a, b| a.time.total_cmp(&b.time));
+    TakeClip {
+        looping: clip.get("loop").and_then(serde_json::Value::as_bool),
+        events,
+    }
+}
+
+/// The `frame_rate` an animation's `extras.clip` gives, if it's a sensible
+/// one (1 to 240): the rate it was made at, which the gaps between keys
+/// only estimate.
+fn clip_frame_rate(extras: &gltf::json::Extras) -> Option<f32> {
+    let rate = clip_extras(extras)?.get("frame_rate")?.as_f64()? as f32;
+    (1.0..=240.0).contains(&rate).then_some(rate)
 }
 
 /// Keys for `values` at `times`, as the engine blends them (linearly):
@@ -199,6 +244,12 @@ mod tests {
     /// Two nodes, `Root` above `Arm`; one animation, `Wave`, starting at
     /// half a second: Arm turns (linear, 30 keys a second) and Root steps.
     fn waving() -> Vec<u8> {
+        waving_with("")
+    }
+
+    /// [`waving`], its animation with `extras` (a `"extras": ...,` member
+    /// or nothing).
+    fn waving_with(extras: &str) -> Vec<u8> {
         let half = std::f32::consts::FRAC_1_SQRT_2;
         let mut bin = Vec::new();
         bin.extend(floats(&[0.5, 0.5 + 1.0 / 30.0, 0.5 + 2.0 / 30.0])); // 0: 12 bytes
@@ -230,7 +281,7 @@ mod tests {
                 {{ "bufferView": 3, "componentType": 5126, "count": 2, "type": "VEC3" }}
             ],
             "animations": [{{
-                "name": "Wave",
+                "name": "Wave",{extras}
                 "samplers": [
                     {{ "input": 0, "output": 1, "interpolation": "LINEAR" }},
                     {{ "input": 2, "output": 3, "interpolation": "STEP" }}
@@ -273,6 +324,40 @@ mod tests {
         assert_eq!(names, ["Root", "Arm"]);
         assert_eq!(take.skeleton[1].parent, Some(0));
         assert_eq!(take.skeleton[1].rest.translation, Vec3::new(0.0, 1.0, 0.0));
+    }
+
+    #[test]
+    fn an_animations_clip_extras_give_its_loop_flag_events_and_frame_rate() {
+        // As the weapons toolkit writes them (L-POC-4).
+        let extras = r#""extras": { "clip": { "name": "fire", "frame_rate": 24,
+            "duration": 0.1, "loop": false, "samples": 4, "events": [
+                { "name": "shell_eject", "time": 0.05, "frame": 2.0 },
+                { "name": "muzzle_flash", "time": 0.0, "frame": 1.0 },
+                { "name": "no time" },
+                { "name": "before the start", "time": -1.0 }
+            ] } },"#;
+        let take = &load_takes(&waving_with(extras), ModelFormat::Gltf).unwrap()[0];
+        assert_eq!(take.clip.looping, Some(false));
+        let events: Vec<(f64, &str)> = take
+            .clip
+            .events
+            .iter()
+            .map(|e| (e.time, e.name.as_str()))
+            .collect();
+        assert_eq!(events, [(0.0, "muzzle_flash"), (0.05, "shell_eject")]);
+        assert_eq!(take.frame_rate, 24.0);
+        // Without extras, nothing is said and the rate comes from the keys.
+        let plain = &load_takes(&waving(), ModelFormat::Gltf).unwrap()[0];
+        assert_eq!(plain.clip, TakeClip::default());
+        assert_eq!(plain.frame_rate, 30.0);
+        // Other extras, or a clip that says nothing, are no clip either.
+        for extras in [
+            r#""extras": { "author": "someone" },"#,
+            r#""extras": { "clip": { "loop": "yes" } },"#,
+        ] {
+            let take = &load_takes(&waving_with(extras), ModelFormat::Gltf).unwrap()[0];
+            assert_eq!(take.clip, TakeClip::default(), "{extras}");
+        }
     }
 
     #[test]

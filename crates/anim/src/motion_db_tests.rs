@@ -76,6 +76,7 @@ fn take(name: &str, seconds: f32, hips: Track, steps: usize) -> Take {
     tracks.extend(legs(seconds, steps));
     Take {
         skeleton: Default::default(),
+        clip: Default::default(),
         name: name.into(),
         duration: seconds,
         frame_rate: 30.0,

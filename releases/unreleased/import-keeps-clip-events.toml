@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "Importing a model keeps its clips' events and loop flags"
+details = "A glTF animation can say how it plays in its `extras.clip`: whether it loops, its named moments (a gun's `muzzle_flash`, `shell_eject`) and its frame rate. The Import dialog ignored it, so every imported clip looped and lost its events. Clips made from such an animation now start with its loop flag and get the events in their frames, timed from their start, also when a take is split into several clips; the clip table says how many each has. Animations that say nothing still loop."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

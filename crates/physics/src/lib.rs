@@ -71,6 +71,7 @@ mod movers;
 mod owners;
 mod progressive;
 mod query;
+mod rest;
 mod riders;
 mod shapes;
 mod shelter;
@@ -204,6 +205,8 @@ pub struct Physics {
     /// While streaming (Phase 80): the points parts stay awake near, and
     /// how near.
     far_sleep: Option<(Vec<Vector3>, f32)>,
+    /// Where awake bodies last moved, so one rocking in place still sleeps.
+    rest: rest::Rest,
     /// Bodies put to sleep for being far, to wake when they come near.
     far_asleep: HashSet<RigidBodyHandle>,
     /// Bodies the write-back looks at besides the awake ones: those the
@@ -595,6 +598,7 @@ impl Physics {
             shattered: Vec::new(),
             held: BTreeSet::new(),
             far_sleep: None,
+            rest: rest::Rest::default(),
             far_asleep: HashSet::new(),
             unwritten: HashSet::new(),
             synced: None,
@@ -766,6 +770,11 @@ impl Physics {
             }
             let before = self.motions_before_step();
             self.substep();
+            self.rest.step(
+                &self.rapier.islands,
+                &mut self.rapier.bodies,
+                STEP_SECONDS as f32,
+            );
             self.broken.extend(joints::break_overloaded(
                 world,
                 &mut self.rapier,
@@ -1436,6 +1445,8 @@ pub(crate) fn quat_to_orientation(rotation: Quat) -> Vector3 {
     Vector3::new(x.to_degrees(), y.to_degrees(), z.to_degrees())
 }
 
+#[cfg(test)]
+mod compound_rest_tests;
 #[cfg(test)]
 mod tests;
 

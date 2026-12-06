@@ -37,7 +37,8 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use crate::face_sync::{self, SentFaces, WireFace};
 
 use axcenity_core::{
-    ClassName, Instance, InstanceId, LayerWeight, MOTION_PROPERTIES, Parameter, Value, World,
+    AnimationTrackState, ClassName, Instance, InstanceId, LayerWeight, MOTION_PROPERTIES,
+    Parameter, PlayRequest, Value, World,
 };
 use serde::{Deserialize, Serialize};
 
@@ -112,13 +113,48 @@ pub struct Update {
     pub streamed_in: Vec<u64>,
 }
 
-/// What changed of an Animator's live state: parameters by name, and layer
-/// weights as where each is heading and over how many seconds.
+/// What changed of an Animator's live state: parameters by name, layer
+/// weights as where each is heading and over how many seconds, a script's
+/// latest `Play` request, and its AnimationTracks (weapons POC E8).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct WireAnimator {
     pub id: u64,
     pub parameters: Vec<(String, WireParameter)>,
     pub layers: Vec<(String, f64, f64)>,
+    /// A state to play (`animator:Play`) and seconds to blend into it.
+    /// In a snapshot, the state playing, at once.
+    pub play: Option<(String, Option<f64>)>,
+    pub tracks: Vec<WireTrack>,
+}
+
+impl WireAnimator {
+    fn is_empty(&self) -> bool {
+        self.parameters.is_empty()
+            && self.layers.is_empty()
+            && self.play.is_none()
+            && self.tracks.is_empty()
+    }
+}
+
+/// An AnimationTrack (from `animator:LoadAnimation`) that started,
+/// stopped or changed: a device makes it at the same ID and plays it as
+/// the server does.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WireTrack {
+    pub id: u64,
+    pub animation: u64,
+    /// It started (again) since the last send: a device plays it from
+    /// `time`.
+    pub started: bool,
+    pub playing: bool,
+    /// Seconds into the clip on the server when sent.
+    pub time: f64,
+    pub speed: f64,
+    /// The weight it's heading for, and seconds to get there.
+    pub weight: f64,
+    pub fade: f64,
+    /// Whether it loops, once the server knows or a script set it.
+    pub looped: Option<bool>,
 }
 
 /// An Animator parameter's value on the wire.
@@ -155,7 +191,56 @@ struct SentAnimator {
     parameters: BTreeMap<String, Parameter>,
     /// Each layer's target weight.
     layers: BTreeMap<String, f64>,
+    /// How many `Play` requests scripts had made.
+    plays: u64,
+    /// Its tracks by ID.
+    tracks: BTreeMap<InstanceId, SentTrack>,
 }
+
+/// An AnimationTrack's playback as it was last sent: what a script
+/// changes, not what moves on by itself (its time, its weight on the way).
+#[derive(Clone, Copy, PartialEq)]
+struct SentTrack {
+    animation: InstanceId,
+    /// Its start's number: a new one is a new start.
+    order: u64,
+    playing: bool,
+    speed: f64,
+    target_weight: f64,
+    looped: Option<bool>,
+}
+
+impl SentTrack {
+    fn of(track: &AnimationTrackState) -> Self {
+        Self {
+            animation: track.animation,
+            order: track.order,
+            playing: track.playing,
+            speed: track.speed,
+            target_weight: track.target_weight,
+            looped: track.looped,
+        }
+    }
+
+    /// Sent to a device that had `before` (none: it has never seen it).
+    fn wire(&self, id: InstanceId, live: &AnimationTrackState, before: Option<&Self>) -> WireTrack {
+        WireTrack {
+            id: id.to_bits(),
+            animation: self.animation.to_bits(),
+            started: self.playing && before.is_none_or(|b| b.order != self.order || !b.playing),
+            playing: self.playing,
+            time: live.time,
+            speed: self.speed,
+            weight: self.target_weight,
+            fade: live.fade,
+            looped: self.looped,
+        }
+    }
+}
+
+/// An Animator before anything about it was sent.
+static NOTHING_SENT: std::sync::LazyLock<SentAnimator> =
+    std::sync::LazyLock::new(SentAnimator::default);
 
 impl SentAnimator {
     fn of(world: &World, id: InstanceId) -> Option<Self> {
@@ -166,6 +251,12 @@ impl SentAnimator {
                 .layer_weights
                 .iter()
                 .map(|(name, weight)| (name.clone(), weight.target))
+                .collect(),
+            plays: live.plays,
+            tracks: live
+                .tracks
+                .iter()
+                .filter_map(|&track| Some((track, SentTrack::of(world.animation_track(track)?))))
                 .collect(),
         })
     }
@@ -191,6 +282,33 @@ impl SentAnimator {
                     .and_then(|live| live.layer_weights.get(name))
                     .map_or(0.0, |weight| weight.fade);
                 wire.layers.push((name.clone(), *target, fade));
+            }
+        }
+        match before {
+            // A snapshot: the state playing, at once.
+            None => {
+                wire.play = live
+                    .map(|live| live.current_state.clone())
+                    .filter(|state| !state.is_empty())
+                    .map(|state| (state, Some(0.0)));
+            }
+            Some(before) if before.plays != self.plays => {
+                wire.play = live
+                    .and_then(|live| live.last_play.as_ref())
+                    .map(|play| (play.state.clone(), play.blend));
+            }
+            Some(_) => {}
+        }
+        for (&track, now) in &self.tracks {
+            let had = before.and_then(|b| b.tracks.get(&track));
+            // One never played, or (in a snapshot) not playing, isn't news.
+            let news = match (before, had) {
+                (_, Some(had)) => had != now,
+                (Some(_), None) => now.order > 0,
+                (None, None) => now.playing,
+            };
+            if news && let Some(live) = world.animation_track(track) {
+                wire.tracks.push(now.wire(track, live, had));
             }
         }
         wire
@@ -624,7 +742,7 @@ impl Replicator {
             .into_iter()
             .filter(|(id, _)| keep(*id))
             .map(|(id, now)| now.changes(world, id, None))
-            .filter(|wire| !wire.parameters.is_empty() || !wire.layers.is_empty())
+            .filter(|wire| !wire.is_empty())
             .collect();
         let faces: Vec<InstanceId> = face_sync::face_ids(world, &inside)
             .into_iter()
@@ -683,8 +801,11 @@ impl Replicator {
             .filter_map(|&id| Some((id, SentAnimator::of(world, id)?)))
             .collect();
         for (id, now) in &now_animators {
-            let wire = now.changes(world, *id, self.animators.get(id));
-            if !wire.parameters.is_empty() || !wire.layers.is_empty() {
+            // One new since the last frame is news from nothing, not a
+            // snapshot (which sends the state playing).
+            let before = self.animators.get(id);
+            let wire = now.changes(world, *id, Some(before.unwrap_or(&NOTHING_SENT)));
+            if !wire.is_empty() {
                 wire_animators.push(wire);
             }
         }
@@ -878,6 +999,52 @@ pub struct Applied {
     pub streamed_in: Vec<InstanceId>,
 }
 
+/// Plays the server's AnimationTrack `wire` on `animator` as the server
+/// does, making it (at the server's ID) the first time.
+fn apply_track(world: &mut World, animator: InstanceId, wire: &WireTrack) {
+    let id = InstanceId::from_bits(wire.id);
+    if world.animation_track(id).is_none()
+        && world
+            .load_animation_at(id, animator, InstanceId::from_bits(wire.animation))
+            .is_none()
+    {
+        return;
+    }
+    let order = if wire.started {
+        world.animator_mut(animator).map(|live| live.start_order())
+    } else {
+        None
+    };
+    let Some(track) = world.animation_track_mut(id) else {
+        return;
+    };
+    track.speed = wire.speed;
+    if wire.looped.is_some() {
+        track.looped = wire.looped;
+    }
+    if let Some(order) = order {
+        track.playing = true;
+        track.stopping = false;
+        track.time = wire.time;
+        track.order = order;
+    } else if !wire.playing && wire.weight > 0.0 {
+        // It reached the end of a clip that doesn't loop: the device's copy
+        // ends there by itself, its last frame shown.
+        return;
+    } else if !wire.playing && track.playing {
+        // A script stopped it: it fades out.
+        track.playing = false;
+        track.stopping = true;
+    }
+    if track.target_weight != wire.weight || order.is_some() {
+        track.target_weight = wire.weight;
+        track.fade = wire.fade;
+        if wire.fade <= 0.0 {
+            track.weight = wire.weight;
+        }
+    }
+}
+
 /// Applies `update` to a replica. Instance properties are set last, so
 /// one may name an Instance that came later in the update.
 pub fn apply(world: &mut World, update: &Update) -> Applied {
@@ -1006,6 +1173,16 @@ pub fn apply(world: &mut World, update: &Update) -> Applied {
                 .entry(name.clone())
                 .or_insert_with(|| LayerWeight::new(*target))
                 .set(*target, *fade);
+        }
+        if let Some((state, blend)) = &wire.play {
+            live.play = Some(PlayRequest {
+                state: state.clone(),
+                blend: *blend,
+            });
+        }
+        let animator = InstanceId::from_bits(wire.id);
+        for track in &wire.tracks {
+            apply_track(world, animator, track);
         }
     }
     for wire in &update.faces {

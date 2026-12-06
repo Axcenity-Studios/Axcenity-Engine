@@ -42,7 +42,7 @@ pub use morph::{MorphTarget, PrimitiveMorph, apply as apply_morphs};
 pub use objects::{ModelObject, Pick};
 pub use rig::{
     Blend, Bone, BoneTransform, Joint, Keys, Pose, Posed, PosedBone, PosedPrimitive, Rig, Take,
-    Track,
+    TakeClip, TakeEvent, Track,
 };
 
 #[cfg(test)]

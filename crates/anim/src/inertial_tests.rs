@@ -45,6 +45,7 @@ fn takes() -> Arc<Vec<Take>> {
     };
     let take = |name: &str, track: Track| Take {
         skeleton: Default::default(),
+        clip: Default::default(),
         name: name.into(),
         duration: 2.0,
         frame_rate: 30.0,

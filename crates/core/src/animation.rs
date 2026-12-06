@@ -54,6 +54,11 @@ pub struct AnimatorState {
     pub current_state: String,
     /// A state to switch to, which the host takes at its next update.
     pub play: Option<PlayRequest>,
+    /// How many times scripts have asked it to Play, and the last request
+    /// (which `play` loses once the host takes it), so a server can send
+    /// each request on to players' devices (weapons POC E8).
+    pub plays: u64,
+    pub last_play: Option<PlayRequest>,
     /// The AnimationTracks loaded on it with `LoadAnimation`, oldest first.
     pub tracks: Vec<crate::InstanceId>,
     /// Counts up each time something starts playing on it, so the most
@@ -149,6 +154,14 @@ impl LayerWeight {
 }
 
 impl AnimatorState {
+    /// A script's `animator:Play`: switches to `state` at the next update
+    /// and counts the request (see [`plays`](Self::plays)).
+    pub fn request_play(&mut self, request: PlayRequest) {
+        self.plays += 1;
+        self.last_play = Some(request.clone());
+        self.play = Some(request);
+    }
+
     /// The next start's number (see [`next_order`](Self::next_order)).
     pub fn start_order(&mut self) -> u64 {
         self.next_order += 1;
