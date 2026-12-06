@@ -1,12 +1,20 @@
 use std::time::Duration;
 
 use axcenity_assets::{LevelReport, LodReport, LodWarning, PrimitiveReport};
-use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
+use axcenity_core::{ClassName, Color3, InstanceId, Material, Value, Vector3, World};
 use axcenity_render::RenderStats;
 
 use super::*;
 
 fn no_models(_: &str) -> Option<LodReport> {
+    None
+}
+
+fn no_looks(_: &str) -> Option<axcenity_assets::LookReport> {
+    None
+}
+
+fn no_sky(_: &str) -> Option<std::sync::Arc<axcenity_assets::SkyImage>> {
     None
 }
 
@@ -17,6 +25,8 @@ fn inputs<'a>(world: &'a World, frame: Option<Frame>) -> Inputs<'a> {
         models: &no_models,
         scripts: None,
         still: None,
+        looks: &no_looks,
+        sky_image: &no_sky,
     }
 }
 
@@ -30,8 +40,13 @@ fn frame(stats: RenderStats) -> Frame {
     }
 }
 
+/// The speed findings' rules (the look checks have tests of their own).
 fn rules_of(findings: &[Finding]) -> Vec<Rule> {
-    findings.iter().map(|finding| finding.rule).collect()
+    findings
+        .iter()
+        .filter(|finding| finding.basis != Basis::Look)
+        .map(|finding| finding.rule)
+        .collect()
 }
 
 fn part(world: &mut World, parent: InstanceId, anchored: bool) -> InstanceId {
@@ -70,7 +85,7 @@ fn many_draw_calls_are_measured_and_say_where_they_went() {
         ..RenderStats::default()
     };
     let (findings, _) = advise(&inputs(&world, Some(frame(few))));
-    assert!(findings.is_empty(), "{findings:?}");
+    assert!(rules_of(&findings).is_empty(), "{findings:?}");
 }
 
 #[test]
@@ -93,7 +108,7 @@ fn textures_over_their_budget_are_a_measured_finding() {
 fn without_a_frame_recording_or_play_test_it_says_what_it_couldnt_look_at() {
     let world = World::new();
     let (findings, notes) = advise(&inputs(&world, None));
-    assert!(findings.is_empty());
+    assert!(rules_of(&findings).is_empty());
     assert_eq!(notes.len(), 3, "{notes:?}");
     assert!(notes[0].contains("No frame measured"));
     assert!(notes[1].contains("Record"));
@@ -303,7 +318,7 @@ fn a_short_play_test_says_nothing_about_still_parts() {
     let mut asked = inputs(&world, None);
     asked.still = Some(&report);
     let (findings, notes) = advise(&asked);
-    assert!(findings.is_empty());
+    assert!(rules_of(&findings).is_empty());
     assert!(
         notes.iter().any(|note| note.contains("ran 1 s")),
         "{notes:?}"
@@ -474,4 +489,192 @@ fn the_panel_draws_and_names_each_change() {
         });
         assert_eq!(action, AdvisorAction::None);
     }
+}
+
+/// The look findings' rules.
+fn looks_of(findings: &[Finding]) -> Vec<Rule> {
+    findings
+        .iter()
+        .filter(|finding| finding.basis == Basis::Look)
+        .map(|finding| finding.rule)
+        .collect()
+}
+
+/// A world graded and auto-exposed, so only what a test adds is found.
+fn set_up_world() -> World {
+    let mut world = World::new();
+    let lighting = world.lighting();
+    world
+        .set_property(lighting, "AutoExposure", Value::Bool(true))
+        .unwrap();
+    let grade = world.create(ClassName::ColorCorrectionEffect).unwrap();
+    world.set_parent(grade, Some(lighting)).unwrap();
+    world
+}
+
+#[test]
+fn a_new_world_is_offered_auto_exposure_and_told_it_has_no_grading() {
+    let world = World::new();
+    let (findings, _) = advise(&inputs(&world, None));
+    assert_eq!(looks_of(&findings), [Rule::LookExposure, Rule::LookGrading]);
+    let exposure = findings
+        .iter()
+        .find(|finding| finding.rule == Rule::LookExposure)
+        .unwrap();
+    let fix = exposure.fix.as_ref().unwrap();
+    assert_eq!(fix.changes[0].property, "AutoExposure");
+    assert!(fix.changes[0].still_applies(&world));
+    assert!(looks_of(&advise(&inputs(&set_up_world(), None)).0).is_empty());
+}
+
+#[test]
+fn part_and_model_colours_outside_natures_range_are_listed() {
+    let mut world = set_up_world();
+    let workspace = world.workspace();
+    let colored = |world: &mut World, color: Color3, material: Material| {
+        let id = part(world, workspace, true);
+        world
+            .set_property(id, "Color", Value::Color3(color))
+            .unwrap();
+        world
+            .set_property(id, "Material", Value::Material(material))
+            .unwrap();
+        id
+    };
+    let white = colored(&mut world, Color3::new(1.0, 1.0, 1.0), Material::Plastic);
+    let neon_red = colored(
+        &mut world,
+        Color3::new(1.0, 0.0, 0.0),
+        Material::SmoothPlastic,
+    );
+    colored(&mut world, Color3::new(0.5, 0.45, 0.4), Material::Concrete);
+    // Glowing and metal parts follow other rules, and a SurfaceAppearance's
+    // maps draw a part whose colour only tints them.
+    colored(&mut world, Color3::new(1.0, 1.0, 1.0), Material::Neon);
+    let dressed = colored(&mut world, Color3::new(1.0, 1.0, 1.0), Material::Plastic);
+    let appearance = world.create(ClassName::SurfaceAppearance).unwrap();
+    world.set_parent(appearance, Some(dressed)).unwrap();
+    colored(&mut world, Color3::new(0.02, 0.02, 0.02), Material::Metal);
+    let mesh = world.create(ClassName::MeshPart).unwrap();
+    world.set_parent(mesh, Some(workspace)).unwrap();
+    world
+        .set_property(mesh, "MeshId", Value::String("models/crate.glb".into()))
+        .unwrap();
+    let look = |albedo: [f32; 3], name: &str| axcenity_assets::MaterialLook {
+        name: name.to_owned(),
+        albedo,
+        metalness: 0.0,
+        roughness: 0.5,
+        roughness_map: true,
+        textured: true,
+        see_through: false,
+        special: false,
+        glowing: false,
+    };
+    let looks = |mesh: &str| {
+        (mesh == "models/crate.glb").then(|| axcenity_assets::LookReport {
+            materials: vec![look([0.003; 3], "Tar"), look([0.2; 3], "Wood")],
+        })
+    };
+    let asked = Inputs {
+        looks: &looks,
+        ..inputs(&world, None)
+    };
+    let (findings, _) = advise(&asked);
+    assert_eq!(looks_of(&findings), [Rule::LookAlbedo]);
+    let albedo = &findings[0];
+    assert_eq!(
+        albedo.title,
+        "1 model and 2 parts with colours too bright, dark or saturated"
+    );
+    assert!(
+        albedo.evidence[0].starts_with("crate.glb: Tar too dark"),
+        "{:?}",
+        albedo.evidence
+    );
+    assert!(!albedo.evidence[0].contains("Wood"));
+    assert_eq!(albedo.instances, [mesh, white, neon_red]);
+}
+
+#[test]
+fn textured_materials_without_roughness_maps_are_a_look_finding() {
+    let mut world = set_up_world();
+    let workspace = world.workspace();
+    for mesh in ["models/a.glb", "models/b.glb"] {
+        let id = world.create(ClassName::MeshPart).unwrap();
+        world.set_parent(id, Some(workspace)).unwrap();
+        world
+            .set_property(id, "MeshId", Value::String(mesh.into()))
+            .unwrap();
+    }
+    let flat = |name: &str, roughness_map| axcenity_assets::MaterialLook {
+        name: name.to_owned(),
+        albedo: [0.3; 3],
+        metalness: 0.0,
+        roughness: 0.5,
+        roughness_map,
+        textured: true,
+        see_through: false,
+        special: false,
+        glowing: false,
+    };
+    let looks = |mesh: &str| {
+        Some(axcenity_assets::LookReport {
+            materials: if mesh == "models/a.glb" {
+                vec![flat("Stone", false), flat("Wood", false)]
+            } else {
+                vec![flat("Bark", false), flat("Moss", true)]
+            },
+        })
+    };
+    let asked = Inputs {
+        looks: &looks,
+        ..inputs(&world, None)
+    };
+    let (findings, _) = advise(&asked);
+    assert_eq!(looks_of(&findings), [Rule::LookRoughness]);
+    let found = findings.last().unwrap();
+    assert!(found.evidence[0].starts_with("3 of the 4 textured materials"));
+    assert_eq!(found.evidence[1], "a.glb: Stone, Wood.");
+}
+
+#[test]
+fn a_sun_away_from_the_sky_pictures_sun_is_offered_the_pictures_time_of_day() {
+    let bytes = include_bytes!("../../../assets/sky/partly-cloudy-sky.hdr");
+    let sky = std::sync::Arc::new(
+        axcenity_assets::decode_sky_image(bytes, "partly-cloudy-sky.hdr").unwrap(),
+    );
+    let sky_image = |_: &str| Some(sky.clone());
+    let mut world = set_up_world();
+    let lighting = world.lighting();
+    world
+        .set_property(
+            lighting,
+            "SkyImage",
+            Value::String("assets/sky/sky.hdr".into()),
+        )
+        .unwrap();
+    let asked = |world: &World| {
+        advise(&Inputs {
+            sky_image: &sky_image,
+            ..inputs(world, None)
+        })
+        .0
+    };
+    // The default time of day puts the sun far from the picture's.
+    let findings = asked(&world);
+    assert_eq!(looks_of(&findings), [Rule::LookSunSky]);
+    let fix = findings[0].fix.clone().unwrap();
+    for change in &fix.changes {
+        world
+            .set_property(change.id, change.property, change.after.clone())
+            .unwrap();
+    }
+    let time = world.get(lighting).unwrap().property("ClockTime").cloned();
+    let Some(Value::Number(time)) = time else {
+        panic!("{time:?}")
+    };
+    // The picture's own time of day (`project`'s DEFAULT_SKY_CLOCK_TIME).
+    assert!((time - 10.52).abs() < 0.15, "{time}");
+    assert!(looks_of(&asked(&world)).is_empty());
 }

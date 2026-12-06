@@ -2237,7 +2237,16 @@ fn snow_among_blades(world_position: vec3<f32>) -> f32 {
     if frame.weather.y <= 0.0 || frame.weather.z <= 0.0 {
         return 0.0;
     }
-    let ground = weather_ground_y(world_position);
+    return snow_among_blades_over(world_position, weather_ground_y(world_position));
+}
+
+// `snow_among_blades` for a plant whose ground's height (`ground`, world Y)
+// is known, as a grass tuft's root is: anywhere, not only inside
+// `weather_field`, where the ground is found from the sky rays.
+fn snow_among_blades_over(world_position: vec3<f32>, ground: f32) -> f32 {
+    if frame.weather.y <= 0.0 || frame.weather.z <= 0.0 {
+        return 0.0;
+    }
     let over = world_position.y - ground;
     if over < -0.1 || over > 2.5 * frame.weather.z + 0.5 {
         return 0.0;

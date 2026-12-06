@@ -221,6 +221,54 @@ fn grass_is_in_the_depth_prepass() {
     }
 }
 
+#[test]
+fn lying_snow_buries_the_grass_and_mats_most_of_it_down() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    // Low over a meadow, as a player sees it, with no weather field: the
+    // grass must agree with the snow's lift anywhere, not only round the
+    // camera (2026-12-06: Paul's grass stood green out of a winter's snow).
+    let meadow = |grass: bool, cover: f32, thickness: f32| {
+        let mut list = daylight(Vec3::new(0.0, 3.0, 12.0), Vec3::new(0.0, 0.4, 0.0));
+        list.weather.snow = cover;
+        list.weather.snow_thickness = thickness;
+        if grass {
+            list.grass.push(GrassField {
+                id: 4,
+                ground: flat_ground(4, 30.0, |_, _| 1.0),
+                look: GrassLook {
+                    blade_height: 0.9,
+                    ..GrassLook::default()
+                },
+            });
+        }
+        list
+    };
+    let size = (96, 64);
+    let area = ((0, 24), (96, 64));
+    let changed_by_grass = |cover: f32, thickness: f32| {
+        let bare = draw(&device, &queue, &meadow(false, cover, thickness), size);
+        let grassy = draw(&device, &queue, &meadow(true, cover, thickness), size);
+        changed(&bare, &grassy, size.0, area.0, area.1)
+    };
+    let summer = changed_by_grass(0.0, 0.0);
+    let dusting = changed_by_grass(1.0, 0.12);
+    let deep = changed_by_grass(1.0, 1.2);
+    eprintln!("grass shows: summer {summer}, dusting {dusting}, deep {deep}");
+    assert!(summer > 0.5, "a summer meadow is grass: {summer}");
+    // Under a dusting most tufts are matted down and the rest pressed over,
+    // their tops showing: some grass, much less than in summer.
+    assert!(dusting > 0.02, "tops show over a dusting: {dusting}");
+    assert!(
+        dusting < 0.5 * summer,
+        "most is matted down: {dusting} of {summer}"
+    );
+    // Snow deeper than the grass is tall buries all of it.
+    assert!(deep < 0.02, "none over deep snow: {deep}");
+}
+
 /// Writes a PPM picture.
 fn write_ppm(path: &std::path::Path, pixels: &[u8], (width, height): (u32, u32)) {
     let mut bytes = format!("P6 {width} {height} 255\n").into_bytes();
@@ -297,6 +345,14 @@ fn grass_stills() {
     snowy.weather.snow = 0.5;
     snowy.weather.snow_thickness = 0.3;
     views.push(("snow", snowy));
+    let mut winter = meadow(GrassLook::default());
+    winter.weather.snow = 1.0;
+    winter.weather.snow_thickness = 0.15;
+    views.push(("snow-dusting", winter));
+    let mut deep = meadow(GrassLook::default());
+    deep.weather.snow = 1.0;
+    deep.weather.snow_thickness = 1.5;
+    views.push(("snow-deep", deep));
     let mut rain = meadow(GrassLook::default());
     rain.weather.wetness = 0.9;
     rain.weather.rain = 0.8;
