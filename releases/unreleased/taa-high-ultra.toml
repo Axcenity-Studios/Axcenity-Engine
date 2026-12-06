@@ -1,0 +1,6 @@
+category = "change"
+subsystem = "renderer"
+title = "High and Ultra graphics use TAA"
+details = "The High and Ultra presets now smooth edges with TAA instead of MSAA 4×. MSAA can't smooth the edges a texture cuts out, so leaves stayed jagged and thin grass blades flickered; with TAA they are smooth and steady. MSAA 2× and 4× are still in the Anti-aliasing setting for anyone who prefers the sharper image."
+features = ["renderer.temporal"]
+prs = []
