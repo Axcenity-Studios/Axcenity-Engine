@@ -339,6 +339,8 @@ fn depth_of_field_blurs_out_of_focus_surfaces_and_leaves_focused_ones_sharp() {
             in_focus_radius,
             near_intensity: 1.0,
             far_intensity: 1.0,
+            blades: 0,
+            blade_rotation: 0.0,
         }),
         ..LensEffects::default()
     };
@@ -416,6 +418,8 @@ fn lens_effects_cost_nothing_while_absent_or_turned_off() {
                 in_focus_radius: 0.5,
                 near_intensity: 1.0,
                 far_intensity: 1.0,
+                blades: 0,
+                blade_rotation: 0.0,
             }),
             vignette: Some(Vignette {
                 intensity: 0.5,
@@ -457,6 +461,8 @@ fn lens_effects_cost_nothing_while_absent_or_turned_off() {
                 in_focus_radius: 0.5,
                 near_intensity: 0.0,
                 far_intensity: 0.0,
+                blades: 0,
+                blade_rotation: 0.0,
             }),
             ..LensEffects::default()
         },
@@ -475,4 +481,94 @@ fn lens_effects_cost_nothing_while_absent_or_turned_off() {
     });
     draw(&mut renderer, &everything);
     assert_eq!(held(&renderer).0, 1);
+}
+
+/// How strongly a lit spot's outline has `k`-fold symmetry: the size of
+/// its lit pixels' `k`th angular harmonic around their middle, weighted by
+/// distance to the `k`th power, from 0 (round) up (a filled square's 4th
+/// is about 0.44, a hexagon's 6th about 0.21). Under a sparse gather a
+/// small light's spot is speckled, which this reads through. `size` is the
+/// frame's width and height.
+fn spot_symmetry(pixels: &[u8], size: u32, k: i32) -> f32 {
+    let lit: Vec<(f32, f32)> = (0..size)
+        .flat_map(|y| (0..size).map(move |x| (x, y)))
+        .filter(|&(x, y)| pixels[((y * size + x) * 4) as usize] > 40)
+        .map(|(x, y)| (x as f32, y as f32))
+        .collect();
+    assert!(lit.len() > 100, "a wide spot shows: {} pixels", lit.len());
+    let count = lit.len() as f32;
+    let middle = (
+        lit.iter().map(|p| p.0).sum::<f32>() / count,
+        lit.iter().map(|p| p.1).sum::<f32>() / count,
+    );
+    let (mut re, mut im, mut whole) = (0.0f32, 0.0f32, 0.0f32);
+    for (x, y) in &lit {
+        let (dx, dy) = (x - middle.0, y - middle.1);
+        let reach = (dx * dx + dy * dy).sqrt().powi(k);
+        let angle = dy.atan2(dx) * k as f32;
+        re += reach * angle.cos();
+        im += reach * angle.sin();
+        whole += reach;
+    }
+    (re * re + im * im).sqrt() / whole
+}
+
+#[test]
+fn a_blurred_point_of_light_takes_the_apertures_shape() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    // Big enough for a blur 15 pixels wide (`MAX_BLUR` of the height).
+    const BIG: u32 = 1080;
+    let mut renderer = TextureRenderer::new(&device, &queue, BIG, BIG);
+    renderer.set_graphics(&settings());
+    let mut lamp = card(
+        [1.0; 3],
+        Vec3::new(0.0, 0.0, -40.0),
+        Vec3::new(0.2, 0.2, 0.1),
+    );
+    lamp.material.emissive = [60.0; 3];
+    let list = list_of(vec![lamp]);
+    let shaped = |blades, blade_rotation| {
+        with_lens(
+            list.clone(),
+            LensEffects {
+                depth_of_field: Some(DepthOfField {
+                    focus_distance: 3.0,
+                    in_focus_radius: 0.5,
+                    near_intensity: 1.0,
+                    far_intensity: 1.0,
+                    blades,
+                    blade_rotation,
+                }),
+                ..LensEffects::default()
+            },
+        )
+    };
+    let round = draw(&mut renderer, &shaped(0, 0.0));
+    let square = draw(&mut renderer, &shaped(4, 0.0));
+    let hexagon = draw(&mut renderer, &shaped(6, 0.0));
+    let fourfold = |pixels: &[u8]| spot_symmetry(pixels, BIG, 4);
+    let sixfold = |pixels: &[u8]| spot_symmetry(pixels, BIG, 6);
+    eprintln!(
+        "4-fold: round {} square {} hexagon {}; 6-fold: round {} square {} hexagon {}",
+        fourfold(&round),
+        fourfold(&square),
+        fourfold(&hexagon),
+        sixfold(&round),
+        sixfold(&square),
+        sixfold(&hexagon)
+    );
+    assert!(
+        fourfold(&round) < 0.1 && sixfold(&round) < 0.1,
+        "round is round"
+    );
+    assert!(fourfold(&square) > 0.2, "four blades draw a square");
+    assert!(
+        sixfold(&hexagon) > sixfold(&round) + 0.06 && fourfold(&hexagon) < 0.1,
+        "six blades draw a hexagon"
+    );
+    // 1 or 2 blades is round.
+    assert_eq!(draw(&mut renderer, &shaped(2, 30.0)), round);
 }

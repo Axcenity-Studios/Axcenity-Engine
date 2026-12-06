@@ -15,8 +15,11 @@ struct DepthOfField {
     // x: focus distance, y: in-focus radius (units), z: near intensity,
     // w: far intensity.
     focus: vec4<f32>,
-    // x: the widest blur in pixels, y: samples per pixel.
+    // x: the widest blur in pixels, y: samples per pixel, z: the
+    // aperture's blade count (0: round), w: their turn in radians.
     settings: vec4<f32>,
+    // x: how far the per-pixel turn moves this frame (0 without TAA after).
+    noise: vec4<f32>,
 }
 
 @group(0) @binding(0) var depth_texture: texture_depth_2d;
@@ -25,6 +28,31 @@ struct DepthOfField {
 
 // The angle between one point of the spiral and the next (the golden angle).
 const GOLDEN_ANGLE: f32 = 2.39996323;
+
+// How far out the aperture's edge is along `angle`, as a share of the
+// circle through its corners: 1 for a round one; for one of `blades`
+// straight blades, a regular polygon's edge (cos(pi/n) at the middle of a
+// side, 1 at a corner). Gathering from points pushed in by it makes each
+// pixel take light from a polygon around it, so a small bright light far
+// out of focus is drawn as that polygon (bokeh), as a real lens's iris
+// draws it.
+fn aperture_edge(angle: f32) -> f32 {
+    let blades = dof.settings.z;
+    if blades < 3.0 {
+        return 1.0;
+    }
+    let side = 6.28318530718 / blades;
+    let half = side * 0.5;
+    let within = angle - dof.settings.w;
+    let off_middle = within - side * floor(within / side) - half;
+    return cos(half) / cos(off_middle);
+}
+
+// Interleaved gradient noise: 0 to 1, a different value at each pixel,
+// evenly spread over any small patch (Jimenez 2014).
+fn pixel_noise(pixel: vec2<f32>) -> f32 {
+    return fract(52.9829189 * fract(dot(pixel, vec2<f32>(0.06711056, 0.00583715))));
+}
 
 // One triangle that covers the whole target.
 @vertex
@@ -69,12 +97,18 @@ fn fs_depth_of_field(@builtin(position) position: vec4<f32>) -> @location(0) vec
         return vec4<f32>(center, 1.0);
     }
     let samples = u32(dof.settings.y);
+    // Each pixel turns the spiral its own way and shifts it outward by its
+    // own share of a step, so a small bright light far out of focus fills
+    // its disc (or polygon) evenly instead of showing the same few dots
+    // the spiral's points make (interleaved gradient noise, Jimenez 2014).
+    let jitter = pixel_noise(position.xy + dof.noise.x * vec2<f32>(5.588238, 5.588238));
+    let turn = jitter * 6.28318530718;
     var sum = center;
     var weight = 1.0;
     for (var i = 0u; i < samples; i += 1u) {
-        let along = sqrt((f32(i) + 0.5) / f32(samples)) * reach;
-        let angle = f32(i) * GOLDEN_ANGLE;
-        let at = position.xy + vec2<f32>(cos(angle), sin(angle)) * along;
+        let along = sqrt((f32(i) + jitter) / f32(samples)) * reach;
+        let angle = f32(i) * GOLDEN_ANGLE + turn;
+        let at = position.xy + vec2<f32>(cos(angle), sin(angle)) * along * aperture_edge(angle);
         let theirs = clamp(vec2<i32>(floor(at)), vec2<i32>(0), last);
         let counts = saturate(blur_at(distance_at(theirs)) - along + 1.0);
         sum += textureLoad(scene, theirs, 0).rgb * counts;

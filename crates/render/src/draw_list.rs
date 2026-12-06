@@ -1445,6 +1445,12 @@ pub struct DepthOfField {
     pub in_focus_radius: f32,
     pub near_intensity: f32,
     pub far_intensity: f32,
+    /// The shape a blurred point of light takes (bokeh): 0 round, or the
+    /// aperture's blade count, 3 to 12 (a hexagon at 6), as a real lens's
+    /// iris makes it.
+    pub blades: u32,
+    /// The blades' turn, in degrees.
+    pub blade_rotation: f32,
 }
 
 /// The picture darkened (or tinted) toward its corners.

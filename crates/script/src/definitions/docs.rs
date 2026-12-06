@@ -2027,6 +2027,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "How blurred what's farther than the sharp range gets, from 0 (not at all) to 1, reached at twice the sharp range's far edge, the sky included. 0.75 by default.",
     ),
     (
+        ClassName::DepthOfFieldEffect,
+        "ApertureBlades",
+        "The shape a small bright light takes when it's blurred (bokeh), as a real lens's iris makes it: 0 round, or the number of blades, 3 to 12 (6 draws hexagons). 0 by default.",
+    ),
+    (
+        ClassName::DepthOfFieldEffect,
+        "BladeRotation",
+        "How far the ApertureBlades' shape is turned, in degrees. 0 by default.",
+    ),
+    (
         ClassName::VignetteEffect,
         "Enabled",
         "Whether it's drawn. Off (or with no VignetteEffect in Lighting) it costs nothing.",
