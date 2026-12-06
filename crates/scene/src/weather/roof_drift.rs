@@ -19,7 +19,7 @@
 //!   into a room past its walls.
 //!
 //! Both ride in the field's channel 3 over the bank, the hollow and the
-//! tread, in [`SHELTER_STEP`]s (lighting.wgsl's `weather_cell_drift` and
+//! tread, in [`DRIFT_STEP`]s (lighting.wgsl's `weather_cell_drift` and
 //! `weather_cell_solid`).
 
 use axcenity_render::glam::Vec3;
@@ -31,7 +31,7 @@ use axcenity_core::Vector3;
 /// A field cell's channel 3 carries its shelter code (0 to [`SOLID`]) in
 /// these: over the bank (`pack_ground`, under 2^14) and the tread (63 ways
 /// in 16384s, under 2^20), and inside an `f32`'s whole numbers (2^24).
-pub(super) const SHELTER_STEP: f32 = 1_048_576.0;
+pub(super) const DRIFT_STEP: f32 = 1_048_576.0;
 /// The code of a solid cell; codes under it are drift in [`DRIFT_LEVELS`]ths.
 pub(super) const SOLID: u8 = 15;
 pub(super) const DRIFT_LEVELS: f32 = 14.0;
@@ -56,12 +56,12 @@ const ROOM_UNDER: f32 = 0.3;
 
 /// Each cell's shelter code round the camera, and whether it's known.
 #[derive(Debug)]
-pub(super) struct Shelter {
+pub(super) struct RoofDrift {
     code: Vec<u8>,
     known: Vec<bool>,
 }
 
-impl Shelter {
+impl RoofDrift {
     pub(super) fn new(count: usize) -> Self {
         Self {
             code: vec![0; count],

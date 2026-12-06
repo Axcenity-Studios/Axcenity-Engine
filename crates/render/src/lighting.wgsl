@@ -1849,12 +1849,12 @@ fn weather_cell_hollow(cell: vec4<f32>) -> f32 {
     return (steps - 64.0 * floor(steps / 64.0)) / 63.0 * HOLLOW_MOST;
 }
 // What's under a cell's top, over the tread in 1048576s (the scene's
-// `weather/shelter.rs`): 0 to 14, the share of the snow (in 14ths) that
+// `weather/roof_drift.rs`): 0 to 14, the share of the snow (in 14ths) that
 // slants in under a roof's edge to the floor there; 15, something solid
 // (a wall, a post) with no room under it.
-const WEATHER_SHELTER_STEP: f32 = 1048576.0;
+const WEATHER_DRIFT_STEP: f32 = 1048576.0;
 fn weather_cell_shelter(cell: vec4<f32>) -> f32 {
-    return floor(max(cell.w, 0.0) / WEATHER_SHELTER_STEP);
+    return floor(max(cell.w, 0.0) / WEATHER_DRIFT_STEP);
 }
 fn weather_cell_solid(cell: vec4<f32>) -> bool {
     return weather_cell_shelter(cell) > 14.5;
