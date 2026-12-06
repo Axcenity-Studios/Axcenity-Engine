@@ -6,6 +6,8 @@
 //! shader.wgsl): the same card drawn small must cover about the share of its
 //! square it covers drawn large. Without TAA the cutoff stays as it was:
 //! MSAA's alpha to coverage and a still hash dithered every far canopy.
+//! Leaves (translucent cut-outs) keep the plain cutoff even under TAA: on a
+//! swaying crown the hash's grain never settled.
 
 use std::sync::Arc;
 
@@ -71,7 +73,13 @@ fn settings(anti_aliasing: AntiAliasing) -> GraphicsSettings {
 /// The card seen from `distance`: cut out by `count` leaves at `cutoff`,
 /// or whole when `cutoff` is `None`.
 fn scene(distance: f32, count: usize, cutoff: Option<f32>) -> DrawList {
+    leaf_scene(distance, count, cutoff, 0.0)
+}
+
+/// `scene` with the card's material a leaf when `translucency` is over 0.
+fn leaf_scene(distance: f32, count: usize, cutoff: Option<f32>, translucency: f32) -> DrawList {
     let mut material = Material {
+        translucency,
         base_color: [0.6; 3],
         roughness: 0.8,
         ..Material::default()
@@ -200,4 +208,54 @@ fn a_far_sparse_cut_out_keeps_its_coverage_under_taa() {
 #[test]
 fn a_far_dense_cut_out_keeps_its_coverage_under_taa() {
     assert_kept(AntiAliasing::Taa, DENSE);
+}
+
+/// How much the card's square changes from frame to frame under TAA, in
+/// linear light a pixel, over the last 16 of 48 frames.
+fn change_between_frames(device: &wgpu::Device, queue: &wgpu::Queue, list: &DrawList) -> f32 {
+    let mut renderer = TextureRenderer::new(device, queue, SIZE, SIZE);
+    renderer.set_graphics(&settings(AntiAliasing::Taa));
+    let corner_a = on_screen(list, Vec3::new(-0.5, 0.5, 0.0), SIZE);
+    let corner_b = on_screen(list, Vec3::new(0.5, -0.5, 0.0), SIZE);
+    let (x0, y0) = (corner_a.x.floor() as u32 - 1, corner_a.y.floor() as u32 - 1);
+    let (x1, y1) = (corner_b.x.ceil() as u32 + 1, corner_b.y.ceil() as u32 + 1);
+    let mut last: Option<Vec<u8>> = None;
+    let (mut change, mut pixels_read) = (0.0, 0u32);
+    for frame in 0..48 {
+        renderer.render(list).unwrap();
+        if frame < 31 {
+            continue;
+        }
+        let pixels = renderer.read_pixels();
+        if let Some(last) = &last {
+            for y in y0..=y1.min(SIZE - 1) {
+                for x in x0..=x1.min(SIZE - 1) {
+                    let now = sum(rgb_at(&pixels, SIZE, x, y).map(linear));
+                    let before = sum(rgb_at(last, SIZE, x, y).map(linear));
+                    change += (now - before).abs();
+                    pixels_read += 1;
+                }
+            }
+        }
+        last = Some(pixels);
+    }
+    change / pixels_read.max(1) as f32
+}
+
+/// A far leaf card holds still under TAA where a far cut-out that isn't a
+/// leaf keeps its coverage with a hashed threshold that changes every frame.
+#[test]
+fn a_far_leaf_cut_out_holds_still_under_taa() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let (count, cutoff) = DENSE;
+    let hashed = change_between_frames(&device, &queue, &leaf_scene(FAR, count, Some(cutoff), 0.0));
+    let leaf = change_between_frames(&device, &queue, &leaf_scene(FAR, count, Some(cutoff), 0.4));
+    eprintln!("change a frame: hashed {hashed:.4}, leaf {leaf:.4}");
+    assert!(
+        leaf < hashed * 0.5,
+        "a far leaf changes {leaf:.4} a frame, a hashed cut-out {hashed:.4}"
+    );
 }

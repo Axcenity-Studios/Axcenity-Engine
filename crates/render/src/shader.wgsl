@@ -801,9 +801,16 @@ fn cut_threshold(in: VertexOut, cutoff: f32, strand: f32, blur: f32) -> f32 {
     return far_cut_threshold(cutoff, blur, in.clip_position.xy);
 }
 
-// `cut_threshold` for a Standard cut-out.
+// `cut_threshold` for a Standard cut-out. A leaf (`maps.shading.y`, its
+// translucency, above 0) keeps the plain cutoff: its crown sways, so the
+// hashed threshold's pattern slid over the moving leaves and TAA, which
+// can't take history from where they were, left it as grain over every far
+// tree (Overgrown Street, 2.9 times the change frame to frame). A leaf
+// atlas's mip levels hold a crown's shape about as well (checked to 32
+// pixels across), and quiet.
 fn far_cut_threshold(cutoff: f32, blur: f32, pixel: vec2<f32>) -> f32 {
-    if cutoff <= 0.0 || blur <= 0.0 || frame.noise.y == 0.0 {
+    if cutoff <= 0.0 || blur <= 0.0 || frame.noise.y == 0.0
+        || (maps.shading.x == SHADING_STANDARD && maps.shading.y > 0.0) {
         return cutoff;
     }
     let noise = fract(pixel_noise(pixel) + 0.618034 * frame.noise.x);
