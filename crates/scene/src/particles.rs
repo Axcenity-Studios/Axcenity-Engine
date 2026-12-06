@@ -456,6 +456,7 @@ impl Particles {
             list.weather = look;
         }
         list.weather_field = self.weather.field();
+        self.weather.refine_trodden(list);
         list.sprites.extend(self.weather.sprites(list.camera));
     }
 

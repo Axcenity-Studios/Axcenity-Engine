@@ -28,8 +28,8 @@ use axcenity_core::weather::{WeatherTarget, WeatherVolumeBox};
 use axcenity_core::{ClassName, Instance, Value, Vector3, World};
 use axcenity_render::glam::{Mat4, Quat, Vec3};
 use axcenity_render::{
-    Camera, DEFAULT_SNOW_THICKNESS, FlipbookFrame, Sprite, TextureSource, WEATHER_FIELD_SIZE,
-    Weather, WeatherBox, WeatherField, WeatherPrints,
+    Camera, DEFAULT_SNOW_THICKNESS, DrawList, FlipbookFrame, Sprite, TextureSource,
+    WEATHER_FIELD_SIZE, Weather, WeatherBox, WeatherField, WeatherPrints,
 };
 
 use crate::orientation::rotation_from_orientation;
@@ -40,6 +40,7 @@ use crate::particles::{
 mod prints;
 #[cfg(test)]
 mod prints_tests;
+mod trodden;
 
 /// The most raindrops and snowflakes falling at once, at Intensity 1.
 const MOST_DROPS: usize = 7000;
@@ -827,6 +828,8 @@ pub(crate) struct WeatherState {
     prints: prints::Prints,
     /// Cached GPU weather field built during `update`.
     field: Option<Arc<WeatherField>>,
+    /// The terrain chunks split small over trodden snow.
+    trodden: std::cell::RefCell<trodden::Trodden>,
 }
 
 impl WeatherState {
@@ -1266,6 +1269,19 @@ impl WeatherState {
     /// are active.
     pub(crate) fn field(&self) -> Option<Arc<WeatherField>> {
         self.field.clone()
+    }
+
+    /// Swaps each terrain chunk in `list` with trodden snow near its camera
+    /// for one split small there, so `vs_terrain` presses prints into the
+    /// ground's shape ([`trodden`]).
+    pub(crate) fn refine_trodden(&self, list: &mut DrawList) {
+        let Some(field) = self.field.as_deref() else {
+            return;
+        };
+        if list.weather.snow <= 0.0 {
+            return;
+        }
+        self.trodden.borrow_mut().refine(list, field);
     }
 
     /// True while rain or snow falls, or the weather is still easing, so
