@@ -886,6 +886,52 @@ fn thick_snow_stands_on_a_block_as_a_slab_with_sides() {
     assert_eq!(swaying, sky, "a plant keeps its shape");
 }
 
+/// Snow on a post stands about as high as the post is wide, not as deep as
+/// on a broad top (`SNOW_CAP_ROOM`): a picket 0.4 units across under a unit
+/// of snow got a slab 0.7 high, a white tower on every picket of a fence.
+#[test]
+fn snow_on_a_narrow_post_is_no_taller_than_the_post_is_wide() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    let mut list = block_on_floor();
+    // The block made a post 0.4 across and 4 high.
+    list.items[1].transform = Mat4::from_scale_rotation_translation(
+        Vec3::new(0.4, 4.0, 0.4),
+        glam::Quat::IDENTITY,
+        Vec3::new(0.0, 2.0, 0.0),
+    );
+    list.camera = Camera {
+        position: Vec3::new(5.0, 4.2, 0.0),
+        look_at: Vec3::new(0.0, 4.2, 0.0),
+        fov_y_degrees: 30.0,
+    };
+    let above = |renderer: &mut TextureRenderer, list: &DrawList, height: f32| {
+        pixel_at(renderer, list, Vec3::new(0.2, height, 0.0))
+    };
+    let sky = above(&mut renderer, &list, 4.45);
+    list.weather = Weather {
+        snow: 1.0,
+        snow_thickness: 1.0,
+        ..Weather::default()
+    };
+    // At most 0.6 of 0.4 (0.24) stands on it: 0.45 over the top is sky.
+    assert_eq!(
+        above(&mut renderer, &list, 4.45),
+        sky,
+        "no tower of snow on the post"
+    );
+    // But some does: just over its top is snow, not sky.
+    let cap = [4.03, 4.06, 4.09, 4.12, 4.16]
+        .map(|height| above(&mut renderer, &list, height))
+        .into_iter()
+        .max_by_key(|pixel| pixel[..3].iter().copied().min())
+        .unwrap();
+    assert_ne!(cap, sky, "a cap of snow on the post");
+}
+
 #[test]
 fn snow_lifts_nothing_under_shelter_and_draws_no_skirt_in_clear_weather() {
     let Some((device, queue)) = test_device() else {
