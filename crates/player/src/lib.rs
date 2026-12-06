@@ -195,15 +195,17 @@ pub fn run(launch: Launch) -> Result<()> {
     // `--bench` reports its launch times (first frame, assets loaded) from here.
     let launched = Instant::now();
     // Show warnings and errors by default. `wgpu_hal` relays harmless graphics
-    // driver chatter as warnings, so only its errors are shown. Set RUST_LOG to
-    // override (for example RUST_LOG=info).
+    // driver chatter as warnings, and calloop (the Linux window library's
+    // event loop) warns about Wayland timers that already ended, so only
+    // their errors are shown. Set RUST_LOG to override (for example
+    // RUST_LOG=info).
     // They also go in the game's log file (Phase 71), which a panic is
     // written to before the game exits.
     logs::install_logger(
-        env_logger::Builder::from_env(
-            env_logger::Env::default()
-                .default_filter_or(format!("{},wgpu_hal=error", axcenity_net::LOG_FILTER)),
-        )
+        env_logger::Builder::from_env(env_logger::Env::default().default_filter_or(format!(
+            "{},wgpu_hal=error,calloop::loop_logic=error",
+            axcenity_net::LOG_FILTER
+        )))
         .build(),
     );
     logs::install_panic_hook(logs::tell_on_stderr);

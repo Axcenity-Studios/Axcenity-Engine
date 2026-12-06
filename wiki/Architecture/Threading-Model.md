@@ -41,7 +41,7 @@ Rule of thumb: **anything that reads or writes the World runs on the frame's thr
 | Terrain chunk worker | `scene/src/terrain.rs` | Makes chunks' weight textures while streaming (meshes are built in the frame, stitched to their neighbours' levels) | Weights into `TerrainCache` |
 | `terrain job` | `terrain/src/job.rs` | Generation and erosion (editor) | A new heightfield |
 | CSG worker (per call) | `script/src/csg.rs` | `UnionAsync`, `SubtractAsync`, `IntersectAsync` through `mesh_edit::combine` | Resumes the script from `Context::step` |
-| `project watcher` | `project/src/watch.rs` | `notify` file events, polling fallback (I10) | Changed-file lists polled by the host |
+| `project watcher` | `project/src/watch.rs` | `notify` file events, polling fallback (I10); a folder not made yet is waited for on the folder above it | Changed-file lists polled by the host |
 | `texture cooking` (+ a rayon pool of half the cores) | `editor/src/cooking.rs` | Cooks textures and models on project open and after file changes (L2) | Files in `.axcenity/imported/` |
 | Thumbnails ×3, ambientCG download, project open, engine rebuild | `editor/src/…` | Editor conveniences | Messages to the UI |
 | Unpack workers (scoped) | `project/src/packed.rs` | Unpack `.axgame` entries in parallel (M9) | Files on disk |

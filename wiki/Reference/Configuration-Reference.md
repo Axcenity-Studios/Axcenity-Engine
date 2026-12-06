@@ -29,7 +29,7 @@ Command-line flags, environment variables, Cargo features and settings files. Ga
 
 | Variable | Effect |
 |---|---|
-| `RUST_LOG` | Log filter (default `warn,wgpu_hal=error`) |
+| `RUST_LOG` | Log filter (default `warn,wgpu_hal=error,calloop::loop_logic=error`) |
 | `AXCENITY_BENCH_PROJECT`, `AXCENITY_BENCH_FRAMES` | Project and frame count for `bench_project`, `bench_project_play` |
 | `AXCENITY_BENCH_MACHINE`, `AXCENITY_PROJECTS` | Machine name and projects folder for the regression check |
 | `AXCENITY_SHOT_DIR`, `_VIEWS`, `_SIZE`, `_QUALITY`, `_NOAA`, `_DEBUG` | `shoot_project` screenshots |
