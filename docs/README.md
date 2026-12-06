@@ -21,6 +21,7 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | Save slots, checkpoints, `SaveService` | [architecture/saves.md](architecture/saves.md) |
 | DatabaseService: a game's lasting data shared by its servers (Roblox parity RP-02): stores with versions, `Update` without lost updates, leases, rankings, the `store` crate and its SQLite file, `--store` | [architecture/database.md](architecture/database.md) |
 | HubService: messages on topics, presence, and the memory store's sorted maps and queues between a game's servers (Roblox parity RP-03), the `hub` crate, `--hub`, `--hub-join`, `--hub-secret` | [architecture/hub.md](architecture/hub.md) |
+| Server Scripts' HTTP requests (Roblox parity RP-05): `HttpService:Request`, `Get`, `Post`, the allowlist (`multiplayer.http_allow`), the `fetch` crate's address checks and caps, the Shield log, the security review | [architecture/http.md](architecture/http.md) |
 | Multiplayer: the `net` crate, `axcenity-server`, `NetworkService`, hosting, joining, LAN discovery, lag compensation, replays (`ReplayService`) | [architecture/networking.md](architecture/networking.md) |
 | World streaming: `StreamingEnabled`, `ModelStreamingMode`, `RequestStreamAroundAsync`, `StreamingState`, `Instance.StreamedIn`, unloading from the GPU, far physics sleeping | [architecture/streaming.md](architecture/streaming.md) |
 | Levels, `LevelService`, the Levels panel | [project/levels.md](project/levels.md) |

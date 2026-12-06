@@ -76,6 +76,7 @@ Decisions with long-term consequences, so later work doesn't silently reverse th
 | [ADR-0060](ADR-0060-The-Climate-Drives-Weather-And-Season.md) | A `Climate` in Lighting drives the existing Weather and Season (and clock, clouds, wind) by writing their properties from a pure, seeded model in `core::climate`, stepped by `sim`'s `climate` step; Sleet joins `Enum.Precipitation` | Accepted | 2026-12-06 |
 | [ADR-0061](ADR-0061-Lasting-Game-Data-Behind-A-Store-Seam-SQLite-First.md) | Lasting game data (`DatabaseService`) goes behind a `store::Backend` seam, SQLite first: versioned records, leases and rankings shared by a game's servers | Accepted | 2026-12-06 |
 | [ADR-0062](ADR-0062-A-Games-Servers-Talk-Through-A-Hub-In-The-Server-Process.md) | A game's servers talk through a hub in `axcenity-server` (`HubService`): topics and presence, shared by a server's rooms and, with `--hub`, by other servers over TCP after a shared secret; no cloud service | Accepted | 2026-12-06 |
+| [ADR-0063](ADR-0063-Server-Scripts-HTTP-Goes-Only-To-Allowlisted-Public-Hosts.md) | Server Scripts' HTTP (`HttpService:Request`) goes only to hosts the game's allowlist names and, after DNS, only to public addresses unless a private IP is listed; caps, no redirects, no proxy; only the dedicated server makes requests; each is Shield evidence | Accepted | 2026-12-06 |
 
 ## Superseded and changed decisions found in the plans
 

@@ -1,5 +1,6 @@
-//! `game:GetService("HttpService")`, without the network: `JSONEncode`,
-//! `JSONDecode` and `GenerateGUID`. Both sides have it.
+//! `game:GetService("HttpService")`: `JSONEncode`, `JSONDecode` and
+//! `GenerateGUID` on both sides; `Request`, `Get` and `Post` in server
+//! Scripts only (`http_out.rs`).
 //!
 //! A table with keys 1, 2, 3, ... (or no keys) is a JSON array; a table
 //! with text keys is a JSON object. JSON's `null` decodes to nil, so it
@@ -49,6 +50,15 @@ impl UserData for LuaHttpService {
             } else {
                 guid
             })
+        });
+        methods.add_meta_method(MetaMethod::Index, |lua, _, name: String| {
+            match crate::http_out::member(lua, &name)? {
+                Some(function) => Ok(function),
+                None => Err(mlua::Error::runtime(format!(
+                    "HttpService has no {name}; it has JSONEncode, JSONDecode, GenerateGUID, \
+                     and in Scripts Request, Get and Post"
+                ))),
+            }
         });
         methods.add_meta_method(MetaMethod::ToString, |_, _, ()| Ok("HttpService"));
     }

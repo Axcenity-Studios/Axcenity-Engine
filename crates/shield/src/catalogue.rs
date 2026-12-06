@@ -254,6 +254,12 @@ pub const ENGINE_RULES: &[EngineRule] = &[
         Category::Integrity,
         "the host's own game: its developer signature, or none",
     ),
+    // Server Scripts' HTTP requests (Roblox parity RP-05).
+    rule(
+        "shield.script.http",
+        Category::Network,
+        "an HTTP request a server Script made, or that the allowlist refused",
+    ),
 ];
 
 /// The engine's rule named `name`, if it is one.

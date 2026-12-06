@@ -25,7 +25,7 @@ Values that aren't Instances, such as Vector3, Transform and Signal.
 | [ActionService](types/ActionService.md) | Functions bound to inputs, from `game:GetService("ActionService")`. |
 | [RunService](types/RunService.md) | The game's frame loop, from `game:GetService("RunService")`. |
 | [Cleanup](types/Cleanup.md) | Destroys Instances later without waiting, from `game:GetService("Cleanup")`. |
-| [HttpService](types/HttpService.md) | JSON and GUIDs, from `game:GetService("HttpService")`. |
+| [HttpService](types/HttpService.md) | JSON and GUIDs, from `game:GetService("HttpService")`, on both sides; and in Scripts on a dedicated server, HTTP requests to the hosts the game's allowlist names (`multiplayer.http_allow` in `axcenity.json`, or Settings > This project > Multiplayer and Steam). |
 | [PhysicsService](types/PhysicsService.md) | Collision groups, from `game:GetService("PhysicsService")`. |
 | [RaycastParams](types/RaycastParams.md) | Which parts `world:Raycast`, `Spherecast`, `Blockcast` and `Shapecast` find, from `RaycastParams.new()`. |
 | [OverlapParams](types/OverlapParams.md) | Which parts `world:GetPartBoundsInBox`, `GetPartBoundsInRadius` and `GetPartsInPart` list, from `OverlapParams.new()`. |

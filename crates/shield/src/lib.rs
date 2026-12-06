@@ -112,6 +112,8 @@ pub const JOIN_BANNED: &str = "shield.join.banned";
 /// The rule the host's own game's signature check is recorded under
 /// (Phase 7).
 pub const CONTENT_SIGNATURE: &str = "shield.content.signature";
+/// The rule a server Script's HTTP request is recorded under (RP-05).
+pub const SCRIPT_HTTP: &str = "shield.script.http";
 /// Who decided an order a game's server Script gave (`ShieldService`,
 /// Phase 8), as its evidence and its ban say.
 pub const SCRIPT: &str = "script";
@@ -732,6 +734,26 @@ impl Shield {
         )
         .with("sound", EvidenceValue::Bool(sound));
         self.record(at, &nobody(), finding, Outcome::Reported);
+    }
+
+    /// Keeps a server Script's HTTP request (RP-05) as evidence: `detail`
+    /// is the method, the URL without its query, and what came of it;
+    /// `sent` is false for one the allowlist or a cap refused. Information:
+    /// it's the game's own doing, never a player's.
+    pub fn record_script_http(&mut self, at: Moment, detail: &str, sent: bool) {
+        let finding = Finding::new(
+            crate::catalogue::rule_id(SCRIPT_HTTP),
+            Category::Network,
+            Severity::Info,
+            Confidence::Certain,
+            detail,
+        );
+        let outcome = if sent {
+            Outcome::Allowed
+        } else {
+            Outcome::Rejected
+        };
+        self.record(at, &nobody(), finding, outcome);
     }
 
     pub fn evidence(&self) -> &Evidence {

@@ -324,6 +324,12 @@ pub struct Multiplayer {
     /// from, and codes are looked up on, unless `--relay` names another.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub relay: Option<String>,
+    /// The hosts the game's server Scripts may send HTTP requests to
+    /// (`HttpService:Request`, Roblox parity RP-05), such as
+    /// `"api.example.com"` or `"*.example.com"`; `axcenity_fetch::Rules`
+    /// reads them. Empty allows none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub http_allow: Vec<String>,
 }
 
 fn default_show_splash() -> bool {

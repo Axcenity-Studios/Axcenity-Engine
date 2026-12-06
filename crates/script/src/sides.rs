@@ -259,6 +259,14 @@ pub const SIDE_ONLY_APIS: &[SideOnlyApi] = &[
                   there",
     },
     SideOnlyApi {
+        name: "HttpService:Request",
+        side: Side::Server,
+        because: "HTTP requests go out from the game's server to the hosts its allowlist names, \
+                  and a player's device is never trusted with that",
+        instead: "ask the server with a NetworkFunction's InvokeServer, and make the request \
+                  there",
+    },
+    SideOnlyApi {
         name: "HubService",
         side: Side::Server,
         because: "it's the game's servers talking to each other, which a player's device is never \

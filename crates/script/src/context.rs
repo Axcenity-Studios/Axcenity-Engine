@@ -365,6 +365,7 @@ impl Context {
         }
         crate::database::forget_script(&self.lua, script);
         crate::hub_memory::forget_script(&self.lua, script);
+        crate::http_out::forget_script(&self.lua, script);
         if let Some(mut jobs) = self
             .lua
             .app_data_mut::<crate::content_provider::PreloadJobs>()
@@ -554,6 +555,7 @@ impl Context {
             crate::csg::step(&self.lua);
             crate::database::poll(&self.lua);
             crate::hub_service::poll(&self.lua);
+            crate::http_out::poll(&self.lua);
             crate::content_provider::step(&self.lua);
             crate::system::step(&self.lua);
             crate::decals::step(&self.lua);

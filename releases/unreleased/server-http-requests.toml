@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "networking"
+title = "Server Scripts can send HTTP requests to the game's allowlisted hosts"
+details = "On a dedicated server, Scripts can call webhooks and the game's own back end with HttpService:Request({ Url, Method, Headers, Body }), HttpService:Get(url) and HttpService:Post(url, body). Only hosts in the game's HTTP allowlist (Settings > This project > Multiplayer and Steam, or multiplayer.http_allow in axcenity.json) can be reached: a name such as api.example.com, *.example.com for its subdomains, a port, http:// to allow plain HTTP, or an IP address for a server on your own network. A host's name never reaches a private address, redirects aren't followed, and requests take at most 10 seconds and 4 MB. Every request is kept in the server's Shield evidence. ClientScripts, the player and the editor's Play don't make requests."
+features = ["networking.dedicated-server", "scripting.scripts"]
+fixes = []
+introduces_issues = []
+prs = [828]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -1,6 +1,7 @@
 //! Settings > This project > Multiplayer and Steam (player-hosted SH5): the
 //! relay a built game's hosts get join codes from, and the game's Steam App
-//! ID and how it hosts there, kept in the manifest (`multiplayer`, `steam`).
+//! ID and how it hosts there, and the hosts its server Scripts may send HTTP
+//! requests to (RP-05), kept in the manifest (`multiplayer`, `steam`).
 //! Settings > External tools > Steamworks SDK: the developer's own SDK
 //! folder, which Build Game copies Valve's library from.
 
@@ -11,6 +12,10 @@ use axcenity_project::{Multiplayer, SteamApp};
 /// The section's fields as typed, before they're saved.
 pub(crate) struct MultiplayerDraft {
     relay: String,
+    /// `multiplayer.http_allow`, one host a line.
+    http_allow: String,
+    /// Why the allowlist typed can't be saved.
+    http_problem: Option<String>,
     app_id: String,
     also_direct: bool,
     /// Why the App ID typed can't be saved.
@@ -21,12 +26,32 @@ impl MultiplayerDraft {
     pub(crate) fn new(multiplayer: &Multiplayer, steam: Option<&SteamApp>) -> MultiplayerDraft {
         MultiplayerDraft {
             relay: multiplayer.relay.clone().unwrap_or_default(),
+            http_allow: multiplayer.http_allow.join("\n"),
+            http_problem: None,
             app_id: steam
                 .map(|steam| steam.app_id.to_string())
                 .unwrap_or_default(),
             also_direct: steam.is_some_and(|steam| steam.also_direct),
             app_id_problem: None,
         }
+    }
+
+    /// The multiplayer settings the fields say, or why the allowlist can't
+    /// be saved.
+    fn multiplayer(&self) -> Result<Multiplayer, String> {
+        let relay = self.relay.trim();
+        let http_allow: Vec<String> = self
+            .http_allow
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .map(str::to_owned)
+            .collect();
+        axcenity_fetch::Rules::parse(&http_allow)?;
+        Ok(Multiplayer {
+            relay: (!relay.is_empty()).then(|| relay.to_owned()),
+            http_allow,
+        })
     }
 
     /// The Steam settings the fields say: `Ok(None)` without an App ID.
@@ -87,6 +112,24 @@ impl EditorApp {
                         );
                     save_relay = relay.lost_focus();
                     ui.end_row();
+                    ui.label("HTTP allowlist");
+                    let allow = ui
+                        .add(
+                            egui::TextEdit::multiline(&mut draft.http_allow)
+                                .desired_width(220.0)
+                                .desired_rows(2)
+                                .hint_text("None: no HTTP requests"),
+                        )
+                        .tip(
+                            "The hosts the game's server Scripts may send HTTP requests to \
+                             (HttpService:Request), one a line: api.example.com, \
+                             *.example.com for its subdomains, :8443 for another port, \
+                             http:// in front to allow plain HTTP. A name never reaches a \
+                             private address; for a server on your own network, list its IP \
+                             address.",
+                        );
+                    save_relay |= allow.lost_focus();
+                    ui.end_row();
                     ui.label("Steam App ID");
                     let app_id = ui
                         .add(
@@ -121,13 +164,18 @@ impl EditorApp {
         if let Some(problem) = &draft.app_id_problem {
             ui.colored_label(palette.error, problem);
         }
+        if let Some(problem) = &draft.http_problem {
+            ui.colored_label(palette.error, problem);
+        }
         let mut saved = Vec::new();
         if save_relay {
-            let relay = draft.relay.trim();
-            let multiplayer = Multiplayer {
-                relay: (!relay.is_empty()).then(|| relay.to_owned()),
-            };
-            saved.push(axcenity_project::set_multiplayer(&folder, &multiplayer));
+            match draft.multiplayer() {
+                Ok(multiplayer) => {
+                    draft.http_problem = None;
+                    saved.push(axcenity_project::set_multiplayer(&folder, &multiplayer));
+                }
+                Err(problem) => draft.http_problem = Some(problem),
+            }
         }
         if save_steam {
             match draft.steam() {
@@ -238,6 +286,7 @@ mod tests {
         let kept = MultiplayerDraft::new(
             &Multiplayer {
                 relay: Some("relay.example:47810".to_owned()),
+                http_allow: vec!["api.example.com".to_owned()],
             },
             Some(&SteamApp {
                 app_id: 480,
@@ -246,5 +295,14 @@ mod tests {
         );
         assert_eq!(kept.relay, "relay.example:47810");
         assert_eq!(kept.app_id, "480");
+        // The allowlist is kept when the relay is saved, one host a line.
+        let mut kept = kept;
+        kept.http_allow = "api.example.com\n\n  *.hooks.example.org  \n".to_owned();
+        assert_eq!(
+            kept.multiplayer().unwrap().http_allow,
+            ["api.example.com", "*.hooks.example.org"]
+        );
+        kept.http_allow = "example.com/path".to_owned();
+        assert!(kept.multiplayer().unwrap_err().contains("not a path"));
     }
 }
