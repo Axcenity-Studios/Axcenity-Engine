@@ -116,6 +116,8 @@ pub(super) const GROUPS: [(&str, &[&str]); 39] = [
             "InvertOpacity",
             "EmissiveStrength",
             "ParallaxDepth",
+            "ClearCoat",
+            "ClearCoatRoughness",
         ],
     ),
     (

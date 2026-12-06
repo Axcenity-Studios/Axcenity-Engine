@@ -2394,6 +2394,23 @@ fn hair_uniform(hair: &HairShading) -> [[f32; 4]; SURFACE_PARAMETERS] {
     params
 }
 
+/// A standard material's clear coat, in the toon values' place, which the
+/// standard shading reads nothing else from but the height map's depth
+/// (`y`): its strength in `x`, its roughness in `w` (lighting.wgsl's
+/// `clear_coat`). None on a leaf, which is lit apart (`lit_leaf`).
+fn clear_coat_uniform(material: &Material) -> [f32; 4] {
+    let coat = material.clear_coat.clamp(0.0, 1.0);
+    if coat <= 0.0 || material.translucency > 0.0 || material.terrain.is_some() {
+        return [0.0; 4];
+    }
+    [
+        coat,
+        0.0,
+        0.0,
+        material.clear_coat_roughness.clamp(0.0, 1.0),
+    ]
+}
+
 /// [`MapsUniform::shading`] and [`MapsUniform::toon`] for `material`.
 /// Water draws its own way, as standard.
 fn shading_uniform(material: &Material) -> ([f32; 4], [f32; 4]) {
@@ -2410,7 +2427,7 @@ fn shading_uniform(material: &Material) -> ([f32; 4], [f32; 4]) {
                 // Its `keeps_leaves`: the Season leaves it be.
                 if material.evergreen { 1.0 } else { 0.0 },
             ],
-            [0.0; 4],
+            clear_coat_uniform(material),
         ),
         Shading::Unlit => ([SHADING_UNLIT, 0.0, 0.0, 0.0], [0.0; 4]),
         // hair.wgsl: which maps are bound (1 the atlas data, 2 the flow)
@@ -2530,6 +2547,7 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
     if textures.iter().all(Option::is_none)
         && params == [[0.0; 4]; SURFACE_PARAMETERS]
         && shading == [SHADING_STANDARD, 0.0, 0.0, 0.0]
+        && toon == [0.0; 4]
         && outline[3] == 0.0
     {
         return MaterialKey::default();
@@ -2539,7 +2557,7 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
     // `with_parallax`).
     let height = parallax_height(&item.material);
     if height.is_some() {
-        toon = [0.0, item.material.maps.parallax_depth, 0.0, 0.0];
+        toon[1] = item.material.maps.parallax_depth;
     }
     let maps = &item.material.maps;
     let mask = |map: &Option<ChannelMap>| {

@@ -33,7 +33,9 @@ struct Maps {
     // hair and cloth, see skin.wgsl, hair.wgsl and cloth.wgsl; for
     // standard, y: a leaf's translucency.
     shading: vec4<f32>,
-    // x: toon's rim light. Cloth's sheen colour (cloth.wgsl).
+    // x: toon's rim light. Cloth's sheen colour (cloth.wgsl). For
+    // standard: x its clear coat, y its height map's depth, w the coat's
+    // roughness.
     toon: vec4<f32>,
     // The outline's linear color, then its width (0: none) in pixels of a
     // view 1080 pixels tall.
@@ -1008,6 +1010,8 @@ fn lit_pixel(
             // Its own relief shades slanting sunlight in its cracks.
             micro_open = mapped;
         }
+        // Its clear coat, if any (`clear_coat_uniform`).
+        clear_coat = maps.toon.xw;
         // A tree's bark greys where its mask says it's weathered.
         var base_color = shaded.base_color;
         if foliage {

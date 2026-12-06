@@ -2814,6 +2814,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::SurfaceAppearance,
+        "ClearCoat",
+        "A clear varnish over the surface, 0 (none) to 1: car paint, lacquered wood, a polished floor. The coat gives a sharp white reflection of the light and sky on top of the colour, smooth even where the NormalMap is bumpy. 0 keeps the model's or material file's own coat.",
+    ),
+    (
+        ClassName::SurfaceAppearance,
+        "ClearCoatRoughness",
+        "How blurred the clear coat's reflection is, 0 (a mirror) to 1. Only with ClearCoat above 0.",
+    ),
+    (
+        ClassName::SurfaceAppearance,
         "Tiling",
         "How many times as often the maps repeat, across and down: `Vector2.new(2, 2)` repeats them twice as often. On a Part, on top of its TileSize.",
     ),

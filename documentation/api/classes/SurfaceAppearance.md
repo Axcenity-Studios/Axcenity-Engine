@@ -190,6 +190,22 @@ SurfaceAppearance.ParallaxDepth: number
 
 Units from the HeightMap's lightest to its darkest, 0 to 0.5 (0 keeps the surface flat). Fades out past about 40 units from the camera.
 
+#### ClearCoat
+
+```luau
+SurfaceAppearance.ClearCoat: number
+```
+
+A clear varnish over the surface, 0 (none) to 1: car paint, lacquered wood, a polished floor. The coat gives a sharp white reflection of the light and sky on top of the colour, smooth even where the NormalMap is bumpy. 0 keeps the model's or material file's own coat.
+
+#### ClearCoatRoughness
+
+```luau
+SurfaceAppearance.ClearCoatRoughness: number
+```
+
+How blurred the clear coat's reflection is, 0 (a mirror) to 1. Only with ClearCoat above 0.
+
 #### Tiling
 
 ```luau

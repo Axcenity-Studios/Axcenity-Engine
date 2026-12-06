@@ -16,6 +16,7 @@ mod camera_probe;
 mod camera_view;
 mod card_set;
 mod character_models_evidence;
+mod clear_coat;
 mod cloth;
 mod clouds;
 mod color_grading;
