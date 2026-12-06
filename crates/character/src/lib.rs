@@ -1474,6 +1474,39 @@ fn in_ragdoll(world: &World, id: InstanceId) -> bool {
     false
 }
 
+/// The parts a character's feet are measured from, for how fast it walks
+/// (engine improvement E3): its root part alone (the Model's PrimaryPart,
+/// else its `HumanoidRootPart`), as the controller measures the body, so
+/// what it carries or has parented to it (a magazine in the hand) doesn't
+/// move its feet. With no root part, its [`body_parts`] less those that are
+/// Massless and don't collide, unless that leaves none.
+pub fn feet_parts(world: &World, holder: InstanceId) -> Vec<InstanceId> {
+    let parts = body_parts(world, holder);
+    let root = world
+        .get(holder)
+        .and_then(|model| model.property("PrimaryPart"))
+        .and_then(Value::as_instance)
+        .or_else(|| world.find_first_child(holder, "HumanoidRootPart"))
+        .filter(|root| parts.contains(root));
+    if let Some(root) = root {
+        return vec![root];
+    }
+    let flag = |id: InstanceId, name: &str| {
+        world
+            .get(id)
+            .and_then(|part| part.property(name))
+            .and_then(Value::as_bool)
+    };
+    let solid: Vec<InstanceId> = parts
+        .iter()
+        .copied()
+        .filter(|&id| {
+            !(flag(id, "Massless") == Some(true) && flag(id, "CanCollide") == Some(false))
+        })
+        .collect();
+    if solid.is_empty() { parts } else { solid }
+}
+
 /// The parts of the character `holder` is: a Model's Part and MeshPart
 /// descendants, or a Part or MeshPart and the parts inside it, leaving out
 /// a Ragdoll's bodies (Phase 41: they follow the animation, or physics)

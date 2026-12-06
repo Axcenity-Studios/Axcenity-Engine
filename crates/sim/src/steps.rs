@@ -449,11 +449,17 @@ fn footsteps(ctx: &mut FrameCtx) {
     );
 }
 
-/// Tools in hand follow the posed hands, and a camera at the eyes the
-/// posed eyes (`Controllers::place_eyes`).
+/// Tools in hand follow the posed hands, then IKControls that reach into
+/// a held Tool (a support hand on its grip) are solved where it is now
+/// (E2), and a camera at the eyes follows the posed eyes
+/// (`Controllers::place_eyes`).
 fn tools_place(ctx: &mut FrameCtx) {
     let sim = ctx.io.sim();
     axcenity_gameplay::place_tools(&mut sim.scripts, &mut sim.world, sim.animators.poses());
+    if sim.animators.solve_held_ik(&mut sim.world, &sim.assets) {
+        // A chain that reached through the right arm moved the hand.
+        axcenity_gameplay::place_tools(&mut sim.scripts, &mut sim.world, sim.animators.poses());
+    }
     sim.characters
         .place_eyes(&sim.world, &sim.assets, sim.animators.poses());
     ctx.io.flush_output();

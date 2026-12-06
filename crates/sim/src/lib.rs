@@ -8,6 +8,7 @@
 //! [`HostIo`], so this crate stays free of the renderer and the window.
 //! The order is written down in `docs/architecture/frame-loop.md`.
 
+pub mod acoustics;
 pub mod footsteps;
 mod host;
 pub mod occlusion;
@@ -23,6 +24,8 @@ mod footsteps_tests;
 #[cfg(test)]
 mod golden;
 #[cfg(test)]
+mod held_ik_tests;
+#[cfg(test)]
 mod memory_tests;
 
 use axcenity_anim::Animators;
@@ -34,6 +37,7 @@ use axcenity_nav::Agents;
 use axcenity_physics::Physics;
 use axcenity_script::ScriptRuntime;
 
+pub use acoustics::{Acoustics, RoomReverb};
 /// The [`ScriptRuntime`] every host runs: the scripting core with the
 /// `gameplay` crate's systems added (roadmap L7). Hosts build theirs with
 /// this, never `ScriptRuntime::new`, or scripts miss services such as
@@ -62,11 +66,22 @@ pub struct Sim {
     /// The walls between each spatial Sound and the listener (roadmap
     /// G8); hosts with audio step it and pass it on.
     pub occlusion: Occlusion,
+    /// The room round the listener, heard (`SoundService.AutoReverb`);
+    /// hosts with audio step it and pass it on.
+    pub acoustics: Acoustics,
     /// Characters' footstep sounds, found by the `footsteps` step; hosts
     /// play them with what scripts asked for ([`Sim::take_sound_actions`]).
     pub footsteps: Footsteps,
     /// The world's Climate, moved on by the `climate` step.
     pub climate: axcenity_core::climate::ClimateSim,
+}
+
+/// The game's Animators: feet find the ground, and IKControls that reach
+/// into a held Tool are solved after the Tools are placed (E2).
+fn game_animators() -> Animators {
+    let mut animators = Animators::with_ground(axcenity_character::foot_ground);
+    animators.set_defer_held_ik(true);
+    animators
 }
 
 impl Sim {
@@ -84,9 +99,10 @@ impl Sim {
             physics: Physics::with_assets(assets.clone()),
             characters: Controllers::default(),
             agents,
-            animators: Animators::with_ground(axcenity_character::foot_ground),
+            animators: game_animators(),
             assets,
             occlusion: Occlusion::default(),
+            acoustics: Acoustics::default(),
             footsteps: Footsteps::default(),
             climate: Default::default(),
         }
@@ -110,7 +126,7 @@ impl Sim {
         self.climate.reset();
         self.agents = Agents::default();
         axcenity_gameplay::share_nav_mesh(&self.scripts, self.agents.nav_mesh());
-        self.animators = Animators::with_ground(axcenity_character::foot_ground);
+        self.animators = game_animators();
         self.animators.update(&mut self.world, &self.assets, 0.0);
     }
 

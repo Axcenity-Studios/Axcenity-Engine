@@ -1296,6 +1296,11 @@ impl ClassName {
                 // listener muffle it: quieter and duller with each wall
                 // (roadmap G8).
                 ("Occlusion", Value::Bool(true)),
+                // On, the room round the listener is heard: rays out from
+                // it find how closed in, how big and how hard it is, and
+                // spatial Sounds take that reverb wherever no ReverbZone
+                // says otherwise (`sim::acoustics`).
+                ("AutoReverb", Value::Bool(true)),
                 // On, characters' feet make footstep sounds by the ground
                 // they land on and the weather there (`sim::footsteps`).
                 ("Footsteps", Value::Bool(true)),
@@ -3585,6 +3590,19 @@ impl ClassName {
                 // RemoteEvent inside it are the sender's shots, tested
                 // against moving parts where that player saw them.
                 ("LagCompensated", Value::Bool(false)),
+                // E1: how it's held. A clip played over the holder's
+                // animation on the bones HoldBones names ("Arms",
+                // "UpperBody" or "All"); empty plays none.
+                ("HoldAnimation", Value::String(String::new())),
+                ("HoldBones", Value::String("Arms".into())),
+                // The Attachment the left hand reaches for. Empty is an
+                // Attachment in it named "SupportGrip"; none, no reach.
+                ("SupportGrip", Value::Instance(None)),
+                // How far the left hand reaches for it, 0 to 1 (0 frees
+                // the hand, for a reload).
+                ("SupportHand", Value::Number(1.0)),
+                // Seconds the hold and the support hand ease in and out.
+                ("HoldBlendTime", Value::Number(0.2)),
             ],
             ClassName::Inventory => vec![
                 // How many Tools it holds; touching more leaves them.

@@ -249,7 +249,7 @@ fn drive_through_wall(
             .unwrap();
         let owned = Owned {
             motion: Motion {
-                time: 0.0,
+                time: (n + 1) as f64 / 60.0,
                 parts: vec![(car.to_bits(), PartState::of(&moved, car).unwrap())],
             },
             ..Owned::default()
@@ -324,7 +324,7 @@ fn a_games_owned_part_speed_decides() {
             .unwrap();
         let owned = Owned {
             motion: Motion {
-                time: 0.0,
+                time: (n + 1) as f64 / 10.0,
                 parts: vec![(car.to_bits(), PartState::of(&moved, car).unwrap())],
             },
             ..Owned::default()

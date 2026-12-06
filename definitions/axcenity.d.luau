@@ -6562,6 +6562,16 @@ declare extern type Tool extends Instance with
 	Item: string
 	--- If true, the server's `world:Raycast` calls in handlers of a NetworkEvent inside this Tool are lag compensated for the Player who fired it, until the handler first waits (see RaycastParams.CompensateFor).
 	LagCompensated: boolean
+	--- A clip (`*.anim.json`) the holder plays over its own animation while the Tool is in hand, on the bones HoldBones names: the grip, the wrists and the fingers that hold this Tool. It fades in and out over HoldBlendTime. Empty plays none.
+	HoldAnimation: string
+	--- The bones HoldAnimation moves: "Arms" (both arms from the shoulders to the fingertips), "UpperBody" (the spine and everything above it, for a stance) or "All".
+	HoldBones: string
+	--- The Attachment in the Tool the holder's left hand reaches for (a pistol's support grip, a rifle's handguard), solved after the Tool is in the right hand so the hand is on it as drawn. nil uses an Attachment in the Tool named "SupportGrip"; with none, the left hand is left to the animation.
+	SupportGrip: Instance?
+	--- How far the left hand reaches for SupportGrip, 0 to 1; it eases there over HoldBlendTime. Set 0 to take the hand off (to fetch a magazine) and 1 to put it back.
+	SupportHand: number
+	--- Seconds HoldAnimation and the support hand take to ease in and out when the Tool is equipped, put away or SupportHand changes.
+	HoldBlendTime: number
 	--- Fires when it goes into the hand: Equip, the hotbar, or a save slot loading with it in hand.
 	Equipped: Signal
 	--- Fires when it leaves the hand: put away, another equipped, dropped or removed.
@@ -6796,8 +6806,10 @@ end
 
 --- The service that holds the SoundGroups, the game's audio buses. Its groups' volumes are saved with the world in save slots. When a group is UserAdjustable, the game has an AudioSettings Screen in the World (made when it starts, hidden until a script sets its Enabled) with a slider for UserGameSettings.MasterVolume and one for each of those groups.
 declare extern type SoundService extends Instance with
-	--- If true (the default), solid parts between a spatial sound and the camera muffle it: each wall, up to three, halves it and takes off more of the highs.
+	--- If true (the default), anchored solid parts and Terrain between a spatial sound and the camera muffle it, each by its Material and thickness: a thin glass pane or cloth a little, a brick or concrete wall as much as one and a half plain walls, a thick one more (up to three walls' worth). Each wall's worth halves it and takes off more of the highs.
 	Occlusion: boolean
+	--- If true (the default), the room round the camera is heard: rays out from it find how closed in, how big and how hard (by Material: stone and concrete ring, wood less, fabric and sand soak it up) it is, and every spatial sound takes that reverb, fading over 0.4 seconds as the camera moves from room to room. Out in the open there's none. A ReverbZone the camera is in always wins.
+	AutoReverb: boolean
 	--- If true (the default), characters' feet make footstep sounds as they land: by what they step on (the part's Material, MaterialVariant or a FootstepSurface attribute, or the Terrain layer) and the weather there, so the same path sounds dry, wet and squelchy in rain, or crunchy in snow. A Folder named Footsteps in SoundService with Sounds named after a set (Concrete, Wood, Metal, Grass, Dirt, Gravel, Sand, Snow, Fabric, Wet, Splash, Mud) replaces that set's built-in recordings; a SoundGroup named Footsteps in SoundService is what they play through. A character with the attribute Footsteps false is silent.
 	Footsteps: boolean
 	--- How loud footsteps are (a multiplier like Sound.Volume, 1 by default). A character's FootstepVolume attribute multiplies it again.

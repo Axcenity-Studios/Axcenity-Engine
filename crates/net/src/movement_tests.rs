@@ -260,7 +260,7 @@ fn an_owned_part_may_go_as_fast_as_physics_takes_it_but_not_faster() {
     .unwrap();
     let owned = Owned {
         motion: Motion {
-            time: 0.0,
+            time: 4.0 / 60.0,
             parts: vec![(car.to_bits(), PartState::of(&fell, car).unwrap())],
         },
         ..Owned::default()
@@ -277,7 +277,7 @@ fn an_owned_part_may_go_as_fast_as_physics_takes_it_but_not_faster() {
                 .unwrap();
             let owned = Owned {
                 motion: Motion {
-                    time: 0.0,
+                    time: n as f64 / 60.0,
                     parts: vec![(car.to_bits(), PartState::of(&moved, car).unwrap())],
                 },
                 ..Owned::default()
@@ -358,6 +358,10 @@ fn a_seat_claimed_out_of_reach_or_disabled_is_refused_and_flagged() {
     let mut check = CharacterCheck::default();
     let mut claim = |world: &mut World, seat: Option<InstanceId>, now: f64| {
         let owned = Owned {
+            motion: Motion {
+                time: now,
+                parts: Vec::new(),
+            },
             seat: seat.map(InstanceId::to_bits),
             ..Owned::default()
         };
@@ -421,11 +425,15 @@ fn a_seat_someone_else_just_took_is_refused_without_a_flag() {
         frame: 0.0,
     };
     let mut check = CharacterCheck::default();
-    let owned = |seat: Option<InstanceId>| Owned {
+    let owned = |seat: Option<InstanceId>, time: f64| Owned {
+        motion: Motion {
+            time,
+            parts: Vec::new(),
+        },
         seat: seat.map(InstanceId::to_bits),
         ..Owned::default()
     };
-    let received = check.receive(world, &assets, &sender, &owned(Some(near)), 1.0);
+    let received = check.receive(world, &assets, &sender, &owned(Some(near), 1.0), 1.0);
     assert_eq!(
         received.refused.map(|refusal| refusal.reason),
         Some(crate::movement::SEAT_REFUSED),
@@ -444,7 +452,7 @@ fn a_seat_someone_else_just_took_is_refused_without_a_flag() {
         let now = 2.0 + f64::from(n);
         let seat = (n % 2 == 0).then_some(near);
         let flag = check
-            .receive(world, &assets, &sender, &owned(seat), now)
+            .receive(world, &assets, &sender, &owned(seat, now), now)
             .flag;
         assert!(flag.is_none(), "{n}");
     }

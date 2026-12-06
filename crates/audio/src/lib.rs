@@ -149,7 +149,10 @@ pub struct GameAudio {
     monitor: Monitor,
     /// The walls between each spatial Sound and the listener, as the host
     /// last found them ([`set_walls`](Self::set_walls)).
-    walls: HashMap<InstanceId, u32>,
+    walls: HashMap<InstanceId, f32>,
+    /// The room reverb the host heard around the listener, and how far
+    /// in it is ([`set_auto_reverb`](Self::set_auto_reverb)).
+    auto_reverb: Option<(Reverb, f64)>,
     /// Tests: opens the output in place of the device.
     #[cfg(test)]
     open: Option<fn() -> Result<AudioEngine, AudioError>>,
@@ -204,6 +207,7 @@ impl GameAudio {
         };
         engine.monitor.clone_from(&self.monitor);
         engine.walls.clone_from(&self.walls);
+        engine.auto_reverb = self.auto_reverb;
         engine.set_listener(listener);
         for action in actions {
             if let Err(err) = engine.apply(action, world, assets) {
@@ -214,11 +218,21 @@ impl GameAudio {
         update
     }
 
-    /// The solid parts between each spatial Sound and the listener (up to
+    /// The walls between each spatial Sound and the listener, in plain walls
+    /// (each by its material and thickness, [`mix::wall_weight`]; up to
     /// [`mix::MAX_WALLS`]), found by the host's rays (`sim::Occlusion`).
     /// A Sound left out has none. Applied from the next update.
-    pub fn set_walls(&mut self, walls: &HashMap<InstanceId, u32>) {
+    pub fn set_walls(&mut self, walls: &HashMap<InstanceId, f32>) {
         self.walls.clone_from(walls);
+    }
+
+    /// The reverb of the room around the listener, as the host's rays heard
+    /// it (`sim::Acoustics`, on with SoundService `AutoReverb`), and how far
+    /// in (0 out in the open, 1 shut in). Spatial Sounds take it while the
+    /// listener is in no ReverbZone; a zone always wins. Applied from the
+    /// next update.
+    pub fn set_auto_reverb(&mut self, auto: Option<(Reverb, f64)>) {
+        self.auto_reverb = auto;
     }
 
     /// Moves the listener without starting or stopping anything. Used after
@@ -463,6 +477,24 @@ struct Bus {
 /// and its effects' shapes.
 type BusShape = Vec<(InstanceId, Option<InstanceId>, Vec<EffectShape>)>;
 
+/// Seconds the room reverb heard around the listener takes to move to a
+/// new room ([`GameAudio::set_auto_reverb`]).
+pub const AUTO_FADE: f64 = 0.4;
+
+/// Whether two reverbs, each `blend` of the way in, sound alike enough
+/// that moving from one to the other isn't worth a new fade: decay within
+/// 8%, wet within 1 dB, density within 0.1 and blend within 0.05.
+fn hears_alike(a: Reverb, a_blend: f64, b: Reverb, b_blend: f64) -> bool {
+    if a_blend == 0.0 && b_blend == 0.0 {
+        return true;
+    }
+    (a_blend - b_blend).abs() < 0.05
+        && (a.decay_time / b.decay_time.max(0.01) - 1.0).abs() < 0.08
+        && (a.wet_level - b.wet_level).abs() < 1.0
+        && (a.density - b.density).abs() < 0.1
+        && a.dry_level == b.dry_level
+}
+
 /// The ReverbZone reverb the spatial Sounds have now.
 struct ZoneMix {
     /// The zone the listener is in.
@@ -499,7 +531,9 @@ pub struct AudioEngine<B: Backend = DefaultBackend> {
     zone: ZoneMix,
     monitor: Monitor,
     /// The walls in front of each spatial Sound ([`GameAudio::set_walls`]).
-    walls: HashMap<InstanceId, u32>,
+    walls: HashMap<InstanceId, f32>,
+    /// The room reverb heard around the listener ([`GameAudio::set_auto_reverb`]).
+    auto_reverb: Option<(Reverb, f64)>,
     /// A file heard on its own, from no Sound ([`AudioEngine::play_file`]).
     file: Option<StaticSoundHandle>,
     /// Sounds played at a place, belonging to no Sound
@@ -577,6 +611,7 @@ where
             },
             monitor: Monitor::default(),
             walls: HashMap::new(),
+            auto_reverb: None,
             file: None,
             one_shots: Vec::new(),
         })
@@ -793,7 +828,7 @@ where
         let gain = settings
             .roll_off
             .gain(distance, settings.min_distance, settings.max_distance);
-        let (kept, cutoff) = mix::muffle(self.walls.get(&id).copied().unwrap_or(0));
+        let (kept, cutoff) = mix::muffle(self.walls.get(&id).copied().unwrap_or(0.0));
         (gain * kept, cutoff)
     }
 
@@ -907,28 +942,29 @@ where
 
     /// Blends the reverb of the ReverbZone the listener is in onto every
     /// spatial Sound, over the zone's `FadeTime`, and out again over it
-    /// when the listener leaves.
+    /// when the listener leaves. Out of every zone, the room reverb the host
+    /// heard ([`GameAudio::set_auto_reverb`]) takes its place, over
+    /// [`AUTO_FADE`]; it only moves once it has changed enough to hear.
     fn sync_zone(&mut self, world: &World) {
         let zone = mix::zone_at(world, self.listener_position);
-        let same = match zone {
-            Some(zone) => self.zone.zone == Some(zone.id) && self.zone.reverb == zone.reverb,
-            None => self.zone.zone.is_none(),
+        let (id, reverb, blend, fade_time) = match (zone, self.auto_reverb) {
+            (Some(zone), _) => (Some(zone.id), zone.reverb, 1.0, zone.fade_time),
+            (None, Some((reverb, blend))) => (None, reverb, blend.clamp(0.0, 1.0), AUTO_FADE),
+            (None, None) => (None, self.zone.reverb, 0.0, self.zone.fade_time),
         };
+        let same = self.zone.zone == id
+            && if id.is_some() {
+                self.zone.reverb == reverb
+            } else {
+                hears_alike(self.zone.reverb, self.zone.blend, reverb, blend)
+            };
         if same {
             return;
         }
-        match zone {
-            Some(zone) => {
-                self.zone.zone = Some(zone.id);
-                self.zone.reverb = zone.reverb;
-                self.zone.blend = 1.0;
-                self.zone.fade_time = zone.fade_time;
-            }
-            None => {
-                self.zone.zone = None;
-                self.zone.blend = 0.0;
-            }
-        }
+        self.zone.zone = id;
+        self.zone.reverb = reverb;
+        self.zone.blend = blend;
+        self.zone.fade_time = fade_time;
         let tween = Tween {
             duration: Duration::from_secs_f64(self.zone.fade_time),
             ..Tween::default()

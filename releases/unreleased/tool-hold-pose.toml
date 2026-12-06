@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Tools bring their own hold pose and support-hand grip"
+details = "A Tool's HoldAnimation is a clip the character plays over its own animation while the Tool is in hand, on the arms (or the upper body, or everything, by HoldBones), so a pistol or rifle comes with its grip and finger placement. Its SupportGrip Attachment is where the left hand goes, and SupportHand (0 to 1) lets a script take the hand off for a reload and put it back. Both ease in and out over HoldBlendTime."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

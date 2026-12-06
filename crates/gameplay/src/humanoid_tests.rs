@@ -104,3 +104,68 @@ fn without_a_shared_mesh_move_to_builds_its_own() {
         other => panic!("{other:?}"),
     }
 }
+
+/// How fast the Humanoid's Animator says it walks (its `Speed`) while a
+/// carried part (a magazine taken to the hand: Massless, not colliding)
+/// moves about inside the character for a second.
+fn speed_with_a_carried_part(root: bool) -> f64 {
+    let (mut world, humanoid) = floor_and_character();
+    let model = world.get(humanoid).unwrap().parent().unwrap();
+    if root {
+        let body = world.get(model).unwrap().children()[0];
+        world.set_name(body, "HumanoidRootPart").unwrap();
+    }
+    let animator = child(&mut world, ClassName::Animator, model);
+    world
+        .animator_mut(animator)
+        .unwrap()
+        .parameters
+        .insert("Speed".into(), axcenity_core::Parameter::Number(0.0));
+    let magazine = child(&mut world, ClassName::Part, model);
+    set(&mut world, magazine, "Massless", Value::Bool(true));
+    set(&mut world, magazine, "CanCollide", Value::Bool(false));
+    set(
+        &mut world,
+        magazine,
+        "Size",
+        Value::Vector3(Vector3::new(0.1, 0.4, 0.2)),
+    );
+    let mut humanoids = Humanoids::default();
+    let mut fastest: f64 = 0.0;
+    for frame in 0..60 {
+        // Out from the body and back, about 0.67 units, as a reload moves
+        // it from the well to the pouch.
+        let out = (frame as f32 / 60.0 * std::f32::consts::TAU).sin() * 0.67;
+        set(
+            &mut world,
+            magazine,
+            "Position",
+            Value::Vector3(Vector3::new(-10.0 + 1.0 + out.abs(), 2.5, out)),
+        );
+        humanoids.step(
+            &mut world,
+            &Assets::default(),
+            &Controllers::default(),
+            1.0 / 60.0,
+        );
+        if let Some(axcenity_core::Parameter::Number(speed)) =
+            world.animator(animator).unwrap().parameters.get("Speed")
+        {
+            fastest = fastest.max(*speed);
+        }
+    }
+    fastest
+}
+
+#[test]
+fn a_part_carried_inside_the_character_does_not_count_as_walking() {
+    // E3 (weapons POC L-POC-1): a magazine reparented to the character
+    // moved its feet, so Walk replaced the reload.
+    let with_root = speed_with_a_carried_part(true);
+    assert!(with_root < 0.01, "measured by the root part: {with_root}");
+    let without_root = speed_with_a_carried_part(false);
+    assert!(
+        without_root < 0.01,
+        "a Massless part that doesn't collide is left out: {without_root}"
+    );
+}

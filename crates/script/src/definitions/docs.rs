@@ -1296,7 +1296,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::SoundService,
         "Occlusion",
-        "If true (the default), solid parts between a spatial sound and the camera muffle it: each wall, up to three, halves it and takes off more of the highs.",
+        "If true (the default), anchored solid parts and Terrain between a spatial sound and the camera muffle it, each by its Material and thickness: a thin glass pane or cloth a little, a brick or concrete wall as much as one and a half plain walls, a thick one more (up to three walls' worth). Each wall's worth halves it and takes off more of the highs.",
+    ),
+    (
+        ClassName::SoundService,
+        "AutoReverb",
+        "If true (the default), the room round the camera is heard: rays out from it find how closed in, how big and how hard (by Material: stone and concrete ring, wood less, fabric and sand soak it up) it is, and every spatial sound takes that reverb, fading over 0.4 seconds as the camera moves from room to room. Out in the open there's none. A ReverbZone the camera is in always wins.",
     ),
     (
         ClassName::SoundService,
@@ -4901,6 +4906,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::Tool,
         "Item",
         "The data-table row it is, as \"table:key\" (such as \"weapons:sword\"), for scripts to read with DataService. Save slots keep it. Empty for none.",
+    ),
+    (
+        ClassName::Tool,
+        "HoldAnimation",
+        "A clip (`*.anim.json`) the holder plays over its own animation while the Tool is in hand, on the bones HoldBones names: the grip, the wrists and the fingers that hold this Tool. It fades in and out over HoldBlendTime. Empty plays none.",
+    ),
+    (
+        ClassName::Tool,
+        "HoldBones",
+        "The bones HoldAnimation moves: \"Arms\" (both arms from the shoulders to the fingertips), \"UpperBody\" (the spine and everything above it, for a stance) or \"All\".",
+    ),
+    (
+        ClassName::Tool,
+        "SupportGrip",
+        "The Attachment in the Tool the holder's left hand reaches for (a pistol's support grip, a rifle's handguard), solved after the Tool is in the right hand so the hand is on it as drawn. nil uses an Attachment in the Tool named \"SupportGrip\"; with none, the left hand is left to the animation.",
+    ),
+    (
+        ClassName::Tool,
+        "SupportHand",
+        "How far the left hand reaches for SupportGrip, 0 to 1; it eases there over HoldBlendTime. Set 0 to take the hand off (to fetch a magazine) and 1 to put it back.",
+    ),
+    (
+        ClassName::Tool,
+        "HoldBlendTime",
+        "Seconds HoldAnimation and the support hand take to ease in and out when the Tool is equipped, put away or SupportHand changes.",
     ),
     (
         ClassName::ItemContainer,

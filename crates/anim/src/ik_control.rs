@@ -215,6 +215,36 @@ pub(crate) fn apply(
     problems
 }
 
+/// Moves the bones above `end` in `pose` (of the skinned MeshPart `owner`)
+/// so `end` reaches `target`, a point in the world, mixed in by `weight`:
+/// a Position IKControl with no ChainRoot or Pole, for a held Tool's
+/// support hand (E1).
+pub(crate) fn reach(
+    world: &World,
+    owner: InstanceId,
+    rig: &Rig,
+    pose: &mut Pose,
+    end: usize,
+    target: Vec3,
+    weight: f32,
+) {
+    if weight <= 0.0 {
+        return;
+    }
+    let Some(place) = ragdoll::placement(world, owner, rig) else {
+        return;
+    };
+    let aim = place.inverse().transform_point3(target);
+    let chain = ik::chain(rig, end, DEFAULT_CHAIN, |_| true);
+    let mut solved = pose.clone();
+    ik::reach_toward(rig, &mut solved, &chain, end, aim, None);
+    if solved.iter().all(|bone| bone.rotation.is_finite()) {
+        for (bone, ik) in pose.iter_mut().zip(&solved) {
+            *bone = bone.lerp(ik, weight.min(1.0));
+        }
+    }
+}
+
 /// The world frame of `control`'s `Target`, or `None` if it has none (or
 /// it's neither a Part nor an Attachment, which is reported).
 fn target_of(

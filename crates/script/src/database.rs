@@ -152,11 +152,15 @@ impl UserData for LuaDatabaseService {
 /// values or an error at the script's line; `Update` and `Increment`
 /// loop over `get` and `put_if` here, since they call back into Lua.
 const CALLS: &str = r#"
-local running, yield, error, ask, tries, type, tostring, wait, pcall = ...
+local running, yield, error, ask, tries, type, tostring, wait, pcall, random = ...
 
 -- One Update of a key at a time on this server, so its scripts take turns
 -- instead of failing each other; other servers are what `put_if` is for.
 local updating = {}
+
+-- Seconds a conflicted Update waits at most before its first retry; later
+-- retries wait up to this times the try.
+local BACKOFF = 0.05
 
 local function finish(method, ok, ...)
     if ok then
@@ -210,7 +214,7 @@ function store.Update(name, key, change)
     end
     updating[turn] = true
     local function attempt()
-        for _ = 1, tries do
+        for attempt = 1, tries do
             local value, info = call("Update", "get", name, key)
             local new = change(value, info)
             if new == nil then
@@ -220,7 +224,10 @@ function store.Update(name, key, change)
             if done then
                 return true, new, version
             end
-            wait()
+            -- Another server wrote first. Wait a random, growing moment so
+            -- two servers updating one key in step stop colliding, and one
+            -- that keeps writing can't starve the other.
+            wait(random() * BACKOFF * attempt)
         end
         return false
     end
@@ -285,6 +292,7 @@ fn calls(lua: &Lua) -> mlua::Result<(Table, Table)> {
         return Ok((calls.store.clone(), calls.ranking.clone()));
     }
     let coroutine: Table = lua.globals().raw_get("coroutine")?;
+    let math: Table = lua.globals().raw_get("math")?;
     let ask = lua.create_function(|lua, args: MultiValue| ask(lua, args))?;
     let (wait, pcall) = task_functions(lua)?;
     let (store, ranking): (Table, Table) = lua.load(CALLS).set_name("=[engine]").call((
@@ -297,6 +305,7 @@ fn calls(lua: &Lua) -> mlua::Result<(Table, Table)> {
         lua.globals().raw_get::<Function>("tostring")?,
         wait,
         pcall,
+        math.raw_get::<Function>("random")?,
     ))?;
     lua.set_app_data(Calls {
         store: store.clone(),

@@ -1,13 +1,15 @@
 //! Which walls stand between each spatial Sound and the listener (roadmap
 //! G8). A few Sounds are checked each frame, in turn, so the cost stays
-//! the same however many Sounds play; `audio` muffles each by its count
-//! ([`axcenity_core::sound::muffle`]).
+//! the same however many Sounds play; `audio` muffles each by how many
+//! plain walls they count as ([`axcenity_core::sound::muffle`]): by each
+//! wall's material and thickness ([`axcenity_core::sound::wall_weight`],
+//! 2026-12-06; before, every wall counted one).
 
 use std::collections::HashMap;
 
 use axcenity_assets::Assets;
-use axcenity_core::sound::{MAX_WALLS, emitter_part, emitter_position};
-use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
+use axcenity_core::sound::{MAX_WALLS, emitter_part, emitter_position, wall_weight};
+use axcenity_core::{ClassName, InstanceId, Material, Value, Vector3, World};
 use axcenity_physics::QueryParams;
 
 /// The most Sounds checked in one frame. With more playing, each is
@@ -21,7 +23,7 @@ pub const RAYS_PER_SOUND: usize = MAX_WALLS as usize + 3;
 /// The walls in front of each spatial Sound, kept between frames.
 #[derive(Debug, Default)]
 pub struct Occlusion {
-    walls: HashMap<InstanceId, u32>,
+    walls: HashMap<InstanceId, f32>,
     /// Where the next frame's checks start in the list of Sounds.
     next: usize,
     /// Rays cast in the last [`step`](Self::step), for tests and stats.
@@ -37,7 +39,7 @@ impl Occlusion {
         world: &World,
         assets: &Assets,
         listener: Vector3,
-    ) -> &HashMap<InstanceId, u32> {
+    ) -> &HashMap<InstanceId, f32> {
         self.rays = 0;
         let on = world
             .get(world.sound_service())
@@ -98,8 +100,9 @@ fn in_earshot(
     (to.x * to.x + to.y * to.y + to.z * to.z < max * max).then_some((sound, at))
 }
 
-/// The anchored, solid parts a ray from `listener` to `at` passes through
-/// (up to [`MAX_WALLS`]), and the rays it took. The Sound's own object is
+/// How many plain walls the anchored, solid parts a ray from `listener`
+/// to `at` passes through count as (up to [`MAX_WALLS`] parts, each by its
+/// material and thickness), and the rays it took. The Sound's own object is
 /// passed by, and so are loose parts, which move: a character walking
 /// past shouldn't muffle the music.
 fn walls_between(
@@ -108,27 +111,50 @@ fn walls_between(
     sound: InstanceId,
     listener: Vector3,
     at: Vector3,
-) -> (u32, usize) {
+) -> (f32, usize) {
     let mut params = QueryParams {
         respect_can_collide: true,
         ..QueryParams::default()
     };
     params.filter.extend(own_object(world, sound));
     let direction = between(listener, at);
-    let mut walls = 0;
+    let mut walls = 0.0;
+    let mut parts = 0;
     let mut rays = 0;
-    while walls < MAX_WALLS && rays < RAYS_PER_SOUND {
+    while parts < MAX_WALLS && rays < RAYS_PER_SOUND {
         rays += 1;
         let Some(hit) = axcenity_physics::raycast(world, assets, listener, direction, &params)
         else {
             break;
         };
         if anchored(world, hit.instance) {
-            walls += 1;
+            parts += 1;
+            let (material, thickness) = wall_of(world, hit.instance);
+            walls += wall_weight(material, thickness);
         }
         params.filter.push(hit.instance);
     }
-    (walls, rays)
+    (walls.min(MAX_WALLS as f32), rays)
+}
+
+/// A wall's `Material` (`None` for terrain) and how thick it is: its
+/// thinnest side.
+pub(crate) fn wall_of(world: &World, part: InstanceId) -> (Option<Material>, f32) {
+    let Some(instance) = world.get(part) else {
+        return (Some(Material::Plastic), 1.0);
+    };
+    if instance.class() == ClassName::Terrain {
+        return (None, 3.0);
+    }
+    let material = match instance.property("Material") {
+        Some(Value::Material(material)) => *material,
+        _ => Material::Plastic,
+    };
+    let thickness = match instance.property("Size") {
+        Some(Value::Vector3(size)) => size.x.abs().min(size.y.abs()).min(size.z.abs()),
+        _ => 1.0,
+    };
+    (Some(material), thickness)
 }
 
 /// What a Sound belongs to: its emitter's top-level object in the
@@ -150,7 +176,7 @@ fn between(from: Vector3, to: Vector3) -> Vector3 {
     Vector3::new(to.x - from.x, to.y - from.y, to.z - from.z)
 }
 
-fn anchored(world: &World, part: InstanceId) -> bool {
+pub(crate) fn anchored(world: &World, part: InstanceId) -> bool {
     world
         .get(part)
         .is_some_and(|instance| instance.property("Anchored") == Some(&Value::Bool(true)))
@@ -212,7 +238,7 @@ mod tests {
             sound
         }
 
-        fn walls(&mut self, occlusion: &mut Occlusion, sound: InstanceId) -> Option<u32> {
+        fn walls(&mut self, occlusion: &mut Occlusion, sound: InstanceId) -> Option<f32> {
             occlusion
                 .step(&self.world, &self.assets, Vector3::new(0.0, 0.0, 0.0))
                 .get(&sound)
@@ -225,20 +251,20 @@ mod tests {
         let mut scene = Scene::new();
         let sound = scene.sound(40.0);
         let mut occlusion = Occlusion::default();
-        assert_eq!(scene.walls(&mut occlusion, sound), Some(0), "in the open");
+        assert_eq!(scene.walls(&mut occlusion, sound), Some(0.0), "in the open");
 
         scene.wall(10.0);
-        assert_eq!(scene.walls(&mut occlusion, sound), Some(1));
+        assert_eq!(scene.walls(&mut occlusion, sound), Some(1.0));
         scene.wall(20.0);
-        assert_eq!(scene.walls(&mut occlusion, sound), Some(2));
+        assert_eq!(scene.walls(&mut occlusion, sound), Some(2.0));
         // A wall behind the listener or behind the sound doesn't count.
         scene.wall(-10.0);
         scene.wall(60.0);
-        assert_eq!(scene.walls(&mut occlusion, sound), Some(2));
+        assert_eq!(scene.walls(&mut occlusion, sound), Some(2.0));
         for x in [25.0, 30.0, 35.0] {
             scene.wall(x);
         }
-        assert_eq!(scene.walls(&mut occlusion, sound), Some(MAX_WALLS));
+        assert_eq!(scene.walls(&mut occlusion, sound), Some(MAX_WALLS as f32));
     }
 
     #[test]
@@ -257,7 +283,7 @@ mod tests {
             .set_property(zone, "CanCollide", Value::Bool(false))
             .unwrap();
         let mut occlusion = Occlusion::default();
-        assert_eq!(scene.walls(&mut occlusion, sound), Some(0));
+        assert_eq!(scene.walls(&mut occlusion, sound), Some(0.0));
     }
 
     #[test]
@@ -266,7 +292,7 @@ mod tests {
         scene.wall(10.0);
         let sound = scene.sound(40.0);
         let mut occlusion = Occlusion::default();
-        assert_eq!(scene.walls(&mut occlusion, sound), Some(1));
+        assert_eq!(scene.walls(&mut occlusion, sound), Some(1.0));
 
         let world = &mut scene.world;
         world
@@ -292,6 +318,40 @@ mod tests {
         assert_eq!(scene.walls(&mut occlusion, sound), None, "Occlusion off");
     }
 
+    /// Paul's Overgrown Street audit (2026-12-06): a curtain muffled as
+    /// much as a stone wall. A wall counts by its material and thickness.
+    #[test]
+    fn a_wall_muffles_by_its_material_and_thickness() {
+        let mut scene = Scene::new();
+        let sound = scene.sound(40.0);
+        let wall = scene.wall(10.0);
+        let mut occlusion = Occlusion::default();
+        let material = |scene: &mut Scene, material: Material| {
+            scene
+                .world
+                .set_property(wall, "Material", Value::Material(material))
+                .unwrap();
+        };
+        material(&mut scene, Material::Concrete);
+        let concrete = scene.walls(&mut occlusion, sound).unwrap();
+        material(&mut scene, Material::Glass);
+        let glass = scene.walls(&mut occlusion, sound).unwrap();
+        material(&mut scene, Material::Fabric);
+        let curtain = scene.walls(&mut occlusion, sound).unwrap();
+        assert!(
+            concrete > 1.0 && glass < 1.0 && curtain < glass,
+            "{concrete} {glass} {curtain}"
+        );
+        // Four units of concrete stop more than one.
+        material(&mut scene, Material::Concrete);
+        scene
+            .world
+            .set_property(wall, "Size", Value::Vector3(Vector3::new(4.0, 20.0, 20.0)))
+            .unwrap();
+        let thick = scene.walls(&mut occlusion, sound).unwrap();
+        assert!(thick > concrete, "{thick} against {concrete}");
+    }
+
     #[test]
     fn many_sounds_share_a_fixed_ray_budget_and_each_gets_its_turn() {
         let mut scene = Scene::new();
@@ -314,7 +374,7 @@ mod tests {
             // Each Sound's own speaker is passed by; the others' speakers
             // in front of it are anchored, so count as walls too.
             assert!(
-                walls.get(sound).is_some_and(|&walls| walls >= 1),
+                walls.get(sound).is_some_and(|&walls| walls >= 1.0),
                 "{sound:?}"
             );
         }

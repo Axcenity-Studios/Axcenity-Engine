@@ -100,6 +100,12 @@ impl HostIo for App {
             .occlusion
             .step(&self.sim.world, &self.sim.assets, view.position);
         self.audio.set_walls(walls);
+        let room = self
+            .sim
+            .acoustics
+            .step(&self.sim.world, &self.sim.assets, view.position);
+        self.audio
+            .set_auto_reverb(room.map(|room| (room.reverb, room.blend)));
         // Footsteps (`sim::footsteps`), then buttons' sounds.
         let mut extra = self.sim.footsteps.take_actions();
         extra.append(&mut self.ui_sounds);

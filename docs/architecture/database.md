@@ -11,7 +11,7 @@ Roblox parity RP-02 ([../research/roblox-parity.md](../research/roblox-parity.md
 | `GetStore(name)` | A `Store`: keys and values. |
 | `store:Get(key)` | The value (or nil) and `{ Version, Updated }`. A damaged row is an error saying so, never nil. |
 | `store:Set(key, value)` | Replaces the value; the new version. |
-| `store:Update(key, function(value, info) return new end)` | Reads, calls, and writes naming the version it read; if another server wrote in between, it reads and calls again (up to 10 times). Returning nil writes nothing. Updates of one key on one server take turns. |
+| `store:Update(key, function(value, info) return new end)` | Reads, calls, and writes naming the version it read; if another server wrote in between, it waits a random moment that grows with each try and reads and calls again (up to 10 times), so two servers in step stop colliding. Returning nil writes nothing. Updates of one key on one server take turns. |
 | `store:Increment(key, by)` | Adds in one transaction (none counts as 0); the new number. |
 | `store:Remove(key)` | Takes the value away; what it was. |
 | `store:GetVersions(key, count)` | The last values (10 kept), newest first: `{ Value, Version, Updated }`. |
