@@ -915,6 +915,18 @@ struct ProbeLight {
     left: f32,
 }
 
+// Where a tree's leaf reads the light probes: off its own place, out of its
+// crown (`lit_leaf` sets it): the crown's outward way times how far out
+// on the crown the leaf is (0 deep inside, 1 at its edge), in each
+// volume's own probe spacings. The probes stand far apart (ray traced GI's
+// nearest grid 3 units, the next 12), so an outer leaf of a crown read the
+// probes inside the crown and under the canopy, which its leaves shade,
+// and the whole crown went near black (Overgrown Street, 2026-12-06: luma
+// 39 with ray traced GI, 135 without). Read out of it, an outer leaf takes
+// the light around the crown, the side it faces; one deep inside still
+// takes the crown's own. Zero for every other surface.
+var<private> probe_lift: vec3<f32> = vec3<f32>(0.0);
+
 fn surrounding_parts(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>) -> ProbeLight {
     var color = vec3<f32>(0.0);
     var toward = vec3<f32>(0.0);
@@ -922,7 +934,8 @@ fn surrounding_parts(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>) -> ProbeLi
     let count = min(frame.light_probes.x, MAX_VOLUMES);
     for (var i = 0u; i < count; i++) {
         let volume = frame.volumes[i];
-        let p = vec4<f32>(position, 1.0);
+        let spacing = 2.0 * volume.extent.xyz / vec3<f32>(max(volume.grid.xyz, vec3<u32>(1u)));
+        let p = vec4<f32>(position + probe_lift * max(max(spacing.x, spacing.y), spacing.z), 1.0);
         let local = vec3<f32>(dot(volume.to_box[0], p), dot(volume.to_box[1], p), dot(volume.to_box[2], p));
         let half_size = volume.extent.xyz;
         let inside = min(min(half_size.x - abs(local.x), half_size.y - abs(local.y)), half_size.z - abs(local.z));

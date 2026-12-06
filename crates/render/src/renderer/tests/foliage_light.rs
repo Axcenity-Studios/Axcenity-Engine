@@ -609,3 +609,63 @@ fn a_glossy_leaf_keeps_its_own_sheen_and_a_hanging_one_is_still_a_leaf() {
         "a hanging plain leaf is cloth: {hanging_plain} against {plain}"
     );
 }
+
+/// A tree's crown inside a light probe volume whose probes are far apart
+/// (6 units, the crown 6 across), the one in the crown's middle dark and
+/// the rest lit, as ray traced GI's probes find a dense crown. Its outer
+/// leaves read the probes out of the crown (`probe_lift`): seen from
+/// beside, the crown is nearly as bright as with every probe lit, where
+/// reading the dark probe half the way the crown went dim (Overgrown
+/// Street's crowns, 2026-12-06).
+#[test]
+fn a_crowns_outer_leaves_take_the_light_around_the_crown_not_its_dark_middle() {
+    use crate::draw_list::{LightProbeGrid, LightProbeVolume};
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    // White light from every side: the constant coefficient alone.
+    let lit = [[0.8 / 0.282_095; 3], [0.0; 3], [0.0; 3], [0.0; 3]];
+    let probes = |middle_dark: bool| {
+        (0..27)
+            .map(|index| {
+                if middle_dark && index == 13 {
+                    [[0.0; 3]; 4]
+                } else {
+                    lit
+                }
+            })
+            .collect::<Vec<_>>()
+    };
+    let crown_green = |middle_dark: bool| {
+        let mut list = overcast(vec![crown(leaf(0.42))], BESIDE, CROWN);
+        // Only the probes light it.
+        list.sky.top_color = [0.0; 3];
+        list.sky.horizon_color = [0.0; 3];
+        list.sky.ground_color = [0.0; 3];
+        list.ambient.intensity = 0.0;
+        list.light_probe_volumes.push(LightProbeVolume {
+            center: CROWN,
+            rotation: glam::Quat::IDENTITY,
+            half_size: Vec3::splat(9.0),
+            blend_distance: 0.5,
+            probes: LightProbeGrid {
+                key: u64::from(middle_dark) + 1,
+                counts: [3, 3, 3],
+                probes: Arc::new(probes(middle_dark)),
+                invalid: Arc::default(),
+                sky: None,
+            },
+        });
+        let at = on_screen(&list, CROWN);
+        green(&draw(&device, &queue, &list, AmbientOcclusion::Off), at, 8)
+    };
+    let all_lit = crown_green(false);
+    let dark_middle = crown_green(true);
+    eprintln!("all lit {all_lit}, dark middle {dark_middle}");
+    assert!(all_lit > 0.01, "the probes light the crown: {all_lit}");
+    assert!(
+        dark_middle > 0.8 * all_lit,
+        "the outer leaves take the light around the crown: {dark_middle} against {all_lit}"
+    );
+}

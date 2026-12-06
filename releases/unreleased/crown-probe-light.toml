@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "renderer"
+title = "Tree crowns no longer go dark with ray traced GI"
+details = "Light probes stand several units apart, so the outer leaves of a tree read the probes inside and under its crown, which the crown itself darkens, and with ray traced global illumination whole crowns looked nearly black. A tree's leaves now read the probes just outside the crown, so the outside of a crown takes the light around it and its inside stays shaded."
+features = ["renderer.foliage"]
+prs = []

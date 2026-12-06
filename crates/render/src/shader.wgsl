@@ -1005,6 +1005,9 @@ const THROUGH_LEAF_TINT: vec3<f32> = vec3<f32>(1.0, 1.12, 0.35);
 const CANOPY_BEND: f32 = 0.6;
 // How much sky reaches the very middle of a crown, compared with its outside.
 const CANOPY_DEPTH_SHADE: f32 = 0.5;
+// How far out of its crown a tree's outermost leaf reads the light probes,
+// in probe spacings (`probe_lift` in lighting.wgsl).
+const LEAF_PROBE_LIFT: f32 = 1.0;
 // A crown's mass sits above the middle of the plant, by this share of half
 // its height: the trunk or stems are below.
 const CANOPY_LIFT: f32 = 0.3;
@@ -1246,15 +1249,20 @@ fn lit_leaf(
     }
     // A wet leaf has a sheen, never a mirror's shine.
     weather.roughness = max(weather.roughness, min(rough, WET_LEAF_ROUGHNESS));
+    // A tree's outer leaves read the light probes out of its crown
+    // (lighting.wgsl's `probe_lift`); a low plant's, where it stands.
+    probe_lift = canopy.normal * (canopy.openness * (1.0 - low) * LEAF_PROBE_LIFT);
     // `bent` leans by the crown, not by bumps: no bump shadowing.
     let reflected_light = shade_surface(in.world_position, geometric, weather.normal,
         in.clip_position.xy, weather.base_color, weather.metalness, weather.roughness,
         occlusion * mix(open, 1.0, weather.snow), dielectric, solid, false);
     // What passes through isn't also reflected, and nothing passes snow.
     let through = amount * (1.0 - weather.snow);
-    return reflected_light * (1.0 - LEAF_REFLECTION_LOSS * through)
+    let lit = reflected_light * (1.0 - LEAF_REFLECTION_LOSS * through)
         + through_thin(in.world_position, geometric, shaded.normal, far, in.clip_position.xy,
             weather.base_color, THROUGH_LEAF_TINT, occlusion, open, through, frame.leaves);
+    probe_lift = vec3<f32>(0.0);
+    return lit;
 }
 
 // Thin cloth that hangs (a drape, washing on a line) with light coming
