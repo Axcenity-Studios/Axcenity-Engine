@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Rooms inside a big reflection probe no longer reflect the outdoors"
+details = "A ReflectionProbe sees only what its middle sees. When one probe covered a whole street, every room inside its box reflected the bright street, so floors, furniture and glossy leaves indoors shone as if they were outside. Where light probes cover a surface, a rough reflection from a baked probe is now scaled to the light that actually reaches the surface, as the camera's own probe already was. Where the light probes and the bake agree, nothing changes."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
