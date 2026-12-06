@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "audio"
+title = "Rooms are heard: walls muffle by their material, and every room has its own reverb"
+details = "A wall between a sound and the camera now muffles it by what it's made of and how thick it is: a glass pane or a curtain a little, a thick concrete or stone wall much more, instead of every wall the same. And with SoundService.AutoReverb (on by default) the room round the camera is heard without placing a ReverbZone: a small plaster room rings briefly, a stone cellar or hall for seconds, a porch a little, the open air not at all, fading as you walk from one to the next. A ReverbZone still wins where you place one."
+features = ["audio.sound"]
+fixes = []
+introduces_issues = []
+prs = [819]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

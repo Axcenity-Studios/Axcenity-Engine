@@ -273,6 +273,71 @@ fn walking_into_a_cave_fades_reverb_in_on_footsteps_and_out_on_leaving() {
     );
 }
 
+/// Paul's Overgrown Street audit (2026-12-06): a stone room sounded like
+/// the open air unless someone placed a ReverbZone. The room reverb the
+/// host hears (`sim::Acoustics`) rings on between steps; a zone the
+/// listener is in still wins; and a change too small to hear isn't faded
+/// to again.
+#[test]
+fn the_room_round_the_listener_rings_and_a_zone_still_wins() {
+    let mut rig = Rig::new();
+    let steps = rig.sound(STEPS, None);
+    rig.set(steps, "Spatial", Value::Bool(true));
+    rig.set(
+        steps,
+        "Position",
+        Value::Vector3(Vector3::new(0.0, 0.0, -2.0)),
+    );
+    let mut played = 0;
+    let mut tail = |rig: &mut Rig, seconds: f64| -> f32 {
+        let samples = rig.play(seconds);
+        let between: Vec<f32> = samples
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| (played + i) % STEP_PERIOD > RATE as usize / 10)
+            .map(|(_, sample)| *sample)
+            .collect();
+        played += samples.len();
+        rms(&between)
+    };
+    let open = tail(&mut rig, 1.0);
+    assert!(open < 1e-4, "no reverb in the open: {open}");
+
+    let stone = Reverb {
+        decay_time: 1.6,
+        density: 0.9,
+        dry_level: 0.0,
+        wet_level: -2.0,
+    };
+    rig.engine.auto_reverb = Some((stone, 1.0));
+    tail(&mut rig, 0.5);
+    let room = tail(&mut rig, 1.5);
+    assert!(room > 0.002, "the room rings on between steps: {room}");
+    assert_eq!(rig.engine.zone.reverb, stone);
+
+    // A hair longer isn't worth a new fade.
+    let near = Reverb {
+        decay_time: 1.65,
+        ..stone
+    };
+    rig.engine.auto_reverb = Some((near, 1.0));
+    rig.sync();
+    assert_eq!(rig.engine.zone.reverb, stone);
+
+    // A ReverbZone the listener is in wins.
+    let zone = rig.add(ClassName::ReverbZone, "Hall", rig.world.workspace());
+    rig.sync();
+    assert_eq!(rig.engine.zone.zone, Some(zone));
+    assert_eq!(rig.engine.zone.reverb, Reverb::preset("Room"));
+
+    // Out in the open again, it fades out.
+    rig.world.destroy(zone).unwrap();
+    rig.engine.auto_reverb = None;
+    tail(&mut rig, 1.5);
+    let gone = tail(&mut rig, 3.0);
+    assert!(gone < room / 20.0, "it fades out: {gone} vs {room}");
+}
+
 #[test]
 fn the_mixer_meters_each_group_and_solo_silences_the_rest() {
     let mut rig = Rig::new();
@@ -368,7 +433,7 @@ fn a_wall_between_makes_a_sound_quieter_and_duller() {
     let open = heard_at(&mut rig, sound, 5.0);
     let (open_rms, open_bright) = (rms(&open), brightness(&open));
 
-    rig.engine.walls.insert(sound, 1);
+    rig.engine.walls.insert(sound, 1.0);
     let walled = heard_at(&mut rig, sound, 5.0);
     let (walled_rms, walled_bright) = (rms(&walled), brightness(&walled));
     assert!(
@@ -382,7 +447,7 @@ fn a_wall_between_makes_a_sound_quieter_and_duller() {
         open_bright / open_rms
     );
 
-    rig.engine.walls.insert(sound, 3);
+    rig.engine.walls.insert(sound, 3.0);
     let thick = rms(&heard_at(&mut rig, sound, 5.0));
     assert!(thick < walled_rms * 0.5, "more walls, quieter: {thick}");
 

@@ -1296,6 +1296,11 @@ impl ClassName {
                 // listener muffle it: quieter and duller with each wall
                 // (roadmap G8).
                 ("Occlusion", Value::Bool(true)),
+                // On, the room round the listener is heard: rays out from
+                // it find how closed in, how big and how hard it is, and
+                // spatial Sounds take that reverb wherever no ReverbZone
+                // says otherwise (`sim::acoustics`).
+                ("AutoReverb", Value::Bool(true)),
                 // On, characters' feet make footstep sounds by the ground
                 // they land on and the weather there (`sim::footsteps`).
                 ("Footsteps", Value::Bool(true)),

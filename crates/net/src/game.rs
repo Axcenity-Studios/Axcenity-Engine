@@ -2746,7 +2746,10 @@ impl Network {
                         // What its character pushed, within what it could
                         // (AP2a). A server-moved character pushes as the
                         // server steps it.
-                        if !server_moves_characters(world) && !owned.pushes.is_empty() {
+                        if !server_moves_characters(world)
+                            && !received.stale
+                            && !owned.pushes.is_empty()
+                        {
                             let moved: BTreeSet<InstanceId> =
                                 self.owned_by.values().flatten().copied().collect();
                             self.pushes.receive(
