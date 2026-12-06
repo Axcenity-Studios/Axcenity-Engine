@@ -231,7 +231,8 @@ pub(super) struct FrameUniform {
     pub(super) screen_gi: [f32; 4],
     /// What a Climate sets: x the share of the snow's thickness lying in
     /// the open, y under a whole canopy (lighting.wgsl's
-    /// `weather_open_shares`), then unused.
+    /// `weather_open_shares`), z how thickly fallen leaves lie and w the
+    /// share of them still bright (`leaf_litter`).
     pub(super) climate: [f32; 4],
 }
 

@@ -448,3 +448,40 @@ fn lying_snow_and_wetness_reach_the_weather() {
     assert_eq!(number(&world, climate, "SnowDepth"), 0.0);
     assert_eq!(number(&world, weather, "SnowCover"), 0.0);
 }
+
+#[test]
+fn the_leaf_year_drives_the_season() {
+    let (mut world, climate) = world_with_climate();
+    // Late autumn in the temperate forest.
+    world
+        .set_property(climate, "Day", Value::Number(20.5))
+        .unwrap();
+    let mut sim = ClimateSim::default();
+    sim.step(&mut world, 0.0);
+    let season = first_in_lighting(&world, ClassName::Season).unwrap();
+    assert_eq!(
+        property(&world, season, "FollowsCalendar"),
+        Value::Bool(false)
+    );
+    let config = ClimateConfig::read(&world, climate);
+    let leaves = ground_at(&config, 20.5).leaves;
+    let number = |name| property(&world, season, name).as_number().unwrap();
+    assert!((number("LeafColor") - leaves.turned).abs() < 0.01);
+    assert!((number("LeafFall") - leaves.fallen).abs() < 0.01);
+    assert!((number("LeafLitter") - leaves.litter).abs() < 0.01);
+    assert!(leaves.turned > 0.5, "{leaves:?}");
+    let output = property(&world, climate, "LeafColor").as_number().unwrap();
+    assert!((output - leaves.turned).abs() < 0.01);
+
+    // Switched off, the Season is left to the calendar.
+    let (mut world, climate) = world_with_climate();
+    world
+        .set_property(climate, "DrivesLeaves", Value::Bool(false))
+        .unwrap();
+    ClimateSim::default().step(&mut world, 0.0);
+    let season = first_in_lighting(&world, ClassName::Season).unwrap();
+    assert_eq!(
+        property(&world, season, "FollowsCalendar"),
+        Value::Bool(true)
+    );
+}

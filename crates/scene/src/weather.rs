@@ -38,6 +38,7 @@ use crate::particles::{
 };
 
 mod far;
+mod leaves;
 mod prints;
 #[cfg(test)]
 mod prints_tests;
@@ -717,6 +718,22 @@ impl SkyGrid {
         self.cell_at(x, z).map(|cell| self.roof_y[cell])
     }
 
+    /// The ground (or roof) at world `(x, z)`: the highest solid surface
+    /// seen from above, under any crowns. `None` outside the grid or where
+    /// nothing has been found yet.
+    fn ground_at(&self, x: f32, z: f32) -> Option<f32> {
+        self.roof_at(x, z).filter(|&y| y > OPEN_SKY_Y * 0.5)
+    }
+
+    /// The crowns over world `(x, z)`, if any: how much they catch, the
+    /// top of the highest, and the ground under them.
+    fn crown_at(&self, x: f32, z: f32) -> Option<(f32, f32, f32)> {
+        let cell = self.cell_at(x, z)?;
+        let (canopy, top, ground) = (self.canopy[cell], self.canopy_y[cell], self.roof_y[cell]);
+        (canopy > 0.0 && top > OPEN_SKY_Y * 0.5 && ground > OPEN_SKY_Y * 0.5 && top > ground)
+            .then_some((canopy, top, ground))
+    }
+
     /// How much of what falls at world `position` the crowns over it catch:
     /// none above the highest crown or outside the grid.
     fn canopy_at(&self, position: Vec3) -> f32 {
@@ -894,6 +911,9 @@ pub(crate) struct WeatherState {
     field: Option<Arc<WeatherField>>,
     /// The terrain chunks split small over trodden snow.
     trodden: std::cell::RefCell<trodden::Trodden>,
+    /// Leaves falling from the crowns round the camera and lying under
+    /// them (a Season's `FallingLeaves`).
+    leaves: leaves::FallingLeaves,
 }
 
 impl WeatherState {
@@ -980,9 +1000,17 @@ impl WeatherState {
             }
         }
 
-        let weather_active =
-            now.rain > 0.0 || now.snow > 0.0 || now.wetness > 0.0 || now.cover > 0.0;
+        // Leaves fall and lie on what the sky grid finds, and the litter
+        // keeps out from under roofs by the field.
+        let fall = leaves::LeafFall::of(world);
+        let weather_active = now.rain > 0.0
+            || now.snow > 0.0
+            || now.wetness > 0.0
+            || now.cover > 0.0
+            || fall.wanted()
+            || !self.leaves.is_empty();
         if !weather_active {
+            self.leaves.clear();
             self.prints.clear();
             self.interiors.clear();
             self.volumes.clear();
@@ -1021,6 +1049,9 @@ impl WeatherState {
         }
 
         self.update_drips(seconds, now.rain, random);
+        let grid = self.sky_grid.as_ref().filter(|_| self.occlusion_enabled);
+        self.leaves
+            .update(seconds, &fall, wind, camera, grid, random);
 
         // What touches the snow presses it, and old prints fill in.
         if target.footprints && now.cover > 0.05 {
@@ -1352,6 +1383,7 @@ impl WeatherState {
             Some(now) => {
                 now.rain > 0.0
                     || now.snow > 0.0
+                    || !self.leaves.is_empty()
                     || self.prints.is_fading()
                     || now != Eased::settled(&Target::of(world))
             }
@@ -1611,6 +1643,7 @@ impl WeatherState {
                 frame: None,
             });
         }
+        sprites.extend(self.leaves.sprites(eye));
         sprites
     }
 }

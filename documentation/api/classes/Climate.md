@@ -198,6 +198,54 @@ Climate.DryingRate: number
 
 The share of the ground's wetness that dries an hour at 9 degrees under cloud (0.08 by default); faster warm and in the sun, hardly at all below freezing, and not while it rains.
 
+#### DrivesLeaves
+
+```luau
+Climate.DrivesLeaves: boolean
+```
+
+Whether it sets the Season's leaves from its leaf year (true by default): FollowsCalendar off, and LeafColor, LeafFall, Dryness, Freshness, LeafLitter, LitterFreshness and FallingLeaves from the weather.
+
+#### LeafTurnTemperature
+
+```luau
+Climate.LeafTurnTemperature: number
+```
+
+Degrees Celsius below which deciduous leaves begin to turn, in the half of the year after midsummer (10 by default).
+
+#### LeafTurnRate
+
+```luau
+Climate.LeafTurnRate: number
+```
+
+The share of their turn the leaves make a day 8 degrees below LeafTurnTemperature (0.25 by default; frost turns them faster). Days are a 28-day year's: in a longer year it takes as many more days.
+
+#### LeafFallRate
+
+```luau
+Climate.LeafFallRate: number
+```
+
+The share of a tree's leaves that falls a day once they've turned (0.25 by default); storms and frost strip them faster. Days are a 28-day year's.
+
+#### BudBurstWarmth
+
+```luau
+Climate.BudBurstWarmth: number
+```
+
+Degree-days above 5 degrees Celsius after midwinter before leaves come out (15 by default): a cold spring leafs late. Days are a 28-day year's.
+
+#### LitterDecay
+
+```luau
+Climate.LitterDecay: number
+```
+
+The share of a full leaf litter that rots away a day (0.05 by default): faster warm and wet, slowly frozen. Days are a 28-day year's.
+
 #### Temperature
 
 ```luau
@@ -246,6 +294,30 @@ Climate.CanopySnowDepth: number
 
 Read-only: how deep the snow lies now under a whole canopy of crowns, in studs.
 
+#### LeafColor
+
+```luau
+Climate.LeafColor: number
+```
+
+Read-only: how far deciduous leaves have turned now, from 0 to 1.
+
+#### LeafFall
+
+```luau
+Climate.LeafFall: number
+```
+
+Read-only: the share of deciduous leaves fallen now, from 0 to 1.
+
+#### LeafLitter
+
+```luau
+Climate.LeafLitter: number
+```
+
+Read-only: how thickly fallen leaves lie on the ground now, from 0 to 1.
+
 ### Functions
 
 #### ApplyBiome
@@ -291,8 +363,8 @@ What the next `days` game days (7 if nil, up to 366) will bring, from today's st
 #### GetGroundAt
 
 ```luau
-Climate:GetGroundAt(day: number?): { SnowDepth: number, CanopySnowDepth: number, Wetness: number }
+Climate:GetGroundAt(day: number?): { SnowDepth: number, CanopySnowDepth: number, Wetness: number, LeafColor: number, LeafFall: number, LeafLitter: number }
 ```
 
-What lies on the ground at game day `day` (nil for now), worked out from the same Seed the climate runs: SnowDepth (studs in the open), CanopySnowDepth (studs under a whole canopy of crowns, which gets less snow but keeps it longer) and Wetness (0 to 1: rain and meltwater wet the ground; it dries when nothing falls, faster warm and sunny).
+What lies on the ground at game day `day` (nil for now), worked out from the same Seed the climate runs: SnowDepth (studs in the open), CanopySnowDepth (studs under a whole canopy of crowns, which gets less snow but keeps it longer), Wetness (0 to 1: rain and meltwater wet the ground; it dries when nothing falls, faster warm and sunny), and the leaves' year: LeafColor (how far deciduous leaves have turned), LeafFall (the share fallen) and LeafLitter (how thickly fallen leaves lie), each 0 to 1.
 

@@ -19,10 +19,12 @@ use crate::{ClassName, EnumItem, Instance, InstanceId, Value, Vector3, World};
 
 pub mod biomes;
 pub mod ground;
+pub mod leaves;
 pub mod model;
 
 pub use biomes::{BIOME_NAMES, BIOMES, Biome, biome, biome_names};
 pub use ground::{Ground, GroundConfig, GroundRun};
+pub use leaves::{LeafConfig, Leaves};
 pub use model::{HOURS, Phase, Storm, YearPlace, diurnal};
 
 /// `Enum.Season`'s items, in the year's order.
@@ -100,6 +102,10 @@ pub struct ClimateConfig {
     pub drives_wind: bool,
     /// How snow lies and melts and the ground dries.
     pub ground: GroundConfig,
+    /// Whether it sets the Season's leaves from its leaf year (below), and
+    /// how the leaves keep the year.
+    pub drives_leaves: bool,
+    pub leaves: LeafConfig,
 }
 
 impl Default for ClimateConfig {
@@ -120,6 +126,8 @@ impl Default for ClimateConfig {
             drives_clouds: true,
             drives_wind: false,
             ground: GroundConfig::default(),
+            drives_leaves: true,
+            leaves: LeafConfig::default(),
         }
     }
 }
@@ -255,6 +263,22 @@ impl ClimateConfig {
                     drying_rate: at_least("DryingRate", base.drying_rate),
                 }
             },
+            drives_leaves: boolean(instance, "DrivesLeaves", true),
+            leaves: {
+                let base = LeafConfig::default();
+                let at_least = |name: &str, default: f64| number(instance, name, default).max(0.0);
+                LeafConfig {
+                    turn_temperature: number(
+                        instance,
+                        "LeafTurnTemperature",
+                        base.turn_temperature,
+                    ),
+                    turn_rate: at_least("LeafTurnRate", base.turn_rate),
+                    fall_rate: at_least("LeafFallRate", base.fall_rate),
+                    bud_warmth: at_least("BudBurstWarmth", base.bud_warmth),
+                    litter_decay: at_least("LitterDecay", base.litter_decay),
+                }
+            },
         }
     }
 }
@@ -386,6 +410,7 @@ const SHARE_STEP: f64 = 0.01;
 const DEGREE_STEP: f64 = 0.05;
 const CLOCK_STEP: f64 = 0.004;
 const DEPTH_STEP: f64 = 0.005;
+const LEAF_STEP: f64 = 0.005;
 /// The snow depth, in studs, at which it covers the ground whole (thinner
 /// lies in patches).
 const SNOW_COVERS: f64 = 0.12;
@@ -563,6 +588,15 @@ fn write_state(
 
     write_number(world, climate, "SnowDepth", ground.open, DEPTH_STEP);
     write_number(world, climate, "CanopySnowDepth", ground.canopy, DEPTH_STEP);
+    write_number(world, climate, "LeafColor", ground.leaves.turned, LEAF_STEP);
+    write_number(world, climate, "LeafFall", ground.leaves.fallen, LEAF_STEP);
+    write_number(
+        world,
+        climate,
+        "LeafLitter",
+        ground.leaves.litter,
+        LEAF_STEP,
+    );
 
     // The Weather: what falls and how hard, and what lies: the snow's
     // depth (its thickness the deeper of the open's and the canopy's, and
@@ -613,6 +647,24 @@ fn write_state(
             enum_value("Season", SEASON_NAMES[state.place.season]),
         );
         write_number(world, season, "Progress", state.place.progress, 0.001);
+        if config.drives_leaves {
+            // The leaves' own year in place of the calendar's look; lying
+            // snow is already in it (frost and storms strip leaves).
+            let leaves = &ground.leaves;
+            write_value(world, season, "FollowsCalendar", Value::Bool(false));
+            write_value(world, season, "FollowsWeather", Value::Bool(false));
+            for (name, value) in [
+                ("LeafColor", leaves.turned),
+                ("LeafFall", leaves.fallen),
+                ("Dryness", leaves.dry),
+                ("Freshness", leaves.fresh),
+                ("LeafLitter", leaves.litter),
+                ("LitterFreshness", leaves.litter_bright),
+                ("FallingLeaves", leaves.dropping),
+            ] {
+                write_number(world, season, name, value, LEAF_STEP);
+            }
+        }
     }
 
     if config.drives_clock {

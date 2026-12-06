@@ -11,6 +11,7 @@
 use std::collections::HashMap;
 
 use super::ClimateConfig;
+use super::leaves::Leaves;
 use super::model::{self, HOURS, Phase, Storm, salt};
 
 /// One step of the ground's memory: a quarter of a game hour.
@@ -85,12 +86,14 @@ impl Default for GroundConfig {
 }
 
 /// What lies on the ground: snow depth in studs in the open and under a
-/// whole canopy, and how wet the ground is, 0 to 1.
+/// whole canopy, how wet the ground is, 0 to 1, and where the leaves are
+/// in their year (on the trees and fallen as litter).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Ground {
     pub open: f64,
     pub canopy: f64,
     pub wetness: f64,
+    pub leaves: Leaves,
 }
 
 impl Ground {
@@ -101,6 +104,7 @@ impl Ground {
             open: lerp(self.open, other.open),
             canopy: lerp(self.canopy, other.canopy),
             wetness: lerp(self.wetness, other.wetness),
+            leaves: self.leaves.mix(&other.leaves, t),
         }
     }
 
@@ -224,10 +228,12 @@ impl Ground {
                 * frozen;
             wetness -= dries;
         }
+        let wetness = wetness.clamp(0.0, 1.0);
         Ground {
             open,
             canopy,
-            wetness: wetness.clamp(0.0, 1.0),
+            wetness,
+            leaves: self.leaves.stepped(config, &state, wetness, STEP_DAYS),
         }
     }
 }

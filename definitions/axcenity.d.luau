@@ -4623,6 +4623,22 @@ declare extern type Season extends Instance with
 	Strength: number
 	--- When true (the default), snow lying on the world (a Weather's SnowCover, or snow that has settled) takes the trees toward deep winter as it settles: bare, the last leaves brown, low plants dry.
 	FollowsWeather: boolean
+	--- When true (the default), the leaves follow Season and Progress (the calendar's look). When false, they show LeafColor, LeafFall, Dryness and Freshness instead; a Climate sets it false and drives them from its leaf year.
+	FollowsCalendar: boolean
+	--- How far deciduous trees' leaves have turned to their autumn colours, from 0 (green, the default) to 1, when FollowsCalendar is false. Each cluster turns at its own time; a species with an earlier `axcenity_season_shift` turns sooner.
+	LeafColor: number
+	--- The share of deciduous trees' leaf clusters fallen, from 0 (the default) to 1, when FollowsCalendar is false.
+	LeafFall: number
+	--- How dry low plants and grass are, from 0 (green, the default) to 1 (straw), when FollowsCalendar is false.
+	Dryness: number
+	--- How fresh leaves are, from 0 (the default) to 1 (spring's light yellow-green), when FollowsCalendar is false.
+	Freshness: number
+	--- How thickly fallen leaves lie on the terrain facing up, from 0 (none, the default) to 1 (a carpet), thickest under trees' crowns and none under roofs; snow covers them and rain darkens them. Shown whatever FollowsCalendar says.
+	LeafLitter: number
+	--- The share of the fallen leaves still in their autumn colours, from 0 (all brown, the default) to 1.
+	LitterFreshness: number
+	--- How many leaves fall from trees' crowns round the camera now, from 0 (none, the default) to 1: they flutter and tumble down on the wind and settle on the ground under them, then fade into the litter.
+	FallingLeaves: number
 	[string]: any
 end
 
@@ -4674,6 +4690,18 @@ declare extern type Climate extends Instance with
 	CanopyMelt: number
 	--- The share of the ground's wetness that dries an hour at 9 degrees under cloud (0.08 by default); faster warm and in the sun, hardly at all below freezing, and not while it rains.
 	DryingRate: number
+	--- Whether it sets the Season's leaves from its leaf year (true by default): FollowsCalendar off, and LeafColor, LeafFall, Dryness, Freshness, LeafLitter, LitterFreshness and FallingLeaves from the weather.
+	DrivesLeaves: boolean
+	--- Degrees Celsius below which deciduous leaves begin to turn, in the half of the year after midsummer (10 by default).
+	LeafTurnTemperature: number
+	--- The share of their turn the leaves make a day 8 degrees below LeafTurnTemperature (0.25 by default; frost turns them faster). Days are a 28-day year's: in a longer year it takes as many more days.
+	LeafTurnRate: number
+	--- The share of a tree's leaves that falls a day once they've turned (0.25 by default); storms and frost strip them faster. Days are a 28-day year's.
+	LeafFallRate: number
+	--- Degree-days above 5 degrees Celsius after midwinter before leaves come out (15 by default): a cold spring leafs late. Days are a 28-day year's.
+	BudBurstWarmth: number
+	--- The share of a full leaf litter that rots away a day (0.05 by default): faster warm and wet, slowly frozen. Days are a 28-day year's.
+	LitterDecay: number
 	--- Read-only: the temperature now in degrees Celsius, at height 0.
 	Temperature: number
 	--- Read-only: the season now (`Enum.Season`).
@@ -4686,6 +4714,12 @@ declare extern type Climate extends Instance with
 	SnowDepth: number
 	--- Read-only: how deep the snow lies now under a whole canopy of crowns, in studs.
 	CanopySnowDepth: number
+	--- Read-only: how far deciduous leaves have turned now, from 0 to 1.
+	LeafColor: number
+	--- Read-only: the share of deciduous leaves fallen now, from 0 to 1.
+	LeafFall: number
+	--- Read-only: how thickly fallen leaves lie on the ground now, from 0 to 1.
+	LeafLitter: number
 	[string]: any
 	--- Sets this Climate's Biome to a preset (see GetBiomeNames; case and spaces don't matter) and rewrites its ClimateSeasons with the preset's values, in its LengthUnit.
 	function ApplyBiome(self, name: string): ()
@@ -4697,8 +4731,8 @@ declare extern type Climate extends Instance with
 	function GetSeasonAt(self, day: number?): (EnumItem, number)
 	--- What the next `days` game days (7 if nil, up to 366) will bring, from today's start, worked out from the same Seed the climate runs, so it comes true: a table a day with Day, Season, Low and High (degrees Celsius), Precipitation (Enum.Precipitation: None, Rain, Sleet or Snow), StormHours and Intensity (the strongest storm's peak, 0 to 1).
 	function GetForecast(self, days: number?): { { Day: number, Season: EnumItem, Low: number, High: number, Precipitation: EnumItem, StormHours: number, Intensity: number } }
-	--- What lies on the ground at game day `day` (nil for now), worked out from the same Seed the climate runs: SnowDepth (studs in the open), CanopySnowDepth (studs under a whole canopy of crowns, which gets less snow but keeps it longer) and Wetness (0 to 1: rain and meltwater wet the ground; it dries when nothing falls, faster warm and sunny).
-	function GetGroundAt(self, day: number?): { SnowDepth: number, CanopySnowDepth: number, Wetness: number }
+	--- What lies on the ground at game day `day` (nil for now), worked out from the same Seed the climate runs: SnowDepth (studs in the open), CanopySnowDepth (studs under a whole canopy of crowns, which gets less snow but keeps it longer), Wetness (0 to 1: rain and meltwater wet the ground; it dries when nothing falls, faster warm and sunny), and the leaves' year: LeafColor (how far deciduous leaves have turned), LeafFall (the share fallen) and LeafLitter (how thickly fallen leaves lie), each 0 to 1.
+	function GetGroundAt(self, day: number?): { SnowDepth: number, CanopySnowDepth: number, Wetness: number, LeafColor: number, LeafFall: number, LeafLitter: number }
 end
 
 --- Inside a Climate: one season's own length, temperatures and storms, in place of the Climate's Biome's for that season. Climate:ApplyBiome rewrites it with the biome's values.
