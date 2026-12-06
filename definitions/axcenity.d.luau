@@ -3406,6 +3406,8 @@ declare extern type SurfaceAppearance extends Instance with
 	SpecularMap: string
 	--- How high each point of the surface stands (light is high, read from its red), drawn as real depth up close: bricks stand out of their mortar and hide it as the camera moves. Read in the opacity map's place, so it's left out when there's an OpacityMap. Empty for none.
 	HeightMap: string
+	--- A small texture tiled many times over the other maps, so the surface keeps fine grain up close (wood fibres, pores in stone, the weave of cloth). Packed as Unity HDRP's detail maps: red is brightness (mid grey changes nothing), green the normal's Y, blue smoothness (mid grey changes nothing), alpha the normal's X. It fades out by itself farther away. Read in the specular map's place, so it's left out when there's a SpecularMap. Empty for none.
+	DetailMap: string
 	--- How far the normal map tips the surface: 1 as made, 0 flat.
 	NormalStrength: number
 	--- True for normal maps made for DirectX, whose green points the other way.
@@ -3432,6 +3434,10 @@ declare extern type SurfaceAppearance extends Instance with
 	ClearCoat: number
 	--- How blurred the clear coat's reflection is, 0 (a mirror) to 1. Only with ClearCoat above 0.
 	ClearCoatRoughness: number
+	--- How many times the DetailMap repeats over one copy of the other maps.
+	DetailTiling: number
+	--- How strongly the DetailMap shows: 0 not at all, 1 as painted, up to 2.
+	DetailStrength: number
 	--- How many times as often the maps repeat, across and down: `Vector2.new(2, 2)` repeats them twice as often. On a Part, on top of its TileSize.
 	Tiling: Vector2
 	--- Shifts the maps across and down, in copies of the texture: `Vector2.new(0.5, 0)` moves them half a copy across.

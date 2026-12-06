@@ -20,7 +20,9 @@ struct Maps {
     // its own map rather than the base color's alpha.
     settings: vec4<f32>,
     // x: 1 if there's a specular map. y: 1 if the normal map holds only
-    // red and green (BC5), so its blue is worked out from them.
+    // red and green (BC5), so its blue is worked out from them. For
+    // standard: z its detail map's tiling (0: none), w its strength
+    // (`with_detail`); skin's values otherwise.
     specular: vec4<f32>,
     // The columns of a 2x2 matrix that scales and turns the texture
     // coordinates (read by the vertex shader).
@@ -528,6 +530,30 @@ fn mapped_normal(n: vec3<f32>, tangent: vec4<f32>, texel: vec3<f32>, defined: ve
     return normalize(mapped);
 }
 
+// `surface` with its material's detail map (`DetailMap`, bound in the
+// specular map's place) laid over it, tiled `maps.specular.z` times over
+// the other maps at `maps.specular.w` of its strength, packed as Unity
+// HDRP's: red brightens or darkens the colour (twice red times it, so 0.5
+// changes nothing), blue makes it smoother or rougher (0.5 changes
+// nothing), and alpha and green tilt its normal along the texture's U and
+// V. Its mipmaps average to no change, so far away it fades by itself.
+fn with_detail(surface: Surface, input: SurfaceInput) -> Surface {
+    var out = surface;
+    let texel = textureSample(specular_texture, material_sampler, input.uv * maps.specular.z);
+    let strength = maps.specular.w;
+    out.base_color = saturate(out.base_color * mix(1.0, 2.0 * texel.r, strength));
+    out.roughness = saturate(out.roughness - (texel.b - 0.5) * strength);
+    let n = input.normal;
+    let along = input.tangent.xyz - n * dot(n, input.tangent.xyz);
+    if dot(along, along) > 1e-12 {
+        let t = normalize(along);
+        let b = cross(n, t) * input.tangent.w;
+        let tilt = (vec2<f32>(texel.a, texel.g) * 2.0 - 1.0) * strength;
+        out.normal = normalize(out.normal + t * tilt.x + b * tilt.y);
+    }
+    return out;
+}
+
 // What a material's `surface` function is given about the pixel it shades.
 // Colors are linear light. Documented in docs/rendering/models.md.
 struct SurfaceInput {
@@ -590,6 +616,11 @@ fn standard_surface(input: SurfaceInput) -> Surface {
     out.normal = surface_normal(input.normal, input.tangent, uv);
     out.emissive = input.emissive * emissive_texel.rgb;
     out.opacity = input.opacity * mix(alpha, opacity_map, maps.settings.w);
+    // A standard material's detail map, finer than its maps. `maps` is
+    // uniform, so every pixel takes the same branch.
+    if maps.shading.x == SHADING_STANDARD && maps.specular.z > 0.0 {
+        out = with_detail(out, input);
+    }
     // Skin's pores and fine lines (skin.wgsl), finer than its maps, under
     // any makeup. `maps` is uniform, so every pixel takes the same branch.
     if maps.shading.x == SHADING_SKIN && maps.settings.x > 0.0 {

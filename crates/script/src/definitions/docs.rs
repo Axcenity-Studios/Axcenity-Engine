@@ -2839,6 +2839,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::SurfaceAppearance,
+        "DetailMap",
+        "A small texture tiled many times over the other maps, so the surface keeps fine grain up close (wood fibres, pores in stone, the weave of cloth). Packed as Unity HDRP's detail maps: red is brightness (mid grey changes nothing), green the normal's Y, blue smoothness (mid grey changes nothing), alpha the normal's X. It fades out by itself farther away. Read in the specular map's place, so it's left out when there's a SpecularMap. Empty for none.",
+    ),
+    (
+        ClassName::SurfaceAppearance,
+        "DetailTiling",
+        "How many times the DetailMap repeats over one copy of the other maps.",
+    ),
+    (
+        ClassName::SurfaceAppearance,
+        "DetailStrength",
+        "How strongly the DetailMap shows: 0 not at all, 1 as painted, up to 2.",
+    ),
+    (
+        ClassName::SurfaceAppearance,
         "Tiling",
         "How many times as often the maps repeat, across and down: `Vector2.new(2, 2)` repeats them twice as often. On a Part, on top of its TileSize.",
     ),
