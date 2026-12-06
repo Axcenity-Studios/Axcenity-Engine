@@ -127,7 +127,14 @@ pub(super) fn value_edit(ui: &mut egui::Ui, name: &str, value: Value) -> Option<
         Value::Number(mut number)
             if matches!(
                 name,
-                "Density" | "Offset" | "Cover" | "Intensity" | "Wetness" | "SnowCover"
+                "Density"
+                    | "Offset"
+                    | "Cover"
+                    | "Intensity"
+                    | "Wetness"
+                    | "SnowCover"
+                    | "SnowSlowdown"
+                    | "SnowSpeedScale"
             ) =>
         {
             ui.add(egui::Slider::new(&mut number, 0.0..=1.0).clamping(egui::SliderClamping::Always))

@@ -1574,6 +1574,10 @@ impl ClassName {
                 ("FootprintsEnabled", Value::Bool(true)),
                 // Seconds a snow footprint or trail takes to fill back in.
                 ("FootprintFadeTime", Value::Number(30.0)),
+                // 0 to 1: the share of its speed a character loses wading
+                // through snow up to its thighs (less in shallower snow,
+                // none below its ankle or under a roof). 0 never slows.
+                ("SnowSlowdown", Value::Number(0.6)),
                 // Manual interior/exterior surface mask overrides painted in
                 // the editor (`"x,z:I;x,z:E"` cell entries).
                 ("SurfaceMask", Value::String(String::new())),
@@ -4408,6 +4412,9 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         ("CrouchHeight", Value::Number(3.0)),
         // 0 to 1: how much of its walk or run speed it keeps crouched.
         ("CrouchSpeedScale", Value::Number(0.5)),
+        // 0 to 1: how much of the Weather's SnowSlowdown it feels wading
+        // through deep snow (0 isn't slowed).
+        ("SnowSpeedScale", Value::Number(1.0)),
         // Advanced physics AP1d. In swimmable water this deep (a share of
         // its height, from its feet: 0.7 is the chest) the character swims.
         ("SwimDepth", Value::Number(0.7)),
