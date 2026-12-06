@@ -686,7 +686,7 @@ pub fn animator_methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str,
             let state = state.to_string_lossy();
             let mut world = world_mut(lua)?;
             let live = world.animator_mut(this.0).ok_or_else(destroyed)?;
-            live.play = Some(axcenity_core::PlayRequest { state, blend });
+            live.request_play(axcenity_core::PlayRequest { state, blend });
             Ok(())
         },
     )?;

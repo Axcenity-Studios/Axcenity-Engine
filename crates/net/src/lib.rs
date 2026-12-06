@@ -80,7 +80,7 @@ pub use replay::{
 pub use replay_check::{Example, PlayerCheck, ReplayCheck, check_replay};
 pub use replicate::{
     Applied, LevelState, Op, Replicator, Update, WireAnimator, WireChange, WireInstance,
-    WireParameter, apply, replicated_parts,
+    WireParameter, WireTrack, apply, replicated_parts,
 };
 pub use secure::{
     FetchError, Secured, ServerCert, TokenRequest, TokenRules, Trust, fingerprint_of, join_link,
@@ -100,7 +100,7 @@ pub use terrain_sync::{CHUNKS_PER_FRAME, TerrainSync, WireFoliage, WireTerrainCh
 
 /// The network protocol's version: games on different ones can't play
 /// together, and the handshake says so. Raise it when a message changes.
-pub const PROTOCOL_VERSION: u32 = 41;
+pub const PROTOCOL_VERSION: u32 = 42;
 /// A chat message as sent on: trimmed, at most 200 characters, and not
 /// empty, whatever a modified client sends.
 pub(crate) fn chat_text(text: &str) -> Option<String> {
