@@ -39,7 +39,7 @@ flowchart LR
 
 ## Room reverb (2026-12-06)
 
-`SoundService.AutoReverb` (on by default): `sim::Acoustics` casts 14 rays out from the listener (all at first, then 4 a frame), and from how many hit, how far and what (`absorption` by material) works out a reverb with Sabine's formula (`acoustics::room`). The host passes it to `GameAudio::set_auto_reverb`; `AudioEngine::sync_zone` puts it on every spatial Sound's zone reverb over `AUTO_FADE` (0.4 s) where no ReverbZone holds the listener, and skips changes too small to hear. One reverb for the listener's room, not per Sound.
+`SoundService.AutoReverb` (on by default): `sim::Acoustics` casts 14 rays out from the listener (all at first, then 4 a frame), and from how many hit, how far and what (`absorption` by material) works out a reverb with Sabine's formula (`acoustics::room`). The host passes it to `GameAudio::set_auto_reverb`; `AudioEngine::sync_zone` puts it on every spatial Sound's zone reverb over `AUTO_FADE` (0.4 s) where no ReverbZone holds the listener, and skips changes too small to hear. One reverb for the listener's room, not per Sound. The same step finds how far out of doors the listener is (`Outside`: 32 rays over the upper half sphere, the share that reach open air and their mean way) while any Sound has `Outdoors` on; `GameAudio::set_outside` muffles those beds by it (up to 2 walls shut in) and places them out toward the openings on a spatial track.
 
 ## Footsteps (2026-12-05)
 
@@ -74,7 +74,7 @@ flowchart LR
 
 ## Limitations
 
-- No HRTF; stereo panning only. Occlusion is ray-weighed walls, not a sound-propagation model: no sound around corners or through an open door. Room reverb is one estimate for the listener's room (no early reflections per Sound).
+- No HRTF; stereo panning only. Occlusion is ray-weighed walls, not a sound-propagation model: no sound around corners or through an open door. Room reverb is one estimate for the listener's room (no early reflections per Sound). Outdoor beds come in through openings found by 32 rays, so a narrow window can be missed.
 - A file that can't be played is reported once, not every frame.
 - Footsteps: puddles are guessed from wetness, not read from the drawn hollows (`scene`'s weather field is the GPU's); shelter is one ray up, so an open doorway under a roof edge counts as covered; ice and glass sound like concrete (no CC0 takes yet); prints already pressed in the snow don't change the crunch.
 

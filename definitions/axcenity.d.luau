@@ -4325,6 +4325,8 @@ declare extern type Sound extends Instance with
 	TimeLength: number
 	--- If true, the sound is placed in the world and panned as the camera moves. If false, it plays the same in both ears.
 	Spatial: boolean
+	--- On a sound that isn't Spatial: an outdoor ambience bed, such as wind in the trees, birds or rain. Out of doors it's heard as it is. Indoors it comes in through the doorways and windows: quieter and duller the more shut in the camera is (a porch a little, a shut room as through two walls), and from the side the openings are on, fading as the camera moves. Off (the default), the sound is the same everywhere.
+	Outdoors: boolean
 	--- Where a spatial sound plays from, in units, when it is not inside a Part, MeshPart or Terrain. Inside one of those, that ancestor's Position is used instead.
 	Position: Vector3
 	--- A spatial sound stays at full volume within this many units of the camera. 10 by default. Not used while Spatial is false.

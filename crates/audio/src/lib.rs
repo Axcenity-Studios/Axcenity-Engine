@@ -153,6 +153,9 @@ pub struct GameAudio {
     /// The room reverb the host heard around the listener, and how far
     /// in it is ([`set_auto_reverb`](Self::set_auto_reverb)).
     auto_reverb: Option<(Reverb, f64)>,
+    /// How far out of doors the listener is, and the way out
+    /// ([`set_outside`](Self::set_outside)).
+    outside: Outside,
     /// Tests: opens the output in place of the device.
     #[cfg(test)]
     open: Option<fn() -> Result<AudioEngine, AudioError>>,
@@ -208,6 +211,7 @@ impl GameAudio {
         engine.monitor.clone_from(&self.monitor);
         engine.walls.clone_from(&self.walls);
         engine.auto_reverb = self.auto_reverb;
+        engine.outside = self.outside;
         engine.set_listener(listener);
         for action in actions {
             if let Err(err) = engine.apply(action, world, assets) {
@@ -233,6 +237,16 @@ impl GameAudio {
     /// next update.
     pub fn set_auto_reverb(&mut self, auto: Option<(Reverb, f64)>) {
         self.auto_reverb = auto;
+    }
+
+    /// How far out of doors the listener is, as the host's rays found it
+    /// (`sim::Acoustics`): `share` of the open-air rays that got out (1 in
+    /// the open, 0 in a shut room) and the `way` most of them went. Sounds
+    /// with `Outdoors` on (and `Spatial` off) are heard through it: whole
+    /// outside, and indoors quieter, duller and from the openings' side.
+    /// Applied from the next update.
+    pub fn set_outside(&mut self, share: f32, way: Vector3) {
+        self.outside = Outside::new(share, way);
     }
 
     /// Moves the listener without starting or stopping anything. Used after
@@ -312,6 +326,8 @@ struct SoundProperties {
     playing: bool,
     time_position: f64,
     spatial: bool,
+    /// An outdoor ambience bed: `Outdoors` on and `Spatial` off.
+    outdoors: bool,
     min_distance: f32,
     max_distance: f32,
     roll_off: RollOff,
@@ -350,6 +366,7 @@ impl SoundProperties {
             playing: flag("Playing"),
             time_position: number("TimePosition", 0.0).max(0.0),
             spatial: flag("Spatial"),
+            outdoors: flag("Outdoors") && !flag("Spatial"),
             min_distance,
             max_distance,
             roll_off: RollOff::of(sound),
@@ -477,6 +494,74 @@ struct Bus {
 /// and its effects' shapes.
 type BusShape = Vec<(InstanceId, Option<InstanceId>, Vec<EffectShape>)>;
 
+/// How far out of doors the listener is ([`GameAudio::set_outside`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Outside {
+    /// 0 to 1: the share of the open-air rays that got out.
+    share: f32,
+    /// The way most of them went, a unit long.
+    way: [f32; 3],
+}
+
+impl Default for Outside {
+    fn default() -> Self {
+        Self {
+            share: 1.0,
+            way: [0.0, 1.0, 0.0],
+        }
+    }
+}
+
+/// The share of the open-air rays that getting out counts as wholly out of
+/// doors from: under a porch roof about half do, and it's outside.
+const OUTSIDE_FROM: f32 = 0.5;
+/// What a shut room is like for the outdoors: this many plain walls in the
+/// way ([`mix::muffle`]).
+const INDOOR_WALLS: f32 = 2.0;
+/// How far from the listener an outdoor bed is heard from, in units: just
+/// overhead out of doors, out toward the openings inside.
+const OUTDOOR_NEAR: f32 = 1.0;
+const OUTDOOR_FAR: f32 = 10.0;
+
+impl Outside {
+    fn new(share: f32, way: Vector3) -> Self {
+        let share = if share.is_finite() {
+            share.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        let length = (way.x * way.x + way.y * way.y + way.z * way.z).sqrt();
+        let way = if length.is_finite() && length > 1e-3 {
+            [way.x / length, way.y / length, way.z / length]
+        } else {
+            Self::default().way
+        };
+        Self { share, way }
+    }
+
+    /// 0 shut in to 1 out of doors. A doorway lets more in than its share
+    /// of the sky (the square root).
+    fn openness(self) -> f32 {
+        (self.share / OUTSIDE_FROM).min(1.0).sqrt()
+    }
+
+    /// The walls the outdoors is heard through ([`mix::muffle`]).
+    fn walls(self) -> f32 {
+        INDOOR_WALLS * (1.0 - self.openness())
+    }
+
+    /// Where an outdoor bed is heard from, by the listener at `listener`.
+    fn position(self, listener: Vector3) -> [f32; 3] {
+        let far = OUTDOOR_NEAR + (OUTDOOR_FAR - OUTDOOR_NEAR) * (1.0 - self.openness());
+        let [x, y, z] = self.way;
+        [
+            listener.x + x * far,
+            listener.y + y * far,
+            listener.z + z * far,
+        ]
+    }
+}
+
 /// Seconds the room reverb heard around the listener takes to move to a
 /// new room ([`GameAudio::set_auto_reverb`]).
 pub const AUTO_FADE: f64 = 0.4;
@@ -534,6 +619,8 @@ pub struct AudioEngine<B: Backend = DefaultBackend> {
     walls: HashMap<InstanceId, f32>,
     /// The room reverb heard around the listener ([`GameAudio::set_auto_reverb`]).
     auto_reverb: Option<(Reverb, f64)>,
+    /// How far out of doors the listener is ([`GameAudio::set_outside`]).
+    outside: Outside,
     /// A file heard on its own, from no Sound ([`AudioEngine::play_file`]).
     file: Option<StaticSoundHandle>,
     /// Sounds played at a place, belonging to no Sound
@@ -612,6 +699,7 @@ where
             monitor: Monitor::default(),
             walls: HashMap::new(),
             auto_reverb: None,
+            outside: Outside::default(),
             file: None,
             one_shots: Vec::new(),
         })
@@ -751,6 +839,7 @@ where
                         playing: true,
                         time_position: 0.0,
                         spatial: false,
+                        outdoors: false,
                         min_distance: DEFAULT_MIN_DISTANCE as f32,
                         max_distance: DEFAULT_MAX_DISTANCE as f32,
                         roll_off: RollOff::default(),
@@ -821,6 +910,9 @@ where
     /// its `RollOffMode` at its distance from the listener, and the walls
     /// in front of it.
     fn heard(&self, id: InstanceId, settings: &SoundProperties) -> (f32, f64) {
+        if settings.outdoors {
+            return mix::muffle(self.outside.walls());
+        }
         let [x, y, z] = settings.position;
         let listener = self.listener_position;
         let distance =
@@ -844,14 +936,21 @@ where
             let Some(playback) = self.sounds.get(&id) else {
                 continue;
             };
-            if !playback.settings.spatial {
+            if !playback.settings.spatial && !playback.settings.outdoors {
                 continue;
             }
             let heard = self.heard(id, &playback.settings);
+            let outdoor_at = self.outside.position(self.listener_position);
             let Some(playback) = self.sounds.get_mut(&id) else {
                 continue;
             };
             let (gain, cutoff) = heard;
+            // An outdoor bed follows the listener, out toward the openings.
+            if playback.settings.outdoors
+                && let SoundTrack::Spatial(track) = &mut playback.track
+            {
+                track.set_position(mint_vec(outdoor_at), tween);
+            }
             if (amplitude_db(gain) - amplitude_db(playback.heard.0)).abs() > 0.05 {
                 if let SoundTrack::Spatial(track) = &mut playback.track {
                     track.set_volume(Decibels(amplitude_db(gain)), tween);
@@ -1028,6 +1127,7 @@ where
             return;
         }
         let route_changed = wanted.spatial != playback.settings.spatial
+            || wanted.outdoors != playback.settings.outdoors
             || wanted.group != playback.settings.group
             || wanted.effect_shapes() != playback.settings.effect_shapes()
             || generation != playback.generation;
@@ -1071,6 +1171,7 @@ where
             }
         }
         if wanted.position != old.position
+            && !wanted.outdoors
             && let SoundTrack::Spatial(emitter) = &mut playback.track
         {
             emitter.set_position(mint_vec(wanted.position), tween);
@@ -1111,62 +1212,69 @@ where
         let generation = self.generation_for(settings.group);
         let heard = self.heard(instance, &settings);
         let parent = settings.group.and_then(|group| self.buses.get_mut(&group));
-        let (mut handle, track, chain, zone, muffler, heard) = if settings.spatial {
-            // Distance is applied here each frame (`attenuate`), along the
-            // Sound's RollOffMode, so Kira only pans it.
-            let mut builder = SpatialTrackBuilder::new()
-                .sound_capacity(4)
-                .distances(SpatialTrackDistances {
-                    min_distance: settings.min_distance,
-                    max_distance: settings.max_distance,
-                })
-                .attenuation_function(None)
-                .volume(Decibels(amplitude_db(heard.0)))
-                .spatialization_strength(SPATIALIZATION_STRENGTH);
-            let chain = EffectChain::build(&mut builder, &settings.effects);
-            let muffler = builder.add_effect(
-                FilterBuilder::new()
-                    .mode(FilterMode::LowPass)
-                    .cutoff(heard.1),
-            );
-            let zone = ZoneReverb::build(&mut builder, self.zone.reverb, self.zone.blend);
-            let position = mint_vec(settings.position);
-            let mut track = match parent {
-                Some(bus) => bus
-                    .track
-                    .add_spatial_sub_track(&self.listener, position, builder),
-                None => self
-                    .manager
-                    .add_spatial_sub_track(&self.listener, position, builder),
-            }
-            .map_err(|err| failed(err.to_string()))?;
-            let handle = track.play(data).map_err(|err| failed(err.to_string()))?;
-            (
-                handle,
-                SoundTrack::Spatial(track),
-                chain,
-                Some(zone),
-                Some(muffler),
-                heard,
-            )
-        } else {
-            let mut builder = TrackBuilder::new().sound_capacity(4);
-            let chain = EffectChain::build(&mut builder, &settings.effects);
-            let mut track = match parent {
-                Some(bus) => bus.track.add_sub_track(builder),
-                None => self.manager.add_sub_track(builder),
-            }
-            .map_err(|err| failed(err.to_string()))?;
-            let handle = track.play(data).map_err(|err| failed(err.to_string()))?;
-            (
-                handle,
-                SoundTrack::Plain(track),
-                chain,
-                None,
-                None,
-                (1.0, mix::OPEN_CUTOFF),
-            )
-        };
+        let (mut handle, track, chain, zone, muffler, heard) =
+            if settings.spatial || settings.outdoors {
+                // Distance is applied here each frame (`attenuate`), along the
+                // Sound's RollOffMode, so Kira only pans it.
+                let mut builder = SpatialTrackBuilder::new()
+                    .sound_capacity(4)
+                    .distances(SpatialTrackDistances {
+                        min_distance: settings.min_distance,
+                        max_distance: settings.max_distance,
+                    })
+                    .attenuation_function(None)
+                    .volume(Decibels(amplitude_db(heard.0)))
+                    .spatialization_strength(SPATIALIZATION_STRENGTH);
+                let chain = EffectChain::build(&mut builder, &settings.effects);
+                let muffler = builder.add_effect(
+                    FilterBuilder::new()
+                        .mode(FilterMode::LowPass)
+                        .cutoff(heard.1),
+                );
+                // The outdoors isn't in the room: no room reverb on it.
+                let zone = (!settings.outdoors)
+                    .then(|| ZoneReverb::build(&mut builder, self.zone.reverb, self.zone.blend));
+                let position = mint_vec(if settings.outdoors {
+                    self.outside.position(self.listener_position)
+                } else {
+                    settings.position
+                });
+                let mut track = match parent {
+                    Some(bus) => bus
+                        .track
+                        .add_spatial_sub_track(&self.listener, position, builder),
+                    None => self
+                        .manager
+                        .add_spatial_sub_track(&self.listener, position, builder),
+                }
+                .map_err(|err| failed(err.to_string()))?;
+                let handle = track.play(data).map_err(|err| failed(err.to_string()))?;
+                (
+                    handle,
+                    SoundTrack::Spatial(track),
+                    chain,
+                    zone,
+                    Some(muffler),
+                    heard,
+                )
+            } else {
+                let mut builder = TrackBuilder::new().sound_capacity(4);
+                let chain = EffectChain::build(&mut builder, &settings.effects);
+                let mut track = match parent {
+                    Some(bus) => bus.track.add_sub_track(builder),
+                    None => self.manager.add_sub_track(builder),
+                }
+                .map_err(|err| failed(err.to_string()))?;
+                let handle = track.play(data).map_err(|err| failed(err.to_string()))?;
+                (
+                    handle,
+                    SoundTrack::Plain(track),
+                    chain,
+                    None,
+                    None,
+                    (1.0, mix::OPEN_CUTOFF),
+                )
+            };
         if settings.time_position > 0.0 {
             handle.seek_to(settings.time_position);
         }

@@ -1290,6 +1290,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Sound,
+        "Outdoors",
+        "On a sound that isn't Spatial: an outdoor ambience bed, such as wind in the trees, birds or rain. Out of doors it's heard as it is. Indoors it comes in through the doorways and windows: quieter and duller the more shut in the camera is (a porch a little, a shut room as through two walls), and from the side the openings are on, fading as the camera moves. Off (the default), the sound is the same everywhere.",
+    ),
+    (
+        ClassName::Sound,
         "RollOffMode",
         "How a spatial sound gets quieter between RollOffMinDistance and RollOffMaxDistance (`Enum.RollOffMode`): Inverse (the default, as sound behaves in the open: half as loud at twice the min distance), Linear, LinearSquare (quieter sooner) or InverseTapered (Inverse, fading out smoothly before the max distance).",
     ),

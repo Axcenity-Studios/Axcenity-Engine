@@ -37,7 +37,7 @@ use axcenity_nav::Agents;
 use axcenity_physics::Physics;
 use axcenity_script::ScriptRuntime;
 
-pub use acoustics::{Acoustics, RoomReverb};
+pub use acoustics::{Acoustics, Outside, RoomReverb, Surroundings};
 /// The [`ScriptRuntime`] every host runs: the scripting core with the
 /// `gameplay` crate's systems added (roadmap L7). Hosts build theirs with
 /// this, never `ScriptRuntime::new`, or scripts miss services such as

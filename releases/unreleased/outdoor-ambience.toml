@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "audio"
+title = "Outdoor ambience comes in through the doors and windows"
+details = "Turn on a Sound's new Outdoors property for an ambience bed such as wind in the trees, birds or rain. Out of doors it plays as it is. Step inside and it comes in through the doorways and windows: quieter and duller the more shut in you are, and from the side the openings are on, fading as you walk in and out."
+features = ["audio.sound"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
