@@ -93,6 +93,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
         name: "Precipitation",
         items: &["None", "Rain", "Snow"],
     },
+    // A Season's time of year (seasons S1).
+    PropertyEnum {
+        name: "Season",
+        items: &["Spring", "Summer", "Autumn", "Winter"],
+    },
     // How a SplinePoint's handles are made, and what a SplineFollower does
     // at the ends of its spline (Phase 73).
     PropertyEnum {

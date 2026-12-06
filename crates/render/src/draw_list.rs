@@ -36,6 +36,10 @@ pub struct DrawList {
     /// where two overlap the later one wins. At most [`MAX_WEATHER_BOXES`]
     /// are drawn: the nearest to the camera.
     pub weather_boxes: Vec<WeatherBox>,
+    /// The time of year (Lighting's `Season`): leaves turn and fall, and
+    /// low plants and grass dry. The default is high summer, which changes
+    /// nothing.
+    pub season: Season,
     /// The wind (the Workspace's `GlobalWind`), in units a second. Items
     /// with a [`DrawItem::sway`] bend along its level part.
     pub wind: Vec3,
@@ -1491,6 +1495,57 @@ impl PartialEq for ColorLookup {
     }
 }
 
+/// The time of year as the shaders show it (Lighting's `Season`; scene's
+/// `season.rs` works it out), each value from 0 to 1. The default, all 0,
+/// is high summer and changes nothing (`docs/rendering/seasons.md`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Season {
+    /// How far a deciduous tree's leaves have turned to their autumn
+    /// colours, each cluster at its own time; past half bare, what's left
+    /// is brown.
+    pub turned: f32,
+    /// The share of a deciduous tree's leaf clusters that have fallen. Only
+    /// a tree with foliage data (Tree Studio's) drops its leaves; any other
+    /// leaf only changes colour.
+    pub bare: f32,
+    /// How dry low plants and grass are: straw where they were green.
+    pub dry: f32,
+    /// How fresh leaves are: spring's light yellow-green.
+    pub fresh: f32,
+    /// How far lying snow ([`Weather::snow`]) takes all this toward deep
+    /// winter (a Season's `FollowsWeather`, times its `Strength`): 0 not
+    /// at all, 1 fully once the snow covers half of what faces up.
+    pub follows_snow: f32,
+}
+
+/// Deep winter, which lying snow takes a [`Season`] toward: every
+/// deciduous cluster turned, all but a few fallen, low plants dry.
+const WINTER: [f32; 4] = [1.0, 0.95, 0.75, 0.0];
+
+/// The snow cover from which a [`Season`] that follows it starts toward
+/// winter, and by which it's there.
+const SNOW_TO_WINTER: (f32, f32) = (0.05, 0.5);
+
+impl Season {
+    /// The values for the frame's uniform with `snow` lying (the eased
+    /// [`Weather::snow`]): turned, bare, dry and fresh, each held to 0 to 1
+    /// (0 for a value that isn't a number).
+    pub fn uniform(&self, snow: f32) -> [f32; 4] {
+        let share = |value: f32| {
+            if value.is_nan() {
+                0.0
+            } else {
+                value.clamp(0.0, 1.0)
+            }
+        };
+        let (from, to) = SNOW_TO_WINTER;
+        let t = share((snow - from) / (to - from));
+        let winter = share(self.follows_snow) * t * t * (3.0 - 2.0 * t);
+        let own = [self.turned, self.bare, self.dry, self.fresh].map(share);
+        std::array::from_fn(|i| share(own[i] + (WINTER[i] - own[i]) * winter))
+    }
+}
+
 /// Default side length of the square world-space weather field around the camera.
 pub const WEATHER_FIELD_SIZE: u32 = 64;
 
@@ -2424,6 +2479,9 @@ pub struct Material {
     /// ivy: lit as a leaf even when it hangs, at its own roughness rather
     /// than a leaf's least.
     pub glossy_leaf: bool,
+    /// A leaf that stays on all year (needles, holly): Lighting's `Season`
+    /// neither turns nor drops it. A glossy leaf is taken as one too.
+    pub evergreen: bool,
     /// A line around its silhouette (an inverted hull), for solid items.
     /// Water and terrain ignore it.
     pub outline: Option<Outline>,
@@ -2728,6 +2786,19 @@ impl Default for Toon {
 /// ([`Material::surface_parameters`]).
 pub const SURFACE_PARAMETERS: usize = 8;
 
+impl Material {
+    /// Whether it's a leaf Lighting's `Season` turns and drops: a standard
+    /// one that lets light through, neither glossy nor evergreen (shader.wgsl's
+    /// `deciduous_leaf`).
+    pub fn is_deciduous_leaf(&self) -> bool {
+        self.water.is_none()
+            && matches!(self.shading, Shading::Standard)
+            && self.translucency > 0.0
+            && !self.glossy_leaf
+            && !self.evergreen
+    }
+}
+
 impl Default for Material {
     fn default() -> Self {
         Self {
@@ -2750,6 +2821,7 @@ impl Default for Material {
             shading: Shading::Standard,
             translucency: 0.0,
             glossy_leaf: false,
+            evergreen: false,
             outline: None,
         }
     }

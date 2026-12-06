@@ -84,6 +84,11 @@ pub(super) struct TemporalUniform {
     before_view_proj: [[f32; 4]; 4],
 }
 
+/// Added to a deciduous leaf's [`MotionInstance`] fade, so the motion pass
+/// (which has no material) leaves out the Season's fallen clusters as the
+/// prepass does. Must match `MOTION_SHEDS` in shader.wgsl.
+const MOTION_SHEDS: f32 = 2.0;
+
 /// A moved item as the motion pass reads it. Must match `MotionIn` in
 /// shader.wgsl.
 #[repr(C)]
@@ -930,7 +935,12 @@ impl History {
                 previous: previous.to_cols_array_2d(),
                 skin,
                 sway: instance_sway(item),
-                fade: draw.fade,
+                fade: draw.fade
+                    + if item.material.is_deciduous_leaf() {
+                        MOTION_SHEDS
+                    } else {
+                        0.0
+                    },
             })
         }
     }

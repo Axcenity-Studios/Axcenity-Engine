@@ -1814,6 +1814,12 @@ pub fn insert_hint(what: Insertable) -> String {
              surfaces or covering their tops in snow. Changes ease in over its TransitionTime, \
              and World's GlobalWind blows the rain and snow."
         }
+        Insertable::Season => {
+            "Insert a Season into Lighting: the time of year. Set Season and Progress: through \
+             autumn trees' leaves turn yellow, orange and red and fall, in winter they're bare, \
+             and in spring they come in fresh; grass and low plants dry in late summer. With \
+             FollowsWeather, lying snow takes the trees toward winter."
+        }
         Insertable::Atmosphere => {
             "Insert an Atmosphere into Lighting: the sky is drawn as sunlight scattered by air, \
              reddening toward sunset and darkening at night as Lighting's ClockTime goes round, \

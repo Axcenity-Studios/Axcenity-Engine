@@ -244,6 +244,7 @@ pub(super) fn frame_uniform(
         // (`lightning` in lighting.wgsl).
         noise: [0.0, 0.0, lightning_uniform(&list.weather), 0.0],
         leaves: leaf_light(),
+        season: list.season.uniform(list.weather.snow),
         weather_boxes,
         // Filled in while the snow has prints.
         weather_prints: [0.0; 4],
@@ -2388,7 +2389,8 @@ fn shading_uniform(material: &Material) -> ([f32; 4], [f32; 4]) {
                 material.translucency.clamp(0.0, 1.0),
                 // shader.wgsl's `glossy_leaf`.
                 if material.glossy_leaf { 1.0 } else { 0.0 },
-                0.0,
+                // Its `keeps_leaves`: the Season leaves it be.
+                if material.evergreen { 1.0 } else { 0.0 },
             ],
             [0.0; 4],
         ),

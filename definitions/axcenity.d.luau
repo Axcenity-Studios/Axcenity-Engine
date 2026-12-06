@@ -4545,6 +4545,19 @@ declare extern type Weather extends Instance with
 	function GetWeatherAt(self, position: Vector3): { Wetness: number, Snow: number, SnowThickness: number, Rain: number, Snowfall: number, Sheltered: boolean }
 end
 
+--- Inside Lighting: the time of year. Through autumn a tree's leaves turn yellow, orange or red cluster by cluster and fall, until in winter only a few brown ones hang on; in spring they come in light and fresh. Low plants and grass dry to straw in late summer and autumn. Only trees with foliage data (Tree Studio's) drop their leaves; other leaves only change colour, and evergreen ones (needles, ivy, holly) neither. The first in Lighting is used; without one, or in the middle of Summer, nothing changes. Ray traced shadows, AO and GI still see the leaves that have fallen.
+declare extern type Season extends Instance with
+	--- The time of year (`Enum.Season`): Spring, Summer (the default), Autumn or Winter.
+	Season: any
+	--- How far through the Season it is, from 0 (its start) to 1 (its end, where the next one starts); 0.5 by default. Leaves turn through autumn, are down by winter's middle and come back through spring.
+	Progress: number
+	--- How much the time of year shows, from 0 (high summer whatever the Season says) to 1 (the default).
+	Strength: number
+	--- When true (the default), snow lying on the world (a Weather's SnowCover, or snow that has settled) takes the trees toward deep winter as it settles: bare, the last leaves brown, low plants dry.
+	FollowsWeather: boolean
+	[string]: any
+end
+
 --- Inside Lighting: lines drawn along the edges of everything solid, around each silhouette and along creases where a surface turns sharply, found on screen from what's drawn, so no part needs any setup. A material file's outline draws a line around its own parts instead (see docs/rendering/stylized.md).
 declare extern type OutlineEffect extends Instance with
 	--- Whether the lines are drawn. Off (or with no OutlineEffect in Lighting) they cost nothing.
@@ -7332,6 +7345,7 @@ declare extern type InstanceLibrary with
 		& ((className: "Atmosphere") -> Atmosphere)
 		& ((className: "Clouds") -> Clouds)
 		& ((className: "Weather") -> Weather)
+		& ((className: "Season") -> Season)
 		& ((className: "OutlineEffect") -> OutlineEffect)
 		& ((className: "ColorCorrectionEffect") -> ColorCorrectionEffect)
 		& ((className: "DepthOfFieldEffect") -> DepthOfFieldEffect)

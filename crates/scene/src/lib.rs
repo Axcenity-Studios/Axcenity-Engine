@@ -50,6 +50,7 @@ mod streaming;
 mod surface_pick;
 mod surfaces;
 pub use surfaces::{BuiltInMaps, built_in_maps};
+mod season;
 mod terrain;
 mod terrain_water;
 mod time_of_day;

@@ -371,6 +371,11 @@ pub struct Leaves {
     pub translucency: f32,
     /// How far (units) each leaf shivers in the wind.
     pub flutter: f32,
+    /// Whether it keeps its leaves all year (needles, holly): the Season
+    /// neither turns nor drops them. A needle look keeps them whatever
+    /// this says ([`Leaves::keeps_leaves`]), so recipes saved before it
+    /// existed do too.
+    pub evergreen: bool,
     /// A picture of leaves each leaf is drawn with, cut out by its alpha,
     /// and its normal map (OpenGL-style), relative to the recipe's folder;
     /// empty draws plain green blades.
@@ -417,6 +422,7 @@ impl Default for Leaves {
             roughness: 0.6,
             translucency: 0.42,
             flutter: 0.06,
+            evergreen: false,
             texture: String::new(),
             normal_map: String::new(),
             orm_map: String::new(),
@@ -449,6 +455,14 @@ impl Leaves {
     /// Whether leaves are cut out of a picture.
     pub fn textured(&self) -> bool {
         !self.texture.is_empty() && !self.cells.is_empty()
+    }
+
+    /// Whether they stay on all year: [`Leaves::evergreen`], or a needle
+    /// look's picture.
+    pub fn keeps_leaves(&self) -> bool {
+        self.evergreen
+            || super::looks::LeafLook::of(self)
+                .is_some_and(|look| super::looks::LEAF_LOOKS[look].evergreen)
     }
 }
 

@@ -54,6 +54,7 @@ mod ray_tracing;
 mod realtime_gi;
 mod reflection_probes;
 mod screen_reflections;
+mod seasons;
 mod see_through;
 mod shading;
 mod shadows;
@@ -153,6 +154,7 @@ pub(super) fn list_of(items: Vec<DrawItem>) -> DrawList {
         weather: crate::Weather::default(),
         weather_field: None,
         weather_boxes: Vec::new(),
+        season: crate::Season::default(),
         camera: Camera {
             position: Vec3::ZERO,
             look_at: Vec3::NEG_Z,

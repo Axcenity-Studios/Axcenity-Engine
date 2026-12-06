@@ -117,6 +117,12 @@ struct Frame {
     // forward lobe's scale, so that it passes as much light as the even
     // spread (worked out from y on the CPU, `leaf_light`).
     leaves: vec4<f32>,
+    // The time of year (`DrawList::season`), each 0 to 1: x how far a
+    // deciduous tree's leaves have turned, y the share of its leaf clusters
+    // fallen, z how dry low plants are, w how fresh leaves are
+    // (shader.wgsl's `seasoned_leaf` and `fallen_leaf`). All 0 changes
+    // nothing.
+    season: vec4<f32>,
     // The boxes that set the weather inside them by hand (WeatherVolumes),
     // in the order they apply (`weather_sample`).
     weather_boxes: array<WeatherBox, MAX_WEATHER_BOXES>,

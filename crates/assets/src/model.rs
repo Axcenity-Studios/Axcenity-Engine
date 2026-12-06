@@ -435,7 +435,9 @@ pub const LEAF_TRANSLUCENCY: f32 = 0.42;
 /// washing on a line): it sways from its top down. `axcenity_glossy_leaf`,
 /// likewise, marks a leaf with a sheen of its own (ivy, laurel): lit as a
 /// leaf even when it hangs, at its own roughness. `axcenity_foliage` says
-/// its `COLOR_0` is a plant's packed data ([`ModelMaterial::foliage_data`]).
+/// its `COLOR_0` is a plant's packed data ([`ModelMaterial::foliage_data`]),
+/// and `axcenity_evergreen` that it keeps its leaves all year
+/// ([`ModelMaterial::evergreen`]).
 fn wind_of(extras: &gltf::json::Extras) -> ModelMaterial {
     // Each on its own, so one of the wrong kind doesn't lose the others.
     #[derive(serde::Deserialize)]
@@ -446,6 +448,7 @@ fn wind_of(extras: &gltf::json::Extras) -> ModelMaterial {
         axcenity_hang: Option<serde_json::Value>,
         axcenity_glossy_leaf: Option<serde_json::Value>,
         axcenity_foliage: Option<serde_json::Value>,
+        axcenity_evergreen: Option<serde_json::Value>,
     }
     let wind = extras
         .as_ref()
@@ -460,8 +463,8 @@ fn wind_of(extras: &gltf::json::Extras) -> ModelMaterial {
         Some(serde_json::Value::Bool(yes)) => *yes,
         other => number(other).is_some_and(|v| v > 0.0),
     };
-    let (sway, flutter, translucency, (hangs, glossy_leaf, foliage_data)) =
-        wind.map_or((None, None, None, (false, false, false)), |wind| {
+    let (sway, flutter, translucency, (hangs, glossy_leaf, foliage_data, evergreen)) =
+        wind.map_or((None, None, None, (false, false, false, false)), |wind| {
             (
                 number(&wind.axcenity_sway),
                 number(&wind.axcenity_flutter),
@@ -470,6 +473,7 @@ fn wind_of(extras: &gltf::json::Extras) -> ModelMaterial {
                     yes(&wind.axcenity_hang),
                     yes(&wind.axcenity_glossy_leaf),
                     yes(&wind.axcenity_foliage),
+                    yes(&wind.axcenity_evergreen),
                 ),
             )
         });
@@ -486,6 +490,7 @@ fn wind_of(extras: &gltf::json::Extras) -> ModelMaterial {
         hangs,
         glossy_leaf,
         foliage_data,
+        evergreen,
         translucency: translucency
             .filter(|v| v.is_finite() && *v >= 0.0)
             .unwrap_or(leaf)
@@ -765,6 +770,10 @@ pub struct ModelMaterial {
     /// writes them), which the renderer bends and shades it by, and not
     /// colours. From glTF `extras`: `axcenity_foliage: true`.
     pub foliage_data: bool,
+    /// A leaf that stays on its plant all year (needles, holly): the
+    /// Season neither turns it nor drops it. From glTF `extras`:
+    /// `axcenity_evergreen: true`.
+    pub evergreen: bool,
     /// How much light passes through it from behind, 0 for none: leaves.
     /// From glTF `extras`: `axcenity_translucency`, or a leaf's default.
     pub translucency: f32,
@@ -876,6 +885,7 @@ impl Default for ModelMaterial {
             hangs: false,
             glossy_leaf: false,
             foliage_data: false,
+            evergreen: false,
             translucency: 0.0,
             shading: ModelShading::Standard,
             defined_normal_texture: None,

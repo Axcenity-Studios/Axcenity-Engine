@@ -43,6 +43,26 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.",
     ),
     (
+        ClassName::Season,
+        "Season",
+        "The time of year (`Enum.Season`): Spring, Summer (the default), Autumn or Winter.",
+    ),
+    (
+        ClassName::Season,
+        "Progress",
+        "How far through the Season it is, from 0 (its start) to 1 (its end, where the next one starts); 0.5 by default. Leaves turn through autumn, are down by winter's middle and come back through spring.",
+    ),
+    (
+        ClassName::Season,
+        "Strength",
+        "How much the time of year shows, from 0 (high summer whatever the Season says) to 1 (the default).",
+    ),
+    (
+        ClassName::Season,
+        "FollowsWeather",
+        "When true (the default), snow lying on the world (a Weather's SnowCover, or snow that has settled) takes the trees toward deep winter as it settles: bare, the last leaves brown, low plants dry.",
+    ),
+    (
         ClassName::ParticleEmitter,
         "Locked",
         "If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.",
@@ -7032,6 +7052,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::Weather => {
             "Inside Lighting: rain or snow falling around the camera, and how wet and snow-covered surfaces are (parts, models and terrain). Wet surfaces are darker and glossier; snow covers the tops of things but not walls. world.GlobalWind blows the rain and snow. Every change eases in over TransitionTime. With Precipitation None and no Wetness or SnowCover it costs nothing."
+        }
+        ClassName::Season => {
+            "Inside Lighting: the time of year. Through autumn a tree's leaves turn yellow, orange or red cluster by cluster and fall, until in winter only a few brown ones hang on; in spring they come in light and fresh. Low plants and grass dry to straw in late summer and autumn. Only trees with foliage data (Tree Studio's) drop their leaves; other leaves only change colour, and evergreen ones (needles, ivy, holly) neither. The first in Lighting is used; without one, or in the middle of Summer, nothing changes. Ray traced shadows, AO and GI still see the leaves that have fallen."
         }
         ClassName::ColorCorrectionEffect => {
             "Inside Lighting: changes the colors of the finished picture, after tone mapping. Brightness, Contrast, Saturation and TintColor come first, then the LookupTable, Posterize and the Palette. Several in Lighting add up (their tints multiply). Inside a GraphicsVolume, those in the volume replace Lighting's while the camera is there."

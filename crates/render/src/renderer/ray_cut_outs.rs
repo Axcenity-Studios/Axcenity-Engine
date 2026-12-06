@@ -63,6 +63,8 @@ pub(super) struct CutOutRaw {
     uv_matrix: [f32; 4],
     /// xy: the material's texture coordinate offset; for a slot passing
     /// its own rays, its sway's ground, 1 over its height and its reach.
+    /// w: 1 for a deciduous tree's leaves with foliage data, whose shadow
+    /// thins as the Season's leaves fall (`casts_on_this_ray`).
     uv_offset: [f32; 4],
 }
 
@@ -358,10 +360,14 @@ impl CutOuts {
         };
         let cutoff = material.alpha_cutoff.clamp(0.0, 1.0);
         let [ox, oy] = material.uv_offset;
+        // Leaves the Season drops (shader.wgsl's `fallen_leaf`): only a
+        // tree's with foliage data.
+        let sheds = material.is_deciduous_leaf()
+            && matches!(&item.shape, crate::Shape::Mesh(mesh) if !mesh.foliage().is_empty());
         let raw = CutOutRaw {
             mesh: [first, layer + 1, cutoff.to_bits(), 0],
             uv_matrix: super::lighting::uv_matrix(material),
-            uv_offset: [ox, oy, 0.0, 0.0],
+            uv_offset: [ox, oy, 0.0, if sheds { 1.0 } else { 0.0 }],
         };
         (raw, false)
     }

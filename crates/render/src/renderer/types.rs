@@ -206,6 +206,11 @@ pub(super) struct FrameUniform {
     /// scattered forward, Henyey-Greenstein's g, the wrap, and the forward
     /// lobe's scale.
     pub(super) leaves: [f32; 4],
+    /// The time of year (`DrawList::season`, `Season::uniform`): x how far
+    /// leaves have turned, y the share of clusters fallen, z how dry low
+    /// plants are, w how fresh leaves are (shader.wgsl's `seasoned_leaf`
+    /// and `fallen_leaf`).
+    pub(super) season: [f32; 4],
     /// The boxes that set the weather inside them (`DrawList::weather_boxes`),
     /// in the order they apply; `precipitation.z` of them are drawn
     /// (lighting.wgsl's `weather_sample`).

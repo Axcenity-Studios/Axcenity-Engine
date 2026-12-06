@@ -148,6 +148,7 @@ pub fn build_draw_list_posed(
         weather: crate::weather::settled(world),
         weather_field: None,
         weather_boxes: crate::weather::weather_boxes(world),
+        season: crate::season::season_of(world),
         wind: crate::particles::global_wind(world),
         camera,
         // A desktop camera's; a headset's host sets each eye's.

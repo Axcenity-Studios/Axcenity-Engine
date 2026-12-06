@@ -290,6 +290,7 @@ pub(super) fn model_material(material: &ModelMaterial) -> Material {
         double_sided: material.double_sided,
         translucency: material.translucency,
         glossy_leaf: material.glossy_leaf,
+        evergreen: material.evergreen,
         terrain: None,
         shading: match material.shading {
             ModelShading::Standard => Shading::Standard,
