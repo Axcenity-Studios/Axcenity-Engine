@@ -1091,8 +1091,11 @@ fn reflected(position: vec3<f32>, dir: vec3<f32>, roughness: f32, environment: f
 // and no more than the light probes say reaches the surface
 // (`around.sky_seen`): the rest is something standing in the way, which
 // gives back what a dark surface lit by the light around does
-// (`SKY_BLOCKED_ALBEDO`). The camera's own probe is evened out the same
-// way, by the light around against its own blurriest level there.
+// (`SKY_BLOCKED_ALBEDO`). Each reflection probe is evened out the same
+// way, by the light around against its own blurriest level there: the
+// camera's own, which leaves out painted plants, and a baked one, which
+// saw only what its middle sees (a room inside a street's probe isn't in
+// its bake).
 fn reflected_open(position: vec3<f32>, dir: vec3<f32>, roughness: f32, environment: f32,
     open: f32, around: Surroundings) -> vec3<f32> {
     var color = vec3<f32>(0.0);
@@ -1122,7 +1125,10 @@ fn reflected_open(position: vec3<f32>, dir: vec3<f32>, roughness: f32, environme
         let toward = probe.to_box[0].xyz * hit.x + probe.to_box[1].xyz * hit.y + probe.to_box[2].xyz * hit.z;
         let level = roughness * frame.environment.y;
         var seen = textureSampleLevel(probe_maps, environment_sampler, toward, i32(probe.layer.x), level).rgb;
-        if probe.layer.y == 1u && around.probed > 0.0 {
+        // Evened out by the light around (the camera's own probe, and a
+        // baked one: a street's probe holding whole houses would make
+        // every room inside them reflect the street).
+        if around.probed > 0.0 {
             let captured = textureSampleLevel(probe_maps, environment_sampler, around.toward,
                 i32(probe.layer.x), frame.environment.y).rgb;
             seen *= mix(1.0, seen_share(around.toward_light, captured), around.probed);
