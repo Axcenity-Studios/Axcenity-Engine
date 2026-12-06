@@ -1810,7 +1810,9 @@ fn weather_cell_exposure(cell: vec4<f32>, world_y: f32, ground: bool) -> f32 {
     if cell.x <= -1.0e8 {
         return 1.0;
     }
-    let open = smoothstep(cell.x - 0.6, cell.x - 0.1, world_y);
+    // Under a roof's edge, the snow that slants in on the wind lies on
+    // the floor (`weather_cell_drift`).
+    let open = max(smoothstep(cell.x - 0.6, cell.x - 0.1, world_y), weather_cell_drift(cell));
     if !ground {
         return open;
     }
@@ -1852,12 +1854,28 @@ fn weather_cell_hollow(cell: vec4<f32>) -> f32 {
     let steps = floor(max(cell.w, 0.0) / 256.0);
     return (steps - 64.0 * floor(steps / 64.0)) / 63.0 * HOLLOW_MOST;
 }
+// What's under a cell's top, over the tread in 1048576s (the scene's
+// `weather/shelter.rs`): 0 to 14, the share of the snow (in 14ths) that
+// slants in under a roof's edge to the floor there; 15, something solid
+// (a wall, a post) with no room under it.
+const WEATHER_SHELTER_STEP: f32 = 1048576.0;
+fn weather_cell_shelter(cell: vec4<f32>) -> f32 {
+    return floor(max(cell.w, 0.0) / WEATHER_SHELTER_STEP);
+}
+fn weather_cell_solid(cell: vec4<f32>) -> bool {
+    return weather_cell_shelter(cell) > 14.5;
+}
+fn weather_cell_drift(cell: vec4<f32>) -> f32 {
+    let code = weather_cell_shelter(cell);
+    return select(code / 14.0, 0.0, code > 14.5);
+}
 // Which way a boot's tread runs in the snow's prints in a field cell
 // (level, a unit long), or nothing: one of TREAD_WAYS ways round, over the
 // bank and the hollow in 16384s (the scene's prints' `tread_code`).
 const TREAD_WAYS: f32 = 63.0;
 fn weather_cell_tread(cell: vec4<f32>) -> vec2<f32> {
-    let code = floor(max(cell.w, 0.0) / 16384.0);
+    let steps = floor(max(cell.w, 0.0) / 16384.0);
+    let code = steps - 64.0 * floor(steps / 64.0);
     if code < 0.5 {
         return vec2<f32>(0.0);
     }
@@ -2055,6 +2073,19 @@ fn weather_field_sample(world_position: vec3<f32>, ground: bool) -> vec4<f32> {
     let e10 = weather_cell_exposure(c10, world_position.y, ground);
     let e01 = weather_cell_exposure(c01, world_position.y, ground);
     let e11 = weather_cell_exposure(c11, world_position.y, ground);
+    // A solid cell (a wall, a post: `weather_cell_solid`) is left out of
+    // the blend: what's beside it is open or sheltered by itself, and
+    // before 2026-12-06 the wall's cell, sheltered from its top down, left
+    // the ground along its foot bare for half a unit.
+    let solid = vec4<f32>(select(1.0, 0.0, weather_cell_solid(c00)),
+        select(1.0, 0.0, weather_cell_solid(c10)), select(1.0, 0.0, weather_cell_solid(c01)),
+        select(1.0, 0.0, weather_cell_solid(c11)));
+    let corners = vec4<f32>((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y,
+        f.x * f.y);
+    let kept = corners * solid;
+    let weights = select(corners, kept / max(dot(kept, vec4<f32>(1.0)), 1e-6),
+        dot(kept, vec4<f32>(1.0)) > 1e-4);
+    let exposure = dot(weights, vec4<f32>(e00, e10, e01, e11));
     // Blending into the far field toward the field's edge, so a drift
     // doesn't end in a step where the field does (before 2026-12-06 it
     // faded to none, and past the field the snow was an even sheet).
@@ -2062,7 +2093,7 @@ fn weather_field_sample(world_position: vec3<f32>, ground: bool) -> vec4<f32> {
     let fade = clamp(edge / 6.0, 0.0, 1.0);
     let canopy = mix(mix(weather_cell_canopy(c00), weather_cell_canopy(c10), f.x),
         mix(weather_cell_canopy(c01), weather_cell_canopy(c11), f.x), f.y);
-    let near = vec4<f32>(mix(mix(e00, e10, f.x), mix(e01, e11, f.x), f.y),
+    let near = vec4<f32>(exposure,
         clamp(mix(mix(c00.z, c10.z, f.x), mix(c01.z, c11.z, f.x), f.y), 0.0, 1.0),
         max(mix(mix(weather_cell_bank(c00), weather_cell_bank(c10), f.x),
             mix(weather_cell_bank(c01), weather_cell_bank(c11), f.x), f.y), 0.0),

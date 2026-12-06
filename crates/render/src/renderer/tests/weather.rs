@@ -215,6 +215,49 @@ fn weather_field_shelters_roof_and_manual_interior_from_snow() {
         "a roof above the block keeps its top completely bare"
     );
 
+    // Snow that slants in under the roof's edge (`weather_cell_drift`,
+    // the scene's `weather/shelter.rs`: all of it, code 14) lies under it.
+    let shelter_step = 1_048_576.0;
+    let drifted = vec![[12.0, 0.0, 0.0, 14.0 * shelter_step]; (size * size) as usize];
+    list.weather_field = Some(std::sync::Arc::new(crate::WeatherField {
+        origin: [-8.0, -8.0],
+        cell_size: 1.0,
+        size,
+        cells: drifted,
+        prints: None,
+        far: None,
+        shelter: None,
+    }));
+    let drifted_top = pixel_at(&mut renderer, &list, TOP);
+    assert!(
+        brightness(drifted_top).abs_diff(brightness(snowy_top)) <= 6,
+        "drift under the roof's edge: {drifted_top:?} against {snowy_top:?}"
+    );
+
+    // Solid cells (a wall's, code 15) are left out of the blend: the top
+    // lies halfway between a solid column of cells and an open one, and
+    // takes the open one's snow, not half of it.
+    let mut walled = vec![[-1.0e9, 0.0, 0.0, 0.0]; (size * size) as usize];
+    for (index, cell) in walled.iter_mut().enumerate() {
+        if index % size as usize == 7 {
+            *cell = [12.0, 0.0, 0.0, 15.0 * shelter_step];
+        }
+    }
+    list.weather_field = Some(std::sync::Arc::new(crate::WeatherField {
+        origin: [-8.0, -8.0],
+        cell_size: 1.0,
+        size,
+        cells: walled,
+        prints: None,
+        far: None,
+        shelter: None,
+    }));
+    let walled_top = pixel_at(&mut renderer, &list, TOP);
+    assert!(
+        brightness(walled_top).abs_diff(brightness(snowy_top)) <= 6,
+        "beside a wall's cells: {walled_top:?} against {snowy_top:?}"
+    );
+
     // Manual exterior override (+1.0) forces snow even under the roof.
     let forced_exterior = vec![[12.0, 1.0, 0.0, 0.0]; (size * size) as usize];
     list.weather_field = Some(std::sync::Arc::new(crate::WeatherField {

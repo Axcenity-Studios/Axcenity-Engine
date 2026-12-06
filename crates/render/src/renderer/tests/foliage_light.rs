@@ -609,3 +609,64 @@ fn a_glossy_leaf_keeps_its_own_sheen_and_a_hanging_one_is_still_a_leaf() {
         "a hanging plain leaf is cloth: {hanging_plain} against {plain}"
     );
 }
+
+/// The crown under the overcast sky inside a light probe volume whose
+/// probes all saw only a dim room (`dim`, by its probes' first coefficient):
+/// its linear green, the mean over its middle.
+fn crown_in_a_dim_room(renderer: &mut TextureRenderer, material: Material, dim: f32) -> f32 {
+    use crate::draw_list::{LightProbeGrid, LightProbeVolume};
+    let mut list = overcast(vec![crown(material)], BESIDE, CROWN);
+    list.light_probe_volumes.push(LightProbeVolume {
+        center: CROWN,
+        rotation: glam::Quat::IDENTITY,
+        half_size: Vec3::splat(4.5),
+        blend_distance: 0.5,
+        probes: LightProbeGrid {
+            // A key of its own for each brightness: probes upload once per key.
+            key: 7 + (dim * 1000.0) as u64,
+            counts: [2, 2, 2],
+            probes: Arc::new(vec![[[dim; 3], [0.0; 3], [0.0; 3], [0.0; 3]]; 8]),
+            invalid: Arc::default(),
+            sky: None,
+        },
+    });
+    renderer.render(&list).unwrap();
+    green(&renderer.read_pixels(), on_screen(&list, CROWN), 12)
+}
+
+/// Ivy on a wall inside a house (Overgrown Street, 2026-12-06): no
+/// reflection probe covers it, and the light probes say little of the sky
+/// reaches it. A glossy leaf's sharp reflection was left to the sky then
+/// (smoother than `SKY_SEEN_ROUGHNESS` lets the probes darken), and the
+/// ivy shone white in a dark room. Its sheen is at least
+/// `GLOSSY_LEAF_ROUGHNESS` rough, so the probes darken it as a leaf.
+#[test]
+fn a_glossy_leaf_in_a_dim_room_doesnt_mirror_the_sky() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let smooth = |glossy_leaf| Material {
+        roughness: 0.1,
+        glossy_leaf,
+        ..leaf(BARELY)
+    };
+    // One renderer for the three (a renderer each, lavapipe ran out of
+    // memory in the cloud).
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    renderer.set_graphics(&GraphicsSettings {
+        anti_aliasing: Some(AntiAliasing::Off),
+        ambient_occlusion: Some(AmbientOcclusion::Off),
+        contact_shadows: Some(false),
+        ..msaa_preset(Quality::High)
+    });
+    let matte = crown_in_a_dim_room(&mut renderer, smooth(false), 0.03);
+    let glossy = crown_in_a_dim_room(&mut renderer, smooth(true), 0.03);
+    let open = crown_in_a_dim_room(&mut renderer, smooth(true), 0.6);
+    eprintln!("a crown in a dim room: {matte} matte, {glossy} glossy ({open} in a bright one)");
+    assert!(
+        glossy < matte * 1.35,
+        "glossy {glossy} against matte {matte}"
+    );
+    assert!(glossy < open * 0.5, "dim {glossy} against bright {open}");
+}
