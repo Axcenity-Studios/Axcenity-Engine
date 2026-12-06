@@ -106,6 +106,9 @@ const PLOUGH_CLEAR: f32 = 0.03;
 const TROUGH_DEEP: f32 = 0.25;
 const TROUGH_PRESS: f32 = 0.55;
 const TROUGH_SLUMP: f32 = 0.6;
+/// A foot ploughing through the snow throws some of it ahead each time it
+/// has gone this many units ([`Kick`]).
+const KICK_EVERY: f32 = 0.6;
 /// A foot that's down prints where it was planted: while it stays within
 /// this share of its length of there (the heel rolling onto the toe, an
 /// animation's little slide) it presses the same print deeper; further,
@@ -352,6 +355,11 @@ struct Plane {
 }
 
 impl Plane {
+    /// The snow's surface's height over `at` (level).
+    fn surface_at(&self, at: Vec2) -> f32 {
+        self.point.y - level(self.normal).dot(at - level(self.point)) / self.normal.y
+    }
+
     /// How far `q` is over the snow's surface, straight up: negative in it.
     fn over(&self, q: Vec3) -> f32 {
         (q - self.point).dot(self.normal) / self.normal.y
@@ -417,6 +425,8 @@ struct Contact {
     /// Its middle, and the way the thing is turned (level, a unit long).
     centre: Vec2,
     heading: Vec2,
+    /// The snow's surface's height over its middle.
+    surface: f32,
 }
 
 impl Contact {
@@ -539,6 +549,7 @@ fn box_contact(centre: Vec3, turn: Quat, half: Vec3, round: f32, plane: &Plane) 
         },
         centre,
         heading,
+        surface: plane.surface_at(centre),
     })
 }
 
@@ -565,6 +576,7 @@ fn ball_contact(centre: Vec3, radius: f32, plane: &Plane) -> Option<Contact> {
         },
         centre: level(centre),
         heading: Vec2::X,
+        surface: plane.surface_at(level(centre)),
     })
 }
 
@@ -676,6 +688,7 @@ impl Body {
                         },
                         centre,
                         heading: along,
+                        surface: plane.surface_at(centre),
                     })
                 } else if capsule {
                     // Standing or tipped: its lower end's ball.
@@ -695,6 +708,7 @@ impl Body {
                         },
                         centre: level(end),
                         heading: Vec2::X,
+                        surface: plane.surface_at(level(end)),
                     })
                 } else {
                     // Tipped between the two: as the box round it.
@@ -1161,6 +1175,22 @@ struct Mover {
     moved: u64,
     /// A part's box, for the sky-visibility rays to pass by.
     passer: Option<Passer>,
+    /// Where a ploughing foot last threw snow ahead ([`KICK_EVERY`]).
+    kicked: Option<Vec2>,
+}
+
+/// Snow thrown up where a foot steps into it or ploughs through it (Paul's
+/// Overgrown Street audit, 2026-12-06): the weather turns each into a puff
+/// of powder (`WeatherState`'s puffs).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Kick {
+    /// Where, on the snow's surface.
+    pub(super) at: Vec3,
+    /// The way the foot went (level, a unit long).
+    pub(super) way: Vec2,
+    /// How deep the foot went, as a share of the snow's depth: a deep step
+    /// throws more.
+    pub(super) amount: f32,
 }
 
 /// The kept outline a trail is adding to.
@@ -1237,6 +1267,8 @@ pub(super) struct Prints {
     /// Whether any print is filling in: one that isn't under a thing lying
     /// still in it.
     fading: bool,
+    /// Snow thrown up since [`Self::take_kicks`] was last called.
+    kicks: Vec<Kick>,
 }
 
 impl Prints {
@@ -1253,6 +1285,11 @@ impl Prints {
         let parts = self.movers.values().filter_map(|mover| mover.passer);
         let characters = self.walkers.values().filter_map(|walker| walker.passer);
         parts.chain(characters).collect()
+    }
+
+    /// The snow thrown up by feet since the last call ([`Kick`]).
+    pub(super) fn take_kicks(&mut self) -> Vec<Kick> {
+        std::mem::take(&mut self.kicks)
     }
 
     /// Whether any print is still filling in, so a host keeps drawing
@@ -1450,6 +1487,25 @@ impl Prints {
             },
         };
         let mover = self.movers.entry(key).or_default();
+        // A character's foot ploughing through deep snow throws some of it
+        // ahead as it goes (its keys from 3 are its ploughs).
+        if key.1 >= 3
+            && mover
+                .kicked
+                .is_none_or(|at| at.distance(contact.centre) >= KICK_EVERY)
+        {
+            mover.kicked = Some(contact.centre);
+            let way = from
+                .as_ref()
+                .map(|from| contact.centre - from.centre)
+                .filter(|step| step.length() > 0.01)
+                .map_or(contact.heading, Vec2::normalize);
+            self.kicks.push(Kick {
+                at: Vec3::new(contact.centre.x, contact.surface, contact.centre.y),
+                way,
+                amount: contact.shape.depth,
+            });
+        }
         mover.last = Some(contact);
         mover.open = Some(open);
         mover.stamped = fill;
@@ -1947,13 +2003,22 @@ impl Prints {
                     ..open
                 }
             }
-            None => Open {
-                stamp: self.keep(contact.shape.clone()),
-                start: contact.centre,
-                heading: contact.heading,
-                way: None,
-                resting: false,
-            },
+            None => {
+                // A new step: the foot throws a little snow ahead as it
+                // goes in.
+                self.kicks.push(Kick {
+                    at: Vec3::new(contact.centre.x, contact.surface, contact.centre.y),
+                    way: contact.heading,
+                    amount: contact.shape.depth,
+                });
+                Open {
+                    stamp: self.keep(contact.shape.clone()),
+                    start: contact.centre,
+                    heading: contact.heading,
+                    way: None,
+                    resting: false,
+                }
+            }
         };
         let mover = self.movers.entry(key).or_default();
         mover.last = Some(contact);
