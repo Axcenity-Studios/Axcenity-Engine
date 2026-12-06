@@ -28,15 +28,10 @@ const DEFAULT_COLOR: [f32; 3] = [199.0 / 255.0; 3];
 const DEFAULT_DECAY: [f32; 3] = [106.0 / 255.0, 112.0 / 255.0, 125.0 / 255.0];
 
 /// The direction toward the sun at `clock_time` hours (wrapped into a day)
-/// and `latitude` degrees north of the equator.
+/// and `latitude` degrees north of the equator ([`axcenity_core::sun`]).
 pub fn sun_direction(clock_time: f64, latitude: f64) -> Vec3 {
-    let hour_angle = ((clock_time.rem_euclid(24.0) - 12.0) * 15.0).to_radians();
-    let latitude = latitude.clamp(-90.0, 90.0).to_radians();
-    Vec3::new(
-        -hour_angle.sin() as f32,
-        (latitude.cos() * hour_angle.cos()) as f32,
-        (latitude.sin() * hour_angle.cos()) as f32,
-    )
+    let [x, y, z] = axcenity_core::sun::sun_direction(clock_time, latitude);
+    Vec3::new(x as f32, y as f32, z as f32)
 }
 
 /// The sun at the default time and place, for a world without a Lighting.

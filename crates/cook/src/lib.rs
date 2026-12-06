@@ -105,7 +105,7 @@ fn cook_as(
     }
     // Over the preset's size: its smaller levels, made as the full mip
     // chain would make them, become the whole texture.
-    let average = sampled_average(rgba);
+    let average = sampled_average(rgba, width);
     let alpha = has_alpha(rgba);
     let (fit_width, fit_height) = fitted_size(width, height, max_size);
     let mut top = (width, height, std::borrow::Cow::Borrowed(rgba));

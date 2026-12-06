@@ -860,6 +860,7 @@ dependencies = [
  "axcenity-core",
  "axcenity-editor-kit",
  "axcenity-physics",
+ "axcenity-project",
  "axcenity-render",
  "axcenity-workspace-hack",
  "eframe",
