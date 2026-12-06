@@ -130,6 +130,11 @@ struct Frame {
     // xy: world X and Z of its cell (0, 0), z: its cells to a unit (0 while
     // there is none), w: its side in cells (`weather_print`).
     weather_prints: vec4<f32>,
+    // The far weather field, kept in `weather_field` after the print map
+    // (or after the field's cells without one): xy: world X and Z of its
+    // cell (0, 0), z: units a cell (0 while there is none), w: its side in
+    // cells (`weather_far_sample`).
+    weather_far: vec4<f32>,
 }
 
 // The most weather boxes drawn at once. Must match `MAX_WEATHER_BOXES` in
@@ -1844,7 +1849,13 @@ fn weather_hollow(world_position: vec3<f32>) -> f32 {
     let size = i32(frame.weather_bounds.w);
     let grid = (world_position.xz - frame.weather_bounds.xy) / frame.weather_bounds.z - 0.5;
     if grid.x < 0.0 || grid.y < 0.0 || grid.x > f32(size) - 1.0 || grid.y > f32(size) - 1.0 {
-        return -1.0;
+        // Past the near field, the far field's (coarser) hollows.
+        let c = weather_far_corners(world_position);
+        if c.fade <= 0.0 {
+            return -1.0;
+        }
+        return weather_far_mix(c, vec4<f32>(weather_cell_hollow(c.c00),
+            weather_cell_hollow(c.c10), weather_cell_hollow(c.c01), weather_cell_hollow(c.c11)));
     }
     let x0 = i32(floor(grid.x));
     let z0 = i32(floor(grid.y));
@@ -1860,8 +1871,89 @@ fn weather_hollow(world_position: vec3<f32>) -> f32 {
 // (y). Snow is caught on the leaves more than rain is.
 const CANOPY_KEEPS: vec2<f32> = vec2<f32>(0.4, 0.65);
 
+// The far weather field (2026-12-06): the near field's cells (roof
+// height, canopy, bank and hollow) at a coarser step over a wider square,
+// so the snow drifts against a house and thins under a tree however far
+// off it is, not only once the near field reaches it (scene's
+// `weather/far.rs`). Its first entry in `weather_field`: after the near
+// field's cells and the print map, four print cells to an entry.
+fn weather_far_first() -> u32 {
+    let prints = select(0u, u32(frame.weather_prints.w * frame.weather_prints.w) / 4u,
+        frame.weather_prints.z > 0.0);
+    return u32(frame.weather_bounds.w * frame.weather_bounds.w) + prints;
+}
+
+// A far field cell, clamped to it.
+fn weather_far_cell(ix: i32, iz: i32, size: i32, first: u32) -> vec4<f32> {
+    let cx = clamp(ix, 0, size - 1);
+    let cz = clamp(iz, 0, size - 1);
+    return weather_field[first + u32(cz * size + cx)];
+}
+
+// How many of the far field's cells from its edge it fades out over, to
+// the open snow past it.
+const WEATHER_FAR_FADE: f32 = 12.0;
+
+// The four far cells round `world_position` and where it lies between
+// them: `fade` is 0 outside the far field (or with none) and 1 well inside.
+struct WeatherFarCorners {
+    c00: vec4<f32>,
+    c10: vec4<f32>,
+    c01: vec4<f32>,
+    c11: vec4<f32>,
+    f: vec2<f32>,
+    fade: f32,
+}
+fn weather_far_corners(world_position: vec3<f32>) -> WeatherFarCorners {
+    var out: WeatherFarCorners;
+    out.fade = 0.0;
+    let far = frame.weather_far;
+    if frame.weather.w <= 0.5 || far.z <= 0.0 || far.w <= 0.0 {
+        return out;
+    }
+    let size = i32(far.w);
+    let grid = (world_position.xz - far.xy) / far.z - 0.5;
+    let edge = min(min(grid.x, grid.y), min(f32(size) - 1.0 - grid.x, f32(size) - 1.0 - grid.y));
+    if edge <= 0.0 {
+        return out;
+    }
+    let first = weather_far_first();
+    let x0 = i32(floor(grid.x));
+    let z0 = i32(floor(grid.y));
+    out.c00 = weather_far_cell(x0, z0, size, first);
+    out.c10 = weather_far_cell(x0 + 1, z0, size, first);
+    out.c01 = weather_far_cell(x0, z0 + 1, size, first);
+    out.c11 = weather_far_cell(x0 + 1, z0 + 1, size, first);
+    out.f = fract(grid);
+    out.fade = clamp(edge / WEATHER_FAR_FADE, 0.0, 1.0);
+    return out;
+}
+
+fn weather_far_mix(c: WeatherFarCorners, v: vec4<f32>) -> f32 {
+    return mix(mix(v.x, v.y, c.f.x), mix(v.z, v.w, c.f.x), c.f.y);
+}
+
+// `weather_field_sample` from the far field alone: (exposure, 0, bank,
+// canopy), fading to the open snow (1, 0, 0, 0) toward its edge.
+fn weather_far_sample(world_position: vec3<f32>, ground: bool) -> vec4<f32> {
+    let c = weather_far_corners(world_position);
+    if c.fade <= 0.0 {
+        return vec4<f32>(1.0, 0.0, 0.0, 0.0);
+    }
+    let y = world_position.y;
+    let exposure = weather_far_mix(c, vec4<f32>(weather_cell_exposure(c.c00, y, ground),
+        weather_cell_exposure(c.c10, y, ground), weather_cell_exposure(c.c01, y, ground),
+        weather_cell_exposure(c.c11, y, ground)));
+    let bank = weather_far_mix(c, vec4<f32>(weather_cell_bank(c.c00), weather_cell_bank(c.c10),
+        weather_cell_bank(c.c01), weather_cell_bank(c.c11)));
+    let canopy = weather_far_mix(c, vec4<f32>(weather_cell_canopy(c.c00),
+        weather_cell_canopy(c.c10), weather_cell_canopy(c.c01), weather_cell_canopy(c.c11)));
+    return vec4<f32>(mix(1.0, exposure, c.fade), 0.0, max(bank, 0.0) * c.fade, canopy * c.fade);
+}
+
 // (exposure, footprint depth, bank, canopy) at `world_position` from
-// `weather_field` alone: 1, 0, 0 and 0 outside it or while there is none.
+// `weather_field`, and past it from the far field (`weather_far_sample`):
+// 1, 0, 0 and 0 outside both or while there is none.
 fn weather_field_sample(world_position: vec3<f32>, ground: bool) -> vec4<f32> {
     if frame.weather.w <= 0.5 || frame.weather_bounds.w <= 0.0 || frame.weather_bounds.z <= 0.0 {
         return vec4<f32>(1.0, 0.0, 0.0, 0.0);
@@ -1869,7 +1961,7 @@ fn weather_field_sample(world_position: vec3<f32>, ground: bool) -> vec4<f32> {
     let size = i32(frame.weather_bounds.w);
     let grid = (world_position.xz - frame.weather_bounds.xy) / frame.weather_bounds.z - 0.5;
     if grid.x < -0.5 || grid.y < -0.5 || grid.x > f32(size) - 0.5 || grid.y > f32(size) - 0.5 {
-        return vec4<f32>(1.0, 0.0, 0.0, 0.0);
+        return weather_far_sample(world_position, ground);
     }
     let x0 = i32(floor(grid.x));
     let z0 = i32(floor(grid.y));
@@ -1882,17 +1974,24 @@ fn weather_field_sample(world_position: vec3<f32>, ground: bool) -> vec4<f32> {
     let e10 = weather_cell_exposure(c10, world_position.y, ground);
     let e01 = weather_cell_exposure(c01, world_position.y, ground);
     let e11 = weather_cell_exposure(c11, world_position.y, ground);
-    // Fading out toward the field's edge, so a drift doesn't end in a step
-    // where the field does.
+    // Blending into the far field toward the field's edge, so a drift
+    // doesn't end in a step where the field does (before 2026-12-06 it
+    // faded to none, and past the field the snow was an even sheet).
     let edge = min(min(grid.x, grid.y), min(f32(size) - 1.0 - grid.x, f32(size) - 1.0 - grid.y));
     let fade = clamp(edge / 6.0, 0.0, 1.0);
     let canopy = mix(mix(weather_cell_canopy(c00), weather_cell_canopy(c10), f.x),
         mix(weather_cell_canopy(c01), weather_cell_canopy(c11), f.x), f.y);
-    return vec4<f32>(mix(mix(e00, e10, f.x), mix(e01, e11, f.x), f.y),
+    let near = vec4<f32>(mix(mix(e00, e10, f.x), mix(e01, e11, f.x), f.y),
         clamp(mix(mix(c00.z, c10.z, f.x), mix(c01.z, c11.z, f.x), f.y), 0.0, 1.0),
         max(mix(mix(weather_cell_bank(c00), weather_cell_bank(c10), f.x),
-            mix(weather_cell_bank(c01), weather_cell_bank(c11), f.x), f.y), 0.0) * fade,
-        canopy * fade);
+            mix(weather_cell_bank(c01), weather_cell_bank(c11), f.x), f.y), 0.0),
+        canopy);
+    if fade >= 1.0 {
+        return near;
+    }
+    let far = weather_far_sample(world_position, ground);
+    return vec4<f32>(mix(far.x, near.x, fade), near.y, mix(far.z, near.z, fade),
+        mix(far.w, near.w, fade));
 }
 
 // The shares (x wetness, y snow) that an exposure of `open` under a canopy
@@ -2082,7 +2181,13 @@ fn weather_ground_y(world_position: vec3<f32>) -> f32 {
     let size = i32(frame.weather_bounds.w);
     let grid = (world_position.xz - frame.weather_bounds.xy) / frame.weather_bounds.z - 0.5;
     if grid.x < 0.0 || grid.y < 0.0 || grid.x > f32(size) - 1.0 || grid.y > f32(size) - 1.0 {
-        return -1.0e9;
+        // Past the near field, the far field's (coarser) roofs.
+        let c = weather_far_corners(world_position);
+        let far = vec4<f32>(c.c00.x, c.c10.x, c.c01.x, c.c11.x);
+        if c.fade <= 0.0 || min(min(far.x, far.y), min(far.z, far.w)) <= -1.0e8 {
+            return -1.0e9;
+        }
+        return weather_far_mix(c, far);
     }
     let x0 = i32(floor(grid.x));
     let z0 = i32(floor(grid.y));

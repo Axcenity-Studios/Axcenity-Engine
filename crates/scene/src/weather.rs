@@ -37,6 +37,7 @@ use crate::particles::{
     FLAKE_GRID, Random, Surfaces, global_wind, rain_splash, rain_streak, snow_flakes,
 };
 
+mod far;
 mod prints;
 #[cfg(test)]
 mod prints_tests;
@@ -666,99 +667,29 @@ impl SkyGrid {
         }
         let top_y = self.camera_y + SKY_RAY_HEIGHT;
         let bottom_y = self.camera_y - SKY_RAY_DEPTH;
-        let paths: Vec<(Vector3, Vector3)> = indices
+        let places: Vec<(f32, f32)> = indices
             .iter()
             .map(|&idx| {
                 let gx = (idx % FIELD_SIZE) as i32;
                 let gz = (idx / FIELD_SIZE) as i32;
-                let wx = (self.origin[0] + gx) as f32 + 0.5;
-                let wz = (self.origin[1] + gz) as f32 + 0.5;
-                (Vector3::new(wx, top_y, wz), Vector3::new(wx, bottom_y, wz))
+                (
+                    (self.origin[0] + gx) as f32 + 0.5,
+                    (self.origin[1] + gz) as f32 + 0.5,
+                )
             })
             .collect();
-        let mut hits = surfaces(None, &paths);
-        // Through the plants' crowns: each ray that lands on leaves is cast
-        // on from just inside them (a ray starting inside a collider passes
-        // out of it), all such rays in one query, past up to
-        // `CANOPY_LAYERS` crowns. What's under them is the roof.
-        let mut paths = paths;
-        let mut crowns = vec![0u8; paths.len()];
-        let mut crown_top = vec![OPEN_SKY_Y; paths.len()];
-        let mut trunk = vec![false; paths.len()];
-        for _ in 0..CANOPY_LAYERS {
-            let through: Vec<usize> = hits
-                .iter()
-                .enumerate()
-                .filter(|(_, hit)| hit.as_ref().is_some_and(|hit| hit.plant.is_some()))
-                .map(|(ray, _)| ray)
-                .collect();
-            if through.is_empty() {
-                break;
-            }
-            let on: Vec<(Vector3, Vector3)> = through
-                .iter()
-                .map(|&ray| {
-                    let hit = hits[ray].expect("a ray through leaves hit them");
-                    if crowns[ray] == 0 {
-                        crown_top[ray] = hit.position.y;
-                        // The first crown's trunk stands in this ray's cell.
-                        let (x, z) = (paths[ray].0.x, paths[ray].0.z);
-                        trunk[ray] = hit.plant.is_some_and(|foot| {
-                            foot.x.floor() == x.floor() && foot.z.floor() == z.floor()
-                        });
-                    }
-                    crowns[ray] += 1;
-                    let from = Vector3::new(paths[ray].0.x, hit.position.y - 0.05, paths[ray].0.z);
-                    paths[ray].0 = from;
-                    (from, paths[ray].1)
-                })
-                .collect();
-            for (ray, hit) in through.into_iter().zip(surfaces(None, &on)) {
-                hits[ray] = hit;
-            }
-        }
-        // Still on leaves after the most crowns: taken as under them all.
-        for (ray, hit) in hits.iter_mut().enumerate() {
-            if hit.as_ref().is_some_and(|hit| hit.plant.is_some()) {
-                crowns[ray] += 1;
-                *hit = None;
-            }
-        }
-        if !passers.is_empty() {
-            // Each passer's rays in one query, for the first few of them.
-            let mut again: Vec<(usize, Vec<usize>)> = Vec::new();
-            for (ray, hit) in hits.iter().enumerate() {
-                let Some(hit) = hit else {
-                    continue;
-                };
-                let (x, z) = (paths[ray].0.x, paths[ray].0.z);
-                let Some(passer) = passers
-                    .iter()
-                    .position(|passer| passer.stops(x, z, hit.position.y))
-                else {
-                    continue;
-                };
-                match again.iter_mut().find(|(known, _)| *known == passer) {
-                    Some((_, rays)) => rays.push(ray),
-                    None => again.push((passer, vec![ray])),
-                }
-            }
-            for (passer, rays) in again.into_iter().take(PASSERS_AN_UPDATE) {
-                let past: Vec<(Vector3, Vector3)> = rays.iter().map(|&ray| paths[ray]).collect();
-                let found = surfaces(Some(passers[passer].skip), &past);
-                for (ray, hit) in rays.into_iter().zip(found) {
-                    hits[ray] = hit;
-                }
-            }
-        }
-        for (ray, (&idx, hit)) in indices.iter().zip(hits).enumerate() {
-            self.roof_y[idx] = match hit {
-                Some(hit) => hit.position.y,
-                None => OPEN_SKY_Y,
-            };
-            self.canopy[idx] = 1.0 - (1.0 - CANOPY_CATCH).powi(i32::from(crowns[ray]));
-            self.canopy_y[idx] = crown_top[ray];
-            self.trunk[idx] = trunk[ray];
+        let columns = cast_columns(
+            surfaces,
+            &places,
+            FIELD_CELL_SIZE,
+            (top_y, bottom_y),
+            passers,
+        );
+        for (&idx, column) in indices.iter().zip(columns) {
+            self.roof_y[idx] = column.roof;
+            self.canopy[idx] = column.canopy;
+            self.canopy_y[idx] = column.canopy_y;
+            self.trunk[idx] = column.trunk;
             self.sampled[idx] = true;
         }
     }
@@ -787,6 +718,126 @@ impl SkyGrid {
     }
 }
 
+/// What a top-down sky ray found over one column of the world.
+#[derive(Clone, Copy, Debug)]
+struct Column {
+    /// The highest solid surface's Y under the plants' crowns, or
+    /// [`OPEN_SKY_Y`] if open sky.
+    roof: f32,
+    /// How much of what falls the crowns over it catch ([`CANOPY_CATCH`]).
+    canopy: f32,
+    /// The top of the highest crown over it ([`OPEN_SKY_Y`] with none).
+    canopy_y: f32,
+    /// Whether the first crown's trunk stands in its cell (`cell` units
+    /// square).
+    trunk: bool,
+}
+
+/// Casts a top-down ray at each of `places` (world X and Z) from `heights`
+/// (top and bottom Y) via `surfaces`, on through up to [`CANOPY_LAYERS`]
+/// plants' crowns: what's under them is the roof. A ray that lands on one
+/// of `passers` (a character, or a part lying in the snow) is cast again
+/// past it: what moves over the ground is no roof to it. Shared by the
+/// field round the camera and the far field.
+fn cast_columns(
+    surfaces: &mut Surfaces,
+    places: &[(f32, f32)],
+    cell: f32,
+    heights: (f32, f32),
+    passers: &[prints::Passer],
+) -> Vec<Column> {
+    let (top_y, bottom_y) = heights;
+    let paths: Vec<(Vector3, Vector3)> = places
+        .iter()
+        .map(|&(wx, wz)| (Vector3::new(wx, top_y, wz), Vector3::new(wx, bottom_y, wz)))
+        .collect();
+    let mut hits = surfaces(None, &paths);
+    // Through the plants' crowns: each ray that lands on leaves is cast
+    // on from just inside them (a ray starting inside a collider passes
+    // out of it), all such rays in one query, past up to
+    // `CANOPY_LAYERS` crowns. What's under them is the roof.
+    let mut paths = paths;
+    let mut crowns = vec![0u8; paths.len()];
+    let mut crown_top = vec![OPEN_SKY_Y; paths.len()];
+    let mut trunk = vec![false; paths.len()];
+    for _ in 0..CANOPY_LAYERS {
+        let through: Vec<usize> = hits
+            .iter()
+            .enumerate()
+            .filter(|(_, hit)| hit.as_ref().is_some_and(|hit| hit.plant.is_some()))
+            .map(|(ray, _)| ray)
+            .collect();
+        if through.is_empty() {
+            break;
+        }
+        let on: Vec<(Vector3, Vector3)> = through
+            .iter()
+            .map(|&ray| {
+                let hit = hits[ray].expect("a ray through leaves hit them");
+                if crowns[ray] == 0 {
+                    crown_top[ray] = hit.position.y;
+                    // The first crown's trunk stands in this ray's cell.
+                    let (x, z) = (paths[ray].0.x, paths[ray].0.z);
+                    trunk[ray] = hit.plant.is_some_and(|foot| {
+                        (foot.x / cell).floor() == (x / cell).floor()
+                            && (foot.z / cell).floor() == (z / cell).floor()
+                    });
+                }
+                crowns[ray] += 1;
+                let from = Vector3::new(paths[ray].0.x, hit.position.y - 0.05, paths[ray].0.z);
+                paths[ray].0 = from;
+                (from, paths[ray].1)
+            })
+            .collect();
+        for (ray, hit) in through.into_iter().zip(surfaces(None, &on)) {
+            hits[ray] = hit;
+        }
+    }
+    // Still on leaves after the most crowns: taken as under them all.
+    for (ray, hit) in hits.iter_mut().enumerate() {
+        if hit.as_ref().is_some_and(|hit| hit.plant.is_some()) {
+            crowns[ray] += 1;
+            *hit = None;
+        }
+    }
+    if !passers.is_empty() {
+        // Each passer's rays in one query, for the first few of them.
+        let mut again: Vec<(usize, Vec<usize>)> = Vec::new();
+        for (ray, hit) in hits.iter().enumerate() {
+            let Some(hit) = hit else {
+                continue;
+            };
+            let (x, z) = (paths[ray].0.x, paths[ray].0.z);
+            let Some(passer) = passers
+                .iter()
+                .position(|passer| passer.stops(x, z, hit.position.y))
+            else {
+                continue;
+            };
+            match again.iter_mut().find(|(known, _)| *known == passer) {
+                Some((_, rays)) => rays.push(ray),
+                None => again.push((passer, vec![ray])),
+            }
+        }
+        for (passer, rays) in again.into_iter().take(PASSERS_AN_UPDATE) {
+            let past: Vec<(Vector3, Vector3)> = rays.iter().map(|&ray| paths[ray]).collect();
+            let found = surfaces(Some(passers[passer].skip), &past);
+            for (ray, hit) in rays.into_iter().zip(found) {
+                hits[ray] = hit;
+            }
+        }
+    }
+    hits.into_iter()
+        .enumerate()
+        .map(|(ray, hit)| Column {
+            roof: hit.map_or(OPEN_SKY_Y, |hit| hit.position.y),
+            canopy: 1.0 - (1.0 - CANOPY_CATCH).powi(i32::from(crowns[ray])),
+            canopy_y: crown_top[ray],
+            trunk: trunk[ray],
+        })
+        .collect()
+}
+
 /// A host's weather: eased toward the world's, with its rain, snow,
 /// sky-visibility occlusion grid, manual surface masks, and snow footprints.
 #[derive(Debug, Default)]
@@ -813,6 +864,12 @@ pub(crate) struct WeatherState {
     last_heading: Cell<Vec3>,
     /// Cached sky-visibility grid around the camera.
     sky_grid: Option<SkyGrid>,
+    /// The coarser one past it ([`far`]), so drifts and shelter show at
+    /// any distance.
+    far_grid: Option<far::FarGrid>,
+    /// Whether the cells painted by hand changed since the far field last
+    /// took them.
+    mask_changed: bool,
     /// Whether precipitation & surface occlusion is enabled.
     occlusion_enabled: bool,
     /// Cached manual interior/exterior overrides parsed from `Weather.SurfaceMask`.
@@ -884,6 +941,7 @@ impl WeatherState {
         if self.manual_mask_raw != target.surface_mask {
             self.manual_mask = parse_surface_mask(&target.surface_mask);
             self.manual_mask_raw = target.surface_mask;
+            self.mask_changed = true;
         }
 
         let wind = global_wind(world);
@@ -936,7 +994,16 @@ impl WeatherState {
                 .sky_grid
                 .get_or_insert_with(|| SkyGrid::new(origin, camera.y));
             grid.recenter(origin, camera.y);
-            grid.update(surfaces, &self.prints.passers());
+            let passers = self.prints.passers();
+            grid.update(surfaces, &passers);
+            let far_origin = far::far_origin(camera);
+            let far = self
+                .far_grid
+                .get_or_insert_with(|| far::FarGrid::new(far_origin));
+            far.recenter(far_origin);
+            far.update(surfaces, camera, &passers);
+        } else {
+            self.far_grid = None;
         }
 
         self.update_drips(seconds, now.rain, random);
@@ -1192,33 +1259,7 @@ impl WeatherState {
             && let Some(grid) = &self.sky_grid
             && grid.origin == origin
         {
-            for ((cell, &roof), canopy) in
-                cells.iter_mut().zip(&grid.roof_y).zip(spread(&grid.canopy))
-            {
-                cell[0] = roof;
-                cell[1] = canopy * CANOPY_CODE;
-            }
-            // A plant's trunk is no roof (the rays pass its crown), but snow
-            // drifts against it as against a post.
-            let standing: Vec<f32> = grid
-                .roof_y
-                .iter()
-                .zip(&grid.trunk)
-                .map(|(&roof, &trunk)| {
-                    if trunk && roof > OPEN_SKY_Y * 0.5 {
-                        roof + TRUNK_STANDS
-                    } else {
-                        roof
-                    }
-                })
-                .collect();
-            for ((cell, bank), hollow) in cells
-                .iter_mut()
-                .zip(bank_heights(&standing))
-                .zip(hollow_depths(&grid.roof_y))
-            {
-                cell[3] = pack_ground(bank, hollow);
-            }
+            cells = field_cells(&grid.roof_y, &grid.canopy, &grid.trunk, FIELD_SIZE);
         }
 
         if !self.manual_mask.is_empty() {
@@ -1237,12 +1278,19 @@ impl WeatherState {
             self.prints.average_into(origin, FIELD_SIZE, &mut cells);
         }
 
+        let far = self
+            .far_grid
+            .as_mut()
+            .filter(|_| self.occlusion_enabled)
+            .map(|far| far.field(&self.manual_mask, self.mask_changed));
+        self.mask_changed = false;
         WeatherField {
             origin: [origin[0] as f32, origin[1] as f32],
             cell_size: FIELD_CELL_SIZE,
             size: FIELD_SIZE as u32,
             cells,
             prints,
+            far,
         }
     }
 
@@ -1593,11 +1641,44 @@ struct Look {
     streak: bool,
 }
 
+/// A grid's cells as the shaders read them (`side` a side, from its roof
+/// heights, crowns and trunks): the roof's height, the canopy (spread a
+/// little), and the snow's bank and the ground's hollows packed together
+/// ([`pack_ground`]). The near field and the far one are both made so.
+fn field_cells(roof_y: &[f32], canopy: &[f32], trunk: &[bool], side: usize) -> Vec<[f32; 4]> {
+    let mut cells = vec![[OPEN_SKY_Y, 0.0, 0.0, 0.0]; side * side];
+    for ((cell, &roof), canopy) in cells.iter_mut().zip(roof_y).zip(spread(canopy, side)) {
+        cell[0] = roof;
+        cell[1] = canopy * CANOPY_CODE;
+    }
+    // A plant's trunk is no roof (the rays pass its crown), but snow
+    // drifts against it as against a post.
+    let standing: Vec<f32> = roof_y
+        .iter()
+        .zip(trunk)
+        .map(|(&roof, &trunk)| {
+            if trunk && roof > OPEN_SKY_Y * 0.5 {
+                roof + TRUNK_STANDS
+            } else {
+                roof
+            }
+        })
+        .collect();
+    for ((cell, bank), hollow) in cells
+        .iter_mut()
+        .zip(bank_heights(&standing, side))
+        .zip(hollow_depths(roof_y, side))
+    {
+        cell[3] = pack_ground(bank, hollow);
+    }
+    cells
+}
+
 /// A field's canopy (`FIELD_SIZE` a side) averaged over the cells within
 /// [`CANOPY_SPREAD`] of each, one axis then the other, edges held: the
 /// shade under a crown softens out past its rim.
-fn spread(canopy: &[f32]) -> Vec<f32> {
-    let side = FIELD_SIZE as i32;
+fn spread(canopy: &[f32], side: usize) -> Vec<f32> {
+    let side = side as i32;
     let blur = |from: &[f32], step: (i32, i32)| -> Vec<f32> {
         let mut out = vec![0.0; from.len()];
         for z in 0..side {
@@ -1636,8 +1717,8 @@ fn pack_ground(bank: f32, hollow: f32) -> f32 {
 /// Only the ground counts, not the tops of what stands on it (a cell more
 /// than [`HOLLOW_GROUND_STEP`] over the lowest within two cells), so the
 /// ground beside a wall is no hollow.
-fn hollow_depths(roof_y: &[f32]) -> Vec<f32> {
-    let side = FIELD_SIZE as i32;
+fn hollow_depths(roof_y: &[f32], side: usize) -> Vec<f32> {
+    let side = side as i32;
     let known = |height: f32| height > OPEN_SKY_Y * 0.5;
     let at = |x: i32, z: i32| roof_y[(z.clamp(0, side - 1) * side + x.clamp(0, side - 1)) as usize];
     // Which cells are the ground, and their heights (weighted by that).
@@ -1700,8 +1781,8 @@ fn hollow_depths(roof_y: &[f32]) -> Vec<f32> {
 /// ground's snow drifts against it (lighting.wgsl's `SNOW_BANK`). The ground
 /// round a cell is the lowest height within [`BANK_REACH`] cells of it, so
 /// the middle of a wide roof banks nothing, and its edge does.
-fn bank_heights(roof_y: &[f32]) -> Vec<f32> {
-    let side = FIELD_SIZE as i32;
+fn bank_heights(roof_y: &[f32], side: usize) -> Vec<f32> {
+    let side = side as i32;
     let at = |x: i32, z: i32| roof_y[(z.clamp(0, side - 1) * side + x.clamp(0, side - 1)) as usize];
     let known = |height: f32| height > OPEN_SKY_Y * 0.5;
     let mut rise = vec![0.0f32; roof_y.len()];
@@ -2140,6 +2221,97 @@ mod tests {
     }
     fn hollow(cell: [f32; 4]) -> f32 {
         ((cell[3] / 256.0).floor() % 64.0) / 63.0 * HOLLOW_MOST
+    }
+
+    /// Paul (2026-12-06): drifts heaped up only once the player came near.
+    /// A wall 90 units off, far outside the field round the camera, has its
+    /// drift in the far field from the first few updates, nearest blocks
+    /// first, and keeps it while the camera walks.
+    #[test]
+    fn a_far_wall_has_its_drift_before_the_camera_comes_near() {
+        let (mut world, weather) = world_with_weather();
+        set(&mut world, weather, "Precipitation", falling("Snow"));
+        set(&mut world, weather, "SnowCover", Value::Number(1.0));
+        let mut random = Random::default();
+        let mut state = WeatherState::default();
+        let camera = Vec3::new(0.0, 5.0, 0.0);
+        state.note_camera(view(camera));
+        // Ground at 0; a wall 3 units tall along x from 88 to 92.
+        let casts = std::cell::Cell::new(0usize);
+        let mut wall = |_skip: Option<InstanceId>, paths: &[(Vector3, Vector3)]| {
+            casts.set(casts.get() + paths.len());
+            paths
+                .iter()
+                .map(|(from, _)| {
+                    let top = if (88.0..92.0).contains(&from.x) {
+                        3.0
+                    } else {
+                        0.0
+                    };
+                    Some(SurfaceHit {
+                        position: Vector3::new(from.x, top, from.z),
+                        normal: Vector3::new(0.0, 1.0, 0.0),
+                        plant: None,
+                    })
+                })
+                .collect()
+        };
+        let far_bank = |field: &WeatherField, x: f32, z: f32| {
+            let far = field.far.as_ref().expect("a far field");
+            assert!(far.is_valid());
+            let gx = ((x - far.origin[0]) / far.cell_size).floor() as usize;
+            let gz = ((z - far.origin[1]) / far.cell_size).floor() as usize;
+            bank(far.cells[gz * far.size as usize + gx])
+        };
+        // The near field's 64 cells fill in 8 updates; the far field's
+        // blocks round the camera in the same few, out to the wall soon
+        // after (its 576 blocks, 8 an update, nearest first).
+        let mut updates = 0;
+        loop {
+            state.update(&world, 0.016, &mut random, &mut wall);
+            updates += 1;
+            let field = state.field().expect("a field");
+            if far_bank(&field, 86.0, 0.0) > 0.5 {
+                break;
+            }
+            assert!(updates < 72, "the wall's drift is known within 72 updates");
+        }
+        let field = state.field().unwrap();
+        assert!(
+            far_bank(&field, 86.0, 0.0) > 1.0,
+            "drift at the wall's foot"
+        );
+        assert!(far_bank(&field, 70.0, 0.0) < 0.01, "none in the open");
+        // Far past the near field's 32 units.
+        assert!(field.origin[0] + field.size as f32 * field.cell_size < 40.0);
+        let version = field.far.as_ref().unwrap().version;
+        // Once every block is known, a block an update is looked at again,
+        // and the cells packed again only when something changed.
+        while !state.far_grid.as_ref().unwrap().is_filled() {
+            state.update(&world, 0.016, &mut random, &mut wall);
+        }
+        let filled = state.field().unwrap().far.as_ref().unwrap().version;
+        casts.set(0);
+        for _ in 0..10 {
+            state.update(&world, 0.016, &mut random, &mut wall);
+        }
+        let cast = casts.get();
+        assert!(
+            cast <= 10 * (128 + 64),
+            "refreshing costs one block an update: {cast}"
+        );
+        assert_eq!(
+            state.field().unwrap().far.as_ref().unwrap().version,
+            filled,
+            "nothing changed, nothing packed again"
+        );
+        assert!(filled >= version);
+        // Walking 40 units toward it keeps what's known: the drift is still
+        // there in the first update after the field moves.
+        state.note_camera(view(Vec3::new(40.0, 5.0, 0.0)));
+        state.update(&world, 0.016, &mut random, &mut wall);
+        let field = state.field().unwrap();
+        assert!(far_bank(&field, 86.0, 0.0) > 1.0, "kept as the field moves");
     }
 
     #[test]
