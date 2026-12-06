@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "Terrain layers with real depth"
+details = "A terrain layer with a height map can now be drawn with depth: set its ParallaxDepth (in the Terrain Studio's layer row, Parallax depth) and stones stand out of sand and hide the ground behind them as the camera moves, up close. It fades out farther away. Layers stay flat until you set it, so existing worlds look the same."
+features = ["terrain.studio"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

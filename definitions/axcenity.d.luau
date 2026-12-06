@@ -5613,6 +5613,8 @@ declare extern type TerrainLayer extends Instance with
 	MacroVariation: number
 	--- 0 to 1: how sharply layers meet where they have height maps.
 	HeightBlend: number
+	--- Units the HeightMap's darkest point sits below its lightest, drawn as real depth: stones stand out of the ground and hide what's behind them as the camera moves (0 to 0.5; 0 keeps the layer flat). Needs a HeightMap; fades out past about 40 units.
+	ParallaxDepth: number
 	--- Whether the layer lays itself down by its height and slope rule.
 	AutoEnabled: boolean
 	--- The rule's lowest height, in units above the terrain's bottom.
