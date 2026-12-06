@@ -1824,3 +1824,103 @@ fn new_projects_buttons_stay_put_when_a_line_appears() {
     assert_eq!(ready, missing, "a missing name moved the buttons");
     assert_eq!(ready, failed, "an error moved the buttons");
 }
+
+/// Roblox parity RP-22 (EA09-01): the samples Learn and the Documentation
+/// name, as `packaging/stage.py` picks them.
+fn named_samples() -> std::collections::BTreeSet<String> {
+    let mut names: std::collections::BTreeSet<String> = learn::TUTORIALS
+        .iter()
+        .map(|tutorial| tutorial.sample.to_owned())
+        .collect();
+    for page in &docs::library().pages {
+        names.extend(page.samples.iter().cloned());
+    }
+    names
+}
+
+#[test]
+fn every_sample_learn_names_opens_from_a_staged_package() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let out = std::env::temp_dir().join(format!("axcenity-staged-samples-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&out);
+    let script = "import sys, pathlib; sys.path.insert(0, 'packaging'); import stage; \
+                  print('\\n'.join(stage.stage_samples(pathlib.Path(sys.argv[1]))))";
+    let staged = std::process::Command::new(if cfg!(windows) { "python" } else { "python3" })
+        .current_dir(&root)
+        .args(["-c", script])
+        .arg(&out)
+        .output();
+    let Ok(staged) = staged else {
+        eprintln!("no Python here: packaging/stage.py's samples weren't checked");
+        return;
+    };
+    assert!(
+        staged.status.success(),
+        "{}",
+        String::from_utf8_lossy(&staged.stderr)
+    );
+    let listed: std::collections::BTreeSet<String> = String::from_utf8_lossy(&staged.stdout)
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    let named = named_samples();
+    assert!(
+        named.is_subset(&listed),
+        "stage.py leaves out {:?}",
+        named.difference(&listed).collect::<Vec<_>>()
+    );
+    for name in &listed {
+        let folder = learn::packaged_sample(&out.join("samples"), name)
+            .unwrap_or_else(|| panic!("{name} isn't in the staged package"));
+        axcenity_project::load(&folder).unwrap_or_else(|err| panic!("{name}: {err}"));
+    }
+    let _ = std::fs::remove_dir_all(&out);
+}
+
+#[test]
+fn a_packaged_sample_is_copied_into_the_users_projects_once_and_the_install_is_never_written() {
+    let scratch = std::env::temp_dir().join(format!("axcenity-sample-copy-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&scratch);
+    let bundled = scratch.join("install").join("samples");
+    let copies = scratch.join("Axcenity Projects").join("Samples");
+    let source = axcenity_samples::project("part");
+    let installed = bundled.join("part");
+    copy_folder_for_test(&source, &installed);
+    let manifest = installed.join(axcenity_project::MANIFEST_FILE);
+    let installed_text = std::fs::read_to_string(&manifest).unwrap();
+
+    let opened = learn::copy_out(&bundled, &installed, &copies).unwrap();
+    assert_eq!(opened, copies.join("part"));
+    assert!(axcenity_project::load(&opened).is_ok());
+
+    // The user's copy is theirs: opening the sample again keeps their change.
+    let theirs = opened.join(axcenity_project::MANIFEST_FILE);
+    let changed =
+        std::fs::read_to_string(&theirs)
+            .unwrap()
+            .replacen('{', "{\"changed_by_user\": true, ", 1);
+    std::fs::write(&theirs, &changed).unwrap();
+    let again = learn::copy_out(&bundled, &installed, &copies).unwrap();
+    assert_eq!(again, opened);
+    assert_eq!(std::fs::read_to_string(&theirs).unwrap(), changed);
+    assert_eq!(std::fs::read_to_string(&manifest).unwrap(), installed_text);
+
+    // A sample from the source tree opens where it is.
+    assert_eq!(
+        learn::copy_out(&bundled, &source, &copies).unwrap(),
+        source.canonicalize().unwrap()
+    );
+    let _ = std::fs::remove_dir_all(&scratch);
+}
+
+fn copy_folder_for_test(from: &std::path::Path, to: &std::path::Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap().flatten() {
+        let target = to.join(entry.file_name());
+        if entry.path().is_dir() {
+            copy_folder_for_test(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
