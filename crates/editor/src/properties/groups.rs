@@ -375,6 +375,8 @@ pub(super) const GROUPS: [(&str, &[&str]); 39] = [
             "MinExposure",
             "MaxExposure",
             "ExposureAdaptationSpeed",
+            "ExposureBrightenSpeed",
+            "ExposureDarkKeep",
             "Exposure",
             "ToneMapping",
             "BloomEnabled",

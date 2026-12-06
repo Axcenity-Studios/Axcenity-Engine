@@ -78,6 +78,14 @@ pub(super) fn value_edit(ui: &mut egui::Ui, name: &str, value: Value) -> Option<
             .add(egui::Slider::new(&mut number, 0.1..=10.0).clamping(egui::SliderClamping::Edits))
             .changed()
             .then_some(Value::Number(number)),
+        Value::Number(mut number) if name == "ExposureBrightenSpeed" => ui
+            .add(egui::Slider::new(&mut number, 0.0..=10.0).clamping(egui::SliderClamping::Edits))
+            .changed()
+            .then_some(Value::Number(number)),
+        Value::Number(mut number) if name == "ExposureDarkKeep" => ui
+            .add(egui::Slider::new(&mut number, 0.0..=1.0).clamping(egui::SliderClamping::Edits))
+            .changed()
+            .then_some(Value::Number(number)),
         Value::Number(mut number) if name == "AmbientOcclusionIntensity" => ui
             .add(egui::Slider::new(&mut number, 0.0..=2.0).clamping(egui::SliderClamping::Edits))
             .changed()
