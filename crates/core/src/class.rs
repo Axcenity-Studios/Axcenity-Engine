@@ -1552,6 +1552,11 @@ impl ClassName {
                 // Snow layer thickness in units (0 to 2): controls visual
                 // depth, terrain lift, and footprint depression depth.
                 ("SnowThickness", Value::Number(0.35)),
+                // The share of that thickness lying in the open and under
+                // a whole canopy of crowns (a Climate sets both from its
+                // snow depths).
+                ("OpenSnowShare", Value::Number(1.0)),
+                ("CanopySnowShare", Value::Number(0.35)),
                 // How often lightning flashes, from 0 (never) to 1.
                 ("Lightning", Value::Number(0.0)),
                 // Seconds a change takes to ease in: rain wetting surfaces,
@@ -1644,6 +1649,21 @@ impl ClassName {
                 ("DrivesClock", Value::Bool(true)),
                 ("DrivesClouds", Value::Bool(true)),
                 ("DrivesWind", Value::Bool(false)),
+                // Lying snow: the deepest it gets (studs, up to 2), studs an
+                // hour of full snowfall lays in the open, and how much
+                // storms and winters differ (0 to 1).
+                ("MaxSnowDepth", Value::Number(1.5)),
+                ("SnowfallRate", Value::Number(0.1)),
+                ("StormVariance", Value::Number(0.5)),
+                // Melting: studs a degree above freezing melts an hour, how
+                // much faster the noon sun melts open snow, and how fast
+                // the shade under crowns melts against the open (0 to 1).
+                ("MeltRate", Value::Number(0.004)),
+                ("SunMelt", Value::Number(1.5)),
+                ("CanopyMelt", Value::Number(0.4)),
+                // The share of the ground's wetness that dries an hour at
+                // 9 degrees under cloud (faster warm and sunny).
+                ("DryingRate", Value::Number(0.08)),
                 // Outputs (read-only to scripts): the temperature now in
                 // degrees Celsius, the season and how far through it, and
                 // whether a storm is on.
@@ -1657,6 +1677,10 @@ impl ClassName {
                 ),
                 ("SeasonProgress", Value::Number(0.0)),
                 ("Storming", Value::Bool(false)),
+                // How deep snow lies now in the open and under a whole
+                // canopy, in studs.
+                ("SnowDepth", Value::Number(0.0)),
+                ("CanopySnowDepth", Value::Number(0.0)),
             ],
             ClassName::ClimateSeason => vec![
                 // Which season it sets (`Enum.Season`).

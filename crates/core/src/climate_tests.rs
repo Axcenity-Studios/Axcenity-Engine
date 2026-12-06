@@ -405,3 +405,46 @@ fn sleet_falls_as_rain_and_wet_flakes() {
     assert_eq!(target.cover, 0.0);
     assert!(target.wetness >= target.rain);
 }
+
+#[test]
+fn lying_snow_and_wetness_reach_the_weather() {
+    let (mut world, climate) = world_with_climate();
+    apply_biome(&mut world, climate, "Boreal").unwrap();
+    world
+        .set_property(climate, "Day", Value::Number(27.5))
+        .unwrap();
+    let mut sim = ClimateSim::default();
+    sim.step(&mut world, 0.0);
+    let config = ClimateConfig::read(&world, climate);
+    let ground = ground_at(&config, 27.5);
+    assert!(ground.open > 0.2, "{ground:?}");
+    let number = |world: &World, id, name| property(world, id, name).as_number().unwrap();
+    assert!((number(&world, climate, "SnowDepth") - ground.open).abs() < 0.01);
+    assert!((number(&world, climate, "CanopySnowDepth") - ground.canopy).abs() < 0.01);
+    let weather = crate::weather::find_weather(&world).unwrap();
+    assert!((number(&world, weather, "SnowThickness") - ground.deepest()).abs() < 0.01);
+    assert_eq!(
+        number(&world, weather, "SnowCover"),
+        1.0,
+        "deep snow covers"
+    );
+    let open = number(&world, weather, "OpenSnowShare");
+    let canopy = number(&world, weather, "CanopySnowShare");
+    assert!((open * ground.deepest() - ground.open).abs() < 0.02);
+    assert!((canopy * ground.deepest() - ground.canopy).abs() < 0.02);
+    // What a script or footstep reads under the crowns is the canopy's.
+    let target = crate::weather::WeatherTarget::of(&world);
+    let point = Vector3::new(0.0, 0.0, 0.0);
+    let under = crate::weather::weather_under(&world, &target, point, 1.0);
+    assert!((under.snow_thickness as f64 - ground.canopy).abs() < 0.02);
+    let out = crate::weather::weather_at(&world, &target, point);
+    assert!((out.snow_thickness as f64 - ground.open).abs() < 0.02);
+
+    // Summer: bare.
+    world
+        .set_property(climate, "Day", Value::Number(8.5))
+        .unwrap();
+    sim.step(&mut world, 0.0);
+    assert_eq!(number(&world, climate, "SnowDepth"), 0.0);
+    assert_eq!(number(&world, weather, "SnowCover"), 0.0);
+}

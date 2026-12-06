@@ -138,6 +138,9 @@ struct Frame {
     // Screen-space GI (ssao.wgsl's `fs_occlusion_gi`, `screen_bounce`): x
     // how much of its bounce is added, 0 while it isn't gathered.
     screen_gi: vec4<f32>,
+    // What a Climate sets: x the share of the snow's thickness lying in
+    // the open, y under a whole canopy (`weather_open_shares`).
+    climate: vec4<f32>,
 }
 
 // The most weather boxes drawn at once. Must match `MAX_WEATHER_BOXES` in
@@ -1891,7 +1894,9 @@ fn weather_hollow(world_position: vec3<f32>) -> f32 {
 
 // Rain and snow fall partly through a plant's crown: under a whole canopy
 // the ground has this much less of the world's wetness (x) and of its snow
-// (y). Snow is caught on the leaves more than rain is.
+// (y). Snow is caught on the leaves more than rain is. (The snow's share is
+// `frame.climate`'s now, whose default keeps the same 0.65 off; y stays
+// for the record.)
 const CANOPY_KEEPS: vec2<f32> = vec2<f32>(0.4, 0.65);
 
 // The far weather field (2026-12-06): the near field's cells (roof
@@ -2018,9 +2023,12 @@ fn weather_field_sample(world_position: vec3<f32>, ground: bool) -> vec4<f32> {
 }
 
 // The shares (x wetness, y snow) that an exposure of `open` under a canopy
-// of `canopy` leaves (`CANOPY_KEEPS`).
+// of `canopy` leaves: the crowns keep `CANOPY_KEEPS.x` of the wet off, and
+// the snow lies between its share in the open and under a whole canopy
+// (`frame.climate`: 1 and 0.35 unless a Climate's snow depths say).
 fn weather_open_shares(open: f32, canopy: f32) -> vec2<f32> {
-    return open * (vec2<f32>(1.0) - CANOPY_KEEPS * canopy);
+    let snow = mix(frame.climate.x, frame.climate.y, canopy);
+    return open * vec2<f32>(1.0 - CANOPY_KEEPS.x * canopy, snow);
 }
 
 // Where a share of the world's snow or wetness is between none and whole

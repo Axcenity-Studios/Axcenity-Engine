@@ -4588,6 +4588,10 @@ declare extern type Weather extends Instance with
 	SnowCover: number
 	--- How deep the snow lies, in units, from 0 to 2 (0.35 by default): snow on terrain rises that far (in drifts a little deeper and shallower), burying the foot of whatever stands on the ground, and footprints press that deep into it.
 	SnowThickness: number
+	--- The share of SnowThickness that lies in the open, from 0 to 1 (1 by default). A Climate sets it from its snow depths.
+	OpenSnowShare: number
+	--- The share of SnowThickness that lies under a whole canopy of crowns, from 0 to 1 (0.35 by default: the crowns catch the rest). A Climate sets it from its snow depths, so the shade's snow outlasts the open's in spring.
+	CanopySnowShare: number
 	--- How often lightning flashes, from 0 (never, the default) to 1: the chance of a flash every 2.6 seconds. A flash is two or three strokes within half a second from somewhere in the clouds; it lights what's open to the sky (a tenth as much under a roof or in an interior) and glows inside the cloud round it. It needs no rain, but only shows in the sky where there are Clouds.
 	Lightning: number
 	--- Seconds a change takes to ease in (10 by default): rain starting and stopping, surfaces wetting and drying, snow settling and melting. 0 changes at once.
@@ -4656,6 +4660,20 @@ declare extern type Climate extends Instance with
 	DrivesClouds: boolean
 	--- Whether it sets the World's GlobalWind: a breeze that wanders day by day, rising in storms (false by default).
 	DrivesWind: boolean
+	--- The deepest snow lies, in studs, from 0 to 2 (1.5 by default). The Weather's SnowThickness follows the snow's depth up to it.
+	MaxSnowDepth: number
+	--- Studs of snow an hour of snowfall at full Intensity lays down in the open (0.1 by default). Sleet lays down a seventh as much; under a whole canopy of crowns a third gets through.
+	SnowfallRate: number
+	--- How much one storm's snowfall and one winter's differ from the usual, from 0 (all alike) to 1 (0.5 by default): some storms bury the ground, some dust it, and some winters are deep.
+	StormVariance: number
+	--- Studs of snow each degree above freezing melts an hour, out of the sun (0.004 by default). Rain on snow melts it faster; the meltwater wets the ground.
+	MeltRate: number
+	--- How much faster the noon sun melts snow in the open under a clear sky (1.5 by default: two and a half times as fast). Clouds take most of it away.
+	SunMelt: number
+	--- How fast snow under the crowns melts against the open's, out of the sun, from 0 to 1 (0.4 by default): the shade keeps it after the open's has gone.
+	CanopyMelt: number
+	--- The share of the ground's wetness that dries an hour at 9 degrees under cloud (0.08 by default); faster warm and in the sun, hardly at all below freezing, and not while it rains.
+	DryingRate: number
 	--- Read-only: the temperature now in degrees Celsius, at height 0.
 	Temperature: number
 	--- Read-only: the season now (`Enum.Season`).
@@ -4664,6 +4682,10 @@ declare extern type Climate extends Instance with
 	SeasonProgress: number
 	--- Read-only: whether rain, sleet or snow is falling now.
 	Storming: boolean
+	--- Read-only: how deep the snow lies now in the open, in studs.
+	SnowDepth: number
+	--- Read-only: how deep the snow lies now under a whole canopy of crowns, in studs.
+	CanopySnowDepth: number
 	[string]: any
 	--- Sets this Climate's Biome to a preset (see GetBiomeNames; case and spaces don't matter) and rewrites its ClimateSeasons with the preset's values, in its LengthUnit.
 	function ApplyBiome(self, name: string): ()
@@ -4675,6 +4697,8 @@ declare extern type Climate extends Instance with
 	function GetSeasonAt(self, day: number?): (EnumItem, number)
 	--- What the next `days` game days (7 if nil, up to 366) will bring, from today's start, worked out from the same Seed the climate runs, so it comes true: a table a day with Day, Season, Low and High (degrees Celsius), Precipitation (Enum.Precipitation: None, Rain, Sleet or Snow), StormHours and Intensity (the strongest storm's peak, 0 to 1).
 	function GetForecast(self, days: number?): { { Day: number, Season: EnumItem, Low: number, High: number, Precipitation: EnumItem, StormHours: number, Intensity: number } }
+	--- What lies on the ground at game day `day` (nil for now), worked out from the same Seed the climate runs: SnowDepth (studs in the open), CanopySnowDepth (studs under a whole canopy of crowns, which gets less snow but keeps it longer) and Wetness (0 to 1: rain and meltwater wet the ground; it dries when nothing falls, faster warm and sunny).
+	function GetGroundAt(self, day: number?): { SnowDepth: number, CanopySnowDepth: number, Wetness: number }
 end
 
 --- Inside a Climate: one season's own length, temperatures and storms, in place of the Climate's Biome's for that season. Climate:ApplyBiome rewrites it with the biome's values.

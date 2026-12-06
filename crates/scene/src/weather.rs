@@ -28,8 +28,8 @@ use axcenity_core::weather::{WeatherTarget, WeatherVolumeBox};
 use axcenity_core::{ClassName, Instance, Value, Vector3, World};
 use axcenity_render::glam::{Mat4, Quat, Vec3};
 use axcenity_render::{
-    Camera, DEFAULT_SNOW_THICKNESS, DrawList, FlipbookFrame, Sprite, TextureSource,
-    WEATHER_FIELD_SIZE, Weather, WeatherBox, WeatherField, WeatherPrints,
+    Camera, DEFAULT_SNOW_SHARES, DEFAULT_SNOW_THICKNESS, DrawList, FlipbookFrame, Sprite,
+    TextureSource, WEATHER_FIELD_SIZE, Weather, WeatherBox, WeatherField, WeatherPrints,
 };
 
 use crate::orientation::rotation_from_orientation;
@@ -277,6 +277,8 @@ struct Target {
     cover: f32,
     /// Snow layer thickness in units (0..2).
     snow_thickness: f32,
+    /// Its share in the open and under a whole canopy.
+    snow_shares: [f32; 2],
     /// How often lightning flashes (0 to 1).
     lightning: f32,
     /// Seconds a change takes to ease in.
@@ -299,6 +301,7 @@ impl Default for Target {
             wetness: 0.0,
             cover: 0.0,
             snow_thickness: DEFAULT_SNOW_THICKNESS,
+            snow_shares: DEFAULT_SNOW_SHARES,
             lightning: 0.0,
             transition: 0.0,
             occlusion: true,
@@ -343,6 +346,7 @@ impl Target {
             wetness: shared.wetness,
             cover: shared.cover,
             snow_thickness: shared.snow_thickness,
+            snow_shares: shared.snow_shares,
             lightning: shared.lightning,
             transition: shared.transition,
             occlusion,
@@ -361,6 +365,7 @@ impl Target {
             } else {
                 0.0
             },
+            snow_shares: self.snow_shares,
             rain: self.rain,
             snowfall: self.snow,
             lightning: self.lightning,
@@ -391,6 +396,7 @@ struct Eased {
     wetness: f32,
     cover: f32,
     snow_thickness: f32,
+    snow_shares: [f32; 2],
     lightning: f32,
 }
 
@@ -402,6 +408,7 @@ impl Eased {
             wetness: target.wetness,
             cover: target.cover,
             snow_thickness: target.snow_thickness,
+            snow_shares: target.snow_shares,
             lightning: target.lightning,
         }
     }
@@ -934,6 +941,10 @@ impl WeatherState {
                     wetness: toward(now.wetness, target.wetness),
                     cover: toward(now.cover, target.cover),
                     snow_thickness: toward(now.snow_thickness, target.snow_thickness),
+                    snow_shares: [
+                        toward(now.snow_shares[0], target.snow_shares[0]),
+                        toward(now.snow_shares[1], target.snow_shares[1]),
+                    ],
                     lightning: toward(now.lightning, target.lightning),
                 }
             }
@@ -1307,6 +1318,7 @@ impl WeatherState {
             } else {
                 0.0
             },
+            snow_shares: now.snow_shares,
             rain: now.rain,
             snowfall: now.snow,
             lightning: now.lightning,
@@ -1926,6 +1938,7 @@ mod tests {
                 wetness: 0.5,
                 snow: 0.0,
                 snow_thickness: 0.0,
+                snow_shares: DEFAULT_SNOW_SHARES,
                 rain: 0.5,
                 snowfall: 0.0,
                 lightning: 0.0,
@@ -1941,6 +1954,7 @@ mod tests {
                 wetness: 0.8,
                 snow: 1.0,
                 snow_thickness: DEFAULT_SNOW_THICKNESS,
+                snow_shares: DEFAULT_SNOW_SHARES,
                 rain: 0.0,
                 snowfall: 1.0,
                 lightning: 0.0,

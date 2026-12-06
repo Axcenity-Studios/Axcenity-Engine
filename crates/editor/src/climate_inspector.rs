@@ -115,6 +115,20 @@ pub fn show(
             )),
             None => ui.label(egui::RichText::new("Dry").color(palette.text_weak)),
         };
+        // What lies, as Play or Preview Day last worked it out.
+        let depth = |name| {
+            instance
+                .property(name)
+                .and_then(Value::as_number)
+                .unwrap_or(0.0)
+        };
+        let (open, canopy) = (depth("SnowDepth"), depth("CanopySnowDepth"));
+        if open > 0.0 || canopy > 0.0 {
+            ui.label(format!(
+                "Snow {:.2} studs in the open, {:.2} under trees",
+                open, canopy
+            ));
+        }
 
         // A week's forecast.
         ui.add_space(theme::space::XS);

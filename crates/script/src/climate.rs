@@ -1,10 +1,10 @@
 //! The Climate for scripts (`docs/world/climate.md`): `climate:ApplyBiome`
 //! and `Climate.GetBiomeNames` pick its preset seasons, and
-//! `GetTemperatureAt`, `GetSeasonAt` and `GetForecast` answer from the same
+//! `GetTemperatureAt`, `GetSeasonAt`, `GetForecast` and `GetGroundAt` answer from the same
 //! seeded model the frame's `climate` step runs (`core::climate`), so a
 //! forecast is what will come.
 
-use axcenity_core::climate::{ClimateConfig, SEASON_NAMES, apply_biome, biome_names};
+use axcenity_core::climate::{ClimateConfig, SEASON_NAMES, apply_biome, biome_names, ground_at};
 use axcenity_core::{ClassName, EnumItem, InstanceId, Value, World};
 use mlua::{FromLua, Function, Lua};
 
@@ -144,8 +144,22 @@ pub(crate) fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, F
         }
         Ok(list)
     })?;
+    let ground = lua.create_function(|lua, (this, day): (LuaInstance, mlua::Value)| {
+        let day = optional_number(lua, day, "GetGroundAt", "day")?;
+        let lying = {
+            let world = world(lua)?;
+            let (config, now) = config_of(&world, this.0)?;
+            ground_at(&config, day.unwrap_or(now))
+        };
+        let row = lua.create_table()?;
+        row.raw_set("SnowDepth", lying.open)?;
+        row.raw_set("CanopySnowDepth", lying.canopy)?;
+        row.raw_set("Wetness", lying.wetness)?;
+        Ok(row)
+    })?;
     Ok(vec![
         (ClassName::Climate, "ApplyBiome", apply),
+        (ClassName::Climate, "GetGroundAt", ground),
         (ClassName::Climate, "GetBiomeNames", names),
         (ClassName::Climate, "GetTemperatureAt", temperature),
         (ClassName::Climate, "GetSeasonAt", season),

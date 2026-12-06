@@ -330,6 +330,16 @@ pub const SCRIPT_READ_ONLY: &[(ClassName, &str, &str)] = &[
         "Storming",
         "Climate.Storming is read-only: the climate works it out during Play",
     ),
+    (
+        ClassName::Climate,
+        "SnowDepth",
+        "Climate.SnowDepth is read-only: the climate works it out during Play",
+    ),
+    (
+        ClassName::Climate,
+        "CanopySnowDepth",
+        "Climate.CanopySnowDepth is read-only: the climate works it out during Play",
+    ),
     // Abilities and Effects (Phase 76).
     (
         ClassName::Ability,

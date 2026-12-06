@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "Climate: snow that builds up and melts, ground that dries"
+details = "A Climate now remembers what fell: snow piles up storm by storm (some storms and winters deeper than others), lies thinner under trees, melts above freezing (fastest in the open sun, slowest in the shade under trees, so patches linger there in spring) and its meltwater wets the ground, which dries faster when it's warm and sunny and hardly at all when frozen. Snow depth drives the snow's thickness, footprints and deep-snow deformation. New Climate settings: MaxSnowDepth, SnowfallRate, StormVariance, MeltRate, SunMelt, CanopyMelt, DryingRate; read SnowDepth and CanopySnowDepth, or Climate:GetGroundAt(day) from scripts. Weather gains OpenSnowShare and CanopySnowShare."
+features = ["renderer.weather"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
