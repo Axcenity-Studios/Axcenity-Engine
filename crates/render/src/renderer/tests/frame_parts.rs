@@ -67,7 +67,7 @@ fn a_ray_traced_frame_recorded_in_parts_is_the_picture_one_encoder_draws() {
         ray_traced_shadows: Some(RayTracedShadows::High),
         ray_traced_ambient_occlusion: Some(RayTracedAmbientOcclusion::High),
         ray_traced_reflections: Some(RayTracedReflections::High),
-        ..crate::GraphicsSettings::default()
+        ..msaa_default()
     };
     let picture_of = |in_parts: bool| {
         let mut renderer = TextureRenderer::new(&device, &queue, 128, 96);
@@ -93,7 +93,7 @@ fn motion_history_beside_the_ray_traced_scene_draws_the_same_pictures() {
     let settings = crate::GraphicsSettings {
         anti_aliasing: Some(crate::AntiAliasing::Taa),
         ray_traced_shadows: Some(RayTracedShadows::High),
-        ..crate::GraphicsSettings::default()
+        ..msaa_default()
     };
     let pictures_of = |beside: bool| {
         let mut renderer = TextureRenderer::new(&device, &queue, 128, 96);

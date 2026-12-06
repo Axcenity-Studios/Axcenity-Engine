@@ -16,7 +16,7 @@ fn settings(quality: Quality) -> GraphicsSettings {
         contact_shadows: Some(false),
         screen_space_reflections: Some(false),
         volumetric_fog: Some(false),
-        ..GraphicsSettings::preset(quality)
+        ..msaa_preset(quality)
     }
 }
 
@@ -224,6 +224,56 @@ fn a_decal_faces_its_look_vector_unmirrored_and_shows_its_pictures_alpha() {
     assert!(
         right.iter().all(|&c| c < 60),
         "the floor on the right: {right:?}"
+    );
+}
+
+/// A decal whose picture is still uploading on the renderer's thread isn't
+/// drawn at all, not as a plain white square, and shows once it's there.
+#[test]
+fn a_decal_waits_for_its_picture_instead_of_drawing_white() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let floor = unlit(
+        Shape::Block,
+        [0.1, 0.1, 0.1],
+        Mat4::from_scale_rotation_translation(
+            Vec3::new(40.0, 1.0, 40.0),
+            glam::Quat::IDENTITY,
+            Vec3::new(0.0, -0.5, 0.0),
+        ),
+    );
+    let mut list = lit_list(vec![floor], Vec3::new(0.0, 12.0, -0.01), Vec3::ZERO);
+    let mut decal = facing_up(Vec3::ZERO, Vec3::new(8.0, 8.0, 2.0));
+    decal.texture = Some(Arc::new(HalfRed::new()));
+    list.decals = vec![decal];
+    let mut renderer = renderer(&device, &queue, Quality::High);
+    renderer.set_background_uploads(true);
+    renderer.render(&list).unwrap();
+    let middle = SIZE / 2;
+    if renderer.pending_uploads() > 0 {
+        let pixels = renderer.read_pixels();
+        for x in [middle - 16, middle + 16] {
+            let floor = pixel(&pixels, x, middle);
+            assert!(
+                floor.iter().all(|&c| c < 60),
+                "no white square while its picture uploads: {floor:?}"
+            );
+        }
+    }
+    for _ in 0..200 {
+        if renderer.pending_uploads() == 0 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        renderer.render(&list).unwrap();
+    }
+    renderer.render(&list).unwrap();
+    let left = pixel(&renderer.read_pixels(), middle - 16, middle);
+    assert!(
+        left[0] > 150 && left[1] < 60,
+        "red once it's there: {left:?}"
     );
 }
 

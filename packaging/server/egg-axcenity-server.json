@@ -1,5 +1,5 @@
 {
-    "_comment": "A sample Pelican Panel egg for the Axcenity dedicated server (packaging/server/README.md). Import it under Admin > Eggs > Import.",
+    "_comment": "A sample egg for the Axcenity dedicated server, for Pelican Panel and Pterodactyl (packaging/server/README.md). Import it under Admin > Eggs > Import (Pterodactyl: into a nest).",
     "meta": {
         "version": "PTDL_v2",
         "update_url": null
@@ -35,9 +35,7 @@
             "default_value": "game",
             "user_viewable": true,
             "user_editable": true,
-            "rules": "required|string|max:255",
-            "sort": 1,
-            "field_type": "text"
+            "rules": "required|string|max:255"
         },
         {
             "name": "Tick rate",
@@ -46,9 +44,7 @@
             "default_value": "60",
             "user_viewable": true,
             "user_editable": true,
-            "rules": "required|integer|between:10,240",
-            "sort": 2,
-            "field_type": "text"
+            "rules": "required|integer|between:10,240"
         },
         {
             "name": "RCON port",
@@ -57,9 +53,7 @@
             "default_value": "",
             "user_viewable": true,
             "user_editable": true,
-            "rules": "nullable|string|max:64",
-            "sort": 3,
-            "field_type": "text"
+            "rules": "nullable|string|max:64"
         },
         {
             "name": "RCON password",
@@ -68,9 +62,7 @@
             "default_value": "",
             "user_viewable": true,
             "user_editable": true,
-            "rules": "nullable|string|min:8|max:128",
-            "sort": 4,
-            "field_type": "text"
+            "rules": "nullable|string|min:8|max:128"
         },
         {
             "name": "Master server URL",
@@ -79,9 +71,7 @@
             "default_value": "",
             "user_viewable": true,
             "user_editable": true,
-            "rules": "nullable|url|max:255",
-            "sort": 5,
-            "field_type": "text"
+            "rules": "nullable|url|max:255"
         },
         {
             "name": "Server mode",
@@ -90,9 +80,7 @@
             "default_value": "instanced",
             "user_viewable": true,
             "user_editable": true,
-            "rules": "required|string|in:single,lobby,instanced,persistent",
-            "sort": 6,
-            "field_type": "text"
+            "rules": "required|string|in:single,lobby,instanced,persistent"
         },
         {
             "name": "Most rooms",
@@ -101,9 +89,7 @@
             "default_value": "8",
             "user_viewable": true,
             "user_editable": true,
-            "rules": "required|integer|between:1,1024",
-            "sort": 7,
-            "field_type": "text"
+            "rules": "required|integer|between:1,1024"
         },
         {
             "name": "Players per room",
@@ -112,9 +98,7 @@
             "default_value": "16",
             "user_viewable": true,
             "user_editable": true,
-            "rules": "required|integer|between:1,1024",
-            "sort": 8,
-            "field_type": "text"
+            "rules": "required|integer|between:1,1024"
         },
         {
             "name": "Idle room timeout",
@@ -123,9 +107,7 @@
             "default_value": "30",
             "user_viewable": true,
             "user_editable": true,
-            "rules": "required|integer|between:0,86400",
-            "sort": 9,
-            "field_type": "text"
+            "rules": "required|integer|between:0,86400"
         }
     ]
 }

@@ -200,8 +200,8 @@ fn changing_the_graphics_setting_changes_the_viewport_at_once() {
     assert_eq!(
         seen,
         [
-            Some((high, AntiAliasing::Msaa4)),
-            Some((off, AntiAliasing::Msaa4)),
+            Some((high, AntiAliasing::Taa)),
+            Some((off, AntiAliasing::Taa)),
             Some((off, AntiAliasing::Fxaa))
         ]
     );

@@ -1086,12 +1086,16 @@ impl GraphicsSettings {
             .map_or(set, |memory| set.max(texture_budget_for(memory)))
     }
 
-    /// The anti-aliasing: the override, or the preset's.
+    /// The anti-aliasing: the override, or the preset's. High and Ultra use
+    /// TAA (the owner's choice of 2026-12-06): MSAA 4× doesn't smooth the
+    /// edges a texture cuts, so leaves stayed hard-edged and grass blades
+    /// thinner than a pixel crawled (8 times the pixels changing frame to
+    /// frame of TAA in Overgrown Street).
     pub fn anti_aliasing(&self) -> AntiAliasing {
         self.anti_aliasing.unwrap_or(match self.quality {
             Quality::Low => AntiAliasing::Off,
             Quality::Medium => AntiAliasing::Fxaa,
-            Quality::High | Quality::Ultra => AntiAliasing::Msaa4,
+            Quality::High | Quality::Ultra => AntiAliasing::Taa,
         })
     }
 
@@ -1786,7 +1790,7 @@ mod tests {
                 settings.anti_aliasing(),
             )
         };
-        use AntiAliasing::{Fxaa, Msaa4, Off};
+        use AntiAliasing::{Fxaa, Off, Taa};
         use TextureQuality::{Full, Half, Quarter};
         assert_eq!(
             values(Quality::Low),
@@ -1798,11 +1802,11 @@ mod tests {
         );
         assert_eq!(
             values(Quality::High),
-            (map(2048, 3), 150.0, true, 1.0, Full, Msaa4)
+            (map(2048, 3), 150.0, true, 1.0, Full, Taa)
         );
         assert_eq!(
             values(Quality::Ultra),
-            (map(4096, 4), 300.0, true, 1.0, Full, Msaa4)
+            (map(4096, 4), 300.0, true, 1.0, Full, Taa)
         );
         assert_eq!(
             AntiAliasing::ALL.map(AntiAliasing::samples),
@@ -2129,13 +2133,12 @@ mod tests {
                 Blur::Low
             );
         }
-        // No preset picks TAA, and every GPU can draw it and motion blur.
-        assert!(
-            Quality::ALL
-                .iter()
-                .all(|&quality| GraphicsSettings::preset(quality).anti_aliasing()
-                    != AntiAliasing::Taa)
-        );
+        // High and Ultra pick TAA (2026-12-06), and every GPU can draw it
+        // and motion blur.
+        for quality in Quality::ALL {
+            let taa = GraphicsSettings::preset(quality).anti_aliasing() == AntiAliasing::Taa;
+            assert_eq!(taa, quality >= Quality::High, "{quality:?}");
+        }
         let tiny = Capabilities {
             max_texture_size: 64,
             max_texture_layers: 1,
@@ -2151,8 +2154,12 @@ mod tests {
         assert_eq!(taa.anti_aliasing, AntiAliasing::Taa);
         assert_eq!(taa.motion_blur, Blur::High);
         assert!(taa.notes.iter().all(|note| !note.contains("Anti-aliasing")));
-        // A GPU without MSAA 4× still never gets TAA in its place.
-        let msaa = GraphicsSettings::preset(Quality::High).effective(&tiny);
+        // A GPU without MSAA 4× still never gets TAA in an asked MSAA's place.
+        let msaa = GraphicsSettings {
+            anti_aliasing: Some(AntiAliasing::Msaa4),
+            ..GraphicsSettings::preset(Quality::High)
+        }
+        .effective(&tiny);
         assert_ne!(msaa.anti_aliasing, AntiAliasing::Taa);
         assert_eq!(AntiAliasing::Taa.samples(), 1);
     }
@@ -2351,7 +2358,10 @@ mod tests {
     fn a_gpu_without_msaa_4x_gets_2x_or_fxaa_with_a_note() {
         // wgpu guarantees 4× for the scene's formats; 2× needs the adapter.
         assert_eq!(Capabilities::default().msaa_samples, 1 | 4);
-        let high = GraphicsSettings::preset(Quality::High);
+        let high = GraphicsSettings {
+            anti_aliasing: Some(AntiAliasing::Msaa4),
+            ..GraphicsSettings::preset(Quality::High)
+        };
         assert_eq!(
             high.effective(&Capabilities::default()).anti_aliasing,
             AntiAliasing::Msaa4
@@ -2621,8 +2631,8 @@ mod tests {
         };
         let effective = asked.effective(&gpu);
         assert_eq!(effective.ray_traced_shadows, RayTracedShadows::Medium);
-        assert_eq!(effective.notes.len(), 1, "{:?}", effective.notes);
-        assert!(effective.notes[0].starts_with("Ray traced effects look best with TAA"));
+        // The default (High) draws with TAA, so there's nothing to suggest.
+        assert!(effective.notes.is_empty(), "{:?}", effective.notes);
         let without = asked.effective(&Capabilities::default());
         assert_eq!(without.ray_traced_shadows, RayTracedShadows::Off);
         assert!(
@@ -2659,8 +2669,8 @@ mod tests {
             effective.ray_traced_ambient_occlusion,
             RayTracedAmbientOcclusion::High
         );
-        assert_eq!(effective.notes.len(), 1, "{:?}", effective.notes);
-        assert!(effective.notes[0].starts_with("Ray traced effects look best with TAA"));
+        // The default (High) draws with TAA, so there's nothing to suggest.
+        assert!(effective.notes.is_empty(), "{:?}", effective.notes);
         let without = asked.effective(&Capabilities::default());
         assert_eq!(
             without.ray_traced_ambient_occlusion,
@@ -2698,8 +2708,8 @@ mod tests {
             effective.ray_traced_reflections,
             RayTracedReflections::Medium
         );
-        assert_eq!(effective.notes.len(), 1, "{:?}", effective.notes);
-        assert!(effective.notes[0].starts_with("Ray traced effects look best with TAA"));
+        // The default (High) draws with TAA, so there's nothing to suggest.
+        assert!(effective.notes.is_empty(), "{:?}", effective.notes);
         let without = asked.effective(&Capabilities::default());
         assert_eq!(without.ray_traced_reflections, RayTracedReflections::Off);
         assert!(
@@ -2754,8 +2764,8 @@ mod tests {
             effective.ray_traced_global_illumination,
             RayTracedGlobalIllumination::Medium
         );
-        assert_eq!(effective.notes.len(), 1, "{:?}", effective.notes);
-        assert!(effective.notes[0].starts_with("Ray traced effects look best with TAA"));
+        // The default (High) draws with TAA, so there's nothing to suggest.
+        assert!(effective.notes.is_empty(), "{:?}", effective.notes);
         assert!(!effective.ray_traced_gi_in_software);
         // Without ray queries its rays are traced in software (RL3).
         let software = asked.effective(&Capabilities::default());
@@ -3029,6 +3039,7 @@ mod tests {
         };
         let msaa = GraphicsSettings {
             ray_traced_shadows: Some(RayTracedShadows::Low),
+            anti_aliasing: Some(AntiAliasing::Msaa4),
             ..GraphicsSettings::preset(Quality::High)
         };
         assert_ne!(msaa.anti_aliasing(), AntiAliasing::Taa);

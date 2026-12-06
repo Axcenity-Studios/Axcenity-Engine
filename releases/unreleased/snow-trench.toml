@@ -1,0 +1,10 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Footprints and trenches are real hollows in the snow"
+details = "Prints in snow on terrain used to be only shaded onto a flat white sheet, so a character wading through deep snow stood in it with a dark oval behind them. Near the camera the ground is now finely reshaped wherever something has pressed the snow: each footprint is a real hollow with pushed-up snow round it that hides what's inside, and a character wading through knee-deep snow ploughs a continuous trench with deeper steps in its floor. In shallow snow the steps stay separate."
+features = ["renderer.weather"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"

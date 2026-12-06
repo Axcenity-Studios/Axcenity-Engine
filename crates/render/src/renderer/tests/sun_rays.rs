@@ -22,7 +22,7 @@ fn settings(sun_rays: bool) -> GraphicsSettings {
         anti_aliasing: Some(AntiAliasing::Off),
         ambient_occlusion: Some(AmbientOcclusion::Off),
         sun_rays: Some(sun_rays),
-        ..GraphicsSettings::preset(Quality::High)
+        ..msaa_preset(Quality::High)
     }
 }
 
@@ -155,7 +155,7 @@ fn sun_rays_are_off_without_the_effect_the_setting_or_a_sun_in_view() {
 fn the_pass_is_told_where_the_sun_is() {
     let rays = |toward_sun: Vec3, quality: Quality, effect: Option<SunRays>| {
         // The preset's own choice: on at High, off at Low.
-        let graphics = GraphicsSettings::preset(quality).effective(&Default::default());
+        let graphics = msaa_preset(quality).effective(&Default::default());
         let list = scene(Vec::new(), toward_sun, effect);
         super::super::sun_rays::uniform(&list, &graphics, 1.0, 0.0).map(|uniform| uniform.rays)
     };

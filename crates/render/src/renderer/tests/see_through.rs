@@ -43,7 +43,7 @@ fn clear_glass_reflects_as_much_as_solid_glass() {
     renderer.set_graphics(&crate::GraphicsSettings {
         anti_aliasing: Some(crate::graphics::AntiAliasing::Off),
         ambient_occlusion: Some(crate::graphics::AmbientOcclusion::Off),
-        ..crate::GraphicsSettings::default()
+        ..msaa_default()
     });
     let solid = black_pane(&mut renderer, 1.0);
     assert!(solid > 30, "the pane reflects: {solid}");

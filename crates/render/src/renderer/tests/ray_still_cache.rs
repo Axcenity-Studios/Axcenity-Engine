@@ -135,7 +135,7 @@ fn groups_taken_whole_lay_out_what_working_every_item_out_does() {
         ray_traced_shadows: Some(RayTracedShadows::Low),
         ray_traced_reflections: Some(RayTracedReflections::Low),
         ray_tracing_distance: Some(120.0),
-        ..crate::GraphicsSettings::default()
+        ..msaa_default()
     };
     let mut cached = TextureRenderer::new(&device, &queue, 64, 64);
     let mut fresh = TextureRenderer::new(&device, &queue, 64, 64);
@@ -167,6 +167,9 @@ fn groups_taken_whole_lay_out_what_working_every_item_out_does() {
         cached.render(&list).unwrap();
         fresh.render(&list).unwrap();
         if frame == 0 {
+            // The cache is off by default (`AXCENITY_RAY_GROUP_CACHE`):
+            // on in one, off in the other.
+            cached.scene.ray_scene.as_mut().expect("traced").still.off = false;
             fresh.scene.ray_scene.as_mut().expect("traced").still.off = true;
         }
         let (a, b) = (
@@ -212,7 +215,7 @@ fn textures_read_away_from_the_frame_end_up_laid_out_as_read_in_it() {
         ray_traced_shadows: Some(RayTracedShadows::Low),
         ray_traced_reflections: Some(RayTracedReflections::Low),
         ray_tracing_distance: Some(120.0),
-        ..crate::GraphicsSettings::default()
+        ..msaa_default()
     };
     let mut shown = TextureRenderer::new(&device, &queue, 64, 64);
     let mut offline = TextureRenderer::new(&device, &queue, 64, 64);

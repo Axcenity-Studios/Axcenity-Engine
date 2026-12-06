@@ -55,7 +55,7 @@ fn through_the_leaf(device: &wgpu::Device, queue: &wgpu::Queue, eye: Vec3) -> f3
     let mut renderer = TextureRenderer::new(device, queue, SIZE, SIZE);
     renderer.set_graphics(&GraphicsSettings {
         anti_aliasing: Some(AntiAliasing::Off),
-        ..GraphicsSettings::preset(Quality::High)
+        ..msaa_preset(Quality::High)
     });
     renderer.render(&list).unwrap();
     green(
