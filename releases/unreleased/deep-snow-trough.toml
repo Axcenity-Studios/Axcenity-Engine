@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Wading through deep snow leaves one trench"
+details = "In snow deeper than about knee height, a character's legs now push aside the snow between their feet as well. Walking leaves one trench with slumped, rounded walls and the footsteps pressed deeper into its floor, instead of two narrow furrows with a ridge of untouched snow standing between them."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

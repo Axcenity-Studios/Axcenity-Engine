@@ -94,6 +94,18 @@ const FOOT_DOWN: f32 = 0.025;
 const PLOUGH_DEEP: f32 = 0.05;
 const PLOUGH_WIDE: f32 = 1.2;
 const PLOUGH_CLEAR: f32 = 0.03;
+/// Deeper than this share of the body's height (just under the knee, ~45
+/// cm for a grown-up) a wader's legs push the snow between them aside too, not
+/// only before each foot: one trench as wide as the feet are apart and a
+/// foot more, and not two furrows with a ridge standing between them (Paul's
+/// Overgrown Street audit, 2026-12-06). It's pressed this share of the
+/// snow's depth (the legs go down through it; what they loosen falls back
+/// in, so the steps and the furrows of the swinging feet stay deeper), and
+/// its walls slump: they reach the floor over this share of its half width,
+/// a bowl and not a box cut.
+const TROUGH_DEEP: f32 = 0.25;
+const TROUGH_PRESS: f32 = 0.55;
+const TROUGH_SLUMP: f32 = 0.6;
 /// A foot ploughing through the snow throws some of it ahead each time it
 /// has gone this many units ([`Kick`]).
 const KICK_EVERY: f32 = 0.6;
@@ -1767,6 +1779,7 @@ impl Prints {
                 movers.remove(&(model, 2));
                 movers.remove(&(model, 3));
                 movers.remove(&(model, 4));
+                movers.remove(&(model, 5));
             }
             here
         });
@@ -1823,6 +1836,7 @@ impl Prints {
             self.movers.remove(&(model, 2));
             self.movers.remove(&(model, 3));
             self.movers.remove(&(model, 4));
+            self.movers.remove(&(model, 5));
             return;
         }
         // The ground under each foot: found again for the ones that have
@@ -1900,6 +1914,49 @@ impl Prints {
                 });
             self.press((model, slot as u8 + 3), plough);
         }
+        let trough = Self::trough(bones, found, body.turn, height, snow, top);
+        self.press((model, 5), trough);
+    }
+
+    /// The trench a wader's legs push through snow deeper than
+    /// [`TROUGH_DEEP`] of its `height`: a box under its middle from one
+    /// foot (`bones`, over `grounds`) to the other and half a foot past
+    /// each, as long as a foot, turned as its body is (`turn`), pressed
+    /// [`TROUGH_PRESS`] of the snow's depth, swept from where it was
+    /// ([`Self::press`]) so a wade leaves one trench.
+    fn trough(
+        bones: [(Vec3, Quat); 2],
+        grounds: [Option<Ground>; 2],
+        turn: Quat,
+        height: f32,
+        snow: &Snow,
+        top: f32,
+    ) -> Option<Contact> {
+        let ground = grounds[0].or(grounds[1])?;
+        let plane = snow_over(snow, ground, top)?;
+        if plane.deep <= TROUGH_DEEP * height {
+            return None;
+        }
+        let side = (turn * Vec3::X).normalize_or(Vec3::X);
+        let (left, right) = (bones[0].0, bones[1].0);
+        let apart = level(left - right).dot(level(side)).abs();
+        let (long, wide) = (0.155 * height, 0.065 * height);
+        let middle = (left + right) * 0.5;
+        // The snow's surface there, less the share pressed.
+        let surface = plane.point.y
+            - level(plane.normal).dot(level(middle) - level(plane.point)) / plane.normal.y;
+        let floor = surface - TROUGH_PRESS * plane.deep;
+        let half = Vec3::new(
+            0.5 * (apart + wide * PLOUGH_WIDE),
+            0.02 * height,
+            0.5 * long,
+        );
+        let centre = Vec3::new(middle.x, floor + half.y, middle.z);
+        // Turned level only, across the body's way.
+        let level_turn = Quat::from_rotation_y((-side.z).atan2(side.x));
+        let mut contact = box_contact(centre, level_turn, half, 0.0, &plane)?;
+        contact.shape.soft = (TROUGH_SLUMP * half.x).max(contact.shape.soft);
+        Some(contact)
     }
 
     /// What one foot (`key`) presses now: `contact` while it's down, or
