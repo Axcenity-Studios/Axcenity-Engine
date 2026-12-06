@@ -742,6 +742,123 @@ _G.animator = animator
     assert_eq!(late.layer_weights["UpperBody"].target, 0.0);
 }
 
+/// Weapons POC E8 (L-POC-6): a server script's `animator:Play` and the
+/// AnimationTracks it loads and plays reach every device, and a player who
+/// joins later.
+#[test]
+fn animator_play_calls_and_animation_tracks_a_server_script_makes_reach_every_device() {
+    let (mut server, mut players) = three_players();
+    server
+        .scripts
+        .run_command(
+            &mut server.world,
+            r#"
+local gun = Instance.new("Model")
+gun.Name = "Gun"
+local animator = Instance.new("Animator")
+animator.Parent = gun
+local fire = Instance.new("Animation")
+fire.Name = "Fire"
+fire.Parent = gun
+local reload = Instance.new("Animation")
+reload.Name = "Reload"
+reload.Parent = gun
+gun.Parent = workspace
+_G.animator = animator
+_G.fire = animator:LoadAnimation(fire)
+_G.reload = animator:LoadAnimation(reload)
+animator:Play("Aim", 0.15)
+_G.fire:Play(0, 1, 1.5)
+"#,
+        )
+        .unwrap();
+    frames(&mut server, &mut players, 1);
+    let gun = server
+        .world
+        .find_first_child(server.world.workspace(), "Gun")
+        .unwrap();
+    let animator = server.world.find_first_child(gun, "Animator").unwrap();
+    let tracks = server.world.animator(animator).unwrap().tracks.clone();
+    let (fire, reload) = (tracks[0], tracks[1]);
+    for player in &mut players {
+        let live = player
+            .world
+            .animator(animator)
+            .expect("the Animator's state");
+        let play = live.play.as_ref().expect("the Play request");
+        assert_eq!((play.state.as_str(), play.blend), ("Aim", Some(0.15)));
+        // The track played, at the server's ID; the one only loaded isn't
+        // sent.
+        assert_eq!(live.tracks, [fire]);
+        let track = player.world.animation_track(fire).unwrap();
+        assert!(track.playing && !track.stopping);
+        assert_eq!(
+            (track.speed, track.weight, track.target_weight),
+            (1.5, 1.0, 1.0)
+        );
+        assert_eq!(
+            track.animation,
+            server.world.find_first_child(gun, "Fire").unwrap()
+        );
+        assert!(player.world.animation_track(reload).is_none());
+        // Each device's Animators take the request and move the track on.
+        let live = player.world.animator_mut(animator).unwrap();
+        live.play = None;
+        player.world.animation_track_mut(fire).unwrap().time = 0.4;
+    }
+    // Nothing new: nothing sent, and the devices keep their own progress.
+    frames(&mut server, &mut players, 2);
+    for player in &players {
+        assert!(player.world.animator(animator).unwrap().play.is_none());
+        assert_eq!(player.world.animation_track(fire).unwrap().time, 0.4);
+    }
+    // Played again, the same state is asked for again; a track started
+    // again starts again; a stop fades out; a speed change goes.
+    server
+        .scripts
+        .run_command(
+            &mut server.world,
+            r#"_G.animator:Play("Aim") _G.fire:Play() _G.fire:AdjustSpeed(2) _G.reload:Play() _G.reload:Stop(0.3)"#,
+        )
+        .unwrap();
+    frames(&mut server, &mut players, 1);
+    for player in &players {
+        let live = player.world.animator(animator).unwrap();
+        let play = live.play.as_ref().expect("the second Play request");
+        assert_eq!((play.state.as_str(), play.blend), ("Aim", None));
+        let track = player.world.animation_track(fire).unwrap();
+        assert!(track.playing);
+        assert_eq!((track.time, track.speed), (0.0, 2.0));
+    }
+    server
+        .scripts
+        .run_command(&mut server.world, r#"_G.fire:Stop(0.25)"#)
+        .unwrap();
+    frames(&mut server, &mut players, 1);
+    for player in &players {
+        let track = player.world.animation_track(fire).unwrap();
+        assert!(!track.playing && track.stopping);
+        assert_eq!((track.target_weight, track.fade), (0.0, 0.25));
+    }
+    // A player who joins later gets what's playing, from where it is.
+    server
+        .scripts
+        .run_command(&mut server.world, r#"_G.reload:Play(0)"#)
+        .unwrap();
+    server.world.animation_track_mut(reload).unwrap().time = 0.7;
+    let client = server.network.connect_loopback().unwrap();
+    players.push(player(client, 104.0));
+    frames(&mut server, &mut players, 5);
+    let late = &players[3].world;
+    let track = late.animation_track(reload).expect("the playing track");
+    assert!(track.playing);
+    assert!(track.time > 0.0, "{}", track.time);
+    assert!(
+        late.animation_track(fire).is_none(),
+        "a stopped track isn't in a snapshot"
+    );
+}
+
 /// PI-12: a replicator that looks at only the revised Instances sends
 /// exactly what one that looks at every Instance does, frame after frame,
 /// through edits, motion, server-only changes and tree changes.

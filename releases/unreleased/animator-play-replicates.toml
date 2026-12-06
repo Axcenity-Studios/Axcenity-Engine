@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "networking"
+title = "A server's animator:Play and AnimationTracks reach every player"
+details = "In multiplayer only an Animator's parameters and layer weights reached other players' devices, so a server script that called `animator:Play(\"Reload\")` or played an AnimationTrack animated nothing on them. Both now replicate: each Play request is sent on, a player joining later starts in the state playing, and a track a server script loads and plays is made on each device at the same ID and started, stopped, sped up or faded there as on the server, each device moving it on itself. Needs network protocol 42: games on older builds can't join."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

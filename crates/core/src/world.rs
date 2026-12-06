@@ -759,13 +759,43 @@ impl World {
         animator: InstanceId,
         animation: InstanceId,
     ) -> Option<InstanceId> {
+        self.load_animation_as(None, animator, animation)
+    }
+
+    /// [`load_animation`](Self::load_animation) as the track `track`, as a
+    /// replica makes the server's tracks (weapons POC E8). `None` if that
+    /// ID is taken, too.
+    pub fn load_animation_at(
+        &mut self,
+        track: InstanceId,
+        animator: InstanceId,
+        animation: InstanceId,
+    ) -> Option<InstanceId> {
+        self.load_animation_as(Some(track), animator, animation)
+    }
+
+    fn load_animation_as(
+        &mut self,
+        at: Option<InstanceId>,
+        animator: InstanceId,
+        animation: InstanceId,
+    ) -> Option<InstanceId> {
         if self.get(animation)?.class != ClassName::Animation {
             return None;
         }
         self.animator_mut(animator)?;
-        let track = self
-            .create(ClassName::AnimationTrack)
-            .expect("AnimationTrack isn't a service");
+        let track = match at {
+            Some(id) => {
+                if self.contains(id) {
+                    return None;
+                }
+                self.create_at(id, ClassName::AnimationTrack).ok()?;
+                id
+            }
+            None => self
+                .create(ClassName::AnimationTrack)
+                .expect("AnimationTrack isn't a service"),
+        };
         let name = self
             .get(animation)
             .map(|a| a.name.clone())

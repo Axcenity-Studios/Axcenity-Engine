@@ -52,6 +52,18 @@ fn every_message() -> Vec<Message> {
                 ("Jump".to_owned(), WireParameter::Trigger),
             ],
             layers: vec![("Upper".to_owned(), 1.0, 0.2)],
+            play: Some(("Aim".to_owned(), Some(0.15))),
+            tracks: vec![crate::WireTrack {
+                id: 13,
+                animation: 14,
+                started: true,
+                playing: true,
+                time: 0.25,
+                speed: 1.5,
+                weight: 1.0,
+                fade: 0.1,
+                looped: Some(false),
+            }],
         }],
         faces: vec![crate::WireFace {
             id: 16,
