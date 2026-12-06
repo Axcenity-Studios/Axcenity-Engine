@@ -929,6 +929,18 @@ fn surrounding_diffuse(position: vec3<f32>, n: vec3<f32>, environment: f32) -> v
     return parts.facing + parts.left * environment * sky_diffuse(n);
 }
 
+// How a probe counts by the way it lies from a surface (the cosine between
+// the surface's facing and the way to the probe): not at all from x down,
+// wholly from y up, and never less than z, so a surface with every probe
+// behind it still reads them rather than the sky. Probes stand far apart
+// (ray traced GI's nearest 3 units), so the eight round a wall's inner face
+// were half outside the room: they gave the room the open sky's light, and
+// a closed room was lit as if outdoors (Overgrown Street's houses,
+// 2026-12-06). As a probe behind a surface counts for nothing in DDGI's
+// back-face weight, but softer. Its depth test is `probe_sees_point`, for
+// the probes ray traced GI traces.
+const PROBE_BEHIND: vec3<f32> = vec3<f32>(-0.2, 0.2, 0.01);
+
 // `surrounding_diffuse`'s light from the light probe volumes on a surface
 // facing `n` and on one facing `d` (the same probes read once), and the
 // share they leave to the sky (1 where none covers `position`).
@@ -938,6 +950,45 @@ struct ProbeLight {
     left: f32,
 }
 
+// Where the light probes are read from, off the surface's own place, in
+// each volume's probe spacings (its largest). A ray's hit (ray traced GI
+// and reflections, `gi_light_at`) reads them half a spacing off it on the
+// side the ray came from, among the probes that light that side (a probe
+// stands on the line its surface faces, rather than half on either side
+// of a wall). Zero for everything drawn on the screen; not zero also says
+// a lookup is a ray's hit (`surrounding_parts`' probes not traced yet).
+var<private> probe_bias: vec3<f32> = vec3<f32>(0.0);
+
+// How far a probe traced by ray traced GI sees along each axis, kept in
+// its third and fourth coefficients' w (`gi_pack_sees` in ray_gi.wgsl):
+// 7-bit steps of `PROBE_SEES_STEP` up from `PROBE_SEES_NEAREST`.
+const PROBE_SEES_NEAREST: f32 = 0.02;
+const PROBE_SEES_STEP: f32 = 1.075;
+
+// The distances packed in `packed` (`gi_pack_sees`): x, y and z, the last
+// step as far as can be.
+fn probe_sees(packed: f32) -> vec3<f32> {
+    let bits = u32(packed) - 1u;
+    let codes = vec3<u32>(bits & 127u, (bits >> 7u) & 127u, (bits >> 14u) & 127u);
+    let far = pow(vec3<f32>(PROBE_SEES_STEP), vec3<f32>(codes)) * PROBE_SEES_NEAREST;
+    return select(far, vec3<f32>(1e9), codes == vec3<u32>(127u));
+}
+
+// How much a probe sees the point `from_probe` (in the world) off it, by
+// how far it sees along each axis (`ahead` +x, +y, +z, `behind` -x, -y,
+// -z): none of a point past a wall it sees along an axis. Rays near each
+// axis found that wall; a point beyond it that way (more than a little,
+// for the steps' rounding) is on its far side, as a room's floor by its
+// wall is to the probes outside the wall. A probe in the room whose ray
+// that way met a chair takes the floor past the chair as hidden too: its
+// share goes to the other probes around, as a probe left out does.
+fn probe_sees_point(ahead: vec3<f32>, behind: vec3<f32>, from_probe: vec3<f32>) -> f32 {
+    let reach = select(behind, ahead, from_probe > vec3<f32>(0.0));
+    let start = reach * 1.02 + 0.05;
+    let hidden = smoothstep(start, start + max(vec3<f32>(0.3), reach * 0.1), abs(from_probe));
+    return (1.0 - hidden.x) * (1.0 - hidden.y) * (1.0 - hidden.z);
+}
+
 fn surrounding_parts(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>) -> ProbeLight {
     var color = vec3<f32>(0.0);
     var toward = vec3<f32>(0.0);
@@ -945,16 +996,17 @@ fn surrounding_parts(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>) -> ProbeLi
     let count = min(frame.light_probes.x, MAX_VOLUMES);
     for (var i = 0u; i < count; i++) {
         let volume = frame.volumes[i];
-        let p = vec4<f32>(position, 1.0);
-        let local = vec3<f32>(dot(volume.to_box[0], p), dot(volume.to_box[1], p), dot(volume.to_box[2], p));
         let half_size = volume.extent.xyz;
+        let counts = vec3<f32>(volume.grid.xyz);
+        let cell_size = 2.0 * half_size / max(counts, vec3<f32>(1.0));
+        let p = vec4<f32>(position + probe_bias * max(max(cell_size.x, cell_size.y), cell_size.z), 1.0);
+        let local = vec3<f32>(dot(volume.to_box[0], p), dot(volume.to_box[1], p), dot(volume.to_box[2], p));
         let inside = min(min(half_size.x - abs(local.x), half_size.y - abs(local.y)), half_size.z - abs(local.z));
         if inside <= 0.0 {
             continue;
         }
         // Where it is in the grid, in probes: between the two probes nearest
         // it along each axis, held at the outermost ones near the faces.
-        let counts = vec3<f32>(volume.grid.xyz);
         let cell = clamp((local / (2.0 * half_size) + 0.5) * counts - 0.5, vec3<f32>(0.0), counts - 1.0);
         let low = vec3<u32>(floor(cell));
         let high = min(low + 1u, volume.grid.xyz - 1u);
@@ -965,8 +1017,16 @@ fn surrounding_parts(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>) -> ProbeLi
         var c3 = vec3<f32>(0.0);
         // A probe left out (its first w over a half: 1 for one baked
         // inside a solid, R18.2; 2 for one inside something by ray traced
-        // GI's rays, or not traced yet) gives its share to the others.
+        // GI's rays, 3 for one not traced yet) gives its share to the
+        // others.
         var valid = 0.0;
+        // The share of probes not traced yet.
+        var pending = 0.0;
+        // The surface's facing in the box's own space, and each probe's
+        // place there: a probe behind the surface (the far side of a wall)
+        // gives its share to the ones in front (`PROBE_BEHIND`).
+        let n_local = vec3<f32>(dot(volume.to_box[0].xyz, n), dot(volume.to_box[1].xyz, n),
+            dot(volume.to_box[2].xyz, n));
         for (var corner = 0u; corner < 8u; corner++) {
             let far = vec3<bool>((corner & 1u) != 0u, (corner & 2u) != 0u, (corner & 4u) != 0u);
             let at = select(low, high, far);
@@ -975,12 +1035,26 @@ fn surrounding_parts(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>) -> ProbeLi
             let probe = 4u * (volume.grid.w + index);
             let first = light_probes[probe];
             let second = light_probes[probe + 1u];
-            let share = shares.x * shares.y * shares.z * select(1.0, 0.0, first.w > 0.5);
+            let third = light_probes[probe + 2u];
+            let fourth = light_probes[probe + 3u];
+            let toward = (vec3<f32>(at) + 0.5) * cell_size - half_size - local;
+            let facing = dot(toward, n_local) / max(length(toward), 1e-4);
+            var seen = smoothstep(PROBE_BEHIND.x, PROBE_BEHIND.y, facing);
+            // Not past a wall it sees (ray traced GI's probes): the point
+            // from the probe in the world (the box only turns).
+            if third.w > 0.5 && fourth.w > 0.5 {
+                let from_probe = -(volume.to_box[0].xyz * toward.x + volume.to_box[1].xyz * toward.y
+                    + volume.to_box[2].xyz * toward.z);
+                seen = min(seen, probe_sees_point(probe_sees(third.w), probe_sees(fourth.w), from_probe));
+            }
+            let share = shares.x * shares.y * shares.z * max(seen, PROBE_BEHIND.z)
+                * select(1.0, 0.0, first.w > 0.5);
             valid += share;
+            pending += select(0.0, shares.x * shares.y * shares.z, first.w > 2.5);
             c0 += share * first.rgb;
             c1 += share * second.rgb;
-            c2 += share * light_probes[probe + 2u].rgb;
-            c3 += share * light_probes[probe + 3u].rgb;
+            c2 += share * third.rgb;
+            c3 += share * fourth.rgb;
             // The sky's share follows the sky drawn now, unless real-time
             // or ray traced GI traced the probe again (its second w is 1).
             if volume.sky.w > 0.5 && second.w < 0.5 {
@@ -992,11 +1066,21 @@ fn surrounding_parts(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>) -> ProbeLi
                 c3 += scaled * light_probes[sky + 3u].rgb;
             }
         }
-        // All eight left out: what's around the volume lights it.
-        if valid <= 0.0001 {
+        let weight = left * smoothstep(0.0, 1.0, inside / max(volume.extent.w, 0.001));
+        // All eight left out (or all but ones with next to no share): what's
+        // around the volume lights it. But a ray's hit where ray traced GI
+        // hasn't traced the probes yet takes no light from them rather than
+        // the sky's: a closed room filling in after a load would bounce the
+        // sky into itself and keep it for seconds.
+        if valid <= 0.001 {
+            if pending > 0.5 && any(probe_bias != vec3<f32>(0.0)) {
+                left -= weight;
+                if left <= 0.001 {
+                    break;
+                }
+            }
             continue;
         }
-        let weight = left * smoothstep(0.0, 1.0, inside / max(volume.extent.w, 0.001));
         let light = (c0 * 0.282095 + (c1 * n.y + c2 * n.z + c3 * n.x) * 0.488603) / valid;
         color += weight * max(light, vec3<f32>(0.0));
         let along = (c0 * 0.282095 + (c1 * d.y + c2 * d.z + c3 * d.x) * 0.488603) / valid;

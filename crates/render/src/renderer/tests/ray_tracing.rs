@@ -2429,6 +2429,79 @@ mod global_illumination {
         renderer
     }
 
+    /// A closed room (12 by 6 by 12 inside, solid walls) on an open yard
+    /// under the sun, seen from inside toward its back wall.
+    fn closed_room() -> DrawList {
+        let grey = [0.7, 0.7, 0.7];
+        let mut list = yard(SUN_ON_WALL);
+        list.items = vec![
+            block(Vec3::new(0.0, -0.25, 0.0), Vec3::new(60.0, 0.5, 60.0), grey),
+            block(Vec3::new(0.0, 6.25, 0.0), Vec3::new(13.0, 0.5, 13.0), grey),
+            block(Vec3::new(6.25, 3.0, 0.0), Vec3::new(0.5, 6.0, 13.0), grey),
+            block(Vec3::new(-6.25, 3.0, 0.0), Vec3::new(0.5, 6.0, 13.0), grey),
+            block(Vec3::new(0.0, 3.0, 6.25), Vec3::new(13.0, 6.0, 0.5), grey),
+            block(Vec3::new(0.0, 3.0, -6.25), Vec3::new(13.0, 6.0, 0.5), grey),
+        ];
+        list.camera = Camera {
+            position: Vec3::new(0.0, 3.0, 4.0),
+            look_at: Vec3::new(0.0, 3.0, -6.0),
+            fov_y_degrees: 60.0,
+        };
+        list
+    }
+
+    /// The sky outside a closed room doesn't light it through its walls
+    /// (2026-12-06, Overgrown Street's houses): hits on the room's inside
+    /// read probes outside it as in front (their normal is only the way
+    /// back along the ray, and probes stand 3 units apart, half outside
+    /// round a wall's inner face), and while the room's probes were still
+    /// untraced the hits took the sky's light instead, which the probes kept
+    /// for seconds. With GI off the sky lights the wall as if no walls were
+    /// there; with it on, the room's probes hold next to no light.
+    #[test]
+    fn inside_a_closed_room_ray_traced_gi_leaves_out_the_sky() {
+        let Some((device, queue)) = ray_test_device() else {
+            return skipped();
+        };
+        let room = closed_room();
+        let wall = |gi: RayTracedGlobalIllumination| {
+            let mut renderer = TextureRenderer::new(&device, &queue, 32, 32);
+            renderer.set_graphics(&traced(gi));
+            for _ in 0..40 {
+                renderer.render(&room).unwrap();
+            }
+            let pixels = renderer.read_pixels();
+            let at = (16 * 32 + 16) * 4;
+            (pixels[at..at + 3].to_vec(), texels_held(&renderer))
+        };
+        let (off, _) = wall(RayTracedGlobalIllumination::Off);
+        let (on, held) = wall(RayTracedGlobalIllumination::Medium);
+        // The finest grid's probes in the room (they stand 1.5 and 4.5
+        // units off its middle), against one outside it.
+        let middle = Vec3::new(0.0, 3.0, 3.0);
+        let finest = &held[..2048];
+        let mut inside = Vec::new();
+        for x in [-4.5, -1.5, 1.5, 4.5] {
+            for y in [1.5, 4.5] {
+                for z in [-4.5, -1.5, 1.5, 4.5] {
+                    inside.push(finest[camera_probe_at(middle, Vec3::new(x, y, z))]);
+                }
+            }
+        }
+        let outside = finest[camera_probe_at(middle, Vec3::new(7.5, 1.5, 1.5))];
+        assert!(inside.iter().all(|probe| probe[0][3] < 0.5), "every probe in the room is traced");
+        let green = inside.iter().map(|probe| probe[0][1]).sum::<f32>() / inside.len() as f32;
+        assert!(
+            green < outside[0][1] / 20.0,
+            "the room's probes hold next to no light: {green} against {} outside",
+            outside[0][1]
+        );
+        assert!(
+            on[1] < off[1] / 4,
+            "the closed room's wall is dark with GI: {on:?} against {off:?}"
+        );
+    }
+
     #[test]
     fn the_camera_probes_move_with_it_and_keep_their_light() {
         let Some((device, queue)) = ray_test_device() else {
@@ -2458,7 +2531,7 @@ mod global_illumination {
                         // Where the probe one along stood before.
                         kept += usize::from(after[index] == before[index + 1]);
                     } else {
-                        untraced += usize::from(after[index][0][3] == 2.0);
+                        untraced += usize::from(after[index][0][3] == 3.0);
                     }
                 }
             }

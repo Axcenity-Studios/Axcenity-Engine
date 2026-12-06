@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "renderer"
+title = "Ray traced GI no longer lights closed rooms with the sky outside"
+details = "Bounced light inside a closed room read the light probes on the far side of its walls, and took the sky's light while the room's probes were still filling in after a load, so interiors were lit by the sky through the walls. Light probes traced by ray traced GI now know how far they see in each direction, so a probe behind a wall no longer lights the room, and bounces among probes not traced yet stay dark instead of sky-lit."
+features = ["renderer.global-illumination"]
+prs = []

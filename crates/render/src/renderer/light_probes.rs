@@ -66,8 +66,11 @@ const CAMERA_SLOTS: u32 =
 /// Places for what probes' rays find, the camera's and then a bake's
 /// (`cache_slot`); a bake's probes past these are traced each time.
 pub(super) const CACHED_PROBES: u32 = CAMERA_SLOTS + 2048;
-/// A probe with nothing in it yet: unusable until it's traced.
-const UNTRACED: ProbeTexels = [[0.0, 0.0, 0.0, 2.0], [0.0; 4], [0.0; 4], [0.0; 4]];
+/// A probe with nothing in it yet: unusable until it's traced (3, apart
+/// from 2 for one ray traced GI found inside something, so that a ray's
+/// hit among such probes takes no light from them rather than the sky's,
+/// `surrounding_parts` in lighting.wgsl).
+const UNTRACED: ProbeTexels = [[0.0, 0.0, 0.0, 3.0], [0.0; 4], [0.0; 4], [0.0; 4]];
 
 /// One volume as the shaders read it. Must match `Volume` in lighting.wgsl.
 #[repr(C)]

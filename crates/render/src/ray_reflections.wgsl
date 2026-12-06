@@ -86,7 +86,11 @@ fn reflect_hit_light(position: vec3<f32>, n: vec3<f32>, color: vec3<f32>) -> vec
         }
         light += lamp.radiance_cone.rgb * reach.w * facing / PI;
     }
+    // Read from the side the ray came from, as ray traced GI's hits do
+    // (`probe_bias` in lighting.wgsl).
+    probe_bias = n * 0.5;
     light += frame.ambient.rgb + surrounding_diffuse(position, n, frame.sky_top.w);
+    probe_bias = vec3<f32>(0.0);
     return color * light;
 }
 

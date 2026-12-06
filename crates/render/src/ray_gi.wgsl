@@ -71,6 +71,14 @@ const GI_THROUGH_SHIFT: u32 = 4u;
 // What a thin surface lets through isn't also reflected: as much of its
 // reflection is lost as lighting.wgsl's leaves lose (`LEAF_REFLECTION_LOSS`).
 const GI_THROUGH_LOSS: f32 = 0.6;
+// How far a hit reads the light probes off itself, toward the side it's
+// lit from, in probe spacings (`probe_bias` in lighting.wgsl).
+const GI_PROBE_BIAS: f32 = 0.5;
+// How near an axis a ray must be (the cosine, about 32 degrees) to say how
+// far its probe sees along that axis (`gi_add`).
+const GI_SEES_AXIS: f32 = 0.85;
+// As far as a probe sees with nothing in the way.
+const GI_FAR: f32 = 1e9;
 
 // Must match `RayGiUniform` in renderer/ray_gi.rs.
 struct RayGi {
@@ -124,9 +132,8 @@ struct GiHit {
 // then one a ray (`gi_keep`).
 @group(1) @binding(9) var<storage, read_write> gi_cache: array<vec4<u32>>;
 
-// Each thread's sums of its rays: the four coefficients, then (x) how many
-// found the back of a solid thing.
-var<workgroup> gi_sums: array<array<vec3<f32>, 5>, GI_THREADS>;
+// Each thread's sums of its rays (`GiSums`).
+var<workgroup> gi_sums: array<GiSums, GI_THREADS>;
 // Whether the probe a relighting workgroup has can be relit (1).
 var<workgroup> gi_usable: u32;
 
@@ -234,12 +241,17 @@ fn gi_light_at(position: vec3<f32>, n: vec3<f32>, color: vec3<f32>, sun: f32, la
             light += lamp.radiance_cone.rgb * reach.w * facing / PI;
         }
     }
-    // The flat ambient light, and what the probes last found here.
+    // The flat ambient light, and what the probes last found here, read
+    // from the side the ray came from (`probe_bias`).
+    probe_bias = n * GI_PROBE_BIAS;
     light += frame.ambient.rgb + surrounding_diffuse(position, n, frame.sky_top.w);
+    probe_bias = vec3<f32>(0.0);
     if through <= 0.0 {
         return color * light;
     }
+    probe_bias = -n * GI_PROBE_BIAS;
     var behind = frame.ambient.rgb + surrounding_diffuse(position, -n, frame.sky_top.w);
+    probe_bias = vec3<f32>(0.0);
     let back_dot_l = -n_dot_l;
     if back_dot_l > 0.0 {
         behind += frame.sun_radiance.rgb * (back_dot_l * sun / PI);
@@ -319,8 +331,10 @@ fn gi_ray_light(origin: vec3<f32>, direction: vec3<f32>, kept: ptr<function, vec
     let surface = 2u * hit.slot;
     let color = gi_surfaces[surface];
     if !hit.front_face && color.w < 0.5 {
-        // Inside something solid: no light.
-        *kept = vec4<u32>(0u, (GI_FOUND | GI_FOUND_INSIDE) << 24u, 0u, 0u);
+        // Inside something solid: no light. Its distance is kept, for how
+        // far the probe sees (`gi_add`).
+        *kept = vec4<u32>(pack2x16float(vec2<f32>(hit.t, 0.0)) & 0xffffu,
+            (GI_FOUND | GI_FOUND_INSIDE) << 24u, 0u, 0u);
         return vec4<f32>(0.0, 0.0, 0.0, 1.0);
     }
     let glow = gi_surfaces[surface + 1u].rgb;
@@ -416,25 +430,64 @@ fn gi_kept_light(origin: vec3<f32>, direction: vec3<f32>, kept: vec4<u32>, trace
     return vec4<f32>(bounced, 0.0);
 }
 
-// Adds what a ray along `d` found (`gi_ray_light`) to a thread's sums.
-fn gi_add(sums: ptr<function, array<vec3<f32>, 5>>, d: vec3<f32>, found: vec4<f32>) {
+// A thread's sums of its rays (`gi_add`): the four bands of light, the
+// rays that found the inside of something (4's x), then how far the probe
+// sees along each axis, +x, +y, +z (5) and -x, -y, -z (6).
+alias GiSums = array<vec3<f32>, 7>;
+
+fn gi_new_sums() -> GiSums {
+    var sums = GiSums();
+    sums[5] = vec3<f32>(GI_FAR);
+    sums[6] = vec3<f32>(GI_FAR);
+    return sums;
+}
+
+// Adds what a ray along `d` found (`gi_ray_light`, what it `kept`) to a
+// thread's sums. A ray near an axis (`GI_SEES_AXIS`) also says how far the
+// probe sees that way: where it hit, along the axis. A miss sees on.
+fn gi_add(sums: ptr<function, GiSums>, d: vec3<f32>, found: vec4<f32>, kept: vec4<u32>) {
     let light = max(found.rgb, vec3<f32>(0.0));
     (*sums)[0] += light * 0.282095;
     (*sums)[1] += light * (0.488603 * d.y);
     (*sums)[2] += light * (0.488603 * d.z);
     (*sums)[3] += light * (0.488603 * d.x);
     (*sums)[4].x += found.w;
+    if ((kept.y >> 24u) & GI_FOUND) == 0u {
+        return;
+    }
+    let along = unpack2x16float(kept.x & 0xffffu).x * d;
+    let near_axis = abs(d) > vec3<f32>(GI_SEES_AXIS);
+    let ahead = select(vec3<f32>(GI_FAR), along, near_axis & (d > vec3<f32>(0.0)));
+    let behind = select(vec3<f32>(GI_FAR), -along, near_axis & (d < vec3<f32>(0.0)));
+    (*sums)[5] = min((*sums)[5], ahead);
+    (*sums)[6] = min((*sums)[6], behind);
+}
+
+// Three distances a probe sees (`GiSums` 5 or 6) in one float, as
+// `probe_sees` in lighting.wgsl reads them back: each a 7-bit step of
+// `PROBE_SEES_STEP` from `PROBE_SEES_NEAREST`, rounded up (so a surface
+// never reads as nearer than it is), 127 for as far as it can say; 1 plus
+// them, a whole number under 2^24 (exact in a float), so 0 is a probe
+// whose distances aren't known (a bake's, real-time GI's).
+fn gi_pack_sees(distances: vec3<f32>) -> f32 {
+    let steps = ceil(log(max(distances, vec3<f32>(PROBE_SEES_NEAREST)) / PROBE_SEES_NEAREST)
+        / log(PROBE_SEES_STEP));
+    let codes = vec3<u32>(clamp(steps, vec3<f32>(0.0), vec3<f32>(127.0)));
+    return f32(1u + codes.x + 128u * codes.y + 16384u * codes.z);
 }
 
 // Sums every thread's `sums` into `gi_sums[0]`; then thread 0 blends them
 // over what probe `entry` of the batch had and writes it to `gi_traced`.
-fn gi_finish(thread: u32, sums: array<vec3<f32>, 5>, entry: u32, near: bool, rays: u32, relit: bool) {
+fn gi_finish(thread: u32, sums: GiSums, entry: u32, near: bool, rays: u32, relit: bool) {
     gi_sums[thread] = sums;
     workgroupBarrier();
     for (var stride = GI_THREADS / 2u; stride > 0u; stride = stride / 2u) {
         if thread < stride {
             for (var k = 0u; k < 5u; k++) {
                 gi_sums[thread][k] += gi_sums[thread + stride][k];
+            }
+            for (var k = 5u; k < 7u; k++) {
+                gi_sums[thread][k] = min(gi_sums[thread][k], gi_sums[thread + stride][k]);
             }
         }
         workgroupBarrier();
@@ -483,9 +536,13 @@ fn gi_finish(thread: u32, sums: array<vec3<f32>, 5>, entry: u32, near: bool, ray
         // The first's w: a probe baked inside a solid (1, R18.2) stays
         // so; otherwise 2 while its rays find it inside something. The
         // second's w marks it traced, so its sky light kept apart isn't
-        // added again (R18.3).
+        // added again (R18.3). The third's and fourth's: how far it sees
+        // along +x, +y, +z and -x, -y, -z (`probe_sees` in lighting.wgsl).
         let flag = select(select(0.0, 2.0, inside), 1.0, baked_inside);
-        let flags = select(select(0.0, 1.0, k == 1u), flag, k == 0u);
+        var flags = select(select(0.0, 1.0, k == 1u), flag, k == 0u);
+        if k >= 2u {
+            flags = gi_pack_sees(gi_sums[0][3u + k]);
+        }
         gi_traced[4u * entry + k] = vec4<f32>(mix(fresh, old.rgb, keep), flags);
     }
 }
@@ -506,11 +563,12 @@ fn cs_trace_probes(
     let turn = gi_turn(origin);
     let base = slot * gi.relight.z;
     let keeps = slot != GI_NO_SLOT && base + 2u + rays <= arrayLength(&gi_cache);
-    var sums = array<vec3<f32>, 5>();
+    var sums = gi_new_sums();
     for (var i = thread; i < rays; i += GI_THREADS) {
         let d = gi_direction(i, rays, turn);
         var kept: vec4<u32>;
-        gi_add(&sums, d, gi_ray_light(origin, d, &kept));
+        let found = gi_ray_light(origin, d, &kept);
+        gi_add(&sums, d, found, kept);
         if keeps {
             gi_cache[base + 2u + i] = kept;
         }
@@ -559,10 +617,11 @@ fn cs_relight_probes(
     }
     let header = gi_cache[base];
     let turn = bitcast<f32>(gi_cache[base + 1u].x);
-    var sums = array<vec3<f32>, 5>();
+    var sums = gi_new_sums();
     for (var i = thread; i < rays; i += GI_THREADS) {
         let d = gi_direction(i, rays, turn);
-        gi_add(&sums, d, gi_kept_light(origin, d, gi_cache[base + 2u + i], header.w));
+        let kept = gi_cache[base + 2u + i];
+        gi_add(&sums, d, gi_kept_light(origin, d, kept, header.w), kept);
     }
     gi_finish(thread, sums, entry, group.x < gi.relight.y, rays, true);
 }
