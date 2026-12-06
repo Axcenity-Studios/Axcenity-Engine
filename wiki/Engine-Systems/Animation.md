@@ -26,13 +26,14 @@ flowchart LR
     R1[runner per animated thing] --> R2[state machine: transitions,<br/>blend tree / blend space, layers]
     R2 --> R3[AnimationTracks and played Animations<br/>over it, latest start wins]
     R3 --> RS["LiveIdentity::settle: the identity's<br/>bone changes (Model::settle if baked);<br/>then body sliders"]
-    RS --> R4[IKControls, FootPlacement<br/>via character::foot_ground]
+    RS --> R4[IKControls, FootPlacement<br/>via character::foot_ground;<br/>controls reaching into a Tool wait]
     R4 --> R5[ragdoll pose override, blend back]
     R5 --> R6["twist.rs: twist and helper bones<br/>turned by name, last"]
     R6 --> R7["correctives.rs: pose-driven shapes<br/>set on the posed skin"]
     R7 --> R8["LiveIdentity::dress: identity shape weights<br/>and joint corrections, last"]
   end
   C & M --> R1
+  R6 --> TP["tools.place, then Animators::solve_held_ik:<br/>support hands on the Tool where it is now (E2)"]
   R6 --> PO["Poses (per MeshPart joint matrices)"]
   PO --> S[scene::build_draw_list_posed] --> G["render posing.rs (CO8):<br/>morphs and skins once a frame on the GPU"]
 ```
@@ -78,6 +79,7 @@ flowchart LR
 
 - Format 1 clip files still read (converted).
 - Motion matching was built in stages (`docs/research/motion-matching.md`, MM1–MM6). MM1 (inertial transitions), MM2 (predicted paths), MM3 (Motion Sets and their database), MM4 (the Motion Matching state), MM5 (tools) and MM6 (tag filters, box search, presets) are built, so motion matching is complete; searches run where the state machine runs, not yet on the pose threads, and MM5 added the editor tools (the Motion Set section, preview, inspector and overlay). Snapshots of the new panels weren't looked at (no GPU in the cloud).
+- An IKControl reaching into a held Tool is solved after the Tool is placed (E2, `animators/held_ik.rs`). If its chain runs through the right arm (a `ChainRoot` above the shoulders), the Tool is placed once more after it, and the target is then one placement behind; keep support-hand chains to the left arm.
 - Ragdolls can overshoot joint limits on hard landings (see [Physics](Physics.md)).
 - No GPU posing (state machines and IK run on the CPU each frame).
 - Twist and helper bones are found by name alone: no manifest or rig definition field describes which bone reads which, or by what share, so a skeleton with other names for such bones isn't driven.

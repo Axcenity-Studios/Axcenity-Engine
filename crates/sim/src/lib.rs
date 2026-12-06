@@ -23,6 +23,8 @@ mod footsteps_tests;
 #[cfg(test)]
 mod golden;
 #[cfg(test)]
+mod held_ik_tests;
+#[cfg(test)]
 mod memory_tests;
 
 use axcenity_anim::Animators;
@@ -69,6 +71,14 @@ pub struct Sim {
     pub climate: axcenity_core::climate::ClimateSim,
 }
 
+/// The game's Animators: feet find the ground, and IKControls that reach
+/// into a held Tool are solved after the Tools are placed (E2).
+fn game_animators() -> Animators {
+    let mut animators = Animators::with_ground(axcenity_character::foot_ground);
+    animators.set_defer_held_ik(true);
+    animators
+}
+
 impl Sim {
     /// A simulation of `world` with nothing moving yet.
     pub fn new(mut world: World, scripts: ScriptRuntime, assets: Assets) -> Self {
@@ -84,7 +94,7 @@ impl Sim {
             physics: Physics::with_assets(assets.clone()),
             characters: Controllers::default(),
             agents,
-            animators: Animators::with_ground(axcenity_character::foot_ground),
+            animators: game_animators(),
             assets,
             occlusion: Occlusion::default(),
             footsteps: Footsteps::default(),
@@ -110,7 +120,7 @@ impl Sim {
         self.climate.reset();
         self.agents = Agents::default();
         axcenity_gameplay::share_nav_mesh(&self.scripts, self.agents.nav_mesh());
-        self.animators = Animators::with_ground(axcenity_character::foot_ground);
+        self.animators = game_animators();
         self.animators.update(&mut self.world, &self.assets, 0.0);
     }
 
