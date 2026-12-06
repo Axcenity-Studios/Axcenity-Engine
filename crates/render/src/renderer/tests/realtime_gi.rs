@@ -58,7 +58,7 @@ fn settings(realtime_gi: bool) -> GraphicsSettings {
         // They read last frame's picture, so a first frame differs from
         // the next (tests/screen_reflections.rs).
         screen_space_reflections: Some(false),
-        ..GraphicsSettings::default()
+        ..msaa_default()
     }
 }
 

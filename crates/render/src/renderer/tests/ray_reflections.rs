@@ -17,7 +17,7 @@ fn reflections(setting: RayTracedReflections) -> crate::GraphicsSettings {
     crate::GraphicsSettings {
         anti_aliasing: Some(crate::AntiAliasing::Off),
         ray_traced_reflections: Some(setting),
-        ..crate::GraphicsSettings::default()
+        ..msaa_default()
     }
 }
 

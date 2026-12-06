@@ -418,35 +418,41 @@ fn a_posed_characters_feet_print_where_they_are_down() {
 }
 
 #[test]
-fn a_walk_through_deep_snow_leaves_separate_steps_and_no_furrow() {
-    // Snow a unit deep: a foot swinging half a unit over the ground is
-    // still in it.
+fn a_walk_through_deep_snow_ploughs_a_furrow_shallower_than_its_steps() {
+    // Snow a unit deep on a character 5 units tall (knee deep): a foot
+    // swinging half a unit over the ground is still in it.
     let (mut world, _) = snowy_world(1.0);
     let (_, [left, right]) = posed_character(&mut world);
     place_foot(&mut world, left, [-0.4, 0.25, 0.0], 0.0);
     place_foot(&mut world, right, [0.4, 0.25, 1.5], 0.0);
     let mut state = state_at(Vec3::new(0.0, 5.0, 0.0));
     update(&mut state, &world, 0.016);
-    let kept = state.prints.kept();
 
     // The right foot swings forward low through the snow, and the left one
-    // stays planted: nothing is pressed along the swing.
+    // stays planted: the leg ploughs a furrow along the swing, unbroken,
+    // and shallower than a step (loosened snow falls back in).
     for step in 1..=10 {
         let z = 1.5 - 0.3 * step as f32;
         place_foot(&mut world, right, [0.4, 0.75, z], 0.0);
         update(&mut state, &world, 0.016);
     }
     let at = |state: &WeatherState, x: f32, z: f32| state.prints.pressed_at(x, z);
-    for z in [0.6, 0.0, -0.6] {
-        assert_eq!(at(&state, 0.4, z), 0.0, "no furrow at z = {z}");
+    for z in [0.6, 0.3, 0.0, -0.3, -0.6] {
+        let furrow = at(&state, 0.4, z);
+        assert!(
+            furrow > 0.2 && furrow < 0.6,
+            "a furrow at z = {z}: {furrow}"
+        );
     }
-    assert_eq!(state.prints.kept(), kept, "nor any print");
+    // About as wide as the foot, a little more.
+    assert_eq!(at(&state, 0.4 + 0.45, 0.0), 0.0, "no wider than a leg");
+    assert_eq!(at(&state, 0.4 - 0.45, 0.0), 0.0);
 
     // It comes down at z = -1.5 and rolls a little forward on it: one
-    // print there, pressed where it was planted, not smeared ahead.
+    // print there, pressed where it was planted, deeper than the furrow and
+    // not smeared ahead.
     place_foot(&mut world, right, [0.4, 0.25, -1.5], 0.0);
     update(&mut state, &world, 0.016);
-    assert_eq!(state.prints.kept(), kept + 1);
     for nudge in 1..=3 {
         place_foot(
             &mut world,
@@ -456,16 +462,35 @@ fn a_walk_through_deep_snow_leaves_separate_steps_and_no_furrow() {
         );
         update(&mut state, &world, 0.016);
     }
-    assert_eq!(state.prints.kept(), kept + 1, "the same step");
     assert!(at(&state, 0.4, -1.67) > 0.6);
     // A foot is about 0.78 units long, most of it ahead of the ankle.
     assert_eq!(at(&state, 0.4, -2.35), 0.0, "not dragged out ahead");
-    // Between the two steps the snow is untouched.
-    assert_eq!(at(&state, 0.4, 0.6), 0.0);
     assert!(
         at(&state, -0.4, -0.17) > 0.8,
         "the planted left foot's print"
     );
+}
+
+#[test]
+fn a_walk_through_shallow_snow_leaves_separate_steps_and_no_furrow() {
+    // Snow a fifth of a unit deep on a character 5 units tall (below its
+    // ankle): a lifted foot clears it, even one that swings through it.
+    let (mut world, _) = snowy_world(0.2);
+    let (_, [left, right]) = posed_character(&mut world);
+    place_foot(&mut world, left, [-0.4, 0.25, 0.0], 0.0);
+    place_foot(&mut world, right, [0.4, 0.25, 1.5], 0.0);
+    let mut state = state_at(Vec3::new(0.0, 5.0, 0.0));
+    update(&mut state, &world, 0.016);
+    let kept = state.prints.kept();
+    for step in 1..=10 {
+        let z = 1.5 - 0.3 * step as f32;
+        place_foot(&mut world, right, [0.4, 0.4, z], 0.0);
+        update(&mut state, &world, 0.016);
+    }
+    for z in [0.6, 0.0, -0.6] {
+        assert_eq!(state.prints.pressed_at(0.4, z), 0.0, "no furrow at z = {z}");
+    }
+    assert_eq!(state.prints.kept(), kept, "nor any print");
 }
 
 #[test]

@@ -127,7 +127,7 @@ fn a_plants_ray_traced_shadow_bends_by_its_own_weights() {
     renderer.set_graphics(&GraphicsSettings {
         shadow_quality: Some(crate::ShadowQuality::Off),
         ray_traced_shadows: Some(crate::RayTracedShadows::Low),
-        ..GraphicsSettings::preset(Quality::Ultra)
+        ..msaa_preset(Quality::Ultra)
     });
     let loose = shadow_shift(&mut renderer, Some(leaning(1.0)));
     let stiff = shadow_shift(&mut renderer, Some(leaning(0.0)));
@@ -184,7 +184,7 @@ fn square_lit(
         anti_aliasing: Some(AntiAliasing::Off),
         ambient_occlusion: Some(AmbientOcclusion::Off),
         contact_shadows: Some(false),
-        ..GraphicsSettings::preset(Quality::High)
+        ..msaa_preset(Quality::High)
     });
     renderer.render(&list).unwrap();
     let pixels = renderer.read_pixels();
