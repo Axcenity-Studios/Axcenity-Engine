@@ -669,6 +669,80 @@ fn pixel_surface_with(in: VertexOut, facing: f32, specular_aa: bool) -> Surface 
     return shaded;
 }
 
+// How far from the camera a height map's depth fades out (from x to y
+// units), and the fewest and most steps it's found in (looking straight
+// at the surface, and along it). As terrain.wgsl's.
+const ITEM_PARALLAX_FADE: vec2<f32> = vec2<f32>(20.0, 40.0);
+const ITEM_PARALLAX_STEPS: vec2<f32> = vec2<f32>(8.0, 24.0);
+
+// `in` with its texture coordinates moved to where the view ray, going in
+// under the surface, first meets the material's height map (parallax
+// occlusion mapping): its light is high, its dark `maps.toon.y` units
+// down. The map is bound in the opacity map's place and read through
+// `maps.opacity`'s channel. Only on standard surfaces with a depth
+// (renderer/lighting.rs `parallax_height`), and near the camera. The
+// screen derivatives give how the texture lies on the surface, so it needs
+// no tangents.
+fn with_parallax(in: VertexOut, facing: f32) -> VertexOut {
+    var moved = in;
+    // The uniform's values are the same for every pixel, so the
+    // derivatives below are taken in uniform control flow.
+    if maps.shading.x != SHADING_STANDARD || maps.toon.y <= 0.0 {
+        return moved;
+    }
+    let dpx = dpdx(in.world_position);
+    let dpy = dpdy(in.world_position);
+    let duvx = dpdx(in.uv);
+    let duvy = dpdy(in.uv);
+    let to_camera = frame.camera_position.xyz - in.world_position;
+    let distance = length(to_camera);
+    let reach = maps.toon.y
+        * (1.0 - smoothstep(ITEM_PARALLAX_FADE.x, ITEM_PARALLAX_FADE.y, distance));
+    let n = normalize(in.normal) * facing;
+    let v = to_camera / max(distance, 1e-4);
+    let facing_camera = dot(v, n);
+    // How U and V change across the surface in world space (the inverse of
+    // how the texture lies on it, from the screen derivatives).
+    let across_y = cross(dpy, n);
+    let across_x = cross(n, dpx);
+    let area = dot(dpx, across_y);
+    if reach <= 0.001 || facing_camera <= 0.0 || abs(area) < 1e-12 {
+        return moved;
+    }
+    let grad_u = (across_y * duvx.x + across_x * duvy.x) / area;
+    let grad_v = (across_y * duvx.y + across_x * duvy.y) / area;
+    // Where the ray has gone across the surface once it's all the way
+    // down, held back at grazing angles.
+    let along = -(v - n * facing_camera) * (reach / max(facing_camera, 0.25));
+    let drift = vec2<f32>(dot(grad_u, along), dot(grad_v, along));
+    let steps = mix(ITEM_PARALLAX_STEPS.y, ITEM_PARALLAX_STEPS.x, facing_camera);
+    let step = 1.0 / steps;
+    // Depths from 0 at the surface to 1 at the map's darkest.
+    var ray = 0.0;
+    var below = 1.0 - item_height(in.uv, duvx, duvy);
+    var last_ray = 0.0;
+    var last_below = below;
+    for (var i = 0u; i < u32(ITEM_PARALLAX_STEPS.y) && ray < below; i++) {
+        last_ray = ray;
+        last_below = below;
+        ray += step;
+        below = 1.0 - item_height(in.uv + drift * ray, duvx, duvy);
+    }
+    // Between the last step above the map and the first under it, where
+    // the two lines cross.
+    let after = below - ray;
+    let before = last_below - last_ray;
+    let t = select(1.0, before / (before - after), before - after > 1e-5);
+    moved.uv = in.uv + drift * clamp(mix(last_ray, ray, t), 0.0, 1.0);
+    return moved;
+}
+
+// The material's height map at `uv` (`with_parallax`).
+fn item_height(uv: vec2<f32>, duvx: vec2<f32>, duvy: vec2<f32>) -> f32 {
+    let texel = textureSampleGrad(opacity_texture, material_sampler, uv, duvx, duvy);
+    return map_value(texel, maps.opacity, maps.invert.w);
+}
+
 @fragment
 fn fs_main(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     return main_pixel(in, front, false);
@@ -685,9 +759,10 @@ fn fs_see_through(in: VertexOut, @builtin(front_facing) front: bool) -> @locatio
     return main_pixel(in, front, true);
 }
 
-fn main_pixel(in: VertexOut, front: bool, see_through: bool) -> vec4<f32> {
+fn main_pixel(drawn: VertexOut, front: bool, see_through: bool) -> vec4<f32> {
     // Every texture is sampled before anything branches, as WGSL requires.
     let facing = select(-1.0, 1.0, front);
+    let in = with_parallax(drawn, facing);
     let shaded = pixel_surface(in, facing);
     let occlusion_texel = textureSample(occlusion_texture, material_sampler, in.uv);
     let specular_texel = textureSample(specular_texture, material_sampler, in.uv);
@@ -717,8 +792,9 @@ fn main_pixel(in: VertexOut, front: bool, see_through: bool) -> vec4<f32> {
 // A solid item with no cutoff that isn't fading (`dithered_out`) has
 // nothing `fs_main` would discard, so it's lit here with the plain test.
 @fragment
-fn fs_prefilled(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+fn fs_prefilled(drawn: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let facing = select(-1.0, 1.0, front);
+    let in = with_parallax(drawn, facing);
     let shaded = pixel_surface(in, facing);
     let occlusion_texel = textureSample(occlusion_texture, material_sampler, in.uv);
     let specular_texel = textureSample(specular_texture, material_sampler, in.uv);
