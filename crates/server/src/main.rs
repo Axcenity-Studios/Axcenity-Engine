@@ -1460,7 +1460,7 @@ impl HostIo for Server {
     }
 
     fn flush_output(&mut self) {
-        print_output(&mut self.sim.scripts);
+        print_output(&mut self.sim.scripts, self.room.as_deref());
     }
 
     fn agent_warning(&mut self, warning: String) {
@@ -2067,7 +2067,7 @@ fn shut_down(server: &mut Server, reason: &str) {
     );
     let Sim { world, scripts, .. } = &mut server.sim;
     server.network.shut_down(world, scripts, reason);
-    print_output(scripts);
+    print_output(scripts, server.room.as_deref());
     print_log(&mut server.network, server.room.as_deref());
     if server.room.is_none() {
         output::server(Level::Info, "Stopped.");
@@ -2080,7 +2080,6 @@ fn print_log(network: &mut Network, room: Option<&str>) {
     }
 }
 
-/// Scripts' output: prints on stdout, warnings and errors on stderr.
 /// Takes the save folder's lock (`axcenity_save::lock_game_folder`): an
 /// error when another server holds it, a warning and no lock when the
 /// folder can't be locked.
@@ -2115,14 +2114,16 @@ fn lock_save_folder(
     }
 }
 
-fn print_output(scripts: &mut ScriptRuntime) {
+/// Scripts' output: prints on stdout, warnings and errors on stderr, each
+/// named with its room on a multi-room server.
+fn print_output(scripts: &mut ScriptRuntime, room: Option<&str>) {
     for line in scripts.take_output() {
         let level = match line.kind {
             OutputKind::Print => Level::Info,
             OutputKind::Warning => Level::Warning,
             OutputKind::Error => Level::Error,
         };
-        output::script(level, &line.text, &line.trace);
+        output::script_in(room, level, &line.text, &line.trace);
     }
 }
 
