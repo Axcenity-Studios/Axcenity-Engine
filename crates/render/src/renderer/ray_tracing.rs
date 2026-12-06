@@ -99,6 +99,14 @@ pub(super) const SMALL_PLANT_RADIUS: f32 = 4.0;
 pub(super) const SMALL_PLANT_SHADOW_REACH: f32 = 55.0;
 pub(super) const SMALL_PLANT_SHADOW_FADE: f32 = 5.0;
 
+/// An item that casts no shadow and is no bigger than this (the radius of
+/// its bounds, units) is ground cover too small to trace: a fallen leaf, a
+/// pebble, a tuft. Left out of the ray traced scene, it isn't in the
+/// TLAS, and ray traced ambient occlusion and GI don't speckle the ground
+/// under it with its many small hits (Overgrown Street's leaf litter,
+/// 2026-12-06). It's still drawn, and screen-space effects still see it.
+pub(super) const TINY_COVER_RADIUS: f32 = 1.0;
+
 /// How far from the camera (units) rays pass through a cut-out's holes.
 pub(super) const HOLES_REACH: f32 = 60.0;
 
@@ -139,6 +147,17 @@ pub(super) fn groups_on() -> bool {
 static SMALL_PLANT_OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 static SWAY_OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 static HOLES_OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+static TINY_COVER_OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+/// [`TINY_COVER_RADIUS`], or 0 (every item traced) with
+/// `AXCENITY_NO_TINY_COVER` set, to measure without.
+pub(super) fn tiny_cover_radius() -> f32 {
+    if switch_off("AXCENITY_NO_TINY_COVER", &TINY_COVER_OFF) {
+        0.0
+    } else {
+        TINY_COVER_RADIUS
+    }
+}
 
 /// Whether the reach `name` lifts is kept: neither it nor
 /// `AXCENITY_NO_RAY_REACHES` is set.
@@ -619,6 +638,10 @@ pub(super) struct RayScene {
     /// character posed, a texture's cut-out alpha or color came in): with [`BentMeshes::settling`], what the Path
     /// Traced view starts again for (`changed_for_paths`).
     changed_besides_bending: bool,
+    /// Items casting no shadow no bigger than this are left out
+    /// ([`TINY_COVER_RADIUS`]); 0 while the Path Traced view shows, which
+    /// must show everything drawn.
+    tiny_cover: f32,
 }
 
 impl RayScene {
@@ -643,6 +666,16 @@ impl RayScene {
             still: StillCache::default(),
             stats: RayTracingStats::default(),
             changed_besides_bending: true,
+            tiny_cover: tiny_cover_radius(),
+        }
+    }
+
+    /// Leaves out items casting no shadow no bigger than `radius`. A change
+    /// forgets the still groups, whose record doesn't hold it.
+    fn leave_out_tiny_cover(&mut self, radius: f32) {
+        if radius != self.tiny_cover {
+            self.tiny_cover = radius;
+            self.still = StillCache::default();
         }
     }
 
@@ -775,6 +808,7 @@ impl RayScene {
             &mut self.groups,
             groups_on() && !grouped_by_item() && super::ray_still_cache::cache_on(),
         );
+        let tiny_cover = self.tiny_cover;
         // Each other draw within reach, worked out on its own: shared among
         // the renderer's threads (a meadow is a hundred thousand), in order.
         // What each looked at is kept for the cache.
@@ -832,6 +866,12 @@ impl RayScene {
                 None => (item.transform, item_sphere(item, gpu)),
             };
             seen.sphere = Some((center, radius));
+            // Tiny ground cover casting no shadow isn't traced at all
+            // (`TINY_COVER_RADIUS`). It depends only on the item and its
+            // mesh, never the camera, so the still groups' record holds.
+            if !draw.casts_shadow && radius <= tiny_cover {
+                return (None, seen);
+            }
             let distance = center.distance(camera) - radius;
             if distance > reach {
                 return (None, seen);
@@ -1761,6 +1801,10 @@ impl ScenePipeline {
 /// whether it recorded anything (for the GPU timer's Acceleration
 /// structures pass). Takes the pipeline's fields, not the pipeline, so the
 /// frame's other borrows of it can stay.
+/// Whether each slot's [`SurfaceRaw`] is kept (GI, water, reflections or
+/// the Path Traced view read them), and whether the Path Traced view shows.
+type SurfacesWanted = (bool, bool);
+
 pub(super) fn prepare_scene(
     (scene, parked, may, in_background): (
         &mut Option<Box<RayScene>>,
@@ -1774,12 +1818,12 @@ pub(super) fn prepare_scene(
         &FxHashMap<u64, super::Cached<GpuMesh>>,
     ),
     encoder: &mut wgpu::CommandEncoder,
-    (traces, frame, camera, reach, surfaces, clock): (
+    (traces, frame, camera, reach, (surfaces, path_traced), clock): (
         bool,
         u64,
         (Vec3, Sight),
         f32,
-        bool,
+        SurfacesWanted,
         [f32; 4],
     ),
     draws: (&[Draw], &[&Cluster], &Posing),
@@ -1801,6 +1845,11 @@ pub(super) fn prepare_scene(
         *scene = parked.take();
     }
     let scene = scene.get_or_insert_with(|| Box::new(RayScene::new(device)));
+    scene.leave_out_tiny_cover(if path_traced {
+        0.0
+    } else {
+        tiny_cover_radius()
+    });
     scene.prepare(
         (device, queue),
         encoder,

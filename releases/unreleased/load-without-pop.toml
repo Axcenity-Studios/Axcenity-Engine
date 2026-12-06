@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "renderer"
+title = "Worlds no longer pop in as they load"
+details = "While a world's pictures were still loading, projected decals drew as white boxes over the ground, and automatic exposure measured the white stand-in textures, so the picture started too dark and brightened over a few seconds. Decals now wait for their picture, and automatic exposure takes the loaded scene's brightness at once. A camera cut in a rendered movie also starts at the new view's exposure."
+features = ["renderer.decals"]
+prs = [785]

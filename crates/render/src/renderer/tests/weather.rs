@@ -206,6 +206,7 @@ fn weather_field_shelters_roof_and_manual_interior_from_snow() {
         size,
         cells: roof_cells,
         prints: None,
+        far: None,
     }));
     let sheltered_top = pixel_at(&mut renderer, &list, TOP);
     assert_eq!(
@@ -221,6 +222,7 @@ fn weather_field_shelters_roof_and_manual_interior_from_snow() {
         size,
         cells: forced_exterior,
         prints: None,
+        far: None,
     }));
     let forced_top = pixel_at(&mut renderer, &list, TOP);
     assert!(
@@ -236,11 +238,70 @@ fn weather_field_shelters_roof_and_manual_interior_from_snow() {
         size,
         cells: forced_interior,
         prints: None,
+        far: None,
     }));
     let interior_top = pixel_at(&mut renderer, &list, TOP);
     assert_eq!(
         interior_top, bare_top,
         "manual interior paint keeps the surface bare"
+    );
+}
+
+/// Past the near field the shaders read the far one (2026-12-06, Paul:
+/// drifts and shelter showed only once the player came near): a roof the
+/// far field knows keeps the block's top bare though the near field is
+/// somewhere else, and where the near field reaches it decides.
+#[test]
+fn the_far_field_shelters_what_the_near_field_doesnt_reach() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    let mut list = block_on_floor();
+    let bare_top = pixel_at(&mut renderer, &list, TOP);
+    list.weather = Weather {
+        wetness: 0.0,
+        snow: 1.0,
+        snow_thickness: 0.5,
+        ..Weather::default()
+    };
+    let snowy_top = pixel_at(&mut renderer, &list, TOP);
+    assert!(brightness(snowy_top) > brightness(bare_top) + 150);
+    let field = |near_origin: [f32; 2]| {
+        let size = 16u32;
+        let far_size = 64u32;
+        crate::WeatherField {
+            origin: near_origin,
+            cell_size: 1.0,
+            size,
+            // Open sky everywhere the near field covers.
+            cells: vec![[-1.0e9, 0.0, 0.0, 0.0]; (size * size) as usize],
+            prints: None,
+            // A roof at y = 12 over everything the far field covers.
+            far: Some(crate::WeatherFar {
+                origin: [-64.0, -64.0],
+                cell_size: 2.0,
+                size: far_size,
+                cells: std::sync::Arc::new(vec![
+                    [12.0, 0.0, 0.0, 0.0];
+                    (far_size * far_size) as usize
+                ]),
+                key: 1,
+                version: 1,
+            }),
+        }
+    };
+    // The near field 40 units away: the far field's roof shelters the top.
+    list.weather_field = Some(std::sync::Arc::new(field([40.0, 40.0])));
+    let far_top = pixel_at(&mut renderer, &list, TOP);
+    assert_eq!(far_top, bare_top, "the far field's roof keeps the top bare");
+    // The near field over the block: its open sky decides.
+    list.weather_field = Some(std::sync::Arc::new(field([-8.0, -8.0])));
+    let near_top = pixel_at(&mut renderer, &list, TOP);
+    assert!(
+        brightness(near_top).abs_diff(brightness(snowy_top)) <= 6,
+        "the near field wins where it reaches: {near_top:?} against {snowy_top:?}"
     );
 }
 
@@ -287,6 +348,7 @@ fn floor_half_under_a_crown(renderer: &mut TextureRenderer, snow: f32) -> Vec<u8
         size,
         cells,
         prints: None,
+        far: None,
     }));
     renderer.render(&list).unwrap();
     renderer.read_pixels()
@@ -394,6 +456,7 @@ fn terrain_ground_with(cell: impl Fn(f32) -> [f32; 4]) -> DrawList {
         size,
         cells,
         prints: None,
+        far: None,
     }));
     list
 }
@@ -558,6 +621,7 @@ fn rain_runs_down_a_trunk_under_its_crown() {
             size,
             cells: vec![[-1.0e9, canopy, 0.0, 0.0]; (size * size) as usize],
             prints: None,
+            far: None,
         }))
     };
     let mut list = block_on_floor();
@@ -603,6 +667,7 @@ fn snow_footprints_visibly_compact_snow() {
         size,
         cells: open,
         prints: None,
+        far: None,
     }));
     let untouched = pixel_at(&mut renderer, &list, TOP);
 
@@ -614,6 +679,7 @@ fn snow_footprints_visibly_compact_snow() {
         size,
         cells: stamped,
         prints: None,
+        far: None,
     }));
     let compressed = pixel_at(&mut renderer, &list, TOP);
     assert!(
@@ -725,6 +791,7 @@ fn snow_settles_round_a_plants_foot_and_not_up_its_side() {
         size,
         cells: vec![[0.0, 0.0, 0.0, 0.0]; (size * size) as usize],
         prints: None,
+        far: None,
     }));
     let snowy = [
         pixel_at(&mut renderer, &list, foot),
@@ -847,6 +914,7 @@ fn snow_lifts_nothing_under_shelter_and_draws_no_skirt_in_clear_weather() {
         size,
         cells: vec![[30.0, 0.0, 0.0, 0.0]; (size * size) as usize],
         prints: None,
+        far: None,
     }));
     let (sheltered, _) = above_the_block(&mut renderer, &list);
     assert_eq!(sheltered, sky, "no snow, no slab under a roof");
@@ -889,6 +957,7 @@ fn roof_over_everything() -> std::sync::Arc<crate::WeatherField> {
         size,
         cells: vec![[12.0, 0.0, 0.0, 0.0]; (size * size) as usize],
         prints: None,
+        far: None,
     })
 }
 
@@ -1181,6 +1250,7 @@ fn field_with_a_square_print(fill: f32, key: u64) -> crate::WeatherField {
                 row_versions: vec![1; side],
             }),
         }),
+        far: None,
     }
 }
 
@@ -1976,4 +2046,159 @@ fn wet_ground_with_no_snow_cover_has_no_snow_on_it() {
             "at wetness {wetness}, {whiter} pixels whiter than dry"
         );
     }
+}
+
+/// Flat terrain ground from -4 to 4 units on X and Z, its corners an eighth
+/// of a unit apart, all marked as split over trodden snow (tangent `w` 2,
+/// scene `weather/trodden.rs`) or none of them (`w` 1).
+struct FineGround {
+    key: u64,
+    positions: Vec<[f32; 3]>,
+    normals: Vec<[f32; 3]>,
+    uvs: Vec<[f32; 2]>,
+    tangents: Vec<[f32; 4]>,
+    indices: Vec<u32>,
+}
+
+impl FineGround {
+    fn new(key: u64, fine: bool) -> Self {
+        let n = 64u32;
+        let mut ground = FineGround {
+            key,
+            positions: Vec::new(),
+            normals: Vec::new(),
+            uvs: Vec::new(),
+            tangents: Vec::new(),
+            indices: Vec::new(),
+        };
+        for z in 0..=n {
+            for x in 0..=n {
+                let at = |i: u32| i as f32 / n as f32 * 8.0 - 4.0;
+                ground.positions.push([at(x), 0.0, at(z)]);
+                ground.normals.push([0.0, 1.0, 0.0]);
+                ground.uvs.push([x as f32 / n as f32, z as f32 / n as f32]);
+                ground.tangents.push(if fine {
+                    [0.0, 0.0, 0.0, 2.0]
+                } else {
+                    [1.0, 0.0, 0.0, 1.0]
+                });
+            }
+        }
+        let at = |x: u32, z: u32| z * (n + 1) + x;
+        for z in 0..n {
+            for x in 0..n {
+                let (a, b, c, d) = (at(x, z), at(x, z + 1), at(x + 1, z), at(x + 1, z + 1));
+                ground.indices.extend_from_slice(&[a, b, c, b, d, c]);
+            }
+        }
+        ground
+    }
+}
+
+impl MeshSource for FineGround {
+    fn key(&self) -> u64 {
+        self.key
+    }
+    fn positions(&self) -> &[[f32; 3]] {
+        &self.positions
+    }
+    fn normals(&self) -> &[[f32; 3]] {
+        &self.normals
+    }
+    fn uvs(&self) -> &[[f32; 2]] {
+        &self.uvs
+    }
+    fn tangents(&self) -> &[[f32; 4]] {
+        &self.tangents
+    }
+    fn indices(&self) -> &[u32] {
+        &self.indices
+    }
+}
+
+/// Paul (2026-12-06): "the snow should conform around the moving
+/// character". Terrain split small over trodden snow is pressed into the
+/// print's own shape, so a print is a real hole: a red post standing in a
+/// unit-wide print is seen down to a fifth of a unit over the ground,
+/// where the same ground unsplit (pressed by its unit's average only)
+/// covers it with half a unit of snow.
+#[test]
+fn split_terrain_is_pressed_into_the_prints_shape() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    let ground = |fine: bool| {
+        let layers = Arc::new(crate::TerrainLayers {
+            id: 91,
+            key: 91,
+            layers: vec![crate::TerrainLayer {
+                color: [0.33, 0.27, 0.19],
+                ..terrain::tests::layer()
+            }],
+            view: crate::TerrainView::Shaded,
+            height_range: [0.0, 1.0],
+            grid_origin: [-4.0, -4.0],
+            grid_cell: [8.0, 8.0],
+        });
+        DrawItem {
+            shape: Shape::Mesh(Arc::new(FineGround::new(
+                if fine { 9102 } else { 9101 },
+                fine,
+            ))),
+            transform: Mat4::IDENTITY,
+            material: Material {
+                terrain: Some(crate::TerrainSurface {
+                    layers,
+                    weights: [
+                        Arc::new(Weights(9111, [255, 0, 0, 0])),
+                        Arc::new(Weights(9112, [0; 4])),
+                    ],
+                }),
+                ..Material::default()
+            },
+            ..item(Shape::Block, Vec3::ZERO, 1.0)
+        }
+    };
+    let post = DrawItem {
+        transform: Mat4::from_scale_rotation_translation(
+            Vec3::new(0.3, 2.0, 0.3),
+            glam::Quat::IDENTITY,
+            Vec3::new(0.0, 1.0, 0.0),
+        ),
+        material: Material {
+            base_color: [0.9, 0.04, 0.04],
+            ..Material::default()
+        },
+        ..item(Shape::Block, Vec3::ZERO, 1.0)
+    };
+    // On the post's +X face a fifth of a unit up, seen from 60° over the
+    // level: the line of sight meets the snow's untrodden height (half a
+    // unit) a third of a unit out, inside the print.
+    let target = Vec3::new(0.15, 0.2, 0.0);
+    let look = |fine: bool, renderer: &mut TextureRenderer| {
+        let mut list = list_of(vec![ground(fine), post.clone()]);
+        list.weather = Weather {
+            wetness: 0.0,
+            snow: 1.0,
+            snow_thickness: 0.5,
+            ..Weather::default()
+        };
+        list.weather_field = Some(Arc::new(field_with_a_square_print(0.0, 5)));
+        list.camera = Camera {
+            position: target + Vec3::new(0.5, 0.866, 0.0) * 6.0,
+            look_at: target,
+            fov_y_degrees: 20.0,
+        };
+        list.sun.direction = Vec3::new(5.0, 9.0, 2.0).normalize();
+        list.sun.intensity = 2.0;
+        list.ambient.intensity = 0.3;
+        pixel_at(renderer, &list, target)
+    };
+    let red = |pixel: [u8; 4]| i32::from(pixel[0]) - i32::from(pixel[1]).max(i32::from(pixel[2]));
+    let (coarse, fine) = (look(false, &mut renderer), look(true, &mut renderer));
+    eprintln!("coarse {coarse:?}, fine {fine:?}");
+    assert!(red(fine) > 60, "the post shows down in the print: {fine:?}");
+    assert!(red(coarse) < 30, "unsplit, the snow covers it: {coarse:?}");
 }

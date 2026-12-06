@@ -1109,8 +1109,9 @@ impl TextureRenderer {
 
     /// Forgets what's kept from earlier frames to draw the next one: TAA's
     /// picture, the motion vectors' last view and transforms, and the
-    /// volumetric fog's grid. The next frame starts afresh, as the first
-    /// one did. For a camera cut in a rendered movie (the editor's Render
+    /// volumetric fog's grid; automatic exposure takes the new view's
+    /// brightness at once instead of easing into it. The next frame starts
+    /// afresh, as the first one did. For a camera cut in a rendered movie (the editor's Render
     /// Movie), where the frame before shows somewhere else: without it
     /// that frame ghosts into the first ones after the cut, and motion
     /// blur streaks the whole picture by the jump.

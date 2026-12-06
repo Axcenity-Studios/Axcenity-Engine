@@ -180,6 +180,13 @@ impl DecalPass {
         for (index, fade) in kept {
             let decal = &list.decals[index];
             let texture = self.uploaded(device, &decal.texture, &view_of);
+            // A picture still on its way to the GPU (uploads on a thread,
+            // `set_background_uploads`): left out until it's there. Drawn
+            // with the plain white square meanwhile, a road's decals showed
+            // as white boxes on a game's first frame.
+            if decal.texture.is_some() && texture.is_none() {
+                continue;
+            }
             let at = raws.len() as u32;
             raws.push(decal_raw(decal, fade));
             match draws.last_mut() {
