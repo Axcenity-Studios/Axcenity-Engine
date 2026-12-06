@@ -355,6 +355,7 @@ fn takes(scene: &ufbx::Scene) -> Vec<Take> {
             frame_rate: fps as f32,
             tracks,
             skeleton: Default::default(),
+            clip: Default::default(),
         });
     }
     let skeleton = std::sync::Arc::new(take_skeleton(scene, &moved));

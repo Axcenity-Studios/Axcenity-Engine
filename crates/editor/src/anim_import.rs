@@ -11,7 +11,7 @@ use std::path::Path;
 
 use axcenity_anim::files::{self, ClipFile};
 use axcenity_anim::{ANIMATIONS_FOLDER, CLIP_EXTENSION};
-use axcenity_assets::{Rig, Take};
+use axcenity_assets::{Rig, Take, TakeClip};
 use eframe::egui;
 
 use crate::theme::icons;
@@ -31,11 +31,35 @@ pub struct TakeRow {
     pub frame_rate: f32,
     /// Bones it moves.
     pub tracks: usize,
+    /// What the file says about playing it: its clips start with its loop
+    /// flag and get its events.
+    pub clip: TakeClip,
 }
 
 impl TakeRow {
     fn seconds(&self, frame: u32) -> f64 {
         f64::from(frame) / f64::from(self.frame_rate.max(1.0))
+    }
+
+    /// The names of the events the file gives it from frame `start` to
+    /// `end`, which a clip of those frames gets.
+    fn events_in(&self, start: u32, end: u32) -> Vec<String> {
+        ClipFile::of_take(
+            "",
+            &self.name,
+            &self.clip,
+            self.seconds(start),
+            self.seconds(end),
+        )
+        .events
+        .into_iter()
+        .map(|event| event.name)
+        .collect()
+    }
+
+    /// Whether its clips start looping: as the file says, else yes.
+    fn loops(&self) -> bool {
+        self.clip.looping.unwrap_or(true)
     }
 }
 
@@ -106,6 +130,7 @@ impl AnimationImport {
                 frames: take.frames().max(1),
                 frame_rate: take.frame_rate,
                 tracks: take.tracks.len(),
+                clip: take.clip.clone(),
             })
             .collect();
         let mut import = Self {
@@ -125,7 +150,7 @@ impl AnimationImport {
                 take: index,
                 start: 0,
                 end: take.frames,
-                looping: true,
+                looping: take.loops(),
             });
         }
         Some(import)
@@ -175,7 +200,7 @@ impl AnimationImport {
                 take,
                 start,
                 end,
-                looping: true,
+                looping: row.loops(),
             });
         }
         for (index, clip) in made.iter_mut().enumerate() {
@@ -223,9 +248,10 @@ impl AnimationImport {
     pub fn clip_file(&self, index: usize, source: &str) -> Option<ClipFile> {
         let clip = self.clips.get(index)?;
         let take = self.takes.get(clip.take)?;
-        let mut file = ClipFile::linked(
+        let mut file = ClipFile::of_take(
             source,
             &take.name,
+            &take.clip,
             take.seconds(clip.start),
             take.seconds(clip.end),
         );
@@ -295,7 +321,7 @@ impl AnimationImport {
                     take,
                     start: 0,
                     end: self.takes[take].frames,
-                    looping: true,
+                    looping: self.takes[take].loops(),
                 });
             }
             ui.separator();
@@ -379,6 +405,7 @@ impl AnimationImport {
                                         {
                                             clip.start = 0;
                                             clip.end = take.frames;
+                                            clip.looping = take.loops();
                                         }
                                     }
                                 });
@@ -397,7 +424,17 @@ impl AnimationImport {
                             let seconds = self.takes.get(clip.take).map_or(0.0, |take| {
                                 take.seconds(clip.end.saturating_sub(clip.start))
                             });
-                            ui.weak(format!("{seconds:.2} s"));
+                            let events = self
+                                .takes
+                                .get(clip.take)
+                                .map(|take| take.events_in(clip.start, clip.end))
+                                .unwrap_or_default();
+                            if events.is_empty() {
+                                ui.weak(format!("{seconds:.2} s"));
+                            } else {
+                                ui.weak(format!("{seconds:.2} s, {} events", events.len()))
+                                    .on_hover_text(format!("From the file: {}", events.join(", ")));
+                            }
                             if ui
                                 .small_button(icons::X)
                                 .on_hover_text("Don't make this clip")
@@ -510,7 +547,84 @@ mod tests {
             duration: seconds,
             frame_rate: 30.0,
             tracks: vec![axcenity_assets::Track::default()],
+            clip: Default::default(),
         }
+    }
+
+    /// A 1 s take the file says not to loop, with events at 0, 0.3, 0.5
+    /// and 1 s (L-POC-4).
+    fn fire() -> Take {
+        let event = |time: f64, name: &str| axcenity_assets::TakeEvent {
+            time,
+            name: name.into(),
+        };
+        Take {
+            clip: TakeClip {
+                looping: Some(false),
+                events: vec![
+                    event(0.0, "muzzle_flash"),
+                    event(0.3, "shell_eject"),
+                    event(0.5, "slide_back"),
+                    event(1.0, "slide_home"),
+                ],
+            },
+            ..take("fire", 1.0)
+        }
+    }
+
+    #[test]
+    fn a_takes_clips_keep_the_files_loop_flag_and_their_part_of_its_events() {
+        let mut import =
+            AnimationImport::new(None, &[fire(), take("Walk", 1.0)], "pistol").unwrap();
+        assert!(!import.clips[0].looping, "the file says fire doesn't loop");
+        assert!(
+            import.clips[1].looping,
+            "a take the file says nothing of loops"
+        );
+        let clips = import.clip_files("assets/models/pistol.glb");
+        let events: Vec<(f64, &str)> = clips[0]
+            .1
+            .events
+            .iter()
+            .map(|e| (e.time, e.name.as_str()))
+            .collect();
+        assert_eq!(
+            events,
+            [
+                (0.0, "muzzle_flash"),
+                (0.3, "shell_eject"),
+                (0.5, "slide_back"),
+                (1.0, "slide_home")
+            ]
+        );
+        assert!(!clips[0].1.looping);
+        assert!(clips[1].1.events.is_empty());
+
+        // Split in two, each half gets the events in it, timed from its start.
+        import.split(0, 2);
+        let clips = import.clip_files("assets/models/pistol.glb");
+        let timed = |index: usize| -> Vec<(i64, String)> {
+            clips[index]
+                .1
+                .events
+                .iter()
+                .map(|e| ((e.time * 1000.0).round() as i64, e.name.clone()))
+                .collect()
+        };
+        assert_eq!(
+            timed(0),
+            [
+                (0, "muzzle_flash".to_owned()),
+                (300, "shell_eject".to_owned()),
+                (500, "slide_back".to_owned())
+            ]
+        );
+        assert_eq!(
+            timed(1),
+            [(0, "slide_back".to_owned()), (500, "slide_home".to_owned())]
+        );
+        assert!(!import.clips[0].looping && !import.clips[1].looping);
+        assert_eq!(import.takes[0].events_in(0, 15).len(), 3);
     }
 
     #[test]

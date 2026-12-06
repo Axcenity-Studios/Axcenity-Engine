@@ -139,6 +139,41 @@ impl ClipFile {
         }
     }
 
+    /// A clip linked to the take `take` in `source` from `start` to `end`
+    /// seconds, as the file says to play it (`said`, the take's
+    /// [`Take::clip`](axcenity_assets::Take::clip); L-POC-4): looping
+    /// unless it says not, with its events from `start` to `end`, timed
+    /// from `start`.
+    pub fn of_take(
+        source: &str,
+        take: &str,
+        said: &axcenity_assets::TakeClip,
+        start: f64,
+        end: f64,
+    ) -> Self {
+        let mut file = Self::linked(source, take, start, end);
+        file.looping = said.looping.unwrap_or(true);
+        // A frame-rounded end can fall a hair before an event on it.
+        const SLACK: f64 = 1e-4;
+        let (from, to) = (start.min(end), start.max(end));
+        file.events = said
+            .events
+            .iter()
+            .filter(|event| {
+                let time = event.time;
+                time >= from - SLACK && time <= to + SLACK
+            })
+            .map(|event| ClipEvent {
+                time: (event.time - start).abs().clamp(0.0, file.duration),
+                name: event.name.clone(),
+            })
+            .collect();
+        // In playback order, which is backwards for a clip that plays its
+        // take backwards.
+        file.events.sort_by(|a, b| a.time.total_cmp(&b.time));
+        file
+    }
+
     /// How fast a linked clip plays its take: 2 is twice as fast, and a
     /// negative speed plays it backwards. 1 for a clip with no link.
     pub fn speed(&self) -> f64 {
