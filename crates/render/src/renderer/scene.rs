@@ -436,6 +436,7 @@ impl ScenePipeline {
             no_ray_shadows,
             ray_reflections: None,
             screen_reflections: None,
+            screen_gi_previous: None,
             camera_probe: None,
             no_ray_reflections,
             weather_field,
@@ -538,6 +539,9 @@ impl ScenePipeline {
         let old_samples = self.graphics.anti_aliasing.samples();
         self.settings = settings.clone();
         self.graphics = settings.effective(&self.capabilities);
+        // Screen-space GI's bounce starts again from the first frame drawn
+        // with the new settings, not from a picture they no longer make.
+        self.screen_gi_previous = None;
         // Dynamic resolution (PI-4) keeps its scale across new settings,
         // within their range.
         match self.graphics.dynamic_resolution {
@@ -692,7 +696,10 @@ impl ScenePipeline {
             (
                 targets.samples,
                 targets.fxaa.is_some(),
-                targets.occlusion.is_some(),
+                targets
+                    .occlusion
+                    .as_ref()
+                    .map(|occlusion| occlusion.raw_bounce_view.is_some()),
                 targets.depth_of_field.is_some(),
                 targets
                     .temporal
@@ -714,6 +721,7 @@ impl ScenePipeline {
             if let Some(pass) = &mut self.screen_reflections {
                 pass.previous = None;
             }
+            self.screen_gi_previous = None;
             // The frame bindings held the old occlusion texture, and so did
             // the traced clouds'.
             self.cloud_trace.forget_target();
@@ -1229,6 +1237,23 @@ impl ScenePipeline {
         // This frame's picture is next frame's to read.
         if let Some(pass) = &mut self.screen_reflections {
             pass.previous = Some(view_proj);
+        }
+        // Screen-space GI, gathered in the occlusion pass from last frame's
+        // picture where it's there to read (renderer/occlusion.rs).
+        if self
+            .frame_targets
+            .occlusion
+            .as_ref()
+            .is_some_and(|targets| targets.raw_bounce_view.is_some())
+        {
+            let (view, _) = lighting::list_matrices(list, aspect);
+            let uniform = super::occlusion::screen_gi_uniform(view, self.screen_gi_previous);
+            self.queue
+                .write_buffer(&self.occlusion.gi_uniform, 0, bytemuck::bytes_of(&uniform));
+            frame_uniform.screen_gi[0] = uniform.settings[0];
+            self.screen_gi_previous = Some(view_proj);
+        } else {
+            self.screen_gi_previous = None;
         }
         if let Some(field) = list
             .weather_field
@@ -3292,7 +3317,7 @@ impl ScenePipeline {
             .water
             .copy
             .as_ref()
-            .map(|copy| bind(&self.frame_layout, prepass_depth, &copy.view, foliage));
+            .map(|copy| bind(&self.frame_layout, prepass_depth, &copy.layered, foliage));
         let fog_group = self
             .volumetric_fog
             .as_ref()
@@ -4578,11 +4603,13 @@ fn frame_layout_entries() -> Vec<wgpu::BindGroupLayoutEntry> {
         wgpu::BindGroupLayoutEntry {
             binding: 7,
             // Water's corners read the scene's copy here too (how deep it
-            // is under them), so its waves calm at the shore.
+            // is under them), so its waves calm at the shore. An array: the
+            // occlusion, then screen-space GI's bounce while it's on (one
+            // layer otherwise, and the scene's copy's one).
             visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
             ty: wgpu::BindingType::Texture {
                 sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                view_dimension: wgpu::TextureViewDimension::D2,
+                view_dimension: wgpu::TextureViewDimension::D2Array,
                 multisampled: false,
             },
             count: None,
@@ -4653,7 +4680,8 @@ fn frame_layout_entries() -> Vec<wgpu::BindGroupLayoutEntry> {
 }
 
 /// The scene's samples per pixel, whether FXAA needs its target, whether
-/// ambient occlusion needs the prepass's and its own (contact shadows and
+/// ambient occlusion needs the prepass's and its own (`Some`, holding
+/// whether screen-space GI needs its own too; contact shadows and
 /// volumetric fog need only the prepass's depth, and screen-space outlines,
 /// the draw list's `edges`, its depth and normals), and whether depth of
 /// field (`wants_depth_of_field`, if its setting allows) needs its target
@@ -4664,7 +4692,7 @@ fn targets_used(
     edges: bool,
     wants_depth_of_field: bool,
     wants_motion_blur: bool,
-) -> (u32, bool, bool, bool, temporal::TemporalUse) {
+) -> (u32, bool, Option<bool>, bool, temporal::TemporalUse) {
     let anti_aliasing = graphics.anti_aliasing;
     let depth_of_field =
         wants_depth_of_field && graphics.depth_of_field != crate::DepthOfFieldQuality::Off;
@@ -4672,7 +4700,7 @@ fn targets_used(
     (
         anti_aliasing.samples(),
         anti_aliasing == crate::AntiAliasing::Fxaa,
-        graphics.ambient_occlusion != crate::AmbientOcclusion::Off
+        (graphics.ambient_occlusion != crate::AmbientOcclusion::Off
             || ray_ao::traced(graphics)
             || ray_reflections::traced(graphics)
             || screen_reflections::marched(graphics)
@@ -4681,13 +4709,14 @@ fn targets_used(
             || graphics.ray_traced_shadows != crate::RayTracedShadows::Off
             || edges
             || depth_of_field
-            || temporal.any(),
+            || temporal.any())
+        .then(|| super::occlusion::gathers_gi(graphics)),
         depth_of_field,
         temporal,
     )
 }
 
-/// A 1×1 white occlusion texture: nothing hidden.
+/// A 1×1 white occlusion texture, an array of one layer: nothing hidden.
 fn create_white_occlusion(device: &wgpu::Device, queue: &wgpu::Queue) -> wgpu::TextureView {
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("no ambient occlusion"),
@@ -4718,7 +4747,10 @@ fn create_white_occlusion(device: &wgpu::Device, queue: &wgpu::Queue) -> wgpu::T
             depth_or_array_layers: 1,
         },
     );
-    texture.create_view(&wgpu::TextureViewDescriptor::default())
+    texture.create_view(&wgpu::TextureViewDescriptor {
+        dimension: Some(wgpu::TextureViewDimension::D2Array),
+        ..Default::default()
+    })
 }
 
 /// The scene's size in pixels for an `output` of that size: scaled by the

@@ -334,7 +334,8 @@ impl FrameTargets {
     /// `samples` per pixel and the bloom levels below it, down to
     /// [`BLOOM_LEVELS`] halvings of the `output`'s size, with the bind
     /// groups that connect them, FXAA's target if `fxaa`, the prepass's and
-    /// ambient occlusion's if `occlusion`, depth of field's if
+    /// ambient occlusion's if `occlusion` (`Some`, with screen-space GI's
+    /// if it holds true), depth of field's if
     /// `depth_of_field` (which needs the prepass's), and the motion targets
     /// `temporal` uses (which need the prepass's too). Each target holds a
     /// clone of its counter in `alive`.
@@ -343,7 +344,13 @@ impl FrameTargets {
         (post, occlusion_passes, temporal_passes): (&PostPasses, &OcclusionPasses, &TemporalPasses),
         (width, height): (u32, u32),
         output: (u32, u32),
-        (samples, fxaa, occlusion, depth_of_field, temporal): (u32, bool, bool, bool, TemporalUse),
+        (samples, fxaa, occlusion, depth_of_field, temporal): (
+            u32,
+            bool,
+            Option<bool>,
+            bool,
+            TemporalUse,
+        ),
         alive: &TargetsAlive,
     ) -> Self {
         // Bytes of every texture made, for `RenderStats::target_bytes`.
@@ -394,7 +401,7 @@ impl FrameTargets {
         // TAA, TAA upscales (G9 stage 2), and what comes after it (bloom, the
         // composite pass) works at the output's size.
         let upscaled = width < output.0 && height < output.1;
-        let taa_upscales = upscaled && occlusion && temporal.taa;
+        let taa_upscales = upscaled && occlusion.is_some() && temporal.taa;
         let source = if taa_upscales {
             output
         } else {
@@ -443,8 +450,14 @@ impl FrameTargets {
                 entries: &entries,
             })
         };
-        let occlusion = occlusion.then(|| {
-            OcclusionTargets::new(device, occlusion_passes, (width, height), &alive.occlusion)
+        let occlusion = occlusion.map(|gi| {
+            OcclusionTargets::new(
+                device,
+                occlusion_passes,
+                ((width, height), gi),
+                &hdr_view,
+                &alive.occlusion,
+            )
         });
         let depth_of_field = occlusion
             .as_ref()

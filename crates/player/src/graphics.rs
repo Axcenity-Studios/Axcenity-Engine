@@ -136,6 +136,7 @@ mod tests {
             screen_space_reflections: Some(false),
             camera_reflection_probe: Some(false),
             realtime_gi: Some(true),
+            screen_space_gi: Some(true),
             volumetric_fog: Some(false),
             cloud_quality: Some(CloudQuality::Medium),
             grass_detail: Some(axcenity_render::GrassDetail::Medium),

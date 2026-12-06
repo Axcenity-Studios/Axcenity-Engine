@@ -135,6 +135,9 @@ struct Frame {
     // cell (0, 0), z: units a cell (0 while there is none), w: its side in
     // cells (`weather_far_sample`).
     weather_far: vec4<f32>,
+    // Screen-space GI (ssao.wgsl's `fs_occlusion_gi`, `screen_bounce`): x
+    // how much of its bounce is added, 0 while it isn't gathered.
+    screen_gi: vec4<f32>,
 }
 
 // The most weather boxes drawn at once. Must match `MAX_WEATHER_BOXES` in
@@ -243,8 +246,9 @@ fn fog_air(i: u32) -> vec3<f32> {
 // (Binding 5 is the shadow pass's own, in shader.wgsl.)
 @group(0) @binding(6) var spot_shadow_map: texture_depth_2d_array;
 // Screen-space ambient occlusion at half the scene's size (ssao.wgsl): 1
-// in the open, toward 0 in corners. White while it's off.
-@group(0) @binding(7) var screen_occlusion_map: texture_2d<f32>;
+// in the open, toward 0 in corners. White while it's off. Layer 1 holds
+// screen-space GI's bounce while `frame.screen_gi.x` isn't 0.
+@group(0) @binding(7) var screen_occlusion_map: texture_2d_array<f32>;
 @group(0) @binding(8) var screen_occlusion_sampler: sampler;
 // (Binding 9 is the frame's joints, in shader.wgsl.)
 // The sky as surfaces reflect it, blurrier at each mip level: level
@@ -666,8 +670,27 @@ fn contact_visibility(
 // surfaces aren't in the prepass, so they mustn't use this.
 fn screen_occlusion(pixel: vec2<f32>) -> f32 {
     let uv = pixel * frame.ambient_occlusion.zw;
-    let open = textureSampleLevel(screen_occlusion_map, screen_occlusion_sampler, uv, 0.0).r;
+    let open = textureSampleLevel(screen_occlusion_map, screen_occlusion_sampler, uv, 0, 0.0).r;
     return exp2(frame.ambient_occlusion.x * log2(max(open, 0.001)));
+}
+
+// The light that bounces onto the solid surface drawn at `pixel` off what
+// stands near it on the screen (screen-space GI, ssao.wgsl's
+// `fs_occlusion_gi`), to multiply by its diffuse colour: what the sky and
+// probes give the share of it that occlusion hides. Scaled as the world's
+// occlusion strength scales what's hidden. None while it's off.
+fn screen_bounce(pixel: vec2<f32>) -> vec3<f32> {
+    if frame.screen_gi.x <= 0.0 || frame.ambient_occlusion.x <= 0.0 {
+        return vec3<f32>(0.0);
+    }
+    let uv = pixel * frame.ambient_occlusion.zw;
+    let open = textureSampleLevel(screen_occlusion_map, screen_occlusion_sampler, uv, 0, 0.0).r;
+    let bounce = textureSampleLevel(screen_occlusion_map, screen_occlusion_sampler, uv, 1, 0.0).rgb;
+    // At strength 1 all of it; otherwise as much as the strength hides.
+    let hidden = 1.0 - open;
+    let hidden_here = 1.0 - exp2(frame.ambient_occlusion.x * log2(max(open, 0.001)));
+    let scale = select(1.0, hidden_here / hidden, hidden > 0.001);
+    return max(bounce, vec3<f32>(0.0)) * scale * frame.screen_gi.x;
 }
 
 // A direction folded onto an octahedron (0 to 1, ssao.wgsl's
@@ -691,7 +714,7 @@ fn screen_bent_normal(pixel: vec2<f32>, n: vec3<f32>, geometric: vec3<f32>) -> v
         return n;
     }
     let uv = pixel * frame.ambient_occlusion.zw;
-    let texel = textureSampleLevel(screen_occlusion_map, screen_occlusion_sampler, uv, 0.0);
+    let texel = textureSampleLevel(screen_occlusion_map, screen_occlusion_sampler, uv, 0, 0.0);
     let weight = 1.0 - texel.a;
     if weight <= 0.01 {
         return n;
@@ -3286,11 +3309,17 @@ fn shade_surface(
     let diffuse_color = base_color * (1.0 - metalness);
     let grounding = frame.ambient_occlusion.y > 0.5;
     let sky_n = select(n, screen_bent_normal(pixel, n, geometric), solid && grounding);
-    let bounce = frame.ambient_occlusion.y > 0.9;
+    // With screen-space GI, what's near lights the corner with the light
+    // it really gave off (`screen_bounce`), which `multi_bounce` stood in
+    // for.
+    let gathered = solid && frame.screen_gi.x > 0.0;
+    let bounce = frame.ambient_occlusion.y > 0.9 && !gathered;
     let diffuse_open = select(vec3<f32>(occlusion), multi_bounce(occlusion, diffuse_color),
         bounce);
     let around = surroundings(world_position, sky_n, reflection, roughness, environment);
+    let near_light = select(vec3<f32>(0.0), screen_bounce(pixel), gathered);
     let ambient = diffuse_open * diffuse_color * (frame.ambient.rgb + around.light)
+        + near_light * diffuse_color
         + specular_occlusion(n_dot_v, occlusion, roughness) * reflectance * (frame.ambient.rgb
         + traced_reflected(world_position, reflection, roughness, environment, pixel, solid,
         around));

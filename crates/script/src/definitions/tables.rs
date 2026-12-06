@@ -2099,6 +2099,11 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 doc: "Light probe volumes traced again a few probes each frame, so their bounced light follows a moving sun or changing lamps. Off at every preset, and off on a GPU without compute shaders.",
             },
             Field {
+                name: "ScreenSpaceGI",
+                ty: "boolean",
+                doc: "Light bounced off what's on the screen near a surface, such as a red wall's glow on the floor beside it, gathered by ambient occlusion from the last frame's picture. Needs AmbientOcclusion. On at High and Ultra.",
+            },
+            Field {
                 name: "VolumetricFog",
                 ty: "boolean",
                 doc: "An Atmosphere's fog lit by the sun with its shadows (sun shafts) and by lamps. On at Ultra, and off on a GPU without compute shaders.",

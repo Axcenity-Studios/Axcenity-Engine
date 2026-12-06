@@ -118,6 +118,9 @@ pub(super) struct CopyView {
 pub(super) struct SceneCopy {
     pub(super) size: (u32, u32),
     pub(super) view: wgpu::TextureView,
+    /// The same, as an array of one layer, as the frame's place 7 (ambient
+    /// occlusion's) is bound.
+    pub(super) layered: wgpu::TextureView,
     pub(super) bytes: u64,
     /// A clone of [`super::TargetsAlive::water`].
     _alive: Arc<()>,
@@ -339,6 +342,10 @@ impl WaterPass {
             SceneCopy {
                 size: (width, height),
                 view: texture.create_view(&wgpu::TextureViewDescriptor::default()),
+                layered: texture.create_view(&wgpu::TextureViewDescriptor {
+                    dimension: Some(wgpu::TextureViewDimension::D2Array),
+                    ..Default::default()
+                }),
                 bytes: target_bytes((width, height, 1), COPY_FORMAT, 1),
                 _alive: alive.clone(),
             }
