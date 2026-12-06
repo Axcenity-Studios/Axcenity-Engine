@@ -664,6 +664,9 @@ fn a_glossy_leaf_in_a_dim_room_doesnt_mirror_the_sky() {
     let glossy = crown_in_a_dim_room(&mut renderer, smooth(true), 0.03);
     let open = crown_in_a_dim_room(&mut renderer, smooth(true), 0.6);
     eprintln!("a crown in a dim room: {matte} matte, {glossy} glossy ({open} in a bright one)");
-    assert!(glossy < matte * 1.35, "glossy {glossy} against matte {matte}");
+    assert!(
+        glossy < matte * 1.35,
+        "glossy {glossy} against matte {matte}"
+    );
     assert!(glossy < open * 0.5, "dim {glossy} against bright {open}");
 }
