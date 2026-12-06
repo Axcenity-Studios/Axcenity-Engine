@@ -20,6 +20,9 @@ struct Post {
     vignette: vec4<f32>,
     // rgb: the vignette's color (sRGB).
     vignette_color: vec4<f32>,
+    // Lens flare (`lens_flare`), 0 when off. x: the ghosts' and halo's
+    // strength, y: the lens dirt's.
+    flare: vec4<f32>,
 }
 
 @group(0) @binding(0) var source: texture_2d<f32>;
@@ -291,7 +294,11 @@ fn lens_finish(input: vec3<f32>, uv: vec2<f32>, pixel: vec2<f32>) -> vec3<f32> {
 fn fs_composite(in: VertexOut) -> @location(0) vec4<f32> {
     var color = through_lens(in.uv);
     if post.flags.x > 0.5 {
-        color += finite_light(textureSampleLevel(bloom, linear_sampler, in.uv, 0.0).rgb, MOST_LIGHT) * post.values.y;
+        let glow = finite_light(textureSampleLevel(bloom, linear_sampler, in.uv, 0.0).rgb, MOST_LIGHT);
+        color += glow * post.values.y;
+        if post.flare.x > 0.0 || post.flare.y > 0.0 {
+            color += lens_flare(in.uv, glow) * post.values.y;
+        }
     }
     color *= post.values.z;
     if post.flags.y > 0.5 {
@@ -319,6 +326,106 @@ fn fs_composite(in: VertexOut) -> @location(0) vec4<f32> {
         color = dithered(color, in.clip_position.xy);
     }
     return vec4<f32>(color, 1.0);
+}
+
+// Lens flare (`LensFlareEffect`, renderer/lens.rs): the bloom's light
+// mirrored through the middle of the picture as a row of ghosts, each
+// tinted as a lens's coatings tint them and parted into red and blue at
+// its edge, and a halo ring around the middle, as light bouncing between a
+// lens's glass would draw them (after John Chapman's screen-space lens
+// flare). The bloom is already only what's brighter than its threshold,
+// blurred, so a bright lamp or the sun makes soft ghosts and a dim scene
+// none. `glow` is the bloom at this pixel: smudges on the lens light up
+// by it (`lens_dirt`). Drawn only with bloom on.
+const FLARE_GHOSTS: i32 = 4;
+// How far apart the ghosts are, a share of the way to the middle.
+const FLARE_SPACING: f32 = 0.37;
+// The halo's radius, a share of the picture's height.
+const FLARE_HALO: f32 = 0.45;
+// How far red and blue part at a ghost's edge, a share of the picture.
+const FLARE_FRINGE: f32 = 0.006;
+// How bright ghosts are at `Intensity` 1, against the bloom.
+const FLARE_GHOST_STRENGTH: f32 = 0.08;
+const FLARE_HALO_STRENGTH: f32 = 0.03;
+// How much of the bloom is left out of the ghosts: its wide, dim skirt
+// would otherwise haze the whole picture, so only its bright core (the
+// light itself and its near glow) makes ghosts.
+const FLARE_FLOOR: f32 = 1.0;
+// How bright lit smudges are at `Dirt` 1, against the bloom.
+const DIRT_STRENGTH: f32 = 1.0;
+
+fn lens_flare(uv: vec2<f32>, glow: vec3<f32>) -> vec3<f32> {
+    let aspect = max(post.vignette.z, 1e-3);
+    let flipped = vec2<f32>(1.0) - uv;
+    let step = (vec2<f32>(0.5) - flipped) * FLARE_SPACING;
+    let toward = step / max(length(step), 1e-5);
+    var light = vec3<f32>(0.0);
+    for (var i = 0; i < FLARE_GHOSTS; i++) {
+        let at = flipped + step * f32(i);
+        // Brightest near the middle, gone at the corners.
+        let weight = pow(1.0 - clamp(length(at - vec2<f32>(0.5)) / 0.7071, 0.0, 1.0), 3.0);
+        light += flare_tap(at, toward) * ghost_tint(i) * weight;
+    }
+    light *= FLARE_GHOST_STRENGTH;
+    // The halo: a ring around the middle, round on any screen.
+    var out = (vec2<f32>(0.5) - flipped) * vec2<f32>(aspect, 1.0);
+    out = out / max(length(out), 1e-5) * FLARE_HALO;
+    let halo_at = flipped + out / vec2<f32>(aspect, 1.0);
+    let halo_weight = pow(1.0 - clamp(length(halo_at - vec2<f32>(0.5)) / 0.7071, 0.0, 1.0), 3.0);
+    light += flare_tap(halo_at, toward) * halo_weight * FLARE_HALO_STRENGTH;
+    let dirt = lens_dirt(uv, aspect) * post.flare.y * DIRT_STRENGTH;
+    return light * post.flare.x * (1.0 + dirt) + glow * dirt;
+}
+
+// The bloom's bright core at `at` (past `FLARE_FLOOR`), red read a little
+// farther along `toward` and blue a little less far; nothing off the
+// picture.
+fn flare_tap(at: vec2<f32>, toward: vec2<f32>) -> vec3<f32> {
+    let inside = all(at >= vec2<f32>(0.0)) && all(at <= vec2<f32>(1.0));
+    let r = textureSampleLevel(bloom, linear_sampler, at + toward * FLARE_FRINGE, 0.0).r;
+    let g = textureSampleLevel(bloom, linear_sampler, at, 0.0).g;
+    let b = textureSampleLevel(bloom, linear_sampler, at - toward * FLARE_FRINGE, 0.0).b;
+    let core = max(finite_light(vec3<f32>(r, g, b), MOST_LIGHT) - vec3<f32>(FLARE_FLOOR), vec3<f32>(0.0));
+    return select(vec3<f32>(0.0), core, inside);
+}
+
+// Ghost `i`'s tint: warm and cool in turn, as coated glass reflects.
+fn ghost_tint(i: i32) -> vec3<f32> {
+    switch i {
+        case 0: { return vec3<f32>(1.0, 0.75, 0.5); }
+        case 1: { return vec3<f32>(0.55, 0.8, 1.0); }
+        case 2: { return vec3<f32>(0.7, 1.0, 0.6); }
+        default: { return vec3<f32>(1.0, 0.6, 0.85); }
+    }
+}
+
+// Smudges on the lens, 0 (clean) to about 1, the same every frame: round
+// spots of a few sizes, in a pattern fixed to the picture.
+fn lens_dirt(uv: vec2<f32>, aspect: f32) -> f32 {
+    let p = uv * vec2<f32>(aspect, 1.0);
+    var dirt = 0.0;
+    var cells = 6.0;
+    var weight = 1.0;
+    for (var octave = 0; octave < 3; octave++) {
+        dirt += smudge(p * cells, f32(octave) * 17.0 + 3.0) * weight;
+        cells *= 2.3;
+        weight *= 0.6;
+    }
+    return clamp(dirt, 0.0, 1.0);
+}
+
+// A soft spot in some cells of a grid: in a cell picked by its hash, a
+// disc of a hashed size and place, fading toward its edge.
+fn smudge(p: vec2<f32>, seed: f32) -> f32 {
+    let cell = floor(p);
+    let picked = grain_noise(cell, seed);
+    if picked < 0.55 {
+        return 0.0;
+    }
+    let middle = vec2<f32>(grain_noise(cell, seed + 1.0), grain_noise(cell, seed + 2.0)) * 0.5 + 0.25;
+    let radius = 0.15 + 0.3 * grain_noise(cell, seed + 3.0);
+    let d = length(fract(p) - middle) / radius;
+    return (1.0 - smoothstep(0.3, 1.0, d)) * (picked - 0.55) / 0.45;
 }
 
 // `color` (linear) with noise of at most one 8-bit shade added to its

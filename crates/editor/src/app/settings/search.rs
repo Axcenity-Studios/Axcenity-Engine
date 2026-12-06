@@ -701,6 +701,12 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Graphics,
+            "Lens flare",
+            &["Flare", "Ghosts", "Lens dirt", "Lens effect"],
+            "Ghosts and lens dirt around bright lights, from a LensFlareEffect (Advanced).",
+        ),
+        setting(
+            Graphics,
             "In use",
             &["Effective settings", "GPU limits"],
             "What's in use once the graphics card's limits are applied, and why.",
