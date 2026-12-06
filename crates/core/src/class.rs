@@ -3642,6 +3642,10 @@ impl ClassName {
                     map("AmbientOcclusionMap"),
                     map("OpacityMap"),
                     map("SpecularMap"),
+                    // Light is high: drawn as depth, `ParallaxDepth` units
+                    // from its lightest to its darkest. Read in the opacity
+                    // map's place, so a surface with an OpacityMap is flat.
+                    map("HeightMap"),
                     // How the maps are read.
                     ("NormalStrength", Value::Number(1.0)),
                     ("NormalMapDirectX", Value::Bool(false)),
@@ -3653,6 +3657,7 @@ impl ClassName {
                     channel("OpacityChannel", TextureChannel::Alpha),
                     ("InvertOpacity", Value::Bool(false)),
                     ("EmissiveStrength", Value::Number(1.0)),
+                    ("ParallaxDepth", Value::Number(0.05)),
                     // Where the maps sit: `Tiling` repeats them that many
                     // times as often, then `Offset` shifts them, in copies
                     // of the texture.

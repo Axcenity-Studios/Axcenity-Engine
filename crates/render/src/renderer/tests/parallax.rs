@@ -1,7 +1,8 @@
 //! Parallax occlusion mapping on terrain layers (`TerrainLayer::
-//! parallax_depth`): a layer's height map is drawn as depth, so seen low
-//! across the ground the raised bands hide the grooves behind them, and a
-//! depth of 0 draws the layer exactly as before.
+//! parallax_depth`) and on items' materials (`TextureMaps::height` and
+//! `parallax_depth`): a height map is drawn as depth, so seen low across
+//! the ground the raised bands hide the grooves behind them, and a depth
+//! of 0 draws the surface exactly as before.
 
 use std::sync::Arc;
 
@@ -123,6 +124,78 @@ fn a_terrain_layers_height_map_is_drawn_as_depth_and_none_changes_nothing() {
     // Grooves a unit wide and a fifth deep, seen 10° to 30° above the
     // ground: the band beyond each shows its wall over the groove's far
     // part.
+    let deep_red = red_pixels(&deep);
+    assert!(
+        deep_red * 10 < flat_red * 8,
+        "seen low across it, the raised bands hide the grooves behind them: {deep_red} of \
+         {flat_red} red pixels"
+    );
+    assert!(deep_red > flat_red / 5, "{deep_red} vs {flat_red}");
+}
+
+/// As `banded_ground`, but a plain item's material carries the bands: its
+/// texture tiles every 8 units (the test ground's coordinates run 0 to 1
+/// over 20 units).
+fn banded_item(
+    (device, queue): (&wgpu::Device, &wgpu::Queue),
+    key: u64,
+    height: bool,
+    parallax_depth: f32,
+) -> Vec<u8> {
+    let white = [235, 235, 235, 255];
+    let red = [200, 20, 20, 255];
+    let mut list = list_of(vec![DrawItem {
+        shape: Shape::Mesh(Arc::new(Ground)),
+        transform: Mat4::IDENTITY,
+        material: Material {
+            base_color: [1.0; 3],
+            base_color_texture: Some(Arc::new(Bands::new(key + 1, white, red))),
+            roughness: 1.0,
+            maps: crate::TextureMaps {
+                height: height.then(|| crate::ChannelMap {
+                    texture: Arc::new(Bands::new(key + 2, [255; 4], [0, 0, 0, 255])),
+                    channel: crate::Channel::Red,
+                    invert: false,
+                }),
+                parallax_depth,
+                ..crate::TextureMaps::default()
+            },
+            uv_scale: [2.5, 2.5],
+            ..Material::default()
+        },
+        uv_tile: 0.0,
+        casts_shadow: false,
+        id: 0,
+        cull_distance: 0.0,
+        skin: None,
+        sway: None,
+        decal_role: Default::default(),
+    }]);
+    list.camera.position = Vec3::new(0.0, 1.0, 2.0);
+    list.camera.look_at = Vec3::new(0.0, 0.0, -2.0);
+    list.sun.intensity = 0.0;
+    list.ambient.intensity = 0.8;
+    let mut renderer = TextureRenderer::new(device, queue, 96, 96);
+    renderer.render(&list).unwrap();
+    renderer.read_pixels()
+}
+
+#[test]
+fn an_items_height_map_is_drawn_as_depth_and_none_changes_nothing() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let gpu = (&device, &queue);
+    let flat = banded_item(gpu, 5200, false, 0.0);
+    let no_depth = banded_item(gpu, 5210, true, 0.0);
+    let deep = banded_item(gpu, 5220, true, 0.2);
+    assert!(
+        flat == no_depth,
+        "a depth of 0 draws the material as before"
+    );
+    let flat_red = red_pixels(&flat);
+    assert!(flat_red > 1000, "the grooves show: {flat_red}");
     let deep_red = red_pixels(&deep);
     assert!(
         deep_red * 10 < flat_red * 8,
