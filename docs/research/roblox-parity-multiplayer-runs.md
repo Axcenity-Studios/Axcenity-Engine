@@ -18,7 +18,7 @@ All runs used release builds of the branch's first commit. The server for the pa
 
 ## Found
 
-- **Jitter kicks players** (F): the movement speed check reads bunched packets as speeding. A correctness fix, next in the parity work.
+- **Jitter kicks players** (F): jitter reorders a device's character updates, and the server took a late one after a newer one, moving the character back and then forward again and charging both moves to its speed. Fixed: an update older than one already taken is dropped (`CharacterCheck::fresh`); `jitter_tests.rs` runs three players under the same 120 ms ±30 ms, 5% loss and flagged all three before the fix, none after.
 - **The panel's Restart** sends Ctrl+C, so players are told "The server is shutting down." and don't come back on their own; a plain kill (G) lets them rejoin.
 - **Room lines didn't say which room** a `[SYNC]` summary came from: a room's script output now starts `room <id>: ` like its network lines (this change).
 - The bots' progress line lags the server's summaries by a few seconds; it doesn't change a result.

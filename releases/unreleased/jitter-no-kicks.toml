@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "networking"
+title = "Players on a jittery connection are no longer kicked for moving too fast"
+details = "Under jitter a device's movement updates can arrive out of order. The server took a late one after a newer one, moving the character back and then forward again, and counted both moves against its speed, so on a connection with about ±30 ms of jitter every player was flagged and kicked. A late update is now dropped."
+features = ["networking.multiplayer"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
