@@ -1320,6 +1320,10 @@ fn service(lua: &Lua, name: &str) -> mlua::Result<Option<mlua::Value>> {
             sides::check(lua, name)?;
             crate::database::LuaDatabaseService.into_lua(lua)
         }
+        "TravelService" => {
+            sides::check(lua, name)?;
+            crate::travel::LuaTravelService.into_lua(lua)
+        }
         "ConsoleService" => crate::console_service::LuaConsoleService.into_lua(lua),
         "PhysicsService" => crate::query::LuaPhysicsService.into_lua(lua),
         "LoadFirst" => LuaReplicatedFirst.into_lua(lua),

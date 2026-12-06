@@ -32,6 +32,7 @@ Values that aren't Instances, such as Vector3, Transform and Signal.
 | [ContentProvider](types/ContentProvider.md) | Loads files ahead of time, so they don't load the moment they're first needed, from `game:GetService("ContentProvider")`. |
 | [DataService](types/DataService.md) | The project's data tables (`assets/data/*.data.json`, made in the Data Table tab), from `game:GetService("DataService")`. |
 | [DatabaseService](types/DatabaseService.md) | A game's lasting data, shared by every server of the game, from `game:GetService("DatabaseService")` (Scripts only). |
+| [TravelService](types/TravelService.md) | Sends players to another room of a multi-room server or to another server, from `game:GetService("TravelService")` in a Script (a ClientScript gets an error: a device never moves itself; on a server with rooms, a device that asks to change room by itself is refused unless the server runs with `--players-change-rooms`). |
 | [Store](types/Store.md) | Keys and values that last, from `DatabaseService:GetStore`. |
 | [Ranking](types/Ranking.md) | A number for each key, read back in order, from `DatabaseService:GetRanking`: leaderboards and high scores. |
 | [DialogueService](types/DialogueService.md) | Dialogues (`assets/dialogue/*.dialogue.json`, made in the Dialogue tab), from `game:GetService("DialogueService")`. |

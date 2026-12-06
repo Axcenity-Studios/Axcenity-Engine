@@ -24,6 +24,9 @@ pub struct ConnectionInfo {
     pub(crate) claim: Option<Claim>,
     pub(crate) loopback: bool,
     pub(crate) describe: Option<String>,
+    /// What the room it came from gave it to carry (JSON text), when that
+    /// room's server moved it here with data (`TravelService:MoveToRoom`).
+    pub(crate) arrival: Option<String>,
 }
 
 /// From the router to a room.
@@ -44,6 +47,9 @@ pub enum ToRoom {
     Disconnected { id: ConnectionId, reason: String },
     /// How the room's connections are doing.
     Stats(Vec<(ConnectionId, LinkStats)>),
+    /// A move the room asked for ([`FromRoom::Move`]) can't be made, and
+    /// why; the connection stays in the room.
+    MoveRefused { id: ConnectionId, reason: String },
 }
 
 /// From a room to the router.
@@ -58,6 +64,14 @@ pub enum FromRoom {
     Disconnect { room: RoomId, id: ConnectionId },
     /// The room's server is gone.
     Gone { room: RoomId },
+    /// The room's server moves this connection to the room `to` asks for,
+    /// carrying `arrival` (JSON text) for that room's scripts.
+    Move {
+        room: RoomId,
+        id: ConnectionId,
+        to: super::manager::RoomRequest,
+        arrival: Option<String>,
+    },
 }
 
 /// A room's end of its link to the router, for
@@ -101,6 +115,8 @@ pub(crate) struct Routed {
     closed: Vec<ConnectionId>,
     /// The router went away (the server stops).
     router_gone: bool,
+    /// Moves the room asked for that the router refused, and why.
+    refused_moves: Vec<(ConnectionId, String)>,
 }
 
 impl Routed {
@@ -112,6 +128,7 @@ impl Routed {
             outgoing: Vec::new(),
             closed: Vec::new(),
             router_gone: false,
+            refused_moves: Vec::new(),
         }
     }
 
@@ -178,6 +195,11 @@ impl Routed {
                         events.push(ServerEvent::Disconnected { id, reason });
                     }
                 }
+                ToRoom::MoveRefused { id, reason } => {
+                    if self.connections.contains_key(&id) {
+                        self.refused_moves.push((id, reason));
+                    }
+                }
                 ToRoom::Stats(stats) => {
                     for (id, stats) in stats {
                         if let Some(connection) = self.connections.get_mut(&id) {
@@ -242,6 +264,39 @@ impl Routed {
             });
             self.closed.push(id);
         }
+    }
+
+    /// Asks the router to move connection `id` to the room `to` asks for,
+    /// with `arrival` for that room; what was sent to it goes first. Its
+    /// `Disconnected` follows when it goes, or a refusal
+    /// ([`Self::take_refused_moves`]) when it can't.
+    pub(crate) fn move_to(
+        &mut self,
+        id: ConnectionId,
+        to: super::manager::RoomRequest,
+        arrival: Option<String>,
+    ) -> bool {
+        if !self.connections.contains_key(&id) {
+            return false;
+        }
+        self.flush();
+        let _ = self.port.outbox.send(FromRoom::Move {
+            room: self.port.room.clone(),
+            id,
+            to,
+            arrival,
+        });
+        true
+    }
+
+    /// Moves the router refused since the last take, and why.
+    pub(crate) fn take_refused_moves(&mut self) -> Vec<(ConnectionId, String)> {
+        std::mem::take(&mut self.refused_moves)
+    }
+
+    /// What connection `id` carried from the room it was moved from.
+    pub(crate) fn arrival(&self, id: ConnectionId) -> Option<&str> {
+        self.connections.get(&id)?.info.arrival.as_deref()
     }
 
     pub(crate) fn disconnect_all(&mut self) {

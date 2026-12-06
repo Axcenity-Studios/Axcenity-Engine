@@ -880,6 +880,39 @@ impl Host {
         }
     }
 
+    /// A room's server on a multi-room host: asks the router to move
+    /// player `peer` to the room `to` asks for, with `arrival` (JSON text)
+    /// for that room. False when this server has no rooms or `peer` isn't
+    /// in.
+    pub fn move_to_room(
+        &mut self,
+        peer: u32,
+        to: crate::rooms::RoomRequest,
+        arrival: Option<String>,
+    ) -> bool {
+        match self.connection_of(peer) {
+            Some(connection) => self.server.move_to_room(connection, to, arrival),
+            None => false,
+        }
+    }
+
+    /// Moves the router refused since the last take: each player's peer id
+    /// and why.
+    pub fn take_refused_moves(&mut self) -> Vec<(u32, String)> {
+        let refused = self.server.take_refused_moves();
+        refused
+            .into_iter()
+            .filter_map(|(connection, reason)| Some((self.players.get(&connection)?.id, reason)))
+            .collect()
+    }
+
+    /// What player `peer` carried from the room it was moved from.
+    pub fn arrival_of(&self, peer: u32) -> Option<String> {
+        self.server
+            .arrival(self.connection_of(peer)?)
+            .map(str::to_owned)
+    }
+
     fn connection_of(&self, peer: u32) -> Option<ConnectionId> {
         self.players
             .iter()

@@ -96,6 +96,7 @@ fn every_open_room_holds_the_template_and_lets_go_when_it_closes() {
         max_rooms: 4,
         players_per_room: 2,
         idle_timeout: Duration::from_secs(30),
+        players_change_rooms: false,
     };
     let mut router = Router::new(RouterSettings {
         game: axcenity_net::GameInfo {

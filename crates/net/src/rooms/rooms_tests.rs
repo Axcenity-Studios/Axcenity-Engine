@@ -18,12 +18,19 @@ struct Host {
     router: Router,
     rooms: Vec<(RoomId, Device)>,
     events: Vec<RouterEvent>,
+    /// Each room's server Script (RP-04's tests).
+    script: Option<&'static str>,
 }
 
 /// The castle, as a room hosts it: a part named after the room, so a
 /// player's world shows which room it came from.
-fn room_device(room: NewRoom, players_per_room: usize) -> (RoomId, Device) {
-    let mut world = castle().world;
+fn room_device(
+    room: NewRoom,
+    players_per_room: usize,
+    script: Option<&'static str>,
+) -> (RoomId, Device) {
+    let castle = castle();
+    let mut world = castle.world;
     marker(&mut world, room.port.room());
     let players = world.players();
     world
@@ -35,6 +42,14 @@ fn room_device(room: NewRoom, players_per_room: usize) -> (RoomId, Device) {
         .unwrap();
     let mut scripts = ScriptRuntime::new();
     scripts.set_dedicated();
+    if let Some(source) = script {
+        scripts.start_script(
+            &mut world,
+            castle.server_script,
+            "scripts/main.server.lua",
+            source,
+        );
+    }
     let mut network = Network::new(info());
     let id = room.port.room().clone();
     network.host_routed(&mut world, &mut scripts, room.port, None);
@@ -54,7 +69,19 @@ fn marker(world: &mut World, room: &str) {
 }
 
 impl Host {
+    /// A host whose players' devices may change room by themselves.
     fn new(mode: ServerMode, max_rooms: usize, players_per_room: usize, idle: Duration) -> Host {
+        Host::build(mode, max_rooms, players_per_room, idle, true, None)
+    }
+
+    fn build(
+        mode: ServerMode,
+        max_rooms: usize,
+        players_per_room: usize,
+        idle: Duration,
+        players_change_rooms: bool,
+        script: Option<&'static str>,
+    ) -> Host {
         let mut n = 0;
         let manager = RoomManager::with_ids(
             RoomRules {
@@ -62,6 +89,7 @@ impl Host {
                 max_rooms,
                 players_per_room,
                 idle_timeout: idle,
+                players_change_rooms,
             },
             Box::new(move || {
                 n += 1;
@@ -84,6 +112,7 @@ impl Host {
             router,
             rooms: Vec::new(),
             events: Vec::new(),
+            script,
         };
         host.start_rooms();
         host
@@ -92,7 +121,8 @@ impl Host {
     fn start_rooms(&mut self) {
         let players_per_room = self.router.manager().rules().players_per_room;
         for room in self.router.take_new_rooms() {
-            self.rooms.push(room_device(room, players_per_room));
+            self.rooms
+                .push(room_device(room, players_per_room, self.script));
         }
     }
 
@@ -474,4 +504,100 @@ fn only_a_transfer_is_peeked_at_by_its_first_bytes() {
     }
     assert!(!super::router::transfer_peek(&[]));
     assert!(!super::router::transfer_peek(&[1]));
+}
+
+/// RP-04: a room's server Script that moves the room's first player when
+/// the test sets the Workspace's `Go` attribute (to a room request), with
+/// data, and says what each arrival carried and each move that failed.
+const TRAVEL: &str = r#"
+local travel = game:GetService("TravelService")
+local players = game:GetService("Players")
+players.PlayerAdded:Connect(function(player)
+    local data = travel:GetArrivalData(player)
+    if data then
+        print("arrived " .. player.Name .. " with " .. data.gold .. " gold from " .. data.from)
+    else
+        print("arrived " .. player.Name .. " fresh")
+    end
+end)
+travel.MoveFailed:Connect(function(player, reason)
+    print("failed " .. player.Name .. ": " .. reason)
+end)
+workspace:GetAttributeChangedSignal("Go"):Connect(function()
+    local player = players:GetPlayers()[1]
+    travel:MoveToRoom(player, workspace:GetAttribute("Go"), { gold = 5, from = "the lobby" })
+end)
+"#;
+
+fn go(host: &mut Host, room: &str, to: &str) {
+    let device = &mut host.rooms.iter_mut().find(|(id, _)| id == room).unwrap().1;
+    let workspace = device.world.workspace();
+    device
+        .world
+        .set_attribute(workspace, "Go", Some(Value::String(to.to_owned())))
+        .unwrap();
+}
+
+#[test]
+fn a_server_script_moves_a_player_to_another_room_with_data_only_that_room_reads() {
+    let mut host = Host::build(
+        ServerMode::Instanced,
+        3,
+        4,
+        Duration::from_secs(30),
+        false,
+        Some(TRAVEL),
+    );
+    let mut devices = Vec::new();
+    join(&mut host, &mut devices, &[101.0, 102.0]);
+    assert!(host.room("room-1").said("arrived Player fresh"));
+    go(&mut host, "room-1", "new");
+    frames(&mut host, &mut devices, 16);
+    assert_eq!(room_of(&devices[0]).as_deref(), Some("room-2"));
+    assert_eq!(markers(&devices[0]), ["Marker-room-2"]);
+    assert!(
+        host.room("room-2")
+            .said("arrived Player with 5 gold from the lobby"),
+        "{:?}",
+        host.room("room-2").output
+    );
+    assert_eq!(players(host.room("room-1")).len(), 1);
+    // A move to a room that isn't open fails, and the player stays.
+    go(&mut host, "room-2", "room-9");
+    frames(&mut host, &mut devices, 8);
+    assert!(
+        host.room("room-2")
+            .said("failed Player: That room isn't open."),
+        "{:?}",
+        host.room("room-2").output
+    );
+    assert_eq!(room_of(&devices[0]).as_deref(), Some("room-2"));
+    assert_eq!(players(host.room("room-2")).len(), 1);
+}
+
+#[test]
+fn a_device_asking_to_change_room_by_itself_is_refused_unless_the_game_allows_it() {
+    let mut host = Host::build(
+        ServerMode::Instanced,
+        3,
+        4,
+        Duration::from_secs(30),
+        false,
+        None,
+    );
+    let mut devices = Vec::new();
+    join(&mut host, &mut devices, &[101.0]);
+    // A modified client sends TransferRoom by hand.
+    devices[0].network.move_to_room(RoomRequest::New);
+    frames(&mut host, &mut devices, 8);
+    assert!(
+        devices[0].said(&format!(
+            "warning: Couldn't move room: {}",
+            super::router::PLAYERS_DONT_CHANGE_ROOMS
+        )),
+        "{:?}",
+        devices[0].output
+    );
+    assert_eq!(room_of(&devices[0]).as_deref(), Some("room-1"));
+    assert_eq!(host.rooms.len(), 1, "no room was opened for it");
 }

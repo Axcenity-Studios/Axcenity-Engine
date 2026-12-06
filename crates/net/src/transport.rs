@@ -804,6 +804,42 @@ impl Server {
             .map(|bytes| bytes.to_vec())
     }
 
+    /// A room's server on a multi-room host asks the router to move
+    /// connection `id` to the room `to` asks for, with `arrival` (JSON
+    /// text) for that room's scripts. False when this server has no rooms
+    /// (or no such connection). Its [`ServerEvent::Disconnected`] follows,
+    /// or a refusal in [`Self::take_refused_moves`].
+    pub fn move_to_room(
+        &mut self,
+        id: ConnectionId,
+        to: crate::rooms::RoomRequest,
+        arrival: Option<String>,
+    ) -> bool {
+        match &mut self.routed {
+            Some(routed) => routed.move_to(id, to, arrival),
+            None => false,
+        }
+    }
+
+    /// Moves the router refused since the last take, and why.
+    pub fn take_refused_moves(&mut self) -> Vec<(ConnectionId, String)> {
+        self.routed
+            .as_mut()
+            .map(|routed| routed.take_refused_moves())
+            .unwrap_or_default()
+    }
+
+    /// What connection `id` carried from the room it was moved from, on a
+    /// room's server.
+    pub fn arrival(&self, id: ConnectionId) -> Option<&str> {
+        self.routed.as_ref()?.arrival(id)
+    }
+
+    /// Whether this is a room's server on a multi-room host.
+    pub fn is_routed(&self) -> bool {
+        self.routed.is_some()
+    }
+
     /// Closes a connection; its [`ServerEvent::Disconnected`] follows.
     pub fn disconnect(&mut self, id: ConnectionId) {
         if let Some(routed) = &mut self.routed {
