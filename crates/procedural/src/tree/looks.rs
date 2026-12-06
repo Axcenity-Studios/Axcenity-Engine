@@ -147,6 +147,8 @@ pub struct LeafLook {
     /// The picture is in greys, so the colour is the leaves' own: any
     /// colour comes out as picked.
     pub paintable: bool,
+    /// Needles: kept all year, whatever the Season ([`Leaves::evergreen`]).
+    pub evergreen: bool,
 }
 
 /// The leaf looks, in the editor's order. Each picture is eight twigs of
@@ -165,6 +167,7 @@ pub const LEAF_LOOKS: [LeafLook; 10] = [
         roughness: 1.0,
         translucency: 0.42,
         paintable: false,
+        evergreen: false,
     },
     LeafLook {
         name: "Broad (any colour)",
@@ -178,6 +181,7 @@ pub const LEAF_LOOKS: [LeafLook; 10] = [
         roughness: 1.0,
         translucency: 0.42,
         paintable: true,
+        evergreen: false,
     },
     LeafLook {
         name: "Small (birch)",
@@ -191,6 +195,7 @@ pub const LEAF_LOOKS: [LeafLook; 10] = [
         roughness: 1.0,
         translucency: 0.45,
         paintable: false,
+        evergreen: false,
     },
     LeafLook {
         name: "Small (any colour)",
@@ -204,6 +209,7 @@ pub const LEAF_LOOKS: [LeafLook; 10] = [
         roughness: 1.0,
         translucency: 0.45,
         paintable: true,
+        evergreen: false,
     },
     LeafLook {
         name: "Narrow (willow)",
@@ -217,6 +223,7 @@ pub const LEAF_LOOKS: [LeafLook; 10] = [
         roughness: 1.0,
         translucency: 0.4,
         paintable: false,
+        evergreen: false,
     },
     LeafLook {
         name: "Autumn oak",
@@ -230,6 +237,7 @@ pub const LEAF_LOOKS: [LeafLook; 10] = [
         roughness: 1.0,
         translucency: 0.5,
         paintable: false,
+        evergreen: false,
     },
     LeafLook {
         name: "Pine needles",
@@ -243,6 +251,7 @@ pub const LEAF_LOOKS: [LeafLook; 10] = [
         roughness: 1.0,
         translucency: 0.25,
         paintable: false,
+        evergreen: true,
     },
     LeafLook {
         name: "Spruce needles",
@@ -256,6 +265,7 @@ pub const LEAF_LOOKS: [LeafLook; 10] = [
         roughness: 1.0,
         translucency: 0.2,
         paintable: false,
+        evergreen: true,
     },
     LeafLook {
         name: "Needles (any colour)",
@@ -269,6 +279,7 @@ pub const LEAF_LOOKS: [LeafLook; 10] = [
         roughness: 1.0,
         translucency: 0.2,
         paintable: true,
+        evergreen: true,
     },
     LeafLook {
         name: "Plain blades",
@@ -282,6 +293,7 @@ pub const LEAF_LOOKS: [LeafLook; 10] = [
         roughness: 0.55,
         translucency: 0.42,
         paintable: true,
+        evergreen: false,
     },
 ];
 
@@ -299,6 +311,7 @@ impl LeafLook {
         leaves.color = self.color;
         leaves.roughness = self.roughness;
         leaves.translucency = self.translucency;
+        leaves.evergreen = self.evergreen;
     }
 
     /// Which look `leaves` have, by their picture; `None` for a project's

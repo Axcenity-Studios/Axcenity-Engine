@@ -36,7 +36,8 @@ struct RayShadows {
     lamps: vec4<u32>,
     // x: how wide a lamp's bulb is taken to be, in units (0 for hard
     // shadows), y: rays per lamp for soft shadows, z: the volumetric fog's
-    // turn (`air_shift`; `Fog.dust_count.z`).
+    // turn (`air_shift`; `Fog.dust_count.z`), w: the share of a deciduous
+    // tree's leaves fallen (`casts_on_this_ray`).
     lamp: vec4<f32>,
 }
 
@@ -211,9 +212,15 @@ fn cut_out_covers(hit: RayIntersection, origin: vec3<f32>, direction: vec3<f32>)
 // of that share of the pixels pass through it, by a pattern that moves on
 // each frame under TAA, so the smoothing and TAA make a lighter shadow of
 // it where the shadow maps' filter does.
+//
+// A deciduous tree's leaves (`uv_offset.w` 1, `CutOutRaw::shedding`) leave
+// out the share of the season's that has fallen (`rays.lamp.w`) the same
+// way: the shadow maps drop whole clusters (shader.wgsl's `fallen_leaf`);
+// rays thin the crown's shadow by as much.
 fn casts_on_this_ray(hit: RayIntersection) -> bool {
-    let left_out = bitcast<f32>(cut_outs[hit.instance_custom_data + hit.geometry_index].mesh.w);
-    return shadow_share_here >= left_out;
+    let cut = cut_outs[hit.instance_custom_data + hit.geometry_index];
+    let fallen = select(0.0, rays.lamp.w, cut.uv_offset.w > 0.5);
+    return shadow_share_here >= max(bitcast<f32>(cut.mesh.w), fallen);
 }
 
 // One ray from `origin` along `direction` (normalized), up to `far`:

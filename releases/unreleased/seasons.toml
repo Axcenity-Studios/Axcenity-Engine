@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "Seasons: leaves turn and fall, and trees go bare under snow"
+details = "Insert a Season into Lighting (Insert > Lighting > Sky) and set Season and Progress: through autumn a tree's leaves turn yellow, orange or red patch by patch and fall, in winter only a few brown ones hang on, and in spring they come in light and fresh. Grass and low plants dry to straw in late summer. With FollowsWeather on, settled snow takes the trees bare. Tree Studio's trees drop their leaves (other leaves only change colour), and needles, ivy and leaves marked Evergreen keep theirs. Ray traced AO, GI and reflections still see every leaf."
+features = ["renderer.foliage", "renderer.weather"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

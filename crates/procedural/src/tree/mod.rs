@@ -36,7 +36,7 @@ pub use skeleton::{Skeleton, Stem};
 
 /// Bump when the same recipe and variant would give a different mesh, so
 /// anything kept from an older one (a cooked model) is made again.
-pub const TREE_GENERATOR_VERSION: u32 = 11;
+pub const TREE_GENERATOR_VERSION: u32 = 12;
 
 /// The sway a generated tree's bark is given ([`ModelMaterial::sway`]): a
 /// built-in tree's (`scene/src/foliage.rs`).
@@ -319,6 +319,8 @@ fn parts(
         flutter: leaf.flutter.clamp(0.0, 0.95),
         sway: TREE_SWAY,
         foliage_data: true,
+        // The Season leaves needles be.
+        evergreen: leaf.keeps_leaves(),
         ..ModelMaterial::default()
     };
     let primitive = |mesh: &TreeMesh, material: ModelMaterial| {

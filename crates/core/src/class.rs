@@ -232,6 +232,10 @@ pub enum ClassName {
     /// and snow-covered every surface is. Changes ease in over
     /// `TransitionTime`.
     Weather,
+    /// Inside Lighting: the time of year. Leaves turn to their autumn
+    /// colours and fall, low plants and grass dry, and spring's leaves come
+    /// in fresh; with `FollowsWeather`, lying snow takes it toward winter.
+    Season,
     /// Inside Lighting: lines drawn along the edges of everything solid
     /// (silhouettes and creases), found on screen, with no setup per part.
     OutlineEffect,
@@ -602,6 +606,7 @@ impl ClassName {
         ClassName::Atmosphere,
         ClassName::Clouds,
         ClassName::Weather,
+        ClassName::Season,
         ClassName::OutlineEffect,
         ClassName::ColorCorrectionEffect,
         ClassName::DepthOfFieldEffect,
@@ -757,6 +762,7 @@ impl ClassName {
             ClassName::Atmosphere => "Atmosphere",
             ClassName::Clouds => "Clouds",
             ClassName::Weather => "Weather",
+            ClassName::Season => "Season",
             ClassName::OutlineEffect => "OutlineEffect",
             ClassName::ColorCorrectionEffect => "ColorCorrectionEffect",
             ClassName::DepthOfFieldEffect => "DepthOfFieldEffect",
@@ -1539,6 +1545,27 @@ impl ClassName {
                 // Manual interior/exterior surface mask overrides painted in
                 // the editor (`"x,z:I;x,z:E"` cell entries).
                 ("SurfaceMask", Value::String(String::new())),
+            ],
+            ClassName::Season => vec![
+                // The time of year (`Enum.Season`): Spring, Summer, Autumn
+                // or Winter.
+                (
+                    "Season",
+                    Value::EnumItem(EnumItem {
+                        enum_name: "Season".to_owned(),
+                        item: "Summer".to_owned(),
+                    }),
+                ),
+                // How far through it, from 0 (its start) to 1 (its end, the
+                // next one's start). Summer's middle changes nothing.
+                ("Progress", Value::Number(0.5)),
+                // How much it shows, from 0 (high summer whatever it says)
+                // to 1.
+                ("Strength", Value::Number(1.0)),
+                // Lying snow (a Weather's SnowCover, or snow that has
+                // settled) takes the trees toward winter: bare, the last
+                // leaves brown.
+                ("FollowsWeather", Value::Bool(true)),
             ],
             ClassName::OutlineEffect => vec![
                 ("Enabled", Value::Bool(true)),
@@ -3683,6 +3710,7 @@ impl ClassName {
             | ClassName::Atmosphere
             | ClassName::Clouds
             | ClassName::Weather
+            | ClassName::Season
             | ClassName::OutlineEffect
             | ClassName::ColorCorrectionEffect
             | ClassName::DepthOfFieldEffect

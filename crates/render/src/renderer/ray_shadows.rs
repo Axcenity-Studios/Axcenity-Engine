@@ -39,8 +39,10 @@ pub(super) struct RayShadowUniform {
     /// many there are across.
     lamps: [u32; 4],
     /// How wide a lamp's bulb is in units (0: hard shadows), rays per lamp
-    /// for soft shadows, and the volumetric fog's turn (`Fog.dust_count.z`),
-    /// which shifts the points its air is traced from.
+    /// for soft shadows, the volumetric fog's turn (`Fog.dust_count.z`),
+    /// which shifts the points its air is traced from, and the share of a
+    /// deciduous tree's leaves fallen (`DrawList::season`), which their
+    /// cut-outs leave out of their shadow (`casts_on_this_ray`).
     lamp: [f32; 4],
 }
 
@@ -721,7 +723,7 @@ pub(super) fn ray_shadow_uniform(
             plan.sun_size / MAX_SUN_SIZE * MAX_LAMP_SIZE,
             plan.rays as f32,
             air_turn as f32,
-            0.0,
+            list.season.uniform(list.weather.snow)[1],
         ],
     }
 }

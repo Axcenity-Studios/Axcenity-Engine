@@ -565,6 +565,7 @@ impl File {
             || material.flutter > 0.0
             || material.translucency > 0.0
             || material.foliage_data
+            || material.evergreen
         {
             let mut extras = serde_json::Map::new();
             if material.sway > 0.0 {
@@ -582,6 +583,10 @@ impl File {
             // Its COLOR_0 is a plant's packed data, not colours.
             if material.foliage_data {
                 extras.insert("axcenity_foliage".into(), json!(true));
+            }
+            // It keeps its leaves whatever the Season.
+            if material.evergreen {
+                extras.insert("axcenity_evergreen".into(), json!(true));
             }
             json["extras"] = Value::Object(extras);
         }

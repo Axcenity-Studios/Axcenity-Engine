@@ -284,6 +284,7 @@ fn encode_material(out: &mut Output, images: &mut Images, material: &ModelMateri
         hangs,
         glossy_leaf,
         foliage_data,
+        evergreen,
         translucency,
         shading,
         defined_normal_texture,
@@ -325,9 +326,12 @@ fn encode_material(out: &mut Output, images: &mut Images, material: &ModelMateri
     out.u8(u8::from(*double_sided));
     out.floats(&[*sway, *flutter, *translucency]);
     // Hanging in the low bit, a glossy leaf in the next, then packed
-    // foliage data: a file from before glossy leaves (0 or 1) reads the
-    // same.
-    out.u8(u8::from(*hangs) | (u8::from(*glossy_leaf) << 1) | (u8::from(*foliage_data) << 2));
+    // foliage data, then evergreen: a file from before glossy leaves (0 or
+    // 1) reads the same.
+    out.u8(u8::from(*hangs)
+        | (u8::from(*glossy_leaf) << 1)
+        | (u8::from(*foliage_data) << 2)
+        | (u8::from(*evergreen) << 3));
     out.u8(match shading {
         ModelShading::Standard => 0,
         ModelShading::Skin => 1,
@@ -804,11 +808,11 @@ fn decode_material(input: &mut Input<'_>, images: &[Arc<Image>]) -> Option<Model
     let double_sided = input.bool()?;
     let [sway, flutter, translucency] = input.floats()?;
     let leaf_flags = input.u8()?;
-    if leaf_flags > 7 {
+    if leaf_flags > 15 {
         return None;
     }
     let (hangs, glossy_leaf) = (leaf_flags & 1 != 0, leaf_flags & 2 != 0);
-    let foliage_data = leaf_flags & 4 != 0;
+    let (foliage_data, evergreen) = (leaf_flags & 4 != 0, leaf_flags & 8 != 0);
     let shading = match input.u8()? {
         0 => ModelShading::Standard,
         1 => ModelShading::Skin,
@@ -867,6 +871,7 @@ fn decode_material(input: &mut Input<'_>, images: &[Arc<Image>]) -> Option<Model
         hangs,
         glossy_leaf,
         foliage_data,
+        evergreen,
         translucency,
         shading,
         defined_normal_texture,
@@ -1024,6 +1029,7 @@ mod tests {
                     material.hangs,
                     material.glossy_leaf,
                     material.foliage_data,
+                    material.evergreen,
                 ),
                 material.flutter,
                 (material.translucency, material.shading),
@@ -1201,7 +1207,7 @@ mod tests {
             ),
             (
                 "laurel",
-                r#"{"axcenity_flutter": 0.05, "axcenity_glossy_leaf": true, "axcenity_foliage": true}"#,
+                r#"{"axcenity_flutter": 0.05, "axcenity_glossy_leaf": true, "axcenity_foliage": true, "axcenity_evergreen": true}"#,
             ),
         ] {
             let mut file: serde_json::Value =
@@ -1220,8 +1226,18 @@ mod tests {
             assert_eq!(describe(&again), describe(&first), "{model}");
             let material = &again.primitives[0].material;
             assert_eq!(
-                (material.hangs, material.glossy_leaf, material.foliage_data),
-                (name != "laurel", name != "drape", name == "laurel"),
+                (
+                    material.hangs,
+                    material.glossy_leaf,
+                    material.foliage_data,
+                    material.evergreen
+                ),
+                (
+                    name != "laurel",
+                    name != "drape",
+                    name == "laurel",
+                    name == "laurel"
+                ),
                 "{model}"
             );
         }

@@ -276,7 +276,8 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
         out.rise = snow_cap(world_position.xyz, facing.y);
         world_position.y += out.rise;
     }
-    out.clip_position = frame.view_proj * world_position;
+    out.clip_position = select(frame.view_proj * world_position, FALLEN,
+        fallen_leaf(foliage.w));
     out.world_position = world_position.xyz;
     out.normal = world_normal;
     out.foliage = foliage.xw;
@@ -395,10 +396,12 @@ fn vs_shadow_cut_out(
 ) -> ShadowCutOut {
     let model = mat4x4<f32>(model_0, model_1, model_2, model_3);
     let posed = pose_corner(index, skin, position, vec3<f32>(0.0), vec3<f32>(0.0));
-    let world = swayed((model * vec4<f32>(posed.position, 1.0)).xyz, sway,
-        corner_foliage(index, skin));
+    let foliage = corner_foliage(index, skin);
+    let world = swayed((model * vec4<f32>(posed.position, 1.0)).xyz, sway, foliage);
     var out: ShadowCutOut;
-    out.clip_position = shadow_cascade * vec4<f32>(world, 1.0);
+    // A fallen leaf casts no shadow.
+    out.clip_position = select(shadow_cascade * vec4<f32>(world, 1.0), FALLEN,
+        fallen_leaf(foliage.w));
     out.uv = mat2x2<f32>(maps.uv_matrix.xy, maps.uv_matrix.zw) * uv + maps.uv_offset.xy;
     out.cut = vec3<f32>(base_color.a, surface.z, emissive_fade.w);
     return out;
@@ -1046,6 +1049,86 @@ const LEAF_HUE_VARIATION: f32 = 0.18;
 const LEAF_PLANT_TONE: f32 = 0.16;
 const LEAF_PLANT_HUE: f32 = 0.1;
 
+// The time of year (`Frame::season`, seasons S3): autumn's colours, linear,
+// a tree picking its place between yellow, orange and red; the brown of a
+// dead leaf, which the last leaves hanging on in winter are; spring's light
+// yellow-green; and the straw a low plant dries to. Each takes the leaf's
+// own brightness, times its `SEASON_BRIGHTNESS` (autumn leaves reflect more
+// than summer's dark green), so a dark wood stays dark.
+const SEASON_YELLOW: vec3<f32> = vec3<f32>(0.62, 0.42, 0.035);
+const SEASON_ORANGE: vec3<f32> = vec3<f32>(0.64, 0.22, 0.03);
+const SEASON_RED: vec3<f32> = vec3<f32>(0.5, 0.07, 0.04);
+const SEASON_BROWN: vec3<f32> = vec3<f32>(0.3, 0.17, 0.07);
+const SEASON_FRESH: vec3<f32> = vec3<f32>(0.42, 0.6, 0.1);
+const SEASON_STRAW: vec3<f32> = vec3<f32>(0.42, 0.33, 0.15);
+// x autumn's colours, y dead brown, z spring's green, w straw.
+const SEASON_BRIGHTNESS: vec4<f32> = vec4<f32>(1.7, 1.1, 1.3, 1.4);
+// How much of the time from green to turned a cluster waits for its turn
+// (by its shade mask), so a crown turns patch by patch; and the most of a
+// low plant's colour the dryness takes, and of a leaf's spring's green.
+const SEASON_TURN_WAIT: f32 = 0.6;
+const SEASON_DRY_MOST: f32 = 0.85;
+const SEASON_FRESH_MOST: f32 = 0.55;
+// Where a fallen leaf's corners go: all to one point outside the view, so
+// its triangles have no area and nothing is drawn.
+const FALLEN: vec4<f32> = vec4<f32>(2.0, 2.0, 2.0, 1.0);
+
+// Whether the item's material is a leaf the Season changes: a standard
+// one that lets light through, neither glossy (ivy, laurel) nor evergreen
+// (`Maps::shading` z and w).
+fn deciduous_leaf() -> bool {
+    return maps.shading.x == SHADING_STANDARD && maps.shading.y > 0.0
+        && maps.shading.z < 0.5 && maps.shading.w < 0.5;
+}
+
+// Whether a corner of a cluster with shade mask `mask` (a tree's foliage
+// data, below 0 for none) has fallen: the clusters whose mask is under the
+// share fallen (`frame.season.y`). Only a tree with the data drops leaves.
+fn fallen_leaf(mask: f32) -> bool {
+    return fallen_cluster(mask) && deciduous_leaf();
+}
+
+// Whether a cluster with shade mask `mask` has fallen, if it's a
+// deciduous leaf's (`fallen_leaf`).
+fn fallen_cluster(mask: f32) -> bool {
+    return frame.season.y > 0.0 && mask >= 0.0 && mask < frame.season.y;
+}
+
+// `color` scaled to `brightness` times `like`'s luminance.
+fn season_colour(color: vec3<f32>, like: vec3<f32>, brightness: f32) -> vec3<f32> {
+    let weights = vec3<f32>(0.2126, 0.7152, 0.0722);
+    return color * (dot(like, weights) * brightness / max(dot(color, weights), 1e-4));
+}
+
+// A leaf of colour `color` at this time of year (`frame.season`): `mask` its
+// cluster's shade (below 0 for none), `middle` its plant's middle, `tall`
+// 1 for a tree's leaf and 0 for a low plant's. A tall plant's leaves turn
+// to its autumn colour cluster by cluster, the last brown in winter; a low
+// plant's dry to straw; spring's leaves come in light.
+fn seasoned_leaf(color: vec3<f32>, mask: f32, middle: vec3<f32>, tall: f32) -> vec3<f32> {
+    let season = frame.season;
+    if !deciduous_leaf() || all(season == vec4<f32>(0.0)) {
+        return color;
+    }
+    let plant = fract(sin(vec2<f32>(dot(middle.xz, vec2<f32>(7.131, 3.717)),
+        dot(middle.xz, vec2<f32>(5.393, 9.271)))) * 43758.5453);
+    let cluster = select(plant.y, mask, mask >= 0.0);
+    // Its turn, and where its tree's colours lie between yellow and red.
+    let wait = cluster * SEASON_TURN_WAIT;
+    let turned = smoothstep(wait, wait + (1.0 - SEASON_TURN_WAIT), season.x) * tall;
+    let pick = fract(plant.x * 0.8 + cluster * 0.35);
+    let autumn = select(mix(SEASON_ORANGE, SEASON_RED, 2.0 * pick - 1.0),
+        mix(SEASON_YELLOW, SEASON_ORANGE, 2.0 * pick), pick < 0.5);
+    let dead = smoothstep(0.5, 0.9, season.y);
+    let fall = mix(season_colour(autumn, color, SEASON_BRIGHTNESS.x),
+        season_colour(SEASON_BROWN, color, SEASON_BRIGHTNESS.y), dead);
+    var seasoned = mix(color, season_colour(SEASON_FRESH, color, SEASON_BRIGHTNESS.z),
+        SEASON_FRESH_MOST * season.w);
+    seasoned = mix(seasoned, fall, turned);
+    let dry = SEASON_DRY_MOST * season.z * (1.0 - tall);
+    return mix(seasoned, season_colour(SEASON_STRAW, color, SEASON_BRIGHTNESS.w), dry);
+}
+
 // Where a leaf is in its plant.
 struct Canopy {
     // Away from the crown's middle, in world space.
@@ -1115,8 +1198,9 @@ fn lit_leaf(
     // let nothing through), and partly from above (`LEAF_SKY_WRAP`).
     let away = -crown / max(length(crown), 1e-4);
     let far = normalize(away + vec3<f32>(0.0, LEAF_SKY_WRAP, 0.0));
-    let base_color = leaf_tone(normalize(in.normal), in.world_position, shaded.base_color,
-        in.foliage.y, in.item_middle, 1.0 - low);
+    let base_color = seasoned_leaf(leaf_tone(normalize(in.normal), in.world_position,
+        shaded.base_color, in.foliage.y, in.item_middle, 1.0 - low), in.foliage.y, in.item_middle,
+        1.0 - low);
     // Darker toward its foot, where the plant shades itself, and deep in
     // its crown; a tree with its own baked occlusion (foliage W3b) has that
     // in `occlusion` already, worked out from its crown's real shape.
@@ -1402,6 +1486,10 @@ struct MotionView {
 
 // A moved item: where it is now and where it was. Must match
 // `MotionInstance` in renderer/temporal.rs.
+// Added to a moving item's fade when it's a deciduous leaf the Season can
+// drop. Must match `MOTION_SHEDS` in renderer/temporal.rs.
+const MOTION_SHEDS: f32 = 2.0;
+
 struct MotionIn {
     @location(2) model_0: vec4<f32>,
     @location(3) model_1: vec4<f32>,
@@ -1454,10 +1542,14 @@ fn vs_motion(@builtin(vertex_index) index: u32, @location(0) position: vec3<f32>
     let world_before = vec4<f32>(swayed_by((previous * vec4<f32>(was, 1.0)).xyz, instance.sway,
         motion_view.previous_clock, foliage.yz), 1.0);
     var out: MotionOut;
-    out.clip_position = frame.view_proj * world;
+    // A deciduous leaf's fade comes `MOTION_SHEDS` up (the pass has no
+    // material): a fallen one has no motion to give.
+    let sheds = instance.fade >= MOTION_SHEDS;
+    out.clip_position = select(frame.view_proj * world, FALLEN,
+        sheds && fallen_cluster(foliage.w));
     out.now = motion_view.view_proj * world;
     out.before = motion_view.previous_view_proj * world_before;
-    out.fade = instance.fade;
+    out.fade = instance.fade - select(0.0, MOTION_SHEDS, sheds);
     return out;
 }
 

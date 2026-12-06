@@ -133,13 +133,16 @@ fn toned(color: [f32; 3], saturation: f32, brightness: f32, w: f32) -> [f32; 4] 
 
 /// The uniform for `look` on `ground`, seen from `eye` through `frustum`,
 /// with the tiles the placing pass walks: the first (world tile numbers)
-/// and how many along X and Z, or `None` when none is within reach.
+/// and how many along X and Z, or `None` when none is within reach. `dry`
+/// (0 to 1, the Season's, `DrawList::season`) dries the grass that far
+/// from its own dryness toward all dry.
 fn field_uniform(
     ground: &GrassGround,
     look: &GrassLook,
     eye: Vec3,
     frustum: &Frustum,
     reach: GrassReach,
+    dry: f32,
 ) -> Option<(FieldUniform, [u32; 2])> {
     let max_distance = (look.max_distance * reach.farthest).max(1.0);
     let density = look.density.clamp(0.05, 64.0);
@@ -200,7 +203,10 @@ fn field_uniform(
         look: [
             look.wind_response.max(0.0),
             look.color_variation.clamp(0.0, 1.0),
-            look.dryness.clamp(0.0, 1.0),
+            {
+                let own = look.dryness.clamp(0.0, 1.0);
+                own + (1.0 - own) * dry.clamp(0.0, 1.0)
+            },
             look.translucency.clamp(0.0, 1.0),
         ],
         species: [
@@ -377,9 +383,10 @@ impl GrassPass {
         }
         let frustum = Frustum::of(view_proj);
         let eye = list.camera.position;
+        let [_, _, dry, _] = list.season.uniform(list.weather.snow);
         for field in &list.grass {
             let Some((uniform, tiles)) =
-                field_uniform(&field.ground, &field.look, eye, &frustum, reach)
+                field_uniform(&field.ground, &field.look, eye, &frustum, reach, dry)
             else {
                 continue;
             };
@@ -809,9 +816,23 @@ mod tests {
         };
         let frustum = Frustum::of(super::super::lighting::camera_view_projection(&camera, 1.0));
         let reach = crate::graphics::GrassDetail::Ultra.reach();
-        let near = field_uniform(&ground, &look, Vec3::new(4.0, 2.0, 4.0), &frustum, reach);
+        let near = field_uniform(
+            &ground,
+            &look,
+            Vec3::new(4.0, 2.0, 4.0),
+            &frustum,
+            reach,
+            0.0,
+        );
         assert!(near.is_some());
-        let far = field_uniform(&ground, &look, Vec3::new(400.0, 2.0, 4.0), &frustum, reach);
+        let far = field_uniform(
+            &ground,
+            &look,
+            Vec3::new(400.0, 2.0, 4.0),
+            &frustum,
+            reach,
+            0.0,
+        );
         assert!(far.is_none());
     }
 }

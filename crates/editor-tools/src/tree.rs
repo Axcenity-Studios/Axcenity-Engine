@@ -66,6 +66,8 @@ pub enum Insertable {
     Clouds,
     /// Rain or snow and wet or snowy surfaces, always in Lighting.
     Weather,
+    /// The time of year (leaves turning and falling), always in Lighting.
+    Season,
     /// Screen-space outlines, always in Lighting.
     OutlineEffect,
     /// Color grading of the finished picture, in Lighting or the selected
@@ -247,10 +249,11 @@ impl Insertable {
     /// Ribbon ▸ Lighting ▸ Reflections.
     pub const PROBES: [Insertable; 2] = [Insertable::ReflectionProbe, Insertable::LightProbeVolume];
     /// Ribbon ▸ Lighting ▸ Sky.
-    pub const SKY: [Insertable; 5] = [
+    pub const SKY: [Insertable; 6] = [
         Insertable::Atmosphere,
         Insertable::Clouds,
         Insertable::Weather,
+        Insertable::Season,
         Insertable::OutlineEffect,
         Insertable::ColorCorrectionEffect,
     ];
@@ -434,6 +437,7 @@ impl Insertable {
             Insertable::Atmosphere => "Atmosphere",
             Insertable::Clouds => "Clouds",
             Insertable::Weather => "Weather",
+            Insertable::Season => "Season",
             Insertable::OutlineEffect => "Outlines",
             Insertable::ColorCorrectionEffect => "Color Correction",
             Insertable::LensEffect(ClassName::DepthOfFieldEffect) => "Depth of Field",
@@ -531,6 +535,7 @@ impl Insertable {
             Insertable::Atmosphere => ClassName::Atmosphere,
             Insertable::Clouds => ClassName::Clouds,
             Insertable::Weather => ClassName::Weather,
+            Insertable::Season => ClassName::Season,
             Insertable::OutlineEffect => ClassName::OutlineEffect,
             Insertable::ColorCorrectionEffect => ClassName::ColorCorrectionEffect,
             Insertable::LensEffect(class) => class,
@@ -1095,6 +1100,7 @@ pub fn insert_parent(world: &World, near: Option<InstanceId>, what: Insertable) 
         Insertable::Atmosphere
             | Insertable::Clouds
             | Insertable::Weather
+            | Insertable::Season
             | Insertable::OutlineEffect
             | Insertable::ColorCorrectionEffect
             | Insertable::LensEffect(_)

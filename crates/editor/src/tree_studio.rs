@@ -1291,6 +1291,13 @@ fn leaves(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
             0.0..=0.5,
             " units",
         );
+        toggle(
+            ui,
+            "Evergreen",
+            "Keeps its leaves all year: Lighting's Season neither turns nor drops them. \
+             Needles always do.",
+            &mut leaves.evergreen,
+        );
     });
     if !paintable && current.is_some() {
         ui.label(

@@ -104,6 +104,7 @@ pub(crate) fn variant_material(standard: &StandardMaterial, assets: &Assets) -> 
         double_sided: standard.double_sided,
         translucency: 0.0,
         glossy_leaf: false,
+        evergreen: false,
         terrain: None,
         surface_shader: standard
             .shader
