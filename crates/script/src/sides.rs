@@ -259,6 +259,14 @@ pub const SIDE_ONLY_APIS: &[SideOnlyApi] = &[
                   there",
     },
     SideOnlyApi {
+        name: "DatabaseService",
+        side: Side::Server,
+        because: "a game's lasting data is shared by its servers, and a player's device is \
+                  never trusted with it",
+        instead: "ask the server with a NetworkFunction's InvokeServer, and read or write it \
+                  there",
+    },
+    SideOnlyApi {
         name: "OnServerEvent",
         side: Side::Server,
         because: "it receives what ClientScripts send to the server",

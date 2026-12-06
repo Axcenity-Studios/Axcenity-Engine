@@ -31,6 +31,9 @@ Values that aren't Instances, such as Vector3, Transform and Signal.
 | [OverlapParams](types/OverlapParams.md) | Which parts `world:GetPartBoundsInBox`, `GetPartBoundsInRadius` and `GetPartsInPart` list, from `OverlapParams.new()`. |
 | [ContentProvider](types/ContentProvider.md) | Loads files ahead of time, so they don't load the moment they're first needed, from `game:GetService("ContentProvider")`. |
 | [DataService](types/DataService.md) | The project's data tables (`assets/data/*.data.json`, made in the Data Table tab), from `game:GetService("DataService")`. |
+| [DatabaseService](types/DatabaseService.md) | A game's lasting data, shared by every server of the game, from `game:GetService("DatabaseService")` (Scripts only). |
+| [Store](types/Store.md) | Keys and values that last, from `DatabaseService:GetStore`. |
+| [Ranking](types/Ranking.md) | A number for each key, read back in order, from `DatabaseService:GetRanking`: leaderboards and high scores. |
 | [DialogueService](types/DialogueService.md) | Dialogues (`assets/dialogue/*.dialogue.json`, made in the Dialogue tab), from `game:GetService("DialogueService")`. |
 | [QuestService](types/QuestService.md) | Quests, from `game:GetService("QuestService")`: rows of the data table `quests` (Title, Description), with objectives from `quest_objectives` (Quest, Kind: Count, Reach or Talk, Target, Count, Text). |
 | [GameplayService](types/GameplayService.md) | The gameplay framework's shared calls (feature expansion AE-01.1), from `game:GetService("GameplayService")`. |

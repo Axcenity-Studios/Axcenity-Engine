@@ -64,12 +64,13 @@ mod stats;
 mod status;
 mod template;
 
-const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame | --world-path <game>> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--health <[address:]port>] [--log-format text|json] [--emulate <ms>[,<jitter ms>[,<loss %>]]] [--lan-discovery] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--script-memory <MiB>] [--shield-evidence <folder|off>] [--shield-dry-run] [--require-signed-by <key>] [--shield-rules <file.shield-rules.json> --shield-rules-key <key|file.pub>] [--stats <seconds> [--stats-file <path>]] [--rcon-port <[address:]port>] [--rcon-password <text>] [--master-url <url>] [--server-mode single|lobby|instanced|persistent] [--max-rooms <n>] [--players-per-room <n>] [--idle-room-timeout <seconds>] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --shield-replay <file.replay> [--shield-policy <shield.json>], or --shield-export <file.shield-export.json>, or --version [--json])\n\
+const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame | --world-path <game>> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--store <file>] [--relay <address:port>] [--no-port-map] [--health <[address:]port>] [--log-format text|json] [--emulate <ms>[,<jitter ms>[,<loss %>]]] [--lan-discovery] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--script-memory <MiB>] [--shield-evidence <folder|off>] [--shield-dry-run] [--require-signed-by <key>] [--shield-rules <file.shield-rules.json> --shield-rules-key <key|file.pub>] [--stats <seconds> [--stats-file <path>]] [--rcon-port <[address:]port>] [--rcon-password <text>] [--master-url <url>] [--server-mode single|lobby|instanced|persistent] [--max-rooms <n>] [--players-per-room <n>] [--idle-room-timeout <seconds>] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --shield-replay <file.replay> [--shield-policy <shield.json>], or --shield-export <file.shield-export.json>, or --version [--json])\n\
                      example: cargo run -p axcenity-server -- crates/samples/projects/part --port 47800\n\
                      The server is secured: players get a connect token from TCP on the same port, \
                      and every packet is encrypted. --insecure turns that off (LAN only); \
                      --data is where it keeps its certificate, saves and replays (the engine's data folder unless given); \
                      one server at a time per folder. \
+                     --store is the file DatabaseService keeps lasting data in (store.sqlite3 in the saves folder unless given); servers of one game may share it. \
                      --relay also takes players through an axcenity-relay, which gives the game a join code. \
                      The server asks the router to forward its port (UPnP, PCP or NAT-PMP); --no-port-map doesn't. \
                      --character-authority sets Players.CharacterAuthority for this run: server moves players' characters from their input. \
@@ -146,6 +147,10 @@ struct Arguments {
     /// `--data <folder>`: where the server keeps its certificate, saves
     /// (`saves/<game>`) and replays.
     data: Option<PathBuf>,
+    /// `--store <file>`: the `DatabaseService` file, which servers of one
+    /// game may share (RP-02); `store.sqlite3` in the save folder unless
+    /// given.
+    store: Option<PathBuf>,
     /// `--relay <address:port>`: an `axcenity-relay` for a join code (MP5).
     relay: Option<String>,
     /// `--no-port-map`: don't ask the router to forward the port (MP5b).
@@ -229,6 +234,7 @@ const ENVIRONMENT: &[(&str, &str)] = &[
     ("AXC_MAX_ROOMS", "--max-rooms"),
     ("AXC_PLAYERS_PER_ROOM", "--players-per-room"),
     ("AXC_IDLE_ROOM_TIMEOUT", "--idle-room-timeout"),
+    ("AXC_STORE_PATH", "--store"),
 ];
 
 /// The default RCON port, when only `--rcon-password` is given.
@@ -397,6 +403,14 @@ impl Arguments {
                         );
                     };
                     parsed.relay = Some(relay.to_string_lossy().into_owned());
+                }
+                "--store" => {
+                    let Some(file) = arguments.next() else {
+                        bail!(
+                            "--store takes the database file DatabaseService keeps games' lasting data in, such as /srv/axcenity/castle.sqlite3\n\n{USAGE}"
+                        );
+                    };
+                    parsed.store = Some(PathBuf::from(file));
                 }
                 "--data" => {
                     let Some(folder) = arguments.next() else {
@@ -637,6 +651,7 @@ impl Arguments {
                     parsed.idle_room_timeout =
                         parsed.idle_room_timeout.or(from_env.idle_room_timeout);
                 }
+                "--store" => parsed.store = parsed.store.take().or(from_env.store),
                 _ => unreachable!("every variable has its flag"),
             }
         }
@@ -870,6 +885,7 @@ fn main() -> Result<()> {
     );
     template.script_memory = arguments.script_memory;
     template.save_folder = save_folder.clone();
+    template.store = arguments.store.clone();
     template.character_authority = arguments.character_authority.clone();
     template.max_players = arguments.max_players;
     let mut network = Network::new(game_info.clone());
@@ -2142,6 +2158,7 @@ mod tests {
                 stats_file: None,
                 insecure: false,
                 data: None,
+                store: None,
                 relay: None,
                 no_port_map: false,
                 emulate: None,
@@ -2248,6 +2265,27 @@ mod tests {
         let insecure = parse(&["castle", "--insecure", "--data", "keys"]).unwrap();
         assert!(insecure.insecure);
         assert!(parse(&["castle", "--no-port-map"]).unwrap().no_port_map);
+        assert_eq!(
+            parse(&["castle", "--store", "shared.sqlite3"])
+                .unwrap()
+                .store,
+            Some(PathBuf::from("shared.sqlite3"))
+        );
+        assert!(parse(&["castle", "--store"]).is_err());
+        // The panel's variable fills it in; a flag still wins.
+        let store_env =
+            |name: &str| (name == "AXC_STORE_PATH").then(|| "data/store.sqlite3".to_owned());
+        let from_env =
+            Arguments::parse_with_env(["castle"].iter().map(OsString::from), store_env).unwrap();
+        assert_eq!(from_env.store, Some(PathBuf::from("data/store.sqlite3")));
+        let flag_wins = Arguments::parse_with_env(
+            ["castle", "--store", "mine.sqlite3"]
+                .iter()
+                .map(OsString::from),
+            store_env,
+        )
+        .unwrap();
+        assert_eq!(flag_wins.store, Some(PathBuf::from("mine.sqlite3")));
         assert_eq!(
             parse(&["castle", "--health", "8080"]).unwrap().health,
             "127.0.0.1:8080".parse().ok()

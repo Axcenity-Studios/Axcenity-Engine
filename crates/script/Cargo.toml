@@ -16,6 +16,7 @@ axcenity-physics.workspace = true
 axcenity-procedural.workspace = true
 axcenity-render-types.workspace = true
 axcenity-save.workspace = true
+axcenity-store.workspace = true
 axcenity-terrain.workspace = true
 glam.workspace = true
 mlua.workspace = true
@@ -39,6 +40,10 @@ mlua = { workspace = true, features = ["luau-jit"] }
 # Only pins the Luau version `mlua` builds (see the workspace Cargo.toml).
 [build-dependencies]
 luau0-src.workspace = true
+
+# Tests damage a database row by hand.
+[dev-dependencies]
+rusqlite.workspace = true
 
 [lints]
 workspace = true
