@@ -249,6 +249,8 @@ pub(super) fn frame_uniform(
         // Filled in while the snow has prints.
         weather_prints: [0.0; 4],
         weather_far: [0.0; 4],
+        // And while screen-space GI is gathered.
+        screen_gi: [0.0; 4],
     }
 }
 
@@ -823,6 +825,7 @@ pub(super) fn post_uniform(post: &PostProcessing) -> PostUniform {
         lens: [0.0, 0.0, 0.0, 1.0],
         vignette: [0.0; 4],
         vignette_color: [0.0; 4],
+        flare: [0.0; 4],
     }
 }
 
@@ -2260,7 +2263,10 @@ pub(super) fn material_textures(
             .map(|(map, _)| map)
             .or(maps.occlusion.as_ref().map(|map| &map.texture)),
         maps.emissive.as_ref(),
-        maps.opacity.as_ref().map(|map| &map.texture),
+        // A height map takes the opacity map's place when there's none.
+        parallax_height(material)
+            .or(maps.opacity.as_ref())
+            .map(|map| &map.texture),
         // A toon ramp takes the specular map's place, and so does skin's
         // defined normal map (skin reads no specular map).
         match &material.shading {
@@ -2269,6 +2275,20 @@ pub(super) fn material_textures(
             _ => maps.specular.as_ref(),
         },
     ]
+}
+
+/// The height map `material` is drawn with depth by, in the opacity map's
+/// place: standard shading with no opacity map, water or terrain, and a
+/// depth above 0.
+fn parallax_height(material: &Material) -> Option<&ChannelMap> {
+    let maps = &material.maps;
+    let drawn = matches!(material.shading, Shading::Standard)
+        && material.water.is_none()
+        && material.terrain.is_none()
+        && material.surface_shader.is_none()
+        && maps.opacity.is_none()
+        && maps.parallax_depth > 0.0;
+    maps.height.as_ref().filter(|_| drawn)
 }
 
 /// A skin's second colour map and how much of it shows (ADR-0048: a skin
@@ -2377,6 +2397,23 @@ fn hair_uniform(hair: &HairShading) -> [[f32; 4]; SURFACE_PARAMETERS] {
     params
 }
 
+/// A standard material's clear coat, in the toon values' place, which the
+/// standard shading reads nothing else from but the height map's depth
+/// (`y`): its strength in `x`, its roughness in `w` (lighting.wgsl's
+/// `clear_coat`). None on a leaf, which is lit apart (`lit_leaf`).
+fn clear_coat_uniform(material: &Material) -> [f32; 4] {
+    let coat = material.clear_coat.clamp(0.0, 1.0);
+    if coat <= 0.0 || material.translucency > 0.0 || material.terrain.is_some() {
+        return [0.0; 4];
+    }
+    [
+        coat,
+        0.0,
+        0.0,
+        material.clear_coat_roughness.clamp(0.0, 1.0),
+    ]
+}
+
 /// [`MapsUniform::shading`] and [`MapsUniform::toon`] for `material`.
 /// Water draws its own way, as standard.
 fn shading_uniform(material: &Material) -> ([f32; 4], [f32; 4]) {
@@ -2393,7 +2430,7 @@ fn shading_uniform(material: &Material) -> ([f32; 4], [f32; 4]) {
                 // Its `keeps_leaves`: the Season leaves it be.
                 if material.evergreen { 1.0 } else { 0.0 },
             ],
-            [0.0; 4],
+            clear_coat_uniform(material),
         ),
         Shading::Unlit => ([SHADING_UNLIT, 0.0, 0.0, 0.0], [0.0; 4]),
         // hair.wgsl: which maps are bound (1 the atlas data, 2 the flow)
@@ -2513,9 +2550,17 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
     if textures.iter().all(Option::is_none)
         && params == [[0.0; 4]; SURFACE_PARAMETERS]
         && shading == [SHADING_STANDARD, 0.0, 0.0, 0.0]
+        && toon == [0.0; 4]
         && outline[3] == 0.0
     {
         return MaterialKey::default();
+    }
+    // A height map's depth rides in the toon values' place, which the
+    // standard shading reads nothing else from (shader.wgsl's
+    // `with_parallax`).
+    let height = parallax_height(&item.material);
+    if height.is_some() {
+        toon[1] = item.material.maps.parallax_depth;
     }
     let maps = &item.material.maps;
     let mask = |map: &Option<ChannelMap>| {
@@ -2529,12 +2574,12 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
         metalness: mask(&maps.metalness),
         roughness: mask(&maps.roughness),
         occlusion: mask(&maps.occlusion),
-        opacity: mask(&maps.opacity),
+        opacity: mask(&height.cloned().or_else(|| maps.opacity.clone())),
         invert: [
             inverted(&maps.metalness),
             inverted(&maps.roughness),
             inverted(&maps.occlusion),
-            inverted(&maps.opacity),
+            inverted(&height.cloned().or_else(|| maps.opacity.clone())),
         ],
         settings: [
             maps.normal.as_ref().map_or(0.0, |map| map.scale),

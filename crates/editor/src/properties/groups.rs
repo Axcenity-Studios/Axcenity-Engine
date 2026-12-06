@@ -115,6 +115,8 @@ pub(super) const GROUPS: [(&str, &[&str]); 39] = [
             "OpacityChannel",
             "InvertOpacity",
             "EmissiveStrength",
+            "ClearCoat",
+            "ClearCoatRoughness",
         ],
     ),
     (
@@ -128,6 +130,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 39] = [
             "AntiTiling",
             "MacroVariation",
             "HeightBlend",
+            "ParallaxDepth",
         ],
     ),
     (

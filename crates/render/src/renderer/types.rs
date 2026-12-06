@@ -226,6 +226,9 @@ pub(super) struct FrameUniform {
     /// and Z of its cell (0, 0), z: units a cell (0 while there is none), w:
     /// its side in cells (lighting.wgsl's `weather_far_sample`).
     pub(super) weather_far: [f32; 4],
+    /// Screen-space GI: x how much of its bounce the scene adds (0 while
+    /// it isn't gathered), then unused.
+    pub(super) screen_gi: [f32; 4],
 }
 
 /// One weather box. Must match `WeatherBox` in lighting.wgsl.
@@ -303,6 +306,14 @@ pub(super) const NORMAL_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba1
 /// way the open sky lies (the bent normal, see ssao.wgsl), a how little
 /// that counts.
 pub(super) const OCCLUSION_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+/// Screen-space GI's raw bounce, and both layers of the blurred occlusion
+/// the scene reads while it's on (the occlusion, then the bounce): light,
+/// which can be brighter than 1.
+pub(super) const BOUNCE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+/// The brightest a step of screen-space GI counts what it found as, in
+/// the scene's linear light, so a glint or a lamp's bulb doesn't speckle
+/// the bounce.
+pub(super) const BOUNCE_PEAK: f32 = 4.0;
 /// How far around a point ray traced (and classic screen-space) ambient
 /// occlusion looks for what hides it, in units.
 pub(super) const OCCLUSION_RADIUS: f32 = 1.5;
@@ -388,6 +399,9 @@ pub(super) struct PostUniform {
     pub(super) vignette: [f32; 4],
     /// The vignette's color (sRGB), then unused.
     pub(super) vignette_color: [f32; 4],
+    /// The lens flare's ghosts' and halo's strength, then its dirt's, then
+    /// unused ([`super::lens::add_lens`]). 0 is off.
+    pub(super) flare: [f32; 4],
 }
 
 /// The largest shadow cascade, in texels per side (Ultra's). The graphics
@@ -470,6 +484,18 @@ pub(super) struct OcclusionUniform {
     /// Lines across the screen per pixel (classic occlusion: samples), the
     /// ray traced and classic radius, the horizons' radius (both in units),
     /// and steps along each half line.
+    pub(super) settings: [f32; 4],
+}
+
+/// What screen-space GI's gathering reads each frame. Must match
+/// `ScreenGi` in ssao.wgsl.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+pub(super) struct ScreenGiUniform {
+    /// The camera's view space to last frame's clip space.
+    pub(super) to_previous: [[f32; 4]; 4],
+    /// 1 to gather (0 with no last frame to read), then [`BOUNCE_PEAK`],
+    /// then unused.
     pub(super) settings: [f32; 4],
 }
 
@@ -988,6 +1014,17 @@ pub(super) struct OcclusionPasses {
     pub(super) occlusion: wgpu::RenderPipeline,
     /// Blurs that, without blurring across a change in depth.
     pub(super) blur: wgpu::RenderPipeline,
+    /// Last frame's picture, a sampler and the [`ScreenGiUniform`], which
+    /// the occlusion passes bind second.
+    pub(super) gi_layout: wgpu::BindGroupLayout,
+    pub(super) gi_uniform: wgpu::Buffer,
+    pub(super) gi_sampler: wgpu::Sampler,
+    /// `occlusion` that also gathers screen-space GI's bounce.
+    pub(super) occlusion_gi: wgpu::RenderPipeline,
+    /// `blur` for the occlusion and the bounce, into both layers.
+    pub(super) blur_gi: wgpu::RenderPipeline,
+    /// `layout` with the raw bounce too, for `blur_gi`.
+    pub(super) blur_gi_layout: wgpu::BindGroupLayout,
     /// The screen-space outlines' [`EdgeUniform`], read through `layout`
     /// with the prepass's depth and normals.
     pub(super) edge_uniform: wgpu::Buffer,
@@ -1002,16 +1039,25 @@ pub(super) struct OcclusionTargets {
     /// Their view-space normals, at the scene's size.
     pub(super) normal_view: wgpu::TextureView,
     /// Occlusion as tested, then blurred, at half the scene's size. The
-    /// scene pass reads the blurred one.
+    /// scene pass reads the blurred one, an array of one layer, or with
+    /// screen-space GI two: the occlusion, then the bounce
+    /// ([`BOUNCE_FORMAT`] both).
     pub(super) raw_view: wgpu::TextureView,
     pub(super) blurred_view: wgpu::TextureView,
+    /// Each layer of the blurred one, drawn into by the blur.
+    pub(super) blurred_layers: Vec<wgpu::TextureView>,
+    /// Screen-space GI's bounce as gathered, while it's on.
+    pub(super) raw_bounce_view: Option<wgpu::TextureView>,
+    /// Last frame's picture and the GI uniform, which the occlusion pass
+    /// binds second (read only while gathering).
+    pub(super) gi_group: wgpu::BindGroup,
     /// Depth and normals, for the occlusion pass.
     pub(super) occlusion_group: wgpu::BindGroup,
     /// Depth and the raw occlusion, for the blur.
     pub(super) blur_group: wgpu::BindGroup,
     /// Depth and normals, for the screen-space outlines.
     pub(super) edge_group: wgpu::BindGroup,
-    /// Bytes of its four textures.
+    /// Bytes of its textures.
     pub(super) bytes: u64,
     /// A clone of [`TargetsAlive::occlusion`].
     pub(super) _alive: Arc<()>,
@@ -1468,6 +1514,9 @@ pub(super) struct ScenePipeline {
     /// (renderer/screen_reflections.rs), its buffer bound in the frame's
     /// place 18 while ray traced reflections aren't drawn.
     pub(super) screen_reflections: Option<Box<super::screen_reflections::ScreenReflections>>,
+    /// Last frame's camera (without TAA's jitter) while screen-space GI
+    /// was gathered and last frame was drawn into the targets it reads.
+    pub(super) screen_gi_previous: Option<glam::Mat4>,
     /// The camera's reflection probe (RP5), while it's drawn.
     pub(super) camera_probe: Option<Box<super::camera_probe::CameraProbe>>,
     pub(super) no_ray_reflections: wgpu::Buffer,

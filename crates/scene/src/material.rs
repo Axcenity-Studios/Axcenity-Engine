@@ -97,6 +97,7 @@ pub(crate) fn variant_material(standard: &StandardMaterial, assets: &Assets) -> 
             emissive: image(&maps.emissive),
             opacity: channel_map(&maps.opacity),
             specular: image(&maps.specular),
+            ..TextureMaps::default()
         },
         uv_scale: standard.tiling,
         uv_rotation: 0.0,
@@ -105,6 +106,8 @@ pub(crate) fn variant_material(standard: &StandardMaterial, assets: &Assets) -> 
         translucency: 0.0,
         glossy_leaf: false,
         evergreen: false,
+        clear_coat: standard.clear_coat.clamp(0.0, 1.0),
+        clear_coat_roughness: standard.clear_coat_roughness.clamp(0.0, 1.0),
         terrain: None,
         surface_shader: standard
             .shader

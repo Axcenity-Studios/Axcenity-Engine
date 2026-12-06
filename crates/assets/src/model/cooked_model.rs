@@ -22,9 +22,9 @@ use glam::{Mat4, Quat, Vec3};
 
 use super::stamped::Cache;
 use super::{
-    AlphaMode, Anisotropy, Bone, BoneTransform, Channel, ChannelTexture, Image, ImageOrigin, Joint,
-    Model, ModelMaterial, ModelShading, MorphTarget, Primitive, PrimitiveMorph, Rig, Sheen,
-    new_key,
+    AlphaMode, Anisotropy, Bone, BoneTransform, Channel, ChannelTexture, ClearCoat, Image,
+    ImageOrigin, Joint, Model, ModelMaterial, ModelShading, MorphTarget, Primitive, PrimitiveMorph,
+    Rig, Sheen, new_key,
 };
 use crate::cooked::{self, SourceStamp, content_hash};
 
@@ -293,6 +293,7 @@ fn encode_material(out: &mut Output, images: &mut Images, material: &ModelMateri
         hair_flow_texture,
         sheen,
         anisotropy,
+        clear_coat,
         hair_shell,
         surface,
     } = material;
@@ -357,6 +358,13 @@ fn encode_material(out: &mut Output, images: &mut Images, material: &ModelMateri
         Some(anisotropy) => {
             out.u8(1);
             out.floats(&[anisotropy.strength, anisotropy.rotation]);
+        }
+        None => out.u8(0),
+    }
+    match clear_coat {
+        Some(coat) => {
+            out.u8(1);
+            out.floats(&[coat.strength, coat.roughness]);
         }
         None => out.u8(0),
     }
@@ -842,6 +850,16 @@ fn decode_material(input: &mut Input<'_>, images: &[Arc<Image>]) -> Option<Model
             Some(Anisotropy { strength, rotation })
         }
     };
+    let clear_coat = match input.u8()? {
+        0 => None,
+        _ => {
+            let [strength, roughness] = input.floats()?;
+            Some(ClearCoat {
+                strength,
+                roughness,
+            })
+        }
+    };
     let hair_shell = input.bool()?;
     let surface = input.text()?;
     Some(ModelMaterial {
@@ -880,6 +898,7 @@ fn decode_material(input: &mut Input<'_>, images: &[Arc<Image>]) -> Option<Model
         hair_flow_texture,
         sheen,
         anisotropy,
+        clear_coat,
         hair_shell,
         surface,
     })
@@ -1044,6 +1063,7 @@ mod tests {
                     image(&material.hair_flow_texture),
                     material.sheen,
                     material.anisotropy,
+                    material.clear_coat,
                     material.hair_shell,
                 ),
                 primitive.lods.len(),

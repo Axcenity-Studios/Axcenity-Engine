@@ -16,6 +16,7 @@ mod camera_probe;
 mod camera_view;
 mod card_set;
 mod character_models_evidence;
+mod clear_coat;
 mod cloth;
 mod clouds;
 mod color_grading;
@@ -46,6 +47,7 @@ mod lens;
 mod level_of_detail;
 mod light_probe_volumes;
 mod outlines;
+mod parallax;
 mod point_and_contact_shadows;
 mod ray_reflections;
 mod ray_scene_bench;
@@ -54,6 +56,7 @@ mod ray_tracing;
 mod realtime_gi;
 mod reflection_probes;
 mod screen_reflections;
+mod screen_space_gi;
 mod seasons;
 mod see_through;
 mod shading;
@@ -2561,6 +2564,9 @@ fn with_occlusion(mode: crate::AmbientOcclusion) -> GraphicsSettings {
         contact_shadows: Some(false),
         // They keep the prepass too (tests/screen_reflections.rs).
         screen_space_reflections: Some(false),
+        // It changes what the occlusion gives back
+        // (tests/screen_space_gi.rs).
+        screen_space_gi: Some(false),
         ..msaa_default()
     }
 }
@@ -2667,6 +2673,9 @@ fn every_setting_and_value() -> Vec<GraphicsSettings> {
     for on in [true, false] {
         all.push(with(&|s| s.realtime_gi = Some(on)));
     }
+    for on in [false, true] {
+        all.push(with(&|s| s.screen_space_gi = Some(on)));
+    }
     // Volumetric fog alone still draws the prepass, for its depth.
     for on in [true, false] {
         all.push(with(&|s| {
@@ -2705,6 +2714,7 @@ fn every_setting_and_value() -> Vec<GraphicsSettings> {
             s.film_grain = Some(on);
             s.chromatic_aberration = Some(on);
             s.sharpen = Some(on);
+            s.lens_flare = Some(on);
         }));
     }
     // TAA and motion blur alone still draw the prepass, with the motion
@@ -2824,6 +2834,10 @@ fn switching_every_setting_and_dropping_renderers_leaves_no_resources_behind() {
         sun_rays: Some(crate::SunRays {
             intensity: 0.5,
             spread: 0.5,
+        }),
+        lens_flare: Some(crate::LensFlare {
+            intensity: 0.5,
+            dirt: 0.5,
         }),
     };
     let settings = every_setting_and_value();

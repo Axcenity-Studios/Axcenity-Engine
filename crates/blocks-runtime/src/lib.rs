@@ -1636,7 +1636,7 @@ pub const TERRAIN_AREA_EDITS: [&str; 5] = [
 /// `Enum.GraphicsQuality`'s items, which the graphics quality block offers.
 pub const GRAPHICS_QUALITIES: [&str; 5] = ["Automatic", "Low", "Medium", "High", "Ultra"];
 /// The `UserGameSettings` overrides the graphics option block sets.
-pub const GRAPHICS_OPTIONS: [&str; 25] = [
+pub const GRAPHICS_OPTIONS: [&str; 27] = [
     "ShadowQuality",
     "AntiAliasing",
     "TextureQuality",
@@ -1656,27 +1656,31 @@ pub const GRAPHICS_OPTIONS: [&str; 25] = [
     "ScreenSpaceReflections",
     "CameraReflectionProbe",
     "RealtimeGI",
+    "ScreenSpaceGI",
     "VolumetricFog",
     "Vignette",
     "FilmGrain",
     "ChromaticAberration",
     "Sharpen",
     "SunRays",
+    "LensFlare",
 ];
 /// The [`GRAPHICS_OPTIONS`] that are on or off (booleans in Lua), not enums.
-pub const GRAPHICS_SWITCHES: [&str; 12] = [
+pub const GRAPHICS_SWITCHES: [&str; 14] = [
     "PostProcessing",
     "ContactShadows",
     "ShadowLOD",
     "ScreenSpaceReflections",
     "CameraReflectionProbe",
     "RealtimeGI",
+    "ScreenSpaceGI",
     "VolumetricFog",
     "Vignette",
     "FilmGrain",
     "ChromaticAberration",
     "Sharpen",
     "SunRays",
+    "LensFlare",
 ];
 /// The `UserGameSettings` overrides the graphics number block sets.
 pub const GRAPHICS_NUMBERS: [&str; 4] = [
@@ -1687,7 +1691,7 @@ pub const GRAPHICS_NUMBERS: [&str; 4] = [
 ];
 /// Every graphics setting offered by the unified `SetGraphicsOption` block
 /// (choice/switch settings plus numeric settings).
-pub const ALL_GRAPHICS_SETTINGS: [&str; 29] = [
+pub const ALL_GRAPHICS_SETTINGS: [&str; 31] = [
     "ShadowQuality",
     "AntiAliasing",
     "TextureQuality",
@@ -1707,12 +1711,14 @@ pub const ALL_GRAPHICS_SETTINGS: [&str; 29] = [
     "ScreenSpaceReflections",
     "CameraReflectionProbe",
     "RealtimeGI",
+    "ScreenSpaceGI",
     "VolumetricFog",
     "Vignette",
     "FilmGrain",
     "ChromaticAberration",
     "Sharpen",
     "SunRays",
+    "LensFlare",
     "ShadowDistance",
     "RenderScale",
     "TextureBudget",
@@ -1758,7 +1764,7 @@ pub const LIGHTING_PROPERTIES: [&str; 17] = [
     "PostProcessingEnabled",
 ];
 /// Post-processing effect classes inside `Lighting` offered by `SetPostProcessing`.
-pub const POST_PROCESSING_EFFECTS: [&str; 9] = [
+pub const POST_PROCESSING_EFFECTS: [&str; 10] = [
     "BloomEffect",
     "ColorCorrectionEffect",
     "DepthOfFieldEffect",
@@ -1768,6 +1774,7 @@ pub const POST_PROCESSING_EFFECTS: [&str; 9] = [
     "ChromaticAberrationEffect",
     "SharpenEffect",
     "MotionBlurEffect",
+    "LensFlareEffect",
 ];
 /// Properties available on each post-processing effect class.
 pub fn post_processing_properties(effect: &str) -> &'static [&'static str] {
@@ -1789,6 +1796,7 @@ pub fn post_processing_properties(effect: &str) -> &'static [&'static str] {
         ],
         "VignetteEffect" => &["Enabled", "Intensity", "Size", "Color"],
         "SunRaysEffect" => &["Enabled", "Intensity", "Spread"],
+        "LensFlareEffect" => &["Enabled", "Intensity", "Dirt"],
         "FilmGrainEffect" => &["Enabled", "Intensity", "Size"],
         "ChromaticAberrationEffect" | "SharpenEffect" | "MotionBlurEffect" => {
             &["Enabled", "Intensity"]
@@ -1833,12 +1841,14 @@ pub fn graphics_choices(setting: &str) -> &'static [&'static str] {
         | "ScreenSpaceReflections"
         | "CameraReflectionProbe"
         | "RealtimeGI"
+        | "ScreenSpaceGI"
         | "VolumetricFog"
         | "Vignette"
         | "FilmGrain"
         | "ChromaticAberration"
         | "Sharpen"
-        | "SunRays" => &["On", "Off", PRESET],
+        | "SunRays"
+        | "LensFlare" => &["On", "Off", PRESET],
         _ => &[],
     }
 }

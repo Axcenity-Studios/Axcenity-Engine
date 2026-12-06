@@ -94,6 +94,14 @@ SurfaceAppearance.SpecularMap: string
 
 How strongly non-metal parts shine, for older materials: mid grey is the usual. Empty for none.
 
+#### HeightMap
+
+```luau
+SurfaceAppearance.HeightMap: string
+```
+
+How high each point of the surface stands (light is high, read from its red), drawn as real depth up close: bricks stand out of their mortar and hide it as the camera moves. Read in the opacity map's place, so it's left out when there's an OpacityMap. Empty for none.
+
 #### NormalStrength
 
 ```luau
@@ -173,6 +181,30 @@ SurfaceAppearance.EmissiveStrength: number
 ```
 
 Multiplies the glow.
+
+#### ParallaxDepth
+
+```luau
+SurfaceAppearance.ParallaxDepth: number
+```
+
+Units from the HeightMap's lightest to its darkest, 0 to 0.5 (0 keeps the surface flat). Fades out past about 40 units from the camera.
+
+#### ClearCoat
+
+```luau
+SurfaceAppearance.ClearCoat: number
+```
+
+A clear varnish over the surface, 0 (none) to 1: car paint, lacquered wood, a polished floor. The coat gives a sharp white reflection of the light and sky on top of the colour, smooth even where the NormalMap is bumpy. 0 keeps the model's or material file's own coat.
+
+#### ClearCoatRoughness
+
+```luau
+SurfaceAppearance.ClearCoatRoughness: number
+```
+
+How blurred the clear coat's reflection is, 0 (a mirror) to 1. Only with ClearCoat above 0.
 
 #### Tiling
 

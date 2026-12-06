@@ -65,6 +65,7 @@ const ADVANCED: &[&str] = &[
     "Chromatic aberration",
     "Sharpen",
     "Sun rays",
+    "Lens flare",
 ];
 
 /// This computer's graphics settings: a preset, its overrides, and what's
@@ -307,6 +308,33 @@ pub(super) fn graphics_page(
                         ));
                     },
                 );
+            },
+        );
+        row(
+            ui,
+            "Screen-space GI",
+            Cost::Low,
+            "Gathered in the ambient occlusion pass from last frame's picture; its cost is \
+             not measured yet.",
+            |ui| {
+                let gathered = effective.ambient_occlusion != AmbientOcclusion::Off;
+                ui.add_enabled_ui(gathered, |ui| {
+                    choice(
+                        ui,
+                        "screen space gi",
+                        &mut settings.screen_space_gi,
+                        preset.screen_space_gi(),
+                        &[true, false],
+                        on_off,
+                    )
+                    .tip(
+                        "Light bounces between nearby surfaces on the screen: a red wall tints \
+                         the floor beside it. On at High and Ultra.",
+                    );
+                });
+                if !gathered {
+                    note(ui, "Needs ambient occlusion");
+                }
             },
         );
     });
@@ -683,7 +711,7 @@ fn custom_value<T: Copy>(
     }
 }
 
-/// One menu for all five lens effects: Preset, On or Off sets every one;
+/// One menu for all six lens effects: Preset, On or Off sets every one;
 /// it reads Mixed while they differ (set apart in Advanced).
 fn lens_effects(ui: &mut egui::Ui, settings: &mut GraphicsSettings, preset: &GraphicsSettings) {
     let presets = [
@@ -692,6 +720,7 @@ fn lens_effects(ui: &mut egui::Ui, settings: &mut GraphicsSettings, preset: &Gra
         preset.chromatic_aberration(),
         preset.sharpen(),
         preset.sun_rays(),
+        preset.lens_flare(),
     ];
     let mut lens = [
         &mut settings.vignette,
@@ -699,6 +728,7 @@ fn lens_effects(ui: &mut egui::Ui, settings: &mut GraphicsSettings, preset: &Gra
         &mut settings.chromatic_aberration,
         &mut settings.sharpen,
         &mut settings.sun_rays,
+        &mut settings.lens_flare,
     ];
     let first = *lens[0];
     let same = lens.iter().all(|value| **value == first);
@@ -963,6 +993,7 @@ fn advanced_rows(
         ),
         ("Sharpen", preset.sharpen(), &mut settings.sharpen),
         ("Sun rays", preset.sun_rays(), &mut settings.sun_rays),
+        ("Lens flare", preset.lens_flare(), &mut settings.lens_flare),
     ];
     for (name, preset_on, value) in switches {
         row(

@@ -913,6 +913,12 @@ pub struct GraphicsSettings {
     /// a few probes each frame. Off at every preset.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub realtime_gi: Option<bool>,
+    /// Screen-space GI: light bounced off what's on the screen near a
+    /// surface (a red wall's glow on the floor beside it), gathered by the
+    /// ambient occlusion pass's horizon search from the last frame's
+    /// picture. Needs ambient occlusion. On at High and Ultra.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screen_space_gi: Option<bool>,
     /// The sun's light in fog shadowed (sun shafts), and lamps lighting it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub volumetric_fog: Option<bool>,
@@ -923,8 +929,8 @@ pub struct GraphicsSettings {
     pub grass_detail: Option<GrassDetail>,
     /// The lens effects a world can ask for (`DepthOfFieldEffect`,
     /// `VignetteEffect`, `FilmGrainEffect`, `ChromaticAberrationEffect`,
-    /// `SharpenEffect`, `SunRaysEffect`), each drawn only if its setting
-    /// allows it.
+    /// `SharpenEffect`, `SunRaysEffect`, `LensFlareEffect`), each drawn
+    /// only if its setting allows it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub depth_of_field: Option<DepthOfFieldQuality>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -937,6 +943,8 @@ pub struct GraphicsSettings {
     pub sharpen: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sun_rays: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lens_flare: Option<bool>,
     /// How a world's `MotionBlurEffect` is drawn.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub motion_blur: Option<MotionBlurQuality>,
@@ -1139,6 +1147,13 @@ impl GraphicsSettings {
             .unwrap_or(self.quality >= Quality::High)
     }
 
+    /// Whether light bounced off what's on screen is gathered: the
+    /// override, or the preset's (on at High and Ultra).
+    pub fn screen_space_gi(&self) -> bool {
+        self.screen_space_gi
+            .unwrap_or(self.quality >= Quality::High)
+    }
+
     /// Whether a reflection probe follows the camera: the override, or the
     /// preset's (on at Ultra).
     pub fn camera_reflection_probe(&self) -> bool {
@@ -1217,6 +1232,10 @@ impl GraphicsSettings {
 
     pub fn sun_rays(&self) -> bool {
         self.sun_rays.unwrap_or(self.quality != Quality::Low)
+    }
+
+    pub fn lens_flare(&self) -> bool {
+        self.lens_flare.unwrap_or(self.quality != Quality::Low)
     }
 
     /// How motion blur is drawn: the override, or the preset's (off at Low,
@@ -1392,6 +1411,15 @@ impl GraphicsSettings {
                     .to_owned(),
             );
         }
+        // Gathered by ambient occlusion's horizon search.
+        let screen_space_gi =
+            self.screen_space_gi() && self.ambient_occlusion() != AmbientOcclusion::Off;
+        if self.screen_space_gi() && !screen_space_gi {
+            notes.push(
+                "Screen-space GI is off: it's gathered by ambient occlusion, which is off."
+                    .to_owned(),
+            );
+        }
         // Its grid is worked out by compute shaders.
         let volumetric_fog = self.volumetric_fog() && capabilities.compute_shaders;
         // A compute pass, like volumetric fog's.
@@ -1520,6 +1548,7 @@ impl GraphicsSettings {
                 && reflection_quality.map().is_some(),
             realtime_gi,
             realtime_gi_tier: self.realtime_gi_tier(),
+            screen_space_gi,
             volumetric_fog,
             // Every GPU can draw it: it's worked out in the sky's pixels.
             cloud_quality: self.cloud_quality(),
@@ -1534,6 +1563,7 @@ impl GraphicsSettings {
             chromatic_aberration: self.chromatic_aberration(),
             sharpen: self.sharpen(),
             sun_rays: self.sun_rays(),
+            lens_flare: self.lens_flare(),
             // Like depth of field: full-screen passes over the prepass's
             // depth and the motion it finds.
             motion_blur: self.motion_blur(),
@@ -1674,6 +1704,9 @@ pub struct EffectiveGraphics {
     pub realtime_gi: bool,
     /// How much real-time GI traces each frame while it's on.
     pub realtime_gi_tier: RealtimeGiTier,
+    /// Whether light bounced off what's on screen is gathered (needs
+    /// ambient occlusion).
+    pub screen_space_gi: bool,
     /// Whether fog shows the sun's shadows and lamps' light (needs the
     /// prepass's depth).
     pub volumetric_fog: bool,
@@ -1687,6 +1720,7 @@ pub struct EffectiveGraphics {
     pub chromatic_aberration: bool,
     pub sharpen: bool,
     pub sun_rays: bool,
+    pub lens_flare: bool,
     /// Motion blur's samples (needs the prepass's depth and motion vectors).
     pub motion_blur: MotionBlurQuality,
     /// The projected decals drawn (they need the prepass's depth and
@@ -2040,16 +2074,17 @@ mod tests {
                     settings.chromatic_aberration(),
                     settings.sharpen(),
                     settings.sun_rays(),
+                    settings.lens_flare(),
                 ],
             )
         });
         assert_eq!(
             presets,
             [
-                (Dof::Off, [false; 5]),
-                (Dof::Low, [true; 5]),
-                (Dof::High, [true; 5]),
-                (Dof::High, [true; 5]),
+                (Dof::Off, [false; 6]),
+                (Dof::Low, [true; 6]),
+                (Dof::High, [true; 6]),
+                (Dof::High, [true; 6]),
             ]
         );
         assert_eq!(Dof::ALL.map(Dof::samples), [0, 16, 32]);
@@ -2062,6 +2097,7 @@ mod tests {
                     settings.chromatic_aberration(),
                     settings.sharpen(),
                     settings.sun_rays(),
+                    settings.lens_flare(),
                 ]
             };
             let blur = GraphicsSettings {
@@ -2072,7 +2108,7 @@ mod tests {
             assert_eq!(switches(&blur), switches(&preset));
             assert_eq!(blur.post_processing(), preset.post_processing());
             // Each switch turns only itself over.
-            for which in 0..5 {
+            for which in 0..6 {
                 let mut one = preset.clone();
                 let flipped = Some(!switches(&preset)[which]);
                 match which {
@@ -2080,7 +2116,8 @@ mod tests {
                     1 => one.film_grain = flipped,
                     2 => one.chromatic_aberration = flipped,
                     3 => one.sharpen = flipped,
-                    _ => one.sun_rays = flipped,
+                    4 => one.sun_rays = flipped,
+                    _ => one.lens_flare = flipped,
                 }
                 let mut expected = switches(&preset);
                 expected[which] = !expected[which];
@@ -2094,6 +2131,7 @@ mod tests {
                         effective.chromatic_aberration,
                         effective.sharpen,
                         effective.sun_rays,
+                        effective.lens_flare,
                     ],
                     expected
                 );
@@ -2110,7 +2148,7 @@ mod tests {
         let ultra = GraphicsSettings::preset(Quality::Ultra).effective(&tiny);
         assert_eq!(ultra.depth_of_field, Dof::High);
         assert!(ultra.vignette && ultra.film_grain && ultra.chromatic_aberration && ultra.sharpen);
-        assert!(ultra.sun_rays);
+        assert!(ultra.sun_rays && ultra.lens_flare);
     }
 
     #[test]
@@ -2203,6 +2241,7 @@ mod tests {
             screen_space_reflections: Some(true),
             camera_reflection_probe: Some(true),
             realtime_gi: Some(true),
+            screen_space_gi: Some(false),
             volumetric_fog: Some(false),
             cloud_quality: Some(CloudQuality::Low),
             grass_detail: Some(GrassDetail::High),
@@ -2212,6 +2251,7 @@ mod tests {
             chromatic_aberration: Some(false),
             sharpen: Some(true),
             sun_rays: Some(false),
+            lens_flare: Some(true),
             motion_blur: Some(MotionBlurQuality::Low),
             ray_tracing_distance: Some(600.0),
             ray_traced_shadows: Some(RayTracedShadows::Medium),
@@ -2547,6 +2587,40 @@ mod tests {
         let read: GraphicsSettings =
             serde_json::from_str(r#"{"screen_space_reflections":false}"#).unwrap();
         assert_eq!(read.screen_space_reflections, Some(false));
+    }
+
+    #[test]
+    fn screen_space_gi_is_on_at_high_and_ultra_and_off_with_a_note_without_ambient_occlusion() {
+        let preset = |quality| GraphicsSettings::preset(quality).screen_space_gi();
+        assert_eq!(Quality::ALL.map(preset), [false, false, true, true]);
+        let effective = |settings: &GraphicsSettings| {
+            settings.effective(&Capabilities::default()).screen_space_gi
+        };
+        assert!(effective(&GraphicsSettings {
+            screen_space_gi: Some(true),
+            ..GraphicsSettings::preset(Quality::Medium)
+        }));
+        assert!(!effective(&GraphicsSettings {
+            screen_space_gi: Some(false),
+            ..GraphicsSettings::preset(Quality::Ultra)
+        }));
+        let no_ao = GraphicsSettings {
+            ambient_occlusion: Some(AmbientOcclusion::Off),
+            ..GraphicsSettings::preset(Quality::Ultra)
+        }
+        .effective(&Capabilities::default());
+        assert!(!no_ao.screen_space_gi);
+        assert!(
+            no_ao
+                .notes
+                .iter()
+                .any(|note| note.starts_with("Screen-space GI is off")),
+            "{:?}",
+            no_ao.notes
+        );
+        // Saved only when set.
+        let json = serde_json::to_string(&GraphicsSettings::default()).unwrap();
+        assert!(!json.contains("screen_space_gi"), "{json}");
     }
 
     #[test]
@@ -2923,6 +2997,7 @@ mod tests {
                         screen_space_reflections: post,
                         camera_reflection_probe: post,
                         realtime_gi: post,
+                        screen_space_gi: post,
                         volumetric_fog: post,
                         cloud_quality: Some(CloudQuality::Medium),
                         grass_detail: Some(GrassDetail::Medium),
@@ -2932,6 +3007,7 @@ mod tests {
                         chromatic_aberration: post,
                         sharpen: post,
                         sun_rays: post,
+                        lens_flare: post,
                         motion_blur: Some(MotionBlurQuality::Low),
                         ray_tracing_distance: None,
                         ray_traced_shadows: Some(RayTracedShadows::High),
@@ -2973,6 +3049,7 @@ mod tests {
                             effective.camera_reflection_probe <= settings.camera_reflection_probe()
                         );
                         assert!(effective.realtime_gi <= settings.realtime_gi());
+                        assert_eq!(effective.screen_space_gi, settings.screen_space_gi());
                         assert!(effective.volumetric_fog <= settings.volumetric_fog());
                         assert_eq!(effective.cloud_quality, settings.cloud_quality());
                         assert_eq!(effective.depth_of_field, settings.depth_of_field());
@@ -2984,6 +3061,7 @@ mod tests {
                         );
                         assert_eq!(effective.sharpen, settings.sharpen());
                         assert_eq!(effective.sun_rays, settings.sun_rays());
+                        assert_eq!(effective.lens_flare, settings.lens_flare());
                         let lowered =
                             usize::from(effective.shadow_quality != settings.shadow_quality())
                                 + usize::from(effective.anti_aliasing != settings.anti_aliasing())

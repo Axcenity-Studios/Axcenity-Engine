@@ -258,7 +258,7 @@ impl Insertable {
         Insertable::ColorCorrectionEffect,
     ];
     /// Ribbon ▸ Lighting ▸ Lens.
-    pub const LENS: [Insertable; 7] = [
+    pub const LENS: [Insertable; 8] = [
         Insertable::LensEffect(ClassName::DepthOfFieldEffect),
         Insertable::LensEffect(ClassName::VignetteEffect),
         Insertable::LensEffect(ClassName::FilmGrainEffect),
@@ -266,6 +266,7 @@ impl Insertable {
         Insertable::LensEffect(ClassName::SharpenEffect),
         Insertable::LensEffect(ClassName::MotionBlurEffect),
         Insertable::LensEffect(ClassName::SunRaysEffect),
+        Insertable::LensEffect(ClassName::LensFlareEffect),
     ];
     /// Whether a selected GraphicsVolume holds a new one: what changes the
     /// look there.
@@ -447,6 +448,7 @@ impl Insertable {
             Insertable::LensEffect(ClassName::SharpenEffect) => "Sharpen",
             Insertable::LensEffect(ClassName::MotionBlurEffect) => "Motion Blur",
             Insertable::LensEffect(ClassName::SunRaysEffect) => "Sun Rays",
+            Insertable::LensEffect(ClassName::LensFlareEffect) => "Lens Flare",
             Insertable::LensEffect(class) => class.as_str(),
             Insertable::GraphicsVolume => "Graphics Volume",
             Insertable::WeatherVolume => "Weather Volume",

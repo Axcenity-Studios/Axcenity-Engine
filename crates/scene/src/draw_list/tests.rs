@@ -435,6 +435,30 @@ fn a_part_draws_its_surface_appearance_color_map() {
 }
 
 #[test]
+fn a_part_takes_its_surface_appearances_clear_coat() {
+    let assets = Assets::new(std::env::temp_dir());
+    let mut world = World::new();
+    let part = part(&mut world, vec![]);
+    let appearance = world.create(ClassName::SurfaceAppearance).unwrap();
+    world.set_parent(appearance, Some(part)).unwrap();
+    // None by default.
+    let item = only_item_with(&world, &assets);
+    assert_eq!(item.material.clear_coat, 0.0);
+    world
+        .set_property(appearance, "ClearCoat", Value::Number(1.5))
+        .unwrap();
+    world
+        .set_property(appearance, "ClearCoatRoughness", Value::Number(0.2))
+        .unwrap();
+    let item = only_item_with(&world, &assets);
+    assert_eq!(
+        (item.material.clear_coat, item.material.clear_coat_roughness),
+        (1.0, 0.2),
+        "held to 0 to 1"
+    );
+}
+
+#[test]
 fn linear_to_srgb_undoes_the_renderers_conversion() {
     let percent = srgb([0.0, 1.0, 0.214]).map(|c| (c * 100.0).round());
     assert_eq!(percent, [0.0, 100.0, 50.0]);

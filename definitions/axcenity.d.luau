@@ -765,6 +765,8 @@ declare extern type UserGameSettings with
 	CameraReflectionProbe: boolean
 	--- Light probe volumes traced again a few probes each frame, so their bounced light follows a moving sun or changing lamps. Off at every preset, and off on a GPU without compute shaders.
 	RealtimeGI: boolean
+	--- Light bounced off what's on the screen near a surface, such as a red wall's glow on the floor beside it, gathered by ambient occlusion from the last frame's picture. Needs AmbientOcclusion. On at High and Ultra.
+	ScreenSpaceGI: boolean
 	--- An Atmosphere's fog lit by the sun with its shadows (sun shafts) and by lamps. On at Ultra, and off on a GPU without compute shaders.
 	VolumetricFog: boolean
 	--- A multiplier on everything the game plays, from 0 (silent) to 1 (as mixed, the default). Unlike the graphics settings it's the game's: save slots keep it (as the SaveService setting `Audio/MasterVolume`), and the default audio settings UI has a slider for it.
@@ -791,6 +793,8 @@ declare extern type UserGameSettings with
 	Sharpen: boolean
 	--- Whether a SunRaysEffect is drawn. Off at Low, on above.
 	SunRays: boolean
+	--- Whether a LensFlareEffect is drawn (it also needs bloom). Off at Low, on above.
+	LensFlare: boolean
 	--- How a MotionBlurEffect streaks what moves: Off, Low (8 samples per pixel) or High (16). Off at Low, Low at Medium, High above.
 	MotionBlur: EnumMotionBlur
 	--- How the game's window shows: Windowed (a window with a title bar), Fullscreen (the whole screen, in the display's own mode where the system allows it) or Borderless (a borderless window filling the screen, so switching away is instant). The player applies a change at once and keeps it for this computer. Nil goes back to Windowed. Only where DisplayModeSupported.
@@ -3400,6 +3404,8 @@ declare extern type SurfaceAppearance extends Instance with
 	OpacityMap: string
 	--- How strongly non-metal parts shine, for older materials: mid grey is the usual. Empty for none.
 	SpecularMap: string
+	--- How high each point of the surface stands (light is high, read from its red), drawn as real depth up close: bricks stand out of their mortar and hide it as the camera moves. Read in the opacity map's place, so it's left out when there's an OpacityMap. Empty for none.
+	HeightMap: string
 	--- How far the normal map tips the surface: 1 as made, 0 flat.
 	NormalStrength: number
 	--- True for normal maps made for DirectX, whose green points the other way.
@@ -3420,6 +3426,12 @@ declare extern type SurfaceAppearance extends Instance with
 	InvertOpacity: boolean
 	--- Multiplies the glow.
 	EmissiveStrength: number
+	--- Units from the HeightMap's lightest to its darkest, 0 to 0.5 (0 keeps the surface flat). Fades out past about 40 units from the camera.
+	ParallaxDepth: number
+	--- A clear varnish over the surface, 0 (none) to 1: car paint, lacquered wood, a polished floor. The coat gives a sharp white reflection of the light and sky on top of the colour, smooth even where the NormalMap is bumpy. 0 keeps the model's or material file's own coat.
+	ClearCoat: number
+	--- How blurred the clear coat's reflection is, 0 (a mirror) to 1. Only with ClearCoat above 0.
+	ClearCoatRoughness: number
 	--- How many times as often the maps repeat, across and down: `Vector2.new(2, 2)` repeats them twice as often. On a Part, on top of its TileSize.
 	Tiling: Vector2
 	--- Shifts the maps across and down, in copies of the texture: `Vector2.new(0.5, 0)` moves them half a copy across.
@@ -4673,6 +4685,17 @@ declare extern type SunRaysEffect extends Instance with
 	[string]: any
 end
 
+--- Inside Lighting: the sun and bright lamps leave a row of tinted ghosts and a halo ring mirrored across the middle of the picture, as light bouncing inside a camera's lens does, and can light up smudges on the lens (Dirt). Drawn from the bloom, so it shows only with bloom on and only around what's brighter than the bloom's threshold. The first enabled one in Lighting is used; off at Low graphics (UserGameSettings.LensFlare).
+declare extern type LensFlareEffect extends Instance with
+	--- Whether it's drawn. Off (or with no LensFlareEffect in Lighting) it costs nothing.
+	Enabled: boolean
+	--- How bright the ghosts and halo are, from 0 (none) to 1 (strong). 0.3 by default.
+	Intensity: number
+	--- How brightly smudges on the lens light up around bright lights, from 0 (a clean lens) to 1. 0 by default.
+	Dirt: number
+	[string]: any
+end
+
 --- Inside Lighting: streaks what moves across the view along its motion, as a camera's shutter does: parts that move, posed characters, and everything when the camera moves. What moves with the camera stays sharp. The first enabled one in Lighting is used. The player's graphics settings choose how finely it's drawn (UserGameSettings.MotionBlur); it's off at Low.
 declare extern type MotionBlurEffect extends Instance with
 	--- Whether it's drawn. Off (or with no MotionBlurEffect in Lighting) it costs nothing.
@@ -5617,6 +5640,8 @@ declare extern type TerrainLayer extends Instance with
 	MacroVariation: number
 	--- 0 to 1: how sharply layers meet where they have height maps.
 	HeightBlend: number
+	--- Units the HeightMap's darkest point sits below its lightest, drawn as real depth: stones stand out of the ground and hide what's behind them as the camera moves (0 to 0.5; 0 keeps the layer flat). Needs a HeightMap; fades out past about 40 units.
+	ParallaxDepth: number
 	--- Whether the layer lays itself down by its height and slope rule.
 	AutoEnabled: boolean
 	--- The rule's lowest height, in units above the terrain's bottom.
@@ -7359,6 +7384,7 @@ declare extern type InstanceLibrary with
 		& ((className: "ChromaticAberrationEffect") -> ChromaticAberrationEffect)
 		& ((className: "SharpenEffect") -> SharpenEffect)
 		& ((className: "SunRaysEffect") -> SunRaysEffect)
+		& ((className: "LensFlareEffect") -> LensFlareEffect)
 		& ((className: "MotionBlurEffect") -> MotionBlurEffect)
 		& ((className: "GraphicsVolume") -> GraphicsVolume)
 		& ((className: "WeatherVolume") -> WeatherVolume)

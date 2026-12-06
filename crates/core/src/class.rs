@@ -258,6 +258,9 @@ pub enum ClassName {
     /// Inside Lighting: shafts of light streaming from the sun past what's
     /// in front of it (bright sky between leaves, a window), on screen.
     SunRaysEffect,
+    /// Inside Lighting: ghosts and a halo of the brightest lights mirrored
+    /// across the picture, and smudges on the lens lit by them.
+    LensFlareEffect,
     /// Inside Lighting: streaks what moves across the view, as a camera's
     /// shutter open while it moves does.
     MotionBlurEffect,
@@ -615,6 +618,7 @@ impl ClassName {
         ClassName::ChromaticAberrationEffect,
         ClassName::SharpenEffect,
         ClassName::SunRaysEffect,
+        ClassName::LensFlareEffect,
         ClassName::MotionBlurEffect,
         ClassName::GraphicsVolume,
         ClassName::WeatherVolume,
@@ -771,6 +775,7 @@ impl ClassName {
             ClassName::ChromaticAberrationEffect => "ChromaticAberrationEffect",
             ClassName::SharpenEffect => "SharpenEffect",
             ClassName::SunRaysEffect => "SunRaysEffect",
+            ClassName::LensFlareEffect => "LensFlareEffect",
             ClassName::MotionBlurEffect => "MotionBlurEffect",
             ClassName::GraphicsVolume => "GraphicsVolume",
             ClassName::WeatherVolume => "WeatherVolume",
@@ -968,6 +973,7 @@ impl ClassName {
                 | ClassName::ChromaticAberrationEffect
                 | ClassName::SharpenEffect
                 | ClassName::SunRaysEffect
+                | ClassName::LensFlareEffect
                 | ClassName::MotionBlurEffect
         )
     }
@@ -1654,6 +1660,14 @@ impl ClassName {
                 // How far they reach from the sun, 0 to 1 (1 is the whole
                 // way across the picture).
                 ("Spread", Value::Number(0.5)),
+            ],
+            ClassName::LensFlareEffect => vec![
+                ("Enabled", Value::Bool(true)),
+                // How bright the ghosts and halo are, 0 to 1.
+                ("Intensity", Value::Number(0.3)),
+                // How brightly smudges on the lens light up around bright
+                // lights, 0 (a clean lens) to 1.
+                ("Dirt", Value::Number(0.0)),
             ],
             ClassName::MotionBlurEffect => vec![
                 ("Enabled", Value::Bool(true)),
@@ -2855,6 +2869,9 @@ impl ClassName {
                 ("MacroVariation", Value::Number(0.3)),
                 // 0 to 1: how sharply layers meet where it has a HeightMap.
                 ("HeightBlend", Value::Number(0.5)),
+                // Units its HeightMap's darkest sits below its lightest, seen
+                // as depth (parallax occlusion mapping); 0 keeps it flat.
+                ("ParallaxDepth", Value::Number(0.0)),
                 // The automatic rule: where this layer covers the layers
                 // before it. Heights are units above the terrain's bottom,
                 // slopes degrees from flat. The fades soften each edge.
@@ -3643,6 +3660,10 @@ impl ClassName {
                     map("AmbientOcclusionMap"),
                     map("OpacityMap"),
                     map("SpecularMap"),
+                    // Light is high: drawn as depth, `ParallaxDepth` units
+                    // from its lightest to its darkest. Read in the opacity
+                    // map's place, so a surface with an OpacityMap is flat.
+                    map("HeightMap"),
                     // How the maps are read.
                     ("NormalStrength", Value::Number(1.0)),
                     ("NormalMapDirectX", Value::Bool(false)),
@@ -3654,6 +3675,11 @@ impl ClassName {
                     channel("OpacityChannel", TextureChannel::Alpha),
                     ("InvertOpacity", Value::Bool(false)),
                     ("EmissiveStrength", Value::Number(1.0)),
+                    ("ParallaxDepth", Value::Number(0.05)),
+                    // A clear varnish over it (0 none to 1), and how
+                    // blurred its reflection is.
+                    ("ClearCoat", Value::Number(0.0)),
+                    ("ClearCoatRoughness", Value::Number(0.05)),
                     // Where the maps sit: `Tiling` repeats them that many
                     // times as often, then `Offset` shifts them, in copies
                     // of the texture.
@@ -3723,6 +3749,7 @@ impl ClassName {
             | ClassName::ChromaticAberrationEffect
             | ClassName::SharpenEffect
             | ClassName::SunRaysEffect
+            | ClassName::LensFlareEffect
             | ClassName::MotionBlurEffect
             | ClassName::ExposureEffect
             | ClassName::FogEffect
