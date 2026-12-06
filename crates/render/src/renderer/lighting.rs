@@ -249,6 +249,8 @@ pub(super) fn frame_uniform(
         // Filled in while the snow has prints.
         weather_prints: [0.0; 4],
         weather_far: [0.0; 4],
+        // And while screen-space GI is gathered.
+        screen_gi: [0.0; 4],
     }
 }
 

@@ -114,6 +114,7 @@ fn changes_has_a_row_for_every_setting() {
         screen_space_reflections: _,
         camera_reflection_probe: _,
         realtime_gi: _,
+        screen_space_gi: _,
         volumetric_fog: _,
         cloud_quality: _,
         grass_detail: _,
@@ -132,7 +133,7 @@ fn changes_has_a_row_for_every_setting() {
         ray_traced_reflections: _,
         ray_tracing: _,
     } = &high;
-    let edits: [fn(&mut GraphicsSettings); 34] = [
+    let edits: [fn(&mut GraphicsSettings); 35] = [
         |s| s.quality = Quality::Low,
         |s| s.automatic = !s.automatic,
         |s| s.shadow_quality = other(s.shadow_quality(), ShadowQuality::Low, ShadowQuality::Ultra),
@@ -168,6 +169,7 @@ fn changes_has_a_row_for_every_setting() {
         |s| s.screen_space_reflections = Some(!s.screen_space_reflections()),
         |s| s.camera_reflection_probe = Some(!s.camera_reflection_probe()),
         |s| s.realtime_gi = Some(!s.realtime_gi()),
+        |s| s.screen_space_gi = Some(!s.screen_space_gi()),
         |s| s.volumetric_fog = Some(!s.volumetric_fog()),
         |s| s.cloud_quality = other(s.cloud_quality(), CloudQuality::Low, CloudQuality::Ultra),
         |s| s.grass_detail = other(s.grass_detail(), GrassDetail::Low, GrassDetail::Ultra),
