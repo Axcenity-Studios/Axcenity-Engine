@@ -565,7 +565,12 @@ mod path_traced {
         };
         let view = include_str!("../../path_traced_view.wgsl");
         let post = include_str!("../../post.wgsl");
-        for name in ["tone_map_classic", "tone_map_neutral", "tone_map_filmic"] {
+        for name in [
+            "tone_map_classic",
+            "tone_map_neutral",
+            "tone_map_filmic",
+            "tone_map_agx",
+        ] {
             assert_eq!(function(view, name), function(post, name), "{name}");
         }
     }

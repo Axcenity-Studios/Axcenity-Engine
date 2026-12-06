@@ -1489,16 +1489,18 @@ fn lighting_tone_mapping_takes_enum_items_and_names() {
          print(Lighting.ToneMapping == Enum.ToneMapping.Classic)
          game.Lighting.ToneMapping = Enum.ToneMapping.Filmic
          print(Lighting.ToneMapping == Enum.ToneMapping.Filmic)
+         Lighting.ToneMapping = Enum.ToneMapping.AgX
+         print(Lighting.ToneMapping.Name)
          Lighting.ToneMapping = \"Neutral\"
          print(Lighting.ToneMapping.Name)
          print(pcall(function() Lighting.ToneMapping = \"Bright\" end))",
     );
     let output = lines(&mut runtime);
-    assert_eq!(output[..3], ["true", "true", "Neutral"]);
+    assert_eq!(output[..4], ["true", "true", "AgX", "Neutral"]);
     assert!(
-        output[3].starts_with("false") && output[3].contains("Classic, Neutral, Filmic"),
+        output[4].starts_with("false") && output[4].contains("Classic, Neutral, Filmic, AgX"),
         "{}",
-        output[3]
+        output[4]
     );
     assert_eq!(
         property(&world, world.lighting(), "ToneMapping"),

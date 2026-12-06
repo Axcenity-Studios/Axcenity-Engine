@@ -16,6 +16,10 @@ pub enum ToneMapping {
     /// Stephen Hill's fit of the ACES curves: more contrast, and very bright
     /// colors wash out toward white.
     Filmic,
+    /// AgX (Troy Sobotka's, as Blender 4 has it): a gentle curve over a wide
+    /// range of light that takes very bright colors toward white instead of
+    /// keeping them saturated, so highlights don't turn neon or clip.
+    AgX,
 }
 
 impl ToneMapping {
@@ -25,6 +29,7 @@ impl ToneMapping {
             ToneMapping::Classic => 0.0,
             ToneMapping::Neutral => 1.0,
             ToneMapping::Filmic => 2.0,
+            ToneMapping::AgX => 3.0,
         }
     }
 
@@ -35,6 +40,7 @@ impl ToneMapping {
             ToneMapping::Classic => color.map(classic),
             ToneMapping::Neutral => neutral(color),
             ToneMapping::Filmic => filmic(color),
+            ToneMapping::AgX => agx(color),
         };
         mapped.map(|c| c.clamp(0.0, 1.0))
     }
@@ -87,8 +93,8 @@ const FILMIC_EXPOSURE: f32 = 1.0 / 0.6;
 /// sRGB to the ACES working space, with the look's slight desaturation.
 const ACES_INPUT: [[f32; 3]; 3] = [
     [0.59719, 0.35458, 0.04823],
-    [0.07600, 0.90834, 0.01566],
-    [0.02840, 0.13383, 0.83777],
+    [0.076, 0.90834, 0.01566],
+    [0.0284, 0.13383, 0.83777],
 ];
 /// Back from the ACES working space to sRGB.
 const ACES_OUTPUT: [[f32; 3]; 3] = [
@@ -126,14 +132,123 @@ fn filmic_toe(v: f32) -> f32 {
     }
 }
 
+/// Linear sRGB (Rec. 709 primaries) to linear Rec. 2020, which AgX works
+/// in (ITU-R BT.2087). Each row adds up to 1, so greys stay grey.
+const SRGB_TO_REC2020: [[f64; 3]; 3] = [
+    [
+        0.627_403_895_934_699,
+        0.329_283_038_377_884,
+        0.043_313_065_687_417,
+    ],
+    [
+        0.069_097_289_358_232,
+        0.919_540_395_075_459,
+        0.011_362_315_566_309,
+    ],
+    [
+        0.016_391_438_875_15,
+        0.088_013_307_877_226,
+        0.895_595_253_247_624,
+    ],
+];
+/// Back from linear Rec. 2020 to linear sRGB: the inverse of the above.
+const REC2020_TO_SRGB: [[f64; 3]; 3] = [
+    [
+        1.660_491_002_108_434,
+        -0.587_641_138_788_55,
+        -0.072_849_863_319_885,
+    ],
+    [
+        -0.124_550_474_521_591,
+        1.132_899_897_125_96,
+        -0.008_349_422_604_369,
+    ],
+    [
+        -0.018_150_763_354_905,
+        -0.100_578_898_008_008,
+        1.118_729_661_362_913,
+    ],
+];
+/// AgX's inset: pulls each primary a little toward the others, so the
+/// brightest colors reach white rather than a saturated edge.
+const AGX_INSET: [[f64; 3]; 3] = [
+    [
+        0.856_627_153_315_983,
+        0.095_121_240_538_159,
+        0.048_251_606_145_858,
+    ],
+    [
+        0.137_318_972_929_847,
+        0.761_241_990_602_591,
+        0.101_439_036_467_562,
+    ],
+    [
+        0.111_898_212_999_95,
+        0.076_799_418_603_19,
+        0.811_302_368_396_859,
+    ],
+];
+/// AgX's outset, which undoes most of the inset after the curve.
+const AGX_OUTSET: [[f64; 3]; 3] = [
+    [
+        1.127_100_581_814_437,
+        -0.110_606_643_096_603,
+        -0.016_493_938_717_835,
+    ],
+    [
+        -0.141_329_763_498_438,
+        1.157_823_702_216_272,
+        -0.016_493_938_717_834,
+    ],
+    [
+        -0.141_329_763_498_438,
+        -0.110_606_643_096_603,
+        1.251_936_406_595_041,
+    ],
+];
+/// The range of light AgX spans, in stops (log2): from 10 stops under
+/// middle grey (0.18) to 6.5 over it.
+const AGX_MIN_EV: f64 = -12.473_931_188_332_413;
+const AGX_MAX_EV: f64 = 4.026_068_811_667_588;
+
+fn times64(matrix: &[[f64; 3]; 3], v: [f64; 3]) -> [f64; 3] {
+    matrix.map(|row| row[0] * v[0] + row[1] * v[1] + row[2] * v[2])
+}
+
+/// AgX's S-curve on light already encoded from 0 to 1 by stops: a fit of
+/// Blender's curve by Benjamin Wrensch (iolite engine).
+fn agx_contrast(x: f64) -> f64 {
+    let x2 = x * x;
+    let x4 = x2 * x2;
+    15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x
+        - 0.00232
+}
+
+/// AgX as Google Filament and three.js run it (from Blender's, in Rec.
+/// 2020): into the inset space, light as stops across AgX's range, the
+/// S-curve, back out, then from the curve's 2.2 gamma to linear light.
+/// Worked in `f64` because the S-curve's large terms cancel: in `f32` it
+/// wobbles by more than it rises between close light levels.
+fn agx(color: [f32; 3]) -> [f32; 3] {
+    let color = color.map(f64::from);
+    let inset = times64(&AGX_INSET, times64(&SRGB_TO_REC2020, color));
+    let curved = inset.map(|c| {
+        let stops = c.max(1e-10).log2();
+        agx_contrast(((stops - AGX_MIN_EV) / (AGX_MAX_EV - AGX_MIN_EV)).clamp(0.0, 1.0))
+    });
+    let linear = times64(&AGX_OUTSET, curved).map(|c| c.max(0.0).powf(2.2));
+    times64(&REC2020_TO_SRGB, linear).map(|c| c as f32)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const CURVES: [ToneMapping; 3] = [
+    const CURVES: [ToneMapping; 4] = [
         ToneMapping::Classic,
         ToneMapping::Neutral,
         ToneMapping::Filmic,
+        ToneMapping::AgX,
     ];
 
     fn grey(curve: ToneMapping, light: f32) -> f32 {
@@ -187,9 +302,9 @@ mod tests {
     }
 
     #[test]
-    fn neutral_and_filmic_keep_greys_grey_and_classic_passes_dim_light_unchanged() {
+    fn neutral_filmic_and_agx_keep_greys_grey_and_classic_passes_dim_light_unchanged() {
         for light in [0.05, 0.3, 1.0, 5.0] {
-            for curve in [ToneMapping::Neutral, ToneMapping::Filmic] {
+            for curve in [ToneMapping::Neutral, ToneMapping::Filmic, ToneMapping::AgX] {
                 let [r, g, b] = curve.apply([light; 3]);
                 assert!((r - g).abs() < 1e-4 && (g - b).abs() < 1e-4, "{curve:?}");
             }
@@ -236,5 +351,37 @@ mod tests {
         let [r, g, _] = ToneMapping::Neutral.apply(orange);
         let [cr, cg, _] = ToneMapping::Classic.apply(orange);
         assert!(r - g > cr - cg, "neutral {r} {g}, classic {cr} {cg}");
+    }
+
+    /// AgX shows middle grey (18% of white) at the middle of the screen's
+    /// range, as Blender's does.
+    #[test]
+    fn agx_shows_middle_grey_halfway() {
+        let shown = srgb_level(grey(ToneMapping::AgX, 0.18));
+        assert!((125.0..=131.0).contains(&shown), "{shown}");
+    }
+
+    /// Light far brighter than white goes to white in every channel instead
+    /// of staying a saturated color: a blinding green turns pale, where
+    /// Classic keeps it neon (each channel flattened on its own).
+    #[test]
+    fn agx_takes_blinding_colors_toward_white() {
+        let green = [0.5, 8.0, 0.3];
+        let [r, g, b] = ToneMapping::AgX.apply(green);
+        assert!(g > r && r > b, "{r} {g} {b}");
+        assert!(b > 0.55, "{r} {g} {b}");
+        let [_, _, classic_b] = ToneMapping::Classic.apply(green);
+        assert!(classic_b < 0.35, "{classic_b}");
+        let [r, g, b] = ToneMapping::AgX.apply([20.0, 0.5, 0.2]);
+        assert!(r > 0.99 && g > 0.7 && b > 0.6, "{r} {g} {b}");
+    }
+
+    /// Bright light keeps getting brighter well past 1 (AgX reaches white
+    /// only at about 16), so a sunlit wall and the bright sky behind it stay
+    /// apart where Neutral shows both nearly white.
+    #[test]
+    fn agx_keeps_highlights_apart_further_than_neutral() {
+        let step = |curve: ToneMapping| grey(curve, 4.0) - grey(curve, 2.0);
+        assert!(step(ToneMapping::AgX) > 2.0 * step(ToneMapping::Neutral));
     }
 }

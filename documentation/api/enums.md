@@ -40,7 +40,7 @@ Items: `Circle`, `Spark`, `Smoke`, `Fire`, `Star`, `Magic`
 
 The choices of `Enum.ToneMapping`.
 
-Items: `Classic`, `Neutral`, `Filmic`
+Items: `Classic`, `Neutral`, `Filmic`, `AgX`
 
 ## Enum.EasingStyle
 

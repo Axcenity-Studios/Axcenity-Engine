@@ -310,13 +310,18 @@ pub enum ToneMapping {
     Neutral,
     /// A fitted ACES curve: more contrast, for a cinematic look.
     Filmic,
+    /// AgX, as in Blender: a gentle curve over a wide range of light that
+    /// takes very bright colors toward white, so highlights don't turn neon
+    /// or clip.
+    AgX,
 }
 
 impl ToneMapping {
-    pub const ALL: [ToneMapping; 3] = [
+    pub const ALL: [ToneMapping; 4] = [
         ToneMapping::Classic,
         ToneMapping::Neutral,
         ToneMapping::Filmic,
+        ToneMapping::AgX,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -324,6 +329,7 @@ impl ToneMapping {
             ToneMapping::Classic => "Classic",
             ToneMapping::Neutral => "Neutral",
             ToneMapping::Filmic => "Filmic",
+            ToneMapping::AgX => "AgX",
         }
     }
 

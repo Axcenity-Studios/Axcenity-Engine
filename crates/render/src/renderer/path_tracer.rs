@@ -47,7 +47,7 @@ struct PathTraceUniform {
     /// pixel's (0 starts the sums again), the most bounces.
     counts: [u32; 4],
     /// x: output pixels a side per traced pixel, y: the exposure, z: the
-    /// tone mapping curve (0 Classic, 1 Neutral, 2 Filmic; -1 off), w: unused.
+    /// tone mapping curve (0 Classic, 1 Neutral, 2 Filmic, 3 AgX; -1 off), w: unused.
     settings: [f32; 4],
 }
 

@@ -115,6 +115,7 @@ pub(super) fn tone_mapping(curve: axcenity_core::ToneMapping) -> axcenity_render
         Curve::Classic => axcenity_render::ToneMapping::Classic,
         Curve::Neutral => axcenity_render::ToneMapping::Neutral,
         Curve::Filmic => axcenity_render::ToneMapping::Filmic,
+        Curve::AgX => axcenity_render::ToneMapping::AgX,
     }
 }
 

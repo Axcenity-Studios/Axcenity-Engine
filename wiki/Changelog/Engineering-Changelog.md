@@ -13,6 +13,7 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 
 ## 2026-12-06
 
+- **AgX tone mapping** (`render/src/tone_mapping.rs` `agx`, `post.wgsl` and `path_traced_view.wgsl` `tone_map_agx`; Lighting `ToneMapping` `AgX`, `Enum.ToneMapping.AgX`, the blocks' choice): a fourth curve, Blender's AgX as Filament and three.js run it. It spans light from 0.0002 to 16.3, shows middle grey at half the range and takes blinding colors toward white rather than neon or clipped. No world changes: Classic stays the default and templates keep Neutral. Tested on the CPU (black to black, steady rise, greys grey, middle grey at sRGB 125–131, a blinding green pale, highlights apart five times further than Neutral between 2 and 4) and on the GPU (the composite and the Path Traced view match the CPU copy within 2 levels).
 - **The benchmark's settings table has Grass detail** (`editor-benchmark/src/lib.rs` `changes`): 0e849f19d added `GraphicsSettings::grass_detail` without a row, so the crate's tests stopped compiling (`changes_has_a_row_for_every_setting` names every field on purpose).
 
 - **Far leaves are cut at their cutoff, not hashed** (`render/src/shader.wgsl` `far_cut_threshold`; Paul: far leaves look pixelated): under TAA a far cut-out's threshold drifted to a per-pixel hash so it kept its averaged coverage, but on swaying crowns TAA couldn't settle it and every far tree showed grain. Leaves (Standard cut-outs with translucency) now keep the cutoff; other cut-outs keep the hash. `docs/rendering/textures.md`.
