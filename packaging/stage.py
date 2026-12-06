@@ -12,6 +12,12 @@ the editor looks for it beside itself and copies it into its own data folder.
 The stylized package is also built into the editor; the realistic one's model
 is too big to be.
 
+`samples/` holds the engine's sample projects that Learn and the
+Documentation name (a tutorial's sample, a page's `samples:` list, a link to
+`crates/samples/projects/<name>`): an installed editor opens them from there
+(`start/learn.rs` `find_sample`), copying one into the user's projects folder
+first, so the install folder is never written (Roblox parity RP-22, EA09-01).
+
 `install.json` says how the copy was installed, so the editor knows whether it
 can update itself (`crates/release/src/install.rs`). The stage gets its OS's
 main kind; `packaging/linux/build-packages.sh` rewrites it for the AppImage and
@@ -23,6 +29,7 @@ from __future__ import annotations
 import argparse
 import json
 import platform
+import re
 import shutil
 import stat
 from pathlib import Path
@@ -31,6 +38,9 @@ import fetch_luau_lsp
 
 ROOT = Path(__file__).resolve().parents[1]
 CHARACTERS = ROOT / "assets" / "characters"
+SAMPLES = ROOT / "crates" / "samples" / "projects"
+TUTORIALS = ROOT / "crates" / "editor" / "src" / "start" / "learn" / "tutorials.rs"
+DOCUMENTATION = ROOT / "documentation"
 GUIDES = Path(__file__).resolve().parent / "guides"
 BRAND = ROOT / "assets" / "branding"
 THIRD_PARTY_LICENSES = ("THIRD_PARTY_LICENSES.txt", "THIRD_PARTY_LICENSES.html")
@@ -96,6 +106,49 @@ def stage_character_library(out: Path) -> None:
         copy_file(CHARACTERS / relative, target)
 
 
+def learn_sample_names(
+    tutorials: Path = TUTORIALS, documentation: Path = DOCUMENTATION
+) -> list[str]:
+    """The samples Learn and the Documentation name, sorted: every tutorial's
+    `sample: "<name>"`, every page's `samples: [...]` front matter, and every
+    link to `.../samples/projects/<name>` (as `start/docs/library.rs` reads
+    them)."""
+    names = set(re.findall(r'sample:\s*"([A-Za-z0-9_-]+)"', tutorials.read_text(encoding="utf-8")))
+    for page in sorted(documentation.rglob("*.md")):
+        text = page.read_text(encoding="utf-8")
+        listed = re.search(r"^samples:\s*\[(.*?)\]", text, re.M)
+        if listed:
+            names.update(name.strip() for name in listed.group(1).split(",") if name.strip())
+        names.update(re.findall(r"/samples/projects/([A-Za-z0-9_-]+)", text))
+    return sorted(names)
+
+
+def sample_files(folder: Path) -> list[Path]:
+    """A sample's files, relative to it, without hidden or `local/` folders
+    (caches, AutoRecover and test projects stay out of packages)."""
+    files = []
+    for path in sorted(folder.rglob("*")):
+        relative = path.relative_to(folder)
+        if any(part.startswith(".") or part == "local" for part in relative.parts):
+            continue
+        if path.is_file():
+            files.append(relative)
+    return files
+
+
+def stage_samples(out: Path, root: Path = SAMPLES) -> list[str]:
+    """Copies the samples Learn and the Documentation name into the
+    payload's `samples/`. Fails if one isn't in the source."""
+    names = learn_sample_names()
+    for name in names:
+        folder = root / name
+        if not (folder / "axcenity.json").is_file():
+            raise SystemExit(f"Learn or the Documentation names the sample `{name}`, which isn't in {root}")
+        for relative in sample_files(folder):
+            copy_file(folder / relative, out / "samples" / name / relative)
+    return names
+
+
 def stage(args: argparse.Namespace) -> None:
     out = Path(args.out)
     if out.exists():
@@ -135,6 +188,8 @@ def stage(args: argparse.Namespace) -> None:
         fetch_luau_lsp.fetch(args.os, out / "tools", arch)
 
     stage_character_library(out)
+    staged = stage_samples(out)
+    print(f"staged {len(staged)} samples for Learn")
     shutil.copy2(ROOT / "LICENSE", out / "LICENSE")
     shutil.copy2(ROOT / "NOTICE", out / "NOTICE")
     # The licenses of the Rust libraries in the programs (cargo-about,

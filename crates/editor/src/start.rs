@@ -23,6 +23,7 @@ mod dialogs;
 pub(crate) mod docs;
 mod global;
 mod learn;
+pub(crate) use learn::writable_sample;
 mod nav;
 mod pages;
 mod previews;

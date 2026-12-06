@@ -110,6 +110,14 @@ ThirdPersonController.CrouchSpeedScale: number
 
 0 to 1: how much of WalkSpeed or RunSpeed the character keeps while crouched.
 
+#### SnowSpeedScale
+
+```luau
+ThirdPersonController.SnowSpeedScale: number
+```
+
+0 to 1: how much of the Weather's SnowSlowdown the character feels wading through deep snow (1 by default; 0 isn't slowed).
+
 #### SwimDepth
 
 ```luau

@@ -1,0 +1,4 @@
+category = "fix"
+subsystem = "editor"
+title = "Learn's Open sample works in an installed editor"
+details = "Installed editors now include the sample projects the Learn tutorials and chapters use, so Open sample is no longer greyed out. Opening a sample copies it into Samples in your Axcenity Projects folder first and opens that copy, so your changes are kept and the install folder is never changed."

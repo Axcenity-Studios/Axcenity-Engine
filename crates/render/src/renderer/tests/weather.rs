@@ -207,11 +207,53 @@ fn weather_field_shelters_roof_and_manual_interior_from_snow() {
         cells: roof_cells,
         prints: None,
         far: None,
+        shelter: None,
     }));
     let sheltered_top = pixel_at(&mut renderer, &list, TOP);
     assert_eq!(
         sheltered_top, bare_top,
         "a roof above the block keeps its top completely bare"
+    );
+
+    // Snow that slants in under the roof's edge (`weather_cell_drift`,
+    // the scene's `weather/roof_drift.rs`: all of it, code 14) lies under it.
+    let shelter_step = 1_048_576.0;
+    let drifted = vec![[12.0, 0.0, 0.0, 14.0 * shelter_step]; (size * size) as usize];
+    list.weather_field = Some(std::sync::Arc::new(crate::WeatherField {
+        origin: [-8.0, -8.0],
+        cell_size: 1.0,
+        size,
+        cells: drifted,
+        prints: None,
+        far: None,
+    }));
+    let drifted_top = pixel_at(&mut renderer, &list, TOP);
+    assert!(
+        brightness(drifted_top).abs_diff(brightness(snowy_top)) <= 6,
+        "drift under the roof's edge: {drifted_top:?} against {snowy_top:?}"
+    );
+
+    // Solid cells (a wall's, code 15) are left out of the blend: the top
+    // lies halfway between a solid column of cells and an open one, and
+    // takes the open one's snow, not half of it.
+    let mut walled = vec![[-1.0e9, 0.0, 0.0, 0.0]; (size * size) as usize];
+    for (index, cell) in walled.iter_mut().enumerate() {
+        if index % size as usize == 7 {
+            *cell = [12.0, 0.0, 0.0, 15.0 * shelter_step];
+        }
+    }
+    list.weather_field = Some(std::sync::Arc::new(crate::WeatherField {
+        origin: [-8.0, -8.0],
+        cell_size: 1.0,
+        size,
+        cells: walled,
+        prints: None,
+        far: None,
+    }));
+    let walled_top = pixel_at(&mut renderer, &list, TOP);
+    assert!(
+        brightness(walled_top).abs_diff(brightness(snowy_top)) <= 6,
+        "beside a wall's cells: {walled_top:?} against {snowy_top:?}"
     );
 
     // Manual exterior override (+1.0) forces snow even under the roof.
@@ -223,6 +265,7 @@ fn weather_field_shelters_roof_and_manual_interior_from_snow() {
         cells: forced_exterior,
         prints: None,
         far: None,
+        shelter: None,
     }));
     let forced_top = pixel_at(&mut renderer, &list, TOP);
     assert!(
@@ -239,6 +282,7 @@ fn weather_field_shelters_roof_and_manual_interior_from_snow() {
         cells: forced_interior,
         prints: None,
         far: None,
+        shelter: None,
     }));
     let interior_top = pixel_at(&mut renderer, &list, TOP);
     assert_eq!(
@@ -290,6 +334,7 @@ fn the_far_field_shelters_what_the_near_field_doesnt_reach() {
                 key: 1,
                 version: 1,
             }),
+            shelter: None,
         }
     };
     // The near field 40 units away: the far field's roof shelters the top.
@@ -309,6 +354,16 @@ fn the_far_field_shelters_what_the_near_field_doesnt_reach() {
 /// weather field whose cells west of x = 0 are under a whole canopy (the
 /// field's channel 1 at `CANOPY_CODE`) and east of it open.
 fn floor_half_under_a_crown(renderer: &mut TextureRenderer, snow: f32) -> Vec<u8> {
+    floor_half_under_a_crown_with(renderer, snow, crate::DEFAULT_SNOW_SHARES)
+}
+
+/// [`floor_half_under_a_crown`] with the snow's shares in the open and
+/// under a whole canopy (`Weather::snow_shares`).
+fn floor_half_under_a_crown_with(
+    renderer: &mut TextureRenderer,
+    snow: f32,
+    snow_shares: [f32; 2],
+) -> Vec<u8> {
     let mut list = list_of(vec![DrawItem {
         transform: Mat4::from_scale_rotation_translation(
             Vec3::new(200.0, 1.0, 200.0),
@@ -333,6 +388,7 @@ fn floor_half_under_a_crown(renderer: &mut TextureRenderer, snow: f32) -> Vec<u8
         wetness: 0.0,
         snow,
         snow_thickness: 0.3,
+        snow_shares,
         ..Weather::default()
     };
     let size = 64u32;
@@ -349,6 +405,7 @@ fn floor_half_under_a_crown(renderer: &mut TextureRenderer, snow: f32) -> Vec<u8
         cells,
         prints: None,
         far: None,
+        shelter: None,
     }));
     renderer.render(&list).unwrap();
     renderer.read_pixels()
@@ -404,6 +461,48 @@ fn snow_under_a_crown_lies_in_patches_and_not_as_a_grey_coat() {
     assert!(grey(&west) < 0.3, "{} of it is grey", grey(&west));
 }
 
+/// A Climate's spring: the sun has melted the open's snow while the
+/// crowns' shade keeps theirs (`Weather::snow_shares`, lighting.wgsl's
+/// `weather_open_shares`), so the snow lies under the crown and not beside
+/// it, the other way round from winter.
+#[test]
+fn a_climates_shade_keeps_its_snow_after_the_open_has_melted() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    let bare = floor_half_under_a_crown(&mut renderer, 0.0);
+    let spring = floor_half_under_a_crown_with(&mut renderer, 1.0, [0.0, 1.0]);
+    let side = SIZE as usize;
+    let half = |pixels: &[u8], west: bool| -> u32 {
+        median(
+            (0..side * side)
+                .filter(|i| {
+                    let x = i % side;
+                    if west {
+                        x < side / 2 - 6
+                    } else {
+                        x > side / 2 + 6
+                    }
+                })
+                .map(|i| brightness(pixels[i * 4..][..4].try_into().unwrap()))
+                .collect(),
+        )
+    };
+    let bare_ground = half(&bare, false);
+    assert!(
+        half(&spring, true) > bare_ground + 300,
+        "the shade is snowy: {} over {bare_ground}",
+        half(&spring, true)
+    );
+    assert!(
+        half(&spring, false) <= bare_ground + 20,
+        "the open has melted: {} against {bare_ground}",
+        half(&spring, false)
+    );
+}
+
 /// A wide terrain of grey-green ground seen from straight above, 16 units
 /// across, with a weather field whose cell at each `x` (the cell's middle)
 /// is `cell(x)`.
@@ -457,8 +556,56 @@ fn terrain_ground_with(cell: impl Fn(f32) -> [f32; 4]) -> DrawList {
         cells,
         prints: None,
         far: None,
+        shelter: None,
     }));
     list
+}
+
+/// Fallen leaves (`Season::litter`) lie on the ground as reds, oranges and
+/// browns over its grey-green, and snow covers them.
+#[test]
+fn leaf_litter_lies_on_the_ground_and_snow_covers_it() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    let open = |_x: f32| [-1.0e9, 0.0, 0.0, 0.0];
+    // How much redder than green the ground is, at its median.
+    let mut warmth = |list: &DrawList| -> i32 {
+        renderer.render(list).unwrap();
+        let pixels = renderer.read_pixels();
+        let mut values: Vec<i32> = pixels
+            .chunks(4)
+            .map(|p| i32::from(p[0]) - i32::from(p[1]))
+            .collect();
+        values.sort_unstable();
+        values[values.len() / 2]
+    };
+    let bare = warmth(&terrain_ground_with(open));
+    let mut littered = terrain_ground_with(open);
+    littered.season.litter = 1.0;
+    littered.season.litter_fresh = 1.0;
+    let leaves = warmth(&littered);
+    assert!(
+        leaves > bare + 8,
+        "leaves warm the ground: {leaves} against {bare}"
+    );
+    let mut old = littered.clone();
+    old.season.litter_fresh = 0.0;
+    let brown = warmth(&old);
+    assert!(brown > bare, "old leaves are brown: {brown} against {bare}");
+    let mut snowy = littered.clone();
+    snowy.weather = Weather {
+        snow: 1.0,
+        snow_thickness: 0.3,
+        ..Weather::default()
+    };
+    let covered = warmth(&snowy);
+    assert!(
+        covered < leaves - 8,
+        "snow covers them: {covered} against {leaves}"
+    );
 }
 
 /// On the ground (a terrain), the bare ground between the patches of snow
@@ -622,6 +769,7 @@ fn rain_runs_down_a_trunk_under_its_crown() {
             cells: vec![[-1.0e9, canopy, 0.0, 0.0]; (size * size) as usize],
             prints: None,
             far: None,
+            shelter: None,
         }))
     };
     let mut list = block_on_floor();
@@ -668,6 +816,7 @@ fn snow_footprints_visibly_compact_snow() {
         cells: open,
         prints: None,
         far: None,
+        shelter: None,
     }));
     let untouched = pixel_at(&mut renderer, &list, TOP);
 
@@ -680,6 +829,7 @@ fn snow_footprints_visibly_compact_snow() {
         cells: stamped,
         prints: None,
         far: None,
+        shelter: None,
     }));
     let compressed = pixel_at(&mut renderer, &list, TOP);
     assert!(
@@ -792,6 +942,7 @@ fn snow_settles_round_a_plants_foot_and_not_up_its_side() {
         cells: vec![[0.0, 0.0, 0.0, 0.0]; (size * size) as usize],
         prints: None,
         far: None,
+        shelter: None,
     }));
     let snowy = [
         pixel_at(&mut renderer, &list, foot),
@@ -961,6 +1112,7 @@ fn snow_lifts_nothing_under_shelter_and_draws_no_skirt_in_clear_weather() {
         cells: vec![[30.0, 0.0, 0.0, 0.0]; (size * size) as usize],
         prints: None,
         far: None,
+        shelter: None,
     }));
     let (sheltered, _) = above_the_block(&mut renderer, &list);
     assert_eq!(sheltered, sky, "no snow, no slab under a roof");
@@ -1004,6 +1156,7 @@ fn roof_over_everything() -> std::sync::Arc<crate::WeatherField> {
         cells: vec![[12.0, 0.0, 0.0, 0.0]; (size * size) as usize],
         prints: None,
         far: None,
+        shelter: None,
     })
 }
 
@@ -1216,6 +1369,11 @@ fn the_frame_takes_the_nearest_weather_boxes_in_order_and_none_in_clear_weather(
     let graphics = EffectiveGraphics::default();
     let clear = frame_uniform(&list, 1.0, &graphics);
     assert_eq!(clear.precipitation[2], 0.0, "no weather, no boxes");
+    assert_eq!(
+        clear.climate,
+        [1.0, 0.35, 0.0, 0.0],
+        "the snow's shares default to a whole share in the open, 0.35 under crowns"
+    );
 
     list.weather.snow = 1.0;
     let frame = frame_uniform(&list, 1.0, &graphics);
@@ -1297,6 +1455,7 @@ fn field_with_a_square_print(fill: f32, key: u64) -> crate::WeatherField {
             }),
         }),
         far: None,
+        shelter: None,
     }
 }
 

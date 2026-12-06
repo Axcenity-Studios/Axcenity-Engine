@@ -465,6 +465,15 @@ fn described_fields_and_methods_exist() {
         ("GuiService", "game:GetService('GuiService')"),
         ("HttpService", "game:GetService('HttpService')"),
         ("DataService", "game:GetService('DataService')"),
+        ("DatabaseService", "game:GetService('DatabaseService')"),
+        (
+            "Store",
+            "game:GetService('DatabaseService'):GetStore('sample')",
+        ),
+        (
+            "Ranking",
+            "game:GetService('DatabaseService'):GetRanking('sample')",
+        ),
         ("ConsoleService", "game:GetService('ConsoleService')"),
         (
             "DataTable",

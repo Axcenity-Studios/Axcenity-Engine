@@ -839,3 +839,120 @@ fn a_boots_print_carries_the_way_its_tread_runs_and_a_crates_does_not() {
     );
     assert_eq!(tread(6.5, 6.5), 0.0, "a crate's print has none");
 }
+
+/// Paul's Overgrown Street audit (2026-12-06): wading through snow up to
+/// the thigh left two furrows with a ridge of untouched snow standing
+/// between them. Deeper than the knee, the legs push the snow between the
+/// feet aside too: one trench, its floor shallower than the steps, its
+/// walls slumped. Snow below the knee keeps two furrows.
+#[test]
+fn wading_through_deep_snow_leaves_one_trench_and_no_ridge() {
+    let walk = |thickness: f64| {
+        let (mut world, _) = snowy_world(thickness);
+        let (_, [left, right]) = posed_character(&mut world);
+        let mut state = state_at(Vec3::new(0.0, 5.0, 0.0));
+        // Feet in turn, a stride of 1.5 units toward -Z, each swinging
+        // through the snow half a unit up while the other is planted.
+        let mut planted = [0.0f32, 1.5];
+        place_foot(&mut world, left, [-0.4, 0.25, planted[0]], 0.0);
+        place_foot(&mut world, right, [0.4, 0.25, planted[1]], 0.0);
+        update(&mut state, &world, 0.016);
+        for stride in 0..4 {
+            let (moving, socket, x) = if stride % 2 == 0 {
+                (1, right, 0.4)
+            } else {
+                (0, left, -0.4)
+            };
+            let from = planted[moving];
+            let to = planted[1 - moving] - 1.5;
+            for step in 1..=6 {
+                let z = from + (to - from) * step as f32 / 6.0;
+                place_foot(&mut world, socket, [x, 0.75, z], 0.0);
+                update(&mut state, &world, 0.016);
+            }
+            place_foot(&mut world, socket, [x, 0.25, to], 0.0);
+            update(&mut state, &world, 0.016);
+            planted[moving] = to;
+        }
+        state
+    };
+    let at = |state: &WeatherState, x: f32, z: f32| state.prints.pressed_at(x, z);
+
+    // Snow 2 units deep on a character 5 tall (Paul's SnowThickness 2).
+    let deep = walk(2.0);
+    for z in [-1.0, -2.0, -3.0, -4.0] {
+        let middle = at(&deep, 0.0, z);
+        let furrow = at(&deep, 0.4, z).max(at(&deep, -0.4, z));
+        eprintln!("z = {z}: middle {middle}, furrow {furrow}");
+        assert!(
+            middle > 0.5,
+            "no ridge between the feet at z = {z}: {middle}"
+        );
+        assert!(
+            middle <= furrow + 1e-3,
+            "the furrows are as deep: {middle} {furrow}"
+        );
+    }
+    // The steps are deeper than the trench's floor.
+    assert!(at(&deep, -0.4, -1.67) > at(&deep, 0.0, -1.67) + 0.05);
+    // No wider than the feet apart and a little more.
+    assert_eq!(at(&deep, 1.2, -2.0), 0.0);
+    assert_eq!(at(&deep, -1.2, -2.0), 0.0);
+
+    // Below the knee (a unit): two furrows, the snow between them stands.
+    let knee = walk(1.0);
+    assert_eq!(at(&knee, 0.0, -2.0), 0.0, "{}", at(&knee, 0.0, -2.0));
+}
+
+/// Paul's Overgrown Street audit (2026-12-06): feet went into the snow
+/// without disturbing it. A step throws a little powder up and ahead, a
+/// foot ploughing through deep snow throws some every so often, and the
+/// powder falls and is gone within a second.
+#[test]
+fn steps_and_ploughing_feet_kick_up_powder_that_settles() {
+    let (mut world, _) = snowy_world(1.0);
+    let (_, [left, right]) = posed_character(&mut world);
+    place_foot(&mut world, left, [-0.4, 0.25, 0.0], 0.0);
+    place_foot(&mut world, right, [0.4, 1.5, 1.5], 0.0);
+    let camera = Vec3::new(0.0, 5.0, 0.0);
+    let eye = Camera {
+        position: camera,
+        look_at: camera + Vec3::NEG_Z,
+        fov_y_degrees: 50.0,
+    };
+    let mut state = state_at(camera);
+    update(&mut state, &world, 0.016);
+    // The planted left foot's step threw some powder, from the snow's top.
+    let thrown = state.puffs.len();
+    assert!(thrown >= 5, "a step's powder: {thrown}");
+    assert!(
+        state
+            .puffs
+            .iter()
+            .all(|puff| (puff.position.y - 1.0).abs() < 0.3)
+    );
+    let sprites = state.sprites(eye).len();
+
+    // The right foot ploughs 3 units through the snow: powder every 0.6
+    // units or so, ahead of it (toward -Z).
+    let before = state.puffs.len();
+    for step in 1..=10 {
+        let z = 1.5 - 0.3 * step as f32;
+        place_foot(&mut world, right, [0.4, 0.75, z], 0.0);
+        update(&mut state, &world, 0.016);
+    }
+    let ploughed = state.puffs.len() - before;
+    assert!(ploughed >= 15, "ploughing's powder: {ploughed}");
+    let ahead = state.puffs[before..]
+        .iter()
+        .filter(|puff| puff.velocity.z < 0.0)
+        .count();
+    assert!(ahead * 3 > ploughed * 2, "{ahead} of {ploughed} ahead");
+    assert!(state.sprites(eye).len() > sprites, "they're drawn");
+
+    // Standing still, a second on, it has all settled.
+    for _ in 0..70 {
+        update(&mut state, &world, 0.016);
+    }
+    assert!(state.puffs.is_empty(), "{}", state.puffs.len());
+}

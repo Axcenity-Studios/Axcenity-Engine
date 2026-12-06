@@ -155,9 +155,10 @@ fn unit_or_zero(v: vec3<f32>) -> vec3<f32> {
 
 // Where `world` is bent by the frame's wind: `swayed_by` (sway.wgsl) at
 // this frame's time, by the corner's `foliage` data (`corner_foliage`):
-// its shares of the lean and the flutter.
+// its shares of the lean and the flutter, and by as much of the wind as
+// reaches it past what shelters it (lighting.wgsl's `wind_open`).
 fn swayed(world: vec3<f32>, sway: vec4<f32>, foliage: vec4<f32>) -> vec3<f32> {
-    return swayed_by(world, sway, frame.clock, foliage.yz);
+    return swayed_by(world, sway, frame.clock, foliage.yz, wind_open(world));
 }
 
 // Per draw item. Must match `InstanceRaw` in renderer.rs.
@@ -1048,7 +1049,7 @@ fn lit_pixel(
         // itself, so screen-space occlusion counts for a share of its strength.
         color = lit_leaf(in, shaded, geometric, metalness, roughness,
             mapped * pow(screen, LEAF_SCREEN_OCCLUSION) * baked, dielectric, solid, maps.shading.y,
-            maps.shading.z > 0.5, deciduous_leaf());
+            maps.shading.z > 0.5, deciduous_leaf(), season_shift());
     } else {
         standard = true;
         // Bump shadowing only with a normal map (`maps.settings.x`, its
@@ -1144,6 +1145,11 @@ const CANOPY_LIFT: f32 = 0.3;
 // Rough enough, a leaf seen edge-on doesn't mirror a white sky as grey.
 const LEAF_ROUGHNESS_OUTSIDE: f32 = 0.72;
 const LEAF_ROUGHNESS_INSIDE: f32 = 0.9;
+// How rough a glossy leaf (ivy, `Material::glossy_leaf`) is at least: a
+// waxy sheen, not a mirror, and rough enough that the light probes darken
+// its reflection of the sky (`SKY_SEEN_ROUGHNESS`). Smoother, ivy in a
+// room no reflection probe covers mirrored the open sky and shone white.
+const GLOSSY_LEAF_ROUGHNESS: f32 = 0.45;
 // How far what lies on a leaf (rain, snow) follows its crown's shape and
 // not its own card's, and how much further up the outside of a crown faces
 // for it: snow caps a bush.
@@ -1220,6 +1226,13 @@ fn deciduous_leaf() -> bool {
         && maps.shading.z < 0.5 && maps.shading.w < 0.5;
 }
 
+// How much earlier (up to 1) or later (down to -1) a deciduous leaf's
+// species turns (`Material::season_shift`, carried in `Maps::shading.w`
+// at 0.4 a whole shift, below evergreen's 1).
+fn season_shift() -> f32 {
+    return clamp(maps.shading.w * 2.5, -1.0, 1.0);
+}
+
 // Whether a corner of a cluster with shade mask `mask` (a tree's foliage
 // data, below 0 for none) has fallen: the clusters whose mask is under the
 // share fallen (`frame.season.y`). Only a tree with the data drops leaves.
@@ -1246,12 +1259,15 @@ fn season_colour(color: vec3<f32>, like: vec3<f32>, brightness: f32) -> vec3<f32
 // plant's dry to straw; spring's leaves come in light. `deciduous` is
 // `deciduous_leaf()`, asked by the caller: grass (grass.wgsl) has no `maps`
 // bound, and a pipeline whose shader reads it fails to build.
-fn seasoned_leaf(color: vec3<f32>, mask: f32, middle: vec3<f32>, tall: f32, deciduous: bool)
-    -> vec3<f32> {
-    let season = frame.season;
+fn seasoned_leaf(color: vec3<f32>, mask: f32, middle: vec3<f32>, tall: f32, deciduous: bool,
+    shift: f32) -> vec3<f32> {
+    var season = frame.season;
     if !deciduous || all(season == vec4<f32>(0.0)) {
         return color;
     }
+    // A species that feels the cold sooner turns sooner: twice as far
+    // along at a shift of 1, half at -1 (`season_shift`).
+    season.x = saturate(season.x * exp2(shift));
     let plant = fract(sin(vec2<f32>(dot(middle.xz, vec2<f32>(7.131, 3.717)),
         dot(middle.xz, vec2<f32>(5.393, 9.271)))) * 43758.5453);
     let cluster = select(plant.y, mask, mask >= 0.0);
@@ -1326,11 +1342,15 @@ fn lit_leaf(
     solid: bool,
     amount: f32,
     // A leaf with a sheen of its own (ivy; `Material::glossy_leaf`): at its
-    // own roughness, not raised to a leaf's least.
+    // own roughness, raised only to `GLOSSY_LEAF_ROUGHNESS`, not to a leaf's
+    // least.
     glossy_leaf: bool,
     // A leaf the Season turns and drops (`deciduous_leaf`); false for grass,
     // which dries by its own `dry`.
     deciduous: bool,
+    // How much earlier (up to 1) or later (down to -1) its species turns
+    // (`season_shift`; 0 for grass).
+    shift: f32,
 ) -> vec3<f32> {
     let canopy = leaf_canopy(in.world_position, in.item_middle, in.item_half_size, shaded.normal);
     let low = 1.0 - smoothstep(LEAF_GROUND_HEIGHTS.x, LEAF_GROUND_HEIGHTS.y,
@@ -1345,7 +1365,7 @@ fn lit_leaf(
     let far = normalize(away + vec3<f32>(0.0, LEAF_SKY_WRAP, 0.0));
     let base_color = seasoned_leaf(leaf_tone(normalize(in.normal), in.world_position,
         shaded.base_color, in.foliage.y, in.item_middle, 1.0 - low), in.foliage.y, in.item_middle,
-        1.0 - low, deciduous);
+        1.0 - low, deciduous, shift);
     // Darker toward its foot, where the plant shades itself, and deep in
     // its crown; a tree with its own baked occlusion (foliage W3b) has that
     // in `occlusion` already, worked out from its crown's real shape.
@@ -1354,9 +1374,9 @@ fn lit_leaf(
     let open = select(mix(CANOPY_DEPTH_SHADE, 1.0, canopy.openness)
         * mix(mix(LEAF_FOOT_SHADE, LEAF_FOOT_SHADE_LOW, low), 1.0,
             smoothstep(0.0, LEAF_FOOT_REACH, up_it)), 1.0, in.foliage.y >= 0.0);
-    let rough = select(max(roughness,
-        mix(LEAF_ROUGHNESS_INSIDE, LEAF_ROUGHNESS_OUTSIDE, canopy.openness)), roughness,
-        glossy_leaf);
+    let rough = max(roughness, select(
+        mix(LEAF_ROUGHNESS_INSIDE, LEAF_ROUGHNESS_OUTSIDE, canopy.openness),
+        GLOSSY_LEAF_ROUGHNESS, glossy_leaf));
     // Rain and snow lie on the plant, not on each card of it: on the top of
     // its crown, the way the crown faces there, and more on the cards that
     // face up themselves. No water stands on leaves.
@@ -1684,8 +1704,9 @@ fn vs_motion(@builtin(vertex_index) index: u32, @location(0) position: vec3<f32>
     let world = vec4<f32>(swayed((model * vec4<f32>(posed.position, 1.0)).xyz, instance.sway,
         foliage), 1.0);
     let was = previous_corner(index, instance.skin, position);
-    let world_before = vec4<f32>(swayed_by((previous * vec4<f32>(was, 1.0)).xyz, instance.sway,
-        motion_view.previous_clock, foliage.yz), 1.0);
+    let rest_before = (previous * vec4<f32>(was, 1.0)).xyz;
+    let world_before = vec4<f32>(swayed_by(rest_before, instance.sway,
+        motion_view.previous_clock, foliage.yz, wind_open(rest_before)), 1.0);
     var out: MotionOut;
     // A deciduous leaf's fade comes `MOTION_SHEDS` up (the pass has no
     // material): a fallen one has no motion to give.

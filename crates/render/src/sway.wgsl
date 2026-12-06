@@ -21,7 +21,7 @@ const SWAY_WIND: f32 = 20.0;
 // as `Frame::clock` (the time, then the wind), so the motion pass can bend
 // a plant as it was last frame too.
 fn swayed_at(world: vec3<f32>, sway: vec4<f32>, clock: vec4<f32>) -> vec3<f32> {
-    return swayed_by(world, sway, clock, vec2<f32>(-1.0, 1.0));
+    return swayed_by(world, sway, clock, vec2<f32>(-1.0, 1.0), 1.0);
 }
 
 // `swayed_at` for a corner with weights of its own (a plant's foliage
@@ -29,13 +29,18 @@ fn swayed_at(world: vec3<f32>, sway: vec4<f32>, clock: vec4<f32>) -> vec3<f32> {
 // place of its height's (below 0: by its height, stiff at the foot), and
 // `weights.y` (0 to 1) its share of the flutter. Neither goes past what
 // its height would give at the top, so `Sway::reach` still bounds it.
-fn swayed_by(world: vec3<f32>, sway: vec4<f32>, clock: vec4<f32>, weights: vec2<f32>)
-    -> vec3<f32> {
+// `open` (0 to 1) is how much of the wind reaches the corner: less behind
+// a wall or a house upwind of it (lighting.wgsl's `wind_open`, climate
+// stage 4), where it leans and flutters that much less; the gusts and
+// waves keep the open wind's pace, so a plant half in shelter stays one.
+fn swayed_by(world: vec3<f32>, sway: vec4<f32>, clock: vec4<f32>, weights: vec2<f32>,
+    open: f32) -> vec3<f32> {
     let wind = clock.yw;
     let speed = length(wind);
+    let felt = clamp(open, 0.0, 1.0);
     // Still: no lean and no flutter (fract(sway.w); its whole part is the
-    // decal role), or no wind.
-    if (sway.z <= 0.0 && fract(sway.w) <= 0.0) || speed < 1e-3 {
+    // decal role), no wind, or none of it reaching here.
+    if (sway.z <= 0.0 && fract(sway.w) <= 0.0) || speed < 1e-3 || felt <= 0.0 {
         return world;
     }
     let up = clamp((world.y - sway.x) * sway.y, 0.0, 1.0);
@@ -43,7 +48,7 @@ fn swayed_by(world: vec3<f32>, sway: vec4<f32>, clock: vec4<f32>, weights: vec2<
     // own weight says (out along a tree's limbs).
     let bend = select(up * up, min(weights.x, 1.0), weights.x >= 0.0);
     let time = clock.x;
-    let lean = SWAY_LEAN * sway.z / abs(sway.y) * (1.0 - exp(-speed / SWAY_WIND));
+    let lean = SWAY_LEAN * sway.z / abs(sway.y) * (1.0 - exp(-speed / SWAY_WIND)) * felt;
     let gust = cloud_noise2((world.xz - wind * time) * 0.03);
     let flutter = sin(time * (1.7 + speed * 0.05) + dot(world.xz, vec2<f32>(0.21, 0.17)));
     let along = lean * bend * (0.7 + 0.5 * gust + 0.15 * flutter);
@@ -51,7 +56,7 @@ fn swayed_by(world: vec3<f32>, sway: vec4<f32>, clock: vec4<f32>, weights: vec2<
     // Bending lowers the top a little, so the plant keeps its length.
     let drop = 0.5 * along * along * sway.y;
     var moved = vec3<f32>(offset.x, -drop, offset.y);
-    let shiver = fract(sway.w) * clamp(weights.y, 0.0, 1.0);
+    let shiver = fract(sway.w) * clamp(weights.y, 0.0, 1.0) * felt;
     if shiver > 0.0 {
         // Quick waves, out of step between leaves: position decides the
         // phase, so a card keeps its shape and its neighbour doesn't match.

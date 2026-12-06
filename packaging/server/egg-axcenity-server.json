@@ -108,6 +108,15 @@
             "user_viewable": true,
             "user_editable": true,
             "rules": "required|integer|between:0,86400"
+        },
+        {
+            "name": "Store file",
+            "description": "The SQLite file DatabaseService keeps lasting game data in, relative to the server's files. Give every server of a game the same file to share it.",
+            "env_variable": "AXC_STORE_PATH",
+            "default_value": "data/store.sqlite3",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string|max:255"
         }
     ]
 }

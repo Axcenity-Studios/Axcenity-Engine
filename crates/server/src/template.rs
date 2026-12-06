@@ -39,6 +39,8 @@ pub struct WorldTemplate {
     /// `--script-memory`, in MiB (0: no limit).
     pub script_memory: Option<usize>,
     pub save_folder: Option<PathBuf>,
+    /// `--store`: the DatabaseService file, if not the save folder's.
+    pub store: Option<PathBuf>,
     /// `--character-authority`'s `Players.CharacterAuthority`.
     pub character_authority: Option<String>,
     /// `--max-players` (a multi-room server's `--players-per-room`).
@@ -90,6 +92,7 @@ impl WorldTemplate {
         }
         scripts.set_assets(self.assets.clone());
         scripts.set_save_folder(self.save_folder.clone());
+        scripts.set_store_path(self.store.clone());
         scripts.set_input_map(self.input_map.clone());
         for (path, source) in &self.code {
             scripts.know_code(path, source);
@@ -97,7 +100,7 @@ impl WorldTemplate {
         scripts.set_levels(&self.start_level, &self.start_level, levels);
         for script in &self.scripts {
             scripts.start_script(&mut world, script.instance, &script.path, &script.source);
-            crate::print_output(&mut scripts);
+            crate::print_output(&mut scripts, start.id.as_deref());
         }
         let players = world.players();
         if let Some(authority) = &self.character_authority {
@@ -153,6 +156,7 @@ pub fn from_project(
         assets,
         script_memory: None,
         save_folder: None,
+        store: None,
         character_authority: None,
         max_players: None,
     }

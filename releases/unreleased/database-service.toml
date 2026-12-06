@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "scripting"
+title = "DatabaseService: lasting game data that a game's servers share"
+details = "Server scripts can keep data that outlives the server: game:GetService(\"DatabaseService\"):GetStore(name) gives Get, Set, Update, Increment, Remove, GetVersions, Lock and Unlock, and GetRanking(name) gives leaderboards with Set, Get, Remove and GetTop. Calls wait without freezing the game. Every key keeps its last 10 versions, Update retries when another server wrote first, and Increment adds atomically, so two servers sharing one store never lose a write. The default store is a SQLite file in the game's saves folder; dedicated servers pick a file with --store or AXC_STORE_PATH so every server or room of a game can share it. Client scripts can't reach it."
+features = ["scripting.scripts", "networking.dedicated-server"]
+fixes = []
+introduces_issues = []
+prs = [812]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -155,6 +155,7 @@ def check_payload(folder: Path, host: str, players: dict) -> None:
     check_luau_lsp(folder, host)
     library = folder / "assets" / "characters"
     need((library / "catalogue.json").is_file(), f"`{library}` has no character library (Character Studio)")
+    check_samples(folder)
     marker = folder / "install.json"
     if marker.is_file():
         kinds = ("windows-setup", "linux-tarball", "appimage", "deb", "rpm", "pacman", "macos-dmg")
@@ -163,6 +164,20 @@ def check_payload(folder: Path, host: str, players: dict) -> None:
         except ValueError:
             kind = None
         need(kind in kinds, f"`{marker}` doesn't name an install kind: {kind!r}")
+
+
+def check_samples(folder: Path) -> None:
+    """Every sample Learn and the Documentation name is in `samples/`, so
+    their Open sample buttons work in an installed editor (RP-22)."""
+    sys.path.insert(0, str(ROOT / "packaging"))
+    import stage
+
+    missing = [
+        name
+        for name in stage.learn_sample_names()
+        if not (folder / "samples" / name / "axcenity.json").is_file()
+    ]
+    need(not missing, f"`{folder}/samples` lacks samples Learn names: {', '.join(missing)}")
 
 
 def check_luau_lsp(folder: Path, host: str) -> None:

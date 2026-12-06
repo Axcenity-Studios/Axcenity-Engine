@@ -608,6 +608,7 @@ mod tests {
                 }),
             }),
             far: None,
+            shelter: None,
         }
     }
 
