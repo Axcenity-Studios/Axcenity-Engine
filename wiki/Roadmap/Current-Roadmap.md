@@ -106,6 +106,10 @@ R15 is built: sculpt brushes and the Mesh Filter (#317), masks saved (#322), `_C
 
 `docs/research/feature-expansion/README.md` is the central roadmap for AE-01 to AE-18 (gameplay framework, NPC AI, localization, audio, cameras, diagnostics, accessibility, platforms, procedural levels, multiplayer production, online services, publishing, modding, rendering, 2D, web, onboarding, reference games). Phase 0 (2026-12-02) classified every requested feature against the code (`docs/research/feature-expansion/inventory.md`) and mapped overlap with the physics program (AP), cross-platform (AXP), Shield, R19 and R23–R29 (`docs/research/feature-expansion/assessment.md`). **Approved 2026-12-02** with every recommended option of AE-D1 to AE-D14: AE-00 prerequisites from R24/R25 first, then AE-01.
 
+## Roblox parity (Paul's request of 2026-12-06)
+
+`docs/research/roblox-parity.md`: sixteen areas classified (Surpasses, Meets, Partial, Missing, Unverified, N/A) against Roblox's engine API and Studio; gaps RP-01 to RP-27, each pointing at the plan that owns it (AE, AP, AXP, EA, R19) or new; order: prove two-computer multiplayer (RP-01) and fix Learn's samples first, then a persistence seam with SQLite by default (RP-02), scriptable teleports (RP-04) and cross-server messages (RP-03), then SurfaceGui/ViewportFrame-style UI, beams and trails, drag interaction, Explosion and the missing constraints. **Assessment only; waiting for Paul's review.**
+
 ## Import formats and extensibility (Paul's priority 7, 2026-11-14)
 
 `docs/research/import-formats-and-plugins.md`: OBJ read directly through `ufbx` (P7.1), USD converted to `.glb` on import by an editor-only `convert` crate ([ADR-0027](../Architecture/Architecture-Decisions/ADR-0027-Convert-New-Model-Formats-To-glTF-On-Import.md), P7.2), mesh import presets (P7.3), plugin API 3 (P7.4); Alembic deferred until a geometry-cache workflow needs it (P7.5), USD animation later (P7.6), native extensions deferred.

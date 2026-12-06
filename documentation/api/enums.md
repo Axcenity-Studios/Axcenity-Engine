@@ -238,7 +238,25 @@ Items: `Inverse`, `Linear`, `LinearSquare`, `InverseTapered`
 
 The choices of `Enum.Precipitation`.
 
-Items: `None`, `Rain`, `Snow`
+Items: `None`, `Rain`, `Snow`, `Sleet`
+
+## Enum.Season
+
+The choices of `Enum.Season`.
+
+Items: `Spring`, `Summer`, `Autumn`, `Winter`
+
+## Enum.ClimateBiome
+
+The choices of `Enum.ClimateBiome`.
+
+Items: `TemperateForest`, `Boreal`, `Alpine`, `Arid`
+
+## Enum.ClimateLengthUnit
+
+The choices of `Enum.ClimateLengthUnit`.
+
+Items: `GameDays`, `RealMinutes`
 
 ## Enum.SplineTangentMode
 

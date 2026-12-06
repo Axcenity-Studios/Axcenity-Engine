@@ -43,6 +43,161 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.",
     ),
     (
+        ClassName::Climate,
+        "Enabled",
+        "Runs the climate during Play (true by default). When false, the Weather and Season stay as they are set.",
+    ),
+    (
+        ClassName::Climate,
+        "Biome",
+        "The preset seasons (`Enum.ClimateBiome`) for every season without a ClimateSeason of its own: TemperateForest (the default), Boreal, Alpine or Arid. Setting it changes the seasons that have no ClimateSeason; Climate:ApplyBiome also rewrites the ClimateSeasons.",
+    ),
+    (
+        ClassName::Climate,
+        "Day",
+        "Game days since the first spring began; the fraction is the time of day (0.25 is 06:00, the default, 0.5 noon). It moves on by itself during Play while ClockRunning is on. Set it to jump to another day.",
+    ),
+    (
+        ClassName::Climate,
+        "DayLength",
+        "How many real seconds a game day takes (1200, twenty minutes, by default).",
+    ),
+    (
+        ClassName::Climate,
+        "ClockRunning",
+        "Whether Day moves on by itself during Play (true by default). When false, the time stands still but the climate still drives the Weather and Season for that moment.",
+    ),
+    (
+        ClassName::Climate,
+        "LengthUnit",
+        "How a ClimateSeason's Length reads (`Enum.ClimateLengthUnit`): GameDays (the default) or RealMinutes.",
+    ),
+    (
+        ClassName::Climate,
+        "Seed",
+        "Every random draw (fronts, storms) starts from it, so the same Seed gives the same year every time. 0 (the default) picks a new seed each Play and writes it here, so a run can be replayed.",
+    ),
+    (
+        ClassName::Climate,
+        "TransitionDays",
+        "The game days over which one season eases into the next, half on each side of the change (3 by default).",
+    ),
+    (
+        ClassName::Climate,
+        "FrontStrength",
+        "How many degrees passing cold and warm fronts move the temperature, at most (4 by default).",
+    ),
+    (
+        ClassName::Climate,
+        "FrontDays",
+        "How many game days a front lasts, roughly (3.5 by default).",
+    ),
+    (
+        ClassName::Climate,
+        "RainSnowTemperature",
+        "The temperature in degrees Celsius below which snow falls instead of rain (0 by default).",
+    ),
+    (
+        ClassName::Climate,
+        "SleetBand",
+        "Within this many degrees either side of RainSnowTemperature, sleet falls: rain with wet flakes (1 by default; 0 for none).",
+    ),
+    (
+        ClassName::Climate,
+        "LapseRate",
+        "How many degrees colder it is per 100 studs up, for GetTemperatureAt (0.2 by default).",
+    ),
+    (
+        ClassName::Climate,
+        "DrivesClock",
+        "Whether it sets Lighting's ClockTime from the time of day in Day (true by default).",
+    ),
+    (
+        ClassName::Climate,
+        "DrivesClouds",
+        "Whether it sets the Clouds' Cover and Density from the storms: overcast through a storm, clearing after (true by default). Needs Clouds in Lighting.",
+    ),
+    (
+        ClassName::Climate,
+        "DrivesWind",
+        "Whether it sets the World's GlobalWind: a breeze that wanders day by day, rising in storms (false by default).",
+    ),
+    (
+        ClassName::Climate,
+        "Temperature",
+        "Read-only: the temperature now in degrees Celsius, at height 0.",
+    ),
+    (
+        ClassName::Climate,
+        "CurrentSeason",
+        "Read-only: the season now (`Enum.Season`).",
+    ),
+    (
+        ClassName::Climate,
+        "SeasonProgress",
+        "Read-only: how far through the season it is, from 0 to 1.",
+    ),
+    (
+        ClassName::Climate,
+        "Storming",
+        "Read-only: whether rain, sleet or snow is falling now.",
+    ),
+    (
+        ClassName::ClimateSeason,
+        "Season",
+        "Which season it sets (`Enum.Season`): Spring (the default), Summer, Autumn or Winter. Of two for the same season, the later one is used.",
+    ),
+    (
+        ClassName::ClimateSeason,
+        "Length",
+        "How long the season lasts, in the Climate's LengthUnit (7 by default).",
+    ),
+    (
+        ClassName::ClimateSeason,
+        "MinTemperature",
+        "The season's mean daily low, degrees Celsius, reached around 06:00 (4 by default).",
+    ),
+    (
+        ClassName::ClimateSeason,
+        "MaxTemperature",
+        "The season's mean daily high, degrees Celsius, reached around 15:00 (15 by default).",
+    ),
+    (
+        ClassName::ClimateSeason,
+        "PrecipitationChance",
+        "The chance a storm starts on a given day, from 0 to 1 (0.45 by default).",
+    ),
+    (
+        ClassName::ClimateSeason,
+        "StormMinHours",
+        "The shortest a storm lasts, in game hours (2 by default).",
+    ),
+    (
+        ClassName::ClimateSeason,
+        "StormMaxHours",
+        "The longest a storm lasts, in game hours (10 by default).",
+    ),
+    (
+        ClassName::ClimateSeason,
+        "DrySpellMinHours",
+        "After a storm, no other starts for at least this many game hours (8 by default).",
+    ),
+    (
+        ClassName::ClimateSeason,
+        "DrySpellMaxHours",
+        "A drought breaks after this many game hours without a storm (30 by default; 0 for no limit).",
+    ),
+    (
+        ClassName::ClimateSeason,
+        "IntensityMin",
+        "How hard the weakest storm gets at its peak, from 0 to 1 (0.3 by default).",
+    ),
+    (
+        ClassName::ClimateSeason,
+        "IntensityMax",
+        "How hard the strongest storm gets at its peak, from 0 to 1 (0.7 by default).",
+    ),
+    (
         ClassName::Season,
         "Season",
         "The time of year (`Enum.Season`): Spring, Summer (the default), Autumn or Winter.",
@@ -2149,7 +2304,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Weather,
         "Precipitation",
-        "What falls around the camera (`Enum.Precipitation`): None, Rain (the default) or Snow. Rain wets surfaces as it falls, up to its Intensity; snow covers the ones facing up.",
+        "What falls around the camera (`Enum.Precipitation`): None, Rain (the default), Snow or Sleet. Rain wets surfaces as it falls, up to its Intensity; snow covers the ones facing up; sleet (rain with wet flakes that don't settle) wets them.",
     ),
     (
         ClassName::Weather,
@@ -7130,6 +7285,12 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::Season => {
             "Inside Lighting: the time of year. Through autumn a tree's leaves turn yellow, orange or red cluster by cluster and fall, until in winter only a few brown ones hang on; in spring they come in light and fresh. Low plants and grass dry to straw in late summer and autumn. Only trees with foliage data (Tree Studio's) drop their leaves; other leaves only change colour, and evergreen ones (needles, ivy, holly) neither. The first in Lighting is used; without one, or in the middle of Summer, nothing changes. Ray traced shadows, AO and GI still see the leaves that have fallen."
+        }
+        ClassName::Climate => {
+            "Inside Lighting: the climate. During Play it runs a calendar through Spring, Summer, Autumn and Winter (its Biome's, or a ClimateSeason's for each season that has one), a temperature that rises by day, falls by night and moves with passing cold and warm fronts, and seeded storms whose rain, sleet or snow follows the temperature. It drives Lighting's Weather and Season (making them if there are none), Lighting's ClockTime (DrivesClock), the Clouds (DrivesClouds) and the World's GlobalWind (DrivesWind). The same Seed gives the same year every time; 0 picks a new one each Play. The first in Lighting is used; it does nothing outside Play."
+        }
+        ClassName::ClimateSeason => {
+            "Inside a Climate: one season's own length, temperatures and storms, in place of the Climate's Biome's for that season. Climate:ApplyBiome rewrites it with the biome's values."
         }
         ClassName::ColorCorrectionEffect => {
             "Inside Lighting: changes the colors of the finished picture, after tone mapping. Brightness, Contrast, Saturation and TintColor come first, then the LookupTable, Posterize and the Palette. Several in Lighting add up (their tints multiply). Inside a GraphicsVolume, those in the volume replace Lighting's while the camera is there."

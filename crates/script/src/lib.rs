@@ -55,6 +55,7 @@ mod chat;
 mod chunks;
 mod click;
 mod client;
+mod climate;
 mod collection;
 mod console;
 mod console_service;
@@ -1226,6 +1227,8 @@ mod cframe_tests;
 
 #[cfg(test)]
 mod assembly_tests;
+#[cfg(test)]
+mod climate_tests;
 #[cfg(test)]
 mod collection_tests;
 #[cfg(test)]
