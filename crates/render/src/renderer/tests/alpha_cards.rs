@@ -31,7 +31,7 @@ fn settings(anti_aliasing: AntiAliasing) -> GraphicsSettings {
         ambient_occlusion: Some(AmbientOcclusion::Off),
         contact_shadows: Some(false),
         volumetric_fog: Some(false),
-        ..GraphicsSettings::preset(Quality::High)
+        ..msaa_preset(Quality::High)
     }
 }
 
@@ -430,7 +430,7 @@ fn shadow_mapped_through(
     renderer.set_graphics(&GraphicsSettings {
         shadow_quality: Some(crate::ShadowQuality::High),
         anti_aliasing: Some(AntiAliasing::Off),
-        ..GraphicsSettings::default()
+        ..msaa_default()
     });
     if let Some(cascades) = cascades {
         renderer.scene.cut_out_cascades = cascades;
@@ -591,13 +591,13 @@ fn a_plants_shadow_thins_out_before_the_end_of_its_reach() {
     let maps = GraphicsSettings {
         shadow_quality: Some(crate::ShadowQuality::High),
         anti_aliasing: Some(AntiAliasing::Off),
-        ..GraphicsSettings::default()
+        ..msaa_default()
     };
     let rays = GraphicsSettings {
         shadow_quality: Some(crate::ShadowQuality::Off),
         ray_traced_shadows: Some(crate::RayTracedShadows::Low),
         anti_aliasing: Some(AntiAliasing::Off),
-        ..GraphicsSettings::default()
+        ..msaa_default()
     };
     let check = |name: &str, device: &(wgpu::Device, wgpu::Queue), graphics: &GraphicsSettings| {
         let device = (&device.0, &device.1);
@@ -646,7 +646,7 @@ fn a_tiled_cut_out_casts_its_whole_mesh_not_holes_at_the_wrong_scale() {
     renderer.set_graphics(&GraphicsSettings {
         shadow_quality: Some(crate::ShadowQuality::High),
         anti_aliasing: Some(AntiAliasing::Off),
-        ..GraphicsSettings::default()
+        ..msaa_default()
     });
     renderer.render(&list).unwrap();
     let pixels = renderer.read_pixels();
@@ -671,7 +671,7 @@ fn a_striped_cards_ray_traced_shadow_is_striped_on_a_posed_part_too() {
             shadow_quality: Some(crate::ShadowQuality::Off),
             ray_traced_shadows: Some(crate::RayTracedShadows::Low),
             anti_aliasing: Some(AntiAliasing::Off),
-            ..GraphicsSettings::default()
+            ..msaa_default()
         });
         for _ in 0..4 {
             renderer.render(&list).unwrap();
@@ -711,7 +711,7 @@ fn a_clear_card_on_a_posed_part_casts_no_ray_traced_shadow_or_occlusion() {
             ambient_occlusion: Some(AmbientOcclusion::Off),
             ray_traced_ambient_occlusion: Some(crate::RayTracedAmbientOcclusion::Low),
             anti_aliasing: Some(AntiAliasing::Off),
-            ..GraphicsSettings::default()
+            ..msaa_default()
         });
         for _ in 0..4 {
             renderer.render(list).unwrap();

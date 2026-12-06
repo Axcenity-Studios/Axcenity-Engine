@@ -2227,6 +2227,8 @@ fn a_first_person_camera_stays_at_the_eyes_during_play_and_stop_restores_the_fly
 fn the_view_mode_changes_the_viewport_at_once_and_lit_comes_back() {
     use crate::viewport::ViewMode;
     let mut app = EditorApp::new(Some(&example("graphics")));
+    // Frames compared one with another: MSAA, not the default TAA's jitter.
+    app.graphics.anti_aliasing = Some(axcenity_render::AntiAliasing::Msaa4);
     // Models load the first time they're drawn, so the lit frame is the
     // second, and the third shows it's steady.
     let modes = [

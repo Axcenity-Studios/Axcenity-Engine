@@ -192,7 +192,7 @@ fn a_grouped_list_is_ray_traced_the_same_as_its_items_listed_one_by_one() {
         ray_traced_shadows: Some(RayTracedShadows::High),
         ray_traced_ambient_occlusion: Some(RayTracedAmbientOcclusion::High),
         ray_traced_reflections: Some(RayTracedReflections::High),
-        ..crate::GraphicsSettings::default()
+        ..msaa_default()
     };
     let picture_of = |list: &DrawList| {
         let mut renderer = TextureRenderer::new(&device, &queue, 128, 96);

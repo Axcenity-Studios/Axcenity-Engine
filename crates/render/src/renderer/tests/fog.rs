@@ -332,7 +332,7 @@ fn ultra(volumetric: bool) -> GraphicsSettings {
     GraphicsSettings {
         volumetric_fog: Some(volumetric),
         camera_reflection_probe: Some(false),
-        ..GraphicsSettings::preset(Quality::Ultra)
+        ..msaa_preset(Quality::Ultra)
     }
 }
 
@@ -344,7 +344,7 @@ fn volumetric_fog_shadows_the_suns_light_in_the_air_at_ultra() {
     };
     let (list, shadowed, open) = shafts();
     let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
-    assert!(GraphicsSettings::preset(Quality::Ultra).volumetric_fog());
+    assert!(msaa_preset(Quality::Ultra).volumetric_fog());
     renderer.set_graphics(&ultra(true));
     renderer.render(&list).unwrap();
     assert_eq!(renderer.scene.volumetric_fogs_alive(), 1);
@@ -447,7 +447,7 @@ fn volumetric_fog_is_absent_below_ultra_and_costs_nothing() {
     let (mut list, ..) = shafts();
     let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
     for quality in [Quality::Low, Quality::Medium, Quality::High] {
-        renderer.set_graphics(&GraphicsSettings::preset(quality));
+        renderer.set_graphics(&msaa_preset(quality));
         list.fog = Fog::default();
         renderer.render(&list).unwrap();
         let clear = renderer.stats();
@@ -459,7 +459,7 @@ fn volumetric_fog_is_absent_below_ultra_and_costs_nothing() {
         assert_eq!(fogged.draw_calls, clear.draw_calls, "{quality:?}");
     }
     // At Ultra it's drawn only while there's fog for it, and freed after.
-    renderer.set_graphics(&GraphicsSettings::preset(Quality::Ultra));
+    renderer.set_graphics(&msaa_preset(Quality::Ultra));
     renderer.render(&list).unwrap();
     let with_grid = renderer.stats().target_bytes;
     assert_eq!(renderer.scene.volumetric_fogs_alive(), 1);

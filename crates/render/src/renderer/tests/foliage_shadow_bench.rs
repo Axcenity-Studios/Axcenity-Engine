@@ -195,7 +195,7 @@ fn bench_cut_out_foliage_shadows() {
     let mut renderer = TextureRenderer::new(&device, &queue, 1920, 1080);
     renderer.set_graphics(&GraphicsSettings {
         anti_aliasing: Some(AntiAliasing::Taa),
-        ..GraphicsSettings::preset(Quality::High)
+        ..msaa_preset(Quality::High)
     });
     let median = |mut values: Vec<f64>| {
         values.sort_by(f64::total_cmp);

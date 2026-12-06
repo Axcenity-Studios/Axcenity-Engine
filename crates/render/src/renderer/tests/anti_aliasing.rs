@@ -6,7 +6,7 @@ use super::*;
 fn with_anti_aliasing(mode: crate::AntiAliasing) -> GraphicsSettings {
     GraphicsSettings {
         anti_aliasing: Some(mode),
-        ..GraphicsSettings::default()
+        ..msaa_default()
     }
 }
 

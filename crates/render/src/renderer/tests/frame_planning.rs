@@ -102,7 +102,7 @@ fn a_cut_out_surface_shows_itself_where_solid_and_what_is_behind_through_its_hol
         let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
         renderer.set_graphics(&GraphicsSettings {
             anti_aliasing: Some(anti_aliasing),
-            ..GraphicsSettings::default()
+            ..msaa_default()
         });
         let solid = pixel_at(&mut renderer, &list, face(-1.2));
         // Near the middle: the block behind looks smaller, being farther away.
