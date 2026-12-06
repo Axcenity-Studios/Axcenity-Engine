@@ -1615,6 +1615,45 @@ pub struct WeatherField {
     pub cells: Vec<[f32; 4]>,
     /// The fine map of what's pressed into the snow, while anything is.
     pub prints: Option<WeatherPrints>,
+    /// The coarser field past this one ([`WeatherFar`]), so drifts and
+    /// shelter show at any distance.
+    pub far: Option<WeatherFar>,
+}
+
+/// The far weather field (2026-12-06): the same cells as a
+/// [`WeatherField`]'s (roof height, canopy, the snow's bank and the
+/// ground's hollows) for a wider square round the camera at a coarser
+/// step, read by the shaders wherever the near field doesn't reach, so the
+/// snow drifts against a house and thins under a tree however far away it
+/// is, not only once the near field gets there. Its cells change only when
+/// the scene finds something new (`version`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct WeatherFar {
+    /// World X and Z of cell `(0, 0)`'s corner.
+    pub origin: [f32; 2],
+    /// World units per cell.
+    pub cell_size: f32,
+    /// Cells along X and Z.
+    pub size: u32,
+    /// `size * size` cells, row-major, as a [`WeatherField`]'s.
+    pub cells: Arc<Vec<[f32; 4]>>,
+    /// Which far field this is (one per host) and how many times its
+    /// cells have changed: the renderer writes them again only when either
+    /// does.
+    pub key: u64,
+    pub version: u64,
+}
+
+impl WeatherFar {
+    /// True when its dimensions are valid and its cells match them.
+    pub fn is_valid(&self) -> bool {
+        self.size > 0
+            && self.cell_size > 0.0
+            && self.cell_size.is_finite()
+            && self.origin[0].is_finite()
+            && self.origin[1].is_finite()
+            && self.cells.len() == (self.size as usize) * (self.size as usize)
+    }
 }
 
 impl WeatherField {

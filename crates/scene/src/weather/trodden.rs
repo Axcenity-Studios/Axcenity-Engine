@@ -607,6 +607,7 @@ mod tests {
                     row_versions: vec![1; 8],
                 }),
             }),
+            far: None,
         }
     }
 
