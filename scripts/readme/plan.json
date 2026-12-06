@@ -1,0 +1,32 @@
+{
+  "out": "${AXCENITY_README_SHOTS}",
+  "warm_up": 120,
+  "editor": [
+    { "name": "editor-homestead", "project": "${AXCENITY_PROJECTS}/Desert Homestead", "size": [1600, 900],
+      "eye": [32.0, 4.0, 35.0], "target": [21.0, 2.2, 15.0], "select": "Truck" },
+    { "name": "editor-homestead-light", "project": "${AXCENITY_PROJECTS}/Desert Homestead", "size": [1600, 900],
+      "eye": [32.0, 4.0, 35.0], "target": [21.0, 2.2, 15.0], "select": "Truck", "theme": "light" },
+    { "name": "editor-terrain", "project": "${AXCENITY_PROJECTS}/Desert Homestead", "size": [1600, 900],
+      "eye": [-34.0, 29.8, 138.0], "target": [-11.95, 12.4, 42.0], "select": "Ground", "panel": "terrain" },
+    { "name": "editor-play", "project": "${AXCENITY_PROJECTS}/Overgrown Street", "size": [1600, 900],
+      "play": true, "play_frames": 240 }
+  ],
+  "game": [
+    { "name": "homestead-hero", "project": "${AXCENITY_PROJECTS}/Desert Homestead", "size": [2560, 1440],
+      "sequence": "assets/sequences/Tour.sequence.json", "at": 5.5 },
+    { "name": "homestead-porch", "project": "${AXCENITY_PROJECTS}/Desert Homestead", "size": [2560, 1440],
+      "sequence": "assets/sequences/Tour.sequence.json", "at": 25.0 },
+    { "name": "homestead-truck", "project": "${AXCENITY_PROJECTS}/Desert Homestead", "size": [2560, 1440],
+      "sequence": "assets/sequences/Tour.sequence.json", "at": 35.0 },
+    { "name": "homestead-crane", "project": "${AXCENITY_PROJECTS}/Desert Homestead", "size": [2560, 1440],
+      "sequence": "assets/sequences/Tour.sequence.json", "at": 58.0 },
+    { "name": "homestead-tour", "project": "${AXCENITY_PROJECTS}/Desert Homestead", "size": [1280, 720],
+      "sequence": "assets/sequences/Tour.sequence.json", "from": 4.0, "to": 9.0, "fps": 15 },
+    { "name": "street-spawn", "project": "${AXCENITY_PROJECTS}/Overgrown Street", "size": [2560, 1440],
+      "eye": [1.7, 5.5, 112.0], "target": [6.0, 3.5, 20.0], "fov": 70 },
+    { "name": "street-canopy", "project": "${AXCENITY_PROJECTS}/Overgrown Street", "size": [2560, 1440],
+      "eye": [215.0, 0.1, -255.0], "target": [185.0, 10.0, -330.0], "fov": 70 },
+    { "name": "street-high", "project": "${AXCENITY_PROJECTS}/Overgrown Street", "size": [2560, 1440],
+      "eye": [-60.0, 120.0, 250.0], "target": [100.0, -10.0, -250.0], "fov": 60 }
+  ]
+}
