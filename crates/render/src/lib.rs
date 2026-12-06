@@ -44,7 +44,7 @@ pub use draw_list::{
 };
 pub use draw_list::{
     WEATHER_PRINT_CELLS_PER_STUD, WEATHER_PRINT_LEVELS, WEATHER_PRINT_MOST, WEATHER_PRINT_SIZE,
-    WeatherPrintCells, WeatherPrints,
+    WeatherFar, WeatherPrintCells, WeatherPrints,
 };
 pub use fonts::{BUILT_IN_FONTS, BuiltInFont, UiFont, font_families};
 pub use graphics::{
