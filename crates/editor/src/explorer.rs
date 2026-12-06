@@ -1726,6 +1726,10 @@ pub fn insert_hint(what: Insertable) -> String {
             "Insert a SunRaysEffect into Lighting: shafts of sunlight streaming past leaves, \
              window frames and anything else in front of the sun."
         }
+        Insertable::LensEffect(ClassName::LensFlareEffect) => {
+            "Insert a LensFlareEffect into Lighting: ghosts and a halo of the sun and bright \
+             lamps across the picture, and smudges on the lens they light up (needs bloom)."
+        }
         Insertable::LensEffect(_) => {
             "Insert a SharpenEffect into Lighting: crisper edges between colors, useful with a \
              render scale below 100%."

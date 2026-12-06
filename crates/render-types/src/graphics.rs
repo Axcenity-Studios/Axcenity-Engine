@@ -923,8 +923,8 @@ pub struct GraphicsSettings {
     pub grass_detail: Option<GrassDetail>,
     /// The lens effects a world can ask for (`DepthOfFieldEffect`,
     /// `VignetteEffect`, `FilmGrainEffect`, `ChromaticAberrationEffect`,
-    /// `SharpenEffect`, `SunRaysEffect`), each drawn only if its setting
-    /// allows it.
+    /// `SharpenEffect`, `SunRaysEffect`, `LensFlareEffect`), each drawn
+    /// only if its setting allows it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub depth_of_field: Option<DepthOfFieldQuality>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -937,6 +937,8 @@ pub struct GraphicsSettings {
     pub sharpen: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sun_rays: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lens_flare: Option<bool>,
     /// How a world's `MotionBlurEffect` is drawn.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub motion_blur: Option<MotionBlurQuality>,
@@ -1213,6 +1215,10 @@ impl GraphicsSettings {
 
     pub fn sun_rays(&self) -> bool {
         self.sun_rays.unwrap_or(self.quality != Quality::Low)
+    }
+
+    pub fn lens_flare(&self) -> bool {
+        self.lens_flare.unwrap_or(self.quality != Quality::Low)
     }
 
     /// How motion blur is drawn: the override, or the preset's (off at Low,
@@ -1530,6 +1536,7 @@ impl GraphicsSettings {
             chromatic_aberration: self.chromatic_aberration(),
             sharpen: self.sharpen(),
             sun_rays: self.sun_rays(),
+            lens_flare: self.lens_flare(),
             // Like depth of field: full-screen passes over the prepass's
             // depth and the motion it finds.
             motion_blur: self.motion_blur(),
@@ -1683,6 +1690,7 @@ pub struct EffectiveGraphics {
     pub chromatic_aberration: bool,
     pub sharpen: bool,
     pub sun_rays: bool,
+    pub lens_flare: bool,
     /// Motion blur's samples (needs the prepass's depth and motion vectors).
     pub motion_blur: MotionBlurQuality,
     /// The projected decals drawn (they need the prepass's depth and
@@ -2036,16 +2044,17 @@ mod tests {
                     settings.chromatic_aberration(),
                     settings.sharpen(),
                     settings.sun_rays(),
+                    settings.lens_flare(),
                 ],
             )
         });
         assert_eq!(
             presets,
             [
-                (Dof::Off, [false; 5]),
-                (Dof::Low, [true; 5]),
-                (Dof::High, [true; 5]),
-                (Dof::High, [true; 5]),
+                (Dof::Off, [false; 6]),
+                (Dof::Low, [true; 6]),
+                (Dof::High, [true; 6]),
+                (Dof::High, [true; 6]),
             ]
         );
         assert_eq!(Dof::ALL.map(Dof::samples), [0, 16, 32]);
@@ -2058,6 +2067,7 @@ mod tests {
                     settings.chromatic_aberration(),
                     settings.sharpen(),
                     settings.sun_rays(),
+                    settings.lens_flare(),
                 ]
             };
             let blur = GraphicsSettings {
@@ -2068,7 +2078,7 @@ mod tests {
             assert_eq!(switches(&blur), switches(&preset));
             assert_eq!(blur.post_processing(), preset.post_processing());
             // Each switch turns only itself over.
-            for which in 0..5 {
+            for which in 0..6 {
                 let mut one = preset.clone();
                 let flipped = Some(!switches(&preset)[which]);
                 match which {
@@ -2076,7 +2086,8 @@ mod tests {
                     1 => one.film_grain = flipped,
                     2 => one.chromatic_aberration = flipped,
                     3 => one.sharpen = flipped,
-                    _ => one.sun_rays = flipped,
+                    4 => one.sun_rays = flipped,
+                    _ => one.lens_flare = flipped,
                 }
                 let mut expected = switches(&preset);
                 expected[which] = !expected[which];
@@ -2090,6 +2101,7 @@ mod tests {
                         effective.chromatic_aberration,
                         effective.sharpen,
                         effective.sun_rays,
+                        effective.lens_flare,
                     ],
                     expected
                 );
@@ -2106,7 +2118,7 @@ mod tests {
         let ultra = GraphicsSettings::preset(Quality::Ultra).effective(&tiny);
         assert_eq!(ultra.depth_of_field, Dof::High);
         assert!(ultra.vignette && ultra.film_grain && ultra.chromatic_aberration && ultra.sharpen);
-        assert!(ultra.sun_rays);
+        assert!(ultra.sun_rays && ultra.lens_flare);
     }
 
     #[test]
@@ -2205,6 +2217,7 @@ mod tests {
             chromatic_aberration: Some(false),
             sharpen: Some(true),
             sun_rays: Some(false),
+            lens_flare: Some(true),
             motion_blur: Some(MotionBlurQuality::Low),
             ray_tracing_distance: Some(600.0),
             ray_traced_shadows: Some(RayTracedShadows::Medium),
@@ -2922,6 +2935,7 @@ mod tests {
                         chromatic_aberration: post,
                         sharpen: post,
                         sun_rays: post,
+                        lens_flare: post,
                         motion_blur: Some(MotionBlurQuality::Low),
                         ray_tracing_distance: None,
                         ray_traced_shadows: Some(RayTracedShadows::High),
@@ -2974,6 +2988,7 @@ mod tests {
                         );
                         assert_eq!(effective.sharpen, settings.sharpen());
                         assert_eq!(effective.sun_rays, settings.sun_rays());
+                        assert_eq!(effective.lens_flare, settings.lens_flare());
                         let lowered =
                             usize::from(effective.shadow_quality != settings.shadow_quality())
                                 + usize::from(effective.anti_aliasing != settings.anti_aliasing())

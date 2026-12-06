@@ -676,6 +676,13 @@ impl UserData for LuaUserGameSettings {
             Ok(())
         });
 
+        fields.add_field_method_get("LensFlare", |lua, _| Ok(settings(lua).lens_flare()));
+        fields.add_field_method_set("LensFlare", |lua, _, value: mlua::Value| {
+            let chosen = bool_choice(lua, "LensFlare", value)?;
+            change(lua, |settings, _| settings.lens_flare = chosen);
+            Ok(())
+        });
+
         fields.add_field_method_get("MotionBlur", |lua, _| {
             let name = settings(lua).motion_blur().label();
             Ok(item(EnumType::MotionBlur, name))

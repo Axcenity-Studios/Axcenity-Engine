@@ -65,6 +65,7 @@ const ADVANCED: &[&str] = &[
     "Chromatic aberration",
     "Sharpen",
     "Sun rays",
+    "Lens flare",
 ];
 
 /// This computer's graphics settings: a preset, its overrides, and what's
@@ -683,7 +684,7 @@ fn custom_value<T: Copy>(
     }
 }
 
-/// One menu for all five lens effects: Preset, On or Off sets every one;
+/// One menu for all six lens effects: Preset, On or Off sets every one;
 /// it reads Mixed while they differ (set apart in Advanced).
 fn lens_effects(ui: &mut egui::Ui, settings: &mut GraphicsSettings, preset: &GraphicsSettings) {
     let presets = [
@@ -692,6 +693,7 @@ fn lens_effects(ui: &mut egui::Ui, settings: &mut GraphicsSettings, preset: &Gra
         preset.chromatic_aberration(),
         preset.sharpen(),
         preset.sun_rays(),
+        preset.lens_flare(),
     ];
     let mut lens = [
         &mut settings.vignette,
@@ -699,6 +701,7 @@ fn lens_effects(ui: &mut egui::Ui, settings: &mut GraphicsSettings, preset: &Gra
         &mut settings.chromatic_aberration,
         &mut settings.sharpen,
         &mut settings.sun_rays,
+        &mut settings.lens_flare,
     ];
     let first = *lens[0];
     let same = lens.iter().all(|value| **value == first);
@@ -963,6 +966,7 @@ fn advanced_rows(
         ),
         ("Sharpen", preset.sharpen(), &mut settings.sharpen),
         ("Sun rays", preset.sun_rays(), &mut settings.sun_rays),
+        ("Lens flare", preset.lens_flare(), &mut settings.lens_flare),
     ];
     for (name, preset_on, value) in switches {
         row(

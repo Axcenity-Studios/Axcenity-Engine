@@ -604,7 +604,7 @@ type Row = (&'static str, fn(&GraphicsSettings) -> String);
 /// The settings that differ between `now` and `recommended`, as they'd be
 /// drawn (each the override or its preset's value).
 pub fn changes(now: &GraphicsSettings, recommended: &GraphicsSettings) -> Vec<Change> {
-    let rows: [Row; 33] = [
+    let rows: [Row; 34] = [
         ("Preset", |s| {
             let preset = Tier::of(s.quality).label();
             if s.automatic {
@@ -665,6 +665,7 @@ pub fn changes(now: &GraphicsSettings, recommended: &GraphicsSettings) -> Vec<Ch
         ("Chromatic aberration", |s| on_off(s.chromatic_aberration())),
         ("Sharpen", |s| on_off(s.sharpen())),
         ("Sun rays", |s| on_off(s.sun_rays())),
+        ("Lens flare", |s| on_off(s.lens_flare())),
         ("Ray tracing distance", |s| {
             format!("{} units", s.ray_tracing_distance())
         }),

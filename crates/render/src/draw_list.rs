@@ -1423,6 +1423,21 @@ pub struct LensEffects {
     pub motion_blur: Option<f32>,
     /// Shafts of light streaming from the sun past what's in front of it.
     pub sun_rays: Option<SunRays>,
+    /// Ghosts and a halo of the brightest lights, and smudges on the lens
+    /// they light up. Drawn from the bloom, so only while bloom is on.
+    pub lens_flare: Option<LensFlare>,
+}
+
+/// A lens flare: the bloom's light mirrored through the middle of the
+/// picture as tinted ghosts and a halo ring, and smudges on the lens lit
+/// by it (post.wgsl's `lens_flare`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LensFlare {
+    /// How bright the ghosts and halo are, 0 to 1.
+    pub intensity: f32,
+    /// How brightly smudges on the lens light up around bright lights, 0
+    /// (a clean lens) to 1.
+    pub dirt: f32,
 }
 
 /// Screen-space sun shafts (god rays): bright sky near the sun smeared

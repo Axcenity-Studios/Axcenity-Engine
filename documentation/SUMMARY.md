@@ -154,6 +154,7 @@
     * [ChromaticAberrationEffect](api/classes/ChromaticAberrationEffect.md)
     * [SharpenEffect](api/classes/SharpenEffect.md)
     * [SunRaysEffect](api/classes/SunRaysEffect.md)
+    * [LensFlareEffect](api/classes/LensFlareEffect.md)
     * [MotionBlurEffect](api/classes/MotionBlurEffect.md)
     * [GraphicsVolume](api/classes/GraphicsVolume.md)
     * [WeatherVolume](api/classes/WeatherVolume.md)

@@ -137,6 +137,7 @@ pub fn apply_to(current: &GraphicsSettings, report: &Report) -> GraphicsSettings
     settings.chromatic_aberration = current.chromatic_aberration;
     settings.sharpen = current.sharpen;
     settings.sun_rays = current.sun_rays;
+    settings.lens_flare = current.lens_flare;
     settings.motion_blur = current.motion_blur;
     // A frame rate to hold is the person's choice, not the benchmark's.
     settings.dynamic_resolution = current.dynamic_resolution;
