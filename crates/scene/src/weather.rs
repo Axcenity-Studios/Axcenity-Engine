@@ -430,6 +430,38 @@ struct Splash {
     size: f32,
 }
 
+/// A grain of powder snow thrown up by a foot ([`prints::Kick`]): flying
+/// up and ahead, held back by the air, falling, and thinning out.
+#[derive(Clone, Copy, Debug)]
+struct Puff {
+    position: Vec3,
+    velocity: Vec3,
+    /// Seconds since it was thrown, how long it lasts, and how wide it
+    /// starts, in units.
+    age: f32,
+    life: f32,
+    size: f32,
+    /// Which of the flakes' pictures it shows.
+    picture: u32,
+}
+
+/// Kicked-up powder (Paul's Overgrown Street audit, 2026-12-06): how many
+/// grains a step throws, and more as deep as it goes; the most in the air
+/// at once; how fast they fly ahead and up (units a second, least and
+/// most); how hard they fall and how quickly the air holds them back (a
+/// second); how long they last (seconds); and how wide they are, a share
+/// of the snow's thickness (at least the second, at most the third, in
+/// units). They spread to this many times as wide as they thin out.
+const PUFF_GRAINS: (f32, f32) = (5.0, 9.0);
+const MOST_PUFFS: usize = 600;
+const PUFF_AHEAD: (f32, f32) = (0.8, 2.6);
+const PUFF_UP: (f32, f32) = (1.6, 3.6);
+const PUFF_FALL: f32 = 9.0;
+const PUFF_DRAG: f32 = 3.0;
+const PUFF_LIFE: (f32, f32) = (0.45, 0.9);
+const PUFF_SIZE: (f32, f32, f32) = (0.18, 0.1, 0.35);
+const PUFF_SPREAD: f32 = 1.8;
+
 /// A drip of rainwater falling from the edge of a roof or ledge.
 #[derive(Clone, Copy, Debug)]
 struct Drip {
@@ -859,6 +891,8 @@ pub(crate) struct WeatherState {
     /// Rainwater dripping from the edges of roofs and ledges.
     drips: Vec<Drip>,
     drip_debt: f32,
+    /// Powder thrown up where feet step into or plough through the snow.
+    puffs: Vec<Puff>,
     /// Last camera position observed by [`add_weather`](crate::Particles::add_weather).
     last_camera: Cell<Option<Vec3>>,
     /// The way that camera looked, level (zero if straight up or down).
@@ -1026,9 +1060,12 @@ impl WeatherState {
                 },
             };
             self.prints.update(world, seconds, camera, &snow, surfaces);
+            let kicks = self.prints.take_kicks();
+            self.kick_up(&kicks, now.snow_thickness, random);
         } else {
             self.prints.clear();
         }
+        self.update_puffs(seconds);
 
         // Build GPU WeatherField when occlusion, manual masks, or prints are active.
         let prints = self.prints.prints();
@@ -1130,6 +1167,50 @@ impl WeatherState {
     /// Moves the drips on by `seconds` (each splashes where it lands) and
     /// starts `rain`'s new ones at the edges the sky-visibility grid shows:
     /// where one cell's top stands [`DRIP_LEDGE`] or more over the next's.
+    /// Throws up powder where each of `kicks` went into snow `thickness`
+    /// units thick: a few grains, more for a deep step, flying up and the
+    /// way the foot went, spread out.
+    fn kick_up(&mut self, kicks: &[prints::Kick], thickness: f32, random: &mut Random) {
+        for kick in kicks {
+            let grains = (PUFF_GRAINS.0 + PUFF_GRAINS.1 * kick.amount.clamp(0.0, 1.0)) as usize;
+            let way = Vec3::new(kick.way.x, 0.0, kick.way.y);
+            let side = Vec3::new(-kick.way.y, 0.0, kick.way.x);
+            let size = (thickness * PUFF_SIZE.0).clamp(PUFF_SIZE.1, PUFF_SIZE.2);
+            for _ in 0..grains {
+                if self.puffs.len() >= MOST_PUFFS {
+                    return;
+                }
+                let between = |(least, most): (f32, f32), t: f32| least + (most - least) * t;
+                let ahead = between(PUFF_AHEAD, random.next());
+                let velocity = way * ahead
+                    + side * (random.next() * 2.0 - 1.0) * ahead * 0.7
+                    + Vec3::Y * between(PUFF_UP, random.next());
+                self.puffs.push(Puff {
+                    position: kick.at
+                        + side * (random.next() - 0.5) * 0.3
+                        + way * (random.next() * 0.2),
+                    velocity,
+                    age: 0.0,
+                    life: between(PUFF_LIFE, random.next()),
+                    size: size * (0.6 + 0.8 * random.next()),
+                    picture: (random.next() * (FLAKE_GRID * FLAKE_GRID) as f32) as u32,
+                });
+            }
+        }
+    }
+
+    /// Moves the thrown powder on by `seconds`, and lets the spent go.
+    fn update_puffs(&mut self, seconds: f32) {
+        let seconds = seconds.clamp(0.0, 0.1);
+        let held = (-PUFF_DRAG * seconds).exp();
+        for puff in &mut self.puffs {
+            puff.age += seconds;
+            puff.velocity = puff.velocity * held - Vec3::Y * PUFF_FALL * seconds;
+            puff.position += puff.velocity * seconds;
+        }
+        self.puffs.retain(|puff| puff.age < puff.life);
+    }
+
     fn update_drips(&mut self, seconds: f32, rain: f32, random: &mut Random) {
         let level_wind = Vec3::new(self.wind.x, 0.0, self.wind.z) * 0.12;
         let mut landed = Vec::new();
@@ -1341,6 +1422,7 @@ impl WeatherState {
                 now.rain > 0.0
                     || now.snow > 0.0
                     || self.prints.is_fading()
+                    || !self.puffs.is_empty()
                     || now != Eased::settled(&Target::of(world))
             }
         }
@@ -1503,6 +1585,29 @@ impl WeatherState {
                     light_influence: WEATHER_LIGHT,
                     texture: Some(look.texture.clone()),
                     frame,
+                });
+            }
+        }
+        // Powder thrown up by feet in the snow, spreading and thinning.
+        if !self.puffs.is_empty() {
+            let pictures = FLAKE_GRID * FLAKE_GRID;
+            let texture = snow_flakes();
+            for puff in &self.puffs {
+                let age = (puff.age / puff.life).clamp(0.0, 1.0);
+                sprites.push(Sprite {
+                    position: puff.position,
+                    size: puff.size * (1.0 + (PUFF_SPREAD - 1.0) * age),
+                    rotation_degrees: 0.0,
+                    color: [1.0; 3],
+                    opacity: 0.7 * (1.0 - age).powf(1.5),
+                    brightness: 1.0,
+                    light_emission: 0.0,
+                    light_influence: WEATHER_LIGHT,
+                    texture: Some(texture.clone()),
+                    frame: Some(FlipbookFrame {
+                        grid: FLAKE_GRID,
+                        frame: puff.picture % pictures,
+                    }),
                 });
             }
         }

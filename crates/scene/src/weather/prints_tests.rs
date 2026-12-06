@@ -839,3 +839,56 @@ fn a_boots_print_carries_the_way_its_tread_runs_and_a_crates_does_not() {
     );
     assert_eq!(tread(6.5, 6.5), 0.0, "a crate's print has none");
 }
+
+/// Paul's Overgrown Street audit (2026-12-06): feet went into the snow
+/// without disturbing it. A step throws a little powder up and ahead, a
+/// foot ploughing through deep snow throws some every so often, and the
+/// powder falls and is gone within a second.
+#[test]
+fn steps_and_ploughing_feet_kick_up_powder_that_settles() {
+    let (mut world, _) = snowy_world(1.0);
+    let (_, [left, right]) = posed_character(&mut world);
+    place_foot(&mut world, left, [-0.4, 0.25, 0.0], 0.0);
+    place_foot(&mut world, right, [0.4, 1.5, 1.5], 0.0);
+    let camera = Vec3::new(0.0, 5.0, 0.0);
+    let eye = Camera {
+        position: camera,
+        look_at: camera + Vec3::NEG_Z,
+        fov_y_degrees: 50.0,
+    };
+    let mut state = state_at(camera);
+    update(&mut state, &world, 0.016);
+    // The planted left foot's step threw some powder, from the snow's top.
+    let thrown = state.puffs.len();
+    assert!(thrown >= 5, "a step's powder: {thrown}");
+    assert!(
+        state
+            .puffs
+            .iter()
+            .all(|puff| (puff.position.y - 1.0).abs() < 0.3)
+    );
+    let sprites = state.sprites(eye).len();
+
+    // The right foot ploughs 3 units through the snow: powder every 0.6
+    // units or so, ahead of it (toward -Z).
+    let before = state.puffs.len();
+    for step in 1..=10 {
+        let z = 1.5 - 0.3 * step as f32;
+        place_foot(&mut world, right, [0.4, 0.75, z], 0.0);
+        update(&mut state, &world, 0.016);
+    }
+    let ploughed = state.puffs.len() - before;
+    assert!(ploughed >= 15, "ploughing's powder: {ploughed}");
+    let ahead = state.puffs[before..]
+        .iter()
+        .filter(|puff| puff.velocity.z < 0.0)
+        .count();
+    assert!(ahead * 3 > ploughed * 2, "{ahead} of {ploughed} ahead");
+    assert!(state.sprites(eye).len() > sprites, "they're drawn");
+
+    // Standing still, a second on, it has all settled.
+    for _ in 0..70 {
+        update(&mut state, &world, 0.016);
+    }
+    assert!(state.puffs.is_empty(), "{}", state.puffs.len());
+}
