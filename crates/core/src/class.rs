@@ -236,6 +236,14 @@ pub enum ClassName {
     /// colours and fall, low plants and grass dry, and spring's leaves come
     /// in fresh; with `FollowsWeather`, lying snow takes it toward winter.
     Season,
+    /// Inside Lighting: the climate. A calendar of four seasons, a
+    /// temperature with days, nights and passing fronts, and seeded storms
+    /// whose rain, sleet or snow follows it; during Play it drives the
+    /// Weather and Season (and the clock and clouds).
+    Climate,
+    /// Inside a Climate: one season's own length, temperatures and storms,
+    /// in place of its biome's.
+    ClimateSeason,
     /// Inside Lighting: lines drawn along the edges of everything solid
     /// (silhouettes and creases), found on screen, with no setup per part.
     OutlineEffect,
@@ -610,6 +618,8 @@ impl ClassName {
         ClassName::Clouds,
         ClassName::Weather,
         ClassName::Season,
+        ClassName::Climate,
+        ClassName::ClimateSeason,
         ClassName::OutlineEffect,
         ClassName::ColorCorrectionEffect,
         ClassName::DepthOfFieldEffect,
@@ -767,6 +777,8 @@ impl ClassName {
             ClassName::Clouds => "Clouds",
             ClassName::Weather => "Weather",
             ClassName::Season => "Season",
+            ClassName::Climate => "Climate",
+            ClassName::ClimateSeason => "ClimateSeason",
             ClassName::OutlineEffect => "OutlineEffect",
             ClassName::ColorCorrectionEffect => "ColorCorrectionEffect",
             ClassName::DepthOfFieldEffect => "DepthOfFieldEffect",
@@ -1515,8 +1527,8 @@ impl ClassName {
                 // Turns the weather system on or off (eases over TransitionTime).
                 ("Enabled", Value::Bool(true)),
                 // What falls around the camera (`Enum.Precipitation`): None,
-                // Rain or Snow. Rain wets surfaces as it falls, and snow
-                // covers them.
+                // Rain, Snow or Sleet. Rain wets surfaces as it falls, snow
+                // covers them, and sleet (rain with wet flakes) wets them.
                 (
                     "Precipitation",
                     Value::EnumItem(EnumItem {
@@ -1572,6 +1584,100 @@ impl ClassName {
                 // settled) takes the trees toward winter: bare, the last
                 // leaves brown.
                 ("FollowsWeather", Value::Bool(true)),
+            ],
+            ClassName::Climate => vec![
+                // Runs the climate during Play: off, the Weather and Season
+                // stay as they're set.
+                ("Enabled", Value::Bool(true)),
+                // The preset (`Enum.ClimateBiome`) for every season without
+                // a ClimateSeason of its own: TemperateForest, Boreal,
+                // Alpine or Arid.
+                (
+                    "Biome",
+                    Value::EnumItem(EnumItem {
+                        enum_name: "ClimateBiome".to_owned(),
+                        item: "TemperateForest".to_owned(),
+                    }),
+                ),
+                // Game days since the first spring began; the fraction is
+                // the time of day (0.5 is noon). It moves on by itself
+                // during Play while ClockRunning is on, and a script can set
+                // it to jump.
+                ("Day", Value::Number(0.25)),
+                // Real seconds a game day takes.
+                ("DayLength", Value::Number(1200.0)),
+                ("ClockRunning", Value::Bool(true)),
+                // How a ClimateSeason's Length reads
+                // (`Enum.ClimateLengthUnit`): GameDays or RealMinutes.
+                (
+                    "LengthUnit",
+                    Value::EnumItem(EnumItem {
+                        enum_name: "ClimateLengthUnit".to_owned(),
+                        item: "GameDays".to_owned(),
+                    }),
+                ),
+                // Every random draw starts here, so a seed gives the same
+                // year every time. 0 picks a new one each Play and writes
+                // it here.
+                ("Seed", Value::Number(0.0)),
+                // The game days over which one season eases into the next.
+                ("TransitionDays", Value::Number(3.0)),
+                // Cold and warm fronts: how many degrees they move the
+                // temperature, and how many days one lasts.
+                ("FrontStrength", Value::Number(4.0)),
+                ("FrontDays", Value::Number(3.5)),
+                // Snow falls below this temperature (degrees Celsius),
+                // sleet within SleetBand of it, rain above.
+                ("RainSnowTemperature", Value::Number(0.0)),
+                ("SleetBand", Value::Number(1.0)),
+                // Degrees colder per 100 studs up (GetTemperatureAt).
+                ("LapseRate", Value::Number(0.2)),
+                // What else it sets: Lighting's ClockTime from the time of
+                // day, the Clouds' Cover and Density from the storms, and
+                // the Workspace's GlobalWind.
+                ("DrivesClock", Value::Bool(true)),
+                ("DrivesClouds", Value::Bool(true)),
+                ("DrivesWind", Value::Bool(false)),
+                // Outputs (read-only to scripts): the temperature now in
+                // degrees Celsius, the season and how far through it, and
+                // whether a storm is on.
+                ("Temperature", Value::Number(0.0)),
+                (
+                    "CurrentSeason",
+                    Value::EnumItem(EnumItem {
+                        enum_name: "Season".to_owned(),
+                        item: "Spring".to_owned(),
+                    }),
+                ),
+                ("SeasonProgress", Value::Number(0.0)),
+                ("Storming", Value::Bool(false)),
+            ],
+            ClassName::ClimateSeason => vec![
+                // Which season it sets (`Enum.Season`).
+                (
+                    "Season",
+                    Value::EnumItem(EnumItem {
+                        enum_name: "Season".to_owned(),
+                        item: "Spring".to_owned(),
+                    }),
+                ),
+                // How long it lasts, in the Climate's LengthUnit.
+                ("Length", Value::Number(7.0)),
+                // Its mean daily low and high, degrees Celsius.
+                ("MinTemperature", Value::Number(4.0)),
+                ("MaxTemperature", Value::Number(15.0)),
+                // The chance a storm starts on a given day, 0 to 1.
+                ("PrecipitationChance", Value::Number(0.45)),
+                // How long a storm lasts, in hours.
+                ("StormMinHours", Value::Number(2.0)),
+                ("StormMaxHours", Value::Number(10.0)),
+                // The dry spell after a storm, in hours: no storm before the
+                // shortest, and one by the longest (0: no limit).
+                ("DrySpellMinHours", Value::Number(8.0)),
+                ("DrySpellMaxHours", Value::Number(30.0)),
+                // How hard a storm gets at its peak, 0 to 1.
+                ("IntensityMin", Value::Number(0.3)),
+                ("IntensityMax", Value::Number(0.7)),
             ],
             ClassName::OutlineEffect => vec![
                 ("Enabled", Value::Bool(true)),
@@ -3749,6 +3855,8 @@ impl ClassName {
             | ClassName::Clouds
             | ClassName::Weather
             | ClassName::Season
+            | ClassName::Climate
+            | ClassName::ClimateSeason
             | ClassName::OutlineEffect
             | ClassName::ColorCorrectionEffect
             | ClassName::DepthOfFieldEffect

@@ -4327,6 +4327,51 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         },
     ),
     (
+        ClassName::Climate,
+        Function {
+            name: "ApplyBiome",
+            doc: "Sets this Climate's Biome to a preset (see GetBiomeNames; case and spaces don't matter) and rewrites its ClimateSeasons with the preset's values, in its LengthUnit.",
+            params: &[("name", "string")],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Climate,
+        Function {
+            name: "GetBiomeNames",
+            doc: "The names ApplyBiome takes: TemperateForest, Boreal, Alpine and Arid.",
+            params: &[],
+            returns: "{ string }",
+        },
+    ),
+    (
+        ClassName::Climate,
+        Function {
+            name: "GetTemperatureAt",
+            doc: "The air temperature in degrees Celsius at `position` (its height: LapseRate degrees colder per 100 studs up; nil for height 0) at game day `day` (nil for now), from the same seeded model the climate runs, storms and fronts included.",
+            params: &[("position", "Vector3?"), ("day", "number?")],
+            returns: "number",
+        },
+    ),
+    (
+        ClassName::Climate,
+        Function {
+            name: "GetSeasonAt",
+            doc: "The season at game day `day` (nil for now), and how far through it, from 0 to 1.",
+            params: &[("day", "number?")],
+            returns: "(EnumItem, number)",
+        },
+    ),
+    (
+        ClassName::Climate,
+        Function {
+            name: "GetForecast",
+            doc: "What the next `days` game days (7 if nil, up to 366) will bring, from today's start, worked out from the same Seed the climate runs, so it comes true: a table a day with Day, Season, Low and High (degrees Celsius), Precipitation (Enum.Precipitation: None, Rain, Sleet or Snow), StormHours and Intensity (the strongest storm's peak, 0 to 1).",
+            params: &[("days", "number?")],
+            returns: "{ { Day: number, Season: EnumItem, Low: number, High: number, Precipitation: EnumItem, StormHours: number, Intensity: number } }",
+        },
+    ),
+    (
         ClassName::Weather,
         Function {
             name: "ApplyPreset",

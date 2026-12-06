@@ -44,6 +44,7 @@ mod build_game;
 mod build_tools;
 mod character_studio;
 mod character_workspace;
+mod climate_inspector;
 mod command_palette;
 mod console;
 mod constraints;

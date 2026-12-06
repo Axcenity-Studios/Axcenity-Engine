@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "Climate: seasons, temperature and storms that drive the weather"
+details = "Insert a Climate into Lighting (Insert > Lighting > Sky). During Play it runs a calendar through the four seasons, a temperature that rises by day, falls by night and moves with passing cold and warm fronts, and seeded storms whose rain, sleet or snow follows the temperature, and drives the Weather, the Season, the time of day and the clouds. Pick a biome (Temperate Forest, Boreal, Alpine, Arid) or Customize Seasons to set each season's length, temperatures and storms. The same Seed gives the same year; 0 picks a new one each Play. Scripts can read the temperature and season and get a forecast. Weather gains Sleet."
+features = ["renderer.weather"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

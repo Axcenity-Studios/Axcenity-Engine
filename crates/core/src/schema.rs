@@ -91,12 +91,22 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // What a Weather lets fall (graphics Phase 27).
     PropertyEnum {
         name: "Precipitation",
-        items: &["None", "Rain", "Snow"],
+        items: &["None", "Rain", "Snow", "Sleet"],
     },
     // A Season's time of year (seasons S1).
     PropertyEnum {
         name: "Season",
         items: &["Spring", "Summer", "Autumn", "Winter"],
+    },
+    // A Climate's preset seasons.
+    PropertyEnum {
+        name: "ClimateBiome",
+        items: &crate::climate::BIOME_NAMES,
+    },
+    // How a ClimateSeason's Length reads.
+    PropertyEnum {
+        name: "ClimateLengthUnit",
+        items: &["GameDays", "RealMinutes"],
     },
     // How a SplinePoint's handles are made, and what a SplineFollower does
     // at the ends of its spline (Phase 73).
@@ -298,6 +308,27 @@ pub const SCRIPT_READ_ONLY: &[(ClassName, &str, &str)] = &[
         ClassName::VehicleSeat,
         "Occupant",
         "Seat.Occupant is read-only; use seat:Sit(controller) to sit a character, or set controller.Sit = false to stand it up",
+    ),
+    // The Climate's outputs.
+    (
+        ClassName::Climate,
+        "Temperature",
+        "Climate.Temperature is read-only: the climate works it out during Play",
+    ),
+    (
+        ClassName::Climate,
+        "CurrentSeason",
+        "Climate.CurrentSeason is read-only: the climate works it out during Play",
+    ),
+    (
+        ClassName::Climate,
+        "SeasonProgress",
+        "Climate.SeasonProgress is read-only: the climate works it out during Play",
+    ),
+    (
+        ClassName::Climate,
+        "Storming",
+        "Climate.Storming is read-only: the climate works it out during Play",
     ),
     // Abilities and Effects (Phase 76).
     (

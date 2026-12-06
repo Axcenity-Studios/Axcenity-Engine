@@ -19,12 +19,17 @@ use crate::{ClassName, EnumItem, Instance, InstanceId, Value, Vector3, World};
 /// own default). `render::DEFAULT_SNOW_THICKNESS` must match it.
 pub const DEFAULT_SNOW_THICKNESS: f32 = 0.35;
 
+/// How much of a Weather's Intensity falls as rain and as snow in sleet.
+pub const SLEET_RAIN: f32 = 0.75;
+pub const SLEET_SNOW: f32 = 0.45;
+
 /// What a world's Weather asks for, each from 0 to 1 but the thickness
 /// (units, 0 to 2) and the transition (seconds). Without a Weather, or
 /// with it switched off, it's dry and bare.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WeatherTarget {
-    /// How hard rain and snow fall (only one of them is above 0).
+    /// How hard rain and snow fall (only one of them is above 0, but in
+    /// sleet both are).
     pub rain: f32,
     pub snowfall: f32,
     /// How wet surfaces are, and how much snow covers them: at least as
@@ -89,13 +94,20 @@ impl WeatherTarget {
             Some(Value::EnumItem(item)) => item.item.as_str(),
             _ => "None",
         };
-        let rain = if falling == "Rain" { intensity } else { 0.0 };
-        let snowfall = if falling == "Snow" { intensity } else { 0.0 };
+        // Sleet is wet snow and freezing rain together: most of it falls
+        // as rain and wets what it lands on, the rest as heavy flakes that
+        // barely settle.
+        let (rain, snowfall, settles) = match falling {
+            "Rain" => (intensity, 0.0, 0.0),
+            "Snow" => (0.0, intensity, intensity),
+            "Sleet" => (intensity * SLEET_RAIN, intensity * SLEET_SNOW, 0.0),
+            _ => (0.0, 0.0, 0.0),
+        };
         WeatherTarget {
             rain,
             snowfall,
             wetness: share("Wetness").max(rain),
-            cover: share("SnowCover").max(snowfall),
+            cover: share("SnowCover").max(settles),
             snow_thickness,
             lightning: share("Lightning"),
             transition,

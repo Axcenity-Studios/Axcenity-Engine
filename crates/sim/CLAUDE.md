@@ -6,3 +6,4 @@
 - `occlusion.rs` (roadmap G8): `Sim::occlusion` counts walls between the listener and a few spatial Sounds each frame (a fixed ray budget); hosts with audio step it and call `GameAudio::set_walls`.
 - `footsteps.rs`: `Sim::footsteps` finds feet landing after the Animators (the `footsteps` step) and queues `SoundAction::PlayAt`s by ground and weather (`core::sound::footsteps`); hosts play them with `Sim::take_sound_actions`. Behaviour: `docs/scripting/api-sound.md` (Footsteps).
 - Bench step names (`LAPS`) stay as `docs/benchmarks.md` lists them, so runs can be compared.
+- `climate` step: `Sim::climate` (`core::climate::ClimateSim`) moves Lighting's Climate on and writes the Weather and Season before the Heartbeat; a following device skips it (`docs/rendering/climate.md`).

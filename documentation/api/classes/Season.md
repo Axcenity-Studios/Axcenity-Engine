@@ -17,7 +17,7 @@ It also has every member of [Instance](Instance.md).
 #### Season
 
 ```luau
-Season.Season: any
+Season.Season: EnumSeason | "Spring" | "Summer" | "Autumn" | "Winter"
 ```
 
 The time of year (`Enum.Season`): Spring, Summer (the default), Autumn or Winter.

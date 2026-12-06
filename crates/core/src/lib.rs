@@ -17,6 +17,7 @@ mod arena;
 /// use it without linking `core` (EA01-5); this path still works.
 pub use axcenity_bench as bench;
 mod class;
+pub mod climate;
 mod collision_groups;
 pub mod csg;
 pub mod data_layers;

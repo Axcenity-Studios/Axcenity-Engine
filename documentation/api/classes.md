@@ -73,6 +73,8 @@ Instance classes: everything that can be in the tree.
 | [Clouds](classes/Clouds.md) | Inside Lighting: a layer of cloud high in the sky (800 to 1200 units up), lit by the sun and sky, whose shadows fall on the world beneath. |
 | [Weather](classes/Weather.md) | Inside Lighting: rain or snow falling around the camera, and how wet and snow-covered surfaces are (parts, models and terrain). |
 | [Season](classes/Season.md) | Inside Lighting: the time of year. |
+| [Climate](classes/Climate.md) | Inside Lighting: the climate. |
+| [ClimateSeason](classes/ClimateSeason.md) | Inside a Climate: one season's own length, temperatures and storms, in place of the Climate's Biome's for that season. |
 | [OutlineEffect](classes/OutlineEffect.md) | Inside Lighting: lines drawn along the edges of everything solid, around each silhouette and along creases where a surface turns sharply, found on screen from what's drawn, so no part needs any setup. |
 | [ColorCorrectionEffect](classes/ColorCorrectionEffect.md) | Inside Lighting: changes the colors of the finished picture, after tone mapping. |
 | [DepthOfFieldEffect](classes/DepthOfFieldEffect.md) | Inside Lighting: blurs what's nearer or farther than the distance in focus, as a camera's lens does: sharp from FocusDistance - InFocusRadius to FocusDistance + InFocusRadius units away, blurring toward the camera by NearIntensity and away from it by FarIntensity. |
