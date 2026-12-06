@@ -29,6 +29,7 @@ The order is one table, `STANDARD` in `crates/sim/src/steps.rs` (roadmap M1): ev
 | `touches.ended` | PostSimulation | ✓ | ✓ | ✓ | ✓ |
 | `breaks` | PostSimulation | ✓ | ✓ | ✓ | ✓ |
 | `health` | PostSimulation | ✓ | ✓ | ✓ | ✓ |
+| `climate` | Heartbeat | ✓ | ✓ | ✓ | ✓ |
 | `heartbeat` | Heartbeat | ✓ | ✓ | ✓ | ✓ |
 | `audio` | PreAnimation | ✓ | ✓ |  | ✓ |
 | `particles` | PreAnimation | ✓ | ✓ |  | ✓ |

@@ -541,6 +541,9 @@ pub enum EnumType {
     ReverbType,
     RollOffMode,
     Precipitation,
+    Season,
+    ClimateBiome,
+    ClimateLengthUnit,
     SplineTangentMode,
     SplineFollowMode,
     BuildingRoofStyle,
@@ -617,6 +620,9 @@ impl EnumType {
         EnumType::ReverbType,
         EnumType::RollOffMode,
         EnumType::Precipitation,
+        EnumType::Season,
+        EnumType::ClimateBiome,
+        EnumType::ClimateLengthUnit,
         EnumType::SplineTangentMode,
         EnumType::SplineFollowMode,
         EnumType::BuildingRoofStyle,
@@ -690,6 +696,9 @@ impl EnumType {
             EnumType::ReverbType => "ReverbType",
             EnumType::RollOffMode => "RollOffMode",
             EnumType::Precipitation => "Precipitation",
+            EnumType::Season => "Season",
+            EnumType::ClimateBiome => "ClimateBiome",
+            EnumType::ClimateLengthUnit => "ClimateLengthUnit",
             EnumType::SplineTangentMode => "SplineTangentMode",
             EnumType::SplineFollowMode => "SplineFollowMode",
             EnumType::BuildingRoofStyle => "BuildingRoofStyle",
@@ -757,6 +766,9 @@ impl EnumType {
             | EnumType::ReverbType
             | EnumType::RollOffMode
             | EnumType::Precipitation
+            | EnumType::Season
+            | EnumType::ClimateBiome
+            | EnumType::ClimateLengthUnit
             | EnumType::SplineTangentMode
             | EnumType::SplineFollowMode
             | EnumType::BuildingRoofStyle
@@ -914,6 +926,9 @@ impl LuaEnumItem {
             | EnumType::ReverbType
             | EnumType::RollOffMode
             | EnumType::Precipitation
+            | EnumType::Season
+            | EnumType::ClimateBiome
+            | EnumType::ClimateLengthUnit
             | EnumType::SplineTangentMode
             | EnumType::SplineFollowMode
             | EnumType::BuildingRoofStyle

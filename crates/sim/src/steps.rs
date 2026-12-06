@@ -55,6 +55,7 @@ pub(crate) static STANDARD: &[Step] = &[
     step("breaks",            Stage::PostSimulation, ALL,  breaks),
     step("health",            Stage::PostSimulation, ALL,  health),
 
+    step("climate",           Stage::Heartbeat,      ALL,  climate),
     step("heartbeat",         Stage::Heartbeat,      ALL,  heartbeat),
 
     step("audio",             Stage::PreAnimation,   GAME, audio),
@@ -377,6 +378,19 @@ fn health(ctx: &mut FrameCtx) {
     let sim = ctx.io.sim();
     if !sim.paused() {
         axcenity_gameplay::step_health(&mut sim.scripts, &mut sim.world, ctx.seconds);
+    }
+}
+
+/// The climate moves on and drives the Weather and Season, before the
+/// Heartbeat so scripts see this frame's. A device following a server
+/// takes the server's.
+fn climate(ctx: &mut FrameCtx) {
+    if ctx.following {
+        return;
+    }
+    let sim = ctx.io.sim();
+    if !sim.paused() {
+        sim.climate.step(&mut sim.world, ctx.seconds);
     }
 }
 

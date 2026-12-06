@@ -313,7 +313,12 @@ pub fn show(
         ui.add_space(theme::space::XS);
         ui.horizontal_wrapped(|ui| {
             ui.label(egui::RichText::new("Particles:").color(palette.text_weak));
-            for (label, value) in [("None", "None"), ("Rain", "Rain"), ("Snow", "Snow")] {
+            for (label, value) in [
+                ("None", "None"),
+                ("Rain", "Rain"),
+                ("Snow", "Snow"),
+                ("Sleet", "Sleet"),
+            ] {
                 let active = enabled && precip == value;
                 if ui.selectable_label(active, label).clicked() {
                     action = Some(WeatherInspectorAction::SetPrecipitation(value));

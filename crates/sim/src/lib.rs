@@ -65,6 +65,8 @@ pub struct Sim {
     /// Characters' footstep sounds, found by the `footsteps` step; hosts
     /// play them with what scripts asked for ([`Sim::take_sound_actions`]).
     pub footsteps: Footsteps,
+    /// The world's Climate, moved on by the `climate` step.
+    pub climate: axcenity_core::climate::ClimateSim,
 }
 
 impl Sim {
@@ -86,6 +88,7 @@ impl Sim {
             assets,
             occlusion: Occlusion::default(),
             footsteps: Footsteps::default(),
+            climate: Default::default(),
         }
     }
 
@@ -104,6 +107,7 @@ impl Sim {
         self.physics = Physics::with_assets(self.assets.clone());
         self.characters = Controllers::default();
         self.footsteps = Footsteps::default();
+        self.climate.reset();
         self.agents = Agents::default();
         axcenity_gameplay::share_nav_mesh(&self.scripts, self.agents.nav_mesh());
         self.animators = Animators::with_ground(axcenity_character::foot_ground);

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Snow on props looks like snow and fits the prop"
+details = "Thick snow lying on things no longer stretches the thing's own texture up its sides, and a roof's shingles no longer show through the snow on it: the snow has its own fine grain wherever it lies. Snow on a narrow post or fence picket now stands about as high as the post is wide, instead of the full depth that lies on a table or a roof."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

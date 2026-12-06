@@ -1,0 +1,48 @@
+---
+title: "ADR-0060: The climate drives the Weather and Season by writing their properties"
+type: adr
+adr: 60
+adr_status: Accepted
+date: 2026-12-06
+supersedes:
+superseded_by:
+affects: [core, sim, script, editor, scene, render]
+source: [crates/core/src/climate.rs, crates/core/src/climate/model.rs, crates/sim/src/steps.rs, crates/script/src/climate.rs, crates/editor/src/climate_inspector.rs]
+docs: [docs/rendering/climate.md, docs/rendering/weather.md, docs/rendering/seasons.md]
+tags: [adr, weather, seasons, climate]
+---
+
+# ADR-0060: The climate drives the Weather and Season by writing their properties
+
+- **Status:** Accepted (Paul's temperature-driven seasons brief of 2026-12-06; the plan doc was shared before stage 1)
+- **Date:** 2026-12-06
+- **Affected systems:** core, sim, script, editor (scene and render unchanged in stage 1)
+
+## Context and problem
+
+Weather (rain, snow, wetness, cover, depth) and the Season (leaf colour and drop) were set by hand and never changed over game time; nothing had a calendar or a temperature. Paul asked for seasons with temperature curves, seeded storms whose rain, sleet or snow follows the temperature, snow that builds and melts, and leaves that turn, fall and grow back, configurable from the inspector and Luau. Footprints, deep-snow deformation, snow slowdown, footstep sounds, scripts' `GetWeatherAt`, replication and the renderer all already read the Weather and Season.
+
+## Considered alternatives
+
+| Option | For | Against |
+|---|---|---|
+| A climate state the renderer and other systems read directly | No property writes | Every reader (shaders, prints, footsteps, scripts, net) learns a second source; the server has no renderer |
+| A `Climate` that writes the existing Weather and Season properties (and its own read-only outputs) | One path from data to pixels; scripts, replication and the inspector see every value; the other systems need nothing new | Writes each frame need rate limiting; values a user set by hand on the Weather are overwritten during Play |
+| A script-side system (Luau) | Easy to change | Not deterministic across hosts' frame rates without care; slow to replay a year; no editor preview |
+
+## Decision
+
+`core::climate` holds the model as pure functions of the config, the seed and the time (calendar, temperature, storm schedule). `sim`'s `climate` step runs it on every host but a device following a server and writes the Weather (`Precipitation`, `Intensity`, `Wetness`, `SnowCover`, a 2-second `TransitionTime`), the Season (`Season`, `Progress`), `Lighting.ClockTime`, the Clouds and optionally `GlobalWind`, and the Climate's outputs, only when a value changed by more than a small step. Integrals (snow depth, wetness, leaf state; later stages) step in fixed game-time steps so a seed gives the same year at any frame rate.
+
+## Consequences
+
+- During Play the Weather and Season follow the Climate; a world that wants them by hand switches the Climate off (`Enabled`) or leaves it out.
+- `Enum.Precipitation` gains Sleet, which every reader of `WeatherTarget` handles (rain and snowfall both above 0).
+- Forecasts (`GetForecast`), the editor's Preview Day and the running game agree, as all three call the same functions.
+- A storm's start depends on the 21 days before it (`STORM_LOOKBACK`); a chain of storms longer than that could start differently depending on the day asked. Accepted: in practice dry spells break chains long before.
+
+## Implementation references
+
+- `crates/core/src/climate.rs`, `climate/model.rs`, `climate/biomes.rs`, `climate_tests.rs`
+- `crates/sim/src/steps.rs` (`climate`), `crates/sim/src/golden.rs`
+- `crates/script/src/climate.rs`, `crates/editor/src/climate_inspector.rs`

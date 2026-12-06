@@ -349,6 +349,7 @@ fn described_fields_and_methods_exist() {
         (ClassName::ProgressBar, "Instance.new('ProgressBar')"),
         (ClassName::TerrainPath, "Instance.new('TerrainPath')"),
         (ClassName::Weather, "Instance.new('Weather')"),
+        (ClassName::Climate, "Instance.new('Climate')"),
         (ClassName::FaceControls, "Instance.new('FaceControls')"),
         (
             ClassName::NavigationAgent,

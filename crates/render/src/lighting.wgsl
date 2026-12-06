@@ -2161,6 +2161,12 @@ fn weather_sample_as(world_position: vec3<f32>, ground: bool, canopy: bool) -> v
 const SNOW_CAP_SLOPE: vec2<f32> = vec2<f32>(0.45, 0.8);
 const SNOW_CAP_DEPTH: f32 = 0.7;
 const SNOW_CAP_WHOLE: f32 = 0.04;
+// The most the slab rises on an item, as a share of how wide the item is
+// across the ground at its narrowest (shader.wgsl's `item_vertex`).
+const SNOW_CAP_ROOM: f32 = 0.6;
+// How far the grain of a slab's surface tips it (as `SNOW_GRAIN`), and how
+// many grains a unit (world space, so a slab's sides are as fine as its top).
+const SNOW_SLAB_GRAIN: vec2<f32> = vec2<f32>(0.18, 3.1);
 // The least and most of that depth a place holds (`snow_cap_uneven`).
 const SNOW_CAP_UNEVEN: vec2<f32> = vec2<f32>(0.6, 1.15);
 // How ragged the foot of a slab's side is: up to this share of the slab's
@@ -2175,6 +2181,29 @@ const SNOW_CAP_RAGGED: vec2<f32> = vec2<f32>(0.55, 0.45);
 fn snow_cap_uneven(place: vec2<f32>) -> f32 {
     return mix(SNOW_CAP_UNEVEN.x, SNOW_CAP_UNEVEN.y,
         0.6 * cloud_noise2(place * 0.9 + 11.0) + 0.4 * cloud_noise2(place.yx * 2.7));
+}
+
+// The color of the snow lying on a thing at `p`: a little lighter and
+// darker grain by grain, in world space.
+fn snow_slab_color(p: vec3<f32>) -> vec3<f32> {
+    return SNOW_COLOR * (0.95 + 0.08 * cloud_noise3(p * SNOW_SLAB_GRAIN.y + 7.0));
+}
+
+// The normal of the snow lying on a thing at `p` on a face facing `slab`:
+// tipped by the grain of a noise in world space (the gradient of
+// `cloud_noise3`, across the face), so it is the same however the thing's
+// texture lies, and fades out with distance as the ground's does.
+fn snow_slab_normal(p: vec3<f32>, slab: vec3<f32>) -> vec3<f32> {
+    let q = p * SNOW_SLAB_GRAIN.y;
+    let h = 0.35;
+    let here = cloud_noise3(q);
+    let grad = vec3<f32>(cloud_noise3(q + vec3<f32>(h, 0.0, 0.0)) - here,
+        cloud_noise3(q + vec3<f32>(0.0, h, 0.0)) - here,
+        cloud_noise3(q + vec3<f32>(0.0, 0.0, h)) - here) / h;
+    let across = grad - slab * dot(grad, slab);
+    let reach = 1.0 - smoothstep(SNOW_GRAIN_REACH.x, SNOW_GRAIN_REACH.y,
+        distance(frame.camera_position.xyz, p));
+    return normalize(slab - across * SNOW_SLAB_GRAIN.x * reach);
 }
 
 // How much of a point the snow lifted by `rise` units is snow (shader.wgsl's
