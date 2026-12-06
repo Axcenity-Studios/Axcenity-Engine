@@ -1992,7 +1992,7 @@ fn weather_far_sample(world_position: vec3<f32>, ground: bool) -> vec4<f32> {
 }
 
 // Shelter from the wind (climate stage 4, 2026-12-06; scene's
-// `weather/shelter.rs`). One near field cell's: how much of the wind it's
+// `weather/wind_shelter.rs`). One near field cell's: how much of the wind it's
 // out of at height `y`, whole up to the height its shelter reaches (half a
 // unit under it) and gone two units over it.
 fn wind_shelter_cell(ix: i32, iz: i32, size: i32, y: f32) -> f32 {

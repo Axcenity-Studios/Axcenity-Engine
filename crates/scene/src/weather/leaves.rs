@@ -10,7 +10,7 @@
 //! gusts that roll downwind, now and then hop up into it, and pile against
 //! a step or a wall they can't climb; where the wind blows over the
 //! litter, more are picked up from it. Behind what shelters them (a wall,
-//! a house, a hedge upwind: `shelter.rs`) the wind doesn't reach them and
+//! a house, a hedge upwind: `wind_shelter.rs`) the wind doesn't reach them and
 //! they lie still, as falling ones drop straight down there.
 
 use std::sync::{Arc, OnceLock};
@@ -20,7 +20,7 @@ use axcenity_render::glam::Vec3;
 use axcenity_render::{FlipbookFrame, Sprite, TextureSource};
 
 use super::SkyGrid;
-use super::shelter::ShelterGrid;
+use super::wind_shelter::ShelterGrid;
 use crate::particles::Random;
 
 /// The most leaves in the air and lying at once.
@@ -644,7 +644,7 @@ mod tests {
     fn the_wind_slides_leaves_along_open_ground_but_not_behind_a_wall() {
         // Toward +x: the wall at x = 0 shelters what lies just past it.
         let wind = Vec3::new(30.0, 0.0, 0.0);
-        let shelter = super::super::shelter::sheltered_grid(wind);
+        let shelter = super::super::wind_shelter::sheltered_grid(wind);
         let grid = grove();
         let mut random = Random::default();
         let mut leaves = FallingLeaves {
@@ -731,7 +731,7 @@ mod tests {
 
         // Litter on the ground, a wall upwind of half of it: the wind
         // picks leaves up only where it reaches.
-        let shelter = super::super::shelter::sheltered_grid(wind);
+        let shelter = super::super::wind_shelter::sheltered_grid(wind);
         let litter = LeafFall {
             litter: 1.0,
             ..LeafFall::default()

@@ -42,7 +42,7 @@ mod leaves;
 mod prints;
 #[cfg(test)]
 mod prints_tests;
-mod shelter;
+mod wind_shelter;
 mod trodden;
 
 /// The most raindrops and snowflakes falling at once, at Intensity 1.
@@ -916,9 +916,9 @@ pub(crate) struct WeatherState {
     /// them (a Season's `FallingLeaves`).
     leaves: leaves::FallingLeaves,
     /// Where the wind is kept off round the camera, behind what stands
-    /// upwind ([`shelter`]): it slows the drops, flakes and leaves there,
+    /// upwind ([`wind_shelter`]): it slows the drops, flakes and leaves there,
     /// and the plants sway less (`WeatherField::shelter`).
-    shelter: Option<shelter::ShelterGrid>,
+    wind_shelter: Option<wind_shelter::ShelterGrid>,
 }
 
 impl WeatherState {
@@ -988,7 +988,7 @@ impl WeatherState {
         let camera = self.last_camera.get().unwrap_or(Vec3::ZERO);
         // The wind each drop feels where it is: less behind what shelters
         // it (last frame's shelter: it's worked out after the sky grid).
-        let shelter = self.shelter.as_ref();
+        let shelter = self.wind_shelter.as_ref();
         let wind_at = |position: Vec3| shelter.map_or(wind, |s| s.wind_at(wind, position));
         if now.rain > 0.0 {
             fill(&mut self.drops, MOST_DROPS, random);
@@ -1024,13 +1024,13 @@ impl WeatherState {
         // The wind alone needs the sky grid too, for the shelter plants
         // sway by.
         let windy =
-            self.occlusion_enabled && Vec3::new(wind.x, 0.0, wind.z).length() >= shelter::CALM;
+            self.occlusion_enabled && Vec3::new(wind.x, 0.0, wind.z).length() >= wind_shelter::CALM;
         if !weathering && !windy {
             self.leaves.clear();
             self.prints.clear();
             self.interiors.clear();
             self.volumes.clear();
-            self.shelter = None;
+            self.wind_shelter = None;
             self.field = None;
             return;
         }
@@ -1056,8 +1056,8 @@ impl WeatherState {
             grid.update(surfaces, &passers);
             // What stands upwind of each cell, from its ground.
             let shelter = self
-                .shelter
-                .get_or_insert_with(|| shelter::ShelterGrid::new(origin));
+                .wind_shelter
+                .get_or_insert_with(|| wind_shelter::ShelterGrid::new(origin));
             shelter.recenter(origin);
             let roofs = &grid.roof_y;
             shelter.update(surfaces, wind, &|cell| {
@@ -1073,7 +1073,7 @@ impl WeatherState {
             }
         } else {
             self.far_grid = None;
-            self.shelter = None;
+            self.wind_shelter = None;
         }
 
         self.update_drips(seconds, now.rain, random);
@@ -1081,7 +1081,7 @@ impl WeatherState {
         self.leaves.update(
             seconds,
             &fall,
-            (wind, self.shelter.as_ref()),
+            (wind, self.wind_shelter.as_ref()),
             camera,
             grid,
             random,
@@ -1208,7 +1208,7 @@ impl WeatherState {
     /// where one cell's top stands [`DRIP_LEDGE`] or more over the next's.
     fn update_drips(&mut self, seconds: f32, rain: f32, random: &mut Random) {
         let level_wind = Vec3::new(self.wind.x, 0.0, self.wind.z) * 0.12;
-        let shelter = self.shelter.as_ref();
+        let shelter = self.wind_shelter.as_ref();
         let mut landed = Vec::new();
         for drip in &mut self.drips {
             drip.speed += DRIP_GRAVITY * seconds;
@@ -1366,7 +1366,7 @@ impl WeatherState {
             .map(|far| far.field(&self.manual_mask, self.mask_changed));
         self.mask_changed = false;
         let shelter = self
-            .shelter
+            .wind_shelter
             .as_mut()
             .filter(|shelter| shelter.origin() == origin)
             .and_then(|shelter| shelter.field());
@@ -1434,7 +1434,7 @@ impl WeatherState {
 
     /// The wind at `position`: less, or none, behind what shelters it.
     pub(crate) fn wind_at(&self, position: Vec3) -> Vec3 {
-        self.shelter
+        self.wind_shelter
             .as_ref()
             .map_or(self.wind, |shelter| shelter.wind_at(self.wind, position))
     }
@@ -1628,7 +1628,7 @@ impl WeatherState {
                     continue;
                 }
                 // None runs behind a wall, out of the wind.
-                let open = 1.0 - self.shelter.as_ref().map_or(0.0, |s| s.at(position));
+                let open = 1.0 - self.wind_shelter.as_ref().map_or(0.0, |s| s.at(position));
                 if open <= 0.05 {
                     continue;
                 }
@@ -2590,7 +2590,7 @@ mod tests {
         // three units high on ground at 0.
         let mut world = World::new();
         let mut surfaces = |skip: Option<InstanceId>, paths: &[(Vector3, Vector3)]| {
-            let walls = shelter::wall(skip, paths);
+            let walls = wind_shelter::wall(skip, paths);
             paths
                 .iter()
                 .zip(walls)

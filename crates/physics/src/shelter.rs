@@ -4,7 +4,7 @@
 //! it. Rays cast upwind from the part's middle and top find the nearest
 //! thing standing in the way; the share of the wind kept off falls from
 //! whole right behind it to none [`SHELTER_REACH`] units on. The same rule
-//! as the scene's shelter grid (`weather/shelter.rs`), which sways plants
+//! as the scene's shelter grid (`weather/wind_shelter.rs`), which sways plants
 //! and blows leaves, so a part and a leaf beside it agree.
 
 use std::collections::HashMap;
@@ -14,7 +14,7 @@ use rapier3d::pipeline::PhysicsWorld;
 use rapier3d::prelude::{QueryFilter, Ray, RigidBodyHandle};
 
 /// How far downwind something shelters, in units. Must match the scene's
-/// `SHELTER_REACH` (`weather/shelter.rs`).
+/// `SHELTER_REACH` (`weather/wind_shelter.rs`).
 pub(crate) const SHELTER_REACH: f32 = 24.0;
 /// Steps a part's shelter is kept before it's looked at again (a quarter
 /// of a second at 60 steps a second).
