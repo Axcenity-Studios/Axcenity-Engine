@@ -251,3 +251,74 @@ fn a_probe_is_filtered_once_and_left_out_at_low() {
     assert_eq!(with, without);
     assert!(!low.scene.probes.allocated());
 }
+
+/// A room inside a big probe baked out in the open (Overgrown Street's
+/// street probes hold whole houses): its bake is the bright street, but
+/// the light probes in the room say little light reaches it, so a rough
+/// reflection there is evened out by them (`reflected_open`) and the room
+/// doesn't shine with the street. Where the light probes agree with the
+/// bake, the reflection stays as it was.
+#[test]
+fn a_room_inside_a_street_probe_reflects_only_the_light_that_reaches_it() {
+    use crate::draw_list::{LightProbeGrid, LightProbeVolume};
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut room = red_room();
+    room.lights.clear();
+    room.ambient.intensity = 0.0;
+    // Rough metal: all of its light is reflection, soft enough that the
+    // light probes count (`SKY_SEEN_ROUGHNESS`).
+    let sphere = room.items.last_mut().unwrap();
+    sphere.material.roughness = 0.5;
+    // The street's bake: an even, bright white all round.
+    let size = 8;
+    let street = 2.0;
+    room.reflection_probes.push(ReflectionProbe {
+        center: ROOM_MIDDLE,
+        rotation: glam::Quat::IDENTITY,
+        half_size: ROOM_HALF * 4.0,
+        blend_distance: 0.5,
+        image: ProbeImage {
+            key: 7,
+            size,
+            rgb: Arc::new(vec![street; (size * size * 6 * 3) as usize]),
+        },
+    });
+    // Light probes filling the room, all with the same even light (the
+    // constant coefficient only: light = c0 × 0.282095).
+    let with_light = |light: f32| {
+        let mut list = room.clone();
+        let counts = [2, 2, 2];
+        let probe = [[light / 0.282_095; 3], [0.0; 3], [0.0; 3], [0.0; 3]];
+        list.light_probe_volumes.push(LightProbeVolume {
+            center: ROOM_MIDDLE,
+            rotation: glam::Quat::IDENTITY,
+            half_size: ROOM_HALF,
+            blend_distance: 0.5,
+            probes: LightProbeGrid {
+                key: 8 + light.to_bits() as u64,
+                counts,
+                probes: Arc::new(vec![probe; 8]),
+                invalid: Arc::default(),
+                sky: None,
+            },
+        });
+        list
+    };
+    let brightness = |p: [u8; 4]| u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2]);
+    let mut renderer = renderer(&device, &queue, ReflectionQuality::High);
+    let bare = brightness(sphere_front(&mut renderer, &room));
+    let dark = brightness(sphere_front(&mut renderer, &with_light(0.02)));
+    let agreeing = brightness(sphere_front(&mut renderer, &with_light(street)));
+    assert!(bare > 150, "the sphere reflects the bright bake: {bare}");
+    assert!(
+        dark * 3 < bare,
+        "a dark room's light probes darken the street's reflection: {bare} -> {dark}"
+    );
+    assert!(
+        agreeing * 10 >= bare * 9,
+        "light probes as bright as the bake leave it: {bare} -> {agreeing}"
+    );
+}
