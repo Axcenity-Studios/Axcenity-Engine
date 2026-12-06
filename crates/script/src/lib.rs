@@ -68,6 +68,7 @@ mod csg;
 mod csg;
 mod data;
 mod data_layers;
+mod database;
 mod debugger;
 mod decals;
 mod definitions;
@@ -164,7 +165,9 @@ pub use profile::{FunctionCost, ScriptProfile, WorkCost, WorkKind};
 pub use prompt::ShownPrompt;
 pub use remote::{Loopback, MAX_TABLE_DEPTH, Message, MessageKind, RemoteValue, Transport};
 // EA07-5: RemoteFunction backlog and InvokeClient timeout.
-pub use remote::{BACKLOG_REASON, INVOKE_TIMEOUT, MAX_UNANSWERED};
+pub use remote::{
+    BACKLOG_REASON, INVOKE_TIMEOUT, MAX_UNANSWERED, MAX_UNRELIABLE_BYTES, is_unreliable,
+};
 pub use replay::{MAX_BUFFER_SECONDS, ReplayRequest};
 pub use sandbox::{SyntaxError, find_syntax_error};
 pub use sequence::sound_actions as sequence_sound_actions;
@@ -470,6 +473,8 @@ impl ScriptRuntime {
         // Only the server's raycasts are compensated.
         let lag = lag::SharedLag::default();
         server.lua.set_app_data(lag.clone());
+        // Lasting data shared by a game's servers is the server's alone.
+        server.lua.set_app_data(database::Database::default());
         let chat = chat::SharedChat::default();
         server.lua.set_app_data(chat.clone());
         client.lua.set_app_data(chat.clone());
@@ -517,6 +522,21 @@ impl ScriptRuntime {
     /// before starting scripts, so a script that loads at the start can.
     pub fn set_save_folder(&mut self, folder: Option<PathBuf>) {
         self.saves.0.borrow_mut().set_folder(folder);
+    }
+
+    /// Where `DatabaseService` keeps its data (RP-02): a SQLite file that
+    /// every server of the game may share. `None`: `store.sqlite3` in the
+    /// save folder ([`Self::set_save_folder`]), or a database for this run
+    /// only when there's none.
+    pub fn set_store_path(&mut self, path: Option<PathBuf>) {
+        if let Some(mut database) = self.server.lua.app_data_mut::<database::Database>() {
+            database.set_path(path);
+        }
+    }
+
+    /// Whether a script waits on `DatabaseService` (tests).
+    pub fn database_busy(&self) -> bool {
+        database::busy(&self.server.lua)
     }
 
     /// `SaveService`'s player data, settings and active checkpoint.
@@ -1237,6 +1257,8 @@ mod console_service_tests;
 mod content_provider_tests;
 #[cfg(test)]
 mod data_tests;
+#[cfg(test)]
+mod database_tests;
 #[cfg(test)]
 mod decal_tests;
 #[cfg(test)]

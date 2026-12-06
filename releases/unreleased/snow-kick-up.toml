@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Footsteps kick up powder in the snow"
+details = "Characters' feet now throw up a little powder snow as they step into it, with more for deeper steps, and a foot pushing through deep snow sprays some ahead as it goes. The powder flies up, slows, falls and fades away within about a second."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

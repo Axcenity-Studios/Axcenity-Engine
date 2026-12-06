@@ -565,10 +565,17 @@ impl Host {
                 }
             }
             while let Some(bytes) = self.server.receive(id, Channel::Unreliable) {
+                // An unreliable NetworkEvent's firing counts as a remote
+                // message (RP-06), not against the motion datagrams.
+                let kind = if bytes.first() == Some(&crate::wire::REMOTE_TAG) {
+                    Kind::Remote
+                } else {
+                    Kind::Datagram
+                };
                 if !limits.take(Kind::Bytes, bytes.len() as f64, clock, budgets) {
                     flag(Kind::Bytes.reason());
-                } else if !limits.take(Kind::Datagram, 1.0, clock, budgets) {
-                    flag(Kind::Datagram.reason());
+                } else if !limits.take(kind, 1.0, clock, budgets) {
+                    flag(kind.reason());
                 } else {
                     events.push(SessionEvent::Datagram {
                         from: peer.id,

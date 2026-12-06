@@ -29,6 +29,11 @@ contents:
       mode: 0755
   - src: ${STAGE}/players
     dst: /opt/axcenity/players
+  # Character Studio's library and the samples Learn opens (stage.py).
+  - src: ${STAGE}/assets
+    dst: /opt/axcenity/assets
+  - src: ${STAGE}/samples
+    dst: /opt/axcenity/samples
   - src: ${STAGE}/tools/luau-lsp
     dst: /opt/axcenity/tools/luau-lsp
     file_info:

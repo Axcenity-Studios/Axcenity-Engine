@@ -642,6 +642,9 @@ pub(super) struct RayScene {
     /// ([`TINY_COVER_RADIUS`]); 0 while the Path Traced view shows, which
     /// must show everything drawn.
     tiny_cover: f32,
+    /// The frame's weather field, for how much of the wind reaches each
+    /// swaying item past what shelters it ([`WeatherField::wind_open`]).
+    wind_shelter: Option<std::sync::Arc<crate::WeatherField>>,
 }
 
 impl RayScene {
@@ -667,11 +670,18 @@ impl RayScene {
             stats: RayTracingStats::default(),
             changed_besides_bending: true,
             tiny_cover: tiny_cover_radius(),
+            wind_shelter: None,
         }
     }
 
     /// Leaves out items casting no shadow no bigger than `radius`. A change
     /// forgets the still groups, whose record doesn't hold it.
+    /// Takes the frame's weather field for the shelter from the wind its
+    /// swaying items are bent by.
+    pub(super) fn shelter_by(&mut self, field: Option<&std::sync::Arc<crate::WeatherField>>) {
+        self.wind_shelter = field.filter(|field| field.shelter.is_some()).cloned();
+    }
+
     fn leave_out_tiny_cover(&mut self, radius: f32) {
         if radius != self.tiny_cover {
             self.tiny_cover = radius;
@@ -1529,6 +1539,7 @@ impl RayScene {
         let mut posing: Vec<usize> = (0..in_slots.len())
             .filter(|&slot| posed_mesh(in_slots[slot]).is_some())
             .collect();
+        let shelter = self.wind_shelter.clone();
         let mut swaying: Vec<(usize, [f32; 4])> = in_slots
             .iter()
             .enumerate()
@@ -1536,7 +1547,22 @@ impl RayScene {
             .filter(|&(_, &index)| distances[index] <= sway_distance())
             .filter(|&(_, &index)| posed_mesh(index).is_none())
             .filter_map(|(slot, &index)| {
-                let (sway, moves) = bending(items[index], clock)?;
+                let (mut sway, mut moves) = bending(items[index], clock)?;
+                // Behind what shelters it from the wind it sways less, as
+                // `swayed` (shader.wgsl) bends it: by how much of the wind
+                // reaches two thirds of the way up it.
+                if let Some(field) = &shelter {
+                    let height = 1.0 / sway[1];
+                    let at = items[index].transform.w_axis.truncate();
+                    let open =
+                        field.wind_open(Vec3::new(at.x, sway[0] + height.abs() * 0.67, at.z));
+                    sway[2] *= open;
+                    sway[3] *= open;
+                    moves *= open;
+                    if sway[2] <= 0.0 && sway[3] <= 0.0 {
+                        return None;
+                    }
+                }
                 // Too far away for its sway to show: traced at rest.
                 (sight.pixels(moves, distances[index]) >= SEEN_SWAY_PIXELS).then_some((slot, sway))
             })
@@ -1828,6 +1854,7 @@ pub(super) fn prepare_scene(
     ),
     draws: (&[Draw], &[&Cluster], &Posing),
     steps: Option<&GpuTimer>,
+    shelter: Option<&std::sync::Arc<crate::WeatherField>>,
 ) -> bool {
     let ((device, queue), meshes, custom_meshes) = pipeline;
     if !traces {
@@ -1845,6 +1872,7 @@ pub(super) fn prepare_scene(
         *scene = parked.take();
     }
     let scene = scene.get_or_insert_with(|| Box::new(RayScene::new(device)));
+    scene.shelter_by(shelter);
     scene.leave_out_tiny_cover(if path_traced {
         0.0
     } else {

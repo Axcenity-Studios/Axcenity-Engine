@@ -69,6 +69,22 @@ Weather.SnowThickness: number
 
 How deep the snow lies, in units, from 0 to 2 (0.35 by default): snow on terrain rises that far (in drifts a little deeper and shallower), burying the foot of whatever stands on the ground, and footprints press that deep into it.
 
+#### OpenSnowShare
+
+```luau
+Weather.OpenSnowShare: number
+```
+
+The share of SnowThickness that lies in the open, from 0 to 1 (1 by default). A Climate sets it from its snow depths.
+
+#### CanopySnowShare
+
+```luau
+Weather.CanopySnowShare: number
+```
+
+The share of SnowThickness that lies under a whole canopy of crowns, from 0 to 1 (0.35 by default: the crowns catch the rest). A Climate sets it from its snow depths, so the shade's snow outlasts the open's in spring.
+
 #### Lightning
 
 ```luau
@@ -108,6 +124,14 @@ Weather.FootprintFadeTime: number
 ```
 
 Seconds a snow footprint or trail takes to fill back in (30 by default).
+
+#### SnowSlowdown
+
+```luau
+Weather.SnowSlowdown: number
+```
+
+0 to 1: the share of its speed a character loses wading through snow up to its thighs (0.6 by default). Shallower snow slows it less, and snow below its ankle or a roof over it not at all; a controller's SnowSpeedScale says how much of this it feels.
 
 #### SurfaceMask
 

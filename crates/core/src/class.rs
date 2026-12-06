@@ -1187,7 +1187,6 @@ impl ClassName {
             | ClassName::Teams
             | ClassName::DataLayerService
             | ClassName::ForceField
-            | ClassName::RemoteEvent
             | ClassName::BindableEvent
             | ClassName::BindableFunction
             | ClassName::Folder
@@ -1195,6 +1194,10 @@ impl ClassName {
             // Seconds a server's `InvokeClient` waits for the player before
             // it raises an error; 0 waits for ever (EA07-5).
             ClassName::RemoteFunction => vec![("InvokeTimeout", Value::Number(30.0))],
+            // On, its firings between devices go as single datagrams that
+            // may be lost or come out of order, and never wait behind
+            // reliable messages (RP-06, `docs/architecture/networking.md`).
+            ClassName::RemoteEvent => vec![("Unreliable", Value::Bool(false))],
             // The project file holding its code, such as
             // "objects/Door/Open.server.lua", for a script inside an object
             // (G2, `docs/project/world.md`). Empty for the scripts made from
@@ -1552,6 +1555,11 @@ impl ClassName {
                 // Snow layer thickness in units (0 to 2): controls visual
                 // depth, terrain lift, and footprint depression depth.
                 ("SnowThickness", Value::Number(0.35)),
+                // The share of that thickness lying in the open and under
+                // a whole canopy of crowns (a Climate sets both from its
+                // snow depths).
+                ("OpenSnowShare", Value::Number(1.0)),
+                ("CanopySnowShare", Value::Number(0.35)),
                 // How often lightning flashes, from 0 (never) to 1.
                 ("Lightning", Value::Number(0.0)),
                 // Seconds a change takes to ease in: rain wetting surfaces,
@@ -1566,6 +1574,10 @@ impl ClassName {
                 ("FootprintsEnabled", Value::Bool(true)),
                 // Seconds a snow footprint or trail takes to fill back in.
                 ("FootprintFadeTime", Value::Number(30.0)),
+                // 0 to 1: the share of its speed a character loses wading
+                // through snow up to its thighs (less in shallower snow,
+                // none below its ankle or under a roof). 0 never slows.
+                ("SnowSlowdown", Value::Number(0.6)),
                 // Manual interior/exterior surface mask overrides painted in
                 // the editor (`"x,z:I;x,z:E"` cell entries).
                 ("SurfaceMask", Value::String(String::new())),
@@ -1590,6 +1602,23 @@ impl ClassName {
                 // settled) takes the trees toward winter: bare, the last
                 // leaves brown.
                 ("FollowsWeather", Value::Bool(true)),
+                // Whether the leaves follow Season and Progress (the
+                // calendar's look) or LeafColor, LeafFall, Dryness and
+                // Freshness below (a Climate sets it false and drives them).
+                ("FollowsCalendar", Value::Bool(true)),
+                // How far deciduous leaves have turned, the share fallen,
+                // how dry low plants are and how fresh spring's leaves
+                // are, each 0 to 1.
+                ("LeafColor", Value::Number(0.0)),
+                ("LeafFall", Value::Number(0.0)),
+                ("Dryness", Value::Number(0.0)),
+                ("Freshness", Value::Number(0.0)),
+                // Fallen leaves on the ground, from 0 (none) to 1, and the
+                // share of them still bright (the rest brown); and how
+                // many leaves fall from deciduous trees now, 0 to 1.
+                ("LeafLitter", Value::Number(0.0)),
+                ("LitterFreshness", Value::Number(0.0)),
+                ("FallingLeaves", Value::Number(0.0)),
             ],
             ClassName::Climate => vec![
                 // Runs the climate during Play: off, the Weather and Season
@@ -1644,6 +1673,34 @@ impl ClassName {
                 ("DrivesClock", Value::Bool(true)),
                 ("DrivesClouds", Value::Bool(true)),
                 ("DrivesWind", Value::Bool(false)),
+                // Lying snow: the deepest it gets (studs, up to 2), studs an
+                // hour of full snowfall lays in the open, and how much
+                // storms and winters differ (0 to 1).
+                ("MaxSnowDepth", Value::Number(1.5)),
+                ("SnowfallRate", Value::Number(0.1)),
+                ("StormVariance", Value::Number(0.5)),
+                // Melting: studs a degree above freezing melts an hour, how
+                // much faster the noon sun melts open snow, and how fast
+                // the shade under crowns melts against the open (0 to 1).
+                ("MeltRate", Value::Number(0.004)),
+                ("SunMelt", Value::Number(1.5)),
+                ("CanopyMelt", Value::Number(0.4)),
+                // The share of the ground's wetness that dries an hour at
+                // 9 degrees under cloud (faster warm and sunny).
+                ("DryingRate", Value::Number(0.08)),
+                // The leaves' year: whether it sets the Season's leaves,
+                // the degrees below which leaves turn after midsummer, the
+                // share of their turn they make a day 8 degrees below it,
+                // the share that falls a day once turned, the degree-days
+                // above 5 after midwinter before they come out, and the
+                // share of the leaf litter that rots a day. Days are a
+                // 28-day year's: a longer year stretches them.
+                ("DrivesLeaves", Value::Bool(true)),
+                ("LeafTurnTemperature", Value::Number(10.0)),
+                ("LeafTurnRate", Value::Number(0.25)),
+                ("LeafFallRate", Value::Number(0.25)),
+                ("BudBurstWarmth", Value::Number(15.0)),
+                ("LitterDecay", Value::Number(0.05)),
                 // Outputs (read-only to scripts): the temperature now in
                 // degrees Celsius, the season and how far through it, and
                 // whether a storm is on.
@@ -1657,6 +1714,15 @@ impl ClassName {
                 ),
                 ("SeasonProgress", Value::Number(0.0)),
                 ("Storming", Value::Bool(false)),
+                // How deep snow lies now in the open and under a whole
+                // canopy, in studs.
+                ("SnowDepth", Value::Number(0.0)),
+                ("CanopySnowDepth", Value::Number(0.0)),
+                // How far deciduous leaves have turned and the share
+                // fallen, and how thickly fallen leaves lie, 0 to 1.
+                ("LeafColor", Value::Number(0.0)),
+                ("LeafFall", Value::Number(0.0)),
+                ("LeafLitter", Value::Number(0.0)),
             ],
             ClassName::ClimateSeason => vec![
                 // Which season it sets (`Enum.Season`).
@@ -4359,6 +4425,9 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         ("CrouchHeight", Value::Number(3.0)),
         // 0 to 1: how much of its walk or run speed it keeps crouched.
         ("CrouchSpeedScale", Value::Number(0.5)),
+        // 0 to 1: how much of the Weather's SnowSlowdown it feels wading
+        // through deep snow (0 isn't slowed).
+        ("SnowSpeedScale", Value::Number(1.0)),
         // Advanced physics AP1d. In swimmable water this deep (a share of
         // its height, from its feet: 0.7 is the chest) the character swims.
         ("SwimDepth", Value::Number(0.7)),

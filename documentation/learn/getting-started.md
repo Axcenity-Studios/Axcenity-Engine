@@ -50,5 +50,5 @@ Hold the **right mouse button** and move the mouse to look around. While it is h
 ## Where to go next
 
 - Take the tutorial [Place and move a part](https://github.com/Axcenity-Studios/Axcenity-Engine/tree/main/crates/samples/projects/part) in the **part** sample, then [Editor interface](editor-interface.md).
-- Every sample project, in the engine's source under `crates/samples/projects`, opens from Learn with one click in an editor built from source. They run without the editor too (`axcenity-player <folder>`).
+- Every sample a tutorial or chapter uses opens from Learn with one click. An installed editor copies it into `Samples` in your Axcenity Projects folder first, so your changes are kept there. In the engine's source the samples are under `crates/samples/projects`, and they run without the editor too (`axcenity-player <folder>`).
 - When you want the details behind a feature, the [Documentation](../README.md) has a page for each system.

@@ -363,6 +363,7 @@ impl Context {
         if let Some(mut jobs) = self.lua.app_data_mut::<crate::csg::CsgJobs>() {
             jobs.forget_script(script);
         }
+        crate::database::forget_script(&self.lua, script);
         if let Some(mut jobs) = self
             .lua
             .app_data_mut::<crate::content_provider::PreloadJobs>()
@@ -550,6 +551,7 @@ impl Context {
             tween::step(&self.lua, seconds);
             scheduler::step(&self.lua, seconds);
             crate::csg::step(&self.lua);
+            crate::database::poll(&self.lua);
             crate::content_provider::step(&self.lua);
             crate::system::step(&self.lua);
             crate::decals::step(&self.lua);

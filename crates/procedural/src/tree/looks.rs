@@ -149,6 +149,10 @@ pub struct LeafLook {
     pub paintable: bool,
     /// Needles: kept all year, whatever the Season ([`Leaves::evergreen`]).
     pub evergreen: bool,
+    /// How much earlier (up to 1) or later (down to -1) the species turns
+    /// in autumn (`ModelMaterial::season_shift`): birch early, oak and
+    /// willow late.
+    pub season_shift: f32,
 }
 
 /// The leaf looks, in the editor's order. Each picture is eight twigs of
@@ -168,6 +172,7 @@ pub const LEAF_LOOKS: [LeafLook; 10] = [
         translucency: 0.42,
         paintable: false,
         evergreen: false,
+        season_shift: 0.0,
     },
     LeafLook {
         name: "Broad (any colour)",
@@ -182,6 +187,7 @@ pub const LEAF_LOOKS: [LeafLook; 10] = [
         translucency: 0.42,
         paintable: true,
         evergreen: false,
+        season_shift: 0.0,
     },
     LeafLook {
         name: "Small (birch)",
@@ -196,6 +202,7 @@ pub const LEAF_LOOKS: [LeafLook; 10] = [
         translucency: 0.45,
         paintable: false,
         evergreen: false,
+        season_shift: 0.4,
     },
     LeafLook {
         name: "Small (any colour)",
@@ -210,6 +217,7 @@ pub const LEAF_LOOKS: [LeafLook; 10] = [
         translucency: 0.45,
         paintable: true,
         evergreen: false,
+        season_shift: 0.0,
     },
     LeafLook {
         name: "Narrow (willow)",
@@ -224,6 +232,7 @@ pub const LEAF_LOOKS: [LeafLook; 10] = [
         translucency: 0.4,
         paintable: false,
         evergreen: false,
+        season_shift: -0.4,
     },
     LeafLook {
         name: "Autumn oak",
@@ -238,6 +247,7 @@ pub const LEAF_LOOKS: [LeafLook; 10] = [
         translucency: 0.5,
         paintable: false,
         evergreen: false,
+        season_shift: -0.5,
     },
     LeafLook {
         name: "Pine needles",
@@ -252,6 +262,7 @@ pub const LEAF_LOOKS: [LeafLook; 10] = [
         translucency: 0.25,
         paintable: false,
         evergreen: true,
+        season_shift: 0.0,
     },
     LeafLook {
         name: "Spruce needles",
@@ -266,6 +277,7 @@ pub const LEAF_LOOKS: [LeafLook; 10] = [
         translucency: 0.2,
         paintable: false,
         evergreen: true,
+        season_shift: 0.0,
     },
     LeafLook {
         name: "Needles (any colour)",
@@ -280,6 +292,7 @@ pub const LEAF_LOOKS: [LeafLook; 10] = [
         translucency: 0.2,
         paintable: true,
         evergreen: true,
+        season_shift: 0.0,
     },
     LeafLook {
         name: "Plain blades",
@@ -294,6 +307,7 @@ pub const LEAF_LOOKS: [LeafLook; 10] = [
         translucency: 0.42,
         paintable: true,
         evergreen: false,
+        season_shift: 0.0,
     },
 ];
 

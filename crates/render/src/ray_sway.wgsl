@@ -55,7 +55,9 @@ fn cs_bend(@builtin(global_invocation_id) id: vec3<u32>) {
     if run.copies.y == 1u {
         weights = unpack4x8unorm(foliage[index % per_copy]).yz;
     }
-    let moved = swayed_by(world, item.sway, run.clock, weights);
+    // The item's sway comes scaled by the wind reaching it already
+    // (`RayScene::bend`), so it's all open here.
+    let moved = swayed_by(world, item.sway, run.clock, weights, 1.0);
     let to = (run.counts.w + index) * 3u;
     positions[to] = moved.x;
     positions[to + 1u] = moved.y;

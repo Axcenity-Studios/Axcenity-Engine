@@ -107,6 +107,26 @@ impl MessageKind {
 }
 
 impl RemoteValue {
+    /// At least as many bytes as this value takes on the wire (postcard:
+    /// a tag byte, varint lengths and numbers, `f32` vectors), counted
+    /// without encoding it.
+    pub fn wire_size(&self) -> usize {
+        match self {
+            RemoteValue::Nil | RemoteValue::Bool(_) => 2,
+            RemoteValue::Integer(_) | RemoteValue::Instance(_) => 11,
+            RemoteValue::Number(_) => 9,
+            RemoteValue::String(bytes) => bytes.len() + 6,
+            RemoteValue::Vector3(_) | RemoteValue::Color3(_) => 13,
+            RemoteValue::EnumItem { enum_name, item } => enum_name.len() + item.len() + 11,
+            RemoteValue::Table(pairs) => {
+                6 + pairs
+                    .iter()
+                    .map(|(key, value)| key.wire_size() + value.wire_size())
+                    .sum::<usize>()
+            }
+        }
+    }
+
     /// The enum item `enum_name.item`, if scripts know it (a message read
     /// from the network names it).
     pub fn enum_item(enum_name: &str, item: &str) -> Option<RemoteValue> {
@@ -352,6 +372,7 @@ pub fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function
             .map(|player| player.0)
             .ok_or_else(|| mlua::Error::runtime("FireServer: this player hasn't joined yet"))?;
         let args = remote_args(lua, "FireServer", args)?;
+        check_unreliable(lua, "FireServer", remote, &args)?;
         send(lua, Side::Server, remote, player, args);
         Ok(())
     })?;
@@ -361,6 +382,7 @@ pub fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function
             let remote = remote_self(lua, "FireClient", this)?;
             let player = player_arg(lua, "FireClient", &player)?;
             let args = remote_args(lua, "FireClient", args)?;
+            check_unreliable(lua, "FireClient", remote, &args)?;
             send(lua, Side::Client, remote, player, args);
             Ok(())
         })?;
@@ -368,6 +390,7 @@ pub fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function
     let fire_all_clients = lua.create_function(|lua, (this, args): (Value, MultiValue)| {
         let remote = remote_self(lua, "FireAllClients", this)?;
         let args = remote_args(lua, "FireAllClients", args)?;
+        check_unreliable(lua, "FireAllClients", remote, &args)?;
         let players: Vec<InstanceId> = {
             let world = world(lua)?;
             let players = world.players();
@@ -639,6 +662,37 @@ fn ask(
     Ok(())
 }
 
+/// Whether a NetworkEvent is `Unreliable` (RP-06): its firings may be lost
+/// or come out of order, and travel as single datagrams.
+pub fn is_unreliable(world: &axcenity_core::World, remote: InstanceId) -> bool {
+    world
+        .get(remote)
+        .filter(|remote| remote.class() == ClassName::RemoteEvent)
+        .and_then(|remote| remote.property("Unreliable"))
+        .and_then(axcenity_core::Value::as_bool)
+        .unwrap_or(false)
+}
+
+/// An unreliable NetworkEvent's arguments must fit one datagram: an error
+/// names the size, so the script finds out when it fires, not by silence.
+fn check_unreliable(
+    lua: &Lua,
+    method: &str,
+    remote: InstanceId,
+    args: &[RemoteValue],
+) -> mlua::Result<()> {
+    if !is_unreliable(&*world(lua)?, remote) {
+        return Ok(());
+    }
+    let size: usize = args.iter().map(RemoteValue::wire_size).sum();
+    if size > MAX_UNRELIABLE_BYTES {
+        return Err(mlua::Error::runtime(format!(
+            "{method}: an Unreliable NetworkEvent sends at most {MAX_UNRELIABLE_BYTES} bytes, and these arguments take about {size}; send less, or turn Unreliable off"
+        )));
+    }
+    Ok(())
+}
+
 /// A RemoteFunction's `InvokeTimeout`, in seconds: 0 (for ever) when it
 /// isn't a positive finite number.
 fn invoke_timeout(lua: &Lua, remote: InstanceId) -> mlua::Result<f64> {
@@ -819,6 +873,11 @@ fn player_arg(lua: &Lua, method: &str, value: &Value) -> mlua::Result<InstanceId
 /// sender raises an error past it, and the receiving device drops a
 /// message nested deeper as it reads it (multiplayer readiness MP3).
 pub const MAX_TABLE_DEPTH: usize = 32;
+
+/// The most an unreliable NetworkEvent's arguments may take on the wire,
+/// in bytes (RP-06): one datagram with room to spare, so it never splits.
+/// [`RemoteValue::wire_size`] counts no less than the network writes.
+pub const MAX_UNRELIABLE_BYTES: usize = 900;
 
 fn remote_args(lua: &Lua, method: &str, args: MultiValue) -> mlua::Result<Vec<RemoteValue>> {
     args.into_iter()

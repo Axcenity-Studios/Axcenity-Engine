@@ -251,7 +251,29 @@ pub(super) fn frame_uniform(
         weather_far: [0.0; 4],
         // And while screen-space GI is gathered.
         screen_gi: [0.0; 4],
+        climate: climate_uniform(&list.weather, &list.season),
+        wind_shelter: [0.0; 4],
     }
+}
+
+/// The share of the snow's thickness lying in the open and under a whole
+/// canopy, and the leaf litter and the share of it still bright, as
+/// `Frame::climate` holds them (each 0 to 1; a NaN counts as the default).
+fn climate_uniform(weather: &crate::Weather, season: &crate::Season) -> [f32; 4] {
+    let share = |value: f32, default: f32| {
+        if value.is_finite() {
+            value.clamp(0.0, 1.0)
+        } else {
+            default
+        }
+    };
+    let [open, canopy] = weather.snow_shares;
+    [
+        share(open, crate::DEFAULT_SNOW_SHARES[0]),
+        share(canopy, crate::DEFAULT_SNOW_SHARES[1]),
+        share(season.litter, 0.0),
+        share(season.litter_fresh, 0.0),
+    ]
 }
 
 /// The weather boxes as `Frame::weather_boxes` holds them, and how many:
@@ -2445,8 +2467,15 @@ fn shading_uniform(material: &Material) -> ([f32; 4], [f32; 4]) {
                 material.translucency.clamp(0.0, 1.0),
                 // shader.wgsl's `glossy_leaf`.
                 if material.glossy_leaf { 1.0 } else { 0.0 },
-                // Its `keeps_leaves`: the Season leaves it be.
-                if material.evergreen { 1.0 } else { 0.0 },
+                // Its `keeps_leaves`: the Season leaves it be (1), or its
+                // species' turn (`season_shift`, 0.4 a whole shift).
+                if material.evergreen {
+                    1.0
+                } else if material.season_shift.is_finite() {
+                    material.season_shift.clamp(-1.0, 1.0) * 0.4
+                } else {
+                    0.0
+                },
             ],
             clear_coat_uniform(material),
         ),

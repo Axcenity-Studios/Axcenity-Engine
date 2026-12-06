@@ -1648,3 +1648,49 @@ fn look_sensitivity_scales_the_mouse_and_sticks_and_invert_look_turns_up_and_dow
     assert!(once.abs() > 1.0, "{once}");
     assert!((turned(2.0) - 2.0 * once).abs() < 1e-3);
 }
+
+/// Paul's Overgrown Street audit (2026-12-06): a character walked through
+/// snow up to its thighs as fast as on a road. Deep snow slows it by the
+/// Weather's `SnowSlowdown`, shallow snow doesn't, nor a roof over it, and
+/// a controller with `SnowSpeedScale` 0 isn't slowed.
+#[test]
+fn wading_through_deep_snow_is_slower_and_a_roof_or_shallow_snow_isnt() {
+    let walked = |thickness: f64, tune: &dyn Fn(&mut World, InstanceId)| {
+        let assets = Assets::default();
+        let (mut world, controller, body) = standing();
+        let weather = world.create(ClassName::Weather).unwrap();
+        world.set_parent(weather, Some(world.lighting())).unwrap();
+        set(&mut world, weather, "SnowCover", 1.0);
+        set(&mut world, weather, "SnowThickness", thickness);
+        tune(&mut world, controller);
+        let mut controllers = Controllers::default();
+        run(&mut world, &mut controllers, MoveInput::default(), 1);
+        controllers.step(&mut world, &assets, forward(), 1.0);
+        -pos(&world, body).z
+    };
+    let none = |_: &mut World, _: InstanceId| {};
+    // The 2-unit body in 0.8 units of snow (thigh deep): the default
+    // SnowSlowdown 0.6 takes 60% of its 16 units a second.
+    let deep = walked(0.8, &none);
+    assert!((deep - 6.4).abs() < 1e-2, "thigh deep: {deep}");
+    // Knee deep, somewhat slower; at the ankle, not at all.
+    let knee = walked(0.5, &none);
+    assert!(knee > deep + 1.0 && knee < 15.0, "knee deep: {knee}");
+    let ankle = walked(0.05, &none);
+    assert!((ankle - 16.0).abs() < 1e-2, "ankle deep: {ankle}");
+    // Under a roof no snow lies.
+    let roofed = walked(0.8, &|world, _| {
+        solid(
+            world,
+            PartType::Block,
+            Vector3::new(40.0, 0.5, 40.0),
+            Vector3::new(0.0, 6.0, 0.0),
+        );
+    });
+    assert!((roofed - 16.0).abs() < 1e-2, "under a roof: {roofed}");
+    // A controller that doesn't feel the snow.
+    let unbothered = walked(0.8, &|world, controller| {
+        set(world, controller, "SnowSpeedScale", 0.0)
+    });
+    assert!((unbothered - 16.0).abs() < 1e-2, "{unbothered}");
+}

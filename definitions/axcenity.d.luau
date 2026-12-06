@@ -386,6 +386,46 @@ declare extern type DataService with
 	function CreateEffect(self, name: string, key: string): Effect
 end
 
+--- A game's lasting data, shared by every server of the game, from `game:GetService("DatabaseService")` (Scripts only). It is kept in a database file (`store.sqlite3` in the game's save folder, or the server's `--store` file), so it outlives a server and servers on one computer share it. Each call pauses the script until the database answers; the game goes on meanwhile.
+declare extern type DatabaseService with
+	--- The store named `name`: keys and values (tables, text, numbers and booleans), each key versioned. Such as `GetStore("Profiles")`.
+	function GetStore(self, name: string): Store
+	--- The ranking named `name`: a number for each key, read back in order, for leaderboards.
+	function GetRanking(self, name: string): Ranking
+end
+
+--- Keys and values that last, from `DatabaseService:GetStore`. A key is text (or a whole number such as a UserId, used as text). A value is a table, text, number or boolean (as JSON: no Instances, functions or Vector3s), at most 4 MB. Every change gives the key a new version, and the last 10 values are kept.
+declare extern type Store with
+	--- The key's value, or nil, and a table with its `Version` and `Updated` (seconds since 1970). A value that can't be read (damaged) is an error saying so, never nil.
+	function Get(self, key: string | number): (any, { Version: number, Updated: number }?)
+	--- Replaces the key's value, whatever another server wrote meanwhile; its new version. To change a value from what it is, use `Update`.
+	function Set(self, key: string | number, value: any): number
+	--- Calls `change` with the key's value (or nil) and its info, and writes what it returns; if another server wrote in between, reads and calls again, so no update is lost. Returning nil leaves the value as it is. Returns the new value and version. Updates of one key on one server take turns.
+	function Update(self, key: string | number, change: (any, { Version: number, Updated: number }?) -> any): (any, number?)
+	--- Adds `by` (1 unless given) to the number under the key (none counts as 0) in one step that no other server can split, and returns the new number. A key holding something else is an error.
+	function Increment(self, key: string | number, by: number?): number
+	--- Takes the key's value away and returns what it was (nil if none). The removal is kept among its versions.
+	function Remove(self, key: string | number): any
+	--- The key's last values, newest first (at most `count`, 10 unless given): tables with `Value`, `Version` and `Updated`. A removal is a version with a nil `Value`.
+	function GetVersions(self, key: string | number, count: number?): { { Value: any, Version: number, Updated: number } }
+	--- Holds the key for this server for `seconds` (60 unless given), such as a player's session, so another server's `Lock` says it's taken. Asking again renews it. Returns true, or false and who holds it. A crashed server's lock runs out by itself.
+	function Lock(self, key: string | number, seconds: number?): (boolean, string?)
+	--- Lets go of the key if this server holds it; whether it did.
+	function Unlock(self, key: string | number): boolean
+end
+
+--- A number for each key, read back in order, from `DatabaseService:GetRanking`: leaderboards and high scores.
+declare extern type Ranking with
+	--- Sets the key's number (a finite number).
+	function Set(self, key: string | number, score: number): boolean
+	--- The key's number, or nil if it isn't in the ranking.
+	function Get(self, key: string | number): number?
+	--- Takes the key out of the ranking; whether it was in it.
+	function Remove(self, key: string | number): boolean
+	--- The first `count` entries (at most 100), highest first, after skipping `skip`; lowest first when `ascending` is true. Ties go by key. Each is a table with `Key` and `Score`: `for rank, entry in wins:GetTop(10) do`.
+	function GetTop(self, count: number, skip: number?, ascending: boolean?): { { Key: string, Score: number } }
+end
+
 --- Dialogues (`assets/dialogue/*.dialogue.json`, made in the Dialogue tab), from `game:GetService("DialogueService")`. One runs at a time, for the local player: the dialogue box shows its lines and choices, and the character stands still. An InteractPrompt with a `Dialogue` starts one with no script. Both sides share it.
 declare extern type DialogueService with
 	--- True while a dialogue runs.
@@ -2063,7 +2103,7 @@ declare extern type Game extends Instance with
 	--- What loads first on the player's side, with `RemoveDefaultLoadingScreen` (same as `game:GetService("LoadFirst")`).
 	LoadFirst: LoadFirst
 	[string]: any
-	--- The service with this class name, such as `"Players"`, `"LoadFirst"`, `"RunService"`, `"SaveService"`, `"LevelService"`, `"NetworkService"`, `"ReplayService"`, `"ShieldService"` (Scripts only), `"LocalizationService"`, `"GuiService"`, `"Cleanup"`, `"HttpService"`, `"ContentProvider"`, `"DataService"`, `"DialogueService"`, `"QuestService"`, `"PathService"`, `"GameplayService"`, `"FactionService"`, `"ItemService"`, `"ConsoleService"`, `"PhysicsService"`, `"TweenService"`, `"TagService"`, `"UserGameSettings"`, `"InputService"` or `"ActionService"`.
+	--- The service with this class name, such as `"Players"`, `"LoadFirst"`, `"RunService"`, `"SaveService"`, `"LevelService"`, `"NetworkService"`, `"ReplayService"`, `"ShieldService"` (Scripts only), `"LocalizationService"`, `"GuiService"`, `"Cleanup"`, `"HttpService"`, `"ContentProvider"`, `"DataService"`, `"DatabaseService"` (Scripts only), `"DialogueService"`, `"QuestService"`, `"PathService"`, `"GameplayService"`, `"FactionService"`, `"ItemService"`, `"ConsoleService"`, `"PhysicsService"`, `"TweenService"`, `"TagService"`, `"UserGameSettings"`, `"InputService"` or `"ActionService"`.
 	function GetService(self, className: string): Instance
 	--- Like GetService, but nil when there's no service with this name, instead of an error: `if game:FindService("QuestService") then ... end`.
 	function FindService(self, className: string): Instance?
@@ -3324,6 +3364,8 @@ end
 
 --- Carries messages between Scripts and ClientScripts. Keep it in SharedStorage.
 declare extern type NetworkEvent extends Instance with
+	--- Off (the default), every firing arrives, in order. On, each firing between devices goes on its own as soon as it's sent: some may be lost and they may arrive out of order, but they never wait behind other messages, which suits things sent many times a second, such as where a player aims. Arguments may take at most 900 bytes; firing more is an error. On one device (single player, or Play without clients) nothing is lost.
+	Unreliable: boolean
 	--- Fires when a ClientScript calls `FireServer`. The handler gets the Player who sent it, then the arguments: `function(player, ...) ... end`. Scripts only.
 	OnServerEvent: Signal
 	--- Fires when a Script calls `FireClient` or `FireAllClients`. The handler gets the arguments. ClientScripts only.
@@ -4588,6 +4630,10 @@ declare extern type Weather extends Instance with
 	SnowCover: number
 	--- How deep the snow lies, in units, from 0 to 2 (0.35 by default): snow on terrain rises that far (in drifts a little deeper and shallower), burying the foot of whatever stands on the ground, and footprints press that deep into it.
 	SnowThickness: number
+	--- The share of SnowThickness that lies in the open, from 0 to 1 (1 by default). A Climate sets it from its snow depths.
+	OpenSnowShare: number
+	--- The share of SnowThickness that lies under a whole canopy of crowns, from 0 to 1 (0.35 by default: the crowns catch the rest). A Climate sets it from its snow depths, so the shade's snow outlasts the open's in spring.
+	CanopySnowShare: number
 	--- How often lightning flashes, from 0 (never, the default) to 1: the chance of a flash every 2.6 seconds. A flash is two or three strokes within half a second from somewhere in the clouds; it lights what's open to the sky (a tenth as much under a roof or in an interior) and glows inside the cloud round it. It needs no rain, but only shows in the sky where there are Clouds.
 	Lightning: number
 	--- Seconds a change takes to ease in (10 by default): rain starting and stopping, surfaces wetting and drying, snow settling and melting. 0 changes at once.
@@ -4598,6 +4644,8 @@ declare extern type Weather extends Instance with
 	FootprintsEnabled: boolean
 	--- Seconds a snow footprint or trail takes to fill back in (30 by default).
 	FootprintFadeTime: number
+	--- 0 to 1: the share of its speed a character loses wading through snow up to its thighs (0.6 by default). Shallower snow slows it less, and snow below its ankle or a roof over it not at all; a controller's SnowSpeedScale says how much of this it feels.
+	SnowSlowdown: number
 	--- Manual interior/exterior surface mask cells painted in the editor (format: "x,z:I;x,z:E"). Overrides automatic sky-visibility detection.
 	SurfaceMask: string
 	[string]: any
@@ -4619,6 +4667,22 @@ declare extern type Season extends Instance with
 	Strength: number
 	--- When true (the default), snow lying on the world (a Weather's SnowCover, or snow that has settled) takes the trees toward deep winter as it settles: bare, the last leaves brown, low plants dry.
 	FollowsWeather: boolean
+	--- When true (the default), the leaves follow Season and Progress (the calendar's look). When false, they show LeafColor, LeafFall, Dryness and Freshness instead; a Climate sets it false and drives them from its leaf year.
+	FollowsCalendar: boolean
+	--- How far deciduous trees' leaves have turned to their autumn colours, from 0 (green, the default) to 1, when FollowsCalendar is false. Each cluster turns at its own time; a species with an earlier `axcenity_season_shift` turns sooner.
+	LeafColor: number
+	--- The share of deciduous trees' leaf clusters fallen, from 0 (the default) to 1, when FollowsCalendar is false.
+	LeafFall: number
+	--- How dry low plants and grass are, from 0 (green, the default) to 1 (straw), when FollowsCalendar is false.
+	Dryness: number
+	--- How fresh leaves are, from 0 (the default) to 1 (spring's light yellow-green), when FollowsCalendar is false.
+	Freshness: number
+	--- How thickly fallen leaves lie on the terrain facing up, from 0 (none, the default) to 1 (a carpet), thickest under trees' crowns and none under roofs; snow covers them and rain darkens them. Shown whatever FollowsCalendar says.
+	LeafLitter: number
+	--- The share of the fallen leaves still in their autumn colours, from 0 (all brown, the default) to 1.
+	LitterFreshness: number
+	--- How many leaves fall from trees' crowns round the camera now, from 0 (none, the default) to 1: they flutter and tumble down on the wind and settle on the ground under them, then fade into the litter.
+	FallingLeaves: number
 	[string]: any
 end
 
@@ -4656,6 +4720,32 @@ declare extern type Climate extends Instance with
 	DrivesClouds: boolean
 	--- Whether it sets the World's GlobalWind: a breeze that wanders day by day, rising in storms (false by default).
 	DrivesWind: boolean
+	--- The deepest snow lies, in studs, from 0 to 2 (1.5 by default). The Weather's SnowThickness follows the snow's depth up to it.
+	MaxSnowDepth: number
+	--- Studs of snow an hour of snowfall at full Intensity lays down in the open (0.1 by default). Sleet lays down a seventh as much; under a whole canopy of crowns a third gets through.
+	SnowfallRate: number
+	--- How much one storm's snowfall and one winter's differ from the usual, from 0 (all alike) to 1 (0.5 by default): some storms bury the ground, some dust it, and some winters are deep.
+	StormVariance: number
+	--- Studs of snow each degree above freezing melts an hour, out of the sun (0.004 by default). Rain on snow melts it faster; the meltwater wets the ground.
+	MeltRate: number
+	--- How much faster the noon sun melts snow in the open under a clear sky (1.5 by default: two and a half times as fast). Clouds take most of it away.
+	SunMelt: number
+	--- How fast snow under the crowns melts against the open's, out of the sun, from 0 to 1 (0.4 by default): the shade keeps it after the open's has gone.
+	CanopyMelt: number
+	--- The share of the ground's wetness that dries an hour at 9 degrees under cloud (0.08 by default); faster warm and in the sun, hardly at all below freezing, and not while it rains.
+	DryingRate: number
+	--- Whether it sets the Season's leaves from its leaf year (true by default): FollowsCalendar off, and LeafColor, LeafFall, Dryness, Freshness, LeafLitter, LitterFreshness and FallingLeaves from the weather.
+	DrivesLeaves: boolean
+	--- Degrees Celsius below which deciduous leaves begin to turn, in the half of the year after midsummer (10 by default).
+	LeafTurnTemperature: number
+	--- The share of their turn the leaves make a day 8 degrees below LeafTurnTemperature (0.25 by default; frost turns them faster). Days are a 28-day year's: in a longer year it takes as many more days.
+	LeafTurnRate: number
+	--- The share of a tree's leaves that falls a day once they've turned (0.25 by default); storms and frost strip them faster. Days are a 28-day year's.
+	LeafFallRate: number
+	--- Degree-days above 5 degrees Celsius after midwinter before leaves come out (15 by default): a cold spring leafs late. Days are a 28-day year's.
+	BudBurstWarmth: number
+	--- The share of a full leaf litter that rots away a day (0.05 by default): faster warm and wet, slowly frozen. Days are a 28-day year's.
+	LitterDecay: number
 	--- Read-only: the temperature now in degrees Celsius, at height 0.
 	Temperature: number
 	--- Read-only: the season now (`Enum.Season`).
@@ -4664,6 +4754,16 @@ declare extern type Climate extends Instance with
 	SeasonProgress: number
 	--- Read-only: whether rain, sleet or snow is falling now.
 	Storming: boolean
+	--- Read-only: how deep the snow lies now in the open, in studs.
+	SnowDepth: number
+	--- Read-only: how deep the snow lies now under a whole canopy of crowns, in studs.
+	CanopySnowDepth: number
+	--- Read-only: how far deciduous leaves have turned now, from 0 to 1.
+	LeafColor: number
+	--- Read-only: the share of deciduous leaves fallen now, from 0 to 1.
+	LeafFall: number
+	--- Read-only: how thickly fallen leaves lie on the ground now, from 0 to 1.
+	LeafLitter: number
 	[string]: any
 	--- Sets this Climate's Biome to a preset (see GetBiomeNames; case and spaces don't matter) and rewrites its ClimateSeasons with the preset's values, in its LengthUnit.
 	function ApplyBiome(self, name: string): ()
@@ -4675,6 +4775,8 @@ declare extern type Climate extends Instance with
 	function GetSeasonAt(self, day: number?): (EnumItem, number)
 	--- What the next `days` game days (7 if nil, up to 366) will bring, from today's start, worked out from the same Seed the climate runs, so it comes true: a table a day with Day, Season, Low and High (degrees Celsius), Precipitation (Enum.Precipitation: None, Rain, Sleet or Snow), StormHours and Intensity (the strongest storm's peak, 0 to 1).
 	function GetForecast(self, days: number?): { { Day: number, Season: EnumItem, Low: number, High: number, Precipitation: EnumItem, StormHours: number, Intensity: number } }
+	--- What lies on the ground at game day `day` (nil for now), worked out from the same Seed the climate runs: SnowDepth (studs in the open), CanopySnowDepth (studs under a whole canopy of crowns, which gets less snow but keeps it longer), Wetness (0 to 1: rain and meltwater wet the ground; it dries when nothing falls, faster warm and sunny), and the leaves' year: LeafColor (how far deciduous leaves have turned), LeafFall (the share fallen) and LeafLitter (how thickly fallen leaves lie), each 0 to 1.
+	function GetGroundAt(self, day: number?): { SnowDepth: number, CanopySnowDepth: number, Wetness: number, LeafColor: number, LeafFall: number, LeafLitter: number }
 end
 
 --- Inside a Climate: one season's own length, temperatures and storms, in place of the Climate's Biome's for that season. Climate:ApplyBiome rewrites it with the biome's values.
@@ -5824,6 +5926,8 @@ declare extern type ThirdPersonController extends Instance with
 	CrouchHeight: number
 	--- 0 to 1: how much of WalkSpeed or RunSpeed the character keeps while crouched.
 	CrouchSpeedScale: number
+	--- 0 to 1: how much of the Weather's SnowSlowdown the character feels wading through deep snow (1 by default; 0 isn't slowed).
+	SnowSpeedScale: number
 	--- 0 to 1: how deep swimmable water must be for the character to swim, as a share of its height above its feet (0.7, its chest). Swimming, it floats with the surface this high up its body.
 	SwimDepth: number
 	--- How fast the character swims across, in units a second. The water's WaterCurrent carries it too.
@@ -5915,6 +6019,8 @@ declare extern type FirstPersonController extends Instance with
 	CrouchHeight: number
 	--- 0 to 1: how much of WalkSpeed or RunSpeed the character keeps while crouched.
 	CrouchSpeedScale: number
+	--- 0 to 1: how much of the Weather's SnowSlowdown the character feels wading through deep snow (1 by default; 0 isn't slowed).
+	SnowSpeedScale: number
 	--- 0 to 1: how deep swimmable water must be for the character to swim, as a share of its height above its feet (0.7, its chest). Swimming, it floats with the surface this high up its body.
 	SwimDepth: number
 	--- How fast the character swims across, in units a second. The water's WaterCurrent carries it too.

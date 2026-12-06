@@ -579,3 +579,76 @@ fn a_far_swaying_plant_doesnt_shade_itself_from_where_it_stands_at_rest() {
         "the swayed plant's lit face is {swayed} against {still} at rest"
     );
 }
+
+/// A weather field round the origin whose every cell keeps `kept` of the
+/// wind off up to `top` units (`WeatherField::shelter`), in clear weather.
+fn sheltered(list: &mut DrawList, kept: f32, top: f32) {
+    let size = crate::WEATHER_FIELD_SIZE;
+    let cells = (size * size) as usize;
+    list.weather_field = Some(std::sync::Arc::new(crate::WeatherField {
+        origin: [-32.0, -32.0],
+        cell_size: 1.0,
+        size,
+        cells: vec![[-1.0e9, 0.0, 0.0, 0.0]; cells],
+        prints: None,
+        far: None,
+        shelter: Some(crate::WindShelter {
+            cells: std::sync::Arc::new(vec![[kept, top, kept, top]; cells / 2]),
+            key: 7,
+            version: (kept * 100.0 + top) as u64,
+        }),
+    }));
+}
+
+#[test]
+fn the_shelter_says_how_much_wind_blows_where() {
+    let mut list = plant_seen_side_on(true, Vec3::ZERO);
+    sheltered(&mut list, 0.8, 4.0);
+    let field = list.weather_field.clone().unwrap();
+    // Low down, behind it: a fifth of the wind; high over it, all.
+    assert!((field.wind_open(Vec3::new(0.0, 1.0, 0.0)) - 0.2).abs() < 1e-4);
+    assert_eq!(field.wind_open(Vec3::new(0.0, 7.0, 0.0)), 1.0);
+    // Past the field, all of it, and fading in toward its edge.
+    assert_eq!(field.wind_open(Vec3::new(40.0, 1.0, 0.0)), 1.0);
+    let edge = field.wind_open(Vec3::new(29.5, 1.0, 0.0));
+    assert!(edge > 0.2 && edge < 1.0, "{edge}");
+}
+
+#[test]
+fn a_plant_out_of_the_wind_behind_a_wall_sways_less_or_not_at_all() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    let gale = Vec3::new(40.0, 0.0, 0.0);
+    let top = |renderer: &mut TextureRenderer, wind, shelter: Option<(f32, f32)>| {
+        let mut list = plant_seen_side_on(true, wind);
+        if let Some((kept, top)) = shelter {
+            sheltered(&mut list, kept, top);
+        }
+        plant_column(renderer, &list, 6.0, 7.8)
+    };
+    let rest = top(&mut renderer, Vec3::ZERO, None);
+    let open = top(&mut renderer, gale, None);
+    assert!(open > rest + 2.0, "the gale leans it: {rest} -> {open}");
+    // Wholly out of the wind (in clear weather: the shelter is drawn by
+    // itself), it stands as in none.
+    let still = top(&mut renderer, gale, Some((1.0, 12.0)));
+    assert!(
+        (still - rest).abs() < 0.5,
+        "{rest} at rest, {still} sheltered"
+    );
+    // Half out of it, it leans part of the way.
+    let half = top(&mut renderer, gale, Some((0.5, 12.0)));
+    assert!(
+        rest + 0.5 < half && half < open - 0.5,
+        "{rest}, {half}, {open}"
+    );
+    // Sheltered only up to its knees, its top takes the whole wind.
+    let over = top(&mut renderer, gale, Some((1.0, 1.0)));
+    assert!(
+        (over - open).abs() < 0.5,
+        "{over} over a low wall, {open} open"
+    );
+}

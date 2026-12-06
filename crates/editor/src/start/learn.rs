@@ -340,8 +340,9 @@ fn find_sample_name(folder: Option<&Path>) -> Option<String> {
 /// from, then under each folder above the editor's own program (a build from
 /// source keeps it in `target/`, under the engine's folder), then in the
 /// source tree a debug build came from (when the build folder is elsewhere,
-/// as with `CARGO_TARGET_DIR`), then in the one this editor was built from.
-/// A packaged editor has no samples beside it.
+/// as with `CARGO_TARGET_DIR`), then in a package's `samples/` beside the
+/// program (`packaging/stage.py`, RP-22), then in the source tree this editor
+/// was built from. Open a packaged one through [`writable_sample`].
 pub(super) fn find_sample(name: &str) -> Option<PathBuf> {
     let mut roots = Vec::new();
     if let Ok(folder) = std::env::current_dir() {
@@ -355,7 +356,73 @@ pub(super) fn find_sample(name: &str) -> Option<PathBuf> {
         .into_iter()
         .map(|root| root.join(axcenity_samples::SOURCE_FOLDER).join(name))
         .find(|folder| folder.join(axcenity_project::MANIFEST_FILE).is_file())
+        .or_else(|| packaged_sample(bundled_samples()?.as_path(), name))
         .or_else(|| axcenity_samples::folder(name))
+}
+
+/// Where a package keeps the samples: `samples/` beside the editor program
+/// (inside `Contents/MacOS` in the macOS app).
+fn bundled_samples() -> Option<PathBuf> {
+    let program = std::env::current_exe().ok()?;
+    Some(program.parent()?.join("samples"))
+}
+
+/// The sample `name` in a package's samples folder `root`, if it's there.
+pub(super) fn packaged_sample(root: &Path, name: &str) -> Option<PathBuf> {
+    let named = !name.is_empty() && !name.contains(['/', '\\']) && name != "..";
+    let folder = root.join(name);
+    (named && folder.join(axcenity_project::MANIFEST_FILE).is_file()).then_some(folder)
+}
+
+/// The folder to open for the sample in `folder`. A sample in a package's
+/// `samples/` is copied into "Samples" in the user's projects folder first
+/// (once: a copy already there is theirs, with their changes, and is opened
+/// as it is), so the install folder is never written. Any other sample
+/// opens where it is.
+pub(crate) fn writable_sample(folder: &Path) -> std::io::Result<PathBuf> {
+    match (bundled_samples(), super::dialogs::default_projects_folder()) {
+        (Some(bundled), Some(projects)) => copy_out(&bundled, folder, &projects.join("Samples")),
+        _ => Ok(folder.to_path_buf()),
+    }
+}
+
+/// [`writable_sample`] with the package's samples in `bundled` and the
+/// copies made in `copies`.
+pub(super) fn copy_out(bundled: &Path, folder: &Path, copies: &Path) -> std::io::Result<PathBuf> {
+    let (Ok(bundled), Ok(folder)) = (bundled.canonicalize(), folder.canonicalize()) else {
+        return Ok(folder.to_path_buf());
+    };
+    let Ok(relative) = folder.strip_prefix(&bundled) else {
+        return Ok(folder);
+    };
+    let copy = copies.join(relative);
+    if copy.join(axcenity_project::MANIFEST_FILE).is_file() {
+        return Ok(copy);
+    }
+    copy_tree(&folder, &copy)?;
+    Ok(copy)
+}
+
+/// Copies the folder `from` and everything in it to `to`.
+fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_tree(&entry.path(), &target)?;
+        } else {
+            std::fs::copy(entry.path(), &target)?;
+            // An install's files may be read-only; the copy is the user's.
+            let mut permissions = std::fs::metadata(&target)?.permissions();
+            if permissions.readonly() {
+                #[allow(clippy::permissions_set_readonly_false)]
+                permissions.set_readonly(false);
+                std::fs::set_permissions(&target, permissions)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The heading, the learning path's chapters as cards by group, and the

@@ -73,6 +73,7 @@ mod progressive;
 mod query;
 mod riders;
 mod shapes;
+mod shelter;
 mod sync;
 #[cfg(feature = "parallel")]
 pub mod threads;
@@ -160,6 +161,9 @@ pub struct Physics {
     /// The bodies given a force or torque for the last step (by the wind
     /// or movers), which the next step resets.
     pushed: Vec<RigidBodyHandle>,
+    /// How much of the wind reaches each wind-affected body past what
+    /// stands upwind of it (climate stage 4).
+    shelter: shelter::Shelter,
     /// Pairs that stopped touching since the last
     /// [`take_touch_ends`](Self::take_touch_ends).
     touch_ends: Vec<(InstanceId, InstanceId)>,
@@ -572,6 +576,7 @@ impl Physics {
             started: false,
             touches: Vec::new(),
             pushed: Vec::new(),
+            shelter: shelter::Shelter::default(),
             touch_ends: Vec::new(),
             assets,
             joints: BTreeMap::new(),
@@ -1150,23 +1155,43 @@ impl Physics {
             }
         }
         if wind == Vec3::ZERO {
+            self.shelter.clear();
             return;
         }
-        for part in self.parts.values() {
-            if !part.seen.wind_affected {
-                continue;
-            }
-            let Some(body) = self.rapier.bodies.get_mut(part.body) else {
+        self.shelter.forget_removed(&self.rapier);
+        // What stands upwind of a part keeps the wind off it (shelter.rs):
+        // looked at first, while nothing is borrowed for the pushes.
+        let blown: Vec<(RigidBodyHandle, Vector3, f32)> = self
+            .parts
+            .values()
+            .filter(|part| part.seen.wind_affected)
+            .filter(|part| {
+                self.rapier
+                    .bodies
+                    .get(part.body)
+                    .is_some_and(|body| body.is_dynamic())
+            })
+            .map(|part| (part.body, part.seen.size))
+            .collect::<Vec<_>>()
+            .into_iter()
+            .map(|(handle, size)| {
+                let open = self.shelter.open(&self.rapier, handle, size.y * 0.5, wind);
+                (handle, size, open)
+            })
+            .collect();
+        // Before the first step the colliders aren't in the query tree yet,
+        // so what the rays found then isn't kept.
+        if !self.started {
+            self.shelter.clear();
+        }
+        for (handle, size, open) in blown {
+            let Some(body) = self.rapier.bodies.get_mut(handle) else {
                 continue;
             };
-            if !body.is_dynamic() {
-                continue;
-            }
-            let size = part.seen.size;
             let area = (size.x * size.y + size.y * size.z + size.z * size.x) / 3.0;
             // Waking the part means a resting part feels the wind too.
-            body.add_force((wind - body.linvel()) * (WIND_DRAG * area), true);
-            self.pushed.push(part.body);
+            body.add_force((wind * open - body.linvel()) * (WIND_DRAG * area), true);
+            self.pushed.push(handle);
         }
     }
 

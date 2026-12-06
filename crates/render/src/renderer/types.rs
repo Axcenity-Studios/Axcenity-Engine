@@ -229,6 +229,16 @@ pub(super) struct FrameUniform {
     /// Screen-space GI: x how much of its bounce the scene adds (0 while
     /// it isn't gathered), then unused.
     pub(super) screen_gi: [f32; 4],
+    /// What a Climate sets: x the share of the snow's thickness lying in
+    /// the open, y under a whole canopy (lighting.wgsl's
+    /// `weather_open_shares`), z how thickly fallen leaves lie and w the
+    /// share of them still bright (`leaf_litter`).
+    pub(super) climate: [f32; 4],
+    /// Shelter from the wind (`WeatherField::shelter`), kept in
+    /// `weather_field` after the far field over the near field's cells, two
+    /// to an entry: x its first entry, y 1 while there is one (lighting.wgsl's
+    /// `wind_open`), then unused.
+    pub(super) wind_shelter: [f32; 4],
 }
 
 /// One weather box. Must match `WeatherBox` in lighting.wgsl.
@@ -1532,6 +1542,9 @@ pub(super) struct ScenePipeline {
     pub(super) weather_prints_uploaded: Option<(u64, u64, usize)>,
     /// The far field `weather_field` holds: its key, version and first entry.
     pub(super) weather_far_uploaded: Option<(u64, u64, usize)>,
+    /// Which shelter from the wind (key and version) is in the weather
+    /// field buffer, and from which entry.
+    pub(super) wind_shelter_uploaded: Option<(u64, u64, usize)>,
     /// How many bytes of print map have been written to `weather_field`
     /// since the renderer was made (tests read it).
     pub(super) weather_print_bytes: u64,
