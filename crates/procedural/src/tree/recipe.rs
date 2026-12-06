@@ -464,6 +464,12 @@ impl Leaves {
             || super::looks::LeafLook::of(self)
                 .is_some_and(|look| super::looks::LEAF_LOOKS[look].evergreen)
     }
+
+    /// How much earlier or later the species turns: its look's.
+    pub fn season_shift(&self) -> f32 {
+        super::looks::LeafLook::of(self)
+            .map_or(0.0, |look| super::looks::LEAF_LOOKS[look].season_shift)
+    }
 }
 
 /// The pictures that come with the engine for the presets, beside a

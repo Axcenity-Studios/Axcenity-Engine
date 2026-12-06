@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "Climate: leaves that turn, fall and lie on the ground"
+details = "A Climate now runs the leaves' year from its weather: deciduous leaves turn as autumn's cold and short days come (each species at its own pace: birch early, oak and willow late), fall once turned (faster in storms and hard frost), and come back in spring once enough warmth has built up; grass dries in cold and drought. Falling leaves flutter down from the trees round you on the wind and settle on the ground, where the leaf litter builds up, browns and rots away, thickest under trees, darkened by rain and buried by snow. New Climate settings: LeafTurnTemperature, LeafTurnRate, LeafFallRate, BudBurstWarmth, LitterDecay, DrivesLeaves. A Season can also show leaf litter and falling leaves by hand (LeafLitter, FallingLeaves)."
+features = ["renderer.weather"]
+fixes = []
+introduces_issues = []
+prs = [804]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -229,6 +229,11 @@ pub(super) struct FrameUniform {
     /// Screen-space GI: x how much of its bounce the scene adds (0 while
     /// it isn't gathered), then unused.
     pub(super) screen_gi: [f32; 4],
+    /// What a Climate sets: x the share of the snow's thickness lying in
+    /// the open, y under a whole canopy (lighting.wgsl's
+    /// `weather_open_shares`), z how thickly fallen leaves lie and w the
+    /// share of them still bright (`leaf_litter`).
+    pub(super) climate: [f32; 4],
 }
 
 /// One weather box. Must match `WeatherBox` in lighting.wgsl.
