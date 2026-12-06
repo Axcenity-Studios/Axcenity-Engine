@@ -1594,6 +1594,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "How hard unanchored parts and the characters are pulled down, in units a second squared: 196.2 by default. Halve it and things fall slower and characters jump higher.",
     ),
     (
+        ClassName::RemoteEvent,
+        "Unreliable",
+        "Off (the default), every firing arrives, in order. On, each firing between devices goes on its own as soon as it's sent: some may be lost and they may arrive out of order, but they never wait behind other messages, which suits things sent many times a second, such as where a player aims. Arguments may take at most 900 bytes; firing more is an error. On one device (single player, or Play without clients) nothing is lost.",
+    ),
+    (
         ClassName::RemoteFunction,
         "InvokeTimeout",
         "How long a Script's `InvokeClient` waits for the player's answer, in seconds: 30 by default. Past it, or when the player leaves first, `InvokeClient` raises an error the Script can catch with `pcall`. 0 waits for ever.",

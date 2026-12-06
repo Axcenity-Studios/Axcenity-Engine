@@ -1,0 +1,5 @@
+category = "breaking"
+subsystem = "networking"
+title = "NetworkEvents can be Unreliable: frequent, small messages that may be lost but never hold anything up"
+details = "A NetworkEvent with Unreliable on sends each firing (FireServer, FireClient, FireAllClients) as one datagram of at most 900 bytes, which may be lost or arrive out of order, so a lost one never delays the reliable messages behind it; good for aim, pointers and other updates sent many times a second. A firing that's too big is an error that says so. A device only takes such a datagram for a NetworkEvent that is Unreliable on its side too, and the server counts it against the same remote message budget as reliable ones. The network protocol changes (40 to 41): host and players need the same Axcenity version."
+features = ["networking.multiplayer", "scripting.client-server"]
