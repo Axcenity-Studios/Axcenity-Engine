@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "scripting"
+title = "DatabaseService Update no longer gives up when two busy servers update one key"
+details = "When another server wrote a key first, Update tried again on the next frame, so two servers updating the same key in step could keep colliding and one could run out of tries. It now waits a short random moment, growing with each try, before trying again."
+features = ["scripting.scripts"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
