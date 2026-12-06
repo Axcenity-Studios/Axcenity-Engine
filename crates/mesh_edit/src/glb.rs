@@ -566,6 +566,7 @@ impl File {
             || material.translucency > 0.0
             || material.foliage_data
             || material.evergreen
+            || material.season_shift != 0.0
         {
             let mut extras = serde_json::Map::new();
             if material.sway > 0.0 {
@@ -587,6 +588,13 @@ impl File {
             // It keeps its leaves whatever the Season.
             if material.evergreen {
                 extras.insert("axcenity_evergreen".into(), json!(true));
+            }
+            // Its species turns earlier or later than the Season says.
+            if material.season_shift != 0.0 {
+                extras.insert(
+                    "axcenity_season_shift".into(),
+                    json!(finite(material.season_shift.clamp(-1.0, 1.0))),
+                );
             }
             json["extras"] = Value::Object(extras);
         }
