@@ -12,7 +12,7 @@ const HARNESS_TOLERANCE: f32 = 6.0;
 fn with_reflections(quality: ReflectionQuality) -> GraphicsSettings {
     GraphicsSettings {
         reflection_quality: Some(quality),
-        ..GraphicsSettings::default()
+        ..msaa_default()
     }
 }
 

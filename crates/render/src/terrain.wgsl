@@ -46,7 +46,13 @@ struct TerrainIn {
     @location(0) position: vec3<f32>,
     @location(1) normal: vec3<f32>,
     @location(12) uv: vec2<f32>,
+    // Only its `w` is read: `TERRAIN_FINE` on a corner of a triangle split
+    // small over trodden snow (scene `weather/trodden.rs`), 1 on the rest.
+    @location(13) tangent: vec4<f32>,
 }
+
+// A split corner's tangent `w` (scene `trodden::FINE_MARK`) is above this.
+const TERRAIN_FINE: f32 = 1.5;
 
 // Per chunk. The same layout as the items' `InstanceIn`; only the model
 // matrix is used.
@@ -74,8 +80,8 @@ fn vs_terrain(vertex: TerrainIn, chunk: ChunkIn) -> TerrainOut {
     // heaped into drifts by `snow_drift`), so what stands on the ground is
     // buried to that depth; it thins to nothing where shelter begins and is
     // pressed down by the average of what's printed in each of
-    // `weather_field`'s cells (the corners are a unit apart, so the prints'
-    // shapes are the shading's to show: lighting.wgsl's `weather_print`).
+    // `weather_field`'s cells, or, on corners split small over trodden snow,
+    // by the print map itself.
     let cover = frame.weather.y;
     let thickness = frame.weather.z;
     if cover > 0.0 && thickness > 0.0 {
@@ -86,8 +92,19 @@ fn vs_terrain(vertex: TerrainIn, chunk: ChunkIn) -> TerrainOut {
             // w: how high it banks against what stands in it, in units.
             // (`snow_ground_lift`: in patches where only a share reaches,
             // pressed down only where trodden.)
-            let sample = weather_sample_as(world_position.xyz, true, true);
-            world_position.y += snow * snow_ground_lift(world_position.xyz, sample);
+            var sample = weather_sample_as(world_position.xyz, true, true);
+            if vertex.tangent.w > TERRAIN_FINE {
+                // A corner split small over trodden snow: pressed by the
+                // print map itself, not its unit's average, so a footprint,
+                // a trench and the rim pushed out round them are shape.
+                let print = weather_print(world_position.xyz);
+                sample.y *= 1.0 - print.w;
+                let press = clamp(PRINT_PRESS * print.x, -PRINT_RIM, PRINT_PRESS) * print.w;
+                world_position.y += snow * snow_ground_lift(world_position.xyz, sample)
+                    * (1.0 - press);
+            } else {
+                world_position.y += snow * snow_ground_lift(world_position.xyz, sample);
+            }
         }
     }
     var out: TerrainOut;

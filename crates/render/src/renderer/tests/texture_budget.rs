@@ -51,7 +51,7 @@ fn eight_textured_blocks() -> DrawList {
 fn with_budget(megabytes: u32) -> GraphicsSettings {
     GraphicsSettings {
         texture_budget: Some(megabytes),
-        ..GraphicsSettings::default()
+        ..msaa_default()
     }
 }
 

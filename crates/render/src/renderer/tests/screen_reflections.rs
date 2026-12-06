@@ -13,7 +13,7 @@ fn screen_reflections(on: bool) -> crate::GraphicsSettings {
     crate::GraphicsSettings {
         anti_aliasing: Some(crate::AntiAliasing::Off),
         screen_space_reflections: Some(on),
-        ..crate::GraphicsSettings::default()
+        ..msaa_default()
     }
 }
 

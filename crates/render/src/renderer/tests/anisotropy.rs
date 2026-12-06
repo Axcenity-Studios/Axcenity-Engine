@@ -82,10 +82,10 @@ fn stripes_along_a_long_floor_stay_stripes_toward_the_horizon() {
     // sampler again and the materials with it.
     renderer.set_graphics(&GraphicsSettings {
         texture_quality: Some(crate::TextureQuality::Half),
-        ..GraphicsSettings::default()
+        ..msaa_default()
     });
     let half = far_stripes(&mut renderer);
-    renderer.set_graphics(&GraphicsSettings::default());
+    renderer.set_graphics(&msaa_default());
     let again = far_stripes(&mut renderer);
     eprintln!("half quality {half:.2}, full again {again:.2}");
     if anisotropy == 4 {

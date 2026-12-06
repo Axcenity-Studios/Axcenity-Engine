@@ -14,7 +14,7 @@ fn renderer(device: &wgpu::Device, queue: &wgpu::Queue, aa: AntiAliasing) -> Tex
     let mut renderer = TextureRenderer::new(device, queue, SIZE, SIZE);
     renderer.set_graphics(&GraphicsSettings {
         anti_aliasing: Some(aa),
-        ..GraphicsSettings::preset(Quality::High)
+        ..msaa_preset(Quality::High)
     });
     renderer
 }

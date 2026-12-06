@@ -218,6 +218,12 @@ impl MovieSettings {
     /// traced effects at their best where the device traces rays.
     pub fn graphics(&self, capabilities: &Capabilities) -> GraphicsSettings {
         let mut graphics = GraphicsSettings::preset(self.quality);
+        // Each frame is drawn at its own time, across cuts: MSAA 4× in
+        // place of the TAA High and Ultra pick (2026-12-06), whose history
+        // would carry one shot into the next.
+        if graphics.anti_aliasing() == axcenity_render::AntiAliasing::Taa {
+            graphics.anti_aliasing = Some(axcenity_render::AntiAliasing::Msaa4);
+        }
         // A strength set here is drawn whatever the preset would do.
         if self.motion_blur.is_some_and(|strength| strength > 0.0) {
             graphics.motion_blur = Some(MotionBlurQuality::High);
