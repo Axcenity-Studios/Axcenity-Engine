@@ -90,6 +90,8 @@ fn lightings_automatic_exposure_is_handed_over_with_its_limits_kept_in_order() {
         ("MinExposure", 3.0),
         ("MaxExposure", -1.0),
         ("ExposureAdaptationSpeed", -4.0),
+        ("ExposureBrightenSpeed", -2.0),
+        ("ExposureDarkKeep", 1.5),
     ] {
         world
             .set_property(lighting, name, Value::Number(value))
@@ -103,6 +105,8 @@ fn lightings_automatic_exposure_is_handed_over_with_its_limits_kept_in_order() {
             min_stops: 0.0,
             max_stops: 0.0,
             speed: 0.0,
+            brighten_speed: 0.0,
+            dark_keep: 1.0,
         })
     );
 }
@@ -430,6 +434,76 @@ fn a_part_draws_its_surface_appearance_color_map() {
     let item = only_item_with(&world, &assets);
     assert!(item.material.base_color_texture.is_some());
     assert_eq!(item.uv_tile, 8.0);
+    assert!(assets.take_errors().is_empty());
+    let _ = std::fs::remove_dir_all(&project);
+}
+
+#[test]
+fn a_part_takes_its_surface_appearances_clear_coat() {
+    let assets = Assets::new(std::env::temp_dir());
+    let mut world = World::new();
+    let part = part(&mut world, vec![]);
+    let appearance = world.create(ClassName::SurfaceAppearance).unwrap();
+    world.set_parent(appearance, Some(part)).unwrap();
+    // None by default.
+    let item = only_item_with(&world, &assets);
+    assert_eq!(item.material.clear_coat, 0.0);
+    world
+        .set_property(appearance, "ClearCoat", Value::Number(1.5))
+        .unwrap();
+    world
+        .set_property(appearance, "ClearCoatRoughness", Value::Number(0.2))
+        .unwrap();
+    let item = only_item_with(&world, &assets);
+    assert_eq!(
+        (item.material.clear_coat, item.material.clear_coat_roughness),
+        (1.0, 0.2),
+        "held to 0 to 1"
+    );
+}
+
+#[test]
+fn a_part_takes_its_surface_appearances_detail_map() {
+    let project =
+        std::env::temp_dir().join(format!("axcenity-scene-detail-map-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(project.join("assets/textures")).unwrap();
+    let image = image::RgbaImage::from_pixel(2, 2, image::Rgba([128, 128, 128, 128]));
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgba8(image)
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    std::fs::write(project.join("assets/textures/grain.png"), png.into_inner()).unwrap();
+    let assets = Assets::new(&project);
+
+    let mut world = World::new();
+    let part = part(&mut world, vec![]);
+    let appearance = world.create(ClassName::SurfaceAppearance).unwrap();
+    world.set_parent(appearance, Some(part)).unwrap();
+    assert!(
+        only_item_with(&world, &assets)
+            .material
+            .maps
+            .detail
+            .is_none()
+    );
+    for (name, value) in [
+        (
+            "DetailMap",
+            Value::String("assets/textures/grain.png".into()),
+        ),
+        ("DetailTiling", Value::Number(16.0)),
+        ("DetailStrength", Value::Number(3.0)),
+    ] {
+        world.set_property(appearance, name, value).unwrap();
+    }
+    let item = only_item_with(&world, &assets);
+    let detail = item.material.maps.detail.as_ref().expect("a detail map");
+    assert_eq!(
+        (detail.tiling, detail.strength),
+        (16.0, 2.0),
+        "strength held to 2"
+    );
     assert!(assets.take_errors().is_empty());
     let _ = std::fs::remove_dir_all(&project);
 }

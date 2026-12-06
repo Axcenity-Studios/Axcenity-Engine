@@ -16,6 +16,7 @@ mod camera_probe;
 mod camera_view;
 mod card_set;
 mod character_models_evidence;
+mod clear_coat;
 mod cloth;
 mod clouds;
 mod color_grading;
@@ -25,6 +26,7 @@ mod cut_out_coverage;
 mod debug_views;
 mod decals;
 mod depth_from_prepass;
+mod detail_maps;
 mod environment_maps;
 mod fog;
 mod foliage_data;
@@ -2713,6 +2715,7 @@ fn every_setting_and_value() -> Vec<GraphicsSettings> {
             s.film_grain = Some(on);
             s.chromatic_aberration = Some(on);
             s.sharpen = Some(on);
+            s.lens_flare = Some(on);
         }));
     }
     // TAA and motion blur alone still draw the prepass, with the motion
@@ -2814,6 +2817,8 @@ fn switching_every_setting_and_dropping_renderers_leaves_no_resources_behind() {
             in_focus_radius: 1.0,
             near_intensity: 1.0,
             far_intensity: 1.0,
+            blades: 0,
+            blade_rotation: 0.0,
         }),
         vignette: Some(crate::Vignette {
             intensity: 0.5,
@@ -2830,6 +2835,10 @@ fn switching_every_setting_and_dropping_renderers_leaves_no_resources_behind() {
         sun_rays: Some(crate::SunRays {
             intensity: 0.5,
             spread: 0.5,
+        }),
+        lens_flare: Some(crate::LensFlare {
+            intensity: 0.5,
+            dirt: 0.5,
         }),
     };
     let settings = every_setting_and_value();

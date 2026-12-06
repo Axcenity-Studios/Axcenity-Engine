@@ -258,6 +258,9 @@ pub enum ClassName {
     /// Inside Lighting: shafts of light streaming from the sun past what's
     /// in front of it (bright sky between leaves, a window), on screen.
     SunRaysEffect,
+    /// Inside Lighting: ghosts and a halo of the brightest lights mirrored
+    /// across the picture, and smudges on the lens lit by them.
+    LensFlareEffect,
     /// Inside Lighting: streaks what moves across the view, as a camera's
     /// shutter open while it moves does.
     MotionBlurEffect,
@@ -615,6 +618,7 @@ impl ClassName {
         ClassName::ChromaticAberrationEffect,
         ClassName::SharpenEffect,
         ClassName::SunRaysEffect,
+        ClassName::LensFlareEffect,
         ClassName::MotionBlurEffect,
         ClassName::GraphicsVolume,
         ClassName::WeatherVolume,
@@ -771,6 +775,7 @@ impl ClassName {
             ClassName::ChromaticAberrationEffect => "ChromaticAberrationEffect",
             ClassName::SharpenEffect => "SharpenEffect",
             ClassName::SunRaysEffect => "SunRaysEffect",
+            ClassName::LensFlareEffect => "LensFlareEffect",
             ClassName::MotionBlurEffect => "MotionBlurEffect",
             ClassName::GraphicsVolume => "GraphicsVolume",
             ClassName::WeatherVolume => "WeatherVolume",
@@ -968,6 +973,7 @@ impl ClassName {
                 | ClassName::ChromaticAberrationEffect
                 | ClassName::SharpenEffect
                 | ClassName::SunRaysEffect
+                | ClassName::LensFlareEffect
                 | ClassName::MotionBlurEffect
         )
     }
@@ -1355,6 +1361,12 @@ impl ClassName {
                 // How quickly it follows a change of light (1: mostly in a
                 // second).
                 ("ExposureAdaptationSpeed", Value::Number(1.5)),
+                // How quickly it brightens when the light falls, as the
+                // speed above (0: at that speed). Eyes brighten slowly.
+                ("ExposureBrightenSpeed", Value::Number(0.0)),
+                // The share of a dark scene's darkness it keeps, 0 to 1
+                // (0: every scene brought to the same brightness).
+                ("ExposureDarkKeep", Value::Number(0.0)),
                 // Classic for worlds saved without it; the editor's templates
                 // set Neutral.
                 ("ToneMapping", Value::ToneMapping(ToneMapping::Classic)),
@@ -1616,6 +1628,10 @@ impl ClassName {
                 // at the camera, and at twice the sharp range's far edge.
                 ("NearIntensity", Value::Number(0.75)),
                 ("FarIntensity", Value::Number(0.75)),
+                // The shape a blurred point of light takes: 0 round, or the
+                // lens's blade count (3 to 12), and their turn in degrees.
+                ("ApertureBlades", Value::Number(0.0)),
+                ("BladeRotation", Value::Number(0.0)),
             ],
             ClassName::VignetteEffect => vec![
                 ("Enabled", Value::Bool(true)),
@@ -1650,6 +1666,14 @@ impl ClassName {
                 // How far they reach from the sun, 0 to 1 (1 is the whole
                 // way across the picture).
                 ("Spread", Value::Number(0.5)),
+            ],
+            ClassName::LensFlareEffect => vec![
+                ("Enabled", Value::Bool(true)),
+                // How bright the ghosts and halo are, 0 to 1.
+                ("Intensity", Value::Number(0.3)),
+                // How brightly smudges on the lens light up around bright
+                // lights, 0 (a clean lens) to 1.
+                ("Dirt", Value::Number(0.0)),
             ],
             ClassName::MotionBlurEffect => vec![
                 ("Enabled", Value::Bool(true)),
@@ -3646,6 +3670,10 @@ impl ClassName {
                     // from its lightest to its darkest. Read in the opacity
                     // map's place, so a surface with an OpacityMap is flat.
                     map("HeightMap"),
+                    // Fine grain tiled over the others up close (HDRP's
+                    // packing: brightness, normal Y, smoothness, normal X).
+                    // Read in the specular map's place.
+                    map("DetailMap"),
                     // How the maps are read.
                     ("NormalStrength", Value::Number(1.0)),
                     ("NormalMapDirectX", Value::Bool(false)),
@@ -3658,6 +3686,14 @@ impl ClassName {
                     ("InvertOpacity", Value::Bool(false)),
                     ("EmissiveStrength", Value::Number(1.0)),
                     ("ParallaxDepth", Value::Number(0.05)),
+                    // A clear varnish over it (0 none to 1), and how
+                    // blurred its reflection is.
+                    ("ClearCoat", Value::Number(0.0)),
+                    ("ClearCoatRoughness", Value::Number(0.05)),
+                    // How many times the detail map repeats over the other
+                    // maps, and how strongly it shows.
+                    ("DetailTiling", Value::Number(8.0)),
+                    ("DetailStrength", Value::Number(1.0)),
                     // Where the maps sit: `Tiling` repeats them that many
                     // times as often, then `Offset` shifts them, in copies
                     // of the texture.
@@ -3727,6 +3763,7 @@ impl ClassName {
             | ClassName::ChromaticAberrationEffect
             | ClassName::SharpenEffect
             | ClassName::SunRaysEffect
+            | ClassName::LensFlareEffect
             | ClassName::MotionBlurEffect
             | ClassName::ExposureEffect
             | ClassName::FogEffect

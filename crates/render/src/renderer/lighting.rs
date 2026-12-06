@@ -825,6 +825,7 @@ pub(super) fn post_uniform(post: &PostProcessing) -> PostUniform {
         lens: [0.0, 0.0, 0.0, 1.0],
         vignette: [0.0; 4],
         vignette_color: [0.0; 4],
+        flare: [0.0; 4],
     }
 }
 
@@ -2267,13 +2268,31 @@ pub(super) fn material_textures(
             .or(maps.opacity.as_ref())
             .map(|map| &map.texture),
         // A toon ramp takes the specular map's place, and so does skin's
-        // defined normal map (skin reads no specular map).
+        // defined normal map (skin reads no specular map), and a detail
+        // map when there's no specular map.
         match &material.shading {
             Shading::Toon(toon) if material.water.is_none() => toon.ramp.as_ref(),
             Shading::Skin(skin) if material.water.is_none() => skin.defined_normal.as_ref(),
-            _ => maps.specular.as_ref(),
+            _ => detail_map(material)
+                .map(|detail| &detail.texture)
+                .or(maps.specular.as_ref()),
         },
     ]
+}
+
+/// The detail map `material` is drawn with, in the specular map's place:
+/// standard shading with no specular map, water or terrain, tiled and
+/// strong enough to show.
+fn detail_map(material: &Material) -> Option<&crate::DetailMap> {
+    let drawn = matches!(material.shading, Shading::Standard)
+        && material.water.is_none()
+        && material.terrain.is_none()
+        && material.maps.specular.is_none();
+    material
+        .maps
+        .detail
+        .as_ref()
+        .filter(|detail| drawn && detail.tiling > 0.0 && detail.strength > 0.0)
 }
 
 /// The height map `material` is drawn with depth by, in the opacity map's
@@ -2396,6 +2415,23 @@ fn hair_uniform(hair: &HairShading) -> [[f32; 4]; SURFACE_PARAMETERS] {
     params
 }
 
+/// A standard material's clear coat, in the toon values' place, which the
+/// standard shading reads nothing else from but the height map's depth
+/// (`y`): its strength in `x`, its roughness in `w` (lighting.wgsl's
+/// `clear_coat`). None on a leaf, which is lit apart (`lit_leaf`).
+fn clear_coat_uniform(material: &Material) -> [f32; 4] {
+    let coat = material.clear_coat.clamp(0.0, 1.0);
+    if coat <= 0.0 || material.translucency > 0.0 || material.terrain.is_some() {
+        return [0.0; 4];
+    }
+    [
+        coat,
+        0.0,
+        0.0,
+        material.clear_coat_roughness.clamp(0.0, 1.0),
+    ]
+}
+
 /// [`MapsUniform::shading`] and [`MapsUniform::toon`] for `material`.
 /// Water draws its own way, as standard.
 fn shading_uniform(material: &Material) -> ([f32; 4], [f32; 4]) {
@@ -2412,7 +2448,7 @@ fn shading_uniform(material: &Material) -> ([f32; 4], [f32; 4]) {
                 // Its `keeps_leaves`: the Season leaves it be.
                 if material.evergreen { 1.0 } else { 0.0 },
             ],
-            [0.0; 4],
+            clear_coat_uniform(material),
         ),
         Shading::Unlit => ([SHADING_UNLIT, 0.0, 0.0, 0.0], [0.0; 4]),
         // hair.wgsl: which maps are bound (1 the atlas data, 2 the flow)
@@ -2532,6 +2568,7 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
     if textures.iter().all(Option::is_none)
         && params == [[0.0; 4]; SURFACE_PARAMETERS]
         && shading == [SHADING_STANDARD, 0.0, 0.0, 0.0]
+        && toon == [0.0; 4]
         && outline[3] == 0.0
     {
         return MaterialKey::default();
@@ -2541,8 +2578,11 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
     // `with_parallax`).
     let height = parallax_height(&item.material);
     if height.is_some() {
-        toon = [0.0, item.material.maps.parallax_depth, 0.0, 0.0];
+        toon[1] = item.material.maps.parallax_depth;
     }
+    let detail = detail_map(&item.material).map_or(skin_specular, |detail| {
+        [detail.tiling, detail.strength.min(2.0)]
+    });
     let maps = &item.material.maps;
     let mask = |map: &Option<ChannelMap>| {
         let mut mask = [0.0; 4];
@@ -2585,8 +2625,10 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
                     .as_ref()
                     .is_some_and(|map| !map.texture.bc5_levels().is_empty()),
             ),
-            skin_specular[0],
-            skin_specular[1],
+            // Skin's specular values, or a standard material's detail
+            // map's tiling and strength (shader.wgsl's `with_detail`).
+            detail[0],
+            detail[1],
         ],
         uv_matrix: uv_matrix(&item.material),
         uv_offset: [

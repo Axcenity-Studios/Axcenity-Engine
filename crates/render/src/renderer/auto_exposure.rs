@@ -97,6 +97,29 @@ pub(super) struct AutoExposureMeter {
     jump_from: Option<u64>,
 }
 
+/// The exposure, in stops, that a scene metered at `metered` (mean log2
+/// brightness) eases toward: the one that brings it to the key, less the
+/// share of a dark scene's darkness the world keeps (`dark_keep`), held
+/// between the world's limits, plus its compensation.
+fn target_stops(settings: &Settings, metered: f32) -> f32 {
+    let mut gap = KEY_LOG2 - metered;
+    if gap > 0.0 {
+        gap *= 1.0 - settings.dark_keep.clamp(0.0, 1.0);
+    }
+    gap.clamp(settings.min_stops, settings.max_stops) + settings.compensation
+}
+
+/// How fast the exposure eases from `current` toward `target` (stops):
+/// `brighten_speed` when it brightens (if set), otherwise `speed`.
+fn easing_speed(settings: &Settings, current: f32, target: f32) -> f32 {
+    let speed = if target > current && settings.brighten_speed > 0.0 {
+        settings.brighten_speed
+    } else {
+        settings.speed
+    };
+    speed.max(0.0)
+}
+
 impl AutoExposureMeter {
     pub(super) fn new(device: &wgpu::Device) -> Self {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -261,15 +284,14 @@ impl AutoExposureMeter {
             self.adapting = true;
             return 2f32.powf(compensation);
         };
-        let target =
-            (KEY_LOG2 - metered).clamp(settings.min_stops, settings.max_stops) + compensation;
+        let target = target_stops(settings, metered);
         let current = match self.current {
             // The first measurement, or one of a scene still loading or
             // just cut to: no easing in from what was before.
             None => target,
             Some(_) if jump => target,
             Some(current) => {
-                let eased = 1.0 - (-settings.speed.max(0.0) * step).exp();
+                let eased = 1.0 - (-easing_speed(settings, current, target) * step).exp();
                 current + (target - current) * eased
             }
         };
@@ -380,5 +402,54 @@ impl AutoExposureMeter {
                     Ordering::Release,
                 );
             });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{KEY_LOG2, Settings, easing_speed, target_stops};
+
+    fn settings() -> Settings {
+        Settings {
+            max_stops: 5.0,
+            ..Settings::default()
+        }
+    }
+
+    #[test]
+    fn a_dark_scene_keeps_its_share_of_the_dark() {
+        let dark = KEY_LOG2 - 4.0;
+        // As before: brought all the way to the key.
+        assert_eq!(target_stops(&settings(), dark), 4.0);
+        let half = Settings {
+            dark_keep: 0.5,
+            ..settings()
+        };
+        assert_eq!(target_stops(&half, dark), 2.0);
+        // A bright scene is still darkened all the way, within the limit.
+        assert_eq!(target_stops(&half, KEY_LOG2 + 1.0), -1.0);
+        // Out of range is held to 0 to 1.
+        let all = Settings {
+            dark_keep: 3.0,
+            ..settings()
+        };
+        assert_eq!(target_stops(&all, dark), 0.0);
+    }
+
+    #[test]
+    fn it_brightens_at_its_own_speed_and_darkens_at_the_other() {
+        let slow = Settings {
+            speed: 2.0,
+            brighten_speed: 0.5,
+            ..Settings::default()
+        };
+        assert_eq!(easing_speed(&slow, 0.0, 1.0), 0.5);
+        assert_eq!(easing_speed(&slow, 1.0, 0.0), 2.0);
+        // Unset, both ways at `speed`.
+        let same = Settings {
+            speed: 2.0,
+            ..Settings::default()
+        };
+        assert_eq!(easing_speed(&same, 0.0, 1.0), 2.0);
     }
 }

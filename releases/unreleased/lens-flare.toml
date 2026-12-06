@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "Lens flare and lens dirt"
+details = "Add a LensFlareEffect to Lighting and the sun and bright lamps leave a row of tinted ghosts and a halo across the picture, as a real camera lens does. Its Dirt value lights up smudges on the lens around bright lights. It's drawn from the bloom, so it needs bloom on, and players can turn it off in their graphics settings (Lens flare, off at Low)."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

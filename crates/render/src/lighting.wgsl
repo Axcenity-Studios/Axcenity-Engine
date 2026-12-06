@@ -3300,6 +3300,43 @@ fn micro_shadow(n_dot_l: f32) -> f32 {
     return lit * lit;
 }
 
+// A clear coat over the surface (car paint, lacquered wood): x how much of
+// one, 0 to 1, y its roughness. The item shader sets it for a standard
+// material that has one (`maps.toon.xw`); 0 everywhere else.
+var<private> clear_coat: vec2<f32> = vec2<f32>(0.0, 0.05);
+
+// A coat reflects as glass or varnish does: 4% head-on.
+const COAT_F0: f32 = 0.04;
+
+// What a clear coat does to light arriving from `l`, on a surface whose
+// coat faces `n` (its own smooth normal: the normal map bumps only what's
+// under it): x what the coat reflects, times the cosine of the angle of
+// arrival (white: a coat has no color of its own); y the share it lets
+// through to the surface under it, all it doesn't reflect (Filament's
+// clear coat model, as glTF's KHR_materials_clearcoat has it).
+fn coat_lobe(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>) -> vec2<f32> {
+    let h = normalize(v + l);
+    let n_dot_l = max(dot(n, l), 0.0);
+    let n_dot_v = max(dot(n, v), 0.0001);
+    let roughness = clear_coat.y;
+    let fresnel = clear_coat.x * fresnel_schlick(max(dot(v, h), 0.0), vec3<f32>(COAT_F0)).x;
+    let specular = distribution_ggx(max(dot(n, h), 0.0), roughness)
+        * geometry_smith(n_dot_v, n_dot_l, roughness) * fresnel / (4.0 * n_dot_v * n_dot_l + 0.0001);
+    return vec2<f32>(specular * n_dot_l, 1.0 - fresnel);
+}
+
+// `color`, the light a surface gives back of one arriving from `l` with
+// `radiance` (times how much of it is `visible`), with its clear coat on
+// top, when it has one.
+fn coated(color: vec3<f32>, n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, radiance: vec3<f32>)
+    -> vec3<f32> {
+    if clear_coat.x <= 0.0 {
+        return color;
+    }
+    let coat = coat_lobe(n, v, l);
+    return color * coat.y + coat.x * radiance;
+}
+
 fn shade_surface(
     world_position: vec3<f32>,
     geometric: vec3<f32>,
@@ -3320,9 +3357,10 @@ fn shade_surface(
 
     let sun_parts = sun_arrival_parts(world_position, geometric, pixel, solid);
     let sun_light = sun_parts.arrival;
-    let sun = shade(n, v, sun_light.l, base_color, metalness, roughness, f0)
+    let sun = coated(shade(n, v, sun_light.l, base_color, metalness, roughness, f0)
         * sun_light.radiance * sun_light.visible * bumps(bumped, geometric, n, sun_light.l)
-        * micro_shadow(dot(n, sun_light.l));
+        * micro_shadow(dot(n, sun_light.l)), geometric, v, sun_light.l,
+        sun_light.radiance * sun_light.visible);
 
     // Point and spot lights: only the ones listed for this pixel's tile.
     var lit = vec3<f32>(0.0);
@@ -3332,8 +3370,9 @@ fn shade_surface(
         let lamp = lamp_arrival(lamps, i, slot, world_position, geometric, pixel, solid);
         slot += lamp_slots(lamps, i);
         if lamp.visible > 0.0 {
-            lit += shade(n, v, lamp.l, base_color, metalness, roughness, f0) * lamp.radiance
-                * lamp.visible * bumps(bumped, geometric, n, lamp.l) * micro_shadow(dot(n, lamp.l));
+            lit += coated(shade(n, v, lamp.l, base_color, metalness, roughness, f0)
+                * lamp.radiance * lamp.visible * bumps(bumped, geometric, n, lamp.l)
+                * micro_shadow(dot(n, lamp.l)), geometric, v, lamp.l, lamp.radiance * lamp.visible);
         }
     }
     let flash = lightning_arrival(world_position, sun_light.l, sun_parts.shadow);
@@ -3368,5 +3407,26 @@ fn shade_surface(
         + specular_occlusion(n_dot_v, occlusion, roughness) * reflectance * (frame.ambient.rgb
         + traced_reflected(world_position, reflection, roughness, environment, pixel, solid,
         around));
-    return sun + lit + ambient;
+    return sun + lit + coated_ambient(ambient, world_position, geometric, v, pixel, occlusion,
+        environment, solid);
+}
+
+// `ambient`, the sky's and the probes' light a surface gives back, with
+// its clear coat's reflection of them on top, when it has one: on the
+// coat's own smooth normal `n`, so a bumpy base still shows a clean
+// reflection. What the coat reflects doesn't reach the surface under it.
+fn coated_ambient(ambient: vec3<f32>, world_position: vec3<f32>, n: vec3<f32>, v: vec3<f32>,
+    pixel: vec2<f32>, occlusion: f32, environment: f32, solid: bool) -> vec3<f32> {
+    if clear_coat.x <= 0.0 {
+        return ambient;
+    }
+    let roughness = clear_coat.y;
+    let n_dot_v = max(dot(n, v), 0.0001);
+    let reflection = reflect(-v, n);
+    let reflectance = clear_coat.x * ambient_specular_whole(vec3<f32>(COAT_F0), roughness, n_dot_v);
+    let around = surroundings(world_position, n, reflection, roughness, environment);
+    let coat = specular_occlusion(n_dot_v, occlusion, roughness) * reflectance * (frame.ambient.rgb
+        + traced_reflected(world_position, reflection, roughness, environment, pixel, solid,
+        around));
+    return ambient * (1.0 - reflectance.x) + coat;
 }

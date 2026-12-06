@@ -1,10 +1,11 @@
 //! Lens effects (graphics Phase 34): Lighting's first enabled
 //! `DepthOfFieldEffect`, `VignetteEffect`, `FilmGrainEffect`,
 //! `ChromaticAberrationEffect`, `SharpenEffect`, (graphics Phase 35)
-//! `MotionBlurEffect` and `SunRaysEffect`. Without one of a kind there is none of it.
+//! `MotionBlurEffect`, `SunRaysEffect` and `LensFlareEffect`. Without one of a kind there is
+//! none of it.
 
 use axcenity_core::{ClassName, Instance, Value, World};
-use axcenity_render::{DepthOfField, FilmGrain, LensEffects, SunRays, Vignette};
+use axcenity_render::{DepthOfField, FilmGrain, LensEffects, LensFlare, SunRays, Vignette};
 
 /// The lens effects inside Lighting.
 pub(crate) fn lens_of(world: &World) -> LensEffects {
@@ -27,6 +28,10 @@ pub(crate) fn lens_of(world: &World) -> LensEffects {
             in_focus_radius: number(effect, "InFocusRadius", 10.0),
             near_intensity: number(effect, "NearIntensity", 0.75),
             far_intensity: number(effect, "FarIntensity", 0.75),
+            blades: number(effect, "ApertureBlades", 0.0)
+                .round()
+                .clamp(0.0, 12.0) as u32,
+            blade_rotation: number(effect, "BladeRotation", 0.0),
         }),
         vignette: first(ClassName::VignetteEffect).map(|effect| Vignette {
             intensity: number(effect, "Intensity", 0.5),
@@ -48,6 +53,10 @@ pub(crate) fn lens_of(world: &World) -> LensEffects {
         sun_rays: first(ClassName::SunRaysEffect).map(|effect| SunRays {
             intensity: number(effect, "Intensity", 0.25).clamp(0.0, 1.0),
             spread: number(effect, "Spread", 0.5).clamp(0.0, 1.0),
+        }),
+        lens_flare: first(ClassName::LensFlareEffect).map(|effect| LensFlare {
+            intensity: number(effect, "Intensity", 0.3).clamp(0.0, 1.0),
+            dirt: number(effect, "Dirt", 0.0).clamp(0.0, 1.0),
         }),
     }
 }
@@ -92,6 +101,7 @@ mod tests {
         add(&mut world, ClassName::ChromaticAberrationEffect);
         add(&mut world, ClassName::SharpenEffect);
         add(&mut world, ClassName::SunRaysEffect);
+        add(&mut world, ClassName::LensFlareEffect);
         let streak = add(&mut world, ClassName::MotionBlurEffect);
         assert_eq!(
             lens_of(&world),
@@ -101,6 +111,8 @@ mod tests {
                     in_focus_radius: 10.0,
                     near_intensity: 0.75,
                     far_intensity: 0.75,
+                    blades: 0,
+                    blade_rotation: 0.0,
                 }),
                 vignette: Some(Vignette {
                     intensity: 0.5,
@@ -117,6 +129,10 @@ mod tests {
                 sun_rays: Some(SunRays {
                     intensity: 0.25,
                     spread: 0.5,
+                }),
+                lens_flare: Some(LensFlare {
+                    intensity: 0.3,
+                    dirt: 0.0,
                 }),
             },
             "each class's defaults"

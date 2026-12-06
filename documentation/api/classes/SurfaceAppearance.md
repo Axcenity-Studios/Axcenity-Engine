@@ -102,6 +102,14 @@ SurfaceAppearance.HeightMap: string
 
 How high each point of the surface stands (light is high, read from its red), drawn as real depth up close: bricks stand out of their mortar and hide it as the camera moves. Read in the opacity map's place, so it's left out when there's an OpacityMap. Empty for none.
 
+#### DetailMap
+
+```luau
+SurfaceAppearance.DetailMap: string
+```
+
+A small texture tiled many times over the other maps, so the surface keeps fine grain up close (wood fibres, pores in stone, the weave of cloth). Packed as Unity HDRP's detail maps: red is brightness (mid grey changes nothing), green the normal's Y, blue smoothness (mid grey changes nothing), alpha the normal's X. It fades out by itself farther away. Read in the specular map's place, so it's left out when there's a SpecularMap. Empty for none.
+
 #### NormalStrength
 
 ```luau
@@ -189,6 +197,38 @@ SurfaceAppearance.ParallaxDepth: number
 ```
 
 Units from the HeightMap's lightest to its darkest, 0 to 0.5 (0 keeps the surface flat). Fades out past about 40 units from the camera.
+
+#### ClearCoat
+
+```luau
+SurfaceAppearance.ClearCoat: number
+```
+
+A clear varnish over the surface, 0 (none) to 1: car paint, lacquered wood, a polished floor. The coat gives a sharp white reflection of the light and sky on top of the colour, smooth even where the NormalMap is bumpy. 0 keeps the model's or material file's own coat.
+
+#### ClearCoatRoughness
+
+```luau
+SurfaceAppearance.ClearCoatRoughness: number
+```
+
+How blurred the clear coat's reflection is, 0 (a mirror) to 1. Only with ClearCoat above 0.
+
+#### DetailTiling
+
+```luau
+SurfaceAppearance.DetailTiling: number
+```
+
+How many times the DetailMap repeats over one copy of the other maps.
+
+#### DetailStrength
+
+```luau
+SurfaceAppearance.DetailStrength: number
+```
+
+How strongly the DetailMap shows: 0 not at all, 1 as painted, up to 2.
 
 #### Tiling
 

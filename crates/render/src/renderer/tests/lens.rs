@@ -1,5 +1,5 @@
 //! Lens effects: depth of field, a vignette, film grain, chromatic
-//! aberration and sharpening each change the frame as they say, and cost
+//! aberration, sharpening and lens flare each change the frame as they say, and cost
 //! nothing (no targets, no change to the frame) while absent or turned off
 //! in the graphics settings.
 
@@ -37,6 +37,7 @@ fn lens_off() -> GraphicsSettings {
         chromatic_aberration: Some(false),
         sharpen: Some(false),
         sun_rays: Some(false),
+        lens_flare: Some(false),
         ..settings()
     }
 }
@@ -339,6 +340,8 @@ fn depth_of_field_blurs_out_of_focus_surfaces_and_leaves_focused_ones_sharp() {
             in_focus_radius,
             near_intensity: 1.0,
             far_intensity: 1.0,
+            blades: 0,
+            blade_rotation: 0.0,
         }),
         ..LensEffects::default()
     };
@@ -416,6 +419,8 @@ fn lens_effects_cost_nothing_while_absent_or_turned_off() {
                 in_focus_radius: 0.5,
                 near_intensity: 1.0,
                 far_intensity: 1.0,
+                blades: 0,
+                blade_rotation: 0.0,
             }),
             vignette: Some(Vignette {
                 intensity: 0.5,
@@ -432,6 +437,10 @@ fn lens_effects_cost_nothing_while_absent_or_turned_off() {
             sun_rays: Some(crate::SunRays {
                 intensity: 0.5,
                 spread: 0.5,
+            }),
+            lens_flare: Some(crate::LensFlare {
+                intensity: 0.5,
+                dirt: 0.5,
             }),
         },
     );
@@ -457,6 +466,8 @@ fn lens_effects_cost_nothing_while_absent_or_turned_off() {
                 in_focus_radius: 0.5,
                 near_intensity: 0.0,
                 far_intensity: 0.0,
+                blades: 0,
+                blade_rotation: 0.0,
             }),
             ..LensEffects::default()
         },
@@ -475,4 +486,223 @@ fn lens_effects_cost_nothing_while_absent_or_turned_off() {
     });
     draw(&mut renderer, &everything);
     assert_eq!(held(&renderer).0, 1);
+}
+
+/// How strongly a lit spot's outline has `k`-fold symmetry: the size of
+/// its lit pixels' `k`th angular harmonic around their middle, weighted by
+/// distance to the `k`th power, from 0 (round) up (a filled square's 4th
+/// is about 0.44, a hexagon's 6th about 0.21). Under a sparse gather a
+/// small light's spot is speckled, which this reads through. `size` is the
+/// frame's width and height.
+fn spot_symmetry(pixels: &[u8], size: u32, k: i32) -> f32 {
+    let lit: Vec<(f32, f32)> = (0..size)
+        .flat_map(|y| (0..size).map(move |x| (x, y)))
+        .filter(|&(x, y)| pixels[((y * size + x) * 4) as usize] > 40)
+        .map(|(x, y)| (x as f32, y as f32))
+        .collect();
+    assert!(lit.len() > 100, "a wide spot shows: {} pixels", lit.len());
+    let count = lit.len() as f32;
+    let middle = (
+        lit.iter().map(|p| p.0).sum::<f32>() / count,
+        lit.iter().map(|p| p.1).sum::<f32>() / count,
+    );
+    let (mut re, mut im, mut whole) = (0.0f32, 0.0f32, 0.0f32);
+    for (x, y) in &lit {
+        let (dx, dy) = (x - middle.0, y - middle.1);
+        let reach = (dx * dx + dy * dy).sqrt().powi(k);
+        let angle = dy.atan2(dx) * k as f32;
+        re += reach * angle.cos();
+        im += reach * angle.sin();
+        whole += reach;
+    }
+    (re * re + im * im).sqrt() / whole
+}
+
+#[test]
+fn a_blurred_point_of_light_takes_the_apertures_shape() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    // Big enough for a blur 15 pixels wide (`MAX_BLUR` of the height).
+    const BIG: u32 = 1080;
+    let mut renderer = TextureRenderer::new(&device, &queue, BIG, BIG);
+    renderer.set_graphics(&settings());
+    let mut lamp = card(
+        [1.0; 3],
+        Vec3::new(0.0, 0.0, -40.0),
+        Vec3::new(0.2, 0.2, 0.1),
+    );
+    lamp.material.emissive = [60.0; 3];
+    let list = list_of(vec![lamp]);
+    let shaped = |blades, blade_rotation| {
+        with_lens(
+            list.clone(),
+            LensEffects {
+                depth_of_field: Some(DepthOfField {
+                    focus_distance: 3.0,
+                    in_focus_radius: 0.5,
+                    near_intensity: 1.0,
+                    far_intensity: 1.0,
+                    blades,
+                    blade_rotation,
+                }),
+                ..LensEffects::default()
+            },
+        )
+    };
+    let round = draw(&mut renderer, &shaped(0, 0.0));
+    let square = draw(&mut renderer, &shaped(4, 0.0));
+    let hexagon = draw(&mut renderer, &shaped(6, 0.0));
+    let fourfold = |pixels: &[u8]| spot_symmetry(pixels, BIG, 4);
+    let sixfold = |pixels: &[u8]| spot_symmetry(pixels, BIG, 6);
+    eprintln!(
+        "4-fold: round {} square {} hexagon {}; 6-fold: round {} square {} hexagon {}",
+        fourfold(&round),
+        fourfold(&square),
+        fourfold(&hexagon),
+        sixfold(&round),
+        sixfold(&square),
+        sixfold(&hexagon)
+    );
+    assert!(
+        fourfold(&round) < 0.1 && sixfold(&round) < 0.1,
+        "round is round"
+    );
+    assert!(fourfold(&square) > 0.2, "four blades draw a square");
+    assert!(
+        sixfold(&hexagon) > sixfold(&round) + 0.06 && fourfold(&hexagon) < 0.1,
+        "six blades draw a hexagon"
+    );
+    // 1 or 2 blades is round.
+    assert_eq!(draw(&mut renderer, &shaped(2, 30.0)), round);
+}
+
+/// A dark wall with a small glowing card up and to the left: bloom spreads
+/// its light, and a lens flare mirrors it through the middle.
+fn bright_corner() -> DrawList {
+    let mut lamp = card(
+        [1.0; 3],
+        Vec3::new(-0.8, 0.8, -4.9),
+        Vec3::new(0.3, 0.3, 0.1),
+    );
+    lamp.material.shading = Shading::Standard;
+    lamp.material.emissive = [8.0; 3];
+    let mut list = list_of(vec![
+        card(
+            [0.04; 3],
+            Vec3::new(0.0, 0.0, -5.0),
+            Vec3::new(20.0, 20.0, 0.1),
+        ),
+        lamp,
+    ]);
+    list.post.enabled = true;
+    list.post.bloom_enabled = true;
+    list
+}
+
+/// The summed brightness of the square `half` pixels round `(x, y)`.
+fn brightness_near(pixels: &[u8], (x, y): (u32, u32), half: u32) -> u32 {
+    let mut sum = 0;
+    for py in y - half..=y + half {
+        for px in x - half..=x + half {
+            sum += pixel(pixels, px, py)
+                .iter()
+                .map(|&c| u32::from(c))
+                .sum::<u32>();
+        }
+    }
+    sum
+}
+
+#[test]
+fn a_lens_flare_mirrors_bright_light_through_the_middle_and_dirt_lights_up_by_it() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = renderer(&device, &queue);
+    let flare = |intensity, dirt| {
+        with_lens(
+            bright_corner(),
+            LensEffects {
+                lens_flare: Some(crate::LensFlare { intensity, dirt }),
+                ..LensEffects::default()
+            },
+        )
+    };
+    let plain = draw(&mut renderer, &bright_corner());
+    // Where the lamp is, and the point mirrored through the middle.
+    let sum = |i: u32| {
+        let [r, g, b] = pixel(&plain, i % SIZE, i / SIZE);
+        u32::from(r) + u32::from(g) + u32::from(b)
+    };
+    let brightest = (0..SIZE * SIZE).map(sum).max().unwrap();
+    let lit: Vec<u32> = (0..SIZE * SIZE).filter(|&i| sum(i) == brightest).collect();
+    let lamp = (
+        lit.iter().map(|i| i % SIZE).sum::<u32>() / lit.len() as u32,
+        lit.iter().map(|i| i / SIZE).sum::<u32>() / lit.len() as u32,
+    );
+    assert!(
+        lamp.0 < SIZE / 2 && lamp.1 < SIZE / 2,
+        "the lamp is up and left: {lamp:?}"
+    );
+    let mirrored = (SIZE - 1 - lamp.0, SIZE - 1 - lamp.1);
+
+    assert!(
+        draw(&mut renderer, &flare(0.0, 0.0)) == plain,
+        "a flare of no strength changes nothing"
+    );
+    let flared = draw(&mut renderer, &flare(1.0, 0.0));
+    let dirty = draw(&mut renderer, &flare(0.0, 1.0));
+    let (before, after) = (
+        brightness_near(&plain, mirrored, 6),
+        brightness_near(&flared, mirrored, 6),
+    );
+    assert!(
+        after > before + before / 4,
+        "a ghost shows across the middle: {before} -> {after}"
+    );
+    // Far from the line through the lamp and the middle, the ghosts only
+    // pick up the bloom's faint wide glow.
+    let corner = (8, SIZE - 9);
+    let (corner_before, corner_after) = (
+        brightness_near(&plain, corner, 6),
+        brightness_near(&flared, corner, 6),
+    );
+    assert!(
+        corner_after.saturating_sub(corner_before) * 8 < after - before,
+        "the ghost is where the lamp's mirror is: corner {corner_before} -> {corner_after}"
+    );
+
+    // Dirt lights up where the bloom's light reaches, and nowhere else.
+    let total = |pixels: &[u8]| pixels.iter().map(|&c| u64::from(c)).sum::<u64>();
+    assert!(
+        total(&dirty) > total(&plain),
+        "smudges round the lamp light up"
+    );
+    assert_eq!(
+        brightness_near(&dirty, corner, 6),
+        brightness_near(&plain, corner, 6),
+        "dark corners stay clean"
+    );
+
+    // Its own setting off, or bloom off, draws none.
+    renderer.set_graphics(&GraphicsSettings {
+        lens_flare: Some(false),
+        ..settings()
+    });
+    assert!(
+        draw(&mut renderer, &flare(1.0, 1.0)) == plain,
+        "the setting turns it off"
+    );
+    renderer.set_graphics(&settings());
+    let mut no_bloom = flare(1.0, 1.0);
+    no_bloom.post.bloom_enabled = false;
+    let mut plain_no_bloom = bright_corner();
+    plain_no_bloom.post.bloom_enabled = false;
+    assert!(
+        draw(&mut renderer, &no_bloom) == draw(&mut renderer, &plain_no_bloom),
+        "without bloom there's no flare"
+    );
 }

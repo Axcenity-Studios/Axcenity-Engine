@@ -2169,6 +2169,11 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 doc: "Whether a SunRaysEffect is drawn. Off at Low, on above.",
             },
             Field {
+                name: "LensFlare",
+                ty: "boolean",
+                doc: "Whether a LensFlareEffect is drawn (it also needs bloom). Off at Low, on above.",
+            },
+            Field {
                 name: "MotionBlur",
                 ty: "EnumMotionBlur",
                 doc: "How a MotionBlurEffect streaks what moves: Off, Low (8 samples per pixel) or High (16). Off at Low, Low at Medium, High above.",

@@ -1655,6 +1655,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Lighting,
+        "ExposureBrightenSpeed",
+        "With AutoExposure on: how quickly it brightens when the light falls (walking from a bright street into a forest or a room), in the same measure as ExposureAdaptationSpeed. 0 (the default) brightens at ExposureAdaptationSpeed; lower is slower, as an eye adapts to the dark.",
+    ),
+    (
+        ClassName::Lighting,
+        "ExposureDarkKeep",
+        "With AutoExposure on: the share of a dark scene's darkness it keeps, 0 to 1. 0 (the default) brightens every dark scene to the same level; 0.5 brightens a scene two stops too dark by one, so rooms and deep forest stay darker than the open street.",
+    ),
+    (
+        ClassName::Lighting,
         "ToneMapping",
         "The curve that turns bright light into colors a screen can show. Classic (worlds made before it existed) keeps colors under 0.6 as they are and flattens brighter ones; Neutral (new worlds) keeps colors close to how they were picked and rolls highlights off without changing their hue; Filmic adds contrast for a cinematic look; AgX (as in Blender) is gentler over a wider range of light and takes very bright colors toward white instead of neon or clipped.",
     ),
@@ -2027,6 +2037,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "How blurred what's farther than the sharp range gets, from 0 (not at all) to 1, reached at twice the sharp range's far edge, the sky included. 0.75 by default.",
     ),
     (
+        ClassName::DepthOfFieldEffect,
+        "ApertureBlades",
+        "The shape a small bright light takes when it's blurred (bokeh), as a real lens's iris makes it: 0 round, or the number of blades, 3 to 12 (6 draws hexagons). 0 by default.",
+    ),
+    (
+        ClassName::DepthOfFieldEffect,
+        "BladeRotation",
+        "How far the ApertureBlades' shape is turned, in degrees. 0 by default.",
+    ),
+    (
         ClassName::VignetteEffect,
         "Enabled",
         "Whether it's drawn. Off (or with no VignetteEffect in Lighting) it costs nothing.",
@@ -2095,6 +2115,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::SunRaysEffect,
         "Spread",
         "How far the shafts reach from the sun across the picture, from 0 (a glow around it) to 1 (the whole way across). 0.5 by default.",
+    ),
+    (
+        ClassName::LensFlareEffect,
+        "Enabled",
+        "Whether it's drawn. Off (or with no LensFlareEffect in Lighting) it costs nothing.",
+    ),
+    (
+        ClassName::LensFlareEffect,
+        "Intensity",
+        "How bright the ghosts and halo are, from 0 (none) to 1 (strong). 0.3 by default.",
+    ),
+    (
+        ClassName::LensFlareEffect,
+        "Dirt",
+        "How brightly smudges on the lens light up around bright lights, from 0 (a clean lens) to 1. 0 by default.",
     ),
     (
         ClassName::MotionBlurEffect,
@@ -2811,6 +2846,31 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::SurfaceAppearance,
         "ParallaxDepth",
         "Units from the HeightMap's lightest to its darkest, 0 to 0.5 (0 keeps the surface flat). Fades out past about 40 units from the camera.",
+    ),
+    (
+        ClassName::SurfaceAppearance,
+        "ClearCoat",
+        "A clear varnish over the surface, 0 (none) to 1: car paint, lacquered wood, a polished floor. The coat gives a sharp white reflection of the light and sky on top of the colour, smooth even where the NormalMap is bumpy. 0 keeps the model's or material file's own coat.",
+    ),
+    (
+        ClassName::SurfaceAppearance,
+        "ClearCoatRoughness",
+        "How blurred the clear coat's reflection is, 0 (a mirror) to 1. Only with ClearCoat above 0.",
+    ),
+    (
+        ClassName::SurfaceAppearance,
+        "DetailMap",
+        "A small texture tiled many times over the other maps, so the surface keeps fine grain up close (wood fibres, pores in stone, the weave of cloth). Packed as Unity HDRP's detail maps: red is brightness (mid grey changes nothing), green the normal's Y, blue smoothness (mid grey changes nothing), alpha the normal's X. It fades out by itself farther away. Read in the specular map's place, so it's left out when there's a SpecularMap. Empty for none.",
+    ),
+    (
+        ClassName::SurfaceAppearance,
+        "DetailTiling",
+        "How many times the DetailMap repeats over one copy of the other maps.",
+    ),
+    (
+        ClassName::SurfaceAppearance,
+        "DetailStrength",
+        "How strongly the DetailMap shows: 0 not at all, 1 as painted, up to 2.",
     ),
     (
         ClassName::SurfaceAppearance,
@@ -7091,6 +7151,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::SunRaysEffect => {
             "Inside Lighting: shafts of light streaming from the sun past whatever is in front of it, such as bright sky between leaves or a window, worked out on screen from what's drawn (so they show only while the sun is in or near the view). The first enabled one in Lighting is used; off at Low graphics (UserGameSettings.SunRays)."
+        }
+        ClassName::LensFlareEffect => {
+            "Inside Lighting: the sun and bright lamps leave a row of tinted ghosts and a halo ring mirrored across the middle of the picture, as light bouncing inside a camera's lens does, and can light up smudges on the lens (Dirt). Drawn from the bloom, so it shows only with bloom on and only around what's brighter than the bloom's threshold. The first enabled one in Lighting is used; off at Low graphics (UserGameSettings.LensFlare)."
         }
         ClassName::MotionBlurEffect => {
             "Inside Lighting: streaks what moves across the view along its motion, as a camera's shutter does: parts that move, posed characters, and everything when the camera moves. What moves with the camera stays sharp. The first enabled one in Lighting is used. The player's graphics settings choose how finely it's drawn (UserGameSettings.MotionBlur); it's off at Low."

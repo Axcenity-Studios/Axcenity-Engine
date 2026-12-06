@@ -2696,6 +2696,8 @@ mod properties_show_tests;
 #[cfg(test)]
 mod ragdoll_tests;
 #[cfg(test)]
+mod readme_shots;
+#[cfg(test)]
 mod relaunch_tests;
 #[cfg(test)]
 mod rig_tests;

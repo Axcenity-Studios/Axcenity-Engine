@@ -76,11 +76,40 @@ pub struct Recorder {
 impl Recorder {
     /// A recorder drawing at `size` points, or `None` without a GPU.
     pub fn new(size: Vec2) -> Option<Self> {
+        Self::with_device(size, |_| Default::default())
+    }
+
+    /// A recorder on the whole card, as the editor opens it: the adapter's
+    /// limits, BC7 textures and timestamps where it has them, and ray
+    /// queries when `AXCENITY_RAY_TRACING=1` asks and it has them. For
+    /// pictures of big projects (the README's, `scripts/readme/`), which
+    /// the default device's limits can't hold.
+    pub fn new_full(size: Vec2) -> Option<Self> {
+        Self::with_device(size, |adapter| {
+            let wanted = wgpu::Features::TEXTURE_COMPRESSION_BC
+                | wgpu::Features::TIMESTAMP_QUERY
+                | wgpu::Features::TIMESTAMP_QUERY_INSIDE_PASSES;
+            let mut descriptor = wgpu::DeviceDescriptor {
+                required_features: adapter.features() & wanted,
+                required_limits: adapter.limits(),
+                ..Default::default()
+            };
+            axcenity_render::adapters::with_ray_queries(adapter, &mut descriptor);
+            descriptor
+        })
+    }
+
+    /// A recorder on a device opened with what `descriptor` asks of the
+    /// adapter.
+    fn with_device(
+        size: Vec2,
+        descriptor: impl FnOnce(&wgpu::Adapter) -> wgpu::DeviceDescriptor<'static>,
+    ) -> Option<Self> {
         let instance = axcenity_render::adapters::instance();
         let adapter =
             pollster::block_on(axcenity_render::adapters::adapter(&instance, None)).ok()?;
-        let (device, queue) =
-            pollster::block_on(adapter.request_device(&Default::default())).ok()?;
+        let descriptor = descriptor(&adapter);
+        let (device, queue) = pollster::block_on(adapter.request_device(&descriptor)).ok()?;
         let renderer = Renderer::new(
             &device,
             wgpu::TextureFormat::Rgba8Unorm,

@@ -116,6 +116,22 @@ pub(super) fn values(
             changes,
             |file, value| file.alpha_cutoff = value,
         );
+        number_row(
+            ui,
+            ("Clear coat", "clear coat"),
+            (file.clear_coat, base.clear_coat),
+            0.0..=1.0,
+            changes,
+            |file, value| file.clear_coat = value,
+        );
+        number_row(
+            ui,
+            ("Coat roughness", "clear coat roughness"),
+            (file.clear_coat_roughness, base.clear_coat_roughness),
+            0.0..=1.0,
+            changes,
+            |file, value| file.clear_coat_roughness = value,
+        );
         color_row(
             ui,
             "Glow color",

@@ -89,6 +89,16 @@ pub(super) fn lighting_settings(
                 defaults.speed,
             )
             .clamp(0.0, 100.0),
+            brighten_speed: finite(
+                number_of("ExposureBrightenSpeed", defaults.brighten_speed),
+                defaults.brighten_speed,
+            )
+            .clamp(0.0, 100.0),
+            dark_keep: finite(
+                number_of("ExposureDarkKeep", defaults.dark_keep),
+                defaults.dark_keep,
+            )
+            .clamp(0.0, 1.0),
         }
     });
     if let Some(curve) = lighting

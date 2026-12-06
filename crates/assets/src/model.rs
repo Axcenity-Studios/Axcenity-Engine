@@ -595,12 +595,14 @@ fn surface_of(extras: &gltf::json::Extras) -> Option<(String, f32)> {
     Some((surface, scale))
 }
 
-/// What glTF's `KHR_materials_sheen` and `KHR_materials_anisotropy` say
-/// of one material (their factors; their textures aren't read).
+/// What glTF's `KHR_materials_sheen`, `KHR_materials_anisotropy` and
+/// `KHR_materials_clearcoat` say of one material (their factors; their
+/// textures aren't read).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct MaterialExtensions {
     sheen: Option<Sheen>,
     anisotropy: Option<Anisotropy>,
+    clear_coat: Option<ClearCoat>,
 }
 
 /// Each material's sheen and anisotropy, by material index, read from the
@@ -627,6 +629,14 @@ fn material_extensions(bytes: &[u8]) -> Vec<MaterialExtensions> {
         anisotropy_strength: Option<f32>,
         #[serde(default)]
         anisotropy_rotation: Option<f32>,
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct ClearCoatJson {
+        #[serde(default)]
+        clearcoat_factor: Option<f32>,
+        #[serde(default)]
+        clearcoat_roughness_factor: Option<f32>,
     }
     let json: std::borrow::Cow<[u8]> = if bytes.starts_with(b"glTF") {
         match gltf::Glb::from_slice(bytes) {
@@ -668,7 +678,25 @@ fn material_extensions(bytes: &[u8]) -> Vec<MaterialExtensions> {
                         .and_then(finite)
                         .unwrap_or(0.0),
                 });
-            MaterialExtensions { sheen, anisotropy }
+            // glTF's defaults are 0 for both: no coat, and a mirror one.
+            let clear_coat = extension("KHR_materials_clearcoat")
+                .and_then(|value| serde_json::from_value::<ClearCoatJson>(value).ok())
+                .map(|coat| ClearCoat {
+                    strength: coat
+                        .clearcoat_factor
+                        .and_then(finite)
+                        .map_or(0.0, |v| v.clamp(0.0, 1.0)),
+                    roughness: coat
+                        .clearcoat_roughness_factor
+                        .and_then(finite)
+                        .map_or(0.0, |v| v.clamp(0.0, 1.0)),
+                })
+                .filter(|coat| coat.strength > 0.0);
+            MaterialExtensions {
+                sheen,
+                anisotropy,
+                clear_coat,
+            }
         })
         .collect()
 }
@@ -810,6 +838,9 @@ pub struct ModelMaterial {
     /// glTF `KHR_materials_anisotropy`'s factors, drawn by
     /// [`ModelShading::Cloth`].
     pub anisotropy: Option<Anisotropy>,
+    /// glTF `KHR_materials_clearcoat`'s factors, drawn by
+    /// [`ModelShading::Standard`] (car paint, lacquered wood).
+    pub clear_coat: Option<ClearCoat>,
     /// A [`ModelShading::Hair`] material that lies over something solid
     /// (a hair cap, the cards lying on the scalp): its light fades out over
     /// the head's terminator, by the mesh's outward normal
@@ -830,6 +861,14 @@ pub struct ModelMaterial {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Sheen {
     pub colour: [f32; 3],
+    pub roughness: f32,
+}
+
+/// glTF `KHR_materials_clearcoat`: how much of a clear coat lies over the
+/// surface and how rough it is, each 0 to 1.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ClearCoat {
+    pub strength: f32,
     pub roughness: f32,
 }
 
@@ -896,6 +935,7 @@ impl Default for ModelMaterial {
             hair_flow_texture: None,
             sheen: None,
             anisotropy: None,
+            clear_coat: None,
             hair_shell: false,
             surface: String::new(),
         }
@@ -2382,6 +2422,7 @@ impl Reader<'_> {
             hair_flow_texture,
             sheen: extensions.sheen,
             anisotropy: extensions.anisotropy,
+            clear_coat: extensions.clear_coat,
             hair_shell: hair_shell_of(material.extras()),
             ..wind_of(material.extras())
         };

@@ -1423,6 +1423,21 @@ pub struct LensEffects {
     pub motion_blur: Option<f32>,
     /// Shafts of light streaming from the sun past what's in front of it.
     pub sun_rays: Option<SunRays>,
+    /// Ghosts and a halo of the brightest lights, and smudges on the lens
+    /// they light up. Drawn from the bloom, so only while bloom is on.
+    pub lens_flare: Option<LensFlare>,
+}
+
+/// A lens flare: the bloom's light mirrored through the middle of the
+/// picture as tinted ghosts and a halo ring, and smudges on the lens lit
+/// by it (post.wgsl's `lens_flare`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LensFlare {
+    /// How bright the ghosts and halo are, 0 to 1.
+    pub intensity: f32,
+    /// How brightly smudges on the lens light up around bright lights, 0
+    /// (a clean lens) to 1.
+    pub dirt: f32,
 }
 
 /// Screen-space sun shafts (god rays): bright sky near the sun smeared
@@ -1445,6 +1460,12 @@ pub struct DepthOfField {
     pub in_focus_radius: f32,
     pub near_intensity: f32,
     pub far_intensity: f32,
+    /// The shape a blurred point of light takes (bokeh): 0 round, or the
+    /// aperture's blade count, 3 to 12 (a hexagon at 6), as a real lens's
+    /// iris makes it.
+    pub blades: u32,
+    /// The blades' turn, in degrees.
+    pub blade_rotation: f32,
 }
 
 /// The picture darkened (or tinted) toward its corners.
@@ -1982,7 +2003,8 @@ impl Default for PostProcessing {
 }
 
 /// How automatic exposure adapts (`Lighting`'s `ExposureCompensation`,
-/// `MinExposure`, `MaxExposure` and `ExposureAdaptationSpeed`).
+/// `MinExposure`, `MaxExposure`, `ExposureAdaptationSpeed`,
+/// `ExposureBrightenSpeed` and `ExposureDarkKeep`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AutoExposure {
     /// Stops added to the exposure it picks: 1 twice as bright, -1 half.
@@ -1994,6 +2016,15 @@ pub struct AutoExposure {
     /// How quickly it follows a change: about this share of the way each
     /// second, more as the gap is larger (1 adapts mostly in a second).
     pub speed: f32,
+    /// How quickly it brightens when the light falls (walking from the
+    /// street into a forest or a house), in the same measure; 0 brightens
+    /// at `speed`. Eyes darken in a moment and brighten slowly.
+    pub brighten_speed: f32,
+    /// The share of a dark scene's darkness it keeps, 0 to 1: 0 brings
+    /// every scene to the key (as before 2026-12-06), 0.5 brightens a
+    /// scene two stops under the key by one. A room or a deep forest stays
+    /// darker than the street, as it does to an eye.
+    pub dark_keep: f32,
 }
 
 impl Default for AutoExposure {
@@ -2003,6 +2034,8 @@ impl Default for AutoExposure {
             min_stops: -2.0,
             max_stops: 2.0,
             speed: 1.5,
+            brighten_speed: 0.0,
+            dark_keep: 0.0,
         }
     }
 }
@@ -2521,6 +2554,14 @@ pub struct Material {
     /// A leaf that stays on all year (needles, holly): Lighting's `Season`
     /// neither turns nor drops it. A glossy leaf is taken as one too.
     pub evergreen: bool,
+    /// A clear varnish over the surface (car paint, lacquered wood): 0 is
+    /// none, 1 a whole coat. The coat reflects light and the sky sharply,
+    /// on its own smooth normal (normal maps bump only what's under it),
+    /// and dims what's under it by what it reflects. Standard shading
+    /// only; water and terrain ignore it.
+    pub clear_coat: f32,
+    /// How blurred the coat's reflection is: 0 mirror-smooth, 1 matte.
+    pub clear_coat_roughness: f32,
     /// A line around its silhouette (an inverted hull), for solid items.
     /// Water and terrain ignore it.
     pub outline: Option<Outline>,
@@ -2861,6 +2902,8 @@ impl Default for Material {
             translucency: 0.0,
             glossy_leaf: false,
             evergreen: false,
+            clear_coat: 0.0,
+            clear_coat_roughness: 0.05,
             outline: None,
         }
     }
@@ -2896,6 +2939,27 @@ pub struct TextureMaps {
     /// (it's read in that map's place).
     pub height: Option<ChannelMap>,
     pub parallax_depth: f32,
+    /// Fine grain up close, repeated many times over the other maps
+    /// (`DetailMap`). Standard shading only, and only without a
+    /// `specular` map (it's read in that map's place).
+    pub detail: Option<DetailMap>,
+}
+
+/// A detail map: a small texture tiled many times over a material's own
+/// maps, so a surface seen up close keeps fine grain (wood fibres, pores
+/// in stone, the weave of cloth) where its own maps have blurred. It's
+/// packed as Unity HDRP's detail maps are: red is brightness (0.5 changes
+/// nothing; below darkens, above brightens), green the normal's Y, blue
+/// smoothness (0.5 changes nothing; above is smoother) and alpha the
+/// normal's X. Its smaller mipmaps fade it out by themselves (they
+/// average to no change), so it shows only where it's fine enough to.
+#[derive(Clone, Debug)]
+pub struct DetailMap {
+    pub texture: Arc<dyn TextureSource>,
+    /// How many times it repeats over one copy of the other maps.
+    pub tiling: f32,
+    /// 0 changes nothing, 1 as painted, up to 2.
+    pub strength: f32,
 }
 
 impl Default for TextureMaps {
@@ -2911,6 +2975,7 @@ impl Default for TextureMaps {
             specular: None,
             height: None,
             parallax_depth: 0.0,
+            detail: None,
         }
     }
 }

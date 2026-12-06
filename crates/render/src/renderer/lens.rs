@@ -33,8 +33,19 @@ pub(super) struct DepthOfFieldUniform {
     /// Focus distance and in-focus radius in units, then near and far
     /// intensity.
     focus: [f32; 4],
-    /// The widest blur in the scene's pixels, samples per pixel, then unused.
+    /// The widest blur in the scene's pixels, samples per pixel, the
+    /// aperture's blade count (0 round) and their turn in radians.
     settings: [f32; 4],
+    /// x: how far the sampling pattern's per-pixel turn moves this frame
+    /// (the frame's index of 64 while TAA, which comes after, averages it;
+    /// otherwise 0, so a still picture stays still).
+    noise: [f32; 4],
+}
+
+/// The blade count depth of field's shader draws with: 0 (round) below
+/// 3, at most 12, past which a polygon is as good as round.
+pub(super) fn aperture_blades(blades: u32) -> u32 {
+    if blades < 3 { 0 } else { blades.min(12) }
 }
 
 /// The depth of field pass's pipeline and uniform, which don't depend on
@@ -142,6 +153,7 @@ impl DepthOfFieldPass {
         aspect: f32,
         height: u32,
         quality: DepthOfFieldQuality,
+        turn: f32,
     ) {
         let Some(blur) = &list.lens.depth_of_field else {
             return;
@@ -156,7 +168,13 @@ impl DepthOfFieldPass {
                 number(blur.near_intensity).clamp(0.0, 1.0),
                 number(blur.far_intensity).clamp(0.0, 1.0),
             ],
-            settings: [height as f32 * MAX_BLUR, quality.samples() as f32, 0.0, 0.0],
+            settings: [
+                height as f32 * MAX_BLUR,
+                quality.samples() as f32,
+                aperture_blades(blur.blades) as f32,
+                number(blur.blade_rotation).to_radians(),
+            ],
+            noise: [turn, 0.0, 0.0, 0.0],
         };
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
     }
@@ -219,7 +237,7 @@ pub(super) fn wants_depth_of_field(lens: &LensEffects) -> bool {
 }
 
 /// Fills in `uniform`'s lens values: `lens`'s vignette, film grain,
-/// chromatic aberration and sharpening, each only if `graphics` allows it,
+/// chromatic aberration, sharpening and lens flare, each only if `graphics` allows it,
 /// for an output `height` pixels tall at `aspect`, on frame `frame` (the
 /// grain moves each frame).
 pub(super) fn add_lens(
@@ -278,4 +296,11 @@ pub(super) fn add_lens(
     let seed = (frame % 4096) as f32;
     uniform.vignette = [intensity, size, aspect, seed];
     uniform.vignette_color = [color[0], color[1], color[2], 0.0];
+    // The flare is drawn from the bloom, which the composite pass reads
+    // only while bloom is on (post.wgsl's `lens_flare`).
+    let flare = lens.lens_flare.filter(|_| graphics.lens_flare);
+    let (ghosts, dirt) = flare.map_or((0.0, 0.0), |flare| {
+        (amount(flare.intensity), amount(flare.dirt))
+    });
+    uniform.flare = [ghosts, dirt, 0.0, 0.0];
 }

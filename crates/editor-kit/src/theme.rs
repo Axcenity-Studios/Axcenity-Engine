@@ -2291,6 +2291,7 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::ChromaticAberrationEffect => icons::RAINBOW,
         ClassName::SharpenEffect => icons::DIAMOND,
         ClassName::SunRaysEffect => icons::SUN,
+        ClassName::LensFlareEffect => icons::APERTURE,
         ClassName::MotionBlurEffect => icons::WIND,
         ClassName::ParticleEmitter => icons::SPARKLE,
         ClassName::Animator => AnimKind::Animator.icon(),
@@ -2415,6 +2416,7 @@ pub fn class_color(class: ClassName, visuals: &egui::Visuals) -> Color32 {
         | ClassName::ChromaticAberrationEffect
         | ClassName::SharpenEffect
         | ClassName::SunRaysEffect
+        | ClassName::LensFlareEffect
         | ClassName::MotionBlurEffect
         | ClassName::ExposureEffect
         | ClassName::FogEffect

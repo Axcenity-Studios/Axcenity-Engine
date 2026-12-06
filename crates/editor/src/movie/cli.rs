@@ -149,7 +149,7 @@ pub fn run_from_command_line(args: impl Iterator<Item = OsString>) -> bool {
 
 /// A GPU device for drawing with no window, with ray queries when asked
 /// for and the card has them.
-fn device(ray_tracing: bool) -> Result<(wgpu::Device, wgpu::Queue, String), String> {
+pub(crate) fn device(ray_tracing: bool) -> Result<(wgpu::Device, wgpu::Queue, String), String> {
     axcenity_render::adapters::want_ray_tracing(ray_tracing);
     let instance = axcenity_render::adapters::instance();
     let adapter = block_on(axcenity_render::adapters::adapter(&instance, None))

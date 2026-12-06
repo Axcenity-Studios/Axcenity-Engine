@@ -793,6 +793,8 @@ declare extern type UserGameSettings with
 	Sharpen: boolean
 	--- Whether a SunRaysEffect is drawn. Off at Low, on above.
 	SunRays: boolean
+	--- Whether a LensFlareEffect is drawn (it also needs bloom). Off at Low, on above.
+	LensFlare: boolean
 	--- How a MotionBlurEffect streaks what moves: Off, Low (8 samples per pixel) or High (16). Off at Low, Low at Medium, High above.
 	MotionBlur: EnumMotionBlur
 	--- How the game's window shows: Windowed (a window with a title bar), Fullscreen (the whole screen, in the display's own mode where the system allows it) or Borderless (a borderless window filling the screen, so switching away is instant). The player applies a change at once and keeps it for this computer. Nil goes back to Windowed. Only where DisplayModeSupported.
@@ -2138,6 +2140,10 @@ declare extern type Lighting extends Instance with
 	MaxExposure: number
 	--- With AutoExposure on: how quickly it follows a change of light. 1 adapts mostly in a second; higher is faster (1.5 by default).
 	ExposureAdaptationSpeed: number
+	--- With AutoExposure on: how quickly it brightens when the light falls (walking from a bright street into a forest or a room), in the same measure as ExposureAdaptationSpeed. 0 (the default) brightens at ExposureAdaptationSpeed; lower is slower, as an eye adapts to the dark.
+	ExposureBrightenSpeed: number
+	--- With AutoExposure on: the share of a dark scene's darkness it keeps, 0 to 1. 0 (the default) brightens every dark scene to the same level; 0.5 brightens a scene two stops too dark by one, so rooms and deep forest stay darker than the open street.
+	ExposureDarkKeep: number
 	--- The curve that turns bright light into colors a screen can show. Classic (worlds made before it existed) keeps colors under 0.6 as they are and flattens brighter ones; Neutral (new worlds) keeps colors close to how they were picked and rolls highlights off without changing their hue; Filmic adds contrast for a cinematic look; AgX (as in Blender) is gentler over a wider range of light and takes very bright colors toward white instead of neon or clipped.
 	ToneMapping: EnumToneMapping | "Classic" | "Neutral" | "Filmic" | "AgX"
 	--- If false, bright parts don't glow.
@@ -3404,6 +3410,8 @@ declare extern type SurfaceAppearance extends Instance with
 	SpecularMap: string
 	--- How high each point of the surface stands (light is high, read from its red), drawn as real depth up close: bricks stand out of their mortar and hide it as the camera moves. Read in the opacity map's place, so it's left out when there's an OpacityMap. Empty for none.
 	HeightMap: string
+	--- A small texture tiled many times over the other maps, so the surface keeps fine grain up close (wood fibres, pores in stone, the weave of cloth). Packed as Unity HDRP's detail maps: red is brightness (mid grey changes nothing), green the normal's Y, blue smoothness (mid grey changes nothing), alpha the normal's X. It fades out by itself farther away. Read in the specular map's place, so it's left out when there's a SpecularMap. Empty for none.
+	DetailMap: string
 	--- How far the normal map tips the surface: 1 as made, 0 flat.
 	NormalStrength: number
 	--- True for normal maps made for DirectX, whose green points the other way.
@@ -3426,6 +3434,14 @@ declare extern type SurfaceAppearance extends Instance with
 	EmissiveStrength: number
 	--- Units from the HeightMap's lightest to its darkest, 0 to 0.5 (0 keeps the surface flat). Fades out past about 40 units from the camera.
 	ParallaxDepth: number
+	--- A clear varnish over the surface, 0 (none) to 1: car paint, lacquered wood, a polished floor. The coat gives a sharp white reflection of the light and sky on top of the colour, smooth even where the NormalMap is bumpy. 0 keeps the model's or material file's own coat.
+	ClearCoat: number
+	--- How blurred the clear coat's reflection is, 0 (a mirror) to 1. Only with ClearCoat above 0.
+	ClearCoatRoughness: number
+	--- How many times the DetailMap repeats over one copy of the other maps.
+	DetailTiling: number
+	--- How strongly the DetailMap shows: 0 not at all, 1 as painted, up to 2.
+	DetailStrength: number
 	--- How many times as often the maps repeat, across and down: `Vector2.new(2, 2)` repeats them twice as often. On a Part, on top of its TileSize.
 	Tiling: Vector2
 	--- Shifts the maps across and down, in copies of the texture: `Vector2.new(0.5, 0)` moves them half a copy across.
@@ -4619,6 +4635,10 @@ declare extern type DepthOfFieldEffect extends Instance with
 	NearIntensity: number
 	--- How blurred what's farther than the sharp range gets, from 0 (not at all) to 1, reached at twice the sharp range's far edge, the sky included. 0.75 by default.
 	FarIntensity: number
+	--- The shape a small bright light takes when it's blurred (bokeh), as a real lens's iris makes it: 0 round, or the number of blades, 3 to 12 (6 draws hexagons). 0 by default.
+	ApertureBlades: number
+	--- How far the ApertureBlades' shape is turned, in degrees. 0 by default.
+	BladeRotation: number
 	[string]: any
 end
 
@@ -4672,6 +4692,17 @@ declare extern type SunRaysEffect extends Instance with
 	Intensity: number
 	--- How far the shafts reach from the sun across the picture, from 0 (a glow around it) to 1 (the whole way across). 0.5 by default.
 	Spread: number
+	[string]: any
+end
+
+--- Inside Lighting: the sun and bright lamps leave a row of tinted ghosts and a halo ring mirrored across the middle of the picture, as light bouncing inside a camera's lens does, and can light up smudges on the lens (Dirt). Drawn from the bloom, so it shows only with bloom on and only around what's brighter than the bloom's threshold. The first enabled one in Lighting is used; off at Low graphics (UserGameSettings.LensFlare).
+declare extern type LensFlareEffect extends Instance with
+	--- Whether it's drawn. Off (or with no LensFlareEffect in Lighting) it costs nothing.
+	Enabled: boolean
+	--- How bright the ghosts and halo are, from 0 (none) to 1 (strong). 0.3 by default.
+	Intensity: number
+	--- How brightly smudges on the lens light up around bright lights, from 0 (a clean lens) to 1. 0 by default.
+	Dirt: number
 	[string]: any
 end
 
@@ -7363,6 +7394,7 @@ declare extern type InstanceLibrary with
 		& ((className: "ChromaticAberrationEffect") -> ChromaticAberrationEffect)
 		& ((className: "SharpenEffect") -> SharpenEffect)
 		& ((className: "SunRaysEffect") -> SunRaysEffect)
+		& ((className: "LensFlareEffect") -> LensFlareEffect)
 		& ((className: "MotionBlurEffect") -> MotionBlurEffect)
 		& ((className: "GraphicsVolume") -> GraphicsVolume)
 		& ((className: "WeatherVolume") -> WeatherVolume)
