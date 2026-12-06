@@ -151,7 +151,10 @@ fn turning_them_off_frees_the_pass_and_draws_as_before() {
     renderer.set_graphics(&screen_reflections(true));
     assert_ne!(frames(&mut renderer, &list, 3), before);
     renderer.set_graphics(&screen_reflections(false));
-    assert_eq!(frames(&mut renderer, &list, 1), before);
+    // As many frames as `before`: screen-space GI (on at the default
+    // preset) reads the frame before, and starts again when the targets
+    // are made anew.
+    assert_eq!(frames(&mut renderer, &list, 2), before);
     assert!(renderer.scene.screen_reflections.is_none());
     assert_eq!(
         renderer.stats().target_bytes,

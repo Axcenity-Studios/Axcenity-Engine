@@ -539,6 +539,9 @@ impl ScenePipeline {
         let old_samples = self.graphics.anti_aliasing.samples();
         self.settings = settings.clone();
         self.graphics = settings.effective(&self.capabilities);
+        // Screen-space GI's bounce starts again from the first frame drawn
+        // with the new settings, not from a picture they no longer make.
+        self.screen_gi_previous = None;
         // Dynamic resolution (PI-4) keeps its scale across new settings,
         // within their range.
         match self.graphics.dynamic_resolution {
