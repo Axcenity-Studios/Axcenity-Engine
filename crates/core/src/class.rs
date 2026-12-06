@@ -1373,6 +1373,12 @@ impl ClassName {
                 // How quickly it follows a change of light (1: mostly in a
                 // second).
                 ("ExposureAdaptationSpeed", Value::Number(1.5)),
+                // How quickly it brightens when the light falls, as the
+                // speed above (0: at that speed). Eyes brighten slowly.
+                ("ExposureBrightenSpeed", Value::Number(0.0)),
+                // The share of a dark scene's darkness it keeps, 0 to 1
+                // (0: every scene brought to the same brightness).
+                ("ExposureDarkKeep", Value::Number(0.0)),
                 // Classic for worlds saved without it; the editor's templates
                 // set Neutral.
                 ("ToneMapping", Value::ToneMapping(ToneMapping::Classic)),

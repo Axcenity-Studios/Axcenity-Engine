@@ -166,6 +166,22 @@ Lighting.ExposureAdaptationSpeed: number
 
 With AutoExposure on: how quickly it follows a change of light. 1 adapts mostly in a second; higher is faster (1.5 by default).
 
+#### ExposureBrightenSpeed
+
+```luau
+Lighting.ExposureBrightenSpeed: number
+```
+
+With AutoExposure on: how quickly it brightens when the light falls (walking from a bright street into a forest or a room), in the same measure as ExposureAdaptationSpeed. 0 (the default) brightens at ExposureAdaptationSpeed; lower is slower, as an eye adapts to the dark.
+
+#### ExposureDarkKeep
+
+```luau
+Lighting.ExposureDarkKeep: number
+```
+
+With AutoExposure on: the share of a dark scene's darkness it keeps, 0 to 1. 0 (the default) brightens every dark scene to the same level; 0.5 brightens a scene two stops too dark by one, so rooms and deep forest stay darker than the open street.
+
 #### ToneMapping
 
 ```luau
