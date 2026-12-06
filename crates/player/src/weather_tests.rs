@@ -170,6 +170,7 @@ fn a_script_sets_the_weather_and_it_saves_with_the_world() {
         wetness: 0.0,
         snow: 0.75,
         snow_thickness: axcenity_render::DEFAULT_SNOW_THICKNESS,
+        snow_shares: axcenity_render::DEFAULT_SNOW_SHARES,
         rain: 0.0,
         snowfall: 0.25,
         lightning: 0.0,
