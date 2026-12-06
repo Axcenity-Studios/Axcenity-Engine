@@ -8,6 +8,7 @@
 //! [`HostIo`], so this crate stays free of the renderer and the window.
 //! The order is written down in `docs/architecture/frame-loop.md`.
 
+pub mod acoustics;
 pub mod footsteps;
 mod host;
 pub mod occlusion;
@@ -36,6 +37,7 @@ use axcenity_nav::Agents;
 use axcenity_physics::Physics;
 use axcenity_script::ScriptRuntime;
 
+pub use acoustics::{Acoustics, RoomReverb};
 /// The [`ScriptRuntime`] every host runs: the scripting core with the
 /// `gameplay` crate's systems added (roadmap L7). Hosts build theirs with
 /// this, never `ScriptRuntime::new`, or scripts miss services such as
@@ -64,6 +66,9 @@ pub struct Sim {
     /// The walls between each spatial Sound and the listener (roadmap
     /// G8); hosts with audio step it and pass it on.
     pub occlusion: Occlusion,
+    /// The room round the listener, heard (`SoundService.AutoReverb`);
+    /// hosts with audio step it and pass it on.
+    pub acoustics: Acoustics,
     /// Characters' footstep sounds, found by the `footsteps` step; hosts
     /// play them with what scripts asked for ([`Sim::take_sound_actions`]).
     pub footsteps: Footsteps,
@@ -97,6 +102,7 @@ impl Sim {
             animators: game_animators(),
             assets,
             occlusion: Occlusion::default(),
+            acoustics: Acoustics::default(),
             footsteps: Footsteps::default(),
             climate: Default::default(),
         }

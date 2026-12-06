@@ -16,7 +16,8 @@ pub mod footsteps;
 mod spatial;
 
 pub use spatial::{
-    MAX_WALLS, OPEN_CUTOFF, ROLL_OFF_MODES, RollOff, emitter_part, emitter_position, muffle,
+    MAX_WALLS, OPEN_CUTOFF, ROLL_OFF_MODES, RollOff, absorption, emitter_part, emitter_position,
+    muffle, wall_weight,
 };
 
 use crate::{ClassName, Instance, InstanceId, Value, Vector3, World};

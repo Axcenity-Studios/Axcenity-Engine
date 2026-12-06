@@ -3,7 +3,7 @@
 //! muffle it. Shared by `audio`, which plays it, and `sim`, which casts the
 //! rays.
 
-use crate::{ClassName, Instance, InstanceId, Value, Vector3, World};
+use crate::{ClassName, Instance, InstanceId, Material, Value, Vector3, World};
 
 /// `Enum.RollOffMode`'s items.
 pub const ROLL_OFF_MODES: [&str; 4] = ["Inverse", "Linear", "LinearSquare", "InverseTapered"];
@@ -68,18 +68,75 @@ impl RollOff {
 /// The most walls counted between a Sound and the listener.
 pub const MAX_WALLS: u32 = 3;
 
-/// What `walls` solid parts between a spatial Sound and the listener do to
-/// it: the amplitude it keeps and the low-pass cutoff in hertz. Each wall
-/// halves it (-6 dB) and takes off more of the highs.
-pub fn muffle(walls: u32) -> (f32, f64) {
-    let walls = walls.min(MAX_WALLS);
-    if walls == 0 {
+/// What `walls` between a spatial Sound and the listener do to it: the
+/// amplitude it keeps and the low-pass cutoff in hertz. `walls` is in
+/// plain walls (a unit-thick Plastic one is 1; [`wall_weight`]): each one
+/// halves it (-6 dB) and takes off more of the highs, at most
+/// [`MAX_WALLS`]. Less than one wall (a pane of glass, a curtain) dulls it
+/// less, smoothly down to nothing.
+pub fn muffle(walls: f32) -> (f32, f64) {
+    let walls = if walls.is_finite() {
+        walls.clamp(0.0, MAX_WALLS as f32)
+    } else {
+        0.0
+    };
+    if walls <= 0.0 {
         return (1.0, OPEN_CUTOFF);
     }
-    (
-        0.5f32.powi(walls as i32),
-        4_000.0 / f64::from(1u32 << walls),
-    )
+    let cutoff = if walls < 1.0 {
+        // From open to one wall's 2 kHz, evenly in octaves.
+        OPEN_CUTOFF * (2_000.0 / OPEN_CUTOFF).powf(f64::from(walls))
+    } else {
+        4_000.0 / 2f64.powf(f64::from(walls))
+    };
+    (0.5f32.powf(walls), cutoff)
+}
+
+/// How many plain walls a wall of `material` (`None` for terrain: earth and
+/// rock) `thickness` units thick counts as for the sound through it
+/// ([`muffle`]): a unit-thick Plastic wall is 1. Dense stone and concrete
+/// stop more, wood and glass less, cloth little; and thicker stops more,
+/// by the square root of how thick (the mass law: about 6 dB more each time
+/// a wall's weight doubles, at most 3 times as thick as a unit counted).
+pub fn wall_weight(material: Option<Material>, thickness: f32) -> f32 {
+    let dense = match material {
+        None => 1.8,
+        Some(material) => match material {
+            Material::Concrete => 1.6,
+            Material::Brick | Material::Marble | Material::Granite | Material::Slate => 1.5,
+            Material::Sand => 1.4,
+            Material::Metal => 1.3,
+            Material::Ice => 1.1,
+            Material::Plastic | Material::SmoothPlastic | Material::Rubber => 1.0,
+            Material::Wood | Material::WoodPlanks => 0.9,
+            Material::Glass | Material::Neon => 0.5,
+            Material::Fabric => 0.3,
+        },
+    };
+    let thickness = if thickness.is_finite() {
+        thickness.clamp(0.25, 3.0)
+    } else {
+        1.0
+    };
+    dense * thickness.sqrt()
+}
+
+/// How much of the sound reaching a surface of `material` (`None` for
+/// terrain) it takes in rather than reflects, 0 to 1 (a room's reverb is
+/// longer the less its walls take in): hard stone, metal and glass a few
+/// percent, wood a tenth, earth and sand a quarter, cloth half.
+pub fn absorption(material: Option<Material>) -> f32 {
+    match material {
+        None => 0.25,
+        Some(material) => match material {
+            Material::Marble | Material::Granite | Material::Slate | Material::Ice => 0.02,
+            Material::Concrete | Material::Brick | Material::Metal | Material::Glass => 0.04,
+            Material::Neon | Material::SmoothPlastic | Material::Plastic => 0.05,
+            Material::Wood | Material::WoodPlanks => 0.1,
+            Material::Sand | Material::Rubber => 0.3,
+            Material::Fabric => 0.5,
+        },
+    }
 }
 
 /// The low-pass cutoff of a Sound nothing is in front of: above hearing.
@@ -192,11 +249,36 @@ mod tests {
 
     #[test]
     fn each_wall_halves_the_sound_and_dulls_it_more() {
-        assert_eq!(muffle(0), (1.0, OPEN_CUTOFF));
-        assert_eq!(muffle(1), (0.5, 2_000.0));
-        assert_eq!(muffle(2), (0.25, 1_000.0));
-        assert_eq!(muffle(3), (0.125, 500.0));
-        assert_eq!(muffle(9), muffle(MAX_WALLS));
+        assert_eq!(muffle(0.0), (1.0, OPEN_CUTOFF));
+        assert_eq!(muffle(1.0), (0.5, 2_000.0));
+        assert_eq!(muffle(2.0), (0.25, 1_000.0));
+        assert_eq!(muffle(3.0), (0.125, 500.0));
+        assert_eq!(muffle(9.0), muffle(MAX_WALLS as f32));
+        // Less than a wall dulls it less, smoothly.
+        let (kept, cutoff) = muffle(0.5);
+        assert!((kept - 0.5f32.sqrt()).abs() < 1e-6);
+        assert!(cutoff > 2_000.0 && cutoff < OPEN_CUTOFF, "{cutoff}");
+        assert!(muffle(0.01).1 > 19_000.0);
+    }
+
+    /// Paul's Overgrown Street audit (2026-12-06): every wall muffled
+    /// alike, a curtain as much as a stone wall.
+    #[test]
+    fn a_wall_stops_sound_by_its_material_and_thickness() {
+        let plastic = wall_weight(Some(Material::Plastic), 1.0);
+        assert_eq!(plastic, 1.0);
+        let concrete = wall_weight(Some(Material::Concrete), 1.0);
+        let glass = wall_weight(Some(Material::Glass), 1.0);
+        let fabric = wall_weight(Some(Material::Fabric), 1.0);
+        assert!(concrete > plastic && plastic > glass && glass > fabric);
+        assert!(wall_weight(Some(Material::Brick), 2.0) > wall_weight(Some(Material::Brick), 1.0));
+        assert_eq!(
+            wall_weight(Some(Material::Wood), 100.0),
+            wall_weight(Some(Material::Wood), 3.0)
+        );
+        // Hard surfaces reflect, soft ones take the sound in.
+        assert!(absorption(Some(Material::Concrete)) < absorption(Some(Material::Wood)));
+        assert!(absorption(Some(Material::Wood)) < absorption(Some(Material::Fabric)));
     }
 
     #[test]

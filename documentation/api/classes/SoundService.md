@@ -20,7 +20,15 @@ It also has every member of [Instance](Instance.md).
 SoundService.Occlusion: boolean
 ```
 
-If true (the default), solid parts between a spatial sound and the camera muffle it: each wall, up to three, halves it and takes off more of the highs.
+If true (the default), anchored solid parts and Terrain between a spatial sound and the camera muffle it, each by its Material and thickness: a thin glass pane or cloth a little, a brick or concrete wall as much as one and a half plain walls, a thick one more (up to three walls' worth). Each wall's worth halves it and takes off more of the highs.
+
+#### AutoReverb
+
+```luau
+SoundService.AutoReverb: boolean
+```
+
+If true (the default), the room round the camera is heard: rays out from it find how closed in, how big and how hard (by Material: stone and concrete ring, wood less, fabric and sand soak it up) it is, and every spatial sound takes that reverb, fading over 0.4 seconds as the camera moves from room to room. Out in the open there's none. A ReverbZone the camera is in always wins.
 
 #### Footsteps
 
