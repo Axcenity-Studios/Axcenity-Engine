@@ -96,8 +96,10 @@ const SCRIPTS_FORMAT_VERSION: u32 = 2;
 /// What a file says when a reference picks one of several same-named
 /// siblings (`["Part", 1]`, EA01-1), which older engines can't read.
 const NTH_REFERENCES_FORMAT_VERSION: u32 = 3;
-/// Editor-only switches that are off nearly everywhere.
-const WRITTEN_ONLY_WHEN_ON: [&str; 2] = ["Locked", "BlueprintTexture"];
+/// Switches that are off nearly everywhere: written only when on, so worlds
+/// saved before them are saved the same (a NetworkEvent's `Unreliable`,
+/// RP-06, among them).
+const WRITTEN_ONLY_WHEN_ON: [&str; 3] = ["Locked", "BlueprintTexture", "Unreliable"];
 /// Parts' drag and rolling friction (cohesion pass CW6.2), at their
 /// defaults nearly everywhere: written only when changed, so worlds saved
 /// before them are saved the same.
