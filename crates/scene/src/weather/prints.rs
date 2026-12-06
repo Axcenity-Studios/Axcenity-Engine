@@ -84,6 +84,16 @@ const SWEEP_MOST: f32 = 6.0;
 /// swinging forward through deep snow, or lifting at the toe, doesn't
 /// press, so a walk leaves steps and not a furrow.
 const FOOT_DOWN: f32 = 0.025;
+/// But in snow deeper than this share of the body's height (about the
+/// ankle, ~9 cm for a grown-up), a lifted foot can't clear it: the leg
+/// ploughs a furrow through it as it swings, from one step to the next.
+/// The furrow is this many times as wide as the foot (the shin pushes the
+/// snow aside), and its floor this share of the body's height over the
+/// foot's sole (the snow it loosens falls back in), so the steps stay
+/// deeper than the furrow joining them.
+const PLOUGH_DEEP: f32 = 0.05;
+const PLOUGH_WIDE: f32 = 1.2;
+const PLOUGH_CLEAR: f32 = 0.03;
 /// A foot that's down prints where it was planted: while it stays within
 /// this share of its length of there (the heel rolling onto the toe, an
 /// animation's little slide) it presses the same print deeper; further,
@@ -1699,6 +1709,8 @@ impl Prints {
             if !here {
                 movers.remove(&(model, 1));
                 movers.remove(&(model, 2));
+                movers.remove(&(model, 3));
+                movers.remove(&(model, 4));
             }
             here
         });
@@ -1753,6 +1765,8 @@ impl Prints {
             walker.bones = [None; 2];
             self.movers.remove(&(model, 1));
             self.movers.remove(&(model, 2));
+            self.movers.remove(&(model, 3));
+            self.movers.remove(&(model, 4));
             return;
         }
         // The ground under each foot: found again for the ones that have
@@ -1812,11 +1826,23 @@ impl Prints {
             let half = Vec3::new(wide * 0.5 - round, ankle * 0.5, long * 0.5 - round);
             // Down only near its lowest: a lifted foot presses nothing.
             let down = place.y - under <= walker.ankle + FOOT_DOWN * height;
-            let contact = snow_over(snow, ground, top)
+            let plane = snow_over(snow, ground, top);
+            let contact = plane
                 .filter(|_| down)
                 .and_then(|plane| box_contact(centre, turn, half, round, &plane))
                 .map(|contact| sole(contact, level(centre), half.z));
             self.press_foot(key, contact, FOOT_SLIP * long);
+            // A lifted foot still in deep snow ploughs it, swept from where
+            // it was ([`Self::press`]), so a wade leaves one trench.
+            let plough = plane
+                .filter(|plane| !down && plane.deep > PLOUGH_DEEP * height)
+                .and_then(|plane| {
+                    let lifted = centre + Vec3::Y * (PLOUGH_CLEAR * height);
+                    let wider = half * Vec3::new(PLOUGH_WIDE, 1.0, 1.0)
+                        + Vec3::X * (PLOUGH_WIDE - 1.0) * round;
+                    box_contact(lifted, turn, wider, round, &plane)
+                });
+            self.press((model, slot as u8 + 3), plough);
         }
     }
 
