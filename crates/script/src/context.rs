@@ -364,6 +364,7 @@ impl Context {
             jobs.forget_script(script);
         }
         crate::database::forget_script(&self.lua, script);
+        crate::hub_memory::forget_script(&self.lua, script);
         if let Some(mut jobs) = self
             .lua
             .app_data_mut::<crate::content_provider::PreloadJobs>()

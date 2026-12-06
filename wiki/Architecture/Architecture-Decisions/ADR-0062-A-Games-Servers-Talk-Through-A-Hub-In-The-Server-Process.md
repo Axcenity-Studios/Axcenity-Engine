@@ -39,10 +39,10 @@ A new `hub` crate with no engine dependencies: `Hub` (topics, presence with its 
 
 - A multi-room server's rooms talk to each other with no flags; servers on several computers need one `--hub` server reachable from the others on a private network or tunnel (the wire isn't encrypted; the secret only proves membership).
 - If the server running the hub stops, the others lose messages and presence until it's back (each keeps trying every 2 s). A hub that moves to another server is later work.
-- A shared memory store (sorted maps, queues) is RP-03b, on the same hub; `DatabaseService` over the hub for servers on several computers can follow behind `store::Backend`.
+- The memory store (RP-03b: `GetSortedMap`, `GetQueue`) lives in the same hub, in memory only: it's gone when the hub's server stops, which is why lasting data stays in `DatabaseService`. Its calls are the one place servers wait on the hub (request IDs answered by `Event::Reply`; a lost connection is `Event::Lost`). `DatabaseService` over the hub for servers on several computers can follow behind `store::Backend`.
 
 ## Implementation references
 
-- `crates/hub/src/lib.rs`, `tcp.rs`, `tests.rs`
-- `crates/script/src/hub_service.rs`, `hub_service_tests.rs`
+- `crates/hub/src/lib.rs`, `tcp.rs`, `memory.rs`, `tests.rs`, `memory_tests.rs`
+- `crates/script/src/hub_service.rs`, `hub_service_tests.rs`, `hub_memory.rs`, `hub_memory_tests.rs`
 - `crates/server/src/template.rs` (`HubLink`), `crates/server/src/main.rs` (`--hub`, `--hub-join`, `--hub-secret`, `--hub-name`, `AXC_HUB_*`), `packaging/server/egg-axcenity-server.json`

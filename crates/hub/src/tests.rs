@@ -42,7 +42,7 @@ fn presence(events: &[Event]) -> BTreeMap<String, Presence> {
     let mut known = BTreeMap::new();
     for event in events {
         match event {
-            Event::Reset => known.clear(),
+            Event::Reset | Event::Lost => known.clear(),
             Event::Presence {
                 key,
                 presence: Some(p),
@@ -55,7 +55,7 @@ fn presence(events: &[Event]) -> BTreeMap<String, Presence> {
             } => {
                 known.remove(key);
             }
-            Event::Message { .. } => {}
+            Event::Message { .. } | Event::Reply { .. } => {}
         }
     }
     known

@@ -1054,6 +1054,102 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 params: &[],
                 returns: "{ [string]: any }",
             },
+            Function {
+                name: "GetSortedMap",
+                doc: "The hub's sorted map named `name`, shared by every server of the game: keys with values that stay for a while (at most 30 days), read back in sort key order. For what changes fast and needn't last, such as a server list or a live leaderboard; what must last goes in `DatabaseService`.",
+                params: &[("name", "string")],
+                returns: "SortedMap",
+            },
+            Function {
+                name: "GetQueue",
+                doc: "The hub's queue named `name`, shared by every server of the game, such as players waiting for a match. A `Read` hides what it took from other readers for `hiddenSeconds` (30 unless given, at most 3600); remove it with the read ID once it's handled, or it comes back.",
+                params: &[("name", "string"), ("hiddenSeconds", "number?")],
+                returns: "Queue",
+            },
+        ],
+    },
+    ValueType {
+        class: "SortedMap",
+        doc: "Keys and values in the hub's memory, from `HubService:GetSortedMap`, that every server of the game shares. Each item stays for the seconds it was written with (at most 30 days) and has an optional sort key, a number or text: items are read back with no sort key first, then numbers, then text, and by key among equals. A value is anything `HttpService:JSONEncode` takes, at most 64 KB. Each call pauses the script until the hub answers (an error after 10 seconds, or at once if the hub can't be reached).",
+        fields: &[],
+        operators: &[],
+        methods: &[
+            Function {
+                name: "Get",
+                doc: "The key's value and sort key, or nil.",
+                params: &[("key", "string")],
+                returns: "(any, (number | string)?)",
+            },
+            Function {
+                name: "Set",
+                doc: "Writes the key's value for `seconds`, whatever another server wrote meanwhile, with `sortKey` (none if left out). To change a value from what it is, use `Update`.",
+                params: &[
+                    ("key", "string"),
+                    ("value", "any"),
+                    ("seconds", "number"),
+                    ("sortKey", "(number | string)?"),
+                ],
+                returns: "()",
+            },
+            Function {
+                name: "Update",
+                doc: "Calls `change` with the key's value and sort key (nil if none) and writes what it returns for `seconds`; if another server wrote in between, reads and calls again, so no update is lost. Returning nil leaves it as it is. Returns the new value and sort key.",
+                params: &[
+                    ("key", "string"),
+                    (
+                        "change",
+                        "(any, (number | string)?) -> (any, (number | string)?)",
+                    ),
+                    ("seconds", "number"),
+                ],
+                returns: "(any, (number | string)?)",
+            },
+            Function {
+                name: "Remove",
+                doc: "Takes the key away; whether it was there.",
+                params: &[("key", "string")],
+                returns: "boolean",
+            },
+            Function {
+                name: "GetRange",
+                doc: "Up to `count` items (at most 200) in order, `\"Ascending\"` or `\"Descending\"`, as tables with `Key`, `Value` and `SortKey`. For the next page, pass the last item of this one as `after`.",
+                params: &[
+                    ("direction", "string"),
+                    ("count", "number"),
+                    ("after", "{ Key: string, SortKey: (number | string)? }?"),
+                ],
+                returns: "{ { Key: string, Value: any, SortKey: (number | string)? } }",
+            },
+        ],
+    },
+    ValueType {
+        class: "Queue",
+        doc: "Items in the hub's memory handed out in order (higher priority first, then oldest), from `HubService:GetQueue`, that every server of the game shares. A read hides its items from other readers for the queue's hidden time; `Remove` them with the read ID once handled, or they come back. Each item stays for the seconds it was added with (at most 30 days). Each call pauses the script until the hub answers.",
+        fields: &[],
+        operators: &[],
+        methods: &[
+            Function {
+                name: "Add",
+                doc: "Adds `value` (anything `HttpService:JSONEncode` takes, at most 64 KB) for `seconds`, with `priority` (0 unless given; higher goes first).",
+                params: &[
+                    ("value", "any"),
+                    ("seconds", "number"),
+                    ("priority", "number?"),
+                ],
+                returns: "()",
+            },
+            Function {
+                name: "Read",
+                doc: "Takes up to `count` items (at most 100) that aren't hidden, and hides them; returns their values and the read ID, or an empty table and nil. With `waitSeconds`, waits up to that long for an item when there's none.",
+                params: &[("count", "number"), ("waitSeconds", "number?")],
+                returns: "({ any }, string?)",
+            },
+            Function {
+                name: "Remove",
+                doc: "Removes the items the read `readId` took, if it still holds them (its hidden time isn't over); how many.",
+                params: &[("readId", "string")],
+                returns: "number",
+            },
         ],
     },
     ValueType {

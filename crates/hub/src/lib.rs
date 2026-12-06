@@ -15,11 +15,18 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
 
+mod memory;
 mod tcp;
 
 #[cfg(test)]
+mod memory_tests;
+#[cfg(test)]
 mod tests;
 
+pub use memory::{
+    Answer, Call, Entry, MAX_HIDDEN_SECONDS, MAX_MEMORY_BYTES, MAX_MEMORY_ITEMS,
+    MAX_MEMORY_SECONDS, MAX_RANGE, MAX_READ, MAX_SORT_KEY_BYTES, SortKey, check_call,
+};
 pub use tcp::{Listener, MIN_SECRET};
 
 /// A value carried between servers, as JSON.
@@ -52,6 +59,10 @@ pub enum Event {
     /// The server is (again) connected: forget every presence known; the
     /// hub's whole presence follows.
     Reset,
+    /// The connection to the hub was lost (a server joined over TCP): what
+    /// it held of anyone is unknown, and calls in flight won't be
+    /// answered. `Reset` follows once it's reached again.
+    Lost,
     /// A message on a topic this server subscribed to.
     Message {
         topic: String,
@@ -65,6 +76,8 @@ pub enum Event {
         key: String,
         presence: Option<Presence>,
     },
+    /// The answer to this server's memory store call `id`.
+    Reply { id: u64, answer: Answer },
 }
 
 /// What a server asks of the hub.
@@ -91,6 +104,12 @@ pub enum Request {
     },
     RemovePresence {
         key: String,
+    },
+    /// A memory store call (RP-03b); the hub answers with
+    /// [`Event::Reply`] under the same `id`.
+    Call {
+        id: u64,
+        call: Call,
     },
 }
 
@@ -162,6 +181,8 @@ pub fn check(request: &Request) -> Result<(), HubError> {
             data(value)
         }
         Request::RemovePresence { key } => name("a presence key", key),
+        // Checked by the memory store, which answers with why.
+        Request::Call { .. } => Ok(()),
     }
 }
 
@@ -183,6 +204,8 @@ struct Core {
     next: u64,
     /// Each key's presence and the peer that set it.
     presence: BTreeMap<String, (u64, Presence)>,
+    /// Sorted maps and queues (RP-03b).
+    memory: memory::Memory,
 }
 
 struct Peer {
@@ -201,6 +224,7 @@ impl Core {
     }
 
     fn expire(&mut self, now: u64) {
+        self.memory.expire(now);
         let gone: Vec<String> = self
             .presence
             .iter()
@@ -293,7 +317,10 @@ impl Hub {
         let mut guard = self.core();
         guard.expire(now);
         let Core {
-            peers, presence, ..
+            peers,
+            presence,
+            memory,
+            ..
         } = &mut *guard;
         let Some(from) = peers.get_mut(&peer) else {
             return Ok(());
@@ -350,6 +377,10 @@ impl Hub {
                     },
                 );
             }
+            Request::Call { id, call } => {
+                let answer = memory.call(call, now);
+                let _ = from.outbox.send(Event::Reply { id, answer });
+            }
             Request::RemovePresence { key } => {
                 if presence.remove(&key).is_some() {
                     tell_all(
@@ -368,6 +399,11 @@ impl Hub {
     /// Takes away presence whose time ran out.
     pub fn expire(&self) {
         self.core().expire(now());
+    }
+
+    /// How many items the memory store holds.
+    pub fn memory_len(&self) -> usize {
+        self.core().memory.len()
     }
 
     /// How many servers are connected.
