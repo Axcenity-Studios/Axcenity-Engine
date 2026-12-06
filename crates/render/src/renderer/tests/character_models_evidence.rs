@@ -138,7 +138,7 @@ fn hair_and_cloth_evidence() {
         renderer.set_graphics(&GraphicsSettings {
             anti_aliasing: Some(AntiAliasing::Msaa4),
             ambient_occlusion: Some(AmbientOcclusion::Off),
-            ..GraphicsSettings::preset(Quality::High)
+            ..msaa_preset(Quality::High)
         });
         renderer.render(&list).unwrap();
         evidence(
@@ -166,7 +166,7 @@ fn hair_and_cloth_evidence() {
         renderer.set_graphics(&GraphicsSettings {
             anti_aliasing: Some(mode),
             ambient_occlusion: Some(AmbientOcclusion::Off),
-            ..GraphicsSettings::preset(Quality::High)
+            ..msaa_preset(Quality::High)
         });
         for _ in 0..frames {
             renderer.render(&list).unwrap();
@@ -205,7 +205,7 @@ fn hair_and_cloth_evidence() {
             renderer.set_graphics(&GraphicsSettings {
                 anti_aliasing: Some(mode),
                 ambient_occlusion: Some(AmbientOcclusion::Off),
-                ..GraphicsSettings::preset(Quality::High)
+                ..msaa_preset(Quality::High)
             });
             for _ in 0..frames {
                 renderer.render(&list).unwrap();
@@ -256,7 +256,7 @@ fn hair_and_cloth_evidence() {
         let mut renderer = TextureRenderer::new(&device, &queue, size, size);
         renderer.set_graphics(&GraphicsSettings {
             anti_aliasing: Some(mode),
-            ..GraphicsSettings::preset(Quality::High)
+            ..msaa_preset(Quality::High)
         });
         for _ in 0..frames {
             renderer.render(&list).unwrap();
@@ -309,7 +309,7 @@ fn bench_hair_and_cloth_models() {
         let mut renderer = TextureRenderer::new(&device, &queue, 1920, 1080);
         renderer.set_graphics(&GraphicsSettings {
             anti_aliasing: Some(mode),
-            ..GraphicsSettings::preset(Quality::High)
+            ..msaa_preset(Quality::High)
         });
         let mut scene = Vec::new();
         let mut shadows = Vec::new();

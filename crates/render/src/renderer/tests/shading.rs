@@ -59,7 +59,7 @@ fn renderer(device: &wgpu::Device, queue: &wgpu::Queue) -> TextureRenderer {
     renderer.set_graphics(&GraphicsSettings {
         anti_aliasing: Some(AntiAliasing::Off),
         ambient_occlusion: Some(AmbientOcclusion::Off),
-        ..GraphicsSettings::preset(Quality::High)
+        ..msaa_preset(Quality::High)
     });
     renderer
 }
@@ -685,7 +685,7 @@ fn lit_by_the_sun_with_its_occlusion(open: Option<u8>, tilt: f32) -> u8 {
     renderer.set_graphics(&GraphicsSettings {
         anti_aliasing: Some(AntiAliasing::Off),
         ambient_occlusion: Some(AmbientOcclusion::Off),
-        ..GraphicsSettings::preset(Quality::High)
+        ..msaa_preset(Quality::High)
     });
     renderer.render(&list).unwrap();
     renderer.read_pixels()[(16 * 32 + 16) * 4]

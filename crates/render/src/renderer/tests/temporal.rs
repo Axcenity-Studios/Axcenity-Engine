@@ -23,7 +23,7 @@ fn settings(anti_aliasing: AntiAliasing, motion_blur: MotionBlurQuality) -> Grap
         contact_shadows: Some(false),
         screen_space_reflections: Some(false),
         volumetric_fog: Some(false),
-        ..GraphicsSettings::preset(Quality::High)
+        ..msaa_preset(Quality::High)
     }
 }
 

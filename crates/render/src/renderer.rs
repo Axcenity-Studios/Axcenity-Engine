@@ -1008,7 +1008,13 @@ impl TextureRenderer {
             width,
             height,
             read_capabilities(device, None),
-            GraphicsSettings::default(),
+            // MSAA 4× until a host says otherwise: an offline renderer often
+            // draws a frame once (a thumbnail, a still), and TAA, the High
+            // preset's since 2026-12-06, needs frames of history.
+            GraphicsSettings {
+                anti_aliasing: Some(crate::AntiAliasing::Msaa4),
+                ..GraphicsSettings::default()
+            },
         );
         let (texture, draw_view, view) = create_target_texture(device, width, height);
         Self {

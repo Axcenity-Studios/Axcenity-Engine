@@ -17,7 +17,7 @@ fn renderer(device: &wgpu::Device, queue: &wgpu::Queue, aa: AntiAliasing) -> Tex
         contact_shadows: Some(false),
         screen_space_reflections: Some(false),
         volumetric_fog: Some(false),
-        ..GraphicsSettings::preset(Quality::High)
+        ..msaa_preset(Quality::High)
     });
     renderer
 }

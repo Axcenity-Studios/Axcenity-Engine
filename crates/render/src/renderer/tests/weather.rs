@@ -69,7 +69,7 @@ fn floor_pixels(pixels: &[u8]) -> Vec<u32> {
 fn without_screen_reflections(renderer: &mut TextureRenderer) {
     renderer.set_graphics(&crate::GraphicsSettings {
         screen_space_reflections: Some(false),
-        ..crate::GraphicsSettings::default()
+        ..msaa_default()
     });
 }
 

@@ -75,6 +75,29 @@ mod water;
 mod weather;
 mod wind;
 
+/// The default settings as these tests drew them before High and Ultra
+/// picked TAA (2026-12-06): MSAA 4×, so a frame compared with another
+/// doesn't take TAA's jitter and history. A test of TAA asks for it.
+fn msaa_default() -> GraphicsSettings {
+    GraphicsSettings {
+        anti_aliasing: Some(crate::AntiAliasing::Msaa4),
+        ..GraphicsSettings::default()
+    }
+}
+
+/// `quality`'s preset, with MSAA 4× where it picks TAA (`msaa_default`).
+fn msaa_preset(quality: crate::Quality) -> GraphicsSettings {
+    let preset = GraphicsSettings::preset(quality);
+    if preset.anti_aliasing() == crate::AntiAliasing::Taa {
+        GraphicsSettings {
+            anti_aliasing: Some(crate::AntiAliasing::Msaa4),
+            ..preset
+        }
+    } else {
+        preset
+    }
+}
+
 #[test]
 fn zero_sized_window_has_nothing_to_draw() {
     assert_eq!(drawable_size(0, 0), None);
@@ -1808,7 +1831,7 @@ fn middle_of(renderer: &mut TextureRenderer, list: &DrawList) -> [u8; 4] {
 fn with_shadows(quality: ShadowQuality) -> GraphicsSettings {
     GraphicsSettings {
         shadow_quality: Some(quality),
-        ..GraphicsSettings::default()
+        ..msaa_default()
     }
 }
 
@@ -1851,7 +1874,7 @@ fn post_processing_off_in_the_settings_turns_the_worlds_off() {
     let world = PostProcessing::default();
     let off = GraphicsSettings {
         post_processing: Some(false),
-        ..GraphicsSettings::default()
+        ..msaa_default()
     }
     .effective(&Capabilities::default());
     assert!(!post_drawn(&world, &off).enabled);
@@ -1866,7 +1889,7 @@ fn post_processing_off_in_the_settings_turns_the_worlds_off() {
 fn at_scale(render_scale: f32) -> GraphicsSettings {
     GraphicsSettings {
         render_scale: Some(render_scale),
-        ..GraphicsSettings::default()
+        ..msaa_default()
     }
 }
 
@@ -1966,7 +1989,7 @@ fn textured_block(texture: Arc<dyn TextureSource>) -> DrawItem {
 fn with_textures(quality: crate::TextureQuality) -> GraphicsSettings {
     GraphicsSettings {
         texture_quality: Some(quality),
-        ..GraphicsSettings::default()
+        ..msaa_default()
     }
 }
 
@@ -2054,7 +2077,7 @@ fn changing_render_scale_and_texture_quality_at_run_time_draws_the_next_frame_ri
         let settings = GraphicsSettings {
             render_scale: Some(scales[step % scales.len()]),
             texture_quality: Some(qualities[step % qualities.len()]),
-            ..GraphicsSettings::default()
+            ..msaa_default()
         };
         renderer.set_graphics(&settings);
         renderer.render(&list).unwrap();
@@ -2071,9 +2094,9 @@ fn changing_render_scale_and_texture_quality_at_run_time_draws_the_next_frame_ri
             assert_eq!(renderer.stats().texture_bytes, bytes, "step {step}");
         }
     }
-    renderer.set_graphics(&GraphicsSettings::default());
+    renderer.set_graphics(&msaa_default());
     renderer.render(&list).unwrap();
-    let (pixels, bytes) = fresh(&GraphicsSettings::default());
+    let (pixels, bytes) = fresh(&msaa_default());
     assert_eq!(renderer.read_pixels(), pixels);
     assert_eq!(renderer.stats().texture_bytes, bytes, "nothing leaked");
     assert_eq!(renderer.scene.targets_alive(), 1);
@@ -2536,7 +2559,7 @@ fn with_occlusion(mode: crate::AmbientOcclusion) -> GraphicsSettings {
         contact_shadows: Some(false),
         // They keep the prepass too (tests/screen_reflections.rs).
         screen_space_reflections: Some(false),
-        ..GraphicsSettings::default()
+        ..msaa_default()
     }
 }
 
@@ -2602,7 +2625,7 @@ fn within(a: [u8; 3], b: [u8; 3], levels: u8) -> bool {
 /// then back to High: the settings the resource test switches through.
 fn every_setting_and_value() -> Vec<GraphicsSettings> {
     use crate::{AmbientOcclusion, AntiAliasing, Quality, ReflectionQuality, TextureQuality};
-    let high = GraphicsSettings::default();
+    let high = msaa_default();
     let mut all: Vec<GraphicsSettings> = Quality::ALL
         .map(GraphicsSettings::preset)
         .into_iter()

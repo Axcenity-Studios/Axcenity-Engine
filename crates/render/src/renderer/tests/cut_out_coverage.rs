@@ -66,7 +66,7 @@ fn settings(anti_aliasing: AntiAliasing) -> GraphicsSettings {
         ambient_occlusion: Some(AmbientOcclusion::Off),
         contact_shadows: Some(false),
         volumetric_fog: Some(false),
-        ..GraphicsSettings::preset(Quality::High)
+        ..msaa_preset(Quality::High)
     }
 }
 

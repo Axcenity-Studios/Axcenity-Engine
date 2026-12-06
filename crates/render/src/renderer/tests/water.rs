@@ -99,7 +99,7 @@ const FAR_FLOOR: Vec3 = Vec3::new(8.0, DEEP, 2.0);
 fn graphics(quality: Quality) -> GraphicsSettings {
     GraphicsSettings {
         anti_aliasing: Some(AntiAliasing::Off),
-        ..GraphicsSettings::preset(quality)
+        ..msaa_preset(quality)
     }
 }
 
@@ -261,7 +261,7 @@ fn water_reflects_the_sky_and_at_high_the_parts_nearby() {
 
     // Medium reflects only the sky (black here), High what's on screen too.
     let [medium] = pixels_of(&mut renderer, &open_water(false, true), [MIRRORED_BLOCK]);
-    renderer.set_graphics(&GraphicsSettings::preset(Quality::High));
+    renderer.set_graphics(&msaa_preset(Quality::High));
     let [high] = pixels_of(&mut renderer, &open_water(false, true), [MIRRORED_BLOCK]);
     assert!(
         high[0] > medium[0] + 40 && high[0] > high[1] + 40,
@@ -283,7 +283,7 @@ fn water_draws_with_fog_weather_clouds_and_wind_and_isnt_snowed_on() {
         return;
     };
     let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
-    renderer.set_graphics(&GraphicsSettings::preset(Quality::Ultra));
+    renderer.set_graphics(&msaa_preset(Quality::Ultra));
     let points = [BETWEEN, FAR_FLOOR];
     let [_, clear] = pixels_of(&mut renderer, &pool(Some(0.0)), points);
 
@@ -376,9 +376,8 @@ fn water_scales_down_on_low_and_costs_nothing_without_water() {
     };
     let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
     let caps = crate::Capabilities::default();
-    let mode = |quality, list: &DrawList| {
-        WaterMode::of(list, &GraphicsSettings::preset(quality).effective(&caps))
-    };
+    let mode =
+        |quality, list: &DrawList| WaterMode::of(list, &msaa_preset(quality).effective(&caps));
     let wet = pool(Some(0.0));
     assert_eq!(mode(Quality::Low, &wet), WaterMode::Blended);
     assert_eq!(mode(Quality::Medium, &wet), WaterMode::Refracted);
@@ -387,7 +386,7 @@ fn water_scales_down_on_low_and_costs_nothing_without_water() {
     assert_eq!(mode(Quality::Ultra, &pool(None)), WaterMode::None);
 
     // Low: the water is blended over the floor, with no copy of the scene.
-    renderer.set_graphics(&GraphicsSettings::preset(Quality::Low));
+    renderer.set_graphics(&msaa_preset(Quality::Low));
     let [dry] = pixels_of(&mut renderer, &pool(None), [FAR_FLOOR]);
     let dry_bytes = renderer.stats().target_bytes;
     let [blended] = pixels_of(&mut renderer, &wet, [FAR_FLOOR]);
@@ -404,7 +403,7 @@ fn water_scales_down_on_low_and_costs_nothing_without_water() {
 
     // From Medium there's one copy while water is drawn, and none after.
     for quality in [Quality::Medium, Quality::High, Quality::Ultra] {
-        renderer.set_graphics(&GraphicsSettings::preset(quality));
+        renderer.set_graphics(&msaa_preset(quality));
         renderer.render(&wet).unwrap();
         assert_eq!(renderer.scene.water_copies_alive(), 1, "{quality:?}");
         renderer.render(&pool(None)).unwrap();
@@ -413,9 +412,9 @@ fn water_scales_down_on_low_and_costs_nothing_without_water() {
     // Switching back and forth leaves no copy behind.
     for _ in 0..10 {
         renderer.render(&wet).unwrap();
-        renderer.set_graphics(&GraphicsSettings::preset(Quality::Low));
+        renderer.set_graphics(&msaa_preset(Quality::Low));
         renderer.render(&wet).unwrap();
-        renderer.set_graphics(&GraphicsSettings::preset(Quality::High));
+        renderer.set_graphics(&msaa_preset(Quality::High));
     }
     renderer.render(&pool(None)).unwrap();
     assert_eq!(renderer.scene.water_copies_alive(), 0);

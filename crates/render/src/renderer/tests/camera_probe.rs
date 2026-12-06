@@ -14,7 +14,7 @@ fn camera_probe(on: bool) -> crate::GraphicsSettings {
         anti_aliasing: Some(crate::AntiAliasing::Off),
         screen_space_reflections: Some(false),
         camera_reflection_probe: Some(on),
-        ..crate::GraphicsSettings::default()
+        ..msaa_default()
     }
 }
 

@@ -203,7 +203,7 @@ fn every_cloud_quality_draws_clouds_and_casts_the_same_shadows() {
     for quality in CloudQuality::ALL {
         renderer.set_graphics(&GraphicsSettings {
             cloud_quality: Some(quality),
-            ..GraphicsSettings::preset(Quality::High)
+            ..msaa_preset(Quality::High)
         });
         let mut sky = sky_overhead();
         sky.clouds = cloudy(Vec3::ZERO);
@@ -342,7 +342,7 @@ fn traced_clouds_are_the_sky_passs_clouds() {
             let mut renderer = TextureRenderer::new(&device, &queue, SIDE, SIDE);
             renderer.set_graphics(&GraphicsSettings {
                 cloud_quality: Some(quality),
-                ..GraphicsSettings::preset(Quality::High)
+                ..msaa_preset(Quality::High)
             });
             renderer.set_trace_clouds(false);
             renderer.render(&list).unwrap();
@@ -365,7 +365,7 @@ fn traced_clouds_are_the_sky_passs_clouds() {
                 let mut fine = TextureRenderer::new(&device, &queue, SIDE * 4, SIDE * 4);
                 fine.set_graphics(&GraphicsSettings {
                     cloud_quality: Some(quality),
-                    ..GraphicsSettings::preset(Quality::High)
+                    ..msaa_preset(Quality::High)
                 });
                 fine.set_trace_clouds(false);
                 fine.render(&list).unwrap();
@@ -432,7 +432,7 @@ fn traced_clouds_keep_their_brightness_everywhere() {
     ] {
         list.clouds = cloudy(Vec3::ZERO);
         let mut renderer = TextureRenderer::new(&device, &queue, SIDE, SIDE);
-        renderer.set_graphics(&GraphicsSettings::preset(Quality::Ultra));
+        renderer.set_graphics(&msaa_preset(Quality::Ultra));
         let mut grid = |traced| {
             renderer.set_trace_clouds(traced);
             renderer.render(&list).unwrap();
@@ -460,7 +460,7 @@ fn traced_clouds_dont_change_when_their_shapes_are_drawn_again() {
     };
     let mut list = sky_behind_posts();
     list.clouds = cloudy(Vec3::ZERO);
-    let ultra = GraphicsSettings::preset(Quality::Ultra);
+    let ultra = msaa_preset(Quality::Ultra);
     let picture = |from: f32| {
         let mut renderer = TextureRenderer::new(&device, &queue, 256, 256);
         renderer.set_graphics(&ultra);
@@ -499,7 +499,7 @@ fn traced_clouds_flicker_no_more_than_the_sky_passs() {
         let mut renderer = TextureRenderer::new(&device, &queue, 256, 256);
         renderer.set_graphics(&GraphicsSettings {
             anti_aliasing: Some(crate::AntiAliasing::Taa),
-            ..GraphicsSettings::preset(Quality::Ultra)
+            ..msaa_preset(Quality::Ultra)
         });
         renderer.set_trace_clouds(traced);
         for _ in 0..24 {

@@ -352,7 +352,7 @@ fn a_swaying_plants_ray_traced_shadow_moves_with_it() {
     renderer.set_graphics(&crate::GraphicsSettings {
         shadow_quality: Some(crate::ShadowQuality::Off),
         ray_traced_shadows: Some(crate::RayTracedShadows::Low),
-        ..crate::GraphicsSettings::preset(crate::Quality::Ultra)
+        ..msaa_preset(crate::Quality::Ultra)
     });
     let gale = Vec3::new(40.0, 0.0, 0.0);
     let mut shadow_column = |wind| {
@@ -392,7 +392,7 @@ fn swaying_plants_bent_together_each_cast_their_own_moving_shadow() {
     renderer.set_graphics(&crate::GraphicsSettings {
         shadow_quality: Some(crate::ShadowQuality::Off),
         ray_traced_shadows: Some(crate::RayTracedShadows::Low),
-        ..crate::GraphicsSettings::preset(crate::Quality::Ultra)
+        ..msaa_preset(crate::Quality::Ultra)
     });
     // Three plants in a row across the view, the last a cylinder.
     const ACROSS: [f32; 3] = [-9.0, 0.0, 9.0];
@@ -466,7 +466,7 @@ fn a_plant_whose_sway_is_under_a_pixel_is_traced_at_rest() {
     renderer.set_graphics(&crate::GraphicsSettings {
         shadow_quality: Some(crate::ShadowQuality::Off),
         ray_traced_shadows: Some(crate::RayTracedShadows::Low),
-        ..crate::GraphicsSettings::preset(crate::Quality::Ultra)
+        ..msaa_preset(crate::Quality::Ultra)
     });
     let gale = Vec3::new(40.0, 0.0, 0.0);
     let mut bent_with = |strength: f32| {
@@ -530,7 +530,7 @@ fn a_far_swaying_plant_doesnt_shade_itself_from_where_it_stands_at_rest() {
     renderer.set_graphics(&crate::GraphicsSettings {
         shadow_quality: Some(crate::ShadowQuality::Off),
         ray_traced_shadows: Some(crate::RayTracedShadows::Low),
-        ..crate::GraphicsSettings::preset(crate::Quality::Ultra)
+        ..msaa_preset(crate::Quality::Ultra)
     });
     // Seen from 60 units, past the distance plants are bent for rays, lit
     // by a sun behind the camera, with the wind blowing it away from both.

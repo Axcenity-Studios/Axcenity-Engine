@@ -91,7 +91,7 @@ fn bake(device: &wgpu::Device, queue: &wgpu::Queue, list: &DrawList) -> Vec<[[f3
         list,
         &probe_centers(COUNTS),
         LIGHT_PROBE_BAKE_SIZE,
-        &GraphicsSettings::default(),
+        &msaa_default(),
     )
     .unwrap()
 }
@@ -297,7 +297,7 @@ fn linear_block_light(
         &list,
         at + Vec3::new(0.0, 0.0, 3.0),
         SIZE,
-        &GraphicsSettings::default(),
+        &msaa_default(),
     )
     .unwrap();
     let texel = ((5 * SIZE + SIZE / 2) * SIZE + SIZE / 2) as usize * 3;
@@ -325,7 +325,7 @@ fn a_sky_dimmed_to_half_halves_the_light_probes_sky_share() {
         &queue,
         &room,
         LIGHT_PROBE_BAKE_SIZE,
-        &GraphicsSettings::default(),
+        &msaa_default(),
     );
     let baked: Vec<crate::BakedProbe> = centers.iter().map(|&c| baker.bake(c).unwrap()).collect();
     let band0 = baker.baked_sky();

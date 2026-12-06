@@ -158,7 +158,7 @@ fn bench_ray_scene_preparation() {
         ray_traced_shadows: Some(RayTracedShadows::Low),
         ray_traced_reflections: Some(RayTracedReflections::Low),
         ray_tracing_distance: Some(250.0),
-        ..crate::GraphicsSettings::default()
+        ..msaa_default()
     });
     let frames: usize = std::env::var("AXCENITY_BENCH_FRAMES")
         .ok()

@@ -71,7 +71,7 @@ fn renderer(device: &wgpu::Device, queue: &wgpu::Queue) -> TextureRenderer {
         anti_aliasing: Some(AntiAliasing::Off),
         ambient_occlusion: Some(AmbientOcclusion::Off),
         contact_shadows: Some(false),
-        ..GraphicsSettings::preset(Quality::High)
+        ..msaa_preset(Quality::High)
     });
     renderer
 }

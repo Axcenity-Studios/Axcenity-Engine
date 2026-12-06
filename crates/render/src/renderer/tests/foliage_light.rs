@@ -53,7 +53,7 @@ fn draw(
         anti_aliasing: Some(AntiAliasing::Off),
         ambient_occlusion: Some(occlusion),
         contact_shadows: Some(false),
-        ..GraphicsSettings::preset(Quality::High)
+        ..msaa_preset(Quality::High)
     });
     renderer.render(list).unwrap();
     renderer.read_pixels()

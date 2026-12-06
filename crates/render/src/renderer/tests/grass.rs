@@ -109,7 +109,7 @@ fn draw(device: &wgpu::Device, queue: &wgpu::Queue, list: &DrawList, size: (u32,
     renderer.set_graphics(&GraphicsSettings {
         anti_aliasing: Some(AntiAliasing::Off),
         ambient_occlusion: Some(AmbientOcclusion::Off),
-        ..GraphicsSettings::preset(Quality::High)
+        ..msaa_preset(Quality::High)
     });
     // Twice, so the second frame has the first's prepass and history.
     renderer.render(list).unwrap();
@@ -196,7 +196,7 @@ fn grass_is_in_the_depth_prepass() {
     renderer.set_graphics(&GraphicsSettings {
         anti_aliasing: Some(AntiAliasing::Off),
         ambient_occlusion: Some(AmbientOcclusion::High),
-        ..GraphicsSettings::preset(Quality::High)
+        ..msaa_preset(Quality::High)
     });
     renderer.render(&list).unwrap();
     let stats = renderer.stats();
@@ -314,7 +314,7 @@ fn grass_stills() {
     views.push(("close", close));
     for (name, list) in views {
         let mut renderer = TextureRenderer::new(&device, &queue, size.0, size.1);
-        renderer.set_graphics(&GraphicsSettings::preset(Quality::High));
+        renderer.set_graphics(&msaa_preset(Quality::High));
         renderer.render(&list).unwrap();
         renderer.render(&list).unwrap();
         let pixels = renderer.read_pixels();

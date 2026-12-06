@@ -69,7 +69,7 @@ fn a_shadow_distance_ceiling_below_the_worlds_cuts_shadows_there() {
     let ceiling = |distance| {
         GraphicsSettings {
             shadow_distance: Some(distance),
-            ..GraphicsSettings::default()
+            ..msaa_default()
         }
         .effective(&Capabilities::default())
     };
@@ -96,7 +96,7 @@ fn a_shadow_distance_ceiling_below_the_worlds_cuts_shadows_there() {
     let shaded = middle_of(&mut renderer, &list);
     renderer.set_graphics(&GraphicsSettings {
         shadow_distance: Some(5.0),
-        ..GraphicsSettings::default()
+        ..msaa_default()
     });
     let cut = middle_of(&mut renderer, &list);
     list.items[1].casts_shadow = false;
@@ -283,7 +283,7 @@ fn low_shadows_allocate_no_spot_shadow_map() {
     };
     assert_eq!(spot_map(&renderer), Some((high, 4)));
 
-    renderer.set_graphics(&GraphicsSettings::preset(crate::Quality::Low));
+    renderer.set_graphics(&msaa_preset(crate::Quality::Low));
     renderer.render(&list).unwrap();
     assert_eq!(spot_map(&renderer), None);
     assert_eq!(renderer.scene.spot_shadow_maps_alive(), 0);
