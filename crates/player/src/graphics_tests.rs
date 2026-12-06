@@ -291,7 +291,11 @@ fn a_gpu_that_cant_do_ultra_draws_hello_graphics_with_fallbacks_and_notes() {
     };
     let (world, _scripts, assets, camera, _copy) = hello_graphics();
     let mut renderer = TextureRenderer::new(&device, &queue, SIZE.0, SIZE.1);
-    renderer.set_graphics(&GraphicsSettings::preset(Quality::Ultra));
+    // MSAA 4×, to see it lowered (Ultra's own TAA needs no samples).
+    renderer.set_graphics(&GraphicsSettings {
+        anti_aliasing: Some(AntiAliasing::Msaa4),
+        ..GraphicsSettings::preset(Quality::Ultra)
+    });
     let full = frame(&mut renderer, &world, &assets, &camera);
     renderer.limit_capabilities(&Capabilities {
         max_texture_size: 1024,

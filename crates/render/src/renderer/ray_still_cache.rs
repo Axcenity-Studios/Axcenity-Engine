@@ -22,8 +22,13 @@
 //! square. Its items' draws are then passed over, and its slots, cut-out
 //! and surface rows are the ones kept; everything else is worked out as
 //! before. The test `tests/ray_still_cache.rs` checks a frame with the
-//! cache against one without, slot for slot. `AXCENITY_NO_RAY_GROUP_CACHE`
-//! turns it off, to compare.
+//! cache against one without, slot for slot.
+//!
+//! It's off unless `AXCENITY_RAY_GROUP_CACHE=1`: on the desktop (R17,
+//! 2026-12-06) it took 112 of Overgrown Street's 117 groups whole with the
+//! camera standing, yet its checks, made on the frame's thread for every
+//! draw, cost more than the parallel work they saved (the Ray traced scene
+//! section 2.48 → 2.84 ms), and no scene's frame rate moved.
 
 use std::sync::Arc;
 
@@ -49,10 +54,13 @@ const FORGET_AFTER: u64 = 120;
 /// in different orders, so they may round apart.
 const MARGIN: f32 = 1.0 / 64.0;
 
-/// Whether the cache is on (`AXCENITY_NO_RAY_GROUP_CACHE` turns it off).
+/// Whether the cache is on: only with `AXCENITY_RAY_GROUP_CACHE=1` (see
+/// the module docs).
 pub(super) fn cache_on() -> bool {
-    static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    !*OFF.get_or_init(|| std::env::var_os("AXCENITY_NO_RAY_GROUP_CACHE").is_some())
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var("AXCENITY_RAY_GROUP_CACHE").is_ok_and(|value| value.trim() == "1")
+    })
 }
 
 /// A frame's draws of one kept group, or of the list's own items.
@@ -224,7 +232,8 @@ pub(super) struct StillCache {
     groups: FxHashMap<GroupKey, GroupRecord>,
     /// Whether the records hold surface rows.
     surfaces: bool,
-    /// Turned off for tests that compare.
+    /// Whether it's off: unless [`cache_on`], or turned off by a test
+    /// that compares.
     pub(super) off: bool,
     /// Groups taken whole and their items, this frame.
     pub(super) reused: (u32, u32),
@@ -362,6 +371,14 @@ fn band_of(
 }
 
 impl StillCache {
+    /// A cache, on only if [`cache_on`].
+    pub(super) fn new() -> Self {
+        Self {
+            off: !cache_on(),
+            ..Self::default()
+        }
+    }
+
     /// Works out which of `draws` to work out this frame and which groups
     /// to take whole, marking those groups traced in `groups` (after its
     /// `begin`). `mesh` finds an uploaded mesh.

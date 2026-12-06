@@ -123,7 +123,7 @@ fn renderer(device: &wgpu::Device, queue: &wgpu::Queue) -> TextureRenderer {
     renderer.set_graphics(&GraphicsSettings {
         anti_aliasing: Some(AntiAliasing::Off),
         ambient_occlusion: Some(AmbientOcclusion::Off),
-        ..GraphicsSettings::preset(Quality::High)
+        ..msaa_preset(Quality::High)
     });
     renderer
 }

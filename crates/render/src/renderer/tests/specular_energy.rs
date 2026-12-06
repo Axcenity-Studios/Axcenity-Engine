@@ -126,7 +126,7 @@ fn a_white_metal_reflects_all_of_an_even_light_however_rough() {
     renderer.set_graphics(&crate::GraphicsSettings {
         anti_aliasing: Some(crate::graphics::AntiAliasing::Off),
         ambient_occlusion: Some(crate::graphics::AmbientOcclusion::Off),
-        ..crate::GraphicsSettings::default()
+        ..msaa_default()
     });
     let mirror = white_metal_in_even_light(&mut renderer, 0.05);
     // A single bounce of the roughest lobe gave back under half of it.

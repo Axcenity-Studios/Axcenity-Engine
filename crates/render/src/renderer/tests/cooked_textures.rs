@@ -140,7 +140,7 @@ fn a_cooked_texture_is_sized_by_the_texture_quality_and_shrunk_by_the_budget() {
     // validation).
     renderer.set_graphics(&GraphicsSettings {
         texture_budget: Some(16),
-        ..GraphicsSettings::default()
+        ..msaa_default()
     });
     for _ in 0..2 {
         renderer.render(&list).unwrap();
