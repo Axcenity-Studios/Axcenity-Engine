@@ -2865,6 +2865,9 @@ impl ClassName {
                 ("MacroVariation", Value::Number(0.3)),
                 // 0 to 1: how sharply layers meet where it has a HeightMap.
                 ("HeightBlend", Value::Number(0.5)),
+                // Units its HeightMap's darkest sits below its lightest, seen
+                // as depth (parallax occlusion mapping); 0 keeps it flat.
+                ("ParallaxDepth", Value::Number(0.0)),
                 // The automatic rule: where this layer covers the layers
                 // before it. Heights are units above the terrain's bottom,
                 // slopes degrees from flat. The fades soften each edge.
@@ -3653,6 +3656,10 @@ impl ClassName {
                     map("AmbientOcclusionMap"),
                     map("OpacityMap"),
                     map("SpecularMap"),
+                    // Light is high: drawn as depth, `ParallaxDepth` units
+                    // from its lightest to its darkest. Read in the opacity
+                    // map's place, so a surface with an OpacityMap is flat.
+                    map("HeightMap"),
                     // How the maps are read.
                     ("NormalStrength", Value::Number(1.0)),
                     ("NormalMapDirectX", Value::Bool(false)),
@@ -3664,6 +3671,7 @@ impl ClassName {
                     channel("OpacityChannel", TextureChannel::Alpha),
                     ("InvertOpacity", Value::Bool(false)),
                     ("EmissiveStrength", Value::Number(1.0)),
+                    ("ParallaxDepth", Value::Number(0.05)),
                     // Where the maps sit: `Tiling` repeats them that many
                     // times as often, then `Offset` shifts them, in copies
                     // of the texture.

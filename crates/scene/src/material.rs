@@ -97,6 +97,7 @@ pub(crate) fn variant_material(standard: &StandardMaterial, assets: &Assets) -> 
             emissive: image(&maps.emissive),
             opacity: channel_map(&maps.opacity),
             specular: image(&maps.specular),
+            ..TextureMaps::default()
         },
         uv_scale: standard.tiling,
         uv_rotation: 0.0,

@@ -159,6 +159,14 @@ UserGameSettings.RealtimeGI: boolean
 
 Light probe volumes traced again a few probes each frame, so their bounced light follows a moving sun or changing lamps. Off at every preset, and off on a GPU without compute shaders.
 
+#### ScreenSpaceGI
+
+```luau
+UserGameSettings.ScreenSpaceGI: boolean
+```
+
+Light bounced off what's on the screen near a surface, such as a red wall's glow on the floor beside it, gathered by ambient occlusion from the last frame's picture. Needs AmbientOcclusion. On at High and Ultra.
+
 #### VolumetricFog
 
 ```luau

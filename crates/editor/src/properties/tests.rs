@@ -100,14 +100,15 @@ fn surface_appearances_show_their_maps_then_how_they_are_read() {
         .iter()
         .map(|(name, _)| *name)
         .collect();
-    assert_eq!(placement, ["Tiling", "Offset"]);
+    // Its height map's depth sits with them, as a terrain layer's does.
+    assert_eq!(placement, ["Tiling", "Offset", "ParallaxDepth"]);
     let maps: Vec<&str> = sections[1]
         .properties
         .iter()
         .map(|(name, _)| *name)
         .filter(|name| is_map(name))
         .collect();
-    assert_eq!(maps.len(), 8);
+    assert_eq!(maps.len(), 9);
     assert!(!is_map("NormalMapDirectX") && !is_map("MaterialName"));
 }
 

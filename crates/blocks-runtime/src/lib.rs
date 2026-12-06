@@ -1656,6 +1656,7 @@ pub const GRAPHICS_OPTIONS: [&str; 26] = [
     "ScreenSpaceReflections",
     "CameraReflectionProbe",
     "RealtimeGI",
+    "ScreenSpaceGI",
     "VolumetricFog",
     "Vignette",
     "FilmGrain",
@@ -1672,6 +1673,7 @@ pub const GRAPHICS_SWITCHES: [&str; 13] = [
     "ScreenSpaceReflections",
     "CameraReflectionProbe",
     "RealtimeGI",
+    "ScreenSpaceGI",
     "VolumetricFog",
     "Vignette",
     "FilmGrain",
@@ -1709,6 +1711,7 @@ pub const ALL_GRAPHICS_SETTINGS: [&str; 30] = [
     "ScreenSpaceReflections",
     "CameraReflectionProbe",
     "RealtimeGI",
+    "ScreenSpaceGI",
     "VolumetricFog",
     "Vignette",
     "FilmGrain",
@@ -1838,6 +1841,7 @@ pub fn graphics_choices(setting: &str) -> &'static [&'static str] {
         | "ScreenSpaceReflections"
         | "CameraReflectionProbe"
         | "RealtimeGI"
+        | "ScreenSpaceGI"
         | "VolumetricFog"
         | "Vignette"
         | "FilmGrain"

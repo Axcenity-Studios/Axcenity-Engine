@@ -765,6 +765,8 @@ declare extern type UserGameSettings with
 	CameraReflectionProbe: boolean
 	--- Light probe volumes traced again a few probes each frame, so their bounced light follows a moving sun or changing lamps. Off at every preset, and off on a GPU without compute shaders.
 	RealtimeGI: boolean
+	--- Light bounced off what's on the screen near a surface, such as a red wall's glow on the floor beside it, gathered by ambient occlusion from the last frame's picture. Needs AmbientOcclusion. On at High and Ultra.
+	ScreenSpaceGI: boolean
 	--- An Atmosphere's fog lit by the sun with its shadows (sun shafts) and by lamps. On at Ultra, and off on a GPU without compute shaders.
 	VolumetricFog: boolean
 	--- A multiplier on everything the game plays, from 0 (silent) to 1 (as mixed, the default). Unlike the graphics settings it's the game's: save slots keep it (as the SaveService setting `Audio/MasterVolume`), and the default audio settings UI has a slider for it.
@@ -3402,6 +3404,8 @@ declare extern type SurfaceAppearance extends Instance with
 	OpacityMap: string
 	--- How strongly non-metal parts shine, for older materials: mid grey is the usual. Empty for none.
 	SpecularMap: string
+	--- How high each point of the surface stands (light is high, read from its red), drawn as real depth up close: bricks stand out of their mortar and hide it as the camera moves. Read in the opacity map's place, so it's left out when there's an OpacityMap. Empty for none.
+	HeightMap: string
 	--- How far the normal map tips the surface: 1 as made, 0 flat.
 	NormalStrength: number
 	--- True for normal maps made for DirectX, whose green points the other way.
@@ -3422,6 +3426,8 @@ declare extern type SurfaceAppearance extends Instance with
 	InvertOpacity: boolean
 	--- Multiplies the glow.
 	EmissiveStrength: number
+	--- Units from the HeightMap's lightest to its darkest, 0 to 0.5 (0 keeps the surface flat). Fades out past about 40 units from the camera.
+	ParallaxDepth: number
 	--- How many times as often the maps repeat, across and down: `Vector2.new(2, 2)` repeats them twice as often. On a Part, on top of its TileSize.
 	Tiling: Vector2
 	--- Shifts the maps across and down, in copies of the texture: `Vector2.new(0.5, 0)` moves them half a copy across.
@@ -5626,6 +5632,8 @@ declare extern type TerrainLayer extends Instance with
 	MacroVariation: number
 	--- 0 to 1: how sharply layers meet where they have height maps.
 	HeightBlend: number
+	--- Units the HeightMap's darkest point sits below its lightest, drawn as real depth: stones stand out of the ground and hide what's behind them as the camera moves (0 to 0.5; 0 keeps the layer flat). Needs a HeightMap; fades out past about 40 units.
+	ParallaxDepth: number
 	--- Whether the layer lays itself down by its height and slope rule.
 	AutoEnabled: boolean
 	--- The rule's lowest height, in units above the terrain's bottom.

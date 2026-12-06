@@ -656,6 +656,7 @@ pub fn changes(now: &GraphicsSettings, recommended: &GraphicsSettings) -> Vec<Ch
         }),
         ("Volumetric fog", |s| on_off(s.volumetric_fog())),
         ("Real-time GI", |s| on_off(s.realtime_gi())),
+        ("Screen-space GI", |s| on_off(s.screen_space_gi())),
         ("Clouds", |s| s.cloud_quality().label().to_owned()),
         ("Grass detail", |s| s.grass_detail().label().to_owned()),
         ("Depth of field", |s| s.depth_of_field().label().to_owned()),

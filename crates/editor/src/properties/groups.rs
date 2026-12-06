@@ -128,6 +128,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 39] = [
             "AntiTiling",
             "MacroVariation",
             "HeightBlend",
+            "ParallaxDepth",
         ],
     ),
     (

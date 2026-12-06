@@ -2905,6 +2905,12 @@ pub struct TextureMaps {
     /// 0.5 is the usual 4% of light, 0 none, 1 twice that. For older
     /// materials' specular maps.
     pub specular: Option<Arc<dyn TextureSource>>,
+    /// Light is high: drawn as depth by parallax occlusion mapping near
+    /// the camera, `parallax_depth` units from its lightest to its
+    /// darkest. Standard shading only, and only without an `opacity` map
+    /// (it's read in that map's place).
+    pub height: Option<ChannelMap>,
+    pub parallax_depth: f32,
 }
 
 impl Default for TextureMaps {
@@ -2918,6 +2924,8 @@ impl Default for TextureMaps {
             emissive: None,
             opacity: None,
             specular: None,
+            height: None,
+            parallax_depth: 0.0,
         }
     }
 }
@@ -3140,6 +3148,10 @@ pub struct TerrainLayer {
     pub macro_variation: f32,
     /// 0 to 1: how sharply its height map decides where it meets others.
     pub height_blend: f32,
+    /// Units its height map's darkest point sits below its lightest,
+    /// drawn as depth by parallax occlusion mapping near the camera; 0
+    /// draws it flat.
+    pub parallax_depth: f32,
     /// Its sRGB color in the Weights view.
     pub debug_color: [f32; 3],
 }

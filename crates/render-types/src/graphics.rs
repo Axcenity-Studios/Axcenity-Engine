@@ -913,6 +913,12 @@ pub struct GraphicsSettings {
     /// a few probes each frame. Off at every preset.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub realtime_gi: Option<bool>,
+    /// Screen-space GI: light bounced off what's on the screen near a
+    /// surface (a red wall's glow on the floor beside it), gathered by the
+    /// ambient occlusion pass's horizon search from the last frame's
+    /// picture. Needs ambient occlusion. On at High and Ultra.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screen_space_gi: Option<bool>,
     /// The sun's light in fog shadowed (sun shafts), and lamps lighting it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub volumetric_fog: Option<bool>,
@@ -1138,6 +1144,13 @@ impl GraphicsSettings {
     /// or the preset's (on at High and Ultra).
     pub fn screen_space_reflections(&self) -> bool {
         self.screen_space_reflections
+            .unwrap_or(self.quality >= Quality::High)
+    }
+
+    /// Whether light bounced off what's on screen is gathered: the
+    /// override, or the preset's (on at High and Ultra).
+    pub fn screen_space_gi(&self) -> bool {
+        self.screen_space_gi
             .unwrap_or(self.quality >= Quality::High)
     }
 
@@ -1398,6 +1411,15 @@ impl GraphicsSettings {
                     .to_owned(),
             );
         }
+        // Gathered by ambient occlusion's horizon search.
+        let screen_space_gi =
+            self.screen_space_gi() && self.ambient_occlusion() != AmbientOcclusion::Off;
+        if self.screen_space_gi() && !screen_space_gi {
+            notes.push(
+                "Screen-space GI is off: it's gathered by ambient occlusion, which is off."
+                    .to_owned(),
+            );
+        }
         // Its grid is worked out by compute shaders.
         let volumetric_fog = self.volumetric_fog() && capabilities.compute_shaders;
         // A compute pass, like volumetric fog's.
@@ -1526,6 +1548,7 @@ impl GraphicsSettings {
                 && reflection_quality.map().is_some(),
             realtime_gi,
             realtime_gi_tier: self.realtime_gi_tier(),
+            screen_space_gi,
             volumetric_fog,
             // Every GPU can draw it: it's worked out in the sky's pixels.
             cloud_quality: self.cloud_quality(),
@@ -1681,6 +1704,9 @@ pub struct EffectiveGraphics {
     pub realtime_gi: bool,
     /// How much real-time GI traces each frame while it's on.
     pub realtime_gi_tier: RealtimeGiTier,
+    /// Whether light bounced off what's on screen is gathered (needs
+    /// ambient occlusion).
+    pub screen_space_gi: bool,
     /// Whether fog shows the sun's shadows and lamps' light (needs the
     /// prepass's depth).
     pub volumetric_fog: bool,
@@ -2215,6 +2241,7 @@ mod tests {
             screen_space_reflections: Some(true),
             camera_reflection_probe: Some(true),
             realtime_gi: Some(true),
+            screen_space_gi: Some(false),
             volumetric_fog: Some(false),
             cloud_quality: Some(CloudQuality::Low),
             grass_detail: Some(GrassDetail::High),
@@ -2560,6 +2587,40 @@ mod tests {
         let read: GraphicsSettings =
             serde_json::from_str(r#"{"screen_space_reflections":false}"#).unwrap();
         assert_eq!(read.screen_space_reflections, Some(false));
+    }
+
+    #[test]
+    fn screen_space_gi_is_on_at_high_and_ultra_and_off_with_a_note_without_ambient_occlusion() {
+        let preset = |quality| GraphicsSettings::preset(quality).screen_space_gi();
+        assert_eq!(Quality::ALL.map(preset), [false, false, true, true]);
+        let effective = |settings: &GraphicsSettings| {
+            settings.effective(&Capabilities::default()).screen_space_gi
+        };
+        assert!(effective(&GraphicsSettings {
+            screen_space_gi: Some(true),
+            ..GraphicsSettings::preset(Quality::Medium)
+        }));
+        assert!(!effective(&GraphicsSettings {
+            screen_space_gi: Some(false),
+            ..GraphicsSettings::preset(Quality::Ultra)
+        }));
+        let no_ao = GraphicsSettings {
+            ambient_occlusion: Some(AmbientOcclusion::Off),
+            ..GraphicsSettings::preset(Quality::Ultra)
+        }
+        .effective(&Capabilities::default());
+        assert!(!no_ao.screen_space_gi);
+        assert!(
+            no_ao
+                .notes
+                .iter()
+                .any(|note| note.starts_with("Screen-space GI is off")),
+            "{:?}",
+            no_ao.notes
+        );
+        // Saved only when set.
+        let json = serde_json::to_string(&GraphicsSettings::default()).unwrap();
+        assert!(!json.contains("screen_space_gi"), "{json}");
     }
 
     #[test]
@@ -2936,6 +2997,7 @@ mod tests {
                         screen_space_reflections: post,
                         camera_reflection_probe: post,
                         realtime_gi: post,
+                        screen_space_gi: post,
                         volumetric_fog: post,
                         cloud_quality: Some(CloudQuality::Medium),
                         grass_detail: Some(GrassDetail::Medium),
@@ -2987,6 +3049,7 @@ mod tests {
                             effective.camera_reflection_probe <= settings.camera_reflection_probe()
                         );
                         assert!(effective.realtime_gi <= settings.realtime_gi());
+                        assert_eq!(effective.screen_space_gi, settings.screen_space_gi());
                         assert!(effective.volumetric_fog <= settings.volumetric_fog());
                         assert_eq!(effective.cloud_quality, settings.cloud_quality());
                         assert_eq!(effective.depth_of_field, settings.depth_of_field());

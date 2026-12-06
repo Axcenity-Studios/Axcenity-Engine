@@ -46,6 +46,7 @@ mod lens;
 mod level_of_detail;
 mod light_probe_volumes;
 mod outlines;
+mod parallax;
 mod point_and_contact_shadows;
 mod ray_reflections;
 mod ray_scene_bench;
@@ -54,6 +55,7 @@ mod ray_tracing;
 mod realtime_gi;
 mod reflection_probes;
 mod screen_reflections;
+mod screen_space_gi;
 mod seasons;
 mod see_through;
 mod shading;
@@ -2561,6 +2563,9 @@ fn with_occlusion(mode: crate::AmbientOcclusion) -> GraphicsSettings {
         contact_shadows: Some(false),
         // They keep the prepass too (tests/screen_reflections.rs).
         screen_space_reflections: Some(false),
+        // It changes what the occlusion gives back
+        // (tests/screen_space_gi.rs).
+        screen_space_gi: Some(false),
         ..msaa_default()
     }
 }
@@ -2666,6 +2671,9 @@ fn every_setting_and_value() -> Vec<GraphicsSettings> {
     }
     for on in [true, false] {
         all.push(with(&|s| s.realtime_gi = Some(on)));
+    }
+    for on in [false, true] {
+        all.push(with(&|s| s.screen_space_gi = Some(on)));
     }
     // Volumetric fog alone still draws the prepass, for its depth.
     for on in [true, false] {

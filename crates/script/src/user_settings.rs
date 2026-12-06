@@ -615,6 +615,16 @@ impl UserData for LuaUserGameSettings {
             Ok(())
         });
 
+        fields.add_field_method_get(
+            "ScreenSpaceGI",
+            |lua, _| Ok(settings(lua).screen_space_gi()),
+        );
+        fields.add_field_method_set("ScreenSpaceGI", |lua, _, value: mlua::Value| {
+            let chosen = bool_choice(lua, "ScreenSpaceGI", value)?;
+            change(lua, |settings, _| settings.screen_space_gi = chosen);
+            Ok(())
+        });
+
         fields.add_field_method_get("VolumetricFog", |lua, _| Ok(settings(lua).volumetric_fog()));
         fields.add_field_method_set("VolumetricFog", |lua, _, value: mlua::Value| {
             let chosen = bool_choice(lua, "VolumetricFog", value)?;

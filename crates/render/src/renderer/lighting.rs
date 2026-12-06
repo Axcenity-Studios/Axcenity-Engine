@@ -249,6 +249,8 @@ pub(super) fn frame_uniform(
         // Filled in while the snow has prints.
         weather_prints: [0.0; 4],
         weather_far: [0.0; 4],
+        // And while screen-space GI is gathered.
+        screen_gi: [0.0; 4],
     }
 }
 
@@ -2261,7 +2263,10 @@ pub(super) fn material_textures(
             .map(|(map, _)| map)
             .or(maps.occlusion.as_ref().map(|map| &map.texture)),
         maps.emissive.as_ref(),
-        maps.opacity.as_ref().map(|map| &map.texture),
+        // A height map takes the opacity map's place when there's none.
+        parallax_height(material)
+            .or(maps.opacity.as_ref())
+            .map(|map| &map.texture),
         // A toon ramp takes the specular map's place, and so does skin's
         // defined normal map (skin reads no specular map).
         match &material.shading {
@@ -2270,6 +2275,20 @@ pub(super) fn material_textures(
             _ => maps.specular.as_ref(),
         },
     ]
+}
+
+/// The height map `material` is drawn with depth by, in the opacity map's
+/// place: standard shading with no opacity map, water or terrain, and a
+/// depth above 0.
+fn parallax_height(material: &Material) -> Option<&ChannelMap> {
+    let maps = &material.maps;
+    let drawn = matches!(material.shading, Shading::Standard)
+        && material.water.is_none()
+        && material.terrain.is_none()
+        && material.surface_shader.is_none()
+        && maps.opacity.is_none()
+        && maps.parallax_depth > 0.0;
+    maps.height.as_ref().filter(|_| drawn)
 }
 
 /// A skin's second colour map and how much of it shows (ADR-0048: a skin
@@ -2518,6 +2537,13 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
     {
         return MaterialKey::default();
     }
+    // A height map's depth rides in the toon values' place, which the
+    // standard shading reads nothing else from (shader.wgsl's
+    // `with_parallax`).
+    let height = parallax_height(&item.material);
+    if height.is_some() {
+        toon = [0.0, item.material.maps.parallax_depth, 0.0, 0.0];
+    }
     let maps = &item.material.maps;
     let mask = |map: &Option<ChannelMap>| {
         let mut mask = [0.0; 4];
@@ -2530,12 +2556,12 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
         metalness: mask(&maps.metalness),
         roughness: mask(&maps.roughness),
         occlusion: mask(&maps.occlusion),
-        opacity: mask(&maps.opacity),
+        opacity: mask(&height.cloned().or_else(|| maps.opacity.clone())),
         invert: [
             inverted(&maps.metalness),
             inverted(&maps.roughness),
             inverted(&maps.occlusion),
-            inverted(&maps.opacity),
+            inverted(&height.cloned().or_else(|| maps.opacity.clone())),
         ],
         settings: [
             maps.normal.as_ref().map_or(0.0, |map| map.scale),

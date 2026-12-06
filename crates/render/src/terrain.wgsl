@@ -18,7 +18,8 @@ struct TerrainLayer {
     options: vec4<f32>,
     // The layer's color in the Weights view.
     debug: vec4<f32>,
-    // x: macro variation (0 to 1, RP4); yzw unused.
+    // x: macro variation (0 to 1, RP4), y: parallax depth in units (0
+    // flat); zw unused.
     variation: vec4<f32>,
 }
 
@@ -204,6 +205,61 @@ fn taps(index: u32, uv: vec2<f32>, ddx: vec2<f32>, ddy: vec2<f32>, anti_tiling: 
     return out;
 }
 
+// How far from the camera parallax occlusion mapping fades out (from x
+// to y units), and its fewest and most steps (looking straight down, and
+// along the ground).
+const PARALLAX_FADE: vec2<f32> = vec2<f32>(20.0, 40.0);
+const PARALLAX_STEPS: vec2<f32> = vec2<f32>(8.0, 24.0);
+
+// Layer `index`'s top projection `uv` at `world`, on ground facing `n`,
+// moved to where the view ray, going in under the surface, first meets
+// the layer's height map (parallax occlusion mapping): its light is high,
+// its dark `variation.y` units down. `uv` as it is for a flat layer and
+// past `PARALLAX_FADE`. The layer is tiled every `tile` units, turned by
+// `angle`, and `ddx`, `ddy` are how `uv` changes across the screen.
+fn parallax_uv(
+    index: u32, uv: vec2<f32>, ddx: vec2<f32>, ddy: vec2<f32>, world: vec3<f32>, n: vec3<f32>,
+    angle: f32, tile: f32,
+) -> vec2<f32> {
+    let to_camera = frame.camera_position.xyz - world;
+    let distance = length(to_camera);
+    let reach = terrain.layers[index].variation.y
+        * (1.0 - smoothstep(PARALLAX_FADE.x, PARALLAX_FADE.y, distance));
+    if reach <= 0.001 {
+        return uv;
+    }
+    let v = to_camera / max(distance, 1e-4);
+    let facing = dot(v, n);
+    if facing <= 0.0 {
+        return uv;
+    }
+    // How far across the texture the ray goes while it goes all the way
+    // down, held back at grazing angles, where it would cross many tiles.
+    let across = v - n * facing;
+    let drift = turn(-across.xz, angle) / tile * (reach / max(facing, 0.25));
+    let steps = mix(PARALLAX_STEPS.y, PARALLAX_STEPS.x, facing);
+    let step = 1.0 / steps;
+    let slice = i32(index);
+    // Depths from 0 at the surface to 1 at the map's darkest.
+    var ray = 0.0;
+    var below = 1.0 - textureSampleGrad(surface_layers, layer_sampler, uv, slice, ddx, ddy).a;
+    var last_ray = 0.0;
+    var last_below = below;
+    for (var i = 0u; i < u32(PARALLAX_STEPS.y) && ray < below; i++) {
+        last_ray = ray;
+        last_below = below;
+        ray += step;
+        below = 1.0 - textureSampleGrad(surface_layers, layer_sampler, uv + drift * ray, slice,
+            ddx, ddy).a;
+    }
+    // Between the last step above the map and the first under it, where
+    // the two lines cross.
+    let after = below - ray;
+    let before = last_below - last_ray;
+    let t = select(1.0, before / (before - after), before - after > 1e-5);
+    return uv + drift * clamp(mix(last_ray, ray, t), 0.0, 1.0);
+}
+
 struct LayerSample {
     albedo: vec3<f32>,
     // The shading normal in world space.
@@ -224,8 +280,11 @@ fn sample_layer(
     // From above: U along the turned X, the texture's up along the turned -Z.
     let along = vec3<f32>(cos(angle), 0.0, sin(angle));
     let up = vec3<f32>(sin(angle), 0.0, -cos(angle));
-    let top = taps(index, turn(world.xz, angle) / tile,
-        turn(dpx.xz, angle) / tile, turn(dpy.xz, angle) / tile, anti);
+    let top_ddx = turn(dpx.xz, angle) / tile;
+    let top_ddy = turn(dpy.xz, angle) / tile;
+    let top_uv = parallax_uv(index, turn(world.xz, angle) / tile, top_ddx, top_ddy, world, n,
+        angle, tile);
+    let top = taps(index, top_uv, top_ddx, top_ddy, anti);
     if layer.options.y < 0.5 {
         // Planar: the normal map tips the surface's own frame.
         let t = normalize(along - n * dot(n, along));

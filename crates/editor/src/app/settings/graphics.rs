@@ -310,6 +310,33 @@ pub(super) fn graphics_page(
                 );
             },
         );
+        row(
+            ui,
+            "Screen-space GI",
+            Cost::Low,
+            "Gathered in the ambient occlusion pass from last frame's picture; its cost is \
+             not measured yet.",
+            |ui| {
+                let gathered = effective.ambient_occlusion != AmbientOcclusion::Off;
+                ui.add_enabled_ui(gathered, |ui| {
+                    choice(
+                        ui,
+                        "screen space gi",
+                        &mut settings.screen_space_gi,
+                        preset.screen_space_gi(),
+                        &[true, false],
+                        on_off,
+                    )
+                    .tip(
+                        "Light bounces between nearby surfaces on the screen: a red wall tints \
+                         the floor beside it. On at High and Ultra.",
+                    );
+                });
+                if !gathered {
+                    note(ui, "Needs ambient occlusion");
+                }
+            },
+        );
     });
 
     ui.add_space(space::L);

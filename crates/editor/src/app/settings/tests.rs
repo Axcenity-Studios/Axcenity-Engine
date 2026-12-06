@@ -140,6 +140,7 @@ fn graphics_settings_survive_a_restart() {
         screen_space_reflections: Some(false),
         camera_reflection_probe: Some(true),
         realtime_gi: Some(true),
+        screen_space_gi: Some(false),
         volumetric_fog: Some(true),
         cloud_quality: Some(CloudQuality::Ultra),
         grass_detail: Some(axcenity_render::GrassDetail::Ultra),
