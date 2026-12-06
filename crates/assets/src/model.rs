@@ -439,7 +439,8 @@ pub const LEAF_TRANSLUCENCY: f32 = 0.42;
 /// leaf even when it hangs, at its own roughness. `axcenity_foliage` says
 /// its `COLOR_0` is a plant's packed data ([`ModelMaterial::foliage_data`]),
 /// and `axcenity_evergreen` that it keeps its leaves all year
-/// ([`ModelMaterial::evergreen`]).
+/// ([`ModelMaterial::evergreen`]); `axcenity_season_shift` (-1 to 1) how
+/// much later or earlier its species turns ([`ModelMaterial::season_shift`]).
 fn wind_of(extras: &gltf::json::Extras) -> ModelMaterial {
     // Each on its own, so one of the wrong kind doesn't lose the others.
     #[derive(serde::Deserialize)]
@@ -451,6 +452,7 @@ fn wind_of(extras: &gltf::json::Extras) -> ModelMaterial {
         axcenity_glossy_leaf: Option<serde_json::Value>,
         axcenity_foliage: Option<serde_json::Value>,
         axcenity_evergreen: Option<serde_json::Value>,
+        axcenity_season_shift: Option<serde_json::Value>,
     }
     let wind = extras
         .as_ref()
@@ -465,6 +467,11 @@ fn wind_of(extras: &gltf::json::Extras) -> ModelMaterial {
         Some(serde_json::Value::Bool(yes)) => *yes,
         other => number(other).is_some_and(|v| v > 0.0),
     };
+    let season_shift = wind
+        .as_ref()
+        .and_then(|wind| number(&wind.axcenity_season_shift))
+        .filter(|v| v.is_finite())
+        .map_or(0.0, |v| v.clamp(-1.0, 1.0));
     let (sway, flutter, translucency, (hangs, glossy_leaf, foliage_data, evergreen)) =
         wind.map_or((None, None, None, (false, false, false, false)), |wind| {
             (
@@ -493,6 +500,7 @@ fn wind_of(extras: &gltf::json::Extras) -> ModelMaterial {
         glossy_leaf,
         foliage_data,
         evergreen,
+        season_shift,
         translucency: translucency
             .filter(|v| v.is_finite() && *v >= 0.0)
             .unwrap_or(leaf)
@@ -804,6 +812,11 @@ pub struct ModelMaterial {
     /// Season neither turns it nor drops it. From glTF `extras`:
     /// `axcenity_evergreen: true`.
     pub evergreen: bool,
+    /// How much earlier (up to 1) or later (down to -1) a deciduous leaf's
+    /// species turns in autumn than the Season says: a maple's 0.5 turns
+    /// early, an oak's -0.5 late. From glTF `extras`:
+    /// `axcenity_season_shift`. Kept to sixteenths in a cooked model.
+    pub season_shift: f32,
     /// How much light passes through it from behind, 0 for none: leaves.
     /// From glTF `extras`: `axcenity_translucency`, or a leaf's default.
     pub translucency: f32,
@@ -927,6 +940,7 @@ impl Default for ModelMaterial {
             glossy_leaf: false,
             foliage_data: false,
             evergreen: false,
+            season_shift: 0.0,
             translucency: 0.0,
             shading: ModelShading::Standard,
             defined_normal_texture: None,

@@ -321,6 +321,7 @@ fn parts(
         foliage_data: true,
         // The Season leaves needles be.
         evergreen: leaf.keeps_leaves(),
+        season_shift: leaf.season_shift(),
         ..ModelMaterial::default()
     };
     let primitive = |mesh: &TreeMesh, material: ModelMaterial| {

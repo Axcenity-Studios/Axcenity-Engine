@@ -22,7 +22,7 @@ pub fn random(seed: u64, key: i64, salt: u64) -> f64 {
 }
 
 /// What each random draw is for, so draws for one key never repeat.
-mod salt {
+pub(super) mod salt {
     pub const FRONT: u64 = 1;
     pub const FRONT_FINE: u64 = 2;
     pub const STORM_ROLL: u64 = 3;
@@ -30,6 +30,8 @@ mod salt {
     pub const STORM_LENGTH: u64 = 5;
     pub const STORM_PEAK: u64 = 6;
     pub const GUSTS: u64 = 7;
+    pub const SNOW_STORM: u64 = 8;
+    pub const SNOW_YEAR: u64 = 9;
 }
 
 /// Ease in and out over 0 to 1.
@@ -129,11 +131,17 @@ impl ClimateConfig {
     /// height 0, in degrees: the day's low at 06:00 and high at 15:00, the
     /// fronts on top, and a storm's cloud closing the gap between them.
     pub fn temperature(&self, day: f64) -> f64 {
+        self.temperature_with(day, self.storm_at(day).as_ref())
+    }
+
+    /// [`Self::temperature`] with the storm going on at `day` already
+    /// found.
+    pub fn temperature_with(&self, day: f64, storm: Option<&Storm>) -> f64 {
         let (low, high) = self.lows_and_highs(day);
         let hour = day.rem_euclid(1.0) * HOURS;
         let warmth = diurnal(hour);
         let clear = low + (high - low) * warmth;
-        let storm = self.storm_at(day).map_or(0.0, |storm| storm.envelope(day));
+        let storm = storm.map_or(0.0, |storm| storm.envelope(day));
         let mean = (low + high) * 0.5;
         clear + (mean - clear) * 0.6 * storm
     }
@@ -257,13 +265,24 @@ impl ClimateConfig {
 
     /// The storm going on at `day`, if any.
     pub fn storm_at(&self, day: f64) -> Option<Storm> {
+        self.storm_at_in(day, &mut |day| self.storm_of_day(day))
+    }
+
+    /// [`Self::storm_at`] with each day's storm from `storms` (such as a
+    /// [`super::ground::StormCache`], so a long run doesn't work the same
+    /// day's schedule out again and again).
+    pub fn storm_at_in(
+        &self,
+        day: f64,
+        storms: &mut dyn FnMut(i64) -> Option<Storm>,
+    ) -> Option<Storm> {
         let today = day.floor() as i64;
         // A storm started up to its longest length (and a dry spell's
         // wait) ago may still be going.
         let back = (self.longest_storm() / HOURS).ceil() as i64 + 1;
-        self.storms(today - back, today)
-            .into_iter()
+        (today - back..=today)
             .rev()
+            .filter_map(&mut *storms)
             .find(|storm| storm.start <= day && day < storm.end)
     }
 
