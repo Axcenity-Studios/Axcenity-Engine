@@ -36,6 +36,18 @@ impl EditorApp {
     pub fn begin_open(&mut self, ctx: &egui::Context, folder: &Path) {
         self.begin_open_in_level(ctx, folder, None);
     }
+    /// Opens one of the engine's samples (Learn, Documentation). A sample
+    /// an installed editor ships is copied into the user's projects folder
+    /// first and opened from there (`start::writable_sample`, RP-22).
+    pub(super) fn open_sample(&mut self, ctx: &egui::Context, folder: &Path) {
+        match crate::start::writable_sample(folder) {
+            Ok(copy) => self.begin_open(ctx, &copy),
+            Err(err) => self.open_failed(
+                folder,
+                &format!("the sample couldn't be copied into your projects folder: {err}"),
+            ),
+        }
+    }
     /// [`Self::begin_open`], in the level `level` (`None`: the start level).
     /// A project from an older Axcenity waits for "Upgrade this project?",
     /// and one this version can't open is refused (`project_upgrade.rs`).
@@ -1388,7 +1400,7 @@ impl EditorApp {
             }
             Discard::OpenAnother => self.open_with_dialog(ctx),
             Discard::Update(action) => self.hand_over_update(ctx, action),
-            Discard::OpenSample(folder) => self.begin_open(ctx, &folder),
+            Discard::OpenSample(folder) => self.open_sample(ctx, &folder),
             Discard::CloseProject => self.close_project(),
             // The start screen's New Project dialog, once this one closes.
             Discard::NewProject => {
@@ -1633,7 +1645,7 @@ impl EditorApp {
             Some(StartAction::OpenDialog) => self.open_with_dialog(ctx),
             Some(StartAction::Open(folder)) => self.begin_open(ctx, &folder),
             Some(StartAction::OpenSample(folder)) => {
-                self.begin_open(ctx, &folder);
+                self.open_sample(ctx, &folder);
                 self.learn_open = true;
             }
             Some(StartAction::Settings) => self.settings.open = true,
