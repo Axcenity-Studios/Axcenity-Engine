@@ -516,7 +516,7 @@ fn fs_grass(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
     let solid = in.surface.x < 0.5;
     sun_through_cover = sun;
     let color = lit_leaf(in, shaded, geometric, 0.0, clamp(in.surface.y, 0.04, 1.0), occlusion,
-        vec3<f32>(0.04), solid, through, false);
+        vec3<f32>(0.04), solid, through, false, false);
     let seen = fogged(frame.fog, frame.camera_position.xyz, in.world_position, color);
     return vec4<f32>(seen, 1.0);
 }
