@@ -400,15 +400,16 @@ pub(super) fn face_uniform(base: &FrameUniform, center: Vec3, face: u32) -> Fram
     uniform.camera_position = center.extend(base.camera_position[3]).to_array();
     // Point and spot lights are listed by the camera's screen tiles.
     uniform.lights[0] = 0;
-    // Ambient occlusion, contact shadows, ray traced shadows and
-    // reflections, screen-space reflections and water's screen are the
-    // camera's screen's.
+    // Ambient occlusion and screen-space GI, contact shadows, ray traced
+    // shadows and reflections, screen-space reflections and water's screen
+    // are the camera's screen's.
     uniform.ambient_occlusion = [
         0.0,
         0.0,
         1.0 / CAMERA_PROBE_SIZE as f32,
         1.0 / CAMERA_PROBE_SIZE as f32,
     ];
+    uniform.screen_gi = [0.0; 4];
     uniform.contact[0] = 0.0;
     uniform.ray_shadows = [0.0; 4];
     uniform.ray_reflections = [0.0; 4];

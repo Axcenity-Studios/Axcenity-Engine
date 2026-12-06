@@ -294,7 +294,7 @@ fn vs_water(vertex: VertexIn, instance: InstanceIn) -> WaterOut {
 // the sky). It's bound in ambient occlusion's place, which see-through
 // surfaces never read (renderer/water.rs).
 fn scene_copy(uv: vec2<f32>) -> vec4<f32> {
-    return textureSampleLevel(screen_occlusion_map, screen_occlusion_sampler, uv, 0.0);
+    return textureSampleLevel(screen_occlusion_map, screen_occlusion_sampler, uv, 0, 0.0);
 }
 
 // Where `world` is on the screen (0 to 1 across, down), and how far in

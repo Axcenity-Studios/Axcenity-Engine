@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "Screen-space global illumination"
+details = "Light now bounces between nearby surfaces: a sunlit red wall tints the floor at its foot, and a corner gets back the light its walls really give off instead of a guess. It's gathered by ambient occlusion from what's on the screen, so it's on at the High and Ultra presets and needs ambient occlusion. Turn it on or off under Settings > Graphics > Lighting > Screen-space GI, or from a script with UserGameSettings.ScreenSpaceGI. It only sees what's on the screen, so something off screen or hidden doesn't bounce light."
+features = ["renderer.pbr"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
