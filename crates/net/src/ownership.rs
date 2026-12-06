@@ -47,6 +47,10 @@ pub(crate) const SLACK: f64 = 2.0;
 /// The longest server frame whose moves count as one stall: beyond it a
 /// character still goes at most this many seconds' worth at once.
 pub(crate) const LONGEST_STALL: f64 = 1.0;
+/// How far behind the newest update one may be, in seconds of the device's
+/// clock, and still be a late one rather than a device whose clock started
+/// again.
+const RESTARTED: f64 = 5.0;
 /// Movement smaller than this is the wire's rounding (positions go to
 /// 1/128 unit), not the character's: it costs nothing, so a character
 /// standing still is never moved back, even on its first update.
@@ -314,6 +318,8 @@ pub struct Received {
     /// The character went further than a teleport because the game
     /// expected it to: that teleport is used.
     pub teleported: bool,
+    /// The update came after a newer one and was dropped, pushes and all.
+    pub stale: bool,
 }
 
 /// What [`CharacterCheck::allows`] checks a move with.
@@ -342,6 +348,9 @@ pub struct CharacterCheck {
     rise: f64,
     /// The server's clock at the last update.
     last: Option<f64>,
+    /// The device's clock on the newest update taken: an older one came
+    /// late (datagrams reorder under jitter) and is dropped.
+    newest: Option<f64>,
     /// What the server last put in its world from the device, or sent
     /// it, so a move of the server's own is told apart.
     pub(crate) applied: BTreeMap<InstanceId, PartState>,
@@ -379,6 +388,23 @@ impl CharacterCheck {
         self.strikes = strikes;
     }
 
+    /// Whether an update stamped `time` on its device's clock is newer than
+    /// every one taken, noting it if so. Datagrams reorder under jitter: an
+    /// older update taken after a newer one would move the character back
+    /// and the next one forward again, spending its distance twice (RP-01:
+    /// 120 ms ±30 ms jitter got honest players kicked). A device's clock
+    /// only goes forward, so one far behind started again: it's taken.
+    pub(crate) fn fresh(&mut self, time: f64) -> bool {
+        if let Some(newest) = self.newest
+            && time <= newest
+            && newest - time < RESTARTED
+        {
+            return false;
+        }
+        self.newest = Some(time);
+        true
+    }
+
     /// Takes in `owned` from `from`'s device at `now` on the server's
     /// clock: what it may move goes in `world`. Says why the player is to
     /// be flagged, when it keeps making moves that are refused.
@@ -399,6 +425,12 @@ impl CharacterCheck {
             frame,
             ..
         } = *from;
+        if !self.fresh(owned.motion.time) {
+            return Received {
+                stale: true,
+                ..Received::default()
+            };
+        }
         let mut refused: Option<Refusal> = None;
         let mut teleported = false;
         let mut seat_refused = false;
@@ -543,6 +575,7 @@ impl CharacterCheck {
                 flag,
                 refused: Some(refusal),
                 teleported,
+                stale: false,
             };
         }
         let reason = refused.clone();
@@ -554,6 +587,7 @@ impl CharacterCheck {
             flag,
             refused: reason,
             teleported,
+            stale: false,
         }
     }
 
