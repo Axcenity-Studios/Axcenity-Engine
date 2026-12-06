@@ -200,6 +200,24 @@ fn encode(model: &Model) -> Option<Vec<u8>> {
     Some(out.0)
 }
 
+/// A season shift (-1 to 1) in sevenths, as a signed 4-bit number (0 is
+/// none, so a file from before it reads the same).
+fn shift_nibble(shift: f32) -> u8 {
+    let sevenths = if shift.is_finite() {
+        (shift.clamp(-1.0, 1.0) * 7.0).round() as i8
+    } else {
+        0
+    };
+    (sevenths as u8) & 0x0f
+}
+
+/// [`shift_nibble`]'s number back as a shift.
+fn nibble_shift(nibble: u8) -> f32 {
+    // Sign-extend the 4 bits.
+    let sevenths = ((nibble << 4) as i8) >> 4;
+    f32::from(sevenths) / 7.0
+}
+
 fn encode_primitive(out: &mut Output, images: &mut Images, primitive: &Primitive) -> Option<()> {
     let Primitive {
         key: _,
@@ -285,6 +303,7 @@ fn encode_material(out: &mut Output, images: &mut Images, material: &ModelMateri
         glossy_leaf,
         foliage_data,
         evergreen,
+        season_shift,
         translucency,
         shading,
         defined_normal_texture,
@@ -327,12 +346,14 @@ fn encode_material(out: &mut Output, images: &mut Images, material: &ModelMateri
     out.u8(u8::from(*double_sided));
     out.floats(&[*sway, *flutter, *translucency]);
     // Hanging in the low bit, a glossy leaf in the next, then packed
-    // foliage data, then evergreen: a file from before glossy leaves (0 or
-    // 1) reads the same.
+    // foliage data, then evergreen, then the season shift in sevenths as a
+    // signed 4-bit number: a file from before any of them (0) reads the
+    // same.
     out.u8(u8::from(*hangs)
         | (u8::from(*glossy_leaf) << 1)
         | (u8::from(*foliage_data) << 2)
-        | (u8::from(*evergreen) << 3));
+        | (u8::from(*evergreen) << 3)
+        | (shift_nibble(*season_shift) << 4));
     out.u8(match shading {
         ModelShading::Standard => 0,
         ModelShading::Skin => 1,
@@ -816,11 +837,9 @@ fn decode_material(input: &mut Input<'_>, images: &[Arc<Image>]) -> Option<Model
     let double_sided = input.bool()?;
     let [sway, flutter, translucency] = input.floats()?;
     let leaf_flags = input.u8()?;
-    if leaf_flags > 15 {
-        return None;
-    }
     let (hangs, glossy_leaf) = (leaf_flags & 1 != 0, leaf_flags & 2 != 0);
     let (foliage_data, evergreen) = (leaf_flags & 4 != 0, leaf_flags & 8 != 0);
+    let season_shift = nibble_shift(leaf_flags >> 4);
     let shading = match input.u8()? {
         0 => ModelShading::Standard,
         1 => ModelShading::Skin,
@@ -890,6 +909,7 @@ fn decode_material(input: &mut Input<'_>, images: &[Arc<Image>]) -> Option<Model
         glossy_leaf,
         foliage_data,
         evergreen,
+        season_shift,
         translucency,
         shading,
         defined_normal_texture,
@@ -1223,7 +1243,7 @@ mod tests {
             ),
             (
                 "drape",
-                r#"{"axcenity_flutter": 0.05, "axcenity_hang": true}"#,
+                r#"{"axcenity_flutter": 0.05, "axcenity_hang": true, "axcenity_season_shift": -0.6}"#,
             ),
             (
                 "laurel",
@@ -1260,8 +1280,22 @@ mod tests {
                 ),
                 "{model}"
             );
+            // A season shift is kept to sevenths.
+            let shift = if name == "drape" { -4.0 / 7.0 } else { 0.0 };
+            assert!((material.season_shift - shift).abs() < 1e-6, "{model}");
         }
         let _ = fs::remove_dir_all(project);
+    }
+
+    #[test]
+    fn a_season_shift_packs_into_four_bits() {
+        for sevenths in -7i8..=7 {
+            let shift = f32::from(sevenths) / 7.0;
+            assert_eq!(nibble_shift(shift_nibble(shift)), shift);
+        }
+        assert_eq!(shift_nibble(0.0), 0, "none is 0, as before");
+        assert_eq!(nibble_shift(shift_nibble(f32::NAN)), 0.0);
+        assert_eq!(nibble_shift(shift_nibble(5.0)), 1.0);
     }
 
     #[test]
