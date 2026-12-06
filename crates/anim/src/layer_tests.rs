@@ -86,6 +86,7 @@ fn strafe_takes() -> Arc<Vec<Take>> {
             };
             Take {
                 skeleton: Default::default(),
+                clip: Default::default(),
                 name: take_name([x, z]),
                 duration: 1.0,
                 frame_rate: 30.0,
