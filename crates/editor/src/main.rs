@@ -231,9 +231,12 @@ fn main() -> eframe::Result {
         return Ok(());
     }
     // Same logging defaults as the player: warnings and errors, minus
-    // harmless graphics driver chatter. Set RUST_LOG to override.
+    // harmless graphics driver chatter and the Linux window library's
+    // (calloop's "Received an event for non-existence source", from
+    // Wayland key repeat and frame timers). Set RUST_LOG to override.
     env_logger::Builder::from_env(
-        env_logger::Env::default().default_filter_or("warn,wgpu_hal=error"),
+        env_logger::Env::default()
+            .default_filter_or("warn,wgpu_hal=error,calloop::loop_logic=error"),
     )
     .init();
     // A panic writes a crash report with a backtrace (EA08-7): a release

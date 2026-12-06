@@ -7,8 +7,11 @@
 //! ReadDirectoryChangesW), and every few seconds in case an event was lost.
 //! Where the OS can't watch the folder (out of inotify watches, some network
 //! drives), it looks twice a second instead, as it always did before
-//! roadmap I10. Either way, a file whose stamp is still changing a moment
-//! later is left for the next look, so a half-written file isn't reported.
+//! roadmap I10. A folder that isn't there yet (a project without a
+//! `plugins` folder) is waited for quietly instead: the OS watches the
+//! nearest folder above it, and the watch moves into the folder once it's
+//! made. Either way, a file whose stamp is still changing a moment later is
+//! left for the next look, so a half-written file isn't reported.
 //! When something changed, it sends the changed paths to the host and wakes
 //! it up, so an idle editor stays idle otherwise.
 //!
@@ -21,7 +24,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime};
 
 use crate::{WORLD_FILE, find_scripts, find_stylesheets};
@@ -169,6 +172,13 @@ type Signal = Vec<PathBuf>;
 enum Trigger {
     /// The OS says when something in the folder changed.
     Events(Receiver<Signal>),
+    /// The folder isn't there yet. The OS says when something changes in
+    /// `above`, the nearest folder above it that is, and the thread looks
+    /// whether the folder was made.
+    Waiting {
+        signals: Receiver<Signal>,
+        above: PathBuf,
+    },
     /// The thread looks every [`INTERVAL`].
     Polling,
 }
@@ -191,9 +201,10 @@ pub struct Watcher {
     /// What wakes the host up. It's given once the host can be woken
     /// (tests have nothing to wake), so the thread waits for it.
     waker: Arc<OnceLock<Waker>>,
-    /// The OS's watch on the folder, when it has one. Dropping it ends the
-    /// events, which ends the thread.
-    events: Option<notify::RecommendedWatcher>,
+    /// The OS's watch on the folder (or, while the folder isn't there, on
+    /// the folder above it), when it has one. The thread swaps it once the
+    /// folder is made. Dropping it ends the events, which ends the thread.
+    events: Arc<Mutex<Option<notify::RecommendedWatcher>>>,
 }
 
 impl Watcher {
@@ -225,19 +236,12 @@ impl Watcher {
         // would otherwise be in the first look, and never count as changed.
         // The OS's watch starts before the first look, so nothing saved
         // between the two is missed.
-        let (events, trigger) = match mode {
-            Mode::Events => match watch_events(&folder) {
-                Ok((watcher, signals)) => (Some(watcher), Trigger::Events(signals)),
-                Err(err) => {
-                    eprintln!(
-                        "could not have the OS watch `{}` ({err}); looking at its files twice a second instead",
-                        folder.display()
-                    );
-                    (None, Trigger::Polling)
-                }
-            },
+        let (watch, mut trigger) = match mode {
+            Mode::Events => start_events(&folder),
             Mode::Polling => (None, Trigger::Polling),
         };
+        let events = Arc::new(Mutex::new(watch));
+        let thread_events = events.clone();
         // The folder as the OS may name it in events (macOS reports
         // `/private/var/…` for `/var/…`).
         let real_folder = std::fs::canonicalize(&folder).unwrap_or_else(|_| folder.clone());
@@ -250,6 +254,42 @@ impl Watcher {
                 loop {
                     match &trigger {
                         Trigger::Polling => std::thread::sleep(INTERVAL),
+                        Trigger::Waiting { signals, above } => {
+                            // Any event in the folder above may be the
+                            // folder being made; the safety look catches a
+                            // lost one.
+                            match signals.recv_timeout(SAFETY_INTERVAL) {
+                                Ok(_) | Err(RecvTimeoutError::Timeout) => {
+                                    while signals.try_recv().is_ok() {}
+                                }
+                                Err(RecvTimeoutError::Disconnected) => return,
+                            }
+                            if thread_stop.load(Ordering::Relaxed) {
+                                return;
+                            }
+                            let made = folder.is_dir();
+                            if !made && nearest_folder(&folder).as_ref() == Some(above) {
+                                continue;
+                            }
+                            // The folder was made (watch it now), or the
+                            // folder above it went (watch the next one up).
+                            let (watch, next) = start_events(&folder);
+                            // Under the lock, so a watch made while the
+                            // `Watcher` is being dropped isn't kept.
+                            let Ok(mut slot) = thread_events.lock() else {
+                                return;
+                            };
+                            if thread_stop.load(Ordering::Relaxed) {
+                                return;
+                            }
+                            *slot = watch;
+                            drop(slot);
+                            trigger = next;
+                            if !made {
+                                continue;
+                            }
+                            // Look now: the files made with it are new.
+                        }
                         Trigger::Events(signals) => match signals.recv_timeout(SAFETY_INTERVAL) {
                             Ok(first) => {
                                 // A burst of events is one look: the look
@@ -306,7 +346,7 @@ impl Watcher {
     /// Whether the OS says when the files change; false when the thread
     /// polls instead.
     pub fn uses_events(&self) -> bool {
-        self.events.is_some()
+        self.events.lock().is_ok_and(|events| events.is_some())
     }
 
     /// Calls `wake` (on the watcher's thread) each time something changes.
@@ -331,24 +371,56 @@ impl Watcher {
 impl Drop for Watcher {
     fn drop(&mut self) {
         // A polling thread notices on its next look, within `INTERVAL`; an
-        // event thread when the OS's watch (dropped next) stops sending.
+        // event thread when the OS's watch (dropped here) stops sending.
         self.stop.store(true, Ordering::Relaxed);
+        if let Ok(mut events) = self.events.lock() {
+            events.take();
+        }
     }
 }
 
-/// Has the OS watch `folder` and everything in it but hidden folders and
-/// the top `target` folder, sending what it says changed. Reading a file
-/// (`Access`) isn't a change.
-///
-/// Each top folder is watched on its own so `.git` and Cargo's `target`
-/// (tens of thousands of folders, for the engine's own sources) never use
-/// up the OS's watches. A top folder made later is seen being made, and
-/// what's in it at each safety look.
-fn watch_events(folder: &Path) -> notify::Result<(notify::RecommendedWatcher, Receiver<Signal>)> {
-    use notify::{EventKind, RecursiveMode, Watcher as _};
+/// Has the OS say when `folder`'s files change or, while `folder` isn't
+/// there, when the nearest folder above it changes, so the thread can start
+/// watching once it's made: a project without a `plugins` folder isn't an
+/// error, and isn't worth polling twice a second. Polls only where the OS
+/// can't watch (out of inotify watches, some network drives), and says so.
+fn start_events(folder: &Path) -> (Option<notify::RecommendedWatcher>, Trigger) {
+    let watched = if folder.is_dir() {
+        watch_events(folder).map(|(watcher, signals)| (watcher, Trigger::Events(signals)))
+    } else {
+        match nearest_folder(folder) {
+            Some(above) => watch_folder(&above)
+                .map(|(watcher, signals)| (watcher, Trigger::Waiting { signals, above })),
+            None => Err(notify::Error::path_not_found().add_path(folder.to_path_buf())),
+        }
+    };
+    match watched {
+        Ok((watcher, trigger)) => (Some(watcher), trigger),
+        Err(err) => {
+            eprintln!(
+                "could not have the OS watch `{}` ({err}); looking at its files twice a second instead",
+                folder.display()
+            );
+            (None, Trigger::Polling)
+        }
+    }
+}
+
+/// The nearest folder above `path` that's there, if any.
+fn nearest_folder(path: &Path) -> Option<PathBuf> {
+    path.ancestors()
+        .skip(1)
+        .find(|above| above.is_dir())
+        .map(Path::to_path_buf)
+}
+
+/// An OS watcher, watching nothing yet, and what it'll send. Reading a
+/// file (`Access`) isn't a change.
+fn os_watcher() -> notify::Result<(notify::RecommendedWatcher, Receiver<Signal>)> {
+    use notify::EventKind;
 
     let (sender, signals) = mpsc::channel();
-    let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
+    let watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
         let paths = match event {
             Ok(event) if matches!(event.kind, EventKind::Access(_)) => return,
             Ok(event) if event.need_rescan() => Vec::new(),
@@ -358,6 +430,30 @@ fn watch_events(folder: &Path) -> notify::Result<(notify::RecommendedWatcher, Re
         // Fails only once the thread has ended.
         let _ = sender.send(paths);
     })?;
+    Ok((watcher, signals))
+}
+
+/// Has the OS watch `folder` itself (not the folders in it), sending what
+/// it says changed.
+fn watch_folder(folder: &Path) -> notify::Result<(notify::RecommendedWatcher, Receiver<Signal>)> {
+    use notify::{RecursiveMode, Watcher as _};
+
+    let (mut watcher, signals) = os_watcher()?;
+    watcher.watch(folder, RecursiveMode::NonRecursive)?;
+    Ok((watcher, signals))
+}
+
+/// Has the OS watch `folder` and everything in it but hidden folders and
+/// the top `target` folder, sending what it says changed.
+///
+/// Each top folder is watched on its own so `.git` and Cargo's `target`
+/// (tens of thousands of folders, for the engine's own sources) never use
+/// up the OS's watches. A top folder made later is seen being made, and
+/// what's in it at each safety look.
+fn watch_events(folder: &Path) -> notify::Result<(notify::RecommendedWatcher, Receiver<Signal>)> {
+    use notify::{RecursiveMode, Watcher as _};
+
+    let (mut watcher, signals) = os_watcher()?;
     watcher.watch(folder, RecursiveMode::NonRecursive)?;
     for entry in std::fs::read_dir(folder)?.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
@@ -551,6 +647,49 @@ mod tests {
             took < axcenity_core::bench::timing_budget(Duration::from_secs(1)),
             "took {took:?}"
         );
+    }
+
+    #[test]
+    fn a_folder_made_later_is_waited_for_quietly_then_watched() {
+        let project = folder("later");
+        let plugins = project.join("plugins");
+        let watcher = Watcher::start_listing(plugins.clone(), |folder: &Path| {
+            watched_paths(folder, Watched::Assets)
+        });
+        // The OS watches the project folder for it: no polling.
+        assert!(watcher.uses_events());
+        std::thread::sleep(Duration::from_millis(100));
+
+        // A plugin folder copied in whole, as a download or a Git pull does.
+        let staging = project.join("staging");
+        std::fs::create_dir_all(staging.join("assets")).unwrap();
+        std::fs::write(staging.join("assets/a.glb"), "a").unwrap();
+        std::fs::rename(&staging, &plugins).unwrap();
+        let (made, took_made) = first_changes(&watcher);
+        // The watch moved into the folder: an edit is seen as quickly as
+        // in any watched folder, not at the next safety look.
+        std::fs::write(plugins.join("assets/a.glb"), "saved again").unwrap();
+        let (saved, took_saved) = first_changes(&watcher);
+        let events = watcher.uses_events();
+        drop(watcher);
+        let _ = std::fs::remove_dir_all(&project);
+
+        assert_eq!(made, ["assets/a.glb"]);
+        assert_eq!(saved, ["assets/a.glb"]);
+        assert!(events);
+        let budget = axcenity_core::bench::timing_budget(Duration::from_secs(1));
+        assert!(took_made < budget, "took {took_made:?}");
+        assert!(took_saved < budget, "took {took_saved:?}");
+    }
+
+    #[test]
+    fn a_missing_folder_waits_on_the_nearest_folder_above_it() {
+        let project = folder("nearest");
+        let deep = project.join("a/b/c");
+        assert_eq!(nearest_folder(&deep), Some(project.clone()));
+        std::fs::create_dir_all(project.join("a")).unwrap();
+        assert_eq!(nearest_folder(&deep), Some(project.join("a")));
+        let _ = std::fs::remove_dir_all(&project);
     }
 
     /// Prints how long each way takes to report a saved file:

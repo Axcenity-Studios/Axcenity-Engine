@@ -34,7 +34,7 @@ There is no platform abstraction layer of the engine's own. Each concern goes th
 | GPU | `wgpu` 30 | DirectX 12 or Vulkan on Windows, Vulkan on Linux, Metal on macOS. "Avoid features that aren't available on all three" (`docs/rendering/pipeline.md`); optional features are read as `Capabilities` and lowered with a note ([ADR-0013](Architecture-Decisions/ADR-0013-Look-Versus-Cost-Settings.md)) |
 | Texture compression | BC7/BC5 (`TEXTURE_COMPRESSION_BC`) | Every desktop GPU and lavapipe; falls back to RGBA8 where missing, as on the `small_gpu` test profile. ASTC/ETC2 not needed while mobile is deferred |
 | Game controllers | `gilrs` 0.11 | Windows.Gaming.Input, IOKit, evdev via libudev (`libudev-dev` to build on Linux) |
-| File watching | `notify` 8 | inotify, FSEvents, ReadDirectoryChangesW, with a polling fallback |
+| File watching | `notify` 8 | inotify, FSEvents, ReadDirectoryChangesW, with a polling fallback where the OS can't watch (a missing folder is watched for from the folder above, not polled) |
 | Dialogs | `rfd` 0.17 | Desktop portal on Linux |
 | Editor menus | egui in the header; `muda` 0.21 on macOS | macOS uses the system menu bar (`app/native_menu.rs`, `docs/editor/shell.md`); Windows and Linux draw the menus in the window's own title bar |
 | Audio | `kira` 0.12 over `cpal` | ALSA on Linux |

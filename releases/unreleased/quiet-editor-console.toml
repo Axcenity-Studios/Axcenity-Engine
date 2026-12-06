@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "editor"
+title = "A quieter console on Linux"
+details = "A project without a plugins folder, or no folder for your own plugins yet, no longer prints \"could not have the OS watch\" and checks the missing folder twice a second: the editor waits for the folder quietly and starts watching it once it's made, so your first plugin still starts without a restart. The window library's \"Received an event for non-existence source\" warnings, which Wayland desktops printed every few seconds, are hidden too (set RUST_LOG to see them)."
+features = []
+prs = [775]
