@@ -463,7 +463,9 @@ fn vs_grass(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instanc
     // or seed head rides on its stem.
     let strength = grass_field.look.x * select(1.0, 0.3, kind == KIND_DEAD);
     let phase = f32(tuft_seed(tuft.packed) % 97u) * 0.37 + f32(k) * 1.3;
-    let bend = grass_wind_bend(tuft.root.xz, strength, phase);
+    // Less of it, or none, behind a wall or a house upwind (`wind_open`).
+    let bend = grass_wind_bend(tuft.root.xz, strength, phase)
+        * wind_open(tuft.root + vec3<f32>(0.0, 0.2, 0.0));
     var world = rest;
     var normal = rested;
     if bend != 0.0 {

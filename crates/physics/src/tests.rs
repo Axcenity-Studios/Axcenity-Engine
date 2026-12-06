@@ -520,6 +520,33 @@ fn wind_pushes_only_parts_that_are_wind_affected() {
 }
 
 #[test]
+fn a_wall_upwind_keeps_the_wind_off_a_part_behind_it() {
+    // Climate stage 4: the wind blows toward +x; a wall stands upwind of
+    // one part and nothing of the other.
+    let mut world = World::new();
+    let workspace = world.workspace();
+    set(&mut world, workspace, "GlobalWind", vector(60.0, 0.0, 0.0));
+    // No gravity, so neither falls out from behind the wall.
+    set(&mut world, workspace, "Gravity", Value::Number(0.0));
+    let wall = part(&mut world, Vector3::new(-3.0, 50.0, 0.0), true);
+    set(&mut world, wall, "Size", vector(1.0, 12.0, 12.0));
+    let sheltered = part(&mut world, Vector3::new(0.0, 50.0, 0.0), false);
+    let open = part(&mut world, Vector3::new(0.0, 50.0, 40.0), false);
+    for id in [sheltered, open] {
+        set(&mut world, id, "WindAffected", Value::Bool(true));
+    }
+    let mut physics = Physics::new();
+    run(&mut physics, &mut world, 0.5, 60.0);
+    let behind = position(&world, sheltered).x;
+    let blown = position(&world, open).x;
+    assert!(blown > 1.0, "the open part is blown: {blown}");
+    assert!(
+        behind < blown * 0.3,
+        "behind the wall {behind}, in the open {blown}"
+    );
+}
+
+#[test]
 fn turning_wind_affected_off_stops_the_push() {
     let mut world = World::new();
     let workspace = world.workspace();

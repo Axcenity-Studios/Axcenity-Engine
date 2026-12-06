@@ -155,9 +155,10 @@ fn unit_or_zero(v: vec3<f32>) -> vec3<f32> {
 
 // Where `world` is bent by the frame's wind: `swayed_by` (sway.wgsl) at
 // this frame's time, by the corner's `foliage` data (`corner_foliage`):
-// its shares of the lean and the flutter.
+// its shares of the lean and the flutter, and by as much of the wind as
+// reaches it past what shelters it (lighting.wgsl's `wind_open`).
 fn swayed(world: vec3<f32>, sway: vec4<f32>, foliage: vec4<f32>) -> vec3<f32> {
-    return swayed_by(world, sway, frame.clock, foliage.yz);
+    return swayed_by(world, sway, frame.clock, foliage.yz, wind_open(world));
 }
 
 // Per draw item. Must match `InstanceRaw` in renderer.rs.
@@ -1697,8 +1698,9 @@ fn vs_motion(@builtin(vertex_index) index: u32, @location(0) position: vec3<f32>
     let world = vec4<f32>(swayed((model * vec4<f32>(posed.position, 1.0)).xyz, instance.sway,
         foliage), 1.0);
     let was = previous_corner(index, instance.skin, position);
-    let world_before = vec4<f32>(swayed_by((previous * vec4<f32>(was, 1.0)).xyz, instance.sway,
-        motion_view.previous_clock, foliage.yz), 1.0);
+    let rest_before = (previous * vec4<f32>(was, 1.0)).xyz;
+    let world_before = vec4<f32>(swayed_by(rest_before, instance.sway,
+        motion_view.previous_clock, foliage.yz, wind_open(rest_before)), 1.0);
     var out: MotionOut;
     // A deciduous leaf's fade comes `MOTION_SHEDS` up (the pass has no
     // material): a fallen one has no motion to give.

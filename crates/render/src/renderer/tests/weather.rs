@@ -207,6 +207,7 @@ fn weather_field_shelters_roof_and_manual_interior_from_snow() {
         cells: roof_cells,
         prints: None,
         far: None,
+        shelter: None,
     }));
     let sheltered_top = pixel_at(&mut renderer, &list, TOP);
     assert_eq!(
@@ -223,6 +224,7 @@ fn weather_field_shelters_roof_and_manual_interior_from_snow() {
         cells: forced_exterior,
         prints: None,
         far: None,
+        shelter: None,
     }));
     let forced_top = pixel_at(&mut renderer, &list, TOP);
     assert!(
@@ -239,6 +241,7 @@ fn weather_field_shelters_roof_and_manual_interior_from_snow() {
         cells: forced_interior,
         prints: None,
         far: None,
+        shelter: None,
     }));
     let interior_top = pixel_at(&mut renderer, &list, TOP);
     assert_eq!(
@@ -290,6 +293,7 @@ fn the_far_field_shelters_what_the_near_field_doesnt_reach() {
                 key: 1,
                 version: 1,
             }),
+            shelter: None,
         }
     };
     // The near field 40 units away: the far field's roof shelters the top.
@@ -360,6 +364,7 @@ fn floor_half_under_a_crown_with(
         cells,
         prints: None,
         far: None,
+        shelter: None,
     }));
     renderer.render(&list).unwrap();
     renderer.read_pixels()
@@ -510,6 +515,7 @@ fn terrain_ground_with(cell: impl Fn(f32) -> [f32; 4]) -> DrawList {
         cells,
         prints: None,
         far: None,
+        shelter: None,
     }));
     list
 }
@@ -722,6 +728,7 @@ fn rain_runs_down_a_trunk_under_its_crown() {
             cells: vec![[-1.0e9, canopy, 0.0, 0.0]; (size * size) as usize],
             prints: None,
             far: None,
+            shelter: None,
         }))
     };
     let mut list = block_on_floor();
@@ -768,6 +775,7 @@ fn snow_footprints_visibly_compact_snow() {
         cells: open,
         prints: None,
         far: None,
+        shelter: None,
     }));
     let untouched = pixel_at(&mut renderer, &list, TOP);
 
@@ -780,6 +788,7 @@ fn snow_footprints_visibly_compact_snow() {
         cells: stamped,
         prints: None,
         far: None,
+        shelter: None,
     }));
     let compressed = pixel_at(&mut renderer, &list, TOP);
     assert!(
@@ -892,6 +901,7 @@ fn snow_settles_round_a_plants_foot_and_not_up_its_side() {
         cells: vec![[0.0, 0.0, 0.0, 0.0]; (size * size) as usize],
         prints: None,
         far: None,
+        shelter: None,
     }));
     let snowy = [
         pixel_at(&mut renderer, &list, foot),
@@ -1061,6 +1071,7 @@ fn snow_lifts_nothing_under_shelter_and_draws_no_skirt_in_clear_weather() {
         cells: vec![[30.0, 0.0, 0.0, 0.0]; (size * size) as usize],
         prints: None,
         far: None,
+        shelter: None,
     }));
     let (sheltered, _) = above_the_block(&mut renderer, &list);
     assert_eq!(sheltered, sky, "no snow, no slab under a roof");
@@ -1104,6 +1115,7 @@ fn roof_over_everything() -> std::sync::Arc<crate::WeatherField> {
         cells: vec![[12.0, 0.0, 0.0, 0.0]; (size * size) as usize],
         prints: None,
         far: None,
+        shelter: None,
     })
 }
 
@@ -1402,6 +1414,7 @@ fn field_with_a_square_print(fill: f32, key: u64) -> crate::WeatherField {
             }),
         }),
         far: None,
+        shelter: None,
     }
 }
 

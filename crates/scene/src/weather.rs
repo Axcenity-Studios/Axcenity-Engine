@@ -42,6 +42,7 @@ mod leaves;
 mod prints;
 #[cfg(test)]
 mod prints_tests;
+mod shelter;
 mod trodden;
 
 /// The most raindrops and snowflakes falling at once, at Intensity 1.
@@ -914,6 +915,10 @@ pub(crate) struct WeatherState {
     /// Leaves falling from the crowns round the camera and lying under
     /// them (a Season's `FallingLeaves`).
     leaves: leaves::FallingLeaves,
+    /// Where the wind is kept off round the camera, behind what stands
+    /// upwind ([`shelter`]): it slows the drops, flakes and leaves there,
+    /// and the plants sway less (`WeatherField::shelter`).
+    shelter: Option<shelter::ShelterGrid>,
 }
 
 impl WeatherState {
@@ -980,10 +985,16 @@ impl WeatherState {
 
         let wind = global_wind(world);
         self.wind = wind;
+        let camera = self.last_camera.get().unwrap_or(Vec3::ZERO);
+        // The wind each drop feels where it is: less behind what shelters
+        // it (last frame's shelter: it's worked out after the sky grid).
+        let shelter = self.shelter.as_ref();
+        let wind_at = |position: Vec3| shelter.map_or(wind, |s| s.wind_at(wind, position));
         if now.rain > 0.0 {
             fill(&mut self.drops, MOST_DROPS, random);
             for drop in &mut self.drops {
-                let velocity = wind - Vec3::Y * RAIN_SPEED * drop.speed;
+                let blown = wind_at(around(drop.position, camera));
+                let velocity = blown - Vec3::Y * RAIN_SPEED * drop.speed;
                 drop.position = (drop.position + velocity * seconds).rem_euclid(BOX);
             }
         }
@@ -995,7 +1006,8 @@ impl WeatherState {
             fill(&mut self.flakes, MOST_FLAKES, random);
             self.clock += seconds;
             for flake in &mut self.flakes {
-                let velocity = flake_velocity(flake, self.clock, wind);
+                let blown = wind_at(around(flake.position, camera));
+                let velocity = flake_velocity(flake, self.clock, blown);
                 flake.position = (flake.position + velocity * seconds).rem_euclid(BOX);
             }
         }
@@ -1003,17 +1015,22 @@ impl WeatherState {
         // Leaves fall and lie on what the sky grid finds, and the litter
         // keeps out from under roofs by the field.
         let fall = leaves::LeafFall::of(world);
-        let weather_active = now.rain > 0.0
+        let weathering = now.rain > 0.0
             || now.snow > 0.0
             || now.wetness > 0.0
             || now.cover > 0.0
             || fall.wanted()
             || !self.leaves.is_empty();
-        if !weather_active {
+        // The wind alone needs the sky grid too, for the shelter plants
+        // sway by.
+        let windy =
+            self.occlusion_enabled && Vec3::new(wind.x, 0.0, wind.z).length() >= shelter::CALM;
+        if !weathering && !windy {
             self.leaves.clear();
             self.prints.clear();
             self.interiors.clear();
             self.volumes.clear();
+            self.shelter = None;
             self.field = None;
             return;
         }
@@ -1026,7 +1043,6 @@ impl WeatherState {
         self.update_splashes(seconds, now.rain, random, surfaces);
 
         // Update sky-visibility grid around the camera when occlusion is enabled.
-        let camera = self.last_camera.get().unwrap_or(Vec3::ZERO);
         let origin = [
             (camera.x.floor() as i32) - (FIELD_SIZE as i32 / 2),
             (camera.z.floor() as i32) - (FIELD_SIZE as i32 / 2),
@@ -1038,20 +1054,38 @@ impl WeatherState {
             grid.recenter(origin, camera.y);
             let passers = self.prints.passers();
             grid.update(surfaces, &passers);
-            let far_origin = far::far_origin(camera);
-            let far = self
-                .far_grid
-                .get_or_insert_with(|| far::FarGrid::new(far_origin));
-            far.recenter(far_origin);
-            far.update(surfaces, camera, &passers);
+            // What stands upwind of each cell, from its ground.
+            let shelter = self
+                .shelter
+                .get_or_insert_with(|| shelter::ShelterGrid::new(origin));
+            shelter.recenter(origin);
+            let roofs = &grid.roof_y;
+            shelter.update(surfaces, wind, &|cell| {
+                Some(roofs[cell]).filter(|&y| y > OPEN_SKY_Y * 0.5)
+            });
+            if weathering {
+                let far_origin = far::far_origin(camera);
+                let far = self
+                    .far_grid
+                    .get_or_insert_with(|| far::FarGrid::new(far_origin));
+                far.recenter(far_origin);
+                far.update(surfaces, camera, &passers);
+            }
         } else {
             self.far_grid = None;
+            self.shelter = None;
         }
 
         self.update_drips(seconds, now.rain, random);
         let grid = self.sky_grid.as_ref().filter(|_| self.occlusion_enabled);
-        self.leaves
-            .update(seconds, &fall, wind, camera, grid, random);
+        self.leaves.update(
+            seconds,
+            &fall,
+            (wind, self.shelter.as_ref()),
+            camera,
+            grid,
+            random,
+        );
 
         // What touches the snow presses it, and old prints fill in.
         if target.footprints && now.cover > 0.05 {
@@ -1174,10 +1208,12 @@ impl WeatherState {
     /// where one cell's top stands [`DRIP_LEDGE`] or more over the next's.
     fn update_drips(&mut self, seconds: f32, rain: f32, random: &mut Random) {
         let level_wind = Vec3::new(self.wind.x, 0.0, self.wind.z) * 0.12;
+        let shelter = self.shelter.as_ref();
         let mut landed = Vec::new();
         for drip in &mut self.drips {
             drip.speed += DRIP_GRAVITY * seconds;
-            drip.position += (level_wind - Vec3::Y * drip.speed) * seconds;
+            let blown = shelter.map_or(level_wind, |s| s.wind_at(level_wind, drip.position));
+            drip.position += (blown - Vec3::Y * drip.speed) * seconds;
             if drip.position.y <= drip.floor {
                 landed.push(Vec3::new(drip.position.x, drip.floor, drip.position.z));
             }
@@ -1329,6 +1365,11 @@ impl WeatherState {
             .filter(|_| self.occlusion_enabled)
             .map(|far| far.field(&self.manual_mask, self.mask_changed));
         self.mask_changed = false;
+        let shelter = self
+            .shelter
+            .as_mut()
+            .filter(|shelter| shelter.origin() == origin)
+            .and_then(|shelter| shelter.field());
         WeatherField {
             origin: [origin[0] as f32, origin[1] as f32],
             cell_size: FIELD_CELL_SIZE,
@@ -1336,6 +1377,7 @@ impl WeatherState {
             cells,
             prints,
             far,
+            shelter,
         }
     }
 
@@ -1388,6 +1430,13 @@ impl WeatherState {
                     || now != Eased::settled(&Target::of(world))
             }
         }
+    }
+
+    /// The wind at `position`: less, or none, behind what shelters it.
+    pub(crate) fn wind_at(&self, position: Vec3) -> Vec3 {
+        self.shelter
+            .as_ref()
+            .map_or(self.wind, |shelter| shelter.wind_at(self.wind, position))
     }
 
     /// True when a precipitation drop at `position` is occluded by a roof,
@@ -1506,10 +1555,11 @@ impl WeatherState {
                 let near = ((distance - look.near.0) / (look.near.1 - look.near.0)).clamp(0.0, 1.0);
                 // Each lies along the way it falls as the camera sees it: a
                 // streak of rain, and a flake's little blur.
+                let blown = self.wind_at(position);
                 let velocity = if look.streak {
-                    self.wind - Vec3::Y * RAIN_SPEED * drop.speed
+                    blown - Vec3::Y * RAIN_SPEED * drop.speed
                 } else {
-                    flake_velocity(drop, self.clock, self.wind)
+                    flake_velocity(drop, self.clock, blown)
                 };
                 let rotation_degrees = velocity.dot(right).atan2(-velocity.dot(up)).to_degrees();
                 // Faster drops leave longer streaks. Flakes differ more in
@@ -1577,6 +1627,11 @@ impl WeatherState {
                 if self.is_drop_occluded(position) {
                     continue;
                 }
+                // None runs behind a wall, out of the wind.
+                let open = 1.0 - self.shelter.as_ref().map_or(0.0, |s| s.at(position));
+                if open <= 0.05 {
+                    continue;
+                }
                 let flat = Vec3::new(position.x - eye.x, 0.0, position.z - eye.z);
                 let out = (flat / (BOX * 0.5)).length().min(1.0);
                 let distance = (position - eye).length();
@@ -1587,6 +1642,7 @@ impl WeatherState {
                     rotation_degrees,
                     color: [1.0; 3],
                     opacity: 0.2
+                        * open
                         * drift.sqrt()
                         * (0.35 + 0.65 * (turns * 7.0).fract())
                         * (1.0 - out * out)
@@ -2526,6 +2582,58 @@ mod tests {
         assert_eq!(settled(&world).lightning, 1.0, "held to 1");
         set(&mut world, weather, "Enabled", Value::Bool(false));
         assert_eq!(settled(&world).lightning, 0.0);
+    }
+
+    #[test]
+    fn the_wind_alone_finds_what_shelters_the_ground_behind_a_wall() {
+        // No weather at all, only the wind (toward +x) and a wall at x = 0
+        // three units high on ground at 0.
+        let mut world = World::new();
+        let mut surfaces = |skip: Option<InstanceId>, paths: &[(Vector3, Vector3)]| {
+            let walls = shelter::wall(skip, paths);
+            paths
+                .iter()
+                .zip(walls)
+                .map(|(&(from, to), wall)| {
+                    let down = from.x == to.x && from.z == to.z && to.y < from.y;
+                    if down {
+                        Some(SurfaceHit {
+                            position: Vector3::new(from.x, 0.0, from.z),
+                            normal: Vector3::new(0.0, 1.0, 0.0),
+                            plant: None,
+                        })
+                    } else {
+                        wall
+                    }
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut random = Random::default();
+        let mut state = WeatherState::default();
+        state.note_camera(view(Vec3::new(0.0, 2.0, 0.0)));
+        state.update(&world, 0.016, &mut random, &mut surfaces);
+        assert!(state.field().is_none(), "nothing to do in still air");
+
+        world
+            .set_property(
+                world.workspace(),
+                "GlobalWind",
+                Value::Vector3(Vector3::new(20.0, 0.0, 0.0)),
+            )
+            .unwrap();
+        for _ in 0..40 {
+            state.update(&world, 0.016, &mut random, &mut surfaces);
+        }
+        let field = state.field().expect("a field for the plants to sway by");
+        let shelter = field.shelter.as_ref().expect("with the shelter in it");
+        assert_eq!(shelter.cells.len() * 2, field.cells.len());
+        let behind = Vec3::new(1.5, 0.5, 0.5);
+        let open = Vec3::new(-6.5, 0.5, 0.5);
+        assert!(field.wind_open(behind) < 0.2, "{}", field.wind_open(behind));
+        assert_eq!(field.wind_open(open), 1.0);
+        assert!(state.wind_at(behind).x < 4.0);
+        assert_eq!(state.wind_at(open).x, 20.0);
+        assert!(state.look().is_some_and(|look| look.is_clear()));
     }
 
     #[test]

@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "renderer"
+title = "Wind shelter: walls and houses keep the wind off, and leaves blow along the ground"
+details = "What stands upwind (a wall, a house, a hedge) now keeps the wind off what's behind it: plants and grass sway less or stand still there, rain and snow fall straighter, particles drift less, and WindAffected parts aren't pushed. Fallen leaves blow along open ground in gusts, tumble and hop, pile up against kerbs and walls, and lie still in their lee; a strong wind lifts more of them off the leaf litter."
+features = ["renderer.weather"]
+prs = []

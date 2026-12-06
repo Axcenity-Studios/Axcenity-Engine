@@ -4,6 +4,14 @@
 //! ground under them, where they lie a while and fade into the litter the
 //! terrain shows (lighting.wgsl's `leaf_litter`). Their colours follow how
 //! far the leaves have turned (`LeafColor`).
+//!
+//! Stage 4 (2026-12-06): the wind moves them on the ground too. Where it
+//! blows hard enough, lying leaves slide and tumble along flat ground in
+//! gusts that roll downwind, now and then hop up into it, and pile against
+//! a step or a wall they can't climb; where the wind blows over the
+//! litter, more are picked up from it. Behind what shelters them (a wall,
+//! a house, a hedge upwind: `shelter.rs`) the wind doesn't reach them and
+//! they lie still, as falling ones drop straight down there.
 
 use std::sync::{Arc, OnceLock};
 
@@ -12,6 +20,7 @@ use axcenity_render::glam::Vec3;
 use axcenity_render::{FlipbookFrame, Sprite, TextureSource};
 
 use super::SkyGrid;
+use super::shelter::ShelterGrid;
 use crate::particles::Random;
 
 /// The most leaves in the air and lying at once.
@@ -33,6 +42,24 @@ const SIZE: (f32, f32) = (0.22, 0.38);
 /// Seconds a leaf lies before it fades into the litter, and the fade.
 const LIES: f32 = 14.0;
 const FADES: f32 = 3.0;
+/// The wind (units a second, past any shelter) at which a lying leaf of
+/// average grip starts to slide (about 2.5 m/s), how fast it goes for each
+/// unit a second over that, and at how many times that wind it hops up.
+const SLIDES_AT: f32 = 8.0;
+const SLIDE: f32 = 0.35;
+const HOPS_AT: f32 = 1.8;
+/// How fast a hop throws a leaf up (units a second), and how quickly
+/// that dies away (a second).
+const HOP: f32 = 3.0;
+const HOP_FADES: f32 = 4.0;
+/// The highest step (units) a sliding leaf rides up; higher stops it.
+const STEP: f32 = 0.4;
+/// Leaves picked up off the litter a second, at `LeafLitter` 1 and twice
+/// the sliding wind; at most this share of `MOST_LEAVES` lie blown at once.
+const PICKED_UP: f32 = 24.0;
+const MOST_PICKED: f32 = 0.5;
+/// Seconds a leaf picked up off the litter takes to show.
+const SHOWS: f32 = 0.6;
 
 /// One leaf.
 #[derive(Clone, Copy, Debug)]
@@ -51,6 +78,14 @@ pub(crate) struct Leaf {
     color: [f32; 3],
     /// Seconds since it landed, `None` while it's in the air.
     pub(crate) lying: Option<f32>,
+    /// How hard it holds to the ground (about 1): the wind it takes to
+    /// slide it, as a share of [`SLIDES_AT`].
+    grip: f32,
+    /// How fast a hop still lifts it, units a second.
+    rise: f32,
+    /// Seconds since it was picked up off the litter, `None` for one that
+    /// fell from a crown (shown at once).
+    picked: Option<f32>,
 }
 
 /// What the Season says about falling leaves.
@@ -106,6 +141,8 @@ pub(crate) struct FallingLeaves {
     pub(crate) leaves: Vec<Leaf>,
     /// A share of a leaf carried over to the next update.
     debt: f32,
+    /// And of a leaf picked up off the litter.
+    picked_debt: f32,
     clock: f32,
 }
 
@@ -125,16 +162,18 @@ impl FallingLeaves {
     pub(crate) fn clear(&mut self) {
         self.leaves.clear();
         self.debt = 0.0;
+        self.picked_debt = 0.0;
     }
 
     /// Lets leaves go from the crowns in `grid` round `eye` by `fall`,
-    /// moves them on `wind` for `seconds`, and lays them on the ground the
-    /// grid knows.
+    /// moves them on the wind for `seconds` (the open wind, less what
+    /// `shelter` keeps off), lays them on the ground the grid knows, slides
+    /// them along it in the wind, and picks more up off the litter.
     pub(crate) fn update(
         &mut self,
         seconds: f32,
         fall: &LeafFall,
-        wind: Vec3,
+        (wind, shelter): (Vec3, Option<&ShelterGrid>),
         eye: Vec3,
         grid: Option<&SkyGrid>,
         random: &mut Random,
@@ -144,6 +183,11 @@ impl FallingLeaves {
             self.clear();
             return;
         };
+        let wind_at = |position: Vec3| {
+            let blown = shelter.map_or(wind, |shelter| shelter.wind_at(wind, position));
+            Vec3::new(blown.x, 0.0, blown.z)
+        };
+        self.pick_up(seconds, fall, (wind, shelter), eye, grid, random);
         // New leaves, from crowns near the camera.
         self.debt += fall.falling * LEAVES_A_SECOND * seconds;
         while self.debt >= 1.0 {
@@ -181,17 +225,58 @@ impl FallingLeaves {
             }
         }
 
-        // Fall, swing and spin; settle on the ground.
+        // Fall, swing and spin; settle on the ground; slide and hop along
+        // it in the wind.
         let clock = self.clock;
         for leaf in &mut self.leaves {
-            if let Some(lying) = &mut leaf.lying {
-                *lying += seconds;
+            if let Some(picked) = &mut leaf.picked {
+                *picked += seconds;
+            }
+            if let Some(lying) = leaf.lying {
+                let blown = wind_at(leaf.position);
+                let felt = blown.length() * gust(leaf.position, wind, clock);
+                let slides_at = SLIDES_AT * leaf.grip;
+                if felt <= slides_at {
+                    leaf.lying = Some(lying + seconds);
+                    continue;
+                }
+                if felt > slides_at * HOPS_AT && random.next() < seconds * 1.5 {
+                    // Caught by a gust: up into the wind.
+                    leaf.lying = None;
+                    leaf.rise = HOP * (0.5 + random.next());
+                    continue;
+                }
+                // Sliding and tumbling along, a little off the wind's line.
+                let heading = blown / blown.length().max(1e-3);
+                let across = Vec3::new(-heading.z, 0.0, heading.x)
+                    * (clock * leaf.swing + leaf.phase).sin()
+                    * 0.3;
+                let speed = (felt - slides_at) * SLIDE;
+                let to = leaf.position + (heading + across) * speed * seconds;
+                match grid.ground_at(to.x, to.z) {
+                    // A step too high (a kerb, a wall's foot): it stays
+                    // against it, as leaves pile up there.
+                    Some(ground) if ground > leaf.position.y - 0.03 + STEP => {}
+                    // Ground that falls away: off the edge it goes.
+                    Some(ground) if ground < leaf.position.y - 0.03 - STEP => {
+                        leaf.position = to;
+                        leaf.lying = None;
+                    }
+                    Some(ground) => {
+                        leaf.position = Vec3::new(to.x, ground + 0.03, to.z);
+                        leaf.spin += leaf.spin_rate * 0.4 * speed.min(4.0) * seconds;
+                        // A moving leaf isn't fading into the litter.
+                        leaf.lying = Some(lying.min(LIES * 0.5));
+                    }
+                    None => leaf.position = to,
+                }
                 continue;
             }
             let swing = (clock * leaf.swing + leaf.phase).sin();
             let across = Vec3::new(leaf.phase.cos(), 0.0, leaf.phase.sin()) * swing * SWING;
-            let velocity = Vec3::new(wind.x, 0.0, wind.z) * CATCHES_WIND + across
-                - Vec3::Y * leaf.sink * (0.8 + 0.4 * swing.abs());
+            leaf.rise = (leaf.rise - HOP_FADES * seconds).max(0.0);
+            let velocity = wind_at(leaf.position) * CATCHES_WIND + across
+                - Vec3::Y * (leaf.sink * (0.8 + 0.4 * swing.abs()) - leaf.rise);
             leaf.position += velocity * seconds;
             leaf.spin += leaf.spin_rate * seconds;
             if let Some(ground) = grid.ground_at(leaf.position.x, leaf.position.z)
@@ -199,6 +284,7 @@ impl FallingLeaves {
             {
                 leaf.position.y = ground + 0.03;
                 leaf.lying = Some(0.0);
+                leaf.rise = 0.0;
             }
         }
         self.leaves.retain(|leaf| {
@@ -227,6 +313,8 @@ impl FallingLeaves {
                     // Tumbling: edge on and face on in turn.
                     None => ((leaf.spin * 0.7).to_radians().cos().abs(), 1.0),
                 };
+                // One picked up off the litter shows as it comes out of it.
+                let opacity = opacity * leaf.picked.map_or(1.0, |picked| (picked / SHOWS).min(1.0));
                 let row = ((1.0 - squash) * (LEAF_ROWS - 1) as f32).round() as u32;
                 Sprite {
                     position: leaf.position,
@@ -278,6 +366,85 @@ fn new_leaf(position: Vec3, fall: &LeafFall, random: &mut Random) -> Leaf {
         size: SIZE.0 + (SIZE.1 - SIZE.0) * random.next(),
         color: color.map(|c| (c * shade).min(1.0)),
         lying: None,
+        grip: 0.7 + 0.6 * random.next(),
+        rise: 0.0,
+        picked: None,
+    }
+}
+
+/// How hard the wind gusts at `position` now, about 0.4 to 1.6 times its
+/// speed: bands across the wind rolling downwind with it, and a slower
+/// swell, so patches of leaves go together and then lie still again.
+fn gust(position: Vec3, wind: Vec3, clock: f32) -> f32 {
+    let level = Vec3::new(wind.x, 0.0, wind.z);
+    let speed = level.length();
+    if speed < 1e-3 {
+        return 1.0;
+    }
+    let along = position.dot(level / speed);
+    let across = position.dot(Vec3::new(-level.z, 0.0, level.x) / speed);
+    let band = (along * 0.18 - clock * speed * 0.18 + (across * 0.07).sin() * 2.0).sin();
+    let swell = (clock * 0.23 + along * 0.02).sin();
+    (1.0 + 0.45 * band + 0.15 * swell).max(0.0)
+}
+
+impl FallingLeaves {
+    /// Picks leaves up off the litter (`fall.litter`) round `eye` where
+    /// the wind, past any shelter, blows hard enough to slide them: they
+    /// come up out of the litter lying, and the wind takes them on.
+    fn pick_up(
+        &mut self,
+        seconds: f32,
+        fall: &LeafFall,
+        (wind, shelter): (Vec3, Option<&ShelterGrid>),
+        eye: Vec3,
+        grid: &SkyGrid,
+        random: &mut Random,
+    ) {
+        let level = Vec3::new(wind.x, 0.0, wind.z).length();
+        let windy = ((level - SLIDES_AT) / SLIDES_AT).clamp(0.0, 1.0);
+        let picked = self
+            .leaves
+            .iter()
+            .filter(|leaf| leaf.picked.is_some())
+            .count();
+        if fall.litter <= 0.0
+            || windy <= 0.0
+            || picked as f32 >= MOST_LEAVES as f32 * MOST_PICKED
+            || self.leaves.len() >= MOST_LEAVES
+        {
+            self.picked_debt = 0.0;
+            return;
+        }
+        self.picked_debt += fall.litter * windy * PICKED_UP * seconds;
+        while self.picked_debt >= 1.0 {
+            self.picked_debt -= 1.0;
+            // A few tries for open ground the wind reaches, nearer the
+            // camera more often.
+            for _ in 0..4 {
+                let out = random.next() * random.next().sqrt() * REACH;
+                let turn = random.next() * std::f32::consts::TAU;
+                let (x, z) = (eye.x + out * turn.cos(), eye.z + out * turn.sin());
+                let Some(ground) = grid.ground_at(x, z) else {
+                    continue;
+                };
+                let at = Vec3::new(x, ground + 0.03, z);
+                if shelter.is_some_and(|shelter| shelter.at(at) > 0.5) {
+                    continue;
+                }
+                // Litter's leaves: turned or brown, not green.
+                let litter = LeafFall {
+                    turned: 1.0,
+                    fallen: 1.0,
+                    ..*fall
+                };
+                let mut leaf = new_leaf(at, &litter, random);
+                leaf.lying = Some(0.0);
+                leaf.picked = Some(0.0);
+                self.leaves.push(leaf);
+                break;
+            }
+        }
     }
 }
 
@@ -407,7 +574,14 @@ mod tests {
         };
         let eye = Vec3::new(0.0, 2.0, 0.0);
         for _ in 0..60 {
-            leaves.update(0.1, &fall, Vec3::ZERO, eye, Some(&grid), &mut random);
+            leaves.update(
+                0.1,
+                &fall,
+                (Vec3::ZERO, None),
+                eye,
+                Some(&grid),
+                &mut random,
+            );
         }
         assert!(leaves.leaves.len() > 50, "{}", leaves.leaves.len());
         // They let go over the crown, so they're on its side.
@@ -435,7 +609,7 @@ mod tests {
             blown.update(
                 0.1,
                 &fall,
-                Vec3::new(-6.0, 0.0, 0.0),
+                (Vec3::new(-6.0, 0.0, 0.0), None),
                 eye,
                 Some(&grid),
                 &mut random,
@@ -446,9 +620,152 @@ mod tests {
         // When none fall, those lying fade and are gone.
         let still = LeafFall::default();
         for _ in 0..250 {
-            leaves.update(0.1, &still, Vec3::ZERO, eye, Some(&grid), &mut random);
+            leaves.update(
+                0.1,
+                &still,
+                (Vec3::ZERO, None),
+                eye,
+                Some(&grid),
+                &mut random,
+            );
         }
         assert!(leaves.is_empty());
+    }
+
+    /// A leaf lying at `x` (z 0.5) on the ground at 0.
+    fn lying_at(x: f32, random: &mut Random) -> Leaf {
+        let mut leaf = new_leaf(Vec3::new(x, 0.03, 0.5), &LeafFall::default(), random);
+        leaf.lying = Some(0.0);
+        leaf.grip = 1.0;
+        leaf
+    }
+
+    #[test]
+    fn the_wind_slides_leaves_along_open_ground_but_not_behind_a_wall() {
+        // Toward +x: the wall at x = 0 shelters what lies just past it.
+        let wind = Vec3::new(30.0, 0.0, 0.0);
+        let shelter = super::super::shelter::sheltered_grid(wind);
+        let grid = grove();
+        let mut random = Random::default();
+        let mut leaves = FallingLeaves {
+            leaves: vec![lying_at(-20.5, &mut random), lying_at(1.5, &mut random)],
+            ..FallingLeaves::default()
+        };
+        let calm = LeafFall::default();
+        for _ in 0..30 {
+            leaves.update(
+                0.1,
+                &calm,
+                (wind, Some(&shelter)),
+                Vec3::Y,
+                Some(&grid),
+                &mut random,
+            );
+        }
+        let [open, behind] = [leaves.leaves[0], leaves.leaves[1]];
+        assert!(
+            open.position.x > -18.0,
+            "the open one is blown on: {:?}",
+            open.position
+        );
+        assert!(
+            (behind.position.x - 1.5).abs() < 1e-4 && behind.lying.is_some(),
+            "the one behind the wall lies still: {:?}",
+            behind.position
+        );
+
+        // In a light breeze none of them stirs.
+        let mut still = FallingLeaves {
+            leaves: vec![lying_at(-20.5, &mut random)],
+            ..FallingLeaves::default()
+        };
+        for _ in 0..30 {
+            still.update(
+                0.1,
+                &calm,
+                (Vec3::X * 3.0, None),
+                Vec3::Y,
+                Some(&grid),
+                &mut random,
+            );
+        }
+        assert!((still.leaves[0].position.x + 20.5).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_step_stops_a_sliding_leaf_and_the_wind_picks_up_the_litter() {
+        let wind = Vec3::new(30.0, 0.0, 0.0);
+        let mut grid = grove();
+        let size = super::super::FIELD_SIZE;
+        // A kerb a unit high from x = -15 on.
+        for cell in 0..size * size {
+            if (cell % size) as f32 - 32.0 >= -15.0 {
+                grid.roof_y[cell] = 1.0;
+            }
+        }
+        let mut random = Random::default();
+        let mut leaves = FallingLeaves {
+            leaves: vec![lying_at(-17.5, &mut random)],
+            ..FallingLeaves::default()
+        };
+        let calm = LeafFall::default();
+        // A wind that slides it in gusts but never lifts it.
+        let breeze = Vec3::new(SLIDES_AT * 1.1, 0.0, 0.0);
+        for _ in 0..100 {
+            leaves.update(
+                0.1,
+                &calm,
+                (breeze, None),
+                Vec3::Y,
+                Some(&grid),
+                &mut random,
+            );
+        }
+        let leaf = leaves.leaves[0];
+        assert!(leaf.position.x > -17.0, "it slides: {:?}", leaf.position);
+        assert!(
+            leaf.position.x < -15.0,
+            "it piles against the kerb: {:?}",
+            leaf.position
+        );
+
+        // Litter on the ground, a wall upwind of half of it: the wind
+        // picks leaves up only where it reaches.
+        let shelter = super::super::shelter::sheltered_grid(wind);
+        let litter = LeafFall {
+            litter: 1.0,
+            ..LeafFall::default()
+        };
+        let mut picked = FallingLeaves::default();
+        let flat = grove();
+        picked.update(
+            1.0,
+            &litter,
+            (wind, Some(&shelter)),
+            Vec3::Y,
+            Some(&flat),
+            &mut random,
+        );
+        assert!(picked.leaves.len() > 5, "{}", picked.leaves.len());
+        assert!(picked.leaves.iter().all(|leaf| leaf.picked.is_some()));
+        assert!(
+            picked
+                .leaves
+                .iter()
+                .all(|leaf| shelter.at(leaf.position) <= 0.5),
+            "none come up out of the wind"
+        );
+        // And none in calm.
+        let mut calm_litter = FallingLeaves::default();
+        calm_litter.update(
+            1.0,
+            &litter,
+            (Vec3::ZERO, None),
+            Vec3::Y,
+            Some(&flat),
+            &mut random,
+        );
+        assert!(calm_litter.is_empty());
     }
 
     #[test]
@@ -464,7 +781,7 @@ mod tests {
             leaves.update(
                 0.1,
                 &fall,
-                Vec3::ZERO,
+                (Vec3::ZERO, None),
                 Vec3::Y,
                 Some(&grid),
                 &mut Random::default(),
@@ -474,7 +791,7 @@ mod tests {
         leaves.update(
             0.1,
             &fall,
-            Vec3::ZERO,
+            (Vec3::ZERO, None),
             Vec3::Y,
             None,
             &mut Random::default(),

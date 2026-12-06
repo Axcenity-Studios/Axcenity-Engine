@@ -1668,6 +1668,25 @@ pub struct WeatherField {
     /// The coarser field past this one ([`WeatherFar`]), so drifts and
     /// shelter show at any distance.
     pub far: Option<WeatherFar>,
+    /// Where the wind is kept off round the camera ([`WindShelter`]), over
+    /// the same cells as this field's. `None` in calm, and then all the
+    /// wind blows everywhere.
+    pub shelter: Option<WindShelter>,
+}
+
+/// Shelter from the wind (climate stage 4, 2026-12-06): how much of the
+/// wind each [`WeatherField`] cell is out of, behind a wall, a house or a
+/// hedge upwind of it, and up to what height. Plants and grass sway less
+/// there (lighting.wgsl's `wind_open`). Two cells to an entry: each its
+/// shelter (0 to 1) and the world height it reaches up to.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WindShelter {
+    /// The field's cells, row-major, two to an entry (so half as many).
+    pub cells: Arc<Vec<[f32; 4]>>,
+    /// Which shelter this is (one per host) and how many times its cells
+    /// have changed: the renderer writes them again only when either does.
+    pub key: u64,
+    pub version: u64,
 }
 
 /// The far weather field (2026-12-06): the same cells as a
@@ -1707,6 +1726,45 @@ impl WeatherFar {
 }
 
 impl WeatherField {
+    /// How much of the wind blows at world `position`, 0 to 1, by its
+    /// [`WindShelter`]: as lighting.wgsl's `wind_open` works it out (keep
+    /// them matching), for what bends plants on the CPU's say (the ray
+    /// traced copies of swaying items). 1 without shelter.
+    pub fn wind_open(&self, position: Vec3) -> f32 {
+        const EDGE: f32 = 4.0;
+        let Some(shelter) = self.shelter.as_ref() else {
+            return 1.0;
+        };
+        let size = self.size as i32;
+        if size <= 0 || self.cell_size <= 0.0 || shelter.cells.len() * 2 != (size * size) as usize {
+            return 1.0;
+        }
+        let gx = (position.x - self.origin[0]) / self.cell_size - 0.5;
+        let gz = (position.z - self.origin[1]) / self.cell_size - 0.5;
+        let edge = gx.min(gz).min((size - 1) as f32 - gx.max(gz));
+        let fade = (edge / EDGE).clamp(0.0, 1.0);
+        if fade <= 0.0 || !fade.is_finite() {
+            return 1.0;
+        }
+        let cell = |ix: i32, iz: i32| {
+            let index = (iz.clamp(0, size - 1) * size + ix.clamp(0, size - 1)) as usize;
+            let entry = shelter.cells[index / 2];
+            let (kept, top) = if index.is_multiple_of(2) {
+                (entry[0], entry[1])
+            } else {
+                (entry[2], entry[3])
+            };
+            let t = ((position.y - (top - 0.5)) / 2.5).clamp(0.0, 1.0);
+            kept * (1.0 - t * t * (3.0 - 2.0 * t))
+        };
+        let (x0, z0) = (gx.floor(), gz.floor());
+        let (tx, tz) = (gx - x0, gz - z0);
+        let (x0, z0) = (x0 as i32, z0 as i32);
+        let s0 = cell(x0, z0) + (cell(x0 + 1, z0) - cell(x0, z0)) * tx;
+        let s1 = cell(x0, z0 + 1) + (cell(x0 + 1, z0 + 1) - cell(x0, z0 + 1)) * tx;
+        1.0 - (s0 + (s1 - s0) * tz).clamp(0.0, 1.0) * fade
+    }
+
     /// True when the field has valid dimensions and matching cell data.
     pub fn is_valid(&self) -> bool {
         self.size > 0
