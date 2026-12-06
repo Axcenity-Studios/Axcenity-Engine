@@ -835,18 +835,37 @@ pub fn embedded_cooked_done(project: &Path, model: &str) -> bool {
     })
 }
 
-/// The average of about 4,096 pixels spread over `rgba` (every pixel of a
-/// small image), for telling what a map holds at a glance.
-pub fn sampled_average(rgba: &[u8]) -> [u8; 4] {
+/// The average of about 4,096 pixels spread over `rgba` (`width` a row;
+/// every pixel of a small image), for telling what a map holds at a
+/// glance. The pixels follow the R2 sequence over the picture, as the
+/// renderer's `spread_pixels` does: before 2026-12-06 this read every
+/// `pixels / 4096`th pixel in order, which on a 2048-wide picture is only
+/// columns 0 and 1024 (on a leaf atlas, the gaps between its cells).
+pub fn sampled_average(rgba: &[u8], width: u32) -> [u8; 4] {
+    const SAMPLES: usize = 4096;
+    // 1/g and 1/g² for g the plastic number, the root of g³ = g + 1.
+    const STEP: [f64; 2] = [0.754_877_666_246_693, 0.569_840_290_998_053];
     let pixels = rgba.as_chunks::<4>().0;
-    let step = (pixels.len() / 4096).max(1);
+    let width = (width as usize).clamp(1, pixels.len().max(1));
+    let height = pixels.len() / width;
     let mut sums = [0u64; 4];
     let mut count = 0u64;
-    for pixel in pixels.iter().step_by(step) {
+    let mut add = |pixel: &[u8; 4]| {
         for (sum, &value) in sums.iter_mut().zip(pixel) {
             *sum += u64::from(value);
         }
         count += 1;
+    };
+    if pixels.len() <= SAMPLES || height == 0 {
+        pixels.iter().for_each(&mut add);
+    } else {
+        for i in 0..SAMPLES {
+            let at = |step: f64, size: usize| {
+                let unit = (0.5 + step * i as f64).fract();
+                ((unit * size as f64) as usize).min(size - 1)
+            };
+            add(&pixels[at(STEP[1], height) * width + at(STEP[0], width)]);
+        }
     }
     sums.map(|sum| (sum / count.max(1)) as u8)
 }
@@ -859,6 +878,22 @@ pub fn has_alpha(rgba: &[u8]) -> bool {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    #[test]
+    fn the_sampled_average_sees_a_whole_atlas_not_a_few_columns() {
+        // A 2048 × 2048 atlas: white cells with black gaps every 512
+        // columns. Reading every 1024th pixel saw only the gaps.
+        let (width, height) = (2048usize, 2048usize);
+        let mut rgba = vec![255u8; width * height * 4];
+        for y in 0..height {
+            for x in (0..width).filter(|x| x % 512 < 16) {
+                rgba[(y * width + x) * 4..][..3].fill(0);
+            }
+        }
+        let [red, ..] = sampled_average(&rgba, width as u32);
+        // 1 - 16/512 of the picture is white: about 247.
+        assert!((240..=252).contains(&red), "{red}");
+    }
 
     fn checker(width: u32, height: u32) -> CookedTexture {
         let levels = (0..CookedTexture::level_count(width, height))

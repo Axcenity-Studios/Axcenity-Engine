@@ -18,6 +18,7 @@
 //! since the advice was made is left alone. How each rule decides:
 //! `docs/editor/performance-advisor.md`.
 
+mod look;
 mod panel;
 mod rules;
 mod watch;
@@ -25,12 +26,16 @@ mod watch;
 #[cfg(test)]
 mod tests;
 
+use std::sync::Arc;
 use std::time::Duration;
 
-use axcenity_assets::LodReport;
+use axcenity_assets::{LodReport, LookReport, SkyImage};
 use axcenity_core::{InstanceId, Value, World};
 use axcenity_render::RenderStats;
 
+pub use look::{
+    ALBEDO_BRIGHTEST, ALBEDO_DARKEST, ALBEDO_SATURATION, FLAT_ROUGHNESS_MATERIALS, SUN_SKY_DEGREES,
+};
 pub use panel::{Advisor, AdvisorAction};
 pub use rules::{
     DRAW_CALLS_HIGH, DRAW_CALLS_MANY, HITCH_MS, LOD_TRIANGLES, SHADOW_LAMPS, SHORT_REACH,
@@ -49,6 +54,10 @@ pub enum Basis {
     Measured,
     /// Counted from the world and its models: a rule of thumb, not timed.
     Heuristic,
+    /// About how real the world looks, not its speed: its content and
+    /// setup (colours, roughness, sun and sky, exposure, grading). Rules
+    /// of thumb that cost nothing to fix.
+    Look,
 }
 
 impl Basis {
@@ -56,6 +65,7 @@ impl Basis {
         match self {
             Basis::Measured => "Measured",
             Basis::Heuristic => "Rule of thumb",
+            Basis::Look => "Look",
         }
     }
 }
@@ -92,10 +102,15 @@ pub enum Rule {
     ShadowLamps,
     StreamingOff,
     LargeUnit,
+    LookAlbedo,
+    LookRoughness,
+    LookSunSky,
+    LookExposure,
+    LookGrading,
 }
 
 impl Rule {
-    pub const ALL: [Rule; 11] = [
+    pub const ALL: [Rule; 16] = [
         Rule::DrawCalls,
         Rule::ShadowDraws,
         Rule::TextureMemory,
@@ -107,6 +122,11 @@ impl Rule {
         Rule::ShadowLamps,
         Rule::StreamingOff,
         Rule::LargeUnit,
+        Rule::LookAlbedo,
+        Rule::LookRoughness,
+        Rule::LookSunSky,
+        Rule::LookExposure,
+        Rule::LookGrading,
     ];
 
     /// Its heading on [`DOC_PAGE`].
@@ -123,6 +143,11 @@ impl Rule {
             Rule::ShadowLamps => "Many lamps cast shadows",
             Rule::StreamingOff => "A big world without streaming",
             Rule::LargeUnit => "A Model that streams all at once",
+            Rule::LookAlbedo => "Colours too bright, dark or saturated",
+            Rule::LookRoughness => "Materials with one roughness everywhere",
+            Rule::LookSunSky => "The sun is away from the sky picture's sun",
+            Rule::LookExposure => "Exposure set by hand",
+            Rule::LookGrading => "No colour grading",
         }
     }
 
@@ -243,6 +268,12 @@ pub struct Inputs<'a> {
     pub scripts: Option<&'a Scripts>,
     /// Which parts didn't move in the last Play test.
     pub still: Option<&'a StillReport>,
+    /// A loaded model's materials at a glance, by `MeshId`; `None` while
+    /// it isn't loaded.
+    pub looks: &'a dyn Fn(&str) -> Option<LookReport>,
+    /// A loaded sky image, by Lighting's `SkyImage`; `None` while it isn't
+    /// loaded (or can't be).
+    pub sky_image: &'a dyn Fn(&str) -> Option<Arc<SkyImage>>,
 }
 
 /// Everything the Advisor found, measured findings first, then the most
@@ -295,6 +326,19 @@ pub fn advise(inputs: &Inputs) -> (Vec<Finding>, Vec<String>) {
     }
     findings.extend(rules::shadow_lamps(inputs.world, inputs.frame.as_ref()));
     findings.extend(rules::streaming(inputs.world));
+    let (look, unlooked) = look::look(&look::LookInputs {
+        world: inputs.world,
+        looks: inputs.looks,
+        sky_image: inputs.sky_image,
+    });
+    findings.extend(look);
+    if unlooked > 0 && loading == 0 {
+        notes.push(format!(
+            "{} not loaded yet, so not checked for how its colours look: Analyze again once \
+             the world has finished loading.",
+            count(unlooked, "model is", "models are")
+        ));
+    }
     findings.sort_by_key(|finding| (finding.basis, finding.severity, finding.rule));
     (findings, notes)
 }
