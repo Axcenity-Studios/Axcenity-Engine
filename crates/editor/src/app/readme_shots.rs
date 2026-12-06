@@ -1,17 +1,17 @@
 //! The README's real pictures (`scripts/readme/README.md`): the editor
-//! with a real project open, and that project's game drawn by the movie
-//! renderer (ray traced where the card has it), from a plan file. Ignored,
+//! with a real project open, and that project's game drawn by the Render
+//! Movie job (ray traced where the card has it), from a plan file. Ignored,
 //! since it needs a GPU and only saves pictures; run it on a desktop card,
-//! one test per process:
+//! one shot per process:
 //!
 //! ```text
-//! AXCENITY_README_PLAN=<plan.json> AXCENITY_RAY_TRACING=1 \
-//!   cargo test -p axcenity-editor --release --bin axcenity-editor readme_ -- --ignored --test-threads 1
+//! AXCENITY_README_PLAN=scripts/readme/plan.json AXCENITY_RAY_TRACING=1 README_ONLY=<name> \
+//!   cargo test -p axcenity-editor --bin axcenity-editor readme_ -- --ignored --test-threads 1
 //! ```
 //!
-//! `README_ONLY=<parts of names, comma-separated>` draws only the shots
-//! whose names have one. The plan (`scripts/readme/plan.json` is the one
-//! the README's pictures came from):
+//! `README_ONLY=<names, comma-separated>` draws only those shots. In the
+//! plan, `${NAME}` is the environment variable NAME (the plan the README's
+//! pictures came from uses `AXCENITY_README_SHOTS` and `AXCENITY_PROJECTS`):
 //!
 //! ```json
 //! { "out": "<folder>",
@@ -26,13 +26,14 @@
 //!   "warm_up": 120 }
 //! ```
 //!
-//! With `"play": true` the shot presses Play once everything has loaded
-//! and draws `play_frames` more (300) before it's saved. An editor shot
-//! saves `<name>.png` and `<name>.json`, where every panel's tab and the
-//! search box were drawn (for numbered callouts). A
-//! game shot with a sequence and no `to` saves the frame at `at`; with
-//! `to`, a folder `<name>/` of PNG frames. The projects are opened where
-//! they are and nothing is saved to them.
+//! An editor shot draws until nothing has loaded for 40 frames, then saves
+//! `<name>.png` and `<name>.json` (where each panel's tab and the search
+//! box were drawn, for numbered callouts); with `"play": true` it presses
+//! Play first and draws `play_frames` more (300). A game shot draws a still
+//! from `eye`, the frame of a sequence at `at`, or with `to` a folder
+//! `<name>/` of the frames from `from`, at Ultra with every ray traced
+//! effect and TAA. The projects are opened where they are and nothing is
+//! saved to them.
 
 use std::time::{Duration, Instant};
 
@@ -61,7 +62,7 @@ fn plan() -> Option<Value> {
 
 fn wanted(name: &str) -> bool {
     let only = std::env::var("README_ONLY").unwrap_or_default();
-    only.is_empty() || only.split(',').any(|part| name.contains(part))
+    only.is_empty() || only.split(',').any(|only| only.trim() == name)
 }
 
 fn vector(value: &Value) -> Vec3 {
