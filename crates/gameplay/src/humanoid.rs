@@ -573,8 +573,11 @@ fn across(a: Vector3, b: Vector3) -> f32 {
     (b.x - a.x).hypot(b.z - a.z)
 }
 
+/// Where `holder`'s feet are: the bottom of its root part (E3), so a part
+/// parented to the character (a magazine in the hand) doesn't read as
+/// walking.
 fn feet_of(world: &World, holder: InstanceId) -> Option<Vector3> {
-    axcenity_nav::feet_of(world, &axcenity_character::body_parts(world, holder))
+    axcenity_nav::feet_of(world, &axcenity_character::feet_parts(world, holder))
 }
 
 impl Humanoids {

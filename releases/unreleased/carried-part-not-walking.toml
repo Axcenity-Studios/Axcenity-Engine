@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "gameplay"
+title = "A part carried inside a character no longer makes it walk"
+details = "A Humanoid tells standing from walking by how fast its feet move. Its feet were the bottom of the box round every part in the character, so a magazine moved into the character's hand for a reload read as walking and Walk cut the reload off. The feet are now the bottom of the character's root part (or, without one, of its parts less those that are Massless and don't collide)."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
