@@ -267,6 +267,13 @@ pub const SIDE_ONLY_APIS: &[SideOnlyApi] = &[
                   there",
     },
     SideOnlyApi {
+        name: "TravelService",
+        side: Side::Server,
+        because: "the server decides where its players go, and a player's device is never \
+                  trusted to move itself between rooms or servers",
+        instead: "ask the server with a NetworkEvent's FireServer, and move the player there",
+    },
+    SideOnlyApi {
         name: "OnServerEvent",
         side: Side::Server,
         because: "it receives what ClientScripts send to the server",

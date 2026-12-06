@@ -114,6 +114,7 @@ mod spline;
 pub mod system;
 mod task;
 mod terrain;
+mod travel;
 mod tree;
 mod tween;
 mod types;
@@ -179,6 +180,7 @@ pub use sides::{SIDE_ONLY_APIS, Side, SideOnlyApi, side_only};
 pub use spec::{FoundTest, TestReport, TestRequest};
 pub use system::GameSystem;
 pub use terrain::TerrainChunk;
+pub use travel::{MAX_ARRIVAL_BYTES, TRAVEL_SERVICE, TravelRequest};
 pub use user_settings::DisplayMode;
 pub use watchdog::DEFAULT_LIMIT as WATCHDOG_LIMIT;
 
@@ -1285,6 +1287,8 @@ mod seat_tests;
 mod spline_tests;
 #[cfg(test)]
 mod terrain_tests;
+#[cfg(test)]
+mod travel_tests;
 #[cfg(test)]
 mod utilities_tests;
 #[cfg(test)]

@@ -835,6 +835,28 @@ impl Context {
         });
     }
 
+    /// The `TravelService` calls made on this side since the last take.
+    pub fn take_travel_requests(&self) -> Vec<crate::travel::TravelRequest> {
+        crate::travel::take_requests(&self.lua)
+    }
+
+    /// `player` arrived carrying `data` (JSON text) for `GetArrivalData`.
+    pub fn set_arrival_data(&self, player: InstanceId, data: Option<String>) {
+        crate::travel::set_arrival(&self.lua, player, data);
+    }
+
+    /// `TravelService.MoveFailed(player, reason)` (RP-04).
+    pub fn fire_move_failed(&self, world: &mut World, player: InstanceId, reason: &str) {
+        with_world(&self.lua, world, || {
+            events::fire(
+                &self.lua,
+                events::Owner::Service(crate::travel::TRAVEL_SERVICE),
+                "MoveFailed",
+                (instance::LuaInstance(player), reason.to_owned()),
+            );
+        });
+    }
+
     /// The `ShieldService` calls made on this side since the last take.
     pub fn take_shield_requests(&self) -> Vec<crate::shield::ShieldRequest> {
         crate::shield::take_requests(&self.lua)

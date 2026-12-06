@@ -13,6 +13,7 @@ fn manager(mode: ServerMode, max_rooms: usize, players_per_room: usize) -> RoomM
             max_rooms,
             players_per_room,
             idle_timeout: Duration::from_secs(30),
+            players_change_rooms: false,
         },
         Box::new(move || {
             n += 1;
