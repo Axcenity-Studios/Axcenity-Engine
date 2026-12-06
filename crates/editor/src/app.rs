@@ -356,6 +356,13 @@ pub struct EditorApp {
     /// Where Play shows the game (the ribbon's Play menu), remembered
     /// between runs (`play/window.rs`).
     play_window: PlayWindow,
+    /// Whether Play draws with the graphics settings the built game starts
+    /// with on this computer (the Play menu's "Game's graphics settings",
+    /// on by default), so its frame rate is the game's, rather than the
+    /// editor's own settings.
+    play_game_graphics: bool,
+    /// Those settings, worked out when Play started.
+    play_graphics: Option<axcenity_render::GraphicsSettings>,
     /// The game's own window while this Play shows in one.
     game_window: Option<GameWindow>,
     /// The game window's keyboard from its last frame, for the next game
@@ -965,6 +972,8 @@ const LIGHT_CONES_KEY: &str = "light cones";
 const VIEW_CUBE_KEY: &str = "view cube";
 const WIND_DIAL_KEY: &str = "wind dial";
 const PLAY_WINDOW_KEY: &str = "play window";
+/// Whose graphics settings Play draws with: "game" (the default) or "editor".
+const PLAY_GRAPHICS_KEY: &str = "play graphics";
 const RAY_BADGE_KEY: &str = "ray tracing badge";
 const AI_CONNECTIONS_KEY: &str = "ai connections";
 /// The most an AI client may do (`read`, `edit` or `full`).
@@ -1184,6 +1193,8 @@ impl EditorApp {
             play: None,
             play_settings: PlaySettings::default(),
             play_window: PlayWindow::default(),
+            play_game_graphics: true,
+            play_graphics: None,
             game_window: None,
             game_window_keys: None,
             drawing_game_window: false,
@@ -1416,6 +1427,8 @@ impl EditorApp {
             if let Some(text) = storage.get_string(PLAY_WINDOW_KEY) {
                 self.play_window = PlayWindow::from_text(&text);
             }
+            self.play_game_graphics =
+                storage.get_string(PLAY_GRAPHICS_KEY).as_deref() != Some("editor");
             self.viewport_bar = storage.get_string(VIEWPORT_BAR_KEY).as_deref() != Some("off");
             self.ray_badge = storage.get_string(RAY_BADGE_KEY).as_deref() != Some("off");
             self.ai.allowed = storage.get_string(AI_CONNECTIONS_KEY).as_deref() == Some("on");
@@ -1587,6 +1600,12 @@ impl eframe::App for EditorApp {
         let dial = if self.wind_dial { "on" } else { "off" };
         storage.set_string(WIND_DIAL_KEY, dial.to_owned());
         storage.set_string(PLAY_WINDOW_KEY, self.play_window.to_text().to_owned());
+        let play_graphics = if self.play_game_graphics {
+            "game"
+        } else {
+            "editor"
+        };
+        storage.set_string(PLAY_GRAPHICS_KEY, play_graphics.to_owned());
         let bar = if self.viewport_bar { "on" } else { "off" };
         storage.set_string(VIEWPORT_BAR_KEY, bar.to_owned());
         let badge = if self.ray_badge { "on" } else { "off" };
@@ -1838,6 +1857,16 @@ impl EditorApp {
         started: Instant,
         cpu: Duration,
     ) {
+        // Play in a Window draws the game's window inside this frame, so
+        // while it has the focus this window's frames are the game's and
+        // are paced as a focused window's. Paced as an unfocused (maybe
+        // hidden) one, the CPU and GPU took turns: 18 frames a second
+        // where the Scene View drew 46 (Overgrown Street, 2026-12-05).
+        let game_focused = self.game_window_shown()
+            && self
+                .game_window_keys
+                .as_ref()
+                .is_some_and(|keys| keys.focused);
         let pace = &mut self.display_pace;
         let interval = pace
             .last_started
@@ -1874,7 +1903,7 @@ impl EditorApp {
         // A window without focus waits whatever its frames cost: it may
         // be hidden, which under Wayland nothing else says
         // (`FramePacer::waits_for_display_when`).
-        let focused = ctx.input(|input| input.viewport().focused != Some(false));
+        let focused = game_focused || ctx.input(|input| input.viewport().focused != Some(false));
         eframe::egui_wgpu::winit::set_pre_present_notify(
             pace.always_waits || pace.pacer.waits_for_display_when(focused),
         );

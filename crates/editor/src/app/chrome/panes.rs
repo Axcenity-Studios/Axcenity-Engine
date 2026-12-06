@@ -1533,11 +1533,12 @@ impl EditorApp {
                                     }
                                 }),
                             },
-                            // A LocalScript's change lasts until Stop.
+                            // A LocalScript's change lasts until Stop; else
+                            // the game's own settings, if Play uses them.
                             graphics: self
                                 .play
                                 .as_ref()
-                                .and_then(|play| play.graphics())
+                                .and_then(|play| play.graphics().or(self.play_graphics.as_ref()))
                                 .unwrap_or(&self.graphics),
                             others: &others,
                         },

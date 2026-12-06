@@ -616,6 +616,10 @@ impl EditorApp {
         }
         let scripts = axcenity_project::in_start_order(game, scripts, objects);
         let (position, orientation) = self.viewport.camera_view();
+        self.play_graphics = self
+            .play_game_graphics
+            .then(|| game_graphics(project, &self.capabilities.unwrap_or_default()));
+        let graphics = self.play_graphics.as_ref().unwrap_or(&self.graphics);
         match Play::start(
             game,
             &scripts,
@@ -630,7 +634,7 @@ impl EditorApp {
             loading_screen,
             &project.input_map,
             play_save_folder(&project.name),
-            &self.graphics,
+            graphics,
             &self.capabilities.unwrap_or_default(),
             levels,
             self.play_settings,
@@ -1663,6 +1667,35 @@ impl EditorApp {
             None => {}
         }
     }
+}
+
+/// The graphics settings `project`'s built game starts with on this
+/// computer, as the player picks them (`player/src/graphics.rs`, `start`):
+/// its `graphics.json` in the player's data for the game, or else the
+/// machine's default, with the ray traced look if the game starts with it
+/// and the GPU can; an Automatic quality picked for this machine. Play
+/// draws with them while the Play menu's "Game's graphics settings" is on,
+/// so its frame rate is the game's.
+pub(super) fn game_graphics(
+    project: &OpenProject,
+    capabilities: &axcenity_render::Capabilities,
+) -> axcenity_render::GraphicsSettings {
+    use axcenity_render::GraphicsSettings;
+    let saved = play_save_folder(&project.name)
+        .and_then(|folder| std::fs::read_to_string(folder.join("graphics.json")).ok())
+        .and_then(|text| serde_json::from_str::<GraphicsSettings>(&text).ok());
+    let mut settings = saved.unwrap_or_else(|| {
+        let settings = GraphicsSettings::default_for(capabilities);
+        if project.ray_traced_by_default && capabilities.ray_queries {
+            settings.ray_traced()
+        } else {
+            settings
+        }
+    });
+    if settings.automatic {
+        settings.quality = GraphicsSettings::automatic(capabilities).quality;
+    }
+    settings
 }
 
 /// Where Play's `SaveService` keeps slots: the player's data for the game,

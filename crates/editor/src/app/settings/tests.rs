@@ -262,12 +262,14 @@ fn exposure_and_tone_mapping_set_in_properties_change_the_viewport() {
 }
 
 /// graphics' LocalScript steps the quality on G. In Play that
-/// changes the viewport, starting from the editor's own settings, and
-/// Stop puts them back without saving the script's choice.
+/// changes the viewport, starting from the editor's own settings (with the
+/// Play menu's "Game's graphics settings" off), and Stop puts them back
+/// without saving the script's choice.
 #[test]
 fn a_local_scripts_graphics_change_lasts_until_stop() {
     use axcenity_script::KeyEvent;
     let mut app = EditorApp::new(Some(&super::super::tests::example("graphics")));
+    app.play_game_graphics = false;
     app.play();
     let press = KeyEvent {
         key: axcenity_core::KeyCode::G,
@@ -312,6 +314,59 @@ fn a_local_scripts_graphics_change_lasts_until_stop() {
             .any(|line| line.text == "Graphics quality: Ultra"),
         "{:?}",
         app.output.lines()
+    );
+}
+
+/// With the Play menu's "Game's graphics settings" on (the default), Play
+/// draws with the settings the built game starts with on this computer:
+/// its `graphics.json` in the player's data for the game. Stop goes back
+/// to the editor's.
+#[test]
+fn play_draws_with_the_games_own_graphics_settings() {
+    let mut app = EditorApp::new(Some(&super::super::tests::example("part")));
+    assert!(app.play_game_graphics);
+    let name = app.project.as_ref().unwrap().name.clone();
+    let folder = crate::app::session::play_save_folder(&name).unwrap();
+    std::fs::create_dir_all(&folder).unwrap();
+    let game = GraphicsSettings {
+        shadow_quality: Some(ShadowQuality::Low),
+        ..GraphicsSettings::preset(axcenity_render::Quality::Medium)
+    };
+    std::fs::write(
+        folder.join("graphics.json"),
+        serde_json::to_string(&game).unwrap(),
+    )
+    .unwrap();
+    app.play();
+    let mut frame = 0;
+    let mut seen = Vec::new();
+    crate::snapshot::snapshot_rendered(
+        &std::env::temp_dir().join(format!(
+            "axcenity-play-game-graphics-{}.png",
+            std::process::id()
+        )),
+        egui::vec2(320.0, 200.0),
+        vec![Vec::new(); 2],
+        |ui, render_state| {
+            match frame {
+                1 => app.stop(),
+                _ => app.play_frame(1.0 / 60.0, &[], None, None),
+            }
+            frame += 1;
+            egui::CentralPanel::default().show(ui, |ui| {
+                app.scene_pane(ui, Some(render_state));
+            });
+            seen.push(app.viewport.graphics().map(|used| used.shadow_quality));
+        },
+    );
+    let _ = std::fs::remove_file(folder.join("graphics.json"));
+    if seen.is_empty() {
+        return; // No GPU.
+    }
+    assert_eq!(
+        seen,
+        [Some(ShadowQuality::Low), Some(ShadowQuality::High)],
+        "the game's Low shadows in Play, then the editor's High"
     );
 }
 
