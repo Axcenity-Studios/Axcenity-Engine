@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "Automatic exposure can keep dark places dark and adapt to the dark slowly"
+details = "Two new Lighting properties for AutoExposure. ExposureDarkKeep (0 to 1) keeps that share of a dark scene's darkness, so a room or a deep forest stays darker than the open street instead of being brightened to the same grey. ExposureBrightenSpeed sets how quickly it brightens when the light falls, apart from ExposureAdaptationSpeed, so walking from a bright street into shade eases in the way an eye does. Both default to how automatic exposure worked before."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
