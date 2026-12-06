@@ -46,6 +46,7 @@ mod lens;
 mod level_of_detail;
 mod light_probe_volumes;
 mod outlines;
+mod parallax;
 mod point_and_contact_shadows;
 mod ray_reflections;
 mod ray_scene_bench;

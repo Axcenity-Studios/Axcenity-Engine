@@ -182,6 +182,14 @@ TerrainLayer.HeightBlend: number
 
 0 to 1: how sharply layers meet where they have height maps.
 
+#### ParallaxDepth
+
+```luau
+TerrainLayer.ParallaxDepth: number
+```
+
+Units the HeightMap's darkest point sits below its lightest, drawn as real depth: stones stand out of the ground and hide what's behind them as the camera moves (0 to 0.5; 0 keeps the layer flat). Needs a HeightMap; fades out past about 40 units.
+
 #### AutoEnabled
 
 ```luau

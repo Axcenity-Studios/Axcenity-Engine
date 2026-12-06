@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "Parts with real depth"
+details = "A SurfaceAppearance can now have a HeightMap: up close, bricks stand out of their mortar and cobbles out of the road, hiding what's behind them as the camera moves. ParallaxDepth sets how deep it goes (0 to 0.5 units, 0.05 by default). It fades out farther away, and parts without a HeightMap look exactly as before."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

@@ -63,6 +63,7 @@ pub(super) fn has_texture_maps(material: &Material) -> bool {
         || maps.emissive.is_some()
         || maps.opacity.is_some()
         || maps.specular.is_some()
+        || maps.height.is_some()
 }
 
 /// Puts `appearance`'s maps onto `material`. A metalness or roughness map
@@ -140,6 +141,10 @@ pub(super) fn overlay_appearance(material: &mut Material, appearance: &Instance,
     }
     if let Some(image) = texture_of("SpecularMap") {
         material.maps.specular = Some(image);
+    }
+    if let Some(map) = channel_map("HeightMap", "HeightChannel", false) {
+        material.maps.height = Some(map);
+        material.maps.parallax_depth = number("ParallaxDepth", 0.05).clamp(0.0, 0.5);
     }
     place_maps(material, appearance);
 }
@@ -247,6 +252,8 @@ pub(super) fn surface_material(
         material.alpha_cutoff = 0.5;
     }
     maps.specular = texture_of("SpecularMap");
+    maps.height = channel_map("HeightMap", "HeightChannel", false);
+    maps.parallax_depth = number("ParallaxDepth", 0.05).clamp(0.0, 0.5);
     place_maps(&mut material, appearance);
     material
 }
@@ -283,6 +290,7 @@ pub(super) fn model_material(material: &ModelMaterial) -> Material {
             emissive: material.emissive_texture.as_ref().map(texture),
             opacity: material.opacity_texture.as_ref().map(channel_map),
             specular: material.specular_texture.as_ref().map(texture),
+            ..TextureMaps::default()
         },
         uv_scale: material.uv_scale,
         uv_rotation: material.uv_rotation,

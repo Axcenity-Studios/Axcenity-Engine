@@ -50,7 +50,8 @@ struct TerrainLayerRaw {
     options: [f32; 4],
     /// Linear color in the Weights view.
     debug: [f32; 4],
-    /// Macro variation (0 to 1, RP4), then nothing.
+    /// Macro variation (0 to 1, RP4), the parallax depth in units, then
+    /// nothing.
     variation: [f32; 4],
 }
 
@@ -467,11 +468,16 @@ fn uniform(layers: &TerrainLayers) -> TerrainUniform {
                 layer.height_blend.clamp(0.0, 1.0),
             ],
             debug: [debug.x, debug.y, debug.z, 1.0],
-            variation: if super::terrain_colour_off() {
-                [0.0; 4]
-            } else {
-                [layer.macro_variation.clamp(0.0, 1.0), 0.0, 0.0, 0.0]
-            },
+            variation: [
+                if super::terrain_colour_off() {
+                    0.0
+                } else {
+                    layer.macro_variation.clamp(0.0, 1.0)
+                },
+                layer.parallax_depth.max(0.0),
+                0.0,
+                0.0,
+            ],
         };
     }
     let view = match layers.view {
@@ -760,6 +766,7 @@ pub(super) mod tests {
             anti_tiling: 0.0,
             macro_variation: 0.0,
             height_blend: 0.0,
+            parallax_depth: 0.0,
             debug_color: [1.0, 0.0, 0.0],
         }
     }
