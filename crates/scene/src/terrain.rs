@@ -769,6 +769,8 @@ fn terrain_layer(layer: &Instance, assets: &Assets, index: usize) -> TerrainLaye
         .property("Color")
         .and_then(Value::as_color3)
         .map_or([1.0; 3], |c| [c.r, c.g, c.b]);
+    let height = map("HeightMap", Channel::Red, false);
+    let has_height = height.is_some();
     TerrainLayer {
         color,
         base_color_texture: texture_of("ColorMap"),
@@ -788,7 +790,7 @@ fn terrain_layer(layer: &Instance, assets: &Assets, index: usize) -> TerrainLaye
             channel("AmbientOcclusionChannel"),
             false,
         ),
-        height: map("HeightMap", Channel::Red, false),
+        height,
         metalness: number("Metalness", 0.0).clamp(0.0, 1.0),
         roughness: number("Roughness", 0.9).clamp(0.0, 1.0),
         tile_size: number("TileSize", 8.0).max(0.05),
@@ -797,9 +799,19 @@ fn terrain_layer(layer: &Instance, assets: &Assets, index: usize) -> TerrainLaye
         anti_tiling: number("AntiTiling", 0.3).clamp(0.0, 1.0),
         macro_variation: number("MacroVariation", 0.3).clamp(0.0, 1.0),
         height_blend: number("HeightBlend", 0.5).clamp(0.0, 1.0),
+        // Only with a height map to give it depth.
+        parallax_depth: if has_height {
+            number("ParallaxDepth", 0.0).clamp(0.0, MAX_PARALLAX_DEPTH)
+        } else {
+            0.0
+        },
         debug_color: DEBUG_COLORS[index % MAX_TERRAIN_LAYERS],
     }
 }
+
+/// The deepest a layer's height map is drawn, in units: past this the
+/// steps of parallax occlusion mapping show as slices.
+const MAX_PARALLAX_DEPTH: f32 = 0.5;
 
 /// A chunk's mesh, handed to the renderer without copying it.
 struct ChunkSource {

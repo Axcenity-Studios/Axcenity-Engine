@@ -2851,6 +2851,9 @@ impl ClassName {
                 ("MacroVariation", Value::Number(0.3)),
                 // 0 to 1: how sharply layers meet where it has a HeightMap.
                 ("HeightBlend", Value::Number(0.5)),
+                // Units its HeightMap's darkest sits below its lightest, seen
+                // as depth (parallax occlusion mapping); 0 keeps it flat.
+                ("ParallaxDepth", Value::Number(0.0)),
                 // The automatic rule: where this layer covers the layers
                 // before it. Heights are units above the terrain's bottom,
                 // slopes degrees from flat. The fades soften each edge.

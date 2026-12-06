@@ -68,6 +68,7 @@ mod sun_rays;
 mod surface_shaders;
 mod temporal;
 mod terrain_colour;
+mod terrain_parallax;
 mod texture_budget;
 mod ui;
 mod upscaling;

@@ -183,6 +183,10 @@ pub(super) fn layer_editor(
             "Lets its colour and roughness drift in large patches, so a field isn't one flat tone.",
         );
         slider(ui, "HeightBlend", "Height blend", 0.0..=1.0, "");
+        slider(ui, "ParallaxDepth", "Parallax depth", 0.0..=0.5, " units").on_hover_text(
+            "Draws the height map as real depth near the camera: stones stand out of the ground \
+             and hide what's behind them. Needs a height map; 0 keeps the layer flat.",
+        );
         field(ui, "Triplanar");
         let mut triplanar = flag("Triplanar");
         if ui

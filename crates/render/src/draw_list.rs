@@ -3125,6 +3125,10 @@ pub struct TerrainLayer {
     pub macro_variation: f32,
     /// 0 to 1: how sharply its height map decides where it meets others.
     pub height_blend: f32,
+    /// Units its height map's darkest point sits below its lightest,
+    /// drawn as depth by parallax occlusion mapping near the camera; 0
+    /// draws it flat.
+    pub parallax_depth: f32,
     /// Its sRGB color in the Weights view.
     pub debug_color: [f32; 3],
 }
