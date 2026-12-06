@@ -307,6 +307,34 @@ pub struct WireMessage {
     pub args: Vec<WireArg>,
 }
 
+/// The first byte of an unreliable NetworkEvent's datagram (RP-06); the
+/// rest is the [`WireMessage`] in postcard.
+pub const REMOTE_TAG: u8 = b'R';
+
+/// The most an unreliable firing's datagram may take: the arguments' limit
+/// plus the message around them. A bigger one isn't sent.
+pub const MAX_REMOTE_DATAGRAM: usize = axcenity_script::MAX_UNRELIABLE_BYTES + 64;
+
+impl WireMessage {
+    /// An unreliable NetworkEvent's firing as one datagram, or None when
+    /// it's too big for one (the script was already told when it fired).
+    pub fn to_datagram(&self) -> Option<Vec<u8>> {
+        let bytes = postcard::to_extend(self, vec![REMOTE_TAG]).ok()?;
+        (bytes.len() <= MAX_REMOTE_DATAGRAM).then_some(bytes)
+    }
+
+    /// The firing in a datagram from [`WireMessage::to_datagram`]: only an
+    /// event, and nothing bigger than a datagram may be.
+    pub fn from_datagram(bytes: &[u8]) -> Option<WireMessage> {
+        let (&tag, rest) = bytes.split_first()?;
+        if tag != REMOTE_TAG || bytes.len() > MAX_REMOTE_DATAGRAM {
+            return None;
+        }
+        let message: WireMessage = postcard::from_bytes(rest).ok()?;
+        matches!(message.kind, WireKind::Event).then_some(message)
+    }
+}
+
 impl WireMessage {
     pub fn from_message(message: &Message, visible: &dyn Fn(InstanceId) -> bool) -> WireMessage {
         WireMessage {

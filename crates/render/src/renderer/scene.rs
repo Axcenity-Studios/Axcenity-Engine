@@ -137,12 +137,24 @@ impl ScenePipeline {
                 },
                 skinning::posed_entry(),
                 foliage_entry(),
+                // The weather field, for the shelter from the wind plants
+                // sway by (lighting.wgsl's `wind_open`).
+                wgpu::BindGroupLayoutEntry {
+                    binding: 19,
+                    visibility: wgpu::ShaderStages::VERTEX,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: true },
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
             ],
         });
         let shadow_bind_group = create_shadow_bind_group(
             &device,
             &shadow_layout,
-            &frame_buffer,
+            (&frame_buffer, &weather_field),
             &cascade_buffer,
             (posing.posed(), foliage.buffer()),
         );
@@ -443,6 +455,7 @@ impl ScenePipeline {
             weather_field_capacity,
             weather_prints_uploaded: None,
             weather_far_uploaded: None,
+            wind_shelter_uploaded: None,
             weather_print_bytes: 0,
             ray_ao: None,
             ray_gi: None,
@@ -1255,11 +1268,11 @@ impl ScenePipeline {
         } else {
             self.screen_gi_previous = None;
         }
-        if let Some(field) = list
-            .weather_field
-            .as_ref()
-            .filter(|field| !list.weather.is_clear() && field.is_valid())
-        {
+        // The field goes up while there's weather to show, or shelter from
+        // the wind for plants to sway by.
+        if let Some(field) = list.weather_field.as_ref().filter(|field| {
+            (!list.weather.is_clear() || field.shelter.is_some()) && field.is_valid()
+        }) {
             // The snow's print map goes after the field's cells, four of
             // its cells to an entry.
             let prints = field
@@ -1270,7 +1283,14 @@ impl ScenePipeline {
             // And the far field after both.
             let far = field.far.as_ref().filter(|far| far.is_valid());
             let far_first = field.cells.len() + print_entries;
-            let entries = far_first + far.map_or(0, |far| far.cells.len());
+            // And the shelter from the wind after that, over the near
+            // field's cells, two to an entry.
+            let shelter = field
+                .shelter
+                .as_ref()
+                .filter(|shelter| shelter.cells.len() * 2 == field.cells.len());
+            let shelter_first = far_first + far.map_or(0, |far| far.cells.len());
+            let entries = shelter_first + shelter.map_or(0, |shelter| shelter.cells.len());
             if entries > self.weather_field_capacity {
                 self.weather_field_capacity = entries;
                 self.weather_field = self.device.create_buffer(&wgpu::BufferDescriptor {
@@ -1281,11 +1301,14 @@ impl ScenePipeline {
                 });
                 self.weather_prints_uploaded = None;
                 self.weather_far_uploaded = None;
+                self.wind_shelter_uploaded = None;
                 self.bind_frame();
             }
             self.queue
                 .write_buffer(&self.weather_field, 0, bytemuck::cast_slice(&field.cells));
-            frame_uniform.weather[3] = 1.0;
+            if !list.weather.is_clear() {
+                frame_uniform.weather[3] = 1.0;
+            }
             frame_uniform.weather_bounds = [
                 field.origin[0],
                 field.origin[1],
@@ -1320,6 +1343,21 @@ impl ScenePipeline {
                         [far.origin[0], far.origin[1], far.cell_size, far.size as f32];
                 }
                 None => self.weather_far_uploaded = None,
+            }
+            match shelter {
+                Some(shelter) => {
+                    let holds = Some((shelter.key, shelter.version, shelter_first));
+                    if self.wind_shelter_uploaded != holds {
+                        self.queue.write_buffer(
+                            &self.weather_field,
+                            (shelter_first * size_of::<[f32; 4]>()) as u64,
+                            bytemuck::cast_slice(shelter.cells.as_slice()),
+                        );
+                        self.wind_shelter_uploaded = holds;
+                    }
+                    frame_uniform.wind_shelter = [shelter_first as f32, 1.0, 0.0, 0.0];
+                }
+                None => self.wind_shelter_uploaded = None,
             }
         }
         let cascade_drawn = self.schedule_cascades(list, &mut frame_uniform, aspect);
@@ -2026,6 +2064,7 @@ impl ScenePipeline {
                 ),
                 (&draws, &groups, &self.posing),
                 timer.filter(|timer| timer.splits_ray_steps()),
+                list.weather_field.as_ref(),
             )
         };
         let (moved, tracing) = if side_by_side {
@@ -3362,7 +3401,7 @@ impl ScenePipeline {
         self.shadow_bind_group = create_shadow_bind_group(
             &self.device,
             &self.shadow_layout,
-            &self.frame_buffer,
+            (&self.frame_buffer, &self.weather_field),
             &self.cascade_buffer,
             (self.posing.posed(), self.foliage.buffer()),
         );
@@ -4791,12 +4830,13 @@ pub(super) fn text_bounds(text: &UiText, [dx, dy]: [f32; 2]) -> TextBounds {
     }
 }
 
-/// The shadow passes' bindings: the `frame` uniform, each view's matrix in
-/// `cascades` (picked by a dynamic offset), and the frame's `posed` corners.
+/// The shadow passes' bindings: the `frame` uniform and its weather field
+/// (for the wind's shelter), each view's matrix in `cascades` (picked by a
+/// dynamic offset), and the frame's `posed` corners.
 fn create_shadow_bind_group(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
-    frame: &wgpu::Buffer,
+    (frame, weather_field): (&wgpu::Buffer, &wgpu::Buffer),
     cascades: &wgpu::Buffer,
     (posed, foliage): (&wgpu::Buffer, &wgpu::Buffer),
 ) -> wgpu::BindGroup {
@@ -4823,6 +4863,10 @@ fn create_shadow_bind_group(
             wgpu::BindGroupEntry {
                 binding: foliage::FOLIAGE_BINDING,
                 resource: foliage.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 19,
+                resource: weather_field.as_entire_binding(),
             },
         ],
     })

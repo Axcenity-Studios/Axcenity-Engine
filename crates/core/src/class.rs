@@ -1187,7 +1187,6 @@ impl ClassName {
             | ClassName::Teams
             | ClassName::DataLayerService
             | ClassName::ForceField
-            | ClassName::RemoteEvent
             | ClassName::BindableEvent
             | ClassName::BindableFunction
             | ClassName::Folder
@@ -1195,6 +1194,10 @@ impl ClassName {
             // Seconds a server's `InvokeClient` waits for the player before
             // it raises an error; 0 waits for ever (EA07-5).
             ClassName::RemoteFunction => vec![("InvokeTimeout", Value::Number(30.0))],
+            // On, its firings between devices go as single datagrams that
+            // may be lost or come out of order, and never wait behind
+            // reliable messages (RP-06, `docs/architecture/networking.md`).
+            ClassName::RemoteEvent => vec![("Unreliable", Value::Bool(false))],
             // The project file holding its code, such as
             // "objects/Door/Open.server.lua", for a script inside an object
             // (G2, `docs/project/world.md`). Empty for the scripts made from

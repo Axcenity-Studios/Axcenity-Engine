@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Snow drifts in under roof edges and lies right up to walls"
+details = "Snow no longer stops in a hard, stepped line along the edge of a porch or carport roof. Some of it slants in underneath and thins out the further in you go, and none reaches into a closed room. Snow on the ground beside a wall or post now reaches the wall's foot instead of leaving a bare strip."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

@@ -12,6 +12,16 @@ Carries messages between Scripts and ClientScripts. Keep it in SharedStorage.
 
 It also has every member of [Instance](Instance.md).
 
+### Properties
+
+#### Unreliable
+
+```luau
+NetworkEvent.Unreliable: boolean
+```
+
+Off (the default), every firing arrives, in order. On, each firing between devices goes on its own as soon as it's sent: some may be lost and they may arrive out of order, but they never wait behind other messages, which suits things sent many times a second, such as where a player aims. Arguments may take at most 900 bytes; firing more is an error. On one device (single player, or Play without clients) nothing is lost.
+
 ### Events
 
 #### OnServerEvent

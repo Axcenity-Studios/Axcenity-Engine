@@ -14,7 +14,9 @@ use std::time::{Duration, Instant};
 
 use axcenity_core::streaming::Settings;
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
-use axcenity_script::{ConsoleRun, JoinInfo, LanGame, NetworkRequest, ScriptRuntime, Side};
+use axcenity_script::{
+    ConsoleRun, JoinInfo, LanGame, MessageKind, NetworkRequest, ScriptRuntime, Side,
+};
 
 use crate::discovery::{HostInfo, LanAnswerer, LanSearch};
 use crate::handshake::{GameInfo, Message};
@@ -37,7 +39,7 @@ use crate::session::{Host, HostSettings, Join, SessionEvent};
 use crate::streaming::{PeerStream, Streams};
 use crate::terrain_sync::{self, TerrainSync};
 use crate::transport::{Client, Conditions, LinkStats, Server};
-use crate::wire::{WireKind, WireMessage};
+use crate::wire::{REMOTE_TAG, WireKind, WireMessage};
 use crate::{DEFAULT_PORT, DISCOVERY_PORT};
 use axcenity_relay::protocol::{display_code, normalize_code};
 use axcenity_shield::{
@@ -2366,8 +2368,16 @@ impl Network {
                     if message.to == Side::Client
                         && let Some(peer) = peer
                     {
+                        let unreliable = message.kind == MessageKind::Event
+                            && axcenity_script::is_unreliable(world, message.remote);
                         let message = WireMessage::from_message(&message, &visible);
-                        host.send_to(peer, &Message::Remote { message });
+                        if !unreliable {
+                            host.send_to(peer, &Message::Remote { message });
+                        } else if let Some(datagram) = message.to_datagram() {
+                            host.send_datagram(peer, datagram);
+                        } else {
+                            log::warn!("an Unreliable NetworkEvent's firing was too big to send");
+                        }
                     }
                 }
                 host.flush();
@@ -2412,8 +2422,16 @@ impl Network {
                 // The server never had this device's own Instances.
                 let shared = |id: InstanceId| !id.is_local();
                 for message in messages {
+                    let unreliable = message.kind == MessageKind::Event
+                        && axcenity_script::is_unreliable(world, message.remote);
                     let message = WireMessage::from_message(&message, &shared);
-                    join.send(&Message::Remote { message });
+                    if !unreliable {
+                        join.send(&Message::Remote { message });
+                    } else if let Some(datagram) = message.to_datagram() {
+                        join.send_datagram(datagram);
+                    } else {
+                        log::warn!("an Unreliable NetworkEvent's firing was too big to send");
+                    }
                 }
                 join.flush();
             }
@@ -2647,7 +2665,9 @@ impl Network {
             }
             SessionEvent::Remote { from, message } => self.deliver(world, scripts, from, &message),
             SessionEvent::Datagram { from, bytes } => {
-                if self.is_hosting() {
+                if bytes.first() == Some(&REMOTE_TAG) {
+                    self.hear_unreliable(world, scripts, from, &bytes);
+                } else if self.is_hosting() {
                     // Restricted by Shield: the character stays where the
                     // server has it, and its device is told (Phase 6).
                     if self.shield.restricted(from, Category::Movement, self.clock) {
@@ -3015,6 +3035,27 @@ impl Network {
         }
         self.streams
             .request_region(peer, position, request, self.clock);
+    }
+
+    /// An unreliable NetworkEvent's firing (RP-06): delivered as a
+    /// reliable one is, if it names a NetworkEvent that is `Unreliable`
+    /// here too. Anything else in such a datagram is dropped.
+    pub(crate) fn hear_unreliable(
+        &mut self,
+        world: &mut World,
+        scripts: &mut ScriptRuntime,
+        from: u32,
+        bytes: &[u8],
+    ) {
+        let Some(message) = WireMessage::from_datagram(bytes) else {
+            log::info!("dropped an unreadable unreliable message from player {from}");
+            return;
+        };
+        if !axcenity_script::is_unreliable(world, InstanceId::from_bits(message.remote)) {
+            log::info!("dropped an unreliable message from player {from} for a reliable remote");
+            return;
+        }
+        self.deliver(world, scripts, from, &message);
     }
 
     /// A remote message arrived. On the host it's from player `from`, so

@@ -605,9 +605,21 @@ impl Particles {
             } else {
                 Vec3::ZERO
             };
+            // Behind a wall or a house upwind the wind doesn't reach them
+            // (the weather's shelter, climate stage 4): each particle's air
+            // is the wind where it is.
+            let weather = &self.weather;
+            let air_at = |position: Vec3| {
+                if settings.wind_affects_drag {
+                    weather.wind_at(position)
+                } else {
+                    Vec3::ZERO
+                }
+            };
             let mut steps = Vec::new();
             for particle in &mut state.particles {
                 let velocity = particle.velocity + settings.acceleration * seconds;
+                let air = air_at(particle.position);
                 particle.velocity = air + (velocity - air) * slow;
                 // SpeedOverLife scales how far they go, at the age they
                 // start the step at, as on the GPU.
@@ -693,6 +705,11 @@ impl Particles {
                 }
             }
             if on_gpu || state.gpu.is_some() {
+                // GPU particles take the wind where their emitter is.
+                let air = match (settings.wind_affects_drag, at) {
+                    (true, Some(at)) => self.weather.wind_at(at),
+                    _ => air,
+                };
                 let gpu = self.gpu_state(&mut state);
                 step_gpu(
                     gpu,
