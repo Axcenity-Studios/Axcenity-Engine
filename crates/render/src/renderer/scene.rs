@@ -1977,10 +1977,13 @@ impl ScenePipeline {
                         ray_sway::Sight::of(view_proj, self.frame_targets.size.1),
                     ),
                     self.graphics.ray_tracing_distance,
-                    ray_gi_batch.is_some()
-                        || water_rays
-                        || path_traced
-                        || ray_reflection_uniform.is_some(),
+                    (
+                        ray_gi_batch.is_some()
+                            || water_rays
+                            || path_traced
+                            || ray_reflection_uniform.is_some(),
+                        path_traced,
+                    ),
                     frame_uniform.clock,
                 ),
                 (&draws, &groups, &self.posing),

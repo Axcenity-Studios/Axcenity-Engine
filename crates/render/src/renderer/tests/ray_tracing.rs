@@ -2707,6 +2707,45 @@ mod reaches {
         assert_eq!(views.len(), 2);
         assert!(views.iter().all(|view| !view.touches(behind)));
     }
+
+    /// Tiny ground cover that casts no shadow (a fallen leaf) isn't in the
+    /// ray traced scene; one that casts a shadow is, and so is anything
+    /// bigger that casts none.
+    #[test]
+    fn tiny_ground_cover_casting_no_shadow_is_left_out() {
+        let Some((device, queue)) = ray_test_device() else {
+            return skipped();
+        };
+        let at = |x: f32, casts_shadow: bool| DrawItem {
+            casts_shadow,
+            ..item(Shape::Block, Vec3::new(x, -2.0, -12.0), 1.0)
+        };
+        let sized = |mut item: DrawItem, size: f32| {
+            item.transform = Mat4::from_scale_rotation_translation(
+                Vec3::splat(size),
+                glam::Quat::IDENTITY,
+                item.transform.w_axis.truncate(),
+            );
+            item
+        };
+        let mut renderer = TextureRenderer::new(&device, &queue, 32, 32);
+        renderer.set_graphics(&crate::GraphicsSettings {
+            shadow_quality: Some(ShadowQuality::Off),
+            ray_traced_shadows: Some(RayTracedShadows::Low),
+            ..crate::GraphicsSettings::default()
+        });
+        let count = |renderer: &mut TextureRenderer, items: Vec<DrawItem>| {
+            renderer.render(&list_of(items)).unwrap();
+            renderer.stats().ray_tracing.instances
+        };
+        let leaf = sized(at(-3.0, false), 0.5);
+        let pebble = sized(at(0.0, true), 0.5);
+        let shrub = sized(at(3.0, false), 3.0);
+        assert_eq!(count(&mut renderer, vec![leaf.clone()]), 0);
+        assert_eq!(count(&mut renderer, vec![pebble.clone()]), 1);
+        assert_eq!(count(&mut renderer, vec![shrub.clone()]), 1);
+        assert_eq!(count(&mut renderer, vec![leaf, pebble, shrub]), 2);
+    }
 }
 
 /// `AXCENITY_RAY_STEP_TIMES` builds the ray traced scene a step at a time to
