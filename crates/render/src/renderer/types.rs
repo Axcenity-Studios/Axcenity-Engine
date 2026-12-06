@@ -221,6 +221,11 @@ pub(super) struct FrameUniform {
     /// its prints have filled in is `precipitation.w` (lighting.wgsl's
     /// `weather_print`).
     pub(super) weather_prints: [f32; 4],
+    /// The far weather field (`WeatherField::far`), kept in `weather_field`
+    /// after the print map (or the field's cells without one): xy: world X
+    /// and Z of its cell (0, 0), z: units a cell (0 while there is none), w:
+    /// its side in cells (lighting.wgsl's `weather_far_sample`).
+    pub(super) weather_far: [f32; 4],
     /// Screen-space GI: x how much of its bounce the scene adds (0 while
     /// it isn't gathered), then unused.
     pub(super) screen_gi: [f32; 4],
@@ -1522,6 +1527,8 @@ pub(super) struct ScenePipeline {
     /// The print map `weather_field` holds: its key and version and the
     /// entry it starts at, so only the rows that changed since are written.
     pub(super) weather_prints_uploaded: Option<(u64, u64, usize)>,
+    /// The far field `weather_field` holds: its key, version and first entry.
+    pub(super) weather_far_uploaded: Option<(u64, u64, usize)>,
     /// How many bytes of print map have been written to `weather_field`
     /// since the renderer was made (tests read it).
     pub(super) weather_print_bytes: u64,

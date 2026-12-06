@@ -62,7 +62,70 @@ impl SkyImage {
             )
         })
     }
+    /// The direction toward the sun in the picture (unit length, in the
+    /// world's axes as the sky is wrapped: the picture's middle toward -Z,
+    /// its top straight up, as `equirect_uv` in sky.wgsl), or `None` when
+    /// it shows no clear sun above the horizon: an overcast or night sky,
+    /// or a PNG or JPEG whose sun can't be brighter than white. The sun is
+    /// the middle of the pixels within half the brightest's light, each
+    /// counted by its light and its share of the sphere, and only when the
+    /// brightest is at least [`CLEAR_SUN`] times the sky's middle light.
+    pub fn sun_direction(&self) -> Option<[f32; 3]> {
+        let (width, height) = (self.width as usize, self.height as usize);
+        if width == 0 || height < 2 || self.rgb.len() < width * height * 3 {
+            return None;
+        }
+        let light = |x: usize, y: usize| {
+            let i = (y * width + x) * 3;
+            0.2126 * self.rgb[i] + 0.7152 * self.rgb[i + 1] + 0.0722 * self.rgb[i + 2]
+        };
+        let upper = height / 2;
+        let mut lights: Vec<f32> = Vec::with_capacity(width * upper);
+        let mut brightest = 0.0f32;
+        for y in 0..upper {
+            for x in 0..width {
+                let value = light(x, y);
+                if value.is_finite() {
+                    brightest = brightest.max(value);
+                    lights.push(value);
+                }
+            }
+        }
+        if lights.is_empty() {
+            return None;
+        }
+        let middle = lights.len() / 2;
+        let median = *lights
+            .select_nth_unstable_by(middle, |a, b| a.total_cmp(b))
+            .1;
+        if brightest <= 0.0 || brightest < CLEAR_SUN * median.max(1e-6) {
+            return None;
+        }
+        let mut sum = [0.0f64; 3];
+        for y in 0..upper {
+            let theta = (y as f64 + 0.5) / height as f64 * std::f64::consts::PI;
+            for x in 0..width {
+                let value = light(x, y);
+                if !value.is_finite() || value < brightest * 0.5 {
+                    continue;
+                }
+                let phi = ((x as f64 + 0.5) / width as f64 - 0.5) * std::f64::consts::TAU;
+                let weight = f64::from(value) * theta.sin();
+                sum[0] += weight * phi.sin() * theta.sin();
+                sum[1] += weight * theta.cos();
+                sum[2] -= weight * phi.cos() * theta.sin();
+            }
+        }
+        let length = (sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2]).sqrt();
+        (length > 0.0).then(|| sum.map(|value| (value / length) as f32))
+    }
 }
+
+/// How many times brighter than the sky's middle light (the median above
+/// the horizon) a sky image's brightest pixel must be for
+/// [`SkyImage::sun_direction`] to call it the sun. A clear sun in an HDRI
+/// is thousands of times brighter; an overcast sky's brightest patch a few.
+pub const CLEAR_SUN: f32 = 20.0;
 
 impl std::fmt::Debug for SkyImage {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -163,6 +226,24 @@ mod tests {
             .encode(&pixels, width as usize, height as usize)
             .unwrap();
         bytes
+    }
+
+    #[test]
+    fn the_default_skys_sun_is_found_where_its_time_of_day_puts_it() {
+        let bytes = include_bytes!("../../../assets/sky/partly-cloudy-sky.hdr");
+        let sky = decode_sky_image(bytes, "partly-cloudy-sky.hdr").unwrap();
+        let found = sky.sun_direction().expect("a clear sun");
+        // Where `project`'s DEFAULT_SKY_CLOCK_TIME (10.52) and
+        // DEFAULT_SKY_LATITUDE (-36.77) put the sun (scene::sun_direction).
+        let expected = [0.3778f32, 0.7416, -0.5543];
+        let cos = found.iter().zip(expected).map(|(a, b)| a * b).sum::<f32>();
+        assert!(cos > 2f32.to_radians().cos(), "{found:?}");
+    }
+
+    #[test]
+    fn an_even_sky_has_no_sun() {
+        let sky = decode_sky_image(&hdr_file(8, 4, [1.0, 1.1, 1.3]), "grey.hdr").unwrap();
+        assert_eq!(sky.sun_direction(), None);
     }
 
     #[test]

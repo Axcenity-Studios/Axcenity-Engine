@@ -1,5 +1,6 @@
-//! The Performance Advisor panel: Analyze, then the findings in two lists,
-//! measured first and rules of thumb after, each with its evidence, a link
+//! The Performance Advisor panel: Analyze, then the findings in three
+//! lists, measured first, rules of thumb after and the look checks last,
+//! each with its evidence, a link
 //! to its documentation and, where there is one, a fix to preview, tick
 //! for a batch and apply after confirming. The panel only asks
 //! ([`AdvisorAction`]); the editor applies a fix as one undo step.
@@ -225,7 +226,7 @@ impl Advisor {
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                for basis in [Basis::Measured, Basis::Heuristic] {
+                for basis in [Basis::Measured, Basis::Heuristic, Basis::Look] {
                     let indices: Vec<usize> = (0..self.findings.len())
                         .filter(|&index| self.findings[index].basis == basis)
                         .collect();
@@ -237,10 +238,12 @@ impl Advisor {
                         Basis::Heuristic => {
                             format!("Rules of thumb, not timed ({})", indices.len())
                         }
+                        Basis::Look => format!("How real it looks ({})", indices.len()),
                     };
                     let icon = match basis {
                         Basis::Measured => icons::GAUGE,
                         Basis::Heuristic => icons::LIGHTBULB,
+                        Basis::Look => icons::SUN,
                     };
                     widgets::section(icon, &title)
                         .id_salt(basis.label())
@@ -440,12 +443,19 @@ impl Advisor {
                     small(ui, &fix.label, palette.text);
                     small(ui, &fix.caution, palette.warning);
                 }
-                small(
-                    ui,
-                    "What it gains isn't measured: record a Profiler report before and after \
-                     to see.",
-                    palette.text_secondary,
-                );
+                let for_speed = waiting.iter().any(|&index| {
+                    self.findings
+                        .get(index)
+                        .is_some_and(|finding| finding.basis != Basis::Look)
+                });
+                if for_speed {
+                    small(
+                        ui,
+                        "What it gains isn't measured: record a Profiler report before and \
+                         after to see.",
+                        palette.text_secondary,
+                    );
+                }
                 responsive::toolbar(ui, |ui| {
                     if ui
                         .add_enabled(

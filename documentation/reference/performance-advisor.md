@@ -11,6 +11,7 @@ The Advisor keeps two kinds of findings apart:
 
 - **Measured on this computer.** These come from measurements: the viewport's last frame, your last Play test, and the Profiler's script recording. They say what really happened here.
 - **Rules of thumb, not timed.** These come from what is in your world and its models, such as how many lamps cast shadows. They are often worth fixing, but they weren't measured.
+- **How real it looks.** These aren't about speed. They check the world's content and setup for the usual reasons a scene looks less real: colours no real surface has, materials equally shiny all over, a sun that doesn't match the sky picture, exposure set by hand, and no colour grading. Fixing them costs no frame time.
 
 Each finding has a severity (High, Medium or Low), the evidence with its numbers, what to do, a **Select** button for the objects it's about, and **Learn more**, which opens its section below.
 
@@ -71,3 +72,23 @@ Rule of thumb. The World has more than 20,000 parts and **StreamingEnabled** is 
 ## A Model that streams all at once
 
 Rule of thumb. With streaming on, a Model of loose parts streams as one piece. A piece with more than 1,000 Instances loads all at once when a player comes near. Put its parts in Models or Folders by area, so that each one streams on its own.
+
+## Colours too bright, dark or saturated
+
+How real it looks. A model's material or a part's colour reflects less than 30 or more than 240 of 255 of the light (its sRGB brightness), or is over 90% saturated and bright. Real non-metal surfaces stay between about 30 (charcoal) and 240 (fresh snow), and few are fully saturated, so outside that range light bounces and shades wrongly: the surface looks painted, or seems to glow. Metal, glass, glowing (Neon or emissive), see-through and leaf materials, skin, hair and cloth, and parts drawn by a SurfaceAppearance or a MaterialVariant (whose colour only tints them), aren't checked. Tone the base colour or its texture into the range, and use emission for something that should glow.
+
+## Materials with one roughness everywhere
+
+How real it looks. At least 3 textured materials in the world, and at least half of them all, have no roughness map, so each is equally shiny everywhere. Real surfaces are rougher in some places than others (worn edges, dust, wet patches), and that variation is much of what reads as real up close. Give them roughness maps.
+
+## The sun is away from the sky picture's sun
+
+How real it looks. Lighting's **SkyImage** shows a clear sun more than 10° from where **ClockTime** and **GeographicLatitude** put the world's sun, which casts the shadows. The light then comes from one way and the bright part of the sky from another. The fix sets **ClockTime** and **GeographicLatitude** so the sun stands where the picture's does. A script that sets **ClockTime** moves it again. Overcast and night pictures, and PNG or JPEG skies (whose sun can't be brighter than white), have no clear sun and aren't checked.
+
+## Exposure set by hand
+
+How real it looks. Lighting's **AutoExposure** is off, so the picture is as bright in a dark room as in the open sun. The fix turns **AutoExposure** on. It changes the look: the picture brightens in the dark and darkens in bright light, as a camera does. Use **ExposureCompensation**, **MinExposure** and **MaxExposure** to keep a dark scene dark. An **ExposureEffect** in a **GraphicsVolume** stops applying while it's on.
+
+## No colour grading
+
+How real it looks. Lighting has no **ColorCorrectionEffect** and the world has no **GraphicsVolume**. A ColorCorrectionEffect sets the picture's overall tint, contrast and saturation, and GraphicsVolumes change them by area: cooler in shade, warmer by a fire, hazier in a valley. Keep it subtle.

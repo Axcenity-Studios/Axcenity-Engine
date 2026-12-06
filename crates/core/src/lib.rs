@@ -39,6 +39,7 @@ pub mod sound;
 pub mod spline;
 pub mod streaming;
 mod strings;
+pub mod sun;
 mod terrain;
 pub mod tool;
 mod ui_settings;

@@ -1,0 +1,10 @@
+category = "fix"
+subsystem = "renderer"
+title = "Snow drifts and sheltered ground show at any distance"
+details = "Snow drifted against walls and trunks, thinned under trees and stayed off porches only within about 30 units of the camera, so drifts heaped up as you walked toward a house. The weather now keeps a coarser map of roofs, crowns and what stands in the snow for about 190 units round the camera, built nearest first and kept as you move, so they're there from the start."
+features = ["renderer.weather"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"

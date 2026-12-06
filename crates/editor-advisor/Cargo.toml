@@ -17,6 +17,7 @@ axcenity-workspace-hack.workspace = true
 
 [dev-dependencies]
 axcenity-editor-kit = { workspace = true, features = ["test-support"] }
+axcenity-project.workspace = true
 
 [lints]
 workspace = true

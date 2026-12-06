@@ -442,6 +442,7 @@ impl ScenePipeline {
             weather_field,
             weather_field_capacity,
             weather_prints_uploaded: None,
+            weather_far_uploaded: None,
             weather_print_bytes: 0,
             ray_ao: None,
             ray_gi: None,
@@ -1260,7 +1261,10 @@ impl ScenePipeline {
                 .as_ref()
                 .filter(|prints| prints.cells.is_valid() && prints.fill.is_finite());
             let print_entries = prints.map_or(0, |prints| prints.cells.cells.len() / 4);
-            let entries = field.cells.len() + print_entries;
+            // And the far field after both.
+            let far = field.far.as_ref().filter(|far| far.is_valid());
+            let far_first = field.cells.len() + print_entries;
+            let entries = far_first + far.map_or(0, |far| far.cells.len());
             if entries > self.weather_field_capacity {
                 self.weather_field_capacity = entries;
                 self.weather_field = self.device.create_buffer(&wgpu::BufferDescriptor {
@@ -1270,6 +1274,7 @@ impl ScenePipeline {
                     mapped_at_creation: false,
                 });
                 self.weather_prints_uploaded = None;
+                self.weather_far_uploaded = None;
                 self.bind_frame();
             }
             self.queue
@@ -1293,6 +1298,22 @@ impl ScenePipeline {
                     frame_uniform.precipitation[3] = prints.fill;
                 }
                 None => self.weather_prints_uploaded = None,
+            }
+            match far {
+                Some(far) => {
+                    let holds = Some((far.key, far.version, far_first));
+                    if self.weather_far_uploaded != holds {
+                        self.queue.write_buffer(
+                            &self.weather_field,
+                            (far_first * size_of::<[f32; 4]>()) as u64,
+                            bytemuck::cast_slice(far.cells.as_slice()),
+                        );
+                        self.weather_far_uploaded = holds;
+                    }
+                    frame_uniform.weather_far =
+                        [far.origin[0], far.origin[1], far.cell_size, far.size as f32];
+                }
+                None => self.weather_far_uploaded = None,
             }
         }
         let cascade_drawn = self.schedule_cascades(list, &mut frame_uniform, aspect);
