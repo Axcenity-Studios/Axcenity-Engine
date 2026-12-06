@@ -41,6 +41,7 @@ mod far;
 mod prints;
 #[cfg(test)]
 mod prints_tests;
+mod shelter;
 mod trodden;
 
 /// The most raindrops and snowflakes falling at once, at Intensity 1.
@@ -526,7 +527,8 @@ pub(crate) fn weather_boxes(world: &World) -> Vec<WeatherBox> {
 /// the point's cell, which may be the thing's own top: only what stands
 /// over the thing shelters the ground under it, and only from
 /// [`SHELTER_LOW`] over the ground, as in lighting.wgsl's
-/// `weather_cell_exposure` (which blends between cells; this reads one).
+/// `weather_cell_exposure` (which blends between cells; this reads one),
+/// less the snow that drifts in under it (`shelter`).
 fn snow_share(
     volumes: &[WeatherVolume],
     manual_mask: &BTreeMap<(i32, i32), SurfaceMaskKind>,
@@ -550,7 +552,8 @@ fn snow_share(
         Some(roof) if roof > OPEN_SKY_Y * 0.5 && roof > top + 0.3 => {
             let t = ((roof - ground.y - SHELTER_LOW.0) / (SHELTER_LOW.1 - SHELTER_LOW.0))
                 .clamp(0.0, 1.0);
-            1.0 - t * t * (3.0 - 2.0 * t)
+            let drift = grid.map_or(0.0, |grid| grid.drift_at(ground.x, ground.z));
+            (1.0 - t * t * (3.0 - 2.0 * t)).max(drift)
         }
         _ => 1.0,
     }
@@ -575,6 +578,9 @@ struct SkyGrid {
     trunk: Vec<bool>,
     /// True if cell has been raycast at least once at its current world XZ.
     sampled: Vec<bool>,
+    /// What's under each cell's top: solid, or how much snow drifts in
+    /// under it ([`shelter`]).
+    shelter: shelter::Shelter,
     /// Rolling refresh index so moving roofs/doors eventually update.
     cursor: usize,
     /// Last camera Y used for ray height bounds.
@@ -591,6 +597,7 @@ impl SkyGrid {
             canopy_y: vec![OPEN_SKY_Y; count],
             trunk: vec![false; count],
             sampled: vec![false; count],
+            shelter: shelter::Shelter::new(count),
             cursor: 0,
             camera_y,
         }
@@ -629,6 +636,7 @@ impl SkyGrid {
                 next_sampled[new_idx] = self.sampled[old_idx];
             }
         }
+        self.shelter.shift(dx, dz, FIELD_SIZE);
         self.origin = new_origin;
         self.roof_y = next_roof;
         self.canopy = next_canopy;
@@ -663,11 +671,12 @@ impl SkyGrid {
                 }
             }
         }
-        if indices.is_empty() {
-            return;
-        }
         let top_y = self.camera_y + SKY_RAY_HEIGHT;
         let bottom_y = self.camera_y - SKY_RAY_DEPTH;
+        if indices.is_empty() {
+            self.look_under(surfaces, bottom_y);
+            return;
+        }
         let places: Vec<(f32, f32)> = indices
             .iter()
             .map(|&idx| {
@@ -687,12 +696,32 @@ impl SkyGrid {
             passers,
         );
         for (&idx, column) in indices.iter().zip(columns) {
+            if !self.sampled[idx] || (self.roof_y[idx] - column.roof).abs() > 0.05 {
+                self.shelter.changed(idx, FIELD_SIZE);
+            }
             self.roof_y[idx] = column.roof;
             self.canopy[idx] = column.canopy;
             self.canopy_y[idx] = column.canopy_y;
             self.trunk[idx] = column.trunk;
             self.sampled[idx] = true;
         }
+        self.look_under(surfaces, bottom_y);
+    }
+
+    /// Once every cell's top is known, looks under some of them for what
+    /// shelters the ground and how much snow drifts in ([`shelter`]).
+    fn look_under(&mut self, surfaces: &mut Surfaces, bottom_y: f32) {
+        if self.sampled.iter().all(|&done| done) {
+            self.shelter
+                .update(surfaces, &self.roof_y, FIELD_SIZE, self.origin, bottom_y);
+        }
+    }
+
+    /// How much of the snow drifts in under the top of the cell at world
+    /// `(x, z)` (0 outside the grid).
+    fn drift_at(&self, x: f32, z: f32) -> f32 {
+        self.cell_at(x, z)
+            .map_or(0.0, |cell| self.shelter.drift(cell))
     }
 
     /// The cell at world `(x, z)`, if inside the grid.
@@ -1263,6 +1292,9 @@ impl WeatherState {
             && grid.origin == origin
         {
             cells = field_cells(&grid.roof_y, &grid.canopy, &grid.trunk, FIELD_SIZE);
+            for (cell, &code) in cells.iter_mut().zip(grid.shelter.codes()) {
+                cell[3] += shelter::SHELTER_STEP * f32::from(code);
+            }
         }
 
         if !self.manual_mask.is_empty() {
@@ -1718,8 +1750,10 @@ fn spread(canopy: &[f32], side: usize) -> Vec<f32> {
 /// it lies in (`hollow`, 0 to [`HOLLOW_MOST`], in 63 steps), as one `f32`
 /// (`bank + 256 × hollow`, whole numbers well inside an `f32`'s exact
 /// range). The prints add the way a boot's tread runs in 16384s over it
-/// (`prints::TREAD_STEP`). lighting.wgsl's `weather_cell_bank`,
-/// `weather_cell_hollow` and `weather_cell_tread` take it apart.
+/// (`prints::TREAD_STEP`), and the field round the camera what's under
+/// the cell's top in `shelter::SHELTER_STEP`s. lighting.wgsl's
+/// `weather_cell_bank`, `weather_cell_hollow`, `weather_cell_tread` and
+/// `weather_cell_shelter` take it apart.
 fn pack_ground(bank: f32, hollow: f32) -> f32 {
     let bank = (bank.clamp(0.0, BANK_MOST) * 64.0).round();
     let hollow = (hollow.clamp(0.0, HOLLOW_MOST) / HOLLOW_MOST * 63.0).round();
@@ -2781,6 +2815,139 @@ mod tests {
         assert_eq!(splashes(&world), 0, "none land in the volume");
         set(&mut world, dry, "Precipitation", Value::Bool(true));
         assert!(splashes(&world) > 0, "they land where its rain falls");
+    }
+
+    /// Solid boxes (low and high corners) as the weather's `Surfaces`: the
+    /// first face each path meets, passing out of a box it starts in, as
+    /// physics' `surface_hits` does.
+    fn box_hits(solids: &[(Vec3, Vec3)], paths: &[(Vector3, Vector3)]) -> Vec<Option<SurfaceHit>> {
+        paths
+            .iter()
+            .map(|&(from, to)| {
+                let (from, to) = (
+                    Vec3::new(from.x, from.y, from.z),
+                    Vec3::new(to.x, to.y, to.z),
+                );
+                let way = to - from;
+                let mut best: Option<f32> = None;
+                for &(low, high) in solids {
+                    let inside = from.cmpgt(low).all() && from.cmplt(high).all();
+                    if inside {
+                        continue;
+                    }
+                    let (mut enter, mut leave) = (0.0f32, 1.0f32);
+                    for axis in 0..3 {
+                        if way[axis].abs() < 1e-9 {
+                            if from[axis] < low[axis] || from[axis] > high[axis] {
+                                enter = 2.0;
+                            }
+                            continue;
+                        }
+                        let a = (low[axis] - from[axis]) / way[axis];
+                        let b = (high[axis] - from[axis]) / way[axis];
+                        enter = enter.max(a.min(b));
+                        leave = leave.min(a.max(b));
+                    }
+                    if enter <= leave && enter <= 1.0 && best.is_none_or(|best| enter < best) {
+                        best = Some(enter);
+                    }
+                }
+                best.map(|t| {
+                    let at = from + way * t;
+                    SurfaceHit {
+                        position: Vector3::new(at.x, at.y, at.z),
+                        normal: Vector3::new(0.0, 1.0, 0.0),
+                        plant: None,
+                    }
+                })
+            })
+            .collect()
+    }
+
+    /// Paul's Overgrown Street audit (2026-12-06): a porch's snow stopped
+    /// dead along its roof's edge, in steps, and the ground at a wall's
+    /// foot was bare. Snow slants in under a roof, thinning in from its
+    /// edge; a wall's cells are solid (the shaders leave them out of the
+    /// blend, so the ground beside it keeps its snow); and none drifts into
+    /// a closed room.
+    #[test]
+    fn snow_drifts_in_under_a_roofs_edge_and_not_into_a_room() {
+        let (mut world, weather) = world_with_weather();
+        set(&mut world, weather, "Intensity", Value::Number(1.0));
+        let solids = [
+            // The ground.
+            (
+                Vec3::new(-200.0, -1.0, -200.0),
+                Vec3::new(200.0, 0.0, 200.0),
+            ),
+            // A carport: a roof 8 units up on no walls.
+            (Vec3::new(10.0, 8.0, 10.0), Vec3::new(30.0, 8.5, 30.0)),
+            // A garden wall, a unit thick and 5 high.
+            (Vec3::new(40.0, 0.0, 10.0), Vec3::new(41.0, 5.0, 30.0)),
+            // A closed room: four walls and a roof.
+            (Vec3::new(49.0, 0.0, 9.0), Vec3::new(50.0, 6.0, 21.0)),
+            (Vec3::new(60.0, 0.0, 9.0), Vec3::new(61.0, 6.0, 21.0)),
+            (Vec3::new(49.0, 0.0, 9.0), Vec3::new(61.0, 6.0, 10.0)),
+            (Vec3::new(49.0, 0.0, 20.0), Vec3::new(61.0, 6.0, 21.0)),
+            (Vec3::new(49.0, 6.0, 9.0), Vec3::new(61.0, 6.5, 21.0)),
+        ];
+        let mut surfaces =
+            |_skip: Option<InstanceId>, paths: &[(Vector3, Vector3)]| box_hits(&solids, paths);
+        let mut random = Random::default();
+        let mut state = WeatherState::default();
+        state.note_camera(view(Vec3::new(32.0, 2.0, 20.0)));
+        for _ in 0..200 {
+            state.update(&world, 0.016, &mut random, &mut surfaces);
+        }
+        let field = state.field().expect("weather field populated");
+        let code = |x: f32, z: f32| {
+            let gx = (x - field.origin[0]).floor() as usize;
+            let gz = (z - field.origin[1]).floor() as usize;
+            (field.cells[gz * field.size as usize + gx][3] / shelter::SHELTER_STEP).floor() as u8
+        };
+        let drift = |x: f32, z: f32| shelter::drift_of(code(x, z));
+
+        // In from the carport's edge, the snow thins.
+        let inward: Vec<f32> = (10..18).map(|x| drift(x as f32 + 0.5, 20.5)).collect();
+        eprintln!("under the carport, in from its edge: {inward:?}");
+        assert!(inward[0] > 0.2, "{inward:?}");
+        assert!(
+            inward.windows(2).all(|pair| pair[1] <= pair[0] + 1e-6),
+            "{inward:?}"
+        );
+        assert!(inward[1] < inward[0] && inward[5] < 0.1, "{inward:?}");
+        // The ground in the open isn't under anything.
+        assert_eq!(code(8.5, 20.5), 0);
+
+        // The wall's cells are solid; the ground beside it isn't.
+        assert_eq!(code(40.5, 20.5), shelter::SOLID);
+        assert_eq!(code(39.5, 20.5), 0);
+        assert_eq!(code(41.5, 20.5), 0);
+
+        // In the room, no snow, by its walls either.
+        for (x, z) in [
+            (50.5, 15.5),
+            (59.5, 15.5),
+            (55.5, 10.5),
+            (55.5, 19.5),
+            (52.5, 12.5),
+        ] {
+            assert_eq!(drift(x, z), 0.0, "({x}, {z}): code {}", code(x, z));
+        }
+        // Its walls are solid.
+        assert_eq!(code(49.5, 15.5), shelter::SOLID);
+
+        // Footprints follow: the ground at the carport's edge holds snow.
+        let grid = state.sky_grid.as_ref().unwrap();
+        let share = snow_share(
+            &[],
+            &BTreeMap::new(),
+            &[],
+            Some(grid),
+            Vec3::new(10.5, 0.0, 20.5),
+            0.0,
+        );
+        assert!((share - inward[0]).abs() < 1e-6, "{share}");
     }
 
     #[test]
