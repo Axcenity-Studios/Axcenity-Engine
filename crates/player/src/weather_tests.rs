@@ -82,6 +82,10 @@ fn rain_wets_the_ground_over_time_and_it_dries_after() {
     let mut renderer = TextureRenderer::new(&device, &queue, 160, 90);
     let (mut world, weather) = floor_under_weather(2.0);
     let mut particles = Particles::new();
+    // The renderer's first frame isn't quite its settled one (on lavapipe
+    // the floor's median is a step brighter, weather or none), so the dry
+    // look to come back to is the second frame's.
+    floor_brightness(&mut renderer, &mut particles, &world, 0.25);
     let dry = floor_brightness(&mut renderer, &mut particles, &world, 0.25);
     assert!(
         !particles.is_active(&world),
