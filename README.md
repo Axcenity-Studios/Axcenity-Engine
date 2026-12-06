@@ -1,32 +1,95 @@
 <p align="center">
-  <img alt="Axcenity logo" src="assets/branding/icon.png" width="120">
+  <a href="https://axcenity.com"><img alt="Axcenity Engine: a free, open-source 3D game engine and editor written in Rust. Behind the title, a ray traced frame of the Desert Homestead showcase scene: an adobe house and a rusted pickup in a desert valley under a mountain range." src="assets/readme/hero.webp" width="880"></a>
 </p>
 
-<h1 align="center">Axcenity™</h1>
+<p align="center">
+  <a href="https://axcenity.com/download/"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/button-download-dark.png"><source media="(prefers-color-scheme: light)" srcset="assets/readme/button-download-light.png"><img alt="Download alpha" src="assets/readme/button-download-dark.png" height="38"></picture></a>
+  <a href="documentation/learn/getting-started.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/button-start-dark.png"><source media="(prefers-color-scheme: light)" srcset="assets/readme/button-start-light.png"><img alt="Get started" src="assets/readme/button-start-dark.png" height="38"></picture></a>
+  <a href="documentation/README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/button-docs-dark.png"><source media="(prefers-color-scheme: light)" srcset="assets/readme/button-docs-light.png"><img alt="Documentation" src="assets/readme/button-docs-dark.png" height="38"></picture></a>
+  <a href="https://axcenity.com"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/button-website-dark.png"><source media="(prefers-color-scheme: light)" srcset="assets/readme/button-website-light.png"><img alt="Website" src="assets/readme/button-website-dark.png" height="38"></picture></a>
+  <a href="https://axcenity.com/discussions"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/button-forums-dark.png"><source media="(prefers-color-scheme: light)" srcset="assets/readme/button-forums-light.png"><img alt="Forums" src="assets/readme/button-forums-dark.png" height="38"></picture></a>
+  <a href="https://github.com/Axcenity-Studios/Axcenity-Engine/releases"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/button-releases-dark.png"><source media="(prefers-color-scheme: light)" srcset="assets/readme/button-releases-light.png"><img alt="Releases" src="assets/readme/button-releases-dark.png" height="38"></picture></a>
+</p>
 
 <p align="center">
-  <strong>A free, open-source 3D game engine and editor written in Rust.</strong><br>
   <em>Axcenity</em> is pronounced <strong>ax-SEN-ih-tee</strong>.
 </p>
 
-<p align="center">
-  <a href="https://axcenity.com">Website</a> ·
-  <a href="documentation/README.md">Documentation</a> ·
-  <a href="https://axcenity.com/docs">Web Docs</a> ·
-  <a href="https://axcenity.com/discussions">Forums</a> ·
-  <a href="https://github.com/Axcenity-Studios/Axcenity-Engine/releases">Releases</a>
-</p>
-
----
-
-Axcenity™ Engine is a cross-platform 3D game engine and editor. Build worlds, script them in **Luau** or with **visual blocks**, test directly in the editor, and export standalone games for **Windows, macOS, and Linux**.
+Axcenity™ Engine is a cross-platform 3D game engine and editor. Build worlds, script them in **Luau** or with **visual blocks**, test directly in the editor, and export standalone games for **Windows, macOS, and Linux**. Every picture on this page is a real capture of the engine: the editor as it looks, and games drawn by its own renderer.
 
 > **Status:** Early development (`0.3.0-alpha.1`). Expect bugs and breaking changes between releases. Browse the [Documentation Home](documentation/README.md) right here in the repository (also built into the editor for offline use and published at [axcenity.com/docs](https://axcenity.com/docs)), or join the community on the [forums](https://axcenity.com/discussions).
 
+## One editor, from the first block to the export
+
+Click a card to read how it works.
+
 <p align="center">
-  <img alt="Axcenity Engine overview showing the four-stage workflow from building 3D worlds and scripting logic to live testing and exporting standalone games, alongside the four documentation pillars." src="documentation/images/home-overview.png" width="900"><br>
-  <em>Overview of the Axcenity workflow: build 3D worlds, script with Luau or visual blocks, test live with F5 Play mode, and export standalone games for desktop platforms.</em>
+  <a href="documentation/learn/ray-tracing.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/feature-renderer-dark.webp"><source media="(prefers-color-scheme: light)" srcset="assets/readme/feature-renderer-light.webp"><img alt="Renderer: ray traced, in real time. A ray traced frame of the Overgrown Street scene in winter: bare trees and snow." src="assets/readme/feature-renderer-dark.webp" width="436" title="Read more"></picture></a>
+  <a href="documentation/learn/terrain.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/feature-world-dark.webp"><source media="(prefers-color-scheme: light)" srcset="assets/readme/feature-world-light.webp"><img alt="World: sculpt terrain and scatter life. The Terrain Studio open on a real project." src="assets/readme/feature-world-dark.webp" width="436" title="Read more"></picture></a>
 </p>
+<p align="center">
+  <a href="documentation/learn/blocks.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/feature-logic-dark.webp"><source media="(prefers-color-scheme: light)" srcset="assets/readme/feature-logic-light.webp"><img alt="Logic: blocks or Luau, same game. The Blocks view of a script." src="assets/readme/feature-logic-dark.webp" width="436" title="Read more"></picture></a>
+  <a href="documentation/learn/editor-interface.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/feature-editor-dark.webp"><source media="(prefers-color-scheme: light)" srcset="assets/readme/feature-editor-light.webp"><img alt="Editor: your layout on every monitor. The editor with a real project open." src="assets/readme/feature-editor-dark.webp" width="436" title="Read more"></picture></a>
+</p>
+
+## Build, script, test, export
+
+<p align="center">
+  <a href="documentation/learn/building.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/step-build-dark.webp"><source media="(prefers-color-scheme: light)" srcset="assets/readme/step-build-light.webp"><img alt="Step 1, Build: parts, models and terrain in the 3D Scene." src="assets/readme/step-build-dark.webp" width="214"></picture></a>
+  <a href="documentation/learn/scripting.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/step-script-dark.webp"><source media="(prefers-color-scheme: light)" srcset="assets/readme/step-script-light.webp"><img alt="Step 2, Script: Luau or visual blocks, on the server and on each player." src="assets/readme/step-script-dark.webp" width="214"></picture></a>
+  <a href="documentation/learn/debugging-and-performance.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/step-test-dark.webp"><source media="(prefers-color-scheme: light)" srcset="assets/readme/step-test-light.webp"><img alt="Step 3, Test: press Play (F5) to play your game inside the editor." src="assets/readme/step-test-dark.webp" width="214"></picture></a>
+  <a href="documentation/learn/publishing.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/step-export-dark.webp"><source media="(prefers-color-scheme: light)" srcset="assets/readme/step-export-light.webp"><img alt="Step 4, Export: standalone games for Windows, macOS and Linux." src="assets/readme/step-export-dark.webp" width="214"></picture></a>
+</p>
+
+## Tour the editor
+
+<p align="center">
+  <a href="documentation/learn/editor-interface.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/editor-tour-dark.webp"><source media="(prefers-color-scheme: light)" srcset="assets/readme/editor-tour-light.webp"><img alt="The Axcenity editor with the Desert Homestead scene open and its pickup selected: numbered callouts mark the header and search (1), the ribbon (2), the 3D Scene (3), the Explorer (4), Properties (5) and the Console dock (6)." src="assets/readme/editor-tour-dark.webp" width="880"></picture></a>
+</p>
+
+| | Part | What it does |
+|:-:|---|---|
+| **1** | [Header and search](documentation/learn/editor-interface.md#the-header-and-menus) | File, Edit, View, Viewport, Debug and Help menus. The search box finds anything in the project: objects, scripts, assets, settings and commands (`Ctrl+K`). |
+| **2** | [Ribbon](documentation/learn/editor-interface.md#the-ribbon) | Tools grouped by task: Create, Shape, World, Interface, Code, Playtest and Add-ons. Play (`F5`) and Stop sit on the right. Press **+** to make your own tab. |
+| **3** | [Scene](documentation/learn/editor-interface.md#the-camera) | The 3D viewport, drawn by the same renderer as your game. Fly with the right mouse button and `WASD`; the view cube and wind dial sit top right. |
+| **4** | [Explorer](documentation/learn/explorer-and-hierarchy.md) | Everything in the place as a tree: the world's parts and models, lighting, players, scripts and services. |
+| **5** | [Properties](documentation/learn/building.md#properties) | Every property of what's selected, with descriptions, filters and reset. |
+| **6** | [Console and Assets](documentation/learn/debugging-and-performance.md) | What scripts print, a Lua command line, the project's assets and the Profiler, docked together. |
+
+<details>
+<summary><strong>Make the layout yours</strong></summary>
+<br>
+
+Every panel is a tab in one docking area. Drag a tab onto another panel to join them, onto an edge to split it, or outside to float it in its own window on any monitor. **View > Layout** switches between presets for a task (Default, Scripting, Animation, UI Design, Modeling & Assets, Lighting & Environment), **Save Current Layout…** keeps your own, and **View > Reset Layout** puts everything back. The editor also comes in a light theme, at Compact density, and with Increase contrast. See [Editor interface](documentation/learn/editor-interface.md).
+
+<p align="center">
+  <img alt="The same editor in its light theme." src="assets/readme/editor-tour-light.webp" width="700">
+</p>
+
+</details>
+
+## Made with the engine
+
+Two showcase scenes, a desert farm in afternoon sun and a street in winter woods, drawn by the engine's own renderer with ray traced lighting. Click a picture to see it full size.
+
+<p align="center">
+  <img alt="Desert Homestead: a rusted pickup parked in front of the adobe house, mountains behind, in afternoon sun." src="assets/readme/gallery-homestead-truck.webp" width="436">
+  <img alt="Desert Homestead: the shaded porch with a rocking chair, clay pots and cracked plaster." src="assets/readme/gallery-homestead-porch.webp" width="436">
+  <img alt="Desert Homestead: the house, windmill, pickup and yard across the valley floor under a snowy mountain range." src="assets/readme/gallery-homestead-hero.webp" width="436">
+  <img alt="Overgrown Street in winter from above: houses in a clearing of bare, snow-covered woods under an overcast sky." src="assets/readme/gallery-street-high.webp" width="436">
+</p>
+
+<details>
+<summary><strong>Watch it move</strong>: a few seconds of the Desert Homestead tour</summary>
+<br>
+
+<p align="center">
+  <img alt="A few seconds of the Desert Homestead tour, rendered frame by frame by the engine: the camera pushes in on the house as the brush sways in the wind." src="assets/readme/homestead-tour.webp" width="720">
+</p>
+
+Rendered frame by frame by the editor's **Render Movie** from the scene's own camera sequence, with ray tracing on.
+
+</details>
 
 ## Documentation and learning
 
@@ -42,12 +105,7 @@ The user documentation lives in [`documentation/`](documentation/README.md) and 
 | **[API Reference](documentation/api/README.md)** | Auto-generated reference for every class, property, method, event, type, and enum |
 | **[AI Disclosure & Security](documentation/reference/ai-disclosure.md)** | How AI is used in development, scope, and security/verification safeguards |
 
-<p align="center">
-  <img alt="Annotated Axcenity Editor workspace layout showing header menus and search, task ribbon, 3D Scene viewport, Explorer tree, Properties inspector, and Console/Assets dock." src="documentation/images/editor-layout.png" width="900"><br>
-  <em>Annotated Axcenity Editor workspace showing the menus, universal search, ribbon tabs, 3D Scene viewport, Explorer, Properties, and docked Console/Assets panels.</em>
-</p>
-
-Looking for engine internals, architecture decision records (ADRs), and performance logs? See the [Engineering Wiki](wiki/Home.md).
+Illustrated step-by-step guides to the bigger tools (scripting, visual scripting, animation, rigging, state machines, the Sequencer, materials, terrain, the UI Designer, Character Studio and Collaborate) are in [`guides/`](guides/README.md). Looking for engine internals, architecture decision records (ADRs), and performance logs? See the [Engineering Wiki](wiki/Home.md).
 
 ## Supported hardware
 

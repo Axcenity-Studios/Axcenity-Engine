@@ -2,10 +2,10 @@
   "out": "${AXCENITY_README_SHOTS}",
   "warm_up": 120,
   "editor": [
-    { "name": "editor-street", "project": "${AXCENITY_PROJECTS}/Overgrown Street", "size": [1600, 900],
-      "eye": [7.0, 4.5, -25.0], "target": [45.0, 8.0, -75.0], "select": "PickupFence" },
-    { "name": "editor-street-light", "project": "${AXCENITY_PROJECTS}/Overgrown Street", "size": [1600, 900],
-      "eye": [7.0, 4.5, -25.0], "target": [45.0, 8.0, -75.0], "select": "PickupFence", "theme": "light" },
+    { "name": "editor-homestead", "project": "${AXCENITY_PROJECTS}/Desert Homestead", "size": [1600, 900],
+      "eye": [32.0, 4.0, 35.0], "target": [21.0, 2.2, 15.0], "select": "Truck" },
+    { "name": "editor-homestead-light", "project": "${AXCENITY_PROJECTS}/Desert Homestead", "size": [1600, 900],
+      "eye": [32.0, 4.0, 35.0], "target": [21.0, 2.2, 15.0], "select": "Truck", "theme": "light" },
     { "name": "editor-terrain", "project": "${AXCENITY_PROJECTS}/Desert Homestead", "size": [1600, 900],
       "eye": [-34.0, 29.8, 138.0], "target": [-11.95, 12.4, 42.0], "select": "Ground", "panel": "terrain" },
     { "name": "editor-play", "project": "${AXCENITY_PROJECTS}/Overgrown Street", "size": [1600, 900],
@@ -24,13 +24,9 @@
       "sequence": "assets/sequences/Tour.sequence.json", "from": 4.0, "to": 9.0, "fps": 15 },
     { "name": "street-spawn", "project": "${AXCENITY_PROJECTS}/Overgrown Street", "size": [2560, 1440],
       "eye": [1.7, 5.5, 112.0], "target": [6.0, 3.5, 20.0], "fov": 70 },
-    { "name": "street-house", "project": "${AXCENITY_PROJECTS}/Overgrown Street", "size": [2560, 1440],
-      "eye": [7.0, 4.5, -25.0], "target": [45.0, 8.0, -75.0], "fov": 70 },
     { "name": "street-canopy", "project": "${AXCENITY_PROJECTS}/Overgrown Street", "size": [2560, 1440],
       "eye": [215.0, 0.1, -255.0], "target": [185.0, 10.0, -330.0], "fov": 70 },
     { "name": "street-high", "project": "${AXCENITY_PROJECTS}/Overgrown Street", "size": [2560, 1440],
-      "eye": [-60.0, 120.0, 250.0], "target": [100.0, -10.0, -250.0], "fov": 60 },
-    { "name": "street-yard", "project": "${AXCENITY_PROJECTS}/Overgrown Street", "size": [2560, 1440],
-      "eye": [33.59, 2.66, -30.76], "target": [52.63, -1.04, -136.32], "fov": 60 }
+      "eye": [-60.0, 120.0, 250.0], "target": [100.0, -10.0, -250.0], "fov": 60 }
   ]
 }

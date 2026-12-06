@@ -208,7 +208,7 @@ def hero(caps: Captures) -> None:
     """The banner: a ray traced frame of Desert Homestead behind the Hub's
     hero copy. Photo-led, so one version serves both colour schemes."""
     w, h = 880, 440
-    still = data_uri(fit(caps.get("homestead-hero.png"), w * SCALE, h * SCALE, (0.5, 0.45)))
+    still = data_uri(fit(caps.get("homestead-crane.png"), w * SCALE, h * SCALE, (0.5, 0.5)))
     body = f"""
 <div style="position:relative;width:{w}px;height:{h}px;border-radius:12px;overflow:hidden;background:#171717">
   <img src="{still}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">
@@ -276,7 +276,7 @@ FEATURES = [
     ("editor", "04", "Editor", "Your layout, every monitor.",
      "Scene, Explorer, Properties and Console are tabs in one docking area. Split them, float "
      "any panel onto another monitor, or reset the layout.",
-     "editor-street.png", None, "Engine capture · the editor",
+     "editor-homestead.png", None, "Engine capture · the editor",
      "Editor interface"),
 ]
 
@@ -304,13 +304,13 @@ def features(caps: Captures) -> None:
 
 STEPS = [
     ("build", "01", "Build", "Parts, models and terrain in the 3D Scene.",
-     "editor-street.png", (0.0, 0.0, 0.5, 0.5)),
+     "editor-homestead.png", (0.0, 0.0, 0.5, 0.5)),
     ("script", "02", "Script", "Luau or visual blocks, on the server and on each player.",
      "scripting/script-tab.webp", (0.0, 0.12, 0.5, 0.62)),
     ("test", "03", "Test", "Press Play (F5) to play your game inside the editor.",
      "editor-play.png", (0.2, 0.0, 0.78, 0.55)),
     ("export", "04", "Export", "Standalone games for Windows, macOS and Linux.",
-     "street-spawn.png", None),
+     "homestead-porch.png", None),
 ]
 
 
@@ -338,22 +338,24 @@ def steps(caps: Captures) -> None:
 
 # The editor tour's numbered places: the label the shot recorded, the
 # callout's offset from it (CSS px at the shot's size), and the number.
+# Callouts: (number, label the shot found, which side of it, nudge in px).
+# A callout sits beside its label so the label stays readable; labels near
+# the picture's left edge get theirs on the right, in empty space.
 TOUR = [
-    ("File", (-6, 0), "1"),
-    ("Create", (-6, 0), "2"),
-    ("Scene View", (-6, 0), "3"),
-    ("Explorer", (-6, 0), "4"),
-    ("Properties", (-6, 0), "5"),
-    ("Console", (-6, 0), "6"),
+    ("1", "Ctrl+K", "right", (10, 0)),       # header: menus, search, window
+    ("2", "Play", "left", (-30, 0)),         # ribbon: gap before Play
+    ("3", "Scene View", "right", (125, 46)), # in the scene, beside the speed pill
+    ("4", "Explorer", "left", (-6, 0)),
+    ("5", "Properties", "left", (-6, 0)),
+    ("6", "Assets", "right", (82, 0)),       # tab strip, after Profiler
 ]
-
 
 def editor_tour(caps: Captures) -> None:
     """The real editor with numbered callouts on its parts (the README's
     legend says what each is), placed where the shot drew each panel's tab."""
     w = 880
     for theme in THEMES:
-        name = "editor-street-light" if theme == "light" else "editor-street"
+        name = "editor-homestead-light" if theme == "light" else "editor-homestead"
         shot = caps.get(f"{name}.png")
         places = caps.labels(f"{name}.json")
         sw, sh = places.get("size", shot.size)
@@ -361,13 +363,14 @@ def editor_tour(caps: Captures) -> None:
         k = w / sw
         still = data_uri(shot.resize((w * SCALE, h * SCALE), Image.LANCZOS), 92)
         marks = ""
-        for label, (dx, dy), number in TOUR:
+        for number, label, side, (dx, dy) in TOUR:
             rect = places["labels"].get(label)
             if not rect:
                 print(f"  (no place for {label} in {name}.json)")
                 continue
-            x, y = rect[0] * k + dx, (rect[1] + rect[3]) / 2 * k + dy
-            marks += f"""<span style="position:absolute;left:{x - 18:.1f}px;top:{y - 9:.1f}px;width:18px;height:18px;
+            x = rect[0] * k + dx - 18 if side == "left" else rect[2] * k + dx
+            y = (rect[1] + rect[3]) / 2 * k + dy
+            marks += f"""<span style="position:absolute;left:{x:.1f}px;top:{y - 9:.1f}px;width:18px;height:18px;
   border-radius:50%;background:var(--accent);color:var(--on-accent);font:700 11px/18px Inter;text-align:center;
   box-shadow:0 0 0 2px var(--app)">{number}</span>"""
         body = f"""
@@ -379,11 +382,25 @@ def editor_tour(caps: Captures) -> None:
         save(render(body, theme, (w, h)), f"editor-tour-{theme}.webp", 88)
 
 
+# (capture, crop box as fractions or None). The homestead-hero frame is
+# cropped above the tour's title, which the sequence draws lower left.
+GALLERY = (
+    ("homestead-truck", None),
+    ("homestead-porch", None),
+    ("homestead-hero", (0.28, 0.0, 1.0, 0.72)),
+    ("street-high", None),
+)
+
+
 def gallery(caps: Captures) -> None:
     """Full frames from the two showcase scenes, for the gallery: plain
     captures, scaled down, nothing drawn on them."""
-    for name in ("homestead-truck", "homestead-crane", "street-house", "street-high"):
+    for name, box in GALLERY:
         image = caps.get(f"{name}.png")
+        if box:
+            x0, y0, x1, y1 = box
+            image = image.crop((round(x0 * image.width), round(y0 * image.height),
+                                round(x1 * image.width), round(y1 * image.height)))
         image = image.resize((1280, round(1280 * image.height / image.width)), Image.LANCZOS)
         save(image, f"gallery-{name}.webp", 82)
 
@@ -396,11 +413,11 @@ def clip(caps: Captures) -> None:
     if not frames:
         print("homestead-tour: no frames, skipped")
         return
-    images = [Image.open(f).convert("RGB").resize((880, 495), Image.LANCZOS) for f in frames]
+    images = [Image.open(f).convert("RGB").resize((720, 405), Image.LANCZOS) for f in frames]
     path = OUT / "homestead-tour.webp"
     images[0].save(
         path, "WEBP", save_all=True, append_images=images[1:], duration=50, loop=0,
-        quality=70, method=6,
+        quality=60, method=6,
     )
     print(f"homestead-tour.webp: {len(images)} frames, {path.stat().st_size // 1024} KB")
 

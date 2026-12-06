@@ -22,10 +22,10 @@ Pictures with chrome come in `-dark` and `-light` versions; the README picks one
           AXCENITY_PROJECTS=<folder with the projects> AXCENITY_RAY_TRACING=1
    cargo test -p axcenity-editor --release --bin axcenity-editor --no-run
    cargo test -p axcenity-editor --release --bin axcenity-editor readme_game_shots -- --ignored --test-threads 1
-   README_ONLY=editor-street cargo test -p axcenity-editor --release --bin axcenity-editor readme_editor_shots -- --ignored --test-threads 1
+   README_ONLY=editor-homestead cargo test -p axcenity-editor --release --bin axcenity-editor readme_editor_shots -- --ignored --test-threads 1
    ```
 
-   `crates/editor/src/app/readme_shots.rs` reads the plan. `readme_game_shots` draws each game shot with the editor's Render Movie job (Ultra, every ray traced effect, 120 warm-up frames so TAA and GI settle): a still from a view (`eye`, `target`, `fov`), a frame of the project's own sequence (`at`), or a run of frames (`from`, `to`, `fps`) for the animated clip. `readme_editor_shots` opens the project in the whole editor offscreen on the same card, points the Scene camera, selects an object, opens a panel or presses Play, draws until nothing is loading, and saves the picture with a JSON of where each panel's tab was drawn (for the numbered callouts). Run one editor shot per process (`README_ONLY`): each opens a whole project. The projects are opened in place and nothing is saved to them.
+   `crates/editor/src/app/readme_shots.rs` reads the plan. `readme_game_shots` draws each game shot with the editor's Render Movie job (Ultra, every ray traced effect, 120 warm-up frames so TAA and GI settle): a still from a view (`eye`, `target`, `fov`), a frame of the project's own sequence (`at`), or a run of frames (`from`, `to`, `fps`) for the animated clip. `readme_editor_shots` opens the project in the whole editor offscreen on the same card, points the Scene camera, selects an object, opens a panel or presses Play, draws until nothing is loading, and saves the picture with a JSON of where each panel's tab was drawn (for the numbered callouts). Run one editor shot per process (`README_ONLY`): each opens a whole project. The projects are opened in place and nothing is saved to them, though the import step may refresh their model cache in `.axcenity/imported/`.
 
    The editor pictures for the Logic card and the Script step are the guides' own captures (`guides/images/`), made in the cloud by `guide_snapshots` (see `guides/README.md`).
 
@@ -40,12 +40,12 @@ Pictures with chrome come in `-dark` and `-light` versions; the README picks one
 
 | File | What | Captures |
 |---|---|---|
-| `hero.webp` | The banner: wordmark, badge, headline and pitch over a ray traced frame | `homestead-hero` |
+| `hero.webp` | The banner: wordmark, badge, headline and pitch over a ray traced frame | `homestead-crane` |
 | `button-*-{dark,light}.png` | The link buttons under the banner (Download is the accent) | none |
-| `feature-*-{dark,light}.webp` | The four pillars (the Hub's Renderer, World, Logic, Editor), each linking to its docs | `street-canopy`, `editor-terrain`, the guides' Blocks view, `editor-street` |
-| `step-*-{dark,light}.webp` | Build, Script, Test, Export | `editor-street`, the guides' script tab, `editor-play`, `street-spawn` |
-| `editor-tour-{dark,light}.webp` | The editor with numbered callouts | `editor-street`, `editor-street-light` (+ their JSON) |
-| `gallery-*.webp` | Plain frames of the two scenes | `homestead-truck`, `homestead-crane`, `street-house`, `street-high` |
+| `feature-*-{dark,light}.webp` | The four pillars (the Hub's Renderer, World, Logic, Editor), each linking to its docs | `street-canopy`, `editor-terrain`, the guides' Blocks view, `editor-homestead` |
+| `step-*-{dark,light}.webp` | Build, Script, Test, Export | `editor-homestead`, the guides' script tab, `editor-play`, `homestead-porch` |
+| `editor-tour-{dark,light}.webp` | The editor with numbered callouts | `editor-homestead`, `editor-homestead-light` (+ their JSON) |
+| `gallery-*.webp` | Plain frames of the two scenes | `homestead-truck`, `homestead-porch`, `homestead-hero` (cropped above the tour title), `street-high` |
 | `homestead-tour.webp` | Five seconds of the Desert Homestead tour, animated | `homestead-tour/` |
 
 Keep the whole folder small (it's cloned with the repository): about 3 MB now, most of it the animated clip and the gallery.
