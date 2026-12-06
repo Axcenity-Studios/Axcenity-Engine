@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "networking"
+title = "A room's script output says which room it came from"
+details = "On a dedicated server with rooms, a script's prints, warnings and errors now start with `room <id>: ` (and carry `room` in JSON logs), as the room's network lines already did, so the same script running in several rooms can be told apart in the console."
+features = ["networking.dedicated-server"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

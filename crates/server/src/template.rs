@@ -97,7 +97,7 @@ impl WorldTemplate {
         scripts.set_levels(&self.start_level, &self.start_level, levels);
         for script in &self.scripts {
             scripts.start_script(&mut world, script.instance, &script.path, &script.source);
-            crate::print_output(&mut scripts);
+            crate::print_output(&mut scripts, start.id.as_deref());
         }
         let players = world.players();
         if let Some(authority) = &self.character_authority {

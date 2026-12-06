@@ -111,16 +111,15 @@ pub fn server(level: Level, message: &str) {
     }
 }
 
-/// A script's `print`, warning or error, with its traceback.
-pub fn script(level: Level, message: &str, trace: &[String]) {
+/// A script's `print`, warning or error, with its traceback, from `room` (a
+/// multi-room server's, where every room runs the same scripts) or the one
+/// world's.
+pub fn script_in(room: Option<&str>, level: Level, message: &str, trace: &[String]) {
     if is_json() {
-        let mut fields = Map::new();
-        if !trace.is_empty() {
-            fields.insert("trace".to_owned(), json!(trace));
-        }
-        println!("{}", line(level, "script", message, fields));
+        println!("{}", script_json(room, level, message, trace));
         return;
     }
+    let message = in_room(room, message);
     match level {
         Level::Info => println!("{message}"),
         Level::Warning => eprintln!("warning: {message}"),
@@ -130,6 +129,26 @@ pub fn script(level: Level, message: &str, trace: &[String]) {
                 eprintln!("    {frame}");
             }
         }
+    }
+}
+
+/// A script's line as JSON, with its room and traceback when it has them.
+fn script_json(room: Option<&str>, level: Level, message: &str, trace: &[String]) -> Value {
+    let mut fields = Map::new();
+    if let Some(room) = room {
+        fields.insert("room".to_owned(), json!(room));
+    }
+    if !trace.is_empty() {
+        fields.insert("trace".to_owned(), json!(trace));
+    }
+    line(level, "script", message, fields)
+}
+
+/// `room <id>: <text>` for a room's line; the text as it is otherwise.
+fn in_room(room: Option<&str>, text: &str) -> String {
+    match room {
+        Some(room) => format!("room {room}: {text}"),
+        None => text.to_owned(),
     }
 }
 
@@ -151,10 +170,7 @@ pub fn network_in(room: Option<&str>, text: &str) {
         return;
     }
     let marker = join_or_leave(text);
-    let text = match room {
-        Some(room) => format!("room {room}: {text}"),
-        None => text.to_owned(),
-    };
+    let text = in_room(room, text);
     match marker {
         Some(marker) => println!("[{}] {text}", marker.as_str()),
         None => eprintln!("{text}"),
@@ -303,6 +319,23 @@ mod tests {
         // A warning that ends the same way isn't a leave.
         assert_eq!(join_or_leave("warning: the bridge left."), None);
         assert_eq!(join_or_leave("Stopped hosting."), None);
+    }
+
+    #[test]
+    fn a_rooms_script_lines_name_the_room() {
+        // Every room runs the same scripts, so a line must say whose it is.
+        assert_eq!(
+            in_room(Some("3"), "[SYNC] tick 40: 4/4 players match"),
+            "room 3: [SYNC] tick 40: 4/4 players match"
+        );
+        assert_eq!(in_room(None, "[SYNC] tick 40"), "[SYNC] tick 40");
+        let json = script_json(Some("3"), Level::Info, "[SYNC] tick 40", &[]);
+        assert_eq!(json["room"], "3");
+        assert_eq!(json["message"], "[SYNC] tick 40");
+        assert_eq!(json["source"], "script");
+        let one_world = script_json(None, Level::Error, "boom", &["Arena:3".to_owned()]);
+        assert_eq!(one_world["room"], Value::Null);
+        assert_eq!(one_world["trace"], json!(["Arena:3"]));
     }
 
     #[test]
