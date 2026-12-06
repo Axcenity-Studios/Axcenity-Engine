@@ -1636,7 +1636,7 @@ pub const TERRAIN_AREA_EDITS: [&str; 5] = [
 /// `Enum.GraphicsQuality`'s items, which the graphics quality block offers.
 pub const GRAPHICS_QUALITIES: [&str; 5] = ["Automatic", "Low", "Medium", "High", "Ultra"];
 /// The `UserGameSettings` overrides the graphics option block sets.
-pub const GRAPHICS_OPTIONS: [&str; 25] = [
+pub const GRAPHICS_OPTIONS: [&str; 26] = [
     "ShadowQuality",
     "AntiAliasing",
     "TextureQuality",
@@ -1656,6 +1656,7 @@ pub const GRAPHICS_OPTIONS: [&str; 25] = [
     "ScreenSpaceReflections",
     "CameraReflectionProbe",
     "RealtimeGI",
+    "ScreenSpaceGI",
     "VolumetricFog",
     "Vignette",
     "FilmGrain",
@@ -1664,13 +1665,14 @@ pub const GRAPHICS_OPTIONS: [&str; 25] = [
     "SunRays",
 ];
 /// The [`GRAPHICS_OPTIONS`] that are on or off (booleans in Lua), not enums.
-pub const GRAPHICS_SWITCHES: [&str; 12] = [
+pub const GRAPHICS_SWITCHES: [&str; 13] = [
     "PostProcessing",
     "ContactShadows",
     "ShadowLOD",
     "ScreenSpaceReflections",
     "CameraReflectionProbe",
     "RealtimeGI",
+    "ScreenSpaceGI",
     "VolumetricFog",
     "Vignette",
     "FilmGrain",
@@ -1687,7 +1689,7 @@ pub const GRAPHICS_NUMBERS: [&str; 4] = [
 ];
 /// Every graphics setting offered by the unified `SetGraphicsOption` block
 /// (choice/switch settings plus numeric settings).
-pub const ALL_GRAPHICS_SETTINGS: [&str; 29] = [
+pub const ALL_GRAPHICS_SETTINGS: [&str; 30] = [
     "ShadowQuality",
     "AntiAliasing",
     "TextureQuality",
@@ -1707,6 +1709,7 @@ pub const ALL_GRAPHICS_SETTINGS: [&str; 29] = [
     "ScreenSpaceReflections",
     "CameraReflectionProbe",
     "RealtimeGI",
+    "ScreenSpaceGI",
     "VolumetricFog",
     "Vignette",
     "FilmGrain",
@@ -1833,6 +1836,7 @@ pub fn graphics_choices(setting: &str) -> &'static [&'static str] {
         | "ScreenSpaceReflections"
         | "CameraReflectionProbe"
         | "RealtimeGI"
+        | "ScreenSpaceGI"
         | "VolumetricFog"
         | "Vignette"
         | "FilmGrain"
