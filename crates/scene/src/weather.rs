@@ -42,8 +42,10 @@ mod leaves;
 mod prints;
 #[cfg(test)]
 mod prints_tests;
-mod roof_drift;
 mod trodden;
+
+// What drifts in under a roof's edge (Paul's Overgrown Street audit).
+mod roof_drift;
 
 /// The most raindrops and snowflakes falling at once, at Intensity 1.
 const MOST_DROPS: usize = 7000;
