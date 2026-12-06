@@ -219,7 +219,7 @@ pub(super) fn wants_depth_of_field(lens: &LensEffects) -> bool {
 }
 
 /// Fills in `uniform`'s lens values: `lens`'s vignette, film grain,
-/// chromatic aberration and sharpening, each only if `graphics` allows it,
+/// chromatic aberration, sharpening and lens flare, each only if `graphics` allows it,
 /// for an output `height` pixels tall at `aspect`, on frame `frame` (the
 /// grain moves each frame).
 pub(super) fn add_lens(
@@ -278,4 +278,11 @@ pub(super) fn add_lens(
     let seed = (frame % 4096) as f32;
     uniform.vignette = [intensity, size, aspect, seed];
     uniform.vignette_color = [color[0], color[1], color[2], 0.0];
+    // The flare is drawn from the bloom, which the composite pass reads
+    // only while bloom is on (post.wgsl's `lens_flare`).
+    let flare = lens.lens_flare.filter(|_| graphics.lens_flare);
+    let (ghosts, dirt) = flare.map_or((0.0, 0.0), |flare| {
+        (amount(flare.intensity), amount(flare.dirt))
+    });
+    uniform.flare = [ghosts, dirt, 0.0, 0.0];
 }

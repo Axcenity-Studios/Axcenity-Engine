@@ -83,7 +83,7 @@ flowchart TB
 | `renderer/posing.rs`, `posing.wgsl`, `renderer/skinning.rs` | Compute posing (CO8): every animated item morphed (active shapes only) and skinned once a frame into the posed buffer every pass and ray tracing read |
 | `renderer/culling.rs`, `lod.rs`, `parallel.rs` | Frustum culling, LOD with hysteresis and dithered cross-fade, rayon sharing |
 | `renderer/gpu.rs`, `uploads.rs`, `texture_budget.rs` | Uploads (CPU mips for RGBA), background uploads, budget |
-| `renderer/occlusion.rs`, `post.rs`, `temporal.rs`, `lens.rs`, `grading.rs`, `sun_rays.rs` | Prepass and SSAO, post, TAA, depth of field, grading (brightness to palette, with split toning and an S-curve before the lookup table since 2026-11-26), screen-space sun rays (`SunRaysEffect`) |
+| `renderer/occlusion.rs`, `post.rs`, `temporal.rs`, `lens.rs`, `grading.rs`, `sun_rays.rs` | Prepass and SSAO, post, TAA, depth of field, grading (brightness to palette, with split toning and an S-curve before the lookup table since 2026-11-26), screen-space sun rays (`SunRaysEffect`), lens flare and dirt from the bloom in the composite pass (`LensFlareEffect`, `post.wgsl` `lens_flare`, 2026-12-06) |
 | `renderer/gpu_timer.rs` | Per-pass GPU time (`FramePass`) |
 | `renderer/cloud_trace.rs`, `cloud_trace.wgsl` | The sky's clouds traced before the scene pass (2026-11-26): their shapes from a texture round the camera, half size where sky shows, then each pixel, worked out afresh where the half-size texels disagree; the sky pass reads the result (`docs/rendering/clouds.md`) |
 | `renderer/ray_ao.rs`, `ray_ao.wgsl` | Ray traced ambient occlusion (RT3): a half-size fragment pass blended into ambient occlusion's raw target before its blur |

@@ -271,6 +271,14 @@ UserGameSettings.SunRays: boolean
 
 Whether a SunRaysEffect is drawn. Off at Low, on above.
 
+#### LensFlare
+
+```luau
+UserGameSettings.LensFlare: boolean
+```
+
+Whether a LensFlareEffect is drawn (it also needs bloom). Off at Low, on above.
+
 #### MotionBlur
 
 ```luau

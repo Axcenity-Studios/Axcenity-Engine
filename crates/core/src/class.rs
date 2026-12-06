@@ -258,6 +258,9 @@ pub enum ClassName {
     /// Inside Lighting: shafts of light streaming from the sun past what's
     /// in front of it (bright sky between leaves, a window), on screen.
     SunRaysEffect,
+    /// Inside Lighting: ghosts and a halo of the brightest lights mirrored
+    /// across the picture, and smudges on the lens lit by them.
+    LensFlareEffect,
     /// Inside Lighting: streaks what moves across the view, as a camera's
     /// shutter open while it moves does.
     MotionBlurEffect,
@@ -615,6 +618,7 @@ impl ClassName {
         ClassName::ChromaticAberrationEffect,
         ClassName::SharpenEffect,
         ClassName::SunRaysEffect,
+        ClassName::LensFlareEffect,
         ClassName::MotionBlurEffect,
         ClassName::GraphicsVolume,
         ClassName::WeatherVolume,
@@ -771,6 +775,7 @@ impl ClassName {
             ClassName::ChromaticAberrationEffect => "ChromaticAberrationEffect",
             ClassName::SharpenEffect => "SharpenEffect",
             ClassName::SunRaysEffect => "SunRaysEffect",
+            ClassName::LensFlareEffect => "LensFlareEffect",
             ClassName::MotionBlurEffect => "MotionBlurEffect",
             ClassName::GraphicsVolume => "GraphicsVolume",
             ClassName::WeatherVolume => "WeatherVolume",
@@ -968,6 +973,7 @@ impl ClassName {
                 | ClassName::ChromaticAberrationEffect
                 | ClassName::SharpenEffect
                 | ClassName::SunRaysEffect
+                | ClassName::LensFlareEffect
                 | ClassName::MotionBlurEffect
         )
     }
@@ -1650,6 +1656,14 @@ impl ClassName {
                 // How far they reach from the sun, 0 to 1 (1 is the whole
                 // way across the picture).
                 ("Spread", Value::Number(0.5)),
+            ],
+            ClassName::LensFlareEffect => vec![
+                ("Enabled", Value::Bool(true)),
+                // How bright the ghosts and halo are, 0 to 1.
+                ("Intensity", Value::Number(0.3)),
+                // How brightly smudges on the lens light up around bright
+                // lights, 0 (a clean lens) to 1.
+                ("Dirt", Value::Number(0.0)),
             ],
             ClassName::MotionBlurEffect => vec![
                 ("Enabled", Value::Bool(true)),
@@ -3739,6 +3753,7 @@ impl ClassName {
             | ClassName::ChromaticAberrationEffect
             | ClassName::SharpenEffect
             | ClassName::SunRaysEffect
+            | ClassName::LensFlareEffect
             | ClassName::MotionBlurEffect
             | ClassName::ExposureEffect
             | ClassName::FogEffect
