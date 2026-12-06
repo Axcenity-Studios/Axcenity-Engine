@@ -23,6 +23,11 @@ pub const DEFAULT_SNOW_THICKNESS: f32 = 0.35;
 pub const SLEET_RAIN: f32 = 0.75;
 pub const SLEET_SNOW: f32 = 0.45;
 
+/// The share of the snow's thickness lying in the open and under a whole
+/// canopy when the Weather doesn't say (`OpenSnowShare`,
+/// `CanopySnowShare`): lighting.wgsl's `CANOPY_KEEPS.y` keeps 0.65 off.
+pub const DEFAULT_SNOW_SHARES: [f32; 2] = [1.0, 0.35];
+
 /// What a world's Weather asks for, each from 0 to 1 but the thickness
 /// (units, 0 to 2) and the transition (seconds). Without a Weather, or
 /// with it switched off, it's dry and bare.
@@ -37,6 +42,9 @@ pub struct WeatherTarget {
     pub wetness: f32,
     pub cover: f32,
     pub snow_thickness: f32,
+    /// The share of `snow_thickness` lying in the open and under a whole
+    /// canopy, each 0 to 1 (a Climate sets them from its snow depths).
+    pub snow_shares: [f32; 2],
     pub lightning: f32,
     /// Seconds a change takes to ease in.
     pub transition: f32,
@@ -50,6 +58,7 @@ impl Default for WeatherTarget {
             wetness: 0.0,
             cover: 0.0,
             snow_thickness: DEFAULT_SNOW_THICKNESS,
+            snow_shares: DEFAULT_SNOW_SHARES,
             lightning: 0.0,
             transition: 0.0,
         }
@@ -82,9 +91,18 @@ impl WeatherTarget {
             Some(Value::Number(value)) if value.is_finite() => value.clamp(0.0, 2.0) as f32,
             _ => DEFAULT_SNOW_THICKNESS,
         };
+        let share_or = |name, default: f32| match weather.property(name) {
+            Some(Value::Number(value)) if value.is_finite() => value.clamp(0.0, 1.0) as f32,
+            _ => default,
+        };
+        let snow_shares = [
+            share_or("OpenSnowShare", DEFAULT_SNOW_SHARES[0]),
+            share_or("CanopySnowShare", DEFAULT_SNOW_SHARES[1]),
+        ];
         if !enabled {
             return WeatherTarget {
                 snow_thickness,
+                snow_shares,
                 transition,
                 ..WeatherTarget::default()
             };
@@ -109,6 +127,7 @@ impl WeatherTarget {
             wetness: share("Wetness").max(rain),
             cover: share("SnowCover").max(settles),
             snow_thickness,
+            snow_shares,
             lightning: share("Lightning"),
             transition,
         }
@@ -275,6 +294,8 @@ impl WeatherPreset {
             ("Wetness", self.wetness),
             ("SnowCover", self.snow_cover),
             ("SnowThickness", self.snow_thickness),
+            ("OpenSnowShare", f64::from(DEFAULT_SNOW_SHARES[0])),
+            ("CanopySnowShare", f64::from(DEFAULT_SNOW_SHARES[1])),
             ("TransitionTime", transition),
         ] {
             world.set_property(weather, name, Value::Number(value))?;
@@ -416,6 +437,21 @@ pub struct WeatherAt {
 /// WeatherVolumes there (see the module docs: shelter that's found from
 /// what's drawn isn't counted).
 pub fn weather_at(world: &World, target: &WeatherTarget, point: Vector3) -> WeatherAt {
+    weather_under(world, target, point, 0.0)
+}
+
+/// [`weather_at`] under `canopy` (0 open sky to 1 a whole canopy of
+/// crowns, as the weather field's channel 1 holds it): the snow lies as
+/// deep as the Weather's `OpenSnowShare` and `CanopySnowShare` say between
+/// them (lighting.wgsl's `weather_open_shares`), so a Climate's deeper open
+/// snow and longer-lasting shade snow read the same on the CPU. Rain and
+/// wetness aren't changed: what the crowns keep off them is the GPU's.
+pub fn weather_under(
+    world: &World,
+    target: &WeatherTarget,
+    point: Vector3,
+    canopy: f32,
+) -> WeatherAt {
     let volumes = weather_volumes(world);
     // Shares of the world's wetness and snow, starting from open sky; each
     // volume takes their place by how far inside it the point is
@@ -435,6 +471,13 @@ pub fn weather_at(world: &World, target: &WeatherTarget, point: Vector3) -> Weat
         .find(|volume| volume.contains(point))
         .is_some_and(|volume| !volume.precipitation);
     let falls = if sheltered { 0.0 } else { 1.0 };
+    let canopy = if canopy.is_finite() {
+        canopy.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let [open_share, canopy_share] = target.snow_shares;
+    snow *= open_share + (canopy_share - open_share) * canopy;
     let cover = (target.cover * snow).min(1.0);
     WeatherAt {
         wetness: (target.wetness * wet).min(1.0),

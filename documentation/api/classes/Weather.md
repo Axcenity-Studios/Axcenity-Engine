@@ -69,6 +69,22 @@ Weather.SnowThickness: number
 
 How deep the snow lies, in units, from 0 to 2 (0.35 by default): snow on terrain rises that far (in drifts a little deeper and shallower), burying the foot of whatever stands on the ground, and footprints press that deep into it.
 
+#### OpenSnowShare
+
+```luau
+Weather.OpenSnowShare: number
+```
+
+The share of SnowThickness that lies in the open, from 0 to 1 (1 by default). A Climate sets it from its snow depths.
+
+#### CanopySnowShare
+
+```luau
+Weather.CanopySnowShare: number
+```
+
+The share of SnowThickness that lies under a whole canopy of crowns, from 0 to 1 (0.35 by default: the crowns catch the rest). A Climate sets it from its snow depths, so the shade's snow outlasts the open's in spring.
+
 #### Lightning
 
 ```luau
