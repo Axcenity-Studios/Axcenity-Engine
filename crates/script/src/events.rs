@@ -392,7 +392,7 @@ impl UserData for LuaSignal {
 }
 
 /// Connects `callback` to `signal`, as `Connect` (or `Once`, when `once`).
-fn connect(
+pub(crate) fn connect(
     lua: &Lua,
     signal: &LuaSignal,
     method: &str,

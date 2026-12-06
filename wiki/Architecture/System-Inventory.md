@@ -84,6 +84,7 @@ Every major system, mapped to its crate, its state and its documentation. "Wiki"
 | World streaming | `core::streaming`, `scene/src/streaming.rs`, `net/src/streaming.rs` | Partial: off by default (`StreamingEnabled`) | [World streaming](../Engine-Systems/World-Streaming.md) | `docs/architecture/streaming.md` |
 | Saves: slots, checkpoints, per-player data | `save` (2.3k) | Implemented | [Saves](../Engine-Systems/Saves.md) | `docs/architecture/saves.md` |
 | Lasting game data shared by servers (`DatabaseService`) | `store` (new) | Implemented | [Saves](../Engine-Systems/Saves.md) | `docs/architecture/database.md` |
+| Messages and presence between a game's servers (`HubService`; ADR-0062) | `hub` (new) | Implemented | [ADR-0062](Architecture-Decisions/ADR-0062-A-Games-Servers-Talk-Through-A-Hub-In-The-Server-Process.md) | `docs/architecture/hub.md` |
 | App folders: data, cache, temp per OS or as an Android/iOS host sets them | `platform` (0.2k) | Implemented | [Platform support](Platform-Support.md) | `docs/architecture/portability.md#folders` |
 | Project format: load, save, migrate, levels, prefabs, packing, versions, watcher | `project` (15.9k) | Implemented | [Project and serialization](../Engine-Systems/Project-and-Serialization.md) | `docs/project-and-export.md` (map) |
 | Splines and procedural content (SplineMesh, SplineScatter) | `procedural` (1.5k), `core::spline` | Implemented | [Splines and procedural](../Engine-Systems/Splines-and-Procedural.md) | `docs/architecture/splines.md` |

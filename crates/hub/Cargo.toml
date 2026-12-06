@@ -1,0 +1,16 @@
+[package]
+name = "axcenity-hub"
+description = "A game's servers talking to each other (HubService): messages on topics and presence, through a hub one server runs, in process or over TCP."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+log.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+axcenity-workspace-hack.workspace = true
+
+[lints]
+workspace = true

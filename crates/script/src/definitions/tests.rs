@@ -465,6 +465,7 @@ fn described_fields_and_methods_exist() {
         ("GuiService", "game:GetService('GuiService')"),
         ("HttpService", "game:GetService('HttpService')"),
         ("DataService", "game:GetService('DataService')"),
+        ("HubService", "game:GetService('HubService')"),
         ("DatabaseService", "game:GetService('DatabaseService')"),
         (
             "Store",

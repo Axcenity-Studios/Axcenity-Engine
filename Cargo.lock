@@ -1007,6 +1007,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "axcenity-hub"
+version = "0.3.0-alpha.1"
+dependencies = [
+ "axcenity-workspace-hack",
+ "log",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "axcenity-mcp"
 version = "0.3.0-alpha.1"
 dependencies = [
@@ -1303,6 +1313,7 @@ dependencies = [
  "axcenity-assets",
  "axcenity-character",
  "axcenity-core",
+ "axcenity-hub",
  "axcenity-mesh-edit",
  "axcenity-physics",
  "axcenity-procedural",
@@ -1328,6 +1339,7 @@ dependencies = [
  "axcenity-assets",
  "axcenity-character",
  "axcenity-core",
+ "axcenity-hub",
  "axcenity-net",
  "axcenity-perf-report",
  "axcenity-platform",

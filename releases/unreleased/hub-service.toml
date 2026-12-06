@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "networking"
+title = "HubService: a game's servers send each other messages and share presence"
+details = "game:GetService(\"HubService\") lets a game's servers talk: Publish(topic, data) reaches every server that called Subscribe(topic, handler), and SetPresence(key, data, seconds) shares a value with every server (such as which server a player is on) that GetPresence reads at once and that goes away with the server that set it; PresenceChanged fires on each change. A server's rooms share its hub with no setup. For servers on several computers, run one with --hub <port> --hub-secret <secret> and start the others with --hub-join <address:port> and the same secret (or the AXC_HUB_* panel variables). No cloud service is needed."
+features = ["networking.dedicated-server", "scripting.scripts"]
+fixes = []
+introduces_issues = []
+prs = [824]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

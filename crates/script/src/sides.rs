@@ -259,6 +259,13 @@ pub const SIDE_ONLY_APIS: &[SideOnlyApi] = &[
                   there",
     },
     SideOnlyApi {
+        name: "HubService",
+        side: Side::Server,
+        because: "it's the game's servers talking to each other, which a player's device is never \
+                  part of",
+        instead: "ask the server with a NetworkEvent's FireServer, and publish there",
+    },
+    SideOnlyApi {
         name: "DatabaseService",
         side: Side::Server,
         because: "a game's lasting data is shared by its servers, and a player's device is \

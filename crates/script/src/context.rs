@@ -552,6 +552,7 @@ impl Context {
             scheduler::step(&self.lua, seconds);
             crate::csg::step(&self.lua);
             crate::database::poll(&self.lua);
+            crate::hub_service::poll(&self.lua);
             crate::content_provider::step(&self.lua);
             crate::system::step(&self.lua);
             crate::decals::step(&self.lua);
