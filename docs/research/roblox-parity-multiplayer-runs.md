@@ -24,3 +24,25 @@ All runs used release builds of the branch's first commit. The server for the pa
 - The bots' progress line lags the server's summaries by a few seconds; it doesn't change a result.
 
 A panel server running this game in rooms of 16 was left on the test VM for joining by hand.
+
+## Follow-up runs (2026-12-06, main at 6bc7d7d93)
+
+After the jitter fix (#818), moving players between rooms (RP-04, #822) and the hub (RP-03, #824 #825) merged, these ran on the same machines with release builds of main.
+
+| Run | Machines | Result |
+|---|---|---|
+| F again: `--emulate 120,30` | server and 3 bots on the Fedora PC (the VM's bots were an older build that can't join the new server) | Pass: 17 of 17 summaries 3/3, no speed flags or kicks, character drift ≤ 4.0, round trip about 262 ms, 0 corrections |
+| F again: `--emulate 120,30,5` (5% loss) | same | Pass: 17 of 17 summaries 3/3, no flags or kicks, character drift ≤ 4.7, 5.2% loss, 14 corrections. The ball drifted past 5 units twice (5.5 and 6.9) |
+| Lobby to match with `TravelService` | panel on the VM (instanced), 3 bots on the PC | Pass: all three landed in room 1, and 3 s later each was moved to a room of its own (2, 3, 4). `GetArrivalData` gave each one `from = "lobby"` and room 1's ID and name; `MoveFailed` never fired. A bot's own `TransferRoom` was refused ("This game moves players between rooms itself.") and it stayed connected |
+| `HubService` across computers | a server on the VM with `--hub 0.0.0.0:47830`, one on the PC with `--hub-join` and the same secret | Pass: each heard the other's message every 5 s and saw both presence keys; when the PC's server stopped, the VM's saw its key go |
+| Panel server rebuilt | Debian bookworm container build, uploaded to the panel | Pass: `[READY]` in instanced mode; 2 bots matched 2/2, and room `[SYNC]` lines now say which room they came from |
+
+The same `120,30` settings kicked every bot before #818. Bots can't ask for a room by themselves, so the travel run used a 15-line change to the bots that wasn't committed.
+
+Found:
+
+- **A refused room move didn't say whose it was**: the server printed "A move between rooms was refused: …" with no player or room. It now prints the line in the player's room with the connection's address or account (this change).
+- **Right after the panel's Restart**, its API still says "running" from the old process; wait for `[READY]` in the console instead.
+- The bots' "N of M bots in" line still lags the server, as before.
+
+The panel server is back on this game in rooms of 16, on the new build.

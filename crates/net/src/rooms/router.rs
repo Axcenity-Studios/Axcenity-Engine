@@ -63,8 +63,15 @@ pub enum RouterEvent {
         from: RoomId,
         to: RoomId,
     },
-    /// A move asked for couldn't be made.
-    MoveRefused { id: ConnectionId, reason: String },
+    /// A move asked for couldn't be made. `room` is where the player stays
+    /// and `who` the connection as the log names it (its address or
+    /// account), so the host's log says whose move it was.
+    MoveRefused {
+        id: ConnectionId,
+        room: Option<RoomId>,
+        who: Option<String>,
+        reason: String,
+    },
     /// A connection was turned away before any room had it.
     Refused { id: ConnectionId, reason: String },
     /// A room closes: empty past the idle timeout, finished, or closed by
@@ -508,7 +515,17 @@ impl Router {
                 },
             ),
         }
-        self.events.push(RouterEvent::MoveRefused { id, reason });
+        let room = match self.seats.get(&id).map(|seat| &seat.state) {
+            Some(State::InRoom(room)) => Some(room.clone()),
+            _ => by_room.cloned(),
+        };
+        let who = self.server.describe(id);
+        self.events.push(RouterEvent::MoveRefused {
+            id,
+            room,
+            who,
+            reason,
+        });
     }
 
     /// Moves connection `id` from `from` to the room `to` asks for, or
