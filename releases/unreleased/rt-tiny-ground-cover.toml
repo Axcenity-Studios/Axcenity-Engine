@@ -3,4 +3,4 @@ subsystem = "renderer"
 title = "Ray tracing skips tiny ground cover"
 details = "Small items that cast no shadow, such as fallen leaves, pebbles and tufts, are no longer added to the ray traced scene. Ray traced ambient occlusion and global illumination stop speckling the ground under leaf litter, and the ray traced scene is smaller. They are still drawn, and the Path Traced view still shows them."
 features = ["renderer.global-illumination"]
-prs = []
+prs = [786]
