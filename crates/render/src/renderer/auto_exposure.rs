@@ -13,6 +13,12 @@
 //! ([`crate::RenderStats::exposure_adapting`]), so a viewport that draws only
 //! while something changes keeps drawing until it settles.
 //!
+//! A world that is still loading isn't a change of light: while textures
+//! are on their way (drawn white until they come), and after a camera cut
+//! ([`AutoExposureMeter::forget`]), each metering is taken at once, and so
+//! is the first one of the loaded scene, so the picture doesn't start too
+//! dark and ease into the light for seconds.
+//!
 //! A device without compute shaders (WebGL 2) keeps the manual exposure.
 
 use std::borrow::Cow;
@@ -61,6 +67,8 @@ const FAILED: u8 = 3;
 struct Readback {
     buffer: wgpu::Buffer,
     state: Arc<AtomicU8>,
+    /// The frame (`AutoExposureMeter::frame`) metered into it.
+    frame: u64,
 }
 
 pub(super) struct AutoExposureMeter {
@@ -81,6 +89,12 @@ pub(super) struct AutoExposureMeter {
     /// The draw list's time at the last frame.
     last_time: Option<f32>,
     adapting: bool,
+    /// The frames metered so far: the next one recorded is this one.
+    frame: u64,
+    /// After loading or a cut, the first frame whose metering is of the
+    /// scene as it stays: meterings of earlier frames, and that one, are
+    /// taken at once instead of eased into.
+    jump_from: Option<u64>,
 }
 
 impl AutoExposureMeter {
@@ -157,6 +171,7 @@ impl AutoExposureMeter {
                     wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
                 ),
                 state: Arc::new(AtomicU8::new(IDLE)),
+                frame: 0,
             })
             .collect();
         Self {
@@ -184,14 +199,24 @@ impl AutoExposureMeter {
             metered: None,
             last_time: None,
             adapting: false,
+            frame: 0,
+            jump_from: None,
         }
     }
 
     /// The exposure multiplier for this frame of a world that asks for
     /// automatic exposure (`settings`), at draw-list `time`, from the
     /// newest metering back from the GPU. Until the first comes back, the
-    /// world's compensation alone.
-    pub(super) fn exposure(&mut self, settings: &Settings, time: f32) -> f32 {
+    /// world's compensation alone. While `loading` (textures still on their
+    /// way), the exposure follows the metering at once.
+    pub(super) fn exposure(&mut self, settings: &Settings, time: f32, loading: bool) -> f32 {
+        if loading {
+            // This frame is drawn with stand-ins: only the next one's
+            // metering is of the scene as it will stay.
+            self.jump_from = Some(self.frame + 1);
+        }
+        let mut jump = false;
+        let mut newest = None;
         for readback in &self.readbacks {
             match readback.state.load(Ordering::Acquire) {
                 MAPPED => {
@@ -207,12 +232,21 @@ impl AutoExposureMeter {
                             });
                     readback.buffer.unmap();
                     readback.state.store(IDLE, Ordering::Release);
-                    if let Some(value) = value.filter(|value| value.is_finite()) {
+                    if let Some(value) = value.filter(|value| value.is_finite())
+                        && newest.is_none_or(|frame| readback.frame > frame)
+                    {
+                        newest = Some(readback.frame);
                         self.metered = Some(value);
                     }
                 }
                 FAILED => readback.state.store(IDLE, Ordering::Release),
                 _ => {}
+            }
+        }
+        if let (Some(frame), Some(from)) = (newest, self.jump_from) {
+            jump = true;
+            if frame >= from {
+                self.jump_from = None;
             }
         }
         let step = match self.last_time {
@@ -230,8 +264,10 @@ impl AutoExposureMeter {
         let target =
             (KEY_LOG2 - metered).clamp(settings.min_stops, settings.max_stops) + compensation;
         let current = match self.current {
-            // The first measurement: no easing in from nothing.
+            // The first measurement, or one of a scene still loading or
+            // just cut to: no easing in from what was before.
             None => target,
+            Some(_) if jump => target,
             Some(current) => {
                 let eased = 1.0 - (-settings.speed.max(0.0) * step).exp();
                 current + (target - current) * eased
@@ -254,6 +290,13 @@ impl AutoExposureMeter {
         self.metered = None;
         self.last_time = None;
         self.adapting = false;
+        self.jump_from = None;
+    }
+
+    /// A cut: the next metering of the new view is taken at once, not
+    /// eased into from the old view's exposure.
+    pub(super) fn forget(&mut self) {
+        self.jump_from = Some(self.frame);
     }
 
     /// Records the metering of `scene` (the drawn scene before exposure,
@@ -266,6 +309,8 @@ impl AutoExposureMeter {
         scene: &wgpu::TextureView,
         size: (u32, u32),
     ) {
+        let frame = self.frame;
+        self.frame += 1;
         self.copying = self
             .readbacks
             .iter()
@@ -314,6 +359,7 @@ impl AutoExposureMeter {
             pass.dispatch_workgroups(1, 1, 1);
         }
         encoder.copy_buffer_to_buffer(&self.result, 0, &self.readbacks[index].buffer, 0, 16);
+        self.readbacks[index].frame = frame;
     }
 
     /// Asks to read the metering of the frame just submitted, once the GPU

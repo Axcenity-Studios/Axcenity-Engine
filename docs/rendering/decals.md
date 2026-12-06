@@ -29,6 +29,8 @@ Drawing (`render/src/renderer/decals.rs`, `decal.wgsl`):
 
 See-through items, water and face decals aren't in the prepass, so projected decals don't land on them.
 
+A decal whose picture is still uploading on the renderer's thread (`set_background_uploads`) isn't drawn until it's there, where a part's texture draws white meanwhile: a whole white box over the ground on the first frames looked like a bug (2026-12-06, Overgrown Street's puddles and leaf decals). A decal with no picture draws its colour at once.
+
 ## Quality
 
 Projected decals follow the graphics quality preset (`Quality::decal_limits`, `EffectiveGraphics::decals`). There's no separate override.

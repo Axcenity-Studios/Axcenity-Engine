@@ -4,7 +4,7 @@
 //! done, and leaves the manual exposure alone while it's off.
 
 use super::*;
-use crate::AutoExposure;
+use crate::{AutoExposure, Shading};
 
 /// What a scene metered at this brightness (log2) is brought to.
 const KEY_LOG2: f32 = -1.35;
@@ -216,4 +216,95 @@ fn off_it_leaves_the_manual_exposure_and_on_it_replaces_it() {
         .0;
     assert!((a - b).abs() < 1e-3, "{a} and {b}");
     assert!(a > 2.5, "{a}");
+}
+
+/// A camera cut (`forget_history`) takes the new view's brightness at
+/// once: the frames after it are at the key, not easing in from the old
+/// view's exposure.
+#[test]
+fn after_a_cut_the_new_view_is_exposed_at_once() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+    let mut time = 0.0;
+    let mut list = glowing(0.05, Some(wide()), 1.0);
+    run(&mut renderer, &device, &mut list, &mut time, 12);
+    renderer.forget_history();
+    let mut list = glowing(0.4, Some(wide()), 1.0);
+    // A few frames: the meterings drawn before the cut come back first.
+    let frames = run(&mut renderer, &device, &mut list, &mut time, 6);
+    let (exposure, adapting) = *frames.last().unwrap();
+    let stops = (0.4 * exposure).log2() - KEY_LOG2;
+    assert!(stops.abs() < 0.25, "{stops} stops off the key after a cut");
+    assert!(!adapting, "still adapting after a cut");
+}
+
+/// One pixel of `rgba`.
+struct Pixel([u8; 4]);
+
+impl TextureSource for Pixel {
+    fn key(&self) -> u64 {
+        0xe4b05
+    }
+    fn size(&self) -> (u32, u32) {
+        (1, 1)
+    }
+    fn rgba(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+/// A world whose textures are still uploading draws them white, far
+/// brighter than they are: once they're there, the exposure is the loaded
+/// scene's at once, not seconds of easing up from the white one's.
+#[test]
+fn a_world_that_loads_starts_at_its_own_exposure() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut block = big_block();
+    block.material = Material {
+        base_color: [1.0; 3],
+        base_color_texture: Some(Arc::new(Pixel([40, 40, 40, 255]))),
+        shading: Shading::Unlit,
+        ..Material::default()
+    };
+    let mut list = list_of(vec![block]);
+    list.post = PostProcessing {
+        auto_exposure: Some(wide()),
+        bloom_enabled: false,
+        ..PostProcessing::default()
+    };
+    // Drawn with its texture from the start.
+    let mut settled = TextureRenderer::new(&device, &queue, 64, 64);
+    let (expected, _) = *run(&mut settled, &device, &mut list.clone(), &mut 0.0, 12)
+        .last()
+        .unwrap();
+
+    let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+    renderer.set_background_uploads(true);
+    let mut time = 0.0;
+    let mut white = false;
+    for _ in 0..200 {
+        run(&mut renderer, &device, &mut list, &mut time, 1);
+        if renderer.pending_uploads() == 0 {
+            break;
+        }
+        white = true;
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(white, "the texture uploaded before the first frame");
+    // A few frames for the meterings of the white frames to come back.
+    let (exposure, adapting) = *run(&mut renderer, &device, &mut list, &mut time, 6)
+        .last()
+        .unwrap();
+    let stops = (exposure / expected).log2();
+    assert!(
+        stops.abs() < 0.1,
+        "{stops} stops from the loaded scene's exposure ({exposure} vs {expected})"
+    );
+    assert!(!adapting, "still adapting once loaded");
 }
