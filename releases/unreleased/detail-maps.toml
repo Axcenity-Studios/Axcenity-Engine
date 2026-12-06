@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "Detail maps for fine grain up close"
+details = "A SurfaceAppearance can now have a DetailMap: a small texture repeated many times over its other maps, so wood, stone or cloth keeps fine grain when the camera is right up against it. It uses the same packing as Unity HDRP's detail maps (brightness, normal and smoothness in one image). DetailTiling sets how often it repeats and DetailStrength how strongly it shows. It fades out by itself farther away, and parts without one look exactly as before."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

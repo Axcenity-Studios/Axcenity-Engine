@@ -4,7 +4,9 @@
 use super::*;
 
 use axcenity_assets::ModelShading;
-use axcenity_render::{ClothShading, HairShading, Shading, SkinLayers, SkinShading, Spots};
+use axcenity_render::{
+    ClothShading, DetailMap, HairShading, Shading, SkinLayers, SkinShading, Spots,
+};
 
 /// A Part's material from its Material preset and properties, with
 /// `appearance`'s maps over it. `None` when it's invisible.
@@ -147,7 +149,26 @@ pub(super) fn overlay_appearance(material: &mut Material, appearance: &Instance,
         material.maps.parallax_depth = number("ParallaxDepth", 0.05).clamp(0.0, 0.5);
     }
     clear_coat(material, appearance);
+    if let Some(texture) = texture_of("DetailMap") {
+        material.maps.detail = Some(detail_map(texture, appearance));
+    }
     place_maps(material, appearance);
+}
+
+/// `appearance`'s detail map, `texture`, as its `DetailTiling` and
+/// `DetailStrength` say.
+fn detail_map(texture: Arc<dyn TextureSource>, appearance: &Instance) -> DetailMap {
+    let number = |name, default: f64| {
+        appearance
+            .property(name)
+            .and_then(Value::as_number)
+            .unwrap_or(default) as f32
+    };
+    DetailMap {
+        texture,
+        tiling: number("DetailTiling", 8.0).max(0.0),
+        strength: number("DetailStrength", 1.0).clamp(0.0, 2.0),
+    }
 }
 
 /// Puts `appearance`'s clear coat on `material` when it sets one
@@ -269,6 +290,7 @@ pub(super) fn surface_material(
     maps.height = channel_map("HeightMap", "HeightChannel", false);
     maps.parallax_depth = number("ParallaxDepth", 0.05).clamp(0.0, 0.5);
     clear_coat(&mut material, appearance);
+    material.maps.detail = texture_of("DetailMap").map(|texture| detail_map(texture, appearance));
     place_maps(&mut material, appearance);
     material
 }

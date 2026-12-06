@@ -26,6 +26,7 @@ mod cut_out_coverage;
 mod debug_views;
 mod decals;
 mod depth_from_prepass;
+mod detail_maps;
 mod environment_maps;
 mod fog;
 mod foliage_data;
@@ -2816,6 +2817,8 @@ fn switching_every_setting_and_dropping_renderers_leaves_no_resources_behind() {
             in_focus_radius: 1.0,
             near_intensity: 1.0,
             far_intensity: 1.0,
+            blades: 0,
+            blade_rotation: 0.0,
         }),
         vignette: Some(crate::Vignette {
             intensity: 0.5,

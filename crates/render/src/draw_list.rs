@@ -1460,6 +1460,12 @@ pub struct DepthOfField {
     pub in_focus_radius: f32,
     pub near_intensity: f32,
     pub far_intensity: f32,
+    /// The shape a blurred point of light takes (bokeh): 0 round, or the
+    /// aperture's blade count, 3 to 12 (a hexagon at 6), as a real lens's
+    /// iris makes it.
+    pub blades: u32,
+    /// The blades' turn, in degrees.
+    pub blade_rotation: f32,
 }
 
 /// The picture darkened (or tinted) toward its corners.
@@ -2921,6 +2927,27 @@ pub struct TextureMaps {
     /// (it's read in that map's place).
     pub height: Option<ChannelMap>,
     pub parallax_depth: f32,
+    /// Fine grain up close, repeated many times over the other maps
+    /// (`DetailMap`). Standard shading only, and only without a
+    /// `specular` map (it's read in that map's place).
+    pub detail: Option<DetailMap>,
+}
+
+/// A detail map: a small texture tiled many times over a material's own
+/// maps, so a surface seen up close keeps fine grain (wood fibres, pores
+/// in stone, the weave of cloth) where its own maps have blurred. It's
+/// packed as Unity HDRP's detail maps are: red is brightness (0.5 changes
+/// nothing; below darkens, above brightens), green the normal's Y, blue
+/// smoothness (0.5 changes nothing; above is smoother) and alpha the
+/// normal's X. Its smaller mipmaps fade it out by themselves (they
+/// average to no change), so it shows only where it's fine enough to.
+#[derive(Clone, Debug)]
+pub struct DetailMap {
+    pub texture: Arc<dyn TextureSource>,
+    /// How many times it repeats over one copy of the other maps.
+    pub tiling: f32,
+    /// 0 changes nothing, 1 as painted, up to 2.
+    pub strength: f32,
 }
 
 impl Default for TextureMaps {
@@ -2936,6 +2963,7 @@ impl Default for TextureMaps {
             specular: None,
             height: None,
             parallax_depth: 0.0,
+            detail: None,
         }
     }
 }

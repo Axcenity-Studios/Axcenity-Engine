@@ -2027,6 +2027,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "How blurred what's farther than the sharp range gets, from 0 (not at all) to 1, reached at twice the sharp range's far edge, the sky included. 0.75 by default.",
     ),
     (
+        ClassName::DepthOfFieldEffect,
+        "ApertureBlades",
+        "The shape a small bright light takes when it's blurred (bokeh), as a real lens's iris makes it: 0 round, or the number of blades, 3 to 12 (6 draws hexagons). 0 by default.",
+    ),
+    (
+        ClassName::DepthOfFieldEffect,
+        "BladeRotation",
+        "How far the ApertureBlades' shape is turned, in degrees. 0 by default.",
+    ),
+    (
         ClassName::VignetteEffect,
         "Enabled",
         "Whether it's drawn. Off (or with no VignetteEffect in Lighting) it costs nothing.",
@@ -2836,6 +2846,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::SurfaceAppearance,
         "ClearCoatRoughness",
         "How blurred the clear coat's reflection is, 0 (a mirror) to 1. Only with ClearCoat above 0.",
+    ),
+    (
+        ClassName::SurfaceAppearance,
+        "DetailMap",
+        "A small texture tiled many times over the other maps, so the surface keeps fine grain up close (wood fibres, pores in stone, the weave of cloth). Packed as Unity HDRP's detail maps: red is brightness (mid grey changes nothing), green the normal's Y, blue smoothness (mid grey changes nothing), alpha the normal's X. It fades out by itself farther away. Read in the specular map's place, so it's left out when there's a SpecularMap. Empty for none.",
+    ),
+    (
+        ClassName::SurfaceAppearance,
+        "DetailTiling",
+        "How many times the DetailMap repeats over one copy of the other maps.",
+    ),
+    (
+        ClassName::SurfaceAppearance,
+        "DetailStrength",
+        "How strongly the DetailMap shows: 0 not at all, 1 as painted, up to 2.",
     ),
     (
         ClassName::SurfaceAppearance,

@@ -100,6 +100,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 39] = [
             "OpacityMap",
             "SpecularMap",
             "HeightMap",
+            "DetailMap",
         ],
     ),
     (
@@ -117,6 +118,8 @@ pub(super) const GROUPS: [(&str, &[&str]); 39] = [
             "EmissiveStrength",
             "ClearCoat",
             "ClearCoatRoughness",
+            "DetailTiling",
+            "DetailStrength",
         ],
     ),
     (
@@ -310,6 +313,8 @@ pub(super) const GROUPS: [(&str, &[&str]); 39] = [
             "InFocusRadius",
             "NearIntensity",
             "FarIntensity",
+            "ApertureBlades",
+            "BladeRotation",
             "Intensity",
             "Size",
             "Color",

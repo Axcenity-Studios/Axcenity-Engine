@@ -1622,6 +1622,10 @@ impl ClassName {
                 // at the camera, and at twice the sharp range's far edge.
                 ("NearIntensity", Value::Number(0.75)),
                 ("FarIntensity", Value::Number(0.75)),
+                // The shape a blurred point of light takes: 0 round, or the
+                // lens's blade count (3 to 12), and their turn in degrees.
+                ("ApertureBlades", Value::Number(0.0)),
+                ("BladeRotation", Value::Number(0.0)),
             ],
             ClassName::VignetteEffect => vec![
                 ("Enabled", Value::Bool(true)),
@@ -3660,6 +3664,10 @@ impl ClassName {
                     // from its lightest to its darkest. Read in the opacity
                     // map's place, so a surface with an OpacityMap is flat.
                     map("HeightMap"),
+                    // Fine grain tiled over the others up close (HDRP's
+                    // packing: brightness, normal Y, smoothness, normal X).
+                    // Read in the specular map's place.
+                    map("DetailMap"),
                     // How the maps are read.
                     ("NormalStrength", Value::Number(1.0)),
                     ("NormalMapDirectX", Value::Bool(false)),
@@ -3676,6 +3684,10 @@ impl ClassName {
                     // blurred its reflection is.
                     ("ClearCoat", Value::Number(0.0)),
                     ("ClearCoatRoughness", Value::Number(0.05)),
+                    // How many times the detail map repeats over the other
+                    // maps, and how strongly it shows.
+                    ("DetailTiling", Value::Number(8.0)),
+                    ("DetailStrength", Value::Number(1.0)),
                     // Where the maps sit: `Tiling` repeats them that many
                     // times as often, then `Offset` shifts them, in copies
                     // of the texture.

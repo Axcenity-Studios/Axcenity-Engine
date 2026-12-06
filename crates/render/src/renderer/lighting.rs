@@ -2268,13 +2268,31 @@ pub(super) fn material_textures(
             .or(maps.opacity.as_ref())
             .map(|map| &map.texture),
         // A toon ramp takes the specular map's place, and so does skin's
-        // defined normal map (skin reads no specular map).
+        // defined normal map (skin reads no specular map), and a detail
+        // map when there's no specular map.
         match &material.shading {
             Shading::Toon(toon) if material.water.is_none() => toon.ramp.as_ref(),
             Shading::Skin(skin) if material.water.is_none() => skin.defined_normal.as_ref(),
-            _ => maps.specular.as_ref(),
+            _ => detail_map(material)
+                .map(|detail| &detail.texture)
+                .or(maps.specular.as_ref()),
         },
     ]
+}
+
+/// The detail map `material` is drawn with, in the specular map's place:
+/// standard shading with no specular map, water or terrain, tiled and
+/// strong enough to show.
+fn detail_map(material: &Material) -> Option<&crate::DetailMap> {
+    let drawn = matches!(material.shading, Shading::Standard)
+        && material.water.is_none()
+        && material.terrain.is_none()
+        && material.maps.specular.is_none();
+    material
+        .maps
+        .detail
+        .as_ref()
+        .filter(|detail| drawn && detail.tiling > 0.0 && detail.strength > 0.0)
 }
 
 /// The height map `material` is drawn with depth by, in the opacity map's
@@ -2562,6 +2580,9 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
     if height.is_some() {
         toon[1] = item.material.maps.parallax_depth;
     }
+    let detail = detail_map(&item.material).map_or(skin_specular, |detail| {
+        [detail.tiling, detail.strength.min(2.0)]
+    });
     let maps = &item.material.maps;
     let mask = |map: &Option<ChannelMap>| {
         let mut mask = [0.0; 4];
@@ -2604,8 +2625,10 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
                     .as_ref()
                     .is_some_and(|map| !map.texture.bc5_levels().is_empty()),
             ),
-            skin_specular[0],
-            skin_specular[1],
+            // Skin's specular values, or a standard material's detail
+            // map's tiling and strength (shader.wgsl's `with_detail`).
+            detail[0],
+            detail[1],
         ],
         uv_matrix: uv_matrix(&item.material),
         uv_offset: [

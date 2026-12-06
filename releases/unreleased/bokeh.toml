@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "renderer"
+title = "Bokeh: out-of-focus lights take the lens's shape"
+details = "DepthOfFieldEffect has ApertureBlades and BladeRotation: with 3 to 12 blades, small bright lights far out of focus blur into that polygon (6 gives hexagons), as a real lens's iris draws them; 0 keeps them round. Small lights also blur into an even disc now, instead of a pattern of dots."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
