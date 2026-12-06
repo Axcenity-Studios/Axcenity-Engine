@@ -1573,9 +1573,13 @@ pub const WEATHER_FIELD_SIZE: u32 = 64;
 /// Default snow layer thickness in units when a [`Weather`] doesn't override it.
 pub const DEFAULT_SNOW_THICKNESS: f32 = 0.35;
 
+/// The share of the snow's thickness lying in the open and under a whole
+/// canopy when nothing says (`Weather::snow_shares`).
+pub const DEFAULT_SNOW_SHARES: [f32; 2] = [1.0, 0.35];
+
 /// How wet and snow-covered surfaces are (Lighting's `Weather`): parts,
 /// models and terrain all read it. The default is dry, with no snow.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Weather {
     /// From 0 (dry) to 1 (soaked): wet surfaces are darker and glossier.
     /// Undersides stay drier.
@@ -1588,6 +1592,12 @@ pub struct Weather {
     /// when `snow > 0`). Snow on terrain rises that far, and footprints
     /// press that deep into it.
     pub snow_thickness: f32,
+    /// The share of `snow_thickness` (and of `snow`) lying in the open and
+    /// under a whole canopy of crowns, each 0 to 1 ([`DEFAULT_SNOW_SHARES`]
+    /// unless a Climate sets them): deep open snow with a thin coat under
+    /// the trees while it falls, and the shade's snow left after the
+    /// open's has melted in spring.
+    pub snow_shares: [f32; 2],
     /// How hard rain falls now, from 0 to 1: drops ring the puddles and
     /// dimple the film of water on surfaces facing up. Surfaces stay wet
     /// (`wetness`) after it stops.
@@ -1600,6 +1610,20 @@ pub struct Weather {
     /// lights what's open to the sky and glows inside the clouds; it's
     /// worked out from [`DrawList::time`], so every pass sees the same one.
     pub lightning: f32,
+}
+
+impl Default for Weather {
+    fn default() -> Self {
+        Weather {
+            wetness: 0.0,
+            snow: 0.0,
+            snow_thickness: 0.0,
+            snow_shares: DEFAULT_SNOW_SHARES,
+            rain: 0.0,
+            snowfall: 0.0,
+            lightning: 0.0,
+        }
+    }
 }
 
 impl Weather {

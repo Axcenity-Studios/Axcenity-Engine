@@ -18,9 +18,11 @@
 use crate::{ClassName, EnumItem, Instance, InstanceId, Value, Vector3, World};
 
 pub mod biomes;
+pub mod ground;
 pub mod model;
 
 pub use biomes::{BIOME_NAMES, BIOMES, Biome, biome, biome_names};
+pub use ground::{Ground, GroundConfig, GroundRun};
 pub use model::{HOURS, Phase, Storm, YearPlace, diurnal};
 
 /// `Enum.Season`'s items, in the year's order.
@@ -96,6 +98,8 @@ pub struct ClimateConfig {
     pub drives_clock: bool,
     pub drives_clouds: bool,
     pub drives_wind: bool,
+    /// How snow lies and melts and the ground dries.
+    pub ground: GroundConfig,
 }
 
 impl Default for ClimateConfig {
@@ -115,6 +119,7 @@ impl Default for ClimateConfig {
             drives_clock: true,
             drives_clouds: true,
             drives_wind: false,
+            ground: GroundConfig::default(),
         }
     }
 }
@@ -236,6 +241,20 @@ impl ClimateConfig {
             drives_clock: boolean(instance, "DrivesClock", true),
             drives_clouds: boolean(instance, "DrivesClouds", true),
             drives_wind: boolean(instance, "DrivesWind", false),
+            ground: {
+                let base = GroundConfig::default();
+                let at_least = |name: &str, default: f64| number(instance, name, default).max(0.0);
+                GroundConfig {
+                    max_snow_depth: at_least("MaxSnowDepth", base.max_snow_depth)
+                        .min(ground::MOST_SNOW_DEPTH),
+                    snowfall_rate: at_least("SnowfallRate", base.snowfall_rate),
+                    storm_variance: at_least("StormVariance", base.storm_variance).min(1.0),
+                    melt_rate: at_least("MeltRate", base.melt_rate),
+                    sun_melt: at_least("SunMelt", base.sun_melt),
+                    canopy_melt: at_least("CanopyMelt", base.canopy_melt).min(1.0),
+                    drying_rate: at_least("DryingRate", base.drying_rate),
+                }
+            },
         }
     }
 }
@@ -261,9 +280,15 @@ pub struct ClimateState {
 impl ClimateConfig {
     /// The climate at `day`.
     pub fn state(&self, day: f64) -> ClimateState {
-        let storm = self.storm_at(day);
+        self.state_in(day, &mut |day| self.storm_of_day(day))
+    }
+
+    /// [`Self::state`] with each day's storm from `storms` (see
+    /// [`ClimateConfig::storm_at_in`]).
+    pub fn state_in(&self, day: f64, storms: &mut dyn FnMut(i64) -> Option<Storm>) -> ClimateState {
+        let storm = self.storm_at_in(day, storms);
         let intensity = self.intensity(storm.as_ref(), day);
-        let temperature = self.temperature(day);
+        let temperature = self.temperature_with(day, storm.as_ref());
         let phase = (intensity > 0.0).then(|| self.phase(temperature));
         ClimateState {
             day,
@@ -272,17 +297,22 @@ impl ClimateConfig {
             storm,
             phase,
             intensity,
-            cloudiness: self.cloudiness(day),
+            cloudiness: self.cloudiness_in(day, storms),
         }
     }
 
     /// How overcast it is at `day`: full through a storm, building over
     /// the six hours before it and clearing over the six after.
     pub fn cloudiness(&self, day: f64) -> f64 {
+        self.cloudiness_in(day, &mut |day| self.storm_of_day(day))
+    }
+
+    /// [`Self::cloudiness`] with each day's storm from `storms`.
+    pub fn cloudiness_in(&self, day: f64, storms: &mut dyn FnMut(i64) -> Option<Storm>) -> f64 {
         let lead = 6.0 / HOURS;
         let today = day.floor() as i64;
-        self.storms(today - 2, today + 1)
-            .iter()
+        (today - 2..=today + 1)
+            .filter_map(&mut *storms)
             .map(|storm| {
                 if day >= storm.start && day < storm.end {
                     1.0
@@ -355,6 +385,10 @@ const DAY_STEP: f64 = 1.0 / 1440.0;
 const SHARE_STEP: f64 = 0.01;
 const DEGREE_STEP: f64 = 0.05;
 const CLOCK_STEP: f64 = 0.004;
+const DEPTH_STEP: f64 = 0.005;
+/// The snow depth, in studs, at which it covers the ground whole (thinner
+/// lies in patches).
+const SNOW_COVERS: f64 = 0.12;
 /// Seconds the Weather eases each write in over, so the small steps
 /// between writes don't show.
 const WEATHER_EASE: f64 = 2.0;
@@ -367,6 +401,8 @@ pub struct ClimateSim {
     day: Option<f64>,
     /// The seed it picked for a Climate whose `Seed` is 0.
     picked_seed: Option<u64>,
+    /// The ground's memory of the weather, stepped along with the clock.
+    ground: GroundRun,
 }
 
 impl ClimateSim {
@@ -405,8 +441,10 @@ impl ClimateSim {
         if config.clock_running && seconds.is_finite() && seconds > 0.0 {
             day += seconds / config.day_length;
         }
-        let state = config.state(day);
-        write_state(world, climate, &config, &state, WEATHER_EASE);
+        let ground = self.ground.at(&config, day);
+        let storms = self.ground.storms();
+        let state = config.state_in(day, &mut |day| storms.get(&config, day));
+        write_state(world, climate, &config, &state, &ground, WEATHER_EASE);
         self.day = Some(day);
     }
 }
@@ -433,8 +471,18 @@ pub fn preview(world: &mut World) {
     let day = world
         .get(climate)
         .map_or(0.0, |instance| number(instance, "Day", 0.0));
-    let state = config.state(day);
-    write_state(world, climate, &config, &state, 0.0);
+    let mut run = GroundRun::default();
+    let ground = run.at(&config, day);
+    let storms = run.storms();
+    let state = config.state_in(day, &mut |day| storms.get(&config, day));
+    write_state(world, climate, &config, &state, &ground, 0.0);
+}
+
+/// What lies on the ground at `day` under `config`: snow in the open and
+/// under the crowns and the ground's wetness (worked out step by step from
+/// [`ground::replay_start`]; a script's `GetGroundAt`).
+pub fn ground_at(config: &ClimateConfig, day: f64) -> Ground {
+    GroundRun::default().at(config, day)
 }
 
 /// Sets `name` on `id` to `value` unless it's within `step` of it already.
@@ -481,6 +529,7 @@ fn write_state(
     climate: InstanceId,
     config: &ClimateConfig,
     state: &ClimateState,
+    ground: &Ground,
     ease: f64,
 ) {
     // The Climate's own outputs.
@@ -512,8 +561,12 @@ fn write_state(
         Value::Bool(state.intensity > 0.0),
     );
 
-    // The Weather: what falls and how hard. Wetness and lying snow follow
-    // what falls for now (the ground's own memory of them is stage 2).
+    write_number(world, climate, "SnowDepth", ground.open, DEPTH_STEP);
+    write_number(world, climate, "CanopySnowDepth", ground.canopy, DEPTH_STEP);
+
+    // The Weather: what falls and how hard, and what lies: the snow's
+    // depth (its thickness the deeper of the open's and the canopy's, and
+    // each as a share of that) and the ground's wetness.
     if let Some(weather) = first_or_new(world, ClassName::Weather) {
         write_value(world, weather, "Enabled", Value::Bool(true));
         let phase = state.phase.map_or("None", Phase::name);
@@ -524,14 +577,30 @@ fn write_state(
             enum_value("Precipitation", phase),
         );
         write_number(world, weather, "Intensity", state.intensity, SHARE_STEP);
-        let (wet, snow) = match state.phase {
-            Some(Phase::Rain) => (state.intensity, 0.0),
-            Some(Phase::Sleet) => (state.intensity, state.intensity * 0.3),
-            Some(Phase::Snow) => (0.0, state.intensity),
-            None => (0.0, 0.0),
+        write_number(world, weather, "Wetness", ground.wetness, SHARE_STEP);
+        let deepest = ground.deepest();
+        write_number(
+            world,
+            weather,
+            "SnowCover",
+            model::smoothstep(0.0, SNOW_COVERS, deepest),
+            SHARE_STEP,
+        );
+        // 0 would mean the default thickness: a dusting is a hundredth.
+        write_number(
+            world,
+            weather,
+            "SnowThickness",
+            deepest.max(0.01),
+            DEPTH_STEP,
+        );
+        let (open, canopy) = if deepest > 0.0 {
+            (ground.open / deepest, ground.canopy / deepest)
+        } else {
+            (1.0, 1.0 - ground::CANOPY_CATCH)
         };
-        write_number(world, weather, "Wetness", wet, SHARE_STEP);
-        write_number(world, weather, "SnowCover", snow, SHARE_STEP);
+        write_number(world, weather, "OpenSnowShare", open, SHARE_STEP);
+        write_number(world, weather, "CanopySnowShare", canopy, SHARE_STEP);
         write_number(world, weather, "TransitionTime", ease, 0.0);
     }
 

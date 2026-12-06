@@ -251,7 +251,28 @@ pub(super) fn frame_uniform(
         weather_far: [0.0; 4],
         // And while screen-space GI is gathered.
         screen_gi: [0.0; 4],
+        climate: climate_uniform(&list.weather),
     }
+}
+
+/// The share of the snow's thickness lying in the open and under a whole
+/// canopy, as `Frame::climate` holds them (each 0 to 1; a NaN counts as
+/// the default).
+fn climate_uniform(weather: &crate::Weather) -> [f32; 4] {
+    let share = |value: f32, default: f32| {
+        if value.is_finite() {
+            value.clamp(0.0, 1.0)
+        } else {
+            default
+        }
+    };
+    let [open, canopy] = weather.snow_shares;
+    [
+        share(open, crate::DEFAULT_SNOW_SHARES[0]),
+        share(canopy, crate::DEFAULT_SNOW_SHARES[1]),
+        0.0,
+        0.0,
+    ]
 }
 
 /// The weather boxes as `Frame::weather_boxes` holds them, and how many:

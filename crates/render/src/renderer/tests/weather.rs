@@ -309,6 +309,16 @@ fn the_far_field_shelters_what_the_near_field_doesnt_reach() {
 /// weather field whose cells west of x = 0 are under a whole canopy (the
 /// field's channel 1 at `CANOPY_CODE`) and east of it open.
 fn floor_half_under_a_crown(renderer: &mut TextureRenderer, snow: f32) -> Vec<u8> {
+    floor_half_under_a_crown_with(renderer, snow, crate::DEFAULT_SNOW_SHARES)
+}
+
+/// [`floor_half_under_a_crown`] with the snow's shares in the open and
+/// under a whole canopy (`Weather::snow_shares`).
+fn floor_half_under_a_crown_with(
+    renderer: &mut TextureRenderer,
+    snow: f32,
+    snow_shares: [f32; 2],
+) -> Vec<u8> {
     let mut list = list_of(vec![DrawItem {
         transform: Mat4::from_scale_rotation_translation(
             Vec3::new(200.0, 1.0, 200.0),
@@ -333,6 +343,7 @@ fn floor_half_under_a_crown(renderer: &mut TextureRenderer, snow: f32) -> Vec<u8
         wetness: 0.0,
         snow,
         snow_thickness: 0.3,
+        snow_shares,
         ..Weather::default()
     };
     let size = 64u32;
@@ -402,6 +413,48 @@ fn snow_under_a_crown_lies_in_patches_and_not_as_a_grey_coat() {
     );
     // Patches, whole or none: few pixels are the grey of a thin coat.
     assert!(grey(&west) < 0.3, "{} of it is grey", grey(&west));
+}
+
+/// A Climate's spring: the sun has melted the open's snow while the
+/// crowns' shade keeps theirs (`Weather::snow_shares`, lighting.wgsl's
+/// `weather_open_shares`), so the snow lies under the crown and not beside
+/// it, the other way round from winter.
+#[test]
+fn a_climates_shade_keeps_its_snow_after_the_open_has_melted() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    let bare = floor_half_under_a_crown(&mut renderer, 0.0);
+    let spring = floor_half_under_a_crown_with(&mut renderer, 1.0, [0.0, 1.0]);
+    let side = SIZE as usize;
+    let half = |pixels: &[u8], west: bool| -> u32 {
+        median(
+            (0..side * side)
+                .filter(|i| {
+                    let x = i % side;
+                    if west {
+                        x < side / 2 - 6
+                    } else {
+                        x > side / 2 + 6
+                    }
+                })
+                .map(|i| brightness(pixels[i * 4..][..4].try_into().unwrap()))
+                .collect(),
+        )
+    };
+    let bare_ground = half(&bare, false);
+    assert!(
+        half(&spring, true) > bare_ground + 300,
+        "the shade is snowy: {} over {bare_ground}",
+        half(&spring, true)
+    );
+    assert!(
+        half(&spring, false) <= bare_ground + 20,
+        "the open has melted: {} against {bare_ground}",
+        half(&spring, false)
+    );
 }
 
 /// A wide terrain of grey-green ground seen from straight above, 16 units
@@ -1216,6 +1269,11 @@ fn the_frame_takes_the_nearest_weather_boxes_in_order_and_none_in_clear_weather(
     let graphics = EffectiveGraphics::default();
     let clear = frame_uniform(&list, 1.0, &graphics);
     assert_eq!(clear.precipitation[2], 0.0, "no weather, no boxes");
+    assert_eq!(
+        clear.climate,
+        [1.0, 0.35, 0.0, 0.0],
+        "the snow's shares default to a whole share in the open, 0.35 under crowns"
+    );
 
     list.weather.snow = 1.0;
     let frame = frame_uniform(&list, 1.0, &graphics);
