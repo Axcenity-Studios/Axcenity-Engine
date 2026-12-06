@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "A support hand stays on a held weapon while the character moves"
+details = "An IKControl whose Target is inside a Tool, such as a left hand on a pistol's SupportGrip, is now solved after the Tool is moved to the right hand, so the hand is on the weapon in the frame it's drawn. Before, it was solved a frame early and trailed the weapon by about a tenth of a unit at walking speed. The workaround of moving a target part every frame in RunService.Update is no longer needed."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
