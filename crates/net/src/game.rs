@@ -2135,6 +2135,7 @@ impl Network {
         let checking = Instant::now();
         self.follow_shield_requests(world, scripts);
         self.follow_travel_requests(world, scripts);
+        self.record_script_http(scripts);
         self.check_ledger(world, scripts);
         if self.is_hosting() {
             self.shield_time += checking.elapsed();

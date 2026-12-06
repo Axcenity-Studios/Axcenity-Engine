@@ -81,6 +81,7 @@ mod gui_service;
 mod handler_threads;
 pub mod hot_reload;
 mod http;
+mod http_out;
 mod hub_memory;
 mod hub_service;
 mod input;
@@ -168,6 +169,7 @@ pub use profile::{FunctionCost, ScriptProfile, WorkCost, WorkKind};
 pub use prompt::ShownPrompt;
 pub use remote::{Loopback, MAX_TABLE_DEPTH, Message, MessageKind, RemoteValue, Transport};
 // EA07-5: RemoteFunction backlog and InvokeClient timeout.
+pub use http_out::{HttpBackend, HttpCall, HttpLog, HttpReply};
 pub use hub_service::HUB_SERVICE;
 pub use remote::{
     BACKLOG_REASON, INVOKE_TIMEOUT, MAX_UNANSWERED, MAX_UNRELIABLE_BYTES, is_unreliable,
@@ -549,6 +551,24 @@ impl ScriptRuntime {
     /// Whether a script waits on `DatabaseService` (tests).
     pub fn database_busy(&self) -> bool {
         database::busy(&self.server.lua)
+    }
+
+    /// What makes the server Scripts' HTTP requests (`HttpService:Request`,
+    /// RP-05): the dedicated server's, with the game's allowlist. Without
+    /// one, a request is an error.
+    pub fn set_http(&mut self, backend: Option<Box<dyn HttpBackend>>) {
+        http_out::set_backend(&self.server.lua, backend);
+    }
+
+    /// The HTTP requests server Scripts made or were refused since the last
+    /// take, for the host's Shield log.
+    pub fn take_http_log(&mut self) -> Vec<HttpLog> {
+        http_out::take_log(&self.server.lua)
+    }
+
+    /// Whether a script waits on an HTTP request (tests).
+    pub fn http_busy(&self) -> bool {
+        http_out::busy(&self.server.lua)
     }
 
     /// Whether a script waits on the hub's memory store (tests).
@@ -1280,6 +1300,8 @@ mod database_tests;
 mod decal_tests;
 #[cfg(test)]
 mod devices_tests;
+#[cfg(test)]
+mod http_out_tests;
 #[cfg(test)]
 mod hub_memory_tests;
 #[cfg(test)]

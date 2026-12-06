@@ -1200,6 +1200,10 @@ fn the_relay_and_steam_are_saved_in_the_manifest_and_taken_out_when_unset() {
     set_steam(&folder, Some(&steam)).unwrap();
     let relay = Multiplayer {
         relay: Some("relay.example:47810".to_owned()),
+        http_allow: vec![
+            "api.example.com".to_owned(),
+            "*.hooks.example.org".to_owned(),
+        ],
     };
     set_multiplayer(&folder, &relay).unwrap();
     let manifest = read_manifest(&folder).unwrap();

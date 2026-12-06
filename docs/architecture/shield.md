@@ -308,7 +308,7 @@ A finding above `Info` counts against its player. Shield's own notes don't count
   - Anyone can make a developer key, and removing the signature file makes a game unsigned, not signed by someone else: a signature means something only when you know whose key to expect.
   - Settings > Security > Signed builds switches `sign` on each profile (Phase 9).
 
-`Network` API: `set_content`, `content`, `record_content_signature`. `Shield`: `record_join_note`, `record_content_signature`. `Requirements::note_join`, `ContentMatch`, `ContentCheck`.
+`Network` API: `set_content`, `content`, `record_content_signature`. `Shield`: `record_join_note`, `record_content_signature`, `record_script_http` (server Scripts' HTTP requests, `shield.script.http`, Network, Info: [http.md](http.md)). `Requirements::note_join`, `ContentMatch`, `ContentCheck`.
 
 ## Scripts: ShieldService (Phase 8)
 

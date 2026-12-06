@@ -74,6 +74,7 @@ fn every_rule_the_engine_records_under_is_in_the_catalogue_once() {
         JOIN_CONTENT,
         CONTENT_DIFFERS,
         CONTENT_SIGNATURE,
+        SCRIPT_HTTP,
         "net.event.schema",
         "net.event.cooldown",
         "net.ledger.gain",

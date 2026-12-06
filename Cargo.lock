@@ -796,6 +796,7 @@ dependencies = [
  "axcenity-editor-toolbox",
  "axcenity-editor-tools",
  "axcenity-editor-ui-designer",
+ "axcenity-fetch",
  "axcenity-gameplay",
  "axcenity-mcp",
  "axcenity-mesh-edit",
@@ -985,6 +986,14 @@ dependencies = [
  "axcenity-ui",
  "axcenity-workspace-hack",
  "eframe",
+]
+
+[[package]]
+name = "axcenity-fetch"
+version = "0.3.0-alpha.1"
+dependencies = [
+ "axcenity-workspace-hack",
+ "ureq",
 ]
 
 [[package]]
@@ -1339,6 +1348,7 @@ dependencies = [
  "axcenity-assets",
  "axcenity-character",
  "axcenity-core",
+ "axcenity-fetch",
  "axcenity-hub",
  "axcenity-net",
  "axcenity-perf-report",

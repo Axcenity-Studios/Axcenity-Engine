@@ -56,6 +56,7 @@ mod console;
 mod exchange;
 mod health;
 mod heartbeat;
+mod http_out;
 mod output;
 mod rate;
 mod rcon;
@@ -964,6 +965,19 @@ fn main() -> Result<()> {
     template.script_memory = arguments.script_memory;
     template.save_folder = save_folder.clone();
     template.store = arguments.store.clone();
+    template.http_allow = axcenity_fetch::Rules::parse(&project.manifest.multiplayer.http_allow)
+        .map_err(|err| {
+            anyhow::anyhow!("the game's HTTP allowlist (multiplayer.http_allow): {err}")
+        })?;
+    if !template.http_allow.is_empty() {
+        output::server(
+            Level::Info,
+            &format!(
+                "Scripts may send HTTP requests to: {}",
+                project.manifest.multiplayer.http_allow.join(", ")
+            ),
+        );
+    }
     // The game's hub (HubService, RP-03): here for other servers with
     // --hub, another server's with --hub-join, else this process's own
     // (its rooms talk to each other). Kept open while the server runs.

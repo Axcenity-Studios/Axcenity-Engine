@@ -47,6 +47,9 @@ pub struct WorldTemplate {
     /// This server's name to the others on the hub (`--hub-name`); a
     /// room's is this and its ID.
     pub hub_name: String,
+    /// The hosts server Scripts may send HTTP requests to (the game's
+    /// `multiplayer.http_allow`, RP-05).
+    pub http_allow: axcenity_fetch::Rules,
     /// `--character-authority`'s `Players.CharacterAuthority`.
     pub character_authority: Option<String>,
     /// `--max-players` (a multi-room server's `--players-per-room`).
@@ -132,6 +135,9 @@ impl WorldTemplate {
             None => self.hub_name.clone(),
         };
         scripts.set_hub(Some(self.hub.connect(&hub_name)), &hub_name);
+        scripts.set_http(Some(Box::new(crate::http_out::FetchBackend::new(
+            self.http_allow.clone(),
+        ))));
         scripts.set_input_map(self.input_map.clone());
         for (path, source) in &self.code {
             scripts.know_code(path, source);
@@ -198,6 +204,7 @@ pub fn from_project(
         store: None,
         hub: HubLink::default(),
         hub_name: "server".to_owned(),
+        http_allow: axcenity_fetch::Rules::default(),
         character_authority: None,
         max_players: None,
     }

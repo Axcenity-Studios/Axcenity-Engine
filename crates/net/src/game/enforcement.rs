@@ -7,6 +7,7 @@
 use std::path::Path;
 
 use axcenity_core::{InstanceId, World};
+use axcenity_script::ScriptRuntime;
 use axcenity_shield::{Action, Ban, BanList, BanTarget, Category, Identity, ImportReport};
 
 use super::{Network, Session};
@@ -157,6 +158,24 @@ impl Network {
     pub fn record_content_signature(&mut self, detail: &str, sound: bool) {
         let at = self.moment();
         self.shield.record_content_signature(at, detail, sound);
+    }
+
+    /// Keeps the HTTP requests server Scripts made or were refused since
+    /// the last frame (RP-05) as Shield evidence, and logs each.
+    pub(super) fn record_script_http(&mut self, scripts: &mut ScriptRuntime) {
+        for request in scripts.take_http_log() {
+            let detail = format!(
+                "{} {}: {} ({} bytes, {} ms)",
+                request.method, request.url, request.outcome, request.bytes, request.millis
+            );
+            if request.sent {
+                log::info!("HTTP {detail}");
+            } else {
+                log::warn!("HTTP {detail}");
+            }
+            let at = self.moment();
+            self.shield.record_script_http(at, &detail, request.sent);
+        }
     }
 
     /// Hosting: who `text` names, to ban: a connected player by name (by

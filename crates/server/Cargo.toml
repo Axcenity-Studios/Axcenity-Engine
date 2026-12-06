@@ -19,6 +19,7 @@ path = "src/bots/main.rs"
 axcenity-assets.workspace = true
 axcenity-character.workspace = true
 axcenity-core.workspace = true
+axcenity-fetch.workspace = true
 axcenity-hub.workspace = true
 axcenity-net.workspace = true
 axcenity-project.workspace = true
