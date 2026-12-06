@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "editor"
+title = "Play in a Window runs at the game's real frame rate"
+details = "Play in a separate window ran at about half the frame rate of Play in the Scene View, because the editor treated itself as in the background and waited for the display after every frame. It now draws at full speed while the game's window is in front. Play also uses the game's own graphics settings by default (what players get, or the player's saved settings), so the frame rate you see while testing is the one players will see; the Play menu's Game's graphics settings switch goes back to the editor's settings."
+features = ["editor.play-mode"]
+prs = [777]

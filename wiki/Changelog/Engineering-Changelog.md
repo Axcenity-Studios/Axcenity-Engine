@@ -11,6 +11,10 @@ tags: [history]
 
 Architecture-level changes, newest first. Not every commit: the ones that changed how the engine is built, how it performs, or a decision. Git history (`git log --first-parent origin/main`) and PR descriptions have the rest.
 
+## 2026-12-06
+
+- **Play in a Window runs at the game's pace and graphics** (`editor/src/app.rs` `pace_display`, `app/session.rs` `game_graphics`; Overgrown Street feedback: Play unplayable): the game's window is drawn inside the editor's frame (an immediate egui viewport), so while it had the focus the editor counted itself unfocused and waited for the display after every frame (ADR-0052's rule for hidden windows), and the CPU and GPU took turns: 17.9 frames a second against 46.1 in the Scene View. The game window's focus now counts as the editor's. Play also drew with the editor's graphics settings (Ultra with every ray traced effect there) rather than the game's (High, where the player ran 68.8); it now uses the game's own (`graphics.json` or the default for this computer) unless the Play menu's Game's graphics settings is off. `docs/architecture/play-mode.md`.
+
 ## 2026-12-05
 
 - **Seasons: leaves turn and fall, grass dries** (`core` `ClassName::Season`, `scene/src/season.rs`, `render` `Season`, `Frame::season`, shader.wgsl `seasoned_leaf` and `fallen_leaf`, ray_shadows.wgsl `casts_on_this_ray`; seasons S1 and S3, `docs/rendering/seasons.md`; Paul's Overgrown Street feedback that trees kept full green leaves under snow): a Season in Lighting turns deciduous leaves yellow to red per tree and cluster, drops whole clusters by their foliage mask (corners moved off view in the scene, prepass and shadow-map passes; ray traced shadows let the same share of rays through), dries low plants and GrassLayers, and with `FollowsWeather` lying snow takes it to winter. Evergreen leaves are marked (`axcenity_evergreen`, cooked models' leaf flag bit 3, needle looks). No pass or draw is added; ray traced AO, GI and reflections still see every leaf (S4).

@@ -56,7 +56,7 @@ impl EditorApp {
     }
 
     /// The Play menu: where Play shows the game. Returns the mode picked.
-    pub(super) fn play_window_menu(&self, ui: &mut egui::Ui) -> Option<PlayWindow> {
+    pub(super) fn play_window_menu(&mut self, ui: &mut egui::Ui) -> Option<PlayWindow> {
         let palette = theme::palette(ui.ctx());
         let mut picked = None;
         ui.label(
@@ -88,6 +88,17 @@ impl EditorApp {
                 picked = Some(mode);
             }
         }
+        ui.separator();
+        ui.add_enabled(
+            !self.playing(),
+            egui::Checkbox::new(&mut self.play_game_graphics, "Game's graphics settings"),
+        )
+        .tip(
+            "Play draws with the graphics settings the built game starts with on this \
+             computer, so its frame rate is the game's. Off, Play uses the editor's own \
+             (Settings > Graphics).",
+        )
+        .on_disabled_hover_text("Takes effect when Play starts.");
         picked
     }
 
