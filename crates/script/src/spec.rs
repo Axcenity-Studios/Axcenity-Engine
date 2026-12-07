@@ -57,6 +57,11 @@ struct TestHost {
     reports: Vec<TestReport>,
 }
 
+/// The spec's own RunService signal, fired once a frame has placed and
+/// posed everything it draws (weapons POC E7). Not a RunService member:
+/// only the runner's `Test.afterFrame` reaches it.
+const AFTER_FRAME: &str = "TestAfterFrame";
+
 fn with_host(lua: &Lua, f: impl FnOnce(&mut TestHost)) {
     if let Some(mut host) = lua.app_data_mut::<TestHost>() {
         f(&mut host);
@@ -103,6 +108,22 @@ impl ScriptRuntime {
                     });
                 }
             }
+        });
+        self.collect(Side::Server);
+        self.fire_changes(world);
+    }
+
+    /// The end of frame step 6 while a spec runs: after the Animators,
+    /// held Tools' placement, the hands' reach and the LocalScripts' render
+    /// step, so a spec waiting in `Test.afterFrame` reads where this frame
+    /// draws everything. Nothing without a spec.
+    pub(crate) fn fire_after_frame(&mut self, world: &mut World, seconds: f64) {
+        let lua = &self.server.lua;
+        if lua.app_data_ref::<TestHost>().is_none() {
+            return;
+        }
+        with_world(lua, world, || {
+            crate::events::fire(lua, crate::events::Owner::RunService, AFTER_FRAME, seconds);
         });
         self.collect(Side::Server);
         self.fire_changes(world);
@@ -205,6 +226,17 @@ fn host_functions(lua: &Lua) -> mlua::Result<Table> {
         lua.create_function(|lua, failure: Option<String>| {
             with_host(lua, |host| host.reports.push(TestReport::Finished(failure)));
             Ok(())
+        })?,
+    )?;
+    // The signal `Test.afterFrame` waits on: fired at the end of each
+    // frame's render step (see `fire_after_frame`).
+    host.set(
+        "after_frame",
+        lua.create_function(|_, ()| {
+            Ok(crate::events::LuaSignal::named(
+                crate::events::Owner::RunService,
+                AFTER_FRAME,
+            ))
         })?,
     )?;
     // `path, line` of the nearest script code on the call stack: the spec

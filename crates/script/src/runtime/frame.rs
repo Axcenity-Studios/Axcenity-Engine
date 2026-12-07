@@ -491,6 +491,7 @@ impl ScriptRuntime {
         self.client.render_step(world, seconds);
         self.collect(Side::Client);
         self.fire_changes(world);
+        self.fire_after_frame(world, seconds);
     }
 
     /// Says the game runs in the editor's Play, for

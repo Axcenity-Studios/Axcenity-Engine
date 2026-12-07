@@ -18,6 +18,7 @@ Tests are `tests/**/*.spec.lua` in the project folder. Each file runs on the ser
 | `Test.click(button)`, `Test.type(textBox, text)` | Click a Button as the player would (`Activated`), or set a TextInput's text and finish it (`FocusLost`); then one frame passes. |
 | `Test.find(path)` | The Instance at `Workspace.Character.Body` (or with `/`), from `game`, services by name too; `nil` if there's none. |
 | `Test.wait(condition, timeout?)` | Runs the game on until `condition()` is truthy and returns it; fails after `timeout` seconds (5 without). |
+| `Test.afterFrame()` | Waits for the end of this frame: after the Animators, Tool placement, hands' reach and the render step's scripts, where `task.wait` resumes before them. Read a held Tool's position here, not one frame late. |
 
 A failure reads `tests/walk.spec.lua:14: expected 0 to be greater than 5`: the spec line that called the matcher (`host.location`, the nearest script code on the stack), then what was compared. Any other error fails the test with its own `path:line:` message.
 
@@ -25,7 +26,7 @@ A failure reads `tests/walk.spec.lua:14: expected 0 to be greater than 5`: the s
 
 - The runner first runs a file's top level in a copy of the start level (without the game's scripts) to list its tests (`Runner::collect`). A file that doesn't compile, or whose top level errors or waits, is one failure with no test name.
 - Each `it` then runs in a **fresh copy of its level** (`TestGame`): the project as loaded (`project::load`, or `load_with_level`), the starter character, Animators in their first states, then every script started as the player does, both sides. There's no window, audio or drawing. The spec runs as a Script of its own in ServerScriptService, named after the file, and its `task.wait`s are frames.
-- Frames are a fixed 1/60 second and run the player's steps 1 to 4 (`docs/architecture/frame-loop.md`), then the render step's scripts and the game camera. What the spec asked for (`TestRequest`: press, click, type) is applied at the start of the next frame, so `Test.press("W", 1)` holds W for exactly 60 frames.
+- Frames are a fixed 1/60 second and run the player's steps 1 to 4 (`docs/architecture/frame-loop.md`), then the render step's scripts and the game camera. What the spec asked for (`TestRequest`: press, click, type) is applied at the start of the next frame, so `Test.press("W", 1)` holds W for exactly 60 frames. A spec's `task.wait` resumes in step 1 (scripts), before the Animators and Tool placement; `Test.afterFrame` resumes after the render step (`ScriptRuntime::fire_after_frame`, an internal RunService signal fired only while a spec runs).
 - A test ends when it reports, when its coroutine dies (the watchdog's error is its failure), or after 120 seconds of game time. An unknown input name fails it. A failure never stops the other tests.
 - Tests never write the project: the project is read once, each test gets a copy of the world, and `SaveService` writes to a temporary folder deleted after the test. A project in an older format isn't upgraded; open it in the editor first.
 - Exported games never include `tests/`: `project::pack_game` only packs scripts, assets, levels, UI graphs and the project's own files.

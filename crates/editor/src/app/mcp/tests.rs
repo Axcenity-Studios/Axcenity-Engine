@@ -2543,6 +2543,58 @@ fn render_stats_reads_the_viewports_last_frame_and_says_why_without_a_window() {
     assert!(!text.contains("Play"), "nothing played: {text}");
 }
 
+/// Weapons POC E7: `render_stats` with `ids` lists each MeshPart's level
+/// of detail (the drawn one, the one its size and `DetailScale` pick) and
+/// each level's triangles, even without the window.
+#[test]
+fn render_stats_lists_each_mesh_parts_level_and_triangles() {
+    let mut opened = open("mesh", "mcp-render-stats-levels");
+    let host = &mut opened.app;
+    let text = ok(
+        host,
+        "render_stats",
+        json!({"ids": ["World/Pyramid", "World/Floor"]}),
+    );
+    let line = |text: &str| {
+        text.lines()
+            .find(|line| line.contains("Pyramid: "))
+            .unwrap_or_else(|| panic!("{text}"))
+            .to_owned()
+    };
+    let before = line(&text);
+    assert!(
+        before.contains("drawn level unknown · its size picks LOD0"),
+        "{before}"
+    );
+    assert!(before.contains("triangles LOD0 "), "{before}");
+    assert!(!before.contains("model not loaded"), "{before}");
+    assert!(text.contains("Floor: no MeshParts"), "{text}");
+    assert!(text.contains("drawn levels aren't known"), "{text}");
+    // Its `DetailScale` counts it bigger, as the renderer does.
+    let share = |line: &str| -> f32 {
+        let (head, _) = line.split_once("% of the view").unwrap();
+        head.rsplit(' ').next().unwrap().parse().unwrap()
+    };
+    let pyramid = super::refs::resolve(&host.app.world, "World/Pyramid").unwrap();
+    host.app
+        .world
+        .set_property(pyramid, "DetailScale", axcenity_core::Value::Number(2.0))
+        .unwrap();
+    let after = line(&ok(host, "render_stats", json!({"ids": ["World/Pyramid"]})));
+    let ratio = share(&after) / share(&before);
+    assert!((ratio - 2.0).abs() < 0.05, "{before}\n{after}");
+    // With a drawn frame the levels follow the frame's numbers.
+    host.app.last_drawn = Some(super::LastDrawn {
+        cost: Default::default(),
+        at: std::time::Instant::now(),
+        size: (1280, 720),
+        playing: false,
+    });
+    let text = ok(host, "render_stats", json!({"ids": ["World/Pyramid"]}));
+    assert!(text.starts_with("viewport 1280×720"), "{text}");
+    assert!(line(&text).contains("not drawn with levels"), "{text}");
+}
+
 /// What a small local model tripped on (gpt-oss-20b on Paul's PC): each
 /// message now says where to go next.
 #[test]

@@ -371,6 +371,54 @@ end)
     let _ = fs::remove_dir_all(folder);
 }
 
+/// Weapons POC E7 (L-POC-7): code after `Test.step` runs in the scripts'
+/// step, before the frame poses characters and places held Tools; code
+/// after `Test.afterFrame` runs once the whole frame has, its render step
+/// included.
+#[test]
+fn after_frame_resumes_once_the_frame_has_run_its_later_steps() {
+    let folder = copy_of("character", "after-frame");
+    fs::write(
+        folder.join("scripts/frames.client.lua"),
+        r#"
+workspace:SetAttribute("Rendered", 0)
+game:GetService("RunService").RenderStepped:Connect(function()
+    workspace:SetAttribute("Rendered", workspace:GetAttribute("Rendered") + 1)
+end)
+"#,
+    )
+    .unwrap();
+    write_spec(
+        &folder,
+        "frames.spec.lua",
+        r#"
+describe("Frames", function()
+    it("sees this frame's render step after the frame", function()
+        Test.step()
+        local before = workspace:GetAttribute("Rendered")
+        local seconds = Test.afterFrame()
+        expect(workspace:GetAttribute("Rendered")).toBe(before + 1)
+        expect(seconds).toBeGreaterThan(0)
+        -- Called again, it waits for the end of the next frame.
+        Test.afterFrame()
+        expect(workspace:GetAttribute("Rendered")).toBe(before + 2)
+        -- And a step from there resumes before the next render step.
+        Test.step()
+        expect(workspace:GetAttribute("Rendered")).toBe(before + 2)
+    end)
+end)
+"#,
+    );
+    let results = run_all(&folder);
+    let frames: Vec<&TestResult> = results
+        .iter()
+        .filter(|result| result.title().starts_with("Frames"))
+        .collect();
+    assert_eq!(frames.len(), 1, "{results:#?}");
+    assert!(frames[0].passed(), "{frames:#?}");
+    let _ = fs::remove_dir_all(folder);
+}
+
 #[test]
 fn test_level_runs_the_tests_after_it_in_that_level() {
     let folder = copy_of("levels", "levels");

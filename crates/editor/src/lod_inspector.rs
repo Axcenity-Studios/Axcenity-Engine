@@ -28,7 +28,8 @@ pub struct Inspection {
     pub report: Option<LodReport>,
     /// From the camera to its middle, in units.
     pub distance: f32,
-    /// The share of the view's height its bounding sphere covers.
+    /// The share of the view's height its bounding sphere covers, times
+    /// its `DetailScale`: the size its level is picked by.
     pub screen_size: f32,
     /// The level its size picks with no history (the renderer also waits
     /// 15% past a threshold before switching back).
@@ -64,10 +65,16 @@ pub fn inspect(
     let radius = axcenity_render::glam::Vec3::new(size.x, size.y, size.z).length() * 0.5;
     let distance = center.distance(camera.position);
     let tan_half = (camera.fov_y_degrees.to_radians() * 0.5).tan().max(1e-4);
+    // Its `DetailScale` counts it bigger or smaller, as the renderer does
+    // (`DrawItem::lod_bias`).
+    let bias = match instance.property("DetailScale") {
+        Some(Value::Number(scale)) if scale.is_finite() => (*scale as f32).max(0.0),
+        _ => 1.0,
+    };
     let screen_size = if distance <= radius {
         f32::INFINITY
     } else {
-        radius / (distance * tan_half)
+        radius / (distance * tan_half) * bias
     };
     let report = assets
         .model_ready(&mesh_id)
