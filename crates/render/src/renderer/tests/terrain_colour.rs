@@ -29,6 +29,7 @@ fn patchiness(device: &wgpu::Device, queue: &wgpu::Queue, macro_variation: f32) 
     });
     let key = 4100 + (macro_variation * 10.0) as u64 * 2;
     let mut list = list_of(vec![DrawItem {
+        lod_bias: 1.0,
         shape: Shape::Mesh(Arc::new(Ground)),
         // `Ground` is 20 units across.
         transform: Mat4::from_scale(Vec3::new(20.0, 1.0, 20.0)),

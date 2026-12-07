@@ -136,6 +136,7 @@ pub(crate) fn face_decal_item(
         ..Material::default()
     };
     Some(DrawItem {
+        lod_bias: 1.0,
         shape: Shape::Mesh(decal_quad()),
         transform: placed * on_face,
         material,

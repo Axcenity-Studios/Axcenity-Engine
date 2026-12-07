@@ -86,6 +86,14 @@ MeshPart.Transparency: number
 
 From 0 (as solid as its model) to 1 (invisible).
 
+#### DetailScale
+
+```luau
+MeshPart.DetailScale: number
+```
+
+How much farther it keeps its model's finer levels of detail: 1 as measured, 2 keeps each level twice as far (a held weapon at full detail in third person), 0.5 drops to simpler ones at half the distance. Levels are picked by how big the part is on screen; this counts it that many times bigger. Only drawing changes.
+
 #### CanCollide
 
 ```luau

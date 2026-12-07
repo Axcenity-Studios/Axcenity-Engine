@@ -893,6 +893,7 @@ mod tests {
 
     fn plant() -> DrawItem {
         DrawItem {
+            lod_bias: 1.0,
             shape: crate::Shape::Block,
             transform: Mat4::IDENTITY,
             material: Default::default(),

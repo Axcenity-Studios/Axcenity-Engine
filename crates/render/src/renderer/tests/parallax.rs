@@ -69,6 +69,7 @@ fn banded_ground(
         grid_cell: [20.0, 20.0],
     });
     let mut list = list_of(vec![DrawItem {
+        lod_bias: 1.0,
         shape: Shape::Mesh(Arc::new(Ground)),
         transform: Mat4::IDENTITY,
         material: Material {
@@ -145,6 +146,7 @@ fn banded_item(
     let white = [235, 235, 235, 255];
     let red = [200, 20, 20, 255];
     let mut list = list_of(vec![DrawItem {
+        lod_bias: 1.0,
         shape: Shape::Mesh(Arc::new(Ground)),
         transform: Mat4::IDENTITY,
         material: Material {

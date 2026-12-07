@@ -516,8 +516,14 @@ fn resolve_item<'a>(
         return;
     }
     // Every shape fits the unit cube, so all the parts of one model
-    // are the same size on screen and switch together.
-    let size = screen_size(Bounds::UNIT.sphere(item.transform), camera);
+    // are the same size on screen and switch together. Its bias counts it
+    // bigger or smaller (`DrawItem::lod_bias`).
+    let bias = if item.lod_bias.is_finite() {
+        item.lod_bias.max(0.0)
+    } else {
+        1.0
+    };
+    let size = screen_size(Bounds::UNIT.sphere(item.transform), camera) * bias;
     let with_level = |level: usize| Draw {
         lod: (level > 0).then(|| source.lod(level)).flatten(),
         level: Some(level),
@@ -629,6 +635,7 @@ mod tests {
         };
         let casts = |distance: f32, cull_distance: f32| {
             let item = DrawItem {
+                lod_bias: 1.0,
                 shape: Shape::Block,
                 transform: glam::Mat4::from_translation(glam::Vec3::new(0.0, 0.0, -distance)),
                 material: Default::default(),
@@ -687,6 +694,7 @@ mod tests {
             fov_y_degrees: 70.0,
         };
         let item = DrawItem {
+            lod_bias: 1.0,
             shape: Shape::Block,
             transform: glam::Mat4::from_translation(glam::Vec3::new(0.0, 0.0, -50.0)),
             material: Default::default(),

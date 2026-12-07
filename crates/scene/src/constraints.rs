@@ -73,6 +73,7 @@ pub(crate) fn draw_items(world: &World, constraint: &Instance) -> Vec<DrawItem> 
     pieces
         .into_iter()
         .map(|transform| DrawItem {
+            lod_bias: 1.0,
             shape: if ball { Shape::Sphere } else { Shape::Cylinder },
             transform,
             material: material.clone(),

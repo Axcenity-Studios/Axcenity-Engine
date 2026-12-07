@@ -26,6 +26,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 39] = [
             "EmissiveColor",
             "Emission",
             "CastShadow",
+            "DetailScale",
         ],
     ),
     (

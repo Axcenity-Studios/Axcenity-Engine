@@ -71,6 +71,7 @@ impl MeshSource for Detailed {
 /// ahead, on a black sky with shadows off.
 fn square_at(distance: f32, id: u64) -> DrawList {
     let mut list = list_of(vec![DrawItem {
+        lod_bias: 1.0,
         shape: Shape::Mesh(Arc::new(Detailed { level: 0 })),
         transform: Mat4::from_translation(Vec3::new(0.0, 0.0, -distance)),
         material: Material {
@@ -146,6 +147,37 @@ fn a_far_model_draws_fewer_triangles_and_switches_back_up_as_the_camera_nears() 
     }
     renderer.render(&far).unwrap();
     assert_eq!(renderer.stats().triangles, Detailed::triangles(2));
+}
+
+#[test]
+fn a_detail_bias_keeps_finer_levels_farther() {
+    // Weapons POC E6 (L-POC-5): a held pistol was drawn at its second
+    // simpler copy at the default third-person camera.
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = renderer(&device, &queue, 32);
+    let distance = distance_for(LOD_SCREEN_SIZES[1] * 0.5);
+    let biased = |bias: f32, id: u64| {
+        let mut list = square_at(distance, id);
+        list.items[0].lod_bias = bias;
+        list
+    };
+    // Counted 4 times bigger it's between the first two thresholds, 10
+    // times bigger it's over the first; 0.1 is as small as it gets.
+    for (bias, id, level) in [(1.0, 1, 2), (4.0, 2, 1), (10.0, 3, 0)] {
+        assert_eq!(
+            settled(&mut renderer, &biased(bias, id)),
+            Detailed::triangles(level),
+            "bias {bias}"
+        );
+    }
+    let near = square_at(distance_for(LOD_SCREEN_SIZES[0] * 2.0), 4);
+    assert_eq!(settled(&mut renderer, &near), Detailed::triangles(0));
+    let mut smaller = near.clone();
+    smaller.items[0].lod_bias = 0.1;
+    assert_eq!(settled(&mut renderer, &smaller), Detailed::triangles(2));
 }
 
 #[test]

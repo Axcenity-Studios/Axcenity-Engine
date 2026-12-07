@@ -254,6 +254,7 @@ mod tests {
 
     fn plant(color: [f32; 3], cutoff: f32, opacity: f32) -> DrawItem {
         DrawItem {
+            lod_bias: 1.0,
             shape: Shape::Block,
             transform: Mat4::from_translation(Vec3::new(1.0, 2.0, 3.0)),
             material: Material {

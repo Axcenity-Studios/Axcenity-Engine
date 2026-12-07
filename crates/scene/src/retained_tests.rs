@@ -745,6 +745,41 @@ fn an_animated_mesh_part_is_drawn_posed_then_still_again() {
     assert_same(&still, &from_scratch(&world, &assets), "still");
 }
 
+/// Weapons POC E6: a MeshPart's `DetailScale` is its items' level-of-detail
+/// bias, and changing it reaches kept items.
+#[test]
+fn a_mesh_parts_detail_scale_is_its_items_level_of_detail_bias() {
+    const NOODLE: &str = "assets/models/noodle.fbx";
+    let mut world = World::new();
+    let workspace = world.workspace();
+    let part = mesh_part(&mut world, workspace, NOODLE);
+    let assets = Assets::new(examples().join("animation"));
+    assets.model_blocking(NOODLE).unwrap();
+    let mut cache = retained();
+    let biases = |items: &[DrawItem]| -> Vec<f32> { items.iter().map(|i| i.lod_bias).collect() };
+    let plain = draw_checked(&world, &assets, &mut cache, "as measured");
+    assert!(!plain.is_empty());
+    assert!(
+        biases(&plain).iter().all(|&b| b == 1.0),
+        "{:?}",
+        biases(&plain)
+    );
+    set(&mut world, part, "DetailScale", Value::Number(3.0));
+    let scaled = draw_checked(&world, &assets, &mut cache, "scaled");
+    assert!(
+        biases(&scaled).iter().all(|&b| b == 3.0),
+        "{:?}",
+        biases(&scaled)
+    );
+    set(&mut world, part, "DetailScale", Value::Number(-2.0));
+    let negative = draw_checked(&world, &assets, &mut cache, "negative");
+    assert!(
+        biases(&negative).iter().all(|&b| b == 0.0),
+        "{:?}",
+        biases(&negative)
+    );
+}
+
 /// A project folder with `file` copied in from the examples, deleted by
 /// the caller.
 fn project_with(name: &str, source: &Path, file: &str) -> PathBuf {

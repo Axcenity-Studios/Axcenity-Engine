@@ -928,7 +928,7 @@ None of this reaches the owner's targets (120 fps for standard Ultra, 90 with tr
 **Limitations, measured on the patches:**
 
 - **Leaf cards don't simplify.** Edge collapse can't merge disconnected quads, so the hazel and juniper shrubs' leaves (840–4,000 triangles) get no copies at all, while their wood does (`lod_report_project`). Grass and other small painted models are under the 256-triangle floor. Their saving comes from the cull distance and `SHADOW_REACH`, not from levels.
-- **Thresholds are one size for everything.** A rock and a tree switch at the same screen size; nothing lets an asset category pick its own (`LodReport` and the inspector are written per model, so a per-category table can be added where `lod_level` reads `LOD_SCREEN_SIZES`).
+- **Thresholds are one size for everything.** A rock and a tree switch at the same screen size; nothing lets an asset category pick its own (`LodReport` and the inspector are written per model, so a per-category table can be added where `lod_level` reads `LOD_SCREEN_SIZES`). One part can count bigger or smaller since weapons POC E6: a MeshPart's `DetailScale` (`DrawItem::lod_bias`) multiplies its size on screen before the thresholds.
 - **Size, not error.** Two copies that look alike switch as early as two that don't; `LodReport`'s Almost the Same warning catches file-made copies like that.
 - **Big trees stay at LOD0 in a small scene.** The patches' oaks fill a third of the view or more from anywhere on the patch, so they never switch, and their LOD2 is still 195k–260k triangles.
 
