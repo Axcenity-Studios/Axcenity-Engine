@@ -607,3 +607,15 @@ impl AnimationStudio {
         );
     }
 }
+
+impl AnimationStudio {
+    /// Goes to Logic as its header button does.
+    pub fn show_logic(&mut self) {
+        self.view = View::StateMachine;
+    }
+
+    /// Whether Logic (the state machine view) is showing.
+    pub fn showing_logic(&self) -> bool {
+        self.view == View::StateMachine
+    }
+}
