@@ -38,6 +38,12 @@ impl AnimationStudio {
             Root::Followed(object) => self.clip.objects.follow_within(world, object, select),
             Root::Selected => self.clip.objects.follow(world, select),
         }
+        // A keyed clip's tracks that climb out of what plays it
+        // (`../Pistol`) show what they move beside it.
+        if let Some(Clip::Property(doc)) = &self.clip.doc {
+            let targets: Vec<&str> = doc.file.tracks.iter().map(|t| t.target.as_str()).collect();
+            self.clip.objects.reach(world, &targets);
+        }
         let stacked = ui.available_width() < STACK_BELOW;
         let pick = egui::Panel::top("clip toolbar")
             .show(ui, |ui| self.clip_toolbar(ui, world, assets, stacked, root))
@@ -339,6 +345,18 @@ impl AnimationStudio {
                             .clicked()
                     {
                         objects.refresh(world);
+                    }
+                    if let Some(id) = objects.addable(world)
+                        && let Some(name) = world.get(id).map(|i| i.name().to_owned())
+                        && ui
+                            .button(format!("{} Add {name}", icons::PLUS))
+                            .on_hover_text(format!(
+                                "Show {name} beside {} and animate it in this clip too (a prop, a door, another character)",
+                                objects.root_name().unwrap_or("it")
+                            ))
+                            .clicked()
+                    {
+                        objects.add(world, id);
                     }
                     self.clip.pose.overlay_toggles(ui);
                 }

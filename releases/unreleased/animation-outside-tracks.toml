@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "One clip can animate a prop, a door or another character beside the animated object"
+details = "In the Animation tab, pick another Part or Model in the Explorer while a keyed clip is open and press + Add: it shows beside the animated object and can be moved and keyed in the same clip, so a character's clip can also open a door or move a prop. Clips without such tracks load and play exactly as before. A prop held on a character's hand socket also now stays in the hand in Play even when a clip keys its position."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

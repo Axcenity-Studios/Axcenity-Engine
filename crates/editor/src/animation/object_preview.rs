@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use axcenity_anim::{
     Applied, EvaluatedProperty, PropertyName, apply_evaluated, bone_numbers, bone_paths,
-    numbers_of, pivot_offset_of, resolve_target, target_path,
+    numbers_of, pivot_offset_of, reach_path, reaches_outside, resolve_target,
 };
 use axcenity_assets::{Assets, BoneTransform, Model};
 use axcenity_core::{CFrame, ClassName, InstanceId, Value, World};
@@ -98,6 +98,11 @@ pub struct ObjectPreview {
     root: Option<InstanceId>,
     /// The Explorer selection last seen, so a change can be followed once.
     followed: Option<InstanceId>,
+    /// Objects outside the root the clip also animates (its tracks climb
+    /// out, `../Pistol`), shown and keyable beside it: those its tracks
+    /// name, and those added with "+ Add".
+    extras: Vec<InstanceId>,
+    added: Vec<InstanceId>,
     /// The copy as taken, and posed at the playhead this frame.
     pristine: World,
     posed: World,
@@ -154,6 +159,8 @@ impl Default for ObjectPreview {
             canvas: Canvas::default(),
             root: None,
             followed: None,
+            extras: Vec::new(),
+            added: Vec::new(),
             pristine: World::new(),
             posed: World::new(),
             applied: Applied::default(),
@@ -227,7 +234,7 @@ impl ObjectPreview {
             return;
         };
         if let Some(root) = self.root
-            && (id == root || world.is_descendant_of(id, root))
+            && (id == root || world.is_descendant_of(id, root) || self.is_extra(world, id))
         {
             self.selected = Some(id);
             return;
@@ -252,10 +259,99 @@ impl ObjectPreview {
         }
         self.followed = selection;
         if let Some(id) = selection
-            && (id == root || world.is_descendant_of(id, root))
+            && (id == root || world.is_descendant_of(id, root) || self.is_extra(world, id))
         {
             self.selected = Some(id);
         }
+    }
+
+    /// Whether `id` is one of the objects shown beside the root, or inside
+    /// one, in `world`.
+    fn is_extra(&self, world: &World, id: InstanceId) -> bool {
+        self.extras
+            .iter()
+            .any(|&extra| id == extra || world.is_descendant_of(id, extra))
+    }
+
+    /// The objects outside the root shown beside it.
+    #[cfg(test)]
+    pub fn extras(&self) -> &[InstanceId] {
+        &self.extras
+    }
+
+    /// Shows beside the root what the clip's `targets` reach outside it
+    /// (`../Pistol`), and what was added, copying again when that changes.
+    pub fn reach(&mut self, world: &World, targets: &[&str]) {
+        let Some(root) = self.root else {
+            return;
+        };
+        if self.flat || !world.contains(root) {
+            return;
+        }
+        let mut wanted: Vec<InstanceId> = Vec::new();
+        for target in targets.iter().filter(|t| reaches_outside(t)) {
+            if let Some(id) = resolve_target(world, root, target)
+                && id != root
+                && !world.is_descendant_of(id, root)
+                && !world.is_descendant_of(root, id)
+            {
+                wanted.push(id);
+            }
+        }
+        self.added.retain(|&id| world.contains(id));
+        wanted.extend(self.added.iter().copied());
+        // Only the outermost: a part inside another shown one comes with it.
+        let outer: Vec<InstanceId> = wanted
+            .iter()
+            .copied()
+            .filter(|&id| {
+                !wanted
+                    .iter()
+                    .any(|&other| other != id && world.is_descendant_of(id, other))
+            })
+            .fold(Vec::new(), |mut out, id| {
+                if !out.contains(&id) {
+                    out.push(id);
+                }
+                out
+            });
+        if outer != self.extras {
+            self.extras = outer;
+            let selected = self.selected;
+            self.show(world, root);
+            self.selected = selected.filter(|&id| self.pristine.contains(id));
+        }
+    }
+
+    /// The object picked in the Explorer that could be added beside the
+    /// root: a Part or Model in the Workspace, outside the root and not
+    /// shown yet, that the root isn't inside.
+    pub fn addable(&self, world: &World) -> Option<InstanceId> {
+        let root = self.root?;
+        let id = self.followed?;
+        let instance = world.get(id)?;
+        let shown = id == root || world.is_descendant_of(id, root) || self.is_extra(world, id);
+        let movable = instance.class().is_base_part() || instance.class() == ClassName::Model;
+        (!self.flat
+            && !shown
+            && movable
+            && !world.is_descendant_of(root, id)
+            && world.is_descendant_of(id, world.workspace())
+            && world.is_descendant_of(root, world.workspace()))
+        .then_some(id)
+    }
+
+    /// Shows `id` beside the root, to animate it in this clip too.
+    pub fn add(&mut self, world: &World, id: InstanceId) {
+        if !self.added.contains(&id) {
+            self.added.push(id);
+        }
+        let selected = self.selected;
+        self.extras.clear();
+        self.reach(world, &[]);
+        self.selected = Some(id)
+            .filter(|&id| self.pristine.contains(id))
+            .or(selected);
     }
 
     /// Shows a fresh copy of `root`.
@@ -266,6 +362,8 @@ impl ObjectPreview {
     /// Shows nothing until something is picked again.
     pub fn forget(&mut self) {
         self.root = None;
+        self.extras.clear();
+        self.added.clear();
         self.selected = None;
         self.drag = None;
         self.bones.selected = None;
@@ -308,18 +406,58 @@ impl ObjectPreview {
                 at = copy.get(id).and_then(|i| i.parent());
             }
         }
-        if copy.set_parent(keep, Some(workspace)).is_err() {
-            return;
+        if self.root != Some(root) {
+            self.extras.clear();
+            self.added.clear();
         }
-        let others: Vec<InstanceId> = copy
-            .get(workspace)
-            .map(|w| w.children().to_vec())
-            .unwrap_or_default();
-        for child in others.into_iter().filter(|&child| child != keep) {
-            let _ = copy.destroy(child);
+        let extras: Vec<InstanceId> = if flat {
+            Vec::new()
+        } else {
+            self.extras.clone()
+        };
+        if !extras.is_empty() && copy.is_descendant_of(root, workspace) {
+            // Where it is, so tracks that climb out of it (`../Pistol`)
+            // find what's beside it: everything else goes but the root,
+            // the objects shown beside it and the objects they're in.
+            let kept: Vec<InstanceId> = std::iter::once(root)
+                .chain(extras.iter().copied())
+                .collect();
+            let mut stack: Vec<InstanceId> = copy
+                .get(workspace)
+                .map(|w| w.children().to_vec())
+                .unwrap_or_default();
+            while let Some(id) = stack.pop() {
+                if kept.contains(&id) {
+                    continue;
+                }
+                if kept.iter().any(|&k| copy.is_descendant_of(k, id)) {
+                    stack.extend(
+                        copy.get(id)
+                            .map(|i| i.children().to_vec())
+                            .unwrap_or_default(),
+                    );
+                } else {
+                    let _ = copy.destroy(id);
+                }
+            }
+        } else {
+            if copy.set_parent(keep, Some(workspace)).is_err() {
+                return;
+            }
+            let others: Vec<InstanceId> = copy
+                .get(workspace)
+                .map(|w| w.children().to_vec())
+                .unwrap_or_default();
+            for child in others.into_iter().filter(|&child| child != keep) {
+                let _ = copy.destroy(child);
+            }
         }
         if !flat {
-            let (min, max) = bounds(&copy, root).unwrap_or((Vec3::splat(-1.0), Vec3::splat(1.0)));
+            let (min, max) = std::iter::once(root)
+                .chain(extras.iter().copied())
+                .filter_map(|id| bounds(&copy, id))
+                .reduce(|(a, b), (c, d)| (a.min(c), b.max(d)))
+                .unwrap_or((Vec3::splat(-1.0), Vec3::splat(1.0)));
             let size = (max - min).max(Vec3::splat(0.1));
             self.height = size.max_element();
             self.middle = (min + max) / 2.0;
@@ -574,7 +712,7 @@ impl ObjectPreview {
         let root = self.root?;
         let id = self.selected?;
         let instance = self.posed.get(id)?;
-        let target = target_path(&self.posed, root, id)?;
+        let target = reach_path(&self.posed, root, id)?;
         let values = PropertyName::keyable()
             .filter_map(|property| {
                 Some(EvaluatedProperty {
@@ -1159,6 +1297,7 @@ impl ObjectPreview {
     fn inside(&self, id: InstanceId) -> bool {
         self.root
             .is_some_and(|root| id == root || self.posed.is_descendant_of(id, root))
+            || self.is_extra(&self.posed, id)
     }
 
     /// Dragged values as an edit, by target path. Values the clip can't
@@ -1171,7 +1310,7 @@ impl ObjectPreview {
         let edits: Vec<EvaluatedProperty> = values
             .filter_map(|(id, name, value)| {
                 Some(EvaluatedProperty {
-                    target: target_path(&self.posed, root, id)?,
+                    target: reach_path(&self.posed, root, id)?,
                     property: PropertyName::from_name(name)?,
                     value: numbers_of(&value)?,
                 })
@@ -1187,7 +1326,9 @@ impl ObjectPreview {
             return Vec::new();
         };
         let mut out = Vec::new();
-        let mut stack = vec![(root, 0)];
+        let mut stack: Vec<(InstanceId, usize)> =
+            self.extras.iter().rev().map(|&id| (id, 0)).collect();
+        stack.push((root, 0));
         while let Some((id, depth)) = stack.pop() {
             let Some(instance) = self.pristine.get(id) else {
                 continue;

@@ -24,7 +24,7 @@ use std::sync::Arc;
 use axcenity_anim::{
     ClipFile, Easing, EasingDirection, EasingStyle, EvaluatedProperty, Interp, PropertyClip,
     PropertyKeyframe, PropertyName, PropertyTrack, bone_from_numbers, bone_numbers, bone_paths,
-    find_bone, target_path,
+    find_bone,
 };
 use axcenity_assets::{BoneTransform, Rig};
 use axcenity_core::{ClassName, InstanceId};
