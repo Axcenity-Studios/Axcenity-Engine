@@ -281,7 +281,7 @@ impl AnimationStudio {
             };
             match doc {
                 Clip::Take(doc) => {
-                    doc.controls(ui, &self.files.models);
+                    doc.controls(ui, assets, &self.files.models);
                     self.clip.pose.overlay_toggles(ui);
                 }
                 Clip::Property(doc) => {
@@ -1044,7 +1044,14 @@ fn doc_keys_bones(doc: &Option<Clip>) -> bool {
 
 /// The MeshParts with a skeleton in the Model `root` belongs to (the
 /// outermost Model above it, or `root` itself), by name, for "Preview on".
-fn skinned_near(world: &World, assets: &Assets, root: InstanceId) -> Vec<(InstanceId, String)> {
+/// Parts worn on another's skeleton (eyes, clothes, hair: they follow
+/// their leader's Animator) are left out, so the list holds only what can
+/// be posed on its own: a body, a skinned prop.
+pub(crate) fn skinned_near(
+    world: &World,
+    assets: &Assets,
+    root: InstanceId,
+) -> Vec<(InstanceId, String)> {
     let workspace = world.workspace();
     let mut top = root;
     let mut at = world.get(root).and_then(|i| i.parent());
@@ -1054,18 +1061,32 @@ fn skinned_near(world: &World, assets: &Assets, root: InstanceId) -> Vec<(Instan
         }
         at = world.get(id).and_then(|i| i.parent());
     }
+    let rig_of = |id: InstanceId| {
+        let instance = world.get(id).filter(|i| i.class() == ClassName::MeshPart)?;
+        let mesh = instance.property("MeshId").and_then(Value::as_str)?;
+        match assets.model_slot(mesh) {
+            axcenity_assets::Slot::Ready(model) => model.rig.clone(),
+            _ => None,
+        }
+    };
+    let worn = |id: InstanceId, own: &axcenity_assets::Rig| {
+        let has_animator = world.get(id).is_some_and(|i| {
+            i.children().iter().any(|c| {
+                world
+                    .get(*c)
+                    .is_some_and(|c| c.class() == ClassName::Animator)
+            })
+        });
+        !has_animator
+            && world
+                .get(id)
+                .and_then(|i| i.parent())
+                .and_then(rig_of)
+                .is_some_and(|leader| own.bones.iter().any(|b| leader.bone(&b.name).is_some()))
+    };
     std::iter::once(top)
         .chain(world.descendants_iter(top))
-        .filter(|&id| {
-            world.get(id).is_some_and(|i| {
-                i.class() == ClassName::MeshPart
-                    && i.property("MeshId")
-                        .and_then(Value::as_str)
-                        .is_some_and(|mesh| {
-                            matches!(assets.model_slot(mesh), axcenity_assets::Slot::Ready(model) if model.rig.is_some())
-                        })
-            })
-        })
+        .filter(|&id| rig_of(id).is_some_and(|own| !worn(id, &own)))
         .filter_map(|id| Some((id, world.get(id)?.name().to_owned())))
         .collect()
 }

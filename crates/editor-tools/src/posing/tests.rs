@@ -1283,3 +1283,74 @@ fn plant_feet_then_dragging_the_hips_ring_down_bends_the_knees_and_the_feet_stay
     );
     assert_lengths_kept(rig, &pose, &after);
 }
+
+#[test]
+fn a_click_on_the_hand_control_picks_the_hand_and_poses_nothing() {
+    let model = humanoid();
+    let rig = model.rig.as_ref().unwrap();
+    let mut world = World::new();
+    let part = part(&mut world, &model);
+    let hand = rig.bone("LeftHand").unwrap();
+    let pose = rig.rest_pose();
+    let skeleton = Skeleton::on(&world, part, rig, &pose, &[]).unwrap();
+    let joint = skeleton.joints()[hand];
+    let camera = camera_at(&model, joint, Vec3::new(0.3, 0.2, 0.0));
+    let mut poser = Poser::default();
+    let mut settings = PoseSettings::default();
+    settings.snap.move_on = false;
+    let ctx = theme::test_context();
+    let (_, screen) = frame(&ctx, camera, &mut poser, &skeleton, &settings, vec![], NONE);
+    let grab = screen.point(joint).unwrap();
+    // A hand's tremble between press and release is a click, not a drag.
+    let events = drag_from(
+        &ctx,
+        camera,
+        &mut poser,
+        &skeleton,
+        &settings,
+        grab,
+        &[grab + egui::vec2(1.0, 1.0)],
+    );
+    assert_eq!(poser.selected, Some(hand), "the click picks the hand");
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, Some(BoneEvent::Pose(_)))),
+        "a click keys nothing: {events:?}"
+    );
+}
+
+#[test]
+fn a_skeleton_shown_on_a_reshaped_body_is_drawn_and_reached_where_it_is_shown() {
+    let model = humanoid();
+    let rig = model.rig.as_ref().unwrap();
+    let mut world = World::new();
+    let part = part(&mut world, &model);
+    let hand = rig.bone("LeftHand").unwrap();
+    let pose = rig.rest_pose();
+    let plain = || Skeleton::on(&world, part, rig, &pose, &[]).unwrap();
+    let joints = plain().joints();
+    // Body sliders put every joint a little higher than the clip does.
+    let lift = Vec3::new(0.0, 0.05, 0.0) * model.size[1];
+    let shown: Vec<Vec3> = joints.iter().map(|&joint| joint + lift).collect();
+    let skeleton = plain().showing(Some(&shown));
+    assert_eq!(skeleton.joints(), shown, "drawn where the mesh is");
+    let by = Vec3::new(0.08, 0.1, 0.05) * model.size[1];
+    let posed = skeleton.pose_with(Posing::Reach(hand, shown[hand] + by), 2, &Pins::new());
+    let moved = Skeleton {
+        pose: &posed.pose,
+        ..plain()
+    };
+    let reached = moved.joints()[hand];
+    assert!(
+        reached.distance(joints[hand] + by) < 0.02 * model.size[1],
+        "the hand moves by as much as the mouse did on the shown body, \
+         not to the shown spot in the clip's pose: {reached:?}"
+    );
+    // A skeleton shown for another rig is ignored.
+    assert_eq!(
+        plain().showing(Some(&shown[..3])).joints(),
+        joints,
+        "wrong length: not shown"
+    );
+}

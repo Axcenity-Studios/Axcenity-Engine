@@ -48,6 +48,9 @@ use tree::{OPEN_LEVELS, TreeRow, named_parents};
 const PICK: f32 = 9.0;
 /// A joint's radius, in points.
 const JOINT: f32 = 4.0;
+/// How far (in points) the mouse moves from where it was pressed before a
+/// press on a joint, control or handle becomes a drag that poses.
+const DRAG_START: f32 = 3.0;
 /// The Turn snap steps, in degrees, and the Move snap steps, in units.
 pub const TURN_STEPS: [f32; 4] = [1.0, 5.0, 15.0, 45.0];
 pub const MOVE_STEPS: [f32; 4] = [0.01, 0.05, 0.1, 0.5];
@@ -301,6 +304,13 @@ pub struct Skeleton<'a> {
     /// One per bone: moved by the clip's linked take, so it can't be keyed.
     /// Empty when nothing is locked.
     pub locked: &'a [bool],
+    /// Where each joint is drawn in the world, when that isn't where the
+    /// pose puts it: a character's identity and body sliders move its
+    /// bones after the clip (`Animators`), so the preview's mesh is posed
+    /// past `pose`. Joints, bone lines, controls and the gizmo are shown
+    /// here, and a joint moved to a point in the world is moved there by
+    /// as much as this is off from the pose. `None` when they're the same.
+    pub shown: Option<&'a [Vec3]>,
 }
 
 impl<'a> Skeleton<'a> {
@@ -320,7 +330,15 @@ impl<'a> Skeleton<'a> {
             pose,
             place: Mat4::from_scale_rotation_translation(at.size, at.rotation, at.position),
             locked,
+            shown: None,
         })
+    }
+
+    /// The same skeleton with its joints drawn at `shown` (one per bone, in
+    /// the world), if it has one for every bone.
+    pub fn showing(self, shown: Option<&'a [Vec3]>) -> Self {
+        let shown = shown.filter(|shown| shown.len() == self.rig.bones.len());
+        Self { shown, ..self }
     }
 
     pub fn locked(&self, bone: usize) -> bool {
@@ -358,6 +376,15 @@ impl<'a> Skeleton<'a> {
 
     /// Where each bone's joint is in the world.
     pub fn joints(&self) -> Vec<Vec3> {
+        if let Some(shown) = self.shown {
+            return shown.to_vec();
+        }
+        self.posed_joints()
+    }
+
+    /// Where each joint is in the world as the pose puts it, before what
+    /// moves bones after the clip.
+    pub fn posed_joints(&self) -> Vec<Vec3> {
         let to_world = self.to_world();
         self.file_joints()
             .into_iter()
@@ -513,7 +540,13 @@ impl<'a> Skeleton<'a> {
                 bone
             }
             Posing::Reach(bone, at) => {
-                let target = self.to_world().inverse().transform_point3(at);
+                // `at` is where the joint is to be shown; the pose's own
+                // joint is off from that by as much as it is now.
+                let off = match self.shown.and_then(|shown| shown.get(bone)) {
+                    Some(&shown) => shown - self.posed_joints()[bone],
+                    None => Vec3::ZERO,
+                };
+                let target = self.to_world().inverse().transform_point3(at - off);
                 goals.push(ik::Goal {
                     joint: bone,
                     target,
@@ -545,8 +578,12 @@ impl<'a> Skeleton<'a> {
         let local = self.pose.get(bone)?;
         let frame = self.parent_frame(&world, bone);
         let (_, turn, _) = frame.to_scale_rotation_translation();
+        let position = match self.shown.and_then(|shown| shown.get(bone)) {
+            Some(&shown) => shown,
+            None => frame.transform_point3(local.translation),
+        };
         Some(gizmo::Pose {
-            position: frame.transform_point3(local.translation),
+            position,
             rotation: (turn * local.rotation).normalize(),
             size: Vec3::ONE,
         })
@@ -665,6 +702,11 @@ struct Dragging {
     slipped: Vec<usize>,
     /// The control it was grabbed by, which sets its own chain.
     control: Option<ControlKind>,
+    /// Where the joints were shown when it started, which goes with `pose`.
+    shown: Option<Vec<Vec3>>,
+    /// Where the mouse was pressed, and whether it has moved far enough
+    /// from there to pose: a click without a drag poses (and keys) nothing.
+    from: Option<egui::Pos2>,
 }
 
 /// The selected bone, the tool that poses it, its drag, and each clip's
@@ -1069,6 +1111,8 @@ impl Poser {
                 control: control
                     .filter(|control| control.kind.drags())
                     .map(|c| c.kind),
+                shown: skeleton.shown.map(<[Vec3]>::to_vec),
+                from: pointer,
             });
         }
         out.dragged_control = self.drag.as_ref().and_then(|dragging| dragging.control);
@@ -1086,7 +1130,15 @@ impl Poser {
                     let message = slipped_message(skeleton.rig, &dragging.slipped);
                     out.event = Some(BoneEvent::Warn(message));
                 }
+            } else if let Some(pointer) = pointer
+                && dragging
+                    .from
+                    .is_some_and(|from| from.distance(pointer) < DRAG_START)
+            {
+                // Not a drag yet.
+                self.drag = Some(dragging);
             } else if let Some(pointer) = pointer {
+                dragging.from = None;
                 // Ctrl flips snapping only while it's held: the drag works
                 // its pose out from where it started each frame.
                 let snap = if flip {
@@ -1097,6 +1149,7 @@ impl Poser {
                 let bone = dragging.bone;
                 let start = Skeleton {
                     pose: &dragging.pose,
+                    shown: dragging.shown.as_deref(),
                     ..*skeleton
                 };
                 let posing = match &mut dragging.grip {
@@ -1293,10 +1346,16 @@ impl Poser {
                 } else {
                     egui::Color32::WHITE
                 };
+                // Joints close together on screen (fingers seen from
+                // afar) are drawn smaller, so they don't cover the hand.
+                let room = skeleton.rig.bones[bone]
+                    .parent
+                    .and_then(|parent| screen.point(joints[parent]))
+                    .map_or(JOINT, |parent| parent.distance(at) * 0.3);
                 let radius = if interaction.hovered == Some(bone) {
                     JOINT + 1.5
                 } else {
-                    JOINT
+                    room.clamp(1.5, JOINT)
                 };
                 painter.circle(
                     at,

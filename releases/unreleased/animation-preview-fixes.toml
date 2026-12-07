@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "Animation preview: skeleton on the mesh, clicks don't key, weight paint works at once"
+details = "In the Animation tab the skeleton and hand and foot controls are drawn on the mesh even with body sliders, a click on a control selects without writing a key, the body's move handles stay out of the way while posing, crowded finger joints are drawn smaller and the camera starts in front of the character. Animate on a character's Model animates its body, Preview on lists only parts that can be posed (not eyes or clothes) and glTF models, and a take clip shows the whole body instead of one with holes. In the Rig view bones no longer draw as spikes, and weight paint paints the bone nearest the brush when none is picked, naming it by the brush."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

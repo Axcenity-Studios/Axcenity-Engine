@@ -22,7 +22,7 @@ use axcenity_anim::{
 use axcenity_assets::{Assets, BoneTransform, Model};
 use axcenity_core::{CFrame, ClassName, InstanceId, Value, World};
 use axcenity_render::Camera;
-use axcenity_render::glam::Vec3;
+use axcenity_render::glam::{Mat4, Vec3};
 use axcenity_ui::{Stylesheet, UiLayout, UiRect};
 use eframe::egui;
 use eframe::egui_wgpu::RenderState;
@@ -41,6 +41,21 @@ mod stage;
 
 /// How far the camera starts from what's shown, as a multiple of its size.
 const START_ZOOM: f32 = 2.0;
+/// How far round from straight in front a character is first seen
+/// (degrees): a three-quarter view shows its depth.
+const FRONT_TURN: f32 = 25.0;
+
+/// The camera yaw that looks at a humanoid skeleton from the front, from
+/// where its legs are (`joints`, in the world): its right leg is on its
+/// right whichever way the file faces.
+fn facing_yaw(rig: &axcenity_assets::Rig, joints: &[Vec3]) -> Option<f32> {
+    let map = axcenity_anim::HumanoidMap::detect(&rig.bones);
+    let at = |role| joints.get(map.get(role)?).copied();
+    let right =
+        at(axcenity_anim::HumanBone::RightUpperLeg)? - at(axcenity_anim::HumanBone::LeftUpperLeg)?;
+    let forward = Vec3::Y.cross(right);
+    (forward.x.abs() + forward.z.abs() > 1e-4).then(|| forward.x.atan2(forward.z).to_degrees())
+}
 
 use stage::Stage;
 
@@ -113,6 +128,17 @@ pub struct ObjectPreview {
     skeleton: Option<(Arc<Model>, Vec<BoneTransform>)>,
     /// The skinned root posed as Play poses it, with what follows it.
     stage: Option<Stage>,
+    /// Where the stage last drew the root's joints, in the world: past the
+    /// clip's pose by the character's identity and body sliders, so the
+    /// skeleton and controls are drawn on the mesh.
+    shown: Option<Vec<Vec3>>,
+    /// Whether the camera was turned to face the root's skeleton yet (once
+    /// per root, when its joints are first known).
+    faced: bool,
+    /// Whether the root's own handles show while its skeleton is drawn:
+    /// only once it was clicked (or picked in the Scene list), so its move
+    /// handles and box don't cover the bones to pose.
+    root_handles: bool,
 }
 
 impl Default for ObjectPreview {
@@ -132,11 +158,14 @@ impl Default for ObjectPreview {
             pending_pivot: None,
             drag: None,
             orbit: Orbit::new(35.0, 20.0),
+            faced: false,
+            root_handles: false,
             middle: Vec3::ZERO,
             height: 1.0,
             bones: Poser::default(),
             skeleton: None,
             stage: None,
+            shown: None,
         }
     }
 }
@@ -233,6 +262,7 @@ impl ObjectPreview {
         self.bones.selected = None;
         self.skeleton = None;
         self.stage = None;
+        self.shown = None;
         self.pristine = World::new();
         self.posed = World::new();
     }
@@ -297,6 +327,8 @@ impl ObjectPreview {
             self.bones.selected = None;
             self.orbit
                 .fit(self.middle, self.height.max(0.5), START_ZOOM);
+            self.faced = false;
+            self.root_handles = false;
         }
         self.root = Some(root);
         self.selected = Some(root);
@@ -305,6 +337,7 @@ impl ObjectPreview {
         self.pristine = copy;
         self.applied = Applied::default();
         self.stage = None;
+        self.shown = None;
     }
 
     /// What `edit`'s property was in the copy as it was taken, before the
@@ -360,6 +393,26 @@ impl ObjectPreview {
             && let Some(posed) = model.pose(pose)
         {
             poses.insert(root, Arc::new(posed));
+        }
+        let place = self
+            .posed
+            .get(root)
+            .and_then(gizmo::Pose::of)
+            .map(|at| Mat4::from_scale_rotation_translation(at.size, at.rotation, at.position));
+        self.shown = poses.get(&root).zip(place).map(|(posed, place)| {
+            posed
+                .bones()
+                .iter()
+                .map(|bone| place.transform_point3(bone.position))
+                .collect()
+        });
+        if !self.faced
+            && let (Some(rig), Some(shown)) = (model.rig.clone(), &self.shown)
+        {
+            self.faced = true;
+            if let Some(yaw) = facing_yaw(&rig, shown) {
+                self.orbit.yaw = yaw + FRONT_TURN;
+            }
         }
         poses
     }
@@ -446,6 +499,7 @@ impl ObjectPreview {
     pub fn skeleton(&self) -> Option<Skeleton<'_>> {
         let (model, pose) = self.skeleton.as_ref()?;
         Skeleton::on(&self.posed, self.root?, model.rig.as_deref()?, pose, &[])
+            .map(|skeleton| skeleton.showing(self.shown.as_deref()))
     }
 
     /// The root's bone paths, as bone tracks name them.
@@ -764,7 +818,9 @@ impl ObjectPreview {
             .take()
             .map(|(id, offset)| PreviewEvent::SetPivot { id, offset });
         // With a bone selected, its gizmo shows instead of the part's.
-        let bone_active = self.bones.selected.is_some() && self.skeleton.is_some();
+        let bone_active = self.skeleton.is_some()
+            && (self.bones.selected.is_some()
+                || (self.selected == self.root && !self.root_handles));
         let pose = self.selected_pose().filter(|_| !bone_active);
         let target_pivot = self.selected_pivot().filter(|_| !bone_active);
         let model = self
@@ -908,6 +964,7 @@ impl ObjectPreview {
             let hit = axcenity_scene::pick(&self.posed, screen.ray(pointer))
                 .filter(|&id| self.inside(id));
             self.selected = hit;
+            self.root_handles = hit.is_some() && hit == self.root;
             bones.selected = None;
             event = Some(PreviewEvent::Select(hit));
         }

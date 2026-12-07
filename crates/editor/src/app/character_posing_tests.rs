@@ -666,3 +666,65 @@ fn close_until_touching_moves_the_fingers_to_a_held_props_surface() {
         "the fingers inside the block moved, and were keyed"
     );
 }
+
+#[test]
+fn animate_on_a_characters_model_animates_its_body_and_preview_on_leaves_out_what_it_wears() {
+    let (mut app, model, body, worn) = character("animate-model");
+    let prop = app.world.create(ClassName::MeshPart).unwrap();
+    app.world.set_name(prop, "Pistol").unwrap();
+    app.world
+        .set_property(
+            prop,
+            "MeshId",
+            Value::String(axcenity_project::DEFAULT_HUMANOID_MODEL_PATH.to_owned()),
+        )
+        .unwrap();
+    app.world.set_parent(prop, Some(body)).unwrap();
+    let animator = app.world.create(ClassName::Animator).unwrap();
+    app.world.set_parent(animator, Some(prop)).unwrap();
+    // Animate on the Model itself (as the Explorer's menu does).
+    app.animate(model);
+    let has_animator = |app: &EditorApp, id: InstanceId| {
+        app.world.get(id).unwrap().children().iter().any(|child| {
+            app.world
+                .get(*child)
+                .is_some_and(|c| c.class() == ClassName::Animator)
+        })
+    };
+    assert!(has_animator(&app, body), "the body is animated");
+    assert!(
+        !has_animator(&app, model),
+        "not the Model, which has no bones"
+    );
+    // Wait for the models to load: the list doesn't.
+    app.assets
+        .model_blocking(axcenity_project::DEFAULT_HUMANOID_MODEL_PATH)
+        .unwrap();
+    let listed: Vec<InstanceId> = crate::animation::skinned_near(&app.world, &app.assets, body)
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    assert!(listed.contains(&body), "{listed:?}");
+    assert!(
+        listed.contains(&prop),
+        "a prop with its own Animator: {listed:?}"
+    );
+    assert!(
+        !listed.contains(&worn),
+        "a worn part follows the body: {listed:?}"
+    );
+}
+
+#[test]
+fn a_body_with_covered_skin_previews_whole_keeping_its_identity() {
+    use crate::animation::uncovered;
+    let base = axcenity_project::DEFAULT_HUMANOID_MODEL_PATH;
+    let hidden = axcenity_assets::hidden_mesh_id(base, 7);
+    assert_eq!(uncovered(&hidden), base);
+    let shaped = axcenity_assets::derived_mesh_id(&hidden, 9);
+    assert_eq!(
+        uncovered(&shaped),
+        axcenity_assets::derived_mesh_id(base, 9)
+    );
+    assert_eq!(uncovered(base), base);
+}

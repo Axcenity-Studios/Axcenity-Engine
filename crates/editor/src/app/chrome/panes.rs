@@ -1224,6 +1224,10 @@ impl EditorApp {
         let Some(folder) = self.project.as_ref().map(|project| project.folder.clone()) else {
             return;
         };
+        // A character's Model is animated through its body, where its
+        // skeleton and Animator are (as the Animation tab picks it).
+        let object =
+            crate::animation::character_body(&self.world, &self.assets, object).unwrap_or(object);
         let Some(instance) = self.world.get(object) else {
             return;
         };

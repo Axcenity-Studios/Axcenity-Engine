@@ -663,14 +663,20 @@ impl ModelStudio {
     }
 
     /// Starts painting the active bone's weights on the active object.
-    fn begin_weights(&mut self) -> bool {
+    fn begin_weights(&mut self, screen: &Screen, at: Option<egui::Pos2>) -> bool {
+        if self.active_bone().is_none() {
+            // Nothing picked yet: paint the bone nearest the brush, so the
+            // first stroke does something (Ctrl-click picks another).
+            let Some(bone) = at.and_then(|at| self.nearest_bone(screen, at)) else {
+                self.rig.status = Some("Add a bone first, then paint its weights".to_owned());
+                return false;
+            };
+            self.rig.bone = Some(bone);
+            self.rig.part = BonePart::Body;
+        }
         let Some(doc) = &self.doc else {
             return false;
         };
-        if self.active_bone().is_none() {
-            self.rig.status = Some("Pick a bone to paint its weights".to_owned());
-            return false;
-        }
         let Some(object) = doc.model.objects.get(doc.active) else {
             return false;
         };
@@ -771,7 +777,7 @@ impl ModelStudio {
     /// A whole weight stroke through `points` in the 3D view.
     #[cfg(any(test, feature = "test-support"))]
     pub fn weight_stroke(&mut self, screen: &Screen, points: &[egui::Pos2]) -> bool {
-        if !self.begin_weights() {
+        if !self.begin_weights(screen, points.first().copied()) {
             return false;
         }
         for &at in points {
@@ -779,6 +785,26 @@ impl ModelStudio {
         }
         self.end_weights();
         true
+    }
+
+    /// The bone whose line passes nearest `at` on screen, however far.
+    fn nearest_bone(&self, screen: &Screen, at: egui::Pos2) -> Option<usize> {
+        let doc = self.doc.as_ref()?;
+        posed_bones(doc, &self.rig)
+            .iter()
+            .enumerate()
+            .filter_map(|(k, &(head, tail))| {
+                let [a, b] = screen.line(head, tail)?;
+                Some((segment_distance(at, a, b), k))
+            })
+            .min_by(|x, y| x.0.total_cmp(&y.0))
+            .map(|(_, k)| k)
+    }
+
+    /// The name of the armature's bone `bone`.
+    fn bone_name(&self, bone: usize) -> Option<&str> {
+        let armature = self.doc.as_ref()?.model.armature.as_ref()?;
+        Some(armature.bones.get(bone)?.name.as_str())
     }
 
     /// The bone nearest `at` on screen (and which part), within reach.
@@ -840,7 +866,7 @@ impl ModelStudio {
         }
         if mode == Some(Mode::Weights) && !modifiers.command {
             if pressed && over && self.rig.stroke.is_none() {
-                if self.begin_weights()
+                if self.begin_weights(screen, pointer)
                     && let Some(at) = pointer
                 {
                     self.weight_dab(screen, at);
@@ -859,6 +885,32 @@ impl ModelStudio {
                 let radius = self.rig.brush.radius;
                 painter.circle_stroke(at, radius, egui::Stroke::new(1.5_f32, egui::Color32::WHITE));
                 painter.circle_stroke(at, radius, egui::Stroke::new(1.0_f32, accent));
+                // Which bone a stroke paints, by the brush.
+                let bone = self.active_bone().or_else(|| self.nearest_bone(screen, at));
+                if let Some(name) = bone.and_then(|bone| self.bone_name(bone)) {
+                    let text = if self.active_bone().is_some() {
+                        format!("Paint {name}  (Ctrl-click a bone for another)")
+                    } else {
+                        format!("Paint {name}?  (Ctrl-click a bone to pick)")
+                    };
+                    let place = at + egui::vec2(radius + 6.0, -radius - 4.0);
+                    let font = egui::FontId::proportional(12.0);
+                    let shadow = egui::Color32::from_black_alpha(200);
+                    painter.text(
+                        place + egui::vec2(1.0, 1.0),
+                        egui::Align2::LEFT_BOTTOM,
+                        &text,
+                        font.clone(),
+                        shadow,
+                    );
+                    painter.text(
+                        place,
+                        egui::Align2::LEFT_BOTTOM,
+                        text,
+                        font,
+                        egui::Color32::WHITE,
+                    );
+                }
             }
             return;
         }
@@ -1193,20 +1245,28 @@ impl ModelStudio {
                     let corners = [c0, c1, c2, c3];
                     let edge_stroke =
                         egui::Stroke::new(if picked { 1.6_f32 } else { 1.0_f32 }, color);
+                    // Facets are filled without an outline and the edges
+                    // drawn as plain lines: a small bone's facets are
+                    // needle-thin on screen, and egui's polygon outline
+                    // mitres their sharp corners into long spikes.
                     for i in 0..4 {
                         let next = (i + 1) % 4;
-                        // Head-to-ring facet
-                        painter.add(egui::Shape::convex_polygon(
+                        for facet in [
                             vec![ph, corners[i], corners[next]],
-                            fill,
-                            edge_stroke,
-                        ));
-                        // Ring-to-tail facet
-                        painter.add(egui::Shape::convex_polygon(
                             vec![pt, corners[next], corners[i]],
-                            fill,
-                            edge_stroke,
-                        ));
+                        ] {
+                            painter.add(egui::Shape::convex_polygon(
+                                facet,
+                                fill,
+                                egui::Stroke::NONE,
+                            ));
+                        }
+                    }
+                    for i in 0..4 {
+                        let next = (i + 1) % 4;
+                        painter.line_segment([ph, corners[i]], edge_stroke);
+                        painter.line_segment([pt, corners[i]], edge_stroke);
+                        painter.line_segment([corners[i], corners[next]], edge_stroke);
                     }
                 } else if let Some([a, b]) = screen.line(head, tail) {
                     painter.line_segment(
