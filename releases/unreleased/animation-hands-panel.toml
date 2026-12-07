@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Shape hands in one click: grip presets, a curl and spread per finger, and mirror"
+details = "The Animation tab's inspector has a Hands section for any character with fingers. Pick a shape (Flat, Relaxed, Spread, Fist, Point, Pistol grip with the trigger finger straight along the frame, or Support grip), then fine-tune with Curl and Spread sliders for the whole hand or each finger, and Mirror the shape to the other hand. The sliders work from the hand's own shape, so they curl the fingers toward the palm on any skeleton, and they key like any pose with Auto Key on."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

@@ -403,6 +403,11 @@ impl AnimationStudio {
             .collect()
     }
 
+    /// The open keyed clip's preview rig.
+    pub fn keyed_preview_rig(&self) -> Option<axcenity_assets::Rig> {
+        self.clip.objects.rig().cloned()
+    }
+
     /// Presses + Key Pose.
     pub fn press_key_pose(&mut self, assets: &Assets) -> Result<usize, String> {
         self.key_pose(assets)

@@ -284,7 +284,7 @@ fn clicking_left_hand_in_the_drawer_selects_the_hand_and_its_fingers() {
     let texts = frame(&mut app, Vec::new());
     let header = texts
         .iter()
-        .find(|(text, _)| text.starts_with("Left hand"))
+        .find(|(text, _)| text.starts_with("Left hand  ("))
         .map(|(_, at)| *at + egui::vec2(4.0, 6.0))
         .unwrap_or_else(|| panic!("the drawer lists the regions: {texts:?}"));
     let click = |pressed| egui::Event::PointerButton {
@@ -311,6 +311,100 @@ fn clicking_left_hand_in_the_drawer_selects_the_hand_and_its_fingers() {
     if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
         crate::snapshot::snapshot(
             &std::path::PathBuf::from(folder).join("animation-bones-by-region.png"),
+            size,
+            vec![Vec::new(); 3],
+            &mut |ui: &mut egui::Ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.animation_pane(ui, None));
+            },
+        );
+    }
+}
+
+#[test]
+fn the_hands_panels_pistol_grip_keys_the_right_hand_and_mirror_gives_the_left_the_same_shape() {
+    use axcenity_anim::Digit;
+    use axcenity_editor_tools::posing::hands;
+    let (mut app, model, _body, _worn) = character("hands-panel");
+    app.animate(animatable_of(&app.world, &app.assets, model).unwrap());
+    let ctx = theme::test_context();
+    let size = egui::vec2(1400.0, 1000.0);
+    let frame = |app: &mut EditorApp, events: Vec<egui::Event>| {
+        let mut output = None;
+        for events in [events, Vec::new()] {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                events,
+                ..Default::default()
+            };
+            output = Some(crate::theme::run(&ctx, input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.animation_pane(ui, None));
+            }));
+        }
+        super::tests::drawn_texts(&output.unwrap())
+    };
+    let press = |app: &mut EditorApp, label: &str| {
+        let texts = frame(app, Vec::new());
+        let at = texts
+            .iter()
+            .find(|(text, _)| text.ends_with(label))
+            .map(|(_, at)| *at)
+            .unwrap_or_else(|| panic!("{label} shows: {texts:?}"));
+        let click = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        frame(app, vec![egui::Event::PointerMoved(at)]);
+        frame(app, vec![click(true)]);
+        frame(app, vec![click(false)]);
+    };
+    press(&mut app, "Pistol grip");
+    let keyed = |app: &EditorApp, name: &str| {
+        app.animation
+            .open_tracks()
+            .iter()
+            .any(|track| track.target.ends_with(name))
+    };
+    assert!(
+        keyed(&app, "RightIndexProximal"),
+        "Auto Key keyed the fingers"
+    );
+    assert!(!keyed(&app, "LeftIndexProximal"));
+    let read = |app: &mut EditorApp, side| {
+        let (studio, assets, world) = (&mut app.animation, &app.assets, &app.world);
+        let pose = studio.preview_bones(assets, world);
+        let rig = studio.keyed_preview_rig().expect("a rig");
+        let hand = hands::hands(&rig)
+            .into_iter()
+            .find(|hand| hand.side == side)
+            .unwrap();
+        let read = hand.read(&rig, &pose);
+        [Digit::Index, Digit::Little].map(|digit| {
+            let index = Digit::ALL.iter().position(|&d| d == digit).unwrap();
+            read.fingers[index].curl(hand.finger(digit).unwrap())
+        })
+    };
+    let [index, middle] = read(&mut app, axcenity_anim::Side::Right);
+    assert!(
+        (index - 0.08).abs() < 0.02,
+        "trigger finger straight: {index}"
+    );
+    assert!(
+        (middle - 0.9).abs() < 0.02,
+        "the little finger wrapped: {middle}"
+    );
+
+    // Drawing the panel again changes nothing.
+    let _ = frame(&mut app, Vec::new());
+    assert_eq!(read(&mut app, axcenity_anim::Side::Right), [index, middle]);
+    press(&mut app, "Mirror to left hand");
+    assert!(keyed(&app, "LeftIndexProximal"));
+    let [left_index, left_middle] = read(&mut app, axcenity_anim::Side::Left);
+    assert!((left_index - index).abs() < 0.02 && (left_middle - middle).abs() < 0.02);
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        crate::snapshot::snapshot(
+            &std::path::PathBuf::from(folder).join("animation-hands-panel.png"),
             size,
             vec![Vec::new(); 3],
             &mut |ui: &mut egui::Ui| {

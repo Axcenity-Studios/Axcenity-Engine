@@ -32,6 +32,7 @@ use crate::gizmo::{self, Drag, Handle, Modes, MoveAxes, Pointer, RotatePivot, Sn
 use crate::screen::Screen;
 use crate::theme::{self, icons};
 
+pub mod hands;
 mod regions;
 mod tree;
 

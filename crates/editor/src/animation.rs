@@ -463,6 +463,8 @@ struct ClipView {
     /// the playhead. On to begin with; the choice is kept while the editor
     /// runs.
     auto_key: AutoKey,
+    /// The Hands panel in the inspector: which hand it shows.
+    hands: axcenity_editor_tools::posing::hands::HandsPanel,
     /// A take clip's bones in its preview: the selected one and its gizmo.
     bones: Poser,
     /// How both previews' gizmos snap and which axes they use, kept while

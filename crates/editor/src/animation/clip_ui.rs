@@ -770,6 +770,68 @@ impl AnimationStudio {
         });
     }
 
+    /// The Hands section, for a previewed skeleton with fingers: hand
+    /// shapes, and each finger's Curl and Spread. What it poses goes the
+    /// way a drag in the preview does: keyed with Auto Key on, otherwise
+    /// shown until the playhead moves.
+    fn hands_section(&mut self, ui: &mut egui::Ui, assets: &Assets) {
+        use axcenity_editor_tools::posing::{Region, regions};
+        let selected = match &self.clip.doc {
+            Some(Clip::Take(_)) => self.clip.bones.selected,
+            Some(Clip::Property(doc)) if !doc.read_only => self.clip.objects.bones.selected,
+            _ => return,
+        };
+        let auto_key = self.clip.auto_key.0;
+        let hands = &mut self.clip.hands;
+        let show = |ui: &mut egui::Ui,
+                    hands: &mut posing::hands::HandsPanel,
+                    rig: &axcenity_assets::Rig,
+                    pose: &[axcenity_assets::BoneTransform]| {
+            if posing::hands::hands(rig).is_empty() {
+                return Vec::new();
+            }
+            // Selecting a bone of a hand shows that hand.
+            if let Some(Some(Region::Hand(side))) =
+                selected.and_then(|bone| regions(rig).map(|regions| regions[bone]))
+            {
+                hands.side = side;
+            }
+            let mut posed = Vec::new();
+            egui::CollapsingHeader::new(format!("{} Hands", icons::HAND))
+                .default_open(true)
+                .show(ui, |ui| posed = hands.show(ui, rig, pose));
+            ui.separator();
+            posed
+        };
+        match &mut self.clip.doc {
+            Some(Clip::Take(doc)) => {
+                let Ok(posing) = doc.pose(assets) else {
+                    return;
+                };
+                let posed = show(ui, hands, posing.rig(), &posing.pose);
+                if !posed.is_empty()
+                    && let Err(problem) = doc.pose_bones(posing.rig(), &posed, auto_key)
+                {
+                    ui.colored_label(theme::palette(ui.ctx()).error, problem);
+                }
+            }
+            Some(Clip::Property(_)) => {
+                let objects = &self.clip.objects;
+                let (Some(rig), Some(pose)) = (objects.rig(), objects.bone_pose()) else {
+                    return;
+                };
+                let posed = show(ui, hands, rig, pose);
+                if let Some(event) = (!posed.is_empty())
+                    .then(|| self.clip.objects.bone_edits(&posed))
+                    .flatten()
+                {
+                    self.preview_events(vec![event]);
+                }
+            }
+            None => {}
+        }
+    }
+
     /// The open clip's settings. Returns true if Rename was pressed.
     pub(super) fn clip_inspector(
         &mut self,
@@ -778,6 +840,7 @@ impl AnimationStudio {
         project: &Path,
         output: &mut Output,
     ) -> bool {
+        self.hands_section(ui, assets);
         match &mut self.clip.doc {
             Some(Clip::Take(doc)) => {
                 let rename = doc.inspector(ui);
