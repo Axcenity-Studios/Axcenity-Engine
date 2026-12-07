@@ -618,3 +618,133 @@ fn a_crowd_of_footsteps_keeps_only_the_newest_playing() {
     }
     assert_eq!(rig.engine.one_shots.len(), MOST_ONE_SHOTS);
 }
+
+/// Paul's Overgrown Street feedback (2026-12-07): no rain, snow, wind or
+/// thunder to hear. The weather plays on its own track, from nothing but
+/// how hard each layer is.
+fn weather_heard(rig: &mut Rig, layers: WeatherLayers, seconds: f64) -> Vec<f32> {
+    rig.engine.weather = layers;
+    // Let the layers glide in first.
+    rig.play(2.0);
+    rig.play(seconds)
+}
+
+#[test]
+fn clear_weather_plays_nothing() {
+    let mut rig = Rig::new();
+    let samples = weather_heard(&mut rig, WeatherLayers::default(), 0.3);
+    assert!(rig.engine.weather_bed.is_none());
+    assert_eq!(rms(&samples), 0.0);
+}
+
+#[test]
+fn rain_is_a_bright_hiss_that_grows_and_wind_is_a_low_rush() {
+    let mut rig = Rig::new();
+    let mut hear = |rain: f32, snow: f32, wind: f32| {
+        let samples = weather_heard(&mut rig, WeatherLayers { rain, snow, wind }, 1.0);
+        (rms(&samples), brightness(&samples))
+    };
+    let (drizzle, _) = hear(0.2, 0.0, 0.0);
+    let (rain, rain_bright) = hear(1.0, 0.0, 0.0);
+    let (snow, _) = hear(0.0, 1.0, 0.0);
+    let (breeze, _) = hear(0.0, 0.0, 0.3);
+    let (gale, gale_bright) = hear(0.0, 0.0, 1.0);
+    let (calm, _) = hear(0.0, 0.0, 0.0);
+    eprintln!(
+        "drizzle {drizzle}, rain {rain} {rain_bright}, snow {snow}, breeze {breeze}, gale {gale} {gale_bright}, calm {calm}"
+    );
+    assert!(drizzle > 0.01 && rain > drizzle * 1.5, "rain grows");
+    assert!(rain < 0.6, "and never clips: {rain}");
+    assert!(
+        snow > 0.003 && snow < drizzle,
+        "falling snow is a faint hush"
+    );
+    assert!(breeze > 0.005 && gale > breeze * 2.0, "wind grows");
+    assert!(
+        gale_bright / gale < rain_bright / rain / 3.0,
+        "wind is lower than rain"
+    );
+    assert!(calm < 0.001, "and it all fades away: {calm}");
+}
+
+#[test]
+fn thunder_rolls_in_after_its_delay_and_a_near_one_cracks_first() {
+    let mut rig = Rig::new();
+    let mut clap = |near: f32| {
+        rig.engine.strikes.push(Strike {
+            delay: 0.5,
+            strength: 1.0,
+            near,
+            way: [0.0, 1.0],
+        });
+        let before = rig.play(0.45);
+        let onset = rig.play(0.15);
+        let roll = rig.play(1.0);
+        // Let it die away before the next.
+        let after = rig.play(7.0);
+        (
+            rms(&before),
+            brightness(&onset) / rms(&onset).max(1e-6),
+            rms(&roll),
+            brightness(&roll) / rms(&roll).max(1e-6),
+            rms(&after[after.len() - 4800..]),
+        )
+    };
+    let (far_before, far_onset, far_roll, far_tone, far_end) = clap(0.0);
+    let (near_before, near_onset, near_roll, near_tone, near_end) = clap(1.0);
+    eprintln!(
+        "far {far_before} {far_onset} {far_roll} {far_tone} {far_end}; near {near_before} {near_onset} {near_roll} {near_tone} {near_end}"
+    );
+    assert!(
+        far_before < 1e-4 && near_before < 1e-4,
+        "silent till it comes"
+    );
+    assert!(
+        far_roll > 0.02 && near_roll > far_roll,
+        "a roll, louder near"
+    );
+    assert!(
+        near_tone < 0.2 && far_tone < near_tone,
+        "low, darker far off"
+    );
+    assert!(near_onset > far_onset * 3.0, "a near one cracks");
+    assert!(far_end < 1e-3 && near_end < 1e-3, "and it dies away");
+}
+
+#[test]
+fn weather_is_dulled_indoors_like_an_outdoor_bed() {
+    let mut rig = Rig::new();
+    let rain = WeatherLayers {
+        rain: 1.0,
+        ..WeatherLayers::default()
+    };
+    let up = Vector3::new(0.0, 1.0, 0.0);
+    rig.engine.outside = Outside::new(1.0, up);
+    let open = weather_heard(&mut rig, rain, 0.5);
+    rig.engine.outside = Outside::new(0.0, up);
+    let shut = weather_heard(&mut rig, rain, 0.5);
+    let (open_bright, shut_bright) = (brightness(&open), brightness(&shut));
+    eprintln!(
+        "open {} {open_bright}, shut {} {shut_bright}",
+        rms(&open),
+        rms(&shut)
+    );
+    assert!(rms(&shut) < rms(&open) / 2.0, "quieter shut in");
+    assert!(shut_bright < open_bright / 3.0, "duller shut in");
+}
+
+#[test]
+fn weather_plays_through_a_sound_group_named_weather() {
+    let mut rig = Rig::new();
+    let service = rig.world.sound_service();
+    let group = rig.add(ClassName::SoundGroup, "Weather", service);
+    let rain = WeatherLayers {
+        rain: 1.0,
+        ..WeatherLayers::default()
+    };
+    let loud = rms(&weather_heard(&mut rig, rain, 0.5));
+    rig.set(group, "Volume", Value::Number(0.25));
+    let quiet = rms(&weather_heard(&mut rig, rain, 0.5));
+    assert_eq!(rig.engine.weather_bed.as_ref().unwrap().group, Some(group));
+    assert!(quiet < loud * 0.4, "{quiet} vs {loud}");
+}

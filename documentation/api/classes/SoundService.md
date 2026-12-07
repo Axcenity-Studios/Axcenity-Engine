@@ -46,3 +46,51 @@ SoundService.FootstepVolume: number
 
 How loud footsteps are (a multiplier like Sound.Volume, 1 by default). A character's FootstepVolume attribute multiplies it again.
 
+#### WeatherSounds
+
+```luau
+SoundService.WeatherSounds: boolean
+```
+
+If true (the default), the weather is heard with no Sounds placed: rain as hard as it falls (a hiss, single drops and a roar in a downpour), a faint hush of falling snow, wind by Workspace.GlobalWind (gusting, with a whistle in a gale) and thunder after each lightning flash, a crack first when it's near. Indoors it's quieter and duller and comes from the openings, as a Sound with Outdoors does. A SoundGroup named Weather in SoundService is what it plays through.
+
+#### WeatherVolume
+
+```luau
+SoundService.WeatherVolume: number
+```
+
+How loud all the weather's sounds are (a multiplier like Sound.Volume, 1 by default, up to 4).
+
+#### RainVolume
+
+```luau
+SoundService.RainVolume: number
+```
+
+How loud the rain is (a multiplier, 1 by default, up to 4), times WeatherVolume.
+
+#### SnowVolume
+
+```luau
+SoundService.SnowVolume: number
+```
+
+How loud falling snow is (a multiplier, 1 by default, up to 4), times WeatherVolume.
+
+#### WindVolume
+
+```luau
+SoundService.WindVolume: number
+```
+
+How loud the wind is (a multiplier, 1 by default, up to 4), times WeatherVolume.
+
+#### ThunderVolume
+
+```luau
+SoundService.ThunderVolume: number
+```
+
+How loud thunder is (a multiplier, 1 by default, up to 4), times WeatherVolume.
+

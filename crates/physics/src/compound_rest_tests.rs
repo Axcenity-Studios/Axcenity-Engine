@@ -168,6 +168,11 @@ fn rocking_in_place_is_rest_but_slow_steady_movement_is_not() {
     assert!(rest_calls_still(0.0, 0.003, 1.5));
     // Not before a second has passed.
     assert!(!rest_calls_still(0.0, 0.003, 0.8));
-    // Sliding 2 cm a second, under rapier's 5: rapier's own business.
-    assert!(!rest_calls_still(0.02, 0.0, 3.0));
+    // Creeping as the weapons library's blockout pistol did on its side
+    // (4.5 mm a second at 2.857 units a metre), rocking as it goes: still.
+    assert!(rest_calls_still(0.013, 0.003, 1.5));
+    // Sliding 4 units a hundred a second, under rapier's 5 but over half
+    // of it: rapier's own business.
+    assert!(!rest_calls_still(0.04, 0.0, 3.0));
+    assert!(!rest_calls_still(0.03, 0.0, 3.0));
 }

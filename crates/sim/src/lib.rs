@@ -14,6 +14,7 @@ mod host;
 pub mod occlusion;
 mod schedule;
 mod steps;
+pub mod weather_sounds;
 
 #[cfg(test)]
 mod blend_tests;
@@ -27,6 +28,8 @@ mod golden;
 mod held_ik_tests;
 #[cfg(test)]
 mod memory_tests;
+#[cfg(test)]
+mod socket_event_tests;
 
 use axcenity_anim::Animators;
 use axcenity_assets::Assets;
@@ -47,6 +50,7 @@ pub use footsteps::Footsteps;
 pub use host::{FrameCtx, HostIo};
 pub use occlusion::Occlusion;
 pub use schedule::{Hosts, Schedule, Stage, Step};
+pub use weather_sounds::{Thunder, WeatherHeard, WeatherSounds};
 
 /// The game's simulation: what the steps of a frame work on.
 pub struct Sim {
@@ -72,6 +76,9 @@ pub struct Sim {
     /// Characters' footstep sounds, found by the `footsteps` step; hosts
     /// play them with what scripts asked for ([`Sim::take_sound_actions`]).
     pub footsteps: Footsteps,
+    /// What the weather sounds like at the listener; hosts with audio
+    /// step it and call `GameAudio::set_weather`.
+    pub weather_sounds: WeatherSounds,
     /// The world's Climate, moved on by the `climate` step.
     pub climate: axcenity_core::climate::ClimateSim,
 }
@@ -104,6 +111,7 @@ impl Sim {
             occlusion: Occlusion::default(),
             acoustics: Acoustics::default(),
             footsteps: Footsteps::default(),
+            weather_sounds: WeatherSounds::default(),
             climate: Default::default(),
         }
     }

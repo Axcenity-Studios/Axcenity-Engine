@@ -573,6 +573,16 @@ impl Animators {
         changed
     }
 
+    /// Places the sockets and accessories of every posed character again,
+    /// from this frame's poses. The host calls it after scripts heard
+    /// [`update`](Self::update)'s events: a handler that hangs a part on a
+    /// socket (a magazine taken into the hand at a clip's event) then has
+    /// it there in the frame that fired the event, not the next one
+    /// (weapons POC E3 re-test: 99.6 mm off on the grab frame).
+    pub fn place_sockets(&self, world: &mut World) {
+        sockets::place_sockets(world, &self.local);
+    }
+
     /// Moves everything animated in the Workspace on by `dt` seconds of
     /// game time (0 just applies it), posing skeletons and setting keyed
     /// properties. Fills in the state machine's parameters an Animator

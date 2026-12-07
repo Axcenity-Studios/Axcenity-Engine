@@ -1319,6 +1319,36 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "How loud footsteps are (a multiplier like Sound.Volume, 1 by default). A character's FootstepVolume attribute multiplies it again.",
     ),
     (
+        ClassName::SoundService,
+        "WeatherSounds",
+        "If true (the default), the weather is heard with no Sounds placed: rain as hard as it falls (a hiss, single drops and a roar in a downpour), a faint hush of falling snow, wind by Workspace.GlobalWind (gusting, with a whistle in a gale) and thunder after each lightning flash, a crack first when it's near. Indoors it's quieter and duller and comes from the openings, as a Sound with Outdoors does. A SoundGroup named Weather in SoundService is what it plays through.",
+    ),
+    (
+        ClassName::SoundService,
+        "WeatherVolume",
+        "How loud all the weather's sounds are (a multiplier like Sound.Volume, 1 by default, up to 4).",
+    ),
+    (
+        ClassName::SoundService,
+        "RainVolume",
+        "How loud the rain is (a multiplier, 1 by default, up to 4), times WeatherVolume.",
+    ),
+    (
+        ClassName::SoundService,
+        "SnowVolume",
+        "How loud falling snow is (a multiplier, 1 by default, up to 4), times WeatherVolume.",
+    ),
+    (
+        ClassName::SoundService,
+        "WindVolume",
+        "How loud the wind is (a multiplier, 1 by default, up to 4), times WeatherVolume.",
+    ),
+    (
+        ClassName::SoundService,
+        "ThunderVolume",
+        "How loud thunder is (a multiplier, 1 by default, up to 4), times WeatherVolume.",
+    ),
+    (
         ClassName::Sound,
         "SoundGroup",
         "The SoundGroup it plays through, so that group's Volume and effects (and its parent groups') apply to it. nil plays it straight out.",
