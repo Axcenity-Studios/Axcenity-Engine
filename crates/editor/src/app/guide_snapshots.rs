@@ -199,7 +199,7 @@ fn guide_snapshots() {
         app.layout.open(Pane::Animation);
         tall(app);
         select(app, model);
-        app.animate(crate::animation::animatable_of(&app.world, model).unwrap());
+        app.animate(crate::animation::animatable_of(&app.world, &app.assets, model).unwrap());
         let (studio, assets, world) = (&mut app.animation, &app.assets, &app.world);
         studio.pick_bone(assets, world, "LeftUpperArm");
         studio.set_playhead(0.0);

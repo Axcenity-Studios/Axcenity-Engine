@@ -1,0 +1,260 @@
+//! The Animation tab's preview cameras: they orbit a point, pan, zoom in
+//! close enough to pose a finger, frame what's selected, and jump to a few
+//! named views.
+//!
+//! The Object Viewer's camera is one too.
+//!
+//! Dragging with the left button orbits (unless a joint or the gizmo has
+//! the mouse); dragging with the right or middle button, or Shift and the
+//! left, pans; the wheel zooms toward the point the camera looks at. The
+//! owner calls [`Orbit::frame`] for F (the selected bone, or everything).
+
+use axcenity_render::Camera;
+use axcenity_render::glam::Vec3;
+use eframe::egui;
+
+/// The preview's field of view, in degrees.
+pub const FOV: f32 = 50.0;
+/// The closest the camera gets, as a share of what it was fitted to: a
+/// finger of a 5-unit character fills the preview.
+const NEAREST: f32 = 0.01;
+/// The farthest, as a multiple of what it was fitted to.
+const FARTHEST: f32 = 12.0;
+
+/// A named direction to look from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum View {
+    Front,
+    Back,
+    Left,
+    Right,
+    Top,
+}
+
+impl View {
+    pub const ALL: [View; 5] = [View::Front, View::Back, View::Left, View::Right, View::Top];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            View::Front => "Front",
+            View::Back => "Back",
+            View::Left => "Left",
+            View::Right => "Right",
+            View::Top => "Top",
+        }
+    }
+
+    /// Its yaw and pitch, in degrees. A model faces +Z (the default
+    /// humanoid does), so Front looks at it from +Z.
+    fn angles(self) -> (f32, f32) {
+        match self {
+            View::Front => (0.0, 8.0),
+            View::Back => (180.0, 8.0),
+            View::Left => (90.0, 8.0),
+            View::Right => (-90.0, 8.0),
+            View::Top => (0.0, 89.0),
+        }
+    }
+}
+
+/// Where the camera is: turned around `target` (degrees), looking down
+/// (degrees), `distance` away.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Orbit {
+    pub yaw: f32,
+    pub pitch: f32,
+    pub distance: f32,
+    pub target: Vec3,
+    /// How big what it was fitted to is, which bounds the zoom.
+    scale: f32,
+    /// The field of view, in degrees.
+    pub fov: f32,
+}
+
+impl Default for Orbit {
+    fn default() -> Self {
+        Self::new(35.0, 20.0)
+    }
+}
+
+impl Orbit {
+    /// Looking from `yaw` and `pitch` at nothing yet.
+    pub fn new(yaw: f32, pitch: f32) -> Self {
+        Self {
+            yaw,
+            pitch,
+            distance: 2.0,
+            target: Vec3::ZERO,
+            scale: 1.0,
+            fov: FOV,
+        }
+    }
+
+    /// The same, with a field of view of `fov` degrees.
+    pub fn with_fov(self, fov: f32) -> Self {
+        Self { fov, ..self }
+    }
+
+    /// Looks at `middle` of something `size` big from `zoom` times its size
+    /// away, keeping the angles.
+    pub fn fit(&mut self, middle: Vec3, size: f32, zoom: f32) {
+        self.scale = size.max(0.01);
+        self.target = middle;
+        self.distance = self.scale * zoom;
+    }
+
+    /// Looks at `at` close enough that something `radius` across fills
+    /// most of the preview, keeping the angles.
+    pub fn frame(&mut self, at: Vec3, radius: f32) {
+        self.target = at;
+        let half = (self.fov.to_radians() / 2.0).tan();
+        self.distance = (radius.max(self.scale * NEAREST) / half * 1.4)
+            .clamp(self.scale * NEAREST, self.scale * FARTHEST);
+    }
+
+    /// Looks from `view`, keeping what it looks at and how far.
+    pub fn look_from(&mut self, view: View) {
+        (self.yaw, self.pitch) = view.angles();
+    }
+
+    fn direction(&self) -> Vec3 {
+        let (yaw, pitch) = (self.yaw.to_radians(), self.pitch.to_radians());
+        Vec3::new(
+            yaw.sin() * pitch.cos(),
+            pitch.sin(),
+            yaw.cos() * pitch.cos(),
+        )
+    }
+
+    pub fn camera(&self) -> Camera {
+        Camera {
+            position: self.target + self.direction() * self.distance,
+            look_at: self.target,
+            fov_y_degrees: self.fov,
+        }
+    }
+
+    /// Moves what it looks at by a drag of `delta` points across a preview
+    /// `height` points tall, so the point under the mouse stays under it.
+    pub fn pan(&mut self, delta: egui::Vec2, height: f32) {
+        let forward = -self.direction();
+        let right = forward.cross(Vec3::Y).normalize_or(Vec3::X);
+        let up = right.cross(forward).normalize_or(Vec3::Y);
+        let per_point = 2.0 * self.distance * (self.fov.to_radians() / 2.0).tan() / height.max(1.0);
+        self.target += (-right * delta.x + up * delta.y) * per_point;
+    }
+
+    /// Turns around what it looks at by a drag of `delta` points.
+    pub fn turn(&mut self, delta: egui::Vec2) {
+        self.yaw -= delta.x * 0.4;
+        self.pitch = (self.pitch + delta.y * 0.3).clamp(-89.0, 89.0);
+    }
+
+    /// Zooms by a wheel turn of `scroll` points.
+    pub fn zoom(&mut self, scroll: f32) {
+        self.distance = (self.distance * (1.0 - scroll * 0.002))
+            .clamp(self.scale * NEAREST, self.scale * FARTHEST);
+    }
+
+    /// Orbits, pans and zooms from the mouse over `response`. `captured`
+    /// says a joint or the gizmo has the left button, which then doesn't
+    /// orbit. True if the camera moved.
+    pub fn handle(&mut self, ui: &egui::Ui, response: &egui::Response, captured: bool) -> bool {
+        let before = *self;
+        let shift = ui.input(|input| input.modifiers.shift);
+        let delta = response.drag_delta();
+        if response.dragged_by(egui::PointerButton::Secondary)
+            || response.dragged_by(egui::PointerButton::Middle)
+            || (shift && response.dragged_by(egui::PointerButton::Primary) && !captured)
+        {
+            self.pan(delta, response.rect.height());
+        } else if response.dragged_by(egui::PointerButton::Primary) && !captured {
+            self.turn(delta);
+        }
+        if response.hovered() {
+            let scroll = ui.input(|input| input.smooth_scroll_delta.y);
+            if scroll != 0.0 {
+                self.zoom(scroll);
+            }
+        }
+        *self != before
+    }
+}
+
+/// The View menu above a preview: the named views, and Frame (F). Returns
+/// true if Frame was picked.
+pub fn view_menu(ui: &mut egui::Ui, orbit: &mut Orbit) -> bool {
+    let mut frame = false;
+    ui.menu_button(
+        crate::theme::with_icon(crate::theme::icons::VIDEO_CAMERA, "View"),
+        |ui| {
+            for view in View::ALL {
+                if ui.button(view.label()).clicked() {
+                    orbit.look_from(view);
+                    ui.close();
+                }
+            }
+            ui.separator();
+            if ui
+                .button("Frame selected  F")
+                .on_hover_text("Zoom to the selected bone, or to everything when none is")
+                .clicked()
+            {
+                frame = true;
+                ui.close();
+            }
+        },
+    )
+    .response
+    .on_hover_text(
+        "Views. In the preview: drag to orbit, right- or middle-drag (or Shift-drag) to pan, scroll to zoom, F to frame the selected bone",
+    );
+    frame
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn framing_a_finger_gets_close_and_panning_keeps_the_distance() {
+        let mut orbit = Orbit::new(35.0, 15.0);
+        orbit.fit(Vec3::new(0.0, 2.5, 0.0), 5.0, 2.0);
+        assert_eq!(orbit.distance, 10.0);
+        // A finger joint, 0.1 units across.
+        orbit.frame(Vec3::new(1.0, 3.5, 0.2), 0.1);
+        assert_eq!(orbit.target, Vec3::new(1.0, 3.5, 0.2));
+        assert!(orbit.distance < 0.5, "close: {}", orbit.distance);
+        let camera = orbit.camera();
+        assert!((camera.position.distance(camera.look_at) - orbit.distance).abs() < 1e-4);
+        let distance = orbit.distance;
+        orbit.pan(egui::vec2(40.0, -10.0), 300.0);
+        assert_eq!(orbit.distance, distance);
+        assert_ne!(orbit.target, Vec3::new(1.0, 3.5, 0.2));
+        // Zooming never passes through what it looks at.
+        for _ in 0..100 {
+            orbit.zoom(500.0);
+        }
+        assert!(orbit.distance >= 5.0 * NEAREST - 1e-6);
+    }
+
+    #[test]
+    fn panning_right_moves_the_target_to_the_cameras_left() {
+        let mut orbit = Orbit::new(0.0, 0.0);
+        orbit.fit(Vec3::ZERO, 2.0, 2.0);
+        // The camera is on +Z looking toward -Z: its right is +X.
+        orbit.pan(egui::vec2(10.0, 0.0), 100.0);
+        assert!(orbit.target.x < 0.0, "{:?}", orbit.target);
+        assert!(orbit.target.y.abs() < 1e-6 && orbit.target.z.abs() < 1e-6);
+    }
+
+    #[test]
+    fn views_set_only_the_angles() {
+        let mut orbit = Orbit::new(35.0, 15.0);
+        orbit.fit(Vec3::ONE, 2.0, 2.0);
+        orbit.look_from(View::Left);
+        assert_eq!((orbit.yaw, orbit.pitch), (90.0, 8.0));
+        assert_eq!(orbit.target, Vec3::ONE);
+        assert_eq!(orbit.distance, 4.0);
+    }
+}

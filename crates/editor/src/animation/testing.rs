@@ -158,6 +158,45 @@ impl AnimationStudio {
         }
     }
 
+    /// Frames the picked bone in a property clip's preview, as F does.
+    pub fn frame_picked(&mut self, assets: &Assets, world: &World) {
+        self.ready_preview(assets, world);
+        self.clip.objects.frame();
+    }
+
+    /// The bone under `pointer` in a property clip's preview drawn in
+    /// `rect`, by name, as hovering finds it.
+    pub fn bone_under(
+        &mut self,
+        assets: &Assets,
+        world: &World,
+        rect: egui::Rect,
+        pointer: egui::Pos2,
+    ) -> Option<String> {
+        self.ready_preview(assets, world);
+        let screen = crate::screen::Screen::new(self.clip.objects.camera_now(), rect);
+        let skeleton = self.clip.objects.skeleton()?;
+        let bone = skeleton.bone_at(&screen, pointer)?;
+        Some(skeleton.rig.bones[bone].name.clone())
+    }
+
+    /// Where the bone named `name`'s line starts and ends in a property
+    /// clip's preview drawn in `rect`.
+    pub fn bone_on_screen(
+        &mut self,
+        assets: &Assets,
+        world: &World,
+        rect: egui::Rect,
+        name: &str,
+    ) -> Option<[egui::Pos2; 2]> {
+        self.ready_preview(assets, world);
+        let screen = crate::screen::Screen::new(self.clip.objects.camera_now(), rect);
+        let skeleton = self.clip.objects.skeleton()?;
+        let bone = skeleton.rig.bone(name)?;
+        let (start, end) = skeleton.segments()[bone]?;
+        screen.line(start, end)
+    }
+
     /// Turns the picked bone by `turn` (around the world's axes) with its
     /// gizmo. A take clip says why it can't, for a locked bone.
     pub fn turn_bone(&mut self, assets: &Assets, world: &World, turn: Quat) -> Result<(), String> {
@@ -374,6 +413,11 @@ impl AnimationStudio {
     pub fn preview_poses(&mut self, assets: &Assets, world: &World) -> axcenity_scene::Poses {
         self.ready_preview(assets, world);
         self.clip.objects.staged(assets)
+    }
+
+    /// A property clip's preview copy as posed and staged last.
+    pub fn preview_world(&self) -> &World {
+        self.clip.objects.posed_world()
     }
 
     /// The open clip's tracks.

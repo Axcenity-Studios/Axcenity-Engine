@@ -157,7 +157,7 @@ impl AnimationStudio {
             .as_ref()
             .map(|s| (s.object, s.name.clone()))
             .or_else(|| {
-                let id = selected.and_then(|id| animatable_of(world, id))?;
+                let id = selected.and_then(|id| animatable_of(world, assets, id))?;
                 Some((id, world.get(id)?.name().to_owned()))
             });
         let mut started = None;
@@ -190,7 +190,7 @@ impl AnimationStudio {
                             Some(subject) => Root::Followed(subject.object),
                             None => Root::Selected,
                         };
-                        let select = selected.and_then(|id| animatable_of(world, id));
+                        let select = selected.and_then(|id| animatable_of(world, assets, id));
                         self.clip_body(
                             ui,
                             project,
