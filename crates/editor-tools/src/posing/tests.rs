@@ -1026,7 +1026,7 @@ fn turning_one_of_several_selected_fingers_turns_each_of_them_the_same_way() {
 }
 
 #[test]
-fn a_humanoid_has_hips_chest_head_hand_and_foot_controls_and_the_noodle_has_none() {
+fn a_humanoid_has_hips_chest_head_hand_foot_elbow_and_knee_controls_and_the_noodle_has_none() {
     let model = humanoid();
     let rig = model.rig.as_ref().unwrap();
     let bone = |name: &str| rig.bone(name).unwrap();
@@ -1045,6 +1045,10 @@ fn a_humanoid_has_hips_chest_head_hand_and_foot_controls_and_the_noodle_has_none
             (ControlKind::Hand(Right), bone("RightHand")),
             (ControlKind::Foot(Left), bone("LeftFoot")),
             (ControlKind::Foot(Right), bone("RightFoot")),
+            (ControlKind::Elbow(Left), bone("LeftLowerArm")),
+            (ControlKind::Elbow(Right), bone("RightLowerArm")),
+            (ControlKind::Knee(Left), bone("LeftLowerLeg")),
+            (ControlKind::Knee(Right), bone("RightLowerLeg")),
         ]
     );
     let noodle = noodle();
@@ -1467,4 +1471,118 @@ fn bracket_keys_over_the_preview_pick_the_child_and_the_parent() {
         none,
     );
     assert_eq!(poser.selected, Some(root));
+}
+
+/// Dragging the elbow knob round swings the arm: the elbow points another
+/// way while the hand stays where it was, facing as it did.
+#[test]
+fn dragging_the_elbow_knob_swings_the_elbow_and_leaves_the_hand_alone() {
+    let model = humanoid();
+    let rig = model.rig.as_ref().unwrap();
+    let mut world = World::new();
+    let part = part(&mut world, &model);
+    let (upper, lower, hand) = controls::limb(rig, ControlKind::Elbow(axcenity_anim::Side::Left))
+        .expect("a humanoid's left arm");
+    // Bend the elbow a little first, so it has a way to point.
+    let mut pose = rig.rest_pose();
+    {
+        let skeleton = Skeleton::on(&world, part, rig, &pose, &[]).unwrap();
+        let axis = (skeleton.joints()[hand] - skeleton.joints()[upper]).any_orthonormal_vector();
+        pose[lower] = skeleton
+            .turned(lower, Quat::from_axis_angle(axis, 0.6))
+            .unwrap();
+    }
+    let skeleton = Skeleton::on(&world, part, rig, &pose, &[]).unwrap();
+    let before = skeleton.joints();
+    let hand_turn = |pose: &[BoneTransform]| {
+        let (_, turn, _) = rig.world(pose)[hand].to_scale_rotation_translation();
+        turn
+    };
+    let mut settings = PoseSettings::default();
+    settings.snap.rotate_on = false;
+    let camera = camera_at(&model, before[lower], Vec3::new(0.2, 0.3, 0.0));
+    let mut poser = Poser::default();
+    let ctx = theme::test_context();
+    let (done, screen) = frame(&ctx, camera, &mut poser, &skeleton, &settings, vec![], NONE);
+    let knob = done
+        .controls
+        .iter()
+        .find(|placed| placed.control.kind == ControlKind::Elbow(axcenity_anim::Side::Left))
+        .expect("the elbow knob shows");
+    assert_eq!(knob.anchor, Some(before[lower]));
+    let grab = screen.point(knob.joint).unwrap();
+    let elbow = screen.point(before[lower]).unwrap();
+    // Round the elbow, a quarter turn on screen.
+    let off = grab - elbow;
+    let to: Vec<egui::Pos2> = (1..=6)
+        .map(|step| {
+            let a = step as f32 / 6.0 * std::f32::consts::FRAC_PI_2;
+            elbow
+                + egui::vec2(
+                    off.x * a.cos() - off.y * a.sin(),
+                    off.x * a.sin() + off.y * a.cos(),
+                )
+        })
+        .collect();
+    let events = drag_from(&ctx, camera, &mut poser, &skeleton, &settings, grab, &to);
+    let bones = events
+        .into_iter()
+        .rev()
+        .find_map(|event| match event {
+            Some(BoneEvent::Pose(bones)) => Some(bones),
+            _ => None,
+        })
+        .expect("the drag posed the arm");
+    let mut after = pose.clone();
+    for (bone, transform) in bones {
+        after[bone] = transform;
+    }
+    let swung = Skeleton::on(&world, part, rig, &after, &[])
+        .unwrap()
+        .joints();
+    assert!(
+        swung[hand].distance(before[hand]) < 1e-3,
+        "the hand stays: {:?} -> {:?}",
+        before[hand],
+        swung[hand]
+    );
+    assert!(
+        swung[lower].distance(before[lower]) > 0.02,
+        "the elbow swung: {:?} -> {:?}",
+        before[lower],
+        swung[lower]
+    );
+    assert!(
+        hand_turn(&pose).angle_between(hand_turn(&after)) < 1e-3,
+        "the hand faces as it did"
+    );
+}
+
+/// Pin (the tool row's button) pins the picked joint where it is, and a
+/// second click unpins it.
+#[test]
+fn the_pin_button_pins_and_unpins_the_picked_joint() {
+    let model = humanoid();
+    let rig = model.rig.as_ref().unwrap();
+    let mut world = World::new();
+    let part = part(&mut world, &model);
+    let foot = rig.bone("LeftFoot").unwrap();
+    let pose = rig.rest_pose();
+    let skeleton = Skeleton::on(&world, part, rig, &pose, &[]).unwrap();
+    let camera = camera_at(&model, skeleton.joints()[foot], Vec3::ZERO);
+    let settings = PoseSettings::default();
+    let mut poser = Poser::default();
+    poser.click(foot, false);
+    let ctx = theme::test_context();
+    poser.pin_toggle = poser.selected;
+    frame(&ctx, camera, &mut poser, &skeleton, &settings, vec![], NONE);
+    let pinned = poser
+        .pins()
+        .get(&foot)
+        .copied()
+        .expect("the foot is pinned");
+    assert!(pinned.abs_diff_eq(skeleton.file_joints()[foot], 1e-5));
+    poser.pin_toggle = poser.selected;
+    frame(&ctx, camera, &mut poser, &skeleton, &settings, vec![], NONE);
+    assert!(poser.pins().is_empty());
 }
