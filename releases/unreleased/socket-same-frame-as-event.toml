@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "A part hung on a character's socket by an animation event is there the same frame"
+details = "When a script moved a part onto a character's socket as it heard an animation event (a magazine taken into the hand at a reload's clip event), the part stayed where it was for one frame, because the sockets had already been placed. They are now placed again after the event handlers run, so the part is on the socket in the frame the event fired."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

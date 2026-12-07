@@ -21,21 +21,26 @@ impl HostIo for Host {
     }
 }
 
-fn child(world: &mut World, class: ClassName, name: &str, parent: InstanceId) -> InstanceId {
+pub(crate) fn child(
+    world: &mut World,
+    class: ClassName,
+    name: &str,
+    parent: InstanceId,
+) -> InstanceId {
     let id = world.create(class).unwrap();
     world.set_name(id, name).unwrap();
     world.set_parent(id, Some(parent)).unwrap();
     id
 }
 
-fn set(world: &mut World, id: InstanceId, properties: Vec<(&str, Value)>) {
+pub(crate) fn set(world: &mut World, id: InstanceId, properties: Vec<(&str, Value)>) {
     for (name, value) in properties {
         world.set_property(id, name, value).unwrap();
     }
 }
 
 /// Where a Part or Attachment is in the world.
-fn world_position(world: &World, id: InstanceId) -> glam::Vec3 {
+pub(crate) fn world_position(world: &World, id: InstanceId) -> glam::Vec3 {
     let instance = world.get(id).unwrap();
     let vector = |id: InstanceId, name| {
         let v = world
