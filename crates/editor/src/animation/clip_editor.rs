@@ -16,7 +16,7 @@ use axcenity_anim::{
 use axcenity_assets::{Assets, Bone, BoneTransform, Model, Rig, Take};
 use eframe::egui;
 
-use super::posing::Folds;
+use super::posing::{Folds, Poser, RegionRow};
 use super::property_editor::{NewKeys, PropertyDoc, rest_numbers, set_key};
 use super::timeline::Timeline;
 use crate::theme::icons;
@@ -755,7 +755,7 @@ impl ClipDoc {
         &mut self,
         ui: &mut egui::Ui,
         assets: &Assets,
-        selected: &mut Option<usize>,
+        poser: &mut Poser,
         folds: &mut Folds,
     ) {
         let Some((mesh_id, model)) = self
@@ -782,15 +782,51 @@ impl ClipDoc {
             ));
             folds.buttons(ui, &mesh_id, rig);
         });
+        let add = ui.input(|input| input.modifiers.shift || input.modifiers.command);
         let mut remove = None;
         let mut toggle = None;
-        for tree_row in folds.rows(&mesh_id, rig, &keys) {
+        let mut region = None;
+        let rows = folds.drawer_rows(&mesh_id, rig, &keys);
+        let grouped = matches!(rows.first(), Some(RegionRow::Header { .. }));
+        for drawer_row in rows {
+            let tree_row = match drawer_row {
+                RegionRow::Header {
+                    region: which,
+                    open,
+                    bones,
+                    keys,
+                } => {
+                    let free: Vec<usize> = bones.into_iter().filter(|&b| !locked[b]).collect();
+                    let (row, toggled) = super::posing::region_header(
+                        ui,
+                        which,
+                        open,
+                        free.len(),
+                        keys,
+                        poser.has_all(&free),
+                    );
+                    if toggled {
+                        region = Some((which, false));
+                    }
+                    if row.clicked() {
+                        poser.pick_region(&free, add);
+                        region = Some((which, true));
+                    }
+                    continue;
+                }
+                RegionRow::Bone(tree_row) => tree_row,
+            };
             let bone = tree_row.bone;
+            let name = if grouped {
+                super::posing::short_name(&rig.bones[bone].name)
+            } else {
+                &rig.bones[bone].name
+            };
             let (row, toggled) = super::posing::bone_row(
                 ui,
-                &rig.bones[bone].name,
+                name,
                 &tree_row,
-                *selected == Some(bone),
+                poser.is_selected(bone),
                 locked[bone],
                 keys[bone],
             );
@@ -798,7 +834,7 @@ impl ClipDoc {
                 toggle = Some(bone);
             }
             if row.clicked() {
-                *selected = Some(bone);
+                poser.click(bone, add);
             }
             if keys[bone] > 0 {
                 row.context_menu(|ui| {
@@ -814,6 +850,11 @@ impl ClipDoc {
         }
         if let Some(bone) = toggle {
             folds.toggle(&mesh_id, rig, bone);
+        }
+        match region {
+            Some((which, true)) => folds.open_region(&mesh_id, which),
+            Some((which, false)) => folds.toggle_region(&mesh_id, which),
+            None => {}
         }
         if let Some(bone) = remove {
             self.remove_bone_keys(rig, bone);

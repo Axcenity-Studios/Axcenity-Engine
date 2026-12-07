@@ -32,9 +32,11 @@ use crate::gizmo::{self, Drag, Handle, Modes, MoveAxes, Pointer, RotatePivot, Sn
 use crate::screen::Screen;
 use crate::theme::{self, icons};
 
+mod regions;
 mod tree;
 
-pub use tree::{Folds, bone_row, bone_rows, fold_toggle};
+pub use regions::{Region, region_bones, regions, short_name};
+pub use tree::{Folds, RegionRow, bone_row, bone_rows, fold_toggle, region_header};
 #[cfg(test)]
 use tree::{OPEN_LEVELS, TreeRow, named_parents};
 
@@ -408,10 +410,20 @@ impl<'a> Skeleton<'a> {
     /// within [`PICK`] points. Of lines about as near, the one nearer the
     /// camera wins, so the finger in front is picked over the one behind.
     pub fn bone_at(&self, screen: &Screen, pointer: egui::Pos2) -> Option<usize> {
+        self.bone_at_where(screen, pointer, |_| true)
+    }
+
+    /// [`Self::bone_at`] among the bones `keep` says.
+    pub fn bone_at_where(
+        &self,
+        screen: &Screen,
+        pointer: egui::Pos2,
+        keep: impl Fn(usize) -> bool,
+    ) -> Option<usize> {
         let eye = screen.ray(pointer).origin;
         let mut best: Option<(usize, f32, f32)> = None;
         for (bone, segment) in self.segments().into_iter().enumerate() {
-            let Some((start, end)) = segment else {
+            let Some((start, end)) = segment.filter(|_| keep(bone)) else {
                 continue;
             };
             let Some([a, b]) = screen.line(start, end) else {
@@ -613,7 +625,15 @@ struct Dragging {
 /// The selected bone, the tool that poses it, its drag, and each clip's
 /// pins.
 pub struct Poser {
+    /// The bone the gizmo is on.
     pub selected: Option<usize>,
+    /// More bones selected with it (Shift-click, or a body region): a turn
+    /// of the selected bone turns each of them the same way, about its
+    /// own joint, and they're keyed with it.
+    pub also: BTreeSet<usize>,
+    /// Isolate: only the selected bones and those under them show and can
+    /// be picked in the preview.
+    pub isolate: bool,
     /// Rotate, or Move.
     pub tool: Tool,
     drag: Option<Dragging>,
@@ -629,6 +649,8 @@ impl Default for Poser {
     fn default() -> Self {
         Self {
             selected: None,
+            also: BTreeSet::new(),
+            isolate: false,
             tool: Tool::Rotate,
             drag: None,
             pins: HashMap::new(),
@@ -646,6 +668,78 @@ impl Poser {
             self.drag = None;
             self.menu = None;
         }
+    }
+
+    /// Selects `bone` on its own, or with `add` (Shift or Ctrl held) adds it
+    /// to the selection, or takes it out if it's in it.
+    pub fn click(&mut self, bone: usize, add: bool) {
+        if !add {
+            self.selected = Some(bone);
+            self.also.clear();
+        } else if self.selected == Some(bone) {
+            self.selected = self.also.pop_first();
+        } else if !self.also.remove(&bone)
+            && let Some(old) = self.selected.replace(bone)
+        {
+            self.also.insert(old);
+        }
+    }
+
+    /// Selects `bones`, the first with the gizmo.
+    pub fn select_all(&mut self, bones: &[usize]) {
+        self.selected = bones.first().copied();
+        self.also = bones.iter().skip(1).copied().collect();
+    }
+
+    /// A body region's header clicked: selects its `bones`, or with `add`
+    /// adds them to the selection.
+    pub fn pick_region(&mut self, bones: &[usize], add: bool) {
+        if add && self.selected.is_some() {
+            self.also.extend(bones.iter().copied());
+            if let Some(selected) = self.selected {
+                self.also.remove(&selected);
+            }
+        } else {
+            self.select_all(bones);
+        }
+    }
+
+    /// Whether every one of `bones` is selected (and there's at least one).
+    pub fn has_all(&self, bones: &[usize]) -> bool {
+        !bones.is_empty() && bones.iter().all(|&bone| self.is_selected(bone))
+    }
+
+    /// Every selected bone, the gizmo's first.
+    pub fn selection(&self) -> Vec<usize> {
+        self.selected
+            .into_iter()
+            .chain(
+                self.also
+                    .iter()
+                    .copied()
+                    .filter(|&b| Some(b) != self.selected),
+            )
+            .collect()
+    }
+
+    pub fn is_selected(&self, bone: usize) -> bool {
+        self.selected == Some(bone) || self.also.contains(&bone)
+    }
+
+    /// Which bones of `rig` show and can be picked: all of them, or with
+    /// Isolate on and something selected, the selected bones and every
+    /// bone under them.
+    pub fn visible(&self, rig: &Rig) -> Vec<bool> {
+        let selection = self.selection();
+        if !self.isolate || selection.is_empty() {
+            return vec![true; rig.bones.len()];
+        }
+        let mut shown = vec![false; rig.bones.len()];
+        for (index, bone) in rig.bones.iter().enumerate() {
+            shown[index] =
+                selection.contains(&index) || bone.parent.is_some_and(|parent| shown[parent]);
+        }
+        shown
     }
 
     /// The pinned joints of the clip being posed.
@@ -724,6 +818,16 @@ impl Poser {
         if self.tool == Tool::Move && !root {
             chain_picker(ui, &mut settings.chain);
         }
+        if crate::widgets::icon_button(
+            ui,
+            icons::EYE,
+            "Isolate: show only the selected bones and those under them",
+            self.isolate,
+        )
+        .clicked()
+        {
+            self.isolate = !self.isolate;
+        }
         settings.controls(ui);
     }
 
@@ -757,6 +861,11 @@ impl Poser {
         if self.selected.is_some_and(|bone| !skeleton.posable(bone)) {
             self.selected = None;
         }
+        if self.selected.is_none() {
+            self.also.clear();
+        }
+        self.also.retain(|&bone| skeleton.posable(bone));
+        let visible = self.visible(skeleton.rig);
         let gizmo = self.gizmo_frame(skeleton, settings);
         out.shapes = gizmo.map_or_else(Vec::new, |(_, _, tool, frame)| {
             gizmo::shapes(tool, frame, screen)
@@ -800,7 +909,7 @@ impl Poser {
                 if on_joint(pointer) {
                     return self.selected;
                 }
-                skeleton.bone_at(screen, pointer)
+                skeleton.bone_at_where(screen, pointer, |bone| visible[bone])
             });
 
         let grip = match (pressed, handle, pointer, gizmo) {
@@ -881,8 +990,26 @@ impl Poser {
                         .map(|hit| Posing::Reach(bone, *joint + snapped(hit - *grab, &snap))),
                 };
                 if let Some(posing) = posing {
-                    let posed = self.pose(&start, posing, settings);
+                    let mut posed = self.pose(&start, posing, settings);
                     dragging.touched.extend(posed.sent(posing));
+                    // The other selected bones turn as the dragged one did,
+                    // each about its own joint.
+                    if let Posing::Set(bone, turned) = posing
+                        && self.tool == Tool::Rotate
+                    {
+                        let delta = dragging.pose[bone].rotation.inverse() * turned.rotation;
+                        for &other in &self.also {
+                            if other == bone || skeleton.locked(other) {
+                                continue;
+                            }
+                            if let (Some(from), Some(slot)) =
+                                (dragging.pose.get(other), posed.pose.get_mut(other))
+                            {
+                                slot.rotation = (from.rotation * delta).normalize();
+                                dragging.touched.insert(other);
+                            }
+                        }
+                    }
                     dragging.slipped = posed.slipped;
                     if !dragging.touched.is_empty() {
                         out.event = Some(BoneEvent::Pose(
@@ -902,7 +1029,8 @@ impl Poser {
         if response.clicked()
             && let Some(bone) = out.hovered
         {
-            self.selected = Some(bone);
+            let add = ui.input(|input| input.modifiers.shift || input.modifiers.command);
+            self.click(bone, add);
             out.event = Some(BoneEvent::Select(bone));
         }
         // Right-click a joint to pin or unpin it.
@@ -980,7 +1108,15 @@ impl Poser {
         // The selected bone, and the one under the mouse, show as lines
         // even with the bones hidden, so picking one is never blind.
         let segments = skeleton.segments();
+        let visible = self.visible(skeleton.rig);
         let shown = |bone: Option<usize>| bone.and_then(|b| segments.get(b).copied().flatten());
+        for &bone in &self.also {
+            if let Some((start, end)) = shown(Some(bone))
+                && let Some(line) = screen.line(start, end)
+            {
+                painter.line_segment(line, egui::Stroke::new(2.5_f32, palette.accent));
+            }
+        }
         if let Some((start, end)) = shown(self.selected)
             && let Some(line) = screen.line(start, end)
         {
@@ -999,21 +1135,22 @@ impl Poser {
             let joints = skeleton.joints();
             let bone_line = egui::Stroke::new(1.5_f32, egui::Color32::from_white_alpha(140));
             for (bone, info) in skeleton.rig.bones.iter().enumerate() {
-                if let Some(parent) = info.parent.filter(|&p| skeleton.posable(p))
+                if let Some(parent) = info.parent.filter(|&p| skeleton.posable(p) && visible[p])
                     && skeleton.posable(bone)
+                    && visible[bone]
                     && let Some(line) = screen.line(joints[parent], joints[bone])
                 {
                     painter.line_segment(line, bone_line);
                 }
             }
             for (bone, &joint) in joints.iter().enumerate() {
-                if !skeleton.posable(bone) {
+                if !skeleton.posable(bone) || !visible[bone] {
                     continue;
                 }
                 let Some(at) = screen.point(joint) else {
                     continue;
                 };
-                let fill = if self.selected == Some(bone) {
+                let fill = if self.is_selected(bone) {
                     palette.accent
                 } else if skeleton.locked(bone) {
                     egui::Color32::from_gray(110)

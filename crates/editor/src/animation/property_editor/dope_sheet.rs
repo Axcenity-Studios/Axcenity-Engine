@@ -78,21 +78,59 @@ impl PropertyDoc {
                     ui.weak(format!("{} Bones", icons::BONE));
                     folds.buttons(ui, &model, rig);
                 });
+                let add = ui.input(|input| input.modifiers.shift || input.modifiers.command);
                 let mut toggle = None;
-                for row in folds.rows(&model, rig, &keys) {
+                let mut region = None;
+                let rows = folds.drawer_rows(&model, rig, &keys);
+                let grouped = matches!(rows.first(), Some(RegionRow::Header { .. }));
+                for drawer_row in rows {
+                    let row = match drawer_row {
+                        RegionRow::Header {
+                            region: which,
+                            open,
+                            bones,
+                            keys,
+                        } => {
+                            ui.horizontal(|ui| {
+                                ui.add_space(depth as f32 * 12.0 + 12.0);
+                                let (button, toggled) = super::super::posing::region_header(
+                                    ui,
+                                    which,
+                                    open,
+                                    bones.len(),
+                                    keys,
+                                    preview.bones.has_all(&bones),
+                                );
+                                if toggled {
+                                    region = Some((which, false));
+                                }
+                                if button.clicked() {
+                                    region = Some((which, true));
+                                    picked = Some(Drawn::Bones(bones, add));
+                                }
+                            });
+                            continue;
+                        }
+                        RegionRow::Bone(row) => row,
+                    };
                     let bone = row.bone;
+                    let name = if grouped {
+                        super::super::posing::short_name(&rig.bones[bone].name)
+                    } else {
+                        &rig.bones[bone].name
+                    };
                     ui.horizontal(|ui| {
                         ui.add_space(depth as f32 * 12.0 + 12.0);
                         let (button, toggled) = super::super::posing::bone_row(
                             ui,
-                            &rig.bones[bone].name,
+                            name,
                             &row,
-                            preview.bones.selected == Some(bone),
+                            preview.bones.is_selected(bone),
                             false,
                             keys[bone],
                         );
                         if button.clicked() {
-                            picked = Some(Drawn::Bone(bone));
+                            picked = Some(Drawn::Bone(bone, add));
                         }
                         if toggled {
                             toggle = Some(bone);
@@ -106,6 +144,11 @@ impl PropertyDoc {
                             self.track_label(ui, track, &mut delete);
                         });
                     }
+                }
+                match region {
+                    Some((which, true)) => folds.open_region(&model, which),
+                    Some((which, false)) => folds.toggle_region(&model, which),
+                    None => {}
                 }
                 if let Some(bone) = toggle {
                     folds.toggle(&model, rig, bone);

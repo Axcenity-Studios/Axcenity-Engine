@@ -135,6 +135,28 @@ fn drag_handle(
     handle: Handle,
     moves: &[(f32, egui::Modifiers)],
 ) -> Vec<BoneTransform> {
+    let selected = poser.selected.expect("a bone is selected");
+    drag_handle_posing(camera, poser, skeleton, settings, handle, moves)
+        .into_iter()
+        .map(|bones| {
+            bones
+                .into_iter()
+                .find(|(bone, _)| *bone == selected)
+                .expect("the dragged bone is posed")
+                .1
+        })
+        .collect()
+}
+
+/// [`drag_handle`], returning every bone each move posed.
+fn drag_handle_posing(
+    camera: Camera,
+    poser: &mut Poser,
+    skeleton: &Skeleton,
+    settings: &PoseSettings,
+    handle: Handle,
+    moves: &[(f32, egui::Modifiers)],
+) -> Vec<Vec<(usize, BoneTransform)>> {
     let ctx = theme::test_context();
     let none = egui::Modifiers::NONE;
     let away = vec![egui::Event::PointerMoved(egui::pos2(2.0, 2.0))];
@@ -177,15 +199,8 @@ fn drag_handle(
             at(grab + forward * by),
             modifiers,
         );
-        let selected = poser.selected.expect("a bone is selected");
         match done.event {
-            Some(BoneEvent::Pose(bones)) => posed.push(
-                bones
-                    .into_iter()
-                    .find(|(bone, _)| *bone == selected)
-                    .expect("the dragged bone is posed")
-                    .1,
-            ),
+            Some(BoneEvent::Pose(bones)) => posed.push(bones),
             other => panic!("the bone wasn't posed: {other:?}"),
         }
     }
@@ -826,4 +841,186 @@ fn pins_belong_to_one_clip() {
     assert!(poser.pins().is_empty());
     poser.for_clip("Bow.anim.json");
     assert_eq!(poser.pins().keys().copied().collect::<Vec<_>>(), [top]);
+}
+
+fn finger(rig: &Rig, digit: axcenity_anim::Digit, segment: axcenity_anim::Segment) -> usize {
+    HumanoidMap::detect(&rig.bones)
+        .get(HumanBone::Finger(axcenity_anim::Side::Left, digit, segment))
+        .expect("the finger bone")
+}
+
+#[test]
+fn a_humanoids_bones_group_by_region_and_unmatched_bones_go_with_the_bone_above() {
+    let model = humanoid();
+    let rig = model.rig.as_ref().unwrap();
+    let regions = regions(rig).expect("a humanoid groups by region");
+    let map = HumanoidMap::detect(&rig.bones);
+    let region_of = |role| regions[map.get(role).unwrap()];
+    assert_eq!(region_of(HumanBone::Hips), Some(Region::Body));
+    assert_eq!(region_of(HumanBone::Chest), Some(Region::Spine));
+    assert_eq!(region_of(HumanBone::Head), Some(Region::Head));
+    let left = axcenity_anim::Side::Left;
+    assert_eq!(region_of(HumanBone::LeftLowerArm), Some(Region::Arm(left)));
+    assert_eq!(region_of(HumanBone::LeftHand), Some(Region::Hand(left)));
+    assert_eq!(
+        region_of(HumanBone::RightFoot),
+        Some(Region::Leg(axcenity_anim::Side::Right))
+    );
+    // Every named bone has a region; a bone no role names (a finger's
+    // tip, say) has the one of the bone above it.
+    for (bone, info) in rig.bones.iter().enumerate() {
+        assert_eq!(
+            regions[bone].is_some(),
+            !info.name.is_empty(),
+            "{}",
+            info.name
+        );
+        if !info.name.is_empty()
+            && map.roles().all(|(_, b)| b != bone)
+            && let Some(parent) = info.parent.filter(|&p| !rig.bones[p].name.is_empty())
+        {
+            assert_eq!(regions[bone], regions[parent], "{}", info.name);
+        }
+    }
+    let hand = region_bones(rig, Region::Hand(left));
+    assert!(hand.len() >= 16, "the hand and its fingers: {}", hand.len());
+    // In body order: the hand, then the thumb to the little finger.
+    assert_eq!(hand[0], map.get(HumanBone::LeftHand).unwrap());
+    let thumb = finger(
+        rig,
+        axcenity_anim::Digit::Thumb,
+        axcenity_anim::Segment::Proximal,
+    );
+    let little = finger(
+        rig,
+        axcenity_anim::Digit::Little,
+        axcenity_anim::Segment::Distal,
+    );
+    let place = |bone| hand.iter().position(|&b| b == bone).unwrap();
+    assert!(place(thumb) < place(little));
+    assert_eq!(short_name("LeftIndexProximal"), "IndexProximal");
+    assert_eq!(short_name("Leftover"), "Leftover");
+    // A rig that isn't a humanoid isn't grouped.
+    assert!(super::regions(noodle().rig.as_ref().unwrap()).is_none());
+}
+
+#[test]
+fn the_drawer_lists_a_humanoid_by_region_folded_and_shows_a_regions_bones_when_unfolded() {
+    let model = humanoid();
+    let rig = model.rig.as_ref().unwrap();
+    let keys = vec![0; rig.bones.len()];
+    let mut folds = Folds::default();
+    let rows = folds.drawer_rows("walker", rig, &keys);
+    let headers: Vec<&str> = rows
+        .iter()
+        .map(|row| match row {
+            RegionRow::Header { region, .. } => region.label(),
+            RegionRow::Bone(_) => panic!("everything starts folded: {row:?}"),
+        })
+        .collect();
+    assert_eq!(
+        headers,
+        [
+            "Body",
+            "Spine",
+            "Head",
+            "Left arm",
+            "Left hand",
+            "Right arm",
+            "Right hand",
+            "Left leg",
+            "Right leg"
+        ]
+    );
+    let left_hand = Region::Hand(axcenity_anim::Side::Left);
+    folds.open_region("walker", left_hand);
+    let shown: Vec<usize> = folds
+        .drawer_rows("walker", rig, &keys)
+        .into_iter()
+        .filter_map(|row| match row {
+            RegionRow::Bone(row) => Some(row.bone),
+            RegionRow::Header { .. } => None,
+        })
+        .collect();
+    assert_eq!(shown, region_bones(rig, left_hand));
+    folds.toggle_region("walker", left_hand);
+    assert_eq!(folds.drawer_rows("walker", rig, &keys).len(), 9);
+}
+
+#[test]
+fn shift_click_adds_and_removes_bones_and_isolate_shows_only_the_selection_and_below() {
+    let model = humanoid();
+    let rig = model.rig.as_ref().unwrap();
+    let map = HumanoidMap::detect(&rig.bones);
+    let hand = map.get(HumanBone::LeftHand).unwrap();
+    let head = map.get(HumanBone::Head).unwrap();
+    let hips = map.get(HumanBone::Hips).unwrap();
+    let mut poser = Poser::default();
+    poser.click(hand, false);
+    poser.click(head, true);
+    assert_eq!(
+        poser.selection(),
+        [head, hand],
+        "the gizmo moves to the new one"
+    );
+    poser.click(hand, true);
+    assert_eq!(
+        poser.selection(),
+        [head],
+        "clicking a selected bone again takes it out"
+    );
+    poser.click(hips, false);
+    assert_eq!(poser.selection(), [hips], "a plain click selects only it");
+
+    poser.click(hand, false);
+    poser.isolate = true;
+    let visible = poser.visible(rig);
+    let index = finger(
+        rig,
+        axcenity_anim::Digit::Index,
+        axcenity_anim::Segment::Distal,
+    );
+    assert!(visible[hand] && visible[index], "the hand and its fingers");
+    assert!(!visible[head] && !visible[hips], "nothing else");
+    poser.isolate = false;
+    assert!(poser.visible(rig).iter().all(|&shown| shown));
+}
+
+#[test]
+fn turning_one_of_several_selected_fingers_turns_each_of_them_the_same_way() {
+    use axcenity_anim::{Digit, Segment};
+    let model = humanoid();
+    let rig = model.rig.as_ref().unwrap();
+    let mut world = World::new();
+    let part = part(&mut world, &model);
+    let pose = rig.rest_pose();
+    let skeleton = Skeleton::on(&world, part, rig, &pose, &[]).unwrap();
+    let index = finger(rig, Digit::Index, Segment::Proximal);
+    let middle = finger(rig, Digit::Middle, Segment::Proximal);
+    let ring = finger(rig, Digit::Ring, Segment::Proximal);
+    let camera = camera_at(&model, skeleton.joints()[index], Vec3::ZERO);
+    let mut poser = Poser::default();
+    poser.select_all(&[index, middle, ring]);
+    let mut settings = PoseSettings::default();
+    settings.snap.rotate_on = false;
+    let posed = drag_handle_posing(
+        camera,
+        &mut poser,
+        &skeleton,
+        &settings,
+        Handle::Rotate(gizmo::Axis::Z),
+        &[(60.0, NONE)],
+    );
+    let bones: BTreeMap<usize, BoneTransform> = posed[0].iter().copied().collect();
+    let delta = pose[index].rotation.inverse() * bones[&index].rotation;
+    assert!(delta.angle_between(Quat::IDENTITY) > 0.1, "it turned");
+    for finger in [middle, ring] {
+        let turned = bones.get(&finger).expect("turned with it");
+        let expected = pose[finger].rotation * delta;
+        assert!(
+            turned.rotation.angle_between(expected) < 1e-4,
+            "the same turn about its own joint"
+        );
+        assert_eq!(turned.translation, pose[finger].translation);
+    }
 }

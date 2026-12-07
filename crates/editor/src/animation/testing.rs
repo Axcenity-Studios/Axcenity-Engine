@@ -388,6 +388,21 @@ impl AnimationStudio {
         self.preview_events(vec![PreviewEvent::Edit(edits)]);
     }
 
+    /// The names of the bones selected in the open keyed clip's preview,
+    /// the gizmo's first.
+    pub fn selected_bone_names(&self) -> Vec<String> {
+        let Some(rig) = self.clip.objects.rig() else {
+            return Vec::new();
+        };
+        self.clip
+            .objects
+            .bones
+            .selection()
+            .into_iter()
+            .map(|bone| rig.bones[bone].name.clone())
+            .collect()
+    }
+
     /// Presses + Key Pose.
     pub fn press_key_pose(&mut self, assets: &Assets) -> Result<usize, String> {
         self.key_pose(assets)

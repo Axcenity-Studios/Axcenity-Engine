@@ -370,6 +370,19 @@ impl ObjectPreview {
         self.skeleton.as_ref().map(|(_, pose)| &pose[..])
     }
 
+    /// A bone clicked in the drawer: selects it (and the root), or with
+    /// `add` adds it to the selection or takes it out.
+    pub fn click_bone(&mut self, bone: usize, add: bool) {
+        self.bones.click(bone, add);
+        self.selected = self.root;
+    }
+
+    /// A body region's header clicked: selects its `bones` (and the root).
+    pub fn pick_region(&mut self, bones: &[usize], add: bool) {
+        self.bones.pick_region(bones, add);
+        self.selected = self.root;
+    }
+
     /// Selects `bone` of the root's skeleton (and the root).
     pub fn select_bone(&mut self, bone: Option<usize>) {
         self.bones.selected = bone;

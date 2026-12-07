@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Pose a character by body region: select several bones at once and isolate them"
+details = "In the Animation tab a character's bones are listed by body region (Body, Spine, Head, each arm, hand and leg) instead of one long tree, fingers in order from thumb to little finger. Click a region to select all its bones, or Shift-click bones in the list or the preview to select several: turning one turns them all the same way, so a hand's fingers curl together, and they're keyed together. Isolate shows only the selected bones (and those under them) so the rest don't get in the way."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = [850]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
