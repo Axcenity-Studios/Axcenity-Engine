@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Snow on a windowsill is a thin cap"
+details = "Snow on things was held to the width of the whole object, so a house that is one model let its windowsills carry a slab as deep as on its roof, which showed as grey blocks. Each model now knows how wide every ledge on it is, and the snow on a ledge stands no higher than about a third of its depth: a sill gets a thin cap and the roof keeps its full layer."
+features = ["renderer.weather"]
+fixes = []
+introduces_issues = []
+prs = [842]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

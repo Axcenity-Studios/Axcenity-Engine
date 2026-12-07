@@ -2243,6 +2243,11 @@ const SNOW_CAP_WHOLE: f32 = 0.04;
 // The most the slab rises on an item, as a share of how wide the item is
 // across the ground at its narrowest (shader.wgsl's `item_vertex`).
 const SNOW_CAP_ROOM: f32 = 0.6;
+// The most the slab rises on a ledge of a bigger thing (a windowsill, a
+// rail, a step on a house drawn as one model), as a share of how wide the
+// ledge is at its narrowest (renderer/snow_caps.rs's `ledges`): a thin
+// cap, as snow on a sill slides off what it can't hold.
+const SNOW_LEDGE_ROOM: f32 = 0.35;
 // How far the grain of a slab's surface tips it (as `SNOW_GRAIN`), and how
 // many grains a unit (world space, so a slab's sides are as fine as its top).
 const SNOW_SLAB_GRAIN: vec2<f32> = vec2<f32>(0.18, 3.1);

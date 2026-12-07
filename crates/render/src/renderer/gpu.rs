@@ -938,8 +938,37 @@ pub(super) fn upload_custom_mesh_with(
     if let Some((foliage, counted)) = super::foliage::upload(device, bytes, source) {
         mesh.foliage = Some(foliage);
         mesh._foliage_bytes = Some(counted);
+    } else if with_skirt {
+        add_ledges(
+            device,
+            bytes,
+            &mut mesh,
+            &super::snow_caps::ledges(&vertices, indices),
+        );
     }
     Some(mesh)
+}
+
+/// Gives `mesh` its corners' ledge widths (`snow_caps::ledges`), unless
+/// there are none or it has foliage data, which takes their place.
+pub(super) fn add_ledges(
+    device: &wgpu::Device,
+    bytes: &GpuBytes,
+    mesh: &mut GpuMesh,
+    words: &[u32],
+) {
+    use wgpu::util::DeviceExt;
+    if words.is_empty() || mesh.foliage.is_some() || mesh.ledges.is_some() {
+        return;
+    }
+    let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: Some("ledge corners"),
+        contents: bytemuck::cast_slice(words),
+        // Copied into the frame's foliage table.
+        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+    });
+    mesh._ledge_bytes = Some(bytes.count(buffer.size()));
+    mesh.ledges = Some(buffer);
 }
 
 /// Brings `mesh` up to date with a new [`MeshSource::version`] of the same
@@ -1081,6 +1110,8 @@ pub(super) fn upload_buffers(
         skin: None,
         foliage: None,
         _foliage_bytes: None,
+        ledges: None,
+        _ledge_bytes: None,
     }
 }
 
