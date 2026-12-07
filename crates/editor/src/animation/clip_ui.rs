@@ -881,12 +881,61 @@ impl AnimationStudio {
         selection: &[usize],
         project: &Path,
     ) -> Vec<(usize, axcenity_assets::BoneTransform)> {
+        use posing::body_poses::{BODY_POSES, Kind, Scope, category_of, hand_shape_on};
         use posing::library::{NamedPose, POSES_FOLDER, mirrored};
         let what = if selection.is_empty() {
             "the whole pose"
         } else {
             "the selected bones"
         };
+        let humanoid = posing::regions(rig).is_some();
+        // What the library puts on goes only on the part of the body
+        // picked here (a saved whole-body pose's arms only, say).
+        if !humanoid && self.clip.pose_scope.by_region() {
+            self.clip.pose_scope = Scope::All;
+        }
+        let mut library = Vec::new();
+        ui.horizontal(|ui| {
+            ui.label("Put on");
+            egui::ComboBox::from_id_salt("pose scope")
+                .selected_text(self.clip.pose_scope.label())
+                .show_ui(ui, |ui| {
+                    for scope in Scope::ALL {
+                        if scope.by_region() && !humanoid {
+                            continue;
+                        }
+                        ui.selectable_value(&mut self.clip.pose_scope, scope, scope.label());
+                    }
+                })
+                .response
+                .on_hover_text(
+                    "Which part of the body a pose from the library goes on; the rest stays as it is",
+                );
+        });
+        if humanoid {
+            for kind in [Kind::FullBody, Kind::Arms] {
+                ui.horizontal_wrapped(|ui| {
+                    ui.weak(kind.label());
+                    for body in BODY_POSES.iter().filter(|p| p.kind == kind) {
+                        if ui.button(body.name).on_hover_text(body.hover).clicked() {
+                            library = body.on(rig, pose);
+                        }
+                    }
+                });
+            }
+            ui.horizontal_wrapped(|ui| {
+                ui.weak("Both hands");
+                for shape in posing::hands::PRESETS {
+                    if ui
+                        .small_button(shape.name)
+                        .on_hover_text(shape.hover)
+                        .clicked()
+                    {
+                        library = hand_shape_on(rig, pose, shape.name, None);
+                    }
+                }
+            });
+        }
         let mut posed = Vec::new();
         ui.horizontal_wrapped(|ui| {
             if ui
@@ -908,7 +957,7 @@ impl AnimationStudio {
                 .clicked()
                 && let Some(named) = pasted
             {
-                posed = named.put(rig);
+                library = named.put(rig);
             }
             if ui
                 .button(format!("{} Mirror", icons::ARROWS_LEFT_RIGHT))
@@ -940,29 +989,46 @@ impl AnimationStudio {
         } else {
             "Saved poses: click one to put it on."
         });
+        // Saved poses by their folder (`Poses/Hands/…`); those saved
+        // before folders are under Saved.
+        let mut folders: Vec<(String, Vec<String>)> = Vec::new();
+        for path in &saved {
+            let rest = &path[POSES_FOLDER.len() + 1..];
+            let folder = rest.rsplit_once('/').map_or("Saved", |(folder, _)| folder);
+            match folders.iter_mut().find(|(f, _)| f == folder) {
+                Some((_, paths)) => paths.push(path.clone()),
+                None => folders.push((folder.to_owned(), vec![path.clone()])),
+            }
+        }
         let mut delete = None;
-        ui.horizontal_wrapped(|ui| {
-            for path in &saved {
-                let name = axcenity_anim::files::clip_name(path);
-                let button = ui
-                    .button(name)
-                    .on_hover_text("Put this pose on at the playhead. Right-click to delete it.");
-                if button.clicked() {
-                    match store::read_any_clip(project, path) {
-                        Ok(file) => posed = NamedPose::from_clip(&file).put(rig),
-                        Err(err) => {
-                            ui.colored_label(theme::palette(ui.ctx()).error, err);
+        for (folder, paths) in &folders {
+            ui.horizontal_wrapped(|ui| {
+                ui.weak(folder.as_str());
+                for path in paths {
+                    let name = axcenity_anim::files::clip_name(path);
+                    let button = ui.button(name).on_hover_text(
+                        "Put this pose on at the playhead. Right-click to delete it.",
+                    );
+                    if button.clicked() {
+                        match store::read_any_clip(project, path) {
+                            Ok(file) => library = NamedPose::from_clip(&file).put(rig),
+                            Err(err) => {
+                                ui.colored_label(theme::palette(ui.ctx()).error, err);
+                            }
                         }
                     }
+                    button.context_menu(|ui| {
+                        if ui.button(format!("{} Delete", icons::TRASH)).clicked() {
+                            delete = Some(path.clone());
+                            ui.close();
+                        }
+                    });
                 }
-                button.context_menu(|ui| {
-                    if ui.button(format!("{} Delete", icons::TRASH)).clicked() {
-                        delete = Some(path.clone());
-                        ui.close();
-                    }
-                });
-            }
-        });
+            });
+        }
+        if !library.is_empty() {
+            posed = self.clip.pose_scope.keep(rig, selection, library);
+        }
         let mut save = false;
         ui.horizontal(|ui| {
             let field = ui.add(
@@ -981,7 +1047,11 @@ impl AnimationStudio {
         });
         let name = axcenity_anim::files::file_safe(self.clip.pose_name.trim());
         if save && !name.is_empty() {
-            let path = format!("{POSES_FOLDER}/{name}{}", axcenity_anim::CLIP_EXTENSION);
+            let category = category_of(rig, selection);
+            let path = format!(
+                "{POSES_FOLDER}/{category}/{name}{}",
+                axcenity_anim::CLIP_EXTENSION
+            );
             let before = std::fs::read_to_string(project.join(&path)).ok();
             let after = NamedPose::take(rig, pose, selection).to_clip().to_json();
             if axcenity_anim::files::write_file(&project.join(&path), &after).is_ok() {

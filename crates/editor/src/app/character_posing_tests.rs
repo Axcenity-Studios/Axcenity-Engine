@@ -427,7 +427,7 @@ fn mirror_flips_a_raised_arm_and_a_saved_pose_is_a_file_that_puts_it_back() {
             .unwrap();
     }
     let ctx = theme::test_context();
-    let size = egui::vec2(1400.0, 1100.0);
+    let size = egui::vec2(1400.0, 1300.0);
     let frame = |app: &mut EditorApp, events: Vec<egui::Event>| {
         let mut output = None;
         for events in [events, Vec::new()] {
@@ -489,27 +489,60 @@ fn mirror_flips_a_raised_arm_and_a_saved_pose_is_a_file_that_puts_it_back() {
         "and the left is down"
     );
 
-    // Save the pose as "Arms", then put it on again after changing it.
+    // Save the pose as "Raised", then put it on again after changing it.
+    // It's saved in the library's folder for the part of the body it's of.
     let field = find(&mut app, "Pose name");
     click_at(&mut app, field);
-    frame(&mut app, vec![egui::Event::Text("Arms".into())]);
+    frame(&mut app, vec![egui::Event::Text("Raised".into())]);
     let at = find(&mut app, "Save pose");
     click_at(&mut app, at);
-    let path = folder.join("assets/animations/Poses/Arms.anim.json");
-    assert!(path.exists(), "saved as a clip in the pose library");
+    let poses = folder.join("assets/animations/Poses");
+    let saved: Vec<_> = std::fs::read_dir(&poses)
+        .unwrap()
+        .flatten()
+        .map(|folder| folder.path().join("Raised.anim.json"))
+        .filter(|path| path.exists())
+        .collect();
+    assert_eq!(saved.len(), 1, "saved as a clip in a library folder");
     assert!(
-        app.history.undo_labels().contains(&"Save pose Arms"),
+        app.history.undo_labels().contains(&"Save pose Raised"),
         "saving it is an undo step: {:?}",
         app.history.undo_labels()
     );
     let at = find(&mut app, " Mirror");
     click_at(&mut app, at);
     assert!(turned(&mut app, "RightUpperArm") < 1e-3);
-    let at = find(&mut app, "Arms");
+    // The selected arm was saved down; Mirror raises it, and the saved
+    // pose puts it down again, leaving the other arm be.
+    assert!(turned(&mut app, "LeftUpperArm") > 0.9);
+    let at = find(&mut app, "Raised");
     click_at(&mut app, at);
     assert!(
-        turned(&mut app, "RightUpperArm") > 0.9,
+        turned(&mut app, "LeftUpperArm") < 1e-3,
         "the saved pose is back"
+    );
+
+    // The built-in T-pose puts both arms out, on any humanoid.
+    let at = find(&mut app, "T-pose");
+    click_at(&mut app, at);
+    assert!(keyed(&app, "LeftUpperArm") && keyed(&app, "RightUpperArm"));
+    let level = |app: &mut EditorApp, upper: &str, hand: &str| {
+        let (studio, assets, world) = (&mut app.animation, &app.assets, &app.world);
+        let pose = studio.preview_bones(assets, world);
+        let rig = studio.keyed_preview_rig().unwrap();
+        let world = rig.world(&pose);
+        let at = |name: &str| world[rig.bone(name).unwrap()].w_axis.truncate();
+        let arm = (at(hand) - at(upper)).normalize();
+        let body = (at("Head") - at("Hips")).normalize();
+        arm.dot(body).abs()
+    };
+    assert!(
+        level(&mut app, "LeftUpperArm", "LeftHand") < 0.05,
+        "left arm level"
+    );
+    assert!(
+        level(&mut app, "RightUpperArm", "RightHand") < 0.05,
+        "right arm level"
     );
 }
 

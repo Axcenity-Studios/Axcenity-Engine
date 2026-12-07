@@ -486,6 +486,8 @@ struct ClipView {
     pose_clipboard: Option<posing::library::NamedPose>,
     /// The name typed for Save pose.
     pose_name: String,
+    /// Which part of the body a pose from the library goes on.
+    pose_scope: posing::body_poses::Scope,
     /// A take clip's bones in its preview: the selected one and its gizmo.
     bones: Poser,
     /// How both previews' gizmos snap and which axes they use, kept while

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Body poses for any humanoid, and poses that go on part of the body"
+details = "The Pose section in the Animation tab now has built-in poses that fit any humanoid: Rest, T-pose, A-pose and Stand for the whole body, Arms down, Hands up and a two-hand aim for the arms, and every hand shape for both hands at once. A Put on menu chooses which part of the body a pose goes on (upper body, lower body, one arm, the hands or the selected bones), so you can take just the arms from a saved pose. Saved poses are kept in folders by the part of the body they cover."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
