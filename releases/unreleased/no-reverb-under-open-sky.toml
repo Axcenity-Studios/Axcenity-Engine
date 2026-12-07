@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "audio"
+title = "The open street no longer sounds like a room"
+details = "Automatic room reverb now fades out wherever there's open sky overhead, so a street between houses and trees stays dry, and trees and bushes no longer count as walls for reverb or for muffling sounds behind them."
+features = ["audio.sound"]
+fixes = []
+introduces_issues = []
+prs = [833]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use axcenity_assets::Assets;
 use axcenity_core::sound::{MAX_WALLS, emitter_part, emitter_position, wall_weight};
 use axcenity_core::{ClassName, InstanceId, Material, Value, Vector3, World};
-use axcenity_physics::QueryParams;
+use axcenity_physics::{QueryParams, RayHit};
 
 /// The most Sounds checked in one frame. With more playing, each is
 /// checked every few frames; the audio glides between counts.
@@ -123,8 +123,7 @@ fn walls_between(
     let mut rays = 0;
     while parts < MAX_WALLS && rays < RAYS_PER_SOUND {
         rays += 1;
-        let Some(hit) = axcenity_physics::raycast(world, assets, listener, direction, &params)
-        else {
+        let Some(hit) = cast_past_plants(world, assets, listener, direction, &params) else {
             break;
         };
         if anchored(world, hit.instance) {
@@ -172,6 +171,58 @@ fn own_object(world: &World, sound: InstanceId) -> Option<InstanceId> {
 }
 
 /// The step from `from` to `to`.
+/// The most plants a ray passes through before it gives up.
+const MOST_PLANTS: usize = 8;
+
+/// Casts `ray` (its length is how far it looks) from `from`, passing
+/// through plants (trees and bushes, `RayHit::plant`): leaves and thin
+/// trunks scatter sound, they don't stop or reflect it like a wall (Paul's
+/// Overgrown Street feedback, 2026-12-07: a street lined with trees rang
+/// like a room). The hit's distance is from `from`. A Terrain's plants
+/// are passed by starting again past them, not by leaving the Terrain out,
+/// so the ground under them is still met.
+pub(crate) fn cast_past_plants(
+    world: &World,
+    assets: &Assets,
+    from: Vector3,
+    ray: Vector3,
+    params: &QueryParams,
+) -> Option<RayHit> {
+    let length = (ray.x * ray.x + ray.y * ray.y + ray.z * ray.z).sqrt();
+    if !length.is_finite() || length <= 1e-6 {
+        return None;
+    }
+    let way = Vector3::new(ray.x / length, ray.y / length, ray.z / length);
+    let mut gone = 0.0;
+    for _ in 0..MOST_PLANTS {
+        let left = length - gone;
+        if left <= 0.0 {
+            return None;
+        }
+        let start = Vector3::new(
+            from.x + way.x * gone,
+            from.y + way.y * gone,
+            from.z + way.z * gone,
+        );
+        let mut hit = axcenity_physics::raycast(
+            world,
+            assets,
+            start,
+            Vector3::new(way.x * left, way.y * left, way.z * left),
+            params,
+        )?;
+        if hit.plant.is_none() {
+            hit.distance += gone;
+            return Some(hit);
+        }
+        gone += hit.distance + PAST_PLANT;
+    }
+    None
+}
+
+/// How far past a plant's surface the next look starts, in units.
+const PAST_PLANT: f32 = 0.05;
+
 fn between(from: Vector3, to: Vector3) -> Vector3 {
     Vector3::new(to.x - from.x, to.y - from.y, to.z - from.z)
 }
