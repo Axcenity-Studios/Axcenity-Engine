@@ -65,6 +65,11 @@ impl BodyShape {
         any.then_some(Self(values))
     }
 
+    /// The `HandSize` slider of the MeshPart `part`: 1 when it isn't set.
+    pub fn hand_size(world: &World, part: InstanceId) -> f32 {
+        Self::read(world, part).map_or(1.0, |shape| shape.get("HandSize"))
+    }
+
     fn get(&self, name: &str) -> f32 {
         BODY_SLIDERS
             .iter()

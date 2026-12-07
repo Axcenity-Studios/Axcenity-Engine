@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "A held Tool stays in the palm whatever the hand's size"
+details = "A Tool's Grip was placed at the wrist, so with the HandSize body slider away from 1 the palm moved but the Tool didn't: a big hand's fingers sank into a pistol and a small one's floated off it, and each hand size needed a hold of its own. The Tool now moves out from the wrist with the palm, so one Grip and one hold fit every hand size."
+features = []
+fixes = []
+introduces_issues = []
+prs = [846]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

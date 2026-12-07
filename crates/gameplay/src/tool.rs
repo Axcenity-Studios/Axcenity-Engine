@@ -320,6 +320,14 @@ fn hand(
         let posed = poses.and_then(|poses| poses.get(&id)).map(|posed| &**posed);
         if let Some(matrix) = axcenity_anim::ragdoll::bone_in_world(world, id, &rig, posed, bone) {
             let (_, rotation, position) = matrix.to_scale_rotation_translation();
+            let size = axcenity_anim::BodyShape::hand_size(world, id);
+            // The posed hand's matrix carries the slider's scale too.
+            let moved = matrix.transform_vector3(palm_growth(&rig, bone, size) / size);
+            let position = if moved.is_finite() {
+                position + moved
+            } else {
+                position
+            };
             return Some(LuaCFrame::new(position, rotation));
         }
     }
@@ -340,6 +348,30 @@ fn hand(
             Quat::IDENTITY,
         ),
     )
+}
+
+/// How far the palm of a hand `size` times as big (the `HandSize` body
+/// slider) is from where it is on the hand as made, in the hand bone's
+/// space: the palm is the middle of the wrist and the bones the hand
+/// carries (the fingers' roots), which the slider moves out from the
+/// wrist. A Tool's Grip is where the wrist goes on a hand as made; this
+/// moves it with the palm, so one grip fits every hand size (weapons grip
+/// finding 9). Nothing for a hand as made.
+fn palm_growth(rig: &axcenity_assets::Rig, hand: usize, size: f32) -> Vec3 {
+    if (size - 1.0).abs() < 1e-4 {
+        return Vec3::ZERO;
+    }
+    let roots: Vec<Vec3> = rig
+        .bones
+        .iter()
+        .filter(|bone| bone.parent == Some(hand))
+        .map(|bone| bone.rest.translation)
+        .collect();
+    if roots.is_empty() {
+        return Vec3::ZERO;
+    }
+    let palm = roots.iter().copied().sum::<Vec3>() / roots.len() as f32 * 0.5;
+    palm * (size - 1.0)
 }
 
 /// Where a Tool is held from: its Grip in the world, else its Handle's
