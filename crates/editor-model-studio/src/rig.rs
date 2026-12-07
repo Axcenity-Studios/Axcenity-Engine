@@ -662,15 +662,38 @@ impl ModelStudio {
         }
     }
 
-    /// Starts painting the active bone's weights on the active object.
-    fn begin_weights(&mut self) -> bool {
-        let Some(doc) = &self.doc else {
-            return false;
-        };
+    /// Starts painting the active bone's weights on the object under the
+    /// brush at `at` (which becomes the active one): a character is several
+    /// objects (body, eyes, clothes), and only painting the one picked
+    /// earlier left a stroke on the body doing nothing. False, saying why,
+    /// when there's no bone to paint or nothing under the brush.
+    fn begin_weights(&mut self, screen: &Screen, at: egui::Pos2) -> bool {
         if self.active_bone().is_none() {
             self.rig.status = Some("Pick a bone to paint its weights".to_owned());
             return false;
         }
+        let Some(doc) = &mut self.doc else {
+            return false;
+        };
+        let ray = screen.ray(at);
+        let under = (0..doc.model.objects.len())
+            .filter(|&index| !doc.model.is_lod_copy(index))
+            .filter_map(|index| {
+                let mesh = doc.model.objects[index].mesh.as_ref()?;
+                Some((index, pick_face(mesh, ray)?.1))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(index, _)| index);
+        let Some(under) = under else {
+            self.rig.status = Some("Put the brush over the model to paint".to_owned());
+            return false;
+        };
+        if doc.active != under {
+            doc.active = under;
+            self.rig.version += 1;
+        }
+        self.rig.status = None;
+        let doc = &*doc;
         let Some(object) = doc.model.objects.get(doc.active) else {
             return false;
         };
@@ -771,7 +794,10 @@ impl ModelStudio {
     /// A whole weight stroke through `points` in the 3D view.
     #[cfg(any(test, feature = "test-support"))]
     pub fn weight_stroke(&mut self, screen: &Screen, points: &[egui::Pos2]) -> bool {
-        if !self.begin_weights() {
+        let Some(&first) = points.first() else {
+            return false;
+        };
+        if !self.begin_weights(screen, first) {
             return false;
         }
         for &at in points {
@@ -840,8 +866,8 @@ impl ModelStudio {
         }
         if mode == Some(Mode::Weights) && !modifiers.command {
             if pressed && over && self.rig.stroke.is_none() {
-                if self.begin_weights()
-                    && let Some(at) = pointer
+                if let Some(at) = pointer
+                    && self.begin_weights(screen, at)
                 {
                     self.weight_dab(screen, at);
                 }
