@@ -8,6 +8,7 @@
 //! Defaults: 10 seconds, `local/xr/probe.xrtake`. The take is solved onto
 //! the engine's human (`assets/characters/human/Humanoid.glb`), calibrated
 //! from the first frame: stand straight and look ahead when it starts.
+//! `--wait-hands` waits until both hands are tracked before the countdown.
 //! `--mirror` also writes `<out>-mirrored.xrtake`: the same recording
 //! mirrored, so a left-handed take becomes right-handed.
 
@@ -28,7 +29,11 @@ fn main() {
         .skip(1)
         .partition(|arg| arg.starts_with("--"));
     let mirror = flags.iter().any(|flag| flag == "--mirror");
-    if let Some(flag) = flags.iter().find(|flag| *flag != "--mirror") {
+    let wait_hands = flags.iter().any(|flag| flag == "--wait-hands");
+    if let Some(flag) = flags
+        .iter()
+        .find(|flag| *flag != "--mirror" && *flag != "--wait-hands")
+    {
         eprintln!("xr-probe: unknown option {flag}");
         std::process::exit(2);
     }
@@ -39,7 +44,7 @@ fn main() {
         .next()
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("local/xr/probe.xrtake"));
-    if let Err(err) = probe(seconds, &out, mirror) {
+    if let Err(err) = probe(seconds, &out, mirror, wait_hands) {
         eprintln!("xr-probe: {err}");
         std::process::exit(1);
     }
@@ -49,7 +54,7 @@ fn yes(on: bool) -> &'static str {
     if on { "yes" } else { "no" }
 }
 
-fn probe(seconds: f64, out: &Path, mirror: bool) -> Result<(), String> {
+fn probe(seconds: f64, out: &Path, mirror: bool, wait_hands: bool) -> Result<(), String> {
     println!("Connecting to the OpenXR runtime...");
     let mut headset = OpenXrHeadset::connect().map_err(|err| err.to_string())?;
     let offer = headset.offer().clone();
@@ -96,6 +101,9 @@ fn probe(seconds: f64, out: &Path, mirror: bool) -> Result<(), String> {
         std::thread::sleep(Duration::from_millis(100));
     }
 
+    if wait_hands {
+        wait_for_hands(&mut headset)?;
+    }
     println!("\nStand straight and look ahead. Recording starts in 3 seconds...");
     std::thread::sleep(Duration::from_secs(3));
     let _ = headset.poll();
@@ -179,6 +187,38 @@ fn write(
         if mirrored { ", mirrored" } else { "" }
     );
     Ok(())
+}
+
+/// Waits (up to 5 minutes) until both hands have been tracked for a
+/// second, so the wearer starts the recording by raising their hands.
+fn wait_for_hands(headset: &mut OpenXrHeadset) -> Result<(), String> {
+    println!("\nWaiting for both hands (up to 5 minutes): raise them in front of the headset.");
+    let waited = Instant::now();
+    let mut since: Option<Instant> = None;
+    let mut note = Instant::now();
+    while waited.elapsed() < Duration::from_secs(300) {
+        for frame in headset.poll() {
+            let both = frame.hands.iter().all(Option::is_some);
+            since = match (both, since) {
+                (true, None) => Some(Instant::now()),
+                (true, kept) => kept,
+                (false, _) => None,
+            };
+            if note.elapsed() > Duration::from_secs(10) {
+                println!("  still waiting: {}", describe(&frame));
+                note = Instant::now();
+            }
+        }
+        if since.is_some_and(|start| start.elapsed() > Duration::from_secs(1)) {
+            println!("Both hands tracked.");
+            return Ok(());
+        }
+        if let Some(err) = headset.status().error {
+            return Err(err);
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    Err("both hands weren't tracked within 5 minutes".to_owned())
 }
 
 /// One line about a frame: head height and what each hand is.
