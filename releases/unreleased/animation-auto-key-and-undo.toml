@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "animation"
+title = "Auto Key starts on, + Key Pose keys the whole pose, and state machine edits can be undone"
+details = "The Animation tab's Record switch is now Auto Key, in a row above the timeline, and it starts on: move something or turn a bone in the preview and it's keyed at the playhead. Beside it, + Key Pose keys everything the clip animates where the preview shows it now, so that frame keeps the whole pose. Every change to a state machine (a new state, a wire, a renamed parameter) is now one undo step, like a clip edit."
+features = ["animation.clips", "animation.state-machines"]
+fixes = []
+introduces_issues = []
+prs = [849]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

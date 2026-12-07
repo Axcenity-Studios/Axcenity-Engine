@@ -158,7 +158,7 @@ impl AnimationStudio {
     }
 
     /// After Animate made the clip at `path` for `object`: follows `object`
-    /// and opens the clip with Record on.
+    /// and opens the clip with Auto Key on.
     pub fn animated(
         &mut self,
         project: &Path,
@@ -172,7 +172,7 @@ impl AnimationStudio {
         self.from_state = None;
         self.open_clip(project, assets, path, world, output);
         self.clip.objects.show_root(world, object);
-        self.clip.record = true;
+        self.clip.auto_key.0 = true;
     }
 
     /// Opens the state machine at `path` and shows it, previewed on `model`
@@ -260,7 +260,6 @@ impl AnimationStudio {
         self.subject = Some(object);
         self.from_state = None;
         self.clip.doc = None;
-        self.clip.record = false;
         self.machine.doc = None;
         let Some(subject) = Subject::of(world, object) else {
             return;

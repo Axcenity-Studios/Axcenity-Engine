@@ -483,6 +483,39 @@ impl ClipDoc {
         Ok(())
     }
 
+    /// Key Pose (the + Key Pose button): keys, at the playhead, every bone the clip's own tracks
+    /// key and every bone turned but not keyed yet, where the preview shows it now. Returns how
+    /// many bones it keyed.
+    pub fn key_pose(&mut self, assets: &Assets) -> Result<usize, String> {
+        let posing = self.pose(assets)?;
+        let rig = posing.rig();
+        let paths = bone_paths(rig);
+        let mut keyed: Vec<String> = self
+            .file
+            .rest
+            .tracks
+            .iter()
+            .filter(|track| track.property == PropertyName::Bone)
+            .map(|track| track.target.clone())
+            .chain(self.pending.iter().map(|(path, _)| path.clone()))
+            .collect();
+        keyed.sort();
+        keyed.dedup();
+        self.pending.clear();
+        self.playing = false;
+        let mut count = 0;
+        for path in keyed {
+            if let Some(bone) = find_bone(rig, &paths, &path)
+                && self.unlocked_path(rig, bone).is_ok()
+                && let Some(transform) = posing.pose.get(bone)
+            {
+                self.key_bone(rig, path, bone_numbers(transform));
+                count += 1;
+            }
+        }
+        Ok(count)
+    }
+
     /// `bone`'s path, if it can be keyed, or why not.
     fn unlocked_path(&self, rig: &Rig, bone: usize) -> Result<String, String> {
         let name = &rig.bones.get(bone).ok_or("there's no such bone")?.name;
