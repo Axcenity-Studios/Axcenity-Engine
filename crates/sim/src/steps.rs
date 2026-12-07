@@ -420,10 +420,16 @@ fn animators(ctx: &mut FrameCtx) {
     let events = sim
         .animators
         .update(&mut sim.world, &sim.assets, ctx.seconds);
+    let heard = !events.is_empty();
     for event in events {
         let (animator, name, args) = event.script_event();
         sim.scripts
             .fire_instance_event(&mut sim.world, animator, name, &args);
+    }
+    if heard {
+        // A handler may have hung a part on a socket (a magazine into the
+        // hand at a clip's event): it's there in this frame, not the next.
+        sim.animators.place_sockets(&mut sim.world);
     }
     let errors = sim.animators.take_errors();
     ctx.io.flush_output();
