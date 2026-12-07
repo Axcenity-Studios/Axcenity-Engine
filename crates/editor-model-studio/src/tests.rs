@@ -424,7 +424,7 @@ fn the_toolbar_fits_the_mode_and_rig_steps_say_why_they_wait() {
     for label in ["Object", "Edit", "Paint", "Sculpt", "Rig", "Mesh", "UV"] {
         assert!(button(&shown, label).is_some(), "{label} in {shown:?}");
     }
-    for label in ["Weights", "Pose", "Bones"] {
+    for label in ["2 Weights", "3 Test Pose", "1 Skeleton"] {
         assert!(button(&shown, label).is_none(), "{label} in Object mode");
     }
     let shown = set(&mut studio, Mode::Paint);
@@ -439,8 +439,8 @@ fn the_toolbar_fits_the_mode_and_rig_steps_say_why_they_wait() {
     // Rig: Bones, Weights and Pose; Weights waits for bones, and says so.
     let shown = set(&mut studio, Mode::Armature);
     assert!(button(&shown, "Mesh").is_none());
-    let weights = *button(&shown, "Weights").expect("Rig shows its steps");
-    assert!(button(&shown, "Bones").is_some() && button(&shown, "Pose").is_some());
+    let weights = *button(&shown, "2 Weights").expect("Rig shows its steps");
+    assert!(button(&shown, "1 Skeleton").is_some() && button(&shown, "3 Test Pose").is_some());
     let shown = frames(&ctx, &mut studio, click(weights));
     assert_eq!(studio.doc.as_ref().unwrap().mode, Mode::Armature);
     assert!(
@@ -459,7 +459,7 @@ fn the_toolbar_fits_the_mode_and_rig_steps_say_why_they_wait() {
             .any(|(text, _)| text.contains("Add bones first"))
     );
     // Rig stays lit while its steps change.
-    assert!(button(&shown, "Bones").is_some());
+    assert!(button(&shown, "1 Skeleton").is_some());
 }
 
 /// Each mode that needs something says what, and Object and Rig never
