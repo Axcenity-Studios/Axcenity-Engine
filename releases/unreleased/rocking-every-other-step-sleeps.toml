@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "physics"
+title = "A dropped pistol made of several collision pieces settles"
+details = "A MeshPart colliding as several `_COL` pieces could still creep a few millimetres a second after it landed and never sleep: its pieces rocked it fast at every other step, and each fast step started its sleep count again. A body that has stayed in place for a second now counts those steps as slow until it moves away, so it sleeps; it is a body like any other again as soon as something moves it."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

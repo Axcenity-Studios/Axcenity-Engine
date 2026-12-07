@@ -13,7 +13,9 @@
 //! moved. One that has stayed within [`DRIFT`] of that pose for
 //! [`SECONDS`] has been still all that time, whatever its speed at single
 //! steps said, and is told so: rapier then puts its island to sleep at its
-//! next slow step, as for any body at rest. A body that keeps moving, even
+//! next slow step, as for any body at rest. Until it leaves its place, its
+//! sleep speed is held at [`STILL_SLEEP_SPEED`], so a body fast at every
+//! other step (rocking in place) isn't started again at each fast one. A body that keeps moving, even
 //! slowly (more than half rapier's sleep speed on average), leaves its
 //! pose behind and is left to rapier alone.
 
@@ -40,6 +42,13 @@ pub(crate) const DRIFT: f32 = SLEEP_SPEED * 0.5 * SECONDS;
 /// can't.
 pub(crate) const SECONDS: f32 = 1.0;
 
+/// The sleep speed (units a second at a body's farthest point) a body
+/// [`Rest`] has found still is held to while it stays still: well over
+/// the 0.4 to 0.46 the weapons library's pistol showed at its fast steps,
+/// so those no longer start rapier's count again. It is given back the
+/// step the body leaves its place.
+const STILL_SLEEP_SPEED: f32 = 1.0;
+
 /// Where an awake body last moved, and how long it has stayed near there.
 #[derive(Clone, Copy)]
 struct Anchor {
@@ -47,6 +56,8 @@ struct Anchor {
     at: Vec3,
     rotation: Quat,
     seconds: f32,
+    /// Its own sleep speed, while [`STILL_SLEEP_SPEED`] stands in for it.
+    raised: Option<f32>,
 }
 
 /// The awake bodies' anchors, by their handles' index (handles are dense,
@@ -99,14 +110,39 @@ impl Rest {
                     activation.time_since_can_sleep = activation
                         .time_since_can_sleep
                         .max(activation.time_until_sleep);
+                    // Marking it ready isn't enough for a body that is fast
+                    // at every other step, as the weapons library's
+                    // three-piece pistol was (finding 6, re-tested at engine
+                    // aaa76e48e: a 2-step rock about 0.6 rad/s, then 0.05):
+                    // rapier starts its count again at each fast step, so
+                    // its island never sleeps. While it stays still, its
+                    // fast steps count as slow.
+                    if let Some(anchor) = slot.as_mut()
+                        && anchor.raised.is_none()
+                    {
+                        anchor.raised = Some(activation.normalized_linear_threshold);
+                        activation.normalized_linear_threshold = activation
+                            .normalized_linear_threshold
+                            .max(STILL_SLEEP_SPEED);
+                    }
                 }
                 Some(_) => {}
                 None => {
+                    if let Some(Anchor {
+                        generation: same,
+                        raised: Some(speed),
+                        ..
+                    }) = *slot
+                        && same == generation
+                    {
+                        bodies[handle].activation_mut().normalized_linear_threshold = speed;
+                    }
                     *slot = Some(Anchor {
                         generation,
                         at,
                         rotation,
                         seconds: 0.0,
+                        raised: None,
                     })
                 }
             }
