@@ -23,7 +23,7 @@ Testing is **local**: GitHub Actions runs only for release tags and CI only by h
 | Editor drawing tests | egui harness with `theme::test_context()`; PNGs to `AXCENITY_SNAPSHOTS` for inspection | same |
 | README pictures (ignored, desktop GPU) | `readme_shots.rs`: the whole editor on a real project, and ray traced game frames through the Render Movie job, from `scripts/readme/plan.json`; `scripts/readme/build.py` frames them in the Hub's look | `scripts/readme/README.md` |
 | Golden and drift tests | Frame order (`sim/src/golden.rs`), definitions file up to date, frame-loop doc table, example round trips | same |
-| Game tests | `tests/**/*.spec.lua` in projects, each `it` in a fresh headless `TestGame` | `axcenity-test <project>` (JUnit with `--junit`), editor Tests panel |
+| Game tests | `tests/**/*.spec.lua` in projects, each `it` in a fresh headless `TestGame` (`Test.afterFrame()` reads the frame after Animators and Tool placement) | `axcenity-test <project>` (JUnit with `--junit`), editor Tests panel |
 | Headless server | `crates/server/tests/headless.rs` runs the real binary | nextest; `check-platform` with no display |
 | Benchmarks and micro-benchmarks | `#[ignore]` tests and `--bench` | [Benchmarking](../Performance/Benchmarking.md) |
 | Security | Seeded fuzz loops for decoders (`net` `decode_fuzz_tests`, `shield_fuzz_tests`, `collab` `wire_fuzz_tests`; `AXCENITY_FUZZ_ROUNDS`), sandbox, archive, identity and Shield abuse tests; the boundaries and hunts in [Security testing](Security-Testing.md) | `python scripts/security-check.py tests` |

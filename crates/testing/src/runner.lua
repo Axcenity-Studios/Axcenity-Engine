@@ -217,6 +217,15 @@ function Test.step(seconds)
 	return task.wait(seconds or 0)
 end
 
+-- Waits for the end of this frame (the next, if it has ended): after the
+-- Animators, the held Tools' placement, the hands' reach and LocalScripts'
+-- render step, so what's read then is where the frame draws it. Code
+-- after `Test.step` runs earlier, before the frame places held Tools.
+-- Returns the frame's seconds.
+function Test.afterFrame()
+	return host.after_frame():Wait()
+end
+
 -- Holds a key, mouse button or input action for `seconds`, or for one
 -- frame without.
 function Test.press(input, seconds)
