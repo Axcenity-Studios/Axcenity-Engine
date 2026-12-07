@@ -33,6 +33,7 @@ use crate::screen::Screen;
 use crate::theme::{self, icons};
 
 pub mod hands;
+pub mod library;
 mod regions;
 mod tree;
 

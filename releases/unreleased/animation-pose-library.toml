@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Copy, paste and mirror poses, and keep a pose library"
+details = "The Animation tab's inspector has a Pose section. Copy and Paste move the selected bones' pose (or the whole pose) to another moment or another clip, Mirror flips the pose left to right, and To other side copies one side of the body onto the other. Save pose keeps a pose in the project's pose library (assets/animations/Poses, as ordinary one-key clips), to put back on with a click."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = [852]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

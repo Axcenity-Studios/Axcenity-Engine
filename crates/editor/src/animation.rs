@@ -465,6 +465,10 @@ struct ClipView {
     auto_key: AutoKey,
     /// The Hands panel in the inspector: which hand it shows.
     hands: axcenity_editor_tools::posing::hands::HandsPanel,
+    /// The pose Copy took, for Paste, kept while the editor runs.
+    pose_clipboard: Option<posing::library::NamedPose>,
+    /// The name typed for Save pose.
+    pose_name: String,
     /// A take clip's bones in its preview: the selected one and its gizmo.
     bones: Poser,
     /// How both previews' gizmos snap and which axes they use, kept while
