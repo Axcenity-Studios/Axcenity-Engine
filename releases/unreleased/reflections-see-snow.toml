@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Ray traced reflections show the ground lit and snowy, and fade out softly"
+details = "A glossy upright surface (a painted fence, a car's door, a window) no longer shows the ground at its foot as black: ray traced reflections lit the ground they found as if it stood upright, facing away from the sun, and without the snow lying on it. They now light it as the ground and lay the snow on it. And they fade into the reflection probes over a longer distance, so where they end isn't seen as a line that moves along with the camera."
+features = ["renderer.global-illumination", "renderer.weather"]
+fixes = []
+introduces_issues = []
+prs = [837]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

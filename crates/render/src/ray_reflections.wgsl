@@ -58,6 +58,35 @@ fn reflect_blocked(origin: vec3<f32>, direction: vec3<f32>, distance: f32) -> bo
     return hit.kind != RAY_QUERY_INTERSECTION_NONE;
 }
 
+// Which way a surface a ray along `direction` hit most likely faces. Rays
+// don't give the hit's normal, and facing straight back along the ray lit
+// the ground a glossy wall or fence mirrors as if it stood upright: a ray
+// leaving a wall goes out nearly level, so the ground it met faced away
+// from the sun and the fence was black at its foot. A ray going down most
+// likely meets what faces up (the ground, a roof), one level or rising
+// what stands (a wall, facing back the way the ray came).
+fn reflect_hit_facing(direction: vec3<f32>) -> vec3<f32> {
+    let level = vec3<f32>(-direction.x, 0.0, -direction.z);
+    let standing = select(-direction, normalize(level), dot(level, level) > 1e-6);
+    let lying = smoothstep(0.02, 0.2, -direction.y);
+    return normalize(mix(standing, vec3<f32>(0.0, 1.0, 0.0), lying));
+}
+
+// What a hit at `position` facing `n` is covered with: the rays have no
+// snow (it's lifted and whitened as each pixel is drawn), so a hit on snowy
+// ground came out as the dark earth under it.
+fn reflect_hit_snow(position: vec3<f32>, n: vec3<f32>, color: vec3<f32>) -> vec3<f32> {
+    let cover = frame.weather.y;
+    if cover <= 0.0 || n.y <= 0.0 {
+        return color;
+    }
+    let up = n.y;
+    let share = weather_sample(position).z;
+    let lying = snow_lying(position.xz, up, cover)
+        * weather_patches(position.xz, min(share, 1.0), SNOW_PATCH_EDGE);
+    return mix(color, SNOW_COLOR, lying);
+}
+
 // The light leaving a surface at `position` facing `n` of `color` (linear).
 fn reflect_hit_light(position: vec3<f32>, n: vec3<f32>, color: vec3<f32>) -> vec3<f32> {
     let lift = n * reflections.settings.z;
@@ -144,13 +173,18 @@ fn cs_trace_reflections(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     let glow = reflection_surfaces[surface + 1u].rgb;
     let position = origin + direction * hit.t;
-    // Rays don't give the triangle's own normal: a hit faces back along
-    // the ray.
+    // Rays don't give the triangle's own normal (`reflect_hit_facing`).
+    let facing = reflect_hit_facing(direction);
+    let covered = reflect_hit_snow(position, facing, color.rgb);
     let light = fogged(frame.fog, origin, position,
-        glow + reflect_hit_light(position, -direction, color.rgb));
+        glow + reflect_hit_light(position, facing, covered));
     // Fading out toward the ray tracing distance, where the probes take
-    // over.
-    let weight = 1.0 - smoothstep(reach * 0.85, reach, distance);
+    // over: over the far half of it, so the edge isn't seen as a line that
+    // walks along with the camera, and for a long ray toward its end too,
+    // so what a ray only just reaches doesn't pop in and out as the
+    // camera moves.
+    let weight = (1.0 - smoothstep(reach * 0.5, reach, distance))
+        * (1.0 - smoothstep(reach * 0.7, reach, hit.t));
     let kept = min(max(light, vec3<f32>(0.0)), vec3<f32>(60000.0));
     traced_reflections[out] = vec2<u32>(pack2x16float(kept.rg),
         pack2x16float(vec2<f32>(kept.b, weight)));

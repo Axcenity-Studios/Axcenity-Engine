@@ -3219,6 +3219,7 @@ impl ScenePipeline {
                     11 => wgpu::BindingResource::Sampler(&self.environment.sampler),
                     12 => wgpu::BindingResource::TextureView(sky_image),
                     16 => self.light_probes.buffer().as_entire_binding(),
+                    19 => self.weather_field.as_entire_binding(),
                     _ => unreachable!("frame binding {binding} isn't offered on its own"),
                 },
             })
@@ -3387,7 +3388,7 @@ impl ScenePipeline {
         let ray_reflections_group = self
             .ray_reflections
             .as_ref()
-            .map(|pass| self.frame_subset(&pass.frame_layout, &ray_gi::FRAME_BINDINGS));
+            .map(|pass| self.frame_subset(&pass.frame_layout, &ray_reflections::FRAME_BINDINGS));
         if let Some(pass) = &mut self.ray_reflections {
             pass.frame_group = ray_reflections_group;
         }
