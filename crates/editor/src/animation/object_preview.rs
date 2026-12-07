@@ -364,6 +364,58 @@ impl ObjectPreview {
         poses
     }
 
+    /// The parts a hand of the root can hold or touch, as placed this
+    /// frame: every MeshPart in the preview but the root that isn't fitted
+    /// to the body like clothing (one with no skeleton, or with an Animator
+    /// of its own, as a held prop has).
+    pub fn held_parts(&self, assets: &Assets) -> Vec<InstanceId> {
+        let Some(root) = self.root else {
+            return Vec::new();
+        };
+        let world = &self.posed;
+        world
+            .descendants_iter(world.workspace())
+            .filter(|&id| id != root)
+            .filter(|&id| {
+                let Some(part) = world.get(id).filter(|i| i.class() == ClassName::MeshPart) else {
+                    return false;
+                };
+                let own_animator = part.children().iter().any(|&child| {
+                    world
+                        .get(child)
+                        .is_some_and(|c| c.class() == ClassName::Animator)
+                });
+                let skinned = part
+                    .property("MeshId")
+                    .and_then(Value::as_str)
+                    .and_then(|mesh| assets.model_blocking(mesh))
+                    .is_some_and(|model| model.rig.is_some());
+                own_animator || !skinned
+            })
+            .collect()
+    }
+
+    /// Whether the line from `a` to `b` (in the world) passes through one
+    /// of `parts` as placed this frame.
+    pub fn line_meets(&self, assets: &Assets, parts: &[InstanceId], a: Vec3, b: Vec3) -> bool {
+        let length = a.distance(b);
+        if parts.is_empty() || length <= 0.0 {
+            return false;
+        }
+        let ray = axcenity_scene::Ray {
+            origin: a,
+            direction: (b - a) / length,
+        };
+        axcenity_scene::ray_parts(
+            &self.posed,
+            assets,
+            &axcenity_scene::Poses::new(),
+            parts,
+            ray,
+        )
+        .is_some_and(|hit| hit.hit.distance <= length)
+    }
+
     /// The root's bones as posed.
     pub fn bone_pose(&self) -> Option<&[BoneTransform]> {
         self.skeleton.as_ref().map(|(_, pose)| &pose[..])
