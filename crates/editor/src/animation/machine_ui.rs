@@ -45,20 +45,21 @@ impl AnimationStudio {
                     });
             });
         } else {
-            if !self.machine.hide_inspector {
-                let room = ui.available_width();
-                egui::Panel::right("state machine inspector")
-                    .resizable(true)
-                    .default_size(320.0)
-                    .max_size(room * 0.5)
-                    .show(ui, |ui| {
-                        egui::ScrollArea::vertical()
-                            .id_salt("state machine inspector scroll")
-                            .show(ui, |ui| {
-                                self.controller_inspector(ui, project, assets, output)
-                            })
-                    });
-            }
+            let mut open = self.docked.panels.right;
+            panels::panel(
+                ui,
+                Edge::Right,
+                "state machine inspector",
+                &mut open,
+                |ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("state machine inspector scroll")
+                        .show(ui, |ui| {
+                            self.controller_inspector(ui, project, assets, output)
+                        })
+                },
+            );
+            self.docked.panels.right = open;
             let mut graph_rect = egui::Rect::NOTHING;
             egui::CentralPanel::default().show(ui, |ui| {
                 graph_rect = ui.max_rect();
@@ -163,16 +164,10 @@ impl AnimationStudio {
                     doc.view.show_all_wires = !doc.view.show_all_wires;
                 }
             }
-            if !stacked
-                && widgets::icon_button(
-                    ui,
-                    icons::SLIDERS,
-                    "Show or hide the inspector",
-                    !self.machine.hide_inspector,
-                )
-                .clicked()
-            {
-                self.machine.hide_inspector = !self.machine.hide_inspector;
+            if !stacked {
+                self.docked
+                    .panels
+                    .toggles(ui, &[(Edge::Right, "the settings")]);
             }
             if let Some(path) = &open {
                 ui.menu_button(icons::DOTS_THREE, |ui| asset_menu(ui, path, &mut pick));

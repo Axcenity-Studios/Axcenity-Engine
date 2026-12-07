@@ -136,16 +136,9 @@ impl AnimationStudio {
         if let Some(subject) = &subject {
             self.read_outline(project, subject);
         }
-        // Show what's open if the view's own document isn't (Sequencer stays open).
-        self.view = match self.view {
-            View::Clip if self.clip.doc.is_none() && self.machine.doc.is_some() => {
-                View::StateMachine
-            }
-            View::StateMachine if self.machine.doc.is_none() && self.clip.doc.is_some() => {
-                View::Clip
-            }
-            view => view,
-        };
+        // A view whose own document isn't open shows its start screen
+        // (Animate: clips to open or make; Logic: New state machine), never
+        // the other view: a header button always goes where it says.
         if self.view != View::Clip {
             self.clip.drawn = None;
         }
@@ -158,19 +151,15 @@ impl AnimationStudio {
             })
             .inner;
         if !narrow && let Some(subject) = &subject {
-            let room = ui.available_width();
-            let clicked = egui::Panel::left("animation outline")
-                .resizable(true)
-                .default_size(OUTLINE_WIDTH)
-                .max_size(room * 0.35)
-                .show(ui, |ui| {
-                    egui::ScrollArea::vertical()
-                        .id_salt("animation outline scroll")
-                        .show(ui, |ui| self.outline(ui, subject))
-                        .inner
-                })
-                .inner;
-            go = go.or(clicked);
+            let mut open = self.docked.outline;
+            let clicked = panels::panel(ui, Edge::Left, "animation outline", &mut open, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("animation outline scroll")
+                    .show(ui, |ui| self.outline(ui, subject))
+                    .inner
+            });
+            self.docked.outline = open;
+            go = go.or(clicked.flatten());
         }
         if let Some(pick) = pick {
             self.act(pick, project, assets, world, output, &mut actions);
@@ -209,8 +198,12 @@ impl AnimationStudio {
                             ui.horizontal(|ui| {
                                 ui.add_space(theme::space::M);
                                 ui.vertical(|ui| {
-                                    started =
-                                        empty_state(ui, animatable.as_ref(), &self.start);
+                                    started = empty_state(
+                                        ui,
+                                        animatable.as_ref(),
+                                        &self.start,
+                                        self.view == View::StateMachine,
+                                    );
                                 });
                             });
                         });
@@ -296,6 +289,9 @@ impl AnimationStudio {
             Some(Started::New(New::PropertyClip)) => {
                 self.new_property_clip_dialog(subject.as_ref());
             }
+            Some(Started::New(New::StateMachine)) => {
+                self.dialog = Some(new_controller_dialog(subject.as_ref()));
+            }
             Some(Started::New(_)) => {}
             Some(Started::Open(path)) => {
                 self.act(
@@ -349,6 +345,19 @@ impl AnimationStudio {
         let mut go = None;
         let mut new = None;
         let pick = responsive::toolbar(ui, |ui| {
+            // The outline's button, where a left panel's always is.
+            if !narrow && subject.is_some() {
+                let open = &mut self.docked.outline;
+                let tip = if *open {
+                    "Collapse the outline of clips and states (or drag its edge closed)"
+                } else {
+                    "Show the outline of clips and states"
+                };
+                if widgets::icon_button(ui, icons::TREE_VIEW, tip, *open).clicked() {
+                    *open = !*open;
+                }
+                ui.separator();
+            }
             // Unified workspace mode sub-tabs: Rig | Animate | Logic | Sequencer
             if ui
                 .selectable_label(self.view == View::Rig, format!("{} Rig", icons::BONE))
@@ -370,6 +379,13 @@ impl AnimationStudio {
                 .clicked()
             {
                 self.view = View::Clip;
+                // Nothing open: open the followed object's own clip.
+                if self.clip.doc.is_none()
+                    && let Some(animation) =
+                        subject.and_then(|s| s.animations.iter().find(|a| !a.clip.is_empty()))
+                {
+                    go = Some(Go::Animation(animation.clip.clone()));
+                }
             }
             if ui
                 .selectable_label(

@@ -573,6 +573,11 @@ impl Default for HandsPanel {
 }
 
 impl HandsPanel {
+    /// Forgets the last note, as another clip opens.
+    pub fn clear_note(&mut self) {
+        self.note = None;
+    }
+
     /// The panel for `rig` posed at `pose`: a tab per hand, the hand
     /// shapes, a Curl and Spread for the whole hand and for each finger,
     /// and Mirror to the other hand. Returns the finger bones it posed and

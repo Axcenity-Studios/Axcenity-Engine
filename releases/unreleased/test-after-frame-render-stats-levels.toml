@@ -1,5 +1,5 @@
 category = "feature"
-subsystem = "testing"
+subsystem = "editor"
 title = "Game tests can wait for the end of a frame, and render_stats lists levels of detail"
 details = "A spec's `task.wait` resumes before the Animators and Tool placement run, so a test read a held weapon one frame late. `Test.afterFrame()` waits until the frame has finished, after the hands' reach and the render step. The `render_stats` AI connection tool takes `ids`: for each MeshPart it gives the level of detail drawn, the one its size and DetailScale pick, its size on screen, its distance and its triangles at each level, with or without the editor window. The LOD Inspector now counts DetailScale too."
 features = []

@@ -815,6 +815,9 @@ impl ObjectPreview {
         assets: &Assets,
         settings: &PoseSettings,
     ) -> Option<PreviewEvent> {
+        // Posed as Play poses it first, so a prop a hand holds is picked
+        // and handled where it's drawn (in the hand), not where it was.
+        let poses = self.staged(assets);
         let screen = Screen::new(self.camera(), rect);
         let tool = self.tool;
         let mut event = self
@@ -985,7 +988,6 @@ impl ObjectPreview {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
         }
 
-        let poses = self.staged(assets);
         let list = axcenity_scene::build_draw_list_posed(
             &self.posed,
             assets,
