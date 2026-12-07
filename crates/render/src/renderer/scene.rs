@@ -3943,10 +3943,13 @@ impl ScenePipeline {
         // skirt's after them (the mesh's own are the same, so nothing built
         // from the old buffer is out of date).
         for made in self.skirts.made() {
-            if let Some(Cached { gpu: Some(gpu), .. }) = self.custom_meshes.get_mut(&made.key)
-                && gpu.version == made.version
-                && made.indices.len() > gpu.index_count as usize
-            {
+            let Some(Cached { gpu: Some(gpu), .. }) = self.custom_meshes.get_mut(&made.key) else {
+                continue;
+            };
+            if gpu.version != made.version {
+                continue;
+            }
+            if made.indices.len() > gpu.index_count as usize {
                 gpu.indices = index_buffer(
                     &self.device,
                     "mesh",
@@ -3957,6 +3960,7 @@ impl ScenePipeline {
                     .mesh_bytes
                     .count(gpu.vertices.size() + gpu.indices.size());
             }
+            super::gpu::add_ledges(&self.device, &self.mesh_bytes, gpu, &made.ledges);
         }
         // Terrain chunks and painted terrain water meshes are small and rebuilt
         // live as the camera moves or the user paints: each goes up right away,

@@ -95,6 +95,26 @@ const FOLIAGE_CORNERS: u32 = 4294967294u;
 // shade mask (below 0).
 const NO_FOLIAGE: vec4<f32> = vec4<f32>(1.0, -1.0, 1.0, -1.0);
 
+// `skin.y` of an item at rest whose corners' ledge widths are in the same
+// table (`corner_ledge`). Must match `LEDGES` in renderer/foliage.rs.
+const LEDGE_CORNERS: u32 = 4294967293u;
+
+// Whether an instance's `skin` has it at rest: not posed (0), or at rest
+// with its corners' data in the table.
+fn at_rest(skin: vec2<u32>) -> bool {
+    return skin.y == 0u || skin.y == FOLIAGE_CORNERS || skin.y == LEDGE_CORNERS;
+}
+
+// How wide the ledge corner `index` lies on is across the mesh's X and Z,
+// in its own units (renderer/snow_caps.rs's `ledges`), or as wide as can
+// be for an item without the data.
+fn corner_ledge(index: u32, skin: vec2<u32>) -> vec2<f32> {
+    if skin.y != LEDGE_CORNERS {
+        return vec2<f32>(65504.0);
+    }
+    return unpack2x16float(foliage_corners[skin.x + index]);
+}
+
 // Corner `index`'s foliage data, as its instance's `skin` finds it, or
 // `NO_FOLIAGE`.
 fn corner_foliage(index: u32, skin: vec2<u32>) -> vec4<f32> {
@@ -139,7 +159,7 @@ struct Posed {
 // (`skin.y` not 0: posed this frame, from corner `skin.x`), or at rest.
 fn pose_corner(index: u32, skin: vec2<u32>, rest_position: vec3<f32>, rest_normal: vec3<f32>,
     tangent: vec3<f32>) -> Posed {
-    if skin.y == 0u || skin.y == FOLIAGE_CORNERS {
+    if at_rest(skin) {
         return Posed(rest_position, rest_normal, tangent);
     }
     let at = skin.x + index;
@@ -291,9 +311,8 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
     let moves = instance.sway.z > 0.0 || fract(instance.sway.w) > 0.0;
     out.hangs = select(0.0, 1.0, instance.sway.y < 0.0 && moves);
     out.rise = 0.0;
-    let at_rest = instance.skin.y == 0u || instance.skin.y == FOLIAGE_CORNERS;
     if frame.weather.y > 0.0 && frame.weather.z > 0.0 && instance.base_color.a >= 1.0
-        && instance.surface.z <= 0.0 && !moves && at_rest
+        && instance.surface.z <= 0.0 && !moves && at_rest(instance.skin)
         && item_role(instance.sway.w) != ROLE_DECAL {
         let facing = world_normal / max(length(world_normal), 1e-6);
         // No taller than the item is narrow: snow on a picket or a post top
@@ -302,8 +321,15 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
         let across = 0.5 * vec2<f32>(
             abs(instance.model_0.x) + abs(instance.model_1.x) + abs(instance.model_2.x),
             abs(instance.model_0.z) + abs(instance.model_1.z) + abs(instance.model_2.z));
+        // Nor taller than a share of how narrow the ledge it lies on is
+        // (`corner_ledge`, its widths in the mesh's units times the item's
+        // stretch along them): a windowsill on a house drawn as one model
+        // takes a thin cap, not the roof's slab (`SNOW_LEDGE_ROOM`).
+        let ledge = corner_ledge(vertex.index, instance.skin)
+            * vec2<f32>(length(instance.model_0.xyz), length(instance.model_2.xyz));
         out.rise = min(snow_cap(world_position.xyz, facing.y),
-            SNOW_CAP_ROOM * 2.0 * min(across.x, across.y));
+            min(SNOW_CAP_ROOM * 2.0 * min(across.x, across.y),
+                SNOW_LEDGE_ROOM * min(ledge.x, ledge.y)));
         world_position.y += out.rise;
     }
     out.clip_position = select(frame.view_proj * world_position, FALLEN,
@@ -1702,7 +1728,7 @@ struct MotionOut {
 // it is now), `FOLIAGE_CORNERS` for one at rest with foliage data, else 2
 // more than its first corner in last frame's posed corners.
 fn previous_corner(index: u32, skin: vec2<u32>, rest: vec3<f32>) -> vec3<f32> {
-    if skin.y == 0u || skin.y == FOLIAGE_CORNERS {
+    if at_rest(skin) {
         return rest;
     }
     if skin.y == 1u {

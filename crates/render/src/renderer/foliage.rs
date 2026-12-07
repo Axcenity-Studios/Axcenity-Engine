@@ -35,6 +35,27 @@ pub(super) const FOLIAGE_BINDING: u32 = 20;
 /// shader.wgsl.
 pub(super) const FOLIAGE: u32 = u32::MAX - 1;
 
+/// `InstanceRaw::skin[1]` of an item drawn at rest whose corners' ledge
+/// widths (`snow_caps::ledges`, [`GpuMesh::ledges`]) start at `skin[0]`
+/// in the same table. Must match `LEDGE_CORNERS` in shader.wgsl.
+pub(super) const LEDGES: u32 = u32::MAX - 2;
+
+/// The `skin[1]` that marks an item whose corners' data is in the table:
+/// [`FOLIAGE`] or [`LEDGES`].
+pub(super) fn at_rest_with_data(mark: u32) -> bool {
+    mark == FOLIAGE || mark == LEDGES
+}
+
+/// The buffer of `gpu`'s that goes in the table, and the mark its items
+/// get: its foliage data, else its ledge widths.
+fn table_data(gpu: &GpuMesh) -> Option<(&wgpu::Buffer, u32)> {
+    match (&gpu.foliage, &gpu.ledges) {
+        (Some(foliage), _) => Some((foliage, FOLIAGE)),
+        (None, Some(ledges)) => Some((ledges, LEDGES)),
+        (None, None) => None,
+    }
+}
+
 /// The table grows in steps of this many bytes.
 const STEP: u64 = 1 << 20;
 
@@ -90,6 +111,8 @@ struct Place {
     first: u32,
     corners: u32,
     version: u64,
+    /// [`FOLIAGE`] or [`LEDGES`]: what its words are.
+    mark: u32,
 }
 
 /// The frame's table of foliage data: each mesh some view draws, copied in
@@ -127,18 +150,29 @@ impl FoliageTable {
         &self.buffer
     }
 
-    /// Where `key`'s data starts this frame, if it was taken up.
+    /// Where `key`'s foliage data starts this frame, if it was taken up
+    /// (not its ledge widths: only the sway reads the table where this is
+    /// asked).
     pub(super) fn first(&self, key: MeshKey) -> Option<u32> {
-        self.places.get(&key).map(|place| place.first)
+        self.places
+            .get(&key)
+            .filter(|place| place.mark == FOLIAGE)
+            .map(|place| place.first)
+    }
+
+    /// Where `key`'s words start this frame and what they are
+    /// ([`FOLIAGE`] or [`LEDGES`]), if it was taken up.
+    fn entry(&self, key: MeshKey) -> Option<(u32, u32)> {
+        self.places.get(&key).map(|place| (place.first, place.mark))
     }
 
     /// Takes up each mesh of `wanted` (with its corners and version) that
     /// isn't in yet, filling the table afresh if they don't all fit.
-    fn take_up(&mut self, device: &wgpu::Device, wanted: &[(MeshKey, u32, u64)]) {
-        let missing = |places: &FxHashMap<MeshKey, Place>, &(key, corners, version): &_| {
-            places
-                .get(&key)
-                .is_none_or(|place| place.corners != corners || place.version != version)
+    fn take_up(&mut self, device: &wgpu::Device, wanted: &[(MeshKey, u32, u64, u32)]) {
+        let missing = |places: &FxHashMap<MeshKey, Place>, &(key, corners, version, mark): &_| {
+            places.get(&key).is_none_or(|place| {
+                place.corners != corners || place.version != version || place.mark != mark
+            })
         };
         let new: Vec<_> = wanted
             .iter()
@@ -148,10 +182,10 @@ impl FoliageTable {
         if new.is_empty() {
             return;
         }
-        let words: u64 = new.iter().map(|&(_, corners, _)| u64::from(corners)).sum();
+        let words: u64 = new.iter().map(|&(_, corners, ..)| u64::from(corners)).sum();
         if (self.used + words) * 4 <= self.buffer.size() {
-            for (key, corners, version) in new {
-                self.place(key, corners, version);
+            for (key, corners, version, mark) in new {
+                self.place(key, corners, version, mark);
             }
             return;
         }
@@ -161,7 +195,7 @@ impl FoliageTable {
         self.used = 0;
         let all: u64 = wanted
             .iter()
-            .map(|&(_, corners, _)| u64::from(corners))
+            .map(|&(_, corners, ..)| u64::from(corners))
             .sum();
         let most = device.limits().max_storage_buffer_binding_size;
         let size = (all * 4 * 3 / 2).div_ceil(STEP) * STEP;
@@ -170,7 +204,7 @@ impl FoliageTable {
             self.buffer = table_buffer(device, size);
             self.generation += 1;
         }
-        for &(key, corners, version) in wanted {
+        for &(key, corners, version, mark) in wanted {
             if self.places.contains_key(&key) {
                 continue;
             }
@@ -183,11 +217,11 @@ impl FoliageTable {
                 }
                 continue;
             }
-            self.place(key, corners, version);
+            self.place(key, corners, version, mark);
         }
     }
 
-    fn place(&mut self, key: MeshKey, corners: u32, version: u64) {
+    fn place(&mut self, key: MeshKey, corners: u32, version: u64, mark: u32) {
         let first = self.used as u32;
         self.places.insert(
             key,
@@ -195,6 +229,7 @@ impl FoliageTable {
                 first,
                 corners,
                 version,
+                mark,
             },
         );
         self.copies.push((key, first));
@@ -215,11 +250,11 @@ impl FoliageTable {
         mesh: impl Fn(MeshKey) -> Option<&'a GpuMesh>,
     ) {
         let with_data = |key: MeshKey| {
-            mesh(key)
-                .filter(|gpu| gpu.foliage.is_some())
-                .map(|gpu| (key, gpu.vertex_count, gpu.version))
+            mesh(key).and_then(|gpu| {
+                table_data(gpu).map(|(_, mark)| (key, gpu.vertex_count, gpu.version, mark))
+            })
         };
-        let mut wanted: Vec<(MeshKey, u32, u64)> = Vec::new();
+        let mut wanted: Vec<(MeshKey, u32, u64, u32)> = Vec::new();
         let mut seen: FxHashMap<MeshKey, bool> = FxHashMap::default();
         let mut want = |key: MeshKey| {
             *seen.entry(key).or_insert_with(|| match with_data(key) {
@@ -251,10 +286,10 @@ impl FoliageTable {
         self.take_up(device, &wanted);
         let give = |pieces: &mut [Vec<InstanceRaw>], runs: &[(MeshKey, Range<u32>)]| {
             for (key, range) in runs {
-                if let Some(first) = self.first(*key) {
+                if let Some((first, mark)) = self.entry(*key) {
                     for_each_in(pieces, range.clone(), |raw| {
                         if raw.skin == [0, 0] {
-                            raw.skin = [first, FOLIAGE];
+                            raw.skin = [first, mark];
                         }
                     });
                 }
@@ -274,7 +309,7 @@ impl FoliageTable {
         mesh: impl Fn(MeshKey) -> Option<&'a GpuMesh>,
     ) {
         for (key, first) in self.copies.drain(..) {
-            let Some(source) = mesh(key).and_then(|gpu| gpu.foliage.as_ref()) else {
+            let Some((source, _)) = mesh(key).and_then(table_data) else {
                 continue;
             };
             let bytes = source.size();

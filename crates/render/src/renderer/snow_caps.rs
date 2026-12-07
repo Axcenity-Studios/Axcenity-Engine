@@ -48,6 +48,9 @@ pub(super) struct MadeSkirt {
     pub(super) key: u64,
     pub(super) version: u64,
     pub(super) indices: Vec<u32>,
+    /// Its corners' ledge widths ([`ledges`]), empty for a mesh with
+    /// foliage data or no face up.
+    pub(super) ledges: Vec<u32>,
 }
 
 /// Skirts made away from the frame (a renderer whose frames are shown):
@@ -77,7 +80,12 @@ impl Skirts {
             };
             let indices = source.indices();
             let skirt = skirt(&vertices, indices);
-            if skirt.is_empty() {
+            let ledges = if source.foliage().is_empty() {
+                ledges(&vertices, indices)
+            } else {
+                Vec::new()
+            };
+            if skirt.is_empty() && ledges.is_empty() {
                 return;
             }
             let mut all = Vec::with_capacity(indices.len() + skirt.len());
@@ -87,6 +95,7 @@ impl Skirts {
                 key: source.key(),
                 version: source.version(),
                 indices: all,
+                ledges,
             });
         });
     }
@@ -215,6 +224,98 @@ pub(super) fn skirt(vertices: &[Vertex], indices: &[u32]) -> Vec<u32> {
         }
     }
     skirt
+}
+
+/// A face counts as one snow can lie on from this height of its normal up:
+/// lighting.wgsl's `SNOW_CAP_SLOPE.x`.
+const LEDGE_UP: f32 = 0.45;
+
+/// A corner that lies on no face snow can lie on: as wide as a 16-bit
+/// float holds, both ways (`corner_ledge` in shader.wgsl).
+const NO_LEDGE: u32 = 0x7bff_7bff;
+
+/// How wide the ledge each corner lies on is, in the mesh's own units, as
+/// two 16-bit floats in a word (WGSL's `unpack2x16float`): across X in the
+/// low half, across Z in the high. A ledge is a run of faces that face up
+/// far enough to hold snow (from [`LEDGE_UP`]), joined where they share a
+/// corner's place; its width each way is the span of its corners. Corners
+/// on no such face get [`NO_LEDGE`]. Empty for a mesh with no face up.
+///
+/// The snow on an item rises no more than a share of how narrow what it
+/// lies on is (shader.wgsl's `item_vertex`): a house drawn as one model is
+/// as wide as the house, but its windowsills are a hand wide, and the snow
+/// on them stood as tall as on its roof (Paul, 2026-12-07: "Snow
+/// accumulation on windowsills also does not look right and for the most
+/// part should be very minimal").
+pub(super) fn ledges(vertices: &[Vertex], indices: &[u32]) -> Vec<u32> {
+    if indices
+        .iter()
+        .any(|&index| index as usize >= vertices.len())
+    {
+        return Vec::new();
+    }
+    let position = |index: u32| Vec3::from(vertices[index as usize].position);
+    let triangles: Vec<[u32; 3]> = indices
+        .chunks_exact(3)
+        .map(|t| [t[0], t[1], t[2]])
+        .filter(|&[a, b, c]| {
+            let normal = (position(b) - position(a))
+                .cross(position(c) - position(a))
+                .normalize_or_zero();
+            normal.y >= LEDGE_UP
+        })
+        .collect();
+    if triangles.is_empty() {
+        return Vec::new();
+    }
+    // Faces up joined where they share a corner's place: each place's
+    // first face, and a forest of faces (`parent`) merged through it.
+    let mut parent: Vec<u32> = (0..triangles.len() as u32).collect();
+    fn root(parent: &mut [u32], mut at: u32) -> u32 {
+        while parent[at as usize] != at {
+            let up = parent[parent[at as usize] as usize];
+            parent[at as usize] = up;
+            at = up;
+        }
+        at
+    }
+    let mut first_at: FxHashMap<[u32; 3], u32> =
+        FxHashMap::with_capacity_and_hasher(triangles.len() * 2, Default::default());
+    for (face, corners) in triangles.iter().enumerate() {
+        for &corner in corners {
+            let here = *first_at
+                .entry(place(&vertices[corner as usize]))
+                .or_insert(face as u32);
+            let (a, b) = (root(&mut parent, here), root(&mut parent, face as u32));
+            if a != b {
+                parent[a.max(b) as usize] = a.min(b);
+            }
+        }
+    }
+    // Each ledge's span across X and Z.
+    let mut low: FxHashMap<u32, [f32; 2]> = FxHashMap::default();
+    let mut high: FxHashMap<u32, [f32; 2]> = FxHashMap::default();
+    for (face, corners) in triangles.iter().enumerate() {
+        let ledge = root(&mut parent, face as u32);
+        for &corner in corners {
+            let p = position(corner);
+            let l = low.entry(ledge).or_insert([f32::INFINITY; 2]);
+            *l = [l[0].min(p.x), l[1].min(p.z)];
+            let h = high.entry(ledge).or_insert([f32::NEG_INFINITY; 2]);
+            *h = [h[0].max(p.x), h[1].max(p.z)];
+        }
+    }
+    let mut words = vec![NO_LEDGE; vertices.len()];
+    for (face, corners) in triangles.iter().enumerate() {
+        let ledge = root(&mut parent, face as u32);
+        let (l, h) = (low[&ledge], high[&ledge]);
+        let word = u32::from(super::environment::half((h[0] - l[0]).max(1e-4)))
+            | (u32::from(super::environment::half((h[1] - l[1]).max(1e-4))) << 16);
+        for &corner in corners {
+            words[corner as usize] = word;
+        }
+    }
+    words
 }
 
 #[cfg(test)]
@@ -454,5 +555,53 @@ mod tests {
         // A faceted mesh needs three times its own indices at most.
         let (vertices, indices) = cube();
         assert!(skirt(&vertices, &indices).len() <= indices.len() * MOST);
+    }
+
+    /// [`cube`] stretched to `size` and moved to `at`, its corners and
+    /// indices added to `vertices` and `indices`.
+    fn add_box(vertices: &mut Vec<Vertex>, indices: &mut Vec<u32>, size: Vec3, at: Vec3) {
+        let (corners, own) = cube();
+        let first = vertices.len() as u32;
+        vertices.extend(corners.into_iter().map(|mut corner| {
+            corner.position = (Vec3::from(corner.position) * size + at).to_array();
+            corner
+        }));
+        indices.extend(own.into_iter().map(|index| index + first));
+    }
+
+    #[test]
+    fn a_sill_on_a_house_is_as_narrow_as_it_is_and_the_roof_as_wide() {
+        // One model: a house 4 wide and deep, and a sill 2 long and 0.3
+        // deep standing out from its side, as a house drawn whole has.
+        let (mut vertices, mut indices) = (Vec::new(), Vec::new());
+        add_box(
+            &mut vertices,
+            &mut indices,
+            Vec3::new(4.0, 3.0, 4.0),
+            Vec3::ZERO,
+        );
+        add_box(
+            &mut vertices,
+            &mut indices,
+            Vec3::new(2.0, 0.2, 0.3),
+            Vec3::new(0.0, 0.0, 2.15),
+        );
+        let words = ledges(&vertices, &indices);
+        assert_eq!(words.len(), vertices.len());
+        let word = |x: f32, z: f32| {
+            u32::from(super::super::environment::half(x))
+                | (u32::from(super::super::environment::half(z)) << 16)
+        };
+        let top = |first: usize| &words[first + 8..first + 12];
+        // The house's corners are the first 24, the sill's the next; each
+        // box's top is its third face.
+        assert!(top(0).iter().all(|&w| w == word(4.0, 4.0)), "roof");
+        assert!(top(24).iter().all(|&w| w == word(2.0, 0.3)), "sill");
+        // Its sides hold no snow.
+        assert!(words[..8].iter().all(|&w| w == NO_LEDGE));
+        // A mesh with no face up has no ledges; a broken one none either.
+        let (walls, _) = cube();
+        assert!(ledges(&walls, &[0, 1, 2]).is_empty());
+        assert!(ledges(&walls, &[0, 1, 99]).is_empty());
     }
 }

@@ -1108,6 +1108,130 @@ fn thick_snow_stands_on_a_block_as_a_slab_with_sides() {
     assert_eq!(swaying, sky, "a plant keeps its shape");
 }
 
+/// A house and a windowsill as one model, as a house drawn whole is: the
+/// house 4 by 3 by 4 standing on the ground at the origin, and a sill
+/// 0.4 deep and 2 long standing out from its +X wall, its top 1.6 up.
+/// Made in the unit box and stretched by the item's transform
+/// ([`HOUSE_SIZE`]), as a MeshPart's model is.
+struct HouseWithSill {
+    positions: Vec<[f32; 3]>,
+    normals: Vec<[f32; 3]>,
+    indices: Vec<u32>,
+}
+
+const HOUSE_SIZE: Vec3 = Vec3::new(5.0, 3.0, 4.0);
+
+impl HouseWithSill {
+    fn new() -> Self {
+        let mut mesh = Self {
+            positions: Vec::new(),
+            normals: Vec::new(),
+            indices: Vec::new(),
+        };
+        // In the world, then into the unit box the transform stretches.
+        let middle = Vec3::new(0.5, 1.5, 0.0);
+        let to_unit = |p: Vec3| (p - middle) / HOUSE_SIZE;
+        mesh.add_box(
+            to_unit(Vec3::new(-2.0, 0.0, -2.0)),
+            to_unit(Vec3::new(2.0, 3.0, 2.0)),
+        );
+        mesh.add_box(
+            to_unit(Vec3::new(2.0, 1.4, -1.0)),
+            to_unit(Vec3::new(2.4, 1.6, 1.0)),
+        );
+        mesh
+    }
+
+    /// A box from `low` to `high`, four corners a face.
+    fn add_box(&mut self, low: Vec3, high: Vec3) {
+        for axis in 0..3 {
+            for side in [-1.0_f32, 1.0] {
+                let mut n = Vec3::ZERO;
+                n[axis] = side;
+                let mut u = Vec3::ZERO;
+                u[(axis + 1) % 3] = 1.0;
+                let v = n.cross(u);
+                let middle = (low + high) * 0.5;
+                let half = (high - low) * 0.5;
+                let first = self.positions.len() as u32;
+                for (a, b) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+                    self.positions
+                        .push((middle + (n + u * a + v * b) * half).to_array());
+                    self.normals.push(n.to_array());
+                }
+                self.indices
+                    .extend([first, first + 1, first + 2, first, first + 2, first + 3]);
+            }
+        }
+    }
+}
+
+impl MeshSource for HouseWithSill {
+    fn key(&self) -> u64 {
+        0x5111_0001
+    }
+    fn positions(&self) -> &[[f32; 3]] {
+        &self.positions
+    }
+    fn normals(&self) -> &[[f32; 3]] {
+        &self.normals
+    }
+    fn uvs(&self) -> &[[f32; 2]] {
+        &[]
+    }
+    fn indices(&self) -> &[u32] {
+        &self.indices
+    }
+}
+
+/// Snow on a windowsill of a house drawn as one model is a thin cap, not
+/// the roof's slab (`SNOW_LEDGE_ROOM`, renderer/snow_caps.rs's `ledges`):
+/// the item's box is the whole house, so before 2026-12-07 a sill a hand
+/// wide took the snow as deep as the roof did (Paul's Overgrown Street: grey
+/// slabs on every sill).
+#[test]
+fn snow_on_a_sill_of_a_house_drawn_whole_is_a_thin_cap() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    let mut list = block_on_floor();
+    list.items[1] = DrawItem {
+        shape: Shape::Mesh(Arc::new(HouseWithSill::new())),
+        transform: Mat4::from_scale_rotation_translation(
+            HOUSE_SIZE,
+            glam::Quat::IDENTITY,
+            Vec3::new(0.5, 1.5, 0.0),
+        ),
+        ..list.items[1].clone()
+    };
+    // From in front of the sill's end and below it, looking up: past the
+    // sill and over the roof is sky.
+    list.camera = Camera {
+        position: Vec3::new(2.2, 1.2, 12.0),
+        look_at: Vec3::new(1.2, 2.5, 0.0),
+        fov_y_degrees: 40.0,
+    };
+    let over_sill = Vec3::new(2.2, 1.85, 0.0);
+    let over_roof = Vec3::new(0.0, 3.25, 1.9);
+    let sky = pixel_at(&mut renderer, &list, over_sill);
+    assert_eq!(pixel_at(&mut renderer, &list, over_roof), sky);
+
+    list.weather = Weather {
+        snow: 1.0,
+        snow_thickness: 1.0,
+        ..Weather::default()
+    };
+    // The roof takes its slab: the snow stands over it.
+    let roof = pixel_at(&mut renderer, &list, over_roof);
+    assert_ne!(roof, sky, "the roof's slab");
+    // The sill, 0.4 deep, takes at most 0.14 of snow: a quarter unit over
+    // it is clear.
+    let sill = pixel_at(&mut renderer, &list, over_sill);
+    assert_eq!(sill, sky, "over the sill is clear: {sill:?}, roof {roof:?}");
+}
+
 /// Snow on a post stands about as high as the post is wide, not as deep as
 /// on a broad top (`SNOW_CAP_ROOM`): a picket 0.4 units across under a unit
 /// of snow got a slab 0.7 high, a white tower on every picket of a fence.

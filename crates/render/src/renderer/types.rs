@@ -662,6 +662,12 @@ pub(super) struct GpuMesh {
     /// counted, for a mesh with [`crate::MeshSource::foliage`].
     pub(super) foliage: Option<wgpu::Buffer>,
     pub(super) _foliage_bytes: Option<Counted>,
+    /// How wide the ledge each corner lies on is, a word a corner
+    /// (`snow_caps::ledges`), and its size counted: for a mesh with faces
+    /// snow lies on and no foliage data, once its skirt is made. Taken up
+    /// into the foliage table the same way (`foliage.rs`).
+    pub(super) ledges: Option<wgpu::Buffer>,
+    pub(super) _ledge_bytes: Option<Counted>,
     /// Its buffers' size, in [`ScenePipeline::mesh_bytes`].
     pub(super) _bytes: Counted,
 }
