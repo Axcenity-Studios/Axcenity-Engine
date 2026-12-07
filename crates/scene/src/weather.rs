@@ -80,11 +80,14 @@ const HOLLOW_REACH: i32 = 5;
 const HOLLOW_GROUND_STEP: f32 = 0.75;
 /// Spindrift: lying snow the wind picks up and runs along the ground. The
 /// most streaks of it at once; the wind (level, units a second) from which
-/// it starts and by which there's all of it; and how high over the snow
-/// the highest run, in units.
+/// it starts and by which there's all of it; how high over the snow the
+/// highest run, in units; and how long a streak is, at least and at most.
+/// Paul's Overgrown Street feedback (2026-12-07): streaks up to 2.8 units
+/// long and half a unit up read as lines drawn across the yard in a gale.
 const MOST_SPINDRIFT: usize = 2600;
 const SPINDRIFT_WIND: (f32, f32) = (2.0, 13.0);
-const SPINDRIFT_HEIGHT: f32 = 0.55;
+const SPINDRIFT_HEIGHT: f32 = 0.3;
+const SPINDRIFT_LENGTH: (f32, f32) = (0.5, 1.4);
 /// A snowflake's picture is this many units across (the clump in it about
 /// a third of that), times 0.6 to 1.8: most are small, a few are clumps.
 const FLAKE_SIZE: f32 = 0.2;
@@ -1066,7 +1069,7 @@ impl WeatherState {
         // The flakes move while snow falls, and while the wind runs lying
         // snow along the ground on their places (spindrift, `sprites`).
         let spindrift =
-            now.cover > 0.35 && Vec3::new(wind.x, 0.0, wind.z).length() > SPINDRIFT_WIND.0;
+            lying_open(&now) > 0.0 && Vec3::new(wind.x, 0.0, wind.z).length() > SPINDRIFT_WIND.0;
         if now.snow > 0.0 || spindrift {
             fill(&mut self.flakes, MOST_FLAKES, random);
             self.clock += seconds;
@@ -1746,7 +1749,7 @@ impl WeatherState {
         let level = Vec3::new(self.wind.x, 0.0, self.wind.z);
         let blowing = ((level.length() - SPINDRIFT_WIND.0) / (SPINDRIFT_WIND.1 - SPINDRIFT_WIND.0))
             .clamp(0.0, 1.0);
-        let lying = ((now.cover - 0.35) / 0.5).clamp(0.0, 1.0);
+        let lying = lying_open(&now);
         let drift = lying * blowing * blowing * (3.0 - 2.0 * blowing);
         if let (true, Some(grid)) = (drift > 0.0, &self.sky_grid) {
             let depth = now.snow_thickness * lying;
@@ -1777,10 +1780,11 @@ impl WeatherState {
                 let near = ((distance - RAIN_NEAR.0) / (RAIN_NEAR.1 - RAIN_NEAR.0)).clamp(0.0, 1.0);
                 sprites.push(Sprite {
                     position,
-                    size: 1.1 + 1.7 * (turns * 13.0).fract(),
+                    size: SPINDRIFT_LENGTH.0
+                        + (SPINDRIFT_LENGTH.1 - SPINDRIFT_LENGTH.0) * (turns * 13.0).fract(),
                     rotation_degrees,
                     color: [1.0; 3],
-                    opacity: 0.2
+                    opacity: 0.15
                         * open
                         * drift.sqrt()
                         * (0.35 + 0.65 * (turns * 7.0).fract())
@@ -2115,6 +2119,16 @@ fn fill(drops: &mut Vec<Drop>, most: usize, random: &mut Random) {
 fn around(position: Vec3, camera: Vec3) -> Vec3 {
     let corner = camera - BOX * 0.5;
     corner + (position - corner).rem_euclid(BOX)
+}
+
+/// How much snow lies in the open for the wind to blow along it (0 to 1):
+/// from a third of cover up, and only as much as lies on the open ground
+/// (a Climate's `OpenSnowShare`: snow falling on warm ground that doesn't
+/// lie gave spindrift running over green grass).
+fn lying_open(now: &Eased) -> f32 {
+    let cover = ((now.cover - 0.35) / 0.5).clamp(0.0, 1.0);
+    let open = ((now.snow_shares[0] - 0.1) / 0.4).clamp(0.0, 1.0);
+    cover * open * open * (3.0 - 2.0 * open)
 }
 
 #[cfg(test)]
@@ -2822,6 +2836,13 @@ mod tests {
             }),
             "they run just over the snow"
         );
+
+        // Paul's Overgrown Street feedback (2026-12-07): falling on warm
+        // ground that doesn't hold it (a Climate's open share), none lies
+        // and none blows: it ran over green grass.
+        set(&mut world, weather, "OpenSnowShare", Value::Number(0.0));
+        assert!(streaks(&world).is_empty(), "none on bare ground");
+        set(&mut world, weather, "OpenSnowShare", Value::Number(1.0));
 
         // No snow lying, none to blow.
         set(&mut world, weather, "SnowCover", Value::Number(0.0));

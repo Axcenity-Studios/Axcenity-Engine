@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Blown snow only where snow lies, and no long lines"
+details = "In a strong wind, streaks of blown snow ran along the ground even where no snow lay (falling on warm ground, a Climate keeps it from lying), and at up to nearly three units long and half a unit up they read as lines drawn across the scene. Spindrift now blows only where snow lies on the open ground, in shorter streaks that stay close to the snow."
+features = ["renderer.weather"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
