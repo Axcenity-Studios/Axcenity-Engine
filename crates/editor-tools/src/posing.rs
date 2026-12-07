@@ -40,7 +40,9 @@ mod tree;
 
 pub use controls::{Control, ControlKind, controls};
 pub use regions::{Region, region_bones, regions, short_name};
-pub use tree::{Folds, RegionRow, bone_row, bone_rows, fold_toggle, region_header};
+pub use tree::{
+    BoneStep, Folds, RegionRow, bone_path, bone_row, bone_rows, fold_toggle, region_header, step_from,
+};
 #[cfg(test)]
 use tree::{OPEN_LEVELS, TreeRow, named_parents};
 
