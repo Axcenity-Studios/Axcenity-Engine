@@ -728,3 +728,28 @@ fn a_body_with_covered_skin_previews_whole_keeping_its_identity() {
     );
     assert_eq!(uncovered(base), base);
 }
+
+/// With `AXCENITY_SNAPSHOTS` set, the Animate view of the default
+/// character as the GPU draws it: its controls (hands, feet, hips, chest,
+/// head rings, and the elbow and knee knobs), saved as
+/// `animation-controls.png`.
+#[test]
+fn snapshot_of_the_characters_controls() {
+    let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") else {
+        return;
+    };
+    let (mut app, model, _body, _worn) = character("controls-snapshot");
+    app.animate(animatable_of(&app.world, &app.assets, model).unwrap());
+    {
+        let (studio, assets, world) = (&mut app.animation, &app.assets, &app.world);
+        studio.pick_bone(assets, world, "LeftHand");
+    }
+    crate::snapshot::snapshot_rendered(
+        &std::path::PathBuf::from(folder).join("animation-controls.png"),
+        egui::vec2(1280.0, 800.0),
+        vec![Vec::new(); 4],
+        |ui, render| {
+            egui::CentralPanel::default().show(ui, |ui| app.animation_pane(ui, Some(render)));
+        },
+    );
+}

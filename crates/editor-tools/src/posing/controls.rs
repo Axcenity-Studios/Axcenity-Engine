@@ -1,7 +1,9 @@
 //! A humanoid's controls in the preview (toolkit Phase 6): a handle at each
 //! hand and foot that drags it where it goes, the arm or leg bending to
 //! follow (IK, two bones), a ring round the hips that moves the body, and
-//! rings round the chest and head that pick them to turn.
+//! rings round the chest and head that pick them to turn, and a knob
+//! out from each elbow and knee that swings it round (the limb's
+//! direction), the hand or foot staying where it is.
 //!
 //! They're found by bone role ([`HumanoidMap::detect`]), drawn over the
 //! model, and never saved: what they do is ordinary bone keys.
@@ -34,6 +36,12 @@ pub enum ControlKind {
     Chest,
     /// Picks the head to turn.
     Head,
+    /// Swings the arm round the line from its shoulder to its hand, so the
+    /// elbow points another way; the hand stays put.
+    Elbow(Side),
+    /// Swings the leg round the line from its hip to its foot (the knee's
+    /// direction); the foot stays put.
+    Knee(Side),
 }
 
 impl ControlKind {
@@ -46,6 +54,10 @@ impl ControlKind {
             ControlKind::Hips => "Hips",
             ControlKind::Chest => "Chest",
             ControlKind::Head => "Head",
+            ControlKind::Elbow(Side::Left) => "Left elbow direction",
+            ControlKind::Elbow(Side::Right) => "Right elbow direction",
+            ControlKind::Knee(Side::Left) => "Left knee direction",
+            ControlKind::Knee(Side::Right) => "Right knee direction",
         }
     }
 
@@ -63,13 +75,22 @@ impl ControlKind {
     pub fn drags(self) -> bool {
         matches!(
             self,
-            ControlKind::Hand(_) | ControlKind::Foot(_) | ControlKind::Hips
+            ControlKind::Hand(_)
+                | ControlKind::Foot(_)
+                | ControlKind::Hips
+                | ControlKind::Elbow(_)
+                | ControlKind::Knee(_)
         )
+    }
+
+    /// An elbow or knee knob, which swings its limb.
+    pub fn is_pole(self) -> bool {
+        matches!(self, ControlKind::Elbow(_) | ControlKind::Knee(_))
     }
 
     /// The tool its bone gets when it's picked.
     pub fn tool(self) -> Tool {
-        if self.drags() {
+        if self.drags() && !self.is_pole() {
             Tool::Move
         } else {
             Tool::Rotate
@@ -116,10 +137,59 @@ pub fn controls(rig: &Rig) -> Vec<Control> {
             ControlKind::Foot(Side::Right),
             map.get(HumanBone::RightFoot),
         ),
+        (
+            ControlKind::Elbow(Side::Left),
+            map.get(HumanBone::LeftLowerArm),
+        ),
+        (
+            ControlKind::Elbow(Side::Right),
+            map.get(HumanBone::RightLowerArm),
+        ),
+        (
+            ControlKind::Knee(Side::Left),
+            map.get(HumanBone::LeftLowerLeg),
+        ),
+        (
+            ControlKind::Knee(Side::Right),
+            map.get(HumanBone::RightLowerLeg),
+        ),
     ]
     .into_iter()
     .filter_map(|(kind, bone)| bone.map(|bone| Control { kind, bone }))
     .collect()
+}
+
+/// An elbow or knee knob's limb in `rig`: its upper bone, the bone the
+/// knob is on (forearm or shin) and the hand or foot at its end.
+pub fn limb(rig: &Rig, kind: ControlKind) -> Option<(usize, usize, usize)> {
+    use HumanBone::*;
+    let roles = match kind {
+        ControlKind::Elbow(Side::Left) => (LeftUpperArm, LeftLowerArm, LeftHand),
+        ControlKind::Elbow(Side::Right) => (RightUpperArm, RightLowerArm, RightHand),
+        ControlKind::Knee(Side::Left) => (LeftUpperLeg, LeftLowerLeg, LeftFoot),
+        ControlKind::Knee(Side::Right) => (RightUpperLeg, RightLowerLeg, RightFoot),
+        _ => return None,
+    };
+    let map = HumanoidMap::detect(&rig.bones);
+    Some((map.get(roles.0)?, map.get(roles.1)?, map.get(roles.2)?))
+}
+
+/// Which way a limb bends: from the line between its top and end joints
+/// out to its middle joint (square to that line). A straight limb bends
+/// `fallback`'s way.
+pub fn bend(top: Vec3, middle: Vec3, end: Vec3, fallback: Vec3) -> Vec3 {
+    let axis = (end - top).normalize_or_zero();
+    let off = middle - top;
+    let out = off - axis * off.dot(axis);
+    if out.length() > 1e-4 {
+        return out.normalize();
+    }
+    let fallback = fallback - axis * fallback.dot(axis);
+    if fallback.length() > 1e-4 {
+        fallback.normalize()
+    } else {
+        axis.any_orthonormal_vector()
+    }
 }
 
 /// The feet among `controls`.
@@ -139,6 +209,8 @@ pub struct Placed {
     pub joint: Vec3,
     /// A ring's points round the body (closed), empty for a handle.
     pub ring: Vec<Vec3>,
+    /// An elbow or knee knob's joint, which a line joins it to.
+    pub anchor: Option<Vec3>,
 }
 
 /// `controls` placed on a skeleton whose joints are at `joints` (in the
@@ -157,6 +229,11 @@ pub fn place(rig: &Rig, controls: &[Control], joints: &[Vec3]) -> Vec<Placed> {
         _ => 0.0,
     };
     let shoulders = across(HumanBone::LeftUpperArm, HumanBone::RightUpperArm);
+    // Which way the body faces: its right leg is on its right.
+    let forward = match (at(HumanBone::LeftUpperLeg), at(HumanBone::RightUpperLeg)) {
+        (Some(left), Some(right)) => up.cross(right - left).normalize_or_zero(),
+        _ => Vec3::ZERO,
+    };
     let legs = across(HumanBone::LeftUpperLeg, HumanBone::RightUpperLeg);
     controls
         .iter()
@@ -173,10 +250,28 @@ pub fn place(rig: &Rig, controls: &[Control], joints: &[Vec3]) -> Vec<Placed> {
             } else {
                 Vec::new()
             };
+            if let Some((top, _, end)) = limb(rig, control.kind) {
+                // The knob stands out from the elbow or knee the way it
+                // bends, a third of the upper bone's length away.
+                let (top, end) = (*joints.get(top)?, *joints.get(end)?);
+                // A straight arm bends back, a straight leg forward.
+                let fallback = match control.kind {
+                    ControlKind::Knee(_) => forward,
+                    _ => -forward,
+                };
+                let out = bend(top, joint, end, fallback);
+                return Some(Placed {
+                    control,
+                    joint: joint + out * top.distance(joint).max(1e-3) * 0.35,
+                    ring,
+                    anchor: Some(joint),
+                });
+            }
             Some(Placed {
                 control,
                 joint,
                 ring,
+                anchor: None,
             })
         })
         .collect()
@@ -236,12 +331,14 @@ pub fn hit(placed: &[Placed], screen: &Screen, pointer: egui::Pos2) -> Option<us
 /// gold, as most rigs colour them.
 pub fn colour(kind: ControlKind) -> egui::Color32 {
     match kind {
-        ControlKind::Hand(Side::Left) | ControlKind::Foot(Side::Left) => {
-            egui::Color32::from_rgb(90, 170, 255)
-        }
-        ControlKind::Hand(Side::Right) | ControlKind::Foot(Side::Right) => {
-            egui::Color32::from_rgb(255, 110, 90)
-        }
+        ControlKind::Hand(Side::Left)
+        | ControlKind::Foot(Side::Left)
+        | ControlKind::Elbow(Side::Left)
+        | ControlKind::Knee(Side::Left) => egui::Color32::from_rgb(90, 170, 255),
+        ControlKind::Hand(Side::Right)
+        | ControlKind::Foot(Side::Right)
+        | ControlKind::Elbow(Side::Right)
+        | ControlKind::Knee(Side::Right) => egui::Color32::from_rgb(255, 110, 90),
         _ => egui::Color32::from_rgb(240, 200, 70),
     }
 }

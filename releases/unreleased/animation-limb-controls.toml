@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Point elbows and knees by dragging, and pin any joint with one click"
+details = "A humanoid in the Animation tab now has a knob out from each elbow and knee. Drag it round to point the elbow or knee another way: the hand or foot stays exactly where it is and keeps facing the same way, so a grip or a planted foot isn't disturbed. A Pin button beside the posing tools pins the picked joint where it is (a foot on the floor, a hand on a wall), and the Turn and Move tools now say which is FK and which IK."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
