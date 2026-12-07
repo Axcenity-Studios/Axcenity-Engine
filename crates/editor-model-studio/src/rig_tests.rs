@@ -469,3 +469,88 @@ fn the_first_bone_stands_at_the_models_base_and_is_big_enough_to_see() {
     let size = (max - min).max_element();
     assert!((length - size * 0.25).abs() < 1e-3, "{length} of {size}");
 }
+
+/// The engine's own character, opened as a file: a body, eyes, brows and
+/// clothes, each its own skinned object, under a top object with no mesh.
+fn human_studio() -> ModelStudio {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../assets/characters/human/Humanoid.glb");
+    let bytes = std::fs::read(&path).unwrap();
+    let model = ModelDoc::open(
+        &bytes,
+        path.parent().unwrap(),
+        axcenity_assets::ModelFormat::Gltf,
+    )
+    .unwrap();
+    studio_with(StudioDoc::new(String::new(), model, false))
+}
+
+#[test]
+fn a_weight_stroke_paints_the_object_under_the_brush_whichever_was_active() {
+    let mut studio = human_studio();
+    let objects = |studio: &ModelStudio, name: &str| {
+        let doc = studio.doc.as_ref().unwrap();
+        doc.model
+            .objects
+            .iter()
+            .position(|o| o.name == name)
+            .unwrap()
+    };
+    let (top, body) = (objects(&studio, "AxcenityHuman"), objects(&studio, "Body"));
+    let doc = studio.doc.as_mut().unwrap();
+    doc.set_mode(Mode::Weights);
+    // The top object (no mesh) is the active one, as after picking it in
+    // the outline: a stroke used to do nothing at all.
+    doc.active = top;
+    let arm = bone(&studio, "LeftLowerArm");
+    studio.rig.bone = Some(arm);
+    studio.rig.brush.radius = 30.0;
+    studio.rig.brush.strength = 1.0;
+    let bones = studio.doc.as_ref().unwrap().model.armature.clone().unwrap();
+    let (from, to) = (bones.bones[arm].head, bones.bones[arm].tail());
+    let middle = (from + to) / 2.0;
+    let camera = Camera {
+        position: middle + Vec3::Z * 3.0,
+        look_at: middle,
+        fov_y_degrees: 50.0,
+    };
+    let screen = Screen::new(
+        camera,
+        egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0)),
+    );
+    let points: Vec<egui::Pos2> = (0..=8)
+        .filter_map(|k| screen.point(from.lerp(to, k as f32 / 8.0)))
+        .collect();
+    let painted = |studio: &ModelStudio| {
+        let skin = studio.doc.as_ref().unwrap().model.objects[body]
+            .skin
+            .clone()
+            .unwrap();
+        (0..skin.weights.len())
+            .map(|v| skin.weight(v, arm))
+            .sum::<f32>()
+    };
+    let before = painted(&studio);
+    assert!(studio.weight_stroke(&screen, &points));
+    assert_eq!(
+        studio.doc.as_ref().unwrap().active,
+        body,
+        "the body is picked"
+    );
+    assert!(
+        painted(&studio) > before + 1.0,
+        "{before} -> {}",
+        painted(&studio)
+    );
+    // Off the model, the brush says so instead of doing nothing.
+    let sky = egui::pos2(5.0, 5.0);
+    assert!(!studio.weight_stroke(&screen, &[sky]));
+    assert!(
+        studio
+            .rig
+            .status
+            .as_deref()
+            .unwrap()
+            .contains("over the model")
+    );
+}
