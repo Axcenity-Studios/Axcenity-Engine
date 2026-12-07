@@ -202,10 +202,22 @@ impl ClipDoc {
     }
 
     /// The clip's own model if it has one to draw with a skeleton, or the
-    /// first project model its take moves.
+    /// first project model its take moves: those next to the clip's file
+    /// first (the default humanoid's takes are in a file of their own,
+    /// beside its body; another that fits the take draws it the same).
     fn default_preview_model(&self, assets: &Assets, models: &[String]) -> Option<String> {
-        std::iter::once(self.file.source.clone())
-            .chain(models.iter().cloned())
+        let source = self.file.source.as_str();
+        let folder = source.rsplit_once('/').map_or("", |(folder, _)| folder);
+        let beside =
+            |model: &&String| model.rsplit_once('/').map_or("", |(folder, _)| folder) == folder;
+        // Those beside it before the file itself: a file of takes alone
+        // would only be read to find it has nothing to draw.
+        models
+            .iter()
+            .filter(|m| beside(m) && m.as_str() != source)
+            .cloned()
+            .chain(std::iter::once(source.to_owned()))
+            .chain(models.iter().filter(|m| !beside(m)).cloned())
             .find(|mesh_id| self.fits(assets, mesh_id))
     }
 
@@ -264,9 +276,12 @@ impl ClipDoc {
 
     /// Previews on the model `mesh_id` (the object being animated) if the
     /// clip's take fits its skeleton.
+    /// A body whose clothes cover some of its skin is shown whole: the
+    /// preview draws the body alone, so the covered skin would be holes.
     pub fn prefer_model(&mut self, assets: &Assets, mesh_id: &str) {
-        if self.preview_model.as_deref() != Some(mesh_id) && self.fits(assets, mesh_id) {
-            self.preview_model = Some(mesh_id.to_owned());
+        let mesh_id = super::uncovered(mesh_id);
+        if self.preview_model.as_deref() != Some(&mesh_id) && self.fits(assets, &mesh_id) {
+            self.preview_model = Some(mesh_id);
         }
     }
 
@@ -715,7 +730,7 @@ impl ClipDoc {
 
     /// The toolbar's part: Loop, Speed and the model the preview shows it
     /// on (from `models`). Playing is the transport's, over the timeline.
-    pub fn controls(&mut self, ui: &mut egui::Ui, models: &[String]) {
+    pub fn controls(&mut self, ui: &mut egui::Ui, assets: &Assets, models: &[String]) {
         ui.checkbox(&mut self.file.looping, "Loop")
             .on_hover_text("On, it plays again from the start; off, it holds its last frame");
         ui.add(
@@ -736,7 +751,7 @@ impl ClipDoc {
             .selected_text(format!("{} Preview on {shown}", icons::CUBE))
             .width(160.0)
             .show_ui(ui, |ui| {
-                for model in models {
+                for model in models.iter().filter(|m| super::store::posable(assets, m)) {
                     let name = model.rsplit('/').next().unwrap_or(model);
                     ui.selectable_value(&mut picked, Some(model.clone()), name);
                 }

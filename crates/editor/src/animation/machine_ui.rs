@@ -16,7 +16,7 @@ impl AnimationStudio {
     ) -> Option<Go> {
         let stacked = ui.available_width() < STACK_BELOW;
         let pick = egui::Panel::top("state machine toolbar")
-            .show(ui, |ui| self.controller_toolbar(ui, stacked))
+            .show(ui, |ui| self.controller_toolbar(ui, assets, stacked))
             .inner;
         if let Some(pick) = pick {
             self.act(pick, project, assets, world, output, actions);
@@ -76,7 +76,12 @@ impl AnimationStudio {
 
     /// What's open's preview model and playback, the button that shows or
     /// hides the inspector, and the ⋯ menu. Returns what the ⋯ menu asked for.
-    pub(super) fn controller_toolbar(&mut self, ui: &mut egui::Ui, stacked: bool) -> Option<Pick> {
+    pub(super) fn controller_toolbar(
+        &mut self,
+        ui: &mut egui::Ui,
+        assets: &Assets,
+        stacked: bool,
+    ) -> Option<Pick> {
         let open = self.controller_path();
         responsive::toolbar(ui, |ui| {
             let mut pick = None;
@@ -109,7 +114,12 @@ impl AnimationStudio {
                 .selected_text(format!("{} Preview on {shown}", icons::CUBE))
                 .width(160.0)
                 .show_ui(ui, |ui| {
-                    for model in &self.files.models {
+                    for model in self
+                        .files
+                        .models
+                        .iter()
+                        .filter(|m| super::store::posable(assets, m))
+                    {
                         ui.selectable_value(&mut picked, Some(model.clone()), file_name(model));
                     }
                 })

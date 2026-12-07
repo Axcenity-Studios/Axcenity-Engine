@@ -559,11 +559,16 @@ fn side_name(side: Side) -> &'static str {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct HandsPanel {
     pub side: Side,
+    /// What the last Close until touching did, when it changed nothing.
+    note: Option<&'static str>,
 }
 
 impl Default for HandsPanel {
     fn default() -> Self {
-        Self { side: Side::Right }
+        Self {
+            side: Side::Right,
+            note: None,
+        }
     }
 }
 
@@ -709,6 +714,14 @@ impl HandsPanel {
             .clicked();
         if close && let Some(contact) = contact {
             next = hand.close_until_touching(rig, pose, contact);
+            self.note = (next == now).then_some(
+                "No finger reached the prop: bring the hand onto it, or open the hand first",
+            );
+        } else if next != now {
+            self.note = None;
+        }
+        if let Some(note) = self.note {
+            ui.label(egui::RichText::new(note).weak());
         }
         if hands.len() > 1 {
             let other = match self.side {

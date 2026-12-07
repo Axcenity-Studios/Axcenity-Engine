@@ -199,7 +199,9 @@ impl ControllerDoc {
                 "Starts at the state Entry is wired to, and follows transitions when their conditions hold. Right-click the graph or drop a clip to add states.",
             );
         });
-        ui.weak(&self.path);
+        // A path has no spaces to wrap at: cut it short, whole on hover.
+        ui.add(egui::Label::new(egui::RichText::new(&self.path).weak()).truncate())
+            .on_hover_text(&self.path);
         ui.add_space(4.0);
         self.default_state_picker(ui);
         ui.separator();

@@ -76,6 +76,8 @@ use property_editor::{Drawn, PropertyDoc};
 
 mod chrome;
 mod clip_ui;
+#[cfg(test)]
+pub(crate) use clip_ui::skinned_near;
 mod documents;
 mod machine_ui;
 
@@ -125,6 +127,18 @@ pub fn animatable_of(world: &World, assets: &Assets, id: InstanceId) -> Option<I
         .get(id)
         .filter(|instance| can_animate(instance.class()))
         .map(|_| character_body(world, assets, id).unwrap_or(id))
+}
+
+/// `mesh_id` with no regions hidden (a body whose clothes cover some of
+/// its skin hides that skin: `…#h<key>`), keeping any identity baked on
+/// top. A preview that draws the body alone shows it whole.
+pub fn uncovered(mesh_id: &str) -> String {
+    let (base, identity) = axcenity_assets::split_derived(mesh_id);
+    let base = axcenity_assets::split_hidden(base).0;
+    match identity {
+        Some(key) => axcenity_assets::derived_mesh_id(base, key),
+        None => base.to_owned(),
+    }
 }
 
 /// The skinned body of `id` if it's a character's Model: its skeleton and

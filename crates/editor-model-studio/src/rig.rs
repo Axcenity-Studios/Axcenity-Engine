@@ -665,12 +665,18 @@ impl ModelStudio {
     /// Starts painting the active bone's weights on the object under the
     /// brush at `at` (which becomes the active one): a character is several
     /// objects (body, eyes, clothes), and only painting the one picked
-    /// earlier left a stroke on the body doing nothing. False, saying why,
-    /// when there's no bone to paint or nothing under the brush.
+    /// earlier left a stroke on the body doing nothing. With no bone picked
+    /// it paints the bone nearest the brush, so the first stroke does
+    /// something (Ctrl-click picks another). False, saying why, when there's
+    /// no bone or nothing under the brush.
     fn begin_weights(&mut self, screen: &Screen, at: egui::Pos2) -> bool {
         if self.active_bone().is_none() {
-            self.rig.status = Some("Pick a bone to paint its weights".to_owned());
-            return false;
+            let Some(bone) = self.nearest_bone(screen, at) else {
+                self.rig.status = Some("Add a bone first, then paint its weights".to_owned());
+                return false;
+            };
+            self.rig.bone = Some(bone);
+            self.rig.part = BonePart::Body;
         }
         let Some(doc) = &mut self.doc else {
             return false;
@@ -807,6 +813,26 @@ impl ModelStudio {
         true
     }
 
+    /// The bone whose line passes nearest `at` on screen, however far.
+    fn nearest_bone(&self, screen: &Screen, at: egui::Pos2) -> Option<usize> {
+        let doc = self.doc.as_ref()?;
+        posed_bones(doc, &self.rig)
+            .iter()
+            .enumerate()
+            .filter_map(|(k, &(head, tail))| {
+                let [a, b] = screen.line(head, tail)?;
+                Some((segment_distance(at, a, b), k))
+            })
+            .min_by(|x, y| x.0.total_cmp(&y.0))
+            .map(|(_, k)| k)
+    }
+
+    /// The name of the armature's bone `bone`.
+    fn bone_name(&self, bone: usize) -> Option<&str> {
+        let armature = self.doc.as_ref()?.model.armature.as_ref()?;
+        Some(armature.bones.get(bone)?.name.as_str())
+    }
+
     /// The bone nearest `at` on screen (and which part), within reach.
     pub(super) fn pick_bone(&self, screen: &Screen, at: egui::Pos2) -> Option<(usize, BonePart)> {
         let doc = self.doc.as_ref()?;
@@ -885,6 +911,32 @@ impl ModelStudio {
                 let radius = self.rig.brush.radius;
                 painter.circle_stroke(at, radius, egui::Stroke::new(1.5_f32, egui::Color32::WHITE));
                 painter.circle_stroke(at, radius, egui::Stroke::new(1.0_f32, accent));
+                // Which bone a stroke paints, by the brush.
+                let bone = self.active_bone().or_else(|| self.nearest_bone(screen, at));
+                if let Some(name) = bone.and_then(|bone| self.bone_name(bone)) {
+                    let text = if self.active_bone().is_some() {
+                        format!("Paint {name}  (Ctrl-click a bone for another)")
+                    } else {
+                        format!("Paint {name}?  (Ctrl-click a bone to pick)")
+                    };
+                    let place = at + egui::vec2(radius + 6.0, -radius - 4.0);
+                    let font = egui::FontId::proportional(12.0);
+                    let shadow = egui::Color32::from_black_alpha(200);
+                    painter.text(
+                        place + egui::vec2(1.0, 1.0),
+                        egui::Align2::LEFT_BOTTOM,
+                        &text,
+                        font.clone(),
+                        shadow,
+                    );
+                    painter.text(
+                        place,
+                        egui::Align2::LEFT_BOTTOM,
+                        text,
+                        font,
+                        egui::Color32::WHITE,
+                    );
+                }
             }
             return;
         }
@@ -1219,20 +1271,26 @@ impl ModelStudio {
                     let corners = [c0, c1, c2, c3];
                     let edge_stroke =
                         egui::Stroke::new(if picked { 1.6_f32 } else { 1.0_f32 }, color);
+                    // Facets are a plain triangle mesh and the edges plain
+                    // lines: a small bone's facets are needle-thin on
+                    // screen, and egui's polygons (their outline, and the
+                    // anti-aliased fringe of their fill) mitre such sharp
+                    // corners into long spikes. A mesh has no fringe.
+                    let mut facets = egui::Mesh::default();
+                    for at in [ph, pt, c0, c1, c2, c3] {
+                        facets.colored_vertex(at, fill);
+                    }
+                    for i in 0..4u32 {
+                        let (corner, next) = (2 + i, 2 + (i + 1) % 4);
+                        facets.add_triangle(0, corner, next);
+                        facets.add_triangle(1, next, corner);
+                    }
+                    painter.add(egui::Shape::mesh(facets));
                     for i in 0..4 {
                         let next = (i + 1) % 4;
-                        // Head-to-ring facet
-                        painter.add(egui::Shape::convex_polygon(
-                            vec![ph, corners[i], corners[next]],
-                            fill,
-                            edge_stroke,
-                        ));
-                        // Ring-to-tail facet
-                        painter.add(egui::Shape::convex_polygon(
-                            vec![pt, corners[next], corners[i]],
-                            fill,
-                            edge_stroke,
-                        ));
+                        painter.line_segment([ph, corners[i]], edge_stroke);
+                        painter.line_segment([pt, corners[i]], edge_stroke);
+                        painter.line_segment([corners[i], corners[next]], edge_stroke);
                     }
                 } else if let Some([a, b]) = screen.line(head, tail) {
                     painter.line_segment(

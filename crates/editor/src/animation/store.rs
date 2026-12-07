@@ -38,8 +38,9 @@ pub struct AnimationFiles {
     pub models: Vec<String>,
 }
 
-/// Finds the clips and controllers in `assets/animations` and the FBX
-/// files in `assets/models`, each sorted. Hidden folders are skipped.
+/// Finds the clips and controllers in `assets/animations` and the model
+/// files (FBX, glTF) in `assets/models`, each sorted. Hidden folders are
+/// skipped.
 pub fn scan(project: &Path) -> AnimationFiles {
     let mut found = AnimationFiles::default();
     for path in walk(project, ANIMATIONS_FOLDER) {
@@ -54,7 +55,12 @@ pub fn scan(project: &Path) -> AnimationFiles {
     }
     found.models = walk(project, MODELS_FOLDER)
         .into_iter()
-        .filter(|path| path.to_lowercase().ends_with(".fbx"))
+        .filter(|path| {
+            let lower = path.to_lowercase();
+            [".fbx", ".glb", ".gltf"]
+                .iter()
+                .any(|extension| lower.ends_with(extension))
+        })
         .collect();
     found
 }
@@ -544,6 +550,13 @@ fn update_controller(
         files::write_file(&project.join(path), &file.to_json()).map_err(|err| err.to_string())?;
     }
     Ok(())
+}
+
+/// Whether the model at `mesh_id` is loaded and has a skeleton, for the
+/// "Preview on" lists. It doesn't wait: a model not loaded yet starts
+/// loading and shows up once it has.
+pub fn posable(assets: &axcenity_assets::Assets, mesh_id: &str) -> bool {
+    matches!(assets.model_slot(mesh_id), axcenity_assets::Slot::Ready(model) if model.rig.is_some())
 }
 
 #[cfg(test)]

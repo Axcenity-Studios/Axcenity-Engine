@@ -205,9 +205,16 @@ impl ControllerDoc {
         } else {
             files::clip_name(clip).to_owned()
         };
+        // A combo box doesn't wrap by itself: start a new row when what's
+        // left of this one is too narrow for it.
+        let left = |ui: &egui::Ui| ui.max_rect().right() - ui.cursor().min.x;
+        if left(ui) < 110.0 {
+            ui.end_row();
+        }
+        let width = (left(ui) - 30.0).clamp(80.0, 150.0);
         egui::ComboBox::from_id_salt(("rules state clip", index))
             .selected_text(format!("{} {shown}", icons::FILM_STRIP))
-            .width(150.0)
+            .width(width)
             .show_ui(ui, |ui| {
                 for path in clips {
                     ui.selectable_value(clip, path.clone(), files::clip_name(path));
@@ -313,12 +320,8 @@ impl ControllerDoc {
             .inner_margin(egui::Margin::same(8))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    ui.strong("From any state");
-                    ui.label(
-                        egui::RichText::new("(rules that can happen whatever is playing)").weak(),
-                    );
-                });
+                ui.strong("From any state");
+                ui.label(egui::RichText::new("Rules that can happen whatever is playing").weak());
                 self.rules_from(ui, ANY_STATE);
                 self.add_rule_menu(ui, Node::Any, ANY_STATE);
             });

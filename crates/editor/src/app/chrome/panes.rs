@@ -1224,13 +1224,19 @@ impl EditorApp {
         let Some(folder) = self.project.as_ref().map(|project| project.folder.clone()) else {
             return;
         };
+        // A character's Model is animated through its body, where its
+        // skeleton and Animator are (as the Animation tab picks it); its
+        // clip is named after the character, not "Body".
+        let named = self.world.get(object).map(|i| i.name().to_owned());
+        let object =
+            crate::animation::character_body(&self.world, &self.assets, object).unwrap_or(object);
         let Some(instance) = self.world.get(object) else {
             return;
         };
         if !crate::animation::can_animate(instance.class()) {
             return;
         }
-        let object_name = instance.name().to_owned();
+        let object_name = named.unwrap_or_else(|| instance.name().to_owned());
         let name = Some(axcenity_anim::files::file_safe(&object_name))
             .filter(|name| !name.is_empty())
             .unwrap_or_else(|| "Animation".to_owned());
