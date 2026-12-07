@@ -218,10 +218,25 @@ impl AnimationStudio {
                         .model_blocking(mesh_id)
                         .is_some_and(|model| model.rig.is_some())
                 };
+                // The models beside its first clip's file before that file:
+                // a file of takes alone (the default humanoid's) would only
+                // be read to find it has nothing to draw.
+                let source = doc.first_clip_source(project);
+                let folder = |path: &str| path.rsplit_once('/').map_or("", |(f, _)| f).to_owned();
+                let beside = || {
+                    let source = source.as_deref()?;
+                    self.files
+                        .models
+                        .iter()
+                        .filter(|m| m.as_str() != source && folder(m) == folder(source))
+                        .find(|m| animated(m))
+                        .cloned()
+                };
                 doc.preview_model = model
                     .map(|model| super::uncovered(&model))
                     .filter(animated)
-                    .or_else(|| doc.first_clip_source(project).filter(animated))
+                    .or_else(beside)
+                    .or_else(|| source.clone().filter(animated))
                     .or_else(|| self.files.models.iter().find(|m| animated(m)).cloned());
                 self.machine.doc = Some(Box::new(doc));
                 self.view = View::StateMachine;
@@ -237,7 +252,7 @@ impl AnimationStudio {
     /// Selecting inside the followed object keeps it (so a Door's Hinge can
     /// be picked in its preview). Selecting another object with no Animator
     /// follows it with nothing open, ready for Animate, unless a clip was
-    /// opened on its own.
+    /// opened on its own or a keyed clip is open (it can be added to it).
     #[allow(clippy::too_many_arguments)] // Each is a different input to the studio.
     pub(super) fn follow(
         &mut self,
@@ -251,7 +266,8 @@ impl AnimationStudio {
         if self.subject.is_some_and(|id| !world.contains(id)) {
             self.subject = None;
         }
-        if selected == self.last_selected {
+        let forced = std::mem::take(&mut self.follow_next);
+        if selected == self.last_selected && !forced {
             return;
         }
         self.last_selected = selected;
@@ -273,6 +289,17 @@ impl AnimationStudio {
             if let Some(clip) = clip {
                 self.go(Go::Animation(clip), project, assets, world, output, actions);
             }
+            return;
+        }
+        // A keyed clip being made stays open when something with no
+        // Animator of its own is selected beside it: "+ Add <name>" puts it
+        // in this clip, and "Go to <name>" follows it instead.
+        if !forced
+            && self.subject.is_some()
+            && animator.is_none()
+            && self.view == View::Clip
+            && matches!(self.clip.doc, Some(Clip::Property(_)))
+        {
             return;
         }
         // A clip or state machine opened on its own (from Open or the
@@ -411,7 +438,7 @@ impl AnimationStudio {
 
 /// The object the first Animation in the Workspace whose `Clip` is `clip`
 /// animates, if any.
-fn player_of(world: &World, assets: &Assets, clip: &str) -> Option<InstanceId> {
+pub(super) fn player_of(world: &World, assets: &Assets, clip: &str) -> Option<InstanceId> {
     world
         .all_below(world.workspace(), |class| class == ClassName::Animation)
         .into_iter()

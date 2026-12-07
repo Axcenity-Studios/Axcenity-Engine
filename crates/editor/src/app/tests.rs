@@ -940,6 +940,88 @@ fn a_bare_door_animated_with_record_on_and_auto_play_swings_in_play_with_no_scri
     let _ = std::fs::remove_dir_all(&folder);
 }
 
+/// Selecting a Part beside a keyed clip that's being made keeps the clip
+/// open and offers "+ Add <name>" (and "Go to <name>" to leave it), so a
+/// prop can be added by picking it in the Explorer.
+#[test]
+fn selecting_a_part_beside_a_keyed_clip_keeps_it_open_and_offers_to_add_it() {
+    let folder = copy_of_example("touched", "select-beside");
+    let mut app = EditorApp::new(Some(&folder));
+    let world = &mut app.world;
+    let door = world.create(ClassName::Part).unwrap();
+    world.set_name(door, "Door").unwrap();
+    world.set_parent(door, Some(world.workspace())).unwrap();
+    let lever = world.create(ClassName::Part).unwrap();
+    world.set_name(lever, "Lever").unwrap();
+    world.set_parent(lever, Some(world.workspace())).unwrap();
+    app.animate(door);
+    let clip = app.animation.open_file().unwrap();
+    let ctx = crate::theme::test_context();
+    let frame = |app: &mut EditorApp, events: Vec<egui::Event>| {
+        let mut output = None;
+        for events in [events, Vec::new()] {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1400.0, 900.0),
+                )),
+                events,
+                ..Default::default()
+            };
+            output = Some(crate::theme::run(&ctx, input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.animation_pane(ui, None));
+            }));
+        }
+        drawn_texts(&output.unwrap())
+    };
+    frame(&mut app, Vec::new());
+    app.selection = vec![lever];
+    app.selected = Some(lever);
+    let texts = frame(&mut app, Vec::new());
+    assert_eq!(app.animation.open_file().as_deref(), Some(clip.as_str()));
+    let at = |texts: &[(String, egui::Pos2)], end: &str| {
+        texts
+            .iter()
+            .find(|(t, _)| t.ends_with(end))
+            .map(|(_, at)| *at)
+            .unwrap_or_else(|| panic!("no {end}: {texts:?}"))
+    };
+    let click = |at| {
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        vec![
+            vec![egui::Event::PointerMoved(at)],
+            vec![press(true)],
+            vec![press(false)],
+        ]
+    };
+    let _ = at(&texts, "Go to Lever");
+    for events in click(at(&texts, "Add Lever")) {
+        frame(&mut app, events);
+    }
+    assert_eq!(app.animation.preview_beside(), ["Lever"]);
+    assert_eq!(app.animation.open_file().as_deref(), Some(clip.as_str()));
+
+    // Go to leaves the clip for what's selected.
+    let other = app.world.create(ClassName::Part).unwrap();
+    app.world.set_name(other, "Crate").unwrap();
+    app.world
+        .set_parent(other, Some(app.world.workspace()))
+        .unwrap();
+    app.selection = vec![other];
+    app.selected = Some(other);
+    let texts = frame(&mut app, Vec::new());
+    for events in click(at(&texts, "Go to Crate")) {
+        frame(&mut app, events);
+    }
+    assert_eq!(app.animation.open_file(), None);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
 /// Toolkit P6: a clip on one object animates another beside it. "+ Add"
 /// shows the Lever beside the animated Door, its keys go on a `../Lever`
 /// track, reopening shows it again, and in Play the Lever moves.
