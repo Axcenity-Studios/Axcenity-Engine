@@ -19,7 +19,7 @@ use axcenity_render::{
     AmbientLight, Camera, Channel, ChannelMap, Clouds, Cone, DecalRole, DrawItem, DrawList, Fog,
     Light, Material, MeshSource, NormalMap, PointShadows, PostProcessing, ProbeImage, RectArea,
     ReflectionProbe, Shadows, Shape, Sky, SkyImage, SpotShadows, StandIn, TextureMaps,
-    TextureSource,
+    TextureSource, WeatherSurface,
 };
 use axcenity_ui::{Stylesheet, UiInput, UiInteraction, UiLayout};
 
@@ -505,6 +505,19 @@ fn casts_shadow(instance: &Instance) -> bool {
     instance.property("CastShadow").and_then(Value::as_bool) != Some(false)
 }
 
+/// Whether rain and snow reach a part's own surface: its `WeatherSurface`,
+/// Auto unless it's been painted Interior or Exterior.
+fn weather_surface(instance: &Instance) -> WeatherSurface {
+    match instance.property("WeatherSurface") {
+        Some(Value::EnumItem(item)) => match item.item.as_str() {
+            "Interior" => WeatherSurface::Interior,
+            "Exterior" => WeatherSurface::Exterior,
+            _ => WeatherSurface::Auto,
+        },
+        _ => WeatherSurface::Auto,
+    }
+}
+
 /// The draw item for a Part, or `None` for any other class. `glow` is how
 /// much brighter than its color a glowing part is drawn. A SurfaceAppearance
 /// inside the part replaces its flat color with that appearance's maps;
@@ -600,6 +613,7 @@ fn part_draw_item(
         skin: None,
         sway,
         decal_role: Default::default(),
+        weather: weather_surface(instance),
     })
 }
 
@@ -666,6 +680,7 @@ fn mesh_part_draw_items(
                 skin: None,
                 sway: None,
                 decal_role: Default::default(),
+                weather: weather_surface(instance),
             });
             return;
         }
@@ -746,6 +761,7 @@ fn mesh_part_draw_items(
                 None => material::model_sway(&primitive.material, transform),
             },
             decal_role: Default::default(),
+            weather: weather_surface(instance),
         });
     }
     // A negated MeshPart or union shows pink and see-through, as a
@@ -798,6 +814,7 @@ pub(crate) fn push_model(
             skin: None,
             sway: material::box_sway(piece.sway, piece.flutter, piece.hangs, transform),
             decal_role: Default::default(),
+            weather: Default::default(),
         });
     }
 }

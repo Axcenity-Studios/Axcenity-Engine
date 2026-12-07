@@ -80,6 +80,7 @@ fn ground_of(key: u64, color: [f32; 3]) -> DrawItem {
         skin: None,
         sway: None,
         decal_role: Default::default(),
+        weather: Default::default(),
     }
 }
 

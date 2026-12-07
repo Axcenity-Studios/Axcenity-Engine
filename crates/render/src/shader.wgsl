@@ -180,7 +180,8 @@ struct InstanceIn {
     // at rest; see `pose_corner`).
     @location(14) skin: vec2<u32>,
     // How it sways in the wind (see `swayed`); w's whole part is its decal role
-    // (`ROLE_CHARACTER`, `ROLE_DECAL`, else 0).
+    // (`ROLE_CHARACTER`, `ROLE_DECAL`, else 0) plus four times its weather
+    // code (`item_role`, `item_weather`).
     @location(15) sway: vec4<f32>,
 }
 
@@ -189,6 +190,19 @@ struct InstanceIn {
 // bare, and a Part's Decal, drawn a hair toward the camera.
 const ROLE_CHARACTER: f32 = 1.0;
 const ROLE_DECAL: f32 = 2.0;
+
+// An item's decal role, from the whole part of its `sway.w` (or its
+// `VertexOut::role`), which also carries its weather code.
+fn item_role(code: f32) -> f32 {
+    let whole = floor(code);
+    return whole - 4.0 * floor(whole / 4.0);
+}
+
+// An item's `WeatherSurface` (lighting.wgsl's `WEATHER_INTERIOR` and
+// `WEATHER_EXTERIOR`, else 0), from the same.
+fn item_weather(code: f32) -> f32 {
+    return floor(floor(code) / 4.0);
+}
 // The prepass normal's w on a cut-out's pixel (1 on others, 0.5 on a
 // character's). Must match `PREPASS_CUT_OUT` in ray_shadows.wgsl and
 // ray_ao.wgsl.
@@ -228,7 +242,8 @@ struct VertexOut {
     @location(5) uv: vec2<f32>,
     @location(6) tangent: vec4<f32>,
     @location(7) @interpolate(flat) fade: f32,
-    // Its decal role (`ROLE_CHARACTER`, `ROLE_DECAL`, else 0).
+    // Its decal role (`ROLE_CHARACTER`, `ROLE_DECAL`, else 0) plus four
+    // times its weather code (`item_role`, `item_weather`).
     @location(8) @interpolate(flat) role: f32,
     // The middle of the item and half its size, for leaves (`leaf_canopy`).
     @location(9) @interpolate(flat) item_middle: vec3<f32>,
@@ -247,7 +262,7 @@ struct VertexOut {
 @vertex
 fn vs_main(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
     var out = item_vertex(vertex, instance);
-    if out.role == ROLE_DECAL {
+    if item_role(out.role) == ROLE_DECAL {
         out.clip_position.z -= DECAL_DEPTH_BIAS * out.clip_position.w;
     }
     return out;
@@ -266,6 +281,9 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
     let world_normal = normal_matrix * posed.normal;
 
     var out: VertexOut;
+    // Painted Interior or Exterior, the item takes the weather so
+    // (lighting.wgsl's `weather_sample_as`), snow slab included.
+    item_weather_code = item_weather(instance.sway.w);
     // Snow with a thickness lies on a solid thing as a slab: the corners
     // that face up rise by its depth. Not on what's see-through or cut out
     // (leaves take snow by their crown, `lit_leaf`), on what sways or is
@@ -276,7 +294,7 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
     let at_rest = instance.skin.y == 0u || instance.skin.y == FOLIAGE_CORNERS;
     if frame.weather.y > 0.0 && frame.weather.z > 0.0 && instance.base_color.a >= 1.0
         && instance.surface.z <= 0.0 && !moves && at_rest
-        && floor(instance.sway.w) != ROLE_DECAL {
+        && item_role(instance.sway.w) != ROLE_DECAL {
         let facing = world_normal / max(length(world_normal), 1e-6);
         // No taller than the item is narrow: snow on a picket or a post top
         // stands about as high as the top is wide, not as deep as on a
@@ -682,6 +700,9 @@ fn pixel_surface(in: VertexOut, facing: f32) -> Surface {
 // prepass took 1 to 2.3 ms longer; what it writes is only which pixels ray
 // traced and screen-space reflections march (smooth enough) and their cone.
 fn pixel_surface_with(in: VertexOut, facing: f32, specular_aa: bool) -> Surface {
+    // Everything after reads the weather as the item is painted
+    // (`weather_sample_as`).
+    item_weather_code = item_weather(in.role);
     var input: SurfaceInput;
     input.uv = in.uv;
     input.world_position = in.world_position;
@@ -1618,7 +1639,7 @@ fn prepass_pixel(in: VertexOut, front: bool, standard: bool) -> vec4<f32> {
     // sees it as solid (1 or more).
     normal.w = 1.0 + clamp(weather.roughness, 0.0, 0.999);
     // A character's pixels are marked for projected decals (decal.wgsl).
-    if in.role == ROLE_CHARACTER {
+    if item_role(in.role) == ROLE_CHARACTER {
         normal.w = select(0.5, PREPASS_CHARACTER_CUT_OUT, standard && in.surface.z > 0.0);
     } else if in.surface.z > 0.0 {
         // A cut-out's pixel, for ray traced shadows and AO

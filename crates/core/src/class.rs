@@ -2721,6 +2721,9 @@ impl ClassName {
                     ("Roughness", Value::Number(preset.roughness)),
                     // Off, the part casts no sun shadow (it's still shaded).
                     ("CastShadow", Value::Bool(true)),
+                    // Whether rain and snow reach its surface: Auto as the
+                    // sky over it says, Interior never, Exterior always.
+                    ("WeatherSurface", weather_surface()),
                     // 0 is as solid as the material, 1 invisible.
                     ("Transparency", Value::Number(0.0)),
                     // Off, other parts pass through it (it still fires Touched).
@@ -2738,6 +2741,17 @@ impl ClassName {
                 ];
                 properties.extend(collision_properties());
                 properties.extend(body_properties());
+                if matches!(
+                    self,
+                    ClassName::DamageZone
+                        | ClassName::ReverbZone
+                        | ClassName::GraphicsVolume
+                        | ClassName::WeatherVolume
+                        | ClassName::WaterVolume
+                ) {
+                    // A box to be in, not a surface the weather lands on.
+                    properties.retain(|(name, _)| *name != "WeatherSurface");
+                }
                 if self == ClassName::NegateOperation {
                     // Negated from a MeshPart or a union: the model it's
                     // drawn and cut as (`csg::negated_model`), in place of
@@ -2953,6 +2967,7 @@ impl ClassName {
                     ("Size", Value::Vector3(Vector3::new(2.0, 2.0, 2.0))),
                     ("PivotOffset", Value::CFrame(CFrame::IDENTITY)),
                     ("CastShadow", Value::Bool(true)),
+                    ("WeatherSurface", weather_surface()),
                     ("Transparency", Value::Number(0.0)),
                     // How much farther it keeps its model's finer levels of
                     // detail: 2 keeps each twice as far (weapons POC E6).
@@ -2988,6 +3003,7 @@ impl ClassName {
                     // (doorways, craters).
                     ("CollisionFidelity", collision_fidelity("Hull")),
                     ("CastShadow", Value::Bool(true)),
+                    ("WeatherSurface", weather_surface()),
                     ("Transparency", Value::Number(0.0)),
                     ("CanCollide", Value::Bool(true)),
                     ("WindAffected", Value::Bool(false)),
@@ -4311,6 +4327,15 @@ fn alignment_mode(enum_name: &str) -> Value {
 
 /// A MeshPart's or UnionOperation's `CollisionFidelity` item: Default,
 /// Box, Hull or PreciseConvexDecomposition.
+/// A part's `WeatherSurface` (`Enum.WeatherSurface`): Auto, as the sky
+/// over it says.
+fn weather_surface() -> Value {
+    Value::EnumItem(EnumItem {
+        enum_name: "WeatherSurface".to_owned(),
+        item: "Auto".to_owned(),
+    })
+}
+
 fn collision_fidelity(item: &str) -> Value {
     Value::EnumItem(EnumItem {
         enum_name: "CollisionFidelity".to_owned(),
@@ -4604,9 +4629,11 @@ mod tests {
             Some(Value::Color3(Color3::new(0.35, 0.75, 0.9)))
         );
         assert_ne!(color(class), color(ClassName::GraphicsVolume));
-        // Everything else a Part has, with no property named twice.
+        // Everything else a Part has but `WeatherSurface` (it's a box to
+        // be in, not a surface the weather lands on), with no property
+        // named twice.
         for (name, _) in ClassName::Part.default_properties() {
-            assert!(value(name).is_some(), "{name}");
+            assert_eq!(value(name).is_some(), name != "WeatherSurface", "{name}");
         }
         let mut names: Vec<_> = properties.iter().map(|(name, _)| *name).collect();
         names.sort_unstable();

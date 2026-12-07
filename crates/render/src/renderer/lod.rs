@@ -646,6 +646,7 @@ mod tests {
                 skin: None,
                 sway: None,
                 decal_role: Default::default(),
+                weather: Default::default(),
             };
             let mut part = Part::default();
             let shadows = ShadowReach {
@@ -705,6 +706,7 @@ mod tests {
             skin: None,
             sway: None,
             decal_role: Default::default(),
+            weather: Default::default(),
         };
         let mut part = Part::default();
         let rules = (None, shadows);

@@ -20,7 +20,7 @@ use axcenity_render::DEFAULT_SNOW_THICKNESS;
 use axcenity_render::glam::{Vec2, Vec3};
 use axcenity_scene::{
     CameraView, SurfaceMaskKind, format_surface_mask, paint_surface_mask, parse_surface_mask,
-    pick_hit,
+    part_box_edges, pick_surface,
 };
 use eframe::egui;
 use serde::{Deserialize, Serialize};
@@ -416,17 +416,17 @@ pub fn show(
                 (
                     MaskBrushMode::Interior,
                     "Paint Interior",
-                    "Click/drag in Scene View to force sheltered dry/snow-free interior cells",
+                    "Click/drag in Scene View: the objects under the brush stay dry and snow-free (the ground takes interior cells)",
                 ),
                 (
                     MaskBrushMode::Exterior,
                     "Paint Exterior",
-                    "Click/drag in Scene View to force exposed exterior cells",
+                    "Click/drag in Scene View: the objects under the brush get rain and snow even under a roof (the ground takes exterior cells)",
                 ),
                 (
                     MaskBrushMode::Erase,
                     "Erase (Auto)",
-                    "Restore painted cells back to automatic sky-visibility detection",
+                    "Click/drag in Scene View: the objects and ground cells under the brush go back to automatic sky detection",
                 ),
             ] {
                 let selected = state.brush.mode == mode;
@@ -435,6 +435,13 @@ pub fn show(
                 }
             }
         });
+        // Finding the painted objects walks the whole place: only while
+        // the brush is on.
+        let object_count = if state.brush.is_active() {
+            painted_parts(world).len()
+        } else {
+            0
+        };
         if state.brush.is_active() || mask_count > 0 {
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new("Brush").color(palette.text_weak));
@@ -446,15 +453,17 @@ pub fn show(
             });
             ui.horizontal(|ui| {
                 ui.checkbox(&mut state.brush.show_overlay, "Show Mask");
-                if mask_count > 0 {
+                if mask_count > 0 || object_count > 0 {
                     ui.label(
-                        egui::RichText::new(format!("{mask_count} cells"))
+                        egui::RichText::new(format!("{mask_count} cells, {object_count} objects"))
                             .size(theme::type_scale::SMALL)
                             .color(palette.text_weak),
                     );
                     if ui
                         .small_button("Clear")
-                        .on_hover_text("Clear all manually painted interior/exterior cells")
+                        .on_hover_text(
+                            "Set every painted object and ground cell back to automatic sky detection",
+                        )
                         .clicked()
                     {
                         action = Some(WeatherInspectorAction::ClearSurfaceMask);
@@ -583,24 +592,251 @@ pub fn apply_action(world: &mut World, action: WeatherInspectorAction) -> Option
             Some(id)
         }
         WeatherInspectorAction::ClearSurfaceMask => {
-            let id = find_weather(world)?;
-            let _ = world.set_property(id, "SurfaceMask", Value::String(String::new()));
-            Some(id)
+            let painted = painted_parts(world);
+            for &(part, _) in &painted {
+                let _ = world.set_property(
+                    part,
+                    "WeatherSurface",
+                    Value::EnumItem(EnumItem {
+                        enum_name: "WeatherSurface".to_owned(),
+                        item: "Auto".to_owned(),
+                    }),
+                );
+            }
+            match find_weather(world) {
+                Some(id) => {
+                    let _ = world.set_property(id, "SurfaceMask", Value::String(String::new()));
+                    Some(id)
+                }
+                None => painted.first().map(|&(part, _)| part),
+            }
         }
         WeatherInspectorAction::SelectWeather => find_weather(world),
     }
 }
 
-/// Paints the 3D surface-mask brush ring and existing manual interior/exterior
-/// cells onto `rect`, and returns a new `SurfaceMask` string if the user
-/// clicked or dragged to paint this frame.
+/// What one frame of the Interior/Exterior brush paints: the ground's
+/// cells (a new `Weather.SurfaceMask`), and the parts it touched with the
+/// `WeatherSurface` item each now takes (only those that change).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BrushStroke {
+    pub mask: Option<String>,
+    pub parts: Vec<(InstanceId, &'static str)>,
+}
+
+impl BrushStroke {
+    pub fn is_empty(&self) -> bool {
+        self.mask.is_none() && self.parts.is_empty()
+    }
+}
+
+/// The `WeatherSurface` item the brush in `mode` paints a part with.
+fn surface_item(mode: MaskBrushMode) -> Option<&'static str> {
+    match mode {
+        MaskBrushMode::Interior => Some("Interior"),
+        MaskBrushMode::Exterior => Some("Exterior"),
+        MaskBrushMode::Erase => Some("Auto"),
+        MaskBrushMode::Off => None,
+    }
+}
+
+/// A part's `WeatherSurface` item, or `None` for what has none (a volume,
+/// a terrain, anything that isn't a part).
+fn weather_surface_of(world: &World, id: InstanceId) -> Option<&str> {
+    match world.get(id)?.property("WeatherSurface")? {
+        Value::EnumItem(item) => Some(item.item.as_str()),
+        _ => None,
+    }
+}
+
+/// Whether the brush can land on `instance`: a part that the weather can
+/// land on (it has a `WeatherSurface`) and that can be seen.
+fn brushable(instance: &axcenity_core::Instance) -> bool {
+    instance.property("WeatherSurface").is_some()
+        && instance
+            .property("Transparency")
+            .and_then(Value::as_number)
+            .is_none_or(|transparency| transparency < 1.0)
+}
+
+/// Where the brush is over: the point, the way the surface there faces,
+/// and the part it's on (`None` for a terrain's ground, or the level
+/// ground at height 0 where the ray meets nothing).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BrushSpot {
+    pub point: Vec3,
+    pub normal: Vec3,
+    pub part: Option<InstanceId>,
+}
+
+/// What the brush is over along `ray`: the surface as it's drawn (a
+/// MeshPart by its model, not its box), else the level ground.
+pub fn brush_spot(
+    world: &World,
+    assets: &axcenity_assets::Assets,
+    ray: axcenity_scene::Ray,
+) -> Option<BrushSpot> {
+    if let Some(hit) = pick_surface(world, assets, ray, |_, instance| brushable(instance)) {
+        let part = world
+            .get(hit.part)
+            .is_some_and(brushable)
+            .then_some(hit.part);
+        return Some(BrushSpot {
+            point: ray.at(hit.distance),
+            normal: hit.normal,
+            part,
+        });
+    }
+    if ray.direction.y.abs() > 1e-4 {
+        let t = -ray.origin.y / ray.direction.y;
+        if t > 0.0 && t < 500.0 {
+            return Some(BrushSpot {
+                point: ray.at(t),
+                normal: Vec3::Y,
+                part: None,
+            });
+        }
+    }
+    None
+}
+
+/// Two directions along a surface facing `normal`, square to it and each
+/// other: the plane the brush's ring lies in.
+fn along_surface(normal: Vec3) -> (Vec3, Vec3) {
+    let normal = normal.normalize_or(Vec3::Y);
+    let helper = if normal.y.abs() < 0.9 {
+        Vec3::Y
+    } else {
+        Vec3::X
+    };
+    let first = normal.cross(helper).normalize();
+    (first, normal.cross(first))
+}
+
+/// How many points round each of the brush's rings it looks through to
+/// find the parts under it, and the rings' sizes as shares of its radius.
+const BRUSH_SAMPLES: usize = 8;
+const BRUSH_RINGS: [f32; 2] = [0.5, 1.0];
+
+/// The parts under the brush at `spot`, seen from `eye`: the one it's on,
+/// and those met looking through points on its disc (lying along the
+/// surface), each no farther from the spot than the brush is wide, so
+/// what shows past the disc's edge far behind isn't painted.
+pub fn parts_under_brush(
+    world: &World,
+    assets: &axcenity_assets::Assets,
+    eye: Vec3,
+    spot: BrushSpot,
+    radius: f32,
+) -> Vec<InstanceId> {
+    let mut parts: Vec<InstanceId> = spot.part.into_iter().collect();
+    let (first, second) = along_surface(spot.normal);
+    let lift = spot.normal * 0.05;
+    for share in BRUSH_RINGS {
+        for k in 0..BRUSH_SAMPLES {
+            let angle = (k as f32 / BRUSH_SAMPLES as f32) * std::f32::consts::TAU;
+            let target =
+                spot.point + lift + (first * angle.cos() + second * angle.sin()) * radius * share;
+            let direction = (target - eye).normalize_or_zero();
+            if direction == Vec3::ZERO {
+                continue;
+            }
+            let ray = axcenity_scene::Ray {
+                origin: eye,
+                direction,
+            };
+            let Some(hit) = pick_surface(world, assets, ray, |_, instance| brushable(instance))
+            else {
+                continue;
+            };
+            if world.get(hit.part).is_some_and(brushable)
+                && ray.at(hit.distance).distance(spot.point) <= radius * 1.5
+                && !parts.contains(&hit.part)
+            {
+                parts.push(hit.part);
+            }
+        }
+    }
+    parts
+}
+
+/// What a dab of the brush in `mode` at `spot` paints: each part under it
+/// (`parts`) that isn't yet painted so, and, on the ground (no part at the
+/// spot), its cells in `mask` round the spot.
+pub fn brush_dab(
+    world: &World,
+    mask: &mut std::collections::BTreeMap<(i32, i32), SurfaceMaskKind>,
+    mode: MaskBrushMode,
+    spot: BrushSpot,
+    parts: &[InstanceId],
+    radius: f32,
+) -> BrushStroke {
+    let Some(item) = surface_item(mode) else {
+        return BrushStroke::default();
+    };
+    let parts = parts
+        .iter()
+        .filter(|&&id| weather_surface_of(world, id).is_some_and(|now| now != item))
+        .map(|&id| (id, item))
+        .collect();
+    let mask = (spot.part.is_none()
+        && paint_surface_mask(mask, spot.point.x, spot.point.z, radius, mode.mask_kind()))
+    .then(|| format_surface_mask(mask));
+    BrushStroke { mask, parts }
+}
+
+/// The parts painted Interior or Exterior (their `WeatherSurface`), with
+/// which.
+pub fn painted_parts(world: &World) -> Vec<(InstanceId, SurfaceMaskKind)> {
+    world
+        .descendants_iter(world.workspace())
+        .filter_map(|id| match weather_surface_of(world, id)? {
+            "Interior" => Some((id, SurfaceMaskKind::Interior)),
+            "Exterior" => Some((id, SurfaceMaskKind::Exterior)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The colour the brush and its overlay show `kind` in.
+fn kind_color(kind: SurfaceMaskKind, alpha: u8) -> egui::Color32 {
+    match kind {
+        SurfaceMaskKind::Interior => egui::Color32::from_rgba_unmultiplied(80, 160, 255, alpha),
+        SurfaceMaskKind::Exterior => egui::Color32::from_rgba_unmultiplied(245, 180, 60, alpha),
+    }
+}
+
+/// Draws the outline of `id`'s box in `stroke`, through `project`.
+fn outline_part(
+    painter: &egui::Painter,
+    world: &World,
+    id: InstanceId,
+    stroke: egui::Stroke,
+    project: impl Fn(Vec3) -> Option<egui::Pos2>,
+) {
+    let Some(edges) = part_box_edges(world, id) else {
+        return;
+    };
+    for (a, b) in edges {
+        if let (Some(a), Some(b)) = (project(a), project(b)) {
+            painter.line_segment([a, b], stroke);
+        }
+    }
+}
+
+/// Paints the Interior/Exterior brush's ring on the surface under the
+/// pointer, the ground's painted cells and (while the brush is on) the
+/// painted parts' outlines onto `rect`, and returns what the user painted
+/// this frame by clicking or dragging: the parts the brush touched, or the
+/// ground's cells where it's over the ground.
 pub fn viewport_paint_and_overlay(
     ctx: &egui::Context,
     rect: egui::Rect,
     camera: axcenity_render::Camera,
     world: &World,
+    assets: &axcenity_assets::Assets,
     brush: &MaskBrushState,
-) -> Option<String> {
+) -> Option<BrushStroke> {
     if !brush.is_active() && !brush.show_overlay {
         return None;
     }
@@ -632,21 +868,32 @@ pub fn viewport_paint_and_overlay(
                 continue;
             }
             if let Some(screen_pos) = project(center) {
-                let color = match kind {
-                    SurfaceMaskKind::Interior => {
-                        egui::Color32::from_rgba_unmultiplied(80, 160, 255, 190)
-                    }
-                    SurfaceMaskKind::Exterior => {
-                        egui::Color32::from_rgba_unmultiplied(245, 180, 60, 190)
-                    }
-                };
-                painter.circle_filled(screen_pos, 3.0, color);
+                painter.circle_filled(screen_pos, 3.0, kind_color(kind, 190));
             }
         }
     }
 
     if !brush.is_active() {
         return None;
+    }
+
+    // The parts painted so far, outlined (only while the brush is on:
+    // finding them walks the whole place).
+    if brush.show_overlay {
+        for (id, kind) in painted_parts(world) {
+            let near = axcenity_scene::placement(world, id).is_some_and(|transform| {
+                transform.w_axis.truncate().distance(camera.position) < 96.0
+            });
+            if near {
+                outline_part(
+                    &painter,
+                    world,
+                    id,
+                    egui::Stroke::new(1.0, kind_color(kind, 150)),
+                    project,
+                );
+            }
+        }
     }
 
     let (pointer_pos, primary_down) = ctx.input(|input| {
@@ -661,60 +908,173 @@ pub fn viewport_paint_and_overlay(
         (pointer.y - rect.top()) / height,
     );
     let ray = view.ray(uv);
-    let hit_point = if let Some(hit) = pick_hit(world, ray, None) {
-        ray.at(hit.distance)
-    } else if ray.direction.y.abs() > 1e-4 {
-        let t = -ray.origin.y / ray.direction.y;
-        if t > 0.0 && t < 500.0 {
-            ray.at(t)
-        } else {
-            return None;
-        }
-    } else {
-        return None;
-    };
+    let spot = brush_spot(world, assets, ray)?;
 
-    // Draw 3D brush circle on the surface.
+    // The ring lies on the surface under the pointer, whichever way it
+    // faces (a sill's top, a wall, a slope), a hair off it.
     let ring_color = match brush.mode {
         MaskBrushMode::Interior => egui::Color32::from_rgb(80, 170, 255),
         MaskBrushMode::Exterior => egui::Color32::from_rgb(245, 185, 65),
         MaskBrushMode::Erase => egui::Color32::from_rgb(235, 100, 100),
         MaskBrushMode::Off => egui::Color32::TRANSPARENT,
     };
+    let (first, second) = along_surface(spot.normal);
+    let lift = spot.normal * 0.05;
     const SEGMENTS: usize = 32;
-    let mut ring = Vec::with_capacity(SEGMENTS + 1);
-    for i in 0..=SEGMENTS {
-        let angle = (i as f32 / SEGMENTS as f32) * std::f32::consts::TAU;
-        let pt = Vec3::new(
-            hit_point.x + angle.cos() * brush.radius,
-            hit_point.y + 0.1,
-            hit_point.z + angle.sin() * brush.radius,
-        );
-        if let Some(sp) = project(pt) {
-            ring.push(sp);
-        }
-    }
+    let ring: Vec<egui::Pos2> = (0..=SEGMENTS)
+        .filter_map(|i| {
+            let angle = (i as f32 / SEGMENTS as f32) * std::f32::consts::TAU;
+            project(spot.point + lift + (first * angle.cos() + second * angle.sin()) * brush.radius)
+        })
+        .collect();
     if ring.len() >= 2 {
         painter.add(egui::Shape::line(ring, egui::Stroke::new(2.0, ring_color)));
     }
+    // The part it's on, outlined, and named by the pointer: that's what a
+    // click paints (the ground's cells where it isn't on a part).
+    let label = match spot.part {
+        Some(part) => {
+            outline_part(
+                &painter,
+                world,
+                part,
+                egui::Stroke::new(1.5, ring_color),
+                project,
+            );
+            world
+                .get(part)
+                .map(|instance| instance.name().to_owned())
+                .unwrap_or_default()
+        }
+        None => "Ground cells".to_owned(),
+    };
+    painter.text(
+        pointer + egui::vec2(14.0, 14.0),
+        egui::Align2::LEFT_TOP,
+        label,
+        egui::FontId::proportional(12.0),
+        ring_color,
+    );
 
-    if primary_down
-        && paint_surface_mask(
-            &mut mask,
-            hit_point.x,
-            hit_point.z,
-            brush.radius,
-            brush.mode.mask_kind(),
-        )
-    {
-        return Some(format_surface_mask(&mask));
+    if !primary_down {
+        return None;
     }
-    None
+    let parts = match spot.part {
+        Some(_) => parts_under_brush(world, assets, ray.origin, spot, brush.radius),
+        None => Vec::new(),
+    };
+    let stroke = brush_dab(world, &mut mask, brush.mode, spot, &parts, brush.radius);
+    (!stroke.is_empty()).then_some(stroke)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn block(world: &mut World, size: Vec3, position: Vec3) -> InstanceId {
+        let part = world.create(ClassName::Part).unwrap();
+        world.set_parent(part, Some(world.workspace())).unwrap();
+        world
+            .set_property(
+                part,
+                "Size",
+                Value::Vector3(Vector3::new(size.x, size.y, size.z)),
+            )
+            .unwrap();
+        world
+            .set_property(
+                part,
+                "Position",
+                Value::Vector3(Vector3::new(position.x, position.y, position.z)),
+            )
+            .unwrap();
+        part
+    }
+
+    fn toward(eye: Vec3, target: Vec3) -> axcenity_scene::Ray {
+        axcenity_scene::Ray {
+            origin: eye,
+            direction: (target - eye).normalize(),
+        }
+    }
+
+    #[test]
+    fn the_brush_paints_the_parts_it_is_on_and_the_ground_s_cells_off_them() {
+        let assets = axcenity_assets::Assets::default();
+        let mut world = World::new();
+        // A sill, and a wall far behind it that shows past its edge.
+        let sill = block(
+            &mut world,
+            Vec3::new(2.0, 0.2, 0.5),
+            Vec3::new(0.0, 1.0, 0.0),
+        );
+        let far = block(
+            &mut world,
+            Vec3::new(8.0, 8.0, 1.0),
+            Vec3::new(0.0, 4.0, -30.0),
+        );
+        let eye = Vec3::new(0.0, 6.0, 4.0);
+
+        let spot = brush_spot(&world, &assets, toward(eye, Vec3::new(0.0, 1.1, 0.0))).unwrap();
+        assert_eq!(spot.part, Some(sill));
+        assert!(spot.normal.y > 0.99, "on the sill's top: {}", spot.normal);
+        let parts = parts_under_brush(&world, &assets, eye, spot, 1.0);
+        assert!(parts.contains(&sill));
+        assert!(
+            !parts.contains(&far),
+            "what shows past the brush far behind"
+        );
+
+        let mut mask = Default::default();
+        let stroke = brush_dab(
+            &world,
+            &mut mask,
+            MaskBrushMode::Interior,
+            spot,
+            &parts,
+            1.0,
+        );
+        assert_eq!(stroke.parts, vec![(sill, "Interior")]);
+        assert_eq!(stroke.mask, None, "no ground cells under a part");
+        world
+            .set_property(
+                sill,
+                "WeatherSurface",
+                Value::EnumItem(EnumItem {
+                    enum_name: "WeatherSurface".to_owned(),
+                    item: "Interior".to_owned(),
+                }),
+            )
+            .unwrap();
+        assert!(
+            brush_dab(
+                &world,
+                &mut mask,
+                MaskBrushMode::Interior,
+                spot,
+                &parts,
+                1.0
+            )
+            .is_empty(),
+            "painted already"
+        );
+        assert_eq!(
+            painted_parts(&world),
+            vec![(sill, SurfaceMaskKind::Interior)]
+        );
+
+        // Off the parts, on the level ground: its cells.
+        let ground = brush_spot(&world, &assets, toward(eye, Vec3::new(6.0, 0.0, 6.0))).unwrap();
+        assert_eq!(ground.part, None);
+        let stroke = brush_dab(&world, &mut mask, MaskBrushMode::Exterior, ground, &[], 1.0);
+        assert!(stroke.parts.is_empty());
+        let cells = parse_surface_mask(stroke.mask.as_deref().unwrap());
+        assert_eq!(cells.get(&(6, 6)), Some(&SurfaceMaskKind::Exterior));
+
+        // Clear sets the painted parts back to Auto.
+        apply_action(&mut world, WeatherInspectorAction::ClearSurfaceMask);
+        assert!(painted_parts(&world).is_empty());
+    }
 
     #[test]
     fn built_in_profiles_apply_to_world_and_round_trip() {

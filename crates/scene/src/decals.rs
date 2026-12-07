@@ -147,6 +147,7 @@ pub(crate) fn face_decal_item(
         skin: None,
         sway: None,
         decal_role: DecalRole::Decal,
+        weather: Default::default(),
     })
 }
 

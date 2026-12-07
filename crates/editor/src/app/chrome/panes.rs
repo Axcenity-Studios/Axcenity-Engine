@@ -1575,29 +1575,52 @@ impl EditorApp {
             }
             if !self.playing()
                 && !has_sequence
-                && let Some(new_mask) = crate::weather_inspector::viewport_paint_and_overlay(
+                && let Some(stroke) = crate::weather_inspector::viewport_paint_and_overlay(
                     &ctx,
                     rect,
                     self.viewport.render_camera(),
                     &self.world,
+                    &self.assets,
                     &self.weather_ui.brush,
                 )
             {
-                let weather_id =
-                    crate::weather_inspector::find_weather(&self.world).or_else(|| {
-                        let id = self.world.create(ClassName::Weather).ok()?;
-                        self.world
-                            .set_parent(id, Some(self.world.lighting()))
-                            .ok()?;
-                        Some(id)
-                    });
-                if let Some(id) = weather_id {
-                    self.apply(
-                        id,
-                        properties::Edit::Property("SurfaceMask", Value::String(new_mask)),
-                    );
-                    ctx.request_repaint();
+                if let Some(new_mask) = stroke.mask {
+                    let weather_id =
+                        crate::weather_inspector::find_weather(&self.world).or_else(|| {
+                            let id = self.world.create(ClassName::Weather).ok()?;
+                            self.world
+                                .set_parent(id, Some(self.world.lighting()))
+                                .ok()?;
+                            Some(id)
+                        });
+                    if let Some(id) = weather_id {
+                        self.apply(
+                            id,
+                            properties::Edit::Property("SurfaceMask", Value::String(new_mask)),
+                        );
+                    }
                 }
+                // The parts the brush touched take its Interior or
+                // Exterior (or Auto, erasing) as one undoable step.
+                if !stroke.parts.is_empty() {
+                    let before = self.world.clone();
+                    for (id, item) in &stroke.parts {
+                        let _ = self.world.set_property(
+                            *id,
+                            "WeatherSurface",
+                            Value::EnumItem(axcenity_core::EnumItem {
+                                enum_name: "WeatherSurface".to_owned(),
+                                item: (*item).to_owned(),
+                            }),
+                        );
+                    }
+                    self.history.record_world(
+                        &mut self.world,
+                        "Paint Weather Surface".to_owned(),
+                        before,
+                    );
+                }
+                ctx.request_repaint();
             }
             let play_cpu = self
                 .play

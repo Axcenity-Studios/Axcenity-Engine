@@ -270,6 +270,7 @@ mod tests {
             skin: None,
             sway: None,
             decal_role: Default::default(),
+            weather: Default::default(),
         }
     }
 

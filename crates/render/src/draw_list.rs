@@ -2246,6 +2246,23 @@ pub struct DrawItem {
     /// How it meets decals: a surface they land on, a character's, or a
     /// decal itself (see [`crate::DecalRole`]).
     pub decal_role: crate::DecalRole,
+    /// Whether rain and snow reach its own surface (a part's
+    /// `WeatherSurface`): as the weather field says, never, or always.
+    pub weather: WeatherSurface,
+}
+
+/// Whether rain and snow reach a draw item's own surface, whatever the
+/// weather field over it says (a part's `WeatherSurface`). Only the item's
+/// own pixels: what it shelters (the ground under a roof) stays sheltered.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WeatherSurface {
+    /// As the weather field says: sheltered under a roof, open to the sky.
+    #[default]
+    Auto,
+    /// Never: dry and bare, as in a room, even out in the open.
+    Interior,
+    /// Always: wet and snowed on, as in the open, even under a roof.
+    Exterior,
 }
 
 /// How a plant bends in the wind. Its corners move by their height above

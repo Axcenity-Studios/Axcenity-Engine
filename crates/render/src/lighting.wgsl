@@ -2175,6 +2175,30 @@ fn weather_boxed(shares: vec2<f32>, world_position: vec3<f32>) -> vec2<f32> {
     return out;
 }
 
+// The `WeatherSurface` of the item being drawn (`DrawItem::weather`):
+// set by shader.wgsl's `item_vertex` and `pixel_surface_with` from the
+// item's code (`item_weather`), and 0 for anything else (the ground,
+// grass), which takes the weather as the field says.
+var<private> item_weather_code: f32 = 0.0;
+const WEATHER_INTERIOR: f32 = 1.0;
+const WEATHER_EXTERIOR: f32 = 2.0;
+
+// `weather_field_sample` as the item being drawn is painted
+// (`item_weather_code`): one painted Interior is as under a roof wherever
+// it is, one painted Exterior as in the open, and neither has a crown
+// over it.
+fn weather_field_painted(world_position: vec3<f32>, ground: bool) -> vec4<f32> {
+    var field = weather_field_sample(world_position, ground);
+    if item_weather_code == WEATHER_INTERIOR {
+        field.x = 0.0;
+        field.w = 0.0;
+    } else if item_weather_code == WEATHER_EXTERIOR {
+        field.x = 1.0;
+        field.w = 0.0;
+    }
+    return field;
+}
+
 // The weather at `world_position`: x the share of the world's wetness it
 // has, y how deep a footprint is pressed there, z the share of the world's
 // snow. The shares start as how exposed to the sky the place is (0 under a
@@ -2199,7 +2223,7 @@ fn weather_sample_as(world_position: vec3<f32>, ground: bool, canopy: bool) -> v
             exposure *= 1.0 - dust_inside(b, world_position);
         }
     }
-    let field = weather_field_sample(world_position, ground);
+    let field = weather_field_painted(world_position, ground);
     let shares = weather_boxed(weather_open_shares(exposure * field.x, select(0.0, field.w, canopy)),
         world_position);
     let thickness = select(0.35, frame.weather.z, frame.weather.z > 0.0);
@@ -2304,7 +2328,7 @@ fn snow_cap(world_position: vec3<f32>, up: f32) -> f32 {
 // GraphicsVolumes aren't counted: the snow's normal doesn't bank at their
 // faces. Nor are prints: their shape is in the print map, `weather_print`.)
 fn weather_snow_depth(world_position: vec3<f32>, ground: bool) -> f32 {
-    let field = weather_field_sample(world_position, ground);
+    let field = weather_field_painted(world_position, ground);
     let share = weather_boxed(weather_open_shares(field.x, field.w), world_position).y;
     let thickness = select(0.35, frame.weather.z, frame.weather.z > 0.0);
     // The drift against what stands in it, as a share of the thickness.

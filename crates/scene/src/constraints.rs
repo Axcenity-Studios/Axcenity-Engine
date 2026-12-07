@@ -84,6 +84,7 @@ pub(crate) fn draw_items(world: &World, constraint: &Instance) -> Vec<DrawItem> 
             skin: None,
             sway: None,
             decal_role: Default::default(),
+            weather: Default::default(),
         })
         .collect()
 }

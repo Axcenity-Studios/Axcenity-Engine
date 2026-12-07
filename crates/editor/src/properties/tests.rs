@@ -40,6 +40,7 @@ fn part_properties_are_grouped_like_studio_and_none_are_left_out() {
             "EmissiveColor",
             "Emission",
             "CastShadow",
+            "WeatherSurface",
             "Locked",
             "Anchored",
             "CanCollide",

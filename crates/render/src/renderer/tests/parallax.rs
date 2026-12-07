@@ -89,6 +89,7 @@ fn banded_ground(
         skin: None,
         sway: None,
         decal_role: Default::default(),
+        weather: Default::default(),
     }]);
     // A metre up, looking along the ground at a low angle.
     list.camera.position = Vec3::new(0.0, 1.0, 2.0);
@@ -172,6 +173,7 @@ fn banded_item(
         skin: None,
         sway: None,
         decal_role: Default::default(),
+        weather: Default::default(),
     }]);
     list.camera.position = Vec3::new(0.0, 1.0, 2.0);
     list.camera.look_at = Vec3::new(0.0, 0.0, -2.0);
