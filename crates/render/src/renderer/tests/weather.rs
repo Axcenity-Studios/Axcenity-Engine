@@ -732,6 +732,59 @@ fn bare_ground_under_a_crown_in_snow_is_mud_and_dead_leaves() {
     );
 }
 
+/// Under crowns that have dropped their leaves, the snow lies on the floor
+/// nearly as in the open (`BARE_CROWN_KEEPS`): most of it as white as the
+/// open snow, where under the same crowns in leaf most is bare mud. Paul's
+/// Overgrown Street (2026-12-07) had a forest floor two thirds brown under
+/// winter trees.
+#[test]
+fn bare_crowns_leave_the_floor_under_them_mostly_snow() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut list = terrain_ground_with(|x| [0.0, if x < 0.0 { 0.45 } else { 0.0 }, 0.0, 0.0]);
+    list.weather = Weather {
+        snow: 1.0,
+        snow_thickness: 0.3,
+        ..Weather::default()
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    let side = SIZE as usize;
+    // The share of the floor under the crown (west) as white as nine
+    // tenths of the open snow (east).
+    let mut white_under_crown = |list: &DrawList| {
+        renderer.render(list).unwrap();
+        let pixels = renderer.read_pixels();
+        let half = |west: bool| -> Vec<u32> {
+            (0..side * side)
+                .filter(|i| {
+                    if west {
+                        i % side < side / 2 - 6
+                    } else {
+                        i % side > side / 2 + 6
+                    }
+                })
+                .map(|i| brightness(pixels[i * 4..][..4].try_into().unwrap()))
+                .collect()
+        };
+        let open = median(half(false));
+        let under = half(true);
+        under.iter().filter(|&&b| b * 10 >= open * 9).count() as f32 / under.len() as f32
+    };
+    let in_leaf = white_under_crown(&list);
+    list.season.bare = 1.0;
+    let leafless = white_under_crown(&list);
+    assert!(
+        in_leaf < 0.4,
+        "in leaf, most of the floor is bare: {in_leaf}"
+    );
+    assert!(
+        leafless > 0.8,
+        "bare crowns leave most of the floor snow: {leafless} (in leaf {in_leaf})"
+    );
+}
+
 /// Soaked ground isn't one sheet of water: rain stands in the ground's
 /// hollows (the field's, half a unit deep in the west half here) as murky
 /// puddles in brown mud, darker and browner than the level ground beside

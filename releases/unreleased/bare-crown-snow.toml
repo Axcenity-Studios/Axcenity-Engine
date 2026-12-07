@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "Snow reaches the ground under bare winter trees"
+details = "Under every tree the ground took only about a third of the snow whatever the season, so a winter forest showed mostly brown mud and dead leaves between thin patches of snow. Trees that have dropped their leaves now keep only a little snow off, so the ground under them is mostly white. Trees in leaf keep the old look. Evergreens are not told apart yet."
+features = ["renderer.weather"]
+fixes = []
+introduces_issues = []
+prs = [843]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
