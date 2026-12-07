@@ -33,12 +33,13 @@ impl Edge {
     }
 
     /// The size it starts at, the smallest it can be dragged to before it
-    /// collapses, and the largest share of the room it can take.
+    /// collapses, and the room it always leaves the view in the middle (so
+    /// it can grow until the view is that small).
     fn sizes(self) -> (f32, f32, f32) {
         match self {
-            Edge::Left => (190.0, 120.0, 0.4),
-            Edge::Right => (280.0, 200.0, 0.45),
-            Edge::Bottom => (260.0, 80.0, 0.7),
+            Edge::Left => (200.0, 110.0, 320.0),
+            Edge::Right => (280.0, 170.0, 320.0),
+            Edge::Bottom => (260.0, 70.0, 120.0),
         }
     }
 }
@@ -103,24 +104,62 @@ pub fn panel<R>(
     open: &mut bool,
     add_contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> Option<R> {
-    let (default, min, share) = edge.sizes();
+    let (default, min, keep) = edge.sizes();
     let room = match edge {
         Edge::Left | Edge::Right => ui.available_width(),
         Edge::Bottom => ui.available_height(),
     };
-    let max = (room * share).max(min);
+    let max = (room - keep).max(min);
+    // In a small view it starts at half the room at most.
+    let start = default.min((room * 0.5).max(min)).min(max);
     let panel = match edge {
         Edge::Left => egui::Panel::left(id),
         Edge::Right => egui::Panel::right(id),
         Edge::Bottom => egui::Panel::bottom(id),
     };
-    panel
+    let shown = panel
         .resizable(true)
-        .default_size(default.min(max))
-        .min_size(min.min(max))
+        .default_size(start)
+        .min_size(min)
         .max_size(max)
         .show_collapsible(ui, open, add_contents)
-        .map(|shown| shown.inner)
+        .map(|shown| shown.inner);
+    if shown.is_none() {
+        grip(ui, edge);
+    }
+    shown
+}
+
+/// A collapsed panel's mark: a short bar in the middle of its edge, where
+/// its grab handle is, so it can be seen and dragged open again.
+fn grip(ui: &egui::Ui, edge: Edge) {
+    let rect = ui.available_rect_before_wrap();
+    let (center, size) = match edge {
+        Edge::Left => (
+            rect.left_center() + egui::vec2(2.0, 0.0),
+            egui::vec2(3.0, 28.0),
+        ),
+        Edge::Right => (
+            rect.right_center() - egui::vec2(2.0, 0.0),
+            egui::vec2(3.0, 28.0),
+        ),
+        Edge::Bottom => (
+            rect.center_bottom() - egui::vec2(0.0, 2.0),
+            egui::vec2(28.0, 3.0),
+        ),
+    };
+    let color = ui
+        .visuals()
+        .widgets
+        .inactive
+        .fg_stroke
+        .color
+        .gamma_multiply(0.6);
+    ui.painter().rect_filled(
+        egui::Rect::from_center_size(center, size),
+        crate::theme::radius::NONE,
+        color,
+    );
 }
 
 #[cfg(test)]

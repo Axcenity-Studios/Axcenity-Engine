@@ -444,12 +444,10 @@ impl AnimationStudio {
                 let top = ui.cursor().top();
                 if let Some(posing) = &posing {
                     let mut steady = self.clip.tools_row;
+                    // The same tools whether or not a bone is picked (greyed
+                    // out until one is), so picking one never moves the row.
                     steady.show(ui, |ui| {
-                        if self.clip.bones.selected.is_some() {
-                            self.clip.bones.tools(ui, posing.rig(), &mut self.clip.pose)
-                        } else {
-                            ui.weak("Click a bone or control to pose it");
-                        }
+                        self.clip.bones.tools(ui, posing.rig(), &mut self.clip.pose)
                     });
                     self.clip.tools_row = steady;
                 }
@@ -1032,10 +1030,13 @@ pub(super) struct SteadyRow {
 
 impl SteadyRow {
     fn show(&mut self, ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+        // A wider row may fit on fewer lines, so it measures again; a
+        // narrower one keeps what it has reserved, so it never shrinks back.
         let width = ui.available_width();
-        if (width - self.width).abs() > 1.0 {
+        if width > self.width + 1.0 {
             *self = SteadyRow { width, height: 0.0 };
         }
+        self.width = width;
         let reserved = self.height;
         let row = ui.scope(|ui| {
             ui.set_min_height(reserved);

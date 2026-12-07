@@ -102,6 +102,7 @@ impl AnimationStudio {
     ) {
         // A bone picked on another clip's model may not be on this one's.
         self.clip.bones.selected = None;
+        self.clip.hands.clear_note();
         // A linked clip opens on its take; a keyed one in the property editor.
         self.clip.retarget = Default::default();
         self.clip.doc = match store::read_any_clip(project, path) {
