@@ -271,6 +271,10 @@ pub enum Action {
     /// Pick the bone above the picked one, or the first under it.
     ParentBone,
     ChildBone,
+    /// + Key Pose: key everything the clip animates at the playhead.
+    KeyPose,
+    /// Select every key of the open clip.
+    SelectAllKeys,
 
     // Graphs.
     DeleteNodes,
@@ -439,6 +443,8 @@ impl Action {
             FrameCurves,
             ParentBone,
             ChildBone,
+            KeyPose,
+            SelectAllKeys,
             DeleteNodes,
             DuplicateNodes,
             SelectAllNodes,
@@ -651,6 +657,8 @@ impl Action {
             FrameCurves => keys![NONE F],
             ParentBone => keys![NONE OpenBracket],
             ChildBone => keys![NONE CloseBracket],
+            KeyPose => keys![SHIFT K],
+            SelectAllKeys => keys![CMD A],
 
             DeleteNodes => keys![NONE Delete, NONE Backspace],
             DuplicateNodes => keys![CMD D],
@@ -764,7 +772,9 @@ impl Action {
             PlayPause | PreviousFrame | NextFrame | PreviousFrames | NextFrames | ClipStart
             | ClipEnd | PlayBackwards | LoopPlayback | MarkIn | MarkOut | ClearRange
             | PreviousEdit | NextEdit | KeySelected | DeleteKeys | CopyKeys | CutKeys
-            | PasteKeys | FrameCurves | ParentBone | ChildBone => Context::Animation,
+            | PasteKeys | FrameCurves | ParentBone | ChildBone | KeyPose | SelectAllKeys => {
+                Context::Animation
+            }
             DeleteNodes | DuplicateNodes | SelectAllNodes | ClearNodeSelection | FrameNodes
             | SearchNodes => Context::Graphs,
             AddToSelection | BoxSelect | Nudge | NudgeTen | CopyElements | PasteElements | Bold
@@ -845,8 +855,10 @@ impl Action {
             MarkIn => "Start the play range at the playhead (Sequencer)",
             MarkOut => "End the play range at the playhead (Sequencer)",
             ClearRange => "Clear the play range (Sequencer)",
-            PreviousEdit => "Previous edit point: a section's end, a cut or an event (Sequencer)",
-            NextEdit => "Next edit point (Sequencer)",
+            PreviousEdit => {
+                "Previous key (a clip) or edit point: a section's end, a cut or an event (Sequencer)"
+            }
+            NextEdit => "Next key (a clip) or edit point (Sequencer)",
             KeySelected => "Key the selected",
             DeleteKeys => "Delete the selected keys",
             CopyKeys => "Copy keys",
@@ -855,6 +867,8 @@ impl Action {
             FrameCurves => "Fit the curves in view, or frame the selected bone in the preview",
             ParentBone => "Pick the bone above the picked one",
             ChildBone => "Pick the first bone under the picked one",
+            KeyPose => "Key the whole pose at the playhead (+ Key Pose)",
+            SelectAllKeys => "Select every key of the clip",
             DeleteNodes => "Delete the selected nodes",
             DuplicateNodes => "Duplicate the selected nodes",
             SelectAllNodes => "Select every node",
