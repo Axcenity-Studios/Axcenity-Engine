@@ -122,7 +122,16 @@ pub fn panel<R>(
         .default_size(start)
         .min_size(min)
         .max_size(max)
-        .show_collapsible(ui, open, add_contents)
+        .show_collapsible(ui, open, |ui| {
+            // Filled whatever is in it, so the panel is as big as its edge
+            // was dragged (a panel sizes itself to what it holds).
+            let inner = add_contents(ui);
+            match edge {
+                Edge::Left | Edge::Right => ui.take_available_width(),
+                Edge::Bottom => ui.take_available_height(),
+            }
+            inner
+        })
         .map(|shown| shown.inner);
     if shown.is_none() {
         grip(ui, edge);
@@ -154,7 +163,7 @@ fn grip(ui: &egui::Ui, edge: Edge) {
         .inactive
         .fg_stroke
         .color
-        .gamma_multiply(0.6);
+        .gamma_multiply(0.9);
     ui.painter().rect_filled(
         egui::Rect::from_center_size(center, size),
         crate::theme::radius::NONE,
@@ -187,5 +196,69 @@ mod tests {
             drawn.1 = panel(ui, Edge::Right, "right", &mut right, |_| true).unwrap_or(false);
         });
         assert_eq!(drawn, (true, false));
+    }
+
+    /// Draws a left panel holding only a short label, beside a view that
+    /// takes drags, in an 1000x600 window, with `events`; returns the
+    /// panel's width.
+    fn left_width(ctx: &egui::Context, toolbar: bool, events: Vec<egui::Event>) -> (f32, f32) {
+        let mut width = 0.0;
+        let mut edge = 0.0;
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1000.0, 600.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        let _ = crate::theme::run(ctx, input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                if toolbar {
+                    ui.horizontal(|ui| ui.label("A toolbar row first"));
+                }
+                let mut open = true;
+                width = panel(ui, Edge::Left, "drawer", &mut open, |ui| {
+                    ui.label("Hips");
+                    ui.max_rect().width()
+                })
+                .unwrap_or(0.0);
+                // The view beside it takes drags, as a timeline does.
+                let rest = ui.available_rect_before_wrap();
+                edge = rest.min.x;
+                ui.allocate_rect(rest, egui::Sense::drag());
+            });
+        });
+        (width, edge)
+    }
+
+    #[test]
+    fn a_panel_with_little_in_it_still_grows_as_far_as_its_edge_is_dragged() {
+        for toolbar in [false, true] {
+            let ctx = crate::theme::test_context();
+            let _ = left_width(&ctx, toolbar, Vec::new());
+            let (start, x) = left_width(&ctx, toolbar, Vec::new());
+            // The edge: where the panel ends.
+            let edge = egui::pos2(x - 1.0, 300.0);
+            let mut at = edge;
+            let press = |pos, pressed| egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            };
+            left_width(&ctx, toolbar, vec![egui::Event::PointerMoved(at)]);
+            left_width(&ctx, toolbar, vec![press(at, true)]);
+            for _ in 0..10 {
+                at.x += 20.0;
+                left_width(&ctx, toolbar, vec![egui::Event::PointerMoved(at)]);
+            }
+            left_width(&ctx, toolbar, vec![press(at, false)]);
+            let (end, _) = left_width(&ctx, toolbar, Vec::new());
+            assert!(
+                end > start + 150.0,
+                "dragged 200 points out, it went from {start} to {end} (toolbar first: {toolbar})"
+            );
+        }
     }
 }
