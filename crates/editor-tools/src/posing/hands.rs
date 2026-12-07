@@ -14,9 +14,10 @@
 //! full fist's; moving Curl adds the same share of a fist to each bone,
 //! so a bone turned by hand keeps its difference.
 
+use axcenity_anim::ik;
 use axcenity_anim::{Digit, HumanBone, HumanoidMap, Segment, Side};
 use axcenity_assets::{BoneTransform, Rig};
-use axcenity_render::glam::{Quat, Vec3};
+use axcenity_render::glam::{Mat4, Quat, Vec3};
 use eframe::egui;
 
 use crate::theme::icons;
@@ -333,6 +334,115 @@ impl HandRig {
     }
 }
 
+/// How far Close until touching moves a finger's Curl in one step.
+const TOUCH_STEP: f32 = 0.01;
+/// A finger's half thickness, as a share of its first bone's length.
+const FINGER_RADIUS: f32 = 0.2;
+
+/// What a hand can touch in the preview: whether the line from one point
+/// to another (in the world) passes through it, and the rig's file space
+/// into the world.
+pub struct Contact<'a> {
+    pub to_world: Mat4,
+    pub touches: &'a dyn Fn(Vec3, Vec3) -> bool,
+}
+
+impl HandRig {
+    /// Each finger's lines in `pose`, in the world: its bones from joint
+    /// to joint, then to its tip (the bone after its last, or that last
+    /// bone's length again past it).
+    fn finger_lines(
+        rig: &Rig,
+        pose: &[BoneTransform],
+        finger: &FingerRig,
+        to_world: Mat4,
+    ) -> Vec<(Vec3, Vec3)> {
+        let joints = ik::joint_positions(rig, pose);
+        let mut points: Vec<Vec3> = finger
+            .bones
+            .iter()
+            .flatten()
+            .filter_map(|&bone| joints.get(bone).copied())
+            .collect();
+        let last = finger.bones.iter().flatten().last().copied();
+        let tip = last.and_then(|last| {
+            rig.bones
+                .iter()
+                .position(|bone| bone.parent == Some(last))
+                .and_then(|child| joints.get(child).copied())
+        });
+        match (tip, points.as_slice()) {
+            (Some(tip), _) => points.push(tip),
+            (None, [.., before, end]) => points.push(*end + (*end - *before) * 0.8),
+            _ => {}
+        }
+        let points: Vec<Vec3> = points
+            .into_iter()
+            .map(|point| to_world.transform_point3(point))
+            .collect();
+        points.windows(2).map(|pair| (pair[0], pair[1])).collect()
+    }
+
+    /// Close until touching: each finger's Curl moved, in small steps,
+    /// until it just touches what `contact` says it can (a held prop):
+    /// curled from where it is until the next step would touch, or, if it
+    /// already touches (inside the prop), opened until it doesn't. A
+    /// finger counts as touching when its middle line or its palm side (a
+    /// finger's half thickness in front of it, the way it curls) meets the
+    /// prop. Spreads are kept; a finger that never meets it stays as it
+    /// was. Returns the hand's new state.
+    pub fn close_until_touching(
+        &self,
+        rig: &Rig,
+        pose: &[BoneTransform],
+        contact: &Contact,
+    ) -> HandPose {
+        let mut out = self.read(rig, pose);
+        let mut posed = pose.to_vec();
+        for (slot, finger) in self.fingers.iter().enumerate() {
+            let Some(finger) = finger else {
+                continue;
+            };
+            let start = out.fingers[slot];
+            let mut lines_at = |curl: f32| {
+                self.set_finger(rig, &mut posed, finger, start.with_curl(finger, curl));
+                Self::finger_lines(rig, &posed, finger, contact.to_world)
+            };
+            let radius = lines_at(0.0)
+                .first()
+                .map_or(0.0, |(a, b)| a.distance(*b) * FINGER_RADIUS);
+            let mut touching = |curl: f32| {
+                let now = lines_at(curl);
+                let next = lines_at(curl + TOUCH_STEP);
+                now.iter().zip(&next).any(|(&(a, b), &(c, d))| {
+                    let along = (b - a).normalize_or_zero();
+                    let moved = (c + d - a - b) * 0.5;
+                    let ahead = (moved - along * moved.dot(along)).normalize_or_zero() * radius;
+                    (contact.touches)(a, b) || (contact.touches)(a + ahead, b + ahead)
+                })
+            };
+            let from = start.curl(finger);
+            let (low, high) = (*CURL_RANGE.start(), *CURL_RANGE.end());
+            let mut curl = from;
+            if touching(curl) {
+                while curl - TOUCH_STEP >= low && touching(curl) {
+                    curl -= TOUCH_STEP;
+                }
+            } else {
+                while curl + TOUCH_STEP <= high && !touching(curl + TOUCH_STEP) {
+                    curl += TOUCH_STEP;
+                }
+                // It never met anything: leave it be.
+                if curl + TOUCH_STEP > high {
+                    curl = from;
+                }
+            }
+            out.fingers[slot] = start.with_curl(finger, curl);
+        }
+        out
+    }
+}
+
 /// A named hand shape, by each finger's Curl and Spread (thumb first).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Preset {
@@ -468,6 +578,7 @@ impl HandsPanel {
         ui: &mut egui::Ui,
         rig: &Rig,
         pose: &[BoneTransform],
+        contact: Option<&Contact>,
     ) -> Vec<(usize, BoneTransform)> {
         let hands = hands(rig);
         if hands.is_empty() {
@@ -584,6 +695,21 @@ impl HandsPanel {
                     ui.end_row();
                 }
             });
+        let close = ui
+            .add_enabled(
+                contact.is_some(),
+                egui::Button::new(format!("{} Close until touching", icons::HAND_GRABBING)),
+            )
+            .on_hover_text(
+                "Curl each finger until it touches the held prop, or open one that's inside it",
+            )
+            .on_disabled_hover_text(
+                "Works in a keyed clip whose preview shows the character holding something",
+            )
+            .clicked();
+        if close && let Some(contact) = contact {
+            next = hand.close_until_touching(rig, pose, contact);
+        }
         if hands.len() > 1 {
             let other = match self.side {
                 Side::Left => Side::Right,
@@ -714,6 +840,71 @@ mod tests {
             bones,
             joints: Vec::new(),
             fit: Mat4::IDENTITY,
+        }
+    }
+
+    /// Close until touching over a flat surface just under the palms (the
+    /// arms are level, palms down): the fingers curl down until their
+    /// palm side meets it, and fingers curled into it open until they're
+    /// out.
+    #[test]
+    fn close_until_touching_curls_onto_a_surface_and_opens_fingers_inside_it() {
+        let rig = rig();
+        let rest = rig.rest_pose();
+        let joints = ik::joint_positions(&rig, &rest);
+        let hand_y = joints[rig.bone("LeftHand").unwrap()].y;
+        let surface = hand_y - 0.02;
+        let touches = |a: Vec3, b: Vec3| a.y.min(b.y) < surface;
+        let contact = Contact {
+            to_world: Mat4::IDENTITY,
+            touches: &touches,
+        };
+        let lowest = |pose: &[BoneTransform], finger: &FingerRig| {
+            HandRig::finger_lines(&rig, pose, finger, Mat4::IDENTITY)
+                .iter()
+                .map(|(a, b)| a.y.min(b.y))
+                .fold(f32::INFINITY, f32::min)
+        };
+        for hand in hands(&rig) {
+            let closed = hand.close_until_touching(&rig, &rest, &contact);
+            let mut pose = rest.clone();
+            hand.set(&rig, &mut pose, &closed);
+            for finger in hand.fingers.iter().flatten() {
+                if finger.digit == Digit::Thumb {
+                    continue;
+                }
+                let curl = closed.fingers[finger.digit as usize].curl(finger);
+                assert!(
+                    curl > 0.05,
+                    "{:?} {:?} curled: {curl}",
+                    hand.side,
+                    finger.digit
+                );
+                let low = lowest(&pose, finger);
+                assert!(
+                    low >= surface && low < surface + 0.012,
+                    "{:?} {:?} rests on it: {low} vs {surface}",
+                    hand.side,
+                    finger.digit
+                );
+            }
+            // A fist goes through the surface: it opens back out of it.
+            let fist = PRESETS.iter().find(|p| p.name == "Fist").unwrap().on(&hand);
+            let mut inside = rest.clone();
+            hand.set(&rig, &mut inside, &fist);
+            let opened = hand.close_until_touching(&rig, &inside, &contact);
+            hand.set(&rig, &mut inside, &opened);
+            for finger in hand.fingers.iter().flatten() {
+                if finger.digit == Digit::Thumb {
+                    continue;
+                }
+                assert!(
+                    lowest(&inside, finger) >= surface,
+                    "{:?} {:?} is out",
+                    hand.side,
+                    finger.digit
+                );
+            }
         }
     }
 

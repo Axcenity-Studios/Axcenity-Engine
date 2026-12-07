@@ -577,3 +577,92 @@ fn the_rig_tab_opens_the_characters_body_model_in_armature_mode_inside_the_anima
         );
     }
 }
+
+/// Close until touching needs something held: with a block round the
+/// right hand (a held prop, with its own Animator), pressing it moves the
+/// fingers that were inside it out to its surface, keyed by Auto Key.
+#[test]
+fn close_until_touching_moves_the_fingers_to_a_held_props_surface() {
+    use axcenity_editor_tools::posing::Skeleton;
+    let (mut app, model, body, _worn) = character("close-until-touching");
+    let folder = app.project.as_ref().unwrap().folder.clone();
+    let rock = "assets/models/rock.glb";
+    fs::create_dir_all(folder.join("assets/models")).unwrap();
+    fs::copy(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../samples/projects/roads/assets/models/rock.glb"),
+        folder.join(rock),
+    )
+    .unwrap();
+    let humanoid = app
+        .assets
+        .model_blocking(axcenity_project::DEFAULT_HUMANOID_MODEL_PATH)
+        .unwrap();
+    let rig = humanoid.rig.as_deref().unwrap();
+    let rest = rig.rest_pose();
+    let skeleton = Skeleton::on(&app.world, body, rig, &rest, &[]).unwrap();
+    let joints = skeleton.joints();
+    let hand = joints[rig.bone("RightHand").unwrap()];
+    let tip = joints[rig.bone("RightMiddleDistal").unwrap()];
+    // A block twice the hand's length across, round the fingers.
+    let across = hand.distance(tip) * 2.0;
+    let prop = app.world.create(ClassName::MeshPart).unwrap();
+    app.world.set_name(prop, "Grip").unwrap();
+    for (name, value) in [
+        ("MeshId", Value::String(rock.into())),
+        ("Size", Value::Vector3(Vector3::new(across, across, across))),
+        (
+            "Position",
+            Value::Vector3(Vector3::new(tip.x, tip.y, tip.z)),
+        ),
+    ] {
+        app.world.set_property(prop, name, value).unwrap();
+    }
+    app.world.set_parent(prop, Some(body)).unwrap();
+    let animator = app.world.create(ClassName::Animator).unwrap();
+    app.world.set_parent(animator, Some(prop)).unwrap();
+    app.animate(animatable_of(&app.world, &app.assets, model).unwrap());
+
+    let ctx = theme::test_context();
+    let size = egui::vec2(1400.0, 1000.0);
+    let frame = |app: &mut EditorApp, events: Vec<egui::Event>| {
+        let mut output = None;
+        for events in [events, Vec::new()] {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                events,
+                ..Default::default()
+            };
+            output = Some(crate::theme::run(&ctx, input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.animation_pane(ui, None));
+            }));
+        }
+        super::tests::drawn_texts(&output.unwrap())
+    };
+    let texts = frame(&mut app, Vec::new());
+    let at = texts
+        .iter()
+        .find(|(text, _)| text.ends_with("Close until touching"))
+        .map(|(_, at)| *at)
+        .unwrap_or_else(|| panic!("Close until touching shows: {texts:?}"));
+    let keyed = |app: &EditorApp| {
+        app.animation
+            .open_tracks()
+            .iter()
+            .any(|track| track.target.ends_with("RightMiddleProximal"))
+    };
+    assert!(!keyed(&app));
+    let click = |pressed| egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    frame(&mut app, vec![egui::Event::PointerMoved(at)]);
+    frame(&mut app, vec![click(true)]);
+    frame(&mut app, vec![click(false)]);
+    assert!(
+        keyed(&app),
+        "the fingers inside the block moved, and were keyed"
+    );
+}

@@ -806,10 +806,28 @@ impl AnimationStudio {
             {
                 self.clip.hands.side = side;
             }
+            // Close until touching needs what the hand holds: a keyed
+            // clip's preview has the character's world.
+            let held = match &self.clip.doc {
+                Some(Clip::Property(_)) => self.clip.objects.held_parts(assets),
+                _ => Vec::new(),
+            };
+            let objects = &self.clip.objects;
+            let touches = |a, b| objects.line_meets(assets, &held, a, b);
+            let contact = objects
+                .skeleton()
+                .filter(|_| !held.is_empty())
+                .map(|skeleton| posing::hands::Contact {
+                    to_world: skeleton.to_world(),
+                    touches: &touches,
+                });
             let mut posed = Vec::new();
+            let hands = &mut self.clip.hands;
             egui::CollapsingHeader::new(format!("{} Hands", icons::HAND))
                 .default_open(true)
-                .show(ui, |ui| posed = self.clip.hands.show(ui, &rig, &pose));
+                .show(ui, |ui| {
+                    posed = hands.show(ui, &rig, &pose, contact.as_ref())
+                });
             self.pose_in_preview(ui, &rig, &posed);
             ui.separator();
         }
