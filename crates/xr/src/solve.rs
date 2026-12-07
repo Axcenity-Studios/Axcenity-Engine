@@ -1,0 +1,691 @@
+//! Solving tracked frames onto a humanoid rig.
+//!
+//! The solver works in the rig's file space (where [`Rig::world`] puts its
+//! bones) and reads only what the headset measures well:
+//!
+//! - **Fingers and hands** from joint *positions* (never a runtime's joint
+//!   axes): each finger bone is swung from where it would point if it
+//!   followed its parent onto the direction between its two tracked
+//!   joints; the hand turns so its middle finger and palm match. Both rest
+//!   poses (T or A) work, since every direction is measured against the
+//!   rig's own rest.
+//! - **Arms** reach the tracked wrist with two-bone IK
+//!   ([`ik::reach_toward`]), the elbow pointing down, out and back.
+//! - **Head** turns as the headset turns. The hips stay under the head
+//!   (facing where the head faces); the spine leans, then the hips drop,
+//!   when the head goes lower than standing. Legs are left as they are
+//!   (a clip's other layers or a later body-tracking phase move them).
+//!
+//! A part that isn't tracked in a frame keeps the pose it had, so a hand
+//! that drops out of view freezes instead of snapping to rest.
+
+use axcenity_anim::{Digit, HumanBone, HumanoidMap, Segment, Side, ik};
+use axcenity_assets::{BoneTransform, Keys, Rig, Take, TakeClip, Track};
+use glam::{Mat3, Mat4, Quat, Vec3};
+use serde::{Deserialize, Serialize};
+
+use crate::frame::{Hand, HandJoint, HandSide, Pose, TrackedFrame};
+
+/// The most the spine leans forward before the hips drop instead.
+const MAX_LEAN: f32 = 70.0 * std::f32::consts::PI / 180.0;
+
+/// How tracking space lines up with the rig: which way the wearer faced and
+/// where they stood when calibrated, and how much taller or shorter the
+/// character is. Positions go through all of it; directions only turn.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(from = "StoredCalibration", into = "StoredCalibration")]
+pub struct Calibration {
+    /// Turns tracking space about +Y so the wearer's facing at calibration
+    /// becomes the character's.
+    pub turn: Quat,
+    /// The point on the floor under the wearer's head at calibration, in
+    /// tracking space.
+    pub origin: Vec3,
+    /// The point on the floor under the character's eyes at rest, in the
+    /// rig's file space.
+    pub rig_origin: Vec3,
+    /// The character's eye height over the wearer's.
+    pub scale: f32,
+}
+
+impl Calibration {
+    /// Tracking space is the rig's file space: for frames made from the rig
+    /// itself.
+    pub const IDENTITY: Self = Self {
+        turn: Quat::IDENTITY,
+        origin: Vec3::ZERO,
+        rig_origin: Vec3::ZERO,
+        scale: 1.0,
+    };
+
+    /// From a frame of the wearer standing straight, looking ahead. `None`
+    /// without a head, or with the head below 20 cm.
+    pub fn standing(frame: &TrackedFrame, solver: &Solver) -> Option<Self> {
+        let head = frame.head?;
+        if head.position.y < 0.2 {
+            return None;
+        }
+        let facing = flat(head.orientation * Vec3::NEG_Z)?;
+        Some(Self {
+            turn: yaw_between(facing, solver.forward),
+            origin: Vec3::new(head.position.x, 0.0, head.position.z),
+            rig_origin: Vec3::new(solver.eye.x, solver.floor, solver.eye.z),
+            scale: (solver.eye.y - solver.floor) / head.position.y,
+        })
+    }
+
+    /// A point in tracking space, in the rig's file space.
+    pub fn point(&self, point: Vec3) -> Vec3 {
+        self.rig_origin + self.turn * ((point - self.origin) * self.scale)
+    }
+
+    /// A direction in tracking space, in the rig's file space.
+    pub fn direction(&self, direction: Vec3) -> Vec3 {
+        self.turn * direction
+    }
+}
+
+/// How a calibration is written in a take file's settings: numbers, since
+/// the math types aren't serializable themselves.
+#[derive(Clone, Copy, Serialize, Deserialize)]
+struct StoredCalibration {
+    turn: [f32; 4],
+    origin: [f32; 3],
+    rig_origin: [f32; 3],
+    scale: f32,
+}
+
+impl From<Calibration> for StoredCalibration {
+    fn from(calibration: Calibration) -> Self {
+        Self {
+            turn: calibration.turn.to_array(),
+            origin: calibration.origin.to_array(),
+            rig_origin: calibration.rig_origin.to_array(),
+            scale: calibration.scale,
+        }
+    }
+}
+
+impl From<StoredCalibration> for Calibration {
+    fn from(stored: StoredCalibration) -> Self {
+        let turn = Quat::from_array(stored.turn);
+        Self {
+            turn: if turn.is_finite() && turn.length_squared() > 1e-6 {
+                turn.normalize()
+            } else {
+                Quat::IDENTITY
+            },
+            origin: Vec3::from_array(stored.origin),
+            rig_origin: Vec3::from_array(stored.rig_origin),
+            scale: stored.scale,
+        }
+    }
+}
+
+impl Default for Calibration {
+    fn default() -> Self {
+        Self::IDENTITY
+    }
+}
+
+/// Why a rig can't be solved onto.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SolveError {
+    /// The humanoid roles it has no bone for.
+    pub missing: Vec<&'static str>,
+}
+
+impl std::fmt::Display for SolveError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "its skeleton has no bone for {}; set them in a rig definition",
+            self.missing.join(", ")
+        )
+    }
+}
+
+impl std::error::Error for SolveError {}
+
+/// One finger's bones on the rig, and what ends each of its three segments.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Finger {
+    /// Proximal, intermediate, distal.
+    pub bones: [Option<usize>; 3],
+    /// The bone where each segment ends: the next segment, and for the
+    /// distal one its first child (a tip bone), if any.
+    pub ends: [Option<usize>; 3],
+}
+
+/// Puts tracked frames onto one humanoid rig.
+#[derive(Clone, Debug)]
+pub struct Solver {
+    pub(crate) rig: Rig,
+    pub(crate) map: HumanoidMap,
+    pub(crate) rest: Vec<BoneTransform>,
+    pub(crate) rest_world: Vec<Mat4>,
+    /// Which way the character faces at rest, level.
+    pub(crate) forward: Vec3,
+    /// Between the eyes at rest.
+    pub(crate) eye: Vec3,
+    /// The height of the lowest joint at rest.
+    pub(crate) floor: f32,
+    /// `[left, right]` × thumb to little.
+    pub(crate) fingers: [[Finger; 5]; 2],
+}
+
+const NEEDED: [HumanBone; 8] = [
+    HumanBone::Hips,
+    HumanBone::Head,
+    HumanBone::LeftUpperArm,
+    HumanBone::LeftLowerArm,
+    HumanBone::LeftHand,
+    HumanBone::RightUpperArm,
+    HumanBone::RightLowerArm,
+    HumanBone::RightHand,
+];
+
+impl Solver {
+    /// A solver for `rig`, its bones matched to humanoid roles by `map`
+    /// (from [`HumanoidMap::for_skeleton`], so a rig definition can name
+    /// them). It needs hips, head and both arms; fingers are optional.
+    pub fn new(rig: Rig, map: HumanoidMap) -> Result<Self, SolveError> {
+        let missing: Vec<&'static str> = NEEDED
+            .iter()
+            .filter(|role| map.get(**role).is_none())
+            .map(|role| role.name())
+            .collect();
+        if !missing.is_empty() {
+            return Err(SolveError { missing });
+        }
+        let rest = rig.rest_pose();
+        let rest_world = rig.world(&rest);
+        let at = |role: HumanBone| position(&rest_world, map.get(role).unwrap_or(0));
+        let side = at(HumanBone::LeftUpperArm) - at(HumanBone::RightUpperArm);
+        let forward = flat(side.cross(Vec3::Y)).unwrap_or(Vec3::Z);
+        let floor = rest_world
+            .iter()
+            .map(|world| world.w_axis.y)
+            .fold(f32::INFINITY, f32::min);
+        let head = at(HumanBone::Head);
+        let eyes: Vec<Vec3> = ["LeftEye", "RightEye"]
+            .iter()
+            .filter_map(|name| rig.bone(name))
+            .map(|bone| position(&rest_world, bone))
+            .collect();
+        let eye = if eyes.len() == 2 {
+            (eyes[0] + eyes[1]) / 2.0
+        } else {
+            // About 9 cm up and 9 cm forward of the skull's base on a
+            // 1.75 m person, scaled to this one.
+            let size = (head.y - floor).max(0.1) / 1.6;
+            head + (Vec3::Y + forward) * 0.09 * size
+        };
+        let mut fingers = [[Finger::default(); 5]; 2];
+        for (hand, side) in [(0, Side::Left), (1, Side::Right)] {
+            for (finger, digit) in Digit::ALL.into_iter().enumerate() {
+                let bones =
+                    Segment::ALL.map(|segment| map.get(HumanBone::Finger(side, digit, segment)));
+                let tip = bones[2].and_then(|distal| {
+                    rig.bones
+                        .iter()
+                        .position(|bone| bone.parent == Some(distal))
+                });
+                fingers[hand][finger] = Finger {
+                    bones,
+                    ends: [bones[1], bones[2], tip],
+                };
+            }
+        }
+        Ok(Self {
+            rig,
+            map,
+            rest,
+            rest_world,
+            forward,
+            eye,
+            floor,
+            fingers,
+        })
+    }
+
+    pub fn rig(&self) -> &Rig {
+        &self.rig
+    }
+
+    /// Every bone where it rests: where a solve starts.
+    pub fn rest_pose(&self) -> Vec<BoneTransform> {
+        self.rest.clone()
+    }
+
+    pub(crate) fn bone(&self, role: HumanBone) -> Option<usize> {
+        self.map.get(role)
+    }
+
+    /// Moves `pose` (this rig's, bone by bone) to `frame`. Parts the frame
+    /// doesn't track keep their place in `pose`.
+    pub fn solve(
+        &self,
+        frame: &TrackedFrame,
+        calibration: &Calibration,
+        pose: &mut [BoneTransform],
+    ) {
+        if let Some(head) = frame.head {
+            self.solve_body(head, calibration, pose);
+        }
+        for side in HandSide::BOTH {
+            if let Some(hand) = &frame.hands[side.index()] {
+                self.solve_arm(side, hand, calibration, pose);
+            }
+        }
+    }
+
+    fn solve_body(&self, head: Pose, calibration: &Calibration, pose: &mut [BoneTransform]) {
+        let (Some(hips), Some(head_bone)) =
+            (self.bone(HumanBone::Hips), self.bone(HumanBone::Head))
+        else {
+            return;
+        };
+        let looking = calibration.direction(head.orientation * Vec3::NEG_Z);
+        let up = calibration.direction(head.orientation * Vec3::Y);
+        let turn = frame_match(self.forward, Vec3::Y, looking, up).unwrap_or(Quat::IDENTITY);
+        let eye = calibration.point(head.position);
+        let head_rest = position(&self.rest_world, head_bone);
+        let head_at = eye - turn * (self.eye - head_rest);
+
+        // The hips face where the head faces, under it.
+        let facing = flat(turn * self.forward).unwrap_or(self.forward);
+        let yaw = yaw_between(self.forward, facing);
+        let hips_rest = position(&self.rest_world, hips);
+        let offset = yaw * (head_rest - hips_rest);
+        let (up_part, forward_part) = (offset.y, offset.dot(facing));
+        let reach = (up_part * up_part + forward_part * forward_part).sqrt();
+        let height = head_at.y - hips_rest.y;
+        let lean = if height >= up_part || reach <= f32::EPSILON {
+            0.0
+        } else {
+            ((height / reach).clamp(-1.0, 1.0).acos() - forward_part.atan2(up_part))
+                .clamp(0.0, MAX_LEAN)
+        };
+        let left = Vec3::Y.cross(facing).normalize_or_zero();
+        let hips_at = head_at - Quat::from_axis_angle(left, lean) * offset;
+
+        let world = self.rig.world(pose);
+        let parent = self.rig.bones[hips].parent.map(|parent| world[parent]);
+        let local = parent.map_or(hips_at, |parent| parent.inverse().transform_point3(hips_at));
+        pose[hips].translation = local;
+        set_world_rotation(
+            &self.rig,
+            pose,
+            &world,
+            hips,
+            yaw * rotation(&self.rest_world[hips]),
+        );
+
+        // The spine bends evenly to put the head over the hips.
+        let spine: Vec<usize> = [
+            HumanBone::Spine,
+            HumanBone::Chest,
+            HumanBone::UpperChest,
+            HumanBone::Neck,
+        ]
+        .iter()
+        .filter_map(|role| self.bone(*role))
+        .collect();
+        let world = self.rig.world(pose);
+        let now = (position(&world, head_bone) - hips_at).normalize_or_zero();
+        let wanted = (head_at - hips_at).normalize_or_zero();
+        if !spine.is_empty() && now != Vec3::ZERO && wanted != Vec3::ZERO {
+            let share = Quat::IDENTITY.slerp(
+                Quat::from_rotation_arc(now, wanted),
+                1.0 / spine.len() as f32,
+            );
+            for &bone in &spine {
+                let world = self.rig.world(pose);
+                set_world_rotation(
+                    &self.rig,
+                    pose,
+                    &world,
+                    bone,
+                    share * rotation(&world[bone]),
+                );
+            }
+        }
+        let world = self.rig.world(pose);
+        set_world_rotation(
+            &self.rig,
+            pose,
+            &world,
+            head_bone,
+            turn * rotation(&self.rest_world[head_bone]),
+        );
+    }
+
+    fn solve_arm(
+        &self,
+        side: HandSide,
+        hand: &Hand,
+        calibration: &Calibration,
+        pose: &mut [BoneTransform],
+    ) {
+        let (upper, lower, hand_role) = match side {
+            HandSide::Left => (
+                HumanBone::LeftUpperArm,
+                HumanBone::LeftLowerArm,
+                HumanBone::LeftHand,
+            ),
+            HandSide::Right => (
+                HumanBone::RightUpperArm,
+                HumanBone::RightLowerArm,
+                HumanBone::RightHand,
+            ),
+        };
+        let (Some(upper), Some(lower), Some(hand_bone)) =
+            (self.bone(upper), self.bone(lower), self.bone(hand_role))
+        else {
+            return;
+        };
+        let world = self.rig.world(pose);
+        let facing = self
+            .bone(HumanBone::Hips)
+            .map(|hips| {
+                rotation(&world[hips]) * rotation(&self.rest_world[hips]).inverse() * self.forward
+            })
+            .and_then(flat)
+            .unwrap_or(self.forward);
+        let outward = match side {
+            HandSide::Left => Vec3::Y.cross(facing),
+            HandSide::Right => facing.cross(Vec3::Y),
+        };
+        let shoulder = position(&world, upper);
+        let length = position(&self.rest_world, lower).distance(position(&self.rest_world, upper))
+            + position(&self.rest_world, hand_bone).distance(position(&self.rest_world, lower));
+        let pole = shoulder + (Vec3::NEG_Y * 0.6 + outward * 0.3 - facing * 0.5) * length;
+        let wrist = calibration.point(hand.position(HandJoint::Wrist));
+        ik::reach_toward(
+            &self.rig,
+            pose,
+            &[lower, upper],
+            hand_bone,
+            wrist,
+            Some(pole),
+        );
+
+        // The hand turns to the tracked palm.
+        let world = self.rig.world(pose);
+        let rest = self.rig_hand_frame(&self.rest_world, side);
+        let tracked = tracked_hand_frame(hand, side, calibration);
+        if let (Some((d0, s0)), Some((d1, s1))) = (rest, tracked)
+            && let Some(turn) = frame_match(d0, s0, d1, s1)
+        {
+            set_world_rotation(
+                &self.rig,
+                pose,
+                &world,
+                hand_bone,
+                turn * rotation(&self.rest_world[hand_bone]),
+            );
+        }
+
+        // Each finger segment swings onto its tracked direction, a segment
+        // level at a time so every parent is placed first.
+        for segment in 0..3 {
+            let world = self.rig.world(pose);
+            for (finger, digit) in Digit::ALL.into_iter().enumerate() {
+                let chain = &self.fingers[side.index()][finger];
+                let Some(bone) = chain.bones[segment] else {
+                    continue;
+                };
+                let joints = finger_joints(digit);
+                let tracked = calibration
+                    .direction(hand.position(joints[segment + 1]) - hand.position(joints[segment]));
+                let Some(rest_direction) = segment_direction(&self.rest_world, chain, segment)
+                else {
+                    continue;
+                };
+                let parent = self.rig.bones[bone].parent;
+                let follow = parent.map_or(Quat::IDENTITY, |parent| {
+                    rotation(&world[parent]) * rotation(&self.rest_world[parent]).inverse()
+                });
+                let following = (follow * rest_direction).normalize_or_zero();
+                let tracked = tracked.normalize_or_zero();
+                if following == Vec3::ZERO || tracked == Vec3::ZERO {
+                    continue;
+                }
+                let swing = Quat::from_rotation_arc(following, tracked);
+                set_world_rotation(
+                    &self.rig,
+                    pose,
+                    &world,
+                    bone,
+                    swing * follow * rotation(&self.rest_world[bone]),
+                );
+            }
+        }
+    }
+
+    /// The rig's hand frame for `world`: along the middle finger, and out
+    /// of the back of the hand. `None` without the three proximal bones.
+    pub(crate) fn rig_hand_frame(&self, world: &[Mat4], side: HandSide) -> Option<(Vec3, Vec3)> {
+        let (hand, side_role) = match side {
+            HandSide::Left => (HumanBone::LeftHand, Side::Left),
+            HandSide::Right => (HumanBone::RightHand, Side::Right),
+        };
+        let at = |digit| {
+            self.bone(HumanBone::Finger(side_role, digit, Segment::Proximal))
+                .map(|bone| position(world, bone))
+        };
+        let wrist = position(world, self.bone(hand)?);
+        Some(hand_frame(
+            wrist,
+            at(Digit::Index)?,
+            at(Digit::Middle)?,
+            at(Digit::Little)?,
+            side,
+        ))
+    }
+
+    /// The bones a solve moves, parents first.
+    pub fn solved_bones(&self) -> Vec<usize> {
+        let mut roles = vec![
+            HumanBone::Hips,
+            HumanBone::Spine,
+            HumanBone::Chest,
+            HumanBone::UpperChest,
+            HumanBone::Neck,
+            HumanBone::Head,
+            HumanBone::LeftUpperArm,
+            HumanBone::LeftLowerArm,
+            HumanBone::LeftHand,
+            HumanBone::RightUpperArm,
+            HumanBone::RightLowerArm,
+            HumanBone::RightHand,
+        ];
+        for side in [Side::Left, Side::Right] {
+            for digit in Digit::ALL {
+                for segment in Segment::ALL {
+                    roles.push(HumanBone::Finger(side, digit, segment));
+                }
+            }
+        }
+        let mut bones: Vec<usize> = roles.iter().filter_map(|role| self.bone(*role)).collect();
+        bones.sort_unstable();
+        bones.dedup();
+        bones
+    }
+
+    /// Solves `frames` (times from 0, in order) into a take sampled
+    /// `frame_rate` times a second. Each sample solves the newest frame at
+    /// or before its time. The hips key their place and turn; the other
+    /// solved bones their turn.
+    pub fn take(
+        &self,
+        name: &str,
+        frames: &[TrackedFrame],
+        calibration: &Calibration,
+        frame_rate: f32,
+    ) -> Take {
+        let frame_rate = if frame_rate > 0.0 { frame_rate } else { 30.0 };
+        let duration = frames.last().map_or(0.0, |frame| frame.time.max(0.0)) as f32;
+        let samples = (duration * frame_rate).round() as usize + 1;
+        let bones = self.solved_bones();
+        let hips = self.bone(HumanBone::Hips);
+        let mut tracks: Vec<Track> = bones
+            .iter()
+            .map(|&bone| Track {
+                bone: self.rig.bones[bone].name.clone(),
+                ..Track::default()
+            })
+            .collect();
+        let mut pose = self.rest_pose();
+        let mut next = 0;
+        for sample in 0..samples {
+            let time = sample as f32 / frame_rate;
+            while next + 1 < frames.len() && frames[next + 1].time as f32 <= time + 1e-5 {
+                next += 1;
+            }
+            if let Some(frame) = frames.get(next) {
+                self.solve(frame, calibration, &mut pose);
+            }
+            for (track, &bone) in tracks.iter_mut().zip(&bones) {
+                push_key(&mut track.rotation, time, pose[bone].rotation);
+                if Some(bone) == hips {
+                    push_key(&mut track.translation, time, pose[bone].translation);
+                }
+            }
+        }
+        if frames.is_empty() {
+            tracks.clear();
+        }
+        Take {
+            name: name.to_owned(),
+            duration: (samples - 1) as f32 / frame_rate,
+            frame_rate,
+            tracks,
+            skeleton: std::sync::Arc::new(self.rig.bones.clone()),
+            clip: TakeClip::default(),
+        }
+    }
+}
+
+fn push_key<T>(keys: &mut Keys<T>, time: f32, value: T) {
+    keys.times.push(time);
+    keys.values.push(value);
+}
+
+/// The tracked joints along a finger, from the hand out: four for three
+/// segments.
+pub(crate) fn finger_joints(digit: Digit) -> [HandJoint; 4] {
+    use HandJoint::*;
+    match digit {
+        Digit::Thumb => [ThumbMetacarpal, ThumbProximal, ThumbDistal, ThumbTip],
+        Digit::Index => [IndexProximal, IndexIntermediate, IndexDistal, IndexTip],
+        Digit::Middle => [MiddleProximal, MiddleIntermediate, MiddleDistal, MiddleTip],
+        Digit::Ring => [RingProximal, RingIntermediate, RingDistal, RingTip],
+        Digit::Little => [LittleProximal, LittleIntermediate, LittleDistal, LittleTip],
+    }
+}
+
+/// Which way a finger's segment points in `world`: to the bone that ends it,
+/// or (a distal segment with no tip bone) the way the segment before points.
+pub(crate) fn segment_direction(world: &[Mat4], finger: &Finger, segment: usize) -> Option<Vec3> {
+    let bone = finger.bones[segment]?;
+    match finger.ends[segment] {
+        Some(end) => Some(position(world, end) - position(world, bone)),
+        None if segment > 0 => segment_direction(world, finger, segment - 1),
+        None => None,
+    }
+}
+
+/// A hand's frame from its wrist and three knuckles: along the middle
+/// finger, and out of the back of the hand.
+pub(crate) fn hand_frame(
+    wrist: Vec3,
+    index: Vec3,
+    middle: Vec3,
+    little: Vec3,
+    side: HandSide,
+) -> (Vec3, Vec3) {
+    let across = (index - wrist).cross(little - wrist);
+    let back = match side {
+        HandSide::Left => across,
+        HandSide::Right => -across,
+    };
+    (middle - wrist, back)
+}
+
+fn tracked_hand_frame(
+    hand: &Hand,
+    side: HandSide,
+    calibration: &Calibration,
+) -> Option<(Vec3, Vec3)> {
+    let at = |joint| calibration.direction(hand.position(joint) - hand.position(HandJoint::Wrist));
+    let (along, back) = hand_frame(
+        Vec3::ZERO,
+        at(HandJoint::IndexProximal),
+        at(HandJoint::MiddleProximal),
+        at(HandJoint::LittleProximal),
+        side,
+    );
+    Some((along, back))
+}
+
+pub(crate) fn position(world: &[Mat4], bone: usize) -> Vec3 {
+    world[bone].w_axis.truncate()
+}
+
+pub(crate) fn rotation(matrix: &Mat4) -> Quat {
+    matrix.to_scale_rotation_translation().1
+}
+
+/// Sets `bone`'s local rotation in `pose` so it turns `turn` in the file's
+/// space, its parent placed as in `world`.
+pub(crate) fn set_world_rotation(
+    rig: &Rig,
+    pose: &mut [BoneTransform],
+    world: &[Mat4],
+    bone: usize,
+    turn: Quat,
+) {
+    let parent = rig.bones[bone]
+        .parent
+        .map_or(Quat::IDENTITY, |parent| rotation(&world[parent]));
+    let local = (parent.inverse() * turn).normalize();
+    if local.is_finite() {
+        pose[bone].rotation = local;
+    }
+}
+
+/// The turn that takes a frame (a direction, and a second one across it)
+/// onto another. `None` if either pair is too short or lies in a line.
+pub(crate) fn frame_match(
+    along: Vec3,
+    across: Vec3,
+    to_along: Vec3,
+    to_across: Vec3,
+) -> Option<Quat> {
+    let from = basis(along, across)?;
+    let to = basis(to_along, to_across)?;
+    let turn = Quat::from_mat3(&(to * from.transpose())).normalize();
+    turn.is_finite().then_some(turn)
+}
+
+fn basis(along: Vec3, across: Vec3) -> Option<Mat3> {
+    let x = along.try_normalize()?;
+    let z = x.cross(across).try_normalize()?;
+    Some(Mat3::from_cols(x, z.cross(x), z))
+}
+
+/// `direction` level, or `None` if it's (nearly) straight up or down.
+pub(crate) fn flat(direction: Vec3) -> Option<Vec3> {
+    Vec3::new(direction.x, 0.0, direction.z).try_normalize()
+}
+
+/// The turn about +Y from one level direction to another.
+pub(crate) fn yaw_between(from: Vec3, to: Vec3) -> Quat {
+    let (Some(from), Some(to)) = (flat(from), flat(to)) else {
+        return Quat::IDENTITY;
+    };
+    let angle = from.cross(to).y.atan2(from.dot(to));
+    Quat::from_rotation_y(angle)
+}

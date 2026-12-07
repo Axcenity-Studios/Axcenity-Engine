@@ -12,6 +12,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 
 | Date | Pages | Change | By |
 |---|---|---|---|
+| 2026-12-07 | Engine-Systems/Animation, Architecture/System-Inventory, Reference/File-Formats, Changelog | Axcenity XR phase XR1: the `xr` crate and `.xrtake` take files | Claude |
 | 2026-12-07 | Engine-Systems/Animation, Changelog | Animation toolkit Phase 1: bone picking by line, shared preview camera, skinned body without an Avatar, held props not fitted | Claude |
 | 2026-12-06 | Roadmap/Current-Roadmap | Roblox parity assessment (RP-01 to RP-27) added, waiting for review | Claude |
 | 2026-12-02 | Asset-Pipeline/Importers | glTF `extras` `axcenity_surface` and `axcenity_uv_scale`: fracture pieces of a Brick or Wood part keep its look | Claude |

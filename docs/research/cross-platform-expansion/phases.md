@@ -94,6 +94,8 @@ Total: **M–L** (about seven PRs, two of them small).
 
 ## AXP4: OpenXR PC virtual reality (outline)
 
+**Built on Axcenity XR** ([xr/README.md](../xr/README.md), decision XD5 of 2026-12-07): this phase is XR5. The OpenXR session, tracked frames and headset info come from the `xr` crate (XR1, XR2); AXP4 adds rendering into the headset and play.
+
 **Scope.** A spike first (one PR with measurements): the player renders `part` into an OpenXR swapchain on PC VR at the headset's rate, through wgpu-hal interop (assessment V2). Then: per-eye cameras from AXP1-E, a second history for temporal effects, a **VR preset** (no motion blur, no depth of field, TAA history per eye, render scale from the runtime's recommended size), XR actions bound to the input map, controller poses as `InputObject`s, comfort tools (teleport, snap turn, vignette) as `gameplay` systems, `UserInputService.VREnabled`. Multiview (`Features::MULTIVIEW`) only if two passes measure too slow. Backend per D5.
 
 **Acceptance criteria.**
@@ -105,6 +107,8 @@ Total: **M–L** (about seven PRs, two of them small).
 **Complexity: L.** Hardware: the Meta Quest 3 over Link (owned), and the Valve Index for SteamVR's runtime (D6).
 
 ## AXP5: standalone virtual reality (outline)
+
+**Built on Axcenity XR:** this phase is XR6, on the `xr` crate.
 
 **Scope.** AXP2's Android shell plus AXP4's XR loop on a Quest-class headset: the Android OpenXR loader and manifest, the Mobile preset tuned for 72–90 Hz, fixed foveation if wgpu exposes it (else a measured lower eye resolution), and Quest packaging.
 

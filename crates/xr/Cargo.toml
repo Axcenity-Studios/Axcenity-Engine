@@ -1,0 +1,21 @@
+[package]
+name = "axcenity-xr"
+description = "Axcenity XR: headset tracking (head, hands, fingers, controllers), recording it, and solving it onto a humanoid as a take."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+# Phase XR1: plain data and math, no OpenXR yet (XR2 adds it behind a
+# feature). No renderer, windowing or UI crates, so the editor and the
+# player can share it.
+[dependencies]
+axcenity-anim.workspace = true
+axcenity-assets.workspace = true
+glam.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+axcenity-workspace-hack.workspace = true
+
+[lints]
+workspace = true

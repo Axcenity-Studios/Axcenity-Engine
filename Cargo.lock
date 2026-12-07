@@ -1613,6 +1613,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "axcenity-xr"
+version = "0.3.0-alpha.1"
+dependencies = [
+ "axcenity-anim",
+ "axcenity-assets",
+ "axcenity-workspace-hack",
+ "glam 0.34.3",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "base64"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

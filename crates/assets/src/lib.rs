@@ -58,6 +58,7 @@ mod rig_definition;
 mod sky_image;
 mod texture_pack;
 mod texture_set;
+mod xr_take;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -172,6 +173,10 @@ pub use texture_pack::{
 pub use texture_set::{
     TEXTURE_SET_SUFFIX, TextureSet, TextureSetError, TextureSetMap, read_texture_set,
     texture_set_from_files, texture_set_json, write_texture_set,
+};
+pub use xr_take::{
+    XR_TAKE_EXTENSION, XR_TAKE_FORMAT, XrRaw, XrRecorded, XrTakeError, XrTakeFile, is_xr_take,
+    load_xr_takes,
 };
 
 /// The project's loaded assets. Cloning gives another handle to the same
@@ -1195,12 +1200,19 @@ fn read_models(folder: &Path, file: &str, picks: &[Pick]) -> Option<Vec<Model>> 
 fn read_takes(folder: &Path, path: &str) -> Result<Vec<Take>, String> {
     let relative = safe_path(path)
         .ok_or("an animation must come from a model file inside the project folder")?;
-    let format = ModelFormat::of(&relative).ok_or("animations come from .fbx files")?;
+    let xr_take = is_xr_take(path);
+    let format = ModelFormat::of(&relative);
+    if format.is_none() && !xr_take {
+        return Err("animations come from .fbx, .glb, .gltf or .xrtake files".to_owned());
+    }
     let bytes = std::fs::read(folder.join(relative)).map_err(|err| match err.kind() {
         std::io::ErrorKind::NotFound => "the file isn't there".to_owned(),
         _ => err.to_string(),
     })?;
-    load_takes(&bytes, format).map_err(|err| with_causes(&err))
+    match format {
+        Some(format) => load_takes(&bytes, format).map_err(|err| with_causes(&err)),
+        None => load_xr_takes(&bytes).map_err(|err| err.to_string()),
+    }
 }
 
 /// Reads the data table at `path` inside `folder`, or explains why it
