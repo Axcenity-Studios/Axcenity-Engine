@@ -247,3 +247,109 @@ fn hold_masks_find_the_arms_and_spine_by_name() {
         "{upper:?}"
     );
 }
+
+/// Where the bone `name` is in the frame of the bone `of`.
+fn bone_in(
+    world: &World,
+    animators: &Animators,
+    rig: &Rig,
+    part: InstanceId,
+    name: &str,
+    of: &str,
+) -> Vec3 {
+    let posed = animators.poses().get(&part).expect("posed");
+    let at = |name: &str| {
+        let index = rig.bone(name).unwrap_or_else(|| panic!("no bone {name}"));
+        ragdoll::bone_in_world(world, part, rig, Some(posed), index).unwrap()
+    };
+    (at(of).inverse() * at(name))
+        .to_scale_rotation_translation()
+        .2
+}
+
+#[test]
+fn the_fingers_close_round_the_tool_before_the_arm_comes_up_and_the_blend_eases() {
+    let assets = assets();
+    let rig = rig_of(&assets);
+    let tip = rig
+        .bones
+        .iter()
+        .map(|bone| bone.name.as_str())
+        .rfind(|name| name.starts_with("RightIndex"))
+        .expect("the right index finger's last bone")
+        .to_owned();
+    let mut world = World::new();
+    let (plain, _) = character(&mut world, 0.0);
+    let (holder, inventory) = character(&mut world, 10.0);
+    let (tool, _) = pistol(&mut world, inventory);
+    world
+        .set_property(tool, "HoldBlendTime", Value::Number(0.5))
+        .unwrap();
+    let mut animators = Animators::new();
+    // How far the hand (in the world) and the fingertip (in the hand) are
+    // from where the plain character has them.
+    let off =
+        |world: &World, animators: &Animators| {
+            let hand = (bone_at(world, animators, &rig, holder, "RightHand")
+                - Vec3::new(10.0, 0.0, 0.0))
+            .distance(bone_at(world, animators, &rig, plain, "RightHand"));
+            let finger = bone_in(world, animators, &rig, holder, &tip, "RightHand")
+                .distance(bone_in(world, animators, &rig, plain, &tip, "RightHand"));
+            (hand, finger)
+        };
+    // 3 frames: 10% of the way, eased, so the arm has hardly moved.
+    step(&mut animators, &mut world, &assets, 3);
+    let early = off(&world, &animators);
+    // 9 frames: 30% of the way.
+    step(&mut animators, &mut world, &assets, 6);
+    let partway = off(&world, &animators);
+    step(&mut animators, &mut world, &assets, 30);
+    let full = off(&world, &animators);
+    assert!(
+        full.0 > 0.05 && full.1 > 1e-3,
+        "the hold moves the arm and the finger: {full:?}"
+    );
+    assert!(
+        early.0 < full.0 * 0.05,
+        "the arm starts gently (eased): {} of {}",
+        early.0,
+        full.0
+    );
+    assert!(
+        partway.0 < full.0 * 0.4,
+        "the arm is partway: {} of {}",
+        partway.0,
+        full.0
+    );
+    assert!(
+        partway.1 > full.1 * 0.75,
+        "the finger is nearly closed: {} of {}",
+        partway.1,
+        full.1
+    );
+
+    // Putting it away: the arm goes first, the fingers stay closed.
+    world
+        .set_property(inventory, "Equipped", Value::Instance(None))
+        .unwrap();
+    step(&mut animators, &mut world, &assets, 9);
+    let leaving = off(&world, &animators);
+    assert!(
+        leaving.0 > full.0 * 0.6 && leaving.0 < full.0,
+        "the arm is on its way down: {} of {}",
+        leaving.0,
+        full.0
+    );
+    assert!(
+        leaving.1 > full.1 * 0.95,
+        "the finger is still closed: {} of {}",
+        leaving.1,
+        full.1
+    );
+    step(&mut animators, &mut world, &assets, 30);
+    let gone = off(&world, &animators);
+    assert!(
+        gone.0 < 1e-4 && gone.1 < 1e-4,
+        "the body's own hand again: {gone:?}"
+    );
+}

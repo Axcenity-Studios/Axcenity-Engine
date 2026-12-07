@@ -412,6 +412,9 @@ struct Layer {
     /// The bones it may move (a Tool's hold: `hold.rs`); `None`: every
     /// bone its clip moves.
     mask: Option<Arc<[bool]>>,
+    /// Bones that take their own weight in place of `weight` (a Tool's
+    /// hold: the fingers, which blend faster than the arms).
+    fingers: Option<(Arc<[bool]>, f32)>,
 }
 
 /// What an animated thing has: its Animator (the first, if several), and
@@ -1584,6 +1587,7 @@ impl Animators {
             weight: 1.0,
             order,
             mask: None,
+            fingers: None,
         })
     }
 
@@ -1690,6 +1694,7 @@ impl Animators {
             weight,
             order,
             mask: None,
+            fingers: None,
         })
     }
 
@@ -2101,7 +2106,13 @@ fn pose_of(
                 && allowed
                 && let (Some(under), Some(over)) = (pose.get_mut(bone), over.get(bone))
             {
-                *under = under.lerp(over, layer.weight);
+                let weight = match &layer.fingers {
+                    Some((fingers, weight)) if fingers.get(bone).copied().unwrap_or(false) => {
+                        *weight
+                    }
+                    _ => layer.weight,
+                };
+                *under = under.lerp(over, weight);
             }
         }
     }
