@@ -116,9 +116,9 @@ const MODE_TIPS: [&str; 5] = [
 
 /// What each of Rig's steps is for.
 const RIG_TIPS: [&str; 3] = [
-    "Bones: add and place bones (Add Humanoid fits a ready-made skeleton), then give the mesh weights",
-    "Weights: paint how strongly the picked bone moves each part of the mesh",
-    "Pose: turn bones to test how the mesh bends (the pose isn't saved)",
+    "Step 1, Skeleton: add and place bones (Add Humanoid fits a ready-made skeleton)",
+    "Step 2, Weights: give the mesh weights (Automatic Weights), then paint how strongly each bone moves each part of it",
+    "Step 3, Test Pose: turn bones to see how the mesh bends. Nothing here is saved: animate in the Animation tab",
 ];
 
 /// What the tab asks the app to do.
@@ -1485,13 +1485,15 @@ impl ModelStudio {
             }
             if matches!(doc.mode, Mode::Armature | Mode::Weights | Mode::Pose) {
                 let mut step = doc.mode;
+                // One control of three buttons: wrap it whole.
+                responsive::room_for(ui, 310.0);
                 let (changed, _) = widgets::segmented_tips(
                     ui,
                     &mut step,
                     &[
-                        (Mode::Armature, Some(icons::BONE), "Bones"),
-                        (Mode::Weights, Some(icons::DROP_HALF), "Weights"),
-                        (Mode::Pose, Some(icons::PERSON_SIMPLE_RUN), "Pose"),
+                        (Mode::Armature, Some(icons::BONE), "1 Skeleton"),
+                        (Mode::Weights, Some(icons::DROP_HALF), "2 Weights"),
+                        (Mode::Pose, Some(icons::PERSON_SIMPLE_RUN), "3 Test Pose"),
                     ],
                     &RIG_TIPS,
                 );

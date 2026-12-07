@@ -321,24 +321,27 @@ fn rigging(flow: &FlowFn, nothing: &dyn Fn() -> Box<dyn Fn(&mut EditorApp)>) {
             );
             f.click_in("Add Humanoid", main_area());
             f.rest();
-            f.shot("bones", &[In("Bones", main_area()), In("Hips", left())]);
-            f.scroll_until("Automatic Weights", pos2(250.0, 760.0), 4);
+            // The inspector is docked on the right, the steps on the toolbar.
+            let inspector = Rect::from_min_max(pos2(880.0, 140.0), pos2(1248.0, 900.0));
+            let modes = Rect::from_min_max(pos2(380.0, 170.0), pos2(1248.0, 210.0));
+            f.shot("bones", &[In("1 Skeleton", modes), In("Hips", inspector)]);
+            f.click_in("2 Weights", modes);
+            f.rest();
+            f.scroll_until("Automatic Weights", pos2(1060.0, 760.0), 4);
             f.shot("automatic-weights", &[Text("Automatic Weights")]);
             f.click("Automatic Weights");
-            let modes = Rect::from_min_max(pos2(380.0, 170.0), pos2(1248.0, 210.0));
-            f.click_in("Weights", modes);
             f.rest();
             f.shot(
                 "weights",
                 &[
-                    In("Weights", modes),
-                    In("Add", left()),
-                    In("Subtract", left()),
+                    In("2 Weights", modes),
+                    In("Add", inspector),
+                    In("Subtract", inspector),
                 ],
             );
-            f.click_in("Pose", modes);
+            f.click_in("3 Test Pose", modes);
             f.rest();
-            f.shot("pose", &[In("Pose", modes), Text("Reset Pose")]);
+            f.shot("pose", &[In("3 Test Pose", modes), Text("Reset Pose")]);
             f.shot("save", &[In("Save", main_area())]);
         },
     );
