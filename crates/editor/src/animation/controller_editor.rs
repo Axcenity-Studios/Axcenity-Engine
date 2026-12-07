@@ -176,6 +176,30 @@ impl ControllerDoc {
     }
 
     /// Does what the graph reports.
+    /// Adds a state playing `clip` (after the last state), unless one
+    /// plays it already. Returns whether it added one.
+    pub fn add_state_playing(&mut self, clip: &str) -> bool {
+        let plays = |motion: &axcenity_anim::Motion| match motion {
+            axcenity_anim::Motion::Clip(path) => path == clip,
+            _ => false,
+        };
+        if self.file.states.iter().any(|state| plays(&state.motion)) {
+            return false;
+        }
+        let right = self
+            .file
+            .states
+            .iter()
+            .map(|state| state.position[0])
+            .fold(0.0_f32, f32::max);
+        self.apply(vec![GraphEvent::AddState(
+            [right + 220.0, 0.0],
+            Some(clip.to_owned()),
+            None,
+        )]);
+        true
+    }
+
     pub fn apply(&mut self, events: Vec<GraphEvent>) {
         for event in events {
             match event {

@@ -474,7 +474,14 @@ impl AnimationStudio {
             };
             let mut paths = self.files.controllers.clone();
             paths.extend(self.files.clips.iter().cloned());
-            let pick = picker(ui, &mut self.search, &paths, open.as_deref(), used);
+            let pick = picker(
+                ui,
+                &mut self.search,
+                &mut self.library_kind,
+                &paths,
+                open.as_deref(),
+                used,
+            );
             crate::widgets::menu_button(ui, Some(icons::PLUS), "New", |ui| {
                 let visuals = ui.visuals().clone();
                 let item =
@@ -577,7 +584,10 @@ impl AnimationStudio {
                     self.outline_folds.states = !self.outline_folds.states;
                 }
                 if row(ui, AnimKind::StateMachine, "States", open)
-                    .on_hover_text(&subject.state_machine)
+                    .on_hover_text(format!(
+                        "{}\nThe state machine picks which state plays, by its rules. Each state plays a clip.",
+                        subject.state_machine
+                    ))
                     .clicked()
                 {
                     go = Some(Go::StateMachine);
@@ -597,10 +607,21 @@ impl AnimationStudio {
                         && first.is_some()
                         && clip == first
                         && self.from_state.as_deref() == Some(state.as_str());
-                    let response = row(ui, AnimKind::Clip, &state, open);
+                    // A state, then (dimmer) the clip it plays: a state isn't
+                    // a clip, it's when the state machine plays one.
+                    let label = match &first {
+                        Some(path) if axcenity_anim::files::clip_name(path) != state => format!(
+                            "{state}  ▸ {}",
+                            axcenity_anim::files::clip_name(path)
+                        ),
+                        _ => state.clone(),
+                    };
+                    let response = row(ui, AnimKind::StateMachine, &label, open);
                     match &first {
                         Some(path) => {
-                            let response = response.on_hover_text(format!("{state}\nClip: {path}"));
+                            let response = response.on_hover_text(format!(
+                                "State {state}: plays the clip {path} while the state machine is in it"
+                            ));
                             if response.clicked() {
                                 go = Some(Go::State(state.clone(), path.clone()));
                             }
@@ -618,7 +639,8 @@ impl AnimationStudio {
             if posing::fold_toggle(ui, Some(self.outline_folds.animations)) {
                 self.outline_folds.animations = !self.outline_folds.animations;
             }
-            ui.weak("Clips & Animations");
+            ui.weak("Clips & Animations")
+                .on_hover_text("Animations play one clip each, by AutoPlay or from a script, outside the state machine");
         });
         let shown = if self.outline_folds.animations {
             &[][..]
@@ -652,9 +674,38 @@ impl AnimationStudio {
                 response.on_hover_text("It has no Clip: pick one in Properties");
                 continue;
             }
-            let response = response.on_hover_text(&animation.clip);
+            let response = response.on_hover_text(format!(
+                "Plays the clip {}{}",
+                animation.clip,
+                if animation.auto_play {
+                    " when the game starts (AutoPlay)"
+                } else {
+                    " when a script plays it"
+                }
+            ));
             if response.clicked() {
                 go = Some(Go::Animation(animation.clip.clone()));
+            }
+            // A state machine poses the body every frame, so an AutoPlay
+            // Animation beside it never shows: offer to make it a state.
+            if animation.auto_play && !subject.state_machine.is_empty() {
+                ui.indent(("autoplay hidden", animation.id), |ui| {
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "{} The state machine plays over it in Play.",
+                            icons::WARNING
+                        ))
+                        .small()
+                        .color(theme::palette(ui.ctx()).warning),
+                    );
+                    if ui
+                        .small_button(format!("{} Add as a state", icons::PLUS))
+                        .on_hover_text("Add a state that plays this clip to the state machine, then give it a rule there")
+                        .clicked()
+                    {
+                        go = Some(Go::AddAsState(animation.clip.clone()));
+                    }
+                });
             }
         }
         if subject.animations.is_empty() {
