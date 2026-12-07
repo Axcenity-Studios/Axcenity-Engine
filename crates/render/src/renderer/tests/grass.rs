@@ -54,6 +54,7 @@ fn soil() -> DrawItem {
         grid_cell: [200.0, 200.0],
     });
     DrawItem {
+        lod_bias: 1.0,
         shape: Shape::Mesh(Arc::new(Ground)),
         transform: Mat4::from_scale(Vec3::new(10.0, 1.0, 10.0)),
         material: Material {

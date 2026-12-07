@@ -589,6 +589,7 @@ fn part_draw_item(
         built_in_shape(shape)
     };
     Some(DrawItem {
+        lod_bias: 1.0,
         shape,
         transform,
         material,
@@ -654,6 +655,7 @@ fn mesh_part_draw_items(
         ModelLookup::Loading => return,
         ModelLookup::Failed => {
             items.push(DrawItem {
+                lod_bias: 1.0,
                 shape: Shape::Block,
                 transform,
                 material: Material::default(),
@@ -700,6 +702,12 @@ fn mesh_part_draw_items(
         ))
         .next()
         .is_some_and(|(name, _)| name.starts_with(MATERIAL_VALUE_PREFIX));
+    // Its `DetailScale` keeps finer levels of detail farther (E6).
+    let lod_bias = instance
+        .property("DetailScale")
+        .and_then(Value::as_number)
+        .filter(|scale| scale.is_finite())
+        .map_or(1.0, |scale| scale.max(0.0) as f32);
     // The model's meshes and file materials are made once and shared by
     // every MeshPart showing it, frame after frame (I8).
     for (primitive, piece) in model.primitives.iter().zip(pieces) {
@@ -724,6 +732,7 @@ fn mesh_part_draw_items(
             material::modulate(&mut material, instance, &primitive.material.name);
         }
         items.push(DrawItem {
+            lod_bias,
             shape: piece.shape.clone(),
             transform,
             material,
@@ -778,6 +787,7 @@ pub(crate) fn push_model(
 ) {
     for piece in pieces {
         items.push(DrawItem {
+            lod_bias: 1.0,
             shape: piece.shape.clone(),
             transform,
             material: piece.material.clone(),

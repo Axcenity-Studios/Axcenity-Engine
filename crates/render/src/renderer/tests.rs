@@ -226,6 +226,7 @@ pub(super) fn list_of(items: Vec<DrawItem>) -> DrawList {
 /// A unit-sized item at `position`.
 fn item(shape: Shape, position: Vec3, opacity: f32) -> DrawItem {
     DrawItem {
+        lod_bias: 1.0,
         shape,
         transform: Mat4::from_translation(position),
         material: Material {
@@ -577,6 +578,7 @@ fn big_block() -> DrawItem {
 /// A 4-unit block at `position`.
 fn big_block_at(position: Vec3) -> DrawItem {
     DrawItem {
+        lod_bias: 1.0,
         shape: Shape::Block,
         transform: Mat4::from_scale_rotation_translation(
             Vec3::splat(4.0),
@@ -1381,6 +1383,7 @@ fn texture_renderer_draws_the_sky_and_a_part_into_a_texture() {
     // its pixels are exactly its glow color.
     list.sun.intensity = 0.0;
     list.items.push(DrawItem {
+        lod_bias: 1.0,
         shape: Shape::Block,
         transform: Mat4::from_scale_rotation_translation(
             Vec3::splat(4.0),
@@ -1597,6 +1600,7 @@ fn texture_renderer_draws_a_mesh_with_texture_maps() {
         invert: true,
     });
     list.items.push(DrawItem {
+        lod_bias: 1.0,
         shape: Shape::Mesh(Arc::new(Square)),
         transform: Mat4::from_scale_rotation_translation(
             Vec3::splat(4.0),
@@ -1741,6 +1745,7 @@ fn terrain_chunks_show_the_layer_their_weights_pick() {
     });
     let ground = |weights: [u8; 4], key| {
         let mut list = list_of(vec![DrawItem {
+            lod_bias: 1.0,
             shape: Shape::Mesh(Arc::new(Ground)),
             transform: Mat4::from_translation(Vec3::new(0.0, -2.0, 0.0)),
             material: Material {
@@ -2196,6 +2201,7 @@ fn one_of_everything() -> (DrawList, Vec<Probe>) {
         grid_cell: [1.0, 1.0],
     });
     let ground = DrawItem {
+        lod_bias: 1.0,
         shape: Shape::Mesh(Arc::new(Ground)),
         transform: Mat4::from_translation(Vec3::new(0.0, -2.0, 0.0)),
         material: Material {
@@ -2510,6 +2516,7 @@ fn a_double_sided_square_shows_its_back_lit_like_its_front() {
             glam::Quat::IDENTITY
         };
         let square = DrawItem {
+            lod_bias: 1.0,
             shape: Shape::Mesh(Arc::new(Square)),
             transform: Mat4::from_scale_rotation_translation(
                 Vec3::splat(4.0),

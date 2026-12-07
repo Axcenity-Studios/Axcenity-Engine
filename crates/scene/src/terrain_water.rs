@@ -99,6 +99,7 @@ pub(crate) fn volume_item(volume: &Instance) -> Option<DrawItem> {
         return None;
     }
     Some(DrawItem {
+        lod_bias: 1.0,
         shape: Shape::Mesh(axcenity_render::water_surface()),
         transform,
         material: Material {
@@ -394,6 +395,7 @@ fn chunk_footprint(
 /// One chunk's water.
 fn water_item(water: &TerrainWater, shape: Shape, transform: Mat4) -> DrawItem {
     DrawItem {
+        lod_bias: 1.0,
         shape,
         transform,
         material: Material {

@@ -82,7 +82,7 @@ flowchart TB
 | `renderer/types.rs` | GPU structs (`InstanceRaw`, `FrameUniform`, `MapsUniform`); must match `shader.wgsl` |
 | `renderer/lighting.rs` | Uniforms, light tiles, shadow views, batches, `casters_in_views` |
 | `renderer/posing.rs`, `posing.wgsl`, `renderer/skinning.rs` | Compute posing (CO8): every animated item morphed (active shapes only) and skinned once a frame into the posed buffer every pass and ray tracing read |
-| `renderer/culling.rs`, `lod.rs`, `parallel.rs` | Frustum culling, LOD with hysteresis and dithered cross-fade, rayon sharing |
+| `renderer/culling.rs`, `lod.rs`, `parallel.rs` | Frustum culling, LOD with hysteresis and dithered cross-fade (an item's `lod_bias`, a MeshPart's `DetailScale`, scales its size on screen first; E6), rayon sharing |
 | `renderer/gpu.rs`, `uploads.rs`, `texture_budget.rs` | Uploads (CPU mips for RGBA), background uploads, budget |
 | `renderer/occlusion.rs`, `post.rs`, `temporal.rs`, `lens.rs`, `grading.rs`, `sun_rays.rs` | Prepass and SSAO, post, TAA, depth of field, grading (brightness to palette, with split toning and an S-curve before the lookup table since 2026-11-26), screen-space sun rays (`SunRaysEffect`), lens flare and dirt from the bloom in the composite pass (`LensFlareEffect`, `post.wgsl` `lens_flare`, 2026-12-06) |
 | `renderer/gpu_timer.rs` | Per-pass GPU time (`FramePass`) |

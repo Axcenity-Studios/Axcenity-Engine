@@ -753,6 +753,7 @@ fn piece_transform(piece: &Piece) -> Mat4 {
 
 fn piece_item(piece: &Piece, instance: Mat4) -> DrawItem {
     DrawItem {
+        lod_bias: 1.0,
         shape: shape_of(piece.shape),
         transform: instance * piece_transform(piece),
         material: Material {

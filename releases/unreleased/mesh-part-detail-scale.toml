@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "rendering"
+title = "A MeshPart's DetailScale keeps its full detail farther"
+details = "A MeshPart's model switches to simpler copies by how big it is on screen, with the same thresholds for everything, so a small held weapon in third person was drawn at a simplified level. The new `DetailScale` property (Appearance, default 1) counts the part that many times bigger when its level is picked: 2 keeps each level twice as far, 0.5 drops to simpler ones sooner. Only drawing changes."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

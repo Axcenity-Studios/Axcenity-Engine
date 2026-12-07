@@ -263,6 +263,7 @@ impl ModelStudio {
             .filter_map(|(mesh, color)| {
                 let mesh: Arc<dyn MeshSource> = mesh.clone()?;
                 Some(DrawItem {
+                    lod_bias: 1.0,
                     shape: Shape::Mesh(mesh),
                     // The corners are in the object's own space already.
                     transform: Mat4::IDENTITY,

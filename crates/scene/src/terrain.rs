@@ -598,6 +598,7 @@ fn chunk_item(
     casts_shadow: bool,
 ) -> DrawItem {
     DrawItem {
+        lod_bias: 1.0,
         shape: Shape::Mesh(mesh),
         transform,
         material: Material {

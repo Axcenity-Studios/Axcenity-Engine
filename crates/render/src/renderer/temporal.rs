@@ -1248,6 +1248,7 @@ mod tests {
         let plant = |i: usize| {
             let shape = [Shape::Sphere, Shape::Block, Shape::Cylinder][i % 3].clone();
             let mut item = DrawItem {
+                lod_bias: 1.0,
                 shape,
                 transform: Mat4::from_translation(Vec3::new(i as f32, 0.0, -5.0)),
                 material: Default::default(),
@@ -1398,6 +1399,7 @@ mod tests {
     #[test]
     fn a_part_leaving_its_group_moves_from_where_the_group_drew_it() {
         let part = |id: u64, x: f32| DrawItem {
+            lod_bias: 1.0,
             shape: Shape::Block,
             transform: Mat4::from_translation(Vec3::new(x, 0.0, -5.0)),
             material: Default::default(),

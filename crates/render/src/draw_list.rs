@@ -2230,6 +2230,11 @@ pub struct DrawItem {
     /// Units from the camera past which the item isn't drawn, fading out
     /// over the last tenth (painted foliage). 0 draws it at any distance.
     pub cull_distance: f32,
+    /// How much bigger than it is the item counts as on screen when its
+    /// level of detail is picked: 1 as it is, 2 keeps each finer level
+    /// twice as far, below 1 drops to simpler ones sooner (a MeshPart's
+    /// `DetailScale`; weapons POC E6). Nothing else uses it.
+    pub lod_bias: f32,
     /// Where an animated mesh's joints are this frame: the GPU moves each
     /// corner by the joints it's weighted to ([`MeshSource::skin_joints`]).
     /// `None` draws the mesh as it is. Items posed alike share one `Arc`, so
