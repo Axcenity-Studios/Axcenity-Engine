@@ -413,3 +413,102 @@ fn the_hands_panels_pistol_grip_keys_the_right_hand_and_mirror_gives_the_left_th
         );
     }
 }
+
+#[test]
+fn mirror_flips_a_raised_arm_and_a_saved_pose_is_a_file_that_puts_it_back() {
+    let (mut app, model, _body, _worn) = character("pose-library");
+    app.animate(animatable_of(&app.world, &app.assets, model).unwrap());
+    let folder = app.project.as_ref().unwrap().folder.clone();
+    {
+        let (studio, assets, world) = (&mut app.animation, &app.assets, &app.world);
+        studio.pick_bone(assets, world, "LeftUpperArm");
+        studio
+            .turn_bone(assets, world, Quat::from_rotation_z(FRAC_PI_3))
+            .unwrap();
+    }
+    let ctx = theme::test_context();
+    let size = egui::vec2(1400.0, 1100.0);
+    let frame = |app: &mut EditorApp, events: Vec<egui::Event>| {
+        let mut output = None;
+        for events in [events, Vec::new()] {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                events,
+                ..Default::default()
+            };
+            output = Some(crate::theme::run(&ctx, input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.animation_pane(ui, None));
+            }));
+        }
+        super::tests::drawn_texts(&output.unwrap())
+    };
+    let find = |app: &mut EditorApp, label: &str| {
+        let texts = frame(app, Vec::new());
+        texts
+            .iter()
+            .find(|(text, _)| text.ends_with(label))
+            .map(|(_, at)| *at)
+            .unwrap_or_else(|| panic!("{label} shows: {texts:?}"))
+    };
+    let click_at = |app: &mut EditorApp, at: egui::Pos2| {
+        let click = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        frame(app, vec![egui::Event::PointerMoved(at)]);
+        frame(app, vec![click(true)]);
+        frame(app, vec![click(false)]);
+    };
+    let keyed = |app: &EditorApp, name: &str| {
+        app.animation
+            .open_tracks()
+            .iter()
+            .any(|track| track.target.ends_with(name))
+    };
+    assert!(keyed(&app, "LeftUpperArm") && !keyed(&app, "RightUpperArm"));
+    let at = find(&mut app, " Mirror");
+    click_at(&mut app, at);
+    assert!(keyed(&app, "RightUpperArm"), "Mirror keyed the other arm");
+    let turned = |app: &mut EditorApp, name: &str| {
+        let (studio, assets, world) = (&mut app.animation, &app.assets, &app.world);
+        let pose = studio.preview_bones(assets, world);
+        let rig = studio.keyed_preview_rig().unwrap();
+        let bone = rig.bone(name).unwrap();
+        pose[bone]
+            .rotation
+            .angle_between(rig.bones[bone].rest.rotation)
+    };
+    assert!(
+        turned(&mut app, "RightUpperArm") > 0.9,
+        "raised as the left was"
+    );
+    assert!(
+        turned(&mut app, "LeftUpperArm") < 1e-3,
+        "and the left is down"
+    );
+
+    // Save the pose as "Arms", then put it on again after changing it.
+    let field = find(&mut app, "Pose name");
+    click_at(&mut app, field);
+    frame(&mut app, vec![egui::Event::Text("Arms".into())]);
+    let at = find(&mut app, "Save pose");
+    click_at(&mut app, at);
+    let path = folder.join("assets/animations/Poses/Arms.anim.json");
+    assert!(path.exists(), "saved as a clip in the pose library");
+    assert!(
+        app.history.undo_labels().contains(&"Save pose Arms"),
+        "saving it is an undo step: {:?}",
+        app.history.undo_labels()
+    );
+    let at = find(&mut app, " Mirror");
+    click_at(&mut app, at);
+    assert!(turned(&mut app, "RightUpperArm") < 1e-3);
+    let at = find(&mut app, "Arms");
+    click_at(&mut app, at);
+    assert!(
+        turned(&mut app, "RightUpperArm") > 0.9,
+        "the saved pose is back"
+    );
+}

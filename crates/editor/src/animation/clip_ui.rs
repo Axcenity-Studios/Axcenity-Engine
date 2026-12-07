@@ -770,66 +770,241 @@ impl AnimationStudio {
         });
     }
 
-    /// The Hands section, for a previewed skeleton with fingers: hand
-    /// shapes, and each finger's Curl and Spread. What it poses goes the
-    /// way a drag in the preview does: keyed with Auto Key on, otherwise
-    /// shown until the playhead moves.
-    fn hands_section(&mut self, ui: &mut egui::Ui, assets: &Assets) {
-        use axcenity_editor_tools::posing::{Region, regions};
-        let selected = match &self.clip.doc {
-            Some(Clip::Take(_)) => self.clip.bones.selected,
-            Some(Clip::Property(doc)) if !doc.read_only => self.clip.objects.bones.selected,
-            _ => return,
-        };
-        let auto_key = self.clip.auto_key.0;
-        let hands = &mut self.clip.hands;
-        let show = |ui: &mut egui::Ui,
-                    hands: &mut posing::hands::HandsPanel,
-                    rig: &axcenity_assets::Rig,
-                    pose: &[axcenity_assets::BoneTransform]| {
-            if posing::hands::hands(rig).is_empty() {
-                return Vec::new();
-            }
-            // Selecting a bone of a hand shows that hand.
-            if let Some(Some(Region::Hand(side))) =
-                selected.and_then(|bone| regions(rig).map(|regions| regions[bone]))
-            {
-                hands.side = side;
-            }
-            let mut posed = Vec::new();
-            egui::CollapsingHeader::new(format!("{} Hands", icons::HAND))
-                .default_open(true)
-                .show(ui, |ui| posed = hands.show(ui, rig, pose));
-            ui.separator();
-            posed
-        };
+    /// The previewed skeleton, posed as the preview shows it, and the
+    /// selected bones (the gizmo's first), for the Hands and Pose sections;
+    /// `None` with nothing posable (a read-only clip, no skeleton).
+    fn posed_skeleton(
+        &mut self,
+        assets: &Assets,
+    ) -> Option<(
+        std::sync::Arc<axcenity_assets::Rig>,
+        Vec<axcenity_assets::BoneTransform>,
+        Vec<usize>,
+    )> {
         match &mut self.clip.doc {
             Some(Clip::Take(doc)) => {
-                let Ok(posing) = doc.pose(assets) else {
-                    return;
-                };
-                let posed = show(ui, hands, posing.rig(), &posing.pose);
-                if !posed.is_empty()
-                    && let Err(problem) = doc.pose_bones(posing.rig(), &posed, auto_key)
-                {
+                let posing = doc.pose(assets).ok()?;
+                let rig = std::sync::Arc::new(posing.rig().clone());
+                Some((rig, posing.pose, self.clip.bones.selection()))
+            }
+            Some(Clip::Property(doc)) if !doc.read_only => {
+                let objects = &self.clip.objects;
+                let rig = std::sync::Arc::new(objects.rig()?.clone());
+                let pose = objects.bone_pose()?.to_vec();
+                Some((rig, pose, objects.bones.selection()))
+            }
+            _ => None,
+        }
+    }
+
+    /// Poses `bones` in the preview the way a drag does: keyed with Auto
+    /// Key on, otherwise shown until the playhead moves.
+    fn pose_in_preview(
+        &mut self,
+        ui: &mut egui::Ui,
+        rig: &axcenity_assets::Rig,
+        bones: &[(usize, axcenity_assets::BoneTransform)],
+    ) {
+        if bones.is_empty() {
+            return;
+        }
+        let auto_key = self.clip.auto_key.0;
+        match &mut self.clip.doc {
+            Some(Clip::Take(doc)) => {
+                if let Err(problem) = doc.pose_bones(rig, bones, auto_key) {
                     ui.colored_label(theme::palette(ui.ctx()).error, problem);
                 }
             }
             Some(Clip::Property(_)) => {
-                let objects = &self.clip.objects;
-                let (Some(rig), Some(pose)) = (objects.rig(), objects.bone_pose()) else {
-                    return;
-                };
-                let posed = show(ui, hands, rig, pose);
-                if let Some(event) = (!posed.is_empty())
-                    .then(|| self.clip.objects.bone_edits(&posed))
-                    .flatten()
-                {
+                if let Some(event) = self.clip.objects.bone_edits(bones) {
                     self.preview_events(vec![event]);
                 }
             }
             None => {}
         }
+    }
+
+    /// The Hands section (for a skeleton with fingers: hand shapes, each
+    /// finger's Curl and Spread) and the Pose section (copy, paste, mirror,
+    /// and the project's saved poses), above the clip's settings.
+    fn posing_sections(&mut self, ui: &mut egui::Ui, assets: &Assets, project: &Path) {
+        use axcenity_editor_tools::posing::{Region, regions};
+        let Some((rig, pose, selection)) = self.posed_skeleton(assets) else {
+            return;
+        };
+        if !posing::hands::hands(&rig).is_empty() {
+            // Selecting a bone of a hand shows that hand.
+            if let Some(Some(Region::Hand(side))) = selection
+                .first()
+                .and_then(|&bone| regions(&rig).map(|regions| regions[bone]))
+            {
+                self.clip.hands.side = side;
+            }
+            let mut posed = Vec::new();
+            egui::CollapsingHeader::new(format!("{} Hands", icons::HAND))
+                .default_open(true)
+                .show(ui, |ui| posed = self.clip.hands.show(ui, &rig, &pose));
+            self.pose_in_preview(ui, &rig, &posed);
+            ui.separator();
+        }
+        let mut posed = Vec::new();
+        egui::CollapsingHeader::new(format!("{} Pose", icons::PERSON_SIMPLE))
+            .default_open(true)
+            .show(ui, |ui| {
+                posed = self.pose_section(ui, &rig, &pose, &selection, project)
+            });
+        self.pose_in_preview(ui, &rig, &posed);
+        ui.separator();
+    }
+
+    /// Copy, Paste and Mirror, and the saved poses (one-key clips in
+    /// `assets/animations/Poses`): click one to put it on, Save pose keeps
+    /// the selected bones (or the whole pose) under a name. Returns the
+    /// bones to pose.
+    fn pose_section(
+        &mut self,
+        ui: &mut egui::Ui,
+        rig: &axcenity_assets::Rig,
+        pose: &[axcenity_assets::BoneTransform],
+        selection: &[usize],
+        project: &Path,
+    ) -> Vec<(usize, axcenity_assets::BoneTransform)> {
+        use posing::library::{NamedPose, POSES_FOLDER, mirrored};
+        let what = if selection.is_empty() {
+            "the whole pose"
+        } else {
+            "the selected bones"
+        };
+        let mut posed = Vec::new();
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .button(format!("{} Copy", icons::COPY))
+                .on_hover_text(format!(
+                    "Copy {what}, to paste at another time or into another clip"
+                ))
+                .clicked()
+            {
+                self.clip.pose_clipboard = Some(NamedPose::take(rig, pose, selection));
+            }
+            let pasted = self.clip.pose_clipboard.as_ref();
+            if ui
+                .add_enabled(
+                    pasted.is_some(),
+                    egui::Button::new(format!("{} Paste", icons::CLIPBOARD)),
+                )
+                .on_hover_text("Put the copied pose on the bones it names, at the playhead")
+                .clicked()
+                && let Some(named) = pasted
+            {
+                posed = named.put(rig);
+            }
+            if ui
+                .button(format!("{} Mirror", icons::ARROWS_LEFT_RIGHT))
+                .on_hover_text("Flip the whole pose left to right")
+                .clicked()
+            {
+                posed = mirrored(rig, pose, None);
+            }
+            if ui
+                .add_enabled(
+                    !selection.is_empty(),
+                    egui::Button::new(format!("{} To other side", icons::ARROW_BEND_UP_RIGHT)),
+                )
+                .on_hover_text("Give the other side of the body the selected bones' pose, mirrored")
+                .clicked()
+            {
+                posed = mirrored(rig, pose, Some(selection));
+            }
+        });
+        let saved: Vec<String> = self
+            .files
+            .clips
+            .iter()
+            .filter(|path| path.starts_with(&format!("{POSES_FOLDER}/")))
+            .cloned()
+            .collect();
+        ui.weak(if saved.is_empty() {
+            "No saved poses yet: name one below and press Save."
+        } else {
+            "Saved poses: click one to put it on."
+        });
+        let mut delete = None;
+        ui.horizontal_wrapped(|ui| {
+            for path in &saved {
+                let name = axcenity_anim::files::clip_name(path);
+                let button = ui
+                    .button(name)
+                    .on_hover_text("Put this pose on at the playhead. Right-click to delete it.");
+                if button.clicked() {
+                    match store::read_any_clip(project, path) {
+                        Ok(file) => posed = NamedPose::from_clip(&file).put(rig),
+                        Err(err) => {
+                            ui.colored_label(theme::palette(ui.ctx()).error, err);
+                        }
+                    }
+                }
+                button.context_menu(|ui| {
+                    if ui.button(format!("{} Delete", icons::TRASH)).clicked() {
+                        delete = Some(path.clone());
+                        ui.close();
+                    }
+                });
+            }
+        });
+        let mut save = false;
+        ui.horizontal(|ui| {
+            let field = ui.add(
+                egui::TextEdit::singleline(&mut self.clip.pose_name)
+                    .hint_text("Pose name")
+                    .desired_width(120.0),
+            );
+            save |= field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            save |= ui
+                .add_enabled(
+                    !self.clip.pose_name.trim().is_empty(),
+                    egui::Button::new(format!("{} Save pose", icons::FLOPPY_DISK)),
+                )
+                .on_hover_text(format!("Keep {what} in the project's pose library"))
+                .clicked();
+        });
+        let name = axcenity_anim::files::file_safe(self.clip.pose_name.trim());
+        if save && !name.is_empty() {
+            let path = format!("{POSES_FOLDER}/{name}{}", axcenity_anim::CLIP_EXTENSION);
+            let before = std::fs::read_to_string(project.join(&path)).ok();
+            let after = NamedPose::take(rig, pose, selection).to_clip().to_json();
+            if axcenity_anim::files::write_file(&project.join(&path), &after).is_ok() {
+                remember(
+                    &mut self.written,
+                    format!("Save pose {name}"),
+                    vec![store::FileDiff {
+                        path,
+                        before,
+                        after: Some(after),
+                    }],
+                    None,
+                );
+                self.clip.pose_name.clear();
+                self.rescan(project);
+            }
+        }
+        if let Some(path) = delete
+            && let Ok(before) = std::fs::read_to_string(project.join(&path))
+            && std::fs::remove_file(project.join(&path)).is_ok()
+        {
+            let name = axcenity_anim::files::clip_name(&path).to_owned();
+            remember(
+                &mut self.written,
+                format!("Delete pose {name}"),
+                vec![store::FileDiff {
+                    path,
+                    before: Some(before),
+                    after: None,
+                }],
+                None,
+            );
+            self.rescan(project);
+        }
+        posed
     }
 
     /// The open clip's settings. Returns true if Rename was pressed.
@@ -840,7 +1015,7 @@ impl AnimationStudio {
         project: &Path,
         output: &mut Output,
     ) -> bool {
-        self.hands_section(ui, assets);
+        self.posing_sections(ui, assets, project);
         match &mut self.clip.doc {
             Some(Clip::Take(doc)) => {
                 let rename = doc.inspector(ui);
