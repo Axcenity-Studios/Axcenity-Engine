@@ -734,7 +734,8 @@ impl Animators {
     }
 
     /// Poses each skinned MeshPart directly inside a posed one, that
-    /// nothing animates itself, as its parent is posed: each of its bones
+    /// nothing animates itself and that has at least one of its bones, as
+    /// its parent is posed: each of its bones
     /// takes the parent's bone of the same name, the rest stay at rest. So
     /// a character's parts (hair, a jacket) made on its skeleton move with
     /// it from one Animator (default humanoid HD4). Followers lead their
@@ -779,6 +780,13 @@ impl Animators {
                 let Some(own) = model.rig.clone() else {
                     continue;
                 };
+                // A skinned part that shares no bone with its leader (a held
+                // pistol with its own slide and magazine bones) wasn't made
+                // on its skeleton: it isn't worn, so it's left as it is
+                // rather than fitted into the leader's file space.
+                if !own.bones.iter().any(|bone| rig.bone(&bone.name).is_some()) {
+                    continue;
+                }
                 place_follower(world, leader, &rig, child, &own);
                 let follows: axcenity_assets::Pose = own
                     .bones
