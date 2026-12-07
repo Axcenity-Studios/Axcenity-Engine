@@ -12,6 +12,7 @@ use axcenity_scene::part_box_edges;
 use eframe::egui;
 use eframe::egui_wgpu::RenderState;
 
+use crate::orbit::Orbit;
 use crate::preview::{Canvas, add_floor};
 use crate::theme;
 
@@ -84,26 +85,11 @@ impl Lighting {
     }
 }
 
-/// What the camera does, kept to tell when the view needs drawing again.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct View {
-    yaw: f32,
-    pitch: f32,
-    /// How far from the middle, as a multiple of the object's reach.
-    zoom: f32,
-    /// How far the middle was moved from the object's.
-    pan: Vec3,
-}
+/// The camera, kept to tell when the view needs drawing again.
+type View = Orbit;
 
-impl Default for View {
-    fn default() -> Self {
-        Self {
-            yaw: START_YAW,
-            pitch: START_PITCH,
-            zoom: framing_zoom(),
-            pan: Vec3::ZERO,
-        }
-    }
+fn start_view() -> View {
+    Orbit::new(START_YAW, START_PITCH).with_fov(FOV)
 }
 
 /// The zoom at which an object's bounding sphere fills the view, with a
@@ -237,13 +223,13 @@ impl ObjectViewer {
 
     /// Puts the whole object in view, keeping the way the camera looks.
     pub fn frame(&mut self) {
-        self.view.zoom = framing_zoom();
-        self.view.pan = Vec3::ZERO;
+        self.view.fit(self.middle, self.reach, framing_zoom());
     }
 
     /// Back to the first view: turned a little, looking down, framed.
     pub fn reset(&mut self) {
-        self.view = View::default();
+        self.view = start_view();
+        self.frame();
     }
 
     pub fn set_lighting(&mut self, lighting: Lighting) {
@@ -295,41 +281,23 @@ impl ObjectViewer {
 
     /// The camera, from the view.
     pub fn camera(&self) -> Camera {
-        let (yaw, pitch) = (self.view.yaw.to_radians(), self.view.pitch.to_radians());
-        let direction = Vec3::new(
-            yaw.sin() * pitch.cos(),
-            pitch.sin(),
-            yaw.cos() * pitch.cos(),
-        );
-        let look_at = self.middle + self.view.pan;
-        Camera {
-            position: look_at + direction * self.reach * self.view.zoom,
-            look_at,
-            fov_y_degrees: FOV,
-        }
+        self.view.camera()
     }
 
     /// Turns the camera round the object by a drag of `delta` points.
     pub fn orbit(&mut self, delta: egui::Vec2) {
-        self.view.yaw -= delta.x * 0.4;
-        self.view.pitch = (self.view.pitch + delta.y * 0.3).clamp(-85.0, 85.0);
+        self.view.turn(delta);
     }
 
     /// Slides the camera sideways and up by a drag of `delta` points in a
     /// view `height` points tall, so the object follows the mouse.
     pub fn pan(&mut self, delta: egui::Vec2, height: f32) {
-        let camera = self.camera();
-        let forward = (camera.look_at - camera.position).normalize_or_zero();
-        let right = forward.cross(Vec3::Y).normalize_or(Vec3::X);
-        let up = right.cross(forward);
-        let distance = camera.position.distance(camera.look_at);
-        let per_point = 2.0 * distance * (FOV.to_radians() / 2.0).tan() / height.max(1.0);
-        self.view.pan += (-right * delta.x + up * delta.y) * per_point;
+        self.view.pan(delta, height);
     }
 
     /// Zooms by a wheel turn of `scroll` points (up comes closer).
     pub fn zoom(&mut self, scroll: f32) {
-        self.view.zoom = (self.view.zoom * (1.0 - scroll * 0.002)).clamp(0.3, 40.0);
+        self.view.zoom(scroll);
     }
 
     /// Draws the toolbar and the view into `ui`, filling it.

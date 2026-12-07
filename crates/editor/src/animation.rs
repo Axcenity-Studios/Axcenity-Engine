@@ -108,39 +108,65 @@ pub(crate) const MODEL_PICKER_ROOM: f32 = 200.0;
 /// The object `id` stands for in the Animation tab: itself if it can
 /// animate, or the parent of an Animator or Animation (an Animation under
 /// an Animator stands for the Animator's parent). A character's Model
-/// stands for its body ([`character_body`]).
-pub fn animatable_of(world: &World, id: InstanceId) -> Option<InstanceId> {
+/// stands for its skinned body ([`character_body`]).
+pub fn animatable_of(world: &World, assets: &Assets, id: InstanceId) -> Option<InstanceId> {
     let mut id = id;
     for _ in 0..2 {
         let instance = world.get(id)?;
         match instance.class() {
             ClassName::Animation | ClassName::Animator => id = instance.parent()?,
-            class if can_animate(class) => return Some(character_body(world, id).unwrap_or(id)),
+            class if can_animate(class) => {
+                return Some(character_body(world, assets, id).unwrap_or(id));
+            }
             _ => return None,
         }
     }
     world
         .get(id)
         .filter(|instance| can_animate(instance.class()))
-        .map(|_| character_body(world, id).unwrap_or(id))
+        .map(|_| character_body(world, assets, id).unwrap_or(id))
 }
 
-/// The body of `id` if it's a character's Model (one holding a Humanoid
-/// and a body MeshPart, as `gameplay`'s description applier finds it):
-/// its skeleton and its Animator are there, so that's what the Animation
-/// tab animates. A clip on the Model itself could key the body's place
-/// but never its bones.
-pub fn character_body(world: &World, id: InstanceId) -> Option<InstanceId> {
+/// The skinned body of `id` if it's a character's Model: its skeleton and
+/// its Animator are there, so that's what the Animation tab animates (a
+/// clip on the Model itself could key the body's place but never its
+/// bones). A Model holding a Humanoid is a character, and its body is the
+/// one `gameplay`'s description applier finds. A Model without one counts
+/// too when that body (a MeshPart named Body, or one holding an Animator)
+/// has a skeleton, or holds an Animator while its model still loads, so a
+/// hand-built posing rig (a body and a prop in a Model) poses its bones.
+pub fn character_body(world: &World, assets: &Assets, id: InstanceId) -> Option<InstanceId> {
     let model = world.get(id).filter(|i| i.class() == ClassName::Model)?;
     let humanoid = model.children().iter().any(|child| {
         world
             .get(*child)
             .is_some_and(|child| child.class() == ClassName::Humanoid)
     });
-    if !humanoid {
-        return None;
+    let body = axcenity_gameplay::description::body_of(world, id).filter(|body| *body != id)?;
+    if humanoid || skinned(world, assets, body) {
+        return Some(body);
     }
-    axcenity_gameplay::description::body_of(world, id).filter(|body| *body != id)
+    None
+}
+
+/// Whether the MeshPart `part` has a skeleton to pose: its model has one,
+/// or (its model not loaded yet) it holds an Animator.
+fn skinned(world: &World, assets: &Assets, part: InstanceId) -> bool {
+    let Some(instance) = world.get(part) else {
+        return false;
+    };
+    let mesh = instance
+        .property("MeshId")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    match assets.model_slot(mesh) {
+        axcenity_assets::Slot::Ready(model) => model.rig.is_some(),
+        _ => instance.children().iter().any(|child| {
+            world
+                .get(*child)
+                .is_some_and(|child| child.class() == ClassName::Animator)
+        }),
+    }
 }
 
 /// A new keyed clip, as Animate and New ▸ Keyed clip make: 1.5 seconds,
@@ -446,6 +472,11 @@ struct ClipView {
     new_keys: property_editor::NewKeys,
     /// A property clip's preview: a copy of what it animates.
     objects: ObjectPreview,
+    /// What "Preview on" was set to, shown instead of what the tab
+    /// follows until Follow the selection is picked.
+    preview_on: Option<InstanceId>,
+    /// The parts with a skeleton near what's shown, for "Preview on".
+    skinned: Vec<(InstanceId, String)>,
     /// Which bones are folded in each model's bone tree, kept while the
     /// editor runs.
     folds: posing::Folds,

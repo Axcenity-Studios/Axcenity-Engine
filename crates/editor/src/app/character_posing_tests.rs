@@ -62,16 +62,19 @@ fn farthest(a: &[[f32; 3]], b: &[[f32; 3]]) -> f32 {
 fn a_characters_model_animates_its_body_whose_bones_turn_key_and_lead_what_it_wears() {
     let (mut app, model, body, worn) = character("character-bones");
     // Selecting the character (or anything standing for it) follows its body.
-    assert_eq!(animatable_of(&app.world, model), Some(body));
+    assert_eq!(animatable_of(&app.world, &app.assets, model), Some(body));
     let humanoid = app.world.find_first_child(model, "Avatar").unwrap();
-    assert_eq!(animatable_of(&app.world, humanoid), None);
+    assert_eq!(animatable_of(&app.world, &app.assets, humanoid), None);
     // A Model that isn't a character is still itself.
     let crate_model = app.world.create(ClassName::Model).unwrap();
     let workspace = app.world.workspace();
     app.world.set_parent(crate_model, Some(workspace)).unwrap();
-    assert_eq!(animatable_of(&app.world, crate_model), Some(crate_model));
+    assert_eq!(
+        animatable_of(&app.world, &app.assets, crate_model),
+        Some(crate_model)
+    );
 
-    app.animate(animatable_of(&app.world, model).unwrap());
+    app.animate(animatable_of(&app.world, &app.assets, model).unwrap());
     let subject = Subject::of(&app.world, body).unwrap();
     assert_eq!(
         subject.animations.len(),
@@ -173,4 +176,87 @@ fn the_clips_list_deletes_duplicates_and_renames_an_animation_with_undo() {
     assert_eq!(listed[0].clip, first.clip);
     assert_eq!(listed[0].name, first.name);
     let _ = fs::remove_dir_all(&folder);
+}
+
+/// A preview 600 by 400 points.
+fn preview_rect() -> egui::Rect {
+    egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(600.0, 400.0))
+}
+
+#[test]
+fn a_finger_can_be_picked_by_its_line_with_the_bones_hidden_once_f_frames_the_hand() {
+    let (mut app, model, _body, _worn) = character("pick-a-finger");
+    app.animate(animatable_of(&app.world, &app.assets, model).unwrap());
+    let (studio, assets, world) = (&mut app.animation, &app.assets, &app.world);
+    studio.pick_bone(assets, world, "LeftHand");
+    let rect = preview_rect();
+    let knuckle = |studio: &mut crate::animation::AnimationStudio| {
+        studio
+            .bone_on_screen(assets, world, rect, "LeftMiddleProximal")
+            .unwrap()
+    };
+    let [a, b] = knuckle(studio);
+    let far = a.distance(b);
+    // F: the hand fills the preview, so a finger bone is long on screen.
+    studio.frame_picked(assets, world);
+    let [a, b] = knuckle(studio);
+    assert!(
+        a.distance(b) > far * 5.0 && a.distance(b) > 25.0,
+        "framed: {far} -> {}",
+        a.distance(b)
+    );
+    // Hovering the middle of that finger bone's line picks it, though the
+    // bones aren't drawn.
+    let middle = a + (b - a) * 0.5;
+    assert_eq!(
+        studio.bone_under(assets, world, rect, middle).as_deref(),
+        Some("LeftMiddleProximal")
+    );
+}
+
+#[test]
+fn a_model_without_a_humanoid_previews_its_skinned_body_and_a_held_prop_keeps_its_size() {
+    let (mut app, model, body, _worn) = character("posing-rig");
+    // A hand-built posing rig: no Humanoid, the body and a skinned prop
+    // (made on the same skeleton) with an Animator of its own.
+    let humanoid = app.world.find_first_child(model, "Avatar").unwrap();
+    app.world.destroy(humanoid).unwrap();
+    assert_eq!(
+        animatable_of(&app.world, &app.assets, model),
+        Some(body),
+        "its skinned body is what's animated"
+    );
+    let prop = app.world.create(ClassName::MeshPart).unwrap();
+    app.world.set_name(prop, "Pistol").unwrap();
+    app.world
+        .set_property(
+            prop,
+            "MeshId",
+            Value::String(axcenity_project::DEFAULT_HUMANOID_MODEL_PATH.to_owned()),
+        )
+        .unwrap();
+    let small = Vector3::new(0.3, 0.2, 0.05);
+    app.world
+        .set_property(prop, "Size", Value::Vector3(small))
+        .unwrap();
+    app.world.set_parent(prop, Some(body)).unwrap();
+    let animator = app.world.create(ClassName::Animator).unwrap();
+    app.world.set_parent(animator, Some(prop)).unwrap();
+
+    app.animate(body);
+    let poses = {
+        let (studio, assets, world) = (&mut app.animation, &app.assets, &app.world);
+        studio.pick_bone(assets, world, "LeftUpperArm");
+        studio.preview_poses(assets, world)
+    };
+    assert!(poses.contains_key(&body));
+    // It isn't fitted to the body like clothing: Play doesn't either.
+    let size = app
+        .animation
+        .preview_world()
+        .get(prop)
+        .and_then(|i| i.property("Size"))
+        .and_then(Value::as_vector3)
+        .unwrap();
+    assert_eq!(size, small, "the prop keeps its size");
 }

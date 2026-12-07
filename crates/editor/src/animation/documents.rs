@@ -232,7 +232,7 @@ impl AnimationStudio {
             return;
         }
         self.last_selected = selected;
-        let Some(object) = selected.and_then(|id| animatable_of(world, id)) else {
+        let Some(object) = selected.and_then(|id| animatable_of(world, assets, id)) else {
             return;
         };
         let animator = animator_of(world, object);

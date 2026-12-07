@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Posing in the Animation tab: pick any bone by pointing at it, zoom in on a hand, and preview the right body"
+details = "Point at a character in the Animation tab's preview and the bone under the mouse lights up with its name, even with Show Bones off; click to select it. Bones are picked by their lines, so fingers close together can be told apart, and the one nearer the camera wins. The preview's camera now pans (right- or middle-drag, or Shift-drag), zooms in close enough to fill the view with a finger, and F frames the selected bone and the bones under it; the View menu in its corner looks from the front, back, sides or top. The same camera is in the Object Viewer. A Model without a Humanoid whose body has a skeleton now previews that body, so its bones pose instead of being listed under \"Not in this object\". A prop held in the hand with an Animator of its own is no longer fitted to the body like clothing in the preview. \"Preview on\" is now a menu of the skinned parts nearby, and a clip that keys bones on something with no skeleton says so with a button to preview on the body."
+features = ["animation.clips", "animation.ik"]
+fixes = []
+introduces_issues = []
+prs = [847]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

@@ -28,13 +28,19 @@ impl AnimationStudio {
             }
         }
         self.clip.drawn = Some((ui.max_rect(), ui.ctx().cumulative_pass_nr()));
+        // "Preview on" picked something: it's shown until Follow the
+        // selection is picked (or it's deleted).
+        if self.clip.preview_on.is_some_and(|id| !world.contains(id)) {
+            self.clip.preview_on = None;
+        }
+        let root = self.clip.preview_on.map_or(root, Root::Followed);
         match root {
             Root::Followed(object) => self.clip.objects.follow_within(world, object, select),
             Root::Selected => self.clip.objects.follow(world, select),
         }
         let stacked = ui.available_width() < STACK_BELOW;
         let pick = egui::Panel::top("clip toolbar")
-            .show(ui, |ui| self.clip_toolbar(ui, world, stacked, root))
+            .show(ui, |ui| self.clip_toolbar(ui, world, assets, stacked, root))
             .inner;
         if let Some(pick) = pick {
             self.act(pick, project, assets, world, output, actions);
@@ -263,6 +269,7 @@ impl AnimationStudio {
         &mut self,
         ui: &mut egui::Ui,
         world: &World,
+        assets: &Assets,
         stacked: bool,
         root: Root,
     ) -> Option<Pick> {
@@ -298,21 +305,53 @@ impl AnimationStudio {
                     doc.controls(ui);
                     responsive::room_for(ui, 140.0);
                     let objects = &mut self.clip.objects;
+                    self.clip.skinned = objects
+                        .root()
+                        .map(|root| skinned_near(world, assets, root))
+                        .unwrap_or_default();
                     let on = format!(
                         "{} Preview on {}",
                         icons::CUBE,
                         objects.root_name().unwrap_or("(select something)")
                     );
-                    let hover = match root {
-                        Root::Followed(_) => {
+                    let hover = match (self.clip.preview_on, root) {
+                        (Some(_), _) => "The preview shows a copy of what you picked here",
+                        (None, Root::Followed(_)) => {
                             "The preview shows a copy of the object being animated"
                         }
-                        Root::Selected => {
+                        (None, Root::Selected) => {
                             "The preview shows a copy of the Part, Model or Screen selected in the Explorer"
                         }
                     };
-                    ui.add(egui::Label::new(egui::RichText::new(on).weak()).truncate())
-                        .on_hover_text(hover);
+                    let preview_on = &mut self.clip.preview_on;
+                    let skinned = &self.clip.skinned;
+                    ui.menu_button(on, |ui| {
+                        if skinned.is_empty() {
+                            ui.weak("Nothing with a skeleton here");
+                        }
+                        for (id, name) in skinned {
+                            let shown = objects.root() == Some(*id);
+                            if ui
+                                .selectable_label(shown, format!("{} {name}", icons::BONE))
+                                .on_hover_text("Preview on this, and pose its bones")
+                                .clicked()
+                            {
+                                *preview_on = Some(*id);
+                                ui.close();
+                            }
+                        }
+                        ui.separator();
+                        if ui
+                            .selectable_label(preview_on.is_none(), "Follow the selection")
+                            .on_hover_text(hover)
+                            .clicked()
+                        {
+                            *preview_on = None;
+                            ui.close();
+                        }
+                    })
+                    .response
+                    .on_hover_text(hover);
                     if objects.root().is_some()
                         && ui
                             .small_button(icons::ARROWS_CLOCKWISE)
@@ -501,6 +540,25 @@ impl AnimationStudio {
                     objects.tools(ui, settings);
                     if let Some(problem) = problem {
                         ui.colored_label(ui.visuals().error_fg_color, problem);
+                    }
+                    let bones_keyed = doc_keys_bones(&self.clip.doc);
+                    if bones_keyed && objects.root().is_some() && objects.rig().is_none() {
+                        ui.colored_label(
+                            theme::palette(ui.ctx()).warning,
+                            format!(
+                                "{} This clip poses bones, but {} has no skeleton.",
+                                icons::WARNING,
+                                objects.root_name().unwrap_or("this")
+                            ),
+                        );
+                        for (id, name) in &self.clip.skinned {
+                            if ui
+                                .button(format!("{} Preview on {name}", icons::BONE))
+                                .clicked()
+                            {
+                                self.clip.preview_on = Some(*id);
+                            }
+                        }
                     }
                     let missing = objects.missing();
                     if !missing.is_empty() {
@@ -752,4 +810,41 @@ fn auto_key_toggle(ui: &mut egui::Ui, auto_key: &mut bool) {
     {
         *auto_key = !*auto_key;
     }
+}
+
+/// Whether the open clip is a property clip with bone tracks.
+fn doc_keys_bones(doc: &Option<Clip>) -> bool {
+    matches!(doc, Some(Clip::Property(doc)) if doc
+        .file
+        .tracks
+        .iter()
+        .any(|track| track.property == axcenity_anim::PropertyName::Bone))
+}
+
+/// The MeshParts with a skeleton in the Model `root` belongs to (the
+/// outermost Model above it, or `root` itself), by name, for "Preview on".
+fn skinned_near(world: &World, assets: &Assets, root: InstanceId) -> Vec<(InstanceId, String)> {
+    let workspace = world.workspace();
+    let mut top = root;
+    let mut at = world.get(root).and_then(|i| i.parent());
+    while let Some(id) = at.filter(|&id| id != workspace) {
+        if world.get(id).is_some_and(|i| i.class() == ClassName::Model) {
+            top = id;
+        }
+        at = world.get(id).and_then(|i| i.parent());
+    }
+    std::iter::once(top)
+        .chain(world.descendants_iter(top))
+        .filter(|&id| {
+            world.get(id).is_some_and(|i| {
+                i.class() == ClassName::MeshPart
+                    && i.property("MeshId")
+                        .and_then(Value::as_str)
+                        .is_some_and(|mesh| {
+                            matches!(assets.model_slot(mesh), axcenity_assets::Slot::Ready(model) if model.rig.is_some())
+                        })
+            })
+        })
+        .filter_map(|id| Some((id, world.get(id)?.name().to_owned())))
+        .collect()
 }

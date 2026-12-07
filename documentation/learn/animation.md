@@ -26,7 +26,7 @@ Select a part, model or UI element and press **Animate** (in the Explorer's righ
 The Animation tab (beside the Scene) follows the selection: select something that animates and it shows that object's state machine or clips.
 
 - The **outline** on the left lists the object's Animator, its state machine's states and its Animations. The **breadcrumb** on top says where you are, such as **Hero ▸ State Machine ▸ Walk**.
-- The **preview** shows a copy of the object, so changes here don't move the real one until you save. Drag to turn the view and scroll to zoom.
+- The **preview** shows a copy of the object, so changes here don't move the real one until you save. Drag to orbit the view, right-drag to pan and scroll to zoom. Press **F** to frame the selected bone, or use the **View** menu in the corner.
 - Above the timeline, the **transport** plays the clip like a media player: go to the start, back a frame, play (pause, then resume), on a frame, go to the end and stop; then where the playhead is, a seek bar to click or drag, the clip's length and the frame number. The rate box (0.25× to 4×) changes only how fast the preview plays, not the clip's own Speed.
 - With the mouse over the clip and nothing being typed, **Space** plays or pauses, **Left** and **Right** step a frame (**Shift** for ten), and **Home** and **End** go to the start and end. They're listed in **Settings > Shortcuts** under Animation and Sequencer. The Sequencer tab has the same bar and keys.
 - The **timeline** shows the playhead and the clip's length. Under it, the **dope sheet** shows a row per animated property or bone, with a diamond for each key.
@@ -36,7 +36,7 @@ The Animation tab (beside the Scene) follows the selection: select something tha
 
 ## Posing characters
 
-On a skinned model the preview shows the skeleton's joints. Click a joint (or a bone in the list) and turn it with the gizmo. **Move** drags a joint; for a joint that isn't the root, the bones above it turn so it gets there (inverse kinematics), and **Chain** sets how many bones may bend. Key the pose with Record on.
+On a skinned model, point at the model: the bone under the mouse lights up and shows its name, even with the bones hidden. Click it (or a bone in the list) and turn it with the gizmo. To pose fingers, select the hand and press **F** to zoom in on it. **Move** drags a joint; for a joint that isn't the root, the bones above it turn so it gets there (inverse kinematics), and **Chain** sets how many bones may bend. Key the pose with Record on.
 
 ## State machines
 

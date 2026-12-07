@@ -331,6 +331,112 @@ impl<'a> Skeleton<'a> {
         ik::joint_positions(self.rig, self.pose)
     }
 
+    /// Each bone as a line in the world, from its joint toward the middle
+    /// of the named bones under it (a hand's runs to its knuckles), or for
+    /// a last bone, on along its parent's line. `None` for a bone without a
+    /// name, or a lone root with nothing under it.
+    pub fn segments(&self) -> Vec<Option<(Vec3, Vec3)>> {
+        let joints = self.joints();
+        let parents = tree::named_parents(self.rig);
+        let mut ends: Vec<(Vec3, usize)> = vec![(Vec3::ZERO, 0); joints.len()];
+        for (bone, parent) in parents.iter().enumerate() {
+            if let Some(parent) = *parent
+                && self.posable(bone)
+            {
+                ends[parent].0 += joints[bone];
+                ends[parent].1 += 1;
+            }
+        }
+        (0..joints.len())
+            .map(|bone| {
+                if !self.posable(bone) {
+                    return None;
+                }
+                let start = joints[bone];
+                let (sum, count) = ends[bone];
+                if count > 0 {
+                    return Some((start, sum / count as f32));
+                }
+                let parent = parents[bone]?;
+                Some((start, start + (start - joints[parent]) * 0.6))
+            })
+            .collect()
+    }
+
+    /// What to look at to see `bone` and the bones under it: their middle,
+    /// and how far they reach from it.
+    pub fn focus(&self, bone: usize) -> Option<(Vec3, f32)> {
+        let joints = self.joints();
+        let segments = self.segments();
+        let mut points = vec![*joints.get(bone)?];
+        if let Some(Some((_, end))) = segments.get(bone) {
+            points.push(*end);
+        }
+        for (other, point) in joints.iter().enumerate() {
+            if self.below(other, bone) {
+                points.push(*point);
+                if let Some(Some((_, end))) = segments.get(other) {
+                    points.push(*end);
+                }
+            }
+        }
+        let min = points
+            .iter()
+            .copied()
+            .fold(Vec3::splat(f32::INFINITY), Vec3::min);
+        let max = points
+            .iter()
+            .copied()
+            .fold(Vec3::splat(f32::NEG_INFINITY), Vec3::max);
+        let middle = (min + max) / 2.0;
+        Some((middle, (max - min).length() / 2.0))
+    }
+
+    /// Whether `bone` is somewhere under `above`.
+    fn below(&self, bone: usize, above: usize) -> bool {
+        let mut at = self.rig.bones.get(bone).and_then(|b| b.parent);
+        while let Some(parent) = at {
+            if parent == above {
+                return true;
+            }
+            at = self.rig.bones.get(parent).and_then(|b| b.parent);
+        }
+        false
+    }
+
+    /// The bone under `pointer`: the one whose line (or joint) is nearest,
+    /// within [`PICK`] points. Of lines about as near, the one nearer the
+    /// camera wins, so the finger in front is picked over the one behind.
+    pub fn bone_at(&self, screen: &Screen, pointer: egui::Pos2) -> Option<usize> {
+        let eye = screen.ray(pointer).origin;
+        let mut best: Option<(usize, f32, f32)> = None;
+        for (bone, segment) in self.segments().into_iter().enumerate() {
+            let Some((start, end)) = segment else {
+                continue;
+            };
+            let Some([a, b]) = screen.line(start, end) else {
+                continue;
+            };
+            let (distance, along) = to_segment(pointer, a, b);
+            // The joint itself counts as a little bigger than the line.
+            let distance = distance.min(a.distance(pointer) - 2.0).max(0.0);
+            if distance > PICK {
+                continue;
+            }
+            let depth = eye.distance(start.lerp(end, along));
+            let better = match best {
+                None => true,
+                Some((_, near, deep)) => {
+                    distance < near - 1.5 || (distance <= near + 1.5 && depth < deep)
+                }
+            };
+            if better {
+                best = Some((bone, distance, depth));
+            }
+        }
+        best.map(|(bone, ..)| bone)
+    }
+
     /// The pose after `posing`, then with every other pinned joint in
     /// `pins` put back where it was pinned by turning up to `chain` bones
     /// above it. A moved joint's chain, and a pin's, never turns a bone
@@ -685,22 +791,16 @@ impl Poser {
         };
         out.show_bones = settings.show_bones;
         out.show_bone_names = settings.show_bone_names;
+        // Bones can be picked whether or not they're drawn: the one under
+        // the mouse lights up.
         out.hovered = over
             .filter(|_| handle.is_none() && self.drag.is_none())
             .and_then(|pointer| {
-                joints
-                    .iter()
-                    .enumerate()
-                    .filter(|(bone, _)| {
-                        skeleton.posable(*bone)
-                            && (settings.show_bones || self.selected == Some(*bone))
-                    })
-                    .filter_map(|(bone, &joint)| {
-                        Some((bone, screen.point(joint)?.distance(pointer)))
-                    })
-                    .filter(|(_, distance)| *distance <= PICK)
-                    .min_by(|a, b| a.1.total_cmp(&b.1))
-                    .map(|(bone, _)| bone)
+                // With Move, the selected joint itself is what's dragged.
+                if on_joint(pointer) {
+                    return self.selected;
+                }
+                skeleton.bone_at(screen, pointer)
             });
 
         let grip = match (pressed, handle, pointer, gizmo) {
@@ -877,6 +977,24 @@ impl Poser {
         interaction: &Interaction,
     ) {
         let palette = theme::palette(painter.ctx());
+        // The selected bone, and the one under the mouse, show as lines
+        // even with the bones hidden, so picking one is never blind.
+        let segments = skeleton.segments();
+        let shown = |bone: Option<usize>| bone.and_then(|b| segments.get(b).copied().flatten());
+        if let Some((start, end)) = shown(self.selected)
+            && let Some(line) = screen.line(start, end)
+        {
+            painter.line_segment(line, egui::Stroke::new(3.0_f32, palette.accent));
+        }
+        if interaction.hovered != self.selected
+            && let Some((start, end)) = shown(interaction.hovered)
+            && let Some(line) = screen.line(start, end)
+        {
+            painter.line_segment(
+                line,
+                egui::Stroke::new(3.0_f32, egui::Color32::from_white_alpha(220)),
+            );
+        }
         if interaction.show_bones {
             let joints = skeleton.joints();
             let bone_line = egui::Stroke::new(1.5_f32, egui::Color32::from_white_alpha(140));
@@ -986,6 +1104,19 @@ fn snapped(by: Vec3, snap: &Snap) -> Vec3 {
     } else {
         by
     }
+}
+
+/// How far `point` is from the line `a`–`b` (in points), and where along
+/// it (0 at `a`, 1 at `b`) the nearest place is.
+fn to_segment(point: egui::Pos2, a: egui::Pos2, b: egui::Pos2) -> (f32, f32) {
+    let line = b - a;
+    let length = line.length_sq();
+    let along = if length < 1e-6 {
+        0.0
+    } else {
+        ((point - a).dot(line) / length).clamp(0.0, 1.0)
+    };
+    ((a + line * along).distance(point), along)
 }
 
 #[cfg(test)]

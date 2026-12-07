@@ -22,6 +22,7 @@ pub mod attachments;
 pub mod edit;
 pub mod gizmo;
 pub mod object_viewer;
+pub mod orbit;
 pub mod posing;
 pub mod preview;
 pub mod props;
