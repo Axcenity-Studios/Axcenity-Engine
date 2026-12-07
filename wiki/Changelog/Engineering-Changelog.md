@@ -11,6 +11,10 @@ tags: [history]
 
 Architecture-level changes, newest first. Not every commit: the ones that changed how the engine is built, how it performs, or a decision. Git history (`git log --first-parent origin/main`) and PR descriptions have the rest.
 
+## 2026-12-07
+
+- **No room reverb under open sky; trees aren't walls** (`sim/src/acoustics.rs` `sky`, `STEEP`, `SKY`; `sim/src/occlusion.rs` `cast_past_plants`; Paul's Overgrown Street feedback: the street sounded indoors): the open-air rays are cast whenever AutoReverb is on, and the share of the steep ones reaching open air fades the room reverb out (10% to 30%); acoustic and occlusion rays pass through plants (`RayHit::plant`) by starting again past them. Test: `a_street_under_open_sky_has_no_room_reverb`.
+
 ## 2026-12-06
 
 - **What stands upwind shelters what the wind moves** (`scene/src/weather/shelter.rs` `ShelterGrid`; `render::WindShelter`, `WeatherField::shelter`, `WeatherField::wind_open`, `Frame::wind_shelter`, lighting.wgsl `wind_open`, sway.wgsl `swayed_by(.., open)`; `physics/src/shelter.rs`; `scene/src/weather/leaves.rs` sliding and pick-up; ADR-0060; Paul's seasons brief, stage 4): a grid round the camera casts rays upwind at three heights from each cell's ground, and the nearest wall, house or hedge keeps the wind off for up to 24 units downwind, up to a little over its height. Plants and grass sway less or not at all there (the shadow pass now binds the weather field; ray traced bent copies scale per item on the CPU), rain, snow, spindrift, drips and particles slant less, and WindAffected parts are pushed less (rays of their own in physics). Leaves lying on the ground slide, tumble and hop in gusts where the wind reaches them, pile against kerbs and walls, lie still behind them, and a strong wind picks more up off the litter. The wind alone now keeps the sky grid and weather field going in a clear world.

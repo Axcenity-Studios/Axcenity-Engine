@@ -19,7 +19,7 @@ use axcenity_core::sound::{Reverb, absorption};
 use axcenity_core::{ClassName, Value, Vector3, World};
 use axcenity_physics::QueryParams;
 
-use crate::occlusion::{anchored, wall_of};
+use crate::occlusion::{anchored, cast_past_plants, wall_of};
 
 /// The ways the rays go: along each axis and toward each corner of a cube.
 pub const WAYS: usize = 14;
@@ -35,9 +35,16 @@ const REACH: f32 = 60.0;
 /// Metres in a unit (the default humanoid's scale), for Sabine's formula.
 const METRES: f32 = 0.35;
 /// The reverb blends in from this share of the rays meeting something, and
-/// is whole from this one: a porch or a lane between houses has a little,
+/// is whole from this one: a porch has a little,
 /// a closed room all of it.
 const CLOSED: (f32, f32) = (0.4, 0.85);
+/// An open-air ray steeper than this (its height, a unit long: 30° up)
+/// looks for the sky overhead.
+const STEEP: f32 = 0.5;
+/// The reverb fades out as this share of the steep open-air rays reaches
+/// open air, from the first to the second: a porch's roof or a room's
+/// ceiling keeps it, a strip of sky between houses ends it.
+const SKY: (f32, f32) = (0.1, 0.3);
 /// Absorption added to what the rays meet: the air, and what stands about
 /// in a room that the rays miss (no lived-in room is bare concrete).
 const CLUTTER: f32 = 0.03;
@@ -114,21 +121,40 @@ impl Acoustics {
     /// how far out of doors it is (while any Sound has `Outdoors` on).
     pub fn step(&mut self, world: &World, assets: &Assets, listener: Vector3) -> Surroundings {
         self.rays = 0;
+        let reverb = world
+            .get(world.sound_service())
+            .and_then(|service| service.property("AutoReverb"))
+            .is_some_and(|value| *value == Value::Bool(true));
+        let outdoors = world.all_of(ClassName::Sound).any(|id| {
+            world
+                .get(id)
+                .and_then(|sound| sound.property("Outdoors"))
+                .is_some_and(|value| *value == Value::Bool(true))
+        });
+        // The open-air rays tell both how far out of doors the listener is
+        // and whether there's sky overhead, which ends a room.
+        if reverb || outdoors {
+            self.look_out(world, assets, listener);
+        } else {
+            self.open_seen = [false; OPEN_WAYS];
+        }
+        let room = if reverb {
+            self.room(world, assets, listener)
+        } else {
+            self.seen = [false; WAYS];
+            None
+        };
         Surroundings {
-            room: self.room(world, assets, listener),
-            outside: self.outside(world, assets, listener),
+            room,
+            outside: if outdoors {
+                self.outside()
+            } else {
+                Outside::default()
+            },
         }
     }
 
     fn room(&mut self, world: &World, assets: &Assets, listener: Vector3) -> Option<RoomReverb> {
-        let on = world
-            .get(world.sound_service())
-            .and_then(|service| service.property("AutoReverb"))
-            .is_some_and(|value| *value == Value::Bool(true));
-        if !on {
-            self.seen = [false; WAYS];
-            return None;
-        }
         // At first, every way at once; then a few a frame.
         let count = if self.seen.iter().all(|&seen| seen) {
             RAYS_PER_FRAME
@@ -142,20 +168,11 @@ impl Acoustics {
             self.seen[way] = true;
             self.rays += 1;
         }
-        room(&self.met)
+        room(&self.met, self.sky())
     }
 
-    fn outside(&mut self, world: &World, assets: &Assets, listener: Vector3) -> Outside {
-        let wanted = world.all_of(ClassName::Sound).any(|id| {
-            world
-                .get(id)
-                .and_then(|sound| sound.property("Outdoors"))
-                .is_some_and(|value| *value == Value::Bool(true))
-        });
-        if !wanted {
-            self.open_seen = [false; OPEN_WAYS];
-            return Outside::default();
-        }
+    /// Casts the next open-air rays.
+    fn look_out(&mut self, world: &World, assets: &Assets, listener: Vector3) {
         let count = if self.open_seen.iter().all(|&seen| seen) {
             OPEN_RAYS_PER_FRAME
         } else {
@@ -169,6 +186,24 @@ impl Acoustics {
             self.open_seen[way] = true;
             self.rays += 1;
         }
+    }
+
+    /// The share of the steep open-air rays (more than 30° up) that reach
+    /// open air: the sky overhead.
+    fn sky(&self) -> f32 {
+        let (open, steep) = open_ways()
+            .iter()
+            .zip(self.open)
+            .filter(|(way, _)| way.y > STEEP)
+            .fold((0, 0), |(open, steep), (_, reached)| {
+                (open + usize::from(reached), steep + 1)
+            });
+        open as f32 / steep as f32
+    }
+
+    /// How far out of doors the listener is, from the open-air rays.
+    fn outside(&self) -> Outside {
+        let ways = open_ways();
         let mut sum = Vector3::new(0.0, 0.0, 0.0);
         let mut reached = 0;
         for (way, _) in ways.iter().zip(self.open).filter(|(_, open)| *open) {
@@ -235,7 +270,7 @@ fn met(world: &World, assets: &Assets, from: Vector3, way: Vector3) -> Option<(f
     };
     let reach = Vector3::new(way.x * REACH, way.y * REACH, way.z * REACH);
     for _ in 0..3 {
-        let hit = axcenity_physics::raycast(world, assets, from, reach, &params)?;
+        let hit = cast_past_plants(world, assets, from, reach, &params)?;
         if anchored(world, hit.instance) {
             let (material, _) = wall_of(world, hit.instance);
             return Some((hit.distance, absorption(material)));
@@ -250,10 +285,13 @@ fn met(world: &World, assets: &Assets, from: Vector3, way: Vector3) -> Option<(f
 /// average and the open ways all of it, Sabine's `RT60 = 0.161 V / (S a)`
 /// (for a cube, `0.0268 L / a` in metres). The more closed in, the louder
 /// and more blended in.
-fn room(met: &[Option<(f32, f32)>; WAYS]) -> Option<RoomReverb> {
+fn room(met: &[Option<(f32, f32)>; WAYS], sky: f32) -> Option<RoomReverb> {
     let hits: Vec<(f32, f32)> = met.iter().flatten().copied().collect();
     let closed = hits.len() as f32 / WAYS as f32;
-    let blend = smooth(CLOSED.0, CLOSED.1, closed);
+    // Under open sky it's outdoors, however much stands round: a street
+    // between houses and trees has no ceiling to ring between (Paul's
+    // Overgrown Street feedback, 2026-12-07).
+    let blend = smooth(CLOSED.0, CLOSED.1, closed) * (1.0 - smooth(SKY.0, SKY.1, sky));
     if blend <= 0.0 {
         return None;
     }
@@ -407,10 +445,11 @@ mod tests {
         room_of(&mut world, 6.0, Material::Wood);
         let mut acoustics = Acoustics::default();
         let assets = Assets::default();
+        // The room's rays and the open-air ones (for the sky overhead).
         acoustics.step(&world, &assets, Vector3::new(0.0, 0.0, 0.0));
-        assert_eq!(acoustics.rays(), WAYS);
+        assert_eq!(acoustics.rays(), WAYS + OPEN_WAYS);
         acoustics.step(&world, &assets, Vector3::new(0.0, 0.0, 0.0));
-        assert_eq!(acoustics.rays(), RAYS_PER_FRAME);
+        assert_eq!(acoustics.rays(), RAYS_PER_FRAME + OPEN_RAYS_PER_FRAME);
     }
 
     fn outdoors_sound(world: &mut World) {
@@ -441,11 +480,10 @@ mod tests {
             Vector3::new(200.0, 1.0, 200.0),
             Material::Concrete,
         );
-        // No Outdoors sound: only the room's rays, and the open.
+        // No Outdoors sound: the open.
         let mut acoustics = Acoustics::default();
         let heard = acoustics.step(&world, &Assets::default(), Vector3::new(0.0, 0.0, 0.0));
         assert_eq!(heard.outside, Outside::default());
-        assert_eq!(acoustics.rays(), WAYS);
         outdoors_sound(&mut world);
         let open = outside(&world);
         assert_eq!(open.share, 1.0, "{open:?}");
@@ -483,5 +521,38 @@ mod tests {
         eprintln!("{door:?}");
         assert!(door.share > 0.0 && door.share < 0.3, "{door:?}");
         assert!(door.way.x > 0.8, "out through the door: {door:?}");
+    }
+
+    /// Paul's Overgrown Street feedback (2026-12-07): standing in the
+    /// street sounded like being indoors. Houses on both sides and the
+    /// ground meet most of the rays, but with the sky open overhead
+    /// there's no room.
+    #[test]
+    fn a_street_under_open_sky_has_no_room_reverb() {
+        let mut world = World::new();
+        auto(&mut world);
+        part(
+            &mut world,
+            Vector3::new(0.0, -2.5, 0.0),
+            Vector3::new(200.0, 1.0, 200.0),
+            Material::Concrete,
+        );
+        for x in [-8.0, 8.0] {
+            part(
+                &mut world,
+                Vector3::new(x, 4.0, 0.0),
+                Vector3::new(1.0, 14.0, 120.0),
+                Material::Wood,
+            );
+        }
+        for z in [-12.0, 12.0] {
+            part(
+                &mut world,
+                Vector3::new(0.0, 4.0, z),
+                Vector3::new(16.0, 14.0, 1.0),
+                Material::Wood,
+            );
+        }
+        assert_eq!(heard(&world), None, "walled all round, open above");
     }
 }
