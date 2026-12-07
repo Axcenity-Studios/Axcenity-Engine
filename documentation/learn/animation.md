@@ -38,6 +38,8 @@ The Animation tab (beside the Scene) follows the selection: select something tha
 
 On a skinned model, point at the model: the bone under the mouse lights up and shows its name, even with the bones hidden. Click it (or a bone in the list) and turn it with the gizmo. To pose fingers, select the hand and press **F** to zoom in on it. **Move** drags a joint; for a joint that isn't the root, the bones above it turn so it gets there (inverse kinematics), and **Chain** sets how many bones may bend. Key the pose with Record on.
 
+A character's bones are listed by body region (Body, Spine, Head, each arm, hand and leg). Click a region's name to select all its bones, or Shift-click bones (in the list or the preview) to select several: turning one turns them all the same way, so a hand's fingers curl together. **Isolate** (the eye button above the preview) hides every bone but the selected ones and those under them.
+
 ## State machines
 
 Open the Animator's **State Machine** in the outline to see its graph. Each state plays a clip or a **blend tree** that mixes clips by a number (walk to run by speed, for example). Transitions move between states when their conditions hold. Scripts drive the conditions:

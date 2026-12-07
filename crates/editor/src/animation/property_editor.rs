@@ -32,7 +32,7 @@ use axcenity_render::glam::{EulerRot, Quat};
 use eframe::egui;
 
 use super::object_preview::{Focus, ObjectPreview};
-use super::posing::Folds;
+use super::posing::{Folds, RegionRow};
 use crate::theme::{self, icons};
 
 /// The dope sheet's row height and ruler height, in points.
@@ -123,11 +123,14 @@ enum Gesture {
 }
 
 /// What was clicked in the drawer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Drawn {
     Object(InstanceId),
-    /// A bone of the copy's skinned root, by its index in the rig.
-    Bone(usize),
+    /// A bone of the copy's skinned root, by its index in the rig, and
+    /// whether Shift or Ctrl was held (adding it to the selection).
+    Bone(usize, bool),
+    /// A body region's header: its bones, and whether to add them.
+    Bones(Vec<usize>, bool),
 }
 
 /// A property clip being edited.

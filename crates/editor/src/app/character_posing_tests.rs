@@ -260,3 +260,62 @@ fn a_model_without_a_humanoid_previews_its_skinned_body_and_a_held_prop_keeps_it
         .unwrap();
     assert_eq!(size, small, "the prop keeps its size");
 }
+
+#[test]
+fn clicking_left_hand_in_the_drawer_selects_the_hand_and_its_fingers() {
+    let (mut app, model, _body, _worn) = character("pick-a-region");
+    app.animate(animatable_of(&app.world, &app.assets, model).unwrap());
+    let ctx = theme::test_context();
+    let size = egui::vec2(1300.0, 900.0);
+    let frame = |app: &mut EditorApp, events: Vec<egui::Event>| {
+        let mut output = None;
+        for events in [events, Vec::new()] {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                events,
+                ..Default::default()
+            };
+            output = Some(crate::theme::run(&ctx, input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.animation_pane(ui, None));
+            }));
+        }
+        super::tests::drawn_texts(&output.unwrap())
+    };
+    let texts = frame(&mut app, Vec::new());
+    let header = texts
+        .iter()
+        .find(|(text, _)| text.starts_with("Left hand"))
+        .map(|(_, at)| *at + egui::vec2(4.0, 6.0))
+        .unwrap_or_else(|| panic!("the drawer lists the regions: {texts:?}"));
+    let click = |pressed| egui::Event::PointerButton {
+        pos: header,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    frame(&mut app, vec![egui::Event::PointerMoved(header)]);
+    frame(&mut app, vec![click(true)]);
+    let texts = frame(&mut app, vec![click(false)]);
+    let selected = app.animation.selected_bone_names();
+    assert_eq!(selected.first().map(String::as_str), Some("LeftHand"));
+    assert!(
+        selected.iter().any(|name| name == "LeftMiddleProximal") && selected.len() >= 16,
+        "{selected:?}"
+    );
+    assert!(!selected.iter().any(|name| name.starts_with("Right")));
+    // The region unfolded, listing its bones.
+    assert!(
+        texts.iter().any(|(text, _)| text.ends_with(" IndexDistal")),
+        "{texts:?}"
+    );
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        crate::snapshot::snapshot(
+            &std::path::PathBuf::from(folder).join("animation-bones-by-region.png"),
+            size,
+            vec![Vec::new(); 3],
+            &mut |ui: &mut egui::Ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.animation_pane(ui, None));
+            },
+        );
+    }
+}

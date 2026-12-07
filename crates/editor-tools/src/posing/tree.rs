@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 
+use super::regions::{Region, body_order, regions};
 use super::*;
 
 /// The rig's named bones in order, parents first, each with its depth
@@ -42,6 +43,26 @@ const FOLD_WIDTH: f32 = 16.0;
 #[derive(Default)]
 pub struct Folds {
     models: HashMap<String, HashSet<usize>>,
+    /// Show a humanoid's bones as the rig's tree instead of by region.
+    as_tree: bool,
+    /// The regions unfolded in each model's grouped list (all folded to
+    /// begin with).
+    open: HashMap<String, HashSet<Region>>,
+}
+
+/// One shown row of a humanoid's bones grouped by region.
+#[derive(Clone, Debug, PartialEq)]
+pub enum RegionRow {
+    /// A region's header: whether it's unfolded, its bones and how many
+    /// keys they have.
+    Header {
+        region: Region,
+        open: bool,
+        bones: Vec<usize>,
+        keys: usize,
+    },
+    /// A bone of an unfolded region.
+    Bone(TreeRow),
 }
 
 /// One shown row of a bone tree.
@@ -129,6 +150,81 @@ impl Folds {
         shown
     }
 
+    /// `model`'s bones grouped by body region, or `None` when they show as
+    /// a tree (the rig isn't a humanoid, or the tree was picked). `keys` is
+    /// each bone's key count.
+    pub fn region_rows(
+        &mut self,
+        model: &str,
+        rig: &Rig,
+        keys: &[usize],
+    ) -> Option<Vec<RegionRow>> {
+        if self.as_tree {
+            return None;
+        }
+        let regions = regions(rig)?;
+        let order = body_order(rig);
+        let open = self.open.entry(model.to_owned()).or_default();
+        let mut rows = Vec::new();
+        for region in Region::ALL {
+            let mut bones: Vec<usize> = (0..rig.bones.len())
+                .filter(|&bone| regions[bone] == Some(region))
+                .collect();
+            bones.sort_by_key(|&bone| order[bone]);
+            if bones.is_empty() {
+                continue;
+            }
+            let shown = open.contains(&region);
+            rows.push(RegionRow::Header {
+                region,
+                open: shown,
+                keys: bones
+                    .iter()
+                    .map(|&b| keys.get(b).copied().unwrap_or(0))
+                    .sum(),
+                bones: bones.clone(),
+            });
+            if shown {
+                rows.extend(bones.into_iter().map(|bone| {
+                    RegionRow::Bone(TreeRow {
+                        bone,
+                        depth: 1,
+                        folded: None,
+                        hidden_keys: false,
+                    })
+                }));
+            }
+        }
+        Some(rows)
+    }
+
+    /// The drawer's rows of `model`'s bones: grouped by region for a
+    /// humanoid (unless the tree was picked), or else the tree.
+    pub fn drawer_rows(&mut self, model: &str, rig: &Rig, keys: &[usize]) -> Vec<RegionRow> {
+        self.region_rows(model, rig, keys).unwrap_or_else(|| {
+            self.rows(model, rig, keys)
+                .into_iter()
+                .map(RegionRow::Bone)
+                .collect()
+        })
+    }
+
+    /// Folds or unfolds `region` in `model`'s grouped list.
+    pub fn toggle_region(&mut self, model: &str, region: Region) {
+        let open = self.open.entry(model.to_owned()).or_default();
+        if !open.remove(&region) {
+            open.insert(region);
+        }
+    }
+
+    /// Unfolds `region` in `model`'s grouped list.
+    pub fn open_region(&mut self, model: &str, region: Region) {
+        self.open
+            .entry(model.to_owned())
+            .or_default()
+            .insert(region);
+    }
+
     /// Folds or unfolds `bone` in `model`'s tree.
     pub fn toggle(&mut self, model: &str, rig: &Rig, bone: usize) {
         let folded = self.folded(model, rig);
@@ -146,8 +242,28 @@ impl Folds {
         self.folded(model, rig).clear();
     }
 
-    /// Collapse all and Expand all, for the drawer's header.
+    /// By region / Tree (for a humanoid), then Collapse all and Expand
+    /// all, for the drawer's header.
     pub fn buttons(&mut self, ui: &mut egui::Ui, model: &str, rig: &Rig) {
+        if regions(rig).is_some() {
+            let (icon, hover) = if self.as_tree {
+                (
+                    icons::TREE_STRUCTURE,
+                    "Showing the rig's tree: show the bones by body region",
+                )
+            } else {
+                (
+                    icons::PERSON,
+                    "Showing the bones by body region: show the rig's tree",
+                )
+            };
+            if ui.small_button(icon).on_hover_text(hover).clicked() {
+                self.as_tree = !self.as_tree;
+            }
+            if !self.as_tree {
+                return;
+            }
+        }
         if ui
             .small_button(icons::ARROWS_IN_LINE_VERTICAL)
             .on_hover_text("Collapse all")
@@ -221,6 +337,35 @@ pub fn bone_row(
         } else {
             button.on_hover_text(format!("{name}: select it to turn it in the preview"))
         };
+        (button, toggled)
+    })
+    .inner
+}
+
+/// A body region's header in the drawer: ▸/▾, its name, how many bones and
+/// keys, highlighted when all its bones are selected. Clicking the name
+/// selects its bones. Returns the name's response, and whether ▸/▾ was
+/// clicked.
+pub fn region_header(
+    ui: &mut egui::Ui,
+    region: Region,
+    open: bool,
+    bones: usize,
+    keys: usize,
+    selected: bool,
+) -> (egui::Response, bool) {
+    ui.horizontal(|ui| {
+        let toggled = fold_toggle(ui, Some(!open));
+        let mut text = format!("{}  ({bones})", region.label());
+        if keys > 0 {
+            text.push_str(&format!("  {} {keys}", icons::KEY));
+        }
+        let button = ui
+            .add(egui::Button::selectable(selected, egui::RichText::new(text).strong()).truncate())
+            .on_hover_text(format!(
+                "Select the {} bones: turning one turns them all. Shift-click adds them.",
+                region.label().to_lowercase()
+            ));
         (button, toggled)
     })
     .inner

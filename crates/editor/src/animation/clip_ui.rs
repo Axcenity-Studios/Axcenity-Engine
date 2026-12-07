@@ -443,12 +443,7 @@ impl AnimationStudio {
     ) -> Option<PreviewEvent> {
         match &mut self.clip.doc {
             Some(Clip::Take(doc)) => {
-                doc.bones(
-                    ui,
-                    assets,
-                    &mut self.clip.bones.selected,
-                    &mut self.clip.folds,
-                );
+                doc.bones(ui, assets, &mut self.clip.bones, &mut self.clip.folds);
                 None
             }
             Some(Clip::Property(doc)) => {
@@ -457,8 +452,12 @@ impl AnimationStudio {
                         self.clip.objects.select_bone(None);
                         Some(PreviewEvent::Select(Some(id)))
                     }
-                    Drawn::Bone(bone) => {
-                        self.clip.objects.select_bone(Some(bone));
+                    Drawn::Bone(bone, add) => {
+                        self.clip.objects.click_bone(bone, add);
+                        Some(PreviewEvent::Select(self.clip.objects.root()))
+                    }
+                    Drawn::Bones(bones, add) => {
+                        self.clip.objects.pick_region(&bones, add);
                         Some(PreviewEvent::Select(self.clip.objects.root()))
                     }
                 }
