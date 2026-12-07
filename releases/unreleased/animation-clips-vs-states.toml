@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Clips and states told apart, and AutoPlay clips a state machine hides"
+details = "The Animation tab's Open list can show only clips, state machines or saved poses. In the outline each state now shows the clip it plays, and an AutoPlay Animation on a character whose state machine would play over it says so, with an Add as a state button that puts its clip into the state machine. A clip opened from Open or the Assets panel previews on the object that plays it and no longer closes when you select something."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

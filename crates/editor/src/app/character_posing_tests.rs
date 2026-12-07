@@ -786,3 +786,95 @@ fn snapshot_of_the_characters_controls() {
         },
     );
 }
+
+/// Toolkit P9: an AutoPlay Animation beside a state machine never shows in
+/// Play, so the outline says so and **Add as a state** adds a state playing
+/// its clip; states list the clip they play. A clip opened on its own
+/// previews on what plays it, and stays open when something is selected.
+#[test]
+fn an_autoplay_clip_hidden_by_the_state_machine_is_added_as_a_state_and_a_clip_opened_alone_stays()
+{
+    let (mut app, model, body, _worn) = character("autoplay-state");
+    let folder = app.project.as_ref().unwrap().folder.clone();
+    app.animate(animatable_of(&app.world, &app.assets, model).unwrap());
+    let subject = Subject::of(&app.world, body).unwrap();
+    assert!(
+        !subject.state_machine.is_empty(),
+        "the character has a state machine"
+    );
+    let animation = subject.animations[0].clone();
+    app.world
+        .set_property(animation.id, "AutoPlay", Value::Bool(true))
+        .unwrap();
+    // Its many states folded, so its Animations show under them.
+    app.animation.fold_outline_states(true);
+    let ctx = theme::test_context();
+    let size = egui::vec2(1400.0, 1100.0);
+    let frame = |app: &mut EditorApp, events: Vec<egui::Event>| {
+        let mut output = None;
+        for events in [events, Vec::new()] {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                events,
+                ..Default::default()
+            };
+            output = Some(crate::theme::run(&ctx, input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.animation_pane(ui, None));
+            }));
+        }
+        super::tests::drawn_texts(&output.unwrap())
+    };
+    let texts = frame(&mut app, Vec::new());
+    assert!(
+        texts
+            .iter()
+            .any(|(t, _)| t.ends_with("The state machine plays over it in Play.")),
+        "the outline says the AutoPlay clip is hidden: {texts:?}"
+    );
+    let at = texts
+        .iter()
+        .find(|(t, _)| t.ends_with("Add as a state"))
+        .map(|(_, at)| *at)
+        .unwrap();
+    let click = |pressed| egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    frame(&mut app, vec![egui::Event::PointerMoved(at)]);
+    frame(&mut app, vec![click(true)]);
+    frame(&mut app, vec![click(false)]);
+    assert!(
+        app.animation.open_state_clips().contains(&animation.clip),
+        "a state plays it now: {:?}",
+        app.animation.open_state_clips()
+    );
+    assert!(
+        app.animation.showing_logic(),
+        "and Logic shows the state machine"
+    );
+
+    // Opened on its own (as from Open), the clip previews on the body that
+    // plays it, and selecting the character doesn't close it.
+    let mut output = std::mem::take(&mut app.output);
+    app.animation.open_clip_alone(
+        &folder,
+        &app.assets,
+        &animation.clip,
+        &mut app.world,
+        &mut output,
+    );
+    app.output = output;
+    frame(&mut app, Vec::new());
+    assert_eq!(app.animation.preview_root_name().as_deref(), Some("Body"));
+    app.selection = vec![model];
+    app.selected = Some(model);
+    frame(&mut app, Vec::new());
+    assert_eq!(
+        app.animation.open_file().as_deref(),
+        Some(animation.clip.as_str()),
+        "still open"
+    );
+    let _ = fs::remove_dir_all(&folder);
+}

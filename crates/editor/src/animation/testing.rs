@@ -433,6 +433,34 @@ impl AnimationStudio {
         }
     }
 
+    /// Folds (or opens) the outline's States list, as its ▸ does.
+    pub fn fold_outline_states(&mut self, fold: bool) {
+        self.outline_folds.states = fold;
+    }
+
+    /// The clips the open state machine's states play.
+    pub fn open_state_clips(&self) -> Vec<String> {
+        self.machine
+            .doc
+            .as_ref()
+            .map(|doc| {
+                doc.file
+                    .states
+                    .iter()
+                    .filter_map(|state| match &state.motion {
+                        axcenity_anim::Motion::Clip(path) => Some(path.clone()),
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// The name of what the open keyed clip's preview shows.
+    pub fn preview_root_name(&self) -> Option<String> {
+        self.clip.objects.root_name().map(str::to_owned)
+    }
+
     /// The objects shown beside the open keyed clip's root, by name.
     pub fn preview_beside(&self) -> Vec<String> {
         let world = self.clip.objects.world();

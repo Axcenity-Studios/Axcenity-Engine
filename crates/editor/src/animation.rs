@@ -212,6 +212,8 @@ pub struct SubjectAnimation {
     pub name: String,
     /// Its `Clip` ("" for none).
     pub clip: String,
+    /// Whether it plays by itself when the game starts (`AutoPlay`).
+    pub auto_play: bool,
 }
 
 impl Subject {
@@ -244,6 +246,10 @@ impl Subject {
                         id: child,
                         name: c.name().to_owned(),
                         clip: text(child, "Clip"),
+                        auto_play: c
+                            .property("AutoPlay")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false),
                     });
                 }
             }
@@ -583,6 +589,8 @@ pub struct AnimationStudio {
     from_state: Option<String>,
     /// The library picker's search text.
     search: String,
+    /// Which kind of file the Open list shows.
+    library_kind: LibraryKind,
     /// Clips' badges, and state machines' states with their clips, read for
     /// the outline and forgotten at each rescan.
     badges: HashMap<String, Badge>,
@@ -679,6 +687,9 @@ enum Go {
     DeleteAnimation(InstanceId),
     /// Copy an Animation and its clip.
     DuplicateAnimation(InstanceId),
+    /// Add a state playing this clip to the followed object's state
+    /// machine, and show it there.
+    AddAsState(String),
 }
 
 /// One step of the breadcrumb.
@@ -1091,6 +1102,58 @@ impl AnimationStudio {
     // The tab.
 }
 
+/// Which files the Open list shows: everything, clips, state machines (a
+/// character's logic, not clips) or saved poses.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum LibraryKind {
+    #[default]
+    All,
+    Clips,
+    StateMachines,
+    Poses,
+}
+
+impl LibraryKind {
+    const ALL: [LibraryKind; 4] = [
+        LibraryKind::All,
+        LibraryKind::Clips,
+        LibraryKind::StateMachines,
+        LibraryKind::Poses,
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            LibraryKind::All => "All",
+            LibraryKind::Clips => "Clips",
+            LibraryKind::StateMachines => "State machines",
+            LibraryKind::Poses => "Poses",
+        }
+    }
+
+    fn hover(self) -> &'static str {
+        match self {
+            LibraryKind::All => "Every clip, state machine and saved pose",
+            LibraryKind::Clips => "Clips: motion over time, played by an Animation or by a state",
+            LibraryKind::StateMachines => {
+                "State machines: which clip plays when (Idle, Walk, Jump…), by rules"
+            }
+            LibraryKind::Poses => "Saved poses: one-key clips from the Pose section",
+        }
+    }
+
+    /// Whether `path` is this kind's.
+    fn holds(self, path: &str) -> bool {
+        let pose = path.starts_with(&format!("{}/", posing::library::POSES_FOLDER));
+        match AnimKind::of_path(path) {
+            Some(AnimKind::StateMachine) => {
+                matches!(self, LibraryKind::All | LibraryKind::StateMachines)
+            }
+            _ if pose => matches!(self, LibraryKind::All | LibraryKind::Poses),
+            _ => matches!(self, LibraryKind::All | LibraryKind::Clips),
+        }
+    }
+}
+
 /// The Open button, which drops down a searchable list of `paths` (state
 /// machines and clips, grouped by folder), each with its kind's icon, and
 /// **not used** on those not in `used`. Clicking one opens it; its ⋯ menu
@@ -1098,6 +1161,7 @@ impl AnimationStudio {
 fn picker(
     ui: &mut egui::Ui,
     search: &mut String,
+    kind_shown: &mut LibraryKind,
     paths: &[String],
     open: Option<&str>,
     used: &HashSet<String>,
@@ -1118,9 +1182,16 @@ fn picker(
             if button.clicked() {
                 field.request_focus();
             }
+            ui.horizontal_wrapped(|ui| {
+                for kind in LibraryKind::ALL {
+                    ui.selectable_value(kind_shown, kind, kind.label())
+                        .on_hover_text(kind.hover());
+                }
+            });
             let needle = search.trim().to_lowercase();
             let matches: Vec<&String> = paths
                 .iter()
+                .filter(|path| kind_shown.holds(path))
                 .filter(|path| needle.is_empty() || path.to_lowercase().contains(&needle))
                 .collect();
             if paths.is_empty() {
@@ -1462,7 +1533,7 @@ mod tests {
             crate::theme::run(&ctx, at(events), |ui| {
                 egui::CentralPanel::default().show(ui, |ui| {
                     button.set(ui.cursor());
-                    picker(ui, &mut search, paths, None, used);
+                    picker(ui, &mut search, &mut LibraryKind::All, paths, None, used);
                 });
             })
         };
@@ -1483,6 +1554,23 @@ mod tests {
             drawn = texts(&frame(events).shapes);
         }
         drawn
+    }
+
+    #[test]
+    fn the_open_lists_kinds_tell_clips_state_machines_and_poses_apart() {
+        let clip = "assets/animations/Hero/Walk.anim.json";
+        let machine = "assets/animations/Hero/Hero.statemachine.json";
+        let pose = "assets/animations/Poses/Hands/Grip.anim.json";
+        let shown = |kind: LibraryKind| -> Vec<&str> {
+            [clip, machine, pose]
+                .into_iter()
+                .filter(|p| kind.holds(p))
+                .collect()
+        };
+        assert_eq!(shown(LibraryKind::All), [clip, machine, pose]);
+        assert_eq!(shown(LibraryKind::Clips), [clip]);
+        assert_eq!(shown(LibraryKind::StateMachines), [machine]);
+        assert_eq!(shown(LibraryKind::Poses), [pose]);
     }
 
     #[test]
