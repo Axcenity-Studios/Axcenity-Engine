@@ -234,13 +234,13 @@ fn animation(flow: &FlowFn, nothing: &dyn Fn() -> Box<dyn Fn(&mut EditorApp)>) {
                     In("· Position", main_area()),
                 ],
             );
-            // Animate turned Record on already; the playhead goes to 1.5 s.
+            // Animate turned Auto Key on already; the playhead goes to 1.5 s.
             let ruler = Rect::from_min_max(pos2(180.0, 400.0), pos2(1248.0, 900.0));
             f.app.animation.set_playhead(1.5);
             f.draw(2);
             f.rest();
-            f.shot("record", &[In("1.5", ruler), In("Record", main_area())]);
-            // Dragging the Move handle up: the copy rises 4 studs, keyed by Record.
+            f.shot("record", &[In("1.5", ruler), In("Auto Key", main_area())]);
+            // Dragging the Move handle up: the copy rises 4 studs, keyed by Auto Key.
             let from = pos2(620.0, 500.0);
             f.film_event(serde_json::json!({ "move": [from.x, from.y] }));
             f.film_event(serde_json::json!({ "press": [from.x, from.y] }));

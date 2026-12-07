@@ -253,7 +253,7 @@ impl AnimationStudio {
                 let posing = posing(&skeleton, bone);
                 let posed = self.clip.bones.pose(&skeleton, posing, &settings);
                 let changes = changes_of(&posed, posing);
-                doc.pose_bones(pose.rig(), &changes, self.clip.record)?;
+                doc.pose_bones(pose.rig(), &changes, self.clip.auto_key.0)?;
                 (Vec::new(), posed.slipped, pose.rig().clone())
             }
             None => panic!("no clip is open"),
@@ -383,14 +383,19 @@ impl AnimationStudio {
     }
 
     /// Moves parts in an open property clip's preview, as the gizmo does:
-    /// keyed at the playhead with Record on.
+    /// keyed at the playhead with Auto Key on.
     pub fn move_in_preview(&mut self, edits: Vec<axcenity_anim::EvaluatedProperty>) {
         self.preview_events(vec![PreviewEvent::Edit(edits)]);
     }
 
-    /// Turns Record on or off.
+    /// Presses + Key Pose.
+    pub fn press_key_pose(&mut self, assets: &Assets) -> Result<usize, String> {
+        self.key_pose(assets)
+    }
+
+    /// Turns Auto Key on or off.
     pub fn set_record(&mut self, on: bool) {
-        self.clip.record = on;
+        self.clip.auto_key.0 = on;
     }
 
     /// The bones as the preview shows them at the playhead.

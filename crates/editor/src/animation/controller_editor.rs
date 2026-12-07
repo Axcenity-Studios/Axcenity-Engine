@@ -135,14 +135,18 @@ impl ControllerDoc {
         self.merged() != self.written
     }
 
-    pub fn write(&mut self, project: &Path) -> std::io::Result<bool> {
+    /// Writes the changes, if any, and returns the file's text before and
+    /// after, for undo.
+    pub fn write(&mut self, project: &Path) -> std::io::Result<Option<(String, String)>> {
         if !self.unwritten() {
-            return Ok(false);
+            return Ok(None);
         }
         let file = self.merged();
-        files::write_file(&project.join(&self.path), &file.to_json())?;
+        let before = self.written.to_json();
+        let after = file.to_json();
+        files::write_file(&project.join(&self.path), &after)?;
         self.written = file;
-        Ok(true)
+        Ok(Some((before, after)))
     }
 
     /// Takes the file as it is on disk now (after a clip rename rewrote it).

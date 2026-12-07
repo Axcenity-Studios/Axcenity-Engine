@@ -2542,14 +2542,14 @@ fn recording_and_unkeyed_moves_are_said_above_the_timeline() {
 
     let texts = frame(&mut app, Vec::new());
     assert!(
-        shows(&texts, "Recording: moving something").is_some(),
+        shows(&texts, "Moving something in the preview keys it").is_some(),
         "{texts:?}"
     );
-    assert!(shows(&texts, "Record keys it").is_some(), "{texts:?}");
+    assert!(shows(&texts, "Auto Key keys it").is_some(), "{texts:?}");
     assert!(shows(&texts, "and press K").is_none(), "{texts:?}");
     snapshot(&mut app, "recording");
 
-    // Record off: a move shows, isn't keyed, and says so.
+    // Auto Key off: a move shows, isn't keyed, and says so.
     app.animation.set_record(false);
     app.animation.set_playhead(0.5);
     let moved = |app: &mut EditorApp, y: f32| {
@@ -2561,7 +2561,10 @@ fn recording_and_unkeyed_moves_are_said_above_the_timeline() {
     };
     moved(&mut app, 4.0);
     let texts = frame(&mut app, Vec::new());
-    assert!(shows(&texts, "Recording:").is_none(), "{texts:?}");
+    assert!(
+        shows(&texts, "Moving something in the preview keys it").is_none(),
+        "{texts:?}"
+    );
     assert!(shows(&texts, "and press K").is_some(), "{texts:?}");
     let key_it = shows(&texts, "Key it (K)").expect("Key it (K) shows");
     assert!(shows(&texts, "Not keyed yet").is_some(), "{texts:?}");
@@ -2590,7 +2593,32 @@ fn recording_and_unkeyed_moves_are_said_above_the_timeline() {
     moved(&mut app, 9.0);
     assert!(shows(&frame(&mut app, Vec::new()), "Not keyed yet").is_some());
     app.animation.set_playhead(1.0);
-    assert!(shows(&frame(&mut app, Vec::new()), "Not keyed yet").is_none());
+    let texts = frame(&mut app, Vec::new());
+    assert!(shows(&texts, "Not keyed yet").is_none());
+
+    // + Key Pose keys everything the clip animates at the playhead, as the
+    // preview shows it there.
+    let key_pose = shows(&texts, "Key Pose").expect("Key Pose shows");
+    let click = |pressed| egui::Event::PointerButton {
+        pos: key_pose,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    frame(&mut app, vec![egui::Event::PointerMoved(key_pose)]);
+    frame(&mut app, vec![click(true)]);
+    frame(&mut app, vec![click(false)]);
+    let tracks = app.animation.open_tracks();
+    let position = tracks
+        .iter()
+        .find(|t| t.property == PropertyName::Position)
+        .unwrap();
+    let at_one = position
+        .keys
+        .iter()
+        .find(|key| (key.time - 1.0).abs() < 1e-6)
+        .expect("a key at 1 s");
+    assert_eq!(at_one.value, vec![0.0, 4.0, 0.0], "held where it was keyed");
     let _ = std::fs::remove_dir_all(&folder);
 }
 

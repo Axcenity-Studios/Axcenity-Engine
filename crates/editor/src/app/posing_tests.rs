@@ -662,3 +662,46 @@ fn a_linked_clips_range_change_is_one_undo_step() {
     assert_eq!(on_disk(), edited);
     let _ = fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn key_pose_keys_every_keyed_bone_and_the_unkeyed_turn_where_the_preview_shows_them() {
+    let folder = copy_of_example("animation", "key-pose");
+    let mut app = EditorApp::new(Some(&folder));
+    let noodle = part(&app, "Noodle");
+    app.animate(noodle);
+    assert!(app.animation.recording(), "Auto Key is on");
+    {
+        let (studio, assets, world) = (&mut app.animation, &app.assets, &app.world);
+        studio.pick_bone(assets, world, "Top");
+        studio.set_playhead(0.5);
+        studio
+            .turn_bone(assets, world, Quat::from_rotation_z(FRAC_PI_3))
+            .unwrap();
+        // With Auto Key off, Mid is turned at 1 s but not keyed yet.
+        studio.set_record(false);
+        studio.set_playhead(1.0);
+        studio.pick_bone(assets, world, "Mid");
+        studio
+            .turn_bone(assets, world, Quat::from_rotation_z(-FRAC_PI_3))
+            .unwrap();
+    }
+    let before = app.animation.preview_bones(&app.assets, &app.world);
+    app.animation.press_key_pose(&app.assets).unwrap();
+    let tracks = app.animation.open_tracks();
+    let keyed_at_one: Vec<&str> = tracks
+        .iter()
+        .filter(|track| track.keys.iter().any(|key| (key.time - 1.0).abs() < 1e-6))
+        .map(|track| track.target.as_str())
+        .collect();
+    assert_eq!(keyed_at_one.len(), 2, "Top and Mid: {keyed_at_one:?}");
+    // The pose at 1 s is what the preview showed before keying it, and it
+    // stays after the playhead moves away and back.
+    app.animation.set_playhead(0.0);
+    let _ = app.animation.preview_bones(&app.assets, &app.world);
+    app.animation.set_playhead(1.0);
+    let after = app.animation.preview_bones(&app.assets, &app.world);
+    for (a, b) in before.iter().zip(&after) {
+        assert!(a.rotation.angle_between(b.rotation) < 1e-4, "{a:?} {b:?}");
+    }
+    let _ = fs::remove_dir_all(&folder);
+}

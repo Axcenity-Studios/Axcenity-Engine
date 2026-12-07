@@ -146,3 +146,72 @@ fn a_wire_from_idle_to_walk_saying_speed_over_0_1_plays_in_the_preview_and_in_pl
     app.stop();
     let _ = fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn a_wire_drawn_in_the_graph_is_one_undo_step_and_undo_takes_it_out_of_the_open_graph() {
+    let folder = copy_of_example("animation", "machine-undo");
+    let machine = StateMachineFile {
+        default_state: "Idle".into(),
+        states: vec![
+            StateDef::new(
+                "Idle",
+                Motion::Clip("assets/animations/noodle/Idle.anim.json".into()),
+                [0.0, 0.0],
+            ),
+            StateDef::new(
+                "Walk",
+                Motion::Clip("assets/animations/noodle/Walk.anim.json".into()),
+                [260.0, 0.0],
+            ),
+        ],
+        ..StateMachineFile::default()
+    };
+    fs::write(folder.join(STEPS), machine.to_json()).unwrap();
+    let mut app = EditorApp::new(Some(&folder));
+    app.animation.open_controller(
+        &folder,
+        &app.assets,
+        STEPS,
+        Some(NOODLE.into()),
+        &mut app.output,
+    );
+    let ctx = theme::test_context();
+    draw_tab(&mut app, &ctx, vec![Vec::new(); 3]);
+    let doc = app.animation.machine_doc();
+    let view = &doc.view;
+    let from = view.pin(view.rect, &doc.file, Node::State(0), true);
+    let to = view
+        .node_rect(view.rect, &doc.file, Node::State(1))
+        .center();
+    draw_tab(&mut app, &ctx, drag_frames(from, to));
+    // The tab writes once the drag ends, as one step.
+    draw_tab(&mut app, &ctx, vec![Vec::new(); 2]);
+    let on_disk = |folder: &std::path::Path| {
+        StateMachineFile::from_json(&fs::read_to_string(folder.join(STEPS)).unwrap())
+            .unwrap()
+            .transitions
+            .len()
+    };
+    assert_eq!(on_disk(&folder), 1, "the wire is written");
+    assert_eq!(
+        app.history.undo_labels().last().copied(),
+        Some("Edit Steps"),
+        "{:?}",
+        app.history.undo_labels()
+    );
+
+    app.undo();
+    assert_eq!(on_disk(&folder), 0, "undo writes the file as it was");
+    assert!(
+        app.animation.machine_doc().file.transitions.is_empty(),
+        "and the open graph shows it"
+    );
+    draw_tab(&mut app, &ctx, vec![Vec::new(); 2]);
+    assert!(
+        app.history.redo_labels().contains(&"Edit Steps"),
+        "showing the tab again doesn't write a new step over the redo"
+    );
+    app.redo();
+    assert_eq!(on_disk(&folder), 1);
+    assert_eq!(app.animation.machine_doc().file.transitions.len(), 1);
+}

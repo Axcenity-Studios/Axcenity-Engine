@@ -454,11 +454,12 @@ impl AnimationStudio {
                     );
                     close |= picked == Some(0);
                     if picked == Some(1) {
-                        if let Some(record) =
-                            flush(&mut self.clip.doc, &mut self.machine.doc, project, output)
-                        {
-                            actions.push(record);
-                        }
+                        actions.extend(flush(
+                            &mut self.clip.doc,
+                            &mut self.machine.doc,
+                            project,
+                            output,
+                        ));
                         match store::rename_clip(project, path, name) {
                             Ok(written) => {
                                 output.info(format!("Renamed the clip to `{}`.", written.path));
@@ -512,11 +513,12 @@ impl AnimationStudio {
                     );
                     close |= picked == Some(0);
                     if picked == Some(1) {
-                        if let Some(record) =
-                            flush(&mut self.clip.doc, &mut self.machine.doc, project, output)
-                        {
-                            actions.push(record);
-                        }
+                        actions.extend(flush(
+                            &mut self.clip.doc,
+                            &mut self.machine.doc,
+                            project,
+                            output,
+                        ));
                         let old = path.clone();
                         match store::rename_controller(project, path, name) {
                             Ok(written) => {
@@ -570,11 +572,12 @@ impl AnimationStudio {
                     );
                     close |= picked == Some(0);
                     if picked == Some(1) {
-                        if let Some(record) =
-                            flush(&mut self.clip.doc, &mut self.machine.doc, project, output)
-                        {
-                            actions.push(record);
-                        }
+                        actions.extend(flush(
+                            &mut self.clip.doc,
+                            &mut self.machine.doc,
+                            project,
+                            output,
+                        ));
                         match store::delete_asset(project, path) {
                             Ok(files) => {
                                 output.info(format!("Deleted `{path}`."));

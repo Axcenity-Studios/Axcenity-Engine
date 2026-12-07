@@ -1,8 +1,8 @@
 //! A property clip open in the Animation tab: its tracks and keys, the
 //! dope sheet, and keying what's moved in the preview.
 //!
-//! Moving something in the preview with Record off changes it only until
-//! the playhead moves ("pending"); Key selected (K) or Record turns the
+//! Moving something in the preview with Auto Key off changes it only until
+//! the playhead moves ("pending"); Key selected (K) or Auto Key turns the
 //! moves into keys at the playhead, making tracks as needed. The dope sheet
 //! selects keys by clicking (Shift or Ctrl adds) or dragging a box, moves
 //! them by dragging, and copies, pastes and deletes them. With Snap on,
@@ -44,7 +44,7 @@ const GRAB: f32 = 7.0;
 /// A key, by its track's id and its own.
 type KeyRef = (String, String);
 
-/// The easing new keys get from Record, K, posing and Add track.
+/// The easing new keys get from Auto Key, K, posing and Add track.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum NewKeys {
     /// Ease InOut, Sine: starts and stops gently.
@@ -171,7 +171,7 @@ pub struct PropertyDoc {
     pub sheet: egui::Rect,
     /// The easing keys made from now on get.
     pub new_keys: NewKeys,
-    /// Whether the tab's Record is on, set by its owner each frame, so an
+    /// Whether the tab's Auto Key is on, set by its owner each frame, so an
     /// empty dope sheet says the right next step.
     pub recording: bool,
     /// Whether these are a sequence's keys in the Sequencer, whose preview
@@ -356,7 +356,7 @@ impl PropertyDoc {
             "No tracks yet: with Preview off, select something in the Scene view, move it, and \
              press K. Key camera keys the view."
         } else if self.recording {
-            "No tracks yet: select something in the preview and move it. Record keys it."
+            "No tracks yet: select something in the preview and move it. Auto Key keys it."
         } else {
             "No tracks yet: select something in the preview, move it, and press K."
         }
