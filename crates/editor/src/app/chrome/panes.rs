@@ -1056,6 +1056,30 @@ impl EditorApp {
         let mut seq_actions = Vec::new();
         let sequencer = &mut self.sequencer;
         let world_ref = &mut self.world;
+        // The Rig view: the Model Studio on the previewed model, opened in
+        // Armature mode once it's asked for (after this frame).
+        let rig_models = of_kind(crate::asset_browser::AssetKind::Model);
+        let model_studio = &mut self.model_studio;
+        let snap = self.snap;
+        let assets = &self.assets;
+        let resolved = |mesh_id: &str| (*assets.resolve(mesh_id)).to_owned();
+        let mut rig_wanted: Option<String> = None;
+        let mut rig_actions = Vec::new();
+        let mut draw_rig = |ui: &mut egui::Ui, mesh_id: &str| {
+            let glb = super::super::model_studio::studio_path_of(&resolved(mesh_id));
+            let showing = model_studio.doc.as_ref().map(|doc| doc.path.as_str());
+            if showing != Some(glb.as_str()) {
+                if model_studio.pending_path() != Some(glb.as_str()) {
+                    rig_wanted = Some(mesh_id.to_owned());
+                }
+                if model_studio.pending_path().is_none() {
+                    ui.weak("Opening its model…");
+                    ui.ctx().request_repaint();
+                    return;
+                }
+            }
+            rig_actions.extend(model_studio.show(ui, render_state, &rig_models, snap, editable));
+        };
         let actions = {
             let mut draw_sequencer = |ui: &mut egui::Ui, world: &World| {
                 let scene = crate::sequencer::SequencerScene {
@@ -1113,8 +1137,18 @@ impl EditorApp {
                 stylesheets,
                 &mut self.output,
                 Some(&mut draw_sequencer),
+                Some(&mut draw_rig),
             )
         };
+        for notice in std::mem::take(&mut self.model_studio.notices) {
+            self.output.info(notice);
+        }
+        for action in rig_actions {
+            self.studio_action(action);
+        }
+        if let Some(mesh_id) = rig_wanted {
+            self.open_rig_in_model_studio(&mesh_id);
+        }
         for action in seq_actions {
             match action {
                 crate::sequencer::SequencerAction::Open(path) => self.open_sequence(&path),

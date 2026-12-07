@@ -434,9 +434,12 @@ impl Badge {
 /// What the tab shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum View {
-    /// The open clip (Clips & Rigging).
+    /// The open clip (Animate).
     #[default]
     Clip,
+    /// The previewed model's skeleton and skin weights, in the Model
+    /// Studio's Armature, Weights and Pose modes (Rig).
+    Rig,
     /// The open state machine (Logic).
     StateMachine,
     /// Multi-track cinematic timeline (Sequencer).
@@ -871,7 +874,7 @@ impl AnimationStudio {
         let open = match self.view {
             View::Clip => clip.clone().map(|path| (AnimKind::Clip, path)),
             View::StateMachine => machine.clone().map(|path| (AnimKind::StateMachine, path)),
-            View::Sequencer => None,
+            View::Sequencer | View::Rig => None,
         };
         let alone = |kind: AnimKind, path: &str| {
             let text = match kind {

@@ -512,3 +512,68 @@ fn mirror_flips_a_raised_arm_and_a_saved_pose_is_a_file_that_puts_it_back() {
         "the saved pose is back"
     );
 }
+
+#[test]
+fn the_rig_tab_opens_the_characters_body_model_in_armature_mode_inside_the_animation_tab() {
+    let (mut app, model, _body, _worn) = character("rig-tab");
+    app.animate(animatable_of(&app.world, &app.assets, model).unwrap());
+    let ctx = theme::test_context();
+    let size = egui::vec2(1400.0, 900.0);
+    let frame = |app: &mut EditorApp, events: Vec<egui::Event>| {
+        let mut output = None;
+        for events in [events, Vec::new()] {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                events,
+                ..Default::default()
+            };
+            output = Some(crate::theme::run(&ctx, input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.animation_pane(ui, None));
+            }));
+        }
+        super::tests::drawn_texts(&output.unwrap())
+    };
+    let texts = frame(&mut app, Vec::new());
+    let tab = texts
+        .iter()
+        .find(|(text, _)| text.ends_with(" Rig"))
+        .map(|(_, at)| *at)
+        .unwrap_or_else(|| panic!("a Rig tab: {texts:?}"));
+    assert!(texts.iter().any(|(text, _)| text.ends_with(" Animate")));
+    let click = |pressed| egui::Event::PointerButton {
+        pos: tab,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    frame(&mut app, vec![egui::Event::PointerMoved(tab)]);
+    frame(&mut app, vec![click(true)]);
+    frame(&mut app, vec![click(false)]);
+    frame(&mut app, Vec::new());
+    let doc = app
+        .model_studio
+        .doc
+        .as_ref()
+        .expect("the body's model opened");
+    assert_eq!(doc.path, axcenity_project::DEFAULT_HUMANOID_MODEL_PATH);
+    assert_eq!(doc.mode, crate::model_studio::Mode::Armature);
+    assert!(
+        !app.layout.is_open(Pane::ModelStudio),
+        "it's shown in the Animation tab, not the Model Studio's"
+    );
+    let texts = frame(&mut app, Vec::new());
+    assert!(
+        texts.iter().any(|(text, _)| text == "ARMATURE"),
+        "the Model Studio's armature tools show: {texts:?}"
+    );
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        crate::snapshot::snapshot(
+            &std::path::PathBuf::from(folder).join("animation-rig-tab.png"),
+            size,
+            vec![Vec::new(); 3],
+            &mut |ui: &mut egui::Ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.animation_pane(ui, None));
+            },
+        );
+    }
+}

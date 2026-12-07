@@ -25,6 +25,7 @@ Select a part, model or UI element and press **Animate** (in the Explorer's righ
 
 The Animation tab (beside the Scene) follows the selection: select something that animates and it shows that object's state machine or clips.
 
+- The tab's header has four views: **Rig** (the character's bones and skin weights: add and parent bones, set the rest pose, paint weights, the same tools as the Model Studio), **Animate** (the clip), **Logic** (the state machine) and **Sequencer** (cutscenes).
 - The **outline** on the left lists the object's Animator, its state machine's states and its Animations. The **breadcrumb** on top says where you are, such as **Hero ▸ State Machine ▸ Walk**.
 - The **preview** shows a copy of the object, so changes here don't move the real one until you save. Drag to orbit the view, right-drag to pan and scroll to zoom. Press **F** to frame the selected bone, or use the **View** menu in the corner.
 - Above the timeline, the **transport** plays the clip like a media player: go to the start, back a frame, play (pause, then resume), on a frame, go to the end and stop; then where the playhead is, a seek bar to click or drag, the clip's length and the frame number. The rate box (0.25× to 4×) changes only how fast the preview plays, not the clip's own Speed.

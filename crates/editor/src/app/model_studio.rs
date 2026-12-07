@@ -152,17 +152,35 @@ impl EditorApp {
     /// with a `#` pick, whose first object becomes the active one) in the
     /// Model Studio. An FBX saves as a `.glb` beside it.
     pub(in crate::app) fn open_in_model_studio(&mut self, mesh_id: &str) {
+        if self.load_into_model_studio(mesh_id) {
+            self.layout.open(Pane::ModelStudio);
+        }
+    }
+
+    /// The Animation tab's Rig view asked for `mesh_id`: opens it in the
+    /// Model Studio (without bringing its tab up) in Armature mode.
+    pub(in crate::app) fn open_rig_in_model_studio(&mut self, mesh_id: &str) {
+        if self.load_into_model_studio(mesh_id)
+            && let Some(doc) = &mut self.model_studio.doc
+        {
+            doc.set_mode(crate::model_studio::Mode::Armature);
+        }
+    }
+
+    /// Opens `mesh_id` in the Model Studio's state (see
+    /// [`Self::open_in_model_studio`]). False if it couldn't be opened.
+    fn load_into_model_studio(&mut self, mesh_id: &str) -> bool {
         let Some(folder) = self.project.as_ref().map(|project| project.folder.clone()) else {
-            return;
+            return false;
         };
         let mesh_id = &*self.assets.resolve(mesh_id);
         let (file, pick) = mesh_id.split_once('#').unwrap_or((mesh_id, ""));
         let Some(format) = ModelFormat::of(std::path::Path::new(file)) else {
             self.output.error(format!("`{file}` isn't a model file."));
-            return;
+            return false;
         };
         let Some(relative) = axcenity_assets::safe_path(file) else {
-            return;
+            return false;
         };
         let disk = folder.join(&relative);
         let opened = std::fs::read(&disk)
@@ -179,14 +197,11 @@ impl EditorApp {
                 self.output.error(format!(
                     "Could not open `{file}` in the Model Studio: {why}"
                 ));
-                return;
+                return false;
             }
         };
         // A `.glb` saves over itself; an FBX or `.gltf` as a `.glb` beside it.
-        let glb = format!(
-            "{}.glb",
-            file.rsplit_once('.').map_or(file, |(stem, _)| stem)
-        );
+        let glb = studio_path_of(file);
         let same_file = glb == file;
         // Each object's own mesh and modifiers, from the sidecar.
         let sidecar = sidecar_path(file);
@@ -224,7 +239,7 @@ impl EditorApp {
                 .info(format!("`{file}` will be saved as `{glb}`."));
         }
         self.model_studio.open(doc);
-        self.layout.open(Pane::ModelStudio);
+        true
     }
 
     /// Writes the Studio's model to its `.glb` (a new model goes in
@@ -446,4 +461,14 @@ impl EditorApp {
                 .error(format!("Could not use `{path}` as a brush image: {why}")),
         }
     }
+}
+
+/// The path the Model Studio opens `mesh_id` (a resolved project path, maybe
+/// with a `#` pick) as: the `.glb` it saves to.
+pub(in crate::app) fn studio_path_of(mesh_id: &str) -> String {
+    let file = mesh_id.split_once('#').map_or(mesh_id, |(file, _)| file);
+    format!(
+        "{}.glb",
+        file.rsplit_once('.').map_or(file, |(stem, _)| stem)
+    )
 }
