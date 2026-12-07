@@ -1196,3 +1196,102 @@ fn a_held_pose_poses_the_part_and_its_followers_in_place_of_what_plays() {
     animators.update(&mut world, &assets, 0.0);
     assert_eq!(corners(&assets, &animators.poses()[&part]), rest, "let go");
 }
+
+/// A one-triangle glTF skinned to a single bone named `bone`, as a held
+/// item with its own skeleton (a pistol's slide) is.
+fn one_bone_glb(bone: &str) -> Vec<u8> {
+    let mut bin: Vec<u8> = Vec::new();
+    for v in [0.0f32, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0] {
+        bin.extend(v.to_le_bytes());
+    }
+    for _ in 0..3 {
+        bin.extend([0u8, 0, 0, 0]);
+    }
+    for _ in 0..3 {
+        for w in [1.0f32, 0.0, 0.0, 0.0] {
+            bin.extend(w.to_le_bytes());
+        }
+    }
+    for v in glam::Mat4::IDENTITY.to_cols_array() {
+        bin.extend(v.to_le_bytes());
+    }
+    let json = serde_json::json!({
+        "asset": {"version": "2.0"},
+        "scene": 0,
+        "scenes": [{"nodes": [0, 1]}],
+        "nodes": [
+            {"name": "Item", "mesh": 0, "skin": 0},
+            {"name": bone}
+        ],
+        "skins": [{"joints": [1], "inverseBindMatrices": 3}],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "JOINTS_0": 1, "WEIGHTS_0": 2}}]}],
+        "buffers": [{"byteLength": bin.len()}],
+        "bufferViews": [
+            {"buffer": 0, "byteOffset": 0, "byteLength": 36},
+            {"buffer": 0, "byteOffset": 36, "byteLength": 12},
+            {"buffer": 0, "byteOffset": 48, "byteLength": 48},
+            {"buffer": 0, "byteOffset": 96, "byteLength": 64}
+        ],
+        "accessors": [
+            {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3",
+             "min": [0.0, 0.0, 0.0], "max": [1.0, 1.0, 0.0]},
+            {"bufferView": 1, "componentType": 5121, "count": 3, "type": "VEC4"},
+            {"bufferView": 2, "componentType": 5126, "count": 3, "type": "VEC4"},
+            {"bufferView": 3, "componentType": 5126, "count": 1, "type": "MAT4"}
+        ]
+    });
+    let mut json = serde_json::to_vec(&json).unwrap();
+    while !json.len().is_multiple_of(4) {
+        json.push(b' ');
+    }
+    let total = 12 + 8 + json.len() + 8 + bin.len();
+    let mut glb = Vec::new();
+    glb.extend(b"glTF");
+    glb.extend(2u32.to_le_bytes());
+    glb.extend((total as u32).to_le_bytes());
+    glb.extend((json.len() as u32).to_le_bytes());
+    glb.extend(b"JSON");
+    glb.extend(json);
+    glb.extend((bin.len() as u32).to_le_bytes());
+    glb.extend(b"BIN\0");
+    glb.extend(bin);
+    glb
+}
+
+#[test]
+fn a_skinned_item_sharing_no_bone_with_the_body_it_is_inside_keeps_its_size_and_place() {
+    let root = project("held-item", &[]);
+    std::fs::write(root.join("assets/models/item.glb"), one_bone_glb("Slide")).unwrap();
+    let (mut world, part, _) = noodle("");
+    let item = world.create(ClassName::MeshPart).unwrap();
+    let size = Value::Vector3(Vector3::new(0.5, 0.25, 0.1));
+    let position = Value::Vector3(Vector3::new(4.0, 2.0, 1.0));
+    for (name, value) in [
+        ("MeshId", Value::String("assets/models/item.glb".into())),
+        ("Size", size.clone()),
+        ("Position", position.clone()),
+    ] {
+        world.set_property(item, name, value).unwrap();
+    }
+    world.set_parent(item, Some(part)).unwrap();
+    let assets = Assets::new(root.clone());
+    assert!(
+        assets
+            .model_blocking("assets/models/item.glb")
+            .unwrap()
+            .rig
+            .is_some(),
+        "the item is skinned"
+    );
+    let mut animators = Animators::new();
+    animators.update(&mut world, &assets, 0.0);
+    assert!(animators.poses().contains_key(&part), "the body is posed");
+    let item_now = world.get(item).unwrap();
+    assert_eq!(
+        item_now.property("Size"),
+        Some(&size),
+        "not fitted like clothing"
+    );
+    assert_eq!(item_now.property("Position"), Some(&position));
+    let _ = std::fs::remove_dir_all(root);
+}

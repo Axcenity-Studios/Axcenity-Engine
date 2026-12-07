@@ -5,7 +5,12 @@
 //!   bones `HoldBones` names ("Arms": both arms from the shoulders to the
 //!   fingertips; "UpperBody": the spine up, for a stance; "All"), so the
 //!   arms, wrists and fingers take the Tool's grip whatever the body plays.
-//!   It fades in and out over `HoldBlendTime`.
+//!   It fades in and out over `HoldBlendTime`, eased in and out (no snap
+//!   at either end), the fingers in the first 40% of it going in and the
+//!   last 40% coming out: the Tool is in the hand from the first frame, so
+//!   the fingers close round it before the arm has come up and stay closed
+//!   till the arm is down (weapons grip finding 8: fingers passed through
+//!   the pistol all through a linear 0.2 s blend).
 //! - `SupportGrip`, an Attachment in the Tool (by default one named
 //!   `SupportGrip`) that the left hand reaches for, by `SupportHand` (0 to
 //!   1, eased over `HoldBlendTime`; a script sets 0 to take the hand off for
@@ -36,7 +41,14 @@ pub(super) struct HoldRun {
     /// The bones the hold moves, for the model and `HoldBones` it was
     /// found for.
     mask: Option<(u64, String, Arc<[bool]>)>,
+    /// The bones below either hand (the fingers), for the model they were
+    /// found for.
+    fingers: Option<(u64, Arc<[bool]>)>,
 }
+
+/// How much faster the fingers blend than the arms: they take the first
+/// (going in) or last (coming out) `1 / FINGER_LEAD` of the blend.
+pub(super) const FINGER_LEAD: f32 = 2.5;
 
 /// What a Tool's hold does this frame.
 pub(super) struct Hold {
@@ -170,6 +182,33 @@ pub(super) fn mask(rig: &Rig, bones: &str) -> Arc<[bool]> {
     moved.into()
 }
 
+/// The bones below either hand bone in `rig`: the fingers (and anything
+/// else hung on the hands).
+pub(super) fn below_hands(rig: &Rig) -> Arc<[bool]> {
+    let hands: Vec<usize> = [Side::Left, Side::Right]
+        .into_iter()
+        .filter_map(|side| {
+            rig.bones
+                .iter()
+                .position(|bone| bone_kind(&bone.name) == ("hand".to_owned(), Some(side)))
+        })
+        .collect();
+    let mut below = vec![false; rig.bones.len()];
+    // Parents come before their children, so one pass marks each subtree.
+    for bone in 0..rig.bones.len() {
+        below[bone] = rig.bones[bone]
+            .parent
+            .is_some_and(|parent| hands.contains(&parent) || below[parent]);
+    }
+    below.into()
+}
+
+/// Smoothstep: 0 to 1, eased in and out.
+pub(super) fn smooth(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
 /// Eases `value` toward `wanted` at an even pace, over `blend` seconds
 /// for the whole way.
 fn ease(value: f32, wanted: f32, blend: f64, dt: f64) -> f32 {
@@ -245,7 +284,7 @@ impl Animators {
             .map(|(grip, hand)| Support {
                 grip,
                 hand,
-                weight: run.support,
+                weight: smooth(run.support),
                 turns: world
                     .get(tool)
                     .and_then(|tool| tool.property("SupportGripTurns"))
@@ -267,17 +306,29 @@ impl Animators {
             if !fresh {
                 run.mask = Some((model_key, bones.clone(), mask(rig, &bones)));
             }
-            let (path, time, weight) = (run.path.clone(), run.time, run.weight);
+            if run
+                .fingers
+                .as_ref()
+                .is_none_or(|(key, _)| *key != model_key)
+            {
+                run.fingers = Some((model_key, below_hands(rig)));
+            }
+            let (path, time, progress) = (run.path.clone(), run.time, run.weight);
             let mask = run.mask.as_ref().map(|(_, _, mask)| Arc::clone(mask));
+            let fingers = run
+                .fingers
+                .as_ref()
+                .map(|(_, below)| (Arc::clone(below), smooth(progress * FINGER_LEAD)));
             self.hold_clip(world, assets, running, tool, &path, rig)
                 .map(|clip| Layer {
                     source: tool,
                     phase: phase_at(time, clip.duration(), clip.looping()),
                     path,
                     clip,
-                    weight,
+                    weight: smooth(progress),
                     order: u64::MAX,
                     mask,
+                    fingers,
                 })
         } else {
             None

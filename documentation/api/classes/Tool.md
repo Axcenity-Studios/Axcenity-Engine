@@ -124,7 +124,7 @@ On, the left hand also turns as SupportGrip is turned from the holder's MeshPart
 Tool.HoldBlendTime: number
 ```
 
-Seconds HoldAnimation and the support hand take to ease in and out when the Tool is equipped, put away or SupportHand changes.
+Seconds HoldAnimation and the support hand take to ease in and out when the Tool is equipped, put away or SupportHand changes. The fingers take the first 40% of it going in and the last 40% coming out, so they hold the Tool while the arm moves.
 
 ### Events
 

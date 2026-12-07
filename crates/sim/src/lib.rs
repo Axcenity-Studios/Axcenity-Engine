@@ -25,6 +25,8 @@ mod footsteps_tests;
 #[cfg(test)]
 mod golden;
 #[cfg(test)]
+mod hand_size_tests;
+#[cfg(test)]
 mod held_ik_tests;
 #[cfg(test)]
 mod memory_tests;

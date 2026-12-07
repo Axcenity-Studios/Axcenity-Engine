@@ -412,6 +412,9 @@ struct Layer {
     /// The bones it may move (a Tool's hold: `hold.rs`); `None`: every
     /// bone its clip moves.
     mask: Option<Arc<[bool]>>,
+    /// Bones that take their own weight in place of `weight` (a Tool's
+    /// hold: the fingers, which blend faster than the arms).
+    fingers: Option<(Arc<[bool]>, f32)>,
 }
 
 /// What an animated thing has: its Animator (the first, if several), and
@@ -734,7 +737,8 @@ impl Animators {
     }
 
     /// Poses each skinned MeshPart directly inside a posed one, that
-    /// nothing animates itself, as its parent is posed: each of its bones
+    /// nothing animates itself and that has at least one of its bones, as
+    /// its parent is posed: each of its bones
     /// takes the parent's bone of the same name, the rest stay at rest. So
     /// a character's parts (hair, a jacket) made on its skeleton move with
     /// it from one Animator (default humanoid HD4). Followers lead their
@@ -779,6 +783,13 @@ impl Animators {
                 let Some(own) = model.rig.clone() else {
                     continue;
                 };
+                // A skinned part that shares no bone with its leader (a held
+                // pistol with its own slide and magazine bones) wasn't made
+                // on its skeleton: it isn't worn, so it's left as it is
+                // rather than fitted into the leader's file space.
+                if !own.bones.iter().any(|bone| rig.bone(&bone.name).is_some()) {
+                    continue;
+                }
                 place_follower(world, leader, &rig, child, &own);
                 let follows: axcenity_assets::Pose = own
                     .bones
@@ -1576,6 +1587,7 @@ impl Animators {
             weight: 1.0,
             order,
             mask: None,
+            fingers: None,
         })
     }
 
@@ -1682,6 +1694,7 @@ impl Animators {
             weight,
             order,
             mask: None,
+            fingers: None,
         })
     }
 
@@ -2093,7 +2106,13 @@ fn pose_of(
                 && allowed
                 && let (Some(under), Some(over)) = (pose.get_mut(bone), over.get(bone))
             {
-                *under = under.lerp(over, layer.weight);
+                let weight = match &layer.fingers {
+                    Some((fingers, weight)) if fingers.get(bone).copied().unwrap_or(false) => {
+                        *weight
+                    }
+                    _ => layer.weight,
+                };
+                *under = under.lerp(over, weight);
             }
         }
     }
