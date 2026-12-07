@@ -512,3 +512,244 @@ fn mirror_flips_a_raised_arm_and_a_saved_pose_is_a_file_that_puts_it_back() {
         "the saved pose is back"
     );
 }
+
+#[test]
+fn the_rig_tab_opens_the_characters_body_model_in_armature_mode_inside_the_animation_tab() {
+    let (mut app, model, _body, _worn) = character("rig-tab");
+    app.animate(animatable_of(&app.world, &app.assets, model).unwrap());
+    let ctx = theme::test_context();
+    let size = egui::vec2(1400.0, 900.0);
+    let frame = |app: &mut EditorApp, events: Vec<egui::Event>| {
+        let mut output = None;
+        for events in [events, Vec::new()] {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                events,
+                ..Default::default()
+            };
+            output = Some(crate::theme::run(&ctx, input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.animation_pane(ui, None));
+            }));
+        }
+        super::tests::drawn_texts(&output.unwrap())
+    };
+    let texts = frame(&mut app, Vec::new());
+    let tab = texts
+        .iter()
+        .find(|(text, _)| text.ends_with(" Rig"))
+        .map(|(_, at)| *at)
+        .unwrap_or_else(|| panic!("a Rig tab: {texts:?}"));
+    assert!(texts.iter().any(|(text, _)| text.ends_with(" Animate")));
+    let click = |pressed| egui::Event::PointerButton {
+        pos: tab,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    frame(&mut app, vec![egui::Event::PointerMoved(tab)]);
+    frame(&mut app, vec![click(true)]);
+    frame(&mut app, vec![click(false)]);
+    frame(&mut app, Vec::new());
+    let doc = app
+        .model_studio
+        .doc
+        .as_ref()
+        .expect("the body's model opened");
+    assert_eq!(doc.path, axcenity_project::DEFAULT_HUMANOID_MODEL_PATH);
+    assert_eq!(doc.mode, crate::model_studio::Mode::Armature);
+    assert!(
+        !app.layout.is_open(Pane::ModelStudio),
+        "it's shown in the Animation tab, not the Model Studio's"
+    );
+    let texts = frame(&mut app, Vec::new());
+    assert!(
+        texts.iter().any(|(text, _)| text == "ARMATURE"),
+        "the Model Studio's armature tools show: {texts:?}"
+    );
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        crate::snapshot::snapshot(
+            &std::path::PathBuf::from(folder).join("animation-rig-tab.png"),
+            size,
+            vec![Vec::new(); 3],
+            &mut |ui: &mut egui::Ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.animation_pane(ui, None));
+            },
+        );
+    }
+}
+
+/// Close until touching needs something held: with a block round the
+/// right hand (a held prop, with its own Animator), pressing it moves the
+/// fingers that were inside it out to its surface, keyed by Auto Key.
+#[test]
+fn close_until_touching_moves_the_fingers_to_a_held_props_surface() {
+    use axcenity_editor_tools::posing::Skeleton;
+    let (mut app, model, body, _worn) = character("close-until-touching");
+    let folder = app.project.as_ref().unwrap().folder.clone();
+    let rock = "assets/models/rock.glb";
+    fs::create_dir_all(folder.join("assets/models")).unwrap();
+    fs::copy(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../samples/projects/roads/assets/models/rock.glb"),
+        folder.join(rock),
+    )
+    .unwrap();
+    let humanoid = app
+        .assets
+        .model_blocking(axcenity_project::DEFAULT_HUMANOID_MODEL_PATH)
+        .unwrap();
+    let rig = humanoid.rig.as_deref().unwrap();
+    let rest = rig.rest_pose();
+    let skeleton = Skeleton::on(&app.world, body, rig, &rest, &[]).unwrap();
+    let joints = skeleton.joints();
+    let hand = joints[rig.bone("RightHand").unwrap()];
+    let tip = joints[rig.bone("RightMiddleDistal").unwrap()];
+    // A block twice the hand's length across, round the fingers.
+    let across = hand.distance(tip) * 2.0;
+    let prop = app.world.create(ClassName::MeshPart).unwrap();
+    app.world.set_name(prop, "Grip").unwrap();
+    for (name, value) in [
+        ("MeshId", Value::String(rock.into())),
+        ("Size", Value::Vector3(Vector3::new(across, across, across))),
+        (
+            "Position",
+            Value::Vector3(Vector3::new(tip.x, tip.y, tip.z)),
+        ),
+    ] {
+        app.world.set_property(prop, name, value).unwrap();
+    }
+    app.world.set_parent(prop, Some(body)).unwrap();
+    let animator = app.world.create(ClassName::Animator).unwrap();
+    app.world.set_parent(animator, Some(prop)).unwrap();
+    app.animate(animatable_of(&app.world, &app.assets, model).unwrap());
+
+    let ctx = theme::test_context();
+    let size = egui::vec2(1400.0, 1000.0);
+    let frame = |app: &mut EditorApp, events: Vec<egui::Event>| {
+        let mut output = None;
+        for events in [events, Vec::new()] {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                events,
+                ..Default::default()
+            };
+            output = Some(crate::theme::run(&ctx, input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.animation_pane(ui, None));
+            }));
+        }
+        super::tests::drawn_texts(&output.unwrap())
+    };
+    let texts = frame(&mut app, Vec::new());
+    let at = texts
+        .iter()
+        .find(|(text, _)| text.ends_with("Close until touching"))
+        .map(|(_, at)| *at)
+        .unwrap_or_else(|| panic!("Close until touching shows: {texts:?}"));
+    let keyed = |app: &EditorApp| {
+        app.animation
+            .open_tracks()
+            .iter()
+            .any(|track| track.target.ends_with("RightMiddleProximal"))
+    };
+    assert!(!keyed(&app));
+    let click = |pressed| egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    frame(&mut app, vec![egui::Event::PointerMoved(at)]);
+    frame(&mut app, vec![click(true)]);
+    frame(&mut app, vec![click(false)]);
+    assert!(
+        keyed(&app),
+        "the fingers inside the block moved, and were keyed"
+    );
+}
+
+#[test]
+fn animate_on_a_characters_model_animates_its_body_and_preview_on_leaves_out_what_it_wears() {
+    let (mut app, model, body, worn) = character("animate-model");
+    let prop = app.world.create(ClassName::MeshPart).unwrap();
+    app.world.set_name(prop, "Pistol").unwrap();
+    app.world
+        .set_property(
+            prop,
+            "MeshId",
+            Value::String(axcenity_project::DEFAULT_HUMANOID_MODEL_PATH.to_owned()),
+        )
+        .unwrap();
+    app.world.set_parent(prop, Some(body)).unwrap();
+    let animator = app.world.create(ClassName::Animator).unwrap();
+    app.world.set_parent(animator, Some(prop)).unwrap();
+    // Animate on the Model itself (as the Explorer's menu does).
+    app.animate(model);
+    let has_animator = |app: &EditorApp, id: InstanceId| {
+        app.world.get(id).unwrap().children().iter().any(|child| {
+            app.world
+                .get(*child)
+                .is_some_and(|c| c.class() == ClassName::Animator)
+        })
+    };
+    assert!(has_animator(&app, body), "the body is animated");
+    assert!(
+        !has_animator(&app, model),
+        "not the Model, which has no bones"
+    );
+    // Wait for the models to load: the list doesn't.
+    app.assets
+        .model_blocking(axcenity_project::DEFAULT_HUMANOID_MODEL_PATH)
+        .unwrap();
+    let listed: Vec<InstanceId> = crate::animation::skinned_near(&app.world, &app.assets, body)
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    assert!(listed.contains(&body), "{listed:?}");
+    assert!(
+        listed.contains(&prop),
+        "a prop with its own Animator: {listed:?}"
+    );
+    assert!(
+        !listed.contains(&worn),
+        "a worn part follows the body: {listed:?}"
+    );
+}
+
+#[test]
+fn a_body_with_covered_skin_previews_whole_keeping_its_identity() {
+    use crate::animation::uncovered;
+    let base = axcenity_project::DEFAULT_HUMANOID_MODEL_PATH;
+    let hidden = axcenity_assets::hidden_mesh_id(base, 7);
+    assert_eq!(uncovered(&hidden), base);
+    let shaped = axcenity_assets::derived_mesh_id(&hidden, 9);
+    assert_eq!(
+        uncovered(&shaped),
+        axcenity_assets::derived_mesh_id(base, 9)
+    );
+    assert_eq!(uncovered(base), base);
+}
+
+/// With `AXCENITY_SNAPSHOTS` set, the Animate view of the default
+/// character as the GPU draws it: its controls (hands, feet, hips, chest,
+/// head rings, and the elbow and knee knobs), saved as
+/// `animation-controls.png`.
+#[test]
+fn snapshot_of_the_characters_controls() {
+    let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") else {
+        return;
+    };
+    let (mut app, model, _body, _worn) = character("controls-snapshot");
+    app.animate(animatable_of(&app.world, &app.assets, model).unwrap());
+    {
+        let (studio, assets, world) = (&mut app.animation, &app.assets, &app.world);
+        studio.pick_bone(assets, world, "LeftHand");
+    }
+    crate::snapshot::snapshot_rendered(
+        &std::path::PathBuf::from(folder).join("animation-controls.png"),
+        egui::vec2(1280.0, 800.0),
+        vec![Vec::new(); 4],
+        |ui, render| {
+            egui::CentralPanel::default().show(ui, |ui| app.animation_pane(ui, Some(render)));
+        },
+    );
+}

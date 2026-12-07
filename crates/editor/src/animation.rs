@@ -61,6 +61,7 @@ use eframe::egui_wgpu::RenderState;
 use crate::block_editor::NameKind;
 use crate::opener;
 use crate::output::Output;
+use crate::panels::{self, Edge};
 use crate::responsive;
 use crate::theme::{self, AnimKind, icons};
 use crate::widgets;
@@ -76,6 +77,8 @@ use property_editor::{Drawn, PropertyDoc};
 
 mod chrome;
 mod clip_ui;
+#[cfg(test)]
+pub(crate) use clip_ui::skinned_near;
 mod documents;
 mod machine_ui;
 
@@ -97,7 +100,6 @@ const STACK_BELOW: f32 = 560.0;
 /// Narrower than this, the outline goes into the breadcrumb.
 const OUTLINE_BELOW: f32 = 720.0;
 /// The outline's starting width.
-const OUTLINE_WIDTH: f32 = 180.0;
 /// The state machine graph's height when the tab is stacked.
 const STACKED_GRAPH: f32 = 280.0;
 /// The tallest a picker's list gets before it scrolls.
@@ -125,6 +127,18 @@ pub fn animatable_of(world: &World, assets: &Assets, id: InstanceId) -> Option<I
         .get(id)
         .filter(|instance| can_animate(instance.class()))
         .map(|_| character_body(world, assets, id).unwrap_or(id))
+}
+
+/// `mesh_id` with no regions hidden (a body whose clothes cover some of
+/// its skin hides that skin: `…#h<key>`), keeping any identity baked on
+/// top. A preview that draws the body alone shows it whole.
+pub fn uncovered(mesh_id: &str) -> String {
+    let (base, identity) = axcenity_assets::split_derived(mesh_id);
+    let base = axcenity_assets::split_hidden(base).0;
+    match identity {
+        Some(key) => axcenity_assets::derived_mesh_id(base, key),
+        None => base.to_owned(),
+    }
 }
 
 /// The skinned body of `id` if it's a character's Model: its skeleton and
@@ -434,9 +448,12 @@ impl Badge {
 /// What the tab shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum View {
-    /// The open clip (Clips & Rigging).
+    /// The open clip (Animate).
     #[default]
     Clip,
+    /// The previewed model's skeleton and skin weights, in the Model
+    /// Studio's Armature, Weights and Pose modes (Rig).
+    Rig,
     /// The open state machine (Logic).
     StateMachine,
     /// Multi-track cinematic timeline (Sequencer).
@@ -457,8 +474,8 @@ impl Default for AutoKey {
 struct ClipView {
     doc: Option<Clip>,
     preview: Preview,
-    hide_drawer: bool,
-    hide_inspector: bool,
+    /// The preview's tools row, kept as tall as it has been.
+    tools_row: clip_ui::SteadyRow,
     /// Auto Key: moving something (or a bone) in the preview keys it at
     /// the playhead. On to begin with; the choice is kept while the editor
     /// runs.
@@ -509,11 +526,30 @@ impl ClipView {
 struct MachineView {
     doc: Option<Box<ControllerDoc>>,
     preview: Preview,
-    hide_inspector: bool,
     /// Corner 3D preview collapsed to its title bar.
     preview_collapsed: bool,
     /// Corner 3D preview undocked into a floating window.
     preview_undocked: bool,
+    /// Show the Graph view; otherwise the Rules view, in words (toolkit
+    /// Phase 8), which is what it opens on.
+    graph: bool,
+}
+
+/// Which of the tab's docked panels are open: one set for every view, so
+/// hiding the settings in Animate hides them in Logic too.
+struct Docked {
+    panels: crate::panels::Panels,
+    /// The outline of what the followed object's Animator has.
+    outline: bool,
+}
+
+impl Default for Docked {
+    fn default() -> Self {
+        Self {
+            panels: crate::panels::Panels::default(),
+            outline: true,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -530,6 +566,9 @@ pub struct AnimationStudio {
     scanned: Option<Instant>,
     clip: ClipView,
     machine: MachineView,
+    /// Which docked panels are open, the same in every view (the drawer,
+    /// the timeline, the settings), and the outline.
+    docked: Docked,
     view: View,
     /// The object being followed (see [`Subject`]), if any. A clip opened
     /// from the Assets panel has none.
@@ -871,7 +910,7 @@ impl AnimationStudio {
         let open = match self.view {
             View::Clip => clip.clone().map(|path| (AnimKind::Clip, path)),
             View::StateMachine => machine.clone().map(|path| (AnimKind::StateMachine, path)),
-            View::Sequencer => None,
+            View::Sequencer | View::Rig => None,
         };
         let alone = |kind: AnimKind, path: &str| {
             let text = match kind {
@@ -1274,7 +1313,11 @@ fn empty_state(
     ui: &mut egui::Ui,
     animatable: Option<&(InstanceId, String)>,
     start: &StartItems,
+    logic: bool,
 ) -> Option<Started> {
+    if logic {
+        return logic_empty_state(ui, animatable, start);
+    }
     let mut creates = Vec::new();
     let sentence = match animatable {
         Some((_, name)) => {
@@ -1321,6 +1364,46 @@ fn empty_state(
         opener::Picked::Create(index) if index < offset => Started::Go(Go::Animate),
         opener::Picked::Create(index) if index == offset => Started::New(New::PropertyClip),
         opener::Picked::Create(_) => Started::Go(Go::Import),
+        opener::Picked::Open(key) if key.starts_with("object:") => Started::Object(key),
+        opener::Picked::Open(path) => Started::Open(path),
+    })
+}
+
+/// Logic with no state machine open: what one is for, New state machine
+/// (for what's followed or selected, if anything), and what can be opened.
+fn logic_empty_state(
+    ui: &mut egui::Ui,
+    animatable: Option<&(InstanceId, String)>,
+    start: &StartItems,
+) -> Option<Started> {
+    let sentence = match animatable {
+        Some((_, name)) => format!(
+            "{name} has no state machine yet. A state machine picks which clip plays and \
+             when (idle, walk, run). Make one, or open one below."
+        ),
+        None => "A state machine picks which clip plays and when (idle, walk, run). Select \
+                 a character to make one, or open one below."
+            .to_owned(),
+    };
+    let creates = [opener::Create::new(
+        AnimKind::StateMachine.icon(),
+        "New state machine…",
+        "Make a state machine with an Idle state, and give the Animator it",
+    )];
+    let screen = opener::Opener {
+        id: "animation logic",
+        icon: AnimKind::StateMachine.icon(),
+        title: "Logic",
+        sentence: &sentence,
+        creates: &creates,
+        recent: &start.recent,
+        found: &start.found,
+        found_title: "In this place and project",
+        nothing_found: "No state machines in the project yet.",
+        editable: true,
+    };
+    Some(match opener::body(ui, &screen)? {
+        opener::Picked::Create(_) => Started::New(New::StateMachine),
         opener::Picked::Open(key) if key.starts_with("object:") => Started::Object(key),
         opener::Picked::Open(path) => Started::Open(path),
     })

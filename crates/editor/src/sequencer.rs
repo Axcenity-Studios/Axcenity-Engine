@@ -621,9 +621,16 @@ impl Preview {
 }
 
 /// The Sequencer tab.
+/// Narrower than this (points), a section's settings sit under its strip
+/// instead of docking on the right.
+const SETTINGS_BESIDE: f32 = 640.0;
+
 #[derive(Default)]
 pub struct Sequencer {
     pub doc: Option<SequenceDoc>,
+    /// The section's settings collapsed out of the way (they dock on the
+    /// right when there's room, as every workspace's settings do).
+    pub settings_closed: bool,
     /// Show the open sequence in the Scene view.
     pub preview_on: bool,
     new_name: String,
@@ -825,7 +832,22 @@ impl Sequencer {
         };
         // What's picked is keyed as the preview shows it.
         let shown = self.preview.as_ref().map_or(scene.world, |p| &p.world);
+        // Wide enough, the picked section's settings dock on the right.
+        let docked = ui.available_width() >= SETTINGS_BESIDE;
+        let mut open = !self.settings_closed;
         crate::responsive::toolbar(ui, |ui| {
+            if docked {
+                let mut panels = crate::panels::Panels {
+                    right: open,
+                    ..Default::default()
+                };
+                panels.toggles(
+                    ui,
+                    &[(crate::panels::Edge::Right, "the section's settings")],
+                );
+                open = panels.right;
+                ui.separator();
+            }
             let mut duration = doc.duration();
             ui.label("Length");
             if ui
@@ -853,6 +875,20 @@ impl Sequencer {
             }
         });
 
+        if docked {
+            crate::panels::panel(
+                ui,
+                crate::panels::Edge::Right,
+                "sequencer section settings",
+                &mut open,
+                |ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("sequencer section settings scroll")
+                        .show(ui, |ui| section_inspector(ui, doc, scene))
+                },
+            );
+        }
+        self.settings_closed = !open;
         let range = self.mode.range.map(|_| self.mode.bounds(doc.duration()));
         // Both rows draw every frame; a click is on one of them.
         let main = transport::bar_with(ui, &doc.keys, &mut self.rate, range);
@@ -914,8 +950,10 @@ impl Sequencer {
 
         sections_view(ui, doc, left, width, range);
         add_menu(ui, doc, scene);
-        ui.separator();
-        section_inspector(ui, doc, scene);
+        if !docked {
+            ui.separator();
+            section_inspector(ui, doc, scene);
+        }
         ui.separator();
 
         // The keys: property tracks and the sequence's own camera.

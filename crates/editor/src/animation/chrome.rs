@@ -4,6 +4,10 @@ use super::*;
 /// shown there.
 pub type SequencerUi<'a> = dyn FnMut(&mut egui::Ui, &World) + 'a;
 
+/// What draws the Rig view: the Model Studio on the model whose path it's
+/// given (a `MeshId`), in its armature modes.
+pub type RigUi<'a> = dyn FnMut(&mut egui::Ui, &str) + 'a;
+
 impl AnimationStudio {
     /// Whether the Animation tab takes K, Delete and Ctrl+C/X/V this frame:
     /// a property clip is shown and the mouse is over it, as drawn last
@@ -73,13 +77,40 @@ impl AnimationStudio {
         }
     }
 
+    /// The model the Rig view edits (a `MeshId`): the open keyed clip's
+    /// skinned preview, or a linked clip's preview model, or else the
+    /// followed object's body, or the followed MeshPart's own model.
+    fn rig_target(
+        &self,
+        world: &World,
+        assets: &Assets,
+        subject: Option<&Subject>,
+    ) -> Option<String> {
+        let from_clip = match &self.clip.doc {
+            Some(Clip::Property(_)) => self
+                .clip
+                .objects
+                .rig()
+                .and_then(|_| self.clip.objects.mesh_id()),
+            Some(Clip::Take(doc)) => doc.preview_model.clone(),
+            None => None,
+        };
+        from_clip.filter(|id| !id.is_empty()).or_else(|| {
+            let object = subject?.object;
+            let body = character_body(world, assets, object).unwrap_or(object);
+            let mesh = world.get(body)?.property("MeshId")?.as_str()?.to_owned();
+            (!mesh.is_empty()).then_some(mesh)
+        })
+    }
+
     /// The object being followed, if any.
     pub fn followed(&self) -> Option<InstanceId> {
         self.subject
     }
 
-    /// Draws the unified Animation workspace (`Logic`, `Clips & Rigging`, and
-    /// optionally embedded `Sequencer`).
+    /// Draws the unified Animation workspace: `Rig` (drawn by `rig_ui`),
+    /// `Animate`, `Logic` and the embedded `Sequencer` (drawn by
+    /// `sequencer_ui`).
     #[allow(clippy::too_many_arguments)]
     pub fn show_with_sequencer(
         &mut self,
@@ -92,6 +123,7 @@ impl AnimationStudio {
         stylesheets: &[axcenity_ui::Stylesheet],
         output: &mut Output,
         mut sequencer_ui: Option<&mut SequencerUi<'_>>,
+        mut rig_ui: Option<&mut RigUi<'_>>,
     ) -> Vec<StudioAction> {
         let mut actions = Vec::new();
         let Some(project) = project else {
@@ -104,16 +136,9 @@ impl AnimationStudio {
         if let Some(subject) = &subject {
             self.read_outline(project, subject);
         }
-        // Show what's open if the view's own document isn't (Sequencer stays open).
-        self.view = match self.view {
-            View::Clip if self.clip.doc.is_none() && self.machine.doc.is_some() => {
-                View::StateMachine
-            }
-            View::StateMachine if self.machine.doc.is_none() && self.clip.doc.is_some() => {
-                View::Clip
-            }
-            view => view,
-        };
+        // A view whose own document isn't open shows its start screen
+        // (Animate: clips to open or make; Logic: New state machine), never
+        // the other view: a header button always goes where it says.
         if self.view != View::Clip {
             self.clip.drawn = None;
         }
@@ -126,19 +151,15 @@ impl AnimationStudio {
             })
             .inner;
         if !narrow && let Some(subject) = &subject {
-            let room = ui.available_width();
-            let clicked = egui::Panel::left("animation outline")
-                .resizable(true)
-                .default_size(OUTLINE_WIDTH)
-                .max_size(room * 0.35)
-                .show(ui, |ui| {
-                    egui::ScrollArea::vertical()
-                        .id_salt("animation outline scroll")
-                        .show(ui, |ui| self.outline(ui, subject))
-                        .inner
-                })
-                .inner;
-            go = go.or(clicked);
+            let mut open = self.docked.outline;
+            let clicked = panels::panel(ui, Edge::Left, "animation outline", &mut open, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("animation outline scroll")
+                    .show(ui, |ui| self.outline(ui, subject))
+                    .inner
+            });
+            self.docked.outline = open;
+            go = go.or(clicked.flatten());
         }
         if let Some(pick) = pick {
             self.act(pick, project, assets, world, output, &mut actions);
@@ -167,7 +188,7 @@ impl AnimationStudio {
                 let open = match self.view {
                     View::Clip => self.clip.doc.is_some(),
                     View::StateMachine => self.machine.doc.is_some(),
-                    View::Sequencer => true,
+                    View::Sequencer | View::Rig => true,
                 };
                 if !open {
                     egui::ScrollArea::vertical()
@@ -177,8 +198,12 @@ impl AnimationStudio {
                             ui.horizontal(|ui| {
                                 ui.add_space(theme::space::M);
                                 ui.vertical(|ui| {
-                                    started =
-                                        empty_state(ui, animatable.as_ref(), &self.start);
+                                    started = empty_state(
+                                        ui,
+                                        animatable.as_ref(),
+                                        &self.start,
+                                        self.view == View::StateMachine,
+                                    );
                                 });
                             });
                         });
@@ -216,6 +241,21 @@ impl AnimationStudio {
                             go = Some(asked);
                         }
                     }
+                    View::Rig => {
+                        let target = self.rig_target(world, assets, subject.as_ref());
+                        match (target, rig_ui.as_mut()) {
+                            (Some(mesh_id), Some(draw_rig)) => draw_rig(ui, &mesh_id),
+                            (Some(_), None) => {
+                                ui.weak("Rigging needs the Model Studio.");
+                            }
+                            (None, _) => {
+                                ui.add_space(theme::space::M);
+                                ui.weak(
+                                    "Select a character or a skinned MeshPart (or open a clip that poses one) to edit its skeleton and skin weights here.",
+                                );
+                            }
+                        }
+                    }
                     View::Sequencer => {
                         egui::Panel::top("animation sequencer bar").show(ui, |ui| {
                             responsive::toolbar(ui, |ui| {
@@ -248,6 +288,9 @@ impl AnimationStudio {
             Some(Started::Go(asked)) => go = Some(asked),
             Some(Started::New(New::PropertyClip)) => {
                 self.new_property_clip_dialog(subject.as_ref());
+            }
+            Some(Started::New(New::StateMachine)) => {
+                self.dialog = Some(new_controller_dialog(subject.as_ref()));
             }
             Some(Started::New(_)) => {}
             Some(Started::Open(path)) => {
@@ -302,7 +345,48 @@ impl AnimationStudio {
         let mut go = None;
         let mut new = None;
         let pick = responsive::toolbar(ui, |ui| {
-            // Unified workspace mode sub-tabs: Logic | Clips & Rigging | Sequencer
+            // The outline's button, where a left panel's always is.
+            if !narrow && subject.is_some() {
+                let open = &mut self.docked.outline;
+                let tip = if *open {
+                    "Collapse the outline of clips and states (or drag its edge closed)"
+                } else {
+                    "Show the outline of clips and states"
+                };
+                if widgets::icon_button(ui, icons::TREE_VIEW, tip, *open).clicked() {
+                    *open = !*open;
+                }
+                ui.separator();
+            }
+            // Unified workspace mode sub-tabs: Rig | Animate | Logic | Sequencer
+            if ui
+                .selectable_label(self.view == View::Rig, format!("{} Rig", icons::BONE))
+                .on_hover_text(
+                    "The model's skeleton and skin weights: add and extrude bones, paint weights, test a pose",
+                )
+                .clicked()
+            {
+                self.view = View::Rig;
+            }
+            if ui
+                .selectable_label(
+                    self.view == View::Clip,
+                    format!("{} Animate", icons::FILM_STRIP),
+                )
+                .on_hover_text(
+                    "Pose, key and play clips: the 3D preview, bones, Hands, Pose and the timeline",
+                )
+                .clicked()
+            {
+                self.view = View::Clip;
+                // Nothing open: open the followed object's own clip.
+                if self.clip.doc.is_none()
+                    && let Some(animation) =
+                        subject.and_then(|s| s.animations.iter().find(|a| !a.clip.is_empty()))
+                {
+                    go = Some(Go::Animation(animation.clip.clone()));
+                }
+            }
             if ui
                 .selectable_label(
                     self.view == View::StateMachine,
@@ -318,16 +402,6 @@ impl AnimationStudio {
                 } else {
                     self.view = View::StateMachine;
                 }
-            }
-            if ui
-                .selectable_label(
-                    self.view == View::Clip,
-                    format!("{} Clips & Rigging", icons::FILM_STRIP),
-                )
-                .on_hover_text("3D character viewport, keyframe timeline, and retargeting")
-                .clicked()
-            {
-                self.view = View::Clip;
             }
             if ui
                 .selectable_label(
@@ -396,7 +470,7 @@ impl AnimationStudio {
             let open = match self.view {
                 View::Clip => self.clip_path(),
                 View::StateMachine => self.controller_path(),
-                View::Sequencer => None,
+                View::Sequencer | View::Rig => None,
             };
             let mut paths = self.files.controllers.clone();
             paths.extend(self.files.clips.iter().cloned());

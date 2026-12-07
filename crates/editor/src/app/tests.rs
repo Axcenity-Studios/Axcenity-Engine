@@ -2702,3 +2702,35 @@ fn close_project_goes_ahead_without_waiting_for_the_thumbnail() {
         let _ = std::fs::remove_dir_all(folder);
     });
 }
+
+/// Logic with no state machine stays in Logic (it never jumps back to
+/// Animate) and says how to make one.
+#[test]
+fn logic_without_a_state_machine_offers_one_instead_of_doing_nothing() {
+    let folder = copy_of_example("touched", "logic-empty");
+    let mut app = EditorApp::new(Some(&folder));
+    let pad = select_pad(&mut app);
+    app.animate(pad);
+    app.animation.show_logic();
+    let ctx = theme::test_context();
+    let mut texts = Vec::new();
+    for _ in 0..3 {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1100.0, 700.0),
+            )),
+            ..Default::default()
+        };
+        let output = crate::theme::run(&ctx, input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| app.animation_pane(ui, None));
+        });
+        texts = drawn_texts(&output);
+    }
+    assert!(app.animation.showing_logic(), "Logic stays");
+    assert!(
+        texts.iter().any(|(t, _)| t.contains("New state machine")),
+        "{texts:?}"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}

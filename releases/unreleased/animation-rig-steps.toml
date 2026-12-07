@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Rigging is three clear steps: Skeleton, Weights, Test Pose"
+details = "Rig mode in the Model Studio (and the Animation tab's Rig view) is now three numbered steps on one switch: 1 Skeleton to add and place bones, 2 Weights to skin the mesh and paint weights, 3 Test Pose to bend the mesh without saving anything. The panel shows only the current step's tools, says what the step is for, and has a Next button to the following step. The duplicate mode buttons inside the panel are gone, and Automatic Weights moved to the Weights step."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = [859]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

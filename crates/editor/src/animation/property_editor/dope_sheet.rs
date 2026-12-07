@@ -548,11 +548,78 @@ impl PropertyDoc {
         rename
     }
 
+    /// The dope sheet's rows: a track each, except that a group of more
+    /// than [`GROUP_OVER`] tracks (a hand's fingers, an object's many
+    /// properties) gets a header row of its own, folded at first, whose
+    /// keys stand for every key of its tracks at that time.
+    pub(super) fn sheet_rows(&self) -> Vec<SheetRow> {
+        let groups = self.track_groups();
+        let mut rows = Vec::new();
+        for (label, tracks) in groups {
+            if tracks.len() > GROUP_OVER {
+                let open = self.sheet_folds.get(&label).copied().unwrap_or(false);
+                rows.push(SheetRow::Group {
+                    label,
+                    tracks: tracks.clone(),
+                    open,
+                });
+                if open {
+                    rows.extend(tracks.into_iter().map(|t| SheetRow::Track(t, true)));
+                }
+            } else {
+                rows.extend(tracks.into_iter().map(|t| SheetRow::Track(t, false)));
+            }
+        }
+        rows
+    }
+
+    /// The tracks by group, in the order each group is first met: a bone's
+    /// by its body region (for a humanoid), anything else's by its object.
+    fn track_groups(&self) -> Vec<(String, Vec<usize>)> {
+        let paths = self.rig.as_deref().map(axcenity_anim::bone_paths);
+        let regions = self.rig.as_deref().and_then(posing::regions);
+        let mut groups: Vec<(String, Vec<usize>)> = Vec::new();
+        for (index, track) in self.file.tracks.iter().enumerate() {
+            let label = match (&self.rig, &paths, track.property == PropertyName::Bone) {
+                (Some(rig), Some(paths), true) => {
+                    let region = axcenity_anim::find_bone(rig, paths, &track.target)
+                        .and_then(|bone| regions.as_ref()?.get(bone).copied().flatten());
+                    region.map_or("Bones".to_owned(), |r| r.label().to_owned())
+                }
+                (_, _, true) => "Bones".to_owned(),
+                _ => object_name(&track.target).to_owned(),
+            };
+            match groups.iter_mut().find(|(l, _)| *l == label) {
+                Some((_, tracks)) => tracks.push(index),
+                None => groups.push((label, vec![index])),
+            }
+        }
+        groups
+    }
+
+    /// The part of the clip the dope sheet shows (all of it unless zoomed).
+    fn sheet_span(&self) -> (f64, f64) {
+        let duration = self.file.duration.max(0.001);
+        match self.sheet_view {
+            Some((from, to)) if to > from => (from.max(0.0), to.min(duration)),
+            _ => (0.0, duration),
+        }
+    }
+
     pub(super) fn dope_sheet(&mut self, ui: &mut egui::Ui) {
         let palette = theme::palette(ui.ctx());
         let duration = self.file.duration.max(0.001);
-        let rows = self.file.tracks.len().max(1);
-        let height = RULER + ROW * rows as f32 + 4.0;
+        let rows = self.sheet_rows();
+        let content = ROW * rows.len().max(1) as f32 + 4.0;
+        // It fills the room it's given (a docked timeline), its ruler
+        // staying put while the rows scroll under it; with no limit (in a
+        // scrolling column) it's as tall as its rows.
+        let room = ui.available_height();
+        let height = if room.is_finite() && room >= RULER + ROW * 2.0 {
+            room.min(RULER + content).max(RULER + ROW * 2.0)
+        } else {
+            RULER + content
+        };
         let (rect, response) = ui.allocate_exact_size(
             egui::vec2(ui.available_width(), height),
             egui::Sense::click_and_drag(),
@@ -566,50 +633,122 @@ impl PropertyDoc {
             egui::pos2(rect.left() + label_w + 6.0, rect.top()),
             egui::pos2(rect.right() - 8.0, rect.bottom()),
         );
+        let rows_rect =
+            egui::Rect::from_min_max(egui::pos2(rect.left(), rect.top() + RULER), rect.max);
+        // Scrolling the rows (the wheel), zooming time (Ctrl + wheel, or a
+        // pinch) round the mouse, and panning it (Shift + wheel).
+        let (scroll, zoom, hover) =
+            ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta(), i.pointer.hover_pos()));
+        let over = response.hovered();
+        let most = (content - rows_rect.height()).max(0.0);
+        if over && zoom == 1.0 {
+            self.sheet_scroll = (self.sheet_scroll - scroll.y).clamp(0.0, most);
+        }
+        self.sheet_scroll = self.sheet_scroll.clamp(0.0, most);
+        let (mut from, mut to) = self.sheet_span();
         let width = timeline.width().max(1.0);
-        let x_of = |t: f64| timeline.left() + (t / duration) as f32 * width;
+        if over
+            && let Some(at) = hover
+            && (zoom != 1.0 || scroll.x != 0.0)
+        {
+            let span = to - from;
+            let pivot = from + ((at.x - timeline.left()) / width).clamp(0.0, 1.0) as f64 * span;
+            let span_now = (span / zoom as f64).clamp(duration / 200.0, duration);
+            let pan = -(scroll.x / width) as f64 * span_now;
+            from = pivot - (pivot - from) * span_now / span + pan;
+            from = from.clamp(0.0, (duration - span_now).max(0.0));
+            to = from + span_now;
+            self.sheet_view = (span_now < duration - 1e-9).then_some((from, to));
+        }
+        if over && ui.input(|i| crate::shortcuts::pressed(i, crate::shortcuts::Action::FrameCurves))
+        {
+            self.sheet_view = None;
+            (from, to) = (0.0, duration);
+        }
+        let span = (to - from).max(1e-6);
+        let x_of = |t: f64| timeline.left() + ((t - from) / span) as f32 * width;
         let t_of =
-            |x: f32| (((x - timeline.left()) / width) as f64 * duration).clamp(0.0, duration);
-        let rows_used = self.file.tracks.len();
+            |x: f32| (from + ((x - timeline.left()) / width) as f64 * span).clamp(0.0, duration);
+        let scroll_y = self.sheet_scroll;
+        let row_top = |row: usize| rows_rect.top() + row as f32 * ROW - scroll_y;
         let row_of = |y: f32| {
-            let row = ((y - rect.top() - RULER) / ROW).floor();
-            (row >= 0.0 && (row as usize) < rows_used).then_some(row as usize)
+            if y < rows_rect.top() {
+                return None;
+            }
+            let row = ((y - rows_rect.top() + scroll_y) / ROW).floor();
+            (row >= 0.0 && (row as usize) < rows.len()).then_some(row as usize)
         };
-        let key_at = |tracks: &[PropertyTrack], pos: egui::Pos2| -> Option<KeyRef> {
-            let track = tracks.get(row_of(pos.y)?)?;
-            track
-                .keys
-                .iter()
-                .map(|k| (k, (x_of(k.time) - pos.x).abs()))
+        // The keys a row has at each time it has one: a track's own, or a
+        // group's, every key of its tracks at that time. Taken once a frame,
+        // so the gestures below can change the clip.
+        let per_row: Vec<Vec<(f64, Vec<KeyRef>)>> = {
+            let tracks = &self.file.tracks;
+            rows.iter()
+                .map(|row| {
+                    let of = |index: usize| -> Vec<(f64, KeyRef)> {
+                        let track = &tracks[index];
+                        track
+                            .keys
+                            .iter()
+                            .map(|k| (k.time, (track.id.clone(), k.id.clone())))
+                            .collect()
+                    };
+                    let mut all: Vec<(f64, KeyRef)> = match row {
+                        SheetRow::Track(index, _) => of(*index),
+                        SheetRow::Group { tracks, .. } => {
+                            tracks.iter().flat_map(|&t| of(t)).collect()
+                        }
+                    };
+                    all.sort_by(|a, b| a.0.total_cmp(&b.0));
+                    let mut times: Vec<(f64, Vec<KeyRef>)> = Vec::new();
+                    for (time, key) in all {
+                        match times.last_mut() {
+                            Some((t, keys)) if (time - *t).abs() < 1e-6 => keys.push(key),
+                            _ => times.push((time, vec![key])),
+                        }
+                    }
+                    times
+                })
+                .collect()
+        };
+        let row_keys = |row: usize| -> Vec<(f64, Vec<KeyRef>)> { per_row[row].clone() };
+        let keys_at = |pos: egui::Pos2| -> Option<Vec<KeyRef>> {
+            let row = row_of(pos.y)?;
+            row_keys(row)
+                .into_iter()
+                .map(|(time, keys)| (keys, (x_of(time) - pos.x).abs()))
                 .filter(|(_, dx)| *dx <= GRAB)
                 .min_by(|a, b| a.1.total_cmp(&b.1))
-                .map(|(k, _)| (track.id.clone(), k.id.clone()))
+                .map(|(keys, _)| keys)
         };
 
         // Ruler: a tick every "nice" step, and frames when they're far apart.
-        let step = nice_step(duration, width);
-        let mut t = 0.0;
-        while t <= duration + 1e-9 {
-            let x = x_of(t);
-            painter.line_segment(
-                [
-                    egui::pos2(x, rect.top() + 12.0),
-                    egui::pos2(x, rect.bottom()),
-                ],
-                egui::Stroke::new(1.0_f32, palette.border),
-            );
-            painter.text(
-                egui::pos2(x + 2.0, rect.top() + 1.0),
-                egui::Align2::LEFT_TOP,
-                seconds_label(t),
-                egui::FontId::proportional(crate::theme::type_scale::CAPTION),
-                palette.text_weak,
-            );
+        let step = nice_step(span, width);
+        let mut t = (from / step).floor() * step;
+        while t <= to + 1e-9 {
+            if t >= from - 1e-9 {
+                let x = x_of(t);
+                painter.line_segment(
+                    [
+                        egui::pos2(x, rect.top() + 12.0),
+                        egui::pos2(x, rect.bottom()),
+                    ],
+                    egui::Stroke::new(1.0_f32, palette.border),
+                );
+                painter.text(
+                    egui::pos2(x + 2.0, rect.top() + 1.0),
+                    egui::Align2::LEFT_TOP,
+                    seconds_label(t),
+                    egui::FontId::proportional(crate::theme::type_scale::CAPTION),
+                    palette.text_weak,
+                );
+            }
             t += step;
         }
-        if self.snap && self.fps > 0.0 && width / (duration * self.fps) as f32 > 6.0 {
-            let frames = (duration * self.fps).floor() as usize;
-            for frame in 0..=frames {
+        if self.snap && self.fps > 0.0 && width / (span * self.fps) as f32 > 6.0 {
+            let first = (from * self.fps).ceil() as usize;
+            let last = (to * self.fps).floor() as usize;
+            for frame in first..=last {
                 let x = x_of(frame as f64 / self.fps);
                 painter.line_segment(
                     [
@@ -621,39 +760,87 @@ impl PropertyDoc {
             }
         }
 
-        for (row, track) in self.file.tracks.iter().enumerate() {
-            let y = rect.top() + RULER + row as f32 * ROW;
+        let rows_painter = painter.with_clip_rect(rows_rect);
+        let keys_painter = rows_painter
+            .with_clip_rect(rows_rect.intersect(timeline.expand2(egui::vec2(GRAB, 0.0))));
+        let font = egui::FontId::proportional(crate::theme::type_scale::SMALL);
+        for (index, row) in rows.iter().enumerate() {
+            let y = row_top(index);
+            if y > rect.bottom() || y + ROW < rows_rect.top() {
+                continue;
+            }
             let row_rect = egui::Rect::from_min_size(
                 egui::pos2(rect.left(), y),
                 egui::vec2(rect.width(), ROW),
             );
-            if self.selected_track.as_deref() == Some(track.id.as_str()) {
-                painter.rect_filled(row_rect, 0.0, palette.accent_soft);
-            } else if row % 2 == 1 {
-                painter.rect_filled(row_rect, 0.0, palette.surface.gamma_multiply(0.4));
+            let selected_row = matches!(row, SheetRow::Track(t, _)
+                if self.selected_track.as_deref() == Some(self.file.tracks[*t].id.as_str()));
+            if selected_row {
+                rows_painter.rect_filled(row_rect, 0.0, palette.accent_soft);
+            } else if matches!(row, SheetRow::Group { .. }) {
+                rows_painter.rect_filled(row_rect, 0.0, palette.surface.gamma_multiply(0.8));
+            } else if index % 2 == 1 {
+                rows_painter.rect_filled(row_rect, 0.0, palette.surface.gamma_multiply(0.4));
             }
-            let name = match track.target.as_str() {
-                "." | "" => "(root)",
-                path => path.rsplit('/').next().unwrap_or(path),
-            };
             let label_rect = egui::Rect::from_min_size(
                 egui::pos2(rect.left() + 4.0, y),
                 egui::vec2(label_w, ROW),
             );
-            painter.with_clip_rect(label_rect).text(
-                egui::pos2(label_rect.left(), y + ROW / 2.0),
-                egui::Align2::LEFT_CENTER,
-                format!("{name} · {}", track.property.as_str()),
-                egui::FontId::proportional(crate::theme::type_scale::SMALL),
-                palette.text,
-            );
-            for key in &track.keys {
-                let center = egui::pos2(x_of(key.time), y + ROW / 2.0);
-                let selected = self.selected.contains(&(track.id.clone(), key.id.clone()));
-                let (fill, r) = if selected {
-                    (palette.accent, 6.0)
-                } else {
-                    (palette.text_secondary, 5.0)
+            let (text, colour) = match row {
+                SheetRow::Group {
+                    label,
+                    tracks,
+                    open,
+                } => (
+                    format!(
+                        "{} {label} ({})",
+                        if *open {
+                            icons::CARET_DOWN
+                        } else {
+                            icons::CARET_RIGHT
+                        },
+                        tracks.len()
+                    ),
+                    palette.text,
+                ),
+                SheetRow::Track(t, true) => {
+                    let track = &self.file.tracks[*t];
+                    let name = if track.property == PropertyName::Bone {
+                        posing::short_name(object_name(&track.target)).to_owned()
+                    } else {
+                        track.property.as_str().to_owned()
+                    };
+                    (format!("    {name}"), palette.text_secondary)
+                }
+                SheetRow::Track(t, false) => {
+                    let track = &self.file.tracks[*t];
+                    (
+                        format!(
+                            "{} · {}",
+                            object_name(&track.target),
+                            track.property.as_str()
+                        ),
+                        palette.text,
+                    )
+                }
+            };
+            rows_painter
+                .with_clip_rect(label_rect.intersect(rows_rect))
+                .text(
+                    egui::pos2(label_rect.left(), y + ROW / 2.0),
+                    egui::Align2::LEFT_CENTER,
+                    text,
+                    font.clone(),
+                    colour,
+                );
+            let group = matches!(row, SheetRow::Group { .. });
+            for (time, keys) in row_keys(index) {
+                let center = egui::pos2(x_of(time), y + ROW / 2.0);
+                let selected = keys.iter().all(|k| self.selected.contains(k));
+                let (fill, r) = match (selected, group) {
+                    (true, _) => (palette.accent, 6.0),
+                    (false, true) => (palette.text, 5.5),
+                    (false, false) => (palette.text_secondary, 5.0),
                 };
                 let diamond = vec![
                     center + egui::vec2(0.0, -r),
@@ -661,7 +848,7 @@ impl PropertyDoc {
                     center + egui::vec2(0.0, r),
                     center + egui::vec2(-r, 0.0),
                 ];
-                painter.add(egui::Shape::convex_polygon(
+                keys_painter.add(egui::Shape::convex_polygon(
                     diamond,
                     fill,
                     egui::Stroke::new(1.0_f32, palette.inset),
@@ -677,6 +864,20 @@ impl PropertyDoc {
                 palette.text_weak,
             );
         }
+        // A scroll bar's thumb, when the rows don't all fit.
+        if most > 0.0 {
+            let share = rows_rect.height() / content;
+            let thumb_h = (rows_rect.height() * share).max(16.0);
+            let top = rows_rect.top() + (rows_rect.height() - thumb_h) * (scroll_y / most);
+            painter.rect_filled(
+                egui::Rect::from_min_size(
+                    egui::pos2(rect.right() - 5.0, top),
+                    egui::vec2(3.0, thumb_h),
+                ),
+                theme::radius::NONE,
+                palette.border_strong,
+            );
+        }
 
         // Interaction. Right-clicking a key not selected selects it alone,
         // for the menu.
@@ -684,10 +885,10 @@ impl PropertyDoc {
         let add = modifiers.shift || modifiers.command;
         if response.secondary_clicked()
             && let Some(pos) = response.interact_pointer_pos()
-            && let Some(hit) = key_at(&self.file.tracks, pos)
-            && !self.selected.contains(&hit)
+            && let Some(hit) = keys_at(pos)
+            && !hit.iter().all(|k| self.selected.contains(k))
         {
-            self.selected = BTreeSet::from([hit]);
+            self.selected = hit.into_iter().collect();
         }
         if !self.read_only && !self.selected.is_empty() {
             response.context_menu(|ui| self.easing_menu(ui));
@@ -697,17 +898,17 @@ impl PropertyDoc {
         {
             self.gesture = if origin.y < rect.top() + RULER {
                 Some(Gesture::Scrub)
-            } else if let Some(hit) = key_at(&self.file.tracks, origin) {
-                if !self.selected.contains(&hit) {
+            } else if let Some(hit) = keys_at(origin) {
+                if !hit.iter().all(|k| self.selected.contains(k)) {
                     if !add {
                         self.selected.clear();
                     }
-                    self.selected.insert(hit.clone());
+                    self.selected.extend(hit.iter().cloned());
                 }
                 let start = self.selected_keys();
                 let anchor = start
                     .iter()
-                    .find(|(key, _)| *key == hit)
+                    .find(|(key, _)| *key == hit[0])
                     .map_or(0.0, |(_, time)| *time);
                 // Read-only keys are selected, not moved.
                 (!self.read_only).then_some(Gesture::Keys {
@@ -768,11 +969,11 @@ impl PropertyDoc {
                         if !add {
                             self.selected.clear();
                         }
-                        for (row, track) in self.file.tracks.iter().enumerate() {
-                            let y = rect.top() + RULER + row as f32 * ROW + ROW / 2.0;
-                            for key in &track.keys {
-                                if area.contains(egui::pos2(x_of(key.time), y)) {
-                                    self.selected.insert((track.id.clone(), key.id.clone()));
+                        for index in 0..rows.len() {
+                            let y = row_top(index) + ROW / 2.0;
+                            for (time, keys) in row_keys(index) {
+                                if area.contains(egui::pos2(x_of(time), y)) {
+                                    self.selected.extend(keys);
                                 }
                             }
                         }
@@ -784,17 +985,29 @@ impl PropertyDoc {
         if response.clicked()
             && let Some(pos) = response.interact_pointer_pos()
         {
-            if let Some(row) = row_of(pos.y) {
-                self.selected_track = Some(self.file.tracks[row].id.clone());
+            let row = row_of(pos.y).and_then(|row| rows.get(row));
+            // A group's name folds or unfolds it.
+            if let Some(SheetRow::Group { label, open, .. }) = row
+                && pos.x < timeline.left()
+            {
+                self.sheet_folds.insert(label.clone(), !open);
+                return;
             }
-            match key_at(&self.file.tracks, pos) {
+            if let Some(SheetRow::Track(t, _)) = row {
+                self.selected_track = Some(self.file.tracks[*t].id.clone());
+            }
+            match keys_at(pos) {
                 Some(hit) if add => {
-                    if !self.selected.remove(&hit) {
-                        self.selected.insert(hit);
+                    if hit.iter().all(|k| self.selected.contains(k)) {
+                        for key in &hit {
+                            self.selected.remove(key);
+                        }
+                    } else {
+                        self.selected.extend(hit);
                     }
                 }
                 Some(hit) => {
-                    self.selected = BTreeSet::from([hit]);
+                    self.selected = hit.into_iter().collect();
                 }
                 None => {
                     if !add {
@@ -809,10 +1022,21 @@ impl PropertyDoc {
         }
 
         // Playhead.
-        let px = x_of(self.playhead.clamp(0.0, duration));
-        painter.line_segment(
-            [egui::pos2(px, rect.top()), egui::pos2(px, rect.bottom())],
-            egui::Stroke::new(2.0_f32, palette.error),
-        );
+        if (from..=to).contains(&self.playhead.clamp(0.0, duration)) {
+            let px = x_of(self.playhead.clamp(0.0, duration));
+            painter.line_segment(
+                [egui::pos2(px, rect.top()), egui::pos2(px, rect.bottom())],
+                egui::Stroke::new(2.0_f32, palette.error),
+            );
+        }
+    }
+}
+
+/// A track's object by name: the last of its target path (`(root)` for the
+/// clip's own object).
+fn object_name(target: &str) -> &str {
+    match target {
+        "." | "" => "(root)",
+        path => path.rsplit('/').next().unwrap_or(path),
     }
 }

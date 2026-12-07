@@ -92,7 +92,7 @@ impl ControllerDoc {
         }
     }
 
-    fn wire_editor_body(&mut self, ui: &mut egui::Ui, index: usize) {
+    pub(super) fn wire_editor_body(&mut self, ui: &mut egui::Ui, index: usize) {
         let Some(transition) = self.file.transitions.get(index) else {
             return;
         };

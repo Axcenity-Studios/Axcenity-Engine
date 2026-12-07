@@ -68,7 +68,23 @@ impl AnimationStudio {
     ) {
         if path.ends_with(axcenity_anim::CLIP_EXTENSION) {
             self.clip.objects.refresh(world);
+            // The same clip again (after undo or redo): it stays where it
+            // was looked at, the playhead, view and picked bone kept.
+            let same = self.clip_path().as_deref() == Some(path);
+            let old = if same { self.clip.doc.take() } else { None };
+            let bones = (self.clip.bones.selected, self.clip.objects.bones.selected);
             self.load_clip(project, assets, path, output);
+            if let Some(old) = old {
+                match (old, &mut self.clip.doc) {
+                    (Clip::Property(old), Some(Clip::Property(doc))) => doc.keep_view(&old),
+                    (Clip::Take(old), Some(Clip::Take(doc))) => {
+                        doc.playhead = old.playhead;
+                    }
+                    _ => {}
+                }
+                self.clip.bones.selected = bones.0;
+                self.clip.objects.bones.selected = bones.1;
+            }
         } else if path.ends_with(axcenity_anim::STATE_MACHINE_EXTENSION) {
             let preview = self
                 .machine
@@ -102,6 +118,7 @@ impl AnimationStudio {
     ) {
         // A bone picked on another clip's model may not be on this one's.
         self.clip.bones.selected = None;
+        self.clip.hands.clear_note();
         // A linked clip opens on its take; a keyed one in the property editor.
         self.clip.retarget = Default::default();
         self.clip.doc = match store::read_any_clip(project, path) {
@@ -197,6 +214,7 @@ impl AnimationStudio {
                         .is_some_and(|model| model.rig.is_some())
                 };
                 doc.preview_model = model
+                    .map(|model| super::uncovered(&model))
                     .filter(animated)
                     .or_else(|| doc.first_clip_source(project).filter(animated))
                     .or_else(|| self.files.models.iter().find(|m| animated(m)).cloned());

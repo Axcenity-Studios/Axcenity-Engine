@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "Animate and Logic always open their view; panels resize further"
+details = "Animate and Logic in the Animation tab no longer silently stay on the other view: Animate opens the followed object's own clip, and Logic without a state machine offers New state machine. The timeline and side panels can be dragged much larger (until the preview is small), start smaller in a small window, and a collapsed panel shows a bar where it can be dragged open. The bone tools stay in place, greyed out, before a bone is picked, so the preview no longer jumps. A prop held in a hand is picked and gets its handles in the hand, where it's drawn. The Hands note from Close until touching goes away when another clip opens."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = [858]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

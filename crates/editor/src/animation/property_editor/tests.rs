@@ -594,3 +594,133 @@ fn dragging_a_bone_curve_only_turns_the_bone() {
     assert_eq!(key.value[..3], [0.0, 55.0, 0.0], "it stays where it was");
     assert_eq!(key.value[7..], [1.0, 1.0, 1.0], "and its size");
 }
+
+/// A left-button press or release at `pos`.
+fn button(pos: egui::Pos2, pressed: bool) -> egui::Event {
+    egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    }
+}
+
+/// A clip with a key at 0 s and 1 s on each of `n` bones (a hand's fingers).
+fn fingers(n: usize) -> PropertyDoc {
+    let mut doc = doc();
+    for bone in 0..n {
+        let target = format!("Hand/Finger{bone}");
+        for time in [0.0, 1.0] {
+            doc.playhead = time;
+            doc.edit(
+                vec![EvaluatedProperty {
+                    target: target.clone(),
+                    property: PropertyName::Bone,
+                    value: vec![0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+                }],
+                true,
+            );
+        }
+    }
+    doc.selected.clear();
+    doc.playhead = 0.0;
+    doc
+}
+
+#[test]
+fn many_bone_tracks_fold_into_one_row_that_opens_and_moves_them_together() {
+    let mut doc = fingers(5);
+    assert_eq!(doc.file.tracks.len(), 5);
+    let rows = doc.sheet_rows();
+    assert!(
+        matches!(&rows[..], [SheetRow::Group { label, tracks, open: false }]
+            if label == "Bones" && tracks.len() == 5),
+        "one folded row for the five fingers"
+    );
+
+    // Dragging the group's key at 1 s moves every finger's key there.
+    run_curves(&mut doc, vec![Vec::new(), Vec::new()]);
+    let at = sheet_key(&doc, 1.0);
+    let to = sheet_key(&doc, 1.5);
+    run_curves(&mut doc, drag(at, to));
+    for track in &doc.file.tracks {
+        let times: Vec<f64> = track.keys.iter().map(|k| k.time).collect();
+        assert_eq!(times.len(), 2);
+        assert!((times[1] - 1.5).abs() < 0.05, "{times:?}");
+        assert_eq!(times[0], 0.0, "the keys at 0 s stay");
+    }
+
+    // Clicking the group's name opens it: a row per finger under it.
+    let label = egui::pos2(doc.sheet.left() + 20.0, doc.sheet.top() + RULER + ROW / 2.0);
+    run_curves(
+        &mut doc,
+        vec![
+            vec![egui::Event::PointerMoved(label)],
+            vec![button(label, true)],
+            vec![button(label, false)],
+            Vec::new(),
+        ],
+    );
+    let rows = doc.sheet_rows();
+    assert_eq!(rows.len(), 6, "the group and its five fingers");
+    assert!(matches!(rows[1], SheetRow::Track(0, true)));
+}
+
+#[test]
+fn a_few_tracks_stay_rows_of_their_own() {
+    let doc = fingers(GROUP_OVER);
+    assert!(
+        doc.sheet_rows()
+            .iter()
+            .all(|row| matches!(row, SheetRow::Track(_, false)))
+    );
+}
+
+#[test]
+fn the_dope_sheet_scrolls_its_rows_under_a_ruler_that_stays_and_zooms_with_ctrl_wheel() {
+    let mut doc = fingers(12);
+    doc.sheet_folds.insert("Bones".into(), true);
+    let ctx = theme::test_context();
+    let frame = |doc: &mut PropertyDoc, events: Vec<egui::Event>| {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(900.0, 200.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        let _ = crate::theme::run(&ctx, input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| doc.dope_sheet(ui));
+        });
+    };
+    frame(&mut doc, Vec::new());
+    let top = doc.sheet.top();
+    assert!(doc.sheet.height() <= 200.0, "it fits the room it's given");
+    let middle = doc.sheet.center();
+    for _ in 0..4 {
+        frame(
+            &mut doc,
+            vec![
+                egui::Event::PointerMoved(middle),
+                egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: egui::vec2(0.0, -60.0),
+                    modifiers: Default::default(),
+                    phase: egui::TouchPhase::Move,
+                },
+            ],
+        );
+    }
+    assert!(doc.sheet_scroll > 0.0, "the rows scrolled");
+    assert_eq!(doc.sheet.top(), top, "the sheet (and its ruler) stayed put");
+
+    for _ in 0..4 {
+        frame(
+            &mut doc,
+            vec![egui::Event::PointerMoved(middle), egui::Event::Zoom(1.5)],
+        );
+    }
+    let (from, to) = doc.sheet_view.expect("zoomed in");
+    assert!(to - from < doc.file.duration, "{from}..{to}");
+}

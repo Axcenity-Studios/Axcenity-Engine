@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Animation and Model Studio panels resize and collapse the same way"
+details = "Every docked panel of the Animation tab (Rig, Animate, Logic and Sequencer, and the outline) and the Model Studio resizes by its edge and collapses with one button, by dragging its edge closed or by double-clicking it, and a collapsed panel leaves a grab handle to drag it back. The buttons sit in the same place and order in every view, and hiding the settings in one view hides them in the others. The Model Studio's settings now dock on the right like the rest. The preview's tool row keeps its height, so picking a bone no longer moves the preview."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = [858]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

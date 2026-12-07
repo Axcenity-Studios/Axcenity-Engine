@@ -370,3 +370,120 @@ pub fn region_header(
     })
     .inner
 }
+
+/// Which way [`step_from`] goes through a bone tree.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BoneStep {
+    /// The named bone above.
+    Parent,
+    /// The first named bone under it.
+    Child,
+    /// The bone before it under the same parent (round to the last).
+    Previous,
+    /// The bone after it under the same parent (round to the first).
+    Next,
+}
+
+/// The bone one `step` from `bone` in `rig`'s tree of named bones, among
+/// those `posable` says can be picked; `None` when there's none that way.
+pub fn step_from(
+    rig: &Rig,
+    bone: usize,
+    step: BoneStep,
+    posable: impl Fn(usize) -> bool,
+) -> Option<usize> {
+    let parents = named_parents(rig);
+    let named = bone_rows(rig);
+    match step {
+        BoneStep::Parent => {
+            let mut above = parents.get(bone).copied().flatten();
+            while let Some(parent) = above {
+                if posable(parent) {
+                    return Some(parent);
+                }
+                above = parents[parent];
+            }
+            None
+        }
+        BoneStep::Child => named
+            .iter()
+            .map(|&(b, _)| b)
+            .find(|&b| parents[b] == Some(bone) && posable(b)),
+        BoneStep::Previous | BoneStep::Next => {
+            let parent = parents.get(bone).copied().flatten();
+            let siblings: Vec<usize> = named
+                .iter()
+                .map(|&(b, _)| b)
+                .filter(|&b| parents[b] == parent && (b == bone || posable(b)))
+                .collect();
+            let at = siblings.iter().position(|&b| b == bone)?;
+            let count = siblings.len();
+            let to = match step {
+                BoneStep::Next => (at + 1) % count,
+                _ => (at + count - 1) % count,
+            };
+            (siblings[to] != bone).then_some(siblings[to])
+        }
+    }
+}
+
+/// The selected bone's place in the tree, for the inspector: each named
+/// bone above it (click one to pick it), its own name, and a menu of the
+/// bones under it. Returns a bone that was clicked.
+pub fn bone_path(
+    ui: &mut egui::Ui,
+    rig: &Rig,
+    bone: usize,
+    posable: impl Fn(usize) -> bool,
+) -> Option<usize> {
+    let parents = named_parents(rig);
+    let mut above = Vec::new();
+    let mut at = parents.get(bone).copied().flatten();
+    while let Some(parent) = at {
+        above.push(parent);
+        at = parents[parent];
+    }
+    above.reverse();
+    let children: Vec<usize> = bone_rows(rig)
+        .into_iter()
+        .map(|(b, _)| b)
+        .filter(|&b| parents[b] == Some(bone) && posable(b))
+        .collect();
+    let mut picked = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        // A long chain (a fingertip's) shows its last few, after "…".
+        const SHOWN: usize = 4;
+        if above.len() > SHOWN {
+            ui.weak("…");
+            ui.weak(icons::CARET_RIGHT);
+        }
+        for &parent in above.iter().skip(above.len().saturating_sub(SHOWN)) {
+            let name = &rig.bones[parent].name;
+            let button = ui.add_enabled(posable(parent), egui::Button::new(name).small());
+            if button.on_hover_text(format!("Pick {name}")).clicked() {
+                picked = Some(parent);
+            }
+            ui.weak(icons::CARET_RIGHT);
+        }
+        ui.label(egui::RichText::new(&rig.bones[bone].name).strong());
+        if !children.is_empty() {
+            ui.weak(icons::CARET_RIGHT);
+            let text = match children.as_slice() {
+                [only] => rig.bones[*only].name.clone(),
+                many => format!("{} bones", many.len()),
+            };
+            ui.menu_button(text, |ui| {
+                for &child in &children {
+                    if ui.button(&rig.bones[child].name).clicked() {
+                        picked = Some(child);
+                        ui.close();
+                    }
+                }
+            })
+            .response
+            .on_hover_text("The bones under it: pick one");
+        }
+    });
+    picked
+}

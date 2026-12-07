@@ -116,9 +116,9 @@ const MODE_TIPS: [&str; 5] = [
 
 /// What each of Rig's steps is for.
 const RIG_TIPS: [&str; 3] = [
-    "Bones: add and place bones (Add Humanoid fits a ready-made skeleton), then give the mesh weights",
-    "Weights: paint how strongly the picked bone moves each part of the mesh",
-    "Pose: turn bones to test how the mesh bends (the pose isn't saved)",
+    "Step 1, Skeleton: add and place bones (Add Humanoid fits a ready-made skeleton)",
+    "Step 2, Weights: give the mesh weights (Automatic Weights), then paint how strongly each bone moves each part of it",
+    "Step 3, Test Pose: turn bones to see how the mesh bends. Nothing here is saved: animate in the Animation tab",
 ];
 
 /// What the tab asks the app to do.
@@ -829,6 +829,10 @@ impl InspectorTab {
     }
 }
 
+/// Narrower than this (points), the inspector stacks above the view
+/// instead of docking beside it.
+const STACK_BELOW: f32 = 420.0;
+
 /// The Model Studio tab.
 pub struct ModelStudio {
     pub doc: Option<StudioDoc>,
@@ -885,6 +889,9 @@ pub struct ModelStudio {
     pub notices: Vec<String>,
     /// Active inspector icon tab in the side panel.
     pub inspector_tab: InspectorTab,
+    /// Whether the side panel (the inspector) is open: it docks on the
+    /// right and collapses like every workspace's settings (`panels`).
+    pub inspector_open: bool,
     /// Inspector tabs popped out into floating windows (multi-monitor friendly).
     pub undocked_tabs: BTreeSet<InspectorTab>,
     /// Last mode seen, so mode switches auto-focus the matching inspector tab.
@@ -923,6 +930,7 @@ impl Default for ModelStudio {
             mode_note: None,
             notices: Vec::new(),
             inspector_tab: InspectorTab::ObjectPhysics,
+            inspector_open: true,
             undocked_tabs: BTreeSet::new(),
             last_mode: Mode::Object,
             stack_errors: (0, 0, Vec::new()),
@@ -988,6 +996,12 @@ impl ModelStudio {
 
     /// Shows `doc`, unless the open one has unsaved changes: then it waits
     /// for an answer.
+    /// The path of the model waiting to open once the open one's unsaved
+    /// changes are kept or given up, if any.
+    pub fn pending_path(&self) -> Option<&str> {
+        self.pending.as_ref().map(|doc| doc.path.as_str())
+    }
+
     pub fn open(&mut self, doc: StudioDoc) {
         if self.doc.as_ref().is_some_and(StudioDoc::unsaved) {
             self.pending = Some(doc);
@@ -1091,77 +1105,31 @@ impl ModelStudio {
         let bar_height = 26.0;
         let main_height = (ui.available_height() - bar_height).max(64.0);
         ui.allocate_ui(egui::vec2(ui.available_width(), main_height), |ui| {
-            responsive::split(ui, 420.0, 0.28, |ui, pane| {
-                if pane == 0 {
-                    // Clean icon tab bar along the top edge of the inspector,
-                    // with an undock/pop-out button per tab.
-                    ui.horizontal(|ui| {
-                        for tab in InspectorTab::ALL {
-                            let undocked = self.undocked_tabs.contains(&tab);
-                            let tip = if undocked {
-                                format!("{} (undocked — click to dock back)", tab.label())
-                            } else {
-                                tab.label().to_owned()
-                            };
-                            if widgets::icon_button(
-                                ui,
-                                tab.icon(),
-                                &tip,
-                                !undocked && self.inspector_tab == tab,
-                            )
-                            .clicked()
-                            {
-                                self.undocked_tabs.remove(&tab);
-                                self.inspector_tab = tab;
-                            }
-                        }
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let current = self.inspector_tab;
-                            let is_undocked = self.undocked_tabs.contains(&current);
-                            if widgets::icon_button(
-                                ui,
-                                icons::ARROW_SQUARE_OUT,
-                                if is_undocked {
-                                    "Dock this inspector tab back into the side panel"
-                                } else {
-                                    "Undock this inspector tab into a floating window (multi-monitor friendly)"
-                                },
-                                is_undocked,
-                            )
-                            .clicked()
-                            {
-                                if is_undocked {
-                                    self.undocked_tabs.remove(&current);
-                                } else {
-                                    self.undocked_tabs.insert(current);
-                                }
-                            }
-                        });
-                    });
-                    ui.separator();
-                    let active_tab = self.inspector_tab;
-                    egui::ScrollArea::vertical()
-                        .id_salt(("studio side", active_tab))
-                        .show(ui, |ui| {
-                            if self.undocked_tabs.contains(&active_tab) {
-                                ui.weak(format!(
-                                    "{} is open in a floating window.",
-                                    active_tab.label()
-                                ));
-                                if ui.button("Dock back here").clicked() {
-                                    self.undocked_tabs.remove(&active_tab);
-                                }
-                            } else {
-                                self.inspector_tab_contents(ui, active_tab, editable, &mut actions);
-                            }
-                        });
-                } else if self.uv.open && self.doc.as_ref().is_some_and(|doc| shows_uvs(doc.mode))
-                {
-                    self.view_and_uvs(ui, render_state, snap, editable, &mut actions);
-                } else {
-                    self.viewport(ui, render_state, snap, editable, &mut actions);
-                }
-            });
+            if ui.available_width() < STACK_BELOW {
+                // Too narrow for a side panel: the inspector above the view.
+                responsive::split(ui, STACK_BELOW, 0.28, |ui, pane| {
+                    if pane == 0 {
+                        self.inspector_side(ui, editable, &mut actions);
+                    } else {
+                        self.view_side(ui, render_state, snap, editable, &mut actions);
+                    }
+                });
+                return;
+            }
+            let mut open = self.inspector_open;
+            axcenity_editor_kit::panels::panel(
+                ui,
+                axcenity_editor_kit::panels::Edge::Right,
+                "studio inspector",
+                &mut open,
+                |ui| self.inspector_side(ui, editable, &mut actions),
+            );
+            self.inspector_open = open;
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE)
+                .show(ui, |ui| {
+                    self.view_side(ui, render_state, snap, editable, &mut actions)
+                });
         });
 
         // Floating windows for any undocked inspector tabs.
@@ -1171,6 +1139,94 @@ impl ModelStudio {
         self.validation_bar(ui, editable);
 
         actions
+    }
+
+    /// The side panel: its icon tabs (each can be undocked into a window)
+    /// and the active tab's contents.
+    fn inspector_side(
+        &mut self,
+        ui: &mut egui::Ui,
+        editable: bool,
+        actions: &mut Vec<StudioAction>,
+    ) {
+        // Clean icon tab bar along the top edge of the inspector,
+        // with an undock/pop-out button per tab.
+        ui.horizontal(|ui| {
+            for tab in InspectorTab::ALL {
+                let undocked = self.undocked_tabs.contains(&tab);
+                let tip = if undocked {
+                    format!("{} (undocked — click to dock back)", tab.label())
+                } else {
+                    tab.label().to_owned()
+                };
+                if widgets::icon_button(
+                    ui,
+                    tab.icon(),
+                    &tip,
+                    !undocked && self.inspector_tab == tab,
+                )
+                .clicked()
+                {
+                    self.undocked_tabs.remove(&tab);
+                    self.inspector_tab = tab;
+                }
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let current = self.inspector_tab;
+                let is_undocked = self.undocked_tabs.contains(&current);
+                if widgets::icon_button(
+                    ui,
+                    icons::ARROW_SQUARE_OUT,
+                    if is_undocked {
+                        "Dock this inspector tab back into the side panel"
+                    } else {
+                        "Undock this inspector tab into a floating window (multi-monitor friendly)"
+                    },
+                    is_undocked,
+                )
+                .clicked()
+                {
+                    if is_undocked {
+                        self.undocked_tabs.remove(&current);
+                    } else {
+                        self.undocked_tabs.insert(current);
+                    }
+                }
+            });
+        });
+        ui.separator();
+        let active_tab = self.inspector_tab;
+        egui::ScrollArea::vertical()
+            .id_salt(("studio side", active_tab))
+            .show(ui, |ui| {
+                if self.undocked_tabs.contains(&active_tab) {
+                    ui.weak(format!(
+                        "{} is open in a floating window.",
+                        active_tab.label()
+                    ));
+                    if ui.button("Dock back here").clicked() {
+                        self.undocked_tabs.remove(&active_tab);
+                    }
+                } else {
+                    self.inspector_tab_contents(ui, active_tab, editable, actions);
+                }
+            });
+    }
+
+    /// The 3D view, with the UV editor beside it when that's open.
+    fn view_side(
+        &mut self,
+        ui: &mut egui::Ui,
+        render_state: Option<&RenderState>,
+        snap: Snap,
+        editable: bool,
+        actions: &mut Vec<StudioAction>,
+    ) {
+        if self.uv.open && self.doc.as_ref().is_some_and(|doc| shows_uvs(doc.mode)) {
+            self.view_and_uvs(ui, render_state, snap, editable, actions);
+        } else {
+            self.viewport(ui, render_state, snap, editable, actions);
+        }
     }
 
     /// Renders the contents of one inspector tab (either docked or in a
@@ -1429,13 +1485,15 @@ impl ModelStudio {
             }
             if matches!(doc.mode, Mode::Armature | Mode::Weights | Mode::Pose) {
                 let mut step = doc.mode;
+                // One control of three buttons: wrap it whole.
+                responsive::room_for(ui, 310.0);
                 let (changed, _) = widgets::segmented_tips(
                     ui,
                     &mut step,
                     &[
-                        (Mode::Armature, Some(icons::BONE), "Bones"),
-                        (Mode::Weights, Some(icons::DROP_HALF), "Weights"),
-                        (Mode::Pose, Some(icons::PERSON_SIMPLE_RUN), "Pose"),
+                        (Mode::Armature, Some(icons::BONE), "1 Skeleton"),
+                        (Mode::Weights, Some(icons::DROP_HALF), "2 Weights"),
+                        (Mode::Pose, Some(icons::PERSON_SIMPLE_RUN), "3 Test Pose"),
                     ],
                     &RIG_TIPS,
                 );
@@ -1572,6 +1630,18 @@ impl ModelStudio {
                 .clicked()
             {
                 self.uv.open = !self.uv.open;
+            }
+            if self.doc.is_some() {
+                ui.separator();
+                let mut panels = axcenity_editor_kit::panels::Panels {
+                    right: self.inspector_open,
+                    ..Default::default()
+                };
+                panels.toggles(
+                    ui,
+                    &[(axcenity_editor_kit::panels::Edge::Right, "the settings")],
+                );
+                self.inspector_open = panels.right;
             }
         });
     }

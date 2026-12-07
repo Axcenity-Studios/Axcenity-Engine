@@ -62,6 +62,11 @@ impl AnimationStudio {
         self.machine.doc.as_mut().expect("a state machine is open")
     }
 
+    /// Shows the open state machine's Graph view (Logic opens on Rules).
+    pub fn show_graph(&mut self) {
+        self.machine.graph = true;
+    }
+
     /// Turns on the graph's "show every wire" (the eye button) of the open
     /// state machine, if one is open.
     pub fn show_all_wires(&mut self) {
@@ -446,6 +451,15 @@ impl AnimationStudio {
     }
 
     /// The open clip's tracks.
+    /// The open clip's playhead.
+    pub fn playhead(&self) -> Option<f64> {
+        match &self.clip.doc {
+            Some(Clip::Property(doc)) => Some(doc.playhead),
+            Some(Clip::Take(doc)) => Some(doc.playhead),
+            None => None,
+        }
+    }
+
     pub fn open_tracks(&self) -> Vec<PropertyTrack> {
         match &self.clip.doc {
             Some(Clip::Property(doc)) => doc.file.tracks.clone(),
@@ -600,5 +614,17 @@ impl AnimationStudio {
             output,
             &mut actions,
         );
+    }
+}
+
+impl AnimationStudio {
+    /// Goes to Logic as its header button does.
+    pub fn show_logic(&mut self) {
+        self.view = View::StateMachine;
+    }
+
+    /// Whether Logic (the state machine view) is showing.
+    pub fn showing_logic(&self) -> bool {
+        self.view == View::StateMachine
     }
 }

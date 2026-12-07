@@ -25,6 +25,10 @@ pub(super) struct Stage {
     made_for: Option<(Vec<BoneTransform>, Vec<Option<Value>>)>,
     /// Every model it needs was loaded when it was last posed.
     complete: bool,
+    /// Where each other part was when the copy was taken: one the
+    /// Animators move from there (an accessory hung from the body's
+    /// socket, a held prop) is placed in the preview as they place it.
+    taken: Vec<(InstanceId, Vec<Option<Value>>)>,
 }
 
 impl Stage {
@@ -72,12 +76,23 @@ impl Stage {
         {
             let _ = world.set_parent(id, Some(root));
         }
+        let taken = world
+            .descendants_iter(world.workspace())
+            .filter(|&id| id != root)
+            .filter(|&id| {
+                world
+                    .get(id)
+                    .is_some_and(|i| matches!(i.class(), ClassName::MeshPart | ClassName::Part))
+            })
+            .map(|id| (id, place_of(&world, id)))
+            .collect();
         Stage {
             root,
             world,
             animators: Animators::new(),
             made_for: None,
             complete: false,
+            taken,
         }
     }
 
@@ -134,6 +149,18 @@ impl Stage {
                 }
             }
         }
+        // Parts the Animators moved (sockets): where they put them.
+        for (part, taken) in &self.taken {
+            let now = place_of(&self.world, *part);
+            if now == *taken || posed.get(*part).is_none() {
+                continue;
+            }
+            for (name, value) in PLACE.iter().zip(now) {
+                if let Some(value) = value {
+                    let _ = posed.set_property(*part, name, value);
+                }
+            }
+        }
         self.animators
             .poses()
             .iter()
@@ -152,4 +179,12 @@ impl Stage {
             .map(str::to_owned)
             .collect()
     }
+}
+
+/// Where `part` is in `world`: its Size, Position and Orientation.
+fn place_of(world: &World, part: InstanceId) -> Vec<Option<Value>> {
+    PLACE
+        .iter()
+        .map(|name| world.get(part).and_then(|i| i.property(name)).cloned())
+        .collect()
 }
