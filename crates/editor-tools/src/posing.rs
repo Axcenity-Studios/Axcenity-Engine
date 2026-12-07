@@ -41,7 +41,8 @@ mod tree;
 pub use controls::{Control, ControlKind, controls};
 pub use regions::{Region, region_bones, regions, short_name};
 pub use tree::{
-    BoneStep, Folds, RegionRow, bone_path, bone_row, bone_rows, fold_toggle, region_header, step_from,
+    BoneStep, Folds, RegionRow, bone_path, bone_row, bone_rows, fold_toggle, region_header,
+    step_from,
 };
 #[cfg(test)]
 use tree::{OPEN_LEVELS, TreeRow, named_parents};
@@ -1256,6 +1257,30 @@ impl Poser {
             }
             out.event = Some(BoneEvent::Select(bone));
         }
+        // [ and ] walk the tree: the bone above, the first bone under.
+        if response.hovered()
+            && self.drag.is_none()
+            && let Some(bone) = self.selected
+        {
+            use crate::shortcuts::{Action, pressed};
+            let step = ui.input(|input| {
+                if pressed(input, Action::ParentBone) {
+                    Some(BoneStep::Parent)
+                } else if pressed(input, Action::ChildBone) {
+                    Some(BoneStep::Child)
+                } else {
+                    None
+                }
+            });
+            if let Some(to) = step.and_then(|step| {
+                step_from(skeleton.rig, bone, step, |b| {
+                    skeleton.posable(b) && visible[b]
+                })
+            }) {
+                self.click(to, false);
+                out.event = Some(BoneEvent::Select(to));
+            }
+        }
         // Right-click a joint to pin or unpin it.
         if response.secondary_clicked() {
             self.menu = out.hovered;
@@ -1359,6 +1384,30 @@ impl Poser {
             painter.line_segment(
                 line,
                 egui::Stroke::new(3.0_f32, egui::Color32::from_white_alpha(220)),
+            );
+        }
+        // The bone under the mouse is named (unless every name shows), so
+        // a beginner knows what a click will pick.
+        if !(interaction.show_bones && interaction.show_bone_names)
+            && let Some(bone) = interaction.hovered
+            && let Some((start, _)) = shown(Some(bone))
+            && let Some(at) = screen.point(start)
+        {
+            let name = &skeleton.rig.bones[bone].name;
+            let font = egui::FontId::proportional(theme::type_scale::CAPTION);
+            let galley = painter.layout_no_wrap(name.clone(), font, egui::Color32::WHITE);
+            let rect = egui::Align2::LEFT_BOTTOM
+                .anchor_size(at + egui::vec2(8.0, -6.0), galley.size())
+                .expand2(egui::vec2(4.0, 2.0));
+            painter.rect_filled(
+                rect,
+                theme::radius::CONTROL,
+                egui::Color32::from_black_alpha(170),
+            );
+            painter.galley(
+                rect.min + egui::vec2(4.0, 2.0),
+                galley,
+                egui::Color32::WHITE,
             );
         }
         if interaction.show_bones {

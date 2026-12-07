@@ -228,17 +228,30 @@ impl ModelStudio {
         done
     }
 
-    /// Add Bone: a bone standing up from the 3D cursor, a tenth of the
-    /// model's size long, inside the active bone. One undo step.
+    /// Add Bone: a bone standing up from the 3D cursor, a quarter of the
+    /// model's largest side long (so it shows beside the mesh, not lost in
+    /// it), inside the active bone. The first bone, with the cursor where
+    /// it starts, stands at the middle of the model's base instead. One
+    /// undo step.
     pub fn add_bone(&mut self) -> Option<usize> {
         let parent = self.active_bone();
         let cursor = self.moves.cursor;
         let doc = self.doc.as_mut()?;
         let (min, max) = bounds(doc);
-        let length = ((max - min).length() * 0.1).max(0.05);
+        let length = ((max - min).max_element() * 0.25).max(0.05);
+        let first = doc
+            .model
+            .armature
+            .as_ref()
+            .is_none_or(|a| a.bones.is_empty());
+        let head = if first && cursor == Vec3::ZERO && min.cmple(max).all() {
+            Vec3::new((min.x + max.x) * 0.5, min.y, (min.z + max.z) * 0.5)
+        } else {
+            cursor
+        };
         let mut added = None;
         doc.edit_armature("Add Bone", |armature, _| {
-            added = Some(armature.add_bone("Bone", cursor, cursor + Vec3::Y * length, parent));
+            added = Some(armature.add_bone("Bone", head, head + Vec3::Y * length, parent));
             true
         });
         self.rig.bone = added;

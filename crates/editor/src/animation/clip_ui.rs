@@ -784,6 +784,23 @@ impl AnimationStudio {
         let Some((rig, pose, selection)) = self.posed_skeleton(assets) else {
             return;
         };
+        // Where the picked bone is in the skeleton: the bones above it to
+        // click, and those under it.
+        if let Some(&bone) = selection.first() {
+            let picked = posing::bone_path(ui, &rig, bone, |_| true);
+            ui.weak("[ and ] in the preview: the bone above, the bone under")
+                .on_hover_text("Shortcuts you can change in Settings > Shortcuts");
+            if let Some(picked) = picked {
+                match &self.clip.doc {
+                    Some(Clip::Take(_)) => self.clip.bones.click(picked, false),
+                    _ => {
+                        self.clip.objects.bones.click(picked, false);
+                        self.clip.objects.select_bone(Some(picked));
+                    }
+                }
+            }
+            ui.separator();
+        }
         if !posing::hands::hands(&rig).is_empty() {
             // Selecting a bone of a hand shows that hand.
             if let Some(Some(Region::Hand(side))) = selection

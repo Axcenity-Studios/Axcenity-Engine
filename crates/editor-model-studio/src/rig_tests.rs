@@ -451,3 +451,21 @@ fn snapshot_of_weights_mode() {
     studio.view.look_from(0.0, 5.0, 1.0);
     snapshot(&mut studio, &folder, "model-studio-weights.png");
 }
+
+/// The first Add Bone, with the cursor where it starts, stands at the
+/// middle of the model's base, a quarter of its height long: big enough
+/// to see and grab beside a character.
+#[test]
+fn the_first_bone_stands_at_the_models_base_and_is_big_enough_to_see() {
+    let mut studio = studio_with(StudioDoc::new(String::new(), humanoid_doc(), false));
+    studio.doc.as_mut().unwrap().set_mode(Mode::Armature);
+    let (min, max) = crate::view::bounds(studio.doc.as_ref().unwrap());
+    let bone = studio.add_bone().unwrap();
+    let armature = studio.doc.as_ref().unwrap().model.armature.clone().unwrap();
+    let b = &armature.bones[bone];
+    let base = Vec3::new((min.x + max.x) * 0.5, min.y, (min.z + max.z) * 0.5);
+    assert!(b.head.abs_diff_eq(base, 1e-4), "{:?} vs {base:?}", b.head);
+    let length = b.tail().distance(b.head);
+    let size = (max - min).max_element();
+    assert!((length - size * 0.25).abs() < 1e-3, "{length} of {size}");
+}
