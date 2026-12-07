@@ -34,6 +34,9 @@ pub use axcenity_core::sound::SoundAction;
 
 mod built_in;
 mod effects;
+mod weather;
+
+pub use weather::{Strike, WeatherLayers};
 
 use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
@@ -156,6 +159,10 @@ pub struct GameAudio {
     /// How far out of doors the listener is, and the way out
     /// ([`set_outside`](Self::set_outside)).
     outside: Outside,
+    /// The weather heard, and the thunder still to hand on
+    /// ([`set_weather`](Self::set_weather)).
+    weather: WeatherLayers,
+    strikes: Vec<Strike>,
     /// Tests: opens the output in place of the device.
     #[cfg(test)]
     open: Option<fn() -> Result<AudioEngine, AudioError>>,
@@ -189,7 +196,9 @@ impl GameAudio {
                     | SoundAction::PlayOnce { .. }
                     | SoundAction::PlayAt { .. }
             )
-        }) || sounds(world).any(|(_, sound)| SoundProperties::of(sound).playing);
+        }) || sounds(world).any(|(_, sound)| SoundProperties::of(sound).playing)
+            || self.weather.audible()
+            || !self.strikes.is_empty();
         if self.engine.is_none() && wants_sound && !self.failed {
             #[cfg(test)]
             let opened = self.open.map_or_else(AudioEngine::new, |open| open());
@@ -212,6 +221,8 @@ impl GameAudio {
         engine.walls.clone_from(&self.walls);
         engine.auto_reverb = self.auto_reverb;
         engine.outside = self.outside;
+        engine.weather = self.weather;
+        engine.strikes.append(&mut self.strikes);
         engine.set_listener(listener);
         for action in actions {
             if let Err(err) = engine.apply(action, world, assets) {
@@ -247,6 +258,24 @@ impl GameAudio {
     /// Applied from the next update.
     pub fn set_outside(&mut self, share: f32, way: Vector3) {
         self.outside = Outside::new(share, way);
+    }
+
+    /// The weather heard where the listener is (`sim::WeatherSounds`): how
+    /// hard the rain, falling snow and wind are, 0 to 1, and the thunder of
+    /// the flashes since the last call. It plays like an outdoor bed,
+    /// through [`set_outside`](Self::set_outside). Applied from the next
+    /// update.
+    pub fn set_weather(
+        &mut self,
+        layers: WeatherLayers,
+        thunder: impl IntoIterator<Item = Strike>,
+    ) {
+        self.weather = layers;
+        self.strikes.extend(thunder);
+        // Thunder the output never opened for isn't kept piling up.
+        if self.failed {
+            self.strikes.clear();
+        }
     }
 
     /// Moves the listener without starting or stopping anything. Used after
@@ -599,6 +628,8 @@ pub struct AudioEngine<B: Backend = DefaultBackend> {
     listener: ListenerHandle,
     /// Where the listener is, to find the ReverbZone it's in.
     listener_position: Vector3,
+    /// The listener's right, to pan thunder.
+    listener_right: [f32; 3],
     sounds: HashMap<InstanceId, Playback>,
     decoded: HashMap<String, StaticSoundData>,
     /// Sounds that ended, or couldn't be played, while `Playing` was still
@@ -621,11 +652,39 @@ pub struct AudioEngine<B: Backend = DefaultBackend> {
     auto_reverb: Option<(Reverb, f64)>,
     /// How far out of doors the listener is ([`GameAudio::set_outside`]).
     outside: Outside,
+    /// The weather heard ([`GameAudio::set_weather`]), the thunder to
+    /// start, and what plays it once anything is heard.
+    weather: WeatherLayers,
+    strikes: Vec<Strike>,
+    weather_bed: Option<WeatherBed>,
     /// A file heard on its own, from no Sound ([`AudioEngine::play_file`]).
     file: Option<StaticSoundHandle>,
     /// Sounds played at a place, belonging to no Sound
     /// ([`SoundAction::PlayAt`]), oldest first, until they end.
     one_shots: Vec<OneShot>,
+}
+
+/// The weather's sound ([`weather`]), on a spatial track of its own heard
+/// like an outdoor bed.
+struct WeatherBed {
+    control: weather::WeatherControl,
+    track: SpatialTrackHandle,
+    muffler: FilterHandle,
+    /// The gain and cutoff it was last turned to.
+    heard: (f32, f64),
+    /// The SoundGroup it plays through, and its tracks' generation.
+    group: Option<InstanceId>,
+    generation: u64,
+}
+
+/// The SoundGroup named `Weather` in SoundService, which the weather plays
+/// through if there is one (so the Mixer and a volume slider reach it).
+fn weather_group(world: &World) -> Option<InstanceId> {
+    world.descendants_iter(world.sound_service()).find(|&id| {
+        world
+            .get(id)
+            .is_some_and(|i| i.class() == ClassName::SoundGroup && i.name() == "Weather")
+    })
 }
 
 /// A sound [`SoundAction::PlayAt`] started, with the track it plays on.
@@ -681,6 +740,7 @@ where
             manager,
             listener,
             listener_position: Vector3::default(),
+            listener_right: [1.0, 0.0, 0.0],
             sounds: HashMap::new(),
             decoded: HashMap::new(),
             settled: HashSet::new(),
@@ -700,6 +760,9 @@ where
             walls: HashMap::new(),
             auto_reverb: None,
             outside: Outside::default(),
+            weather: WeatherLayers::default(),
+            strikes: Vec::new(),
+            weather_bed: None,
             file: None,
             one_shots: Vec::new(),
         })
@@ -770,6 +833,7 @@ where
     pub fn set_listener(&mut self, listener: Listener) {
         let [x, y, z] = listener.position;
         self.listener_position = Vector3::new(x, y, z);
+        self.listener_right = cross(listener.forward, listener.up);
         let tween = Tween::default();
         self.listener
             .set_position(mint_vec(listener.position), tween);
@@ -904,6 +968,103 @@ where
             self.sync_one(id, wanted, assets, update);
         }
         self.attenuate();
+        self.sync_weather(world, update);
+    }
+
+    /// Plays the weather ([`GameAudio::set_weather`]): starts its track the
+    /// first time anything is heard, then sets how hard each layer is,
+    /// hands on the thunder, and turns it to how the outdoors is heard from
+    /// where the listener is, as an outdoor bed.
+    fn sync_weather(&mut self, world: &World, update: &mut AudioUpdate) {
+        let strikes = std::mem::take(&mut self.strikes);
+        // Its SoundGroup's tracks were built again: start over on the new.
+        let group = weather_group(world).filter(|group| self.buses.contains_key(group));
+        let generation = self.generation_for(group);
+        if self
+            .weather_bed
+            .as_ref()
+            .is_some_and(|bed| (bed.group, bed.generation) != (group, generation))
+        {
+            self.weather_bed = None;
+        }
+        if self.weather_bed.is_none() && (self.weather.audible() || !strikes.is_empty()) {
+            match self.start_weather(group, generation) {
+                Ok(bed) => self.weather_bed = Some(bed),
+                Err(err) => {
+                    update.errors.push(err);
+                    return;
+                }
+            }
+        }
+        let outdoor_at = mint_vec(self.outside.position(self.listener_position));
+        let (gain, cutoff) = mix::muffle(self.outside.walls());
+        let Some(bed) = &mut self.weather_bed else {
+            return;
+        };
+        bed.control.params.set(self.weather);
+        let right = self.listener_right;
+        for strike in strikes {
+            let [x, z] = strike.way;
+            let side = right[0] * x + right[2] * z;
+            // The sound only ends when the bed goes, so this can't fail.
+            let _ = bed.control.strikes.send((strike, side));
+        }
+        let tween = Tween {
+            duration: ATTENUATION_GLIDE,
+            ..Tween::default()
+        };
+        bed.track.set_position(outdoor_at, tween);
+        if (amplitude_db(gain) - amplitude_db(bed.heard.0)).abs() > 0.05 {
+            bed.track.set_volume(Decibels(amplitude_db(gain)), tween);
+            bed.heard.0 = gain;
+        }
+        if cutoff != bed.heard.1 {
+            bed.muffler.set_cutoff(cutoff, tween);
+            bed.heard.1 = cutoff;
+        }
+    }
+
+    fn start_weather(
+        &mut self,
+        group: Option<InstanceId>,
+        generation: u64,
+    ) -> Result<WeatherBed, AudioError> {
+        let failed = |message: String| AudioError::Play {
+            sound_id: "weather".to_owned(),
+            message,
+        };
+        let heard = mix::muffle(self.outside.walls());
+        let mut builder = SpatialTrackBuilder::new()
+            .sound_capacity(1)
+            .attenuation_function(None)
+            .volume(Decibels(amplitude_db(heard.0)))
+            .spatialization_strength(SPATIALIZATION_STRENGTH);
+        let muffler = builder.add_effect(
+            FilterBuilder::new()
+                .mode(FilterMode::LowPass)
+                .cutoff(heard.1),
+        );
+        let position = mint_vec(self.outside.position(self.listener_position));
+        let mut track = match group.and_then(|group| self.buses.get_mut(&group)) {
+            Some(bus) => bus
+                .track
+                .add_spatial_sub_track(&self.listener, position, builder),
+            None => self
+                .manager
+                .add_spatial_sub_track(&self.listener, position, builder),
+        }
+        .map_err(|err| failed(err.to_string()))?;
+        let control = track
+            .play(weather::WeatherSynthData { seed: 0x5eed_1234 })
+            .map_err(|err| failed(err.to_string()))?;
+        Ok(WeatherBed {
+            control,
+            track,
+            muffler,
+            heard,
+            group,
+            generation,
+        })
     }
 
     /// How loud a spatial Sound is heard now, and its low-pass cutoff:
