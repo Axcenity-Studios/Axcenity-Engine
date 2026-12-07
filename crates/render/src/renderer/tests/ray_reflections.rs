@@ -4,7 +4,7 @@
 //! GPU without ray queries) frees the pass and draws as before.
 
 use super::*;
-use crate::RayTracedReflections;
+use crate::{RayTracedReflections, Weather};
 
 /// The frame size, square.
 const SIZE: u32 = 96;
@@ -169,4 +169,115 @@ fn without_ray_queries_they_are_off_with_a_note() {
     );
     assert!(renderer.scene.ray_reflections.is_none());
     assert_eq!(renderer.read_pixels(), before);
+}
+
+/// A white mirror wall standing on ground of `ground` color, seen from a
+/// little above, looking down at its foot: it mirrors the ground between.
+fn mirror_wall(ground: [f32; 3], sun: f32, ambient: f32) -> DrawList {
+    let block = |size: Vec3, position: Vec3, material: Material| DrawItem {
+        transform: Mat4::from_scale_rotation_translation(size, glam::Quat::IDENTITY, position),
+        material,
+        ..item(Shape::Block, Vec3::ZERO, 1.0)
+    };
+    let earth = block(
+        Vec3::new(60.0, 1.0, 60.0),
+        Vec3::new(0.0, -0.5, 0.0),
+        Material {
+            base_color: ground,
+            roughness: 0.9,
+            ..Material::default()
+        },
+    );
+    let wall = block(
+        Vec3::new(20.0, 8.0, 0.5),
+        Vec3::new(0.0, 4.0, -6.0),
+        Material {
+            base_color: [1.0; 3],
+            metalness: 1.0,
+            roughness: 0.0,
+            ..Material::default()
+        },
+    );
+    let mut list = list_of(vec![earth, wall]);
+    list.camera = Camera {
+        position: Vec3::new(0.0, 3.0, 6.0),
+        look_at: Vec3::new(0.0, 1.0, -6.0),
+        fov_y_degrees: 50.0,
+    };
+    list.sun.direction = Vec3::new(0.3, 1.0, 0.5).normalize();
+    list.sun.intensity = sun;
+    list.ambient.intensity = ambient;
+    list.shadows.enabled = false;
+    list
+}
+
+/// The ground in front of the wall, and the wall's foot mirroring it, as
+/// the sum of their red, green and blue.
+fn ground_and_mirrored(renderer: &mut TextureRenderer, list: &DrawList) -> (u32, u32) {
+    renderer.render(list).unwrap();
+    let pixels = renderer.read_pixels();
+    let at = |point: Vec3| {
+        let (x, y) = on_screen(list, point);
+        let at = (y as usize * SIZE as usize + x as usize) * 4;
+        pixels[at..at + 3]
+            .iter()
+            .map(|&c| u32::from(c))
+            .sum::<u32>()
+    };
+    (
+        at(Vec3::new(0.0, 0.0, -2.0)),
+        at(Vec3::new(0.0, 0.6, -5.74)),
+    )
+}
+
+/// Paul's Overgrown Street feedback (2026-12-07): a glossy picket fence
+/// was black at its foot. Rays don't give the hit's normal, and the ground
+/// a nearly level ray met was lit as if it faced back along the ray,
+/// upright and away from the sun.
+#[test]
+fn a_mirror_wall_shows_the_sunlit_ground_at_its_foot() {
+    let Some((device, queue)) = ray_test_device() else {
+        return skipped();
+    };
+    let list = mirror_wall([0.3; 3], 1.0, 0.0);
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    renderer.set_graphics(&reflections(RayTracedReflections::Off));
+    let (_, probes) = ground_and_mirrored(&mut renderer, &list);
+    renderer.set_graphics(&reflections(RayTracedReflections::High));
+    let (ground, mirrored) = ground_and_mirrored(&mut renderer, &list);
+    assert!(renderer.scene.ray_reflections.is_some());
+    eprintln!("ground {ground}, mirrored {mirrored} (probes {probes})");
+    assert!(ground > 60, "the ground is lit: {ground}");
+    assert!(
+        mirrored > probes + 40 && mirrored * 10 > ground * 6,
+        "the wall mirrors the sunlit ground: {mirrored} vs {ground}"
+    );
+}
+
+/// The same fence in the snow: the rays have no snow, so they found the
+/// dark earth under it. A mirror wall on dark ground under whole snow
+/// cover shows the snow in front of it.
+#[test]
+fn a_glossy_wall_in_the_snow_mirrors_the_snow_not_the_earth_under_it() {
+    let Some((device, queue)) = ray_test_device() else {
+        return skipped();
+    };
+    let mut list = mirror_wall([0.04, 0.03, 0.02], 1.0, 0.3);
+    list.weather = Weather {
+        wetness: 0.0,
+        snow: 1.0,
+        ..Weather::default()
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    renderer.set_graphics(&reflections(RayTracedReflections::High));
+    let (snow, mirrored) = ground_and_mirrored(&mut renderer, &list);
+    assert!(renderer.scene.ray_reflections.is_some());
+    list.weather = Weather::default();
+    let (earth, mirrored_earth) = ground_and_mirrored(&mut renderer, &list);
+    eprintln!("snow {snow}, mirrored {mirrored}; earth {earth}, mirrored {mirrored_earth}");
+    assert!(snow > earth + 200, "the ground is snowy: {snow} vs {earth}");
+    assert!(
+        mirrored > mirrored_earth + 60 && mirrored * 10 > snow * 9,
+        "the wall mirrors the snow, not the dark earth: {mirrored} vs {mirrored_earth}, snow {snow}"
+    );
 }

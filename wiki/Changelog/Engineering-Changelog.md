@@ -13,6 +13,7 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 
 ## 2026-12-07
 
+- **Ray traced reflections guess what a hit faces and see the snow** (`ray_reflections.wgsl` `reflect_hit_facing`, `reflect_hit_snow`; `renderer/ray_reflections.rs` `FRAME_BINDINGS` adds the weather field; Paul's Overgrown Street feedback: a glossy fence in the snow looked like black glass at its foot, and the reflection's edge moved with the camera): a ray going down lights its hit as facing up and lays the snow on it, one level or rising as a wall facing back; the weight fades over the far half of the ray tracing distance and the last 30% of a ray's length. Tests: `a_mirror_wall_shows_the_sunlit_ground_at_its_foot`, `a_glossy_wall_in_the_snow_mirrors_the_snow_not_the_earth_under_it`.
 - **No room reverb under open sky; trees aren't walls** (`sim/src/acoustics.rs` `sky`, `STEEP`, `SKY`; `sim/src/occlusion.rs` `cast_past_plants`; Paul's Overgrown Street feedback: the street sounded indoors): the open-air rays are cast whenever AutoReverb is on, and the share of the steep ones reaching open air fades the room reverb out (10% to 30%); acoustic and occlusion rays pass through plants (`RayHit::plant`) by starting again past them. Test: `a_street_under_open_sky_has_no_room_reverb`.
 
 ## 2026-12-06

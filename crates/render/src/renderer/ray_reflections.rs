@@ -36,6 +36,12 @@ pub(super) struct RayReflectionUniform {
 /// Bytes a traced pixel takes: rgb and its weight as half floats.
 const PIXEL_BYTES: u64 = 8;
 
+/// The frame's bindings the pass reads: ray traced GI's
+/// (`ray_gi::FRAME_BINDINGS`), and the weather field (19), for the snow on
+/// what the rays hit. Seven storage buffers with the pass's own and the
+/// cut-outs', under the default eight.
+pub(super) const FRAME_BINDINGS: [u32; 9] = [0, 1, 2, 3, 10, 11, 12, 16, 19];
+
 /// The pass's pipeline and buffers.
 pub(super) struct RayReflections {
     /// The frame's bindings the pass reads, as a compute pass sees them,
@@ -55,7 +61,7 @@ pub(super) struct RayReflections {
 
 impl RayReflections {
     /// `frame_entries` are the frame's bindings; those the pass reads (as
-    /// ray traced GI's, `ray_gi::FRAME_BINDINGS`) are made visible to it.
+    /// ray traced reflections' own, [`FRAME_BINDINGS`]) are made visible to it.
     /// Holds what's traced for a scene of `scene_size` at `downscale`.
     pub(super) fn new(
         device: &wgpu::Device,
@@ -64,7 +70,7 @@ impl RayReflections {
     ) -> Self {
         let compute_entries: Vec<_> = frame_entries
             .iter()
-            .filter(|entry| super::ray_gi::FRAME_BINDINGS.contains(&entry.binding))
+            .filter(|entry| FRAME_BINDINGS.contains(&entry.binding))
             .map(|entry| wgpu::BindGroupLayoutEntry {
                 visibility: entry.visibility | wgpu::ShaderStages::COMPUTE,
                 ..*entry
