@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Step through a skeleton with [ and ], and see which bone you'll pick"
+details = "In the Animation tab, [ and ] over the preview pick the bone above the picked one and the first bone under it. The settings start with the picked bone's path: click any bone above it, or pick one of the bones under it from a menu. The bone under the mouse is named beside it, so you know what a click will pick. In the Model Studio's Rig, the first Add Bone now stands at the middle of the model's base and is a quarter of the model's size, so it's easy to see and grab instead of tiny inside the mesh."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = [860]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

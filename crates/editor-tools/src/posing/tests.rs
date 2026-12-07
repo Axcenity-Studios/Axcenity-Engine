@@ -1370,3 +1370,101 @@ fn a_skeleton_shown_on_a_reshaped_body_is_drawn_and_reached_where_it_is_shown() 
         "wrong length: not shown"
     );
 }
+
+#[test]
+fn brackets_step_up_and_down_the_tree_and_siblings_go_round() {
+    let model = humanoid();
+    let rig = model.rig.as_ref().unwrap();
+    let find = |name: &str| rig.bones.iter().position(|b| b.name == name).unwrap();
+    let all = |_| true;
+    let upper = find("LeftUpperArm");
+    let lower = find("LeftLowerArm");
+    assert_eq!(step_from(rig, lower, BoneStep::Parent, all), Some(upper));
+    assert_eq!(step_from(rig, upper, BoneStep::Child, all), Some(lower));
+    // A bone that can't be picked is stepped over, to the one above it.
+    let shoulder = rig.bones[upper].parent.unwrap();
+    let above_shoulder = rig.bones[shoulder].parent.unwrap();
+    assert_eq!(
+        step_from(rig, upper, BoneStep::Parent, |b| b != shoulder),
+        Some(above_shoulder)
+    );
+    // The legs are siblings under the hips: Next goes round.
+    let left = find("LeftUpperLeg");
+    let next = step_from(rig, left, BoneStep::Next, all).unwrap();
+    assert_eq!(rig.bones[next].parent, rig.bones[left].parent);
+    let mut at = left;
+    let mut seen = 0;
+    loop {
+        at = step_from(rig, at, BoneStep::Next, all).unwrap();
+        seen += 1;
+        if at == left || seen > 10 {
+            break;
+        }
+    }
+    assert_eq!(at, left, "Next comes back round");
+    assert_eq!(
+        step_from(rig, next, BoneStep::Previous, all),
+        Some(left),
+        "Previous undoes Next"
+    );
+    // The root has nothing above it.
+    let root = (0..rig.bones.len())
+        .find(|&b| rig.bones[b].parent.is_none())
+        .unwrap();
+    assert_eq!(step_from(rig, root, BoneStep::Parent, all), None);
+}
+
+/// ] over the preview picks the bone under the picked one, [ the one
+/// above, as a Select.
+#[test]
+fn bracket_keys_over_the_preview_pick_the_child_and_the_parent() {
+    let model = noodle();
+    let rig = model.rig.as_ref().unwrap();
+    let mut world = World::new();
+    let part = part(&mut world, &model);
+    let pose = rig.rest_pose();
+    let skeleton = Skeleton::on(&world, part, rig, &pose, &[]).unwrap();
+    let root = rig.bone("Root").unwrap();
+    let mid = rig.bone("Mid").unwrap();
+    let camera = camera_at(&model, skeleton.joints()[root], Vec3::ZERO);
+    let settings = PoseSettings::default();
+    let mut poser = Poser::default();
+    poser.click(root, false);
+    let ctx = theme::test_context();
+    let none = egui::Modifiers::NONE;
+    let key = |key| {
+        vec![
+            egui::Event::PointerMoved(egui::pos2(5.0, 5.0)),
+            egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ]
+    };
+    let hover = vec![egui::Event::PointerMoved(egui::pos2(5.0, 5.0))];
+    frame(&ctx, camera, &mut poser, &skeleton, &settings, hover, none);
+    let (done, _) = frame(
+        &ctx,
+        camera,
+        &mut poser,
+        &skeleton,
+        &settings,
+        key(egui::Key::CloseBracket),
+        none,
+    );
+    assert_eq!(poser.selected, Some(mid));
+    assert_eq!(done.event, Some(BoneEvent::Select(mid)));
+    frame(
+        &ctx,
+        camera,
+        &mut poser,
+        &skeleton,
+        &settings,
+        key(egui::Key::OpenBracket),
+        none,
+    );
+    assert_eq!(poser.selected, Some(root));
+}

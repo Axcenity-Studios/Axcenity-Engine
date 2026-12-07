@@ -268,6 +268,9 @@ pub enum Action {
     CutKeys,
     PasteKeys,
     FrameCurves,
+    /// Pick the bone above the picked one, or the first under it.
+    ParentBone,
+    ChildBone,
 
     // Graphs.
     DeleteNodes,
@@ -434,6 +437,8 @@ impl Action {
             CutKeys,
             PasteKeys,
             FrameCurves,
+            ParentBone,
+            ChildBone,
             DeleteNodes,
             DuplicateNodes,
             SelectAllNodes,
@@ -644,6 +649,8 @@ impl Action {
             CutKeys => keys![CMD X],
             PasteKeys => keys![CMD V],
             FrameCurves => keys![NONE F],
+            ParentBone => keys![NONE OpenBracket],
+            ChildBone => keys![NONE CloseBracket],
 
             DeleteNodes => keys![NONE Delete, NONE Backspace],
             DuplicateNodes => keys![CMD D],
@@ -757,7 +764,7 @@ impl Action {
             PlayPause | PreviousFrame | NextFrame | PreviousFrames | NextFrames | ClipStart
             | ClipEnd | PlayBackwards | LoopPlayback | MarkIn | MarkOut | ClearRange
             | PreviousEdit | NextEdit | KeySelected | DeleteKeys | CopyKeys | CutKeys
-            | PasteKeys | FrameCurves => Context::Animation,
+            | PasteKeys | FrameCurves | ParentBone | ChildBone => Context::Animation,
             DeleteNodes | DuplicateNodes | SelectAllNodes | ClearNodeSelection | FrameNodes
             | SearchNodes => Context::Graphs,
             AddToSelection | BoxSelect | Nudge | NudgeTen | CopyElements | PasteElements | Bold
@@ -846,6 +853,8 @@ impl Action {
             CutKeys => "Cut keys",
             PasteKeys => "Paste keys",
             FrameCurves => "Fit the curves in view, or frame the selected bone in the preview",
+            ParentBone => "Pick the bone above the picked one",
+            ChildBone => "Pick the first bone under the picked one",
             DeleteNodes => "Delete the selected nodes",
             DuplicateNodes => "Duplicate the selected nodes",
             SelectAllNodes => "Select every node",
