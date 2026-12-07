@@ -1182,7 +1182,7 @@ impl EditorApp {
     /// none, writes a new keyed clip to `assets/animations/<name>/<name>.anim.json`
     /// (a number added if taken), and puts an Animation named after the
     /// clip, playing it, in the Animator. Then the Animation tab opens the
-    /// clip with Record on.
+    /// clip with Auto Key on.
     pub(in crate::app) fn animate(&mut self, object: InstanceId) {
         if self.playing() {
             return;
@@ -1275,7 +1275,7 @@ impl EditorApp {
         );
         self.asset_browser.refresh();
         self.output.info(format!(
-            "Animating {object_name}: made the clip `{}`. Move it in the Animation tab with Record on; tick AutoPlay on its Animation to play it when Play starts.",
+            "Animating {object_name}: made the clip `{}`. Move it in the Animation tab: Auto Key keys it; tick AutoPlay on its Animation to play it when Play starts.",
             written.path
         ));
         self.animation.animated(

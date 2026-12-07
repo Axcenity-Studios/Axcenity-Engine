@@ -226,7 +226,7 @@ impl AnimationStudio {
     }
 
     /// What was done in a property clip's preview: a pick selects there; a
-    /// move is keyed with Record on, or shown until the playhead moves.
+    /// move is keyed with Auto Key on, or shown until the playhead moves.
     pub(super) fn preview_events(&mut self, events: Vec<PreviewEvent>) {
         if let Some(Clip::Property(doc)) = &mut self.clip.doc {
             for event in events {
@@ -244,7 +244,7 @@ impl AnimationStudio {
                     }
                     PreviewEvent::Edit(edits) => {
                         let objects = &self.clip.objects;
-                        doc.edit_from(edits, self.clip.record, |edit| objects.rest_value(edit));
+                        doc.edit_from(edits, self.clip.auto_key.0, |edit| objects.rest_value(edit));
                     }
                     PreviewEvent::SetPivot { id, offset } => {
                         self.written.push(StudioAction::SetPivot { id, offset });
@@ -257,7 +257,7 @@ impl AnimationStudio {
     }
 
     /// What's open's playback, the preview model ("Preview on…") or the
-    /// copy shown, Record, the buttons that show or hide the drawer and the
+    /// copy shown, the Preview-on line, the buttons that show or hide the drawer and the
     /// inspector, and the ⋯ menu. Returns what the ⋯ menu asked for.
     pub(super) fn clip_toolbar(
         &mut self,
@@ -275,11 +275,6 @@ impl AnimationStudio {
             match doc {
                 Clip::Take(doc) => {
                     doc.controls(ui, &self.files.models);
-                    record_toggle(
-                        ui,
-                        &mut self.clip.record,
-                        "On, turning a bone in the preview sets a key at the playhead",
-                    );
                     if ui
                         .selectable_label(
                             self.clip.pose.show_bones,
@@ -326,11 +321,6 @@ impl AnimationStudio {
                     {
                         objects.refresh(world);
                     }
-                    record_toggle(
-                        ui,
-                        &mut self.clip.record,
-                        "On, moving something in the preview sets a key at the playhead",
-                    );
                     if ui
                         .selectable_label(
                             self.clip.pose.show_bones,
@@ -492,7 +482,8 @@ impl AnimationStudio {
                         .show_posing(ui, render_state, assets, posed, height, bones);
                 match (event, &posing) {
                     (Some(posing::BoneEvent::Pose(bones)), Some(posing)) => {
-                        if let Err(problem) = doc.pose_bones(posing.rig(), &bones, self.clip.record)
+                        if let Err(problem) =
+                            doc.pose_bones(posing.rig(), &bones, self.clip.auto_key.0)
                         {
                             output.warning(problem);
                         }
@@ -559,7 +550,7 @@ impl AnimationStudio {
             }
             Some(Clip::Property(doc)) => {
                 let focus = self.clip.objects.focus();
-                doc.recording = self.clip.record;
+                doc.recording = self.clip.auto_key.0;
                 if doc.keys(ui, focus.as_ref())
                     && let Some(focus) = &focus
                 {
@@ -572,11 +563,11 @@ impl AnimationStudio {
         }
     }
 
-    /// A red frame around the preview while Record is on, so it's plain
+    /// A red frame around the preview while Auto Key is on, so it's plain
     /// that moving something there sets keys (as Unity tints its timeline).
     fn recording_frame(&self, ui: &egui::Ui, rect: egui::Rect) {
         let read_only = matches!(&self.clip.doc, Some(Clip::Property(doc)) if doc.read_only);
-        if !self.clip.record || self.clip.doc.is_none() || read_only {
+        if !self.clip.auto_key.0 || self.clip.doc.is_none() || read_only {
             return;
         }
         let color = theme::palette(ui.ctx()).error;
@@ -588,11 +579,11 @@ impl AnimationStudio {
         );
     }
 
-    /// One line above the timeline saying what moving something in the
-    /// preview does now: with Record on, that it sets a key (in red, like
-    /// the frame around the preview); with it off and a move not keyed yet,
-    /// that moving the playhead drops it, with a button that keys it. A
-    /// read-only clip, or Record off with nothing moved, shows nothing.
+    /// The keying row above the timeline: Auto Key, + Key Pose, and what
+    /// moving something in the preview does now. With Auto Key on it sets a
+    /// key (in red, like the frame around the preview); with it off and a
+    /// move not keyed yet, moving the playhead drops it, and a button keys
+    /// it. A read-only clip shows nothing.
     pub(super) fn key_status(&mut self, ui: &mut egui::Ui, assets: &Assets) {
         let palette = theme::palette(ui.ctx());
         let (playhead, unkeyed) = match &self.clip.doc {
@@ -600,34 +591,42 @@ impl AnimationStudio {
             Some(Clip::Property(doc)) if !doc.read_only => (doc.playhead, doc.unkeyed()),
             _ => return,
         };
-        if self.clip.record {
-            ui.label(
-                egui::RichText::new(format!(
-                    "{} Recording: moving something in the preview sets a key at {playhead:.2} s",
-                    icons::RECORD
-                ))
-                .color(palette.error),
-            )
-            .on_hover_text("Turn Record off in the toolbar to try moves without keying them");
-            return;
-        }
-        if !unkeyed {
-            return;
-        }
         let mut key = false;
+        let mut key_pose = false;
+        let auto_key = &mut self.clip.auto_key.0;
         responsive::toolbar(ui, |ui| {
-            ui.label(
-                egui::RichText::new(format!(
-                    "{} Not keyed yet: moving the playhead or pressing play drops this change.",
-                    icons::WARNING
-                ))
-                .color(palette.warning),
-            );
-            key = ui
-                .button(format!("{} Key it (K)", icons::KEY))
-                .on_hover_text("Keep the change as a key at the playhead")
+            auto_key_toggle(ui, auto_key);
+            key_pose = ui
+                .button(format!("{} Key Pose", icons::PLUS))
+                .on_hover_text(
+                    "Key the whole pose at the playhead: everything this clip animates, where the preview shows it now",
+                )
                 .clicked();
+            if *auto_key {
+                ui.label(
+                    egui::RichText::new(format!(
+                        "Moving something in the preview keys it at {playhead:.2} s"
+                    ))
+                    .color(palette.error),
+                )
+                .on_hover_text("Turn Auto Key off to try moves without keying them");
+            } else if unkeyed {
+                ui.label(
+                    egui::RichText::new(format!(
+                        "{} Not keyed yet: moving the playhead or pressing play drops this change.",
+                        icons::WARNING
+                    ))
+                    .color(palette.warning),
+                );
+                key = ui
+                    .button(format!("{} Key it (K)", icons::KEY))
+                    .on_hover_text("Keep the change as a key at the playhead")
+                    .clicked();
+            }
         });
+        if key_pose && let Err(problem) = self.key_pose(assets) {
+            ui.colored_label(palette.error, problem);
+        }
         if !key {
             return;
         }
@@ -646,6 +645,19 @@ impl AnimationStudio {
                 }
             }
             None => {}
+        }
+    }
+
+    /// Key Pose (the + Key Pose button): keys the whole pose at the playhead (see the clips'
+    /// `key_pose`). Returns how many things it keyed.
+    pub(super) fn key_pose(&mut self, assets: &Assets) -> Result<usize, String> {
+        match &mut self.clip.doc {
+            Some(Clip::Take(doc)) => doc.key_pose(assets),
+            Some(Clip::Property(doc)) => {
+                let objects = &self.clip.objects;
+                Ok(doc.key_pose(|edit| objects.rest_value(edit)))
+            }
+            None => Ok(0),
         }
     }
 
@@ -725,19 +737,19 @@ impl AnimationStudio {
     }
 }
 
-/// The Record toggle: red while on.
-fn record_toggle(ui: &mut egui::Ui, record: &mut bool, hover: &str) {
-    let text = format!("{} Record", icons::RECORD);
-    let text = if *record {
+/// The Auto Key toggle: red while on.
+fn auto_key_toggle(ui: &mut egui::Ui, auto_key: &mut bool) {
+    let text = format!("{} Auto Key", icons::RECORD);
+    let text = if *auto_key {
         egui::RichText::new(text).color(theme::palette(ui.ctx()).error)
     } else {
         egui::RichText::new(text)
     };
     if ui
-        .selectable_label(*record, text)
-        .on_hover_text(hover)
+        .selectable_label(*auto_key, text)
+        .on_hover_text("On, moving something or a bone in the preview sets a key at the playhead")
         .clicked()
     {
-        *record = !*record;
+        *auto_key = !*auto_key;
     }
 }

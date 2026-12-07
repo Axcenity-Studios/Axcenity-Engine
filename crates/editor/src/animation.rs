@@ -417,6 +417,15 @@ enum View {
     Sequencer,
 }
 
+/// Whether Auto Key is on: a newtype so it starts on.
+struct AutoKey(bool);
+
+impl Default for AutoKey {
+    fn default() -> Self {
+        Self(true)
+    }
+}
+
 /// The open clip, its preview, and which parts are shown.
 #[derive(Default)]
 struct ClipView {
@@ -424,8 +433,10 @@ struct ClipView {
     preview: Preview,
     hide_drawer: bool,
     hide_inspector: bool,
-    /// Moving something (or a bone) in the preview keys it.
-    record: bool,
+    /// Auto Key: moving something (or a bone) in the preview keys it at
+    /// the playhead. On to begin with; the choice is kept while the editor
+    /// runs.
+    auto_key: AutoKey,
     /// A take clip's bones in its preview: the selected one and its gizmo.
     bones: Poser,
     /// How both previews' gizmos snap and which axes they use, kept while
@@ -614,8 +625,6 @@ impl AnimationStudio {
     /// Writes what's open if it has changes (before Play, on Save).
     pub fn write_all(&mut self, project: &Path, output: &mut Output) -> Vec<StudioAction> {
         flush(&mut self.clip.doc, &mut self.machine.doc, project, output)
-            .into_iter()
-            .collect()
     }
 
     /// The undo steps for files written outside `show`, taken once.
@@ -698,7 +707,7 @@ impl AnimationStudio {
     /// Whether Record is on.
     #[cfg(test)]
     pub fn recording(&self) -> bool {
-        self.clip.record
+        self.clip.auto_key.0
     }
 
     /// Shows the state machine, as clicking it in the outline does.
@@ -1123,40 +1132,39 @@ fn asset_menu(ui: &mut egui::Ui, path: &str, pick: &mut Option<Pick>) {
     }
 }
 
-/// Writes the open clip and state machine, and returns a record of the
-/// clip edit (keyed or linked) if that write changed its file. State
-/// machine edits stay unrecorded.
+/// Writes the open clip and state machine, and returns an undo record for
+/// each whose file that write changed.
 fn flush(
     clip: &mut Option<Clip>,
     controller: &mut Option<Box<ControllerDoc>>,
     project: &Path,
     output: &mut Output,
-) -> Option<StudioAction> {
-    let mut record = None;
+) -> Vec<StudioAction> {
+    let mut records = Vec::new();
+    let mut record = |path: &str, written: std::io::Result<Option<(String, String)>>| match written
+    {
+        Ok(Some((before, after))) => records.push(StudioAction::RecordFile {
+            label: format!("Edit {}", axcenity_anim::files::clip_name(path)),
+            path: path.to_owned(),
+            before,
+            after,
+        }),
+        Ok(None) => {}
+        Err(err) => output.error(format!("Could not save `{path}`: {err}")),
+    };
     if let Some(clip) = clip {
         let path = clip.path().to_owned();
         let written = match clip {
             Clip::Take(doc) => doc.write(project),
             Clip::Property(doc) => doc.write(project),
         };
-        let result = written.map(|written| {
-            record = written.map(|(before, after)| StudioAction::RecordFile {
-                label: format!("Edit {}", axcenity_anim::files::clip_name(&path)),
-                path,
-                before,
-                after,
-            });
-        });
-        if let Err(err) = result {
-            output.error(format!("Could not save `{}`: {err}", clip.path()));
-        }
+        record(&path, written);
     }
-    if let Some(doc) = controller
-        && let Err(err) = doc.write(project)
-    {
-        output.error(format!("Could not save `{}`: {err}", doc.path));
+    if let Some(doc) = controller {
+        let written = doc.write(project);
+        record(&doc.path.clone(), written);
     }
-    record
+    records
 }
 
 fn remember(

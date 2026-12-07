@@ -43,6 +43,48 @@ impl PropertyDoc {
         }
     }
 
+    /// Key Pose (the + Key Pose button): keys, at the playhead, everything the clip animates where
+    /// the preview shows it now, and every move not keyed yet, so this frame holds the whole pose
+    /// whatever is keyed around it later. `rest` is as for [`Self::key_values_from`]. Returns how
+    /// many values it keyed.
+    pub fn key_pose(&mut self, rest: impl Fn(&EvaluatedProperty) -> Option<Vec<f32>>) -> usize {
+        if self.read_only {
+            return 0;
+        }
+        let Ok(mut values) = self.evaluated() else {
+            return 0;
+        };
+        if let Some(rig) = self.rig.clone() {
+            let pose = self.bone_pose(&rig);
+            let paths = bone_paths(&rig);
+            let mut bones: Vec<String> = self
+                .file
+                .tracks
+                .iter()
+                .map(|track| (&track.target, track.property))
+                .chain(self.pending.iter().map(|p| (&p.target, p.property)))
+                .filter(|(_, property)| *property == PropertyName::Bone)
+                .map(|(target, _)| target.clone())
+                .collect();
+            bones.sort();
+            bones.dedup();
+            for target in bones {
+                if let Some(transform) =
+                    find_bone(&rig, &paths, &target).and_then(|bone| pose.get(bone))
+                {
+                    values.push(EvaluatedProperty {
+                        target,
+                        property: PropertyName::Bone,
+                        value: bone_numbers(transform),
+                    });
+                }
+            }
+        }
+        self.playing = false;
+        self.key_values_from(&values, rest);
+        values.len()
+    }
+
     /// Key selected (K): keys the selected object's tracks, its pending
     /// moves, and where it is (Position and Orientation, or a UI element's
     /// Position and Size). With a bone selected, it keys the bones the
