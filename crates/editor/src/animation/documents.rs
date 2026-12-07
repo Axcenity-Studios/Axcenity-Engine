@@ -68,7 +68,23 @@ impl AnimationStudio {
     ) {
         if path.ends_with(axcenity_anim::CLIP_EXTENSION) {
             self.clip.objects.refresh(world);
+            // The same clip again (after undo or redo): it stays where it
+            // was looked at, the playhead, view and picked bone kept.
+            let same = self.clip_path().as_deref() == Some(path);
+            let old = if same { self.clip.doc.take() } else { None };
+            let bones = (self.clip.bones.selected, self.clip.objects.bones.selected);
             self.load_clip(project, assets, path, output);
+            if let Some(old) = old {
+                match (old, &mut self.clip.doc) {
+                    (Clip::Property(old), Some(Clip::Property(doc))) => doc.keep_view(&old),
+                    (Clip::Take(old), Some(Clip::Take(doc))) => {
+                        doc.playhead = old.playhead;
+                    }
+                    _ => {}
+                }
+                self.clip.bones.selected = bones.0;
+                self.clip.objects.bones.selected = bones.1;
+            }
         } else if path.ends_with(axcenity_anim::STATE_MACHINE_EXTENSION) {
             let preview = self
                 .machine

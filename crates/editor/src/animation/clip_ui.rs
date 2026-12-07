@@ -137,9 +137,16 @@ impl AnimationStudio {
                 "clip dope sheet",
                 &mut panels.bottom,
                 |ui| {
-                    egui::ScrollArea::vertical()
-                        .id_salt("clip timeline scroll")
-                        .show(ui, |ui| convert |= self.clip_timeline(ui, assets))
+                    // A keyed clip's dope sheet fills the panel and scrolls
+                    // its own rows under a ruler that stays put; a take's
+                    // timeline scrolls as a whole.
+                    if matches!(self.clip.doc, Some(Clip::Property(_))) {
+                        convert |= self.clip_timeline(ui, assets);
+                    } else {
+                        egui::ScrollArea::vertical()
+                            .id_salt("clip timeline scroll")
+                            .show(ui, |ui| convert |= self.clip_timeline(ui, assets));
+                    }
                 },
             );
             panels::panel(ui, Edge::Right, "clip inspector", &mut panels.right, |ui| {

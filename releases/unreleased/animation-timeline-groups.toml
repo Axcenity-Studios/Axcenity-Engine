@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "A dope sheet that groups a hand's fingers and keeps its ruler in view"
+details = "The dope sheet in the Animation tab now fills its panel: its ruler stays at the top while the tracks scroll under it, Ctrl+wheel zooms in on part of the clip, Shift+wheel pans, and F shows it all again. Tracks group by body region (Left hand, Spine and so on) or by object; a group of more than three folds into one row whose keys move all of its keys at once, and clicking its name opens it. Undo and redo no longer send the playhead back to the start or drop the picked bone."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

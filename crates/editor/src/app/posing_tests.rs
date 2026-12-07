@@ -606,9 +606,17 @@ fn making_keys_and_changing_their_easing_undo_and_redo_with_their_values_and_eas
     assert_eq!(values(&eased), values(&keyed), "only the easing changed");
 
     // Undo puts the Smooth keys back, file and open clip; redo Constant.
+    // The playhead and the picked bone stay where they were.
+    app.animation.set_playhead(0.6);
     app.undo();
     assert_eq!(read(&folder), keyed);
     assert_eq!(app.animation.open_tracks(), keyed.tracks);
+    assert_eq!(
+        app.animation.playhead(),
+        Some(0.6),
+        "undo keeps the playhead"
+    );
+    assert_eq!(app.animation.selected_bone_names(), ["Top"]);
     app.redo();
     assert_eq!(read(&folder), eased);
     assert_eq!(app.animation.open_tracks(), eased.tracks);

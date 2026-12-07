@@ -451,6 +451,15 @@ impl AnimationStudio {
     }
 
     /// The open clip's tracks.
+    /// The open clip's playhead.
+    pub fn playhead(&self) -> Option<f64> {
+        match &self.clip.doc {
+            Some(Clip::Property(doc)) => Some(doc.playhead),
+            Some(Clip::Take(doc)) => Some(doc.playhead),
+            None => None,
+        }
+    }
+
     pub fn open_tracks(&self) -> Vec<PropertyTrack> {
         match &self.clip.doc {
             Some(Clip::Property(doc)) => doc.file.tracks.clone(),
