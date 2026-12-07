@@ -321,7 +321,7 @@ impl PropertyDoc {
         if self.read_only {
             return false;
         }
-        let (delete, key, copy, cut, paste) = ui.input(|input| {
+        let (delete, key, copy, cut, paste, all) = ui.input(|input| {
             use crate::shortcuts::{Action, pressed};
             (
                 pressed(input, Action::DeleteKeys),
@@ -329,8 +329,17 @@ impl PropertyDoc {
                 pressed(input, Action::CopyKeys),
                 pressed(input, Action::CutKeys),
                 pressed(input, Action::PasteKeys),
+                pressed(input, Action::SelectAllKeys),
             )
         });
+        if all {
+            self.selected = self
+                .file
+                .tracks
+                .iter()
+                .flat_map(|track| track.keys.iter().map(|k| (track.id.clone(), k.id.clone())))
+                .collect();
+        }
         if copy || cut {
             self.copy();
         }

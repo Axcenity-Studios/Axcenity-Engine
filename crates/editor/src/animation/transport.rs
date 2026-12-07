@@ -245,30 +245,35 @@ pub fn keys_free(ctx: &egui::Context) -> bool {
         && !egui::Popup::is_any_open(ctx)
 }
 
-/// The transport keys pressed this frame, in order, taken so nothing else
-/// sees them. Call only while the clip should have them
-/// (`AnimationStudio::wants_transport_keys`). The Sequencer's own keys are
-/// left for others: see [`sequencer_keys`].
-pub fn keys(input: &mut egui::InputState) -> Vec<Command> {
-    take_keys(input, &BASE_KEYS)
-}
-
-/// [`keys`] and the Sequencer's own (AP5). Call only with the mouse over
-/// the Sequencer and [`keys_free`].
-pub fn sequencer_keys(input: &mut egui::InputState) -> Vec<Command> {
-    take_keys(input, &SEQUENCER_KEYS)
+/// A clip's transport keys pressed this frame, in order, taken so nothing
+/// else sees them. Call only while the clip should have them
+/// (`AnimationStudio::wants_transport_keys`). Up and Down are the previous
+/// and next key (toolkit P10: the Sequencer's edit-point keys, so both
+/// step the same way): apply those two with [`apply_with`] and the clip's
+/// key times. The Sequencer's other keys are left for others: see
+/// [`sequencer_keys`].
+pub fn clip_keys(input: &mut egui::InputState) -> Vec<Command> {
+    take_keys(input, &CLIP_KEYS)
 }
 
 // Shift+Left before Left: a plain key's pattern matches with Shift too.
-const BASE_KEYS: [Action; 7] = [
+const CLIP_KEYS: [Action; 9] = [
     Action::PreviousFrames,
     Action::NextFrames,
     Action::PlayPause,
+    Action::PreviousEdit,
+    Action::NextEdit,
     Action::PreviousFrame,
     Action::NextFrame,
     Action::ClipStart,
     Action::ClipEnd,
 ];
+
+/// [`clip_keys`] and the Sequencer's own (AP5). Call only with the mouse over
+/// the Sequencer and [`keys_free`].
+pub fn sequencer_keys(input: &mut egui::InputState) -> Vec<Command> {
+    take_keys(input, &SEQUENCER_KEYS)
+}
 
 // Shift+Space before Space, as Shift+Left before Left.
 const SEQUENCER_KEYS: [Action; 14] = [
@@ -936,7 +941,7 @@ mod tests {
         };
         let mut found = (Vec::new(), Vec::new());
         let _ = theme::run(&ctx, input(), |ui| {
-            found.0 = ui.input_mut(keys);
+            found.0 = ui.input_mut(clip_keys);
         });
         let _ = theme::run(&ctx, input(), |ui| {
             found.1 = ui.input_mut(sequencer_keys);
@@ -955,9 +960,10 @@ mod tests {
             pressed(Key::I, Modifiers::NONE),
             (vec![], vec![Command::MarkIn])
         );
+        // Down is the next key in a clip, the next edit point in a sequence.
         assert_eq!(
             pressed(Key::ArrowDown, Modifiers::NONE),
-            (vec![], vec![Command::NextEdit])
+            (vec![Command::NextEdit], vec![Command::NextEdit])
         );
         assert_eq!(
             pressed(Key::X, Modifiers::ALT),

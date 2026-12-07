@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Animation keyboard shortcuts: step between keys, key the pose, pick tools"
+details = "Over an open clip in the Animation tab, Up and Down jump to the previous and next key (as they step between edit points in the Sequencer), Shift+K keys the whole pose, Ctrl+A selects every key, and 2 and 4 pick Move and Rotate as they do in the Scene view. All of them are listed in Settings > Shortcuts."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

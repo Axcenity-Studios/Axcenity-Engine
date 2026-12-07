@@ -713,3 +713,105 @@ fn key_pose_keys_every_keyed_bone_and_the_unkeyed_turn_where_the_preview_shows_t
     }
     let _ = fs::remove_dir_all(&folder);
 }
+
+/// Toolkit P10: the clip's keys over the Animation tab. Down and Up step
+/// to the next and previous key (as in the Sequencer), Shift+K keys the
+/// whole pose, Ctrl+A selects every key, and 2 and 4 pick Move and Rotate
+/// in the preview as in the Scene view.
+#[test]
+fn up_and_down_step_between_keys_shift_k_keys_the_pose_and_ctrl_a_selects_every_key() {
+    let folder = copy_of_example("animation", "clip-keys");
+    let mut app = EditorApp::new(Some(&folder));
+    let noodle = part(&app, "Noodle");
+    app.animate(noodle);
+    {
+        let (studio, assets, world) = (&mut app.animation, &app.assets, &app.world);
+        studio.pick_bone(assets, world, "Top");
+        studio.set_playhead(0.0);
+        studio.key_picked(assets, world).unwrap();
+        studio.set_playhead(1.0);
+        studio
+            .turn_bone(assets, world, Quat::from_rotation_z(FRAC_PI_3))
+            .unwrap();
+    }
+    let ctx = crate::theme::test_context();
+    let size = egui::vec2(1200.0, 800.0);
+    let over = egui::pos2(600.0, 300.0);
+    let frame = |app: &mut EditorApp, events: Vec<egui::Event>, modifiers: egui::Modifiers| {
+        for events in [events, Vec::new()] {
+            let mut all = vec![
+                egui::Event::ModifiersChanged(modifiers),
+                egui::Event::PointerMoved(over),
+            ];
+            all.extend(events);
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                events: all,
+                ..Default::default()
+            };
+            let _ = crate::theme::run(&ctx, input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.animation_pane(ui, None));
+            });
+        }
+    };
+    let key = |key, modifiers| {
+        vec![
+            egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers,
+            },
+            egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: false,
+                repeat: false,
+                modifiers,
+            },
+        ]
+    };
+    let none = egui::Modifiers::NONE;
+    frame(&mut app, Vec::new(), none);
+    app.animation.set_playhead(0.4);
+    frame(&mut app, key(egui::Key::ArrowDown, none), none);
+    assert_eq!(app.animation.playhead(), Some(1.0), "Down: the next key");
+    frame(&mut app, key(egui::Key::ArrowUp, none), none);
+    assert_eq!(app.animation.playhead(), Some(0.0), "Up: the previous key");
+
+    // Shift+K at 0.5 s keys the pose there.
+    app.animation.set_playhead(0.5);
+    frame(
+        &mut app,
+        key(egui::Key::K, egui::Modifiers::SHIFT),
+        egui::Modifiers::SHIFT,
+    );
+    let times: Vec<f64> = app.animation.open_tracks()[0]
+        .keys
+        .iter()
+        .map(|k| k.time)
+        .collect();
+    assert!(
+        times.iter().any(|t| (t - 0.5).abs() < 1e-6),
+        "a key at 0.5 s: {times:?}"
+    );
+
+    // Ctrl+A selects all three keys.
+    frame(
+        &mut app,
+        key(egui::Key::A, egui::Modifiers::COMMAND),
+        egui::Modifiers::COMMAND,
+    );
+    assert_eq!(app.animation.selected_key_count(), 3);
+
+    // 2 picks Move, 4 Rotate.
+    frame(&mut app, key(egui::Key::Num2, none), none);
+    assert_eq!(app.animation.preview_tool(), Some(crate::gizmo::Tool::Move));
+    frame(&mut app, key(egui::Key::Num4, none), none);
+    assert_eq!(
+        app.animation.preview_tool(),
+        Some(crate::gizmo::Tool::Rotate)
+    );
+    let _ = fs::remove_dir_all(&folder);
+}

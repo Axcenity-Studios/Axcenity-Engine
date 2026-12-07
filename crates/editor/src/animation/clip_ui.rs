@@ -20,10 +20,22 @@ impl AnimationStudio {
         // The transport's keys first, before any widget of the clip's can
         // take Space or an arrow.
         if self.wants_transport_keys(ui.ctx()) {
-            let commands = ui.input_mut(transport::keys);
+            let commands = ui.input_mut(transport::clip_keys);
+            // Up and Down step to the previous and next key.
+            let key_times = self.clip_key_times();
             if let Some(doc) = self.clip.playback() {
                 for command in commands {
-                    transport::apply(doc, command);
+                    match command {
+                        transport::Command::PreviousEdit | transport::Command::NextEdit => {
+                            transport::apply_with(
+                                doc,
+                                &mut transport::PlayMode::default(),
+                                &key_times,
+                                command,
+                            )
+                        }
+                        command => transport::apply(doc, command),
+                    }
                 }
             }
         }
@@ -73,6 +85,34 @@ impl AnimationStudio {
         // yet keyed on top), before anything is drawn.
         let mut problem = None;
         let keys = self.wants_keys(ui.ctx());
+        // 2 and 4, Move and Rotate as in the Scene view, pick the bone tool.
+        if keys {
+            use crate::gizmo::Tool;
+            use crate::shortcuts::{Action, consume};
+            let tool = ui.input_mut(|input| {
+                if consume(input, Action::Tool(Tool::Move)) {
+                    Some(Tool::Move)
+                } else if consume(input, Action::Tool(Tool::Rotate)) {
+                    Some(Tool::Rotate)
+                } else {
+                    None
+                }
+            });
+            if let Some(tool) = tool {
+                self.clip.bones.tool = tool;
+                self.clip.objects.bones.tool = tool;
+            }
+        }
+        // Shift+K keys the whole pose (+ Key Pose), before K alone keys
+        // the selected (a plain key's shortcut also matches with Shift).
+        if keys
+            && ui.input_mut(|input| {
+                crate::shortcuts::consume(input, crate::shortcuts::Action::KeyPose)
+            })
+            && let Err(problem) = self.key_pose(assets)
+        {
+            output.warning(problem);
+        }
         if let Some(Clip::Take(doc)) = &mut self.clip.doc
             && keys
             && let Some(bone) = self.clip.bones.selected
@@ -595,6 +635,23 @@ impl AnimationStudio {
             }
             None => false,
         }
+    }
+
+    /// The open clip's key times (seconds, sorted, each once): where Up and
+    /// Down step to.
+    fn clip_key_times(&self) -> Vec<f64> {
+        let tracks = match &self.clip.doc {
+            Some(Clip::Property(doc)) => &doc.file.tracks[..],
+            Some(Clip::Take(doc)) => doc.tracks(),
+            None => return Vec::new(),
+        };
+        let mut times: Vec<f64> = tracks
+            .iter()
+            .flat_map(|track| track.keys.iter().map(|key| key.time))
+            .collect();
+        times.sort_by(f64::total_cmp);
+        times.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+        times
     }
 
     /// A red frame around the preview while Auto Key is on, so it's plain

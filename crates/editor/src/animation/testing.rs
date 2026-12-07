@@ -438,6 +438,19 @@ impl AnimationStudio {
         self.outline_folds.states = fold;
     }
 
+    /// How many keys are selected in the open keyed clip.
+    pub fn selected_key_count(&self) -> usize {
+        match &self.clip.doc {
+            Some(Clip::Property(doc)) => doc.selected.len(),
+            _ => 0,
+        }
+    }
+
+    /// The bone tool the open keyed clip's preview has (Move or Rotate).
+    pub fn preview_tool(&self) -> Option<crate::gizmo::Tool> {
+        matches!(self.clip.doc, Some(Clip::Property(_))).then_some(self.clip.objects.bones.tool)
+    }
+
     /// The clips the open state machine's states play.
     pub fn open_state_clips(&self) -> Vec<String> {
         self.machine
