@@ -158,19 +158,15 @@ impl AnimationStudio {
             })
             .inner;
         if !narrow && let Some(subject) = &subject {
-            let room = ui.available_width();
-            let clicked = egui::Panel::left("animation outline")
-                .resizable(true)
-                .default_size(OUTLINE_WIDTH)
-                .max_size(room * 0.35)
-                .show(ui, |ui| {
-                    egui::ScrollArea::vertical()
-                        .id_salt("animation outline scroll")
-                        .show(ui, |ui| self.outline(ui, subject))
-                        .inner
-                })
-                .inner;
-            go = go.or(clicked);
+            let mut open = self.docked.outline;
+            let clicked = panels::panel(ui, Edge::Left, "animation outline", &mut open, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("animation outline scroll")
+                    .show(ui, |ui| self.outline(ui, subject))
+                    .inner
+            });
+            self.docked.outline = open;
+            go = go.or(clicked.flatten());
         }
         if let Some(pick) = pick {
             self.act(pick, project, assets, world, output, &mut actions);
@@ -349,6 +345,19 @@ impl AnimationStudio {
         let mut go = None;
         let mut new = None;
         let pick = responsive::toolbar(ui, |ui| {
+            // The outline's button, where a left panel's always is.
+            if !narrow && subject.is_some() {
+                let open = &mut self.docked.outline;
+                let tip = if *open {
+                    "Collapse the outline of clips and states (or drag its edge closed)"
+                } else {
+                    "Show the outline of clips and states"
+                };
+                if widgets::icon_button(ui, icons::TREE_VIEW, tip, *open).clicked() {
+                    *open = !*open;
+                }
+                ui.separator();
+            }
             // Unified workspace mode sub-tabs: Rig | Animate | Logic | Sequencer
             if ui
                 .selectable_label(self.view == View::Rig, format!("{} Rig", icons::BONE))

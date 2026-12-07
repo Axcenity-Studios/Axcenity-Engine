@@ -61,6 +61,7 @@ use eframe::egui_wgpu::RenderState;
 use crate::block_editor::NameKind;
 use crate::opener;
 use crate::output::Output;
+use crate::panels::{self, Edge};
 use crate::responsive;
 use crate::theme::{self, AnimKind, icons};
 use crate::widgets;
@@ -99,7 +100,6 @@ const STACK_BELOW: f32 = 560.0;
 /// Narrower than this, the outline goes into the breadcrumb.
 const OUTLINE_BELOW: f32 = 720.0;
 /// The outline's starting width.
-const OUTLINE_WIDTH: f32 = 180.0;
 /// The state machine graph's height when the tab is stacked.
 const STACKED_GRAPH: f32 = 280.0;
 /// The tallest a picker's list gets before it scrolls.
@@ -474,8 +474,8 @@ impl Default for AutoKey {
 struct ClipView {
     doc: Option<Clip>,
     preview: Preview,
-    hide_drawer: bool,
-    hide_inspector: bool,
+    /// The preview's tools row, kept as tall as it has been.
+    tools_row: clip_ui::SteadyRow,
     /// Auto Key: moving something (or a bone) in the preview keys it at
     /// the playhead. On to begin with; the choice is kept while the editor
     /// runs.
@@ -526,7 +526,6 @@ impl ClipView {
 struct MachineView {
     doc: Option<Box<ControllerDoc>>,
     preview: Preview,
-    hide_inspector: bool,
     /// Corner 3D preview collapsed to its title bar.
     preview_collapsed: bool,
     /// Corner 3D preview undocked into a floating window.
@@ -534,6 +533,23 @@ struct MachineView {
     /// Show the Graph view; otherwise the Rules view, in words (toolkit
     /// Phase 8), which is what it opens on.
     graph: bool,
+}
+
+/// Which of the tab's docked panels are open: one set for every view, so
+/// hiding the settings in Animate hides them in Logic too.
+struct Docked {
+    panels: crate::panels::Panels,
+    /// The outline of what the followed object's Animator has.
+    outline: bool,
+}
+
+impl Default for Docked {
+    fn default() -> Self {
+        Self {
+            panels: crate::panels::Panels::default(),
+            outline: true,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -550,6 +566,9 @@ pub struct AnimationStudio {
     scanned: Option<Instant>,
     clip: ClipView,
     machine: MachineView,
+    /// Which docked panels are open, the same in every view (the drawer,
+    /// the timeline, the settings), and the outline.
+    docked: Docked,
     view: View,
     /// The object being followed (see [`Subject`]), if any. A clip opened
     /// from the Assets panel has none.

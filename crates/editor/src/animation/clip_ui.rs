@@ -130,42 +130,32 @@ impl AnimationStudio {
         } else {
             // The dope sheet (a linked clip's under its timeline) grows
             // with its tracks, so it can be resized.
-            egui::Panel::bottom("clip dope sheet")
-                .resizable(true)
-                .default_size(280.0)
-                .min_size(80.0)
-                .show(ui, |ui| {
+            let mut panels = self.docked.panels;
+            panels::panel(
+                ui,
+                Edge::Bottom,
+                "clip dope sheet",
+                &mut panels.bottom,
+                |ui| {
                     egui::ScrollArea::vertical()
                         .id_salt("clip timeline scroll")
                         .show(ui, |ui| convert |= self.clip_timeline(ui, assets))
-                });
-            if !self.clip.hide_inspector {
-                let room = ui.available_width();
-                egui::Panel::right("clip inspector")
-                    .resizable(true)
-                    .default_size(260.0)
-                    .max_size(room * 0.45)
+                },
+            );
+            panels::panel(ui, Edge::Right, "clip inspector", &mut panels.right, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("clip inspector scroll")
                     .show(ui, |ui| {
-                        egui::ScrollArea::vertical()
-                            .id_salt("clip inspector scroll")
-                            .show(ui, |ui| {
-                                rename = self.clip_inspector(ui, assets, project, output)
-                            })
-                    });
-            }
-            if !self.clip.hide_drawer {
-                let room = ui.available_width();
-                egui::Panel::left("clip drawer")
-                    .resizable(true)
-                    .default_size(170.0)
-                    .max_size(room * 0.4)
-                    .show(ui, |ui| {
-                        ui.strong(self.drawer_title());
-                        egui::ScrollArea::vertical()
-                            .id_salt("clip drawer scroll")
-                            .show(ui, |ui| events.extend(self.clip_drawer(ui, assets)))
-                    });
-            }
+                        rename = self.clip_inspector(ui, assets, project, output)
+                    })
+            });
+            panels::panel(ui, Edge::Left, "clip drawer", &mut panels.left, |ui| {
+                ui.strong(self.drawer_title());
+                egui::ScrollArea::vertical()
+                    .id_salt("clip drawer scroll")
+                    .show(ui, |ui| events.extend(self.clip_drawer(ui, assets)))
+            });
+            self.docked.panels = panels;
             egui::CentralPanel::default().show(ui, |ui| {
                 let height = ui.available_height();
                 events.extend(self.clip_preview(
@@ -349,25 +339,18 @@ impl AnimationStudio {
             ui.separator();
             if !stacked {
                 let drawer = if matches!(doc, Clip::Take(_)) {
-                    "Show or hide the bones"
+                    "the bones"
                 } else {
-                    "Show or hide the objects"
+                    "the objects"
                 };
-                if widgets::icon_button(ui, icons::SIDEBAR, drawer, !self.clip.hide_drawer)
-                    .clicked()
-                {
-                    self.clip.hide_drawer = !self.clip.hide_drawer;
-                }
-                if widgets::icon_button(
+                self.docked.panels.toggles(
                     ui,
-                    icons::SLIDERS,
-                    "Show or hide the settings",
-                    !self.clip.hide_inspector,
-                )
-                .clicked()
-                {
-                    self.clip.hide_inspector = !self.clip.hide_inspector;
-                }
+                    &[
+                        (Edge::Left, drawer),
+                        (Edge::Bottom, "the timeline"),
+                        (Edge::Right, "the settings"),
+                    ],
+                );
             }
             let linked = matches!(doc, Clip::Take(_));
             if let Some(path) = &open {
@@ -459,12 +442,16 @@ impl AnimationStudio {
                     }
                 };
                 let top = ui.cursor().top();
-                if let Some(posing) = &posing
-                    && self.clip.bones.selected.is_some()
-                {
-                    responsive::toolbar(ui, |ui| {
-                        self.clip.bones.tools(ui, posing.rig(), &mut self.clip.pose)
+                if let Some(posing) = &posing {
+                    let mut steady = self.clip.tools_row;
+                    steady.show(ui, |ui| {
+                        if self.clip.bones.selected.is_some() {
+                            self.clip.bones.tools(ui, posing.rig(), &mut self.clip.pose)
+                        } else {
+                            ui.weak("Click a bone or control to pose it");
+                        }
                     });
+                    self.clip.tools_row = steady;
                 }
                 let height = (height - (ui.cursor().top() - top))
                     .min(ui.available_height())
@@ -501,7 +488,8 @@ impl AnimationStudio {
                 let objects = &mut self.clip.objects;
                 let settings = &mut self.clip.pose;
                 let top = ui.cursor().top();
-                responsive::toolbar(ui, |ui| {
+                let mut steady = self.clip.tools_row;
+                steady.show(ui, |ui| {
                     objects.tools(ui, settings);
                     if let Some(problem) = problem {
                         ui.colored_label(ui.visuals().error_fg_color, problem);
@@ -1030,6 +1018,30 @@ fn auto_key_toggle(ui: &mut egui::Ui, auto_key: &mut bool) {
         .clicked()
     {
         *auto_key = !*auto_key;
+    }
+}
+
+/// A toolbar row that keeps the tallest height it has had at this width,
+/// so the preview under it doesn't jump when its tools change (picking a
+/// bone swaps the object's tools for the bone's, which may take two rows).
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct SteadyRow {
+    width: f32,
+    height: f32,
+}
+
+impl SteadyRow {
+    fn show(&mut self, ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+        let width = ui.available_width();
+        if (width - self.width).abs() > 1.0 {
+            *self = SteadyRow { width, height: 0.0 };
+        }
+        let reserved = self.height;
+        let row = ui.scope(|ui| {
+            ui.set_min_height(reserved);
+            responsive::toolbar(ui, add);
+        });
+        self.height = reserved.max(row.response.rect.height());
     }
 }
 
