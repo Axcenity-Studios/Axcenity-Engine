@@ -6886,6 +6886,18 @@ declare extern type SoundService extends Instance with
 	Footsteps: boolean
 	--- How loud footsteps are (a multiplier like Sound.Volume, 1 by default). A character's FootstepVolume attribute multiplies it again.
 	FootstepVolume: number
+	--- If true (the default), the weather is heard with no Sounds placed: rain as hard as it falls (a hiss, single drops and a roar in a downpour), a faint hush of falling snow, wind by Workspace.GlobalWind (gusting, with a whistle in a gale) and thunder after each lightning flash, a crack first when it's near. Indoors it's quieter and duller and comes from the openings, as a Sound with Outdoors does. A SoundGroup named Weather in SoundService is what it plays through.
+	WeatherSounds: boolean
+	--- How loud all the weather's sounds are (a multiplier like Sound.Volume, 1 by default, up to 4).
+	WeatherVolume: number
+	--- How loud the rain is (a multiplier, 1 by default, up to 4), times WeatherVolume.
+	RainVolume: number
+	--- How loud falling snow is (a multiplier, 1 by default, up to 4), times WeatherVolume.
+	SnowVolume: number
+	--- How loud the wind is (a multiplier, 1 by default, up to 4), times WeatherVolume.
+	WindVolume: number
+	--- How loud thunder is (a multiplier, 1 by default, up to 4), times WeatherVolume.
+	ThunderVolume: number
 	[string]: any
 end
 

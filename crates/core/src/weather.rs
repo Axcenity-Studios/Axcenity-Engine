@@ -134,6 +134,66 @@ impl WeatherTarget {
     }
 }
 
+/// Seconds between the moments a flash of lightning may come: one beat
+/// each (lighting.wgsl's `LIGHTNING_BEAT`; the sky and the thunder must
+/// agree).
+pub const LIGHTNING_BEAT: f32 = 2.6;
+
+/// A flash of lightning, as lighting.wgsl's `lightning` draws it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Flash {
+    /// The game clock's seconds when it strikes.
+    pub at: f64,
+    /// How bright, 0.55 to 1.
+    pub strength: f32,
+    /// Where the stroke is across the sky, each -1 to 1 (the shader moves
+    /// the cloud's glow 1400 units that way from overhead).
+    pub way: [f32; 2],
+}
+
+/// lighting.wgsl's (clouds.wgsl's) `cloud_hash2`, in the same f32 steps,
+/// so the CPU knows the flashes the GPU draws.
+fn cloud_hash2(x: f32, y: f32) -> f32 {
+    let fract = |v: f32| v - v.floor();
+    let mut p = [fract(x * 0.1031), fract(y * 0.1031), fract(x * 0.1031)];
+    let d = p[0] * (p[1] + 33.33) + p[1] * (p[2] + 33.33) + p[2] * (p[0] + 33.33);
+    p = [p[0] + d, p[1] + d, p[2] + d];
+    fract((p[0] + p[1]) * p[2])
+}
+
+/// The flashes of lightning at `rate` (a Weather's `Lightning`, 0 to 1)
+/// that strike from `from` up to `to` on the game clock, as lighting.wgsl's
+/// `lightning` draws them: each beat of [`LIGHTNING_BEAT`] seconds has one
+/// with chance `rate`, somewhere in its first 85%.
+pub fn lightning_flashes(rate: f32, from: f64, to: f64) -> Vec<Flash> {
+    let mut flashes = Vec::new();
+    if !rate.is_finite() || rate <= 0.0 || !from.is_finite() || !to.is_finite() || to <= from {
+        return flashes;
+    }
+    let beat_of = |time: f64| (time / f64::from(LIGHTNING_BEAT)).floor();
+    let first = beat_of(from);
+    let last = beat_of(to).min(first + 10_000.0);
+    let mut beat = first;
+    while beat <= last {
+        let b = beat as f32;
+        if cloud_hash2(b, 71.3) < rate.min(1.0) {
+            let at = f64::from((b + 0.85 * cloud_hash2(b, 13.7)) * LIGHTNING_BEAT);
+            if at >= from && at < to {
+                flashes.push(Flash {
+                    at,
+                    strength: 0.55 + 0.45 * cloud_hash2(b, 47.9),
+                    way: [
+                        2.0 * cloud_hash2(b, 5.3) - 1.0,
+                        2.0 * cloud_hash2(b, 91.7) - 1.0,
+                    ],
+                });
+            }
+        }
+        beat += 1.0;
+    }
+    flashes
+}
+
 /// Lighting's first Weather, if it has one.
 pub fn find_weather(world: &World) -> Option<InstanceId> {
     let lighting = world.get(world.lighting())?;
@@ -496,6 +556,28 @@ pub fn weather_under(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lightning_flashes_come_at_the_rate_in_their_beats() {
+        assert!(lightning_flashes(0.0, 0.0, 1000.0).is_empty());
+        let all = lightning_flashes(1.0, 0.0, 260.0);
+        // Every beat flashes at rate 1 (the hash is below 1).
+        assert!((95..=100).contains(&all.len()), "{}", all.len());
+        let some = lightning_flashes(0.3, 0.0, 2600.0);
+        let share = some.len() as f32 / 1000.0;
+        assert!((0.2..0.4).contains(&share), "{share}");
+        for flash in &some {
+            let beat = (flash.at / f64::from(LIGHTNING_BEAT)).floor();
+            let into = flash.at / f64::from(LIGHTNING_BEAT) - beat;
+            assert!(into < 0.86, "in the first 85% of its beat: {into}");
+            assert!((0.55..=1.0).contains(&flash.strength));
+            assert!(flash.way.iter().all(|w| (-1.0..=1.0).contains(w)));
+        }
+        // Split in two, the same flashes.
+        let mut halves = lightning_flashes(0.3, 0.0, 1300.0);
+        halves.extend(lightning_flashes(0.3, 1300.0, 2600.0));
+        assert_eq!(halves, some);
+    }
 
     fn close(a: f32, b: f32) -> bool {
         (a - b).abs() < 1e-4

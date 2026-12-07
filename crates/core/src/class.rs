@@ -1306,6 +1306,17 @@ impl ClassName {
                 ("Footsteps", Value::Bool(true)),
                 // How loud footsteps are: 1 is the recordings' own level.
                 ("FootstepVolume", Value::Number(1.0)),
+                // On, the weather is heard with no Sounds placed: rain as hard as
+                // it falls, a hush of snow, the wind by Workspace.GlobalWind and
+                // thunder after each flash (`sim::weather_sounds`).
+                ("WeatherSounds", Value::Bool(true)),
+                // How loud all of it is, and each layer, as multipliers like
+                // Sound.Volume (1 by default).
+                ("WeatherVolume", Value::Number(1.0)),
+                ("RainVolume", Value::Number(1.0)),
+                ("SnowVolume", Value::Number(1.0)),
+                ("WindVolume", Value::Number(1.0)),
+                ("ThunderVolume", Value::Number(1.0)),
             ],
             ClassName::Workspace => vec![
                 // The wind everywhere, in units a second. It pushes particles

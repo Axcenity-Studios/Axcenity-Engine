@@ -130,7 +130,7 @@ impl Acoustics {
                 .get(id)
                 .and_then(|sound| sound.property("Outdoors"))
                 .is_some_and(|value| *value == Value::Bool(true))
-        });
+        }) || crate::weather_sounds::weather_heard(world);
         // The open-air rays tell both how far out of doors the listener is
         // and whether there's sky overhead, which ends a room.
         if reverb || outdoors {

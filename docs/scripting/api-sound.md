@@ -19,6 +19,16 @@ Code: `crates/core/src/sound.rs` (what the world says: `SoundAction` and the mix
 - **Volume sliders**: any Slider with an ObjectValue named `SoundGroup` (pointing at a group) or a child named `MasterVolume` inside it is a volume slider: each frame (`ScriptRuntime::step`) it runs from 0 to 1 and shows the volume; dragging it sets the volume, and a script setting the volume moves it. Give a hand-made one a small `Step` (0.01).
 - **Saving**: save slots keep SoundService's contents as world state, so group volumes come back on `LoadSlot` ([../architecture/saves.md](../architecture/saves.md)). `crates/samples/projects/mixer` has Master, Music and SFX, a cave zone, footsteps that follow the camera, and a pause menu (P) that dulls the music with a low-pass and opens the audio settings; 1 and 2 save and load.
 
+## Weather sounds
+
+Code: `crates/sim/src/weather_sounds.rs` (how hard each layer is at the listener, and thunder's timing), `crates/core/src/weather.rs` `lightning_flashes` (the same flashes the sky draws), `crates/audio/src/weather.rs` (the sound, made as it plays).
+
+- **What's heard**, with no Sounds placed and no script: rain as hard as it falls at the camera (the Weather as it eases over its `TransitionTime`, and the WeatherVolumes there): a sheet of fine hiss, single drops ticking faster the harder it rains, and a low roar in a downpour. Falling snow is a faint soft hush. Wind follows `Workspace.GlobalWind` (from still under 0.5 units a second to a gale at 30): a low rush that gusts in pitch and loudness, with a whistle in a gale. Thunder follows each lightning flash the sky draws, after its distance at the speed of sound (about 0.6 to 1.9 seconds): a crack first when the stroke is near, then a low roll with bumps, longer and darker the further it is, from the stroke's side.
+- **Indoors** it's heard as a Sound with `Outdoors` is: whole out of doors, and in a room quieter and duller and from the openings' side. It never takes the room's reverb. The open-air rays that find this run while the weather has anything to hear.
+- **Settings** (SoundService): `WeatherSounds` (true) turns it all on or off. `WeatherVolume` sets how loud all of it is, and `RainVolume`, `SnowVolume`, `WindVolume` and `ThunderVolume` each layer: multipliers like `Sound.Volume`, 1 by default, up to 4. A SoundGroup named `Weather` in SoundService is what it plays through, so the Mixer, its effects and a volume slider reach it.
+- **Made, not recorded**: every layer is synthesized as it plays (filtered noise), so it never loops, follows the weather from moment to moment, and needs no sound files. A game that wants its own recordings turns `WeatherSounds` off and plays looped Sounds with `Outdoors` on.
+- Only in Play and the player (not the dedicated server).
+
 ## Footsteps
 
 Code: `crates/sim/src/footsteps.rs` (finding steps, the ground and the weather), `crates/core/src/sound/footsteps.rs` (surfaces, sets and the blend), `crates/audio/src/built_in.rs` (the built-in recordings, `assets/sounds/footsteps/`), `SoundAction::PlayAt` in `crates/core/src/sound.rs` and `AudioEngine::play_at`.

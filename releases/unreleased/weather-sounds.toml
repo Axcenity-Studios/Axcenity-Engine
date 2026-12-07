@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "audio"
+title = "The weather is heard: rain, snow, wind and thunder"
+details = "Rain, falling snow, wind and thunder now sound with no Sounds placed. Rain hisses and patters as hard as it falls, with a low roar in a downpour; falling snow is a faint hush; the wind follows Workspace.GlobalWind and gusts, whistling in a gale; and each lightning flash is followed by thunder after its distance, cracking when it's near and rolling long and low when it's far. Indoors it's quieter and duller and comes in through the doors and windows. SoundService.WeatherSounds turns it off, WeatherVolume sets how loud it all is, and RainVolume, SnowVolume, WindVolume and ThunderVolume each layer; a SoundGroup named Weather is what it plays through. It's made as it plays, so it never loops."
+features = ["audio.sound"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

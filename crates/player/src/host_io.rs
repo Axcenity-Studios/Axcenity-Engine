@@ -108,6 +108,24 @@ impl HostIo for App {
             .set_auto_reverb(around.room.map(|room| (room.reverb, room.blend)));
         self.audio
             .set_outside(around.outside.share, around.outside.way);
+        // Rain, snow, wind and thunder (`sim::weather_sounds`).
+        let weather = self.sim.weather_sounds.step(&self.sim.world, view.position);
+        self.audio.set_weather(
+            axcenity_audio::WeatherLayers {
+                rain: weather.rain,
+                snow: weather.snow,
+                wind: weather.wind,
+            },
+            weather
+                .thunder
+                .iter()
+                .map(|thunder| axcenity_audio::Strike {
+                    delay: thunder.delay,
+                    strength: thunder.strength,
+                    near: thunder.near,
+                    way: thunder.way,
+                }),
+        );
         // Footsteps (`sim::footsteps`), then buttons' sounds.
         let mut extra = self.sim.footsteps.take_actions();
         extra.append(&mut self.ui_sounds);

@@ -14,6 +14,7 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 ## 2026-12-07
 
 - **No room reverb under open sky; trees aren't walls** (`sim/src/acoustics.rs` `sky`, `STEEP`, `SKY`; `sim/src/occlusion.rs` `cast_past_plants`; Paul's Overgrown Street feedback: the street sounded indoors): the open-air rays are cast whenever AutoReverb is on, and the share of the steep ones reaching open air fades the room reverb out (10% to 30%); acoustic and occlusion rays pass through plants (`RayHit::plant`) by starting again past them. Test: `a_street_under_open_sky_has_no_room_reverb`.
+- **Built-in weather sounds** (`audio/src/weather.rs` `WeatherSynth`; `sim/src/weather_sounds.rs`; `core::weather::lightning_flashes`; SoundService `WeatherSounds`, `WeatherVolume`, `RainVolume`, `SnowVolume`, `WindVolume`, `ThunderVolume`; Paul's Overgrown Street feedback: no rain, snow, wind or thunder to use): rain, snowfall, wind and thunder are synthesized as they play from how hard each is at the listener, heard through the outdoors like an `Outdoors` bed; thunder follows the sky's own flashes after their distance at the speed of sound. Tests: core `lightning_flashes_come_at_the_rate_in_their_beats`, sim `rain_snow_and_wind_are_heard_as_hard_as_they_come`, `each_flash_brings_thunder_after_its_distance`, audio render tests. [Audio](../Engine-Systems/Audio.md#weather-sounds-2026-12-07)
 
 ## 2026-12-06
 
