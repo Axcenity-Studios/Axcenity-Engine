@@ -68,6 +68,7 @@ fn ground(
         skin: None,
         sway: None,
         decal_role: Default::default(),
+        weather: Default::default(),
     }]);
     list.camera.position = Vec3::new(0.0, 3.0, 0.0);
     list.camera.look_at = Vec3::new(0.0, 0.0, -0.01);

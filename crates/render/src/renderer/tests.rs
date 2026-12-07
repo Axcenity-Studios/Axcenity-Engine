@@ -240,6 +240,7 @@ fn item(shape: Shape, position: Vec3, opacity: f32) -> DrawItem {
         skin: None,
         sway: None,
         decal_role: Default::default(),
+        weather: Default::default(),
     }
 }
 
@@ -593,6 +594,7 @@ fn big_block_at(position: Vec3) -> DrawItem {
         skin: None,
         sway: None,
         decal_role: Default::default(),
+        weather: Default::default(),
     }
 }
 
@@ -1402,6 +1404,7 @@ fn texture_renderer_draws_the_sky_and_a_part_into_a_texture() {
         skin: None,
         sway: None,
         decal_role: Default::default(),
+        weather: Default::default(),
     });
     renderer.resize(64, 64);
     assert_eq!(renderer.size(), (64, 64));
@@ -1615,6 +1618,7 @@ fn texture_renderer_draws_a_mesh_with_texture_maps() {
         skin: None,
         sway: None,
         decal_role: Default::default(),
+        weather: Default::default(),
     });
     let mut renderer = TextureRenderer::new(&device, &queue, 32, 32);
     renderer.render(&list).unwrap();
@@ -1765,6 +1769,7 @@ fn terrain_chunks_show_the_layer_their_weights_pick() {
             skin: None,
             sway: None,
             decal_role: Default::default(),
+            weather: Default::default(),
         }]);
         // Looking straight down at it, in sunlight.
         list.camera.look_at = Vec3::new(0.0, -1.0, -0.001);
@@ -2221,6 +2226,7 @@ fn one_of_everything() -> (DrawList, Vec<Probe>) {
         skin: None,
         sway: None,
         decal_role: Default::default(),
+        weather: Default::default(),
     };
     let mut list = list_of(vec![solid, see_through, cut_out, ground]);
     list.sky = Sky::default();
@@ -2537,6 +2543,7 @@ fn a_double_sided_square_shows_its_back_lit_like_its_front() {
             skin: None,
             sway: None,
             decal_role: Default::default(),
+            weather: Default::default(),
         };
         let mut list = list_of(vec![square]);
         // Lit from behind the camera.

@@ -81,7 +81,8 @@ pub use preload::{AssetFile, asset_files};
 pub use streaming::Streaming;
 pub use surface_pick::{
     Corner, MeshHit, PartHit, corner_drawn, corners_drawn, fitted_per_metre, nearest_corner,
-    normals_drawn, placement, ray_model, ray_parts, rest_anchor, to_metres, triangle_hit,
+    normals_drawn, pick_surface, placement, ray_model, ray_parts, rest_anchor, to_metres,
+    triangle_hit,
 };
 pub use terrain::{DEFAULT_DETAIL_DISTANCE, TerrainCache, terrain_hit};
 pub use time_of_day::sun_direction;

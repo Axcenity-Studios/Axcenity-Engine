@@ -94,6 +94,14 @@ UnionPart.CastShadow: boolean
 
 If false, the part casts no sun shadow. It's still shaded by other parts' shadows.
 
+#### WeatherSurface
+
+```luau
+UnionPart.WeatherSurface: EnumWeatherSurface | "Auto" | "Interior" | "Exterior"
+```
+
+Whether rain and snow reach the part's own surface: `Enum.WeatherSurface.Auto` (the default) as the sky over it says, so a roof keeps them off; `Interior` never, so it stays dry and bare even in the open; `Exterior` always, so it gets wet and snowed on even under a roof. Only its own surface: what it shelters stays sheltered. The Weather paint brush sets it on what it touches.
+
 #### Transparency
 
 ```luau

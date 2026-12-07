@@ -11,12 +11,12 @@ use glam::camera::rh;
 use glam::{Mat3, Mat4, Vec2, Vec3, Vec4};
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::DecalRole;
 use crate::draw_list::{
     Camera, ChannelMap, DrawItem, DrawList, Light, Material, PostProcessing, Shading, Shadows,
     Skin, TextureSource,
 };
 use crate::graphics::{AmbientOcclusion, EffectiveGraphics, ShadowMapSize, ShadowQuality};
+use crate::{DecalRole, WeatherSurface};
 use crate::{Projection, View};
 
 use super::clusters::{BUILT_IN, Cluster};
@@ -2768,7 +2768,9 @@ pub(super) fn instance_raw_with(item: &DrawItem, colors: &mut LinearColors) -> O
     })
 }
 
-/// [`InstanceRaw::sway`] of `item`: how it sways, and its decal role.
+/// [`InstanceRaw::sway`] of `item`: how it sways, its decal role and its
+/// [`WeatherSurface`] (the whole part of w is the role plus four times the
+/// weather code: `item_role` and `item_weather` in shader.wgsl).
 pub(super) fn instance_sway(item: &DrawItem) -> [f32; 4] {
     let mut sway = match item.sway {
         Some(sway) if !sway.is_still() => {
@@ -2788,6 +2790,13 @@ pub(super) fn instance_sway(item: &DrawItem) -> [f32; 4] {
         DecalRole::Character => 1.0,
         DecalRole::Decal => 2.0,
     };
+    // `WEATHER_INTERIOR` and `WEATHER_EXTERIOR` in lighting.wgsl.
+    sway[3] += 4.0
+        * match item.weather {
+            WeatherSurface::Auto => 0.0,
+            WeatherSurface::Interior => 1.0,
+            WeatherSurface::Exterior => 2.0,
+        };
     sway
 }
 

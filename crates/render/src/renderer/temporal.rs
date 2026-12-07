@@ -1268,6 +1268,7 @@ mod tests {
                     flutter: 0.2,
                 }),
                 decal_role: Default::default(),
+                weather: Default::default(),
             };
             if i == 7 {
                 item.transform = Mat4::from_scale(Vec3::new(1.0, 0.0, 1.0));
@@ -1410,6 +1411,7 @@ mod tests {
             skin: None,
             sway: None,
             decal_role: Default::default(),
+            weather: Default::default(),
         };
         let chunk = |items: Vec<DrawItem>| ItemChunk {
             center: Vec3::ZERO,

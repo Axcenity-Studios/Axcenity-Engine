@@ -13,6 +13,12 @@ const SIZE: u32 = 64;
 /// mirrors it (at (4, 0, 4)). Seen from above and to the side, so the
 /// block's top and its +X wall both show.
 fn block_on_floor() -> DrawList {
+    block_on_floor_painted(crate::WeatherSurface::Auto)
+}
+
+/// [`block_on_floor`] with the block's `weather` (a part's
+/// `WeatherSurface`); the floor's stays Auto.
+fn block_on_floor_painted(surface: crate::WeatherSurface) -> DrawList {
     let block = |size: Vec3, position: Vec3, color: [f32; 3]| DrawItem {
         transform: Mat4::from_scale_rotation_translation(size, glam::Quat::IDENTITY, position),
         material: Material {
@@ -27,11 +33,14 @@ fn block_on_floor() -> DrawList {
             Vec3::new(0.0, -0.5, 0.0),
             [0.5; 3],
         ),
-        block(
-            Vec3::splat(4.0),
-            Vec3::new(0.0, 2.0, 0.0),
-            [0.15, 0.45, 0.2],
-        ),
+        DrawItem {
+            weather: surface,
+            ..block(
+                Vec3::splat(4.0),
+                Vec3::new(0.0, 2.0, 0.0),
+                [0.15, 0.45, 0.2],
+            )
+        },
     ]);
     list.camera = Camera {
         position: Vec3::new(9.0, 9.0, 9.0),
@@ -175,6 +184,66 @@ fn clear_weather_draws_the_same_frame_and_weather_adds_no_cost() {
     list.weather = Weather::default();
     renderer.render(&list).unwrap();
     assert!(renderer.read_pixels() == clear, "dry again, as before");
+}
+
+#[test]
+fn a_block_painted_interior_stays_bare_and_one_painted_exterior_takes_snow_under_a_roof() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    without_screen_reflections(&mut renderer);
+    let snow = Weather {
+        wetness: 0.0,
+        snow: 1.0,
+        snow_thickness: 0.5,
+        ..Weather::default()
+    };
+    let bare_top = pixel_at(&mut renderer, &block_on_floor(), TOP);
+    let mut list = block_on_floor();
+    list.weather = snow;
+    let snowy_top = pixel_at(&mut renderer, &list, TOP);
+    assert!(brightness(snowy_top) > brightness(bare_top) + 150);
+
+    // Painted Interior, the block keeps its top bare out in the open: no
+    // snow on it, and no slab lifted.
+    let mut list = block_on_floor_painted(crate::WeatherSurface::Interior);
+    list.weather = snow;
+    let interior_top = pixel_at(&mut renderer, &list, TOP);
+    assert!(
+        brightness(interior_top).abs_diff(brightness(bare_top)) <= 6,
+        "painted Interior in the open: {interior_top:?}, bare {bare_top:?}"
+    );
+
+    // Under a roof over everything, an Auto block's top is bare and one
+    // painted Exterior takes the snow as in the open.
+    let size = 16u32;
+    let roofed = Some(std::sync::Arc::new(crate::WeatherField {
+        origin: [-8.0, -8.0],
+        cell_size: 1.0,
+        size,
+        cells: vec![[12.0, 0.0, 0.0, 0.0]; (size * size) as usize],
+        prints: None,
+        far: None,
+        shelter: None,
+    }));
+    let mut list = block_on_floor();
+    list.weather = snow;
+    list.weather_field = roofed.clone();
+    let roofed_top = pixel_at(&mut renderer, &list, TOP);
+    assert!(
+        brightness(roofed_top).abs_diff(brightness(bare_top)) <= 6,
+        "Auto under the roof: {roofed_top:?}, bare {bare_top:?}"
+    );
+    let mut list = block_on_floor_painted(crate::WeatherSurface::Exterior);
+    list.weather = snow;
+    list.weather_field = roofed;
+    let exterior_top = pixel_at(&mut renderer, &list, TOP);
+    assert!(
+        brightness(exterior_top) > brightness(bare_top) + 150,
+        "painted Exterior under the roof: {exterior_top:?}, open {snowy_top:?}"
+    );
 }
 
 #[test]

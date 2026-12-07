@@ -909,6 +909,7 @@ mod tests {
                 flutter: 1.5,
             }),
             decal_role: Default::default(),
+            weather: Default::default(),
         }
     }
 

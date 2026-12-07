@@ -998,6 +998,7 @@ fn written_world_has_the_hand_written_layout() {
             format!("{indent}    \"Size\": [4, 1, 2],"),
             format!("{indent}    \"TileSize\": 8,"),
             format!("{indent}    \"Transparency\": 0,"),
+            format!("{indent}    \"WeatherSurface\": \"WeatherSurface.Auto\","),
             format!("{indent}    \"WindAffected\": false"),
             format!("{indent}  }}"),
         ]

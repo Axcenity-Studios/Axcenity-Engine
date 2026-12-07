@@ -547,6 +547,7 @@ pub enum EnumType {
     SplineTangentMode,
     SplineFollowMode,
     BuildingRoofStyle,
+    WeatherSurface,
     EffectOperation,
     EffectStackPolicy,
     NormalId,
@@ -626,6 +627,7 @@ impl EnumType {
         EnumType::SplineTangentMode,
         EnumType::SplineFollowMode,
         EnumType::BuildingRoofStyle,
+        EnumType::WeatherSurface,
         EnumType::EffectOperation,
         EnumType::EffectStackPolicy,
         EnumType::NormalId,
@@ -702,6 +704,7 @@ impl EnumType {
             EnumType::SplineTangentMode => "SplineTangentMode",
             EnumType::SplineFollowMode => "SplineFollowMode",
             EnumType::BuildingRoofStyle => "BuildingRoofStyle",
+            EnumType::WeatherSurface => "WeatherSurface",
             EnumType::EffectOperation => "EffectOperation",
             EnumType::EffectStackPolicy => "EffectStackPolicy",
             EnumType::NormalId => "NormalId",
@@ -772,6 +775,7 @@ impl EnumType {
             | EnumType::SplineTangentMode
             | EnumType::SplineFollowMode
             | EnumType::BuildingRoofStyle
+            | EnumType::WeatherSurface
             | EnumType::EffectOperation
             | EnumType::EffectStackPolicy
             | EnumType::NormalId
@@ -932,6 +936,7 @@ impl LuaEnumItem {
             | EnumType::SplineTangentMode
             | EnumType::SplineFollowMode
             | EnumType::BuildingRoofStyle
+            | EnumType::WeatherSurface
             | EnumType::EffectOperation
             | EnumType::EffectStackPolicy
             | EnumType::NormalId

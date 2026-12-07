@@ -247,3 +247,68 @@ fn a_ray_at_a_turned_head_meets_the_posed_skin() {
     let rest = ray_model(model, None, placement(), ray);
     assert!(rest.is_none_or(|rest| rest.point.distance(point) > 5.0 * millimetre));
 }
+
+/// A MeshPart of the mesh example's pyramid (base 4 wide, 3 tall in its
+/// file), stretched to a 4-unit box standing on the ground at the origin:
+/// its apex is 4 up in the middle, and near its box's corners its sides
+/// are low.
+fn pyramid_part(world: &mut World) -> InstanceId {
+    let part = world.create(axcenity_core::ClassName::MeshPart).unwrap();
+    world.set_parent(part, Some(world.workspace())).unwrap();
+    for (name, value) in [
+        (
+            "MeshId",
+            Value::String("assets/models/pyramid.gltf".to_owned()),
+        ),
+        (
+            "Size",
+            Value::Vector3(axcenity_core::Vector3::new(4.0, 4.0, 4.0)),
+        ),
+        (
+            "Position",
+            Value::Vector3(axcenity_core::Vector3::new(0.0, 2.0, 0.0)),
+        ),
+    ] {
+        world.set_property(part, name, value).unwrap();
+    }
+    part
+}
+
+#[test]
+fn a_surface_pick_meets_a_mesh_parts_model_not_its_box() {
+    let assets = axcenity_assets::Assets::new(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects/mesh"),
+    );
+    let mut world = World::new();
+    let pyramid = pyramid_part(&mut world);
+    // Straight down near a corner of its box: the box's top is 4 up, the
+    // pyramid's side there 0.4 up.
+    let ray = Ray {
+        origin: Vec3::new(1.8, 10.0, 1.8),
+        direction: Vec3::NEG_Y,
+    };
+    let boxed = crate::pick_hit(&world, ray, None).unwrap();
+    assert!((ray.at(boxed.distance).y - 4.0).abs() < 1e-3);
+    let drawn = pick_surface(&world, &assets, ray, |_, _| true).unwrap();
+    assert_eq!(drawn.part, pyramid);
+    let y = ray.at(drawn.distance).y;
+    assert!((y - 0.4).abs() < 0.05, "met the side at {y}");
+    assert!(
+        drawn.normal.y > 0.3,
+        "facing back up the ray: {}",
+        drawn.normal
+    );
+
+    // From inside its box (a camera in a house's box), the model is still
+    // met, where the box alone is passed by.
+    let inside = Ray {
+        origin: Vec3::new(1.8, 3.0, 1.8),
+        direction: Vec3::NEG_Y,
+    };
+    assert!(crate::pick_hit(&world, inside, None).is_none());
+    let drawn = pick_surface(&world, &assets, inside, |_, _| true).unwrap();
+    assert_eq!(drawn.part, pyramid);
+
+    // What `keep` leaves out is seen through.
+    assert!(pick_surface(&world, &assets, ray, |id, _| id != pyramid).is_none());
+}

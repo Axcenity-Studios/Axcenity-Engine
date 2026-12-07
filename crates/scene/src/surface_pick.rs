@@ -18,11 +18,11 @@
 use std::sync::Arc;
 
 use axcenity_assets::{Assets, Model, ModelShading, Posed};
-use axcenity_core::{InstanceId, Value, World};
+use axcenity_core::{Instance, InstanceId, PartType, Value, World};
 use axcenity_render::glam::{Mat3, Mat4, Vec3};
 
 use crate::draw_list::{Poses, part_placement};
-use crate::pick::Ray;
+use crate::pick::{Hit, Ray, box_reach, hit_surface};
 
 /// One corner of a model: its primitive, and its index there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -231,6 +231,75 @@ pub fn ray_parts(
         }
     }
     best
+}
+
+/// Where `ray` first meets something as it's drawn: a MeshPart or a union
+/// by its model's triangles, not by its box as [`crate::pick_hit`] has it
+/// (so a ray from inside a house's box meets its floor, and one past its
+/// eaves the ground beyond), any other part by its shape, and a terrain by
+/// its ground. Only the parts `keep` says may be met count; the rest are
+/// seen through. The hit's normal faces back along the ray. For painting
+/// on what's under the pointer (the Weather brush), not for every frame:
+/// a model's triangles are tested one by one.
+pub fn pick_surface(
+    world: &World,
+    assets: &Assets,
+    ray: Ray,
+    keep: impl Fn(InstanceId, &Instance) -> bool,
+) -> Option<Hit> {
+    let mut best: Option<Hit> = crate::terrain::terrain_hit(world, ray.origin, ray.direction, &[])
+        .map(|(terrain, distance, normal)| Hit {
+            part: terrain,
+            distance,
+            normal,
+        });
+    // Every part whose box the ray reaches, nearest box first: once the
+    // best hit is nearer than a box, nothing in it can be nearer still.
+    let mut reached: Vec<(f32, InstanceId, PartType, Mat4)> = world
+        .descendants_iter(world.workspace())
+        .filter(|&id| !axcenity_core::csg::out_of_world(world, id))
+        .filter_map(|id| {
+            let instance = world.get(id)?;
+            if !keep(id, instance) {
+                return None;
+            }
+            let (shape, transform) = part_placement(instance)?;
+            Some((box_reach(transform, ray)?, id, shape, transform))
+        })
+        .collect();
+    reached.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for (reach, id, shape, transform) in reached {
+        if best.is_some_and(|best| best.distance <= reach) {
+            break;
+        }
+        let model = world
+            .get(id)
+            .and_then(|instance| instance.property("MeshId"))
+            .and_then(Value::as_str)
+            .filter(|mesh| !mesh.is_empty())
+            .and_then(|mesh| assets.model_blocking(mesh));
+        let hit = match model {
+            Some(model) => {
+                ray_model(&model, None, transform, ray).map(|hit| (hit.distance, hit.normal))
+            }
+            None => hit_surface(shape, transform, ray),
+        };
+        if let Some((distance, normal)) = hit
+            && best.is_none_or(|best| distance < best.distance)
+        {
+            best = Some(Hit {
+                part: id,
+                distance,
+                normal,
+            });
+        }
+    }
+    best.map(|mut hit| {
+        if hit.normal.dot(ray.direction) > 0.0 {
+            hit.normal = -hit.normal;
+        }
+        hit
+    })
 }
 
 /// Where a MeshPart (or Part) puts its model in the world: from its fitted

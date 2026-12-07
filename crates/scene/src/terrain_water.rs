@@ -115,6 +115,7 @@ pub(crate) fn volume_item(volume: &Instance) -> Option<DrawItem> {
         skin: None,
         sway: None,
         decal_role: Default::default(),
+        weather: Default::default(),
     })
 }
 
@@ -409,6 +410,7 @@ fn water_item(water: &TerrainWater, shape: Shape, transform: Mat4) -> DrawItem {
         skin: None,
         sway: None,
         decal_role: Default::default(),
+        weather: Default::default(),
     }
 }
 

@@ -276,6 +276,12 @@ The choices of `Enum.BuildingRoofStyle`.
 
 Items: `Flat`, `Gable`
 
+## Enum.WeatherSurface
+
+The choices of `Enum.WeatherSurface`.
+
+Items: `Auto`, `Interior`, `Exterior`
+
 ## Enum.EffectOperation
 
 The choices of `Enum.EffectOperation`.

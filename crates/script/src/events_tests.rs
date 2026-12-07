@@ -93,7 +93,7 @@ fn a_property_changed_signal_fires_only_for_its_property_with_no_arguments() {
              AssemblyAngularVelocity, AssemblyLinearVelocity, BlueprintTexture, CanCollide, CanQuery, CanTouch, \
              CastShadow, CollisionGroup, Color, CustomPhysicalProperties, Emission, EmissiveColor, LinearDrag, Locked, Massless, Material, MaterialVariant, \
              Metalness, Orientation, PivotOffset, Position, RollingFriction, Roughness, Shape, Size, TileSize, Transparency, \
-             WindAffected"
+             WeatherSurface, WindAffected"
         ),
         "{}",
         output[2]

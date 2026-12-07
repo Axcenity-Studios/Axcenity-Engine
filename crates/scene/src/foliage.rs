@@ -771,6 +771,7 @@ fn piece_item(piece: &Piece, instance: Mat4) -> DrawItem {
         skin: None,
         sway: None,
         decal_role: Default::default(),
+        weather: Default::default(),
     }
 }
 

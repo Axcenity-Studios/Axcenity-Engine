@@ -50,6 +50,7 @@ fn patchiness(device: &wgpu::Device, queue: &wgpu::Queue, macro_variation: f32) 
         skin: None,
         sway: None,
         decal_role: Default::default(),
+        weather: Default::default(),
     }]);
     list.camera.position = Vec3::new(0.0, 250.0, 0.0);
     list.camera.look_at = Vec3::new(0.0, 0.0, -0.001);

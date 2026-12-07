@@ -1715,6 +1715,18 @@ declare extern type EnumBuildingRoofStyleItems with
 	function GetEnumItems(self): { EnumBuildingRoofStyle }
 end
 
+--- One choice of `Enum.WeatherSurface`.
+declare extern type EnumWeatherSurface extends EnumItem with
+end
+
+--- The choices of `Enum.WeatherSurface`.
+declare extern type EnumWeatherSurfaceItems with
+	Auto: EnumWeatherSurface
+	Interior: EnumWeatherSurface
+	Exterior: EnumWeatherSurface
+	function GetEnumItems(self): { EnumWeatherSurface }
+end
+
 --- One choice of `Enum.EffectOperation`.
 declare extern type EnumEffectOperation extends EnumItem with
 end
@@ -1963,6 +1975,7 @@ declare extern type EnumLibrary with
 	SplineTangentMode: EnumSplineTangentModeItems
 	SplineFollowMode: EnumSplineFollowModeItems
 	BuildingRoofStyle: EnumBuildingRoofStyleItems
+	WeatherSurface: EnumWeatherSurfaceItems
 	EffectOperation: EnumEffectOperationItems
 	EffectStackPolicy: EnumEffectStackPolicyItems
 	NormalId: EnumNormalIdItems
@@ -2369,6 +2382,8 @@ declare extern type Part extends Instance with
 	Roughness: number
 	--- If false, the part casts no sun shadow. It's still shaded by other parts' shadows.
 	CastShadow: boolean
+	--- Whether rain and snow reach the part's own surface: `Enum.WeatherSurface.Auto` (the default) as the sky over it says, so a roof keeps them off; `Interior` never, so it stays dry and bare even in the open; `Exterior` always, so it gets wet and snowed on even under a roof. Only its own surface: what it shelters stays sheltered. The Weather paint brush sets it on what it touches.
+	WeatherSurface: EnumWeatherSurface | "Auto" | "Interior" | "Exterior"
 	--- From 0 (as solid as its material) to 1 (invisible).
 	Transparency: number
 	--- If false, other parts pass through it. It still fires Touched. An unanchored part that can't collide falls through the floor.
@@ -2474,6 +2489,8 @@ declare extern type MeshPart extends Instance with
 	PivotOffset: Transform
 	--- If false, the part casts no sun shadow. It's still shaded by other parts' shadows.
 	CastShadow: boolean
+	--- Whether rain and snow reach the part's own surface: `Enum.WeatherSurface.Auto` (the default) as the sky over it says, so a roof keeps them off; `Interior` never, so it stays dry and bare even in the open; `Exterior` always, so it gets wet and snowed on even under a roof. Only its own surface: what it shelters stays sheltered. The Weather paint brush sets it on what it touches.
+	WeatherSurface: EnumWeatherSurface | "Auto" | "Interior" | "Exterior"
 	--- From 0 (as solid as its model) to 1 (invisible).
 	Transparency: number
 	--- How much farther it keeps its model's finer levels of detail: 1 as measured, 2 keeps each level twice as far (a held weapon at full detail in third person), 0.5 drops to simpler ones at half the distance. Levels are picked by how big the part is on screen; this counts it that many times bigger. Only drawing changes.
@@ -2581,6 +2598,8 @@ declare extern type UnionPart extends Instance with
 	CollisionFidelity: EnumCollisionFidelity | "Default" | "Box" | "Hull" | "PreciseConvexDecomposition"
 	--- If false, the part casts no sun shadow. It's still shaded by other parts' shadows.
 	CastShadow: boolean
+	--- Whether rain and snow reach the part's own surface: `Enum.WeatherSurface.Auto` (the default) as the sky over it says, so a roof keeps them off; `Interior` never, so it stays dry and bare even in the open; `Exterior` always, so it gets wet and snowed on even under a roof. Only its own surface: what it shelters stays sheltered. The Weather paint brush sets it on what it touches.
+	WeatherSurface: EnumWeatherSurface | "Auto" | "Interior" | "Exterior"
 	--- From 0 (as solid as its model) to 1 (invisible).
 	Transparency: number
 	--- If false, other parts pass through it. It still fires Touched.
@@ -2690,6 +2709,8 @@ declare extern type CutterPart extends Instance with
 	Roughness: number
 	--- If false, the part casts no sun shadow. It's still shaded by other parts' shadows.
 	CastShadow: boolean
+	--- Whether rain and snow reach the part's own surface: `Enum.WeatherSurface.Auto` (the default) as the sky over it says, so a roof keeps them off; `Interior` never, so it stays dry and bare even in the open; `Exterior` always, so it gets wet and snowed on even under a roof. Only its own surface: what it shelters stays sheltered. The Weather paint brush sets it on what it touches.
+	WeatherSurface: EnumWeatherSurface | "Auto" | "Interior" | "Exterior"
 	--- From 0 (as solid as its material) to 1 (invisible).
 	Transparency: number
 	--- If false, other parts pass through it. It still fires Touched. An unanchored part that can't collide falls through the floor.
@@ -2816,6 +2837,8 @@ declare extern type Seat extends Instance with
 	Roughness: number
 	--- If false, the part casts no sun shadow. It's still shaded by other parts' shadows.
 	CastShadow: boolean
+	--- Whether rain and snow reach the part's own surface: `Enum.WeatherSurface.Auto` (the default) as the sky over it says, so a roof keeps them off; `Interior` never, so it stays dry and bare even in the open; `Exterior` always, so it gets wet and snowed on even under a roof. Only its own surface: what it shelters stays sheltered. The Weather paint brush sets it on what it touches.
+	WeatherSurface: EnumWeatherSurface | "Auto" | "Interior" | "Exterior"
 	--- From 0 (as solid as its material) to 1 (invisible).
 	Transparency: number
 	--- If false, other parts pass through it. It still fires Touched. An unanchored part that can't collide falls through the floor.
@@ -2939,6 +2962,8 @@ declare extern type VehicleSeat extends Instance with
 	Roughness: number
 	--- If false, the part casts no sun shadow. It's still shaded by other parts' shadows.
 	CastShadow: boolean
+	--- Whether rain and snow reach the part's own surface: `Enum.WeatherSurface.Auto` (the default) as the sky over it says, so a roof keeps them off; `Interior` never, so it stays dry and bare even in the open; `Exterior` always, so it gets wet and snowed on even under a roof. Only its own surface: what it shelters stays sheltered. The Weather paint brush sets it on what it touches.
+	WeatherSurface: EnumWeatherSurface | "Auto" | "Interior" | "Exterior"
 	--- From 0 (as solid as its material) to 1 (invisible).
 	Transparency: number
 	--- If false, other parts pass through it. It still fires Touched. An unanchored part that can't collide falls through the floor.
@@ -3312,6 +3337,8 @@ declare extern type SpawnPoint extends Instance with
 	Roughness: number
 	--- If false, the part casts no sun shadow. It's still shaded by other parts' shadows.
 	CastShadow: boolean
+	--- Whether rain and snow reach the part's own surface: `Enum.WeatherSurface.Auto` (the default) as the sky over it says, so a roof keeps them off; `Interior` never, so it stays dry and bare even in the open; `Exterior` always, so it gets wet and snowed on even under a roof. Only its own surface: what it shelters stays sheltered. The Weather paint brush sets it on what it touches.
+	WeatherSurface: EnumWeatherSurface | "Auto" | "Interior" | "Exterior"
 	--- From 0 (as solid as its material) to 1 (invisible).
 	Transparency: number
 	--- If false, other parts pass through it. It still fires Touched. An unanchored part that can't collide falls through the floor.

@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "The weather brush paints the objects it touches"
+details = "The Interior/Exterior brush painted one-unit columns of a grid, its ring lay flat at the height of a model's box, and painted cells showed as dots at the ground. It now lands on what's under the pointer as it's drawn (a model by its triangles, not its box), its ring lies along that surface, and a stroke marks the parts and meshes under it: a part painted Interior stays dry and free of snow even in the open, one painted Exterior is wet and snowed on even under a roof. Painted parts are outlined while the brush is on. Terrain still takes cells. The setting is the new WeatherSurface property, which scripts can set too."
+features = ["renderer.weather"]
+fixes = []
+introduces_issues = []
+prs = [841]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

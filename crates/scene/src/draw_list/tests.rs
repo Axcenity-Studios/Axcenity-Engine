@@ -311,6 +311,34 @@ fn mesh_part(world: &mut World, mesh_id: &str) -> InstanceId {
 }
 
 #[test]
+fn a_parts_weather_surface_goes_to_its_draw_items() {
+    let surface = |item: &str| {
+        Value::EnumItem(axcenity_core::EnumItem {
+            enum_name: "WeatherSurface".to_owned(),
+            item: item.to_owned(),
+        })
+    };
+    let mut world = World::new();
+    let block = part(&mut world, vec![]);
+    assert_eq!(only_item(&world).weather, WeatherSurface::Auto);
+    world
+        .set_property(block, "WeatherSurface", surface("Interior"))
+        .unwrap();
+    assert_eq!(only_item(&world).weather, WeatherSurface::Interior);
+
+    let mut world = World::new();
+    let mesh = mesh_part(&mut world, "assets/models/pyramid.gltf");
+    world
+        .set_property(mesh, "WeatherSurface", surface("Exterior"))
+        .unwrap();
+    let assets = example_assets();
+    assert_eq!(
+        only_item_with(&world, &assets).weather,
+        WeatherSurface::Exterior
+    );
+}
+
+#[test]
 fn a_mesh_part_draws_its_model_with_the_files_material() {
     let mut world = World::new();
     mesh_part(&mut world, "assets/models/pyramid.gltf");

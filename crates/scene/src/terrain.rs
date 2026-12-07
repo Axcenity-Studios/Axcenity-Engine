@@ -615,6 +615,7 @@ fn chunk_item(
         skin: None,
         sway: None,
         decal_role: Default::default(),
+        weather: Default::default(),
     }
 }
 

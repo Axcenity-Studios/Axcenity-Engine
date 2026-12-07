@@ -449,7 +449,7 @@ fn hit_distance(shape: PartType, transform: Mat4, ray: Ray) -> Option<f32> {
 
 /// How far along `ray` it first enters this part, and which way the surface
 /// faces there (in the world, one unit long), if it does.
-fn hit_surface(shape: PartType, transform: Mat4, ray: Ray) -> Option<(f32, Vec3)> {
+pub(crate) fn hit_surface(shape: PartType, transform: Mat4, ray: Ray) -> Option<(f32, Vec3)> {
     // A capsule is hit where the nearest of its pieces is.
     if shape == PartType::Capsule {
         return part_pieces(shape, transform)
@@ -510,6 +510,22 @@ fn hit_surface(shape: PartType, transform: Mat4, ray: Ray) -> Option<(f32, Vec3)
     // transpose of the inverse (the standard rule for normals).
     let normal = Mat3::from_mat4(to_mesh).transpose() * span.normal;
     Some((span.enter, normal.normalize_or(Vec3::Y)))
+}
+
+/// How far along `ray` it first reaches the box of a part placed by
+/// `transform` (0 when it starts inside it), or `None` if it misses it.
+/// Unlike [`hit_surface`], a ray from inside the box still reaches it: a
+/// MeshPart's model is somewhere in there.
+pub(crate) fn box_reach(transform: Mat4, ray: Ray) -> Option<f32> {
+    if !transform.determinant().is_normal() {
+        return None;
+    }
+    let to_mesh = transform.inverse();
+    let span = inside_box(
+        to_mesh.transform_point3(ray.origin),
+        to_mesh.transform_vector3(ray.direction),
+    )?;
+    (span.exit >= 0.0 && span.exit.is_finite()).then_some(span.enter.max(0.0))
 }
 
 /// Where two spans overlap, if they do. The later entry wins, with its surface.
