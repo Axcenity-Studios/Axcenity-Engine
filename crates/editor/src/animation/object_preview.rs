@@ -132,6 +132,10 @@ pub struct ObjectPreview {
     /// clip's pose by the character's identity and body sliders, so the
     /// skeleton and controls are drawn on the mesh.
     shown: Option<Vec<Vec3>>,
+    /// The skinned parts' poses the preview last drew, so what a hand
+    /// touches is found on the prop as it's drawn (a skinned prop's bones
+    /// can carry it away from its own place).
+    drawn_poses: axcenity_scene::Poses,
     /// Whether the camera was turned to face the root's skeleton yet (once
     /// per root, when its joints are first known).
     faced: bool,
@@ -139,6 +143,9 @@ pub struct ObjectPreview {
     /// only once it was clicked (or picked in the Scene list), so its move
     /// handles and box don't cover the bones to pose.
     root_handles: bool,
+    /// The last press began on a joint, control or bone handle, so its
+    /// click is the bone's, not the body's behind it.
+    pressed_on_bones: bool,
 }
 
 impl Default for ObjectPreview {
@@ -158,8 +165,10 @@ impl Default for ObjectPreview {
             pending_pivot: None,
             drag: None,
             orbit: Orbit::new(35.0, 20.0),
+            drawn_poses: axcenity_scene::Poses::new(),
             faced: false,
             root_handles: false,
+            pressed_on_bones: false,
             middle: Vec3::ZERO,
             height: 1.0,
             bones: Poser::default(),
@@ -406,6 +415,7 @@ impl ObjectPreview {
                 .map(|bone| place.transform_point3(bone.position))
                 .collect()
         });
+        self.drawn_poses = poses.clone();
         if !self.faced
             && let (Some(rig), Some(shown)) = (model.rig.clone(), &self.shown)
         {
@@ -459,14 +469,8 @@ impl ObjectPreview {
             origin: a,
             direction: (b - a) / length,
         };
-        axcenity_scene::ray_parts(
-            &self.posed,
-            assets,
-            &axcenity_scene::Poses::new(),
-            parts,
-            ray,
-        )
-        .is_some_and(|hit| hit.hit.distance <= length)
+        axcenity_scene::ray_parts(&self.posed, assets, &self.drawn_poses, parts, ray)
+            .is_some_and(|hit| hit.hit.distance <= length)
     }
 
     /// The root's bones as posed.
@@ -940,12 +944,18 @@ impl ObjectPreview {
         } else {
             self.orbit.handle(ui, response, captured);
         }
-        if response.hovered()
+        // F frames the selected bone, once the poser is back in place.
+        let frame_asked = response.hovered()
             && ui.input(|input| {
                 crate::shortcuts::pressed(input, crate::shortcuts::Action::FrameCurves)
-            })
-        {
-            self.frame();
+            });
+        let on_bones = captured
+            || matches!(
+                posing.as_ref().and_then(|done| done.event.as_ref()),
+                Some(BoneEvent::Select(_) | BoneEvent::Pose(_))
+            );
+        if pressed {
+            self.pressed_on_bones = on_bones;
         }
         match posing.as_ref().and_then(|done| done.event.clone()) {
             Some(BoneEvent::Select(_)) => {
@@ -956,9 +966,12 @@ impl ObjectPreview {
             Some(BoneEvent::Warn(message)) => event = Some(PreviewEvent::Warn(message)),
             None => {}
         }
+        // A click that began on a joint or control (it selected the bone)
+        // isn't a click on the body behind it.
         if response.clicked()
             && hovered.is_none()
             && !captured
+            && !std::mem::take(&mut self.pressed_on_bones)
             && let Some(pointer) = response.interact_pointer_pos()
         {
             let hit = axcenity_scene::pick(&self.posed, screen.ray(pointer))
@@ -986,6 +999,9 @@ impl ObjectPreview {
             bones.paint(&painter, &screen, &skeleton, done);
         }
         self.bones = bones;
+        if frame_asked {
+            self.frame();
+        }
         if let Some((_, pose)) = pose {
             outline(
                 &painter,

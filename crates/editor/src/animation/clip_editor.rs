@@ -204,14 +204,19 @@ impl ClipDoc {
     /// The clip's own model if it has one to draw with a skeleton, or the
     /// first project model its take moves: those next to the clip's file
     /// first (the default humanoid's takes are in a file of their own,
-    /// beside its body).
+    /// beside its body; another that fits the take draws it the same).
     fn default_preview_model(&self, assets: &Assets, models: &[String]) -> Option<String> {
         let source = self.file.source.as_str();
         let folder = source.rsplit_once('/').map_or("", |(folder, _)| folder);
         let beside =
             |model: &&String| model.rsplit_once('/').map_or("", |(folder, _)| folder) == folder;
-        std::iter::once(source.to_owned())
-            .chain(models.iter().filter(beside).cloned())
+        // Those beside it before the file itself: a file of takes alone
+        // would only be read to find it has nothing to draw.
+        models
+            .iter()
+            .filter(|m| beside(m) && m.as_str() != source)
+            .cloned()
+            .chain(std::iter::once(source.to_owned()))
             .chain(models.iter().filter(|m| !beside(m)).cloned())
             .find(|mesh_id| self.fits(assets, mesh_id))
     }

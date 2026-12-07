@@ -145,6 +145,10 @@ impl Default for Armature {
     }
 }
 
+/// How nearly a child must lie along its parent's Y (the cosine of the
+/// angle) to be what the parent reaches, on loading a skeleton.
+const ALONG: f32 = 0.9;
+
 impl Armature {
     /// The first bone named `name`.
     pub fn bone(&self, name: &str) -> Option<usize> {
@@ -467,17 +471,34 @@ impl Armature {
                 deform: jointed[index],
             });
         }
-        // A bone is as long as the way to its child along its Y, or half
-        // its parent if it has none.
+        // A bone is as long as the way to its child along its Y: the
+        // farthest child that lies along it (an upper arm reaches its
+        // forearm, not the twist bone a little way down it), or else the
+        // nearest one ahead of it at all, or half its parent if it has none.
         for bone in 0..arm.bones.len() {
             let (head, direction) = (arm.bones[bone].head, arm.bones[bone].direction());
-            let along = (0..arm.bones.len())
+            let ahead: Vec<(f32, bool)> = (0..arm.bones.len())
                 .filter(|&c| arm.bones[c].parent == Some(bone))
-                .map(|c| (arm.bones[c].head - head).dot(direction))
-                .filter(|&d| d > 1e-6)
+                .map(|c| {
+                    let offset = arm.bones[c].head - head;
+                    let along = offset.dot(direction);
+                    (along, along >= ALONG * offset.length())
+                })
+                .filter(|&(along, _)| along > 1e-6)
+                .collect();
+            let farthest_in_line = ahead
+                .iter()
+                .filter(|(_, in_line)| *in_line)
+                .map(|(along, _)| *along)
+                .fold(f32::NEG_INFINITY, f32::max);
+            let nearest = ahead
+                .iter()
+                .map(|(along, _)| *along)
                 .fold(f32::INFINITY, f32::min);
-            if along.is_finite() {
-                arm.bones[bone].length = along;
+            if farthest_in_line.is_finite() {
+                arm.bones[bone].length = farthest_in_line;
+            } else if nearest.is_finite() {
+                arm.bones[bone].length = nearest;
             }
         }
         for bone in arm.order() {

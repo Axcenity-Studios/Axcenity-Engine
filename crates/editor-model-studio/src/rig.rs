@@ -1245,23 +1245,21 @@ impl ModelStudio {
                     let corners = [c0, c1, c2, c3];
                     let edge_stroke =
                         egui::Stroke::new(if picked { 1.6_f32 } else { 1.0_f32 }, color);
-                    // Facets are filled without an outline and the edges
-                    // drawn as plain lines: a small bone's facets are
-                    // needle-thin on screen, and egui's polygon outline
-                    // mitres their sharp corners into long spikes.
-                    for i in 0..4 {
-                        let next = (i + 1) % 4;
-                        for facet in [
-                            vec![ph, corners[i], corners[next]],
-                            vec![pt, corners[next], corners[i]],
-                        ] {
-                            painter.add(egui::Shape::convex_polygon(
-                                facet,
-                                fill,
-                                egui::Stroke::NONE,
-                            ));
-                        }
+                    // Facets are a plain triangle mesh and the edges plain
+                    // lines: a small bone's facets are needle-thin on
+                    // screen, and egui's polygons (their outline, and the
+                    // anti-aliased fringe of their fill) mitre such sharp
+                    // corners into long spikes. A mesh has no fringe.
+                    let mut facets = egui::Mesh::default();
+                    for at in [ph, pt, c0, c1, c2, c3] {
+                        facets.colored_vertex(at, fill);
                     }
+                    for i in 0..4u32 {
+                        let (corner, next) = (2 + i, 2 + (i + 1) % 4);
+                        facets.add_triangle(0, corner, next);
+                        facets.add_triangle(1, next, corner);
+                    }
+                    painter.add(egui::Shape::mesh(facets));
                     for i in 0..4 {
                         let next = (i + 1) % 4;
                         painter.line_segment([ph, corners[i]], edge_stroke);

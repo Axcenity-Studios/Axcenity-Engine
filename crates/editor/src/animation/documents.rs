@@ -197,6 +197,7 @@ impl AnimationStudio {
                         .is_some_and(|model| model.rig.is_some())
                 };
                 doc.preview_model = model
+                    .map(|model| super::uncovered(&model))
                     .filter(animated)
                     .or_else(|| doc.first_clip_source(project).filter(animated))
                     .or_else(|| self.files.models.iter().find(|m| animated(m)).cloned());

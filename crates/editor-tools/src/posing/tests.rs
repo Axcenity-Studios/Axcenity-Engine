@@ -1347,6 +1347,22 @@ fn a_skeleton_shown_on_a_reshaped_body_is_drawn_and_reached_where_it_is_shown() 
         "the hand moves by as much as the mouse did on the shown body, \
          not to the shown spot in the clip's pose: {reached:?}"
     );
+    // Sliders that make the body 1.35 times as big: the shown hand still
+    // goes where the mouse does, not 1.35 times as far.
+    let scale = 1.35;
+    let big: Vec<Vec3> = joints.iter().map(|&joint| joint * scale).collect();
+    let skeleton = plain().showing(Some(&big));
+    let posed = skeleton.pose_with(Posing::Reach(hand, big[hand] + by), 2, &Pins::new());
+    let moved = Skeleton {
+        pose: &posed.pose,
+        ..plain()
+    };
+    let shown_now = moved.joints()[hand] * scale;
+    assert!(
+        shown_now.distance(big[hand] + by) < 0.02 * model.size[1],
+        "on a bigger body the hand follows the mouse 1:1: {shown_now:?} vs {:?}",
+        big[hand] + by
+    );
     // A skeleton shown for another rig is ignored.
     assert_eq!(
         plain().showing(Some(&shown[..3])).joints(),

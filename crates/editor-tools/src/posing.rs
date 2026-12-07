@@ -132,11 +132,16 @@ impl PoseSettings {
         {
             self.show_bones = !self.show_bones;
         }
-        if self.show_bones
-            && ui
-                .selectable_label(self.show_bone_names, "Show Bone Names")
-                .on_hover_text("Show bone names beside joints in the preview")
-                .clicked()
+        // Always there (greyed out with the bones hidden), so the buttons
+        // after it never move under the mouse.
+        if ui
+            .add_enabled(
+                self.show_bones,
+                egui::Button::selectable(self.show_bone_names, "Bone Names"),
+            )
+            .on_hover_text("Show bone names beside joints in the preview")
+            .on_disabled_hover_text("Show Bones first")
+            .clicked()
         {
             self.show_bone_names = !self.show_bone_names;
         }
@@ -353,6 +358,19 @@ impl<'a> Skeleton<'a> {
             .is_some_and(|bone| !bone.name.is_empty())
     }
 
+    /// The bone `chain` bones above `bone` (or the highest there is): the
+    /// joint a reach turns the limb about.
+    fn chain_top(&self, bone: usize, chain: usize) -> usize {
+        let mut top = bone;
+        for _ in 0..chain {
+            match self.rig.bones.get(top).and_then(|b| b.parent) {
+                Some(parent) => top = parent,
+                None => break,
+            }
+        }
+        top
+    }
+
     /// Whether `bone` is a root: no named bone is above it, or it is a
     /// humanoid's hips. A root can be moved as well as turned.
     pub fn is_root(&self, bone: usize) -> bool {
@@ -540,13 +558,27 @@ impl<'a> Skeleton<'a> {
                 bone
             }
             Posing::Reach(bone, at) => {
-                // `at` is where the joint is to be shown; the pose's own
-                // joint is off from that by as much as it is now.
-                let off = match self.shown.and_then(|shown| shown.get(bone)) {
-                    Some(&shown) => shown - self.posed_joints()[bone],
-                    None => Vec3::ZERO,
+                // `at` is where the joint is to be shown. Shown on a body
+                // its sliders reshaped, the limb is longer or shorter than
+                // the pose's: measured from the top of the chain that
+                // turns, the pose's joint goes as far as the shown one
+                // would, scaled back by how much longer the shown limb is.
+                let at = match self.shown {
+                    Some(shown) => {
+                        let posed = self.posed_joints();
+                        let top = self.chain_top(bone, chain);
+                        let scale = shown[bone].distance(shown[top])
+                            / posed[bone].distance(posed[top]).max(1e-6);
+                        let scale = if scale.is_finite() && scale > 0.05 {
+                            scale
+                        } else {
+                            1.0
+                        };
+                        posed[top] + (at - shown[top]) / scale
+                    }
+                    None => at,
                 };
-                let target = self.to_world().inverse().transform_point3(at - off);
+                let target = self.to_world().inverse().transform_point3(at);
                 goals.push(ik::Goal {
                     joint: bone,
                     target,
