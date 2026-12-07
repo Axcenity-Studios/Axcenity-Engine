@@ -66,7 +66,8 @@ pub(crate) fn world_position(world: &World, id: InstanceId) -> glam::Vec3 {
 /// a second. Returns how far the hand's socket is from the grip after the
 /// frames standing, and at most while walking.
 fn support_hand_off(defer: bool) -> (f32, f32) {
-    support_hand_on(defer, Reach::IkControl)
+    let (standing, walking, _) = support_hand_on(defer, Reach::IkControl);
+    (standing, walking)
 }
 
 /// How the left hand is put on the grip.
@@ -76,9 +77,14 @@ enum Reach {
     IkControl,
     /// The Tool's own `SupportGrip` (E1), with no IKControl.
     SupportGrip,
+    /// The Tool's `SupportGrip`, turned, with `SupportGripTurns` on.
+    SupportGripTurned,
 }
 
-fn support_hand_on(defer: bool, reach: Reach) -> (f32, f32) {
+/// Also returns how far (in degrees) the hand's socket is turned from the
+/// grip's turn (a socket faces the character's way at rest, 180° round Y
+/// from the model's axes).
+fn support_hand_on(defer: bool, reach: Reach) -> (f32, f32, f32) {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects/character");
     let mut world = World::new();
     let workspace = world.workspace();
@@ -120,7 +126,7 @@ fn support_hand_on(defer: bool, reach: Reach) -> (f32, f32) {
     // goes on a pistol held in front of the body.
     let grip_name = match reach {
         Reach::IkControl => "SupportTarget",
-        Reach::SupportGrip => "SupportGrip",
+        Reach::SupportGrip | Reach::SupportGripTurned => "SupportGrip",
     };
     let support = child(&mut world, ClassName::Attachment, grip_name, handle);
     set(
@@ -133,6 +139,18 @@ fn support_hand_on(defer: bool, reach: Reach) -> (f32, f32) {
         support,
         vec![("Position", Value::Vector3(Vector3::new(-0.15, 0.0, 0.0)))],
     );
+    if reach == Reach::SupportGripTurned {
+        set(
+            &mut world,
+            support,
+            vec![("Orientation", Value::Vector3(Vector3::new(30.0, 60.0, 0.0)))],
+        );
+        set(
+            &mut world,
+            tool,
+            vec![("SupportGripTurns", Value::Bool(true))],
+        );
+    }
     set(
         &mut world,
         inventory,
@@ -223,7 +241,33 @@ fn support_hand_on(defer: bool, reach: Reach) -> (f32, f32) {
     let walking = (1..=60)
         .map(|frame| off_at(&mut host, frame as f32 * 0.1))
         .fold(0.0f32, f32::max);
-    (standing, walking)
+    let world = &host.0.world;
+    let turn = world_rotation(world, socket)
+        .angle_between(
+            world_rotation(world, support) * glam::Quat::from_rotation_y(std::f32::consts::PI),
+        )
+        .to_degrees();
+    (standing, walking, turn)
+}
+
+/// How an Attachment is turned in the world.
+fn world_rotation(world: &World, id: InstanceId) -> glam::Quat {
+    let turn = |id: InstanceId| {
+        let o = world
+            .get(id)
+            .unwrap()
+            .property("Orientation")
+            .and_then(Value::as_vector3)
+            .unwrap();
+        glam::Quat::from_euler(
+            glam::EulerRot::YXZ,
+            o.y.to_radians(),
+            o.x.to_radians(),
+            o.z.to_radians(),
+        )
+    };
+    let part = world.get(id).unwrap().parent().unwrap();
+    turn(part) * turn(id)
 }
 
 #[test]
@@ -249,10 +293,26 @@ fn solved_before_the_tool_is_placed_the_support_hand_trails_a_frame_behind() {
 #[test]
 fn a_tools_support_grip_puts_the_left_hand_on_it_in_the_frame_it_draws() {
     // E1: no IKControl, only the Tool's SupportGrip.
-    let (standing, walking) = support_hand_on(true, Reach::SupportGrip);
+    let (standing, walking, _) = support_hand_on(true, Reach::SupportGrip);
     assert!(standing < 0.02, "the hand reaches the grip: {standing}");
     assert!(
         walking < standing + 0.005,
         "walking it stays on the grip: {walking} against {standing} standing"
+    );
+}
+
+#[test]
+fn a_turned_support_grip_turns_the_left_hand_as_it_is_turned() {
+    // Paul's two-handed grip: the support palm lies over the firing hand
+    // where the Tool says, not however the arms' clip left it.
+    let (standing, walking, turn) = support_hand_on(true, Reach::SupportGripTurned);
+    assert!(standing < 0.02, "the hand reaches the grip: {standing}");
+    assert!(walking < standing + 0.005, "and stays: {walking}");
+    assert!(turn < 1.0, "turned as the grip is: {turn} degrees off");
+    // Without SupportGripTurns the hand keeps the clip's turn.
+    let (_, _, kept) = support_hand_on(true, Reach::SupportGrip);
+    assert!(
+        kept > 10.0,
+        "the clip's turn: {kept} degrees from the grip's"
     );
 }

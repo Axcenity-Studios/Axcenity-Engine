@@ -4969,6 +4969,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Tool,
+        "SupportGripTurns",
+        "On, the left hand also turns as SupportGrip is turned from the holder's MeshPart (as a Transform IKControl's end does), so the support palm lies over the firing hand where the Tool says. Off (the default), only the wrist is put on SupportGrip and the hand keeps the turn its animation gives it.",
+    ),
+    (
+        ClassName::Tool,
         "HoldBlendTime",
         "Seconds HoldAnimation and the support hand take to ease in and out when the Tool is equipped, put away or SupportHand changes.",
     ),
