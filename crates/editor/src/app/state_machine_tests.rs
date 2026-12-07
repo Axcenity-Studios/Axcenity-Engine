@@ -72,6 +72,7 @@ fn a_wire_from_idle_to_walk_saying_speed_over_0_1_plays_in_the_preview_and_in_pl
         Some(NOODLE.into()),
         &mut app.output,
     );
+    app.animation.show_graph();
 
     // Drag from Idle's output pin to Walk, then the Speed chip onto the
     // wire, and open its label.
@@ -175,6 +176,7 @@ fn a_wire_drawn_in_the_graph_is_one_undo_step_and_undo_takes_it_out_of_the_open_
         Some(NOODLE.into()),
         &mut app.output,
     );
+    app.animation.show_graph();
     let ctx = theme::test_context();
     draw_tab(&mut app, &ctx, vec![Vec::new(); 3]);
     let doc = app.animation.machine_doc();
@@ -214,4 +216,139 @@ fn a_wire_drawn_in_the_graph_is_one_undo_step_and_undo_takes_it_out_of_the_open_
     app.redo();
     assert_eq!(on_disk(&folder), 1);
     assert_eq!(app.animation.machine_doc().file.transitions.len(), 1);
+}
+
+/// Logic opens on Rules: each state's card with what it plays and its
+/// rules in words. Add a rule, say when in its editor, and it's one undo
+/// step written to the same file the graph shows.
+#[test]
+fn the_rules_view_says_each_states_rules_in_words_and_adds_one_as_an_undo_step() {
+    let folder = copy_of_example("animation", "machine-rules");
+    let machine = StateMachineFile {
+        parameters: vec![ParameterDef::Number {
+            name: "Speed".into(),
+            default: 0.0,
+        }],
+        default_state: "Idle".into(),
+        states: vec![
+            StateDef::new(
+                "Idle",
+                Motion::Clip("assets/animations/noodle/Idle.anim.json".into()),
+                [0.0, 0.0],
+            ),
+            StateDef::new(
+                "Walk",
+                Motion::Clip("assets/animations/noodle/Walk.anim.json".into()),
+                [260.0, 0.0],
+            ),
+        ],
+        transitions: vec![{
+            let mut walk = axcenity_anim::files::TransitionDef::new("Idle", "Walk");
+            walk.conditions.push(axcenity_anim::files::Condition {
+                parameter: "Speed".into(),
+                test: axcenity_anim::files::Test::Greater,
+                value: 0.1,
+            });
+            walk
+        }],
+        ..StateMachineFile::default()
+    };
+    fs::write(folder.join(STEPS), machine.to_json()).unwrap();
+    let mut app = EditorApp::new(Some(&folder));
+    app.animation.open_controller(
+        &folder,
+        &app.assets,
+        STEPS,
+        Some(NOODLE.into()),
+        &mut app.output,
+    );
+    let ctx = theme::test_context();
+    let mut texts = Vec::new();
+    let frame = |app: &mut EditorApp, events: Vec<egui::Event>| {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, SIZE)),
+            events,
+            ..Default::default()
+        };
+        let output = crate::theme::run(&ctx, input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| app.animation_pane(ui, None));
+        });
+        super::tests::drawn_texts(&output)
+    };
+    for _ in 0..3 {
+        texts = frame(&mut app, Vec::new());
+    }
+    let has = |texts: &[(String, egui::Pos2)], wanted: &str| texts.iter().any(|(t, _)| t == wanted);
+    for wanted in ["Idle", "Walk", "Go to", "when", "Speed > 0.1"] {
+        assert!(has(&texts, wanted), "{wanted} in {texts:?}");
+    }
+    assert!(
+        texts.iter().any(|(t, _)| t.ends_with(" Start")),
+        "Idle is marked Start"
+    );
+    let at = |texts: &[(String, egui::Pos2)], wanted: &str| {
+        texts
+            .iter()
+            .rev()
+            .find(|(t, _)| t.ends_with(wanted))
+            .unwrap_or_else(|| panic!("{wanted} in {texts:?}"))
+            .1
+    };
+    let click = |app: &mut EditorApp, pos: egui::Pos2| {
+        let mut last = Vec::new();
+        for events in click_frames(pos) {
+            last = frame(app, events);
+        }
+        last
+    };
+    // Walk's "Add a rule" is the last one listed before Any State's.
+    let adds: Vec<egui::Pos2> = texts
+        .iter()
+        .filter(|(t, _)| t.ends_with(" Add a rule"))
+        .map(|(_, pos)| *pos)
+        .collect();
+    assert_eq!(adds.len(), 3, "one per state and one for Any State");
+    texts = click(&mut app, adds[1]);
+    texts = click(&mut app, at(&texts, "Idle"));
+    let doc = app.animation.machine_doc();
+    assert_eq!(doc.file.transitions.len(), 2);
+    let back = &doc.file.transitions[1];
+    assert_eq!((back.from.as_str(), back.to.as_str()), ("Walk", "Idle"));
+    // A new rule opens its editor, which says it never happens yet.
+    assert!(has(&texts, "Wait for the clip to finish"), "{texts:?}");
+    texts = click(&mut app, at(&texts, "Wait for the clip to finish"));
+    assert_eq!(
+        app.animation.machine_doc().file.transitions[1].exit_time,
+        Some(1.0)
+    );
+    assert!(
+        texts.iter().any(|(t, _)| t == "when Walk finishes"),
+        "the rule says it in words: {texts:?}"
+    );
+    for _ in 0..2 {
+        frame(&mut app, Vec::new());
+    }
+    let on_disk = || {
+        StateMachineFile::from_json(&fs::read_to_string(folder.join(STEPS)).unwrap())
+            .unwrap()
+            .transitions
+            .len()
+    };
+    assert_eq!(on_disk(), 2, "written to the same file the graph shows");
+    assert!(app.history.undo_labels().contains(&"Edit Steps"));
+    app.undo();
+    app.undo();
+    assert_eq!(on_disk(), 1);
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        app.redo();
+        app.redo();
+        crate::snapshot::snapshot(
+            &std::path::PathBuf::from(folder).join("animation-logic-rules.png"),
+            SIZE,
+            vec![Vec::new(); 3],
+            &mut |ui: &mut egui::Ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.animation_pane(ui, None));
+            },
+        );
+    }
 }

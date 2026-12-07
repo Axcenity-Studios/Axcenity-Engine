@@ -62,6 +62,11 @@ impl AnimationStudio {
         self.machine.doc.as_mut().expect("a state machine is open")
     }
 
+    /// Shows the open state machine's Graph view (Logic opens on Rules).
+    pub fn show_graph(&mut self) {
+        self.machine.graph = true;
+    }
+
     /// Turns on the graph's "show every wire" (the eye button) of the open
     /// state machine, if one is open.
     pub fn show_all_wires(&mut self) {

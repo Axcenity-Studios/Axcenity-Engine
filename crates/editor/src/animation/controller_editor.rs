@@ -33,6 +33,8 @@ pub struct ControllerDoc {
     pub view: GraphView,
     /// A state being renamed, and the name typed so far.
     renaming: Option<(usize, String)>,
+    /// The rule (transition) whose editor is open in the Rules view.
+    rules_open: Option<usize>,
     /// The model the preview shows (a `MeshId`).
     pub preview_model: Option<String>,
     preview: Option<PreviewRun>,
@@ -90,6 +92,7 @@ impl ControllerDoc {
             selected: Selected::Controller,
             view: GraphView::default(),
             renaming: None,
+            rules_open: None,
             preview_model,
             preview: None,
             playing: true,
@@ -506,6 +509,7 @@ impl ControllerDoc {
 mod inspector;
 mod layers;
 mod live;
+mod rules;
 mod space_editor;
 mod wire_editor;
 
