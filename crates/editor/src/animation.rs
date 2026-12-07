@@ -517,6 +517,9 @@ struct MachineView {
     preview_collapsed: bool,
     /// Corner 3D preview undocked into a floating window.
     preview_undocked: bool,
+    /// Show the Graph view; otherwise the Rules view, in words (toolkit
+    /// Phase 8), which is what it opens on.
+    graph: bool,
 }
 
 #[derive(Default)]

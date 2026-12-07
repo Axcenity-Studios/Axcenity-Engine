@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "State machines as rules in plain words"
+details = "The Animation tab's Logic view now opens on Rules: a card per state with the clip it plays and its rules in words, such as Go to Walk when Speed > 0.1. Click a rule to change when it happens, Add a rule to go to another state, Add a state to play another clip, and Start here to pick where the character starts. Graph shows the same state machine as boxes and wires, and both edit the same file with the same undo."
+features = ["animation.state-machines"]
+fixes = []
+introduces_issues = []
+prs = [855]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
