@@ -4985,7 +4985,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Tool,
         "HoldBlendTime",
-        "Seconds HoldAnimation and the support hand take to ease in and out when the Tool is equipped, put away or SupportHand changes.",
+        "Seconds HoldAnimation and the support hand take to ease in and out when the Tool is equipped, put away or SupportHand changes. The fingers take the first 40% of it going in and the last 40% coming out, so they hold the Tool while the arm moves.",
     ),
     (
         ClassName::ItemContainer,

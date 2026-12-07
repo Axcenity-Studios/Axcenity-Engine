@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "Drawing and putting away a Tool eases, and the fingers hold it the whole way"
+details = "A Tool's hold blended in and out at an even pace over HoldBlendTime, the fingers with the arm, so the arm snapped into and out of the grip and, since the Tool is in the hand from the first frame, the fingers passed through it for the whole blend. The blend now eases in and out, and the fingers close round the Tool in the first 40% of it and open only in the last 40% of putting it away."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
