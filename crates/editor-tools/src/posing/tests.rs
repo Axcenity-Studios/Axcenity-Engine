@@ -1024,3 +1024,262 @@ fn turning_one_of_several_selected_fingers_turns_each_of_them_the_same_way() {
         assert_eq!(turned.translation, pose[finger].translation);
     }
 }
+
+#[test]
+fn a_humanoid_has_hips_chest_head_hand_and_foot_controls_and_the_noodle_has_none() {
+    let model = humanoid();
+    let rig = model.rig.as_ref().unwrap();
+    let bone = |name: &str| rig.bone(name).unwrap();
+    let found: Vec<(ControlKind, usize)> = controls(rig)
+        .into_iter()
+        .map(|control| (control.kind, control.bone))
+        .collect();
+    use axcenity_anim::Side::{Left, Right};
+    assert_eq!(
+        found,
+        vec![
+            (ControlKind::Hips, bone("Hips")),
+            (ControlKind::Chest, bone("UpperChest")),
+            (ControlKind::Head, bone("Head")),
+            (ControlKind::Hand(Left), bone("LeftHand")),
+            (ControlKind::Hand(Right), bone("RightHand")),
+            (ControlKind::Foot(Left), bone("LeftFoot")),
+            (ControlKind::Foot(Right), bone("RightFoot")),
+        ]
+    );
+    let noodle = noodle();
+    assert!(controls(noodle.rig.as_ref().unwrap()).is_empty());
+}
+
+/// Presses at `from`, moves to each of `to`, and lets go, a frame each;
+/// what each move posed.
+#[allow(clippy::too_many_arguments)] // Each is a different input.
+fn drag_from(
+    ctx: &egui::Context,
+    camera: Camera,
+    poser: &mut Poser,
+    skeleton: &Skeleton,
+    settings: &PoseSettings,
+    from: egui::Pos2,
+    to: &[egui::Pos2],
+) -> Vec<Option<BoneEvent>> {
+    let at = |pos| vec![egui::Event::PointerMoved(pos)];
+    let press = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: NONE,
+    };
+    frame(ctx, camera, poser, skeleton, settings, at(from), NONE);
+    frame(
+        ctx,
+        camera,
+        poser,
+        skeleton,
+        settings,
+        vec![press(from, true)],
+        NONE,
+    );
+    let mut events = Vec::new();
+    for &pos in to {
+        let (done, _) = frame(ctx, camera, poser, skeleton, settings, at(pos), NONE);
+        events.push(done.event);
+    }
+    let last = to.last().copied().unwrap_or(from);
+    frame(
+        ctx,
+        camera,
+        poser,
+        skeleton,
+        settings,
+        vec![press(last, false)],
+        NONE,
+    );
+    events
+}
+
+#[test]
+fn dragging_the_left_hand_control_picks_the_hand_and_bends_only_the_arm_whatever_was_selected() {
+    let model = humanoid();
+    let rig = model.rig.as_ref().unwrap();
+    let mut world = World::new();
+    let part = part(&mut world, &model);
+    let bone = |name: &str| rig.bone(name).unwrap();
+    let (hand, forearm, arm) = (bone("LeftHand"), bone("LeftLowerArm"), bone("LeftUpperArm"));
+    let mut pose = rig.rest_pose();
+    pose[forearm].rotation *= Quat::from_rotation_z(1.0);
+    let skeleton = Skeleton::on(&world, part, rig, &pose, &[]).unwrap();
+    let joint = skeleton.joints()[hand];
+    let camera = camera_at(&model, joint, Vec3::new(0.3, 0.2, 0.0));
+    // The right foot selected (its gizmo well away), with Rotate and a
+    // long chain: the hand's control still drags the hand with its own
+    // two bones.
+    let mut poser = Poser {
+        selected: Some(bone("RightFoot")),
+        tool: Tool::Rotate,
+        ..Poser::default()
+    };
+    let mut settings = PoseSettings::default();
+    settings.snap.move_on = false;
+    settings.chain = 4;
+    let ctx = theme::test_context();
+    let (done, screen) = frame(&ctx, camera, &mut poser, &skeleton, &settings, vec![], NONE);
+    assert!(
+        done.controls
+            .iter()
+            .any(|placed| placed.control.bone == hand),
+        "the hand's control shows"
+    );
+    let grab = screen.point(joint).unwrap();
+    let shoulder = screen.point(skeleton.joints()[arm]).unwrap();
+    let inward = (shoulder - grab).normalized();
+    let to = grab + inward * 14.0 + egui::vec2(-inward.y, inward.x) * 6.0;
+    let events = drag_from(&ctx, camera, &mut poser, &skeleton, &settings, grab, &[to]);
+    assert_eq!(
+        poser.selected,
+        Some(hand),
+        "grabbing the control picks the hand"
+    );
+    assert_eq!(poser.tool, Tool::Move);
+    let Some(Some(BoneEvent::Pose(bones))) = events.last() else {
+        panic!("nothing was posed: {events:?}");
+    };
+    let after = with(&pose, bones);
+    let turned: Vec<usize> = bones
+        .iter()
+        .filter(|(b, t)| differs(t, &pose[*b]))
+        .map(|(b, _)| *b)
+        .collect();
+    let mut expected = vec![arm, forearm];
+    expected.sort();
+    assert_eq!(turned, expected, "two bones, not the chain of 4");
+    let moved = Skeleton {
+        pose: &after,
+        ..skeleton
+    };
+    let shown = screen.point(moved.joints()[hand]).unwrap();
+    assert!(
+        shown.distance(to) < 0.5,
+        "the hand follows the mouse: {shown:?} vs {to:?}"
+    );
+    assert_lengths_kept(rig, &pose, &after);
+}
+
+/// A point on `kind`'s ring on `screen`, as far from every hand and foot
+/// handle as the ring gets.
+fn on_ring(interaction: &Interaction, screen: &Screen, kind: ControlKind) -> egui::Pos2 {
+    let ring = interaction
+        .controls
+        .iter()
+        .find(|placed| placed.control.kind == kind)
+        .expect("the ring shows");
+    let handles: Vec<egui::Pos2> = interaction
+        .controls
+        .iter()
+        .filter(|placed| !placed.control.kind.is_ring())
+        .filter_map(|placed| screen.point(placed.joint))
+        .collect();
+    controls::ring_lines(ring, screen)
+        .into_iter()
+        .map(|[a, b]| a.lerp(b, 0.5))
+        .max_by(|a, b| {
+            let clear = |p: &egui::Pos2| {
+                handles
+                    .iter()
+                    .map(|h| h.distance(*p))
+                    .fold(f32::INFINITY, f32::min)
+            };
+            clear(a).total_cmp(&clear(b))
+        })
+        .unwrap()
+}
+
+#[test]
+fn clicking_the_chest_ring_picks_the_chest_to_turn() {
+    let model = humanoid();
+    let rig = model.rig.as_ref().unwrap();
+    let mut world = World::new();
+    let part = part(&mut world, &model);
+    let pose = rig.rest_pose();
+    let skeleton = Skeleton::on(&world, part, rig, &pose, &[]).unwrap();
+    let chest = rig.bone("UpperChest").unwrap();
+    let camera = camera_at(&model, skeleton.joints()[chest], Vec3::new(0.4, 1.5, 0.0));
+    let mut poser = Poser {
+        tool: Tool::Move,
+        ..Poser::default()
+    };
+    let settings = PoseSettings::default();
+    let ctx = theme::test_context();
+    let (done, screen) = frame(&ctx, camera, &mut poser, &skeleton, &settings, vec![], NONE);
+    let point = on_ring(&done, &screen, ControlKind::Chest);
+    let events = drag_from(&ctx, camera, &mut poser, &skeleton, &settings, point, &[]);
+    assert!(events.is_empty());
+    assert_eq!(poser.selected, Some(chest));
+    assert_eq!(poser.tool, Tool::Rotate, "the chest is picked to turn");
+    assert!(poser.drag.is_none(), "the chest ring doesn't drag");
+}
+
+#[test]
+fn plant_feet_then_dragging_the_hips_ring_down_bends_the_knees_and_the_feet_stay() {
+    let model = humanoid();
+    let rig = model.rig.as_ref().unwrap();
+    let mut world = World::new();
+    let part = part(&mut world, &model);
+    let pose = rig.rest_pose();
+    let skeleton = Skeleton::on(&world, part, rig, &pose, &[]).unwrap();
+    let bone = |name: &str| rig.bone(name).unwrap();
+    let (hips, feet) = (bone("Hips"), [bone("LeftFoot"), bone("RightFoot")]);
+    let camera = camera_at(&model, skeleton.joints()[hips], Vec3::new(0.4, 1.5, 0.0));
+    let mut poser = Poser::default();
+    poser.for_clip("assets/animations/Crouch.anim.json");
+    let mut settings = PoseSettings::default();
+    settings.snap.move_on = false;
+    // Plant feet (the button) pins both feet on the next frame.
+    poser.plant = Some(true);
+    let ctx = theme::test_context();
+    let (done, screen) = frame(&ctx, camera, &mut poser, &skeleton, &settings, vec![], NONE);
+    assert!(feet.iter().all(|foot| poser.pins().contains_key(foot)));
+    let point = on_ring(&done, &screen, ControlKind::Hips);
+    let down = screen
+        .point(skeleton.joints()[hips] - Vec3::Y * model.size[1] * 0.1)
+        .unwrap();
+    let by = down - screen.point(skeleton.joints()[hips]).unwrap();
+    let events = drag_from(
+        &ctx,
+        camera,
+        &mut poser,
+        &skeleton,
+        &settings,
+        point,
+        &[point + by],
+    );
+    assert_eq!(poser.selected, Some(hips));
+    let Some(Some(BoneEvent::Pose(bones))) = events.last() else {
+        panic!("nothing was posed: {events:?}");
+    };
+    let after = with(&pose, bones);
+    let moved = Skeleton {
+        pose: &after,
+        ..skeleton
+    };
+    let (was, now) = (skeleton.joints(), moved.joints());
+    assert!(
+        now[hips].y < was[hips].y - model.size[1] * 0.05,
+        "the hips went down"
+    );
+    for foot in feet {
+        assert!(
+            now[foot].distance(was[foot]) < model.size[1] * 1e-3,
+            "{} stayed",
+            rig.bones[foot].name
+        );
+    }
+    let knees = [bone("LeftLowerLeg"), bone("RightLowerLeg")];
+    assert!(
+        knees
+            .iter()
+            .all(|knee| bones.iter().any(|(b, _)| b == knee)),
+        "the knees bent"
+    );
+    assert_lengths_kept(rig, &pose, &after);
+}

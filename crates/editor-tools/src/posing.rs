@@ -32,11 +32,13 @@ use crate::gizmo::{self, Drag, Handle, Modes, MoveAxes, Pointer, RotatePivot, Sn
 use crate::screen::Screen;
 use crate::theme::{self, icons};
 
+mod controls;
 pub mod hands;
 pub mod library;
 mod regions;
 mod tree;
 
+pub use controls::{Control, ControlKind, controls};
 pub use regions::{Region, region_bones, regions, short_name};
 pub use tree::{Folds, RegionRow, bone_row, bone_rows, fold_toggle, region_header};
 #[cfg(test)]
@@ -78,6 +80,9 @@ pub struct PoseSettings {
     pub show_bones: bool,
     /// Draw bone name labels next to joints when `show_bones` is on.
     pub show_bone_names: bool,
+    /// Draw a humanoid's controls (hand and foot handles, hips, chest and
+    /// head rings) over the model (on by default).
+    pub show_controls: bool,
 }
 
 impl Default for PoseSettings {
@@ -96,6 +101,7 @@ impl Default for PoseSettings {
             chain: 2,
             show_bones: false,
             show_bone_names: false,
+            show_controls: true,
         }
     }
 }
@@ -110,6 +116,35 @@ impl PoseSettings {
                 pivot: RotatePivot::Local,
                 ..Modes::default()
             },
+        }
+    }
+
+    /// Show Bones (then Show Bone Names) and Controls, for the preview's
+    /// toolbar.
+    pub fn overlay_toggles(&mut self, ui: &mut egui::Ui) {
+        if ui
+            .selectable_label(self.show_bones, format!("{} Show Bones", icons::BONE))
+            .on_hover_text("Draw the skeleton over the model")
+            .clicked()
+        {
+            self.show_bones = !self.show_bones;
+        }
+        if self.show_bones
+            && ui
+                .selectable_label(self.show_bone_names, "Show Bone Names")
+                .on_hover_text("Show bone names beside joints in the preview")
+                .clicked()
+        {
+            self.show_bone_names = !self.show_bone_names;
+        }
+        if ui
+            .selectable_label(self.show_controls, format!("{} Controls", icons::HAND_GRABBING))
+            .on_hover_text(
+                "A humanoid's controls: drag a hand or foot handle and the arm or leg follows, drag the hips ring to move the body, click the chest or head ring to turn it",
+            )
+            .clicked()
+        {
+            self.show_controls = !self.show_controls;
         }
     }
 
@@ -596,6 +631,12 @@ pub struct Interaction {
     hovered: Option<usize>,
     show_bones: bool,
     show_bone_names: bool,
+    /// The humanoid's controls, where they are this frame.
+    controls: Vec<controls::Placed>,
+    /// The control under the mouse (an index into `controls`).
+    hovered_control: Option<usize>,
+    /// The control being dragged.
+    dragged_control: Option<ControlKind>,
 }
 
 /// How a drag holds on.
@@ -622,6 +663,8 @@ struct Dragging {
     touched: BTreeSet<usize>,
     /// Pinned joints the drag can't keep in place, as of the last frame.
     slipped: Vec<usize>,
+    /// The control it was grabbed by, which sets its own chain.
+    control: Option<ControlKind>,
 }
 
 /// The selected bone, the tool that poses it, its drag, and each clip's
@@ -645,6 +688,9 @@ pub struct Poser {
     clip: String,
     /// The joint whose right-click menu is open.
     menu: Option<usize>,
+    /// Plant feet was clicked: pin (or unpin) both feet next frame, where
+    /// the skeleton is known.
+    plant: Option<bool>,
 }
 
 impl Default for Poser {
@@ -658,6 +704,7 @@ impl Default for Poser {
             pins: HashMap::new(),
             clip: String::new(),
             menu: None,
+            plant: None,
         }
     }
 }
@@ -768,7 +815,12 @@ impl Poser {
     /// `posing` done to `skeleton` with `settings`' chain, holding the
     /// clip's pins. A pinned joint posed by hand is pinned where it goes.
     pub fn pose(&mut self, skeleton: &Skeleton, posing: Posing, settings: &PoseSettings) -> Posed {
-        let posed = skeleton.pose_with(posing, settings.chain, self.pins());
+        self.pose_chain(skeleton, posing, settings.chain)
+    }
+
+    /// [`Poser::pose`] turning `chain` bones above a moved joint.
+    fn pose_chain(&mut self, skeleton: &Skeleton, posing: Posing, chain: usize) -> Posed {
+        let posed = skeleton.pose_with(posing, chain, self.pins());
         self.repin(skeleton.rig, posing.bone(), &posed.pose);
         posed
     }
@@ -830,6 +882,19 @@ impl Poser {
         {
             self.isolate = !self.isolate;
         }
+        let feet = controls::feet(&controls(rig));
+        if !feet.is_empty() {
+            let planted = feet.iter().all(|foot| self.pins().contains_key(foot));
+            if ui
+                .selectable_label(planted, format!("{} Plant feet", icons::PUSH_PIN))
+                .on_hover_text(
+                    "Pin both feet where they are, so moving the hips bends the knees and the feet stay",
+                )
+                .clicked()
+            {
+                self.plant = Some(!planted);
+            }
+        }
         settings.controls(ui);
     }
 
@@ -867,6 +932,15 @@ impl Poser {
             self.also.clear();
         }
         self.also.retain(|&bone| skeleton.posable(bone));
+        if let Some(plant) = self.plant.take() {
+            for foot in controls::feet(&controls(skeleton.rig)) {
+                if plant {
+                    self.pin(skeleton, foot);
+                } else {
+                    self.unpin(foot);
+                }
+            }
+        }
         let visible = self.visible(skeleton.rig);
         let gizmo = self.gizmo_frame(skeleton, settings);
         out.shapes = gizmo.map_or_else(Vec::new, |(_, _, tool, frame)| {
@@ -902,11 +976,31 @@ impl Poser {
         };
         out.show_bones = settings.show_bones;
         out.show_bone_names = settings.show_bone_names;
+        if settings.show_controls {
+            let usable: Vec<Control> = controls(skeleton.rig)
+                .into_iter()
+                .filter(|control| {
+                    visible[control.bone]
+                        && skeleton.posable(control.bone)
+                        && !skeleton.locked(control.bone)
+                })
+                .collect();
+            out.controls = controls::place(skeleton.rig, &usable, &joints);
+        }
+        // A control under the mouse comes before a bone's line (the gizmo's
+        // handles come before both).
+        out.hovered_control = over
+            .filter(|_| handle.is_none() && self.drag.is_none())
+            .and_then(|pointer| controls::hit(&out.controls, screen, pointer));
+        let control = out.hovered_control.map(|index| out.controls[index].control);
         // Bones can be picked whether or not they're drawn: the one under
         // the mouse lights up.
         out.hovered = over
             .filter(|_| handle.is_none() && self.drag.is_none())
             .and_then(|pointer| {
+                if let Some(control) = control {
+                    return Some(control.bone);
+                }
                 // With Move, the selected joint itself is what's dragged.
                 if on_joint(pointer) {
                     return self.selected;
@@ -914,7 +1008,29 @@ impl Poser {
                 skeleton.bone_at_where(screen, pointer, |bone| visible[bone])
             });
 
-        let grip = match (pressed, handle, pointer, gizmo) {
+        // A hand, foot or hips control drags its joint whatever is
+        // selected, picking its bone.
+        let grabbed = match (pressed, control, pointer) {
+            (true, Some(control), Some(pointer)) if control.kind.drags() => {
+                let joint = joints[control.bone];
+                let normal = screen.ray(pointer).direction;
+                on_plane(screen.ray(pointer), joint, normal).map(|grab| {
+                    self.click(control.bone, false);
+                    self.tool = control.kind.tool();
+                    out.event = Some(BoneEvent::Select(control.bone));
+                    (
+                        control.bone,
+                        Grip::Free {
+                            joint,
+                            grab,
+                            normal,
+                        },
+                    )
+                })
+            }
+            _ => None,
+        };
+        let grip = grabbed.or_else(|| match (pressed, handle, pointer, gizmo) {
             (true, Some(handle), Some(pointer), Some((bone, start, _, frame))) => Drag::start_many(
                 handle,
                 frame,
@@ -942,7 +1058,7 @@ impl Poser {
                 })
             }
             _ => None,
-        };
+        });
         if let Some((bone, grip)) = grip {
             self.drag = Some(Dragging {
                 bone,
@@ -950,8 +1066,12 @@ impl Poser {
                 pose: skeleton.pose.to_vec(),
                 touched: BTreeSet::new(),
                 slipped: Vec::new(),
+                control: control
+                    .filter(|control| control.kind.drags())
+                    .map(|c| c.kind),
             });
         }
+        out.dragged_control = self.drag.as_ref().and_then(|dragging| dragging.control);
         out.highlighted = match &self.drag {
             Some(Dragging {
                 grip: Grip::Handle(drag, _),
@@ -992,7 +1112,11 @@ impl Poser {
                         .map(|hit| Posing::Reach(bone, *joint + snapped(hit - *grab, &snap))),
                 };
                 if let Some(posing) = posing {
-                    let mut posed = self.pose(&start, posing, settings);
+                    let chain = dragging
+                        .control
+                        .and_then(ControlKind::chain)
+                        .unwrap_or(settings.chain);
+                    let mut posed = self.pose_chain(&start, posing, chain);
                     dragging.touched.extend(posed.sent(posing));
                     // The other selected bones turn as the dragged one did,
                     // each about its own joint.
@@ -1033,6 +1157,9 @@ impl Poser {
         {
             let add = ui.input(|input| input.modifiers.shift || input.modifiers.command);
             self.click(bone, add);
+            if let Some(control) = control {
+                self.tool = control.kind.tool();
+            }
             out.event = Some(BoneEvent::Select(bone));
         }
         // Right-click a joint to pin or unpin it.
@@ -1078,7 +1205,14 @@ impl Poser {
             && let Some(at) = screen.point(joints[bone])
         {
             let name = &skeleton.rig.bones[bone].name;
-            let text = if skeleton.locked(bone) {
+            let text = if let Some(control) = control {
+                let what = if control.kind.drags() {
+                    "drag"
+                } else {
+                    "click to turn"
+                };
+                format!("{} ({what})", control.kind.label())
+            } else if skeleton.locked(bone) {
                 format!("{} {name} (moved by the take)", icons::LOCK)
             } else if self.pins().contains_key(&bone) {
                 format!("{} {name} (pinned)", icons::PUSH_PIN)
@@ -1194,7 +1328,46 @@ impl Poser {
                 }
             }
         }
+        self.paint_controls(painter, screen, interaction);
         gizmo::paint(painter, &interaction.shapes, interaction.highlighted);
+    }
+
+    /// The humanoid's controls: rings round the hips, chest and head, and
+    /// a square at each hand and foot; the selected one's bone in the
+    /// accent colour, the one under the mouse (or dragged) brighter.
+    fn paint_controls(&self, painter: &egui::Painter, screen: &Screen, interaction: &Interaction) {
+        let palette = theme::palette(painter.ctx());
+        for (index, placed) in interaction.controls.iter().enumerate() {
+            let kind = placed.control.kind;
+            let lit = interaction.hovered_control == Some(index)
+                || interaction.dragged_control == Some(kind);
+            let colour = if self.is_selected(placed.control.bone) {
+                palette.accent
+            } else {
+                controls::colour(kind)
+            };
+            let width = if lit { 3.0_f32 } else { 1.75 };
+            let colour = if lit {
+                colour
+            } else {
+                colour.gamma_multiply(0.85)
+            };
+            if kind.is_ring() {
+                for line in controls::ring_lines(placed, screen) {
+                    painter.line_segment(line, egui::Stroke::new(width, colour));
+                }
+            } else if let Some(at) = screen.point(placed.joint) {
+                let rect =
+                    egui::Rect::from_center_size(at, egui::Vec2::splat(controls::HANDLE * 2.0));
+                painter.rect_filled(rect, 2.0, colour.gamma_multiply(0.25));
+                painter.rect_stroke(
+                    rect,
+                    2.0,
+                    egui::Stroke::new(width, colour),
+                    egui::StrokeKind::Middle,
+                );
+            }
+        }
     }
 }
 

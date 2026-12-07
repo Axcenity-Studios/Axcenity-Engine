@@ -282,24 +282,7 @@ impl AnimationStudio {
             match doc {
                 Clip::Take(doc) => {
                     doc.controls(ui, &self.files.models);
-                    if ui
-                        .selectable_label(
-                            self.clip.pose.show_bones,
-                            format!("{} Show Bones", icons::BONE),
-                        )
-                        .on_hover_text("Toggle the skeleton overlay over the character mesh")
-                        .clicked()
-                    {
-                        self.clip.pose.show_bones = !self.clip.pose.show_bones;
-                    }
-                    if self.clip.pose.show_bones
-                        && ui
-                            .selectable_label(self.clip.pose.show_bone_names, "Show Bone Names")
-                            .on_hover_text("Show bone names beside joints in the preview")
-                            .clicked()
-                    {
-                        self.clip.pose.show_bone_names = !self.clip.pose.show_bone_names;
-                    }
+                    self.clip.pose.overlay_toggles(ui);
                 }
                 Clip::Property(doc) => {
                     doc.controls(ui);
@@ -360,24 +343,7 @@ impl AnimationStudio {
                     {
                         objects.refresh(world);
                     }
-                    if ui
-                        .selectable_label(
-                            self.clip.pose.show_bones,
-                            format!("{} Show Bones", icons::BONE),
-                        )
-                        .on_hover_text("Toggle the skeleton overlay over a rigged mesh")
-                        .clicked()
-                    {
-                        self.clip.pose.show_bones = !self.clip.pose.show_bones;
-                    }
-                    if self.clip.pose.show_bones
-                        && ui
-                            .selectable_label(self.clip.pose.show_bone_names, "Show Bone Names")
-                            .on_hover_text("Show bone names beside joints in the preview")
-                            .clicked()
-                    {
-                        self.clip.pose.show_bone_names = !self.clip.pose.show_bone_names;
-                    }
+                    self.clip.pose.overlay_toggles(ui);
                 }
             }
             ui.separator();
