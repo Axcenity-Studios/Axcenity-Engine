@@ -6,16 +6,30 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 
-# Phase XR1: plain data and math, no OpenXR yet (XR2 adds it behind a
-# feature). No renderer, windowing or UI crates, so the editor and the
+# Plain data and math (XR1) plus, behind the `openxr` feature, the OpenXR
+# headset (XR2). No renderer, windowing or UI crates, so the editor and the
 # player can share it.
+[features]
+# Connects to a headset through the system's OpenXR runtime (WiVRn,
+# Monado, SteamVR, Meta Quest Link), loaded at run time.
+openxr = ["dep:openxr"]
+
 [dependencies]
 axcenity-anim.workspace = true
 axcenity-assets.workspace = true
 glam.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+openxr = { workspace = true, optional = true }
 axcenity-workspace-hack.workspace = true
+
+[[example]]
+# Connects to the headset, reports what it tracks, records a few seconds
+# and writes a solved take:
+# `cargo run --release -p axcenity-xr --features openxr --example xr-probe`.
+name = "xr-probe"
+path = "examples/probe.rs"
+required-features = ["openxr"]
 
 [lints]
 workspace = true

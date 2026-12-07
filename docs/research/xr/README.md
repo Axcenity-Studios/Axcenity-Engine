@@ -8,17 +8,20 @@ One crate, `crates/xr`, that talks OpenXR, so any OpenXR headset works without p
 
 ```
 headset ─ runtime on the PC (WiVRn, Link, SteamVR) ─ OpenXR
-   └─ xr::Headset (OpenXR in XR2, Replay now) ─ xr::Recorder ─ xr::Solver
+   └─ xr::Headset (OpenXrHeadset, Replay) ─ xr::Recorder ─ xr::Solver
         └─ assets/mocap/<name>.xrtake (raw frames + solved take) ─ a linked clip on any humanoid
 ```
 
-## How it's built (XR1, in the repo)
+## How it's built (in the repo)
 
 - `xr::TrackedFrame` (`frame.rs`): time, head pose, two hands of OpenXR's 26 joints, two controllers (grip, aim, trigger, squeeze, buttons), in tracking space (metres, +Y up, floor at 0).
 - `xr::Headset` (`headset.rs`): `info()` (runtime, headset, what it tracks) and `poll()` (frames since the last call). `Replay` plays a take file's raw frames or frames made by code, on a clock the caller moves, so every test runs without a headset.
 - `xr::Recorder` (`recorder.rs`): keeps frames between `start` and `stop`, times from 0; `poll` also returns the newest frame for a live preview.
 - `xr::Solver` (`solve.rs`): frames onto a humanoid rig (roles from `anim::HumanoidMap`). Fingers and hands from joint positions only (each segment swung onto its tracked direction; the hand frame from wrist and three knuckles), arms by two-bone IK with an elbow pole (down, out, back), head turned as the headset, hips under the head facing where it faces, the spine leaning before the hips drop. Untracked parts keep their pose. `Solver::take` samples frames into an `assets::Take` keyed on the rig's own bone names. `Calibration::standing` lines the wearer up (facing, floor point, eye-height scale).
 - `xr::synth`: frames a headset would report if the wearer were the character in a given pose. Tests pose the human base, make frames, solve them back and compare (head, wrists within 1 cm, hands and all 30 finger segments within 2°).
+- `xr::openxr::OpenXrHeadset` (XR2, feature `openxr`, the only module allowed `unsafe`): loads the system's OpenXR loader at run time (`openxr` crate, `loaded`), opens a headless session (`XR_MND_headless`: draws nothing, needs no graphics device or frame loop; WiVRn and Monado offer it and give it focus as soon as it begins) and reads the head (view space), both hands' joints (`XR_EXT_hand_tracking`) and both controllers (Touch, Index and simple layouts) in the stage space about 90 times a second on its own thread. `offer()` says what the runtime has (hand, body and full-body tracking, passthrough, every extension). Runtimes without headless sessions (Link, SteamVR) answer `NoHeadless` until XR4 adds a session that draws.
+- `xr-probe` (`crates/xr/examples/probe.rs`): `cargo run --release -p axcenity-xr --features openxr --example xr-probe -- [seconds] [out.xrtake] [--mirror]` connects, prints the offer, records, reports how much of the time each part was tracked and writes the solved take (default `local/xr/probe.xrtake`).
+- Mirroring (`mirror.rs`): a left-handed recording solved as right-handed (Paul is left-handed). Frames are mirrored before solving, across the upright plane through the wearer's head and facing: places reflected, hands (all joints) and controllers swapped, poses kept as OpenXR frames. `xr::solve(.., mirrored, ..)` solves either way; the take file keeps the frames as recorded and `SolveSettings { calibration, mirrored }`, so the other-handed take can be solved again from the same file. A prop that follows a controller (XR3) follows the swapped hand.
 - The take file: `assets::XrTakeFile` (`crates/assets/src/xr_take.rs`), format in [animation files](../../project/animation-files.md). `Assets::takes` reads `.xrtake` like an FBX or glTF file, so linked clips, retarget profiles, root motion and Convert to keys need no new code.
 
 ## Phases
@@ -26,7 +29,7 @@ headset ─ runtime on the PC (WiVRn, Link, SteamVR) ─ OpenXR
 | Phase | Builds | Done when | Needs |
 | --- | --- | --- | --- |
 | XR1 | `xr` crate, `.xrtake`, replay, solver | A synthetic take plays on the human base with fingers; tests pass in the cloud | Cloud |
-| XR2 | OpenXR connection (session thread, own small Vulkan device, passthrough or black, `XR_EXT_hand_tracking`, controller actions, body when offered); Mocap panel in the Animation tab (connect, ticks, calibrate, record, live preview) | Paul records a 10 s take on Fedora with WiVRn and it plays as a clip | Fedora PC, Quest 3 |
+| XR2 | OpenXR connection (session thread, headless session first, passthrough or black, `XR_EXT_hand_tracking`, controller actions, body when offered); Mocap panel in the Animation tab (connect, ticks, calibrate, record, live preview) | Paul records a 10 s take on Fedora with WiVRn and it plays as a clip | Fedora PC, Quest 3 |
 | XR3 | Props: a controller as a prop with grip-offset calibration, the prop drives the held Tool, hands and controllers together where offered, trimming | A recorded draw, aim and reload with the 1911 following the hand | Pistol-grip adapter |
 | XR4 | Windows: Meta Horizon Link, SteamVR; the runtime table filled from real runs | The XR2 recording works on Windows | Windows with a supported GPU (the VM has only the 610M) |
 | XR5 = AXP4 | The scene in the headset (stereo, AXP1-E cameras, interop per D5), VR play, input-map actions, `XRService`, comfort | AXP4's criteria | PC and Quest |
@@ -43,9 +46,10 @@ headset ─ runtime on the PC (WiVRn, Link, SteamVR) ─ OpenXR
 | XD5 | AXP4 and AXP5 build on the `xr` crate |
 | XD6 | A pistol-grip adapter for the Touch Plus controller before XR3 |
 
-## Known limits of XR1
+## Known limits
 
-- No OpenXR yet; frames come from `Replay` or `synth`.
+- OpenXR only through runtimes with headless sessions (WiVRn, Monado) until XR4; first checked against Monado's simulated headset in the cloud (head at 90 Hz), the Quest run with WiVRn is next. No Mocap panel yet: the probe records.
+- Testing without a headset: Ubuntu's `libopenxr-loader1 libopenxr1-monado monado-service mesa-vulkan-drivers xvfb`, then `sleep 600 | XDG_RUNTIME_DIR=/tmp/xdg SIMULATED_ENABLE=1 xvfb-run -a monado-service` (it needs an open stdin) and the probe with the same `XDG_RUNTIME_DIR`. Its Monado 21 leaves a headless session at READY (newer Monado focuses it), so controllers can't be checked there.
 - No body tracking or legs: legs keep their pose. The hips face where the head faces, so turning the head alone turns the body (XR2 smooths this or uses body tracking).
 - Controllers are recorded but not solved: a hand is placed only from hand tracking (XR3 adds controller grips and props).
 - A take samples the newest frame at or before each key, without blending between frames.
