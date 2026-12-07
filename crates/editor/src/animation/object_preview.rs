@@ -35,8 +35,12 @@ use crate::gizmo::{
 use crate::screen::Screen;
 use crate::theme::{self, icons};
 use crate::ui_handles::{Grip, Handles, UiDrag};
+use axcenity_editor_tools::orbit::Orbit;
 
 mod stage;
+
+/// How far the camera starts from what's shown, as a multiple of its size.
+const START_ZOOM: f32 = 2.0;
 
 use stage::Stage;
 
@@ -96,9 +100,9 @@ pub struct ObjectPreview {
     /// A pivot reset triggered from the toolbar, emitted on the next `show_ui`.
     pending_pivot: Option<(InstanceId, CFrame)>,
     drag: Option<Dragging>,
-    yaw: f32,
-    pitch: f32,
-    zoom: f32,
+    /// The camera: it orbits, pans, zooms and frames (`orbit.rs`).
+    orbit: Orbit,
+    /// The middle of the copy as taken, and how big it is.
     middle: Vec3,
     height: f32,
     /// The root's bones, when it's a skinned MeshPart: the selected bone
@@ -127,9 +131,7 @@ impl Default for ObjectPreview {
             edit_pivot: false,
             pending_pivot: None,
             drag: None,
-            yaw: 35.0,
-            pitch: 20.0,
-            zoom: 2.0,
+            orbit: Orbit::new(35.0, 20.0),
             middle: Vec3::ZERO,
             height: 1.0,
             bones: Poser::default(),
@@ -293,6 +295,8 @@ impl ObjectPreview {
         self.flat = flat;
         if self.root != Some(root) {
             self.bones.selected = None;
+            self.orbit
+                .fit(self.middle, self.height.max(0.5), START_ZOOM);
         }
         self.root = Some(root);
         self.selected = Some(root);
@@ -472,16 +476,33 @@ impl ObjectPreview {
     }
 
     fn camera(&self) -> Camera {
-        let (yaw, pitch) = (self.yaw.to_radians(), self.pitch.to_radians());
-        let direction = Vec3::new(
-            yaw.sin() * pitch.cos(),
-            pitch.sin(),
-            yaw.cos() * pitch.cos(),
-        );
-        Camera {
-            position: self.middle + direction * self.height.max(0.5) * self.zoom,
-            look_at: self.middle,
-            fov_y_degrees: 50.0,
+        self.orbit.camera()
+    }
+
+    /// The copy as posed, for tests.
+    #[cfg(test)]
+    pub fn posed_world(&self) -> &World {
+        &self.posed
+    }
+
+    /// The camera as it is, for tests.
+    #[cfg(test)]
+    pub fn camera_now(&self) -> Camera {
+        self.camera()
+    }
+
+    /// Frames the selected bone and the bones under it (F), or with none
+    /// selected, the whole copy.
+    pub fn frame(&mut self) {
+        let focus = self
+            .skeleton()
+            .zip(self.bones.selected)
+            .and_then(|(skeleton, bone)| skeleton.focus(bone));
+        match focus {
+            Some((at, radius)) => self.orbit.frame(at, radius),
+            None => self
+                .orbit
+                .fit(self.middle, self.height.max(0.5), START_ZOOM),
         }
     }
 
@@ -796,16 +817,15 @@ impl ObjectPreview {
                         .map(move |(name, value)| (id, name, value))
                 }));
             }
-        } else if response.dragged() && !captured {
-            let delta = response.drag_delta();
-            self.yaw -= delta.x * 0.4;
-            self.pitch = (self.pitch + delta.y * 0.3).clamp(-10.0, 85.0);
+        } else {
+            self.orbit.handle(ui, response, captured);
         }
-        if response.hovered() {
-            let scroll = ui.input(|input| input.smooth_scroll_delta.y);
-            if scroll != 0.0 {
-                self.zoom = (self.zoom * (1.0 - scroll * 0.002)).clamp(0.4, 12.0);
-            }
+        if response.hovered()
+            && ui.input(|input| {
+                crate::shortcuts::pressed(input, crate::shortcuts::Action::FrameCurves)
+            })
+        {
+            self.frame();
         }
         match posing.as_ref().and_then(|done| done.event.clone()) {
             Some(BoneEvent::Select(_)) => {
@@ -858,14 +878,17 @@ impl ObjectPreview {
         if let Some((pivot, editing_pivot)) = pivot_indicator {
             gizmo::paint_pivot_indicator(&painter, &screen, pivot, editing_pivot);
         }
+        if super::preview::view_corner(ui, rect, &mut self.orbit) {
+            self.frame();
+        }
         if response.hovered() && self.drag.is_none() {
             hint(
                 &painter,
                 rect,
                 if self.skeleton.is_some() {
-                    "Click a joint or part to select it · drag to turn · scroll to zoom"
+                    "Click a bone or part to select it · drag to orbit · right-drag to pan · F to frame"
                 } else {
-                    "Click to select · drag to turn · scroll to zoom"
+                    "Click to select · drag to orbit · right-drag to pan · scroll to zoom"
                 },
             );
         }

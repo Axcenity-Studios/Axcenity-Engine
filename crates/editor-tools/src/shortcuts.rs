@@ -845,7 +845,7 @@ impl Action {
             CopyKeys => "Copy keys",
             CutKeys => "Cut keys",
             PasteKeys => "Paste keys",
-            FrameCurves => "Fit the curves in view",
+            FrameCurves => "Fit the curves in view, or frame the selected bone in the preview",
             DeleteNodes => "Delete the selected nodes",
             DuplicateNodes => "Duplicate the selected nodes",
             SelectAllNodes => "Select every node",

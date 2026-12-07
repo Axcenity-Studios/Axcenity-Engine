@@ -3,8 +3,11 @@
 //! its Animator holds the preview's pose, [`Animators::hold`]), so what
 //! goes on after the clips goes on here too: a character's identity worn
 //! live, its body sliders and twist bones, and the parts inside it (its
-//! clothes, hair and eyes) following its skeleton. The copy keeps the
-//! preview's `InstanceId`s, so its poses draw on the preview's Instances.
+//! clothes, hair and eyes) following its skeleton. A part inside it with
+//! an Animator of its own (a held prop) keeps that Animator, still, so it
+//! isn't fitted to the body like clothing: Play doesn't fit it either. The
+//! copy keeps the preview's `InstanceId`s, so its poses draw on the
+//! preview's Instances.
 
 use axcenity_anim::Animators;
 use axcenity_assets::{Assets, BoneTransform, Slot};
@@ -44,9 +47,22 @@ impl Stage {
         for id in animated {
             let class = world.get(id).map(|i| i.class());
             let parent = world.get(id).and_then(|i| i.parent());
-            if class == Some(ClassName::Animator) && parent == Some(root) && animator.is_none() {
+            let mine = parent == Some(root) && animator.is_none();
+            // A MeshPart inside the root with an Animator of its own (a
+            // held prop) animates itself in Play, so it never follows the
+            // body like clothing: it keeps its Animator here, still.
+            let own = parent.is_some_and(|parent| {
+                parent != root
+                    && world.is_descendant_of(parent, root)
+                    && world
+                        .get(parent)
+                        .is_some_and(|i| i.class() == ClassName::MeshPart)
+            });
+            if class == Some(ClassName::Animator) && (mine || own) {
                 let _ = world.set_property(id, "StateMachine", Value::String(String::new()));
-                animator = Some(id);
+                if mine {
+                    animator = Some(id);
+                }
             } else {
                 let _ = world.destroy(id);
             }

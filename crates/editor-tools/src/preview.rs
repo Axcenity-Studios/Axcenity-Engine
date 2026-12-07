@@ -12,6 +12,7 @@ use axcenity_scene::Poses;
 use eframe::egui;
 use eframe::egui_wgpu::RenderState;
 
+use crate::orbit::{Orbit, view_menu};
 use crate::posing::{BoneEvent, PoseSettings, Poser, Skeleton};
 use crate::screen::Screen;
 use crate::theme;
@@ -188,27 +189,25 @@ pub struct Bones<'a> {
 /// A model on a floor, with an orbiting camera.
 pub struct Preview {
     canvas: Canvas,
-    /// Turned around the model (degrees), looking down (degrees), and how
-    /// far away, as a multiple of the model's height.
-    yaw: f32,
-    pitch: f32,
-    zoom: f32,
+    /// The camera: it orbits, pans, zooms and frames (`orbit.rs`).
+    pub orbit: Orbit,
     world: World,
     part: Option<InstanceId>,
     /// The model it shows (a `MeshId`), and that model's key.
     shown: Option<(String, u64)>,
-    /// Half the model's height, the point the camera looks at.
+    /// Half the model's height, the point the camera looks at first.
     middle: Vec3,
     height: f32,
 }
+
+/// How far the camera starts from the model, as a multiple of its height.
+const START_ZOOM: f32 = 2.2;
 
 impl Default for Preview {
     fn default() -> Self {
         Self {
             canvas: Canvas::default(),
-            yaw: 35.0,
-            pitch: 15.0,
-            zoom: 2.2,
+            orbit: Orbit::new(35.0, 15.0),
             world: World::new(),
             part: None,
             shown: None,
@@ -252,9 +251,15 @@ impl Preview {
             .expect("MeshParts go in the World");
         self.world = world;
         self.part = Some(part);
+        // Another model starts framed; the same one (reloaded) keeps the
+        // camera where it was.
+        let same = self.shown.as_ref().is_some_and(|(id, _)| id == mesh_id);
         self.shown = Some((mesh_id.to_owned(), model.key()));
         self.middle = Vec3::new(0.0, size.y / 2.0, 0.0);
         self.height = height;
+        if !same {
+            self.orbit.fit(self.middle, height, START_ZOOM);
+        }
     }
 
     /// Shows nothing (a message is drawn instead).
@@ -274,22 +279,21 @@ impl Preview {
         Skeleton::on(&self.world, self.part?, rig, pose, locked)
     }
 
+    /// Frames `selected` of `skeleton` and the bones under it (F), or with
+    /// no bone selected the whole model.
+    pub fn frame(&mut self, skeleton: Option<&Skeleton>, selected: Option<usize>) {
+        match skeleton.zip(selected).and_then(|(s, bone)| s.focus(bone)) {
+            Some((at, radius)) => self.orbit.frame(at, radius),
+            None => self.orbit.fit(self.middle, self.height, START_ZOOM),
+        }
+    }
+
     pub fn has_model(&self) -> bool {
         self.part.is_some()
     }
 
     fn camera(&self) -> Camera {
-        let (yaw, pitch) = (self.yaw.to_radians(), self.pitch.to_radians());
-        let direction = Vec3::new(
-            yaw.sin() * pitch.cos(),
-            pitch.sin(),
-            yaw.cos() * pitch.cos(),
-        );
-        Camera {
-            position: self.middle + direction * self.height * self.zoom,
-            look_at: self.middle,
-            fov_y_degrees: 50.0,
-        }
+        self.orbit.camera()
     }
 
     /// Draws the preview into `ui`'s space, `height` points tall, with
@@ -338,16 +342,14 @@ impl Preview {
             _ => None,
         };
         let captured = interaction.as_ref().is_some_and(|done| done.captured);
-        if response.dragged() && !captured {
-            let delta = response.drag_delta();
-            self.yaw -= delta.x * 0.4;
-            self.pitch = (self.pitch + delta.y * 0.3).clamp(-10.0, 85.0);
-        }
-        if response.hovered() {
-            let scroll = ui.input(|input| input.smooth_scroll_delta.y);
-            if scroll != 0.0 {
-                self.zoom = (self.zoom * (1.0 - scroll * 0.002)).clamp(0.6, 10.0);
-            }
+        self.orbit.handle(ui, &response, captured);
+        let selected = bones.as_ref().and_then(|bones| bones.poser.selected);
+        if response.hovered()
+            && ui.input(|input| {
+                crate::shortcuts::pressed(input, crate::shortcuts::Action::FrameCurves)
+            })
+        {
+            self.frame(skeleton.as_ref(), selected);
         }
         let painter = ui.painter_at(rect);
         let Some(render_state) = render_state else {
@@ -387,11 +389,14 @@ impl Preview {
         if let (Some(bones), Some(skeleton), Some(done)) = (&bones, &skeleton, &interaction) {
             bones.poser.paint(&painter, &screen, skeleton, done);
         }
+        if view_corner(ui, rect, &mut self.orbit) {
+            self.frame(skeleton.as_ref(), selected);
+        }
         if response.hovered() {
             let hint = if skeleton.is_some() {
-                "Click a joint to pose it · right-click it to pin · drag to turn · scroll to zoom"
+                "Click a bone to pose it · right-click it to pin · drag to orbit · right-drag to pan · F to frame"
             } else {
-                "Drag to turn · scroll to zoom"
+                "Drag to orbit · right-drag to pan · scroll to zoom"
             };
             painter.text(
                 rect.left_bottom() + egui::vec2(8.0, -6.0),
@@ -403,4 +408,19 @@ impl Preview {
         }
         interaction.and_then(|done| done.event)
     }
+}
+
+/// The View menu in a preview's top-right corner. True if Frame was picked.
+pub fn view_corner(ui: &mut egui::Ui, rect: egui::Rect, orbit: &mut Orbit) -> bool {
+    let corner = egui::Rect::from_min_size(
+        egui::pos2(rect.right() - 84.0, rect.top() + 4.0),
+        egui::vec2(80.0, 22.0),
+    )
+    .intersect(rect);
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(corner)
+            .layout(egui::Layout::right_to_left(egui::Align::Center)),
+    );
+    view_menu(&mut child, orbit)
 }
