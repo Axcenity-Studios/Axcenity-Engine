@@ -61,7 +61,7 @@ impl Kind {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Frame {
     pub position: Vec3,
-    rotation: Quat,
+    pub rotation: Quat,
 }
 
 /// Where an IKControl has got to.
@@ -218,16 +218,19 @@ pub(crate) fn apply(
 /// Moves the bones above `end` in `pose` (of the skinned MeshPart `owner`)
 /// so `end` reaches `target`, a point in the world, mixed in by `weight`:
 /// a Position IKControl with no ChainRoot or Pole, for a held Tool's
-/// support hand (E1).
+/// support hand (E1). `goal` is the point, and a turn in the world: with
+/// one it's a Transform control, and `end` is also turned from its rest as
+/// that says.
 pub(crate) fn reach(
     world: &World,
     owner: InstanceId,
     rig: &Rig,
     pose: &mut Pose,
     end: usize,
-    target: Vec3,
+    goal: (Vec3, Option<Quat>),
     weight: f32,
 ) {
+    let (target, turn) = goal;
     if weight <= 0.0 {
         return;
     }
@@ -238,6 +241,15 @@ pub(crate) fn reach(
     let chain = ik::chain(rig, end, DEFAULT_CHAIN, |_| true);
     let mut solved = pose.clone();
     ik::reach_toward(rig, &mut solved, &chain, end, aim, None);
+    if let Some(turn) = turn {
+        // Into the model's own turn, as `solve` does for a Transform control.
+        let turned = world
+            .get(owner)
+            .and_then(|part| part.property("Orientation"))
+            .and_then(Value::as_vector3)
+            .map_or(Quat::IDENTITY, rotation_of);
+        turn_like(rig, &mut solved, end, (turned.inverse() * turn).normalize());
+    }
     if solved.iter().all(|bone| bone.rotation.is_finite()) {
         for (bone, ik) in pose.iter_mut().zip(&solved) {
             *bone = bone.lerp(ik, weight.min(1.0));

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "A Tool's support grip can set how the left hand is turned"
+details = "A Tool's SupportGrip put the left wrist in place but left the hand turned however the arms' animation had it, so on a two-handed pistol grip the support fingers could sink into the firing hand. The new Tool property SupportGripTurns also turns the left hand as the SupportGrip Attachment is turned, so the support palm lies over the firing hand where the Tool says. It's off by default."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

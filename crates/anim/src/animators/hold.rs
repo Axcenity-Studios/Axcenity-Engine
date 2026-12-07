@@ -52,6 +52,8 @@ pub(super) struct Support {
     pub grip: InstanceId,
     pub hand: usize,
     pub weight: f32,
+    /// The Tool's `SupportGripTurns`: the hand also takes the grip's turn.
+    pub turns: bool,
 }
 
 /// The Tool in the hand of the character `owner` is part of: the Tool
@@ -244,6 +246,11 @@ impl Animators {
                 grip,
                 hand,
                 weight: run.support,
+                turns: world
+                    .get(tool)
+                    .and_then(|tool| tool.property("SupportGripTurns"))
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
             });
 
         let layer = if run.weight > 0.0 && !run.path.is_empty() {
@@ -315,7 +322,9 @@ impl Animators {
 }
 
 /// Puts the left hand of `owner`'s pose on the support grip, by its
-/// weight.
+/// weight: its wrist on the grip, and with `SupportGripTurns` on, turned
+/// as the grip is (as a Transform IKControl's end is), so the palm lies
+/// over the firing hand where the Tool says.
 pub(super) fn reach_support(
     world: &World,
     owner: InstanceId,
@@ -332,7 +341,7 @@ pub(super) fn reach_support(
         rig,
         pose,
         support.hand,
-        at.position,
+        (at.position, support.turns.then_some(at.rotation)),
         support.weight,
     );
 }

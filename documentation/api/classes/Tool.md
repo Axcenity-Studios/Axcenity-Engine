@@ -110,6 +110,14 @@ Tool.SupportHand: number
 
 How far the left hand reaches for SupportGrip, 0 to 1; it eases there over HoldBlendTime. Set 0 to take the hand off (to fetch a magazine) and 1 to put it back.
 
+#### SupportGripTurns
+
+```luau
+Tool.SupportGripTurns: boolean
+```
+
+On, the left hand also turns as SupportGrip is turned from the holder's MeshPart (as a Transform IKControl's end does), so the support palm lies over the firing hand where the Tool says. Off (the default), only the wrist is put on SupportGrip and the hand keeps the turn its animation gives it.
+
 #### HoldBlendTime
 
 ```luau

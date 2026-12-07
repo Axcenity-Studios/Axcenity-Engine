@@ -3620,6 +3620,11 @@ impl ClassName {
                 // How far the left hand reaches for it, 0 to 1 (0 frees
                 // the hand, for a reload).
                 ("SupportHand", Value::Number(1.0)),
+                // On, the left hand also turns as the SupportGrip is
+                // turned from the holder's MeshPart (as a Transform
+                // IKControl's end), so the palm lies where the Tool says;
+                // off, only the wrist is put there.
+                ("SupportGripTurns", Value::Bool(false)),
                 // Seconds the hold and the support hand ease in and out.
                 ("HoldBlendTime", Value::Number(0.2)),
             ],
