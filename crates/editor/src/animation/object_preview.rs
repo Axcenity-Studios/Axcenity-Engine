@@ -364,8 +364,7 @@ impl ObjectPreview {
         poses
     }
 
-    /// The root's bones as posed, for tests.
-    #[cfg(test)]
+    /// The root's bones as posed.
     pub fn bone_pose(&self) -> Option<&[BoneTransform]> {
         self.skeleton.as_ref().map(|(_, pose)| &pose[..])
     }

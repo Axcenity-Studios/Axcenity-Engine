@@ -40,6 +40,8 @@ On a skinned model, point at the model: the bone under the mouse lights up and s
 
 A character's bones are listed by body region (Body, Spine, Head, each arm, hand and leg). Click a region's name to select all its bones, or Shift-click bones (in the list or the preview) to select several: turning one turns them all the same way, so a hand's fingers curl together. **Isolate** (the eye button above the preview) hides every bone but the selected ones and those under them.
 
+The **Hands** section at the top of the inspector shapes a hand in one click: Flat, Relaxed, Spread, Fist, Point, Pistol grip and Support grip. Its sliders curl and spread the whole hand or one finger at a time (0 is straight, 1 a fist), and **Mirror** gives the other hand the same shape.
+
 ## State machines
 
 Open the Animator's **State Machine** in the outline to see its graph. Each state plays a clip or a **blend tree** that mixes clips by a number (walk to run by speed, for example). Transitions move between states when their conditions hold. Scripts drive the conditions:
