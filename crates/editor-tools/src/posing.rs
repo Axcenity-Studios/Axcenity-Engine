@@ -913,11 +913,18 @@ impl Poser {
 
     /// The Rotate and Move buttons, how many bones a moved joint turns (for
     /// a joint that isn't a root), then the snap steps and axes.
+    ///
+    /// With no bone picked they're greyed out, so the row is the same
+    /// width (and height) before and after a pick.
     pub fn tools(&mut self, ui: &mut egui::Ui, rig: &Rig, settings: &mut PoseSettings) {
-        let Some(bone) = self.selected else {
-            return;
-        };
-        let root = is_root(rig, bone);
+        let picked = self.selected.is_some();
+        ui.add_enabled_ui(picked, |ui| self.bone_tools(ui, rig, settings))
+            .response
+            .on_disabled_hover_text("Click a bone or a control in the preview to pose it");
+    }
+
+    fn bone_tools(&mut self, ui: &mut egui::Ui, rig: &Rig, settings: &mut PoseSettings) {
+        let root = self.selected.is_some_and(|bone| is_root(rig, bone));
         if crate::widgets::icon_button(
             ui,
             icons::ARROW_CLOCKWISE,
@@ -943,8 +950,8 @@ impl Poser {
         {
             self.tool = Tool::Move;
         }
-        if self.tool == Tool::Move && !root {
-            chain_picker(ui, &mut settings.chain);
+        if self.tool == Tool::Move {
+            ui.add_enabled_ui(!root, |ui| chain_picker(ui, &mut settings.chain));
         }
         if crate::widgets::icon_button(
             ui,

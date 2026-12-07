@@ -1313,7 +1313,11 @@ fn empty_state(
     ui: &mut egui::Ui,
     animatable: Option<&(InstanceId, String)>,
     start: &StartItems,
+    logic: bool,
 ) -> Option<Started> {
+    if logic {
+        return logic_empty_state(ui, animatable, start);
+    }
     let mut creates = Vec::new();
     let sentence = match animatable {
         Some((_, name)) => {
@@ -1360,6 +1364,46 @@ fn empty_state(
         opener::Picked::Create(index) if index < offset => Started::Go(Go::Animate),
         opener::Picked::Create(index) if index == offset => Started::New(New::PropertyClip),
         opener::Picked::Create(_) => Started::Go(Go::Import),
+        opener::Picked::Open(key) if key.starts_with("object:") => Started::Object(key),
+        opener::Picked::Open(path) => Started::Open(path),
+    })
+}
+
+/// Logic with no state machine open: what one is for, New state machine
+/// (for what's followed or selected, if anything), and what can be opened.
+fn logic_empty_state(
+    ui: &mut egui::Ui,
+    animatable: Option<&(InstanceId, String)>,
+    start: &StartItems,
+) -> Option<Started> {
+    let sentence = match animatable {
+        Some((_, name)) => format!(
+            "{name} has no state machine yet. A state machine picks which clip plays and \
+             when (idle, walk, run). Make one, or open one below."
+        ),
+        None => "A state machine picks which clip plays and when (idle, walk, run). Select \
+                 a character to make one, or open one below."
+            .to_owned(),
+    };
+    let creates = [opener::Create::new(
+        AnimKind::StateMachine.icon(),
+        "New state machine…",
+        "Make a state machine with an Idle state, and give the Animator it",
+    )];
+    let screen = opener::Opener {
+        id: "animation logic",
+        icon: AnimKind::StateMachine.icon(),
+        title: "Logic",
+        sentence: &sentence,
+        creates: &creates,
+        recent: &start.recent,
+        found: &start.found,
+        found_title: "In this place and project",
+        nothing_found: "No state machines in the project yet.",
+        editable: true,
+    };
+    Some(match opener::body(ui, &screen)? {
+        opener::Picked::Create(_) => Started::New(New::StateMachine),
         opener::Picked::Open(key) if key.starts_with("object:") => Started::Object(key),
         opener::Picked::Open(path) => Started::Open(path),
     })

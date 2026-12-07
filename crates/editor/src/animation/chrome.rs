@@ -136,16 +136,9 @@ impl AnimationStudio {
         if let Some(subject) = &subject {
             self.read_outline(project, subject);
         }
-        // Show what's open if the view's own document isn't (Sequencer stays open).
-        self.view = match self.view {
-            View::Clip if self.clip.doc.is_none() && self.machine.doc.is_some() => {
-                View::StateMachine
-            }
-            View::StateMachine if self.machine.doc.is_none() && self.clip.doc.is_some() => {
-                View::Clip
-            }
-            view => view,
-        };
+        // A view whose own document isn't open shows its start screen
+        // (Animate: clips to open or make; Logic: New state machine), never
+        // the other view: a header button always goes where it says.
         if self.view != View::Clip {
             self.clip.drawn = None;
         }
@@ -205,8 +198,12 @@ impl AnimationStudio {
                             ui.horizontal(|ui| {
                                 ui.add_space(theme::space::M);
                                 ui.vertical(|ui| {
-                                    started =
-                                        empty_state(ui, animatable.as_ref(), &self.start);
+                                    started = empty_state(
+                                        ui,
+                                        animatable.as_ref(),
+                                        &self.start,
+                                        self.view == View::StateMachine,
+                                    );
                                 });
                             });
                         });
@@ -291,6 +288,9 @@ impl AnimationStudio {
             Some(Started::Go(asked)) => go = Some(asked),
             Some(Started::New(New::PropertyClip)) => {
                 self.new_property_clip_dialog(subject.as_ref());
+            }
+            Some(Started::New(New::StateMachine)) => {
+                self.dialog = Some(new_controller_dialog(subject.as_ref()));
             }
             Some(Started::New(_)) => {}
             Some(Started::Open(path)) => {
@@ -379,6 +379,13 @@ impl AnimationStudio {
                 .clicked()
             {
                 self.view = View::Clip;
+                // Nothing open: open the followed object's own clip.
+                if self.clip.doc.is_none()
+                    && let Some(animation) =
+                        subject.and_then(|s| s.animations.iter().find(|a| !a.clip.is_empty()))
+                {
+                    go = Some(Go::Animation(animation.clip.clone()));
+                }
             }
             if ui
                 .selectable_label(
