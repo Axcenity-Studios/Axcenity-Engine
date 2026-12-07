@@ -89,12 +89,10 @@ The engine's persistent engineering memory: what exists, why it exists, how it w
 
 | Date | Page | Change |
 |---|---|---|
+| 2026-12-07 | Engine-Systems/Animation | Axcenity XR phase XR1: headset motion capture solved onto a humanoid, `.xrtake` take files |
 | 2026-12-07 | Engine-Systems/Animation | Animation toolkit Phase 1: pick bones by line, frame a hand, skinned body without an Avatar |
 | 2026-12-06 | Roadmap/Current-Roadmap | Roblox parity assessment: 16 areas, gaps RP-01 to RP-27, order and acceptance tests |
 | 2026-12-02 | Asset-Pipeline/Importers | Fracture pieces keep a Brick or Wood part's look (`axcenity_surface`) |
 | 2026-12-02 | Development/Security-Testing | Security testing: the security-hunt method, trust boundaries B1–B16, `security-check.py`, the ledger |
-| 2026-12-02 | Editor/Specialized-Editors | Tree Studio realism pass: real-size leaf sprays, PBR bark and leaves, species gallery |
-| 2026-12-02 | Engine-Systems/Terrain | Painted grass: the Terrain Studio's Grass brush and `PaintSlot` |
-| 2026-12-01 | Architecture-Decisions/ADR-0058 | The repository ships only content it may redistribute; samples and the Humanoid template move to the default humanoid |
 
 Keep the five newest rows here; the full list is [Documentation history](Changelog/Documentation-History.md).

@@ -225,6 +225,10 @@ fn import_file(
 /// Every take (animation timeline) in the model file at `file` (outside
 /// the project), for looking at before importing it.
 pub fn load_takes_file(file: &Path) -> Result<Vec<Take>, ImportError> {
+    if crate::is_xr_take(&file.to_string_lossy()) {
+        let bytes = fs::read(file).map_err(ImportError::Read)?;
+        return crate::load_xr_takes(&bytes).map_err(|_| ImportError::NotAModel);
+    }
     let format = ModelFormat::of(file).ok_or(ImportError::NotAModel)?;
     let bytes = fs::read(file).map_err(ImportError::Read)?;
     Ok(model::load_takes(&bytes, format)?)

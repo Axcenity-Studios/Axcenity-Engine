@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Axcenity XR, first step: headset motion capture solves onto a humanoid as a take"
+details = "The new xr crate turns headset tracking (the head, all 26 joints of each hand, controllers) into an animation take on any humanoid: fingers and hands follow the tracked joints, arms reach the wrists, the head turns with the headset and the spine leans. Takes are saved as .xrtake files with their raw tracking, and clips link to them like an FBX take, so retargeting and Convert to keys work. Connecting a real headset (OpenXR, Quest 3 through WiVRn first) and the Mocap panel come next."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = [868]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
