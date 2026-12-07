@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "A skinned item inside a character keeps its own size"
+details = "A skinned MeshPart put inside a posed character (a pistol with its own slide and magazine bones, held by a socket) was treated like clothing made on the character's skeleton, so it was resized and moved into the character's model space: the pistol in a grip-posing project drew 2.857 times too big, above the hand. A skinned part that shares no bone with the character now keeps its own size and place; clothing and hair made on the character's skeleton follow it as before."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
