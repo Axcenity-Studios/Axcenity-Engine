@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "renderer"
+title = "No black spots at the foot of the grass in the wet"
+details = "With the world wet, each tuft of grass sat on a black disc: the mat of dark litter at its foot, darker still wet, against the shining wet ground round it. As the ground gets wet the mat now soaks away into it, so the ground's own wet sheen shows between the tufts."
+features = ["renderer.foliage", "renderer.weather"]
+fixes = []
+introduces_issues = []
+prs = [838]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

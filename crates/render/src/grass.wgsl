@@ -26,6 +26,9 @@ const PROFILE_HEAD: u32 = 3u;
 const GRASS_THATCH_FADE: vec2<f32> = vec2<f32>(0.35, 0.65);
 // And it narrows away where the grass is thinner than these shares of full.
 const GRASS_THATCH_FILL: vec2<f32> = vec2<f32>(0.3, 0.75);
+// The wetness (times how open to the sky its ground is) over which the
+// thatch narrows away as it soaks into the wet ground.
+const GRASS_THATCH_SOAKED: vec2<f32> = vec2<f32>(0.15, 0.6);
 
 // Blades a tuft has and quads along each, near and far, by kind. Must
 // match `SHAPES` in renderer/grass.rs.
@@ -277,7 +280,19 @@ fn tuft_blade(root: vec3<f32>, packed: u32, k: u32, count: u32, height: f32, wid
         // of litter round them, and lit as deep in the grass each thatch
         // was a dark disc on the dirt (Overgrown Street, 2026-12-05).
         let thin = smoothstep(GRASS_THATCH_FILL.x, GRASS_THATCH_FILL.y, tuft_fill(packed));
-        blade.width = step * (1.0 + 0.3 * q.x) * (1.0 - snowed) * (1.0 - far_off) * thin;
+        // Soaked, it lies flat into the wet ground and the ground's own
+        // sheen shows (as the terrain draws it). Its litter is dark and,
+        // wet, darker still, lit as deep in the grass: each thatch was a
+        // black disc on the shining wet ground (Overgrown Street,
+        // 2026-12-07).
+        var soaked = 0.0;
+        if frame.weather.x > 0.0 {
+            let open = weather_sample_as(root + vec3<f32>(0.0, 0.05, 0.0), true, true).x;
+            soaked = smoothstep(GRASS_THATCH_SOAKED.x, GRASS_THATCH_SOAKED.y,
+                frame.weather.x * min(open, 1.0));
+        }
+        blade.width = step * (1.0 + 0.3 * q.x) * (1.0 - snowed) * (1.0 - far_off) * thin
+            * (1.0 - soaked);
         blade.profile = PROFILE_LEAF;
         let litter = mix(grass_field.root_color.rgb * tint, grass_field.dry_color.rgb * 0.6,
             0.3 + 0.6 * dryness);

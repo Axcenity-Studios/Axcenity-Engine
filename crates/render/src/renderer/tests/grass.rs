@@ -39,11 +39,17 @@ fn flat_ground(key: u64, half: f32, grows: impl Fn(f32, f32) -> f32) -> Arc<Gras
 
 /// A field of terrain ground 200 units across, soil-coloured.
 fn soil() -> DrawItem {
+    ground_of(77, [0.33, 0.27, 0.19])
+}
+
+/// A field of terrain ground 200 units across of `color`, its layers kept
+/// by `key`.
+fn ground_of(key: u64, color: [f32; 3]) -> DrawItem {
     let layers = Arc::new(crate::TerrainLayers {
-        id: 77,
-        key: 77,
+        id: key,
+        key,
         layers: vec![crate::TerrainLayer {
-            color: [0.33, 0.27, 0.19],
+            color,
             roughness: 0.95,
             macro_variation: 0.6,
             ..terrain::tests::layer()
@@ -268,6 +274,73 @@ fn lying_snow_buries_the_grass_and_mats_most_of_it_down() {
     );
     // Snow deeper than the grass is tall buries all of it.
     assert!(deep < 0.02, "none over deep snow: {deep}");
+}
+
+/// Paul's Overgrown Street feedback (2026-12-07): with the world wet,
+/// black spots lay at the foot of the grass. They were its thatch, the dark
+/// litter mat at each tuft's foot, darker still wet, on the shining wet
+/// ground. On pale ground the thatch shows as dark patches dry; wet, it
+/// soaks into the ground and the ground shows as where no grass grows.
+#[test]
+fn wet_ground_soaks_the_thatch_away() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let meadow = |grass: bool, wet: f32| {
+        let mut list = daylight(Vec3::new(0.0, 2.5, 3.0), Vec3::new(0.0, 0.0, 0.0));
+        list.sun.intensity = 0.2;
+        list.weather.wetness = wet;
+        list.items[0] = ground_of(78, [0.9; 3]);
+        if grass {
+            list.grass.push(GrassField {
+                id: 4,
+                ground: flat_ground(4, 30.0, |_, _| 1.0),
+                look: GrassLook {
+                    blade_height: 0.5,
+                    ..GrassLook::default()
+                },
+            });
+        }
+        list
+    };
+    // One renderer for every frame: a renderer each runs the software GPU
+    // out of memory.
+    let size = (160, 100);
+    let mut renderer = TextureRenderer::new(&device, &queue, size.0, size.1);
+    renderer.set_graphics(&GraphicsSettings {
+        anti_aliasing: Some(AntiAliasing::Off),
+        ambient_occlusion: Some(AmbientOcclusion::Off),
+        ..msaa_preset(Quality::High)
+    });
+    let mut sums = |list: &DrawList| -> Vec<u32> {
+        renderer.render(list).unwrap();
+        renderer.render(list).unwrap();
+        // The near half of the frame, where each thatch is several pixels.
+        let pixels = renderer.read_pixels();
+        pixels[(size.0 * size.1 / 2 * 4) as usize..]
+            .chunks(4)
+            .map(|p| p[..3].iter().map(|&c| u32::from(c)).sum())
+            .collect()
+    };
+    // The share of pixels darker than half the bare ground's middle.
+    let dark = |sums: &[u32], bare: &[u32]| {
+        let mut sorted = bare.to_vec();
+        sorted.sort_unstable();
+        let middle = sorted[sorted.len() / 2];
+        sums.iter().filter(|&&s| s * 2 < middle).count() as f32 / sums.len() as f32
+    };
+    let dry_bare = sums(&meadow(false, 0.0));
+    let dry = sums(&meadow(true, 0.0));
+    let wet_bare = sums(&meadow(false, 1.0));
+    let wet = sums(&meadow(true, 1.0));
+    let (dry_dark, wet_dark) = (dark(&dry, &dry_bare), dark(&wet, &wet_bare));
+    eprintln!("dark: dry {dry_dark}, wet {wet_dark}");
+    assert!(dry_dark > 0.2, "dry, the thatch is a dark mat: {dry_dark}");
+    assert!(
+        wet_dark < dry_dark * 0.6,
+        "wet, it soaks away: {wet_dark} vs {dry_dark} dry"
+    );
 }
 
 /// Writes a PPM picture.
