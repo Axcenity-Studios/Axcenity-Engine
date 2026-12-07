@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Rig the character inside the Animation tab"
+details = "The Animation tab's header now has Rig, Animate, Logic and Sequencer. Rig shows the bone and weight-painting tools for the model being animated (add, extrude, parent and mirror bones, set the rest pose, paint weights) right in the Animation tab, so rigging and posing no longer need the Model Studio. Clips & Rigging is now called Animate."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

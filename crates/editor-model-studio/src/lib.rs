@@ -988,6 +988,12 @@ impl ModelStudio {
 
     /// Shows `doc`, unless the open one has unsaved changes: then it waits
     /// for an answer.
+    /// The path of the model waiting to open once the open one's unsaved
+    /// changes are kept or given up, if any.
+    pub fn pending_path(&self) -> Option<&str> {
+        self.pending.as_ref().map(|doc| doc.path.as_str())
+    }
+
     pub fn open(&mut self, doc: StudioDoc) {
         if self.doc.as_ref().is_some_and(StudioDoc::unsaved) {
             self.pending = Some(doc);
