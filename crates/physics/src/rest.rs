@@ -14,15 +14,26 @@
 //! [`SECONDS`] has been still all that time, whatever its speed at single
 //! steps said, and is told so: rapier then puts its island to sleep at its
 //! next slow step, as for any body at rest. A body that keeps moving, even
-//! slowly, leaves its pose behind and is left to rapier alone.
+//! slowly (more than half rapier's sleep speed on average), leaves its
+//! pose behind and is left to rapier alone.
 
 use rapier3d::dynamics::{IslandManager, RigidBodySet};
 use rapier3d::glamx::{Quat, Vec3};
 
+/// rapier's sleep speed: 0.05 units a second at a body's farthest point
+/// (`RigidBodyActivation::default_normalized_linear_threshold`, with the
+/// engine's length unit of 1).
+const SLEEP_SPEED: f32 = 0.05;
+
 /// How far (in units, at a body's farthest point) a body may wander from
-/// where it last moved and still count as at rest: 0.35 cm at the weapons
-/// library's 2.857 units a metre.
-pub(crate) const DRIFT: f32 = 0.01;
+/// where it last moved over [`SECONDS`] and still count as at rest: half
+/// what rapier's sleep speed would cover, so a body that goes on moving
+/// at more than half that speed on average is left to rapier. 0.025
+/// units is 8.75 mm at the weapons library's 2.857 units a metre. The
+/// first value, 0.01, was too tight for the library's blockout pistol:
+/// re-tested at engine 664fe5b3b it still crept 3.2 to 4.5 mm a second
+/// (0.009 to 0.013 units) on its side and never slept.
+pub(crate) const DRIFT: f32 = SLEEP_SPEED * 0.5 * SECONDS;
 
 /// How long a body must stay within [`DRIFT`] to count as at rest. Longer
 /// than rapier's own half second, so this only decides for bodies rapier
