@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "Weight painting paints the part under the brush"
+details = "In the Model Studio's Weights mode, a stroke now paints whichever part of the model is under the brush (the body, the eyes, a garment) and makes it the active one. Before, it painted only the part picked earlier, so with a character's top object, its eyes or its clothes picked, painting the body did nothing. Painting off the model now says to put the brush over it."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
