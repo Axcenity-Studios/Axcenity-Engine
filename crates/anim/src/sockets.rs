@@ -71,6 +71,36 @@ pub(crate) fn place_sockets(
     }
 }
 
+/// Whether `part` has a part hung on one of its sockets (a Part or MeshPart
+/// child with an Attachment named like a socket Attachment of `part`), so
+/// its Animator poses it even with nothing to play: the held part is then
+/// placed on the hand every frame, whatever a clip keyed on it.
+pub(crate) fn holds_on_a_socket(world: &World, part: InstanceId) -> bool {
+    let Some(instance) = world.get(part) else {
+        return false;
+    };
+    let children = instance.children();
+    let sockets: Vec<&str> = children
+        .iter()
+        .filter_map(|&child| {
+            let child = world.get(child)?;
+            (child.class() == ClassName::Attachment && child.attribute(SOCKET_BONE).is_some())
+                .then(|| child.name())
+        })
+        .collect();
+    !sockets.is_empty()
+        && children.iter().any(|&child| {
+            world.get(child).is_some_and(|held| {
+                held.class().is_base_part()
+                    && held.children().iter().any(|&grip| {
+                        world.get(grip).is_some_and(|grip| {
+                            grip.class() == ClassName::Attachment && sockets.contains(&grip.name())
+                        })
+                    })
+            })
+        })
+}
+
 /// From the model file's space into the MeshPart's own (units, its axes):
 /// its `Size` and the rig's fit, without its place in the world.
 fn file_to_part(world: &World, part: InstanceId, rig: &Rig) -> Option<Mat4> {

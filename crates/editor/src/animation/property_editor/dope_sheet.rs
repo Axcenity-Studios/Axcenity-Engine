@@ -29,7 +29,7 @@ impl PropertyDoc {
             let Some(instance) = world.get(id) else {
                 continue;
             };
-            let Some(target) = target_path(world, root, id) else {
+            let Some(target) = axcenity_anim::reach_path(world, root, id) else {
                 continue;
             };
             // What plays the clip isn't something it moves: an Animator or

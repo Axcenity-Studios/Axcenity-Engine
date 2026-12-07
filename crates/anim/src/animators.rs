@@ -1147,14 +1147,15 @@ impl Animators {
             // An Animator with nothing to play still leads the parts
             // inside its MeshPart: it's posed at rest, so they're placed
             // on it (a character standing still wears its clothes).
+            // So does one holding a part on a socket (a prop in the hand).
             let leads = parts.animator.is_some()
-                && world.get(owner).is_some_and(|instance| {
+                && (world.get(owner).is_some_and(|instance| {
                     instance.children().iter().any(|child| {
                         world
                             .get(*child)
                             .is_some_and(|child| child.class() == ClassName::MeshPart)
                     })
-                });
+                }) || sockets::holds_on_a_socket(world, owner));
             let held = self.held.get(&owner).map(|held| fitted(held, rig));
             if running.machine.is_some()
                 || leads

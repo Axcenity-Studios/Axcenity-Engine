@@ -31,6 +31,8 @@ mod held_ik_tests;
 #[cfg(test)]
 mod memory_tests;
 #[cfg(test)]
+mod outside_track_tests;
+#[cfg(test)]
 mod socket_event_tests;
 
 use axcenity_anim::Animators;

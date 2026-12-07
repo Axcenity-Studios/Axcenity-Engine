@@ -393,6 +393,57 @@ impl AnimationStudio {
         self.preview_events(vec![PreviewEvent::Edit(edits)]);
     }
 
+    /// Picks `id` in the Explorer for the open keyed clip's preview and
+    /// presses its "+ Add" (if it offers one), then selects `id` in the
+    /// preview. Returns whether it was added.
+    pub fn add_beside(&mut self, world: &World, id: InstanceId) -> bool {
+        if let Some(root) = self.clip.objects.root() {
+            self.clip.objects.follow_within(world, root, Some(id));
+        }
+        if self.clip.objects.addable(world) != Some(id) {
+            return false;
+        }
+        self.clip.objects.add(world, id);
+        self.clip.objects.selected = Some(id);
+        self.clip.objects.extras().contains(&id)
+    }
+
+    /// The target the open keyed clip's preview would key for what's
+    /// selected there.
+    pub fn preview_focus_target(&self) -> Option<String> {
+        self.clip.objects.focus().map(|focus| focus.target)
+    }
+
+    /// Keys what's selected in the open keyed clip's preview where it is,
+    /// as K does.
+    pub fn key_preview_focus(&mut self) {
+        if let (Some(Clip::Property(doc)), Some(focus)) =
+            (&mut self.clip.doc, self.clip.objects.focus())
+        {
+            doc.key_focus(&focus);
+        }
+    }
+
+    /// What the clip tab does each frame before drawing its preview: shows
+    /// beside the root what the open keyed clip's tracks reach outside it.
+    pub fn show_preview_for_tests(&mut self, world: &World) {
+        if let Some(Clip::Property(doc)) = &self.clip.doc {
+            let targets: Vec<&str> = doc.file.tracks.iter().map(|t| t.target.as_str()).collect();
+            self.clip.objects.reach(world, &targets);
+        }
+    }
+
+    /// The objects shown beside the open keyed clip's root, by name.
+    pub fn preview_beside(&self) -> Vec<String> {
+        let world = self.clip.objects.world();
+        self.clip
+            .objects
+            .extras()
+            .iter()
+            .filter_map(|&id| Some(world.get(id)?.name().to_owned()))
+            .collect()
+    }
+
     /// The names of the bones selected in the open keyed clip's preview,
     /// the gizmo's first.
     pub fn selected_bone_names(&self) -> Vec<String> {

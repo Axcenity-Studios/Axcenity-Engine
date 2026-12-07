@@ -350,7 +350,9 @@ fn events_between(
 }
 
 /// Resolves a track `target` relative to `root`: `.` is `root`, otherwise
-/// child names joined by `/` (`Handle` or `Hinge/Panel`).
+/// child names joined by `/` (`Handle` or `Hinge/Panel`); `..` climbs to the
+/// parent, so a clip can move something beside what plays it
+/// (`../Pistol`, `../../Door/Hinge`).
 pub fn resolve_target(world: &World, root: InstanceId, target: &str) -> Option<InstanceId> {
     let target = target.trim();
     if target.is_empty() || target == "." {
@@ -358,12 +360,42 @@ pub fn resolve_target(world: &World, root: InstanceId, target: &str) -> Option<I
     }
     let mut current = root;
     for segment in target.split('/') {
-        if segment.is_empty() || segment == "." {
-            continue;
-        }
-        current = world.find_first_child(current, segment)?;
+        current = match segment {
+            "" | "." => continue,
+            ".." => world.get(current)?.parent()?,
+            name => world.find_first_child(current, name)?,
+        };
     }
     Some(current)
+}
+
+/// The target path of `id` from `root` that [`resolve_target`] reads back:
+/// its [`target_path`] when it's inside `root`, otherwise `..` up to the
+/// nearest object both are in, then down (`../Pistol`). `None` if they
+/// share no ancestor.
+pub fn reach_path(world: &World, root: InstanceId, id: InstanceId) -> Option<String> {
+    if let Some(inside) = target_path(world, root, id) {
+        return Some(inside);
+    }
+    let mut ups = 0;
+    let mut above = root;
+    loop {
+        above = world.get(above)?.parent()?;
+        ups += 1;
+        if let Some(down) = target_path(world, above, id) {
+            let mut path = vec![".."; ups].join("/");
+            if down != "." {
+                path.push('/');
+                path.push_str(&down);
+            }
+            return Some(path);
+        }
+    }
+}
+
+/// Whether a target climbs out of the clip's root (`../Pistol`).
+pub fn reaches_outside(target: &str) -> bool {
+    target.split('/').any(|segment| segment == "..")
 }
 
 /// The target path of `id` from `root` (`.` for `root` itself), or `None`

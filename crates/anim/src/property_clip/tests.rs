@@ -428,6 +428,38 @@ fn target_paths_go_from_the_root() {
 }
 
 #[test]
+fn paths_climb_out_of_the_root_with_dot_dot_and_read_back() {
+    let mut world = World::new();
+    let character = world.create(ClassName::Model).unwrap();
+    world
+        .set_parent(character, Some(world.workspace()))
+        .unwrap();
+    let body = part_in(&mut world, character, "Body", Vec3::ZERO);
+    let hand = part_in(&mut world, body, "Hand", Vec3::ZERO);
+    let pistol = part_in(&mut world, character, "Pistol", Vec3::ZERO);
+    let slide = part_in(&mut world, pistol, "Slide", Vec3::ZERO);
+    assert_eq!(reach_path(&world, body, hand).as_deref(), Some("Hand"));
+    assert_eq!(
+        reach_path(&world, body, pistol).as_deref(),
+        Some("../Pistol")
+    );
+    assert_eq!(
+        reach_path(&world, body, slide).as_deref(),
+        Some("../Pistol/Slide")
+    );
+    assert_eq!(
+        reach_path(&world, hand, character).as_deref(),
+        Some("../..")
+    );
+    for id in [hand, pistol, slide, character] {
+        let path = reach_path(&world, hand, id).unwrap();
+        assert_eq!(resolve_target(&world, hand, &path), Some(id), "{path}");
+    }
+    assert!(reaches_outside("../Pistol") && !reaches_outside("Hand/..Grip"));
+    assert_eq!(resolve_target(&world, body, "../Missing"), None);
+}
+
+#[test]
 fn a_face_control_track_reads_by_name_and_sets_the_face_controls() {
     let text = r#"{
         "format_version": 2,
