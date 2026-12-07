@@ -17,14 +17,14 @@
 //! turning a bone in the preview is a `Bone` edit like any other, and
 //! [`PropertyDoc::bone_pose`] gives the pose at the playhead.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
 
 use axcenity_anim::{
     ClipFile, Easing, EasingDirection, EasingStyle, EvaluatedProperty, Interp, PropertyClip,
     PropertyKeyframe, PropertyName, PropertyTrack, bone_from_numbers, bone_numbers, bone_paths,
-    find_bone, target_path,
+    find_bone,
 };
 use axcenity_assets::{BoneTransform, Rig};
 use axcenity_core::{ClassName, InstanceId};
@@ -32,7 +32,7 @@ use axcenity_render::glam::{EulerRot, Quat};
 use eframe::egui;
 
 use super::object_preview::{Focus, ObjectPreview};
-use super::posing::{Folds, RegionRow};
+use super::posing::{self, Folds, RegionRow};
 use crate::theme::{self, icons};
 
 /// The dope sheet's row height and ruler height, in points.
@@ -40,6 +40,22 @@ const ROW: f32 = 22.0;
 const RULER: f32 = 20.0;
 /// How close (in points) the mouse must be to a key to grab it.
 const GRAB: f32 = 7.0;
+/// A group of more tracks than this gets a header row in the dope sheet.
+const GROUP_OVER: usize = 3;
+
+/// One row of the dope sheet.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum SheetRow {
+    /// A group's header: its name, its tracks (by index), and whether
+    /// they show under it.
+    Group {
+        label: String,
+        tracks: Vec<usize>,
+        open: bool,
+    },
+    /// A track (by index), and whether it's inside a group.
+    Track(usize, bool),
+}
 
 /// A key, by its track's id and its own.
 type KeyRef = (String, String);
@@ -182,9 +198,38 @@ pub struct PropertyDoc {
     pub sequence: bool,
     /// The Cleanup section's settings (AP4).
     pub cleanup: cleanup::Cleanup,
+    /// The dope sheet's groups unfolded (true) or folded, by name.
+    pub sheet_folds: BTreeMap<String, bool>,
+    /// How far the dope sheet's rows are scrolled, in points.
+    pub sheet_scroll: f32,
+    /// The time the dope sheet shows when zoomed in (start, end).
+    pub sheet_view: Option<(f64, f64)>,
 }
 
 impl PropertyDoc {
+    /// Takes `old`'s way of being looked at (the same clip read again
+    /// after undo or redo): the playhead, the dope sheet or Curves and
+    /// their view, snapping, the picked track and folded groups.
+    pub fn keep_view(&mut self, old: &PropertyDoc) {
+        self.playhead = old.playhead.clamp(0.0, self.file.duration.max(0.0));
+        self.show_curves = old.show_curves;
+        self.curve_view = old.curve_view.clone();
+        self.curve_picked = old.curve_picked.clone();
+        self.snap = old.snap;
+        self.fps = old.fps;
+        self.new_keys = old.new_keys;
+        self.sheet_folds = old.sheet_folds.clone();
+        self.sheet_scroll = old.sheet_scroll;
+        self.sheet_view = old.sheet_view;
+        if old
+            .selected_track
+            .as_ref()
+            .is_some_and(|id| self.file.tracks.iter().any(|t| &t.id == id))
+        {
+            self.selected_track = old.selected_track.clone();
+        }
+    }
+
     pub fn open(path: String, file: ClipFile) -> Self {
         let selected_track = file.tracks.first().map(|t| t.id.clone());
         Self {
@@ -214,6 +259,9 @@ impl PropertyDoc {
             sheet: egui::Rect::NOTHING,
             new_keys: NewKeys::default(),
             cleanup: cleanup::Cleanup::default(),
+            sheet_folds: BTreeMap::new(),
+            sheet_scroll: 0.0,
+            sheet_view: None,
         }
     }
 

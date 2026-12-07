@@ -372,6 +372,34 @@ fn a_weight_stroke_on_the_shoulder_is_one_undo_step_and_shows_in_weights_mode() 
     assert!((weight_near(&studio) - before).abs() < 1e-3);
 }
 
+#[test]
+fn a_weight_stroke_with_no_bone_picked_paints_the_bone_under_the_brush() {
+    let mut studio = studio_with(StudioDoc::new(String::new(), humanoid_doc(), false));
+    rigged(&mut studio);
+    studio.doc.as_mut().unwrap().set_mode(Mode::Weights);
+    studio.rig.bone = None;
+    let shoulder = bone(&studio, "LeftShoulder");
+    let arm = studio.doc.as_ref().unwrap().model.armature.clone().unwrap();
+    let screen = front_view();
+    let middle = arm.bones[shoulder]
+        .head
+        .lerp(arm.bones[shoulder].tail(), 0.5);
+    let at = screen.point(middle + Vec3::Z * 0.3).unwrap();
+    assert!(
+        studio.weight_stroke(&screen, &[at]),
+        "the first stroke paints rather than asking for a bone"
+    );
+    assert_eq!(
+        studio.active_bone(),
+        Some(shoulder),
+        "the bone nearest the brush is picked to paint"
+    );
+    assert_eq!(
+        studio.doc.as_ref().unwrap().undo_label(),
+        Some("Weight Stroke")
+    );
+}
+
 /// Draws the tab as it is, saved as `name` in `folder`.
 fn snapshot(studio: &mut ModelStudio, folder: &std::path::Path, name: &str) {
     crate::snapshot::snapshot_rendered(
@@ -422,6 +450,24 @@ fn snapshot_of_weights_mode() {
     studio.rig.bone = Some(bone(&studio, "LeftUpperArm"));
     studio.view.look_from(0.0, 5.0, 1.0);
     snapshot(&mut studio, &folder, "model-studio-weights.png");
+}
+
+/// The first Add Bone, with the cursor where it starts, stands at the
+/// middle of the model's base, a quarter of its height long: big enough
+/// to see and grab beside a character.
+#[test]
+fn the_first_bone_stands_at_the_models_base_and_is_big_enough_to_see() {
+    let mut studio = studio_with(StudioDoc::new(String::new(), humanoid_doc(), false));
+    studio.doc.as_mut().unwrap().set_mode(Mode::Armature);
+    let (min, max) = crate::view::bounds(studio.doc.as_ref().unwrap());
+    let bone = studio.add_bone().unwrap();
+    let armature = studio.doc.as_ref().unwrap().model.armature.clone().unwrap();
+    let b = &armature.bones[bone];
+    let base = Vec3::new((min.x + max.x) * 0.5, min.y, (min.z + max.z) * 0.5);
+    assert!(b.head.abs_diff_eq(base, 1e-4), "{:?} vs {base:?}", b.head);
+    let length = b.tail().distance(b.head);
+    let size = (max - min).max_element();
+    assert!((length - size * 0.25).abs() < 1e-3, "{length} of {size}");
 }
 
 /// The engine's own character, opened as a file: a body, eyes, brows and

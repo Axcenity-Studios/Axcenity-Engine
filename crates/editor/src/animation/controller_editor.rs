@@ -33,6 +33,8 @@ pub struct ControllerDoc {
     pub view: GraphView,
     /// A state being renamed, and the name typed so far.
     renaming: Option<(usize, String)>,
+    /// The rule (transition) whose editor is open in the Rules view.
+    rules_open: Option<usize>,
     /// The model the preview shows (a `MeshId`).
     pub preview_model: Option<String>,
     preview: Option<PreviewRun>,
@@ -90,6 +92,7 @@ impl ControllerDoc {
             selected: Selected::Controller,
             view: GraphView::default(),
             renaming: None,
+            rules_open: None,
             preview_model,
             preview: None,
             playing: true,
@@ -173,6 +176,30 @@ impl ControllerDoc {
     }
 
     /// Does what the graph reports.
+    /// Adds a state playing `clip` (after the last state), unless one
+    /// plays it already. Returns whether it added one.
+    pub fn add_state_playing(&mut self, clip: &str) -> bool {
+        let plays = |motion: &axcenity_anim::Motion| match motion {
+            axcenity_anim::Motion::Clip(path) => path == clip,
+            _ => false,
+        };
+        if self.file.states.iter().any(|state| plays(&state.motion)) {
+            return false;
+        }
+        let right = self
+            .file
+            .states
+            .iter()
+            .map(|state| state.position[0])
+            .fold(0.0_f32, f32::max);
+        self.apply(vec![GraphEvent::AddState(
+            [right + 220.0, 0.0],
+            Some(clip.to_owned()),
+            None,
+        )]);
+        true
+    }
+
     pub fn apply(&mut self, events: Vec<GraphEvent>) {
         for event in events {
             match event {
@@ -506,6 +533,7 @@ impl ControllerDoc {
 mod inspector;
 mod layers;
 mod live;
+mod rules;
 mod space_editor;
 mod wire_editor;
 

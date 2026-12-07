@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Close a hand's fingers onto a held prop"
+details = "The Animation tab's Hands section has Close until touching: each finger curls until it rests on the prop the character holds, and a finger that's inside the prop opens until it's out, so a grip fits the prop without fingers sinking into it."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = [856]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

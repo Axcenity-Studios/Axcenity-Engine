@@ -940,6 +940,96 @@ fn a_bare_door_animated_with_record_on_and_auto_play_swings_in_play_with_no_scri
     let _ = std::fs::remove_dir_all(&folder);
 }
 
+/// Toolkit P6: a clip on one object animates another beside it. "+ Add"
+/// shows the Lever beside the animated Door, its keys go on a `../Lever`
+/// track, reopening shows it again, and in Play the Lever moves.
+#[test]
+fn a_door_clip_also_animates_the_lever_beside_it_added_with_add() {
+    use axcenity_anim::{EvaluatedProperty, PropertyName};
+    let folder = copy_of_example("touched", "beside");
+    let mut app = EditorApp::new(Some(&folder));
+    let world = &mut app.world;
+    let room = world.create(ClassName::Model).unwrap();
+    world.set_name(room, "Room").unwrap();
+    world.set_parent(room, Some(world.workspace())).unwrap();
+    let door = world.create(ClassName::Part).unwrap();
+    world.set_name(door, "Door").unwrap();
+    world.set_parent(door, Some(room)).unwrap();
+    let lever = world.create(ClassName::Part).unwrap();
+    world.set_name(lever, "Lever").unwrap();
+    world
+        .set_property(
+            lever,
+            "Position",
+            Value::Vector3(Vector3::new(4.0, 1.0, 0.0)),
+        )
+        .unwrap();
+    world.set_parent(lever, Some(room)).unwrap();
+
+    app.animate(door);
+    assert!(
+        app.animation.add_beside(&app.world, lever),
+        "+ Add offers the Lever"
+    );
+    assert_eq!(app.animation.preview_beside(), ["Lever"]);
+    assert_eq!(
+        app.animation.preview_focus_target().as_deref(),
+        Some("../Lever")
+    );
+    // Keyed where it is at 0, and raised at 1 s.
+    app.animation.set_playhead(0.0);
+    app.animation.key_preview_focus();
+    app.animation.set_playhead(1.0);
+    app.animation.move_in_preview(vec![EvaluatedProperty {
+        target: "../Lever".into(),
+        property: PropertyName::Position,
+        value: vec![4.0, 3.0, 0.0],
+    }]);
+    let _ = app.animation.write_all(&folder, &mut app.output);
+    let subject = crate::animation::Subject::of(&app.world, door).unwrap();
+    let clip = subject.animations[0].clip.clone();
+    let saved =
+        axcenity_anim::ClipFile::from_json(&std::fs::read_to_string(folder.join(&clip)).unwrap())
+            .unwrap();
+    assert!(
+        saved.tracks.iter().any(|t| t.target == "../Lever"),
+        "{:?}",
+        saved.tracks
+    );
+    // Reopened (no "+ Add" this time), the track shows the Lever again.
+    app.animation
+        .open_clip_alone(&folder, &app.assets, &clip, &mut app.world, &mut app.output);
+    app.animation.animated(
+        &folder,
+        &app.assets,
+        door,
+        &clip,
+        &mut app.world,
+        &mut app.output,
+    );
+    app.animation.show_preview_for_tests(&app.world);
+    assert_eq!(app.animation.preview_beside(), ["Lever"]);
+
+    app.world
+        .set_property(subject.animations[0].id, "AutoPlay", Value::Bool(true))
+        .unwrap();
+    app.play();
+    play_for(&mut app, 1.1);
+    let y = app
+        .play
+        .as_ref()
+        .unwrap()
+        .world()
+        .get(lever)
+        .and_then(|lever| lever.property("Position"))
+        .and_then(Value::as_vector3)
+        .unwrap()
+        .y;
+    assert!((y - 3.0).abs() < 0.05, "the Lever rose in Play: {y}");
+    app.stop();
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
 /// The breadcrumb names the object and what's being edited, and the tab
 /// fits 600×400 and a 260×900 column with a clip or a state machine
 /// shown. With `AXCENITY_SNAPSHOTS` set, each is saved as
@@ -2701,4 +2791,36 @@ fn close_project_goes_ahead_without_waiting_for_the_thumbnail() {
         assert!(app.project.is_none(), "closed without a thumbnail");
         let _ = std::fs::remove_dir_all(folder);
     });
+}
+
+/// Logic with no state machine stays in Logic (it never jumps back to
+/// Animate) and says how to make one.
+#[test]
+fn logic_without_a_state_machine_offers_one_instead_of_doing_nothing() {
+    let folder = copy_of_example("touched", "logic-empty");
+    let mut app = EditorApp::new(Some(&folder));
+    let pad = select_pad(&mut app);
+    app.animate(pad);
+    app.animation.show_logic();
+    let ctx = theme::test_context();
+    let mut texts = Vec::new();
+    for _ in 0..3 {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1100.0, 700.0),
+            )),
+            ..Default::default()
+        };
+        let output = crate::theme::run(&ctx, input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| app.animation_pane(ui, None));
+        });
+        texts = drawn_texts(&output);
+    }
+    assert!(app.animation.showing_logic(), "Logic stays");
+    assert!(
+        texts.iter().any(|(t, _)| t.contains("New state machine")),
+        "{texts:?}"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
 }

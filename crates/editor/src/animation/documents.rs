@@ -68,7 +68,23 @@ impl AnimationStudio {
     ) {
         if path.ends_with(axcenity_anim::CLIP_EXTENSION) {
             self.clip.objects.refresh(world);
+            // The same clip again (after undo or redo): it stays where it
+            // was looked at, the playhead, view and picked bone kept.
+            let same = self.clip_path().as_deref() == Some(path);
+            let old = if same { self.clip.doc.take() } else { None };
+            let bones = (self.clip.bones.selected, self.clip.objects.bones.selected);
             self.load_clip(project, assets, path, output);
+            if let Some(old) = old {
+                match (old, &mut self.clip.doc) {
+                    (Clip::Property(old), Some(Clip::Property(doc))) => doc.keep_view(&old),
+                    (Clip::Take(old), Some(Clip::Take(doc))) => {
+                        doc.playhead = old.playhead;
+                    }
+                    _ => {}
+                }
+                self.clip.bones.selected = bones.0;
+                self.clip.objects.bones.selected = bones.1;
+            }
         } else if path.ends_with(axcenity_anim::STATE_MACHINE_EXTENSION) {
             let preview = self
                 .machine
@@ -102,6 +118,7 @@ impl AnimationStudio {
     ) {
         // A bone picked on another clip's model may not be on this one's.
         self.clip.bones.selected = None;
+        self.clip.hands.clear_note();
         // A linked clip opens on its take; a keyed one in the property editor.
         self.clip.retarget = Default::default();
         self.clip.doc = match store::read_any_clip(project, path) {
@@ -155,6 +172,11 @@ impl AnimationStudio {
         self.from_state = None;
         self.clip.objects.forget();
         self.open_clip(project, assets, path, world, output);
+        // A keyed clip previews on the first object an Animation plays it
+        // on, instead of on nothing until something is selected.
+        if matches!(self.clip.doc, Some(Clip::Property(_))) && self.clip.preview_on.is_none() {
+            self.clip.preview_on = player_of(world, assets, path);
+        }
     }
 
     /// After Animate made the clip at `path` for `object`: follows `object`
@@ -197,6 +219,7 @@ impl AnimationStudio {
                         .is_some_and(|model| model.rig.is_some())
                 };
                 doc.preview_model = model
+                    .map(|model| super::uncovered(&model))
                     .filter(animated)
                     .or_else(|| doc.first_clip_source(project).filter(animated))
                     .or_else(|| self.files.models.iter().find(|m| animated(m)).cloned());
@@ -252,8 +275,10 @@ impl AnimationStudio {
             }
             return;
         }
+        // A clip or state machine opened on its own (from Open or the
+        // Assets panel) stays open: selecting something previews it there.
         let open = self.clip.doc.is_some() || self.machine.doc.is_some();
-        if animator.is_none() && self.subject.is_none() && open {
+        if self.subject.is_none() && open {
             return;
         }
         actions.extend(self.write_all(project, output));
@@ -310,6 +335,18 @@ impl AnimationStudio {
                 }
             }
             Go::Import => actions.push(StudioAction::Import),
+            Go::AddAsState(clip) => {
+                self.go(Go::StateMachine, project, assets, world, output, actions);
+                if let Some(doc) = self.machine.doc.as_mut()
+                    && self.view == View::StateMachine
+                    && !doc.add_state_playing(&clip)
+                {
+                    output.info(format!(
+                        "The state machine already has a state playing {}.",
+                        axcenity_anim::files::clip_name(&clip)
+                    ));
+                }
+            }
             Go::RenameClip(path) => {
                 self.act(Pick::Rename(path), project, assets, world, output, actions);
             }
@@ -370,4 +407,20 @@ impl AnimationStudio {
         }
         self.machines.get(path).cloned().unwrap_or_default()
     }
+}
+
+/// The object the first Animation in the Workspace whose `Clip` is `clip`
+/// animates, if any.
+fn player_of(world: &World, assets: &Assets, clip: &str) -> Option<InstanceId> {
+    world
+        .all_below(world.workspace(), |class| class == ClassName::Animation)
+        .into_iter()
+        .find(|&id| {
+            world
+                .get(id)
+                .and_then(|i| i.property("Clip"))
+                .and_then(Value::as_str)
+                == Some(clip)
+        })
+        .and_then(|id| animatable_of(world, assets, id))
 }

@@ -17,12 +17,12 @@ use std::sync::Arc;
 
 use axcenity_anim::{
     Applied, EvaluatedProperty, PropertyName, apply_evaluated, bone_numbers, bone_paths,
-    numbers_of, pivot_offset_of, resolve_target, target_path,
+    numbers_of, pivot_offset_of, reach_path, reaches_outside, resolve_target,
 };
 use axcenity_assets::{Assets, BoneTransform, Model};
 use axcenity_core::{CFrame, ClassName, InstanceId, Value, World};
 use axcenity_render::Camera;
-use axcenity_render::glam::Vec3;
+use axcenity_render::glam::{Mat4, Vec3};
 use axcenity_ui::{Stylesheet, UiLayout, UiRect};
 use eframe::egui;
 use eframe::egui_wgpu::RenderState;
@@ -41,6 +41,21 @@ mod stage;
 
 /// How far the camera starts from what's shown, as a multiple of its size.
 const START_ZOOM: f32 = 2.0;
+/// How far round from straight in front a character is first seen
+/// (degrees): a three-quarter view shows its depth.
+const FRONT_TURN: f32 = 25.0;
+
+/// The camera yaw that looks at a humanoid skeleton from the front, from
+/// where its legs are (`joints`, in the world): its right leg is on its
+/// right whichever way the file faces.
+fn facing_yaw(rig: &axcenity_assets::Rig, joints: &[Vec3]) -> Option<f32> {
+    let map = axcenity_anim::HumanoidMap::detect(&rig.bones);
+    let at = |role| joints.get(map.get(role)?).copied();
+    let right =
+        at(axcenity_anim::HumanBone::RightUpperLeg)? - at(axcenity_anim::HumanBone::LeftUpperLeg)?;
+    let forward = Vec3::Y.cross(right);
+    (forward.x.abs() + forward.z.abs() > 1e-4).then(|| forward.x.atan2(forward.z).to_degrees())
+}
 
 use stage::Stage;
 
@@ -83,6 +98,11 @@ pub struct ObjectPreview {
     root: Option<InstanceId>,
     /// The Explorer selection last seen, so a change can be followed once.
     followed: Option<InstanceId>,
+    /// Objects outside the root the clip also animates (its tracks climb
+    /// out, `../Pistol`), shown and keyable beside it: those its tracks
+    /// name, and those added with "+ Add".
+    extras: Vec<InstanceId>,
+    added: Vec<InstanceId>,
     /// The copy as taken, and posed at the playhead this frame.
     pristine: World,
     posed: World,
@@ -113,6 +133,24 @@ pub struct ObjectPreview {
     skeleton: Option<(Arc<Model>, Vec<BoneTransform>)>,
     /// The skinned root posed as Play poses it, with what follows it.
     stage: Option<Stage>,
+    /// Where the stage last drew the root's joints, in the world: past the
+    /// clip's pose by the character's identity and body sliders, so the
+    /// skeleton and controls are drawn on the mesh.
+    shown: Option<Vec<Vec3>>,
+    /// The skinned parts' poses the preview last drew, so what a hand
+    /// touches is found on the prop as it's drawn (a skinned prop's bones
+    /// can carry it away from its own place).
+    drawn_poses: axcenity_scene::Poses,
+    /// Whether the camera was turned to face the root's skeleton yet (once
+    /// per root, when its joints are first known).
+    faced: bool,
+    /// Whether the root's own handles show while its skeleton is drawn:
+    /// only once it was clicked (or picked in the Scene list), so its move
+    /// handles and box don't cover the bones to pose.
+    root_handles: bool,
+    /// The last press began on a joint, control or bone handle, so its
+    /// click is the bone's, not the body's behind it.
+    pressed_on_bones: bool,
 }
 
 impl Default for ObjectPreview {
@@ -121,6 +159,8 @@ impl Default for ObjectPreview {
             canvas: Canvas::default(),
             root: None,
             followed: None,
+            extras: Vec::new(),
+            added: Vec::new(),
             pristine: World::new(),
             posed: World::new(),
             applied: Applied::default(),
@@ -132,11 +172,16 @@ impl Default for ObjectPreview {
             pending_pivot: None,
             drag: None,
             orbit: Orbit::new(35.0, 20.0),
+            drawn_poses: axcenity_scene::Poses::new(),
+            faced: false,
+            root_handles: false,
+            pressed_on_bones: false,
             middle: Vec3::ZERO,
             height: 1.0,
             bones: Poser::default(),
             skeleton: None,
             stage: None,
+            shown: None,
         }
     }
 }
@@ -189,7 +234,7 @@ impl ObjectPreview {
             return;
         };
         if let Some(root) = self.root
-            && (id == root || world.is_descendant_of(id, root))
+            && (id == root || world.is_descendant_of(id, root) || self.is_extra(world, id))
         {
             self.selected = Some(id);
             return;
@@ -214,10 +259,99 @@ impl ObjectPreview {
         }
         self.followed = selection;
         if let Some(id) = selection
-            && (id == root || world.is_descendant_of(id, root))
+            && (id == root || world.is_descendant_of(id, root) || self.is_extra(world, id))
         {
             self.selected = Some(id);
         }
+    }
+
+    /// Whether `id` is one of the objects shown beside the root, or inside
+    /// one, in `world`.
+    fn is_extra(&self, world: &World, id: InstanceId) -> bool {
+        self.extras
+            .iter()
+            .any(|&extra| id == extra || world.is_descendant_of(id, extra))
+    }
+
+    /// The objects outside the root shown beside it.
+    #[cfg(test)]
+    pub fn extras(&self) -> &[InstanceId] {
+        &self.extras
+    }
+
+    /// Shows beside the root what the clip's `targets` reach outside it
+    /// (`../Pistol`), and what was added, copying again when that changes.
+    pub fn reach(&mut self, world: &World, targets: &[&str]) {
+        let Some(root) = self.root else {
+            return;
+        };
+        if self.flat || !world.contains(root) {
+            return;
+        }
+        let mut wanted: Vec<InstanceId> = Vec::new();
+        for target in targets.iter().filter(|t| reaches_outside(t)) {
+            if let Some(id) = resolve_target(world, root, target)
+                && id != root
+                && !world.is_descendant_of(id, root)
+                && !world.is_descendant_of(root, id)
+            {
+                wanted.push(id);
+            }
+        }
+        self.added.retain(|&id| world.contains(id));
+        wanted.extend(self.added.iter().copied());
+        // Only the outermost: a part inside another shown one comes with it.
+        let outer: Vec<InstanceId> = wanted
+            .iter()
+            .copied()
+            .filter(|&id| {
+                !wanted
+                    .iter()
+                    .any(|&other| other != id && world.is_descendant_of(id, other))
+            })
+            .fold(Vec::new(), |mut out, id| {
+                if !out.contains(&id) {
+                    out.push(id);
+                }
+                out
+            });
+        if outer != self.extras {
+            self.extras = outer;
+            let selected = self.selected;
+            self.show(world, root);
+            self.selected = selected.filter(|&id| self.pristine.contains(id));
+        }
+    }
+
+    /// The object picked in the Explorer that could be added beside the
+    /// root: a Part or Model in the Workspace, outside the root and not
+    /// shown yet, that the root isn't inside.
+    pub fn addable(&self, world: &World) -> Option<InstanceId> {
+        let root = self.root?;
+        let id = self.followed?;
+        let instance = world.get(id)?;
+        let shown = id == root || world.is_descendant_of(id, root) || self.is_extra(world, id);
+        let movable = instance.class().is_base_part() || instance.class() == ClassName::Model;
+        (!self.flat
+            && !shown
+            && movable
+            && !world.is_descendant_of(root, id)
+            && world.is_descendant_of(id, world.workspace())
+            && world.is_descendant_of(root, world.workspace()))
+        .then_some(id)
+    }
+
+    /// Shows `id` beside the root, to animate it in this clip too.
+    pub fn add(&mut self, world: &World, id: InstanceId) {
+        if !self.added.contains(&id) {
+            self.added.push(id);
+        }
+        let selected = self.selected;
+        self.extras.clear();
+        self.reach(world, &[]);
+        self.selected = Some(id)
+            .filter(|&id| self.pristine.contains(id))
+            .or(selected);
     }
 
     /// Shows a fresh copy of `root`.
@@ -228,11 +362,14 @@ impl ObjectPreview {
     /// Shows nothing until something is picked again.
     pub fn forget(&mut self) {
         self.root = None;
+        self.extras.clear();
+        self.added.clear();
         self.selected = None;
         self.drag = None;
         self.bones.selected = None;
         self.skeleton = None;
         self.stage = None;
+        self.shown = None;
         self.pristine = World::new();
         self.posed = World::new();
     }
@@ -269,18 +406,58 @@ impl ObjectPreview {
                 at = copy.get(id).and_then(|i| i.parent());
             }
         }
-        if copy.set_parent(keep, Some(workspace)).is_err() {
-            return;
+        if self.root != Some(root) {
+            self.extras.clear();
+            self.added.clear();
         }
-        let others: Vec<InstanceId> = copy
-            .get(workspace)
-            .map(|w| w.children().to_vec())
-            .unwrap_or_default();
-        for child in others.into_iter().filter(|&child| child != keep) {
-            let _ = copy.destroy(child);
+        let extras: Vec<InstanceId> = if flat {
+            Vec::new()
+        } else {
+            self.extras.clone()
+        };
+        if !extras.is_empty() && copy.is_descendant_of(root, workspace) {
+            // Where it is, so tracks that climb out of it (`../Pistol`)
+            // find what's beside it: everything else goes but the root,
+            // the objects shown beside it and the objects they're in.
+            let kept: Vec<InstanceId> = std::iter::once(root)
+                .chain(extras.iter().copied())
+                .collect();
+            let mut stack: Vec<InstanceId> = copy
+                .get(workspace)
+                .map(|w| w.children().to_vec())
+                .unwrap_or_default();
+            while let Some(id) = stack.pop() {
+                if kept.contains(&id) {
+                    continue;
+                }
+                if kept.iter().any(|&k| copy.is_descendant_of(k, id)) {
+                    stack.extend(
+                        copy.get(id)
+                            .map(|i| i.children().to_vec())
+                            .unwrap_or_default(),
+                    );
+                } else {
+                    let _ = copy.destroy(id);
+                }
+            }
+        } else {
+            if copy.set_parent(keep, Some(workspace)).is_err() {
+                return;
+            }
+            let others: Vec<InstanceId> = copy
+                .get(workspace)
+                .map(|w| w.children().to_vec())
+                .unwrap_or_default();
+            for child in others.into_iter().filter(|&child| child != keep) {
+                let _ = copy.destroy(child);
+            }
         }
         if !flat {
-            let (min, max) = bounds(&copy, root).unwrap_or((Vec3::splat(-1.0), Vec3::splat(1.0)));
+            let (min, max) = std::iter::once(root)
+                .chain(extras.iter().copied())
+                .filter_map(|id| bounds(&copy, id))
+                .reduce(|(a, b), (c, d)| (a.min(c), b.max(d)))
+                .unwrap_or((Vec3::splat(-1.0), Vec3::splat(1.0)));
             let size = (max - min).max(Vec3::splat(0.1));
             self.height = size.max_element();
             self.middle = (min + max) / 2.0;
@@ -297,6 +474,8 @@ impl ObjectPreview {
             self.bones.selected = None;
             self.orbit
                 .fit(self.middle, self.height.max(0.5), START_ZOOM);
+            self.faced = false;
+            self.root_handles = false;
         }
         self.root = Some(root);
         self.selected = Some(root);
@@ -305,6 +484,7 @@ impl ObjectPreview {
         self.pristine = copy;
         self.applied = Applied::default();
         self.stage = None;
+        self.shown = None;
     }
 
     /// What `edit`'s property was in the copy as it was taken, before the
@@ -361,7 +541,74 @@ impl ObjectPreview {
         {
             poses.insert(root, Arc::new(posed));
         }
+        let place = self
+            .posed
+            .get(root)
+            .and_then(gizmo::Pose::of)
+            .map(|at| Mat4::from_scale_rotation_translation(at.size, at.rotation, at.position));
+        self.shown = poses.get(&root).zip(place).map(|(posed, place)| {
+            posed
+                .bones()
+                .iter()
+                .map(|bone| place.transform_point3(bone.position))
+                .collect()
+        });
+        self.drawn_poses = poses.clone();
+        if !self.faced
+            && let (Some(rig), Some(shown)) = (model.rig.clone(), &self.shown)
+        {
+            self.faced = true;
+            if let Some(yaw) = facing_yaw(&rig, shown) {
+                self.orbit.yaw = yaw + FRONT_TURN;
+            }
+        }
         poses
+    }
+
+    /// The parts a hand of the root can hold or touch, as placed this
+    /// frame: every MeshPart in the preview but the root that isn't fitted
+    /// to the body like clothing (one with no skeleton, or with an Animator
+    /// of its own, as a held prop has).
+    pub fn held_parts(&self, assets: &Assets) -> Vec<InstanceId> {
+        let Some(root) = self.root else {
+            return Vec::new();
+        };
+        let world = &self.posed;
+        world
+            .descendants_iter(world.workspace())
+            .filter(|&id| id != root)
+            .filter(|&id| {
+                let Some(part) = world.get(id).filter(|i| i.class() == ClassName::MeshPart) else {
+                    return false;
+                };
+                let own_animator = part.children().iter().any(|&child| {
+                    world
+                        .get(child)
+                        .is_some_and(|c| c.class() == ClassName::Animator)
+                });
+                let skinned = part
+                    .property("MeshId")
+                    .and_then(Value::as_str)
+                    .and_then(|mesh| assets.model_blocking(mesh))
+                    .is_some_and(|model| model.rig.is_some());
+                own_animator || !skinned
+            })
+            .collect()
+    }
+
+    /// Whether the line from `a` to `b` (in the world) passes through one
+    /// of `parts` as placed this frame.
+    pub fn line_meets(&self, assets: &Assets, parts: &[InstanceId], a: Vec3, b: Vec3) -> bool {
+        let length = a.distance(b);
+        if parts.is_empty() || length <= 0.0 {
+            return false;
+        }
+        let ray = axcenity_scene::Ray {
+            origin: a,
+            direction: (b - a) / length,
+        };
+        axcenity_scene::ray_parts(&self.posed, assets, &self.drawn_poses, parts, ray)
+            .is_some_and(|hit| hit.hit.distance <= length)
     }
 
     /// The root's bones as posed.
@@ -394,6 +641,7 @@ impl ObjectPreview {
     pub fn skeleton(&self) -> Option<Skeleton<'_>> {
         let (model, pose) = self.skeleton.as_ref()?;
         Skeleton::on(&self.posed, self.root?, model.rig.as_deref()?, pose, &[])
+            .map(|skeleton| skeleton.showing(self.shown.as_deref()))
     }
 
     /// The root's bone paths, as bone tracks name them.
@@ -464,7 +712,7 @@ impl ObjectPreview {
         let root = self.root?;
         let id = self.selected?;
         let instance = self.posed.get(id)?;
-        let target = target_path(&self.posed, root, id)?;
+        let target = reach_path(&self.posed, root, id)?;
         let values = PropertyName::keyable()
             .filter_map(|property| {
                 Some(EvaluatedProperty {
@@ -705,6 +953,9 @@ impl ObjectPreview {
         assets: &Assets,
         settings: &PoseSettings,
     ) -> Option<PreviewEvent> {
+        // Posed as Play poses it first, so a prop a hand holds is picked
+        // and handled where it's drawn (in the hand), not where it was.
+        let poses = self.staged(assets);
         let screen = Screen::new(self.camera(), rect);
         let tool = self.tool;
         let mut event = self
@@ -712,7 +963,9 @@ impl ObjectPreview {
             .take()
             .map(|(id, offset)| PreviewEvent::SetPivot { id, offset });
         // With a bone selected, its gizmo shows instead of the part's.
-        let bone_active = self.bones.selected.is_some() && self.skeleton.is_some();
+        let bone_active = self.skeleton.is_some()
+            && (self.bones.selected.is_some()
+                || (self.selected == self.root && !self.root_handles));
         let pose = self.selected_pose().filter(|_| !bone_active);
         let target_pivot = self.selected_pivot().filter(|_| !bone_active);
         let model = self
@@ -832,12 +1085,18 @@ impl ObjectPreview {
         } else {
             self.orbit.handle(ui, response, captured);
         }
-        if response.hovered()
+        // F frames the selected bone, once the poser is back in place.
+        let frame_asked = response.hovered()
             && ui.input(|input| {
                 crate::shortcuts::pressed(input, crate::shortcuts::Action::FrameCurves)
-            })
-        {
-            self.frame();
+            });
+        let on_bones = captured
+            || matches!(
+                posing.as_ref().and_then(|done| done.event.as_ref()),
+                Some(BoneEvent::Select(_) | BoneEvent::Pose(_))
+            );
+        if pressed {
+            self.pressed_on_bones = on_bones;
         }
         match posing.as_ref().and_then(|done| done.event.clone()) {
             Some(BoneEvent::Select(_)) => {
@@ -848,14 +1107,18 @@ impl ObjectPreview {
             Some(BoneEvent::Warn(message)) => event = Some(PreviewEvent::Warn(message)),
             None => {}
         }
+        // A click that began on a joint or control (it selected the bone)
+        // isn't a click on the body behind it.
         if response.clicked()
             && hovered.is_none()
             && !captured
+            && !std::mem::take(&mut self.pressed_on_bones)
             && let Some(pointer) = response.interact_pointer_pos()
         {
             let hit = axcenity_scene::pick(&self.posed, screen.ray(pointer))
                 .filter(|&id| self.inside(id));
             self.selected = hit;
+            self.root_handles = hit.is_some() && hit == self.root;
             bones.selected = None;
             event = Some(PreviewEvent::Select(hit));
         }
@@ -863,7 +1126,6 @@ impl ObjectPreview {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
         }
 
-        let poses = self.staged(assets);
         let list = axcenity_scene::build_draw_list_posed(
             &self.posed,
             assets,
@@ -877,6 +1139,9 @@ impl ObjectPreview {
             bones.paint(&painter, &screen, &skeleton, done);
         }
         self.bones = bones;
+        if frame_asked {
+            self.frame();
+        }
         if let Some((_, pose)) = pose {
             outline(
                 &painter,
@@ -1032,6 +1297,7 @@ impl ObjectPreview {
     fn inside(&self, id: InstanceId) -> bool {
         self.root
             .is_some_and(|root| id == root || self.posed.is_descendant_of(id, root))
+            || self.is_extra(&self.posed, id)
     }
 
     /// Dragged values as an edit, by target path. Values the clip can't
@@ -1044,7 +1310,7 @@ impl ObjectPreview {
         let edits: Vec<EvaluatedProperty> = values
             .filter_map(|(id, name, value)| {
                 Some(EvaluatedProperty {
-                    target: target_path(&self.posed, root, id)?,
+                    target: reach_path(&self.posed, root, id)?,
                     property: PropertyName::from_name(name)?,
                     value: numbers_of(&value)?,
                 })
@@ -1060,7 +1326,9 @@ impl ObjectPreview {
             return Vec::new();
         };
         let mut out = Vec::new();
-        let mut stack = vec![(root, 0)];
+        let mut stack: Vec<(InstanceId, usize)> =
+            self.extras.iter().rev().map(|&id| (id, 0)).collect();
+        stack.push((root, 0));
         while let Some((id, depth)) = stack.pop() {
             let Some(instance) = self.pristine.get(id) else {
                 continue;

@@ -20,10 +20,22 @@ impl AnimationStudio {
         // The transport's keys first, before any widget of the clip's can
         // take Space or an arrow.
         if self.wants_transport_keys(ui.ctx()) {
-            let commands = ui.input_mut(transport::keys);
+            let commands = ui.input_mut(transport::clip_keys);
+            // Up and Down step to the previous and next key.
+            let key_times = self.clip_key_times();
             if let Some(doc) = self.clip.playback() {
                 for command in commands {
-                    transport::apply(doc, command);
+                    match command {
+                        transport::Command::PreviousEdit | transport::Command::NextEdit => {
+                            transport::apply_with(
+                                doc,
+                                &mut transport::PlayMode::default(),
+                                &key_times,
+                                command,
+                            )
+                        }
+                        command => transport::apply(doc, command),
+                    }
                 }
             }
         }
@@ -37,6 +49,12 @@ impl AnimationStudio {
         match root {
             Root::Followed(object) => self.clip.objects.follow_within(world, object, select),
             Root::Selected => self.clip.objects.follow(world, select),
+        }
+        // A keyed clip's tracks that climb out of what plays it
+        // (`../Pistol`) show what they move beside it.
+        if let Some(Clip::Property(doc)) = &self.clip.doc {
+            let targets: Vec<&str> = doc.file.tracks.iter().map(|t| t.target.as_str()).collect();
+            self.clip.objects.reach(world, &targets);
         }
         let stacked = ui.available_width() < STACK_BELOW;
         let pick = egui::Panel::top("clip toolbar")
@@ -67,6 +85,34 @@ impl AnimationStudio {
         // yet keyed on top), before anything is drawn.
         let mut problem = None;
         let keys = self.wants_keys(ui.ctx());
+        // 2 and 4, Move and Rotate as in the Scene view, pick the bone tool.
+        if keys {
+            use crate::gizmo::Tool;
+            use crate::shortcuts::{Action, consume};
+            let tool = ui.input_mut(|input| {
+                if consume(input, Action::Tool(Tool::Move)) {
+                    Some(Tool::Move)
+                } else if consume(input, Action::Tool(Tool::Rotate)) {
+                    Some(Tool::Rotate)
+                } else {
+                    None
+                }
+            });
+            if let Some(tool) = tool {
+                self.clip.bones.tool = tool;
+                self.clip.objects.bones.tool = tool;
+            }
+        }
+        // Shift+K keys the whole pose (+ Key Pose), before K alone keys
+        // the selected (a plain key's shortcut also matches with Shift).
+        if keys
+            && ui.input_mut(|input| {
+                crate::shortcuts::consume(input, crate::shortcuts::Action::KeyPose)
+            })
+            && let Err(problem) = self.key_pose(assets)
+        {
+            output.warning(problem);
+        }
         if let Some(Clip::Take(doc)) = &mut self.clip.doc
             && keys
             && let Some(bone) = self.clip.bones.selected
@@ -130,42 +176,39 @@ impl AnimationStudio {
         } else {
             // The dope sheet (a linked clip's under its timeline) grows
             // with its tracks, so it can be resized.
-            egui::Panel::bottom("clip dope sheet")
-                .resizable(true)
-                .default_size(280.0)
-                .min_size(80.0)
-                .show(ui, |ui| {
-                    egui::ScrollArea::vertical()
-                        .id_salt("clip timeline scroll")
-                        .show(ui, |ui| convert |= self.clip_timeline(ui, assets))
-                });
-            if !self.clip.hide_inspector {
-                let room = ui.available_width();
-                egui::Panel::right("clip inspector")
-                    .resizable(true)
-                    .default_size(260.0)
-                    .max_size(room * 0.45)
-                    .show(ui, |ui| {
+            let mut panels = self.docked.panels;
+            panels::panel(
+                ui,
+                Edge::Bottom,
+                "clip dope sheet",
+                &mut panels.bottom,
+                |ui| {
+                    // A keyed clip's dope sheet fills the panel and scrolls
+                    // its own rows under a ruler that stays put; a take's
+                    // timeline scrolls as a whole.
+                    if matches!(self.clip.doc, Some(Clip::Property(_))) {
+                        convert |= self.clip_timeline(ui, assets);
+                    } else {
                         egui::ScrollArea::vertical()
-                            .id_salt("clip inspector scroll")
-                            .show(ui, |ui| {
-                                rename = self.clip_inspector(ui, assets, project, output)
-                            })
-                    });
-            }
-            if !self.clip.hide_drawer {
-                let room = ui.available_width();
-                egui::Panel::left("clip drawer")
-                    .resizable(true)
-                    .default_size(170.0)
-                    .max_size(room * 0.4)
+                            .id_salt("clip timeline scroll")
+                            .show(ui, |ui| convert |= self.clip_timeline(ui, assets));
+                    }
+                },
+            );
+            panels::panel(ui, Edge::Right, "clip inspector", &mut panels.right, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("clip inspector scroll")
                     .show(ui, |ui| {
-                        ui.strong(self.drawer_title());
-                        egui::ScrollArea::vertical()
-                            .id_salt("clip drawer scroll")
-                            .show(ui, |ui| events.extend(self.clip_drawer(ui, assets)))
-                    });
-            }
+                        rename = self.clip_inspector(ui, assets, project, output)
+                    })
+            });
+            panels::panel(ui, Edge::Left, "clip drawer", &mut panels.left, |ui| {
+                ui.strong(self.drawer_title());
+                egui::ScrollArea::vertical()
+                    .id_salt("clip drawer scroll")
+                    .show(ui, |ui| events.extend(self.clip_drawer(ui, assets)))
+            });
+            self.docked.panels = panels;
             egui::CentralPanel::default().show(ui, |ui| {
                 let height = ui.available_height();
                 events.extend(self.clip_preview(
@@ -281,25 +324,8 @@ impl AnimationStudio {
             };
             match doc {
                 Clip::Take(doc) => {
-                    doc.controls(ui, &self.files.models);
-                    if ui
-                        .selectable_label(
-                            self.clip.pose.show_bones,
-                            format!("{} Show Bones", icons::BONE),
-                        )
-                        .on_hover_text("Toggle the skeleton overlay over the character mesh")
-                        .clicked()
-                    {
-                        self.clip.pose.show_bones = !self.clip.pose.show_bones;
-                    }
-                    if self.clip.pose.show_bones
-                        && ui
-                            .selectable_label(self.clip.pose.show_bone_names, "Show Bone Names")
-                            .on_hover_text("Show bone names beside joints in the preview")
-                            .clicked()
-                    {
-                        self.clip.pose.show_bone_names = !self.clip.pose.show_bone_names;
-                    }
+                    doc.controls(ui, assets, &self.files.models);
+                    self.clip.pose.overlay_toggles(ui);
                 }
                 Clip::Property(doc) => {
                     doc.controls(ui);
@@ -360,48 +386,36 @@ impl AnimationStudio {
                     {
                         objects.refresh(world);
                     }
-                    if ui
-                        .selectable_label(
-                            self.clip.pose.show_bones,
-                            format!("{} Show Bones", icons::BONE),
-                        )
-                        .on_hover_text("Toggle the skeleton overlay over a rigged mesh")
-                        .clicked()
-                    {
-                        self.clip.pose.show_bones = !self.clip.pose.show_bones;
-                    }
-                    if self.clip.pose.show_bones
+                    if let Some(id) = objects.addable(world)
+                        && let Some(name) = world.get(id).map(|i| i.name().to_owned())
                         && ui
-                            .selectable_label(self.clip.pose.show_bone_names, "Show Bone Names")
-                            .on_hover_text("Show bone names beside joints in the preview")
+                            .button(format!("{} Add {name}", icons::PLUS))
+                            .on_hover_text(format!(
+                                "Show {name} beside {} and animate it in this clip too (a prop, a door, another character)",
+                                objects.root_name().unwrap_or("it")
+                            ))
                             .clicked()
                     {
-                        self.clip.pose.show_bone_names = !self.clip.pose.show_bone_names;
+                        objects.add(world, id);
                     }
+                    self.clip.pose.overlay_toggles(ui);
                 }
             }
             ui.separator();
             if !stacked {
                 let drawer = if matches!(doc, Clip::Take(_)) {
-                    "Show or hide the bones"
+                    "the bones"
                 } else {
-                    "Show or hide the objects"
+                    "the objects"
                 };
-                if widgets::icon_button(ui, icons::SIDEBAR, drawer, !self.clip.hide_drawer)
-                    .clicked()
-                {
-                    self.clip.hide_drawer = !self.clip.hide_drawer;
-                }
-                if widgets::icon_button(
+                self.docked.panels.toggles(
                     ui,
-                    icons::SLIDERS,
-                    "Show or hide the settings",
-                    !self.clip.hide_inspector,
-                )
-                .clicked()
-                {
-                    self.clip.hide_inspector = !self.clip.hide_inspector;
-                }
+                    &[
+                        (Edge::Left, drawer),
+                        (Edge::Bottom, "the timeline"),
+                        (Edge::Right, "the settings"),
+                    ],
+                );
             }
             let linked = matches!(doc, Clip::Take(_));
             if let Some(path) = &open {
@@ -493,12 +507,14 @@ impl AnimationStudio {
                     }
                 };
                 let top = ui.cursor().top();
-                if let Some(posing) = &posing
-                    && self.clip.bones.selected.is_some()
-                {
-                    responsive::toolbar(ui, |ui| {
+                if let Some(posing) = &posing {
+                    let mut steady = self.clip.tools_row;
+                    // The same tools whether or not a bone is picked (greyed
+                    // out until one is), so picking one never moves the row.
+                    steady.show(ui, |ui| {
                         self.clip.bones.tools(ui, posing.rig(), &mut self.clip.pose)
                     });
+                    self.clip.tools_row = steady;
                 }
                 let height = (height - (ui.cursor().top() - top))
                     .min(ui.available_height())
@@ -535,7 +551,8 @@ impl AnimationStudio {
                 let objects = &mut self.clip.objects;
                 let settings = &mut self.clip.pose;
                 let top = ui.cursor().top();
-                responsive::toolbar(ui, |ui| {
+                let mut steady = self.clip.tools_row;
+                steady.show(ui, |ui| {
                     objects.tools(ui, settings);
                     if let Some(problem) = problem {
                         ui.colored_label(ui.visuals().error_fg_color, problem);
@@ -618,6 +635,23 @@ impl AnimationStudio {
             }
             None => false,
         }
+    }
+
+    /// The open clip's key times (seconds, sorted, each once): where Up and
+    /// Down step to.
+    fn clip_key_times(&self) -> Vec<f64> {
+        let tracks = match &self.clip.doc {
+            Some(Clip::Property(doc)) => &doc.file.tracks[..],
+            Some(Clip::Take(doc)) => doc.tracks(),
+            None => return Vec::new(),
+        };
+        let mut times: Vec<f64> = tracks
+            .iter()
+            .flat_map(|track| track.keys.iter().map(|key| key.time))
+            .collect();
+        times.sort_by(f64::total_cmp);
+        times.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+        times
     }
 
     /// A red frame around the preview while Auto Key is on, so it's plain
@@ -832,6 +866,23 @@ impl AnimationStudio {
         let Some((rig, pose, selection)) = self.posed_skeleton(assets) else {
             return;
         };
+        // Where the picked bone is in the skeleton: the bones above it to
+        // click, and those under it.
+        if let Some(&bone) = selection.first() {
+            let picked = posing::bone_path(ui, &rig, bone, |_| true);
+            ui.weak("[ and ] in the preview: the bone above, the bone under")
+                .on_hover_text("Shortcuts you can change in Settings > Shortcuts");
+            if let Some(picked) = picked {
+                match &self.clip.doc {
+                    Some(Clip::Take(_)) => self.clip.bones.click(picked, false),
+                    _ => {
+                        self.clip.objects.bones.click(picked, false);
+                        self.clip.objects.select_bone(Some(picked));
+                    }
+                }
+            }
+            ui.separator();
+        }
         if !posing::hands::hands(&rig).is_empty() {
             // Selecting a bone of a hand shows that hand.
             if let Some(Some(Region::Hand(side))) = selection
@@ -840,10 +891,28 @@ impl AnimationStudio {
             {
                 self.clip.hands.side = side;
             }
+            // Close until touching needs what the hand holds: a keyed
+            // clip's preview has the character's world.
+            let held = match &self.clip.doc {
+                Some(Clip::Property(_)) => self.clip.objects.held_parts(assets),
+                _ => Vec::new(),
+            };
+            let objects = &self.clip.objects;
+            let touches = |a, b| objects.line_meets(assets, &held, a, b);
+            let contact = objects
+                .skeleton()
+                .filter(|_| !held.is_empty())
+                .map(|skeleton| posing::hands::Contact {
+                    to_world: skeleton.to_world(),
+                    touches: &touches,
+                });
             let mut posed = Vec::new();
+            let hands = &mut self.clip.hands;
             egui::CollapsingHeader::new(format!("{} Hands", icons::HAND))
                 .default_open(true)
-                .show(ui, |ui| posed = self.clip.hands.show(ui, &rig, &pose));
+                .show(ui, |ui| {
+                    posed = hands.show(ui, &rig, &pose, contact.as_ref())
+                });
             self.pose_in_preview(ui, &rig, &posed);
             ui.separator();
         }
@@ -869,12 +938,61 @@ impl AnimationStudio {
         selection: &[usize],
         project: &Path,
     ) -> Vec<(usize, axcenity_assets::BoneTransform)> {
+        use posing::body_poses::{BODY_POSES, Kind, Scope, category_of, hand_shape_on};
         use posing::library::{NamedPose, POSES_FOLDER, mirrored};
         let what = if selection.is_empty() {
             "the whole pose"
         } else {
             "the selected bones"
         };
+        let humanoid = posing::regions(rig).is_some();
+        // What the library puts on goes only on the part of the body
+        // picked here (a saved whole-body pose's arms only, say).
+        if !humanoid && self.clip.pose_scope.by_region() {
+            self.clip.pose_scope = Scope::All;
+        }
+        let mut library = Vec::new();
+        ui.horizontal(|ui| {
+            ui.label("Put on");
+            egui::ComboBox::from_id_salt("pose scope")
+                .selected_text(self.clip.pose_scope.label())
+                .show_ui(ui, |ui| {
+                    for scope in Scope::ALL {
+                        if scope.by_region() && !humanoid {
+                            continue;
+                        }
+                        ui.selectable_value(&mut self.clip.pose_scope, scope, scope.label());
+                    }
+                })
+                .response
+                .on_hover_text(
+                    "Which part of the body a pose from the library goes on; the rest stays as it is",
+                );
+        });
+        if humanoid {
+            for kind in [Kind::FullBody, Kind::Arms] {
+                ui.horizontal_wrapped(|ui| {
+                    ui.weak(kind.label());
+                    for body in BODY_POSES.iter().filter(|p| p.kind == kind) {
+                        if ui.button(body.name).on_hover_text(body.hover).clicked() {
+                            library = body.on(rig, pose);
+                        }
+                    }
+                });
+            }
+            ui.horizontal_wrapped(|ui| {
+                ui.weak("Both hands");
+                for shape in posing::hands::PRESETS {
+                    if ui
+                        .small_button(shape.name)
+                        .on_hover_text(shape.hover)
+                        .clicked()
+                    {
+                        library = hand_shape_on(rig, pose, shape.name, None);
+                    }
+                }
+            });
+        }
         let mut posed = Vec::new();
         ui.horizontal_wrapped(|ui| {
             if ui
@@ -896,7 +1014,7 @@ impl AnimationStudio {
                 .clicked()
                 && let Some(named) = pasted
             {
-                posed = named.put(rig);
+                library = named.put(rig);
             }
             if ui
                 .button(format!("{} Mirror", icons::ARROWS_LEFT_RIGHT))
@@ -928,29 +1046,46 @@ impl AnimationStudio {
         } else {
             "Saved poses: click one to put it on."
         });
+        // Saved poses by their folder (`Poses/Hands/…`); those saved
+        // before folders are under Saved.
+        let mut folders: Vec<(String, Vec<String>)> = Vec::new();
+        for path in &saved {
+            let rest = &path[POSES_FOLDER.len() + 1..];
+            let folder = rest.rsplit_once('/').map_or("Saved", |(folder, _)| folder);
+            match folders.iter_mut().find(|(f, _)| f == folder) {
+                Some((_, paths)) => paths.push(path.clone()),
+                None => folders.push((folder.to_owned(), vec![path.clone()])),
+            }
+        }
         let mut delete = None;
-        ui.horizontal_wrapped(|ui| {
-            for path in &saved {
-                let name = axcenity_anim::files::clip_name(path);
-                let button = ui
-                    .button(name)
-                    .on_hover_text("Put this pose on at the playhead. Right-click to delete it.");
-                if button.clicked() {
-                    match store::read_any_clip(project, path) {
-                        Ok(file) => posed = NamedPose::from_clip(&file).put(rig),
-                        Err(err) => {
-                            ui.colored_label(theme::palette(ui.ctx()).error, err);
+        for (folder, paths) in &folders {
+            ui.horizontal_wrapped(|ui| {
+                ui.weak(folder.as_str());
+                for path in paths {
+                    let name = axcenity_anim::files::clip_name(path);
+                    let button = ui.button(name).on_hover_text(
+                        "Put this pose on at the playhead. Right-click to delete it.",
+                    );
+                    if button.clicked() {
+                        match store::read_any_clip(project, path) {
+                            Ok(file) => library = NamedPose::from_clip(&file).put(rig),
+                            Err(err) => {
+                                ui.colored_label(theme::palette(ui.ctx()).error, err);
+                            }
                         }
                     }
+                    button.context_menu(|ui| {
+                        if ui.button(format!("{} Delete", icons::TRASH)).clicked() {
+                            delete = Some(path.clone());
+                            ui.close();
+                        }
+                    });
                 }
-                button.context_menu(|ui| {
-                    if ui.button(format!("{} Delete", icons::TRASH)).clicked() {
-                        delete = Some(path.clone());
-                        ui.close();
-                    }
-                });
-            }
-        });
+            });
+        }
+        if !library.is_empty() {
+            posed = self.clip.pose_scope.keep(rig, selection, library);
+        }
         let mut save = false;
         ui.horizontal(|ui| {
             let field = ui.add(
@@ -969,7 +1104,11 @@ impl AnimationStudio {
         });
         let name = axcenity_anim::files::file_safe(self.clip.pose_name.trim());
         if save && !name.is_empty() {
-            let path = format!("{POSES_FOLDER}/{name}{}", axcenity_anim::CLIP_EXTENSION);
+            let category = category_of(rig, selection);
+            let path = format!(
+                "{POSES_FOLDER}/{category}/{name}{}",
+                axcenity_anim::CLIP_EXTENSION
+            );
             let before = std::fs::read_to_string(project.join(&path)).ok();
             let after = NamedPose::take(rig, pose, selection).to_clip().to_json();
             if axcenity_anim::files::write_file(&project.join(&path), &after).is_ok() {
@@ -1049,6 +1188,33 @@ fn auto_key_toggle(ui: &mut egui::Ui, auto_key: &mut bool) {
     }
 }
 
+/// A toolbar row that keeps the tallest height it has had at this width,
+/// so the preview under it doesn't jump when its tools change (picking a
+/// bone swaps the object's tools for the bone's, which may take two rows).
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct SteadyRow {
+    width: f32,
+    height: f32,
+}
+
+impl SteadyRow {
+    fn show(&mut self, ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+        // A wider row may fit on fewer lines, so it measures again; a
+        // narrower one keeps what it has reserved, so it never shrinks back.
+        let width = ui.available_width();
+        if width > self.width + 1.0 {
+            *self = SteadyRow { width, height: 0.0 };
+        }
+        self.width = width;
+        let reserved = self.height;
+        let row = ui.scope(|ui| {
+            ui.set_min_height(reserved);
+            responsive::toolbar(ui, add);
+        });
+        self.height = reserved.max(row.response.rect.height());
+    }
+}
+
 /// Whether the open clip is a property clip with bone tracks.
 fn doc_keys_bones(doc: &Option<Clip>) -> bool {
     matches!(doc, Some(Clip::Property(doc)) if doc
@@ -1060,7 +1226,14 @@ fn doc_keys_bones(doc: &Option<Clip>) -> bool {
 
 /// The MeshParts with a skeleton in the Model `root` belongs to (the
 /// outermost Model above it, or `root` itself), by name, for "Preview on".
-fn skinned_near(world: &World, assets: &Assets, root: InstanceId) -> Vec<(InstanceId, String)> {
+/// Parts worn on another's skeleton (eyes, clothes, hair: they follow
+/// their leader's Animator) are left out, so the list holds only what can
+/// be posed on its own: a body, a skinned prop.
+pub(crate) fn skinned_near(
+    world: &World,
+    assets: &Assets,
+    root: InstanceId,
+) -> Vec<(InstanceId, String)> {
     let workspace = world.workspace();
     let mut top = root;
     let mut at = world.get(root).and_then(|i| i.parent());
@@ -1070,18 +1243,32 @@ fn skinned_near(world: &World, assets: &Assets, root: InstanceId) -> Vec<(Instan
         }
         at = world.get(id).and_then(|i| i.parent());
     }
+    let rig_of = |id: InstanceId| {
+        let instance = world.get(id).filter(|i| i.class() == ClassName::MeshPart)?;
+        let mesh = instance.property("MeshId").and_then(Value::as_str)?;
+        match assets.model_slot(mesh) {
+            axcenity_assets::Slot::Ready(model) => model.rig.clone(),
+            _ => None,
+        }
+    };
+    let worn = |id: InstanceId, own: &axcenity_assets::Rig| {
+        let has_animator = world.get(id).is_some_and(|i| {
+            i.children().iter().any(|c| {
+                world
+                    .get(*c)
+                    .is_some_and(|c| c.class() == ClassName::Animator)
+            })
+        });
+        !has_animator
+            && world
+                .get(id)
+                .and_then(|i| i.parent())
+                .and_then(rig_of)
+                .is_some_and(|leader| own.bones.iter().any(|b| leader.bone(&b.name).is_some()))
+    };
     std::iter::once(top)
         .chain(world.descendants_iter(top))
-        .filter(|&id| {
-            world.get(id).is_some_and(|i| {
-                i.class() == ClassName::MeshPart
-                    && i.property("MeshId")
-                        .and_then(Value::as_str)
-                        .is_some_and(|mesh| {
-                            matches!(assets.model_slot(mesh), axcenity_assets::Slot::Ready(model) if model.rig.is_some())
-                        })
-            })
-        })
+        .filter(|&id| rig_of(id).is_some_and(|own| !worn(id, &own)))
         .filter_map(|id| Some((id, world.get(id)?.name().to_owned())))
         .collect()
 }

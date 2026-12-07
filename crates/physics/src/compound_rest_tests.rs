@@ -176,3 +176,177 @@ fn rocking_in_place_is_rest_but_slow_steady_movement_is_not() {
     assert!(!rest_calls_still(0.04, 0.0, 3.0));
     assert!(!rest_calls_still(0.03, 0.0, 3.0));
 }
+
+/// The weapons library's blockout pistol as it collides: three box hulls
+/// (slide and frame, grip, trigger guard) in its part's space, from the
+/// re-test at engine aaa76e48e (finding 6), with its `Size`.
+const BLOCKOUT_SIZE: [f32; 3] = [0.0925714, 0.4, 0.6257143];
+const BLOCKOUT_HULLS: [[[f32; 3]; 8]; 3] = [
+    [
+        [-0.03371, 0.03429, 0.31286],
+        [-0.03371, 0.2, 0.31286],
+        [-0.03371, 0.03429, -0.31286],
+        [-0.03371, 0.2, -0.31286],
+        [0.03371, 0.03429, 0.31286],
+        [0.03371, 0.2, 0.31286],
+        [0.03371, 0.03429, -0.31286],
+        [0.03371, 0.2, -0.31286],
+    ],
+    [
+        [-0.04629, -0.2, -0.13169],
+        [-0.04629, 0.05143, -0.05],
+        [-0.04629, -0.2, -0.30312],
+        [-0.04629, 0.05143, -0.22143],
+        [0.04629, -0.2, -0.13169],
+        [0.04629, 0.05143, -0.05],
+        [0.04629, -0.2, -0.30312],
+        [0.04629, 0.05143, -0.22143],
+    ],
+    [
+        [-0.01143, -0.03429, 0.07571],
+        [-0.01143, 0.05143, 0.07571],
+        [-0.01143, -0.03429, -0.05],
+        [-0.01143, 0.05143, -0.05],
+        [0.01143, -0.03429, 0.07571],
+        [0.01143, 0.05143, 0.07571],
+        [0.01143, -0.03429, -0.05],
+        [0.01143, 0.05143, -0.05],
+    ],
+];
+
+/// The blockout pistol dropped on its side (`turn` degrees about Z) a unit
+/// above a plastic floor, beside a ball that keeps rolling (as a game
+/// always has something moving). Returns how far it moved over the last
+/// 2 of 6 seconds and whether it's asleep.
+fn blockout_settles(turn: f32) -> (f32, bool) {
+    let mut model = pistol();
+    model.collision = BLOCKOUT_HULLS
+        .iter()
+        .map(|hull| {
+            hull.iter()
+                .map(|c| {
+                    [
+                        c[0] / BLOCKOUT_SIZE[0],
+                        c[1] / BLOCKOUT_SIZE[1],
+                        c[2] / BLOCKOUT_SIZE[2],
+                    ]
+                })
+                .collect()
+        })
+        .collect();
+    let assets = Assets::default();
+    assets.insert("blockout.glb", model);
+    let mut world = World::new();
+    let workspace = world.workspace();
+    let part = |world: &mut World, properties: Vec<(&str, Value)>| {
+        let id = world.create(ClassName::Part).unwrap();
+        world.set_parent(id, Some(workspace)).unwrap();
+        for (name, value) in properties {
+            world.set_property(id, name, value).unwrap();
+        }
+        id
+    };
+    part(
+        &mut world,
+        vec![
+            ("Size", Value::Vector3(Vector3::new(1024.0, 1.0, 1024.0))),
+            ("Position", Value::Vector3(Vector3::new(0.0, -0.5, 0.0))),
+            ("Anchored", Value::Bool(true)),
+        ],
+    );
+    let ball = part(
+        &mut world,
+        vec![
+            ("Shape", Value::PartType(axcenity_core::PartType::Ball)),
+            ("Size", Value::Vector3(Vector3::new(1.0, 1.0, 1.0))),
+            ("Position", Value::Vector3(Vector3::new(-3.0, 0.5, 0.0))),
+        ],
+    );
+    let gun = world.create(ClassName::MeshPart).unwrap();
+    world.set_parent(gun, Some(workspace)).unwrap();
+    let [x, y, z] = BLOCKOUT_SIZE;
+    for (name, value) in [
+        ("MeshId", Value::String("blockout.glb".into())),
+        ("Size", Value::Vector3(Vector3::new(x, y, z))),
+        ("Position", Value::Vector3(Vector3::new(0.5, 1.0, 0.0))),
+        ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, turn))),
+    ] {
+        world.set_property(gun, name, value).unwrap();
+    }
+    let mut physics = Physics::with_assets(assets);
+    let mut at = glam::Vec3::ZERO;
+    for step in 0..360 {
+        if step == 240 {
+            at = position(&world, gun);
+        }
+        // Keep the ball rolling to and fro.
+        let push = if (step / 60) % 2 == 0 { 2.0 } else { -2.0 };
+        world
+            .set_property(
+                ball,
+                "AssemblyLinearVelocity",
+                Value::Vector3(Vector3::new(0.0, 0.0, push)),
+            )
+            .unwrap();
+        physics.step(&mut world, 1.0 / 60.0);
+    }
+    let moved = position(&world, gun).distance(at);
+    let asleep = physics
+        .debug_view()
+        .bodies
+        .iter()
+        .any(|body| body.part == gun && body.sleeping);
+    (moved, asleep)
+}
+
+#[test]
+fn the_weapons_blockout_pistol_comes_to_rest_on_either_side() {
+    for (label, turn) in [("right side", 90.0), ("left side", -90.0)] {
+        let (moved, asleep) = blockout_settles(turn);
+        assert!(
+            moved < 1e-3,
+            "{label}: still creeping, {moved} units in 2 s"
+        );
+        assert!(asleep, "{label}: never sleeps");
+    }
+}
+
+#[test]
+fn a_still_body_gets_its_own_sleep_speed_back_once_it_moves() {
+    use rapier3d::prelude::{ColliderBuilder, RigidBodyBuilder};
+    let mut rapier = rapier3d::pipeline::PhysicsWorld::new();
+    rapier.gravity = rapier3d::glamx::Vec3::ZERO;
+    let handle = rapier
+        .bodies
+        .insert(RigidBodyBuilder::dynamic().can_sleep(false));
+    rapier.colliders.insert_with_parent(
+        ColliderBuilder::cuboid(0.05, 0.2, 0.3),
+        handle,
+        &mut rapier.bodies,
+    );
+    rapier.step();
+    let own = rapier.bodies[handle]
+        .activation()
+        .normalized_linear_threshold;
+    let mut rest = crate::rest::Rest::default();
+    let dt = 1.0 / 60.0;
+    let mut x = 0.0;
+    let mut steps = |rapier: &mut rapier3d::pipeline::PhysicsWorld, count: usize, speed: f32| {
+        for _ in 0..count {
+            x += speed * dt;
+            rapier.bodies[handle].set_translation(rapier3d::glamx::Vec3::new(x, 0.0, 0.0), false);
+            rest.step(&rapier.islands, &mut rapier.bodies, dt);
+        }
+    };
+    steps(&mut rapier, 90, 0.0);
+    let still = rapier.bodies[handle]
+        .activation()
+        .normalized_linear_threshold;
+    assert!(still > own, "still for 1.5 s, its fast steps count as slow");
+    // Knocked: it leaves its place, and is a body like any other again.
+    steps(&mut rapier, 10, 0.5);
+    let moved = rapier.bodies[handle]
+        .activation()
+        .normalized_linear_threshold;
+    assert_eq!(moved, own, "moving again, its own sleep speed is back");
+}

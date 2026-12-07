@@ -62,6 +62,11 @@ impl AnimationStudio {
         self.machine.doc.as_mut().expect("a state machine is open")
     }
 
+    /// Shows the open state machine's Graph view (Logic opens on Rules).
+    pub fn show_graph(&mut self) {
+        self.machine.graph = true;
+    }
+
     /// Turns on the graph's "show every wire" (the eye button) of the open
     /// state machine, if one is open.
     pub fn show_all_wires(&mut self) {
@@ -388,6 +393,98 @@ impl AnimationStudio {
         self.preview_events(vec![PreviewEvent::Edit(edits)]);
     }
 
+    /// Picks `id` in the Explorer for the open keyed clip's preview and
+    /// presses its "+ Add" (if it offers one), then selects `id` in the
+    /// preview. Returns whether it was added.
+    pub fn add_beside(&mut self, world: &World, id: InstanceId) -> bool {
+        if let Some(root) = self.clip.objects.root() {
+            self.clip.objects.follow_within(world, root, Some(id));
+        }
+        if self.clip.objects.addable(world) != Some(id) {
+            return false;
+        }
+        self.clip.objects.add(world, id);
+        self.clip.objects.selected = Some(id);
+        self.clip.objects.extras().contains(&id)
+    }
+
+    /// The target the open keyed clip's preview would key for what's
+    /// selected there.
+    pub fn preview_focus_target(&self) -> Option<String> {
+        self.clip.objects.focus().map(|focus| focus.target)
+    }
+
+    /// Keys what's selected in the open keyed clip's preview where it is,
+    /// as K does.
+    pub fn key_preview_focus(&mut self) {
+        if let (Some(Clip::Property(doc)), Some(focus)) =
+            (&mut self.clip.doc, self.clip.objects.focus())
+        {
+            doc.key_focus(&focus);
+        }
+    }
+
+    /// What the clip tab does each frame before drawing its preview: shows
+    /// beside the root what the open keyed clip's tracks reach outside it.
+    pub fn show_preview_for_tests(&mut self, world: &World) {
+        if let Some(Clip::Property(doc)) = &self.clip.doc {
+            let targets: Vec<&str> = doc.file.tracks.iter().map(|t| t.target.as_str()).collect();
+            self.clip.objects.reach(world, &targets);
+        }
+    }
+
+    /// Folds (or opens) the outline's States list, as its ▸ does.
+    pub fn fold_outline_states(&mut self, fold: bool) {
+        self.outline_folds.states = fold;
+    }
+
+    /// How many keys are selected in the open keyed clip.
+    pub fn selected_key_count(&self) -> usize {
+        match &self.clip.doc {
+            Some(Clip::Property(doc)) => doc.selected.len(),
+            _ => 0,
+        }
+    }
+
+    /// The bone tool the open keyed clip's preview has (Move or Rotate).
+    pub fn preview_tool(&self) -> Option<crate::gizmo::Tool> {
+        matches!(self.clip.doc, Some(Clip::Property(_))).then_some(self.clip.objects.bones.tool)
+    }
+
+    /// The clips the open state machine's states play.
+    pub fn open_state_clips(&self) -> Vec<String> {
+        self.machine
+            .doc
+            .as_ref()
+            .map(|doc| {
+                doc.file
+                    .states
+                    .iter()
+                    .filter_map(|state| match &state.motion {
+                        axcenity_anim::Motion::Clip(path) => Some(path.clone()),
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// The name of what the open keyed clip's preview shows.
+    pub fn preview_root_name(&self) -> Option<String> {
+        self.clip.objects.root_name().map(str::to_owned)
+    }
+
+    /// The objects shown beside the open keyed clip's root, by name.
+    pub fn preview_beside(&self) -> Vec<String> {
+        let world = self.clip.objects.world();
+        self.clip
+            .objects
+            .extras()
+            .iter()
+            .filter_map(|&id| Some(world.get(id)?.name().to_owned()))
+            .collect()
+    }
+
     /// The names of the bones selected in the open keyed clip's preview,
     /// the gizmo's first.
     pub fn selected_bone_names(&self) -> Vec<String> {
@@ -446,6 +543,15 @@ impl AnimationStudio {
     }
 
     /// The open clip's tracks.
+    /// The open clip's playhead.
+    pub fn playhead(&self) -> Option<f64> {
+        match &self.clip.doc {
+            Some(Clip::Property(doc)) => Some(doc.playhead),
+            Some(Clip::Take(doc)) => Some(doc.playhead),
+            None => None,
+        }
+    }
+
     pub fn open_tracks(&self) -> Vec<PropertyTrack> {
         match &self.clip.doc {
             Some(Clip::Property(doc)) => doc.file.tracks.clone(),
@@ -600,5 +706,17 @@ impl AnimationStudio {
             output,
             &mut actions,
         );
+    }
+}
+
+impl AnimationStudio {
+    /// Goes to Logic as its header button does.
+    pub fn show_logic(&mut self) {
+        self.view = View::StateMachine;
+    }
+
+    /// Whether Logic (the state machine view) is showing.
+    pub fn showing_logic(&self) -> bool {
+        self.view == View::StateMachine
     }
 }

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Pose a humanoid with hand, foot and body controls"
+details = "Over a humanoid character the Animation tab's preview now draws controls: a handle at each hand and foot that drags it where you want it while the arm or leg bends to follow, a ring round the hips that moves the body, and rings round the chest and head that pick them to turn. Plant feet pins both feet so moving the hips bends the knees. Controls in the preview's toolbar hides them."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = [854]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
