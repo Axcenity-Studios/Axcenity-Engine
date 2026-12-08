@@ -471,6 +471,15 @@ impl AnimationStudio {
         );
     }
 
+    /// Moves the open keyed clip's tracks of `old` onto `new`, as Point
+    /// at… does. Returns whether any moved.
+    pub fn point_open_clip_at(&mut self, old: &str, new: &str) -> bool {
+        match &mut self.clip.doc {
+            Some(Clip::Property(doc)) => doc.point_at(old, new) > 0,
+            _ => false,
+        }
+    }
+
     /// The clips the open state machine's states play.
     pub fn open_state_clips(&self) -> Vec<String> {
         self.machine

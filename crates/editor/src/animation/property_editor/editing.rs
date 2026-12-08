@@ -213,6 +213,50 @@ impl PropertyDoc {
         }
     }
 
+    /// Points the tracks of objects whose path changed (renamed, or moved
+    /// into another parent, in the edited world) at their new paths.
+    /// Bone tracks name bones, not objects, and stay.
+    pub fn retarget(&mut self, moved: &[(String, String)]) {
+        if self.read_only {
+            return;
+        }
+        for track in &mut self.file.tracks {
+            if track.property == PropertyName::Bone {
+                continue;
+            }
+            if let Some((_, new)) = moved.iter().find(|(old, _)| *old == track.target) {
+                track.target = new.clone();
+            }
+        }
+    }
+
+    /// Moves the tracks naming `old` (an object that's gone) onto `new`,
+    /// such as a replaced prop. A property `new` already has a track for
+    /// stays on `old`. Returns how many moved.
+    pub fn point_at(&mut self, old: &str, new: &str) -> usize {
+        if self.read_only {
+            return 0;
+        }
+        let taken: Vec<PropertyName> = self
+            .file
+            .tracks
+            .iter()
+            .filter(|t| t.target == new)
+            .map(|t| t.property)
+            .collect();
+        let mut moved = 0;
+        for track in &mut self.file.tracks {
+            if track.target == old
+                && track.property != PropertyName::Bone
+                && !taken.contains(&track.property)
+            {
+                track.target = new.to_owned();
+                moved += 1;
+            }
+        }
+        moved
+    }
+
     pub fn delete_track(&mut self, id: &str) {
         if self.read_only {
             return;

@@ -151,6 +151,11 @@ pub struct ObjectPreview {
     /// The last press began on a joint, control or bone handle, so its
     /// click is the bone's, not the body's behind it.
     pressed_on_bones: bool,
+    /// The edited world's change counters when the copy was last checked
+    /// against it, and what the shown objects were then (`signature`), so
+    /// an edit in the Explorer or Properties is copied again (`sync`).
+    synced: (u64, u64, u64),
+    signature: u64,
 }
 
 impl Default for ObjectPreview {
@@ -176,6 +181,8 @@ impl Default for ObjectPreview {
             faced: false,
             root_handles: false,
             pressed_on_bones: false,
+            synced: (0, 0, 0),
+            signature: 0,
             middle: Vec3::ZERO,
             height: 1.0,
             bones: Poser::default(),
@@ -485,6 +492,59 @@ impl ObjectPreview {
         self.applied = Applied::default();
         self.stage = None;
         self.shown = None;
+        self.synced = versions(world);
+        self.signature = self.signature_of(world);
+    }
+
+    /// What the copy was taken from: the root, the objects shown beside it
+    /// and everything in them, each with its revision (name, parent,
+    /// properties), in order.
+    fn signature_of(&self, world: &World) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        let tops = self.root.into_iter().chain(self.extras.iter().copied());
+        for top in tops.chain(self.added.iter().copied()) {
+            for id in std::iter::once(top).chain(world.descendants(top)) {
+                id.hash(&mut hasher);
+                if let Some(instance) = world.get(id) {
+                    instance.revision().hash(&mut hasher);
+                    instance.children().hash(&mut hasher);
+                }
+            }
+        }
+        hasher.finish()
+    }
+
+    /// Copies the root again when what it shows was changed in the edited
+    /// world (something added, removed, renamed, moved or replaced in the
+    /// Explorer or Properties). Returns the objects whose path from the
+    /// root changed (renamed or moved into another parent), old and new,
+    /// so tracks naming them can follow.
+    pub fn sync(&mut self, world: &World) -> Vec<(String, String)> {
+        let Some(root) = self.root else {
+            return Vec::new();
+        };
+        let now = versions(world);
+        if now == self.synced || self.drag.is_some() || !world.contains(root) {
+            return Vec::new();
+        }
+        self.synced = now;
+        if self.signature_of(world) == self.signature {
+            return Vec::new();
+        }
+        let before: Vec<(InstanceId, String)> = self
+            .tree()
+            .into_iter()
+            .filter_map(|(id, _)| Some((id, reach_path(&self.pristine, root, id)?)))
+            .collect();
+        self.refresh(world);
+        before
+            .into_iter()
+            .filter_map(|(id, old)| {
+                let new = reach_path(&self.pristine, root, id)?;
+                (new != old).then_some((old, new))
+            })
+            .collect()
     }
 
     /// What `edit`'s property was in the copy as it was taken, before the
@@ -1340,6 +1400,16 @@ impl ObjectPreview {
         }
         out
     }
+}
+
+/// The counters that go up when anything in `world` changes: its tree,
+/// an Instance's revision, or an order of children.
+fn versions(world: &World) -> (u64, u64, u64) {
+    (
+        world.structure_version(),
+        world.revision_version(),
+        world.child_order_version(),
+    )
 }
 
 /// The world-aligned box around `root` and the parts inside it.

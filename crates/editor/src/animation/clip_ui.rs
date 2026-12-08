@@ -50,6 +50,17 @@ impl AnimationStudio {
             Root::Followed(object) => self.clip.objects.follow_within(world, object, select),
             Root::Selected => self.clip.objects.follow(world, select),
         }
+        // An edit in the Explorer or Properties (a prop added, removed,
+        // renamed or replaced) is copied into the preview once the mouse is
+        // up, and tracks follow what was renamed or moved.
+        if !ui.input(|input| input.pointer.any_down()) {
+            let moved = self.clip.objects.sync(world);
+            if !moved.is_empty()
+                && let Some(Clip::Property(doc)) = &mut self.clip.doc
+            {
+                doc.retarget(&moved);
+            }
+        }
         // A keyed clip's tracks that climb out of what plays it
         // (`../Pistol`) show what they move beside it.
         if let Some(Clip::Property(doc)) = &self.clip.doc {

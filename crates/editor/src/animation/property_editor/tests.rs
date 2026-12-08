@@ -724,3 +724,37 @@ fn the_dope_sheet_scrolls_its_rows_under_a_ruler_that_stays_and_zooms_with_ctrl_
     let (from, to) = doc.sheet_view.expect("zoomed in");
     assert!(to - from < doc.file.duration, "{from}..{to}");
 }
+
+/// Tracks follow a renamed object, and a gone object's tracks can be
+/// pointed at the part that replaced it (a property it has a track for
+/// already stays behind; bone tracks never move).
+#[test]
+fn tracks_follow_a_rename_and_a_gone_objects_tracks_point_at_its_replacement() {
+    let mut doc = doc();
+    doc.edit(
+        vec![
+            value("Pistol", PropertyName::Position, &[1.0, 2.0, 3.0]),
+            value("Pistol", PropertyName::Orientation, &[0.0, 90.0, 0.0]),
+            value("Hinge", PropertyName::Orientation, &[0.0, 45.0, 0.0]),
+        ],
+        true,
+    );
+    doc.retarget(&[("Hinge".into(), "Pivot".into())]);
+    let targets = |doc: &PropertyDoc| -> Vec<(String, PropertyName)> {
+        doc.file
+            .tracks
+            .iter()
+            .map(|t| (t.target.clone(), t.property))
+            .collect()
+    };
+    assert!(targets(&doc).contains(&("Pivot".into(), PropertyName::Orientation)));
+
+    doc.edit(
+        vec![value("Gun", PropertyName::Orientation, &[0.0, 0.0, 0.0])],
+        true,
+    );
+    assert_eq!(doc.point_at("Pistol", "Gun"), 1);
+    let now = targets(&doc);
+    assert!(now.contains(&("Gun".into(), PropertyName::Position)));
+    assert!(now.contains(&("Pistol".into(), PropertyName::Orientation)));
+}
