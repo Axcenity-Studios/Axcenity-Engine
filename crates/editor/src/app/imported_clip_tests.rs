@@ -316,3 +316,67 @@ fn open_marks_clips_and_state_machines_nothing_uses_and_follows_changes() {
     }
     let _ = fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn a_trimmed_copy_goes_under_its_clip_and_follows_it_when_renamed() {
+    let folder = copy_of_example("events", "trim-copy");
+    let mut app = EditorApp::new(Some(&folder));
+    let (_, clips) = import_walking(&mut app);
+    let original = clips[0].clone();
+    let mut output = Output::default();
+    app.animation
+        .pick_open(&folder, &app.assets, &original, &mut app.world, &mut output);
+    let before = fs::read_to_string(folder.join(&original)).unwrap();
+
+    // Trim a copy: the copy is in the folder named after the clip, opened,
+    // and trimming it leaves the original as it was.
+    let actions =
+        app.animation
+            .trim_a_copy_of_open_clip(&folder, &app.assets, &mut app.world, &mut output);
+    assert!(!actions.is_empty(), "making the copy is an undo step");
+    let copy = app.animation.open_file().expect("the copy is open");
+    let name = axcenity_anim::files::clip_name(&original);
+    assert_eq!(
+        copy,
+        format!(
+            "{}/{name} trimmed.anim.json",
+            crate::animation::store::versions_folder(&original)
+        )
+    );
+    let length = app.animation.open_clip_file().duration;
+    app.animation.set_clip_range(0.0, length / 2.0);
+    draw_tab(&mut app, "trim-copy.png");
+    assert_eq!(fs::read_to_string(folder.join(&original)).unwrap(), before);
+    assert!(
+        fs::read_to_string(folder.join(&copy)).unwrap() != before,
+        "the trimmed copy is saved"
+    );
+
+    // Open ▾ lists it under the original, one step in, not in a folder of
+    // its own.
+    let list = app.animation.open_list();
+    let rows: Vec<&(String, usize)> = list.iter().flat_map(|(_, rows)| rows).collect();
+    let at = rows.iter().position(|(path, _)| *path == original).unwrap();
+    assert_eq!(rows[at + 1], &(copy.clone(), 1));
+    assert!(
+        !list
+            .iter()
+            .any(|(group, _)| copy.contains(&format!("{group}/")) && group.ends_with(name)),
+        "no folder of its own: {list:?}"
+    );
+
+    // Renaming the original takes its versions along.
+    let renamed = crate::animation::store::rename_clip(&folder, &original, "Stroll").unwrap();
+    let moved = format!(
+        "{}/{name} trimmed.anim.json",
+        crate::animation::store::versions_folder(&renamed.path)
+    );
+    assert!(folder.join(&moved).exists(), "{moved}");
+    assert!(!folder.join(&copy).exists());
+    let paths = vec![renamed.path.clone(), moved.clone()];
+    assert_eq!(
+        crate::animation::store::parent_clip(&moved, &paths),
+        Some(&renamed.path)
+    );
+    let _ = fs::remove_dir_all(&folder);
+}

@@ -132,6 +132,14 @@ pub fn animatable_of(world: &World, assets: &Assets, id: InstanceId) -> Option<I
         .map(|_| character_body(world, assets, id).unwrap_or(id))
 }
 
+/// Whether `source` (a clip's linked file, or a MeshId) names a model that
+/// can draw: a mocap take (`.xrtake`) holds motion only, so a preview
+/// can't be made of it.
+pub fn is_model_file(source: &str) -> bool {
+    let file = source.split_once('#').map_or(source, |(file, _)| file);
+    axcenity_assets::ModelFormat::of(Path::new(file)).is_some()
+}
+
 /// `mesh_id` with no regions hidden (a body whose clothes cover some of
 /// its skin hides that skin: `…#h<key>`), keeping any identity baked on
 /// top. A preview that draws the body alone shows it whole.
@@ -669,6 +677,9 @@ enum Pick {
     ConvertToKeys(String),
     Rename(String),
     Duplicate(String),
+    /// Copy a clip into its versions folder, listed under it, as
+    /// "<name> <the word>" (such as "Walk trimmed").
+    NewVersion(String, &'static str),
     Delete(String),
 }
 
@@ -686,6 +697,8 @@ enum Go {
     StateMachine,
     /// A state's clip: the state's name and the clip's path.
     State(String, String),
+    /// A state picked in the outline: its card in Logic, or else its clip.
+    OutlineState(String, String),
     /// An Animation's clip, by its path.
     Animation(String),
     /// Animate the followed object (again): another clip and Animation.
@@ -1209,60 +1222,16 @@ fn picker(
             } else if matches.is_empty() {
                 ui.weak("Nothing matches.");
             }
-            // By folder, in the order the folders come.
-            let mut groups: Vec<(&str, Vec<&String>)> = Vec::new();
-            for path in matches {
-                let group = store::group_of(path);
-                match groups.iter_mut().find(|(name, _)| *name == group) {
-                    Some((_, paths)) => paths.push(path),
-                    None => groups.push((group, vec![path])),
-                }
-            }
+            let groups = picker_rows(&matches, paths);
             let visuals = ui.visuals().clone();
             egui::ScrollArea::vertical()
                 .max_height(PICKER_HEIGHT)
                 .show(ui, |ui| {
-                    for (group, paths) in groups {
+                    for (group, rows) in groups {
                         let title = if group.is_empty() { "Animations" } else { group };
                         ui.weak(format!("{} {title}", icons::FOLDER));
-                        for path in paths {
-                            let kind = AnimKind::of_path(path).unwrap_or(AnimKind::Clip);
-                            let name = match kind {
-                                AnimKind::StateMachine => store::controller_name(path),
-                                _ => axcenity_anim::files::clip_name(path),
-                            };
-                            ui.horizontal(|ui| {
-                                let row = ui
-                                    .add(egui::Button::selectable(
-                                        open == Some(path.as_str()),
-                                        (kind.rich_icon(&visuals), format!("  {name}")),
-                                    ))
-                                    .on_hover_text(path.as_str());
-                                // A clip can be dragged onto the state
-                                // machine graph, as from the Assets panel.
-                                if kind == AnimKind::Clip {
-                                    row.interact(egui::Sense::drag()).dnd_set_drag_payload(
-                                        crate::asset_browser::AssetPayload(
-                                            crate::asset_browser::AssetEntry {
-                                                kind: crate::asset_browser::AssetKind::Animation,
-                                                path: path.clone(),
-                                                name: name.to_owned(),
-                                            },
-                                        ),
-                                    );
-                                }
-                                if row.clicked() {
-                                    pick = Some(Pick::Open(path.clone()));
-                                }
-                                if !used.contains(path) {
-                                    ui.weak("not used").on_hover_text(
-                                        "Nothing in the scene uses it: no Animator or Animation, and no state machine an Animator plays. ⋯ deletes it.",
-                                    );
-                                }
-                                ui.menu_button(icons::DOTS_THREE, |ui| {
-                                    asset_menu(ui, path, &mut pick)
-                                });
-                            });
+                        for (path, depth) in rows {
+                            picker_row(ui, &visuals, path, depth, open, used, &mut pick);
                         }
                     }
                 });
@@ -1271,6 +1240,91 @@ fn picker(
         egui::Popup::close_all(ui.ctx());
     }
     pick
+}
+
+/// The Open list's rows: `matches` by folder, in the order the folders
+/// come, each with how far it's indented. A clip's versions (in the folder
+/// named after it, among `all`) come right under it, one step in, not in a
+/// folder of their own; a version whose clip isn't shown stands alone.
+fn picker_rows<'a>(
+    matches: &[&'a String],
+    all: &[String],
+) -> Vec<(&'a str, Vec<(&'a String, usize)>)> {
+    let parent_of =
+        |path: &str| store::parent_clip(path, all).filter(|parent| matches.contains(parent));
+    let mut groups: Vec<(&str, Vec<(&String, usize)>)> = Vec::new();
+    for path in matches.iter().filter(|path| parent_of(path).is_none()) {
+        let group = store::group_of(path);
+        // Each row, then its versions (and theirs) under it.
+        let mut rows = Vec::new();
+        let mut stack = vec![(*path, 0)];
+        while let Some((path, depth)) = stack.pop() {
+            rows.push((path, depth));
+            for version in matches.iter().rev() {
+                if parent_of(version) == Some(path) {
+                    stack.push((*version, depth + 1));
+                }
+            }
+        }
+        match groups.iter_mut().find(|(name, _)| *name == group) {
+            Some((_, paths)) => paths.extend(rows),
+            None => groups.push((group, rows)),
+        }
+    }
+    groups
+}
+
+/// One row of the Open list: `path`'s icon and name (indented `depth`
+/// steps, with ↳, for a clip's version), dragged onto the graph as a
+/// clip, **not used** if it's not in `used`, and its ⋯ menu.
+fn picker_row(
+    ui: &mut egui::Ui,
+    visuals: &egui::Visuals,
+    path: &String,
+    depth: usize,
+    open: Option<&str>,
+    used: &HashSet<String>,
+    pick: &mut Option<Pick>,
+) {
+    let kind = AnimKind::of_path(path).unwrap_or(AnimKind::Clip);
+    let name = match kind {
+        AnimKind::StateMachine => store::controller_name(path),
+        _ => axcenity_anim::files::clip_name(path),
+    };
+    ui.horizontal(|ui| {
+        if depth > 0 {
+            ui.add_space(12.0 * (depth - 1) as f32);
+            ui.weak(icons::ARROW_ELBOW_DOWN_RIGHT)
+                .on_hover_text("A version of the clip above, kept in the folder named after it");
+        }
+        let row = ui
+            .add(egui::Button::selectable(
+                open == Some(path.as_str()),
+                (kind.rich_icon(visuals), format!("  {name}")),
+            ))
+            .on_hover_text(path.as_str());
+        // A clip can be dragged onto the state machine graph, as from the
+        // Assets panel.
+        if kind == AnimKind::Clip {
+            row.interact(egui::Sense::drag())
+                .dnd_set_drag_payload(crate::asset_browser::AssetPayload(
+                    crate::asset_browser::AssetEntry {
+                        kind: crate::asset_browser::AssetKind::Animation,
+                        path: path.clone(),
+                        name: name.to_owned(),
+                    },
+                ));
+        }
+        if row.clicked() {
+            *pick = Some(Pick::Open(path.clone()));
+        }
+        if !used.contains(path) {
+            ui.weak("not used").on_hover_text(
+                "Nothing in the scene uses it: no Animator or Animation, and no state machine an Animator plays. ⋯ deletes it.",
+            );
+        }
+        ui.menu_button(icons::DOTS_THREE, |ui| asset_menu(ui, path, pick));
+    });
 }
 
 /// Rename, Duplicate and Delete for the clip or state machine at `path`.
@@ -1284,6 +1338,16 @@ fn asset_menu(ui: &mut egui::Ui, path: &str, pick: &mut Option<Pick>) {
         ui.close();
     } else if ui.button(format!("{} Duplicate", icons::COPY)).clicked() {
         *pick = Some(Pick::Duplicate(path));
+        ui.close();
+    } else if AnimKind::of_path(&path) != Some(AnimKind::StateMachine)
+        && ui
+            .button(format!("{} New version under it", icons::COPY))
+            .on_hover_text(
+                "A copy to change (trim it, or edit one part), listed under this clip; this one stays as it is",
+            )
+            .clicked()
+    {
+        *pick = Some(Pick::NewVersion(path, "version"));
         ui.close();
     } else if ui.button(format!("{} Delete", icons::TRASH)).clicked() {
         *pick = Some(Pick::Delete(path));

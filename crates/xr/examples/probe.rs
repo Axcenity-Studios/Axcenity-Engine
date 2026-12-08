@@ -13,14 +13,19 @@
 //! instead of the recording's own. `--resolve <file.xrtake>` solves a take
 //! file's recorded frames again (with `--mirror`, also mirrored) next to it.
 //! `--mirror` also writes `<out>-mirrored.xrtake`: the same recording
-//! mirrored, so a left-handed take becomes right-handed.
+//! mirrored, so a left-handed take becomes right-handed. `--headless`
+//! connects without showing anything in the headset; otherwise a status
+//! panel floats ahead of the wearer (the in-headset display's check).
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use axcenity_anim::HumanoidMap;
 use axcenity_assets::{ModelFormat, Pick, XrRecorded, XrTakeFile, load_models};
-use axcenity_xr::openxr::{Offer, OpenXrHeadset};
+use std::sync::Arc;
+
+use axcenity_xr::hud::{self, PanelView, Tone};
+use axcenity_xr::openxr::{Offer, OpenXrHeadset, Options, Shown};
 use axcenity_xr::{
     ALL_JOINTS, Gap, HandJoint, HandSide, Headset, Recorder, Replay, SolveOptions, Solver,
     TAKE_FRAME_RATE, TrackedFrame, prepare, solve, standing_eye_height, take_file,
@@ -33,12 +38,14 @@ fn main() {
     let mut wait_hands = false;
     let mut eye_height = None;
     let mut resolve = None;
+    let mut display = true;
     let mut args = Vec::new();
     let mut all = std::env::args().skip(1);
     while let Some(arg) = all.next() {
         match arg.as_str() {
             "--mirror" => mirror = true,
             "--wait-hands" => wait_hands = true,
+            "--headless" => display = false,
             "--eye-height" => eye_height = all.next().and_then(|h| h.parse::<f32>().ok()),
             "--resolve" => resolve = all.next().map(PathBuf::from),
             flag if flag.starts_with("--") => {
@@ -59,7 +66,7 @@ fn main() {
                 .next()
                 .map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from("local/xr/probe.xrtake"));
-            probe(seconds, &out, mirror, wait_hands, eye_height)
+            probe(seconds, &out, mirror, wait_hands, eye_height, display)
         }
     };
     if let Err(err) = result {
@@ -113,9 +120,10 @@ fn probe(
     mirror: bool,
     wait_hands: bool,
     eye_height: Option<f32>,
+    display: bool,
 ) -> Result<(), String> {
     println!("Connecting to the OpenXR runtime...");
-    let mut headset = OpenXrHeadset::connect();
+    let mut headset = OpenXrHeadset::connect_with(Options { display });
     let offer = wait_for_offer(&headset)?;
     println!(
         "Runtime:              {} {}",
@@ -135,9 +143,33 @@ fn probe(
     for extension in &offer.extensions {
         println!("  {extension}");
     }
+    println!("Blend modes:          {}", offer.blend_modes.join(", "));
     for note in &offer.notes {
         println!("Note: {note}");
     }
+    let status = headset.status();
+    println!(
+        "Shows in the headset: {:?}{}",
+        status.display,
+        status
+            .display_note
+            .map(|note| format!(" ({note})"))
+            .unwrap_or_default()
+    );
+    let panel = |title: &str, tone: Tone, detail: String| {
+        let picture = hud::draw_panel(&PanelView {
+            title: title.to_owned(),
+            tone,
+            detail,
+            hints: vec!["Axcenity XR probe".to_owned()],
+            ..PanelView::default()
+        });
+        Shown {
+            panel: Some(Arc::new(picture)),
+            menu: None,
+        }
+    };
+    headset.show(panel("Connected", Tone::Normal, offer.system.clone()));
 
     println!("\nWaiting for the session (put the headset on)...");
     let waited = Instant::now();
@@ -164,7 +196,14 @@ fn probe(
         wait_for_hands(&mut headset)?;
     }
     println!("\nStand straight and look ahead. Recording starts in 3 seconds...");
-    std::thread::sleep(Duration::from_secs(3));
+    for left in (1..=3).rev() {
+        headset.show(panel(
+            &format!("Recording in {left}"),
+            Tone::Warning,
+            "Stand straight and look ahead".to_owned(),
+        ));
+        std::thread::sleep(Duration::from_secs(1));
+    }
     let _ = headset.poll();
     println!("Recording {seconds} s: move your head, arms, hands and fingers.");
     let mut recorder = Recorder::new();
@@ -176,6 +215,11 @@ fn probe(
             let elapsed = started.elapsed().as_secs_f64();
             if elapsed >= next_note {
                 println!("  {elapsed:4.1} s  {}", describe(&frame));
+                headset.show(panel(
+                    &format!("Recording {elapsed:.0} s of {seconds:.0}"),
+                    Tone::Recording,
+                    describe(&frame),
+                ));
                 next_note += 1.0;
             }
         }
@@ -184,6 +228,9 @@ fn probe(
     recorder.poll(&mut headset);
     let frames = recorder.stop();
     let status = headset.status();
+    if let Some(note) = &status.display_note {
+        println!("Display note: {note}");
+    }
     drop(headset);
 
     report(&frames, seconds);

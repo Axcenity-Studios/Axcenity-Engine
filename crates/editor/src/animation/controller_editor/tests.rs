@@ -479,3 +479,27 @@ fn the_chain_plays_clips_in_turn_and_its_end_loops_stays_or_goes_back() {
     // A state the chain doesn't reach stays where it was.
     assert!(doc.file.states.iter().any(|s| s.name == "Walk"));
 }
+
+#[test]
+fn then_play_uses_a_state_already_playing_the_clip_and_picking_a_state_shows_it() {
+    const RUN: &str = "assets/animations/Run.anim.json";
+    let mut doc = doc();
+    doc.file.states[1].motion = Motion::Clip(RUN.into());
+    let states = doc.file.states.len();
+
+    // Walk already plays Run and isn't in the chain: it's linked, not copied.
+    assert_eq!(doc.then_play(RUN), 1);
+    assert_eq!(doc.file.states.len(), states);
+    assert_eq!(doc.chain(), [0, 1]);
+
+    // A clip already in the chain gets a state of its own (a chain doesn't
+    // go back on itself).
+    let again = doc.then_play(RUN);
+    assert_eq!(again, states);
+    assert_eq!(doc.chain(), [0, 1, again]);
+
+    // Picking a state by name (the outline in Logic) selects it.
+    assert!(doc.pick_state("Walk"));
+    assert_eq!(doc.selected, Selected::Node(Node::State(1)));
+    assert!(!doc.pick_state("Nobody"));
+}

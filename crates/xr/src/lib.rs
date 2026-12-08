@@ -26,9 +26,11 @@
 //! The design and its phases: `docs/research/xr/README.md`.
 
 pub mod body;
+pub mod controls;
 pub mod frame;
 pub mod hands;
 mod headset;
+pub mod hud;
 pub mod mirror;
 #[cfg(feature = "openxr")]
 pub mod openxr;
@@ -45,7 +47,7 @@ pub use hands::{Gap, GripLock, HandShape, apply_locks, fill_gaps};
 pub use headset::{Headset, HeadsetInfo, Replay, Tracks};
 pub use mirror::{Mirror, mirrored};
 pub use recorder::Recorder;
-pub use solve::{Calibration, SolveError, Solver};
+pub use solve::{Calibration, SolveError, Solver, wrist_targets};
 
 use axcenity_assets::{Take, XrRaw, XrRecorded, XrTakeFile};
 
@@ -155,6 +157,21 @@ pub fn prepare(
     (frames, gaps)
 }
 
+/// The character's hand length over the wearer's (seen in `frames`), kept
+/// within half and twice: `None` when either can't be measured.
+pub fn hand_scale(solver: &Solver, frames: &[TrackedFrame]) -> Option<f32> {
+    let wearer = hands::wearer_hand_length(frames)?;
+    let character: Vec<f32> = HandSide::BOTH
+        .into_iter()
+        .filter_map(|side| solver.hand_length(side))
+        .collect();
+    if character.is_empty() {
+        return None;
+    }
+    let character = character.iter().sum::<f32>() / character.len() as f32;
+    Some((character / wearer).clamp(0.5, 2.0))
+}
+
 /// Solves `frames` (as recorded, times from 0) into a take named `name`:
 /// grip locks put on and lost hands filled in ([`prepare`]), then mirrored
 /// when asked. The wearer faces the way the first tracked head looks and
@@ -174,9 +191,10 @@ pub fn solve(
     let eye_height = options
         .eye_height
         .or_else(|| standing_eye_height(&frames))?;
-    let calibration = frames
+    let mut calibration = frames
         .iter()
         .find_map(|frame| Calibration::standing_at(frame, solver, eye_height))?;
+    calibration.hand_scale = hand_scale(solver, &frames).unwrap_or(calibration.scale);
     let mut take = solver.take(name, &frames, &calibration, frame_rate);
     let fingers = solver.finger_bone_names();
     let legs = solver.leg_bone_names();

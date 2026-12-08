@@ -127,8 +127,18 @@ impl ControllerDoc {
             .map_or([0.0, 0.0], |[x, y]| [x + CHAIN_STEP, y]);
         // The end rule comes from the new last clip instead.
         self.set_chain_end(End::Stay);
-        self.apply(vec![GraphEvent::AddState(at, Some(clip.to_owned()), None)]);
-        let added = self.file.states.len() - 1;
+        // A state outside the chain already playing the clip (one per clip
+        // was made with the state machine) is used, not copied.
+        let plays = |motion: &axcenity_anim::Motion| matches!(motion, axcenity_anim::Motion::Clip(path) if path == clip);
+        let existing = (0..self.file.states.len())
+            .find(|state| !chain.contains(state) && plays(&self.file.states[*state].motion));
+        let added = match existing {
+            Some(state) => state,
+            None => {
+                self.apply(vec![GraphEvent::AddState(at, Some(clip.to_owned()), None)]);
+                self.file.states.len() - 1
+            }
+        };
         if let Some(&last) = chain.last() {
             let t = self.link(Node::State(last), added);
             self.file.transitions[t].exit_time = Some(1.0);
@@ -138,6 +148,18 @@ impl ControllerDoc {
         self.set_chain_end(end);
         self.chain_step = Some(added);
         added
+    }
+
+    /// Picks the state called `name`: its card opens under the chain and
+    /// the inspector shows it. Returns false if there's no such state.
+    pub fn pick_state(&mut self, name: &str) -> bool {
+        let Some(state) = self.file.states.iter().position(|s| s.name == name) else {
+            return false;
+        };
+        self.chain_step = Some(state);
+        self.rules_open = None;
+        self.selected = Selected::Node(Node::State(state));
+        true
     }
 
     /// The chain from Start, what happens after its last clip, the step or
@@ -188,6 +210,11 @@ impl ControllerDoc {
                 {
                     self.chain_step = if picked { None } else { Some(state) };
                     self.rules_open = None;
+                    // The inspector shows what's picked here too.
+                    self.selected = match self.chain_step {
+                        Some(state) => Selected::Node(Node::State(state)),
+                        None => Selected::Controller,
+                    };
                 }
                 if let Some(&next) = chain.get(step + 1)
                     && let Some(t) = self.chain_rule(state, next)
@@ -202,6 +229,10 @@ impl ControllerDoc {
                     {
                         self.rules_open = if open { None } else { Some(t) };
                         self.chain_step = None;
+                        self.selected = match self.rules_open {
+                            Some(t) => Selected::Transition(t),
+                            None => Selected::Controller,
+                        };
                     }
                 }
             }
@@ -213,16 +244,45 @@ impl ControllerDoc {
             ui.label(egui::RichText::new(end_text).weak());
             ui.menu_button(format!("{} Then play…", icons::PLUS), |ui| {
                 ui.label(egui::RichText::new("Add a clip after the last one").weak());
+                let field = ui.add(
+                    egui::TextEdit::singleline(&mut self.then_search)
+                        .hint_text(format!("{} Search clips", icons::MAGNIFYING_GLASS))
+                        .desired_width(220.0),
+                );
+                field.request_focus();
+                let needle = self.then_search.trim().to_lowercase();
+                let matches: Vec<&String> = clips
+                    .iter()
+                    .filter(|path| {
+                        needle.is_empty() || files::clip_name(path).to_lowercase().contains(&needle)
+                    })
+                    .collect();
+                // Enter takes the first match.
+                let mut take = (field.lost_focus()
+                    && ui.input(|input| input.key_pressed(egui::Key::Enter)))
+                .then(|| matches.first().map(|path| (*path).clone()))
+                .flatten();
                 egui::ScrollArea::vertical()
                     .max_height(260.0)
                     .show(ui, |ui| {
-                        for path in clips {
-                            if ui.button(files::clip_name(path)).clicked() {
-                                self.then_play(path);
-                                ui.close();
+                        if matches.is_empty() {
+                            ui.weak("No clip matches.");
+                        }
+                        for path in &matches {
+                            if ui
+                                .button(files::clip_name(path))
+                                .on_hover_text(path.as_str())
+                                .clicked()
+                            {
+                                take = Some((*path).clone());
                             }
                         }
                     });
+                if let Some(path) = take {
+                    self.then_play(&path);
+                    self.then_search.clear();
+                    ui.close();
+                }
             })
             .response
             .on_hover_text("Play another clip when the last one finishes");
@@ -273,11 +333,8 @@ impl ControllerDoc {
         if let Some(t) = self.rules_open
             && t < self.file.transitions.len()
         {
-            let transition = &self.file.transitions[t];
-            let title = format!("{} → {}", transition.from, transition.to);
             egui::Frame::group(ui.style()).show(ui, |ui| {
                 ui.set_max_width(420.0);
-                ui.strong(title);
                 ui.vertical(|ui| self.wire_editor_body(ui, t));
             });
         } else if let Some(state) = self.chain_step

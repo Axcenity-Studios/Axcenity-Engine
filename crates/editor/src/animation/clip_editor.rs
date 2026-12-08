@@ -21,6 +21,15 @@ use super::property_editor::{NewKeys, PropertyDoc, rest_numbers, set_key};
 use super::timeline::Timeline;
 use crate::theme::icons;
 
+/// What a clip's settings asked for, done by the Animation tab.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClipAsk {
+    /// Rename its file.
+    Rename,
+    /// Copy it under itself, to trim the copy.
+    TrimCopy,
+}
+
 /// A linked clip as this editor shows it: part of a take, played at a
 /// speed, with its events in seconds of the take from the clip's start.
 /// It turns into the one clip shape ([`ClipFile`]) to save, keeping the
@@ -216,7 +225,7 @@ impl ClipDoc {
             .iter()
             .filter(|m| beside(m) && m.as_str() != source)
             .cloned()
-            .chain(std::iter::once(source.to_owned()))
+            .chain(super::is_model_file(source).then(|| source.to_owned()))
             .chain(models.iter().filter(|m| !beside(m)).cloned())
             .find(|mesh_id| self.fits(assets, mesh_id))
     }
@@ -920,8 +929,9 @@ impl ClipDoc {
 
     /// The clip's settings (Loop, Speed and the preview model are in the
     /// toolbar). Returns true if Rename was pressed.
-    pub fn inspector(&mut self, ui: &mut egui::Ui) -> bool {
+    pub fn inspector(&mut self, ui: &mut egui::Ui) -> Option<ClipAsk> {
         let mut rename = false;
+        let mut trim_copy = false;
         ui.horizontal_wrapped(|ui| {
             ui.heading(axcenity_anim::files::clip_name(&self.path));
             if ui
@@ -995,6 +1005,14 @@ impl ClipDoc {
             {
                 self.file.end = self.seconds(end);
             }
+            ui.end_row();
+            ui.label("");
+            trim_copy = ui
+                .button(format!("{} Trim a copy", icons::SCISSORS))
+                .on_hover_text(
+                    "Make a copy listed under this clip and open it, to set its own Start and End; this clip stays as it is",
+                )
+                .clicked();
             ui.end_row();
 
             ui.label("Root motion");
@@ -1087,7 +1105,11 @@ impl ClipDoc {
                 self.playhead = 0.0;
             }
         });
-        rename
+        if trim_copy {
+            Some(ClipAsk::TrimCopy)
+        } else {
+            rename.then_some(ClipAsk::Rename)
+        }
     }
 }
 

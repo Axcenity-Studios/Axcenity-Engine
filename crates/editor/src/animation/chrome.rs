@@ -658,7 +658,7 @@ impl AnimationStudio {
                                 "State {state}: plays the clip {path} while the state machine is in it"
                             ));
                             if response.clicked() {
-                                go = Some(Go::State(state.clone(), path.clone()));
+                                go = Some(Go::OutlineState(state.clone(), path.clone()));
                             }
                         }
                         None => {
