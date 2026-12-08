@@ -951,3 +951,39 @@ fn a_ui_section_shows_the_games_screen_only_while_it_runs_and_gives_it_back() {
     assert!(shown(&world, menu, "Enabled"));
     assert!(!shown(&world, panel, "Visible"));
 }
+
+/// The subtitle's box is the line's height in points (so a small view
+/// doesn't clip its text) and its bottom stays above the letterbox's bar.
+#[test]
+fn the_subtitle_line_sits_above_the_letterbox_at_any_size() {
+    let mut world = world();
+    let mut file = SequenceFile::new(10.0);
+    file.subtitles.push(SubtitleSection {
+        id: "line".into(),
+        start: 0.0,
+        end: 10.0,
+        key: String::new(),
+        text: "Where does this door lead?".into(),
+    });
+    file.letterbox.push(LetterboxSection {
+        id: "bars".into(),
+        start: 0.0,
+        end: 10.0,
+        size: 0.2,
+        ramp: 0.0,
+    });
+    let mut run = SequenceRun::new(file).unwrap();
+    run.apply(&mut world, 5.0);
+    let overlay = world
+        .find_first_child(world.workspace(), OVERLAY_NAME)
+        .unwrap();
+    let line = world.find_first_child(overlay, "Subtitle").unwrap();
+    let udim = |name| match world.get(line).unwrap().property(name) {
+        Some(Value::UDim2(u)) => *u,
+        other => panic!("{other:?}"),
+    };
+    let (at, size) = (udim("Position"), udim("Size"));
+    assert_eq!(size.y.scale, 0.0, "a height in points: {size:?}");
+    assert_eq!(size.y.offset, -at.y.offset, "its bottom is at the scale");
+    assert!(at.y.scale <= 0.8 + 1e-6, "above a 20% bar: {at:?}");
+}

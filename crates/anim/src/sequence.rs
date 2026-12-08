@@ -58,6 +58,9 @@ pub const TAG_PREFIX: &str = "tag:";
 pub const OVERLAY_NAME: &str = "Cutscene";
 /// A camera's field of view when nothing says otherwise, in degrees.
 const DEFAULT_FIELD_OF_VIEW: f32 = 50.0;
+/// How tall the subtitle line's box is, in points: room for its 28 point
+/// text at any screen size.
+const SUBTITLE_HIGH: f32 = 44.0;
 /// A title's label in the overlay is named this and its section's id.
 pub const TEXT_PREFIX: &str = "Text ";
 /// The overlay's `DisplayOrder`: over the game's own UI.
@@ -1177,13 +1180,15 @@ impl SequenceRun {
         }
         let subtitle = self.file.subtitle_at(time).cloned();
         if let Some(label) = child(world, "Subtitle") {
-            // Above the letterbox's bottom bar, however tall it is.
-            let top = (0.86 - bar).min(0.78);
+            // Its bottom above the letterbox's bottom bar, however tall it
+            // is; its box is the line's height in points, so a small view
+            // doesn't clip the text.
+            let bottom = (0.96 - bar).min(0.86);
             set(
                 world,
                 label,
                 "Position",
-                Value::UDim2(UDim2::new(0.1, 0.0, top, 0.0)),
+                Value::UDim2(UDim2::new(0.1, 0.0, bottom, -SUBTITLE_HIGH)),
             );
             let (key, text) = subtitle
                 .as_ref()
@@ -1341,13 +1346,13 @@ fn make_overlay(world: &mut World) -> InstanceId {
                 world,
                 id,
                 "Position",
-                Value::UDim2(UDim2::new(0.1, 0.0, 0.78, 0.0)),
+                Value::UDim2(UDim2::new(0.1, 0.0, 0.86, -SUBTITLE_HIGH)),
             );
             set(
                 world,
                 id,
                 "Size",
-                Value::UDim2(UDim2::new(0.8, 0.0, 0.08, 0.0)),
+                Value::UDim2(UDim2::new(0.8, 0.0, 0.0, SUBTITLE_HIGH)),
             );
             set(world, id, "TextSize", Value::Number(28.0));
             set(world, id, "Text", Value::String(String::new()));
