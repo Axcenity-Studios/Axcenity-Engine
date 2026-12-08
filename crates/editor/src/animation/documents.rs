@@ -356,6 +356,18 @@ impl AnimationStudio {
                     self.open_controller(project, assets, &subject.state_machine, model, output);
                 }
             }
+            // In Logic, a state picked in the outline opens its card there
+            // instead of leaving for its clip (the card has Edit clip).
+            Go::OutlineState(state, _)
+                if self.view == View::StateMachine
+                    && self
+                        .machine
+                        .doc
+                        .as_mut()
+                        .is_some_and(|doc| doc.pick_state(&state)) => {}
+            Go::OutlineState(state, clip) => {
+                self.go(Go::State(state, clip), project, assets, world, output, actions);
+            }
             Go::State(state, clip) => {
                 self.open_subject_clip(project, assets, &clip, subject.as_ref(), world, output);
                 self.from_state = Some(state);

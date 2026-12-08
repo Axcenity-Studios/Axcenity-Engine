@@ -37,6 +37,8 @@ pub struct ControllerDoc {
     rules_open: Option<usize>,
     /// The chain step (a state) picked in the Rules view, edited under it.
     chain_step: Option<usize>,
+    /// What's typed in Then play…'s search.
+    then_search: String,
     /// The model the preview shows (a `MeshId`).
     pub preview_model: Option<String>,
     preview: Option<PreviewRun>,
@@ -103,6 +105,7 @@ impl ControllerDoc {
             renaming: None,
             rules_open: None,
             chain_step: None,
+            then_search: String::new(),
             preview_model,
             preview: None,
             playing: true,
