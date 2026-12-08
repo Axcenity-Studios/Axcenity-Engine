@@ -818,3 +818,136 @@ fn a_sections_offset_starts_the_clip_and_the_sound_part_way_in() {
     // The walk's section starts at 1 s: 2 s in, plus 2.
     assert_eq!(world.animation_track(track).unwrap().time, 4.0);
 }
+
+#[test]
+fn titles_and_ui_sections_are_left_out_until_used_and_round_trip_with_defaults_left_out() {
+    let mut file = SequenceFile::new(10.0);
+    let text = file.to_json();
+    assert!(
+        !text.contains("texts") && !text.contains("\"ui\""),
+        "{text}"
+    );
+    file.texts
+        .push(TextSection::new("title1".into(), 1.0, 3.0, "Chapter One"));
+    file.ui.push(UiSection {
+        id: "menu1".into(),
+        start: 4.0,
+        end: 6.0,
+        target: "World/Menu".into(),
+    });
+    let text = file.to_json();
+    // Only what's not the default is written for a title.
+    for left_out in [
+        "position", "size", "color", "fade_in", "fade_out", "\"key\"",
+    ] {
+        assert!(!text.contains(left_out), "{left_out} in {text}");
+    }
+    let read = SequenceFile::from_json(&text).unwrap();
+    assert_eq!(read, file);
+    file.texts[0].position = [0.5, 0.2];
+    file.texts[0].fade_in = 0.5;
+    let read = SequenceFile::from_json(&file.to_json()).unwrap();
+    assert_eq!(read.texts[0].position, [0.5, 0.2]);
+    assert_eq!(read.texts[0].fade_in, 0.5);
+    // A bad one says why.
+    file.texts[0].size = 0.0;
+    let err = SequenceFile::from_json(&file.to_json()).unwrap_err();
+    assert!(err.0.contains("title1"), "{}", err.0);
+    file.texts[0].size = 48.0;
+    file.ui[0].end = 12.0;
+    let err = SequenceFile::from_json(&file.to_json()).unwrap_err();
+    assert!(err.0.contains("menu1"), "{}", err.0);
+}
+
+#[test]
+fn a_title_shows_in_the_overlay_fading_in_and_out() {
+    let mut world = world();
+    let mut file = SequenceFile::new(10.0);
+    let mut title = TextSection::new("t".into(), 2.0, 6.0, "The End");
+    title.fade_in = 1.0;
+    title.fade_out = 2.0;
+    title.position = [0.5, 0.25];
+    title.color = [1.0, 0.8, 0.2];
+    file.texts.push(title);
+    let mut run = SequenceRun::new(file).unwrap();
+    let label = |world: &World| {
+        let overlay = world
+            .find_first_child(world.workspace(), OVERLAY_NAME)
+            .expect("an overlay for the title");
+        world
+            .find_first_child(overlay, &format!("{TEXT_PREFIX}t"))
+            .expect("the title's label")
+    };
+    let get = |world: &World, name: &str| world.get(label(world)).unwrap().property(name).cloned();
+    run.apply(&mut world, 1.0);
+    assert_eq!(get(&world, "Visible"), Some(Value::Bool(false)));
+    run.apply(&mut world, 2.5);
+    assert_eq!(get(&world, "Visible"), Some(Value::Bool(true)));
+    assert_eq!(get(&world, "Text"), Some(Value::String("The End".into())));
+    assert_eq!(get(&world, "TextTransparency"), Some(Value::Number(0.5)));
+    assert_eq!(
+        get(&world, "TextColor"),
+        Some(Value::Color3(Color3::new(1.0, 0.8, 0.2)))
+    );
+    run.apply(&mut world, 4.0);
+    assert_eq!(get(&world, "TextTransparency"), Some(Value::Number(0.0)));
+    run.apply(&mut world, 5.0);
+    assert_eq!(get(&world, "TextTransparency"), Some(Value::Number(0.5)));
+    let Some(Value::UDim2(at)) = get(&world, "Position") else {
+        panic!("a position");
+    };
+    assert!((at.y.scale - 0.25).abs() < 1e-6, "{at:?}");
+    run.finish(&mut world);
+    assert!(
+        world
+            .find_first_child(world.workspace(), OVERLAY_NAME)
+            .is_none()
+    );
+}
+
+#[test]
+fn a_ui_section_shows_the_games_screen_only_while_it_runs_and_gives_it_back() {
+    let mut world = world();
+    let workspace = world.workspace();
+    let menu = world.create(ClassName::ScreenGui).unwrap();
+    world.set_name(menu, "Menu").unwrap();
+    world.set_parent(menu, Some(workspace)).unwrap();
+    let panel = world.create(ClassName::Frame).unwrap();
+    world.set_name(panel, "Card").unwrap();
+    world.set_parent(panel, Some(menu)).unwrap();
+    world
+        .set_property(panel, "Visible", Value::Bool(false))
+        .unwrap();
+    let mut file = SequenceFile::new(10.0);
+    for (id, start, end, target) in [
+        ("a", 2.0, 4.0, "World/Menu"),
+        ("b", 6.0, 8.0, "World/Menu"),
+        ("c", 3.0, 5.0, "World/Menu/Card"),
+    ] {
+        file.ui.push(UiSection {
+            id: id.into(),
+            start,
+            end,
+            target: target.into(),
+        });
+    }
+    let mut run = SequenceRun::new(file).unwrap();
+    let shown = |world: &World, id: InstanceId, name: &str| {
+        world.get(id).unwrap().property(name) == Some(&Value::Bool(true))
+    };
+    for (time, menu_on, card_on) in [
+        (1.0, false, false),
+        (3.5, true, true),
+        (4.5, false, true),
+        (5.5, false, false),
+        (7.0, true, false),
+    ] {
+        run.apply(&mut world, time);
+        assert_eq!(shown(&world, menu, "Enabled"), menu_on, "menu at {time}");
+        assert_eq!(shown(&world, panel, "Visible"), card_on, "card at {time}");
+    }
+    // Finished, each is as it was: the Screen on, the Panel hidden.
+    run.finish(&mut world);
+    assert!(shown(&world, menu, "Enabled"));
+    assert!(!shown(&world, panel, "Visible"));
+}
