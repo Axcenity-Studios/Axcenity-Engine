@@ -195,6 +195,20 @@ fn the_character_copies_the_headset_and_a_recording_saves_as_a_take_and_its_clip
     assert!(root.join("assets/mocap/Arm out mirrored.xrtake").is_file());
     assert!(mocap.recorded.is_none());
     assert_eq!(mocap.saved, clips);
+    // Opening the clip previews it on a model, never on the take file
+    // itself (a take holds motion only, so reading it as a model fails).
+    let _ = assets.take_errors();
+    let models = vec![
+        "assets/mocap/Arm out.xrtake".to_owned(),
+        "assets/models/Humanoid/Humanoid.glb".to_owned(),
+    ];
+    let doc = super::clip_editor::ClipDoc::open(clips[0].clone(), clip.clone(), &assets, &models);
+    assert_ne!(
+        doc.preview_model.as_deref(),
+        Some("assets/mocap/Arm out.xrtake")
+    );
+    let errors = assets.take_errors();
+    assert!(errors.iter().all(|e| !e.contains(".xrtake")), "{errors:?}");
 
     // Saving the same name again doesn't overwrite: a number goes after it,
     // as for every clip.

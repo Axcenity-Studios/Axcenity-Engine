@@ -132,6 +132,14 @@ pub fn animatable_of(world: &World, assets: &Assets, id: InstanceId) -> Option<I
         .map(|_| character_body(world, assets, id).unwrap_or(id))
 }
 
+/// Whether `source` (a clip's linked file, or a MeshId) names a model that
+/// can draw: a mocap take (`.xrtake`) holds motion only, so a preview
+/// can't be made of it.
+pub fn is_model_file(source: &str) -> bool {
+    let file = source.split_once('#').map_or(source, |(file, _)| file);
+    axcenity_assets::ModelFormat::of(Path::new(file)).is_some()
+}
+
 /// `mesh_id` with no regions hidden (a body whose clothes cover some of
 /// its skin hides that skin: `…#h<key>`), keeping any identity baked on
 /// top. A preview that draws the body alone shows it whole.

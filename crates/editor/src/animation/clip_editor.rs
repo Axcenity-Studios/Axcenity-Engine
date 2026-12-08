@@ -216,7 +216,7 @@ impl ClipDoc {
             .iter()
             .filter(|m| beside(m) && m.as_str() != source)
             .cloned()
-            .chain(std::iter::once(source.to_owned()))
+            .chain(super::is_model_file(source).then(|| source.to_owned()))
             .chain(models.iter().filter(|m| !beside(m)).cloned())
             .find(|mesh_id| self.fits(assets, mesh_id))
     }

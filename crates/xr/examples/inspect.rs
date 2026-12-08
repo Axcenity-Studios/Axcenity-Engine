@@ -310,6 +310,11 @@ impl Errors {
                 seen >= wanted
             })
             .unwrap_or(99);
+        let p90 = if p90 == 99 {
+            "99+".to_owned()
+        } else {
+            p90.to_string()
+        };
         format!("{:.0}/{p90}", self.sum / self.count as f32 * 1000.0)
     }
 }
@@ -347,11 +352,12 @@ fn proportions(solver: &Solver, frames: &[TrackedFrame], hand_scale: f32) {
     let rest = solver.rest_pose();
     let world = solver.rig().world(&rest);
     let pairs = solver.hand_joint_bones(HandSide::Left);
+    // A rig with no tip bones gives no length for the last segments (NaN).
     let rig = measure(&|j| {
         pairs
             .iter()
             .find(|(joint, _)| *joint == j)
-            .map_or(Vec3::ZERO, |(_, bone)| world[*bone].w_axis.truncate())
+            .map_or(Vec3::NAN, |(_, bone)| world[*bone].w_axis.truncate())
     });
     if wearer.is_empty() {
         return;
