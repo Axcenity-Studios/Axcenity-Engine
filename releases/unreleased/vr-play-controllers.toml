@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "player"
+title = "VR: play with the headset's controllers"
+details = "Playing with --vr, the headset's two controllers are the game's gamepad: the left stick walks the way you look, A jumps, the right trigger is the primary action and the menu button opens the menu, and anything a game or a player binds to a gamepad works from them with no changes to the game. Your hands are drawn holding the controllers and close as you pull the trigger and grip; put the controllers down and your tracked hands come back. Works with Meta Touch, Valve Index, HTC Vive and Windows Mixed Reality controllers. Turning on the right stick, teleport and the menu inside the headset follow."
+features = ["player.standalone"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

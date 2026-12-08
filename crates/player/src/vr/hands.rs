@@ -7,7 +7,7 @@
 //! first joint (its metacarpal) is at the heel of the hand, and its
 //! second is the knuckle, so the bones between them lie in the palm.
 
-use axcenity_render::glam::{Mat4, Quat, Vec3};
+use axcenity_render::glam::{Mat3, Mat4, Quat, Vec3};
 use axcenity_render::{DrawItem, Material, Shape};
 
 use super::UNITS_PER_METRE;
@@ -156,36 +156,103 @@ pub(crate) fn hand_items(joints: &[Vec3; JOINTS], hand: usize) -> Vec<DrawItem> 
     items
 }
 
+/// A hand's 26 joints by its shape alone, in metres: the wrist at the
+/// origin, the fingers along -Z, the palm facing down (-Y) and the thumb
+/// toward the body's middle. `hand` is 0 for the left and 1 for the
+/// right; `curl` is how far each finger is closed, the thumb first, from
+/// 0 (flat) to 1 (a fist).
+pub(crate) fn hand_shape(hand: usize, curl: [f32; 5]) -> [Vec3; JOINTS] {
+    let mirror = if hand == 0 { -1.0 } else { 1.0 };
+    let mut joints = [Vec3::ZERO; JOINTS];
+    joints[0] = Vec3::new(0.0, 0.0, -0.05);
+    // Each finger: where it starts across the heel of the hand, how far
+    // out it fans, and its bones' lengths (an adult's hand).
+    let fingers: [(f32, f32, &[f32]); 5] = [
+        (-0.022, -0.75, &[0.040, 0.034, 0.026]),
+        (-0.018, -0.10, &[0.068, 0.042, 0.026, 0.022]),
+        (-0.004, 0.0, &[0.066, 0.046, 0.030, 0.023]),
+        (0.010, 0.10, &[0.060, 0.042, 0.028, 0.022]),
+        (0.022, 0.22, &[0.054, 0.032, 0.020, 0.019]),
+    ];
+    // How far each joint of a finger bends in a fist, from the knuckle
+    // out, in radians.
+    const BEND: [f32; 3] = [1.4, 1.6, 0.9];
+    for (finger, ((start, fan, lengths), chain)) in fingers.into_iter().zip(FINGERS).enumerate() {
+        let curl = curl[finger].clamp(0.0, 1.0);
+        let mut at = Vec3::new(start, 0.0, -0.022);
+        joints[chain[0]] = at;
+        if finger == 0 {
+            // The thumb closes across the palm: it swings in under the
+            // index finger and its two joints bend.
+            let swing = Quat::from_rotation_y(-fan * (1.0 - 0.6 * curl))
+                * Quat::from_rotation_x(-0.45 * curl);
+            let mut along = swing * Vec3::NEG_Z;
+            let across = swing * Vec3::Y;
+            for (bone, (&length, &joint)) in lengths.iter().zip(&chain[1..]).enumerate() {
+                if bone > 0 {
+                    along = Quat::from_axis_angle(across, -0.55 * curl) * along;
+                }
+                at += along * length;
+                joints[joint] = at;
+            }
+            continue;
+        }
+        let fan = Quat::from_rotation_y(-fan);
+        let mut bent = 0.0;
+        for (bone, (&length, &joint)) in lengths.iter().zip(&chain[1..]).enumerate() {
+            // The bone in the palm doesn't bend; each one after it bends
+            // further toward the palm.
+            if bone > 0 {
+                bent += BEND[bone - 1] * curl;
+            }
+            at += fan * Quat::from_rotation_x(-bent) * Vec3::NEG_Z * length;
+            joints[joint] = at;
+        }
+    }
+    joints.map(|joint| Vec3::new(joint.x * mirror, joint.y, joint.z))
+}
+
+/// Where the middle of a held controller's handle is in [`hand_shape`]'s
+/// terms: under the palm, below the knuckles.
+const HANDLE: Vec3 = Vec3::new(0.0, -0.030, -0.078);
+
+/// The joints of a hand holding a controller, in the room (metres), from
+/// the controller's grip pose (OpenXR's: -Z along the handle from the
+/// little finger to the thumb, +X out of the left palm and into the
+/// right one). The index finger follows the `trigger` and the others the
+/// grip's `squeeze`, each 0 to 1.
+pub(crate) fn held_hand(
+    hand: usize,
+    position: Vec3,
+    orientation: Quat,
+    trigger: f32,
+    squeeze: f32,
+) -> [Vec3; JOINTS] {
+    let rest = 0.62 + 0.25 * squeeze.clamp(0.0, 1.0);
+    let index = 0.30 + 0.50 * trigger.clamp(0.0, 1.0);
+    let shape = hand_shape(hand, [0.55, index, rest, rest, rest]);
+    // The shape's axes in the grip's: its fingers (-Z) run along the
+    // grip's -Y, and its thumb's side is the grip's -Z.
+    let turn = if hand == 0 {
+        Mat3::from_cols(Vec3::NEG_Z, Vec3::NEG_X, Vec3::Y)
+    } else {
+        Mat3::from_cols(Vec3::Z, Vec3::X, Vec3::Y)
+    };
+    let handle = Vec3::new(
+        if hand == 0 { -HANDLE.x } else { HANDLE.x },
+        HANDLE.y,
+        HANDLE.z,
+    );
+    shape.map(|joint| position + orientation * (turn * (joint - handle)))
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
 
-    /// An open right hand (`side` 1) or left hand (`side` 0), in metres:
-    /// the wrist at the origin, the fingers along -Z, the palm facing
-    /// down, the thumb toward the body's middle.
+    /// An open hand, in metres ([`hand_shape`]).
     pub(crate) fn open_hand(side: usize) -> [Vec3; JOINTS] {
-        let mirror = if side == 0 { -1.0 } else { 1.0 };
-        let mut joints = [Vec3::ZERO; JOINTS];
-        joints[0] = Vec3::new(0.0, 0.0, -0.05);
-        // Each finger: where its metacarpal starts across the hand, how
-        // far out it fans, and its bones' lengths.
-        let fingers: [(f32, f32, &[f32]); 5] = [
-            (-0.022, -0.75, &[0.040, 0.034, 0.026]),
-            (-0.018, -0.10, &[0.068, 0.042, 0.026, 0.022]),
-            (-0.004, 0.0, &[0.066, 0.046, 0.030, 0.023]),
-            (0.010, 0.10, &[0.060, 0.042, 0.028, 0.022]),
-            (0.022, 0.22, &[0.054, 0.032, 0.020, 0.019]),
-        ];
-        for ((start, fan, lengths), chain) in fingers.into_iter().zip(FINGERS) {
-            let along = Vec3::new(fan.sin(), 0.0, -fan.cos());
-            let mut at = Vec3::new(start, 0.0, -0.022);
-            joints[chain[0]] = at;
-            for (&length, &joint) in lengths.iter().zip(&chain[1..]) {
-                at += along * length;
-                joints[joint] = at;
-            }
-        }
-        joints.map(|joint| Vec3::new(joint.x * mirror, joint.y, joint.z))
+        hand_shape(side, [0.0; 5])
     }
 
     #[test]
@@ -258,6 +325,73 @@ pub(crate) mod tests {
         let mut joints = open_hand(1);
         joints[7].x = f32::NAN;
         assert!(hand_items(&joints, 1).is_empty());
+    }
+
+    #[test]
+    fn a_fist_closes_the_fingers_onto_the_palm_and_keeps_every_bone_its_length() {
+        for hand in 0..2 {
+            let open = hand_shape(hand, [0.0; 5]);
+            let fist = hand_shape(hand, [1.0; 5]);
+            for finger in FINGERS {
+                for bone in finger.windows(2) {
+                    let length =
+                        |joints: &[Vec3; JOINTS]| (joints[bone[1]] - joints[bone[0]]).length();
+                    assert!((length(&open) - length(&fist)).abs() < 1e-5);
+                }
+            }
+            // Open, the fingertips are far out and level with the palm;
+            // closed, they're under it and back near the knuckles.
+            for finger in &FINGERS[1..] {
+                let (tip, knuckle) = (finger[4], finger[1]);
+                assert!(open[tip].y.abs() < 1e-5 && open[tip].z < open[knuckle].z - 0.05);
+                assert!(fist[tip].y < -0.01, "hand {hand}: {}", fist[tip]);
+                assert!((fist[tip] - fist[knuckle]).length() < 0.06);
+            }
+            // The left hand is the right one mirrored.
+            let other = hand_shape(1 - hand, [1.0; 5]);
+            for (a, b) in fist.iter().zip(&other) {
+                assert!((Vec3::new(-a.x, a.y, a.z) - *b).length() < 1e-6);
+            }
+        }
+    }
+
+    #[test]
+    fn a_held_hand_wraps_the_controllers_handle() {
+        // A right controller held out as for a handshake: the handle
+        // upright (the grip's -Z up), the palm facing left (the grip's +X
+        // to the right, its +Y back toward the wearer).
+        let upright = Quat::from_mat3(&Mat3::from_cols(Vec3::X, Vec3::Z, Vec3::NEG_Y));
+        assert!((upright * Vec3::NEG_Z - Vec3::Y).length() < 1e-5);
+        let at = Vec3::new(0.2, 1.2, -0.4);
+        let right = held_hand(1, at, upright, 0.0, 0.0);
+        // The wrist is behind the handle (toward the wearer) and the
+        // knuckles in front; the thumb's side is up; the fingers come
+        // round the handle on its left, where the palm faces.
+        let (wrist, knuckle, tip, thumb) = (right[1], right[12], right[15], right[5]);
+        assert!(wrist.z > at.z + 0.04, "{wrist}");
+        assert!(knuckle.z < at.z, "{knuckle}");
+        assert!(right[7].y > right[22].y + 0.03, "index above little");
+        assert!(thumb.y > at.y, "{thumb}");
+        assert!(
+            right[0].x > at.x && tip.x < at.x,
+            "palm {} tip {tip}",
+            right[0]
+        );
+        // Every joint is within a hand's length of the handle.
+        assert!(right.iter().all(|joint| (*joint - at).length() < 0.13));
+        // The left hand in the same grip is its mirror image.
+        let left = held_hand(0, Vec3::new(-at.x, at.y, at.z), upright, 0.0, 0.0);
+        for (l, r) in left.iter().zip(&right) {
+            assert!((Vec3::new(-l.x, l.y, l.z) - *r).length() < 1e-5, "{l} {r}");
+        }
+        // Pulling the trigger closes the index finger and nothing else.
+        let pulled = held_hand(1, at, upright, 1.0, 0.0);
+        assert!((pulled[10] - right[10]).length() > 0.02);
+        assert!((pulled[15] - right[15]).length() < 1e-6);
+        // Squeezing the grip closes the other three.
+        let squeezed = held_hand(1, at, upright, 0.0, 1.0);
+        assert!((squeezed[15] - right[15]).length() > 0.005);
+        assert!((squeezed[10] - right[10]).length() < 1e-6);
     }
 
     /// The picture a wearer has of their own hands, held out over a
