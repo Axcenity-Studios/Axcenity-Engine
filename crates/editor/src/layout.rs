@@ -399,6 +399,9 @@ pub struct Layout {
     /// Panes asked to open while `self.dock` was borrowed; opened as soon as
     /// `restore_dock` puts the real dock back.
     pending_open: Vec<Pane>,
+    /// The panes in the dock while it's borrowed, so [`Self::is_open`]
+    /// still finds them as the panes in it are drawn.
+    borrowed_panes: Vec<Pane>,
 }
 
 impl Default for Layout {
@@ -414,6 +417,7 @@ impl Default for Layout {
             replaced: false,
             dock_borrowed: false,
             pending_open: Vec::new(),
+            borrowed_panes: Vec::new(),
         }
     }
 }
@@ -424,6 +428,7 @@ impl Layout {
     /// applied by [`restore_dock`](Self::restore_dock).
     pub fn take_dock(&mut self) -> DockState<Pane> {
         self.dock_borrowed = true;
+        self.borrowed_panes = self.dock.iter_all_tabs().map(|(_, pane)| *pane).collect();
         std::mem::replace(&mut self.dock, DockState::new(Vec::new()))
     }
 
@@ -432,6 +437,7 @@ impl Layout {
     pub fn restore_dock(&mut self, dock: DockState<Pane>) -> bool {
         self.dock = dock;
         self.dock_borrowed = false;
+        self.borrowed_panes.clear();
         let queued = std::mem::take(&mut self.pending_open);
         let opened = !queued.is_empty();
         for pane in queued {
@@ -440,8 +446,12 @@ impl Layout {
         opened
     }
     /// True if `pane` is open anywhere, docked or floating.
+    /// While the dock is drawn (taken out, see [`Self::take_dock`]), the
+    /// panes it holds count as open.
     pub fn is_open(&self, pane: Pane) -> bool {
-        self.dock.find_tab(&pane).is_some() || self.windows.iter().any(|window| window.holds(pane))
+        self.dock.find_tab(&pane).is_some()
+            || (self.dock_borrowed && self.borrowed_panes.contains(&pane))
+            || self.windows.iter().any(|window| window.holds(pane))
     }
 
     /// Opens `pane` if it's closed, or closes it if it's open. The Scene
@@ -984,6 +994,25 @@ fn push_tab(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A pane asks what's open while the dock is drawn (taken out): the
+    /// panes in it still count, or the Sequencer's preview would switch
+    /// itself off whenever its tab is docked beside the Scene view.
+    #[test]
+    fn docked_panes_count_as_open_while_the_dock_is_drawn() {
+        let mut layout = Layout::default();
+        layout.open(Pane::Sequencer);
+        assert!(layout.is_open(Pane::Sequencer));
+        let dock = layout.take_dock();
+        assert!(layout.is_open(Pane::Sequencer));
+        assert!(layout.is_open(Pane::Scene));
+        layout.restore_dock(dock);
+        assert!(layout.is_open(Pane::Sequencer));
+        layout.toggle(Pane::Sequencer);
+        let dock = layout.take_dock();
+        assert!(!layout.is_open(Pane::Sequencer));
+        layout.restore_dock(dock);
+    }
 
     #[test]
     fn every_panel_starts_open() {

@@ -329,6 +329,9 @@ impl ScenePipeline {
             cut_out_cascades: lighting::cut_out_cascades(),
             cascades_drawn: [None; SHADOW_CASCADES],
             casters_planned: 0,
+            eye: EyeTurn::Whole,
+            eye_lamps: Vec::new(),
+            eye_exposure: 1.0,
             outline_pipeline,
             edge_pipeline,
             edges: false,
@@ -837,11 +840,16 @@ impl ScenePipeline {
         // Which of its faces are drawn this frame, and the cube it shows.
         let probe_plan = match &mut self.camera_probe {
             Some(probe) => {
-                let plan = probe.schedule.plan(
-                    list.camera.position,
-                    list.sun.direction,
-                    self.probes.camera_layer(),
-                );
+                // A headset's second eye reflects what the first drew.
+                let plan = if self.eye == EyeTurn::Second {
+                    None
+                } else {
+                    probe.schedule.plan(
+                        list.camera.position,
+                        list.sun.direction,
+                        self.probes.camera_layer(),
+                    )
+                };
                 if plan.as_ref().is_some_and(|plan| plan.filter_face.is_some())
                     && let Some((array, _)) = self.probes.array(self.graphics.reflection_quality)
                 {
@@ -906,7 +914,10 @@ impl ScenePipeline {
                     &self.settings,
                 ))
             });
-            gi.update(list, &self.light_probes, &self.settings)?;
+            // A few probes a frame, not a few an eye.
+            if self.eye != EyeTurn::Second {
+                gi.update(list, &self.light_probes, &self.settings)?;
+            }
         } else {
             self.realtime_gi = None;
         }
@@ -1424,10 +1435,18 @@ impl ScenePipeline {
         // brightness (renderer/auto_exposure.rs), in place of `Exposure`.
         let loading = self.pending_uploads() > 0;
         let metering = match (&list.post.auto_exposure, &mut self.auto_exposure) {
+            // A headset's second eye is shown at the first's exposure, and
+            // only the first is metered.
+            (Some(_), Some(_)) if post.enabled && self.eye == EyeTurn::Second => {
+                post.exposure = self.eye_exposure;
+                false
+            }
             (Some(settings), Some(meter)) if post.enabled => {
                 post.exposure = meter.exposure(settings, list.time, loading);
+                self.eye_exposure = post.exposure;
                 true
             }
+            (_, Some(_)) if self.eye == EyeTurn::Second => false,
             (_, Some(meter)) => {
                 meter.reset();
                 false
@@ -1477,7 +1496,10 @@ impl ScenePipeline {
             .prepare(&self.device, &self.queue, list.grading.as_ref());
 
         cpu.lap(CpuSection::Setup);
-        self.frame += 1;
+        // A headset's two eyes are one frame.
+        if self.eye != EyeTurn::Second {
+            self.frame += 1;
+        }
         // Each item's level of detail, which decides the meshes uploaded.
         // Everything the frame's views can see, or everything while a
         // frozen view is being looked at from outside.
@@ -1599,7 +1621,10 @@ impl ScenePipeline {
                 shadow_view_list.push(ShadowView::Lamp(point.bounds, Frustum::of(face)));
             }
         }
-        self.casters_planned = casters.iter().map(Vec::len).sum();
+        // The second eye plans no casters for the sun: the first drew them.
+        if self.eye != EyeTurn::Second {
+            self.casters_planned = casters.iter().map(Vec::len).sum();
+        }
         // Swaying casters move with the clock while the wind blows.
         let windy = glam::Vec2::new(list.wind.x, list.wind.z).length() >= 1e-3;
         // The farthest cascade draws casters at the level of detail their
@@ -2154,17 +2179,27 @@ impl ScenePipeline {
         // Each lamp view keeps its layer, draws it, or draws its moving
         // casters over its kept still ones (renderer/lamp_shadows.rs).
         let lamp_views = &view_casters[cascades..];
-        let lamp_matrices = (planned_lights.spot_shadows.iter())
+        let lamp_matrices: Vec<glam::Mat4> = (planned_lights.spot_shadows.iter())
             .map(|spot| spot.view_proj)
             .chain(
                 planned_lights
                     .point_shadows
                     .iter()
                     .flat_map(|point| point.faces),
-            );
+            )
+            .collect();
+        // A headset's second eye keeps every lamp's layer as the first eye
+        // left it a moment ago, when it plans the same views in the same
+        // order (two eyes can rank lamps at equal distances differently).
+        let lamps_as_first = self.eye == EyeTurn::Second && self.eye_lamps == lamp_matrices;
+        match self.eye {
+            EyeTurn::First => self.eye_lamps.clone_from(&lamp_matrices),
+            EyeTurn::Whole => self.eye_lamps.clear(),
+            EyeTurn::Second => {}
+        }
         let prints: Vec<Option<u64>> = lamp_views
             .iter()
-            .zip(lamp_matrices)
+            .zip(lamp_matrices.iter().copied())
             .map(|(view, matrix)| {
                 (!lamp_shadows::redrawn_every_frame()).then(|| {
                     lamp_shadows::fingerprint(
@@ -2181,18 +2216,27 @@ impl ScenePipeline {
             .map(|view| view.still_groups < view.groups.len())
             .collect();
         let spot_count = planned_lights.spot_shadows.len();
-        let spot_plans = lamp_shadows::plan_layers(
-            &self.device,
-            self.spot_shadow_map.as_mut(),
-            &prints[..spot_count],
-            &moving[..spot_count],
-        );
-        let point_plans = lamp_shadows::plan_layers(
-            &self.device,
-            self.point_shadow_map.as_mut(),
-            &prints[spot_count..],
-            &moving[spot_count..],
-        );
+        let (spot_plans, point_plans) = if lamps_as_first {
+            (
+                vec![LampDraw::Kept; spot_count],
+                vec![LampDraw::Kept; prints.len() - spot_count],
+            )
+        } else {
+            (
+                lamp_shadows::plan_layers(
+                    &self.device,
+                    self.spot_shadow_map.as_mut(),
+                    &prints[..spot_count],
+                    &moving[..spot_count],
+                ),
+                lamp_shadows::plan_layers(
+                    &self.device,
+                    self.point_shadow_map.as_mut(),
+                    &prints[spot_count..],
+                    &moving[spot_count..],
+                ),
+            )
+        };
         // Views whose still casters weren't drawn again.
         let lamp_views_kept = (spot_plans.iter().chain(&point_plans))
             .filter(|plan| matches!(plan, LampDraw::Kept | LampDraw::Over { still: false }))
@@ -3085,6 +3129,18 @@ impl ScenePipeline {
             if index < under_rays {
                 *drawn = false;
                 self.cascades_drawn[index] = None;
+                continue;
+            }
+            // A headset's second eye reads the cascades the first eye
+            // drew a moment ago, fitted to a view a few centimetres away.
+            if self.eye == EyeTurn::Second
+                && map_fits
+                && let Some(kept) = self.cascades_drawn[index]
+            {
+                *drawn = false;
+                uniform.cascades[index] = kept.matrix;
+                uniform.cascade_texels[index] = kept.texel;
+                uniform.cascade_depths[index] = kept.depth;
                 continue;
             }
             let takes_turns = heavy && map_fits && cascades >= 3 && index >= cascades - 2;

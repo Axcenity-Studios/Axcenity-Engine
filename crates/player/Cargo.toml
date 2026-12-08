@@ -39,6 +39,13 @@ winit.workspace = true
 profiling.workspace = true
 axcenity-workspace-hack.workspace = true
 
+# `--vr` plays in a headset through the system's OpenXR runtime, where
+# there are desktop runtimes (VR play, VR1). Android (standalone headsets)
+# comes with AXP2.
+[target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
+axcenity-render = { workspace = true, features = ["debug-views", "openxr"] }
+axcenity-xr = { workspace = true, features = ["openxr"] }
+
 [dev-dependencies]
 # Tests apply character descriptions and capture them (character_capture.rs).
 axcenity-avatar.workspace = true

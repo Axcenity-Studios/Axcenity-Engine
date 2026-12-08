@@ -21,7 +21,8 @@
 //!   a color.
 //! - **Animation sections**: a clip played on a bound Animator (or the
 //!   Animator inside the bound Instance), blending in and out.
-//! - **Audio sections**: a bound Sound plays from its start for the section.
+//! - **Audio sections**: a bound Sound plays for the section, from where
+//!   the playhead is in it (plus the section's `offset`).
 //! - **Events**: a name, which hosts fire as `EventReached` when passed.
 //! - **UI**: fades, letterbox bars and subtitles (string table keys), drawn
 //!   by a ScreenGui named [`OVERLAY_NAME`] the sequence puts in the
@@ -57,6 +58,11 @@ pub const TAG_PREFIX: &str = "tag:";
 pub const OVERLAY_NAME: &str = "Cutscene";
 /// A camera's field of view when nothing says otherwise, in degrees.
 const DEFAULT_FIELD_OF_VIEW: f32 = 50.0;
+/// How tall the subtitle line's box is, in points: room for its 28 point
+/// text at any screen size.
+const SUBTITLE_HIGH: f32 = 44.0;
+/// A title's label in the overlay is named this and its section's id.
+pub const TEXT_PREFIX: &str = "Text ";
 /// The overlay's `DisplayOrder`: over the game's own UI.
 const OVERLAY_ORDER: f64 = 1000.0;
 
@@ -91,6 +97,14 @@ pub struct SequenceFile {
     pub subtitles: Vec<SubtitleSection>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub levels: Vec<LevelSection>,
+    /// Titles on screen. Left out when there are none, so files from
+    /// before them read and write as they were.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub texts: Vec<TextSection>,
+    /// The game's own Screens and Panels shown for a while. Left out when
+    /// there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ui: Vec<UiSection>,
 }
 
 /// From `time` until the next cut, the view is `camera`'s (a binding), or
@@ -153,8 +167,9 @@ impl Transition {
 }
 
 /// `clip` (an `*.anim.json` path) played on the Animator bound by
-/// `target` from `start` to `end`, from the clip's start. Its weight rises
-/// over `blend_in` seconds and falls over the last `blend_out`.
+/// `target` from `start` to `end`, from `offset` seconds into the clip (its
+/// start when left out). Its weight rises over `blend_in` seconds and
+/// falls over the last `blend_out`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AnimationSection {
@@ -167,10 +182,16 @@ pub struct AnimationSection {
     pub blend_in: f64,
     #[serde(default)]
     pub blend_out: f64,
+    /// Seconds into the clip where the section starts: the second half of
+    /// a section cut in two carries on where the first stopped. Left out
+    /// of the file at 0, so files from before it read and write as they
+    /// were.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub offset: f64,
 }
 
-/// The Sound bound by `sound` plays from its start at `start` and stops at
-/// `end`.
+/// The Sound bound by `sound` plays at `start`, from `offset` seconds into
+/// it (its start when left out), and stops at `end`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AudioSection {
@@ -178,6 +199,14 @@ pub struct AudioSection {
     pub start: f64,
     pub end: f64,
     pub sound: String,
+    /// Seconds into the Sound where the section starts. Left out at 0.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub offset: f64,
+}
+
+/// Whether a number is 0, so it's left out of the file.
+fn is_zero(n: &f64) -> bool {
+    *n == 0.0
 }
 
 /// The screen covered in `color`, from `from` (0 clear, 1 covered) at
@@ -231,6 +260,113 @@ pub struct SubtitleSection {
     pub text: String,
 }
 
+/// A title on screen, as a video editor's: `text` (or the string table's
+/// `key` in the player's language) centred at `position` (fractions of the
+/// screen across and down), `size` points high, in `color`, fading in over
+/// `fade_in` seconds and out over `fade_out`. Everything but the text is
+/// left out of the file at its default.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TextSection {
+    pub id: String,
+    pub start: f64,
+    pub end: f64,
+    #[serde(default)]
+    pub text: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub key: String,
+    #[serde(
+        default = "TextSection::middle",
+        skip_serializing_if = "TextSection::is_middle"
+    )]
+    pub position: [f32; 2],
+    #[serde(
+        default = "TextSection::title_size",
+        skip_serializing_if = "TextSection::is_title_size"
+    )]
+    pub size: f32,
+    #[serde(
+        default = "TextSection::white",
+        skip_serializing_if = "TextSection::is_white"
+    )]
+    pub color: [f32; 3],
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub fade_in: f64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub fade_out: f64,
+}
+
+impl TextSection {
+    /// The middle of the screen.
+    pub const MIDDLE: [f32; 2] = [0.5, 0.5];
+    /// How high a title's letters are, in points, unless set.
+    pub const TITLE_SIZE: f32 = 48.0;
+
+    /// A title reading `text` from `start` to `end`, in the middle, white.
+    pub fn new(id: String, start: f64, end: f64, text: &str) -> Self {
+        Self {
+            id,
+            start,
+            end,
+            text: text.to_owned(),
+            key: String::new(),
+            position: Self::MIDDLE,
+            size: Self::TITLE_SIZE,
+            color: Self::white(),
+            fade_in: 0.0,
+            fade_out: 0.0,
+        }
+    }
+
+    fn middle() -> [f32; 2] {
+        Self::MIDDLE
+    }
+    fn is_middle(position: &[f32; 2]) -> bool {
+        *position == Self::MIDDLE
+    }
+    fn title_size() -> f32 {
+        Self::TITLE_SIZE
+    }
+    fn is_title_size(size: &f32) -> bool {
+        *size == Self::TITLE_SIZE
+    }
+    fn white() -> [f32; 3] {
+        [1.0, 1.0, 1.0]
+    }
+    fn is_white(color: &[f32; 3]) -> bool {
+        *color == Self::white()
+    }
+
+    /// How much it shows at `time`: 0 outside it, rising over its fade in
+    /// and falling over its fade out.
+    pub fn shown_at(&self, time: f64) -> f32 {
+        if time < self.start || time > self.end {
+            return 0.0;
+        }
+        let ramp = |gone: f64, fade: f64| {
+            if fade > 0.0 {
+                (gone / fade).clamp(0.0, 1.0)
+            } else {
+                1.0
+            }
+        };
+        ramp(time - self.start, self.fade_in).min(ramp(self.end - time, self.fade_out)) as f32
+    }
+}
+
+/// The game's own Screen (ScreenGui) or Panel `target` (a binding), shown
+/// from `start` to `end`: a menu, a title card, a HUD. Outside every
+/// section that shows it, it's hidden while the sequence plays, and given
+/// back as it was when the sequence finishes.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UiSection {
+    pub id: String,
+    pub start: f64,
+    pub end: f64,
+    pub target: String,
+}
+
 /// The level `level` is added beside the current one at `start` and taken
 /// out at `end`. A section that reaches the sequence's end leaves it added.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -258,6 +394,8 @@ impl SequenceFile {
             letterbox: Vec::new(),
             subtitles: Vec::new(),
             levels: Vec::new(),
+            texts: Vec::new(),
+            ui: Vec::new(),
         }
     }
 
@@ -312,11 +450,21 @@ impl SequenceFile {
                 )));
             }
         }
+        let offset = |what: &str, id: &str, offset: f64| {
+            if !(offset.is_finite() && offset >= 0.0) {
+                return Err(FileError(format!(
+                    "{what} `{id}` starts {offset}s into its clip; it must be a number 0 or more"
+                )));
+            }
+            Ok(())
+        };
         for s in &file.animations {
             inside("animation", &s.id, s.start, s.end)?;
+            offset("animation", &s.id, s.offset)?;
         }
         for s in &file.audio {
             inside("audio section", &s.id, s.start, s.end)?;
+            offset("audio section", &s.id, s.offset)?;
         }
         for s in &file.fades {
             inside("fade", &s.id, s.start, s.end)?;
@@ -329,6 +477,30 @@ impl SequenceFile {
         }
         for s in &file.levels {
             inside("level section", &s.id, s.start, s.end)?;
+        }
+        for s in &file.texts {
+            inside("text", &s.id, s.start, s.end)?;
+            if !(s.fade_in.is_finite()
+                && s.fade_in >= 0.0
+                && s.fade_out.is_finite()
+                && s.fade_out >= 0.0)
+            {
+                return Err(FileError(format!(
+                    "text `{}` fades over {}s and {}s; each must be a number 0 or more",
+                    s.id, s.fade_in, s.fade_out
+                )));
+            }
+            if !(s.size.is_finite() && s.size > 0.0)
+                || !s.position.iter().chain(&s.color).all(|n| n.is_finite())
+            {
+                return Err(FileError(format!(
+                    "text `{}` needs a size above 0 and finite numbers for its place and color",
+                    s.id
+                )));
+            }
+        }
+        for s in &file.ui {
+            inside("UI section", &s.id, s.start, s.end)?;
         }
         Ok(file)
     }
@@ -524,7 +696,10 @@ impl SequenceFile {
 
     /// Whether anything is drawn in the overlay.
     fn has_ui(&self) -> bool {
-        !(self.fades.is_empty() && self.letterbox.is_empty() && self.subtitles.is_empty())
+        !(self.fades.is_empty()
+            && self.letterbox.is_empty()
+            && self.subtitles.is_empty()
+            && self.texts.is_empty())
             || self
                 .camera_cuts
                 .iter()
@@ -583,10 +758,11 @@ pub struct Shot {
     pub field_of_view: f32,
 }
 
-/// A Sound to start from its beginning or stop.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A Sound to start or stop. A started one plays from the seconds given:
+/// where the playhead is in its section, plus the section's offset.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SoundCue {
-    Start(InstanceId),
+    Start(InstanceId, f64),
     Stop(InstanceId),
 }
 
@@ -629,6 +805,10 @@ pub struct SequenceRun {
     /// Each animation section's Animator, Animation and AnimationTrack.
     clips: HashMap<String, (InstanceId, InstanceId, InstanceId)>,
     overlay: Option<InstanceId>,
+    /// The Screens and Panels UI sections show or hide, with the property
+    /// that does (`Enabled` or `Visible`) and what it was before, to give
+    /// back when it finishes.
+    ui_before: Vec<(InstanceId, &'static str, Value)>,
     sounding: BTreeSet<InstanceId>,
     /// Bindings (and `binding:Property`) that found nothing, so a host
     /// reports each once.
@@ -649,6 +829,7 @@ impl SequenceRun {
             properties: PropertyApplied::default(),
             clips: HashMap::new(),
             overlay: None,
+            ui_before: Vec::new(),
             sounding: BTreeSet::new(),
             missing: BTreeSet::new(),
         })
@@ -712,6 +893,7 @@ impl SequenceRun {
         self.apply_environment(world, time, &keyed);
         self.apply_clips(world, time);
         self.apply_overlay(world, time);
+        self.apply_ui(world, time);
         let camera = self
             .file
             .cut_index_at(time)
@@ -743,6 +925,11 @@ impl SequenceRun {
         }
         if let Some(overlay) = self.overlay.take() {
             let _ = world.destroy(overlay);
+        }
+        for (id, property, before) in std::mem::take(&mut self.ui_before) {
+            if world.contains(id) {
+                set(world, id, property, before);
+            }
         }
         std::mem::take(&mut self.sounding)
             .into_iter()
@@ -836,7 +1023,7 @@ impl SequenceRun {
                 state.stopping = false;
                 state.speed = 0.0;
                 state.fade = 0.0;
-                state.time = time - section.start;
+                state.time = time - section.start + section.offset;
                 state.weight = weight;
                 state.target_weight = weight;
             } else if state.playing {
@@ -847,7 +1034,8 @@ impl SequenceRun {
     }
 
     fn cue_sounds(&mut self, world: &World, time: f64) -> Vec<SoundCue> {
-        let mut wanted = BTreeSet::new();
+        // Each Sound wanted now, and how far into it the playhead is.
+        let mut wanted: HashMap<InstanceId, f64> = HashMap::new();
         for section in &self.file.audio {
             if !(section.start <= time && time < section.end) {
                 continue;
@@ -856,24 +1044,25 @@ impl SequenceRun {
                 .filter(|&id| world.get(id).is_some_and(|s| s.class() == ClassName::Sound))
             {
                 Some(sound) => {
-                    wanted.insert(sound);
+                    wanted.insert(sound, time - section.start + section.offset);
                 }
                 None => {
                     self.missing.insert(section.sound.clone());
                 }
             }
         }
+        let wanted_ids: BTreeSet<InstanceId> = wanted.keys().copied().collect();
         let mut cues: Vec<SoundCue> = self
             .sounding
-            .difference(&wanted)
+            .difference(&wanted_ids)
             .map(|&id| SoundCue::Stop(id))
             .collect();
         cues.extend(
-            wanted
+            wanted_ids
                 .difference(&self.sounding)
-                .map(|&id| SoundCue::Start(id)),
+                .map(|&id| SoundCue::Start(id, wanted[&id].max(0.0))),
         );
-        self.sounding = wanted;
+        self.sounding = wanted_ids;
         cues
     }
 
@@ -991,6 +1180,16 @@ impl SequenceRun {
         }
         let subtitle = self.file.subtitle_at(time).cloned();
         if let Some(label) = child(world, "Subtitle") {
+            // Its bottom above the letterbox's bottom bar, however tall it
+            // is; its box is the line's height in points, so a small view
+            // doesn't clip the text.
+            let bottom = (0.96 - bar).min(0.86);
+            set(
+                world,
+                label,
+                "Position",
+                Value::UDim2(UDim2::new(0.1, 0.0, bottom, -SUBTITLE_HIGH)),
+            );
             let (key, text) = subtitle
                 .as_ref()
                 .map(|s| (s.key.clone(), s.text.clone()))
@@ -998,6 +1197,98 @@ impl SequenceRun {
             set(world, label, "Visible", Value::Bool(subtitle.is_some()));
             set(world, label, "TextKey", Value::String(key));
             set(world, label, "Text", Value::String(text));
+        }
+        // Each title: a label of its own, made the first time it's needed.
+        for section in &self.file.texts {
+            let name = format!("{TEXT_PREFIX}{}", section.id);
+            let label = match world.find_first_child(overlay, &name) {
+                Some(label) => label,
+                None => {
+                    // A button's text is centred (a label's starts at the
+                    // left); this one takes no clicks and has no background.
+                    let Ok(label) = world.create(ClassName::TextButton) else {
+                        continue;
+                    };
+                    let _ = world.set_name(label, &name);
+                    set(world, label, "Interactable", Value::Bool(false));
+                    set(world, label, "BackgroundTransparency", Value::Number(1.0));
+                    set(world, label, "ZIndex", Value::Number(2.5));
+                    let _ = world.set_parent(label, Some(overlay));
+                    label
+                }
+            };
+            let shown = section.shown_at(time);
+            let [x, y] = section.position;
+            let high = section.size * 1.5;
+            let [r, g, b] = section.color;
+            set(world, label, "Visible", Value::Bool(shown > 0.0));
+            set(world, label, "Text", Value::String(section.text.clone()));
+            set(world, label, "TextKey", Value::String(section.key.clone()));
+            set(
+                world,
+                label,
+                "TextSize",
+                Value::Number(f64::from(section.size)),
+            );
+            set(
+                world,
+                label,
+                "TextColor",
+                Value::Color3(Color3::new(r, g, b)),
+            );
+            set(
+                world,
+                label,
+                "TextTransparency",
+                Value::Number(1.0 - f64::from(shown)),
+            );
+            set(
+                world,
+                label,
+                "Position",
+                Value::UDim2(UDim2::new(x - 0.45, 0.0, y, -high / 2.0)),
+            );
+            set(
+                world,
+                label,
+                "Size",
+                Value::UDim2(UDim2::new(0.9, 0.0, 0.0, high)),
+            );
+        }
+    }
+
+    /// UI sections: each Screen or Panel they bind is shown while one of
+    /// them covers `time` and hidden otherwise; what it was first is kept to
+    /// give back in [`finish`](Self::finish).
+    fn apply_ui(&mut self, world: &mut World, time: f64) {
+        let mut seen: Vec<InstanceId> = Vec::new();
+        for section in &self.file.ui {
+            let Some(id) = resolve_binding(world, &section.target) else {
+                self.missing.insert(section.target.clone());
+                continue;
+            };
+            if seen.contains(&id) {
+                continue;
+            }
+            seen.push(id);
+            let Some(instance) = world.get(id) else {
+                continue;
+            };
+            let property = if instance.class() == ClassName::ScreenGui {
+                "Enabled"
+            } else {
+                "Visible"
+            };
+            let Some(before) = instance.property(property).cloned() else {
+                continue;
+            };
+            if !self.ui_before.iter().any(|(kept, _, _)| *kept == id) {
+                self.ui_before.push((id, property, before));
+            }
+            let on = self.file.ui.iter().any(|s| {
+                s.start <= time && time <= s.end && resolve_binding(world, &s.target) == Some(id)
+            });
+            set(world, id, property, Value::Bool(on));
         }
     }
 }
@@ -1055,13 +1346,13 @@ fn make_overlay(world: &mut World) -> InstanceId {
                 world,
                 id,
                 "Position",
-                Value::UDim2(UDim2::new(0.1, 0.0, 0.78, 0.0)),
+                Value::UDim2(UDim2::new(0.1, 0.0, 0.86, -SUBTITLE_HIGH)),
             );
             set(
                 world,
                 id,
                 "Size",
-                Value::UDim2(UDim2::new(0.8, 0.0, 0.08, 0.0)),
+                Value::UDim2(UDim2::new(0.8, 0.0, 0.0, SUBTITLE_HIGH)),
             );
             set(world, id, "TextSize", Value::Number(28.0));
             set(world, id, "Text", Value::String(String::new()));

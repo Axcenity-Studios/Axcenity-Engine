@@ -69,6 +69,9 @@ pub struct Arguments {
     /// `--replay <file>`: watch a `.replay` of the game instead of
     /// playing it (Phase 81).
     pub replay: Option<PathBuf>,
+    /// `--vr`: play in the VR headset the system's OpenXR runtime has,
+    /// the window showing what the left eye sees (VR play, VR1).
+    pub vr: bool,
 }
 
 /// Hosting or joining from the start.
@@ -170,6 +173,8 @@ impl Arguments {
                     bail!("--replay takes the .replay file to watch\n\n{USAGE}");
                 };
                 parsed.replay = Some(PathBuf::from(file));
+            } else if argument == "--vr" {
+                parsed.vr = true;
             } else if argument == "--lan" {
                 parsed.lan = true;
             } else if argument == "--no-port-map" {
@@ -546,6 +551,15 @@ mod tests {
         assert!(dev.dev);
         assert_eq!(dev.game, Some(PathBuf::from("game.axgame")));
         assert!(parse(&["--dev"]).unwrap().dev);
+    }
+
+    #[test]
+    fn vr_plays_in_the_headset_before_or_after_the_game() {
+        assert!(!parse(&["game.axgame"]).unwrap().vr);
+        let vr = parse(&["game.axgame", "--vr"]).unwrap();
+        assert!(vr.vr);
+        assert_eq!(vr.game, Some(PathBuf::from("game.axgame")));
+        assert!(parse(&["--vr", "crates/samples/projects/part"]).unwrap().vr);
     }
 
     /// A one-triangle glTF `width` units wide at `assets/models/tri.gltf`.
