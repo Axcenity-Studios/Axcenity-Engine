@@ -284,6 +284,47 @@ impl Play {
         camera: CameraState,
         output: &mut Output,
     ) -> Result<Option<CameraState>, Crash> {
+        self.frame_for(seconds, input, motion, camera, output, None)
+    }
+
+    /// [`Play::frame`] for a game played in a VR headset, after `vr`
+    /// began its frame: the shown device's player is its wearer. `turn`
+    /// is the turn stick (right positive, -1 to 1); `motion`'s mouse look
+    /// and zoom are left out.
+    #[allow(clippy::too_many_arguments)]
+    pub fn frame_in_headset(
+        &mut self,
+        seconds: f64,
+        input: &[InputEvent],
+        motion: MoveInput,
+        turn: f32,
+        camera: CameraState,
+        output: &mut Output,
+        vr: &mut axcenity_vr_play::Vr,
+    ) -> Result<Option<CameraState>, Crash> {
+        let wearer = super::headset::Wearer { vr, turn };
+        self.frame_for(seconds, input, motion, camera, output, Some(wearer))
+    }
+
+    /// Tells the shown device's scripts whether the game is played in a
+    /// headset (`UserGameSettings.XRActive`) and how its wearer moves;
+    /// the other devices' aren't.
+    pub fn set_headset(&mut self, settings: axcenity_script::XrSettings, active: bool) {
+        let shown = self.shown_index();
+        for (n, device) in self.devices.iter_mut().enumerate() {
+            device.set_headset(settings, active && n == shown);
+        }
+    }
+
+    fn frame_for(
+        &mut self,
+        seconds: f64,
+        input: &[InputEvent],
+        motion: MoveInput,
+        camera: CameraState,
+        output: &mut Output,
+        mut wearer: Option<super::headset::Wearer<'_>>,
+    ) -> Result<Option<CameraState>, Crash> {
         let shown = self.shown_index();
         let mut moved = None;
         for (n, device) in self.devices.iter_mut().enumerate() {
@@ -292,7 +333,8 @@ impl Play {
             } else {
                 (&[][..], MoveInput::default())
             };
-            let result = device.frame(seconds, input, motion, camera, output)?;
+            let wearer = if n == shown { wearer.take() } else { None };
+            let result = device.frame_for(seconds, input, motion, camera, output, wearer)?;
             if n == shown {
                 moved = result;
             }

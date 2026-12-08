@@ -824,6 +824,7 @@ dependencies = [
  "axcenity-ui",
  "axcenity-updater",
  "axcenity-usage",
+ "axcenity-vr-play",
  "axcenity-workspace-hack",
  "axcenity-xr",
  "chrono",

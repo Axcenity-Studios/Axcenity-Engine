@@ -35,6 +35,7 @@ use eframe::egui;
 use crate::output::Output;
 use crate::profiler::{FrameCost, GameLoad};
 
+pub mod headset;
 pub mod kept;
 pub mod multi;
 pub mod window;
@@ -89,6 +90,9 @@ pub struct Session {
     /// What scripts did to the camera last frame (`CameraType`, field of
     /// view, shake), for the viewport.
     game_camera: GameCamera,
+    /// Played in a VR headset (`play/headset.rs`): the wearer's head as
+    /// the game's camera, while the game has a character for them.
+    head: Option<CameraState>,
     /// Values edited in Properties during Play, and which Stop keeps.
     kept: PlayEdits,
     /// Play with several clients (Phase 64): the first device hosts in
@@ -202,6 +206,7 @@ impl Session {
             laps: axcenity_core::bench::Laps::start(),
             graphics: None,
             game_camera: GameCamera::default(),
+            head: None,
             kept: PlayEdits::default(),
             network: Network::new(multi::play_game()),
             label: None,
@@ -653,6 +658,9 @@ impl Session {
     /// While a script is paused at a breakpoint it does nothing, and a pause
     /// during the frame ends it there: physics, animation and the frame's
     /// later events wait until after Continue.
+    // The app goes through [`Play`]'s frame, for every device; tests
+    // step a session alone.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn frame(
         &mut self,
         seconds: f64,
@@ -660,6 +668,20 @@ impl Session {
         motion: MoveInput,
         camera: CameraState,
         output: &mut Output,
+    ) -> Result<Option<CameraState>, Crash> {
+        self.frame_for(seconds, input, motion, camera, output, None)
+    }
+
+    /// [`Session::frame`], with the wearer of a VR headset as the player
+    /// when the game is played in one (`play/headset.rs`).
+    fn frame_for(
+        &mut self,
+        seconds: f64,
+        input: &[InputEvent],
+        motion: MoveInput,
+        camera: CameraState,
+        output: &mut Output,
+        wearer: Option<headset::Wearer<'_>>,
     ) -> Result<Option<CameraState>, Crash> {
         self.cost = None;
         if self.sim.scripts.pause().is_some() {
@@ -672,6 +694,9 @@ impl Session {
         profiling::scope!("Play frame");
         let schedule = std::mem::take(&mut self.schedule);
         let mut laps = std::mem::take(&mut self.laps);
+        if wearer.is_none() {
+            self.head = None;
+        }
         let mut host = PlayHost {
             session: self,
             input,
@@ -680,6 +705,7 @@ impl Session {
             output,
             moved: None,
             physics_steps: 0,
+            wearer,
         };
         let result = guard(|| {
             if host.session.panic_next_frame {
@@ -727,6 +753,10 @@ impl Session {
     /// The camera scripts should see: the follow camera when a controller
     /// owns it, otherwise `fallback` (the fly camera, or a LocalScript's move).
     fn script_camera(&self, fallback: CameraState) -> CameraState {
+        // In a headset the wearer's head is the camera.
+        if let Some(head) = self.head {
+            return head;
+        }
         match self.sim.characters.view(&self.sim.world) {
             Some(view) => CameraState {
                 position: view.position,
@@ -1061,6 +1091,8 @@ struct PlayHost<'a> {
     /// Where a LocalScript moved the camera, for the viewport.
     moved: Option<CameraState>,
     physics_steps: u32,
+    /// The headset the game is played in, if it is.
+    wearer: Option<headset::Wearer<'a>>,
 }
 
 impl HostIo for PlayHost<'_> {
@@ -1119,10 +1151,10 @@ impl HostIo for PlayHost<'_> {
     /// A Sequence that locks input leaves the character still, and the
     /// server view takes none. Each device moves its own player's
     /// character (Phase 66).
-    fn character_motion(&mut self, _seconds: f32) -> MoveInput {
+    fn character_motion(&mut self, seconds: f32) -> MoveInput {
         let session = &mut *self.session;
-        let motion = if session.sim.scripts.movement_locked(&session.sim.world) || session.observing
-        {
+        let locked = session.sim.scripts.movement_locked(&session.sim.world) || session.observing;
+        let mut motion = if locked {
             MoveInput::default()
         } else {
             std::mem::take(&mut self.motion)
@@ -1136,6 +1168,26 @@ impl HostIo for PlayHost<'_> {
             session.sim.scripts.local_player()
         };
         session.sim.characters.set_players(player, others);
+        if let Some(wearer) = &mut self.wearer
+            && !session.observing
+        {
+            // In a headset the wearer's head is the camera: their own
+            // steps walk the character first; the turn stick turns them
+            // and the move stick points a teleport or walks the way they
+            // look (`vr-play`); the mouse turns nothing.
+            let turn = if locked { 0.0 } else { wearer.turn };
+            wearer.vr.walk(
+                &mut motion,
+                turn,
+                &mut session.sim.characters,
+                &mut session.sim.world,
+                &session.sim.assets,
+                seconds,
+            );
+            motion.look_dx = 0.0;
+            motion.look_dy = 0.0;
+            motion.zoom = 0.0;
+        }
         session.network.set_running(motion.run);
         motion
     }
@@ -1150,8 +1202,15 @@ impl HostIo for PlayHost<'_> {
 
     /// A third-person controller owns the camera when one is present. The
     /// server view takes no input.
-    fn frame_input(&mut self, _seconds: f64) -> Vec<InputEvent> {
+    fn frame_input(&mut self, seconds: f64) -> Vec<InputEvent> {
         let session = &mut *self.session;
+        if let Some(wearer) = &mut self.wearer {
+            // The wearer's room follows the ground their character
+            // stepped onto, and their head is the game's camera.
+            let standing = session.sim.characters.standing(&session.sim.world);
+            wearer.vr.settle(standing, seconds as f32);
+            session.head = wearer.vr.head_camera(standing);
+        }
         let seen = session.script_camera(self.camera);
         session.sim.scripts.set_camera(seen);
         if session.observing {
@@ -1256,6 +1315,13 @@ impl HostIo for PlayHost<'_> {
         let session = &mut *self.session;
         if let Some(graphics) = session.sim.scripts.take_graphics_change() {
             session.graphics = Some(graphics);
+        }
+        // The game menu's VR page: applied at once, and kept for the
+        // next time the game is played in a headset.
+        if let Some(settings) = session.sim.scripts.take_xr_change()
+            && let Some(wearer) = &mut self.wearer
+        {
+            wearer.vr.set_settings(settings);
         }
     }
 
@@ -1363,6 +1429,15 @@ impl GameKeys {
     #[cfg(test)]
     pub fn holds(&self, key: KeyCode) -> bool {
         self.held.contains(&key)
+    }
+
+    /// The `Look` action's sticks alone in what the game holds (right
+    /// and up positive, -1 to 1), without the mouse: what turns a VR
+    /// headset's wearer.
+    pub fn look_sticks(&self, map: &InputMap) -> [f32; 2] {
+        let mut sticks = self.game.clone();
+        sticks.mouse_delta = [0.0, 0.0];
+        map.axis("Look", &sticks)
     }
 
     /// Follows a frame's `input` as the game sees it.

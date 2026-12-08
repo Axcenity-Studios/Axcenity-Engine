@@ -1369,7 +1369,7 @@ impl EditorApp {
 
     /// Trades the shown Play device's particles and streaming with the
     /// viewport's (`Session::swap_effects`); a second call trades back.
-    fn swap_play_effects(&mut self) {
+    pub(in crate::app) fn swap_play_effects(&mut self) {
         if let Some(play) = &mut self.play {
             let (particles, streaming) = self.viewport.effects_mut();
             play.swap_effects(particles, streaming);

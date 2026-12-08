@@ -143,6 +143,10 @@ pub(super) struct Recorded {
 /// The Mocap view's state.
 pub(super) struct Mocap {
     pub(super) source: Option<Source>,
+    /// A game is being played in the headset (Play ▸ VR Headset), which
+    /// one program can use for one thing at a time: no connecting here
+    /// until it stops.
+    pub(super) lent: bool,
     latest: Option<TrackedFrame>,
     /// When each part was last tracked (egui seconds): head, left hand,
     /// right hand, left controller, right controller, body, legs. A hand
@@ -191,6 +195,7 @@ impl Default for Mocap {
     fn default() -> Self {
         Self {
             source: None,
+            lent: false,
             latest: None,
             seen: [None; 7],
             guessed: [None; 2],
@@ -807,8 +812,16 @@ impl Mocap {
             );
             ui.checkbox(&mut self.display, "Show status in the headset")
                 .on_hover_text("A panel floats ahead of you with what's tracked, the countdown and the recording time, and a menu shows over a palm turned toward you. Off, the headset shows its own home while you record.");
+            if self.lent {
+                ui.weak(
+                    "A game is being played in the headset (Play ▸ VR Headset). Stop it to connect here.",
+                );
+            }
             if ui
-                .button(format!("{} Connect headset", icons::PLUGS_CONNECTED))
+                .add_enabled(
+                    !self.lent,
+                    egui::Button::new(format!("{} Connect headset", icons::PLUGS_CONNECTED)),
+                )
                 .clicked()
             {
                 self.connect();
