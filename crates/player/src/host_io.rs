@@ -50,13 +50,26 @@ impl HostIo for App {
     /// joined game, only this device's player's character takes input, and
     /// other devices move their own (Phase 66).
     fn character_motion(&mut self, seconds: f32) -> MoveInput {
-        let motion = self.controller_input(seconds);
+        let mut motion = self.controller_input(seconds);
         let others = self
             .network
             .other_characters(&self.sim.world, &self.sim.scripts);
         self.sim
             .characters
             .set_players(self.sim.scripts.local_player(), others);
+        if let Some(vr) = &mut self.vr {
+            // In a headset the wearer's head is the camera: their own
+            // steps walk the character first, the keys and a stick then
+            // walk it the way they look, and the mouse turns nothing.
+            vr.walk(
+                &mut self.sim.characters,
+                &mut self.sim.world,
+                &self.sim.assets,
+            );
+            motion.look_dx = 0.0;
+            motion.look_dy = 0.0;
+            motion.zoom = 0.0;
+        }
         self.network.set_running(motion.run);
         motion
     }

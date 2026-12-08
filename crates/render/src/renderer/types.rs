@@ -1245,6 +1245,19 @@ pub(super) struct PrefillPipelines {
 
 /// The GPU objects for drawing a scene, whatever it's drawn into. Both
 /// [`Renderer`] and [`TextureRenderer`] own one.
+/// Which of a frame's views a draw is. A frame drawn once is `Whole`. A
+/// headset's is drawn once an eye, and what doesn't depend on where the
+/// eye is (the sun's and the lamps' shadow maps, the probes traced a few
+/// a frame, the frame's count) is done for the `First` and kept for the
+/// `Second`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum EyeTurn {
+    #[default]
+    Whole,
+    First,
+    Second,
+}
+
 pub(super) struct ScenePipeline {
     pub(super) device: wgpu::Device,
     pub(super) queue: wgpu::Queue,
@@ -1272,6 +1285,17 @@ pub(super) struct ScenePipeline {
     /// How many shadow casters the last frame planned, whose far cascades
     /// take turns when it's many (see `ScenePipeline::schedule_cascades`).
     pub(super) casters_planned: usize,
+    /// Which of a frame's views the draw under way is: a headset's frame
+    /// is two (`ScenePipeline::draw_eyes`).
+    pub(super) eye: EyeTurn,
+    /// The lamps' shadow views (spot lights', then each point light's
+    /// faces) the first eye's draw planned, for the second to know its
+    /// own are the same ones.
+    pub(super) eye_lamps: Vec<Mat4>,
+    /// The automatic exposure the first eye's draw was shown at, which
+    /// the second is shown at too: two eyes at two exposures is hard to
+    /// look at.
+    pub(super) eye_exposure: f32,
     /// Solid items' outlines, whatever their surface shader: their back
     /// faces, pushed out along their normals (`vs_outline`). Every face is
     /// drawn and the front ones left out by the shader.
