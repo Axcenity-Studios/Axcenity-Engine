@@ -532,3 +532,30 @@ fn a_take_is_sized_by_standing_height_even_when_it_starts_sitting() {
     assert!((given.calibration.scale - (solver.eye.y - solver.floor) / 1.5).abs() < 1e-5);
     assert!(standing_eye_height(&[]).is_none());
 }
+
+#[test]
+fn viewpoints_follow_the_head_and_hands() {
+    let solver = solver();
+    let rest = solver.viewpoints(&solver.rest_pose());
+    // At rest the eyes are at the solver's eye, looking the way it faces,
+    // and the palms sit beside the hips, the left on the character's left.
+    assert!(rest.eye.distance(solver.eye) < 1e-4);
+    assert!(rest.looking.dot(solver.forward) > 0.999);
+    assert!(rest.facing.dot(solver.forward) > 0.999);
+    let left = Vec3::Y.cross(solver.forward);
+    assert!((rest.palms[0] - rest.palms[1]).dot(left) > 0.2);
+    assert!(rest.eye_height > 1.0 && rest.eye_height < 2.0);
+    // Turning the head turns the eyes and where they look with it.
+    let mut pose = solver.rest_pose();
+    turn(
+        &solver,
+        &mut pose,
+        HumanBone::Head,
+        Quat::from_rotation_y(0.6),
+    );
+    let turned = solver.viewpoints(&pose);
+    let angle = turned.looking.angle_between(rest.looking);
+    assert!((angle - 0.6).abs() < 0.02, "{angle}");
+    assert!(turned.eye.distance(rest.eye) > 0.01);
+    assert_eq!(turned.palms, rest.palms);
+}

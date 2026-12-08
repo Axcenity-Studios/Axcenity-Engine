@@ -242,14 +242,19 @@ impl ControllerDoc {
                 End::Back(name) => format!("{} back to {name}", icons::ARROW_U_UP_LEFT),
             };
             ui.label(egui::RichText::new(end_text).weak());
-            ui.menu_button(format!("{} Then play…", icons::PLUS), |ui| {
+            let then = ui.menu_button(format!("{} Then play…", icons::PLUS), |ui| {
                 ui.label(egui::RichText::new("Add a clip after the last one").weak());
                 let field = ui.add(
                     egui::TextEdit::singleline(&mut self.then_search)
                         .hint_text(format!("{} Search clips", icons::MAGNIFYING_GLASS))
                         .desired_width(220.0),
                 );
-                field.request_focus();
+                // Enter takes the first match (read before the field keeps
+                // the keyboard again below).
+                let enter = ui.input(|input| input.key_pressed(egui::Key::Enter));
+                if !field.has_focus() {
+                    field.request_focus();
+                }
                 let needle = self.then_search.trim().to_lowercase();
                 let matches: Vec<&String> = clips
                     .iter()
@@ -257,11 +262,9 @@ impl ControllerDoc {
                         needle.is_empty() || files::clip_name(path).to_lowercase().contains(&needle)
                     })
                     .collect();
-                // Enter takes the first match.
-                let mut take = (field.lost_focus()
-                    && ui.input(|input| input.key_pressed(egui::Key::Enter)))
-                .then(|| matches.first().map(|path| (*path).clone()))
-                .flatten();
+                let mut take = enter
+                    .then(|| matches.first().map(|path| (*path).clone()))
+                    .flatten();
                 egui::ScrollArea::vertical()
                     .max_height(260.0)
                     .show(ui, |ui| {
@@ -283,9 +286,13 @@ impl ControllerDoc {
                     self.then_search.clear();
                     ui.close();
                 }
-            })
-            .response
-            .on_hover_text("Play another clip when the last one finishes");
+            });
+            // Closed, the next time starts with an empty search.
+            if then.inner.is_none() {
+                self.then_search.clear();
+            }
+            then.response
+                .on_hover_text("Play another clip when the last one finishes");
         });
         ui.add_space(4.0);
         if !chain.is_empty() {
@@ -348,8 +355,10 @@ impl ControllerDoc {
             .filter(|state| !chain.contains(state))
             .collect();
         egui::CollapsingHeader::new(format!("Other states ({})", others.len()))
-            .id_salt("chain other states")
-            .default_open(chain.is_empty())
+            // Each state machine keeps its own fold; a long list starts
+            // folded.
+            .id_salt(("chain other states", &self.path))
+            .default_open(chain.is_empty() && others.len() <= 8)
             .icon(crate::widgets::chevron)
             .show(ui, |ui| {
                 ui.label(
