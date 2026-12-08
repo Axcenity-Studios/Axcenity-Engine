@@ -8,12 +8,17 @@
 //! poses, trigger, squeeze and buttons), all in the stage space (floor
 //! level, Y up, metres). [`poll`](Headset::poll) hands over what it read.
 //!
-//! The session is headless (`XR_MND_headless`): it draws nothing, so it
-//! needs no graphics device and no frame loop, and the headset shows its
-//! own passthrough or home while recording. Monado-based runtimes give a
-//! headless session focus (and so controller input) as soon as it begins. WiVRn and Monado offer it. Runtimes without it
-//! (Meta Quest Link, SteamVR) need a session that draws, which arrives
-//! with XR4 (`docs/research/xr/README.md`).
+//! With [`Options::display`] (the default) the session draws: a small
+//! Vulkan device of its own ([`gpu`]) shows the status panel and wrist menu
+//! the caller hands to [`OpenXrHeadset::show`] as quad layers ([`display`])
+//! over the room when the runtime blends layers over passthrough, else over
+//! black, and frames are read once a displayed frame. Without it, or when
+//! the runtime can't make a Vulkan session, the session is headless
+//! (`XR_MND_headless`): it draws nothing, needs no frame loop, and the
+//! headset shows its own home while recording. Monado-based runtimes give
+//! a headless session focus (and so controller input) as soon as it
+//! begins; WiVRn and Monado offer it. Runtimes without it (Meta Quest Link,
+//! SteamVR) need the drawing session.
 //!
 //! The only module of the engine's XR crate allowed `unsafe`: loading the
 //! loader and creating the session are `unsafe` in the `openxr` crate.
@@ -34,6 +39,11 @@ use crate::frame::{
     buttons,
 };
 use crate::headset::{Headset, HeadsetInfo, Tracks};
+
+mod display;
+mod gpu;
+
+pub use display::Shown;
 
 /// How often the thread reads the headset.
 const TICK: Duration = Duration::from_micros(11_111);
@@ -107,6 +117,9 @@ pub struct Offer {
     /// Hands and controllers tracked at once
     /// (`XR_META_simultaneous_hands_and_controllers`).
     pub hands_and_controllers: bool,
+    /// How the runtime can blend layers over the room
+    /// (`ALPHA_BLEND` is passthrough on a Quest), best first.
+    pub blend_modes: Vec<String>,
     /// Every extension the runtime offers, sorted.
     pub extensions: Vec<String>,
     /// Controller layouts the runtime refused, with why (not fatal).
@@ -131,6 +144,36 @@ pub struct Status {
     pub failed: Option<ConnectError>,
     /// Frames read so far.
     pub frames: u64,
+    /// What the headset shows.
+    pub display: Showing,
+    /// Why the panel can't show, if it can't.
+    pub display_note: Option<String>,
+}
+
+/// What the headset shows while connected.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Showing {
+    /// Nothing of ours: a headless session (the headset's own home).
+    #[default]
+    Nothing,
+    /// The panel and menu over the room (passthrough).
+    OverRoom,
+    /// The panel and menu over black.
+    OverBlack,
+}
+
+/// How to connect.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Options {
+    /// Show the status panel and wrist menu in the headset (a session that
+    /// draws). Off, or when it can't be made, the session is headless.
+    pub display: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self { display: true }
+    }
 }
 
 #[derive(Default)]
@@ -138,6 +181,7 @@ struct Shared {
     offer: Option<Offer>,
     frames: Vec<TrackedFrame>,
     status: Status,
+    shown: Shown,
 }
 
 /// A headset reached through OpenXR. Dropping it ends the session.
@@ -157,6 +201,11 @@ impl OpenXrHeadset {
     /// [`offer`]: Self::offer
     /// [`status`]: Self::status
     pub fn connect() -> Self {
+        Self::connect_with(Options::default())
+    }
+
+    /// [`connect`](Self::connect) with `options`.
+    pub fn connect_with(options: Options) -> Self {
         let shared = Arc::new(Mutex::new(Shared::default()));
         let stop = Arc::new(AtomicBool::new(false));
         let thread = {
@@ -164,7 +213,7 @@ impl OpenXrHeadset {
             let stop = stop.clone();
             std::thread::Builder::new()
                 .name("axcenity-xr".to_owned())
-                .spawn(move || run(&stop, &shared))
+                .spawn(move || run(&stop, &shared, options))
         };
         let thread = match thread {
             Ok(thread) => Some(thread),
@@ -188,6 +237,12 @@ impl OpenXrHeadset {
     /// Where the session is now.
     pub fn status(&self) -> Status {
         lock(&self.shared).status.clone()
+    }
+
+    /// Shows `shown` in the headset from the next frame (when the session
+    /// draws: [`Status::display`]).
+    pub fn show(&self, shown: Shown) {
+        lock(&self.shared).shown = shown;
     }
 }
 
@@ -221,6 +276,15 @@ impl Headset for OpenXrHeadset {
     }
 }
 
+/// Hands `frame` over, dropping the oldest past [`KEEP`].
+fn keep_frame(shared: &Mutex<Shared>, frame: TrackedFrame) {
+    let mut shared = lock(shared);
+    shared.frames.push(frame);
+    let over = shared.frames.len().saturating_sub(KEEP);
+    shared.frames.drain(..over);
+    shared.status.frames += 1;
+}
+
 fn lock(shared: &Mutex<Shared>) -> std::sync::MutexGuard<'_, Shared> {
     shared
         .lock()
@@ -229,8 +293,8 @@ fn lock(shared: &Mutex<Shared>) -> std::sync::MutexGuard<'_, Shared> {
 
 /// The session thread: opens everything, says so, then reads until told
 /// to stop or the runtime ends the session.
-fn run(stop: &AtomicBool, shared: &Mutex<Shared>) {
-    let mut link = match Link::open() {
+fn run(stop: &AtomicBool, shared: &Mutex<Shared>, options: Options) {
+    let mut link = match Link::open(options) {
         Ok(link) => link,
         Err(err) => {
             lock(shared).status.failed = Some(err);
@@ -241,6 +305,8 @@ fn run(stop: &AtomicBool, shared: &Mutex<Shared>) {
         let mut shared = lock(shared);
         shared.offer = Some(link.offer.clone());
         shared.status.connected = true;
+        shared.status.display = link.showing;
+        shared.status.display_note = link.display_note.clone();
     }
     let result = link.read_until(stop, shared);
     let mut shared = lock(shared);
@@ -263,9 +329,13 @@ struct Link {
     /// First, so it's dropped (destroyed) while the session still lives:
     /// fields drop in the order they're declared.
     body: Option<BodyTracker>,
+    /// The panel's swapchains and the frame loop, when the session draws.
+    display: Option<display::Display>,
+    showing: Showing,
+    display_note: Option<String>,
     offer: Offer,
     instance: oxr::Instance,
-    session: oxr::Session<oxr::Headless>,
+    session: oxr::Session<oxr::AnyGraphics>,
     actions: oxr::ActionSet,
     grip: oxr::Action<oxr::Posef>,
     trigger: oxr::Action<f32>,
@@ -280,6 +350,47 @@ struct Link {
     profiles: [String; 2],
     running: bool,
     started: Instant,
+    /// The newest frame read, for placing the panel.
+    latest: Option<TrackedFrame>,
+    /// Last, so it's destroyed after the session and everything made from
+    /// it: the runtime uses the device until then.
+    gpu: Option<gpu::Gpu>,
+}
+
+/// A drawing session's parts, before they join the [`Link`].
+struct Drawing {
+    gpu: gpu::Gpu,
+    session: oxr::Session<oxr::Vulkan>,
+    waiter: oxr::FrameWaiter,
+    stream: oxr::FrameStream<oxr::Vulkan>,
+}
+
+/// Makes a drawing session on a Vulkan device of its own.
+fn drawing(instance: &oxr::Instance, system: oxr::SystemId) -> Result<Drawing, String> {
+    let gpu = gpu::Gpu::create(instance, system)?;
+    // SAFETY: the handles come from `gpu`, made by the runtime for this
+    // system, and `Link` keeps `gpu` until after the session is gone.
+    let (session, waiter, stream) =
+        unsafe { instance.create_session::<oxr::Vulkan>(system, &gpu.session_info()) }
+            .map_err(|err| format!("Vulkan session: {err}"))?;
+    Ok(Drawing {
+        gpu,
+        session,
+        waiter,
+        stream,
+    })
+}
+
+/// The best way to blend layers over what's behind: over the room
+/// (passthrough) if the runtime can, else over black.
+fn blend_mode(modes: &[oxr::EnvironmentBlendMode]) -> (oxr::EnvironmentBlendMode, Showing) {
+    if modes.contains(&oxr::EnvironmentBlendMode::ALPHA_BLEND) {
+        (oxr::EnvironmentBlendMode::ALPHA_BLEND, Showing::OverRoom)
+    } else if modes.contains(&oxr::EnvironmentBlendMode::ADDITIVE) {
+        (oxr::EnvironmentBlendMode::ADDITIVE, Showing::OverRoom)
+    } else {
+        (oxr::EnvironmentBlendMode::OPAQUE, Showing::OverBlack)
+    }
 }
 
 fn failed(err: oxr::sys::Result) -> ConnectError {
@@ -287,7 +398,7 @@ fn failed(err: oxr::sys::Result) -> ConnectError {
 }
 
 impl Link {
-    fn open() -> Result<Self, ConnectError> {
+    fn open(options: Options) -> Result<Self, ConnectError> {
         // SAFETY: the system's OpenXR loader conforms to the specification
         // (it is the Khronos loader every runtime installs).
         let entry = unsafe { oxr::Entry::load(&()) }
@@ -298,6 +409,7 @@ impl Link {
 
         let mut wanted = oxr::ExtensionSet::default();
         wanted.mnd_headless = available.mnd_headless;
+        wanted.khr_vulkan_enable2 = options.display && available.khr_vulkan_enable2;
         wanted.ext_hand_tracking = available.ext_hand_tracking;
         wanted.fb_body_tracking = available.fb_body_tracking;
         wanted.meta_body_tracking_full_body =
@@ -360,11 +472,16 @@ impl Link {
             body_tracking: available.fb_body_tracking,
             full_body_tracking: available.meta_body_tracking_full_body,
             passthrough: available.fb_passthrough,
+            blend_modes: Vec::new(),
             hands_and_controllers: available.meta_simultaneous_hands_and_controllers,
             extensions,
             notes: Vec::new(),
         };
-        if !available.mnd_headless {
+        let blend_modes = instance
+            .enumerate_environment_blend_modes(system, oxr::ViewConfigurationType::PRIMARY_STEREO)
+            .unwrap_or_default();
+        offer.blend_modes = blend_modes.iter().map(|mode| format!("{mode:?}")).collect();
+        if !available.mnd_headless && !wanted.khr_vulkan_enable2 {
             return Err(ConnectError::NoHeadless { runtime });
         }
         #[cfg(windows)]
@@ -447,12 +564,67 @@ impl Link {
             }
         }
 
-        // SAFETY: a headless session takes no graphics handles, so there is
-        // nothing for the caller to keep valid.
-        let (session, _, _) = unsafe {
-            instance.create_session::<oxr::Headless>(system, &oxr::headless::SessionCreateInfo {})
-        }
-        .map_err(failed)?;
+        let mut display_note = None;
+        let drawn = if wanted.khr_vulkan_enable2 {
+            match drawing(&instance, system) {
+                Ok(drawing) => Some(drawing),
+                Err(why) => {
+                    display_note = Some(why);
+                    None
+                }
+            }
+        } else {
+            if options.display {
+                display_note = Some(format!("{runtime} can't make a Vulkan session"));
+            }
+            None
+        };
+        let (session, gpu, frame_ends) = match drawn {
+            Some(Drawing {
+                gpu,
+                session,
+                waiter,
+                stream,
+            }) => (
+                session.clone().into_any_graphics(),
+                Some(gpu),
+                Some((session, waiter, stream)),
+            ),
+            None => {
+                if !available.mnd_headless {
+                    return Err(ConnectError::NoHeadless { runtime });
+                }
+                // SAFETY: a headless session takes no graphics handles, so
+                // there is nothing for the caller to keep valid.
+                let (session, _, _) = unsafe {
+                    instance.create_session::<oxr::Headless>(
+                        system,
+                        &oxr::headless::SessionCreateInfo {},
+                    )
+                }
+                .map_err(failed)?;
+                (session.into_any_graphics(), None, None)
+            }
+        };
+        let (blend, mut showing) = blend_mode(&blend_modes);
+        let display = match frame_ends {
+            Some((drawing, waiter, stream)) => {
+                match display::Display::new(&drawing, waiter, stream, blend) {
+                    Ok(display) => Some(display),
+                    Err(why) => {
+                        // The session draws but can't show the panel: it
+                        // still needs its frames ended.
+                        display_note = Some(why);
+                        showing = Showing::Nothing;
+                        None
+                    }
+                }
+            }
+            None => {
+                showing = Showing::Nothing;
+                None
+            }
+        };
         session.attach_action_sets(&[&actions]).map_err(failed)?;
         let stage = session
             .create_reference_space(oxr::ReferenceSpaceType::STAGE, oxr::Posef::IDENTITY)
@@ -507,6 +679,11 @@ impl Link {
         };
 
         Ok(Self {
+            display,
+            showing,
+            display_note,
+            gpu,
+            latest: None,
             offer,
             instance,
             session,
@@ -538,13 +715,15 @@ impl Link {
             if !self.handle_events(&mut events, shared)? {
                 break;
             }
+            if self.running && self.display.is_some() {
+                // The runtime paces a drawing session: a frame a display.
+                self.draw_frame(shared)?;
+                next = Instant::now();
+                continue;
+            }
             if self.running {
                 let frame = self.read()?;
-                let mut shared = lock(shared);
-                shared.frames.push(frame);
-                let over = shared.frames.len().saturating_sub(KEEP);
-                shared.frames.drain(..over);
-                shared.status.frames += 1;
+                keep_frame(shared, frame);
             }
             next += TICK;
             let now = Instant::now();
@@ -558,6 +737,31 @@ impl Link {
             let _ = self.session.request_exit();
         }
         Ok(())
+    }
+
+    /// One displayed frame: waits for the runtime, reads the headset and
+    /// shows the panel and menu.
+    fn draw_frame(&mut self, shared: &Mutex<Shared>) -> Result<(), ConnectError> {
+        let Some(display) = &mut self.display else {
+            return Ok(());
+        };
+        let frame = display.begin().map_err(failed)?;
+        let tracked = self.read();
+        if let Ok(tracked) = &tracked {
+            self.latest = Some(tracked.clone());
+            keep_frame(shared, tracked.clone());
+        }
+        let shown = lock(shared).shown.clone();
+        let (Some(display), Some(gpu)) = (&mut self.display, &mut self.gpu) else {
+            return Ok(());
+        };
+        let problem = display
+            .end(frame, gpu, &self.stage, self.latest.as_ref(), &shown)
+            .map_err(failed)?;
+        if problem.is_some() {
+            lock(shared).status.display_note = problem;
+        }
+        tracked.map(|_| ())
     }
 
     /// Answers the runtime's events. False once the session is over.
@@ -832,7 +1036,7 @@ fn body_joint_indices() -> [(BodyJoint, i32); BODY_JOINTS] {
 
 impl BodyTracker {
     fn create(
-        session: &oxr::Session<oxr::Headless>,
+        session: &oxr::Session<oxr::AnyGraphics>,
         fns: oxr::raw::BodyTrackingFB,
         full: bool,
     ) -> Result<Self, oxr::sys::Result> {

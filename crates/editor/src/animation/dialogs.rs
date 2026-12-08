@@ -10,7 +10,9 @@ pub(super) fn new_controller_dialog(subject: Option<&Subject>) -> Dialog {
             .map(|subject| axcenity_anim::files::file_safe(&subject.name))
             .filter(|name| !name.is_empty())
             .unwrap_or_else(|| "StateMachine".to_owned()),
-        with_clips: true,
+        // Off: a state machine starts with just its first clip, added with
+        // Then play…, not a state for every clip the model has.
+        with_clips: false,
         assign: subject.is_some(),
     }
 }
@@ -145,6 +147,28 @@ impl AnimationStudio {
                             None,
                         );
                         let copy = written.path;
+                        self.open_clip(project, assets, &copy, world, output);
+                    }
+                    Err(err) => output.error(format!("Could not copy the clip `{path}`: {err}")),
+                }
+            }
+            Pick::NewVersion(path, what) => {
+                actions.extend(self.write_all(project, output));
+                match store::new_version(project, &path, what) {
+                    Ok(written) => {
+                        output.info(format!(
+                            "Made `{}` under `{}`; the original stays as it was.",
+                            written.path,
+                            axcenity_anim::files::clip_name(&path)
+                        ));
+                        remember(
+                            actions,
+                            format!("New version of {}", axcenity_anim::files::clip_name(&path)),
+                            written.files,
+                            None,
+                        );
+                        let copy = written.path;
+                        self.rescan(project);
                         self.open_clip(project, assets, &copy, world, output);
                     }
                     Err(err) => output.error(format!("Could not copy the clip `{path}`: {err}")),
@@ -396,7 +420,8 @@ impl AnimationStudio {
                                     subject.name,
                                     model_clips.len()
                                 ),
-                            );
+                            )
+                            .on_hover_text("Off, it starts with one clip and you add the next ones with Then play…");
                         }
                         ui.checkbox(assign, format!("Use it for {}'s Animator", subject.name));
                     } else {

@@ -340,8 +340,63 @@ pub fn duplicate_clip(project: &Path, path: &str) -> std::io::Result<Written> {
     Ok(written_new(&copy, Some(text)))
 }
 
+/// The folder a clip's own versions go in: beside it, named after it
+/// (`assets/animations/Walk.anim.json` -> `assets/animations/Walk`).
+pub fn versions_folder(path: &str) -> String {
+    let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder);
+    let name = files::clip_name(path);
+    if folder.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{folder}/{name}")
+    }
+}
+
+/// The clip `path` is a version of, if it's among `clips`: the clip beside
+/// the folder it's in, named like that folder
+/// (`assets/animations/Walk/Walk trimmed.anim.json` -> `assets/animations/Walk.anim.json`).
+pub fn parent_clip<'a>(path: &str, clips: &'a [String]) -> Option<&'a String> {
+    let (folder, _) = path.rsplit_once('/')?;
+    let parent = format!("{folder}{CLIP_EXTENSION}");
+    clips.iter().find(|clip| **clip == parent)
+}
+
+/// Copies the clip at `path` into its versions folder as "<name> <what>"
+/// (or with a number), so it's listed under the original, and returns the
+/// copy's path.
+pub fn new_version(project: &Path, path: &str, what: &str) -> std::io::Result<Written> {
+    let folder = versions_folder(path);
+    std::fs::create_dir_all(project.join(&folder))?;
+    let copy = free_clip_path(
+        project,
+        &folder,
+        &format!("{} {what}", files::clip_name(path)),
+    );
+    let text = std::fs::read_to_string(project.join(path))?;
+    std::fs::copy(project.join(path), project.join(&copy))?;
+    Ok(written_new(&copy, Some(text)))
+}
+
+/// The clips in `path`'s versions folder on disk (not in folders below).
+fn versions_on_disk(project: &Path, path: &str) -> Vec<String> {
+    let folder = versions_folder(path);
+    let Ok(entries) = std::fs::read_dir(project.join(&folder)) else {
+        return Vec::new();
+    };
+    let mut versions: Vec<String> = entries
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| entry.path().is_file())
+        .filter_map(|entry| entry.file_name().to_str().map(str::to_owned))
+        .filter(|name| name.to_lowercase().ends_with(CLIP_EXTENSION))
+        .map(|name| format!("{folder}/{name}"))
+        .collect();
+    versions.sort();
+    versions
+}
+
 /// Renames the clip at `path` to `name` (in the same folder), and points
-/// every controller that plays it at the new path. Returns the new path.
+/// every controller that plays it at the new path. Its versions folder
+/// moves with it, so they stay under it. Returns the new path.
 pub fn rename_clip(project: &Path, path: &str, name: &str) -> Result<Written, String> {
     let name = check_name(name)?;
     let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder);
@@ -353,11 +408,34 @@ pub fn rename_clip(project: &Path, path: &str, name: &str) -> Result<Written, St
         });
     }
     let controllers = controller_texts(project);
+    let versions = versions_on_disk(project, path);
     let moved = move_file(project, path, &new, "clip", &name)?;
     let mut files = moved.files;
+    // Its versions follow it into the new name's folder.
+    let mut renamed = vec![(path.to_owned(), new.clone())];
+    if !versions.is_empty() {
+        let to = versions_folder(&new);
+        std::fs::create_dir_all(project.join(&to))
+            .map_err(|err| format!("renamed, but couldn't move its versions: {err}"))?;
+        for version in versions {
+            let file = version.rsplit('/').next().unwrap_or(&version);
+            let moved_to = format!("{to}/{file}");
+            match move_file(project, &version, &moved_to, "clip", file) {
+                Ok(moved) => {
+                    files.extend(moved.files);
+                    renamed.push((version, moved_to));
+                }
+                Err(err) => return Err(format!("renamed, but couldn't move `{version}`: {err}")),
+            }
+        }
+        let _ = std::fs::remove_dir(project.join(versions_folder(path)));
+    }
     for (controller, before) in controllers {
         update_controller(project, &controller, |clip| {
-            (clip == path).then(|| new.clone())
+            renamed
+                .iter()
+                .find(|(old, _)| old.as_str() == clip)
+                .map(|(_, new)| new.clone())
         })
         .map_err(|err| format!("renamed, but couldn't update `{controller}`: {err}"))?;
         let after = read_text(project, &controller);

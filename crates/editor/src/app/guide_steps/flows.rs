@@ -472,7 +472,6 @@ fn states(flow: &FlowFn, nothing: &dyn Fn() -> Box<dyn Fn(&mut EditorApp)>) {
                 f.select_all();
                 f.type_text("Walker");
             }
-            f.click_in("Add a state for each", window);
             f.rest();
             f.shot(
                 "make",

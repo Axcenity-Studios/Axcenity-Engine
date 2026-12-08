@@ -227,7 +227,9 @@ impl ControllerDoc {
         }
         if ui
             .button(format!("{} condition", icons::PLUS))
-            .on_hover_text("Another thing that must be true")
+            .on_hover_text(
+                "Add something that must also be true to move on, such as Speed > 0.1. Parameters like Speed are values your scripts set.",
+            )
             .clicked()
         {
             match parameters.first() {
@@ -251,9 +253,7 @@ impl ControllerDoc {
         let mut wait = transition.exit_time.is_some();
         if ui
             .checkbox(&mut wait, "Wait for the clip to finish")
-            .on_hover_text(format!(
-                "Only once {from} has played its clip through (its exit time)"
-            ))
+            .on_hover_text(format!("Only once {from} has played its clip through"))
             .changed()
         {
             transition.exit_time = wait.then_some(1.0);
@@ -317,8 +317,16 @@ impl ControllerDoc {
                 }
                 add = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
                 for kind in ParameterKind::ALL {
-                    ui.selectable_value(&mut typing.kind, kind, kind.icon())
-                        .on_hover_text(kind.label());
+                    ui.selectable_value(
+                        &mut typing.kind,
+                        kind,
+                        format!("{} {}", kind.icon(), kind.label()),
+                    )
+                    .on_hover_text(match kind {
+                        ParameterKind::Bool => "On or off, such as IsGrounded",
+                        ParameterKind::Number => "A value, such as Speed",
+                        ParameterKind::Trigger => "Fires once, such as Jump",
+                    });
                 }
             });
             ui.horizontal_wrapped(|ui| {

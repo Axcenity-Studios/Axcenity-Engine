@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "Simpler state machine setup"
+details = "A new state machine starts with one clip instead of a state for every clip. Then play… has a search box and uses a state that already plays the clip instead of copying it. Clicking a clip or rule in the chain shows it in the inspector, and picking a state in the outline while in Logic opens its card there. Labels and hints no longer say \"exit time\", and new parameter types are named."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = [876]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

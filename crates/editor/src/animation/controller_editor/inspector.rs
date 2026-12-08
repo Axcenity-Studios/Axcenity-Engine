@@ -1012,10 +1012,10 @@ impl ControllerDoc {
         if transition.conditions.is_empty() && transition.exit_time.is_none() {
             ui.colored_label(
                 ui.visuals().warn_fg_color,
-                "This never happens: add a condition, or turn on Exit time to go on by itself.",
+                "This never happens: add a condition, or turn on Wait for the clip to move on by itself.",
             );
         } else if transition.conditions.is_empty() {
-            ui.weak("With no conditions, it happens by itself at its exit time.");
+            ui.weak("With no conditions, it moves on by itself once the clip has played through.");
         }
         ui.separator();
         if ui
