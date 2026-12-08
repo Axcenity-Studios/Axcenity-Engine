@@ -609,3 +609,105 @@ fn controller_buttons_record_stop_calibrate_and_save_from_the_headset() {
     assert_eq!(mocap.panel_view(9.6).title, "Saved Take");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// The rest pose with both arms reaching forward and in, the hands
+/// together in front of the chest.
+fn hands_ahead(solver: &Solver) -> Vec<BoneTransform> {
+    let rig = solver.rig();
+    let map = HumanoidMap::detect(&rig.bones);
+    let mut pose = solver.rest_pose();
+    let rest = solver.viewpoints(&pose);
+    let left = Vec3::Y.cross(rest.facing);
+    for (upper, lower, out) in [
+        (HumanBone::LeftUpperArm, HumanBone::LeftLowerArm, left),
+        (HumanBone::RightUpperArm, HumanBone::RightLowerArm, -left),
+    ] {
+        let (bone, elbow) = (map.get(upper).unwrap(), map.get(lower).unwrap());
+        let world = rig.world(&pose);
+        let at = |b: usize| world[b].w_axis.truncate();
+        let along = (at(elbow) - at(bone)).normalize();
+        let wanted = (rest.facing * 0.8 - Vec3::Y * 0.45 - out * 0.4).normalize();
+        let parent = rig.bones[bone]
+            .parent
+            .map_or(Quat::IDENTITY, |p| Quat::from_mat4(&world[p]).normalize());
+        let swing = Quat::from_rotation_arc(along, wanted);
+        pose[bone].rotation = (parent.inverse() * swing * parent * pose[bone].rotation).normalize();
+    }
+    pose
+}
+
+/// The headset's panel shows the character as the editor draws it: its
+/// hands from its eyes and its body in a mirror. Needs a GPU (lavapipe
+/// will do); skipped without one.
+#[test]
+fn the_headset_pictures_draw_the_character() {
+    let instance = axcenity_render::adapters::instance();
+    let Some((device, queue)) =
+        pollster::block_on(axcenity_render::adapters::adapter(&instance, None))
+            .ok()
+            .and_then(|adapter| {
+                pollster::block_on(adapter.request_device(&Default::default())).ok()
+            })
+    else {
+        eprintln!("no GPU: skipped");
+        return;
+    };
+    let (_root, assets, world, body) = character("pictures");
+    let solver = solver_for(&assets, &world, body);
+    let mut mocap = Mocap::default();
+    mocap.follow(&world, &assets, Some(body));
+    let feed = Feed::default();
+    mocap.connect_to(Source::Other(Box::new(feed.clone())));
+    feed.push(frames(&solver, &hands_ahead(&solver), 0.0, 3, 1.0 / 60.0));
+    mocap.update(0.0);
+
+    // The renderer is made on another thread first.
+    let started = std::time::Instant::now();
+    let mut now = 0.0;
+    loop {
+        mocap.stage_preview(&assets, now);
+        if mocap.draw_pictures_with(&assets, &device, &queue, now) {
+            break;
+        }
+        assert!(started.elapsed().as_secs() < 600, "no pictures drawn");
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        now += 0.2;
+    }
+    let (hands, body) = mocap.pictures().unwrap();
+    assert_eq!([hands.width, hands.height], axcenity_xr::hud::HANDS_PICTURE);
+    assert_eq!([body.width, body.height], axcenity_xr::hud::BODY_PICTURE);
+    // Not a blank picture: the character and floor give many colours.
+    let colours = |image: &axcenity_xr::hud::Image| {
+        image
+            .pixels
+            .chunks_exact(4)
+            .map(|px| [px[0] >> 3, px[1] >> 3, px[2] >> 3])
+            .collect::<std::collections::HashSet<_>>()
+            .len()
+    };
+    assert!(colours(&hands) > 40, "hands: {} colours", colours(&hands));
+    assert!(colours(&body) > 40, "body: {} colours", colours(&body));
+    // Too soon for another picture.
+    assert!(!mocap.draw_pictures_with(&assets, &device, &queue, now + 0.01));
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        for (name, image) in [("headset-hands", &hands), ("headset-body", &body)] {
+            image::save_buffer(
+                std::path::Path::new(&folder).join(format!("{name}.png")),
+                &image.pixels,
+                image.width,
+                image.height,
+                image::ColorType::Rgba8,
+            )
+            .unwrap();
+        }
+        let panel = axcenity_xr::hud::draw_panel(&mocap.panel_view(now));
+        image::save_buffer(
+            std::path::Path::new(&folder).join("headset-panel.png"),
+            &panel.pixels,
+            panel.width,
+            panel.height,
+            image::ColorType::Rgba8,
+        )
+        .unwrap();
+    }
+}

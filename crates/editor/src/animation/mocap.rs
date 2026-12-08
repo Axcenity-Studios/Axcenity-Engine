@@ -16,6 +16,7 @@
 mod body;
 mod hands;
 mod inside;
+mod pictures;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -185,6 +186,8 @@ pub(super) struct Mocap {
     /// connecting).
     pub(super) display: bool,
     inside: inside::Inside,
+    /// The character drawn for the headset's panel.
+    pictures: pictures::Pictures,
 }
 
 impl Default for Mocap {
@@ -216,6 +219,7 @@ impl Default for Mocap {
             unscanned: false,
             display: true,
             inside: inside::Inside::default(),
+            pictures: pictures::Pictures::default(),
         }
     }
 }
@@ -347,7 +351,9 @@ impl Mocap {
             self.latest = Some(last.clone());
             if let Some(side) = self.locks.gesture(last, now) {
                 // A failed pinch lock (the hand never seen) just doesn't lock.
-                let _ = self.toggle_lock(side);
+                if let Ok(locked) = self.toggle_lock(side) {
+                    self.inside.lock_notice(side, locked, now);
+                }
             }
         }
         self.read_commands(&frames, now);
@@ -684,7 +690,6 @@ impl Mocap {
         self.follow(world, assets, character);
         self.update(now);
         self.run_commands(project, now, output, actions);
-        self.show_inside(now);
         if self.source.is_some() {
             // Tracking moves the preview every frame.
             ui.ctx().request_repaint();
@@ -741,6 +746,10 @@ impl Mocap {
                 self.overlay(ui, rect, now);
                 self.lock_overlay(ui, rect);
             });
+        // After the preview, so the headset's pictures show this frame's
+        // pose.
+        self.draw_pictures(assets, render_state, now);
+        self.show_inside(now);
         open_clip
     }
 
