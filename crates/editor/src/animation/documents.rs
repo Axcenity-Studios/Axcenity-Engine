@@ -373,7 +373,14 @@ impl AnimationStudio {
                         .as_mut()
                         .is_some_and(|doc| doc.pick_state(&state)) => {}
             Go::OutlineState(state, clip) => {
-                self.go(Go::State(state, clip), project, assets, world, output, actions);
+                self.go(
+                    Go::State(state, clip),
+                    project,
+                    assets,
+                    world,
+                    output,
+                    actions,
+                );
             }
             Go::State(state, clip) => {
                 self.open_subject_clip(project, assets, &clip, subject.as_ref(), world, output);

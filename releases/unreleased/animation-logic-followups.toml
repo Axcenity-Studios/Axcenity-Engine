@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "Then play… takes Enter, new state machines start on a clip"
+details = "Enter in Then play…'s search adds the first match, and the search is empty the next time. A new state machine without a state per clip starts on the model's idle clip (or its first). A long Other states list starts folded, and a linked clip's Start, End and Trim a copy come first in its settings."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

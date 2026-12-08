@@ -421,7 +421,7 @@ impl AnimationStudio {
                                     model_clips.len()
                                 ),
                             )
-                            .on_hover_text("Off, it starts with one clip and you add the next ones with Then play…");
+                            .on_hover_text("Off, it starts with one clip (an idle one if there is) and you add the next ones with Then play…");
                         }
                         ui.checkbox(assign, format!("Use it for {}'s Animator", subject.name));
                     } else {
@@ -442,10 +442,22 @@ impl AnimationStudio {
                     );
                     close |= picked == Some(0);
                     if picked == Some(1) {
+                        // Off, it still starts on one clip (an idle one if
+                        // there is), so the chain has a first clip to follow.
                         let clips = if *with_clips {
                             model_clips.clone()
                         } else {
-                            Vec::new()
+                            model_clips
+                                .iter()
+                                .find(|clip| {
+                                    axcenity_anim::files::clip_name(clip)
+                                        .to_lowercase()
+                                        .contains("idle")
+                                })
+                                .or(model_clips.first())
+                                .cloned()
+                                .into_iter()
+                                .collect()
                         };
                         match store::new_controller(project, name.trim(), &clips) {
                             Ok(written) => {
