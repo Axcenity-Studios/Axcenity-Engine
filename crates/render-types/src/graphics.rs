@@ -992,6 +992,33 @@ impl GraphicsSettings {
         }
     }
 
+    /// These settings as a VR headset draws them (VR play, VR1). Two
+    /// eyes share one renderer, drawn one after the other, so what keeps a
+    /// picture from one draw to the next is off until each eye has its own
+    /// (VR2): temporal anti-aliasing (MSAA 4× in its place), motion blur,
+    /// screen-space reflections and bounce light, and the ray traced
+    /// effects' accumulation. So are the effects of a camera's lens, which
+    /// a headset hasn't got: depth of field, vignette, film grain,
+    /// chromatic aberration and lens flares.
+    pub fn for_headset(&self) -> Self {
+        Self {
+            anti_aliasing: match self.anti_aliasing {
+                Some(AntiAliasing::Taa) | None => Some(AntiAliasing::Msaa4),
+                other => other,
+            },
+            depth_of_field: Some(DepthOfFieldQuality::Off),
+            motion_blur: Some(MotionBlurQuality::Off),
+            vignette: Some(false),
+            film_grain: Some(false),
+            chromatic_aberration: Some(false),
+            lens_flare: Some(false),
+            screen_space_reflections: Some(false),
+            screen_space_gi: Some(false),
+            ray_tracing: Some(false),
+            ..self.clone()
+        }
+    }
+
     /// The settings a machine starts with: [`GraphicsSettings::automatic`].
     pub fn default_for(capabilities: &Capabilities) -> Self {
         Self::automatic(capabilities)

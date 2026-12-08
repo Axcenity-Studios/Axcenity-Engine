@@ -1155,6 +1155,7 @@ dependencies = [
  "axcenity-steam",
  "axcenity-ui",
  "axcenity-workspace-hack",
+ "axcenity-xr",
  "env_logger",
  "log",
  "memory-stats",
@@ -1244,6 +1245,7 @@ name = "axcenity-render"
 version = "0.3.0-alpha.1"
 dependencies = [
  "anyhow",
+ "ash",
  "axcenity-perf-report",
  "axcenity-platform",
  "axcenity-render-types",
@@ -1253,6 +1255,7 @@ dependencies = [
  "glam 0.34.3",
  "glyphon",
  "log",
+ "openxr",
  "pollster 0.4.0",
  "rayon",
  "rustc-hash 2.1.3",

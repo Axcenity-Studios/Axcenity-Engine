@@ -23,6 +23,9 @@ pub struct PlayerInput {
     motion: [f32; 2],
     gamepads: Gamepads,
     pads: PadNavigation,
+    /// Gamepad events from somewhere other than a plugged-in gamepad (a
+    /// VR headset's controllers), waiting for the next poll.
+    other_pads: Vec<InputEvent>,
 }
 
 impl PlayerInput {
@@ -34,6 +37,7 @@ impl PlayerInput {
             motion: [0.0, 0.0],
             gamepads: Gamepads::new(),
             pads: PadNavigation::default(),
+            other_pads: Vec::new(),
         }
     }
 
@@ -48,10 +52,19 @@ impl PlayerInput {
         self.motion[1] += dy;
     }
 
+    /// Gamepad events (`PadButton`, `PadStick`, `PadConnected`...) from a
+    /// device that isn't a plugged-in gamepad: a VR headset's controllers
+    /// (`vr/controllers.rs`). They join the next [`Self::poll_pads`], so
+    /// the UI and the game take them as any gamepad's.
+    pub fn add_pad_events(&mut self, events: Vec<InputEvent>) {
+        self.other_pads.extend(events);
+    }
+
     /// The controllers' input since the last frame, `seconds` ago: what the
     /// UI takes moves focus (the keys returned), and the rest is the game's.
     pub fn poll_pads(&mut self, ui: &UiInteraction, world: &World, seconds: f32) -> Vec<NavKey> {
         let mut events = self.gamepads.poll();
+        events.append(&mut self.other_pads);
         let keys = self.pads.update(ui, world, &self.map, &mut events, seconds);
         for event in events {
             self.push(event);
