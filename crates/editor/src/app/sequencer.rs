@@ -51,6 +51,7 @@ impl EditorApp {
             camera: (position, orientation),
             editable: folder.is_some() && !self.playing(),
         };
+        let elsewhere = self.sequencer.drawn_frame_is(ui.ctx());
         let actions = self.sequencer.show(ui, &scene);
         for action in actions {
             match action {
@@ -61,7 +62,9 @@ impl EditorApp {
             }
         }
         self.flush_sequence(ui.ctx());
-        self.sequencer_opener(ui, &files);
+        if !elsewhere {
+            self.sequencer_opener(ui, &files);
+        }
     }
 
     /// Notes the open sequence as recent, and with none open draws the

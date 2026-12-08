@@ -46,14 +46,11 @@ use eframe::egui;
 
 use crate::animation::object_preview::Focus;
 use crate::animation::property_editor::PropertyDoc;
-use crate::animation::timeline::Timeline;
 use crate::animation::transport;
 use crate::theme::{self, icons};
 
 /// How long a new sequence is, in seconds.
 pub(crate) const NEW_DURATION: f64 = 10.0;
-/// A row of sections' height, in points.
-const ROW: f32 = 22.0;
 /// How close (in points) to a section's end grabs the end.
 const EDGE: f32 = 6.0;
 /// The longest frame the playhead moves by while playing.
@@ -110,19 +107,6 @@ impl Row {
         }
     }
 
-    fn icon(self) -> &'static str {
-        match self {
-            Row::Camera => icons::VIDEO_CAMERA,
-            Row::Environment => icons::CLOUD_SUN,
-            Row::Animation => icons::PERSON_SIMPLE_WALK,
-            Row::Audio => icons::WAVEFORM,
-            Row::Fade => icons::CIRCLE_HALF,
-            Row::Letterbox => icons::FRAME_CORNERS,
-            Row::Subtitle => icons::CHAT_TEXT,
-            Row::Level => icons::STACK,
-        }
-    }
-
     /// Whether its sections are moments, not spans: a camera cut or an
     /// environment key is at one time and lasts until the next.
     pub fn is_point(self) -> bool {
@@ -139,7 +123,7 @@ pub struct Section {
 
 /// What a section's drag moves.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Grab {
+pub enum Grab {
     Body { start: f64, end: f64 },
     Start,
     End,
@@ -195,9 +179,20 @@ pub struct SequenceDoc {
     /// The file as last written (or read).
     written: String,
     pub selected: Option<Section>,
-    drag: Option<(Section, Grab, f64)>,
+    /// What the timeline's drag moves.
+    drag: Option<lanes::Drag>,
+    /// What was right-clicked, for its menu.
+    menu: Option<lanes::Hit>,
     /// Bind new sections by the picked Instance's first tag.
     pub by_tag: bool,
+    /// Select or Cut.
+    pub tool: lanes::Tool,
+    /// Drags jump to edit points nearby.
+    pub snap_edges: bool,
+    /// The time the timeline shows, when zoomed in.
+    pub view: Option<(f64, f64)>,
+    /// Objects whose lanes are unfolded, a lane per property.
+    pub folds: std::collections::BTreeSet<String>,
 }
 
 impl SequenceDoc {
@@ -213,7 +208,12 @@ impl SequenceDoc {
             written,
             selected: None,
             drag: None,
+            menu: None,
             by_tag: false,
+            tool: lanes::Tool::Select,
+            snap_edges: true,
+            view: None,
+            folds: Default::default(),
         }
     }
 
@@ -265,7 +265,7 @@ impl SequenceDoc {
                         .get(i + 1)
                         .map_or(self.duration(), |next| next.time);
                     let label = if cut.camera.is_empty() {
-                        "Own keys".to_owned()
+                        "Camera moves".to_owned()
                     } else {
                         name(&cut.camera)
                     };
@@ -495,6 +495,7 @@ impl SequenceDoc {
                     clip: extra.to_owned(),
                     blend_in: 0.25,
                     blend_out: 0.25,
+                    offset: 0.0,
                 });
                 f.animations.len() - 1
             }
@@ -506,6 +507,7 @@ impl SequenceDoc {
                     start,
                     end,
                     sound: binding,
+                    offset: 0.0,
                 });
                 f.audio.len() - 1
             }
@@ -561,6 +563,111 @@ impl SequenceDoc {
         let section = Section { row, index };
         self.selected = Some(section);
         section
+    }
+
+    /// Whether sections of `row` can be cut in two. The sky's keys name
+    /// presets, so there's no preset half way through a blend, and a
+    /// letterbox's slide is the same at both ends.
+    pub fn can_split(row: Row) -> bool {
+        !matches!(row, Row::Environment | Row::Letterbox)
+    }
+
+    /// Cuts `section` in two at `at`, as a video editor's razor does: the
+    /// second half carries on where the first stopped (a clip or a Sound
+    /// from part way in, a fade from the value it had reached; a shot
+    /// keeps its camera from a new cut). Returns the second half, selected,
+    /// or `None` when `at` isn't inside it or its row can't be cut.
+    pub fn split(&mut self, section: Section, at: f64) -> Option<Section> {
+        let (start, end, _) = self.sections(section.row).get(section.index)?.clone();
+        // Not on (or a hair from) an end: that would make an empty half.
+        if !Self::can_split(section.row) || at <= start + 1e-6 || at >= end - 1e-6 {
+            return None;
+        }
+        let row = section.row;
+        let i = section.index;
+        let index = match row {
+            Row::Camera => {
+                let id = self.new_id("cut");
+                let f = &mut self.file;
+                let camera = f.camera_cuts[i].camera.clone();
+                f.camera_cuts.push(CameraCut {
+                    id: id.clone(),
+                    time: at,
+                    camera,
+                    transition: Default::default(),
+                });
+                f.camera_cuts.sort_by(|a, b| a.time.total_cmp(&b.time));
+                f.camera_cuts.iter().position(|c| c.id == id)?
+            }
+            Row::Animation => {
+                let id = self.new_id("clip");
+                let f = &mut self.file;
+                let first = &mut f.animations[i];
+                let mut second = first.clone();
+                first.end = at;
+                // The halves meet without fading out and back in.
+                first.blend_out = 0.0;
+                second.id = id;
+                second.start = at;
+                second.offset = first.offset + (at - first.start);
+                second.blend_in = 0.0;
+                f.animations.insert(i + 1, second);
+                i + 1
+            }
+            Row::Audio => {
+                let id = self.new_id("sound");
+                let f = &mut self.file;
+                let first = &mut f.audio[i];
+                let mut second = first.clone();
+                first.end = at;
+                second.id = id;
+                second.start = at;
+                second.offset = first.offset + (at - first.start);
+                f.audio.insert(i + 1, second);
+                i + 1
+            }
+            Row::Fade => {
+                let id = self.new_id("fade");
+                let f = &mut self.file;
+                let first = &mut f.fades[i];
+                let share = ((at - first.start) / (first.end - first.start)) as f32;
+                let reached = first.from + (first.to - first.from) * share;
+                let mut second = first.clone();
+                first.end = at;
+                first.to = reached;
+                second.id = id;
+                second.start = at;
+                second.from = reached;
+                f.fades.insert(i + 1, second);
+                i + 1
+            }
+            Row::Subtitle => {
+                let id = self.new_id("line");
+                let f = &mut self.file;
+                let first = &mut f.subtitles[i];
+                let mut second = first.clone();
+                first.end = at;
+                second.id = id;
+                second.start = at;
+                f.subtitles.insert(i + 1, second);
+                i + 1
+            }
+            Row::Level => {
+                let id = self.new_id("level");
+                let f = &mut self.file;
+                let first = &mut f.levels[i];
+                let mut second = first.clone();
+                first.end = at;
+                second.id = id;
+                second.start = at;
+                f.levels.insert(i + 1, second);
+                i + 1
+            }
+            Row::Environment | Row::Letterbox => return None,
+        };
+        let second = Section { row, index };
+        self.selected = Some(second);
+        Some(second)
     }
 
     /// Sets the duration: keys, events and sections past it move to it.
@@ -631,8 +738,9 @@ pub struct Sequencer {
     /// The section's settings collapsed out of the way (they dock on the
     /// right when there's room, as every workspace's settings do).
     pub settings_closed: bool,
-    /// The keys (the bottom panel) collapsed out of the way.
-    pub keys_closed: bool,
+    /// The keys and curves in detail (the bottom panel) shown. Shut at
+    /// first: the timeline's lanes show the keys.
+    pub keys_open: bool,
     /// Show the open sequence in the Scene view.
     pub preview_on: bool,
     new_name: String,
@@ -646,6 +754,11 @@ pub struct Sequencer {
     pub errors: Vec<String>,
     /// Warnings to show once, such as no audio output.
     pub warnings: Vec<String>,
+    /// The frame it was last drawn in, so a second place that shows it in
+    /// the same frame (the Animation tab's Sequencer view beside the
+    /// Sequencer tab) says where it is instead of drawing the same widgets
+    /// and panels twice.
+    drawn_frame: Option<u64>,
 }
 
 impl Sequencer {
@@ -765,10 +878,36 @@ impl Sequencer {
         }
     }
 
+    /// Whether it's been drawn this frame already.
+    pub fn drawn_frame_is(&self, ctx: &egui::Context) -> bool {
+        self.drawn_frame == Some(ctx.cumulative_frame_nr())
+    }
+
+    /// Whether it's already been drawn this frame somewhere else: then
+    /// `ui` gets a line saying so (egui would warn about every widget and
+    /// panel drawn twice).
+    pub fn shown_elsewhere(&mut self, ui: &mut egui::Ui) -> bool {
+        let frame = ui.ctx().cumulative_frame_nr();
+        if self.drawn_frame == Some(frame) {
+            ui.add_space(8.0);
+            ui.weak(theme::with_icon(
+                icons::FILM_SLATE,
+                "The Sequencer is open in its own tab, so it's edited there. Close that tab to \
+                 edit it here instead.",
+            ));
+            return true;
+        }
+        self.drawn_frame = Some(frame);
+        false
+    }
+
     /// Shows the tab. Returns what it asks the editor for, and whether the
     /// open file was changed (to write once the mouse is let go).
     pub fn show(&mut self, ui: &mut egui::Ui, scene: &SequencerScene) -> Vec<SequencerAction> {
         let mut actions = Vec::new();
+        if self.shown_elsewhere(ui) {
+            return actions;
+        }
         // The transport's keys first, before any widget of the tab's can
         // take Space or an arrow.
         if let Some(doc) = &mut self.doc
@@ -834,7 +973,7 @@ impl Sequencer {
         };
         // What's picked is keyed as the preview shows it.
         let shown = self.preview.as_ref().map_or(scene.world, |p| &p.world);
-        // Over the tab, K keys what's picked.
+        // Over the tab, its keys (below) are its own.
         let hovered = ui.rect_contains_pointer(ui.max_rect());
         // Wide enough, the keys dock at the bottom and the picked section's
         // settings on the right, both resizable and collapsible as in every
@@ -843,14 +982,14 @@ impl Sequencer {
         let mut panels = crate::panels::Panels {
             left: false,
             right: !self.settings_closed,
-            bottom: !self.keys_closed,
+            bottom: self.keys_open,
         };
         crate::responsive::toolbar(ui, |ui| {
             if docked {
                 panels.toggles(
                     ui,
                     &[
-                        (crate::panels::Edge::Bottom, "the keys"),
+                        (crate::panels::Edge::Bottom, "the keys and curves"),
                         (crate::panels::Edge::Right, "the section's settings"),
                     ],
                 );
@@ -891,7 +1030,7 @@ impl Sequencer {
                 crate::panels::Edge::Bottom,
                 "sequencer keys",
                 &mut panels.bottom,
-                |ui| keys_area(ui, doc, scene, shown, previewing, hovered),
+                |ui| keys_area(ui, doc, scene, shown),
             );
             crate::panels::panel(
                 ui,
@@ -905,20 +1044,61 @@ impl Sequencer {
                 },
             );
             self.settings_closed = !panels.right;
-            self.keys_closed = !panels.bottom;
+            self.keys_open = panels.bottom;
+            // The lanes scroll on their own; nothing else here does.
             egui::CentralPanel::default().show(ui, |ui| {
-                egui::ScrollArea::vertical()
-                    .id_salt("sequencer sections scroll")
-                    .show(ui, |ui| {
-                        sections_area(ui, doc, scene, &mut self.rate, &mut self.mode, &mut actions)
-                    });
+                sections_area(
+                    ui,
+                    doc,
+                    scene,
+                    previewing,
+                    &mut self.rate,
+                    &mut self.mode,
+                    &mut actions,
+                )
             });
         } else {
-            sections_area(ui, doc, scene, &mut self.rate, &mut self.mode, &mut actions);
+            sections_area(
+                ui,
+                doc,
+                scene,
+                previewing,
+                &mut self.rate,
+                &mut self.mode,
+                &mut actions,
+            );
             ui.separator();
             section_inspector(ui, doc, scene);
             ui.separator();
-            keys_area(ui, doc, scene, shown, previewing, hovered);
+            keys_area(ui, doc, scene, shown);
+        }
+        // Over the tab: C cuts the selected clip at the playhead, Delete
+        // removes it (or the selected keys), K keys what's picked.
+        if hovered && transport::keys_free(ui.ctx()) && scene.editable {
+            use crate::shortcuts::{Action, pressed};
+            let (cut, delete) = ui.input(|input| {
+                (
+                    pressed(input, Action::CutAtPlayhead),
+                    pressed(input, Action::DeleteKeys),
+                )
+            });
+            if cut && let Some(section) = doc.selected {
+                doc.split(section, doc.keys.playhead);
+            }
+            if delete
+                && doc.keys.selected.is_empty()
+                && let Some(section) = doc.selected
+            {
+                doc.delete(section);
+            }
+            if doc.keys.shortcuts(ui)
+                && let Some(focus) = scene
+                    .picked
+                    .as_ref()
+                    .and_then(|picked| picked_focus(shown, picked, doc.by_tag))
+            {
+                doc.keys.key_focus(&focus);
+            }
         }
         actions
     }
@@ -948,6 +1128,7 @@ fn sections_area(
     ui: &mut egui::Ui,
     doc: &mut SequenceDoc,
     scene: &SequencerScene,
+    previewing: bool,
     rate: &mut transport::Rate,
     mode: &mut transport::PlayMode,
     actions: &mut Vec<SequencerAction>,
@@ -974,82 +1155,6 @@ fn sections_area(
         transport::apply_with(&mut doc.keys, mode, &edits, command);
     }
     let range = mode.range.map(|_| mode.bounds(doc.duration()));
-
-    let events: Vec<(f64, String)> = doc
-        .keys
-        .file
-        .events
-        .iter()
-        .map(|e| (e.time, e.name.clone()))
-        .collect();
-    let event_refs: Vec<(f64, &str)> = events.iter().map(|(t, n)| (*t, n.as_str())).collect();
-    let change = Timeline {
-        take_seconds: doc.duration(),
-        frame_rate: doc.keys.fps as f32,
-        start: 0.0,
-        end: doc.duration(),
-        playhead: doc.keys.playhead,
-        events: &event_refs,
-    }
-    .show(ui);
-    if let Some(at) = change.playhead {
-        doc.keys.playhead = at;
-        doc.keys.playing = false;
-    }
-    if let Some((index, at)) = change.moved_event
-        && let Some(event) = doc.keys.file.events.get_mut(index)
-    {
-        event.time = at;
-    }
-    if let Some(index) = change.removed_event
-        && index < doc.keys.file.events.len()
-    {
-        doc.keys.file.events.remove(index);
-    }
-    let strip = ui.min_rect();
-    let left = strip.left() + 6.0;
-    let width = (ui.available_width().max(120.0) - 12.0).max(1.0);
-
-    sections_view(ui, doc, left, width, range);
-    add_menu(ui, doc, scene);
-}
-
-/// The Sequencer's keys: the Key camera and Event buttons over the
-/// property tracks (`shown` is the world the picked thing is keyed from).
-fn keys_area(
-    ui: &mut egui::Ui,
-    doc: &mut SequenceDoc,
-    scene: &SequencerScene,
-    shown: &World,
-    previewing: bool,
-    hovered: bool,
-) {
-    crate::responsive::toolbar(ui, |ui| {
-        if ui
-            .button(format!("{} Key camera", icons::VIDEO_CAMERA))
-            .on_hover_text(
-                "Key the sequence's own camera at the playhead where the Scene view's camera is",
-            )
-            .clicked()
-        {
-            let (position, orientation) = scene.camera;
-            doc.keys.key_focus(&camera_focus(position, orientation));
-        }
-        ui.add_space(6.0);
-        let event = format!("Event{}", doc.keys.file.events.len() + 1);
-        if ui
-            .button(format!("{} Event", icons::FLAG))
-            .on_hover_text("Add an event at the playhead; scripts hear it as EventReached")
-            .clicked()
-        {
-            let time = doc.keys.playhead;
-            doc.keys.file.events.push(ClipEvent { time, name: event });
-            doc.keys
-                .file
-                .events
-                .sort_by(|a, b| a.time.total_cmp(&b.time));
-        }
-    });
     // The preview's Scene view has no tools: say how to change a pose.
     if previewing && scene.editable {
         ui.weak(theme::with_icon(
@@ -1058,12 +1163,23 @@ fn keys_area(
              Preview off to move things, then key them (K).",
         ));
     }
+    // The tools, then Add: what goes on the timeline.
+    crate::responsive::toolbar(ui, |ui| {
+        lanes::tools(ui, doc);
+        ui.separator();
+        add_menu(ui, doc, scene);
+    });
+    lanes::show(ui, doc, range);
+}
+
+/// The Sequencer's keys in detail: the dope sheet and Curves over the
+/// property tracks (`shown` is the world the picked thing is keyed from).
+fn keys_area(ui: &mut egui::Ui, doc: &mut SequenceDoc, scene: &SequencerScene, shown: &World) {
     let focus = scene
         .picked
         .as_ref()
         .and_then(|picked| picked_focus(shown, picked, doc.by_tag));
-    let key = doc.keys.keys(ui, focus.as_ref());
-    if (key || (hovered && doc.keys.shortcuts(ui)))
+    if doc.keys.keys(ui, focus.as_ref())
         && let Some(focus) = &focus
     {
         doc.keys.key_focus(focus);
@@ -1153,270 +1269,153 @@ pub(crate) fn picked_focus(world: &World, picked: &Picked, by_tag: bool) -> Opti
     })
 }
 
-/// The rows of sections, each laid over the timeline's seconds.
-fn sections_view(
-    ui: &mut egui::Ui,
-    doc: &mut SequenceDoc,
-    left: f32,
-    width: f32,
-    range: Option<(f64, f64)>,
-) {
-    let palette = theme::palette(ui.ctx());
-    let duration = doc.duration().max(1e-6);
-    let x_of = |seconds: f64| left + (seconds / duration) as f32 * width;
-    let seconds_at = |x: f32| f64::from((x - left) / width) * duration;
-    let snap = |seconds: f64, fps: f64| ((seconds * fps).round() / fps).clamp(0.0, duration);
-    let fps = doc.keys.fps.max(1.0);
-    for row in Row::ALL {
-        let (rect, response) = ui.allocate_exact_size(
-            egui::vec2(ui.available_width().max(120.0), ROW),
-            egui::Sense::click_and_drag(),
-        );
-        let painter = ui.painter_at(rect);
-        painter.rect_filled(rect.shrink2(egui::vec2(0.0, 1.0)), 3.0, palette.inset);
-        // The play range, shaded behind the sections.
-        if let Some((from, to)) = range {
-            painter.rect_filled(
-                egui::Rect::from_min_max(
-                    egui::pos2(x_of(from), rect.top() + 1.0),
-                    egui::pos2(x_of(to), rect.bottom() - 1.0),
-                ),
-                0.0,
-                palette.accent_soft,
-            );
-        }
-        let sections = doc.sections(row);
-        let mut hit = None;
-        for (index, (start, end, label)) in sections.iter().enumerate() {
-            let section = Section { row, index };
-            let x0 = x_of(*start);
-            let x1 = x_of(*end).max(x0 + 4.0);
-            let bar = egui::Rect::from_min_max(
-                egui::pos2(x0, rect.top() + 3.0),
-                egui::pos2(x1, rect.bottom() - 3.0),
-            );
-            let chosen = doc.selected == Some(section);
-            let fill = if chosen {
-                palette.accent_solid
-            } else {
-                palette.control
-            };
-            painter.rect_filled(bar, 3.0, fill);
-            painter.text(
-                bar.left_center() + egui::vec2(4.0, 0.0),
-                egui::Align2::LEFT_CENTER,
-                label,
-                egui::FontId::proportional(theme::type_scale::SMALL),
-                if chosen {
-                    palette.text_strong
-                } else {
-                    palette.text
-                },
-            );
-            if let Some(pos) = response.interact_pointer_pos()
-                && bar.expand2(egui::vec2(EDGE / 2.0, 0.0)).contains(pos)
-            {
-                hit = Some((section, bar, pos));
-            }
-        }
-        // An environment key, as a tick where its preset is reached: the
-        // bar after it is the blend toward the next.
-        if row == Row::Environment {
-            for (start, _, _) in &sections {
-                painter.rect_filled(
-                    egui::Rect::from_min_max(
-                        egui::pos2(x_of(*start), rect.top() + 2.0),
-                        egui::pos2(x_of(*start) + 2.0, rect.bottom() - 2.0),
-                    ),
-                    0.0,
-                    palette.accent,
-                );
-            }
-        }
-        // A cut's transition, as a line under the cut over the seconds it
-        // takes.
-        if row == Row::Camera {
-            let mut cuts = SequenceFile::new(duration);
-            cuts.camera_cuts.clone_from(&doc.file.camera_cuts);
-            for index in 0..cuts.camera_cuts.len() {
-                if let Some((start, end)) = cuts.transition_span(index) {
-                    painter.rect_filled(
-                        egui::Rect::from_min_max(
-                            egui::pos2(x_of(start), rect.bottom() - 4.0),
-                            egui::pos2(x_of(end), rect.bottom() - 1.0),
-                        ),
-                        1.0,
-                        palette.accent,
-                    );
-                }
-            }
-        }
-        // The row's name, on a chip at its right end.
-        let name = painter.layout_no_wrap(
-            theme::with_icon(row.icon(), row.label()),
-            egui::FontId::proportional(theme::type_scale::CAPTION),
-            palette.text_weak,
-        );
-        let chip = egui::Rect::from_min_size(
-            egui::pos2(
-                rect.right() - name.size().x - 10.0,
-                rect.center().y - name.size().y / 2.0 - 1.0,
-            ),
-            name.size() + egui::vec2(8.0, 2.0),
-        );
-        painter.rect_filled(chip, 3.0, palette.inset);
-        painter.galley(chip.min + egui::vec2(4.0, 1.0), name, palette.text_weak);
-        // The playhead runs through the rows too.
-        let x = x_of(doc.keys.playhead);
-        painter.line_segment(
-            [egui::pos2(x, rect.top()), egui::pos2(x, rect.bottom())],
-            egui::Stroke::new(1.0_f32, palette.accent),
-        );
-        if response.drag_started()
-            && let Some((section, bar, pos)) = hit
-        {
-            let grab = if !row.is_point() && (pos.x - bar.left()).abs() < EDGE {
-                Grab::Start
-            } else if !row.is_point() && (pos.x - bar.right()).abs() < EDGE {
-                Grab::End
-            } else {
-                let (start, end, _) = &sections[section.index];
-                Grab::Body {
-                    start: *start,
-                    end: *end,
-                }
-            };
-            doc.selected = Some(section);
-            doc.drag = Some((section, grab, seconds_at(pos.x)));
-        }
-        if response.dragged()
-            && let Some((section, grab, from)) = doc.drag
-            && section.row == row
-            && let Some(pos) = response.interact_pointer_pos()
-        {
-            let (start, end, _) = doc.sections(row)[section.index].clone();
-            let at = snap(seconds_at(pos.x), fps);
-            match grab {
-                Grab::Body { start: s0, end: e0 } => {
-                    let shift = (at - snap(from, fps)).clamp(-s0, duration - e0);
-                    doc.set_span(section, s0 + shift, e0 + shift);
-                }
-                Grab::Start => doc.set_span(section, at.min(end), end),
-                Grab::End => doc.set_span(section, start, at.max(start)),
-            }
-        }
-        if response.drag_stopped() {
-            doc.drag = None;
-        }
-        if response.clicked() {
-            doc.selected = hit.map(|(section, _, _)| section);
-        }
-    }
-}
-
-/// Add ▸ a section of each row at the playhead, for what's picked.
+/// Add ▸ something at the playhead (bound to what's picked in the
+/// Explorer), then Key camera and Bind by tag. Drawn in a toolbar row.
 fn add_menu(ui: &mut egui::Ui, doc: &mut SequenceDoc, scene: &SequencerScene) {
-    crate::responsive::toolbar(ui, |ui| {
-        let binding = scene
-            .picked
-            .as_ref()
-            .map(|picked| binding_of(picked, doc.by_tag));
-        crate::widgets::menu_button(ui, Some(icons::PLUS), "Add section", |ui| {
-            let picked = binding.clone().unwrap_or_default();
-            let hint = "Select what it binds in the Explorer first";
+    let binding = scene
+        .picked
+        .as_ref()
+        .map(|picked| binding_of(picked, doc.by_tag));
+    crate::widgets::menu_button(ui, Some(icons::PLUS), "Add", |ui| {
+        let picked = binding.clone().unwrap_or_default();
+        let hint = "Select what it binds in the Explorer first";
+        ui.weak("At the playhead:");
+        ui.add_enabled_ui(binding.is_some(), |ui| {
             if ui
-                .button("Camera cut (the selected Camera)")
-                .on_hover_text("From the playhead, the view is the selected Camera's")
+                .button("Camera shot (the selected Camera)")
+                .on_hover_text("From the playhead to the next shot, the view is this Camera's")
+                .on_disabled_hover_text(hint)
                 .clicked()
             {
                 doc.add(Row::Camera, picked.clone(), "");
                 ui.close();
             }
-            if ui
-                .button("Camera cut (own keys)")
-                .on_hover_text("From the playhead, the view follows Key camera's keys")
-                .clicked()
-            {
-                doc.add(Row::Camera, String::new(), "");
-                ui.close();
-            }
-            crate::widgets::menu_button(ui, None, "Environment key", |ui| {
-                for preset in scene.presets {
-                    if ui
-                        .button(preset)
-                        .on_hover_text(
-                            "At the playhead the sky and the weather look like this preset; \
-                             between two keys they blend from one to the next",
-                        )
-                        .clicked()
-                    {
-                        doc.add(Row::Environment, String::new(), preset);
+        });
+        if ui
+            .button("Camera shot (the camera's own moves)")
+            .on_hover_text(
+                "From the playhead, the view follows the moves Key camera keys (Camera moves)",
+            )
+            .clicked()
+        {
+            doc.add(Row::Camera, String::new(), "");
+            ui.close();
+        }
+        if ui
+            .button("Subtitle")
+            .on_hover_text("A line at the bottom of the screen")
+            .clicked()
+        {
+            doc.add(Row::Subtitle, String::new(), "");
+            ui.close();
+        }
+        ui.add_enabled_ui(binding.is_some(), |ui| {
+            crate::widgets::menu_button(ui, None, "Animation", |ui| {
+                if scene.clips.is_empty() {
+                    ui.weak("No clips in the project");
+                }
+                for clip in scene.clips {
+                    if ui.button(axcenity_anim::files::clip_name(clip)).clicked() {
+                        doc.add(Row::Animation, picked.clone(), clip);
                         ui.close();
                     }
                 }
             })
             .response
-            .on_hover_text(
-                "The Environment track: one key sets the time of day, the air, the clouds, \
-                 the weather and the wind together, from a preset. Save your own from the \
-                 Properties panel's Environment presets (with nothing or Lighting selected).",
-            );
-            ui.add_enabled_ui(binding.is_some(), |ui| {
-                crate::widgets::menu_button(ui, None, "Animation", |ui| {
-                    if scene.clips.is_empty() {
-                        ui.weak("No clips in the project");
-                    }
-                    for clip in scene.clips {
-                        if ui.button(axcenity_anim::files::clip_name(clip)).clicked() {
-                            doc.add(Row::Animation, picked.clone(), clip);
-                            ui.close();
-                        }
-                    }
-                })
-                .response
-                .on_disabled_hover_text(hint);
+            .on_hover_text("A clip played on the selected character or Animator")
+            .on_disabled_hover_text(hint);
+            if ui
+                .button("Sound (the selected Sound)")
+                .on_disabled_hover_text(hint)
+                .clicked()
+            {
+                doc.add(Row::Audio, picked.clone(), "");
+                ui.close();
+            }
+        });
+        if ui
+            .button("Fade")
+            .on_hover_text("The screen fades from a color")
+            .clicked()
+        {
+            doc.add(Row::Fade, String::new(), "");
+            ui.close();
+        }
+        if ui
+            .button("Letterbox")
+            .on_hover_text("Black bars at the top and bottom")
+            .clicked()
+        {
+            doc.add(Row::Letterbox, String::new(), "");
+            ui.close();
+        }
+        crate::widgets::menu_button(ui, None, "Sky (environment preset)", |ui| {
+            for preset in scene.presets {
                 if ui
-                    .button("Audio (the selected Sound)")
-                    .on_disabled_hover_text(hint)
+                    .button(preset)
+                    .on_hover_text(
+                        "At the playhead the sky and the weather look like this preset; \
+                         between two keys they blend from one to the next",
+                    )
                     .clicked()
                 {
-                    doc.add(Row::Audio, picked.clone(), "");
+                    doc.add(Row::Environment, String::new(), preset);
                     ui.close();
                 }
-            });
-            if ui.button("Fade").clicked() {
-                doc.add(Row::Fade, String::new(), "");
-                ui.close();
             }
-            if ui.button("Letterbox").clicked() {
-                doc.add(Row::Letterbox, String::new(), "");
-                ui.close();
+        })
+        .response
+        .on_hover_text(
+            "One key sets the time of day, the air, the clouds, the weather and the wind \
+             together, from a preset. Save your own from the Properties panel's Environment \
+             presets (with nothing or Lighting selected).",
+        );
+        crate::widgets::menu_button(ui, None, "Level", |ui| {
+            if scene.levels.is_empty() {
+                ui.weak("No other levels in the project");
             }
-            if ui.button("Subtitle").clicked() {
-                doc.add(Row::Subtitle, String::new(), "");
-                ui.close();
-            }
-            crate::widgets::menu_button(ui, None, "Level", |ui| {
-                if scene.levels.is_empty() {
-                    ui.weak("No other levels in the project");
+            for level in scene.levels {
+                if ui.button(level).clicked() {
+                    doc.add(Row::Level, String::new(), level);
+                    ui.close();
                 }
-                for level in scene.levels {
-                    if ui.button(level).clicked() {
-                        doc.add(Row::Level, String::new(), level);
-                        ui.close();
-                    }
-                }
-            });
+            }
         });
-        let can_tag = scene.picked.as_ref().is_some_and(|p| !p.tags.is_empty());
-        ui.add_enabled(can_tag, egui::Checkbox::new(&mut doc.by_tag, "Bind by tag"))
-            .on_hover_text("New tracks find the selected Instance by its first tag, so prefab copies can be bound")
-            .on_disabled_hover_text("The selected Instance has no tags");
-        match &binding {
-            Some(binding) => ui.weak(format!("Binds {binding}")),
-            None => ui.weak("Select something in the Explorer to bind it"),
-        };
+        if ui
+            .button("Event")
+            .on_hover_text("A named moment; scripts hear it as EventReached")
+            .clicked()
+        {
+            let name = format!("Event{}", doc.keys.file.events.len() + 1);
+            let time = doc.keys.playhead;
+            doc.keys.file.events.push(ClipEvent { time, name });
+            doc.keys
+                .file
+                .events
+                .sort_by(|a, b| a.time.total_cmp(&b.time));
+            ui.close();
+        }
     });
+    if ui
+        .button(theme::with_icon(icons::VIDEO_CAMERA, "Key camera"))
+        .on_hover_text(
+            "Key the sequence's own camera at the playhead where the Scene view's camera is",
+        )
+        .clicked()
+    {
+        let (position, orientation) = scene.camera;
+        doc.keys.key_focus(&camera_focus(position, orientation));
+    }
+    let can_tag = scene.picked.as_ref().is_some_and(|p| !p.tags.is_empty());
+    ui.add_enabled(can_tag, egui::Checkbox::new(&mut doc.by_tag, "Bind by tag"))
+        .on_hover_text(
+            "New tracks find the selected Instance by its first tag, so prefab copies can be bound",
+        )
+        .on_disabled_hover_text("The selected Instance has no tags");
+    match &binding {
+        Some(binding) => ui.weak(format!("Adds for {}", lanes::binding_label(binding))),
+        None => ui.weak("Select something in the Explorer to add it"),
+    };
 }
 
 /// How long a transition is when one is first picked, in seconds.
@@ -1778,6 +1777,8 @@ fn section_inspector(ui: &mut egui::Ui, doc: &mut SequenceDoc, scene: &Sequencer
         doc.set_span(section, start, end);
     }
 }
+
+pub mod lanes;
 
 #[cfg(test)]
 mod tests;

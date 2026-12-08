@@ -21,7 +21,8 @@
 //!   a color.
 //! - **Animation sections**: a clip played on a bound Animator (or the
 //!   Animator inside the bound Instance), blending in and out.
-//! - **Audio sections**: a bound Sound plays from its start for the section.
+//! - **Audio sections**: a bound Sound plays for the section, from where
+//!   the playhead is in it (plus the section's `offset`).
 //! - **Events**: a name, which hosts fire as `EventReached` when passed.
 //! - **UI**: fades, letterbox bars and subtitles (string table keys), drawn
 //!   by a ScreenGui named [`OVERLAY_NAME`] the sequence puts in the
@@ -153,8 +154,9 @@ impl Transition {
 }
 
 /// `clip` (an `*.anim.json` path) played on the Animator bound by
-/// `target` from `start` to `end`, from the clip's start. Its weight rises
-/// over `blend_in` seconds and falls over the last `blend_out`.
+/// `target` from `start` to `end`, from `offset` seconds into the clip (its
+/// start when left out). Its weight rises over `blend_in` seconds and
+/// falls over the last `blend_out`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AnimationSection {
@@ -167,10 +169,16 @@ pub struct AnimationSection {
     pub blend_in: f64,
     #[serde(default)]
     pub blend_out: f64,
+    /// Seconds into the clip where the section starts: the second half of
+    /// a section cut in two carries on where the first stopped. Left out
+    /// of the file at 0, so files from before it read and write as they
+    /// were.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub offset: f64,
 }
 
-/// The Sound bound by `sound` plays from its start at `start` and stops at
-/// `end`.
+/// The Sound bound by `sound` plays at `start`, from `offset` seconds into
+/// it (its start when left out), and stops at `end`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AudioSection {
@@ -178,6 +186,14 @@ pub struct AudioSection {
     pub start: f64,
     pub end: f64,
     pub sound: String,
+    /// Seconds into the Sound where the section starts. Left out at 0.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub offset: f64,
+}
+
+/// Whether a number is 0, so it's left out of the file.
+fn is_zero(n: &f64) -> bool {
+    *n == 0.0
 }
 
 /// The screen covered in `color`, from `from` (0 clear, 1 covered) at
@@ -312,11 +328,21 @@ impl SequenceFile {
                 )));
             }
         }
+        let offset = |what: &str, id: &str, offset: f64| {
+            if !(offset.is_finite() && offset >= 0.0) {
+                return Err(FileError(format!(
+                    "{what} `{id}` starts {offset}s into its clip; it must be a number 0 or more"
+                )));
+            }
+            Ok(())
+        };
         for s in &file.animations {
             inside("animation", &s.id, s.start, s.end)?;
+            offset("animation", &s.id, s.offset)?;
         }
         for s in &file.audio {
             inside("audio section", &s.id, s.start, s.end)?;
+            offset("audio section", &s.id, s.offset)?;
         }
         for s in &file.fades {
             inside("fade", &s.id, s.start, s.end)?;
@@ -583,10 +609,11 @@ pub struct Shot {
     pub field_of_view: f32,
 }
 
-/// A Sound to start from its beginning or stop.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A Sound to start or stop. A started one plays from the seconds given:
+/// where the playhead is in its section, plus the section's offset.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SoundCue {
-    Start(InstanceId),
+    Start(InstanceId, f64),
     Stop(InstanceId),
 }
 
@@ -836,7 +863,7 @@ impl SequenceRun {
                 state.stopping = false;
                 state.speed = 0.0;
                 state.fade = 0.0;
-                state.time = time - section.start;
+                state.time = time - section.start + section.offset;
                 state.weight = weight;
                 state.target_weight = weight;
             } else if state.playing {
@@ -847,7 +874,8 @@ impl SequenceRun {
     }
 
     fn cue_sounds(&mut self, world: &World, time: f64) -> Vec<SoundCue> {
-        let mut wanted = BTreeSet::new();
+        // Each Sound wanted now, and how far into it the playhead is.
+        let mut wanted: HashMap<InstanceId, f64> = HashMap::new();
         for section in &self.file.audio {
             if !(section.start <= time && time < section.end) {
                 continue;
@@ -856,24 +884,25 @@ impl SequenceRun {
                 .filter(|&id| world.get(id).is_some_and(|s| s.class() == ClassName::Sound))
             {
                 Some(sound) => {
-                    wanted.insert(sound);
+                    wanted.insert(sound, time - section.start + section.offset);
                 }
                 None => {
                     self.missing.insert(section.sound.clone());
                 }
             }
         }
+        let wanted_ids: BTreeSet<InstanceId> = wanted.keys().copied().collect();
         let mut cues: Vec<SoundCue> = self
             .sounding
-            .difference(&wanted)
+            .difference(&wanted_ids)
             .map(|&id| SoundCue::Stop(id))
             .collect();
         cues.extend(
-            wanted
+            wanted_ids
                 .difference(&self.sounding)
-                .map(|&id| SoundCue::Start(id)),
+                .map(|&id| SoundCue::Start(id, wanted[&id].max(0.0))),
         );
-        self.sounding = wanted;
+        self.sounding = wanted_ids;
         cues
     }
 

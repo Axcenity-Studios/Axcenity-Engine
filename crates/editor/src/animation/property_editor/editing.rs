@@ -327,7 +327,7 @@ impl PropertyDoc {
 
     /// After keys moved: sorted again, and where a moved key landed on
     /// another, the moved one stays.
-    pub(super) fn tidy(&mut self) {
+    pub(crate) fn tidy(&mut self) {
         for track in &mut self.file.tracks {
             let moved = |key: &PropertyKeyframe| {
                 self.selected.contains(&(track.id.clone(), key.id.clone()))
