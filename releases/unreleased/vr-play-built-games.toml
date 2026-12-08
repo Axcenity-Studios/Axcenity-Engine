@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "player"
+title = "VR: built games play in the headset (a project's VR Headset setting)"
+details = "File ▸ Build Game has a VR Headset setting for the project: Off, Optional or Required. An Optional game plays in a headset when one answers as it starts (your headset's link running: SteamVR, WiVRn, the Quest's Link) and on a monitor otherwise; a Required game waits for a headset, with its window's title saying so. It is the same game program either way: nothing extra to build, and no store launcher needed. Starting a game with --vr or --no-vr overrides the setting. On Linux a headset runtime that is installed but not set as the active one (WiVRn as a Flatpak) is found by itself. A Windows game needs openxr_loader.dll beside it: Build Game copies it when it has it and says so when it doesn't."
+features = ["player.standalone"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

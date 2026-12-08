@@ -482,6 +482,7 @@ fn command_description(command: &Command) -> String {
         Command::RayTracedByDefault => {
             "Start built games with hardware ray tracing on GPUs that can ray trace."
         }
+        Command::BuiltGameVr(vr) => vr.meaning(),
         Command::OpenStylesheet => "Open a UI stylesheet to edit.",
         Command::NewStylesheet => "Make a new UI stylesheet.",
         Command::CheckAssets => {

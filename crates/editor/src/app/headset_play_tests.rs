@@ -160,3 +160,39 @@ fn a_game_playing_can_be_sent_to_the_headset_and_plays_on_without_one() {
     assert_eq!(errors(&app).len(), 1);
     app.stop();
 }
+
+/// File ▸ Build Game's VR Headset entries: the project keeps what is
+/// picked, for its built games (`docs/research/vr-play/README.md`, VR8).
+#[test]
+fn the_build_game_menus_vr_setting_is_kept_in_the_project() {
+    use crate::app::command_palette::Command;
+    use axcenity_project::VrSupport;
+    let folder = crate::app::tests::copy_of_example("touched", "vr-setting");
+    let ctx = crate::theme::test_context();
+    let mut app = EditorApp::new(Some(&folder));
+    frame(&mut app, &ctx);
+    let shown = |app: &EditorApp| app.project.as_ref().map(|project| project.vr);
+    assert_eq!(shown(&app), Some(VrSupport::Off));
+
+    app.run_command(&ctx, Command::BuiltGameVr(VrSupport::Required));
+    assert_eq!(shown(&app), Some(VrSupport::Required));
+    let said = &crate::app::tests::last_line(&app).text;
+    assert!(said.contains("Required"), "{said}");
+    assert!(errors(&app).is_empty(), "{:?}", errors(&app));
+    // On disk at once (Build Game and the player read the manifest), and
+    // there when the project is opened again.
+    let kept = axcenity_project::read_manifest(&folder).unwrap().vr;
+    assert_eq!(kept, VrSupport::Required);
+    drop(app);
+    let mut app = EditorApp::new(Some(&folder));
+    frame(&mut app, &ctx);
+    assert_eq!(shown(&app), Some(VrSupport::Required));
+
+    app.run_command(&ctx, Command::BuiltGameVr(VrSupport::Off));
+    assert_eq!(shown(&app), Some(VrSupport::Off));
+    assert_eq!(
+        axcenity_project::read_manifest(&folder).unwrap().vr,
+        VrSupport::Off
+    );
+    let _ = std::fs::remove_dir_all(folder);
+}

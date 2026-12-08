@@ -24,6 +24,7 @@ mod preload;
 mod replay_view;
 mod splash;
 mod steam;
+mod vr_start;
 // Only Windows and Linux have a headset to place the room for.
 #[cfg_attr(not(any(target_os = "linux", target_os = "windows")), allow(dead_code))]
 mod watch;
@@ -106,7 +107,7 @@ const PIXELS_PER_NOTCH: f32 = 40.0;
 pub const GAME_FILE: &str = "game.axgame";
 pub const USAGE: &str = "usage: axcenity-player [--watch] [--dev] [--host [port] [--lan] [--no-port-map] | --join address:port] [--relay address:port] \
                      [--password text] [--bench frames [--bench-report folder]] [--size WxH] [--quality preset] [--graphics file.json] \
-                     [--replay file] [--vr] \
+                     [--replay file] [--vr | --no-vr] \
                      [project-folder | game.axgame]  (or --version [--json])\n\
                      example: cargo run -p axcenity-player -- crates/samples/projects/part\n\
                      --watch reloads a project folder's changed assets while it plays\n\
@@ -125,7 +126,8 @@ pub const USAGE: &str = "usage: axcenity-player [--watch] [--dev] [--host [port]
                      --replay watches a .replay of the game (Space pauses, Left/Right jump, \
                      Up/Down speed, Tab follows a player)\n\
                      --vr plays in the VR headset (through the system's OpenXR runtime, on Windows \
-                     and Linux), the window showing what the left eye sees";
+                     and Linux), the window showing what the left eye sees; --no-vr plays in the \
+                     window a game that would start in a headset (its VR is Optional or Required)";
 
 /// The player's terrain and draw cache: it groups still parts
 /// (`TerrainCache::set_group_still_parts`, performance PI-16), since
@@ -171,6 +173,20 @@ impl Launch {
             game: None,
             event_loop: None,
         }
+    }
+}
+
+/// The VR runtime [`adopt_installed_vr_runtime`] chose, for the log.
+static ADOPTED_VR_RUNTIME: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// On Linux, when no OpenXR runtime is set as the active one but one is
+/// installed (WiVRn as a Flatpak sets none), uses it for this run, so a
+/// game finds the headset without its player setting anything (VR8).
+/// Nothing is written to their settings. Call it first thing in `main`:
+/// it does nothing once the program has other threads.
+pub fn adopt_installed_vr_runtime() {
+    if let Some(runtime) = vr::adopt_installed_runtime() {
+        let _ = ADOPTED_VR_RUNTIME.set(runtime);
     }
 }
 
@@ -529,7 +545,22 @@ pub fn run(launch: Launch) -> Result<()> {
         );
     }
     app.window_size = arguments.size;
-    app.vr_wanted = arguments.vr;
+    // The game's VR setting, unless the command line says (VR8).
+    app.vr_start = vr_start::vr_start(
+        arguments.vr,
+        arguments.no_vr,
+        project.manifest.vr,
+        arguments.bench.is_some() || arguments.replay.is_some(),
+        vr::HEADSETS_HERE,
+    );
+    if app.vr_start != vr_start::VrStart::Window
+        && let Some(runtime) = ADOPTED_VR_RUNTIME.get()
+    {
+        log::info!(
+            "no OpenXR runtime is set as the active one: using the one installed at {} for this run",
+            runtime.display()
+        );
+    }
     app.fixed_graphics = fixed_graphics;
     app.bench_scene = axcenity_core::bench::scene_name(&project.folder);
     app.bench_report = arguments.bench_report.clone();
@@ -941,8 +972,15 @@ struct App {
     /// request, and how many seconds it may still wait (Phase 80).
     region_waits: Vec<(u64, f64)>,
     window: Option<Arc<Window>>,
-    /// `--vr`: the game is played in a VR headset.
-    vr_wanted: bool,
+    /// What the start does about a VR headset: the game's VR setting,
+    /// or `--vr` and `--no-vr` (`vr_start.rs`).
+    vr_start: vr_start::VrStart,
+    /// Picks the graphics settings for a renderer as it starts; kept so a
+    /// start that waited for a headset can begin again.
+    chooser: Option<window::Chooser>,
+    /// Why a game made for a headset is still waiting for one, as last
+    /// said in the log: said again only when the reason changes.
+    vr_waits_for: Option<String>,
     /// The headset's session, while the game is played in one. Before
     /// `renderer`, so it goes first: its pictures are on the renderer's
     /// device.
@@ -1104,7 +1142,9 @@ impl App {
             terrain: game_terrain_cache(),
             region_waits: Vec::new(),
             window: None,
-            vr_wanted: false,
+            vr_start: vr_start::VrStart::Window,
+            chooser: None,
+            vr_waits_for: None,
             vr: None,
             renderer: None,
             starting: None,

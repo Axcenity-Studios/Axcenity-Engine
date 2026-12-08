@@ -278,6 +278,7 @@ impl EditorApp {
         let show_splash = project.manifest.show_splash;
         let developer_console = project.manifest.developer_console;
         let ray_traced_by_default = project.manifest.ray_traced_by_default;
+        let vr = project.manifest.vr;
         let loading_screen = project.manifest.loading_screen.clone();
         let branding = project.manifest.branding.clone();
         self.profiler.set_budget(project.manifest.memory_budget);
@@ -411,6 +412,7 @@ impl EditorApp {
             show_splash,
             developer_console,
             ray_traced_by_default,
+            vr,
             loading_screen,
             branding,
             input_map: project.input_map,
