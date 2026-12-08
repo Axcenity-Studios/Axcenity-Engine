@@ -67,6 +67,7 @@ mod skin_layers;
 mod skin_pores;
 mod skinning;
 mod specular_energy;
+mod stereo;
 mod streaming;
 mod sun_rays;
 mod surface_shaders;

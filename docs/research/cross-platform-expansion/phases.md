@@ -94,7 +94,7 @@ Total: **M–L** (about seven PRs, two of them small).
 
 ## AXP4: OpenXR PC virtual reality (outline)
 
-**Built on Axcenity XR** ([xr/README.md](../xr/README.md), decision XD5 of 2026-12-07): this phase is XR5. The OpenXR session, tracked frames and headset info come from the `xr` crate (XR1, XR2); AXP4 adds rendering into the headset and play.
+**Built on Axcenity XR** ([xr/README.md](../xr/README.md), decision XD5 of 2026-12-07): this phase is XR5. The OpenXR session, tracked frames and headset info come from the `xr` crate (XR1, XR2); AXP4 adds rendering into the headset and play. Paul approved its plan on 2026-12-08: [VR play](../vr-play/README.md), phases VR1–VR9, which is where its progress is kept (VR1, the spike's scene in the headset from `axcenity-player --vr`, is built; Vulkan through OpenXR on Windows too for now, D5).
 
 **Scope.** A spike first (one PR with measurements): the player renders `part` into an OpenXR swapchain on PC VR at the headset's rate, through wgpu-hal interop (assessment V2). Then: per-eye cameras from AXP1-E, a second history for temporal effects, a **VR preset** (no motion blur, no depth of field, TAA history per eye, render scale from the runtime's recommended size), XR actions bound to the input map, controller poses as `InputObject`s, comfort tools (teleport, snap turn, vignette) as `gameplay` systems, `UserInputService.VREnabled`. Multiview (`Features::MULTIVIEW`) only if two passes measure too slow. Backend per D5.
 
