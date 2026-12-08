@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "A keyed clip's Objects list follows the Explorer"
+details = "The Animation tab's preview and its Objects list now update by themselves when something inside the animated object is added, removed, renamed or replaced in the Explorer or Properties. Tracks follow a renamed object. Tracks of an object that's gone can be moved onto its replacement with Point at…."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = [872]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

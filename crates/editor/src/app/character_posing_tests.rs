@@ -915,3 +915,83 @@ fn an_autoplay_clip_hidden_by_the_state_machine_is_added_as_a_state_and_a_clip_o
     );
     let _ = fs::remove_dir_all(&folder);
 }
+
+/// Paul's pistol swap: a prop the clip keys is deleted in the Explorer and
+/// a new one is put in. The Objects list shows the new one without ↻, and
+/// the old one's tracks can be pointed at it with "Point at…".
+#[test]
+fn a_prop_replaced_in_the_explorer_shows_and_its_tracks_point_at_the_new_one() {
+    let (mut app, model, body, _worn) = character("prop-swap");
+    let old = app.world.create(ClassName::Part).unwrap();
+    app.world.set_name(old, "PistolPreview").unwrap();
+    app.world.set_parent(old, Some(body)).unwrap();
+    app.animate(animatable_of(&app.world, &app.assets, model).unwrap());
+    app.animation
+        .move_in_preview(vec![axcenity_anim::EvaluatedProperty {
+            target: "PistolPreview".into(),
+            property: PropertyName::Position,
+            value: vec![4.0, 1.0, 0.5],
+        }]);
+    assert!(
+        app.animation
+            .open_tracks()
+            .iter()
+            .any(|t| t.target == "PistolPreview")
+    );
+    let ctx = theme::test_context();
+    let clock = std::cell::Cell::new(0.0);
+    let frame = |app: &mut EditorApp, events: Vec<egui::Event>| {
+        let mut output = None;
+        for events in [events, Vec::new()] {
+            clock.set(clock.get() + 0.05);
+            let input = egui::RawInput {
+                time: Some(clock.get()),
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1400.0, 1000.0),
+                )),
+                events,
+                ..Default::default()
+            };
+            output = Some(crate::theme::run(&ctx, input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.animation_pane(ui, None));
+            }));
+        }
+        super::tests::drawn_texts(&output.unwrap())
+    };
+    frame(&mut app, Vec::new());
+
+    // Swapped in the Explorer: the old one deleted, the new one put in.
+    app.world.destroy(old).unwrap();
+    let new = app.world.create(ClassName::Part).unwrap();
+    app.world.set_name(new, "Meshy1911").unwrap();
+    app.world.set_parent(new, Some(body)).unwrap();
+    let texts = frame(&mut app, Vec::new());
+    let at = |texts: &[(String, egui::Pos2)], end: &str| {
+        texts
+            .iter()
+            .find(|(t, _)| t.ends_with(end))
+            .map(|(_, at)| *at)
+            .unwrap_or_else(|| panic!("no {end}: {texts:?}"))
+    };
+    let _ = at(&texts, " Meshy1911");
+    // The old one is listed as gone, with Point at… to move its tracks
+    // (the menu itself is checked on the PC: egui's popups don't open in
+    // this harness).
+    let _ = at(&texts, " PistolPreview");
+    let _ = at(&texts, "Point at…");
+    assert!(
+        app.animation
+            .point_open_clip_at("PistolPreview", "Meshy1911"),
+        "its Position track moves onto the new one"
+    );
+    let targets: Vec<String> = app
+        .animation
+        .open_tracks()
+        .into_iter()
+        .filter(|t| t.property == PropertyName::Position)
+        .map(|t| t.target)
+        .collect();
+    assert_eq!(targets, ["Meshy1911"]);
+    let _ = fs::remove_dir_all(app.project.as_ref().unwrap().folder.clone());
+}

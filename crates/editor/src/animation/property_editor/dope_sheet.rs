@@ -168,19 +168,78 @@ impl PropertyDoc {
             .iter()
             .filter(|t| !shown.contains(&t.id))
             .collect();
+        let mut point = None;
         if !lost.is_empty() {
             ui.add_space(4.0);
-            ui.weak("Not in this object:");
-            for track in lost {
+            ui.weak("Not in this object:").on_hover_text(
+                "Tracks of objects that aren't here (deleted, renamed or replaced in the Explorer)",
+            );
+            // What a gone object's tracks can be pointed at instead: the
+            // objects shown, but not what plays the clip.
+            let objects: Vec<(String, String)> = preview
+                .tree()
+                .into_iter()
+                .filter(|&(id, _)| {
+                    world.get(id).is_some_and(|i| {
+                        !matches!(i.class(), ClassName::Animator | ClassName::Animation)
+                    })
+                })
+                .filter_map(|(id, _)| {
+                    let name = world.get(id)?.name().to_owned();
+                    Some((axcenity_anim::reach_path(world, root, id)?, name))
+                })
+                .collect();
+            let mut targets: Vec<&str> = lost
+                .iter()
+                .filter(|t| t.property != PropertyName::Bone)
+                .map(|t| t.target.as_str())
+                .collect();
+            targets.sort_unstable();
+            targets.dedup();
+            for track in lost.iter().filter(|t| t.property == PropertyName::Bone) {
                 ui.horizontal(|ui| {
                     ui.add_space(6.0);
                     ui.weak(&track.target);
                     self.track_label(ui, track, &mut delete);
                 });
             }
+            for target in targets {
+                ui.horizontal(|ui| {
+                    ui.add_space(6.0);
+                    ui.weak(format!("{} {target}", icons::WARNING));
+                    if !self.read_only {
+                        ui.menu_button(format!("{} Point at…", icons::ARROW_RIGHT), |ui| {
+                            ui.weak("Move its keys onto:");
+                            for (path, name) in &objects {
+                                if ui
+                                    .button(name)
+                                    .on_hover_text(path.as_str())
+                                    .clicked()
+                                {
+                                    point = Some((target.to_owned(), path.clone()));
+                                    ui.close();
+                                }
+                            }
+                        })
+                        .response
+                        .on_hover_text(
+                            "It's gone from here: move its tracks onto another object, such as the part that replaced it",
+                        );
+                    }
+                });
+                for track in lost.iter().filter(|t| t.target == target) {
+                    ui.horizontal(|ui| {
+                        ui.add_space(18.0);
+                        self.track_label(ui, track, &mut delete);
+                    });
+                }
+            }
         }
         if let Some(id) = delete {
             self.delete_track(&id);
+        }
+        if let Some((old, new)) = point {
+            self.point_at(&old, &new);
         }
         picked
     }

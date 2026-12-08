@@ -191,3 +191,48 @@ fn a_face_controls_offers_its_controls_to_key() {
         .unwrap();
     assert_eq!(jaw.value, [0.5]);
 }
+
+/// An edit in the edited world (an object added, renamed, replaced or
+/// removed) is copied into the preview, and the paths that changed are
+/// reported so tracks can follow; nothing changed, nothing is copied.
+#[test]
+fn the_copy_follows_the_edited_world_and_reports_renamed_paths() {
+    let (mut world, door, hinge, panel) = door_world();
+    let mut preview = ObjectPreview::default();
+    preview.follow(&world, Some(door));
+    preview.selected = Some(panel);
+    assert!(preview.sync(&world).is_empty(), "nothing changed");
+
+    // Something elsewhere changed: the copy stays as it was.
+    let elsewhere = world.create(ClassName::Part).unwrap();
+    world
+        .set_parent(elsewhere, Some(world.workspace()))
+        .unwrap();
+    assert!(preview.sync(&world).is_empty());
+
+    // A part added inside the root shows; the selection is kept.
+    let gun = world.create(ClassName::Part).unwrap();
+    world.set_name(gun, "Gun").unwrap();
+    world.set_parent(gun, Some(hinge)).unwrap();
+    assert!(preview.sync(&world).is_empty());
+    assert!(preview.world().is_descendant_of(gun, hinge));
+    assert_eq!(preview.selected, Some(panel));
+
+    // Renamed: its path and the paths under it changed.
+    world.set_name(hinge, "Pivot").unwrap();
+    let mut moved = preview.sync(&world);
+    moved.sort();
+    assert_eq!(
+        moved,
+        [
+            ("Hinge".to_owned(), "Pivot".to_owned()),
+            ("Hinge/Gun".to_owned(), "Pivot/Gun".to_owned()),
+            ("Hinge/Panel".to_owned(), "Pivot/Panel".to_owned()),
+        ]
+    );
+
+    // Removed: gone from the copy too.
+    world.destroy(gun).unwrap();
+    assert!(preview.sync(&world).is_empty());
+    assert!(!preview.world().contains(gun));
+}
