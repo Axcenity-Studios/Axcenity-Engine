@@ -11,7 +11,7 @@ use bytemuck::{Pod, Zeroable};
 use glam::{Quat, Vec3};
 use wgpu::util::DeviceExt;
 
-use super::types::ScenePipeline;
+use super::types::{EyeTurn, ScenePipeline};
 use crate::{Camera, DrawList, LensEffects, Projection, View};
 
 /// One eye of a headset: where it is and how it's turned in the world, and
@@ -77,13 +77,18 @@ impl ScenePipeline {
         let lens = std::mem::replace(&mut list.lens, in_eyes);
         let aspect = size.0 as f32 / size.1.max(1) as f32;
         let mut drawn = Ok(());
-        for (eye, target) in eyes.iter().zip(targets) {
+        // What doesn't depend on where an eye is, the shadow maps above
+        // all, is drawn for the first and kept for the second (`EyeTurn`).
+        let turns = [EyeTurn::First, EyeTurn::Second];
+        for ((eye, target), turn) in eyes.iter().zip(targets).zip(turns) {
             (list.camera, list.view) = eye.camera(flat.0.fov_y_degrees);
+            self.eye = turn;
             drawn = self.draw(list, target, aspect, size);
             if drawn.is_err() {
                 break;
             }
         }
+        self.eye = EyeTurn::Whole;
         (list.camera, list.view) = flat;
         list.ui = ui;
         list.lens = lens;
