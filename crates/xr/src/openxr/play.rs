@@ -26,6 +26,7 @@
 
 use ::openxr as oxr;
 
+use super::play_input::{PlayController, PlayInput};
 use super::{ConnectError, failed, hand, pose, runtime_hint, valid};
 use crate::frame::{Hand, HandSide, Pose};
 
@@ -36,6 +37,7 @@ pub struct PlayHeadset {
     eye_size: (u32, u32),
     blend: oxr::EnvironmentBlendMode,
     hand_tracking: bool,
+    touch_plus: bool,
     runtime: String,
     name: String,
 }
@@ -87,6 +89,9 @@ impl PlayHeadset {
         wanted.khr_vulkan_enable2 = true;
         // The wearer's own hands, where the runtime sees them (VR3).
         wanted.ext_hand_tracking = available.ext_hand_tracking;
+        // Quest 3's controllers, by their own layout where the runtime
+        // has it (VR4).
+        wanted.meta_touch_controller_plus = available.meta_touch_controller_plus;
         let instance = entry
             .create_instance(
                 &oxr::ApplicationInfo {
@@ -143,6 +148,7 @@ impl PlayHeadset {
             eye_size,
             blend,
             hand_tracking,
+            touch_plus: available.meta_touch_controller_plus,
             runtime,
             name,
         })
@@ -235,9 +241,24 @@ impl PlayHeadset {
         } else {
             None
         };
+        // A game is still seen and played from the window's keys when
+        // the controllers can't be set up.
+        let mut notes = Vec::new();
+        let input = match PlayInput::new(&self.instance, &session, self.touch_plus) {
+            Ok((input, refused)) => {
+                notes.extend(refused);
+                Some(input)
+            }
+            Err(err) => {
+                notes.push(format!("no controllers: {err}"));
+                None
+            }
+        };
         Ok(PlaySession {
             eyes,
             hands,
+            input,
+            notes,
             stage,
             head,
             stream,
@@ -284,6 +305,10 @@ pub struct PlayFrame {
     /// expects them when the frame is shown. `None` for a hand it can't
     /// find, and for both on a headset without hand tracking.
     pub hands: [Option<Hand>; 2],
+    /// The controllers, left then right. `None` for a hand that holds
+    /// none, and for both while the wearer's input isn't the game's (the
+    /// runtime's menu is open).
+    pub controllers: [Option<PlayController>; 2],
 }
 
 /// What [`PlaySession::begin_frame`] found.
@@ -303,6 +328,9 @@ pub struct PlaySession {
     // Fields drop in this order: what was made from the session first.
     eyes: [oxr::Swapchain<oxr::Vulkan>; 2],
     hands: Option<[oxr::HandTracker; 2]>,
+    input: Option<PlayInput>,
+    /// What didn't work while starting, for the log.
+    notes: Vec<String>,
     stage: oxr::Space,
     head: oxr::Space,
     stream: oxr::FrameStream<oxr::Vulkan>,
@@ -342,6 +370,20 @@ impl PlaySession {
         self.hands.is_some()
     }
 
+    /// What didn't work while the session started and it goes on
+    /// without (a controller layout the runtime refused): taken once,
+    /// for the log.
+    pub fn take_notes(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.notes)
+    }
+
+    /// Buzzes `side`'s controller for `seconds` at `strength` (0 to 1).
+    pub fn pulse(&self, side: HandSide, seconds: f32, strength: f32) {
+        if let Some(input) = &self.input {
+            input.pulse(&self.session, side, seconds, strength);
+        }
+    }
+
     /// Whether the wearer is in the game: the headset is on and nothing
     /// of the runtime's (its menu) is over it.
     pub fn focused(&self) -> bool {
@@ -370,7 +412,15 @@ impl PlaySession {
             eyes: None,
             pictures: None,
             hands: [None; 2],
+            controllers: [None; 2],
         };
+        // The controllers are read whether or not the frame is drawn: a
+        // button let go while the headset is off must still be let go.
+        if let Some(input) = &self.input
+            && self.focused
+        {
+            frame.controllers = input.read(&self.session, &self.stage, time);
+        }
         if !state.should_render {
             return Ok(PlayStep::Frame(Box::new(frame)));
         }

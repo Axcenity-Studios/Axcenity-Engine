@@ -684,7 +684,12 @@ impl App {
         let Some(vr) = &mut self.vr else {
             return;
         };
-        match vr.begin() {
+        let began = vr.begin();
+        // The controllers, as the game's gamepad: read with the frame the
+        // headset just began, or let go when it began none.
+        let events = vr.input_events();
+        self.input.add_pad_events(events);
+        match began {
             Ok(vr::Step::Frame) => {
                 self.unseen = false;
                 self.frame(event_loop);

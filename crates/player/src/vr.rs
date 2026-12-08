@@ -1,6 +1,6 @@
-//! Playing in a VR headset (`--vr`; VR play, VR1 and VR3): the headset's
-//! session, and where its eyes and the wearer's hands are in the game's
-//! world each frame.
+//! Playing in a VR headset (`--vr`; VR play, VR1, VR3 and VR4): the
+//! headset's session, where its eyes and the wearer's hands are in the
+//! game's world each frame, and its controllers as the game's gamepad.
 //!
 //! The headset is reached through the system's OpenXR runtime (WiVRn,
 //! SteamVR, Meta Quest Link), found at run time, on Windows and Linux.
@@ -22,12 +22,14 @@
 //! camera's keys, a cutscene) carries the room along. Walking and looking
 //! around in the room moves and turns the eyes from there.
 //!
-//! Controllers and the two movement types come in the phases after
+//! The controllers are the game's gamepad (`controllers.rs`). The two
+//! movement types come in the phase after
 //! (`docs/research/vr-play/README.md`).
 
 use axcenity_render::glam::{Quat, Vec3};
 use axcenity_render::{Camera, EyeView};
 
+mod controllers;
 mod hands;
 mod rig;
 
@@ -143,12 +145,14 @@ mod headset {
     use axcenity_assets::Assets;
     use axcenity_character::{Controllers, Standing};
     use axcenity_core::World;
+    use axcenity_core::input::{InputEvent, InputKind};
     use axcenity_render::glam::{Quat, Vec3};
     use axcenity_render::{Capabilities, DrawList, GraphicsSettings, Renderer};
     use axcenity_xr::Pose;
     use axcenity_xr::openxr::{PlayEye, PlayFrame, PlayHeadset, PlaySession, PlayStep};
     use winit::window::Window;
 
+    use super::controllers::{Held, Pad};
     use super::rig::{self, Rig};
     use super::{Centre, Room, RoomEye, hands};
 
@@ -177,6 +181,8 @@ mod headset {
         centre: Option<Centre>,
         /// The head in the room, as last tracked.
         head: Option<Pose>,
+        /// The controllers as the game's gamepad (`controllers.rs`).
+        pad: Pad,
         /// Frames drawn into the headset, and since when they're counted
         /// for the log.
         drawn: u64,
@@ -220,7 +226,7 @@ mod headset {
             settings,
         )
         .context("--vr: the headset's graphics couldn't be set up")?;
-        let session = headset
+        let mut session = headset
             .start(
                 link.session,
                 link.waiter,
@@ -232,7 +238,10 @@ mod headset {
             .context("--vr: the headset's session couldn't start")?;
         renderer.set_eye_pictures(session.swapchains())?;
         if !session.tracks_hands() {
-            log::info!("the VR headset doesn't track bare hands: none are drawn");
+            log::info!("the VR headset doesn't track bare hands: hands show with controllers");
+        }
+        for note in session.take_notes() {
+            log::warn!("VR controllers: {note}");
         }
         Ok((
             renderer,
@@ -242,12 +251,22 @@ mod headset {
                 rig: None,
                 centre: None,
                 head: None,
+                pad: Pad::default(),
                 drawn: 0,
                 counted: (Instant::now(), 0),
                 focused: false,
             },
         ))
     }
+
+    // `controllers.rs` names the buttons without the headset's crate, so
+    // it builds everywhere: the two must agree.
+    const _: () = {
+        use super::controllers::bits;
+        use axcenity_xr::frame::buttons;
+        assert!(bits::PRIMARY == buttons::PRIMARY && bits::SECONDARY == buttons::SECONDARY);
+        assert!(bits::STICK == buttons::THUMBSTICK && bits::MENU == buttons::MENU);
+    };
 
     /// The middle of a standing character's feet, for the renderer's
     /// maths.
@@ -283,6 +302,53 @@ mod headset {
                 PlayStep::Idle => Step::Idle,
                 PlayStep::Ended => Step::Ended,
             })
+        }
+
+        /// What the controllers did since the last frame, as a gamepad's
+        /// events for the game's input (`controllers.rs`). Without a
+        /// frame begun (the headset is off, or its menu has the input)
+        /// everything they held is let go.
+        pub(crate) fn input_events(&mut self) -> Vec<InputEvent> {
+            let controllers = match &self.frame {
+                Some(frame) => frame.controllers.map(|controller| {
+                    controller.map(|controller| Held {
+                        stick: controller.stick,
+                        trigger: controller.trigger,
+                        squeeze: controller.squeeze,
+                        buttons: controller.buttons,
+                    })
+                }),
+                None => [None; 2],
+            };
+            let events = self.pad.events(controllers);
+            for event in &events {
+                match event.kind {
+                    InputKind::PadConnected(_) => {
+                        log::info!("VR controllers are the game's gamepad");
+                    }
+                    InputKind::PadDisconnected(_) => {
+                        log::info!("VR controllers: put down, or the headset has the input");
+                    }
+                    InputKind::PadButton { key, pressed, .. } => log::debug!(
+                        "VR controllers: {key:?} {}",
+                        if pressed { "pressed" } else { "let go" }
+                    ),
+                    _ => {}
+                }
+            }
+            events
+        }
+
+        /// Buzzes the controller in the wearer's left (0) or right (1)
+        /// hand for `seconds` at `strength` (0 to 1).
+        #[allow(dead_code)] // The first to buzz are VR5's teleport and VR6's buttons.
+        pub(crate) fn pulse(&self, hand: usize, seconds: f32, strength: f32) {
+            let side = if hand == 0 {
+                axcenity_xr::HandSide::Left
+            } else {
+                axcenity_xr::HandSide::Right
+            };
+            self.session.pulse(side, seconds, strength);
         }
 
         /// Before the character controllers step: the wearer's own steps
@@ -361,9 +427,25 @@ mod headset {
                     Room::under(&list.camera, centre, floor_level)
                 }
             };
-            for (side, hand) in frame.hands.iter().enumerate() {
-                if let Some(hand) = hand {
-                    let joints = hand.joints.map(|joint| room.place(joint.position));
+            for side in 0..2 {
+                // A hand the headset sees is drawn as it is; one it
+                // doesn't, holding a controller, is drawn holding it.
+                let held = || {
+                    let controller = frame.controllers[side]?;
+                    let grip = controller.grip?;
+                    Some(hands::held_hand(
+                        side,
+                        grip.position,
+                        grip.orientation,
+                        controller.trigger,
+                        controller.squeeze,
+                    ))
+                };
+                let joints = frame.hands[side]
+                    .map(|hand| hand.joints.map(|joint| joint.position))
+                    .or_else(held);
+                if let Some(joints) = joints {
+                    let joints = joints.map(|joint| room.place(joint));
                     list.items.extend(hands::hand_items(&joints, side));
                 }
             }
@@ -441,6 +523,7 @@ mod headset {
     use axcenity_assets::Assets;
     use axcenity_character::{Controllers, Standing};
     use axcenity_core::World;
+    use axcenity_core::input::InputEvent;
     use axcenity_render::glam::{Quat, Vec3};
     use axcenity_render::{Capabilities, DrawList, GraphicsSettings, Renderer};
     use winit::window::Window;
@@ -464,6 +547,10 @@ mod headset {
 
     impl Vr {
         pub(crate) fn begin(&mut self) -> Result<Step> {
+            match *self {}
+        }
+
+        pub(crate) fn input_events(&mut self) -> Vec<InputEvent> {
             match *self {}
         }
 

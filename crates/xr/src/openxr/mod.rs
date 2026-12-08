@@ -43,9 +43,11 @@ use crate::headset::{Headset, HeadsetInfo, Tracks};
 mod display;
 mod gpu;
 mod play;
+mod play_input;
 
 pub use display::Shown;
 pub use play::{PlayEye, PlayFrame, PlayHeadset, PlaySession, PlayStep};
+pub use play_input::PlayController;
 
 /// How often the thread reads the headset.
 const TICK: Duration = Duration::from_micros(11_111);

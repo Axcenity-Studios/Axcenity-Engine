@@ -10,9 +10,11 @@ This is phase XR5 of [Axcenity XR](../xr/README.md) and AXP4 of the [cross-platf
 headset ─ runtime on the PC (WiVRn, SteamVR, Link) ─ OpenXR
    ├─ render::headset   opens the graphics device the runtime asks for, starts the session on it,
    │                    wraps each eye's swapchain pictures (the one new place allowed `unsafe`)
-   ├─ xr::openxr::play  the play session: frame timing, eye poses, swapchains (no renderer)
+   ├─ xr::openxr::play  the play session: frame timing, eye poses, swapchains (no renderer);
+   │                    play_input.rs: the controllers (sticks, triggers, buttons, poses, haptics)
    └─ player::vr        joins them: places the room in the world, draws both eyes each frame
-                        (rig.rs: the room by the character's body; hands.rs: the wearer's hands)
+                        (rig.rs: the room by the character's body; hands.rs: the wearer's hands;
+                        controllers.rs: the controllers as the game's gamepad)
 ```
 
 - A headset's runtime only shows pictures drawn on a graphics device it helped make (`XR_KHR_vulkan_enable2`), so the renderer's device is opened through OpenXR: `render::headset::open` hands the runtime the Vulkan extensions and features wgpu wants, takes the instance and device the runtime makes back, and wraps them as an ordinary `wgpu::Device` through wgpu-hal. Everything after that is the same renderer. Vulkan on Windows too for now (decision D5 of the cross-platform program).
@@ -31,7 +33,7 @@ Each is its own PR, opened in this order.
 | VR1 | The scene in the headset: `axcenity-player --vr`, the device through OpenXR, both eyes drawn, the window mirroring the left eye | `part` shows in the Quest 3 on Fedora (WiVRn) with head tracking at the world's scale |
 | VR2 | Stereo proper: what doesn't depend on the eye done once a frame, not once an eye (the shadow maps, exposure, probes, the frame's count); a stereo test; the headset's settings as its preset. Then, sized by what the Quest measures: culling and posing shared too, and history for each eye, so temporal anti-aliasing and screen-space effects can come back | Both eyes match a mono render from each eye's camera; `part` and the Third Person template miss fewer than 1% of frames over 5 minutes |
 | VR3 | The player rig: the room follows the character's body, the wearer's head is the game's camera, and their tracked hands are drawn (controllers' hands come with VR4's poses) | Walking in the room moves the character; hands show where the wearer's are |
-| VR4 | Input: OpenXR actions made from the input map, controller poses, haptics | A template's actions work from controllers with no script changes |
+| VR4 | Input: the controllers are the game's gamepad, so the input map's gamepad bindings are theirs; controller poses (the hands holding them), haptics | A template's actions work from controllers with no script changes |
 | VR5 | Movement: Teleport (an arc, with the way to face chosen on the stick; blink or dash) and Smooth (head or hand directed); snap or smooth turning; a comfort vignette; left-handed swap | Both move types work in the template and can be switched while playing |
 | VR6 | Game UI in VR: screen UI on a floating panel, a pointer, the game menu's VR page | The game menu can be opened and used in the headset |
 | VR7 | The editor: Play ▸ VR Headset | A project is playtested in the headset from the editor and stops cleanly |
@@ -77,11 +79,38 @@ Each is its own PR, opened in this order.
 - Checked on Monado's remote-controlled headset in the cloud (below). Not yet checked on the Quest.
 - Tests: `character` `tests/wearer.rs` (the body walks, a wall stops it, an edge drops it, the keys go the way the wearer looks); `player` `vr/rig.rs` (the maths, and frames of a head moving about a room against a real character and wall) and `vr/hands.rs` (pieces at the joints at the world's scale, and a rendered picture: `AXCENITY_SNAPSHOTS=<folder>` keeps `vr-hands.png`).
 
+**VR4** (2026-12-08): the controllers play the game.
+
+- The two controllers together are one gamepad to the game (`player::vr::controllers`, gamepad number 200), so everything the input map binds to a gamepad works from them with nothing changed: the default actions, a game's own, a player's rebinds, focus in screen UI, and scripts' `InputBegan` with gamepad key codes.
+
+  | Controller | Gamepad | Default action |
+  | --- | --- | --- |
+  | Left stick | `Thumbstick1` | Move |
+  | Right stick | `Thumbstick2` | Look (does nothing in a headset until VR5's turning) |
+  | Right A, B | `ButtonA`, `ButtonB` | Jump (A) |
+  | Left X, Y | `ButtonX`, `ButtonY` | |
+  | Right, left trigger | `ButtonR2`, `ButtonL2` | Primary (right) |
+  | Right, left grip | `ButtonR1`, `ButtonL1` | |
+  | A stick's click | `ButtonL3`, `ButtonR3` | |
+  | Menu button (the left hand's; the right's where a controller has one there) | `ButtonStart` (`ButtonSelect`) | Menu |
+
+  A trigger or grip is pressed from 0.6 and let go at 0.4. The left stick walks the way the wearer looks, as any gamepad's does since VR3.
+- **Changed from the plan**, which said "OpenXR actions made from the input map". An OpenXR session's actions can't change once they are attached to it, and the input map can (a game adds actions while it runs, a player rebinds them). So the session has one fixed set of actions that reads the controllers themselves (`xr::openxr::play_input`: a stick, a trigger, a grip, four buttons, two poses and a buzz for each hand), and the input map stays the one place bindings live. What the plan wanted from it holds: a template's actions work from controllers with no script changes.
+- Layouts suggested to the runtime: Meta Touch Plus (the Quest 3's, where the runtime has it), Oculus Touch, Valve Index, HTC Vive (its trackpad is the stick), Windows Mixed Reality, and the plain two-button controller every runtime has. A runtime maps anything else onto one of these. A layout the runtime refuses is logged and the rest still work.
+- Controllers are read while the game has the headset's input. When it loses it (the headset's own menu, the headset taken off, the controllers put down for bare hands) everything held is let go and the gamepad disconnects, as an unplugged one does.
+- A hand holding a controller is drawn holding it (`hands::held_hand`): the glove wrapped round the handle at the controller's grip pose, its first finger following the trigger and the other three the grip. A hand the headset sees is still drawn as it is, so putting the controllers down goes back to tracked hands.
+- Haptics: `PlaySession::pulse` buzzes a hand's controller. Nothing calls it yet: VR5's teleport and VR6's buttons are the first, and scripts get it with VR9.
+- Known limits: the menu button opens the game menu, which only the window shows until VR6 (press it again to close it); a game told nothing about VR sees a gamepad, so its hints show gamepad buttons.
+- Checked on Monado's remote-controlled headset in the cloud (below): the controllers connect as the gamepad, the left stick walks the character and takes the view along, A, a stick's click, a trigger and a grip arrive as `ButtonA`, `ButtonL3`, `ButtonR2` and `ButtonL1`, the hands are drawn holding and close with the trigger and grip, and switching the controllers off disconnects the gamepad. Not yet checked on the Quest.
+- Tests: `xr` `openxr/play_input.rs` (the layouts' paths), `player` `vr/controllers.rs` (the events a gamepad would send, the triggers' two thresholds, letting go on disconnect) and `vr/hands.rs` (a fist closes; a held hand wraps the handle on the palm's side for each hand).
+
 ## Testing without a headset
 
 As for [Axcenity XR](../xr/README.md): Ubuntu's `libopenxr-loader1 libopenxr1-monado monado-service mesa-vulkan-drivers xvfb`, then on a virtual display `sleep 900 | XDG_RUNTIME_DIR=/tmp/xdg SIMULATED_ENABLE=1 monado-service` and, with the same `XDG_RUNTIME_DIR` and display, `axcenity-player --vr crates/samples/projects/part`. Monado's own window shows both eyes. A debug build on lavapipe takes minutes to its first frame.
 
 Monado's simulated headset has no hands or controllers. Its remote-controlled devices do (a headset, two controllers, and both hands tracked, held still in front of the wearer): put `{"active": "remote", "remote": {"version": 0, "port": 4242}}` in `~/.config/monado/config_v0.json` and start `monado-service` without `SIMULATED_ENABLE`. VR3's hands were checked this way, with `crates/samples/projects/character`: both eyes show the game from the character's head, its own body left out, the hands where Monado holds them, and holding W in the window walks the character and takes the view along.
+
+The remote-controlled devices are driven over TCP port 4242: Monado sends its `struct r_remote_data` twice on connecting (its starting state, then the latest), and takes the whole struct back each time something changes (sticks, triggers, clicks, whether a controller is on and whether its hand is tracked). The layout is in Monado's `src/xrt/drivers/remote/r_interface.h` and changes between versions, so write the driver against the installed version's source (`apt-get source monado`). VR4's controllers were checked this way. With hand tracking off for a controller, the hand is drawn holding it; Monado holds the controllers level, so the hands hang from the wrist there, which a real controller's tilt doesn't do.
 
 On Fedora with WiVRn as a Flatpak there is no active runtime file, so name it: `XR_RUNTIME_JSON=/var/lib/flatpak/app/io.github.wivrn.wivrn/current/active/files/share/openxr/1/openxr_wivrn.json`. WiVRn answers only once the headset has connected; the window stays up meanwhile and closes normally.
 
