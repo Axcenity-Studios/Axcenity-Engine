@@ -219,21 +219,37 @@ const STARTING_CHECK: Duration = Duration::from_millis(30);
 /// thread is busy that long is "Not Responding" on Windows, ignores its
 /// close button, and on Android would be "isn't responding".
 pub(crate) struct Starting {
-    made: mpsc::Receiver<anyhow::Result<(Renderer, GraphicsSettings)>>,
+    made: mpsc::Receiver<anyhow::Result<Started>>,
     /// A suspend came while it was made: the surface it draws into is gone.
     surface_lost: bool,
     /// And a resume after it: the window has a surface again.
     back: bool,
 }
 
+/// What [`Starting`] makes.
+struct Started {
+    renderer: Renderer,
+    /// The settings picked for the card.
+    settings: GraphicsSettings,
+    /// The headset's session, for a game played in one (`--vr`).
+    vr: Option<vr::Vr>,
+}
+
 impl Starting {
     /// Makes a renderer for `window` on a new thread, with the settings
     /// `settings` picks for the card. The window's surface is made here,
-    /// on the window's own thread, as macOS and iOS need.
+    /// on the window's own thread, as macOS and iOS need. `headset` is
+    /// the game's name for a game played in a VR headset (`--vr`): the
+    /// thread then finds the headset first and makes the renderer on the
+    /// graphics device its runtime asks for.
     fn begin(
         window: &Arc<Window>,
+        headset: Option<String>,
         settings: impl FnOnce(&Capabilities) -> GraphicsSettings + Send + 'static,
     ) -> anyhow::Result<Self> {
+        if let Some(game) = headset {
+            return Self::begin_in_headset(window.clone(), game, settings);
+        }
         let surface = axcenity_render::WindowSurface::new(window.clone())?;
         let size = window.inner_size();
         let (send, made) = mpsc::channel();
@@ -253,7 +269,11 @@ impl Starting {
                         settings
                     },
                 ));
-                let made = renderer.map(|renderer| (renderer, chosen.unwrap_or_default()));
+                let made = renderer.map(|renderer| Started {
+                    renderer,
+                    settings: chosen.unwrap_or_default(),
+                    vr: None,
+                });
                 // The player may have closed meanwhile: nobody to tell.
                 let _ = send.send(made);
             })?;
@@ -264,8 +284,41 @@ impl Starting {
         })
     }
 
+    /// [`Starting::begin`] for a game played in a VR headset. The
+    /// window's surface is made on the thread, after the device: the
+    /// headset's runtime makes the graphics instance a surface belongs
+    /// to, and Windows and Linux let any thread make one.
+    fn begin_in_headset(
+        window: Arc<Window>,
+        game: String,
+        settings: impl FnOnce(&Capabilities) -> GraphicsSettings + Send + 'static,
+    ) -> anyhow::Result<Self> {
+        let (send, made) = mpsc::channel();
+        std::thread::Builder::new()
+            .name("graphics start".to_owned())
+            .spawn(move || {
+                let mut chosen = None;
+                let started = vr::start(window, &game, |capabilities| {
+                    let settings = settings(capabilities);
+                    chosen = Some(settings.clone());
+                    settings
+                });
+                let made = started.map(|(renderer, vr)| Started {
+                    renderer,
+                    settings: chosen.unwrap_or_default(),
+                    vr: Some(vr),
+                });
+                let _ = send.send(made);
+            })?;
+        Ok(Self {
+            made,
+            surface_lost: false,
+            back: false,
+        })
+    }
+
     /// The renderer once it's made (or why it couldn't be), else `None`.
-    fn ready(&self) -> Option<anyhow::Result<(Renderer, GraphicsSettings)>> {
+    fn ready(&self) -> Option<anyhow::Result<Started>> {
         match self.made.try_recv() {
             Ok(made) => Some(made),
             Err(mpsc::TryRecvError::Empty) => None,
@@ -363,7 +416,12 @@ impl ApplicationHandler for App {
                 None => settings,
             }
         };
-        match Starting::begin(&window, settings) {
+        // `--vr`: the game's own name is what the headset's menus show.
+        let headset = self.vr_wanted.then(|| {
+            let name = self.title.strip_suffix(" - Axcenity Player");
+            name.unwrap_or(&self.title).to_owned()
+        });
+        match Starting::begin(&window, headset, settings) {
             Ok(starting) => self.starting = Some(starting),
             Err(err) => return self.fail(event_loop, err),
         }
@@ -530,6 +588,9 @@ impl ApplicationHandler for App {
             }
             // One frame: the host's input first, then the shared schedule
             // (`axcenity_sim`, docs/architecture/frame-loop.md), then render.
+            // In a headset the frames come from its runtime (`vr_frame`),
+            // not from the window's display.
+            WindowEvent::RedrawRequested if self.vr.is_some() => {}
             WindowEvent::RedrawRequested => {
                 // The display asks for a frame: the window is seen.
                 self.unseen = false;
@@ -570,6 +631,9 @@ impl ApplicationHandler for App {
             event_loop.set_control_flow(ControlFlow::WaitUntil(Instant::now() + STARTING_CHECK));
             return;
         }
+        if self.vr.is_some() {
+            return self.vr_frame(event_loop);
+        }
         let (Some(window), Some(renderer)) = (&self.window, &self.renderer) else {
             return;
         };
@@ -607,6 +671,43 @@ impl ApplicationHandler for App {
 }
 
 impl App {
+    /// The next frame of a game played in a VR headset (`--vr`). The
+    /// headset's runtime paces it: beginning its frame waits until the
+    /// runtime wants one, so the loop comes straight back here
+    /// (`ControlFlow::Poll`), where a window's frames wait for a redraw.
+    /// While the headset isn't showing the game (it hasn't started, or is
+    /// shutting down) the game steps undrawn, as behind a hidden window.
+    fn vr_frame(&mut self, event_loop: &ActiveEventLoop) {
+        if self.window.is_none() || self.renderer.is_none() {
+            return;
+        }
+        let Some(vr) = &mut self.vr else {
+            return;
+        };
+        match vr.begin() {
+            Ok(vr::Step::Frame) => {
+                self.unseen = false;
+                self.frame(event_loop);
+                event_loop.set_control_flow(ControlFlow::Poll);
+            }
+            Ok(vr::Step::Idle) => {
+                let now = Instant::now();
+                let due = self.last_frame.map(|started| started + HIDDEN_FRAME);
+                match due.filter(|due| *due > now) {
+                    Some(due) => event_loop.set_control_flow(ControlFlow::WaitUntil(due)),
+                    None => {
+                        // Stepped, not shown.
+                        self.unseen = true;
+                        self.frame(event_loop);
+                        event_loop.set_control_flow(ControlFlow::WaitUntil(now + HIDDEN_FRAME));
+                    }
+                }
+            }
+            Ok(vr::Step::Ended) => event_loop.exit(),
+            Err(err) => self.fail(event_loop, err),
+        }
+    }
+
     /// `AXCENITY_TEST_SUSPEND_EVERY` ([`suspend_every`]): after every so
     /// many frames shown, the same `suspended` and `resumed` a phone sends.
     fn soak_suspend(&mut self, event_loop: &ActiveEventLoop) {
@@ -644,7 +745,10 @@ impl App {
         let (surface_lost, back) = (starting.surface_lost, starting.back);
         self.starting = None;
         let (mut renderer, settings) = match made {
-            Ok(made) => made,
+            Ok(made) => {
+                self.vr = made.vr;
+                (made.renderer, made.settings)
+            }
             Err(err) => {
                 self.fail(event_loop, err);
                 return true;

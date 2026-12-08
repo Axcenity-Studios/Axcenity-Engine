@@ -24,6 +24,9 @@ mod preload;
 mod replay_view;
 mod splash;
 mod steam;
+// Only Windows and Linux have a headset to place the room for.
+#[cfg_attr(not(any(target_os = "linux", target_os = "windows")), allow(dead_code))]
+mod vr;
 mod watch;
 mod window;
 
@@ -102,7 +105,7 @@ const PIXELS_PER_NOTCH: f32 = 40.0;
 pub const GAME_FILE: &str = "game.axgame";
 pub const USAGE: &str = "usage: axcenity-player [--watch] [--dev] [--host [port] [--lan] [--no-port-map] | --join address:port] [--relay address:port] \
                      [--password text] [--bench frames [--bench-report folder]] [--size WxH] [--quality preset] [--graphics file.json] \
-                     [--replay file] \
+                     [--replay file] [--vr] \
                      [project-folder | game.axgame]  (or --version [--json])\n\
                      example: cargo run -p axcenity-player -- crates/samples/projects/part\n\
                      --watch reloads a project folder's changed assets while it plays\n\
@@ -119,7 +122,9 @@ pub const USAGE: &str = "usage: axcenity-player [--watch] [--dev] [--host [port]
                      --graphics draws with the graphics settings in that file (as graphics.json \
                      holds them, including hardware ray tracing) for this run only\n\
                      --replay watches a .replay of the game (Space pauses, Left/Right jump, \
-                     Up/Down speed, Tab follows a player)";
+                     Up/Down speed, Tab follows a player)\n\
+                     --vr plays in the VR headset (through the system's OpenXR runtime, on Windows \
+                     and Linux), the window showing what the left eye sees";
 
 /// The player's terrain and draw cache: it groups still parts
 /// (`TerrainCache::set_group_still_parts`, performance PI-16), since
@@ -523,12 +528,18 @@ pub fn run(launch: Launch) -> Result<()> {
         );
     }
     app.window_size = arguments.size;
+    app.vr_wanted = arguments.vr;
     app.fixed_graphics = fixed_graphics;
     app.bench_scene = axcenity_core::bench::scene_name(&project.folder);
     app.bench_report = arguments.bench_report.clone();
     app.launched = launched;
     app.preload = Some(preload);
-    event_loop.run_app(&mut app)?;
+    let ran = event_loop.run_app(&mut app);
+    // The headset's session ends before the renderer its pictures are on.
+    if let Some(vr) = app.vr.take() {
+        vr.close(app.renderer.as_mut());
+    }
+    ran?;
     // Tell the other players this one is gone.
     app.network
         .disconnect(&mut app.sim.world, &mut app.sim.scripts);
@@ -929,6 +940,12 @@ struct App {
     /// request, and how many seconds it may still wait (Phase 80).
     region_waits: Vec<(u64, f64)>,
     window: Option<Arc<Window>>,
+    /// `--vr`: the game is played in a VR headset.
+    vr_wanted: bool,
+    /// The headset's session, while the game is played in one. Before
+    /// `renderer`, so it goes first: its pictures are on the renderer's
+    /// device.
+    vr: Option<vr::Vr>,
     renderer: Option<Renderer>,
     /// The renderer being made on a thread of its own while the window
     /// keeps answering (`window::Starting`).
@@ -1081,6 +1098,8 @@ impl App {
             terrain: game_terrain_cache(),
             region_waits: Vec::new(),
             window: None,
+            vr_wanted: false,
+            vr: None,
             renderer: None,
             starting: None,
             data_folder: None,
@@ -1696,7 +1715,7 @@ impl App {
             .as_ref()
             .expect("checked at the start of the event")
             .clone();
-        let draw_list = self.frame_draw.take().expect("the draw steps ran");
+        let mut draw_list = self.frame_draw.take().expect("the draw steps ran");
         let waits_for_display = self.pacer.waits_for_display_when(self.focused);
         // `AXCENITY_BENCH_MINIMIZE_AFTER=<frames>`: a benchmark minimizes
         // its window that many frames in, to check a hidden window's
@@ -1716,7 +1735,11 @@ impl App {
         // could wait on it for as long as it's hidden.
         self.redraw_asked_at = None;
         let unseen = self.unseen;
-        let rendered = if unseen {
+        let rendered = if let Some(vr) = &mut self.vr {
+            // Both eyes, and the headset's frame ended (`vr_frame` began
+            // it); the window gets a copy of the left eye.
+            vr.draw(self.renderer.as_mut().expect("checked"), &mut draw_list)
+        } else if unseen {
             Ok(())
         } else {
             self.renderer
@@ -1770,8 +1793,9 @@ impl App {
             .resolution_steering()
             .map_or(renderer.graphics().render_scale, |(scale, _, _)| scale);
         // Dynamic resolution (PI-4) moves the next frame's scale from the
-        // GPU's time and this frame's own work.
-        if shown {
+        // GPU's time and this frame's own work. Not in a headset yet,
+        // where a frame is two draws (VR2).
+        if shown && self.vr.is_none() {
             let work = watch
                 .total()
                 .saturating_sub(blocked)

@@ -67,6 +67,7 @@ mod decals;
 mod depth_start;
 mod encoders;
 mod environment;
+mod eyes;
 mod fog;
 mod foliage;
 mod gpu;
@@ -121,6 +122,7 @@ mod water;
 #[cfg(test)]
 use crate::draw_list::{ChannelMap, MeshSource};
 use culling::{Bounds, Frustum, Reach, ShadowView};
+pub use eyes::EyeView;
 #[cfg(test)]
 use glam::Vec3;
 #[cfg(test)]
@@ -182,6 +184,10 @@ pub struct Renderer {
     /// How long the startup pipelines took to build.
     pipelines_ms: f64,
     frames_drawn: u32,
+    /// Only a renderer made for a VR headset ([`Renderer::on_headset`]):
+    /// the headset's pictures. The scene is then drawn at their size, by
+    /// [`Renderer::render_eyes`], and the window shows a copy of one eye.
+    eyes: Option<eyes::EyeTargets>,
 }
 
 /// The frames after which the window's renderer saves its pipeline cache:
@@ -497,6 +503,36 @@ impl WindowSurface {
     }
 }
 
+/// An open graphics device and what it was opened from.
+struct Opened {
+    instance: wgpu::Instance,
+    adapter: wgpu::Adapter,
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+}
+
+/// What a renderer's device is opened with on `adapter`'s card.
+fn device_descriptor(adapter: &wgpu::Adapter) -> wgpu::DeviceDescriptor<'static> {
+    let mut descriptor = wgpu::DeviceDescriptor {
+        label: Some("axcenity device"),
+        // Cooked textures go up as BC7 where the GPU reads it
+        // (every desktop GPU); otherwise they're decoded. Timestamps
+        // are asked for where the GPU has them, for the frame-rate
+        // readout and `--bench`; frames are only timed while
+        // `set_gpu_timing` is on.
+        required_features: adapter.features()
+            & (wgpu::Features::TEXTURE_COMPRESSION_BC
+                | wgpu::Features::TIMESTAMP_QUERY
+                | wgpu::Features::TIMESTAMP_QUERY_INSIDE_PASSES),
+        ..Default::default()
+    };
+    // Hardware ray tracing where the GPU has it, for the optional ray
+    // traced effects.
+    crate::adapters::with_ray_queries(adapter, &mut descriptor);
+    crate::pipeline_cache::with_pipeline_cache(adapter, &mut descriptor);
+    descriptor
+}
+
 impl Renderer {
     /// Sets up the GPU to draw into `target`, which is usually a window.
     /// `width` and `height` are the target's size in physical pixels.
@@ -536,24 +572,7 @@ impl Renderer {
             adapter.get_info(),
             starting.elapsed().as_millis()
         );
-
-        let mut descriptor = wgpu::DeviceDescriptor {
-            label: Some("axcenity device"),
-            // Cooked textures go up as BC7 where the GPU reads it
-            // (every desktop GPU); otherwise they're decoded. Timestamps
-            // are asked for where the GPU has them, for the frame-rate
-            // readout and `--bench`; frames are only timed while
-            // `set_gpu_timing` is on.
-            required_features: adapter.features()
-                & (wgpu::Features::TEXTURE_COMPRESSION_BC
-                    | wgpu::Features::TIMESTAMP_QUERY
-                    | wgpu::Features::TIMESTAMP_QUERY_INSIDE_PASSES),
-            ..Default::default()
-        };
-        // Hardware ray tracing where the GPU has it, for the optional ray
-        // traced effects.
-        crate::adapters::with_ray_queries(&adapter, &mut descriptor);
-        crate::pipeline_cache::with_pipeline_cache(&adapter, &mut descriptor);
+        let descriptor = device_descriptor(&adapter);
         let (device, queue) = adapter
             .request_device(&descriptor)
             .await
@@ -563,49 +582,177 @@ impl Renderer {
             "graphics device open {} ms since the instance",
             starting.elapsed().as_millis()
         );
+        Self::with_device(
+            Opened {
+                instance,
+                adapter,
+                device,
+                queue,
+            },
+            Some(surface),
+            (width, height),
+            None,
+            settings,
+        )
+    }
 
+    /// Sets up the GPU to draw into a VR headset: opens the graphics
+    /// device the headset's OpenXR runtime asks for (`xr` and `system`
+    /// are the host's instance and headset), starts a session on it,
+    /// and makes every pipeline for pictures of `eye_size` pixels an eye.
+    /// `target` (usually a window, `width` × `height` physical pixels)
+    /// shows a copy of the left eye, when the headset's graphics card can
+    /// draw to it. `settings` picks the settings to start with, drawn as
+    /// [`GraphicsSettings::for_headset`] makes them.
+    ///
+    /// The host makes each eye's swapchain on the session it gets back
+    /// (in [`HeadsetLink::format`], `eye_size`, one layer, usable as a
+    /// colour target and sampled) and hands them to
+    /// [`Renderer::set_eye_pictures`]; each frame it then calls
+    /// [`Renderer::render_eyes`]. Can run on any thread on Windows and
+    /// Linux, and can take as long as [`Renderer::on_surface`].
+    ///
+    /// [`HeadsetLink::format`]: crate::headset::HeadsetLink::format
+    #[cfg(feature = "openxr")]
+    pub fn on_headset(
+        target: impl Into<wgpu::SurfaceTarget<'static>>,
+        (width, height): (u32, u32),
+        xr: &openxr::Instance,
+        system: openxr::SystemId,
+        eye_size: (u32, u32),
+        settings: impl FnOnce(&Capabilities) -> GraphicsSettings,
+    ) -> Result<(Self, crate::headset::HeadsetLink)> {
+        let starting = std::time::Instant::now();
+        let crate::headset::HeadsetGraphics {
+            instance,
+            adapter,
+            device,
+            queue,
+            link,
+            format,
+        } = crate::headset::open(xr, system, device_descriptor)?;
+        crate::adapters::watch_device(&device, "renderer");
+        log::info!(
+            "using the headset's graphics adapter: {:?} ({} ms)",
+            adapter.get_info(),
+            starting.elapsed().as_millis()
+        );
+        // The window's copy is a nicety: a card that can't draw to the
+        // window (a headset on a second card) still plays.
+        let surface = match instance.create_surface(target) {
+            Ok(surface) if adapter.is_surface_supported(&surface) => Some(surface),
+            Ok(_) => {
+                log::warn!("the headset's graphics card can't draw to the window: no mirror");
+                None
+            }
+            Err(err) => {
+                log::warn!("no drawing surface for the window ({err}): no mirror");
+                None
+            }
+        };
+        let renderer = Self::with_device(
+            Opened {
+                instance,
+                adapter,
+                device,
+                queue,
+            },
+            surface,
+            (width, height),
+            Some((format, eye_size)),
+            |capabilities| settings(capabilities).for_headset(),
+        )?;
+        Ok((renderer, link))
+    }
+
+    /// The rest of setting up, on an open device: the window's surface
+    /// (`None` for a headset with no mirror) and every pipeline. `eyes` is
+    /// a headset's picture format and size, which the scene is then drawn
+    /// in; else it's drawn in the surface's.
+    fn with_device(
+        opened: Opened,
+        surface: Option<wgpu::Surface<'static>>,
+        (width, height): (u32, u32),
+        eyes: Option<(wgpu::TextureFormat, (u32, u32))>,
+        settings: impl FnOnce(&Capabilities) -> GraphicsSettings,
+    ) -> Result<Self> {
+        let Opened {
+            instance,
+            adapter,
+            device,
+            queue,
+        } = opened;
         let (width, height) = drawable_size(width, height).unwrap_or((1, 1));
-        let mut config = surface
-            .get_default_config(&adapter, width, height)
-            .context("the graphics card cannot draw to this window")?;
-        // An sRGB surface converts the shader's linear colors for the screen.
-        let formats = surface.get_capabilities(&adapter).formats;
-        match formats.iter().find(|format| format.is_srgb()) {
-            Some(&format) => config.format = format,
-            None => log::warn!(
-                "no sRGB surface format available ({formats:?}); colors will look too dark"
-            ),
+        let mut config = match &surface {
+            Some(surface) => surface
+                .get_default_config(&adapter, width, height)
+                .context("the graphics card cannot draw to this window")?,
+            // Never configured: there's no surface to draw to.
+            None => wgpu::SurfaceConfiguration {
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                format: wgpu::TextureFormat::Bgra8UnormSrgb,
+                color_space: wgpu::SurfaceColorSpace::default(),
+                width,
+                height,
+                present_mode: wgpu::PresentMode::AutoNoVsync,
+                desired_maximum_frame_latency: 2,
+                alpha_mode: wgpu::CompositeAlphaMode::Auto,
+                view_formats: Vec::new(),
+            },
+        };
+        if let Some(surface) = &surface {
+            // An sRGB surface converts the shader's linear colors for the screen.
+            let formats = surface.get_capabilities(&adapter).formats;
+            match formats.iter().find(|format| format.is_srgb()) {
+                Some(&format) => config.format = format,
+                None => log::warn!(
+                    "no sRGB surface format available ({formats:?}); colors will look too dark"
+                ),
+            }
+            // `AXCENITY_VSYNC=off` draws as fast as the GPU can (no wait for the
+            // display), for benchmarks such as the cross-engine XB10k scene. A
+            // headset's frames are paced by its runtime: waiting for the
+            // monitor too would hold them to the monitor's rate.
+            if eyes.is_some() || vsync_off(std::env::var("AXCENITY_VSYNC").ok().as_deref()) {
+                config.present_mode = wgpu::PresentMode::AutoNoVsync;
+            }
+            surface.configure(&device, &config);
         }
-        // `AXCENITY_VSYNC=off` draws as fast as the GPU can (no wait for the
-        // display), for benchmarks such as the cross-engine XB10k scene.
-        if vsync_off(std::env::var("AXCENITY_VSYNC").ok().as_deref()) {
-            config.present_mode = wgpu::PresentMode::AutoNoVsync;
-        }
-        surface.configure(&device, &config);
         let capabilities = read_capabilities(&device, Some(&adapter.get_info()));
         let gpu = crate::gpu_report(&adapter);
         let pipeline_cache =
             crate::pipeline_cache::DiskPipelineCache::open(&device, &adapter.get_info());
         let building = std::time::Instant::now();
         let settings = settings(&capabilities);
+        let (scene_format, (scene_width, scene_height)) =
+            eyes.unwrap_or((config.format, (width, height)));
+        let eyes = eyes.map(|(format, size)| eyes::EyeTargets {
+            size,
+            format,
+            views: [Vec::new(), Vec::new()],
+            mirror: surface
+                .is_some()
+                .then(|| eyes::Mirror::new(&device, config.format)),
+        });
         let mut scene = ScenePipeline::new(
             device,
             queue,
-            config.format,
-            width,
-            height,
+            scene_format,
+            scene_width,
+            scene_height,
             capabilities,
             settings,
         );
         scene.time_gpu = false;
         // A window's frames are shown: never more than one waiting behind
         // the one the GPU draws (`TextureRenderer::set_one_frame_ahead`).
-        scene.one_frame_ahead = true;
+        // A headset's runtime paces its frames itself.
+        scene.one_frame_ahead = eyes.is_none();
         let pipelines_ms = building.elapsed().as_secs_f64() * 1000.0;
         log::info!("graphics pipelines ready in {pipelines_ms:.0} ms");
 
         Ok(Self {
-            surface: Some(surface),
+            surface,
             instance,
             adapter,
             minimized: false,
@@ -617,6 +764,7 @@ impl Renderer {
             pipeline_cache,
             pipelines_ms,
             frames_drawn: 0,
+            eyes,
         })
     }
 
@@ -716,6 +864,9 @@ impl Renderer {
     /// default), or shows frames as soon as they're drawn. `--bench` turns
     /// it off so frame times are the engine's, not the display's.
     pub fn set_vsync(&mut self, on: bool) {
+        // A headset's runtime paces its frames; the window's copy never
+        // waits for the monitor.
+        let on = on && self.eyes.is_none();
         let mode = if on {
             wgpu::PresentMode::AutoVsync
         } else {
@@ -806,7 +957,10 @@ impl Renderer {
         if let Some(surface) = &self.surface {
             surface.configure(&self.scene.device, &self.config);
         }
-        self.scene.resize(width, height);
+        // A headset's scene is its eyes' size, whatever the window's.
+        if self.eyes.is_none() {
+            self.scene.resize(width, height);
+        }
     }
 
     /// Lets go of the window's surface, keeping the device, pipelines and
@@ -871,9 +1025,15 @@ impl Renderer {
         &self.scene.capabilities
     }
 
-    /// Uses `settings` from the next frame (see [`GraphicsSettings::effective`]).
+    /// Uses `settings` from the next frame (see [`GraphicsSettings::effective`]),
+    /// as [`GraphicsSettings::for_headset`] makes them in a headset's
+    /// renderer.
     pub fn set_graphics(&mut self, settings: &GraphicsSettings) {
-        self.scene.set_graphics(settings);
+        if self.eyes.is_some() {
+            self.scene.set_graphics(&settings.for_headset());
+        } else {
+            self.scene.set_graphics(settings);
+        }
     }
 
     /// While on (world streaming, Phase 80), meshes and color textures not
@@ -941,6 +1101,12 @@ impl Renderer {
     /// `winit`'s `Window::pre_present_notify`).
     pub fn render(&mut self, list: &DrawList, before_present: impl FnOnce()) -> Result<()> {
         self.hidden = true;
+        // A headset's renderer draws eyes (`render_eyes`): its pipelines
+        // are for their pictures, not the window's.
+        if self.eyes.is_some() {
+            self.present_wait = Duration::ZERO;
+            return Ok(());
+        }
         let Some(surface) = self.surface.as_ref().filter(|_| !self.minimized) else {
             self.present_wait = Duration::ZERO;
             return Ok(());
@@ -990,6 +1156,139 @@ impl Renderer {
             self.save_pipeline_cache();
         }
         Ok(())
+    }
+}
+
+impl Renderer {
+    /// Whether this renderer draws into a VR headset
+    /// ([`Renderer::on_headset`]).
+    pub fn for_headset(&self) -> bool {
+        self.eyes.is_some()
+    }
+
+    /// The size of each eye's picture in pixels, for a headset's renderer.
+    pub fn eye_size(&self) -> Option<(u32, u32)> {
+        self.eyes.as_ref().map(|eyes| eyes.size)
+    }
+
+    /// The pictures of each eye's swapchain (left, then right), made by
+    /// the host on the session [`Renderer::on_headset`] gave it, in that
+    /// link's format and at the eye size asked for there: what
+    /// [`Renderer::render_eyes`] draws into. Call
+    /// [`Renderer::forget_eye_pictures`] before the swapchains go.
+    #[cfg(feature = "openxr")]
+    pub fn set_eye_pictures(
+        &mut self,
+        swapchains: [&openxr::Swapchain<openxr::Vulkan>; 2],
+    ) -> Result<()> {
+        let eyes = self
+            .eyes
+            .as_mut()
+            .context("this renderer wasn't made for a headset")?;
+        for (views, swapchain) in eyes.views.iter_mut().zip(swapchains) {
+            *views = crate::headset::eye_textures(
+                &self.scene.device,
+                swapchain,
+                eyes.format,
+                eyes.size,
+            )?
+            .iter()
+            .map(|texture| texture.create_view(&wgpu::TextureViewDescriptor::default()))
+            .collect();
+        }
+        Ok(())
+    }
+
+    /// Lets go of the headset's pictures, once the GPU has finished with
+    /// them: before the host ends the session or its swapchains.
+    pub fn forget_eye_pictures(&mut self) {
+        if let Some(eyes) = &mut self.eyes {
+            let _ = self.scene.device.poll(wgpu::PollType::wait_indefinitely());
+            eyes.views = [Vec::new(), Vec::new()];
+            let _ = self.scene.device.poll(wgpu::PollType::wait_indefinitely());
+        }
+    }
+
+    /// Draws one frame into a headset: `list` from each of `eyes` (left,
+    /// then right) into picture `pictures[eye]` of that eye's swapchain,
+    /// which the host has acquired and waited for, and a copy of the left
+    /// eye into the window. The list's own camera, its screen UI and its
+    /// lens effects aren't drawn (`list` is given back as it came). The
+    /// work is on its way to the GPU when this returns, so the host can
+    /// release the pictures and end the headset's frame.
+    pub fn render_eyes(
+        &mut self,
+        list: &mut DrawList,
+        eyes: &[EyeView; 2],
+        pictures: [usize; 2],
+    ) -> Result<()> {
+        self.hidden = true;
+        self.present_wait = Duration::ZERO;
+        let targets = self
+            .eyes
+            .as_ref()
+            .context("this renderer wasn't made for a headset")?;
+        let (Some(left), Some(right)) = (
+            targets.views[0].get(pictures[0]),
+            targets.views[1].get(pictures[1]),
+        ) else {
+            anyhow::bail!("the headset handed out a picture the renderer wasn't given");
+        };
+        self.scene
+            .draw_eyes(list, eyes, [left, right], targets.size)?;
+        self.hidden = false;
+        self.frames_drawn = self.frames_drawn.saturating_add(1);
+        if SAVE_PIPELINES_AFTER.contains(&self.frames_drawn) {
+            self.save_pipeline_cache();
+        }
+        self.mirror(pictures[0]);
+        Ok(())
+    }
+
+    /// Shows the left eye's `picture` in the window, when there is one to
+    /// show it in. A frame the window can't take is skipped: the headset's
+    /// frames never wait for the desktop's.
+    fn mirror(&mut self, picture: usize) {
+        let Some(targets) = &self.eyes else {
+            return;
+        };
+        let (Some(mirror), Some(surface), Some(eye)) = (
+            &targets.mirror,
+            self.surface.as_ref().filter(|_| !self.minimized),
+            targets.views[0].get(picture),
+        ) else {
+            return;
+        };
+        let acquiring = std::time::Instant::now();
+        let frame = match surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(frame)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
+            wgpu::CurrentSurfaceTexture::Lost | wgpu::CurrentSurfaceTexture::Outdated => {
+                surface.configure(&self.scene.device, &self.config);
+                return;
+            }
+            _ => return,
+        };
+        let window = frame
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        let mut encoder =
+            self.scene
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                    label: Some("headset mirror"),
+                });
+        mirror.draw(
+            &self.scene.device,
+            &mut encoder,
+            eye,
+            targets.size,
+            &window,
+            (self.config.width, self.config.height),
+        );
+        self.scene.queue.submit([encoder.finish()]);
+        self.scene.queue.present(frame);
+        self.present_wait = acquiring.elapsed();
     }
 }
 
