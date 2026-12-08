@@ -107,5 +107,5 @@ fn hand(solver: &Solver, world: &[Mat4], side: HandSide) -> Option<Hand> {
             .bone(HumanBone::Finger(side_role, digit, Segment::Proximal))
             .is_some()
     };
-    (has(Digit::Index) && has(Digit::Middle) && has(Digit::Little)).then_some(Hand { joints })
+    (has(Digit::Index) && has(Digit::Middle) && has(Digit::Little)).then_some(Hand::new(joints))
 }

@@ -26,10 +26,35 @@ impl Pose {
             orientation,
         }
     }
+
+    /// `other` (given relative to this pose) in this pose's space.
+    pub fn then(&self, other: &Pose) -> Pose {
+        Pose {
+            position: self.position + self.orientation * other.position,
+            orientation: (self.orientation * other.orientation).normalize(),
+        }
+    }
+
+    /// The pose that undoes this one: `p.inverse().then(&p)` is the identity.
+    pub fn inverse(&self) -> Pose {
+        let turn = self.orientation.inverse();
+        Pose {
+            position: turn * -self.position,
+            orientation: turn,
+        }
+    }
+
+    /// Between this pose and `other`, `t` from 0 to 1.
+    pub fn lerp(&self, other: &Pose, t: f32) -> Pose {
+        Pose {
+            position: self.position.lerp(other.position, t),
+            orientation: self.orientation.slerp(other.orientation, t).normalize(),
+        }
+    }
 }
 
 /// Which hand: left first, as everywhere in this crate (`[left, right]`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum HandSide {
     Left,
     Right,
@@ -42,6 +67,20 @@ impl HandSide {
         match self {
             HandSide::Left => 0,
             HandSide::Right => 1,
+        }
+    }
+
+    pub fn other(self) -> Self {
+        match self {
+            HandSide::Left => HandSide::Right,
+            HandSide::Right => HandSide::Left,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            HandSide::Left => "Left",
+            HandSide::Right => "Right",
         }
     }
 }
@@ -91,9 +130,44 @@ pub const HAND_JOINTS: usize = 26;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hand {
     pub joints: [Pose; HAND_JOINTS],
+    /// Which joints the headset really sees this moment, a bit each
+    /// (`1 << joint`). A joint it doesn't see is the runtime's guess:
+    /// OpenXR marks a location *valid* but not *tracked* when it keeps
+    /// reporting a hand that's out of the cameras' view.
+    pub tracked: u32,
 }
 
+/// Every joint of a hand tracked: [`Hand::tracked`] for a hand seen whole.
+pub const ALL_JOINTS: u32 = (1 << HAND_JOINTS) - 1;
+
 impl Hand {
+    /// A hand with every joint tracked.
+    pub fn new(joints: [Pose; HAND_JOINTS]) -> Self {
+        Self {
+            joints,
+            tracked: ALL_JOINTS,
+        }
+    }
+
+    pub fn is_tracked(&self, joint: HandJoint) -> bool {
+        self.tracked & (1 << joint as u32) != 0
+    }
+
+    /// How many of `joints` (bits, as in [`tracked`](Self::tracked)) the
+    /// headset sees, over how many there are.
+    pub fn seen(&self, joints: u32) -> (u32, u32) {
+        ((self.tracked & joints).count_ones(), joints.count_ones())
+    }
+
+    /// Whether the headset really sees this hand, rather than guessing it:
+    /// the wrist and at least three in four of `joints` tracked. Pass
+    /// [`ALL_JOINTS`] for the whole hand, or leave out the fingers a grip
+    /// lock holds.
+    pub fn trusted(&self, joints: u32) -> bool {
+        let (seen, of) = self.seen(joints & !(1 << HandJoint::Wrist as u32));
+        self.is_tracked(HandJoint::Wrist) && seen * 4 >= of * 3
+    }
+
     pub fn joint(&self, joint: HandJoint) -> &Pose {
         &self.joints[joint as usize]
     }
@@ -148,12 +222,20 @@ pub struct TrackedFrame {
 }
 
 /// The name of the raw row layout below, kept in each take file.
-pub const RAW_LAYOUT: &str = "axcenity-xr-1";
+pub const RAW_LAYOUT: &str = "axcenity-xr-2";
+/// The first layout: as [`RAW_LAYOUT`] without the tracked joints, which
+/// read as all tracked. Still read.
+pub const RAW_LAYOUT_1: &str = "axcenity-xr-1";
 
 const POSE: usize = 7;
 const CONTROLLER: usize = 2 * POSE + 3;
-/// Numbers in one raw row: time, flags, head, two hands, two controllers.
-pub const RAW_STRIDE: usize = 2 + POSE + 2 * HAND_JOINTS * POSE + 2 * CONTROLLER;
+/// Numbers in a row of [`RAW_LAYOUT_1`].
+pub const RAW_STRIDE_1: usize = 2 + POSE + 2 * HAND_JOINTS * POSE + 2 * CONTROLLER;
+/// Numbers in one raw row: time, flags, head, two hands, two controllers,
+/// then each hand's tracked joints as two 13-bit halves (an `f32` holds
+/// whole numbers exactly only to 2^24).
+pub const RAW_STRIDE: usize = RAW_STRIDE_1 + 4;
+const HALF: u32 = 13;
 
 const HEAD: u32 = 1;
 const LEFT_HAND: u32 = 1 << 1;
@@ -200,14 +282,24 @@ impl TrackedFrame {
             // Exact for every button bit: an f32 holds whole numbers to 2^24.
             row.push((controller.buttons & 0xFF_FFFF) as f32);
         }
+        for hand in &self.hands {
+            let tracked = hand.map_or(0, |hand| hand.tracked);
+            row.push((tracked & ((1 << HALF) - 1)) as f32);
+            row.push((tracked >> HALF) as f32);
+        }
     }
 
-    /// Reads one raw row written by [`pack`](Self::pack). `None` if it's
-    /// the wrong length.
+    /// Reads one raw row written by [`pack`](Self::pack), or a row of
+    /// [`RAW_LAYOUT_1`]. `None` if it's neither length.
     pub fn unpack(row: &[f32]) -> Option<Self> {
-        if row.len() != RAW_STRIDE {
+        if row.len() != RAW_STRIDE && row.len() != RAW_STRIDE_1 {
             return None;
         }
+        let tracked =
+            |side: usize| match row.get(RAW_STRIDE_1 + 2 * side..RAW_STRIDE_1 + 2 * side + 2) {
+                Some(halves) => ((halves[0] as u32) | ((halves[1] as u32) << HALF)) & ALL_JOINTS,
+                None => ALL_JOINTS,
+            };
         let flags = row[1] as u32;
         let mut at = 2;
         let mut next = |count: usize| {
@@ -224,7 +316,10 @@ impl TrackedFrame {
                 for (joint, values) in joints.iter_mut().zip(values.chunks_exact(POSE)) {
                     *joint = unpack_pose(values);
                 }
-                hands[side] = Some(Hand { joints });
+                hands[side] = Some(Hand {
+                    joints,
+                    tracked: tracked(side),
+                });
             }
         }
         let mut controllers = [None, None];
@@ -267,14 +362,20 @@ fn unpack_pose(values: &[f32]) -> Pose {
     }
 }
 
-/// Every frame in raw rows of [`RAW_LAYOUT`]; `None` for another layout.
+/// Every frame in raw rows of [`RAW_LAYOUT`] (or [`RAW_LAYOUT_1`]);
+/// `None` for another layout.
 pub fn unpack_all(layout: &str, values: &[f32]) -> Option<Vec<TrackedFrame>> {
-    (layout == RAW_LAYOUT).then(|| {
+    let stride = match layout {
+        RAW_LAYOUT => RAW_STRIDE,
+        RAW_LAYOUT_1 => RAW_STRIDE_1,
+        _ => return None,
+    };
+    Some(
         values
-            .chunks_exact(RAW_STRIDE)
+            .chunks_exact(stride)
             .filter_map(TrackedFrame::unpack)
-            .collect()
-    })
+            .collect(),
+    )
 }
 
 /// Every frame packed into raw rows of [`RAW_LAYOUT`].

@@ -22,8 +22,8 @@ use axcenity_anim::HumanoidMap;
 use axcenity_assets::{ModelFormat, Pick, XrRecorded, XrTakeFile, load_models};
 use axcenity_xr::openxr::{Offer, OpenXrHeadset};
 use axcenity_xr::{
-    HandJoint, HandSide, Headset, Recorder, Replay, Solver, TAKE_FRAME_RATE, TrackedFrame, solve,
-    standing_eye_height, take_file,
+    ALL_JOINTS, Gap, HandJoint, HandSide, Headset, Recorder, Replay, SolveOptions, Solver,
+    TAKE_FRAME_RATE, TrackedFrame, prepare, solve, standing_eye_height, take_file,
 };
 
 const HUMAN: &str = "AxcenityHuman/Body";
@@ -232,8 +232,18 @@ fn write(
     out: &Path,
 ) -> Result<(), String> {
     let name = if mirrored { "Probe mirrored" } else { "Probe" };
-    let (take, settings) = solve(solver, name, frames, mirrored, eye_height, TAKE_FRAME_RATE)
-        .ok_or("no frame had the head tracked, so nothing to solve")?;
+    let (take, settings) = solve(
+        solver,
+        name,
+        frames,
+        &SolveOptions {
+            mirrored,
+            eye_height,
+            ..SolveOptions::default()
+        },
+        TAKE_FRAME_RATE,
+    )
+    .ok_or("no frame had the head tracked, so nothing to solve")?;
     let file = take_file(take, frames, recorded.clone(), &settings);
     if let Some(folder) = out.parent() {
         std::fs::create_dir_all(folder).map_err(|err| err.to_string())?;
@@ -354,14 +364,23 @@ fn report(frames: &[TrackedFrame], seconds: f64) {
         "  head tracked:        {:5.1} %",
         share(&|f| f.head.is_some())
     );
-    println!(
-        "  left hand tracked:   {:5.1} %",
-        share(&|f| f.hands[0].is_some())
-    );
-    println!(
-        "  right hand tracked:  {:5.1} %",
-        share(&|f| f.hands[1].is_some())
-    );
+    for side in HandSide::BOTH {
+        let s = side.index();
+        let seen = share(&|f| f.hands[s].is_some_and(|hand| hand.trusted(ALL_JOINTS)));
+        let there = share(&|f| f.hands[s].is_some());
+        println!(
+            "  {:<5} hand:          {there:5.1} % reported, {seen:5.1} % seen (the rest guessed)",
+            side.name().to_lowercase()
+        );
+    }
+    let (_, gaps) = prepare(frames, &[]);
+    if !gaps.is_empty() {
+        let longest = gaps.iter().map(Gap::seconds).fold(0.0, f64::max);
+        println!(
+            "  hands lost {} times (longest {longest:.1} s); the take blends over them",
+            gaps.len()
+        );
+    }
     println!(
         "  left controller:     {:5.1} %",
         share(&|f| f.controllers[0].is_some())

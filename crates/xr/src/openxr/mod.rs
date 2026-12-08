@@ -736,7 +736,9 @@ fn located(location: Option<oxr::SpaceLocation>) -> Option<Pose> {
         .then(|| pose(&location.pose))
 }
 
-/// A hand, when every joint's place and turn are known.
+/// A hand, when every joint's place and turn are known, with the joints
+/// the headset really sees marked tracked (both place and turn tracked,
+/// not the runtime's guess).
 fn hand(joints: &oxr::HandJointLocations) -> Option<Hand> {
     if joints
         .iter()
@@ -746,9 +748,15 @@ fn hand(joints: &oxr::HandJointLocations) -> Option<Hand> {
     }
     let mut hand = Hand {
         joints: [Pose::IDENTITY; HAND_JOINTS],
+        tracked: 0,
     };
+    let seen =
+        oxr::SpaceLocationFlags::POSITION_TRACKED | oxr::SpaceLocationFlags::ORIENTATION_TRACKED;
     for (i, joint) in joints.iter().enumerate().take(HAND_JOINTS) {
         hand.joints[i] = pose(&joint.pose);
+        if joint.location_flags.contains(seen) {
+            hand.tracked |= 1 << i;
+        }
     }
     Some(hand)
 }
@@ -867,7 +875,12 @@ mod tests {
             radius: 0.01,
         };
         let mut joints = [joint; HAND_JOINTS];
-        assert!(hand(&joints).is_some());
+        // Known but not seen: the runtime's guess.
+        assert_eq!(hand(&joints).map(|hand| hand.tracked), Some(0));
+        joints[3].location_flags = valid()
+            | oxr::SpaceLocationFlags::POSITION_TRACKED
+            | oxr::SpaceLocationFlags::ORIENTATION_TRACKED;
+        assert_eq!(hand(&joints).map(|hand| hand.tracked), Some(1 << 3));
         joints[7].location_flags = oxr::SpaceLocationFlags::ORIENTATION_VALID;
         assert!(hand(&joints).is_none());
     }
