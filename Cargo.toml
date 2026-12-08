@@ -327,7 +327,8 @@ winit = { version = "0.30", features = ["android-native-activity"] }
 # `deny`, not `forbid`, for a few allowed blocks: the editor debugger reading
 # a paused script's locals (`crates/script/src/debugger.rs`, v2 Phase 4) and
 # opting in to wgpu's experimental ray queries
-# (`crates/render/src/adapters.rs`, `with_ray_queries`).
+# (`crates/render/src/adapters.rs`, `with_ray_queries`). The whole list is in
+# wiki/Development/Coding-Standards.md.
 unsafe_code = "deny"
 
 [workspace.lints.clippy]

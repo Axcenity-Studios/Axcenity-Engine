@@ -41,7 +41,7 @@ headset ─ runtime on the PC (WiVRn, Link, SteamVR) ─ OpenXR
 | XR2 | OpenXR connection (session thread, headless session first, passthrough or black, `XR_EXT_hand_tracking`, controller actions, body when offered); Mocap panel in the Animation tab (connect, ticks, calibrate, record, live preview) | Paul records a 10 s take on Fedora with WiVRn and it plays as a clip | Fedora PC, Quest 3 |
 | XR3 | Props: a controller as a prop with grip-offset calibration, the prop drives the held Tool, hands and controllers together where offered, trimming | A recorded draw, aim and reload with the 1911 following the hand | Pistol-grip adapter |
 | XR4 | Windows: Meta Horizon Link, SteamVR; the runtime table filled from real runs | The XR2 recording works on Windows | Windows with a supported GPU (the VM has only the 610M) |
-| XR5 = AXP4 | The scene in the headset (stereo, AXP1-E cameras, interop per D5), VR play, input-map actions, `XRService`, comfort | AXP4's criteria | PC and Quest |
+| XR5 = AXP4 | The scene in the headset (stereo, AXP1-E cameras, interop per D5), VR play, input-map actions, `XRService`, comfort. Planned and built as [VR play](../vr-play/README.md), phases VR1–VR9 (VR1, the scene in the headset from `axcenity-player --vr`, on 2026-12-08) | AXP4's criteria | PC and Quest |
 | XR6 = AXP5 | Standalone Quest | AXP5's criteria | Quest 3 |
 
 ## Decisions (approved 2026-12-07)
@@ -64,4 +64,5 @@ headset ─ runtime on the PC (WiVRn, Link, SteamVR) ─ OpenXR
 - The character's hand is still the rig's shape: hands that meet land within about 7 mm of the tracked joints on average (10 mm at the knuckles), not exactly, and the seated probe take is out of the arms' reach (the body leans but can't sit).
 - Controllers are recorded but not solved: a hand is placed only from hand tracking (XR3 adds controller grips and props).
 - A take samples the newest frame at or before each key, without blending between frames.
-- Scripts have no API yet; `XRService` (own name) comes with XR5.
+- Scripts have no API yet; `XRService` (own name) comes with XR5 ([VR play](../vr-play/README.md), VR9).
+- One OpenXR session runs at a time in a process: a game played in the headset (`openxr::PlaySession`) needs the Mocap view's headset let go first.
