@@ -707,6 +707,84 @@ impl Solver {
         }
     }
 
+    /// The character in `pose` as lines seen from the front, as in a
+    /// mirror (the wearer's left on the left), fitted into 0..1 by its
+    /// height at rest (x right, y up): for the headset's panel.
+    pub fn figure(&self, pose: &[BoneTransform]) -> Vec<[glam::Vec2; 2]> {
+        use HumanBone::*;
+        let world = self.rig.world(pose);
+        let fingers = |side: Side| {
+            [Digit::Thumb, Digit::Index, Digit::Little].map(|digit| {
+                let hand = match side {
+                    Side::Left => LeftHand,
+                    Side::Right => RightHand,
+                };
+                vec![
+                    hand,
+                    Finger(side, digit, Segment::Proximal),
+                    Finger(side, digit, Segment::Intermediate),
+                    Finger(side, digit, Segment::Distal),
+                ]
+            })
+        };
+        let mut chains: Vec<Vec<HumanBone>> = vec![
+            vec![Hips, Spine, Chest, UpperChest, Neck, Head],
+            vec![
+                UpperChest,
+                LeftShoulder,
+                LeftUpperArm,
+                LeftLowerArm,
+                LeftHand,
+            ],
+            vec![
+                UpperChest,
+                RightShoulder,
+                RightUpperArm,
+                RightLowerArm,
+                RightHand,
+            ],
+            vec![Hips, LeftUpperLeg, LeftLowerLeg, LeftFoot, LeftToes],
+            vec![Hips, RightUpperLeg, RightLowerLeg, RightFoot, RightToes],
+        ];
+        chains.extend(fingers(Side::Left).map(Vec::from));
+        chains.extend(fingers(Side::Right).map(Vec::from));
+        // Seen from the front, the character's left is on the right; as a
+        // mirror, the wearer's (the character's) left shows on the left.
+        let left = Vec3::Y.cross(self.forward);
+        let height = (self.eye.y - self.floor).max(0.1) * 1.08;
+        let middle = self
+            .bone(Hips)
+            .map_or(Vec3::ZERO, |hips| position(&self.rest_world, hips));
+        let at = |bone: usize| {
+            let p = position(&world, bone) - middle;
+            glam::Vec2::new(
+                0.5 - p.dot(left) / height,
+                (p.y + middle.y - self.floor) / height,
+            )
+        };
+        let mut lines = Vec::new();
+        for chain in chains {
+            let mut last: Option<usize> = None;
+            // Chests and shoulders a rig doesn't have are skipped over:
+            // the arms then hang from the highest spine bone it has.
+            for role in chain {
+                let bone = self.bone(role).or(match role {
+                    UpperChest => self.bone(Chest).or(self.bone(Spine)),
+                    _ => None,
+                });
+                if let Some(bone) = bone {
+                    if let Some(from) = last
+                        && from != bone
+                    {
+                        lines.push([at(from), at(bone)]);
+                    }
+                    last = Some(bone);
+                }
+            }
+        }
+        lines
+    }
+
     /// The rig's hand frame for `world`: along the middle finger, and out
     /// of the back of the hand. `None` without the three proximal bones.
     pub(crate) fn rig_hand_frame(&self, world: &[Mat4], side: HandSide) -> Option<(Vec3, Vec3)> {

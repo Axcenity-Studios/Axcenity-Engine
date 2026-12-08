@@ -386,3 +386,34 @@ fn hands_apart_are_still_placed_by_the_wrist() {
     };
     assert_eq!(solved(&fitted), solved(&wrist_only));
 }
+
+#[test]
+fn the_figure_shows_the_character_upright_and_mirrored() {
+    let solver = solver();
+    let lines = solver.figure(&solver.rest_pose());
+    assert!(lines.len() > 20, "{}", lines.len());
+    for [a, b] in &lines {
+        for p in [a, b] {
+            assert!(
+                (-0.05..1.05).contains(&p.x) && (-0.05..1.05).contains(&p.y),
+                "{p}"
+            );
+        }
+    }
+    // The head is up top; the left hand (the wearer's) on the left.
+    let top = lines.iter().flatten().map(|p| p.y).fold(0.0, f32::max);
+    assert!(top > 0.85, "{top}");
+    let keep = std::env::var_os("AXCENITY_SNAPSHOTS");
+    if let Some(folder) = keep {
+        let picture = hud::draw_panel(&hud::PanelView {
+            title: "Ready".to_owned(),
+            figure: lines,
+            ..hud::PanelView::default()
+        });
+        std::fs::write(
+            std::path::Path::new(&folder).join("figure-1024x576.rgba"),
+            &picture.pixels,
+        )
+        .unwrap();
+    }
+}

@@ -68,7 +68,8 @@ impl Gpu {
                 )
                 .map_err(|err| format!("Vulkan instance: {err}"))?
                 .map_err(|err| format!("Vulkan instance: {}", vk::Result::from_raw(err)))?;
-            let vk_instance = ash::Instance::load(entry.static_fn(), vk::Instance::from_raw(raw as _));
+            let vk_instance =
+                ash::Instance::load(entry.static_fn(), vk::Instance::from_raw(raw as _));
             let made = Self::device(instance, system, &entry, vk_instance.clone(), get_proc);
             match made {
                 Ok((physical, device, family)) => {

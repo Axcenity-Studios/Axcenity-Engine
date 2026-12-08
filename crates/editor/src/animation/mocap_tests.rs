@@ -535,3 +535,77 @@ fn frames_with_body(
         .map(|i| body::synth_frame(solver, pose, from + i as f64 / 60.0))
         .collect()
 }
+
+/// `frame` with the right controller's `buttons` held (A is
+/// `buttons::PRIMARY`) and the left's `left`.
+fn pressing(mut frame: TrackedFrame, right: u32, left: u32) -> TrackedFrame {
+    use axcenity_xr::Controller;
+    frame.controllers = [left, right].map(|buttons| {
+        Some(Controller {
+            buttons,
+            ..Controller::default()
+        })
+    });
+    frame
+}
+
+#[test]
+fn controller_buttons_record_stop_calibrate_and_save_from_the_headset() {
+    use axcenity_xr::frame::buttons::{PRIMARY, SECONDARY};
+    use axcenity_xr::hud::Tone;
+    let (root, assets, world, body) = character("buttons");
+    let solver = solver_for(&assets, &world, body);
+    let rest = solver.rest_pose();
+    let mut mocap = Mocap::default();
+    mocap.follow(&world, &assets, Some(body));
+    let feed = Feed::default();
+    mocap.connect_to(Source::Other(Box::new(feed.clone())));
+    let mut output = Output::default();
+    let mut actions = Vec::new();
+    let mut step = |mocap: &mut Mocap, frame: TrackedFrame, now: f64| {
+        feed.push([frame]);
+        mocap.update(now);
+        mocap.run_commands(&root, now, &mut output, &mut actions);
+    };
+    let still = |time: f64| synth::frame(&solver, &rest, time);
+
+    step(&mut mocap, still(0.0), 0.0);
+    assert_eq!(mocap.panel_view(0.0).title, "Ready");
+    // B: calibrate after a countdown.
+    step(&mut mocap, pressing(still(0.1), SECONDARY, 0), 0.1);
+    let view = mocap.panel_view(0.2);
+    assert_eq!(view.title, "Calibrating");
+    assert_eq!(view.big.as_deref(), Some("3"));
+    step(&mut mocap, still(0.2), 3.2);
+    assert_eq!(mocap.panel_view(3.2).title, "Calibrated");
+
+    // A: the countdown, then recording; holding A doesn't stop it.
+    step(&mut mocap, pressing(still(0.3), PRIMARY, 0), 4.0);
+    assert!(matches!(mocap.phase, Phase::Counting { .. }));
+    step(&mut mocap, pressing(still(0.4), PRIMARY, 0), 7.1);
+    assert_eq!(mocap.phase, Phase::Recording);
+    for i in 0..30 {
+        step(
+            &mut mocap,
+            still(0.5 + f64::from(i) / 30.0),
+            7.2 + f64::from(i) / 30.0,
+        );
+    }
+    let view = mocap.panel_view(8.0);
+    assert!(view.title.starts_with("Recording 0:0"), "{}", view.title);
+    assert_eq!(view.tone, Tone::Recording);
+    // A again: stop.
+    step(&mut mocap, pressing(still(1.6), PRIMARY, 0), 8.5);
+    assert_eq!(mocap.phase, Phase::Idle);
+    assert!(mocap.recorded.is_some());
+    assert!(mocap.panel_view(8.5).title.starts_with("Recorded"));
+
+    // Y mirrors, X saves.
+    step(&mut mocap, pressing(still(1.7), 0, SECONDARY), 9.0);
+    assert!(mocap.mirror);
+    step(&mut mocap, pressing(still(1.8), 0, PRIMARY), 9.5);
+    assert!(mocap.recorded.is_none());
+    assert_eq!(mocap.saved, ["assets/animations/Mocap/Take.anim.json"]);
+    assert_eq!(mocap.panel_view(9.6).title, "Saved Take");
+    let _ = std::fs::remove_dir_all(&root);
+}

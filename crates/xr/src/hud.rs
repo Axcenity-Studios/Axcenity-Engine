@@ -559,21 +559,37 @@ mod tests {
     #[test]
     fn menu_buttons_are_found_where_they_are_drawn() {
         let view = MenuView {
-            buttons: ["Record", "Calibrate", "Save", "Mirror", "Lock left", "Lock right"]
-                .into_iter()
-                .map(|label| MenuButton {
-                    label: label.to_owned(),
-                    on: label == "Mirror",
-                })
-                .collect(),
+            buttons: [
+                "Record",
+                "Calibrate",
+                "Save",
+                "Mirror",
+                "Hide panel",
+                "Stop",
+            ]
+            .into_iter()
+            .map(|label| MenuButton {
+                label: label.to_owned(),
+                on: label == "Mirror",
+            })
+            .collect(),
             hovered: Some(1),
             progress: 0.5,
         };
         keep(&draw_menu(&view), "menu");
         let size = MENU_SIZE;
-        assert_eq!(menu_button_at(Vec2::new(-size.x / 4.0, size.y / 3.0), 6), Some(0));
-        assert_eq!(menu_button_at(Vec2::new(size.x / 4.0, size.y / 3.0), 6), Some(1));
-        assert_eq!(menu_button_at(Vec2::new(size.x / 4.0, -size.y / 3.0), 6), Some(5));
+        assert_eq!(
+            menu_button_at(Vec2::new(-size.x / 4.0, size.y / 3.0), 6),
+            Some(0)
+        );
+        assert_eq!(
+            menu_button_at(Vec2::new(size.x / 4.0, size.y / 3.0), 6),
+            Some(1)
+        );
+        assert_eq!(
+            menu_button_at(Vec2::new(size.x / 4.0, -size.y / 3.0), 6),
+            Some(5)
+        );
         assert_eq!(menu_button_at(Vec2::new(size.x, 0.0), 6), None);
         // One button fills the menu.
         assert_eq!(menu_button_at(Vec2::new(0.07, -0.05), 1), Some(0));

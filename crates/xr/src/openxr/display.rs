@@ -73,7 +73,11 @@ impl Quad {
 
     /// Puts `picture` in the swapchain unless it's there already.
     fn show(&mut self, gpu: &mut Gpu, picture: &Arc<Image>) -> Result<(), String> {
-        if self.holds.as_ref().is_some_and(|held| Arc::ptr_eq(held, picture)) {
+        if self
+            .holds
+            .as_ref()
+            .is_some_and(|held| Arc::ptr_eq(held, picture))
+        {
             return Ok(());
         }
         if picture.width != self.width || picture.height != self.height {
@@ -97,12 +101,7 @@ impl Quad {
         } else {
             &picture.pixels
         };
-        let uploaded = gpu.upload(
-            self.images[index as usize],
-            self.width,
-            self.height,
-            pixels,
-        );
+        let uploaded = gpu.upload(self.images[index as usize], self.width, self.height, pixels);
         // Released whatever happened: an acquired image must go back.
         self.swapchain
             .release_image()

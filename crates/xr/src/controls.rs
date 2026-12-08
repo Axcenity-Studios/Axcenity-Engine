@@ -7,7 +7,9 @@
 //! Bare hands: turn a palm toward your face and a menu appears over it;
 //! hold the other index fingertip on a button until it fills. The menu and
 //! the hold keep two-handed moments (claps, interlaced fingers) from
-//! pressing anything by accident.
+//! pressing anything by accident. Grip locks stay on the pinch gesture
+//! (`editor` `mocap::hands`): a menu would need the hand turned out of its
+//! grip.
 
 use crate::frame::{HandJoint, HandSide, Pose, TrackedFrame, buttons};
 use crate::hud::{self, MenuView, PALM_FACING};
@@ -23,8 +25,6 @@ pub enum Command {
     Save,
     /// Turn mirroring (left-handed as right-handed) on or off.
     Mirror,
-    /// Lock or unlock that hand's grip.
-    Lock(HandSide),
     /// Hide or show the panel.
     ShowPanel,
 }
@@ -122,9 +122,8 @@ impl Controls {
             self.close();
             return MenuState::default();
         };
-        let seen = |side: HandSide| {
-            frame.hands[side.index()].filter(|hand| hand.trusted(ALL_JOINTS))
-        };
+        let seen =
+            |side: HandSide| frame.hands[side.index()].filter(|hand| hand.trusted(ALL_JOINTS));
         for side in HandSide::BOTH {
             let facing = seen(side).map(|hand| hud::palm_toward(&hand, &head));
             let s = side.index();
@@ -249,13 +248,12 @@ mod tests {
         }
     }
 
-    const ITEMS: [Command; 6] = [
+    const ITEMS: [Command; 5] = [
         Command::RecordOrStop,
         Command::Calibrate,
         Command::Save,
         Command::Mirror,
-        Command::Lock(HandSide::Left),
-        Command::Lock(HandSide::Right),
+        Command::ShowPanel,
     ];
 
     #[test]

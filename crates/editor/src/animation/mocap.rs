@@ -8,11 +8,14 @@
 //! right-handed take (the frames are mirrored before solving, so the take
 //! file still holds them as recorded). Grip locks ([`hands`]) hold a hand
 //! or chosen fingers in a captured shape; after a recording, the panel
-//! shows where a hand was lost and blended over. The design:
+//! shows where a hand was lost and blended over. Inside the headset a
+//! status panel and a wrist menu show, and controller buttons and the menu
+//! work the recorder ([`inside`]). The design:
 //! `docs/research/xr/README.md`.
 
 mod body;
 mod hands;
+mod inside;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -21,7 +24,7 @@ use axcenity_anim::HumanoidMap;
 use axcenity_assets::{Assets, BoneTransform, Model, Take, XrRecorded};
 use axcenity_core::{InstanceId, Value, World};
 use axcenity_xr::hands::fingers;
-use axcenity_xr::openxr::{ConnectError, Offer, OpenXrHeadset, Status};
+use axcenity_xr::openxr::{ConnectError, Offer, OpenXrHeadset, Options, Showing, Status};
 use axcenity_xr::{
     ALL_JOINTS, Calibration, Gap, GripLock, HandSide, Headset, Limb, LimbLock, Mirror, Parts,
     Recorder, SolveOptions, SolveSettings, Solver, TAKE_FRAME_RATE, TrackedFrame,
@@ -178,6 +181,10 @@ pub(super) struct Mocap {
     panel_open: bool,
     /// Saved since the studio last rescanned its files.
     unscanned: bool,
+    /// Show the status panel and wrist menu in the headset (set before
+    /// connecting).
+    pub(super) display: bool,
+    inside: inside::Inside,
 }
 
 impl Default for Mocap {
@@ -207,6 +214,8 @@ impl Default for Mocap {
             preview: ObjectPreview::default(),
             panel_open: true,
             unscanned: false,
+            display: true,
+            inside: inside::Inside::default(),
         }
     }
 }
@@ -219,7 +228,9 @@ fn both_hands(frame: &TrackedFrame) -> bool {
 impl Mocap {
     /// Connects to the headset through the system's OpenXR runtime.
     pub(super) fn connect(&mut self) {
-        self.connect_to(Source::OpenXr(OpenXrHeadset::connect()));
+        self.connect_to(Source::OpenXr(OpenXrHeadset::connect_with(Options {
+            display: self.display,
+        })));
     }
 
     pub(super) fn connect_to(&mut self, source: Source) {
@@ -228,6 +239,7 @@ impl Mocap {
         self.seen = [None; 7];
         self.calibration = None;
         self.phase = Phase::Idle;
+        self.inside = inside::Inside::keeping(&self.inside);
     }
 
     pub(super) fn disconnect(&mut self) {
@@ -338,6 +350,7 @@ impl Mocap {
                 let _ = self.toggle_lock(side);
             }
         }
+        self.read_commands(&frames, now);
         match self.phase {
             Phase::WaitingForHands { since } => {
                 let up = self.latest.as_ref().is_some_and(both_hands);
@@ -670,6 +683,8 @@ impl Mocap {
         let now = ui.input(|i| i.time);
         self.follow(world, assets, character);
         self.update(now);
+        self.run_commands(project, now, output, actions);
+        self.show_inside(now);
         if self.source.is_some() {
             // Tracking moves the preview every frame.
             ui.ctx().request_repaint();
@@ -790,6 +805,8 @@ impl Mocap {
             ui.weak(
                 "Start your headset's OpenXR runtime first (WiVRn or Monado on Linux) and connect the headset to it.",
             );
+            ui.checkbox(&mut self.display, "Show status in the headset")
+                .on_hover_text("A panel floats ahead of you with what's tracked, the countdown and the recording time, and a menu shows over a palm turned toward you. Off, the headset shows its own home while you record.");
             if ui
                 .button(format!("{} Connect headset", icons::PLUGS_CONNECTED))
                 .clicked()
@@ -855,6 +872,26 @@ impl Mocap {
             if !hands {
                 ui.weak("This runtime has no hand tracking: turn it on in the headset's settings.");
             }
+            ui.add_space(theme::space::S);
+            match status.display {
+                Showing::OverRoom => {
+                    ui.weak("In the headset: a status panel over your room, a menu over a palm turned toward you.");
+                }
+                Showing::OverBlack => {
+                    ui.weak("In the headset: a status panel over black (this runtime shows no room behind it), a menu over a palm turned toward you.");
+                }
+                Showing::Nothing => {
+                    let why = status
+                        .display_note
+                        .as_deref()
+                        .map(|note| format!(" ({note})"))
+                        .unwrap_or_default();
+                    if self.display {
+                        ui.weak(format!("Nothing shows in the headset{why}."));
+                    }
+                }
+            }
+            ui.weak("Controllers: A record or stop, B calibrate, X save, Y mirror.");
             disconnect = ui.button(format!("{} Disconnect", icons::PLUGS)).clicked();
         } else {
             ui.horizontal(|ui| {
