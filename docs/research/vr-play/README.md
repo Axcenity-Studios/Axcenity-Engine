@@ -14,7 +14,9 @@ headset ─ runtime on the PC (WiVRn, SteamVR, Link) ─ OpenXR
    │                    play_input.rs: the controllers (sticks, triggers, buttons, poses, haptics)
    └─ player::vr        joins them: places the room in the world, draws both eyes each frame
                         (rig.rs: the room by the character's body; hands.rs: the wearer's hands;
-                        controllers.rs: the controllers as the game's gamepad)
+                        controllers.rs: the controllers as the game's gamepad; moving.rs:
+                        teleport, smooth movement, turning and comfort; pointer.rs: the
+                        teleport's arc and marker)
 ```
 
 - A headset's runtime only shows pictures drawn on a graphics device it helped make (`XR_KHR_vulkan_enable2`), so the renderer's device is opened through OpenXR: `render::headset::open` hands the runtime the Vulkan extensions and features wgpu wants, takes the instance and device the runtime makes back, and wraps them as an ordinary `wgpu::Device` through wgpu-hal. Everything after that is the same renderer. Vulkan on Windows too for now (decision D5 of the cross-platform program).
@@ -75,7 +77,7 @@ Each is its own PR, opened in this order.
 - Without a character, or while scripts hold the camera (a cutscene: any `CameraType` but Custom), the room is under the game's camera as in VR1, lined up afresh on the wearer's head each time that begins.
 - The wearer's own character isn't drawn in the eyes (decision VD3), nor its shadow; a Tool it holds still is, where the body holds it.
 - Hands: with `XR_EXT_hand_tracking` (the Quest's bare hands through WiVRn), `PlayFrame::hands` has each hand's 26 joints where the runtime expects them when the frame is shown, and `player::vr::hands` draws each as a plain glove from the engine's own shapes: a rounded bone from joint to joint, the palm filled in between (58 pieces a hand, lit and shadowed like anything else). Hands holding controllers get theirs with VR4's controller poses. A headset without hand tracking plays without hands.
-- Known limits, for VR5: a head that walks on through a wall leaves its body waiting at the wall and sees the other side (the view isn't faded there yet); crouching for real doesn't crouch the body; a seated character's wearer sits at standing height; in a hosted or joined game the wearer's own steps aren't part of the input the server replays (`character::Drive`), so the server would pull the body back: stick and key movement is unaffected.
+- Known limits when VR3 landed (VR5 since fades the view of a head through a wall, crouches the body when the wearer crouches, and has a seated setting): a head that walks on through a wall leaves its body waiting at the wall; in a hosted or joined game the wearer's own steps aren't part of the input the server replays (`character::Drive`), so the server would pull the body back: stick and key movement is unaffected.
 - Checked on Monado's remote-controlled headset in the cloud (below). Not yet checked on the Quest.
 - Tests: `character` `tests/wearer.rs` (the body walks, a wall stops it, an edge drops it, the keys go the way the wearer looks); `player` `vr/rig.rs` (the maths, and frames of a head moving about a room against a real character and wall) and `vr/hands.rs` (pieces at the joints at the world's scale, and a rendered picture: `AXCENITY_SNAPSHOTS=<folder>` keeps `vr-hands.png`).
 
@@ -86,7 +88,7 @@ Each is its own PR, opened in this order.
   | Controller | Gamepad | Default action |
   | --- | --- | --- |
   | Left stick | `Thumbstick1` | Move |
-  | Right stick | `Thumbstick2` | Look (does nothing in a headset until VR5's turning) |
+  | Right stick | `Thumbstick2` | Look: in a headset, turns the wearer (VR5) |
   | Right A, B | `ButtonA`, `ButtonB` | Jump (A) |
   | Left X, Y | `ButtonX`, `ButtonY` | |
   | Right, left trigger | `ButtonR2`, `ButtonL2` | Primary (right) |
@@ -101,8 +103,41 @@ Each is its own PR, opened in this order.
 - A hand holding a controller is drawn holding it (`hands::held_hand`): the glove wrapped round the handle at the controller's grip pose, its first finger following the trigger and the other three the grip. A hand the headset sees is still drawn as it is, so putting the controllers down goes back to tracked hands.
 - Haptics: `PlaySession::pulse` buzzes a hand's controller. Nothing calls it yet: VR5's teleport and VR6's buttons are the first, and scripts get it with VR9.
 - Known limits: the menu button opens the game menu, which only the window shows until VR6 (press it again to close it); a game told nothing about VR sees a gamepad, so its hints show gamepad buttons.
+- VR5 lets a left-handed wearer swap the sticks: the right hand's is then `Thumbstick1` (and its click `ButtonL3`), the left's `Thumbstick2`. Buttons, triggers and grips stay in their hands.
 - Checked on Monado's remote-controlled headset in the cloud (below): the controllers connect as the gamepad, the left stick walks the character and takes the view along, A, a stick's click, a trigger and a grip arrive as `ButtonA`, `ButtonL3`, `ButtonR2` and `ButtonL1`, the hands are drawn holding and close with the trigger and grip, and switching the controllers off disconnects the gamepad. Not yet checked on the Quest.
 - Tests: `xr` `openxr/play_input.rs` (the layouts' paths), `player` `vr/controllers.rs` (the events a gamepad would send, the triggers' two thresholds, letting go on disconnect) and `vr/hands.rs` (a fist closes; a held hand wraps the handle on the palm's side for each hand).
+
+**VR5** (2026-12-08): the two built-in ways to move, turning, and comfort (`player::vr::moving`).
+
+- **Teleport** (what a new game starts on, decision VD2). Push the move stick forward: an arc leaves that hand (a thrown point's path: 9.5 m/s, falling at 9.8 m/s², so level from the shoulder it lands about 5 m out and aimed up it reaches further) and a ring lies where the feet would land, with an arrow the way the wearer would face. Round the stick's rim the arrow turns: left with the stick left, about-face with it pulled back. Let the stick go to move there. The arc and marker are blue where the wearer can go and red where they can't: on anything steeper than the character's `MaxSlopeAngle` (walls included), further than the reach (8 m across the ground), where the body wouldn't fit (beside a wall, under a low ceiling), or pointing at nothing. Letting go on red moves nobody. The arc passes through what the character passes through.
+  - Arriving is a **Blink** (the view fades out in 0.08 s, the body is stood there, and it fades in over 0.14 s) or a **Dash** (the body is there at once and the view glides to it in a straight line at 28 m/s, in 0.08 to 0.3 s, with the vignette).
+  - The body is moved by `character`'s `Controllers::stand_at`, as a script's teleport moves it, and the room goes with it because the room is placed by the body. `Controllers::arc_landing` says where an arc lands and whether the character could stand there.
+- **Smooth**. The move stick walks the character as on a gamepad (the further it's pushed the faster; the character's own speeds, collisions, jumps and stairs), forward being the way the wearer looks, or with `steer` set to Hand the way the hand on the stick points.
+- **Turning** on the other stick: a **snap** (45° at a flick past 0.6 of the way over; the stick has to come back inside 0.3 before the next) or **smooth** (120° a second hard over). The room turns about the body, so the wearer turns on the spot wherever in their room they stand.
+- **Comfort**. While the world moves past (walking on the stick, turning smoothly, a dash) a black vignette closes in round where each eye looks straight ahead, and opens when it stops: Off, Light or Strong. When the wearer's head goes into something solid their body couldn't follow it through (a wall, a ceiling), the view fades to black, starting 12 cm before the wall and black 8 cm in; leaning over a table or a railing fades nothing (`Controllers::head_past`: a line from the body to the head that meets something solid). Both are drawn by the renderer over each eye's finished picture (`render::EyeShade`, `lens::add_shade`, in `post.wgsl`'s composite; no cost on a flat screen).
+- Crouching for real crouches the character (a head under 72% of the tallest it has been; standing again above 78%). **Seated** play lifts the wearer's eyes to a standing character's, from how high they sat when they took the body, and turns real crouching off.
+- **Left-handed** wearers swap hands: `move_hand` Right moves on the right stick and turns on the left, and the arc leaves the right hand.
+- The move stick is whatever the input map's `Move` action is bound to and the turn stick its `Look` action's sticks, so rebinds hold, a plain gamepad works too, and in the window W points a teleport (from under the chin, the way the head looks, as it does for a wearer with no controller).
+- The controller of the moving hand buzzes when a teleport arrives and ticks at each snap turn (VR4's `PlaySession::pulse`).
+- **Settings** are the player's, for this computer: `vr.json` in the game's player data folder, beside `graphics.json`.
+
+  | Key | Values | New game |
+  | --- | --- | --- |
+  | `move` | `Teleport`, `Smooth` | `Teleport` |
+  | `arrive` | `Blink`, `Dash` | `Blink` |
+  | `reach` | 2 to 20 (metres) | 8 |
+  | `steer` | `Head`, `Hand` | `Head` |
+  | `turn` | `Snap`, `Smooth` | `Snap` |
+  | `snap_degrees` | 15 to 90 | 45 |
+  | `turn_speed` | 30 to 360 (degrees a second) | 120 |
+  | `vignette` | `Off`, `Light`, `Strong` | `Light` |
+  | `move_hand` | `Left`, `Right` | `Left` |
+  | `seated` | `true`, `false` | `false` |
+
+  The game menu's VR page (VR6) and `XRService` (VR9) will change them from inside the game. Until then: holding both sticks clicked in for 0.6 s changes between Teleport and Smooth (both hands buzz, and the choice is saved), and the rest is edited in the file before starting.
+- Known limits: in a hosted or joined game the wearer's own steps and teleports aren't part of the input the server replays yet (`character::Drive`), so the server would pull the body back; stick and key walking is unaffected. A dash doesn't check the straight line between the two places (the view passes through what's between; the body doesn't travel it). Teleport points while scripts hold the camera too. No sound yet for the arc or arriving.
+- Checked on Monado's remote-controlled headset in the cloud (below), with `crates/samples/projects/character`: pushing the left stick draws the blue arc from the left hand to the ring and its arrow in both eyes; turning the stick turns the arrow; letting go fades the view and the wearer stands at the ring facing the arrow's way; a flick of the right stick turns the view 45°; holding both sticks clicked logs `VR movement: Smooth` and writes `vr.json`; walking on the stick then closes the vignette round the middle of each eye, and stopping opens it. Not yet checked on the Quest, where the feel is judged.
+- Tests: `character` `tests/wearer.rs` (an arc lands on the floor in reach; not on a wall, beside one, under a low ceiling or on a steep slope; a teleport stands the body at rest; a head through a wall is known and one over a table isn't); `player` `vr/moving.rs` (the settings file; snap and smooth turns; the stick pointing, turning the arrow and letting go; and against a real character and world: a blink, a dash, red landings, smooth walking by head and by hand, turning on the spot, real crouch and seated height, the wall fade), `vr/pointer.rs` (the arc's and marker's pieces) and `vr/controllers.rs` (the swap); `render` `tests/stereo.rs` (the vignette closes in round straight ahead in each eye, the fade reaches black, and no shade changes nothing).
 
 ## Testing without a headset
 
@@ -110,7 +145,7 @@ As for [Axcenity XR](../xr/README.md): Ubuntu's `libopenxr-loader1 libopenxr1-mo
 
 Monado's simulated headset has no hands or controllers. Its remote-controlled devices do (a headset, two controllers, and both hands tracked, held still in front of the wearer): put `{"active": "remote", "remote": {"version": 0, "port": 4242}}` in `~/.config/monado/config_v0.json` and start `monado-service` without `SIMULATED_ENABLE`. VR3's hands were checked this way, with `crates/samples/projects/character`: both eyes show the game from the character's head, its own body left out, the hands where Monado holds them, and holding W in the window walks the character and takes the view along.
 
-The remote-controlled devices are driven over TCP port 4242: Monado sends its `struct r_remote_data` twice on connecting (its starting state, then the latest), and takes the whole struct back each time something changes (sticks, triggers, clicks, whether a controller is on and whether its hand is tracked). The layout is in Monado's `src/xrt/drivers/remote/r_interface.h` and changes between versions, so write the driver against the installed version's source (`apt-get source monado`). VR4's controllers were checked this way. With hand tracking off for a controller, the hand is drawn holding it; Monado holds the controllers level, so the hands hang from the wrist there, which a real controller's tilt doesn't do.
+The remote-controlled devices are driven over TCP port 4242: Monado sends its `struct r_remote_data` twice on connecting (its starting state, then the latest), and takes the whole struct back each time something changes (sticks, triggers, clicks, whether a controller is on and whether its hand is tracked). The layout is in Monado's `src/xrt/drivers/remote/r_interface.h` and changes between versions, so write the driver against the installed version's source (`apt-get source monado`). VR4's controllers and VR5's movement were checked this way. lavapipe builds a shader the first time a view needs it, so the first frame after a teleport or a turn can take minutes there: a driver script should wait for frames (the `frames in` lines `RUST_LOG=axcenity_player::vr=debug` logs), not for seconds. With hand tracking off for a controller, the hand is drawn holding it; Monado holds the controllers level, so the hands hang from the wrist there, which a real controller's tilt doesn't do.
 
 On Fedora with WiVRn as a Flatpak there is no active runtime file, so name it: `XR_RUNTIME_JSON=/var/lib/flatpak/app/io.github.wivrn.wivrn/current/active/files/share/openxr/1/openxr_wivrn.json`. WiVRn answers only once the headset has connected; the window stays up meanwhile and closes normally.
 

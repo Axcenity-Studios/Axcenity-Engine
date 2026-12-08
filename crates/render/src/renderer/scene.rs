@@ -332,6 +332,7 @@ impl ScenePipeline {
             eye: EyeTurn::Whole,
             eye_lamps: Vec::new(),
             eye_exposure: 1.0,
+            eye_shade: None,
             outline_pipeline,
             edge_pipeline,
             edges: false,
@@ -1467,6 +1468,9 @@ impl ScenePipeline {
             (aspect, self.output_size.1),
             self.frame,
         );
+        if let Some((shade, ahead)) = self.eye_shade {
+            lens::add_shade(&mut post_settings, shade, ahead, aspect);
+        }
         self.queue
             .write_buffer(&self.post.settings, 0, bytemuck::bytes_of(&post_settings));
         if self.frame_targets.depth_of_field.is_some() {

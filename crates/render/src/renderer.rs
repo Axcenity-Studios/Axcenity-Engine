@@ -122,7 +122,7 @@ mod water;
 #[cfg(test)]
 use crate::draw_list::{ChannelMap, MeshSource};
 use culling::{Bounds, Frustum, Reach, ShadowView};
-pub use eyes::EyeView;
+pub use eyes::{EyeShade, EyeView};
 #[cfg(test)]
 use glam::Vec3;
 #[cfg(test)]
@@ -1212,7 +1212,8 @@ impl Renderer {
     /// Draws one frame into a headset: `list` from each of `eyes` (left,
     /// then right) into picture `pictures[eye]` of that eye's swapchain,
     /// which the host has acquired and waited for, and a copy of the left
-    /// eye into the window. The list's own camera, its screen UI and its
+    /// eye into the window, with `shade` over both (the comfort vignette
+    /// and the fade to black). The list's own camera, its screen UI and its
     /// lens effects aren't drawn (`list` is given back as it came). The
     /// work is on its way to the GPU when this returns, so the host can
     /// release the pictures and end the headset's frame.
@@ -1220,6 +1221,7 @@ impl Renderer {
         &mut self,
         list: &mut DrawList,
         eyes: &[EyeView; 2],
+        shade: EyeShade,
         pictures: [usize; 2],
     ) -> Result<()> {
         self.hidden = true;
@@ -1235,7 +1237,7 @@ impl Renderer {
             anyhow::bail!("the headset handed out a picture the renderer wasn't given");
         };
         self.scene
-            .draw_eyes(list, eyes, [left, right], targets.size)?;
+            .draw_eyes(list, eyes, shade, [left, right], targets.size)?;
         self.hidden = false;
         self.frames_drawn = self.frames_drawn.saturating_add(1);
         if SAVE_PIPELINES_AFTER.contains(&self.frames_drawn) {

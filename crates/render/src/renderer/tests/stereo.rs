@@ -3,7 +3,7 @@
 //! depend on the eye (the shadow maps, the frame's count) once for both.
 
 use super::*;
-use crate::EyeView;
+use crate::{EyeShade, EyeView};
 
 /// Each eye's picture in these tests.
 const SIZE: (u32, u32) = (160, 176);
@@ -73,9 +73,20 @@ fn draw_both(
     eyes: &[EyeView; 2],
     right: &wgpu::TextureView,
 ) {
+    draw_shaded(renderer, list, eyes, EyeShade::default(), right);
+}
+
+/// [`draw_both`] with `shade` over both eyes.
+fn draw_shaded(
+    renderer: &mut TextureRenderer,
+    list: &mut DrawList,
+    eyes: &[EyeView; 2],
+    shade: EyeShade,
+    right: &wgpu::TextureView,
+) {
     renderer
         .scene
-        .draw_eyes(list, eyes, [&renderer.draw_view, right], SIZE)
+        .draw_eyes(list, eyes, shade, [&renderer.draw_view, right], SIZE)
         .unwrap();
 }
 
@@ -171,4 +182,120 @@ fn the_second_eye_keeps_the_shadow_maps_and_the_frame_the_first_drew() {
     // And a frame drawn alone afterwards draws its shadows as before.
     renderer.render(&list).unwrap();
     assert!(renderer.scene.counts.shadow_casters_drawn > 0);
+}
+
+#[test]
+fn the_comfort_vignette_closes_in_round_straight_ahead_and_the_fade_blacks_out() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    // A lit wall over the whole of both eyes, so every pixel shows a shade.
+    let wall = block(Vec3::new(0.0, 0.0, -10.0), Vec3::new(90.0, 90.0, 1.0));
+    let mut list = list_of(vec![wall]);
+    list.sun.direction = Vec3::new(0.3, 0.4, 1.0);
+    let eyes = eyes();
+    let mut renderer = headset_renderer(&device, &queue);
+    let (mut texture, right_view, _) = create_target_texture(&device, SIZE.0, SIZE.1);
+    // Both eyes' pictures, the left first.
+    let mut both = |renderer: &mut TextureRenderer, shade: EyeShade| {
+        draw_shaded(renderer, &mut list, &eyes, shade, &right_view);
+        let left = renderer.read_pixels();
+        std::mem::swap(&mut renderer.texture, &mut texture);
+        let right = renderer.read_pixels();
+        std::mem::swap(&mut renderer.texture, &mut texture);
+        [left, right]
+    };
+    let open = both(&mut renderer, EyeShade::default());
+    assert!(
+        open[0].chunks_exact(4).all(|pixel| pixel[0] > 40),
+        "the wall fills the eye"
+    );
+
+    let closed = both(
+        &mut renderer,
+        EyeShade {
+            vignette: 1.0,
+            fade: 0.0,
+        },
+    );
+    let pixel = |picture: &[u8], x: usize, y: usize| picture[(y * SIZE.0 as usize + x) * 4];
+    let (width, height) = (SIZE.0 as usize, SIZE.1 as usize);
+    for (eye, (open, closed)) in open.iter().zip(&closed).enumerate() {
+        // The corners are black, and what's left clear is as it was.
+        for (x, y) in [
+            (0, 0),
+            (width - 1, 0),
+            (0, height - 1),
+            (width - 1, height - 1),
+        ] {
+            assert_eq!(pixel(closed, x, y), 0, "eye {eye}'s corner at {x}, {y}");
+        }
+        let mut clear = Vec::new();
+        for y in 0..height {
+            for x in 0..width {
+                if pixel(closed, x, y).abs_diff(pixel(open, x, y)) <= 1 {
+                    clear.push((x as f32, y as f32));
+                }
+            }
+        }
+        let share = clear.len() as f32 / (width * height) as f32;
+        assert!(
+            (0.02..0.3).contains(&share),
+            "eye {eye}: {share} of the picture is clear"
+        );
+        // The clear part is round where the eye looks straight ahead,
+        // which isn't the picture's middle: each eye sees further out.
+        let count = clear.len() as f32;
+        let middle = clear
+            .iter()
+            .fold((0.0, 0.0), |sum, at| (sum.0 + at.0, sum.1 + at.1));
+        let middle = (middle.0 / count, middle.1 / count);
+        let ahead = eyes[eye].ahead();
+        let expected = (
+            (0.5 + ahead[0]) * width as f32,
+            (0.5 + ahead[1]) * height as f32,
+        );
+        assert!(
+            (middle.0 - expected.0).abs() < 3.0 && (middle.1 - expected.1).abs() < 3.0,
+            "eye {eye}: clear round {middle:?}, straight ahead is {expected:?}"
+        );
+        let from_middle = expected.0 - width as f32 * 0.5;
+        assert!(
+            if eye == 0 {
+                from_middle > 8.0
+            } else {
+                from_middle < -8.0
+            },
+            "eye {eye} looks straight ahead {from_middle} pixels from its middle"
+        );
+    }
+
+    let black = both(
+        &mut renderer,
+        EyeShade {
+            vignette: 0.0,
+            fade: 1.0,
+        },
+    );
+    assert!(
+        black
+            .iter()
+            .flatten()
+            .enumerate()
+            .all(|(at, value)| at % 4 == 3 || *value == 0)
+    );
+    let half = both(
+        &mut renderer,
+        EyeShade {
+            vignette: 0.0,
+            fade: 0.5,
+        },
+    );
+    let (at_x, at_y) = (width / 2, height / 2);
+    let (was, now) = (pixel(&open[0], at_x, at_y), pixel(&half[0], at_x, at_y));
+    assert!(now.abs_diff(was / 2) <= 2, "half faded: {was} became {now}");
+    // And no shade is no change.
+    let again = both(&mut renderer, EyeShade::default());
+    assert_eq!(again[0], open[0]);
 }

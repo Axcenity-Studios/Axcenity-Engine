@@ -1204,6 +1204,19 @@ impl App {
         self.input.motion_input(look, zoom, seconds)
     }
 
+    /// In a VR headset: how far the turn stick is over (right positive),
+    /// which is the input map's `Look` action's sticks. None of it while
+    /// the built-in controllers take no input (`controller_input`).
+    fn vr_turn(&self) -> f32 {
+        if self.text_focus.is_some()
+            || self.chat_typing.is_some()
+            || self.sim.scripts.movement_locked(&self.sim.world)
+        {
+            return 0.0;
+        }
+        self.input.look_sticks()[0]
+    }
+
     /// Checks on the asset preload: true while the Workspace's assets are
     /// still loading.
     fn preload_loading(&mut self) -> bool {

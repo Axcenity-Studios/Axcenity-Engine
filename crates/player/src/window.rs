@@ -752,6 +752,9 @@ impl App {
         let (mut renderer, settings) = match made {
             Ok(made) => {
                 self.vr = made.vr;
+                if let Some(vr) = &mut self.vr {
+                    vr.keep_settings_in(self.data_folder.clone());
+                }
                 (made.renderer, made.settings)
             }
             Err(err) => {

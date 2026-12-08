@@ -23,14 +23,21 @@
 //! around in the room moves and turns the eyes from there.
 //!
 //! The controllers are the game's gamepad (`controllers.rs`). The two
-//! movement types come in the phase after
+//! movement types, turning and the comfort settings are in `moving.rs`, and
+//! what the teleport hand points at is drawn by `pointer.rs`
 //! (`docs/research/vr-play/README.md`).
+
+// Only Windows and Linux have a headset to drive; elsewhere the pieces below
+// are built for their tests and nothing calls them.
+#![cfg_attr(not(any(target_os = "linux", target_os = "windows")), allow(dead_code))]
 
 use axcenity_render::glam::{Quat, Vec3};
 use axcenity_render::{Camera, EyeView};
 
 mod controllers;
 mod hands;
+mod moving;
+mod pointer;
 mod rig;
 
 /// Units per metre: the 1.75 m default humanoid is 5 units tall.
@@ -136,6 +143,7 @@ impl Room {
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod headset {
+    use std::path::PathBuf;
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
@@ -143,18 +151,19 @@ mod headset {
 
     use anyhow::{Context, Result};
     use axcenity_assets::Assets;
-    use axcenity_character::{Controllers, Standing};
+    use axcenity_character::{Controllers, MoveInput, Standing};
     use axcenity_core::World;
     use axcenity_core::input::{InputEvent, InputKind};
     use axcenity_render::glam::{Quat, Vec3};
-    use axcenity_render::{Capabilities, DrawList, GraphicsSettings, Renderer};
-    use axcenity_xr::Pose;
+    use axcenity_render::{Capabilities, DrawList, EyeShade, GraphicsSettings, Renderer};
     use axcenity_xr::openxr::{PlayEye, PlayFrame, PlayHeadset, PlaySession, PlayStep};
+    use axcenity_xr::{HandSide, Pose};
     use winit::window::Window;
 
-    use super::controllers::{Held, Pad};
-    use super::rig::{self, Rig};
-    use super::{Centre, Room, RoomEye, hands};
+    use super::controllers::{self, Held, Pad};
+    use super::moving::{Hand, MoveMode, Mover, Settings, Tracked};
+    use super::rig::Rig;
+    use super::{Centre, Room, RoomEye, hands, pointer};
 
     /// What a frame in the headset comes to.
     pub(crate) enum Step {
@@ -183,6 +192,15 @@ mod headset {
         head: Option<Pose>,
         /// The controllers as the game's gamepad (`controllers.rs`).
         pad: Pad,
+        /// How the wearer moves: teleport or smooth, turning, comfort
+        /// (`moving.rs`).
+        mover: Mover,
+        /// Where their movement settings are kept (`vr.json`).
+        folder: Option<PathBuf>,
+        /// How long both sticks have been held clicked in, in seconds:
+        /// long enough changes between Teleport and Smooth. Negative once
+        /// it has, until they're let go.
+        both_clicked: f32,
         /// Frames drawn into the headset, and since when they're counted
         /// for the log.
         drawn: u64,
@@ -194,6 +212,11 @@ mod headset {
     /// How often the log says how fast frames reach the headset
     /// (`RUST_LOG=axcenity_player::vr=debug`).
     const RATE_LOGGED_EVERY: Duration = Duration::from_secs(5);
+
+    /// Both sticks held clicked in this long, in seconds, change between
+    /// Teleport and Smooth: the way to try both from inside the headset
+    /// until the game menu has its VR page (VR6).
+    const BOTH_CLICKED: f32 = 0.6;
 
     /// Finds the headset, opens the graphics device its runtime asks for
     /// and makes a renderer and a session on it, the window showing a
@@ -252,6 +275,9 @@ mod headset {
                 centre: None,
                 head: None,
                 pad: Pad::default(),
+                mover: Mover::default(),
+                folder: None,
+                both_clicked: 0.0,
                 drawn: 0,
                 counted: (Instant::now(), 0),
                 focused: false,
@@ -320,7 +346,8 @@ mod headset {
                 }),
                 None => [None; 2],
             };
-            let events = self.pad.events(controllers);
+            let swapped = self.mover.settings.move_hand == Hand::Right;
+            let events = self.pad.events(controllers, swapped);
             for event in &events {
                 match event.kind {
                     InputKind::PadConnected(_) => {
@@ -341,30 +368,105 @@ mod headset {
 
         /// Buzzes the controller in the wearer's left (0) or right (1)
         /// hand for `seconds` at `strength` (0 to 1).
-        #[allow(dead_code)] // The first to buzz are VR5's teleport and VR6's buttons.
-        pub(crate) fn pulse(&self, hand: usize, seconds: f32, strength: f32) {
+        fn pulse(&self, hand: usize, seconds: f32, strength: f32) {
             let side = if hand == 0 {
-                axcenity_xr::HandSide::Left
+                HandSide::Left
             } else {
-                axcenity_xr::HandSide::Right
+                HandSide::Right
             };
             self.session.pulse(side, seconds, strength);
         }
 
-        /// Before the character controllers step: the wearer's own steps
-        /// walk the character that takes input, and its camera turns to
-        /// their gaze ([`rig::walk`]).
+        /// Takes the wearer's movement settings from `folder` (the
+        /// game's player data folder, `vr.json`), where changes they make
+        /// in the headset are kept.
+        pub(crate) fn keep_settings_in(&mut self, folder: Option<PathBuf>) {
+            let settings = Settings::load(folder.as_deref());
+            log::info!(
+                "VR movement: {:?}, {:?} turns, the {:?} hand moves",
+                settings.mode,
+                settings.turn,
+                settings.move_hand
+            );
+            self.mover = Mover::new(settings);
+            self.folder = folder;
+        }
+
+        /// Both sticks held clicked in change between Teleport and
+        /// Smooth, with a buzz in both hands, and the choice is kept.
+        fn switch_on_both_clicks(&mut self, seconds: f32) {
+            let both = self.frame.as_ref().is_some_and(|frame| {
+                frame.controllers.iter().all(|controller| {
+                    controller.is_some_and(|controller| {
+                        controller.buttons & controllers::bits::STICK != 0
+                    })
+                })
+            });
+            if !both {
+                self.both_clicked = 0.0;
+                return;
+            }
+            if self.both_clicked < 0.0 {
+                return;
+            }
+            self.both_clicked += seconds.max(0.0);
+            if self.both_clicked >= BOTH_CLICKED {
+                self.both_clicked = -1.0;
+                let mode = self.mover.switch_mode();
+                log::info!(
+                    "VR movement: {}",
+                    match mode {
+                        MoveMode::Teleport => "Teleport",
+                        MoveMode::Smooth => "Smooth",
+                    }
+                );
+                self.mover.settings.save(self.folder.as_deref());
+                self.pulse(0, 0.08, 0.6);
+                self.pulse(1, 0.08, 0.6);
+            }
+        }
+
+        /// Before the character controllers step, `seconds` after the
+        /// last frame: the wearer's own steps walk the character that
+        /// takes input and its camera turns to their gaze, the turn
+        /// stick (`turn`, right positive) turns them, and the move stick
+        /// (in `motion`) points a teleport or walks ([`Mover::step`]).
         pub(crate) fn walk(
             &mut self,
+            motion: &mut MoveInput,
+            turn: f32,
             characters: &mut Controllers,
             world: &mut World,
             assets: &Assets,
+            seconds: f32,
         ) {
             if let Some(head) = self.frame.as_ref().and_then(|frame| frame.head) {
                 self.head = Some(head);
             }
-            let head = self.head.map(|head| (head.position, head.orientation));
-            rig::walk(&mut self.rig, head, characters, world, assets);
+            self.switch_on_both_clicks(seconds);
+            let move_hand = self.mover.settings.move_hand.index();
+            let pointer = self.frame.as_ref().and_then(|frame| {
+                let aim = frame.controllers[move_hand]?.aim?;
+                Some((aim.position, aim.orientation))
+            });
+            let tracked = self.head.map(|head| Tracked {
+                head: (head.position, head.orientation),
+                pointer,
+                floor_level: self.session.floor_level(),
+            });
+            self.mover.step(
+                &mut self.rig,
+                tracked,
+                motion,
+                turn,
+                characters,
+                world,
+                assets,
+                seconds,
+            );
+            if let Some((seconds, strength)) = self.mover.take_buzz() {
+                self.pulse(move_hand, seconds, strength);
+            }
         }
 
         /// After the character controllers stepped, `seconds` after the
@@ -381,7 +483,11 @@ mod headset {
         /// loaded around it. `None` without a character or a tracked
         /// head, when the game's own camera stands.
         pub(crate) fn head(&self, standing: Option<Standing>) -> Option<(Vec3, Quat)> {
-            let room = self.rig?.room(feet(&standing?), self.session.floor_level());
+            let room = self.rig?.room(
+                feet(&standing?),
+                self.session.floor_level(),
+                self.mover.settings.seated,
+            );
             let head = self.head?;
             Some((room.place(head.position), room.facing(head.orientation)))
         }
@@ -414,7 +520,11 @@ mod headset {
                     // afresh.
                     self.centre = None;
                     list.items.retain(|item| !own.contains(&item.id));
-                    rig.room(feet(&standing), floor_level)
+                    // A teleport being pointed: its arc and marker.
+                    if let Some(pointed) = self.mover.pointed() {
+                        list.items.extend(pointer::pointer_items(pointed));
+                    }
+                    rig.room(feet(&standing), floor_level, self.mover.settings.seated)
                 }
                 _ => {
                     // The room is lined up with the game's camera where
@@ -450,7 +560,9 @@ mod headset {
                 }
             }
             let views = [room.eye(&room_eye(&eyes[0])), room.eye(&room_eye(&eyes[1]))];
-            let drawn = renderer.render_eyes(list, &views, pictures);
+            let (vignette, fade) = self.mover.shade();
+            let shade = EyeShade { vignette, fade };
+            let drawn = renderer.render_eyes(list, &views, shade, pictures);
             self.end(drawn.is_ok());
             if drawn.is_ok() {
                 self.count();
@@ -515,13 +627,14 @@ mod headset {
 
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
 mod headset {
+    use std::path::PathBuf;
     use std::sync::Arc;
 
     use std::collections::HashSet;
 
     use anyhow::Result;
     use axcenity_assets::Assets;
-    use axcenity_character::{Controllers, Standing};
+    use axcenity_character::{Controllers, MoveInput, Standing};
     use axcenity_core::World;
     use axcenity_core::input::InputEvent;
     use axcenity_render::glam::{Quat, Vec3};
@@ -554,7 +667,20 @@ mod headset {
             match *self {}
         }
 
-        pub(crate) fn walk(&mut self, _: &mut Controllers, _: &mut World, _: &Assets) {
+        pub(crate) fn keep_settings_in(&mut self, _: Option<PathBuf>) {
+            match *self {}
+        }
+
+        #[allow(clippy::too_many_arguments)]
+        pub(crate) fn walk(
+            &mut self,
+            _: &mut MoveInput,
+            _: f32,
+            _: &mut Controllers,
+            _: &mut World,
+            _: &Assets,
+            _: f32,
+        ) {
             match *self {}
         }
 

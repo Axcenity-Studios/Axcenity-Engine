@@ -23,6 +23,10 @@ struct Post {
     // Lens flare (`lens_flare`), 0 when off. x: the ghosts' and halo's
     // strength, y: the lens dirt's.
     flare: vec4<f32>,
+    // A headset eye's shade, all 0 on a flat screen. xy: where straight
+    // ahead is in the picture, from its middle; z: how far the picture is
+    // faded to black; w: where the vignette is whole (0: at the corners).
+    eye: vec4<f32>,
 }
 
 @group(0) @binding(0) var source: texture_2d<f32>;
@@ -279,9 +283,13 @@ fn lens_finish(input: vec3<f32>, uv: vec2<f32>, pixel: vec2<f32>) -> vec3<f32> {
     if post.vignette.x > 0.0 {
         // 0 in the middle, 1 in the corners, round on any screen.
         let aspect = post.vignette.z;
-        let from_middle = length((uv - 0.5) * vec2<f32>(aspect, 1.0)) / length(vec2<f32>(aspect, 1.0) * 0.5);
-        let amount = post.vignette.x * smoothstep(post.vignette.y, 1.0, from_middle);
+        let from_middle = length((uv - 0.5 - post.eye.xy) * vec2<f32>(aspect, 1.0)) / length(vec2<f32>(aspect, 1.0) * 0.5);
+        let whole = select(1.0, post.eye.w, post.eye.w > 0.0);
+        let amount = post.vignette.x * smoothstep(post.vignette.y, whole, from_middle);
         color = mix(color, post.vignette_color.rgb, amount);
+    }
+    if post.eye.z > 0.0 {
+        color *= 1.0 - post.eye.z;
     }
     if post.lens.z > 0.0 {
         let noise = grain_noise(floor(pixel / post.lens.w), post.vignette.w) - 0.5;
@@ -306,7 +314,7 @@ fn fs_composite(in: VertexOut) -> @location(0) vec4<f32> {
     }
     // Colors past 1 can't be shown. The screen's sRGB format does the rest.
     color = clamp(color, vec3<f32>(0.0), vec3<f32>(1.0));
-    let lens = post.vignette.x > 0.0 || post.lens.z > 0.0;
+    let lens = post.vignette.x > 0.0 || post.lens.z > 0.0 || post.eye.z > 0.0;
     let graded_on = grading.tint.w > 0.5;
     if lens || graded_on {
         var shown = to_srgb(color);
