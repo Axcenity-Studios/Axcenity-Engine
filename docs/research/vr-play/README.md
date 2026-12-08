@@ -12,12 +12,14 @@ headset ─ runtime on the PC (WiVRn, SteamVR, Link) ─ OpenXR
    │                    wraps each eye's swapchain pictures (the one new place allowed `unsafe`)
    ├─ xr::openxr::play  the play session: frame timing, eye poses, swapchains (no renderer)
    └─ player::vr        joins them: places the room in the world, draws both eyes each frame
+                        (rig.rs: the room by the character's body; hands.rs: the wearer's hands)
 ```
 
 - A headset's runtime only shows pictures drawn on a graphics device it helped make (`XR_KHR_vulkan_enable2`), so the renderer's device is opened through OpenXR: `render::headset::open` hands the runtime the Vulkan extensions and features wgpu wants, takes the instance and device the runtime makes back, and wraps them as an ordinary `wgpu::Device` through wgpu-hal. Everything after that is the same renderer. Vulkan on Windows too for now (decision D5 of the cross-platform program).
 - `render` doesn't depend on `xr`, and `xr` on no renderer crate: `Renderer::on_headset` takes the host's `openxr::Instance` and gives back the session's parts (`HeadsetLink`), which `xr::openxr::PlayHeadset::start` turns into a `PlaySession`. `player::vr` passes the values between them.
 - `PlaySession::begin_frame` waits until the runtime wants the next frame (this paces the game at the headset's rate, so a headset's frames don't wait for the window's display), then says where each eye will be when it is shown. `Renderer::render_eyes` draws the frame's draw list once an eye, from that eye's place with its own off-centre projection (`EyeView`, on AXP1-E's `View`), and copies the left eye into the window (`mirror.wgsl`, cut to fill it).
 - World scale: one metre in the room is `STUDS_PER_METRE` (about 2.86) units, the scale at which the default humanoid is 1.75 m tall. Its eyes are 1.63 m up.
+- The character's body is the wearer's (`player::vr::rig`, VR3). Each frame, before the character controllers step, the body is walked to under the wearer's head (`character`'s `Controllers::walk_by`: the same walls stop it as stop any walk) and the controller's camera is turned to their gaze (`Controllers::look`), so the keys or a stick walk the way they look. The room is placed by the body: the spot of the room's floor the body stands under goes where its feet are, so whatever moves the body (input, a fall, a platform, a script's teleport, a respawn) carries the wearer along, and nothing but the body's own movement and the wearer's real steps ever moves the view. The room's floor eases onto ground a step away and follows anything further at once.
 - One OpenXR session runs at a time in a process: the Mocap view's headset must be let go before a game plays in VR (VR7).
 
 ## Phases
@@ -28,7 +30,7 @@ Each is its own PR, opened in this order.
 | --- | --- | --- |
 | VR1 | The scene in the headset: `axcenity-player --vr`, the device through OpenXR, both eyes drawn, the window mirroring the left eye | `part` shows in the Quest 3 on Fedora (WiVRn) with head tracking at the world's scale |
 | VR2 | Stereo proper: what doesn't depend on the eye done once a frame, not once an eye (the shadow maps, exposure, probes, the frame's count); a stereo test; the headset's settings as its preset. Then, sized by what the Quest measures: culling and posing shared too, and history for each eye, so temporal anti-aliasing and screen-space effects can come back | Both eyes match a mono render from each eye's camera; `part` and the Third Person template miss fewer than 1% of frames over 5 minutes |
-| VR3 | The player rig: the room follows the character's body, with the wearer's hands (hand tracking or controllers) | Walking in the room moves the character; hands show where the wearer's are |
+| VR3 | The player rig: the room follows the character's body, the wearer's head is the game's camera, and their tracked hands are drawn (controllers' hands come with VR4's poses) | Walking in the room moves the character; hands show where the wearer's are |
 | VR4 | Input: OpenXR actions made from the input map, controller poses, haptics | A template's actions work from controllers with no script changes |
 | VR5 | Movement: Teleport (an arc, with the way to face chosen on the stick; blink or dash) and Smooth (head or hand directed); snap or smooth turning; a comfort vignette; left-handed swap | Both move types work in the template and can be switched while playing |
 | VR6 | Game UI in VR: screen UI on a floating panel, a pointer, the game menu's VR page | The game menu can be opened and used in the headset |
@@ -65,9 +67,21 @@ Each is its own PR, opened in this order.
 - Checked on Monado's simulated headset in the cloud (lavapipe): the device opens through the runtime, the session gets focus, both eyes show `part` and the window mirrors the left. Not yet checked on the Quest.
 - `RUST_LOG=axcenity_player::vr=debug` logs the frames a second reaching the headset every five seconds.
 
+**VR3** (2026-12-08): the wearer is the game's character, and sees their hands.
+
+- In a game with a character, the room is placed by its body (above). The wearer starts standing where the character stands, facing the way the game's camera starts. Their head is the game's camera: scripts' `Camera`, the sound listener, streaming and level of detail follow it (`App::script_camera`; a head tilted sideways reads level there). The keyboard, mouse buttons and a gamepad still play the game through the window, and walk the way the wearer looks; the mouse doesn't turn the view. Camera shake isn't applied to the eyes.
+- Without a character, or while scripts hold the camera (a cutscene: any `CameraType` but Custom), the room is under the game's camera as in VR1, lined up afresh on the wearer's head each time that begins.
+- The wearer's own character isn't drawn in the eyes (decision VD3), nor its shadow; a Tool it holds still is, where the body holds it.
+- Hands: with `XR_EXT_hand_tracking` (the Quest's bare hands through WiVRn), `PlayFrame::hands` has each hand's 26 joints where the runtime expects them when the frame is shown, and `player::vr::hands` draws each as a plain glove from the engine's own shapes: a rounded bone from joint to joint, the palm filled in between (58 pieces a hand, lit and shadowed like anything else). Hands holding controllers get theirs with VR4's controller poses. A headset without hand tracking plays without hands.
+- Known limits, for VR5: a head that walks on through a wall leaves its body waiting at the wall and sees the other side (the view isn't faded there yet); crouching for real doesn't crouch the body; a seated character's wearer sits at standing height; in a hosted or joined game the wearer's own steps aren't part of the input the server replays (`character::Drive`), so the server would pull the body back: stick and key movement is unaffected.
+- Checked on Monado's remote-controlled headset in the cloud (below). Not yet checked on the Quest.
+- Tests: `character` `tests/wearer.rs` (the body walks, a wall stops it, an edge drops it, the keys go the way the wearer looks); `player` `vr/rig.rs` (the maths, and frames of a head moving about a room against a real character and wall) and `vr/hands.rs` (pieces at the joints at the world's scale, and a rendered picture: `AXCENITY_SNAPSHOTS=<folder>` keeps `vr-hands.png`).
+
 ## Testing without a headset
 
 As for [Axcenity XR](../xr/README.md): Ubuntu's `libopenxr-loader1 libopenxr1-monado monado-service mesa-vulkan-drivers xvfb`, then on a virtual display `sleep 900 | XDG_RUNTIME_DIR=/tmp/xdg SIMULATED_ENABLE=1 monado-service` and, with the same `XDG_RUNTIME_DIR` and display, `axcenity-player --vr crates/samples/projects/part`. Monado's own window shows both eyes. A debug build on lavapipe takes minutes to its first frame.
+
+Monado's simulated headset has no hands or controllers. Its remote-controlled devices do (a headset, two controllers, and both hands tracked, held still in front of the wearer): put `{"active": "remote", "remote": {"version": 0, "port": 4242}}` in `~/.config/monado/config_v0.json` and start `monado-service` without `SIMULATED_ENABLE`. VR3's hands were checked this way, with `crates/samples/projects/character`: both eyes show the game from the character's head, its own body left out, the hands where Monado holds them, and holding W in the window walks the character and takes the view along.
 
 On Fedora with WiVRn as a Flatpak there is no active runtime file, so name it: `XR_RUNTIME_JSON=/var/lib/flatpak/app/io.github.wivrn.wivrn/current/active/files/share/openxr/1/openxr_wivrn.json`. WiVRn answers only once the headset has connected; the window stays up meanwhile and closes normally.
 
@@ -75,4 +89,4 @@ On Fedora with WiVRn as a Flatpak there is no active runtime file, so name it: `
 
 - Standalone Quest (the game running on the headset itself): needs the Android port (AXP2), then AXP5.
 - Windows runs (Meta Horizon Link, SteamVR): the code is the same, but they wait for a Windows PC with a real graphics card.
-- Grabbing and throwing, a drawn body, moving with bare hands.
+- Grabbing and throwing, a drawn body, moving with bare hands, a held Tool following the tracked hand.

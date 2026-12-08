@@ -17,7 +17,7 @@ tags: [architecture, platforms]
 | Linux (x86-64) | **Primary** | Yes: `scripts/check-platform.sh`, including the server with no display |
 | macOS | Secondary: builds and ships in releases | Not required |
 | Android, iOS / iPadOS | **Deferred**: compile gate only. AXP1 (cross-platform expansion) built the player's foundations for them; nothing runs on a phone yet | `scripts/check-targets.sh` (`cargo check`) |
-| PC VR (OpenXR) | **In progress** (VR play, `docs/research/vr-play/README.md`): `axcenity-player --vr` shows a game's scene in the headset through the system's OpenXR runtime, on Vulkan (VR1; checked on Monado's simulated headset, first on a Quest 3 through WiVRn on Fedora). No hands, controllers, movement or UI in the headset yet (VR3–VR6); not from the editor or a built game's setting yet (VR7, VR8) | — |
+| PC VR (OpenXR) | **In progress** (VR play, `docs/research/vr-play/README.md`): `axcenity-player --vr` shows a game's scene in the headset through the system's OpenXR runtime, on Vulkan (VR1; checked on Monado's simulated headset, first on a Quest 3 through WiVRn on Fedora). In a game with a character the wearer is that character and sees their tracked hands (VR3). No controllers, teleport or stick movement, or UI in the headset yet (VR4–VR6); not from the editor or a built game's setting yet (VR7, VR8) | — |
 | Standalone VR | **Not supported**; planned as AXP5, after the Android port | — |
 | Web | **Deferred**; Luau native code has no wasm path | — |
 

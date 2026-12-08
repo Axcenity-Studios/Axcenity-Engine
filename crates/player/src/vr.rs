@@ -1,5 +1,6 @@
-//! Playing in a VR headset (`--vr`; VR play, VR1): the headset's session,
-//! and where its eyes are in the game's world each frame.
+//! Playing in a VR headset (`--vr`; VR play, VR1 and VR3): the headset's
+//! session, and where its eyes and the wearer's hands are in the game's
+//! world each frame.
 //!
 //! The headset is reached through the system's OpenXR runtime (WiVRn,
 //! SteamVR, Meta Quest Link), found at run time, on Windows and Linux.
@@ -8,17 +9,27 @@
 //! draws each eye; this module joins them and places the room in the
 //! world.
 //!
-//! The room is placed under the game's own camera for now: the wearer's
-//! head starts where that camera is, standing on the ground 1.63 m below
-//! it and facing the way it faces, and whatever moves the camera (the fly
-//! camera's keys, a character) carries the room along. Walking and
-//! looking around in the room moves and turns the eyes from there. The
-//! player rig that follows the character's body, the hands and the two
-//! movement types come in the phases after VR1
+//! In a game with a character, its body is the wearer's (`rig.rs`): the
+//! room is placed by the body, the wearer's own steps walk it, and what
+//! moves it carries them along. Their head is then the game's camera, for
+//! scripts, sound and streaming, and their own body isn't drawn: they see
+//! their hands (`hands.rs`).
+//!
+//! Without a character, or while scripts hold the camera (a cutscene),
+//! the room is placed under the game's camera instead: the wearer's head
+//! starts where that camera is, standing on the ground 1.63 m below it
+//! and facing the way it faces, and whatever moves the camera (the fly
+//! camera's keys, a cutscene) carries the room along. Walking and looking
+//! around in the room moves and turns the eyes from there.
+//!
+//! Controllers and the two movement types come in the phases after
 //! (`docs/research/vr-play/README.md`).
 
 use axcenity_render::glam::{Quat, Vec3};
 use axcenity_render::{Camera, EyeView};
+
+mod hands;
+mod rig;
 
 /// Units per metre: the 1.75 m default humanoid is 5 units tall.
 pub(crate) const UNITS_PER_METRE: f32 = axcenity_project::STUDS_PER_METRE;
@@ -67,17 +78,17 @@ impl Centre {
     }
 }
 
-/// The room in the world: where its centre's floor point is, how it's
-/// turned, and whether the headset's heights are above the floor.
+/// The room in the world: where a spot of its floor is, how it's turned,
+/// and whether the headset's heights are above the floor.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Room {
-    /// The world point under the game's camera, where a standing wearer's
-    /// feet are.
+    /// The world point `floor` is at: under the game's camera, or the
+    /// character's feet.
     ground: Vec3,
-    /// The game camera's heading less the centre's: turns the room so the
-    /// wearer faces the way the camera does.
+    /// The room's turn in the world, about +Y.
     turn: Quat,
-    centre: Centre,
+    /// The spot on the room's floor (y is 0) that is at `ground`.
+    floor: Vec3,
     /// Added to the headset's heights: its eye height when they're
     /// measured from where the head started, not from the floor.
     lift: f32,
@@ -92,17 +103,27 @@ impl Room {
         Self {
             ground: camera.position - Vec3::Y * (EYE_HEIGHT * UNITS_PER_METRE),
             turn: Quat::from_rotation_y(yaw - centre.yaw),
-            centre,
+            floor: centre.floor,
             lift: if floor_level { 0.0 } else { EYE_HEIGHT },
         }
     }
 
+    /// A point of the room (metres) in the world (units).
+    pub(crate) fn place(&self, position: Vec3) -> Vec3 {
+        let from_floor = position - self.floor + Vec3::Y * self.lift;
+        self.ground + self.turn * (from_floor * UNITS_PER_METRE)
+    }
+
+    /// A turn in the room, in the world.
+    pub(crate) fn facing(&self, orientation: Quat) -> Quat {
+        self.turn * orientation
+    }
+
     /// `eye` in the world, for the renderer.
     pub(crate) fn eye(&self, eye: &RoomEye) -> EyeView {
-        let from_centre = eye.position - self.centre.floor + Vec3::Y * self.lift;
         EyeView {
-            position: self.ground + self.turn * (from_centre * UNITS_PER_METRE),
-            orientation: self.turn * eye.orientation,
+            position: self.place(eye.position),
+            orientation: self.facing(eye.orientation),
             left: eye.left,
             right: eye.right,
             up: eye.up,
@@ -116,12 +137,20 @@ mod headset {
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
+    use std::collections::HashSet;
+
     use anyhow::{Context, Result};
+    use axcenity_assets::Assets;
+    use axcenity_character::{Controllers, Standing};
+    use axcenity_core::World;
+    use axcenity_render::glam::{Quat, Vec3};
     use axcenity_render::{Capabilities, DrawList, GraphicsSettings, Renderer};
+    use axcenity_xr::Pose;
     use axcenity_xr::openxr::{PlayEye, PlayFrame, PlayHeadset, PlaySession, PlayStep};
     use winit::window::Window;
 
-    use super::{Centre, Room, RoomEye};
+    use super::rig::{self, Rig};
+    use super::{Centre, Room, RoomEye, hands};
 
     /// What a frame in the headset comes to.
     pub(crate) enum Step {
@@ -139,8 +168,15 @@ mod headset {
         session: PlaySession,
         /// The frame begun and not yet ended.
         frame: Option<PlayFrame>,
-        /// Set at the first frame the head is tracked.
+        /// Where the room is by the character's body, while the game has
+        /// one (`rig.rs`).
+        rig: Option<Rig>,
+        /// Without one, or while scripts hold the camera: where the head
+        /// was when the room was lined up with the game's camera, at the
+        /// first frame of that.
         centre: Option<Centre>,
+        /// The head in the room, as last tracked.
+        head: Option<Pose>,
         /// Frames drawn into the headset, and since when they're counted
         /// for the log.
         drawn: u64,
@@ -195,17 +231,28 @@ mod headset {
             .map_err(|err| anyhow::anyhow!("{err}"))
             .context("--vr: the headset's session couldn't start")?;
         renderer.set_eye_pictures(session.swapchains())?;
+        if !session.tracks_hands() {
+            log::info!("the VR headset doesn't track bare hands: none are drawn");
+        }
         Ok((
             renderer,
             Vr {
                 session,
                 frame: None,
+                rig: None,
                 centre: None,
+                head: None,
                 drawn: 0,
                 counted: (Instant::now(), 0),
                 focused: false,
             },
         ))
+    }
+
+    /// The middle of a standing character's feet, for the renderer's
+    /// maths.
+    fn feet(standing: &Standing) -> Vec3 {
+        Vec3::new(standing.feet.x, standing.feet.y, standing.feet.z)
     }
 
     fn room_eye(eye: &PlayEye) -> RoomEye {
@@ -238,10 +285,55 @@ mod headset {
             })
         }
 
-        /// Draws `list` into both eyes of the frame begun, the room placed
-        /// under the list's camera, and ends the frame. A frame the
-        /// headset wants nothing drawn for is ended as it is.
-        pub(crate) fn draw(&mut self, renderer: &mut Renderer, list: &mut DrawList) -> Result<()> {
+        /// Before the character controllers step: the wearer's own steps
+        /// walk the character that takes input, and its camera turns to
+        /// their gaze ([`rig::walk`]).
+        pub(crate) fn walk(
+            &mut self,
+            characters: &mut Controllers,
+            world: &mut World,
+            assets: &Assets,
+        ) {
+            if let Some(head) = self.frame.as_ref().and_then(|frame| frame.head) {
+                self.head = Some(head);
+            }
+            let head = self.head.map(|head| (head.position, head.orientation));
+            rig::walk(&mut self.rig, head, characters, world, assets);
+        }
+
+        /// After the character controllers stepped, `seconds` after the
+        /// last frame: the room's floor follows the ground `standing`
+        /// (the character that takes input) is on.
+        pub(crate) fn settle(&mut self, standing: Option<Standing>, seconds: f32) {
+            if let (Some(rig), Some(standing)) = (&mut self.rig, standing) {
+                rig.settle(standing.feet.y, standing.grounded, seconds);
+            }
+        }
+
+        /// The wearer's head in the world while their body is
+        /// `standing`: the game's camera, for scripts, sound and what's
+        /// loaded around it. `None` without a character or a tracked
+        /// head, when the game's own camera stands.
+        pub(crate) fn head(&self, standing: Option<Standing>) -> Option<(Vec3, Quat)> {
+            let room = self.rig?.room(feet(&standing?), self.session.floor_level());
+            let head = self.head?;
+            Some((room.place(head.position), room.facing(head.orientation)))
+        }
+
+        /// Draws `list` into both eyes of the frame begun, with the
+        /// wearer's hands, and ends the frame. With `standing` (the
+        /// character that takes input, unless scripts hold the camera)
+        /// the room is placed by that body, and `own`, its parts' draw
+        /// ids, aren't drawn; without, the room is under the list's
+        /// camera. A frame the headset wants nothing drawn for is ended
+        /// as it is.
+        pub(crate) fn draw(
+            &mut self,
+            renderer: &mut Renderer,
+            list: &mut DrawList,
+            standing: Option<Standing>,
+            own: &HashSet<u64>,
+        ) -> Result<()> {
             let Some(frame) = &self.frame else {
                 return Ok(());
             };
@@ -249,14 +341,32 @@ mod headset {
                 self.end(false);
                 return Ok(());
             };
-            // The room is lined up with the game's camera where the head
-            // first is: the wearer starts where the game starts them,
-            // wherever in the room they stand.
-            let centre = *self.centre.get_or_insert_with(|| {
-                let head = frame.head.unwrap_or(eyes[0].pose);
-                Centre::at(head.position, head.orientation)
-            });
-            let room = Room::under(&list.camera, centre, self.session.floor_level());
+            let floor_level = self.session.floor_level();
+            let room = match (self.rig, standing) {
+                (Some(rig), Some(standing)) => {
+                    // The next stretch under the game's camera lines up
+                    // afresh.
+                    self.centre = None;
+                    list.items.retain(|item| !own.contains(&item.id));
+                    rig.room(feet(&standing), floor_level)
+                }
+                _ => {
+                    // The room is lined up with the game's camera where
+                    // the head first is: the wearer starts where the game
+                    // puts them, wherever in the room they stand.
+                    let centre = *self.centre.get_or_insert_with(|| {
+                        let head = frame.head.unwrap_or(eyes[0].pose);
+                        Centre::at(head.position, head.orientation)
+                    });
+                    Room::under(&list.camera, centre, floor_level)
+                }
+            };
+            for (side, hand) in frame.hands.iter().enumerate() {
+                if let Some(hand) = hand {
+                    let joints = hand.joints.map(|joint| room.place(joint.position));
+                    list.items.extend(hands::hand_items(&joints, side));
+                }
+            }
             let views = [room.eye(&room_eye(&eyes[0])), room.eye(&room_eye(&eyes[1]))];
             let drawn = renderer.render_eyes(list, &views, pictures);
             self.end(drawn.is_ok());
@@ -325,7 +435,13 @@ mod headset {
 mod headset {
     use std::sync::Arc;
 
+    use std::collections::HashSet;
+
     use anyhow::Result;
+    use axcenity_assets::Assets;
+    use axcenity_character::{Controllers, Standing};
+    use axcenity_core::World;
+    use axcenity_render::glam::{Quat, Vec3};
     use axcenity_render::{Capabilities, DrawList, GraphicsSettings, Renderer};
     use winit::window::Window;
 
@@ -351,7 +467,25 @@ mod headset {
             match *self {}
         }
 
-        pub(crate) fn draw(&mut self, _: &mut Renderer, _: &mut DrawList) -> Result<()> {
+        pub(crate) fn walk(&mut self, _: &mut Controllers, _: &mut World, _: &Assets) {
+            match *self {}
+        }
+
+        pub(crate) fn settle(&mut self, _: Option<Standing>, _: f32) {
+            match *self {}
+        }
+
+        pub(crate) fn head(&self, _: Option<Standing>) -> Option<(Vec3, Quat)> {
+            match *self {}
+        }
+
+        pub(crate) fn draw(
+            &mut self,
+            _: &mut Renderer,
+            _: &mut DrawList,
+            _: Option<Standing>,
+            _: &HashSet<u64>,
+        ) -> Result<()> {
             match *self {}
         }
 
