@@ -328,7 +328,7 @@ pub struct ExplorerOutput {
 
 /// What egui's drag and drop carries while a row is being dragged.
 #[derive(Clone, Copy, Debug)]
-struct DraggedRow(InstanceId);
+pub(crate) struct DraggedRow(pub InstanceId);
 
 /// One visible line in the Explorer.
 #[derive(Clone, Debug, PartialEq)]

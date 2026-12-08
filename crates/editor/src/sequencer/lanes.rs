@@ -120,6 +120,12 @@ pub enum Hit {
         keys: Vec<KeyRef>,
     },
     Event(usize),
+    /// An empty stretch of a lane (right-clicked): on the Camera lane it
+    /// offers the scene's cameras for a new shot at `time`.
+    Empty {
+        camera: bool,
+        time: f64,
+    },
 }
 
 /// The name a binding is shown by: its last name, or its tag.
@@ -428,10 +434,16 @@ fn snapped(doc: &SequenceDoc, time: f64, points: &[f64], reach: f64, free: bool)
         && doc.snap_edges
         && let Some(point) = nearest(time, points, reach)
     {
-        return point.clamp(0.0, duration);
+        return clean(point.clamp(0.0, duration));
     }
     let fps = doc.keys.fps.max(1.0);
-    ((time * fps).round() / fps).clamp(0.0, duration)
+    clean(((time * fps).round() / fps).clamp(0.0, duration))
+}
+
+/// `time` to the microsecond, so sums of frame times are written as
+/// `11` rather than `10.999999999999998`.
+fn clean(time: f64) -> f64 {
+    (time * 1e6).round() / 1e6
 }
 
 /// The keys of `target`'s tracks (or of one track), grouped by time.
@@ -511,7 +523,14 @@ pub fn tools(ui: &mut egui::Ui, doc: &mut SequenceDoc) {
 }
 
 /// The ruler and the lanes. `range` is the play range, shaded.
-pub fn show(ui: &mut egui::Ui, doc: &mut SequenceDoc, range: Option<(f64, f64)>) {
+pub fn show(
+    ui: &mut egui::Ui,
+    doc: &mut SequenceDoc,
+    scene: &SequencerScene,
+    shown: &World,
+    range: Option<(f64, f64)>,
+    actions: &mut Vec<SequencerAction>,
+) {
     let palette = theme::palette(ui.ctx());
     let whole = ui.available_rect_before_wrap();
     let width = ui.available_width().max(HEADER + 120.0);
@@ -578,7 +597,10 @@ pub fn show(ui: &mut egui::Ui, doc: &mut SequenceDoc, range: Option<(f64, f64)>)
         .auto_shrink([false, true])
         .show(ui, |ui| {
             for lane in &lanes {
-                lane_row(ui, doc, lane, map, range, free, reach);
+                let drop = lane_row(ui, doc, lane, map, range, free, reach, scene, actions);
+                if let Some((id, time)) = drop {
+                    dropped(doc, scene, shown, id, time);
+                }
             }
             // Room under the last lane, where nothing is: a click there
             // picks nothing.
@@ -655,7 +677,36 @@ fn nice_step(span: f64, width: f32) -> f64 {
         .unwrap_or(span)
 }
 
+/// Something dragged from the Explorer and let go on the timeline at
+/// `time`: a Camera (or a Spline) becomes a shot there, a Sound plays from
+/// there, and anything else is keyed there as it is now (a lane of its own).
+/// The playhead moves to `time`.
+pub fn dropped(
+    doc: &mut SequenceDoc,
+    scene: &SequencerScene,
+    shown: &World,
+    id: InstanceId,
+    time: f64,
+) {
+    let Some(picked) = Picked::of(scene.world, id) else {
+        return;
+    };
+    doc.keys.playhead = time.clamp(0.0, doc.duration());
+    doc.keys.playing = false;
+    let binding = doc.binding(shown, &picked);
+    if picked.is_camera() {
+        doc.add(Row::Camera, binding, "");
+    } else if picked.class == ClassName::Sound {
+        doc.add(Row::Audio, binding, "");
+    } else if let Some(focus) = picked_focus(shown, &picked, binding) {
+        doc.keys.key_focus(&focus);
+        doc.selected = None;
+    }
+}
+
 /// One lane: its name on the left, its clips or keys on the right.
+/// Returns an Explorer row let go on it, and the time it was let go at.
+#[allow(clippy::too_many_arguments)] // The lane, where it is, and the tab's.
 fn lane_row(
     ui: &mut egui::Ui,
     doc: &mut SequenceDoc,
@@ -664,7 +715,9 @@ fn lane_row(
     range: Option<(f64, f64)>,
     free: bool,
     reach: f64,
-) {
+    scene: &SequencerScene,
+    actions: &mut Vec<SequencerAction>,
+) -> Option<(InstanceId, f64)> {
     let palette = theme::palette(ui.ctx());
     let width = map.left - ui.max_rect().left() + map.width + 6.0;
     let (rect, response) = ui.allocate_exact_size(
@@ -732,8 +785,14 @@ fn lane_row(
             palette.accent_soft,
         );
     }
-    let pointer = response
-        .interact_pointer_pos()
+    // A drag starts a few points from where it was pressed: what it grabs
+    // (a clip's edge or its body) and where it's held from is the press.
+    let pressed_at = response
+        .drag_started()
+        .then(|| ui.input(|input| input.pointer.press_origin()))
+        .flatten();
+    let pointer = pressed_at
+        .or_else(|| response.interact_pointer_pos())
         .or_else(|| response.hover_pos());
     let mut hit: Option<Hit> = None;
     let fill = |color: Color32| color.gamma_multiply(0.35);
@@ -941,13 +1000,20 @@ fn lane_row(
         {
             doc.folds.insert(target.clone());
         }
-        return;
+        return None;
     }
     if response.secondary_clicked() {
-        doc.menu = hit.clone();
+        let camera = matches!(lane.kind, LaneKind::Sections(Row::Camera, _));
+        doc.menu = hit.clone().or_else(|| {
+            let pos = response.interact_pointer_pos()?;
+            area.contains(pos).then(|| Hit::Empty {
+                camera,
+                time: snapped(doc, map.time(pos.x), &[], 0.0, true),
+            })
+        });
     }
     if response.drag_started()
-        && let Some(pos) = response.interact_pointer_pos()
+        && let Some(pos) = pressed_at.or_else(|| response.interact_pointer_pos())
         && area.contains(pos)
     {
         let at = map.time(pos.x);
@@ -977,7 +1043,7 @@ fn lane_row(
                 })
             }
             Some(Hit::Event(index)) => Some(Drag::Event(*index)),
-            None => Some(Drag::Scrub),
+            Some(Hit::Empty { .. }) | None => Some(Drag::Scrub),
         };
     }
     if response.dragged()
@@ -993,10 +1059,7 @@ fn lane_row(
             } => {
                 let points = snap_points(doc, Some(section));
                 let duration = doc.duration();
-                let Some((start, end, _)) = doc.sections(section.row).get(section.index).cloned()
-                else {
-                    return;
-                };
+                let (start, end, _) = doc.sections(section.row).get(section.index).cloned()?;
                 match grab {
                     Grab::Body { start: s0, end: e0 } => {
                         let shift = (at - from).clamp(-s0, duration - e0);
@@ -1010,8 +1073,8 @@ fn lane_row(
                             by_end
                         };
                         let by = by.clamp(-s, duration - e);
-                        s += by;
-                        e += by;
+                        s = clean(s + by);
+                        e = clean(e + by);
                         doc.set_span(section, s, e);
                     }
                     Grab::Start => {
@@ -1045,7 +1108,7 @@ fn lane_row(
                         if moving.contains(&id)
                             && let Some((_, t)) = start.iter().find(|(k, _)| *k == id)
                         {
-                            key.time = (t + moved).clamp(0.0, end);
+                            key.time = clean((t + moved).clamp(0.0, end));
                         }
                     }
                 }
@@ -1108,15 +1171,40 @@ fn lane_row(
                     doc.keys.playing = false;
                 }
             }
-            None => {
+            Some(Hit::Empty { .. }) | None => {
                 doc.selected = None;
                 doc.keys.selected.clear();
             }
         }
     }
+    // An Explorer row dragged over the lane: where it would land.
+    let mut drop = None;
+    if response
+        .dnd_hover_payload::<crate::explorer::DraggedRow>()
+        .is_some()
+        && let Some(pos) = ui.ctx().pointer_hover_pos()
+        && area.contains(pos)
+    {
+        let points = snap_points(doc, None);
+        let at = snapped(doc, map.time(pos.x), &points, reach, free);
+        let x = map.x(at);
+        lane_painter.rect_stroke(
+            area.shrink(1.0),
+            2.0,
+            egui::Stroke::new(1.5_f32, palette.accent),
+            egui::StrokeKind::Inside,
+        );
+        lane_painter.line_segment(
+            [egui::pos2(x, area.top()), egui::pos2(x, area.bottom())],
+            egui::Stroke::new(2.0_f32, palette.accent),
+        );
+        if let Some(row) = response.dnd_release_payload::<crate::explorer::DraggedRow>() {
+            drop = Some((row.0, at));
+        }
+    }
     let hint = lane.hint;
     let menu = doc.menu.clone();
-    response.context_menu(|ui| clip_menu(ui, doc, menu.as_ref()));
+    response.context_menu(|ui| clip_menu(ui, doc, scene, menu.as_ref(), actions));
     if let Some(pos) = ui.ctx().pointer_hover_pos()
         && head.contains(pos)
     {
@@ -1128,11 +1216,56 @@ fn lane_row(
         )
         .show(|ui| ui.label(hint));
     }
+    drop
 }
 
 /// The right-click menu of a clip, keys or an event.
-fn clip_menu(ui: &mut egui::Ui, doc: &mut SequenceDoc, on: Option<&Hit>) {
+fn clip_menu(
+    ui: &mut egui::Ui,
+    doc: &mut SequenceDoc,
+    scene: &SequencerScene,
+    on: Option<&Hit>,
+    actions: &mut Vec<SequencerAction>,
+) {
     match on {
+        Some(Hit::Empty { camera: true, time }) => {
+            ui.weak(format!("A shot at {}:", transport::clock(*time)));
+            if scene.cameras.is_empty() {
+                ui.weak("No Cameras in the Workspace yet");
+            }
+            for camera in scene.cameras {
+                if ui
+                    .button(theme::with_icon(
+                        if camera.spline {
+                            icons::PATH
+                        } else {
+                            icons::VIDEO_CAMERA
+                        },
+                        &camera.name,
+                    ))
+                    .on_hover_text(&camera.path)
+                    .clicked()
+                {
+                    doc.keys.playhead = *time;
+                    doc.add(Row::Camera, camera.path.clone(), "");
+                    ui.close();
+                }
+            }
+            ui.separator();
+            if ui
+                .button(theme::with_icon(icons::PLUS, "New camera from view"))
+                .on_hover_text("Put a new Camera where the Scene view's camera is, for this shot")
+                .clicked()
+            {
+                doc.keys.playhead = *time;
+                doc.selected = None;
+                actions.push(SequencerAction::NewCamera);
+                ui.close();
+            }
+        }
+        Some(Hit::Empty { camera: false, .. }) => {
+            ui.weak("Right-click a clip, a key or an event, or use Add");
+        }
         Some(Hit::Section { section, .. }) => {
             let at = doc.keys.playhead;
             let inside = doc

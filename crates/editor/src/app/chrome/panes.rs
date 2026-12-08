@@ -1030,20 +1030,17 @@ impl EditorApp {
             paths
         };
         let seq_files = of_kind(crate::asset_browser::AssetKind::Sequence);
+        // With the Sequencer's own tab open, it's edited there, not here.
+        let sequencer_tab = self.layout.is_open(Pane::Sequencer);
         let seq_clips = of_kind(crate::asset_browser::AssetKind::Animation);
         let seq_levels = folder
             .as_deref()
             .map(axcenity_project::level_names)
             .unwrap_or_default();
-        let seq_picked = self.selected.and_then(|id| {
-            let instance = self.world.get(id)?;
-            Some(crate::sequencer::Picked {
-                id,
-                path: axcenity_anim::sequence::binding_path(&self.world, id)?,
-                tags: instance.tags().to_vec(),
-                name: instance.name().to_owned(),
-            })
-        });
+        let seq_picked = self
+            .selected
+            .and_then(|id| crate::sequencer::Picked::of(&self.world, id));
+        let seq_cameras = crate::sequencer::cameras_in(&self.world);
         let camera = self.viewport.camera_view();
         let editable = folder.is_some() && !self.playing();
         let (seq_recent, seq_found) = self.opener_items(Editor::Sequencer, &seq_files);
@@ -1088,12 +1085,17 @@ impl EditorApp {
                     levels: &seq_levels,
                     presets: &seq_presets,
                     picked: seq_picked.clone(),
+                    cameras: &seq_cameras,
                     world,
                     camera,
                     editable,
                 };
-                // Drawn once a frame: the Sequencer tab, if it's showing
-                // too, has it, and this says so.
+                // The Sequencer tab, if it's open too, has it, and this
+                // says so (it's drawn once a frame, wherever first).
+                if sequencer_tab {
+                    crate::sequencer::Sequencer::in_its_own_tab(ui);
+                    return;
+                }
                 let elsewhere = sequencer.drawn_frame_is(ui.ctx());
                 seq_actions.extend(sequencer.show(ui, &scene));
                 if sequencer.doc.is_none() && !elsewhere {
@@ -1158,6 +1160,7 @@ impl EditorApp {
                 crate::sequencer::SequencerAction::New(name) => self.new_sequence(&name),
                 crate::sequencer::SequencerAction::Insert(path) => self.insert_sequence(&path),
                 crate::sequencer::SequencerAction::RenderMovie => self.open_render_movie(),
+                crate::sequencer::SequencerAction::NewCamera => self.new_sequence_camera(),
             }
         }
         self.flush_sequence(ui.ctx());
