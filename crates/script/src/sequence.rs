@@ -415,8 +415,9 @@ fn give_back_camera(playback: &mut Playback, camera: &mut Camera) {
 }
 
 /// What the Sounds in `cues` need from the host's audio: each started one
-/// plays from its start (its `Playing` set), each stopped one stops. The
-/// editor's preview uses this too.
+/// plays from where the sequence is in it (its `TimePosition` and
+/// `Playing` set), each stopped one stops. The editor's preview uses this
+/// too.
 pub fn sound_actions(
     world: &mut World,
     cues: Vec<SoundCue>,
@@ -425,7 +426,9 @@ pub fn sound_actions(
     let mut actions = Vec::new();
     for cue in cues {
         match cue {
-            SoundCue::Start(sound) => {
+            SoundCue::Start(sound, from) => {
+                // Where to play from: the audio reads it as it starts.
+                let _ = world.set_property(sound, "TimePosition", Value::Number(from));
                 let Some(instance) = world.get(sound) else {
                     continue;
                 };

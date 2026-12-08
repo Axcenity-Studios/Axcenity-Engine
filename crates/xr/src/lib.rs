@@ -47,7 +47,7 @@ pub use hands::{Gap, GripLock, HandShape, apply_locks, fill_gaps};
 pub use headset::{Headset, HeadsetInfo, Replay, Tracks};
 pub use mirror::{Mirror, mirrored};
 pub use recorder::Recorder;
-pub use solve::{Calibration, SolveError, Solver, wrist_targets};
+pub use solve::{Calibration, SolveError, Solver, Viewpoints, wrist_targets};
 
 use axcenity_assets::{Take, XrRaw, XrRecorded, XrTakeFile};
 

@@ -47,6 +47,7 @@ fn file() -> SequenceFile {
         start: 0.0,
         end: 2.0,
         sound: "World/Music".into(),
+        offset: 0.0,
     });
     file.events.push(ClipEvent {
         time: 1.0,
@@ -382,5 +383,28 @@ fn auto_play_starts_with_the_game_and_a_bad_file_says_why() {
             .iter()
             .any(|line| line.starts_with("error") && line.contains("Missing.sequence.json")),
         "{printed:?}"
+    );
+}
+
+/// A Sound a sequence starts plays from where the sequence is in it: its
+/// `TimePosition` is set before `Playing`, and the audio seeks there.
+#[test]
+fn a_started_sound_plays_from_where_the_sequence_is_in_it() {
+    let mut world = World::new();
+    let workspace = world.workspace();
+    let music = add(&mut world, ClassName::Sound, workspace, "Music");
+    let actions = crate::sequence_sound_actions(
+        &mut world,
+        vec![axcenity_anim::sequence::SoundCue::Start(music, 2.5)],
+    );
+    assert_eq!(actions.len(), 1);
+    let sound = world.get(music).unwrap();
+    assert_eq!(
+        sound.property("TimePosition"),
+        Some(&axcenity_core::Value::Number(2.5))
+    );
+    assert_eq!(
+        sound.property("Playing"),
+        Some(&axcenity_core::Value::Bool(true))
     );
 }

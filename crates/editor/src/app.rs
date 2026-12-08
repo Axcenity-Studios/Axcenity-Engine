@@ -2495,7 +2495,14 @@ impl EditorApp {
         }
         if let Some(edit) = output.drag {
             self.dragged_parts = edit.parts.iter().map(|(id, _)| *id).collect();
-            self.apply_drag(edit);
+            if self.sequence_previewing() {
+                // Tried on the Sequencer's preview: temporary, or keyed
+                // with Record on.
+                let objects = self.selection_roots();
+                self.sequence_edit(edit.parts, &objects);
+            } else {
+                self.apply_drag(edit);
+            }
             // The viewport was drawn before this change, so draw it again.
             ctx.request_repaint();
         }

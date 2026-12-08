@@ -91,12 +91,14 @@ fn sequence() -> SequenceFile {
         clip: "assets/animations/Walk.anim.json".into(),
         blend_in: 1.0,
         blend_out: 0.0,
+        offset: 0.0,
     });
     file.audio.push(AudioSection {
         id: "music".into(),
         start: 0.0,
         end: 8.0,
         sound: "World/Music".into(),
+        offset: 0.0,
     });
     file.events.push(ClipEvent {
         time: 3.0,
@@ -187,7 +189,8 @@ fn applying_a_time_sets_properties_clips_overlay_camera_and_levels() {
     assert_eq!(
         at_three.sounds,
         vec![SoundCue::Start(
-            resolve_binding(&world, "World/Music").unwrap()
+            resolve_binding(&world, "World/Music").unwrap(),
+            3.0
         )]
     );
     assert!(at_three.levels.is_empty());
@@ -792,4 +795,26 @@ fn scene_properties_are_only_a_sequences_and_what_clips_key_is_unchanged() {
     // Text and other enums still can't be keyed.
     assert_eq!(PropertyName::from_name("SkyImage"), None);
     assert_eq!(PropertyName::from_name("ToneMapping"), None);
+}
+
+/// A section cut in two plays on from where the first half stopped: the
+/// clip from its offset, the Sound from where the playhead is in it.
+#[test]
+fn a_sections_offset_starts_the_clip_and_the_sound_part_way_in() {
+    let mut world = world();
+    let mut file = sequence();
+    file.animations[0].offset = 2.0;
+    file.audio[0].start = 1.0;
+    file.audio[0].offset = 0.5;
+    let mut run = SequenceRun::new(file).unwrap();
+    let at = run.apply(&mut world, 3.0);
+    let music = resolve_binding(&world, "World/Music").unwrap();
+    // 2 s into the section, plus its offset.
+    assert_eq!(at.sounds, vec![SoundCue::Start(music, 2.5)]);
+    let animator = world
+        .find_first_child(resolve_binding(&world, "tag:Hero").unwrap(), "Animator")
+        .unwrap();
+    let track = *world.animator(animator).unwrap().tracks.last().unwrap();
+    // The walk's section starts at 1 s: 2 s in, plus 2.
+    assert_eq!(world.animation_track(track).unwrap().time, 4.0);
 }
