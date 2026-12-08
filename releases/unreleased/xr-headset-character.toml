@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Mocap: see the character and your hand locks inside the headset"
+details = "The headset's status panel now shows the character as the editor draws it: its hands as its own eyes see them, so finger poses are easy to read, and its whole body as in a mirror. Each hand's grip lock shows on the panel, a padlock badge floats over a locked hand, and a ring fills round it while you pinch to lock or unlock it."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

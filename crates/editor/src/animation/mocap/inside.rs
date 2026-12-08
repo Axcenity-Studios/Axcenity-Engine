@@ -5,10 +5,14 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use axcenity_assets::Assets;
 use axcenity_xr::controls::{Command, Controls, MenuState};
-use axcenity_xr::hud::{self, Light, MenuButton, MenuView, PanelView, Tone};
+use axcenity_xr::hud::{self, Light, LockLamp, MenuButton, MenuView, PanelView, Tone};
 use axcenity_xr::openxr::{Showing, Shown};
 use axcenity_xr::{HandSide, TrackedFrame};
+
+use axcenity_render::wgpu;
+use eframe::egui_wgpu::RenderState;
 
 use super::{Check, Mocap, Phase, Source};
 use crate::animation::{Output, StudioAction};
@@ -35,6 +39,9 @@ pub(super) struct Inside {
     /// What was last drawn, and when.
     drawn_panel: Option<(PanelView, f64)>,
     drawn_menu: Option<(HandSide, MenuView)>,
+    /// Each hand's badge as drawn: locked, and how far a pinch is (in
+    /// twentieths).
+    drawn_badges: [Option<(bool, Option<u8>)>; 2],
     shown: Shown,
     /// Controller buttons were pressed or held lately: the panel tells
     /// their uses, else the hands'.
@@ -52,6 +59,7 @@ impl Default for Inside {
             panel_on: true,
             drawn_panel: None,
             drawn_menu: None,
+            drawn_badges: [None; 2],
             shown: Shown::default(),
             controllers_at: None,
         }
@@ -79,6 +87,17 @@ impl Inside {
 
     fn notice(&mut self, text: impl Into<String>, tone: Tone, now: f64) {
         self.notice = Some((text.into(), tone, now));
+    }
+
+    /// Says on the panel that a pinch locked or unlocked `side`.
+    pub(super) fn lock_notice(&mut self, side: HandSide, locked: bool, now: f64) {
+        let text = if locked {
+            format!("{} hand locked", side.name())
+        } else {
+            format!("{} hand unlocked", side.name())
+        };
+        let tone = if locked { Tone::Done } else { Tone::Normal };
+        self.notice(text, tone, now);
     }
 }
 
@@ -283,21 +302,25 @@ impl Mocap {
         if self.mirror {
             view.flags.push("Mirror".to_owned());
         }
-        for side in HandSide::BOTH {
-            if self.locks.locked[side.index()] {
-                view.flags.push(format!("{} grip locked", side.name()));
-            }
-        }
+        view.locks = HandSide::BOTH
+            .into_iter()
+            .map(|side| LockLamp {
+                hand: format!("{} hand", side.name()),
+                locked: self.locks.locked[side.index()],
+                changing: self.lock_changing(side, now),
+            })
+            .collect();
         let holding = self.inside.controllers_at.is_some_and(|at| now - at <= 2.0);
         view.hints = if holding {
             vec![
-                "A record / stop    B calibrate    X save    Y mirror".to_owned(),
+                "A record/stop · B calibrate · X save · Y mirror".to_owned(),
                 "Put the controllers down to use your hands".to_owned(),
             ]
         } else {
             vec![
                 "Turn a palm toward you for the menu".to_owned(),
-                "Pinch thumb and little finger: lock the other hand's grip".to_owned(),
+                "Pinch thumb and little finger for half a second to lock or unlock the other hand"
+                    .to_owned(),
             ]
         };
         if let Some(Ok(solver)) = self.character.as_ref().map(|c| c.solver.as_ref())
@@ -305,7 +328,76 @@ impl Mocap {
         {
             view.figure = solver.figure(&self.live);
         }
+        view.hands = self.pictures.hands.clone();
+        view.body = self.pictures.body.clone();
         view
+    }
+
+    /// How far a pinch of the other hand is to locking or unlocking
+    /// `side`, 0 to 1.
+    fn lock_changing(&self, side: HandSide, now: f64) -> Option<f32> {
+        self.locks.pinching(side.other(), now)
+    }
+
+    /// Draws the character for the headset's panel when it's showing.
+    pub(super) fn draw_pictures(
+        &mut self,
+        assets: &Assets,
+        render_state: Option<&RenderState>,
+        now: f64,
+    ) {
+        let showing = matches!(&self.source, Some(Source::OpenXr(headset))
+            if headset.status().display != Showing::Nothing);
+        match render_state {
+            Some(render_state) if showing && self.inside.panel_on => {
+                self.draw_pictures_with(assets, &render_state.device, &render_state.queue, now);
+            }
+            _ => self.pictures.clear(),
+        }
+    }
+
+    /// Draws the character's pictures with `device` when they're due, as
+    /// the preview last showed it. Returns whether they changed.
+    pub(in crate::animation) fn draw_pictures_with(
+        &mut self,
+        assets: &Assets,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        now: f64,
+    ) -> bool {
+        let Some(solver) = self.character.as_ref().and_then(|c| c.solver.as_ref().ok()) else {
+            self.pictures.clear();
+            return false;
+        };
+        let (Some(pose), Some(skeleton)) = (self.preview.bone_pose(), self.preview.skeleton())
+        else {
+            return false;
+        };
+        if pose.len() != solver.rig().bones.len() {
+            return false;
+        }
+        let views = solver.viewpoints(pose);
+        let to_world = skeleton.to_world();
+        self.pictures
+            .update(&self.preview, assets, device, queue, &views, to_world, now)
+    }
+
+    /// The headset's pictures of the character as drawn last (for tests).
+    #[cfg(test)]
+    pub(in crate::animation) fn pictures(&self) -> Option<(Arc<hud::Image>, Arc<hud::Image>)> {
+        Some((
+            self.pictures.hands.as_ref()?.0.clone(),
+            self.pictures.body.as_ref()?.0.clone(),
+        ))
+    }
+
+    /// Poses and stages the preview as the view would this frame, without
+    /// drawing it (for tests: drawing needs a window).
+    #[cfg(test)]
+    pub(in crate::animation) fn stage_preview(&mut self, assets: &Assets, now: f64) {
+        let shown = self.shown_pose(now);
+        self.preview.pose_bones(shown);
+        self.preview.staged(assets);
     }
 
     /// Which layers takes key, in words.
@@ -346,6 +438,23 @@ impl Mocap {
             }
         } else if self.inside.shown.panel.take().is_some() {
             changed = true;
+        }
+        for side in HandSide::BOTH {
+            let s = side.index();
+            let locked = self.locks.locked[s];
+            let changing = self.lock_changing(side, now);
+            let state = (locked || changing.is_some())
+                .then(|| (locked, changing.map(|p| (p * 20.0).round() as u8)));
+            if state != self.inside.drawn_badges[s] {
+                self.inside.shown.badges[s] = state.map(|(locked, twentieths)| {
+                    Arc::new(hud::draw_badge(
+                        locked,
+                        twentieths.map(|n| f32::from(n) / 20.0),
+                    ))
+                });
+                self.inside.drawn_badges[s] = state;
+                changed = true;
+            }
         }
         match self.inside.menu.side {
             Some(side) => {
