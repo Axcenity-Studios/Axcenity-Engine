@@ -158,6 +158,8 @@ pub(super) struct Mocap {
     pub(super) also_other_hand: bool,
     /// Which layers takes key: the body and arms, the fingers, or both.
     pub(super) parts: Parts,
+    /// The name a captured grip is saved to the pose library under.
+    pub(super) grip_name: String,
     character: Option<Character>,
     /// The live preview's calibration and the mirror through where the
     /// wearer stood for it.
@@ -188,6 +190,7 @@ impl Default for Mocap {
             eye_height: None,
             also_other_hand: false,
             parts: Parts::default(),
+            grip_name: "Grip".to_owned(),
             character: None,
             calibration: None,
             live: Vec::new(),
@@ -540,6 +543,54 @@ impl Mocap {
         Ok(clips)
     }
 
+    /// Saves `side`'s captured grip (the wearer's own hand) to the pose
+    /// library as the character's finger bones, as one undo step. Returns
+    /// the pose's path.
+    pub(super) fn save_grip(
+        &mut self,
+        project: &Path,
+        side: HandSide,
+        name: &str,
+        actions: &mut Vec<StudioAction>,
+    ) -> Result<String, String> {
+        let name = store::check_name(name)?;
+        let shape = self.locks.shapes[side.index()].ok_or_else(|| {
+            format!(
+                "Lock your {} hand once to capture its grip first.",
+                side.name().to_lowercase()
+            )
+        })?;
+        let solver = self.solver()?;
+        // The grip on the wrist where it is now (or anywhere: the fingers
+        // are measured from the hand), solved onto the character.
+        let mut frame = self.latest.clone().unwrap_or_default();
+        let wrist = frame.hands[side.index()]
+            .map(|hand| *hand.joint(axcenity_xr::HandJoint::Wrist))
+            .unwrap_or_default();
+        frame.hands = [None, None];
+        frame.hands[side.index()] = Some(axcenity_xr::Hand::new(shape.on(&wrist)));
+        let calibration = self
+            .calibration
+            .map_or(Calibration::IDENTITY, |(calibration, _)| calibration);
+        let (frame, character_side) = match &self.calibration {
+            Some((_, mirror)) if self.mirror => (mirror.frame(&frame), side.other()),
+            _ => (frame, side),
+        };
+        let mut pose = solver.rest_pose();
+        solver.solve(&frame, &calibration, &mut pose);
+        let fingers = solver.finger_bones(character_side);
+        if fingers.is_empty() {
+            return Err("This character has no finger bones for the grip.".to_owned());
+        }
+        let clip = super::posing::library::NamedPose::take(solver.rig(), &pose, &fingers).to_clip();
+        let written = store::save_hand_pose(project, &name, &clip)
+            .map_err(|err| format!("Could not save the grip: {err}"))?;
+        let path = written.path.clone();
+        remember(actions, format!("Save grip {name}"), written.files, None);
+        self.unscanned = true;
+        Ok(path)
+    }
+
     /// Whether a save happened since the last call: the studio's file
     /// lists need a rescan.
     pub(super) fn saved_since_scan(&mut self) -> bool {
@@ -626,7 +677,7 @@ impl Mocap {
                         ui.separator();
                         open_clip = self.record_section(ui, project, now, output, actions);
                         ui.separator();
-                        self.hands_section(ui, now, output);
+                        self.hands_section(ui, project, now, output, actions);
                     });
             },
         );
@@ -791,7 +842,14 @@ impl Mocap {
     }
 
     /// Grip locks: each hand's Lock button and which fingers it holds.
-    fn hands_section(&mut self, ui: &mut egui::Ui, now: f64, output: &mut Output) {
+    fn hands_section(
+        &mut self,
+        ui: &mut egui::Ui,
+        project: &Path,
+        now: f64,
+        output: &mut Output,
+        actions: &mut Vec<StudioAction>,
+    ) {
         let palette = theme::palette(ui.ctx());
         ui.strong(format!("{} Grip lock", icons::HAND_GRABBING));
         ui.weak(
@@ -853,6 +911,33 @@ impl Mocap {
             if mask != 0 && mask != self.locks.fingers[s] {
                 self.set_lock_fingers(side, mask);
             }
+        }
+        // A captured grip goes to the pose library as the character's
+        // finger bones, to put on any clip from the Pose section.
+        if self.locks.shapes.iter().any(Option::is_some) {
+            ui.add_space(theme::space::XS);
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Save grip as");
+                ui.add(egui::TextEdit::singleline(&mut self.grip_name).desired_width(100.0));
+                for side in HandSide::BOTH {
+                    if self.locks.shapes[side.index()].is_none() {
+                        continue;
+                    }
+                    if ui
+                        .button(format!("{} {}", icons::FLOPPY_DISK, side.name()))
+                        .on_hover_text(
+                            "Keep this hand's captured grip in the pose library (Poses/Hands)",
+                        )
+                        .clicked()
+                    {
+                        let name = self.grip_name.clone();
+                        match self.save_grip(project, side, &name, actions) {
+                            Ok(path) => output.info(format!("Saved the grip as {path}.")),
+                            Err(why) => output.warning(why),
+                        }
+                    }
+                }
+            });
         }
     }
 

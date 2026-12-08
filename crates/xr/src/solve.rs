@@ -494,6 +494,15 @@ impl Solver {
         ))
     }
 
+    /// One hand's finger bones on the rig.
+    pub fn finger_bones(&self, side: HandSide) -> Vec<usize> {
+        self.fingers[side.index()]
+            .iter()
+            .flat_map(|finger| finger.bones)
+            .flatten()
+            .collect()
+    }
+
     /// The names of the rig's finger bones (both hands): the fingers layer.
     pub fn finger_bone_names(&self) -> Vec<&str> {
         self.fingers

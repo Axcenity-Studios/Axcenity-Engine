@@ -318,6 +318,18 @@ pub fn save_mocap(
     ))
 }
 
+/// Saves `pose` (one key a bone) as `name` in the pose library's Hands
+/// folder, never over another pose (a number goes after the name).
+pub fn save_hand_pose(project: &Path, name: &str, pose: &ClipFile) -> std::io::Result<Written> {
+    let folder = format!(
+        "{}/Hands",
+        axcenity_editor_tools::posing::library::POSES_FOLDER
+    );
+    let path = free_clip_path(project, &folder, name);
+    save_clip(project, &path, pose)?;
+    Ok(written_new(&path, read_text(project, &path)))
+}
+
 /// Copies the clip at `path` beside it, as "<name> copy" (or with a number),
 /// and returns the copy's path.
 pub fn duplicate_clip(project: &Path, path: &str) -> std::io::Result<Written> {

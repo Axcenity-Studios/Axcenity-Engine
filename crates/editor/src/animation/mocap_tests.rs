@@ -427,3 +427,36 @@ fn a_fingers_only_take_keys_just_the_fingers() {
     );
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn a_captured_grip_saves_to_the_pose_library_as_finger_bones() {
+    let (root, assets, world, body) = character("grip-pose");
+    let solver = solver_for(&assets, &world, body);
+    let rest = solver.rest_pose();
+    let mut mocap = Mocap::default();
+    mocap.follow(&world, &assets, Some(body));
+    let feed = Feed::default();
+    mocap.connect_to(Source::Other(Box::new(feed.clone())));
+    let mut actions = Vec::new();
+    let err = mocap
+        .save_grip(&root, HandSide::Left, "Pistol", &mut actions)
+        .unwrap_err();
+    assert!(err.contains("capture"), "{err}");
+    feed.push([spread(synth::frame(&solver, &rest, 0.0), 0.03)]);
+    mocap.update(0.0);
+    assert_eq!(mocap.toggle_lock(HandSide::Left), Ok(true));
+    let path = mocap
+        .save_grip(&root, HandSide::Left, "Pistol", &mut actions)
+        .unwrap();
+    assert_eq!(path, "assets/animations/Poses/Hands/Pistol.anim.json");
+    let clip = ClipFile::from_json(&std::fs::read_to_string(root.join(&path)).unwrap()).unwrap();
+    // The left hand's 15 finger bones, keyed once.
+    assert_eq!(clip.tracks.len(), 15);
+    assert!(clip.tracks.iter().all(|track| track.keys.len() == 1));
+    // Only the left hand's: none of the right's.
+    assert!(clip.tracks.iter().all(|track| !track.target.contains("Right")));
+    assert!(
+        matches!(&actions[..], [StudioAction::RecordFiles { label, .. }] if label == "Save grip Pistol")
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
