@@ -1046,6 +1046,8 @@ impl EditorApp {
             paths
         };
         let seq_files = of_kind(crate::asset_browser::AssetKind::Sequence);
+        // With the Sequencer's own tab open, it's edited there, not here.
+        let sequencer_tab = self.layout.is_open(Pane::Sequencer);
         let seq_clips = of_kind(crate::asset_browser::AssetKind::Animation);
         let seq_levels = folder
             .as_deref()
@@ -1104,8 +1106,12 @@ impl EditorApp {
                     camera,
                     editable,
                 };
-                // Drawn once a frame: the Sequencer tab, if it's showing
-                // too, has it, and this says so.
+                // The Sequencer tab, if it's open too, has it, and this
+                // says so (it's drawn once a frame, wherever first).
+                if sequencer_tab {
+                    crate::sequencer::Sequencer::in_its_own_tab(ui);
+                    return;
+                }
                 let elsewhere = sequencer.drawn_frame_is(ui.ctx());
                 seq_actions.extend(sequencer.show(ui, &scene));
                 if sequencer.doc.is_none() && !elsewhere {

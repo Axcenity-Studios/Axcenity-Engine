@@ -574,6 +574,25 @@ fn a_shots_camera_is_picked_from_the_list_the_explorer_or_a_new_one_from_view() 
     assert_eq!(doc.keys.playhead, 2.0);
     let tracks = doc.keys.file.tracks.len();
     crate::sequencer::lanes::dropped(doc, &scene, &scene_world, door, 3.0);
+    // The Door's track (bound by the World's old name) takes the key: no
+    // second Door lane.
+    // (Its Orientation gets a track of its own, under the same binding.)
     assert!(doc.keys.file.tracks.len() > tracks, "the door is keyed");
+    assert!(
+        doc.keys
+            .file
+            .tracks
+            .iter()
+            .filter(|t| t.target == "Workspace/Door")
+            .any(|t| t.keys.iter().any(|k| (k.time - 3.0).abs() < 1e-6)),
+        "the door is keyed at 3 s on its own track"
+    );
+    assert!(
+        doc.keys
+            .file
+            .tracks
+            .iter()
+            .all(|t| t.target != "World/Door")
+    );
     let _ = std::fs::remove_dir_all(&folder);
 }

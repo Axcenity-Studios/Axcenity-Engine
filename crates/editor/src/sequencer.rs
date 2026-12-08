@@ -1063,13 +1063,23 @@ impl Sequencer {
             ui.add_space(8.0);
             ui.weak(theme::with_icon(
                 icons::FILM_SLATE,
-                "The Sequencer is open in its own tab, so it's edited there. Close that tab to \
-                 edit it here instead.",
+                "The Sequencer is shown in another place too, so it's edited there.",
             ));
             return true;
         }
         self.drawn_frame = Some(frame);
         false
+    }
+
+    /// What the Animation tab's Sequencer view says while the Sequencer has
+    /// its own tab open, where it's edited.
+    pub fn in_its_own_tab(ui: &mut egui::Ui) {
+        ui.add_space(8.0);
+        ui.weak(theme::with_icon(
+            icons::FILM_SLATE,
+            "The Sequencer is open in its own tab, so it's edited there. Close that tab to edit \
+             it here instead.",
+        ));
     }
 
     /// Shows the tab. Returns what it asks the editor for, and whether the
