@@ -388,6 +388,6 @@ fn the_sequencer_draws_once_a_frame_and_a_second_place_says_where_it_is() {
         .collect();
     let count = |part: &str| texts.iter().filter(|t| t.contains(part)).count();
     assert_eq!(count("Render Movie"), 1, "{texts:?}");
-    assert_eq!(count("open in its own tab"), 1, "{texts:?}");
+    assert_eq!(count("shown in another place too"), 1, "{texts:?}");
     let _ = std::fs::remove_dir_all(&folder);
 }

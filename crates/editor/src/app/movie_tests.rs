@@ -344,8 +344,8 @@ fn the_sequencer_keys_the_sky_and_what_is_under_lighting() {
             app.world.set_property(id, name, value.clone()).unwrap();
         }
         let picked = crate::sequencer::Picked::of(&app.world, id).unwrap();
-        let focus =
-            crate::sequencer::picked_focus(&app.world, &picked, false).expect("something to key");
+        let focus = crate::sequencer::picked_focus(&app.world, &picked, picked.path.clone())
+            .expect("something to key");
         let doc = app.sequencer.doc.as_mut().unwrap();
         doc.keys.playhead = at;
         let tracked = doc
@@ -574,6 +574,25 @@ fn a_shots_camera_is_picked_from_the_list_the_explorer_or_a_new_one_from_view() 
     assert_eq!(doc.keys.playhead, 2.0);
     let tracks = doc.keys.file.tracks.len();
     crate::sequencer::lanes::dropped(doc, &scene, &scene_world, door, 3.0);
+    // The Door's track (bound by the World's old name) takes the key: no
+    // second Door lane.
+    // (Its Orientation gets a track of its own, under the same binding.)
     assert!(doc.keys.file.tracks.len() > tracks, "the door is keyed");
+    assert!(
+        doc.keys
+            .file
+            .tracks
+            .iter()
+            .filter(|t| t.target == "Workspace/Door")
+            .any(|t| t.keys.iter().any(|k| (k.time - 3.0).abs() < 1e-6)),
+        "the door is keyed at 3 s on its own track"
+    );
+    assert!(
+        doc.keys
+            .file
+            .tracks
+            .iter()
+            .all(|t| t.target != "World/Door")
+    );
     let _ = std::fs::remove_dir_all(&folder);
 }

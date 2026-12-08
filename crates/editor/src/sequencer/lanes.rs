@@ -434,10 +434,16 @@ fn snapped(doc: &SequenceDoc, time: f64, points: &[f64], reach: f64, free: bool)
         && doc.snap_edges
         && let Some(point) = nearest(time, points, reach)
     {
-        return point.clamp(0.0, duration);
+        return clean(point.clamp(0.0, duration));
     }
     let fps = doc.keys.fps.max(1.0);
-    ((time * fps).round() / fps).clamp(0.0, duration)
+    clean(((time * fps).round() / fps).clamp(0.0, duration))
+}
+
+/// `time` to the microsecond, so sums of frame times are written as
+/// `11` rather than `10.999999999999998`.
+fn clean(time: f64) -> f64 {
+    (time * 1e6).round() / 1e6
 }
 
 /// The keys of `target`'s tracks (or of one track), grouped by time.
@@ -687,12 +693,12 @@ pub fn dropped(
     };
     doc.keys.playhead = time.clamp(0.0, doc.duration());
     doc.keys.playing = false;
-    let binding = binding_of(&picked, doc.by_tag);
+    let binding = doc.binding(shown, &picked);
     if picked.is_camera() {
         doc.add(Row::Camera, binding, "");
     } else if picked.class == ClassName::Sound {
         doc.add(Row::Audio, binding, "");
-    } else if let Some(focus) = picked_focus(shown, &picked, doc.by_tag) {
+    } else if let Some(focus) = picked_focus(shown, &picked, binding) {
         doc.keys.key_focus(&focus);
         doc.selected = None;
     }
@@ -779,8 +785,14 @@ fn lane_row(
             palette.accent_soft,
         );
     }
-    let pointer = response
-        .interact_pointer_pos()
+    // A drag starts a few points from where it was pressed: what it grabs
+    // (a clip's edge or its body) and where it's held from is the press.
+    let pressed_at = response
+        .drag_started()
+        .then(|| ui.input(|input| input.pointer.press_origin()))
+        .flatten();
+    let pointer = pressed_at
+        .or_else(|| response.interact_pointer_pos())
         .or_else(|| response.hover_pos());
     let mut hit: Option<Hit> = None;
     let fill = |color: Color32| color.gamma_multiply(0.35);
@@ -1001,7 +1013,7 @@ fn lane_row(
         });
     }
     if response.drag_started()
-        && let Some(pos) = response.interact_pointer_pos()
+        && let Some(pos) = pressed_at.or_else(|| response.interact_pointer_pos())
         && area.contains(pos)
     {
         let at = map.time(pos.x);
@@ -1061,8 +1073,8 @@ fn lane_row(
                             by_end
                         };
                         let by = by.clamp(-s, duration - e);
-                        s += by;
-                        e += by;
+                        s = clean(s + by);
+                        e = clean(e + by);
                         doc.set_span(section, s, e);
                     }
                     Grab::Start => {
@@ -1096,7 +1108,7 @@ fn lane_row(
                         if moving.contains(&id)
                             && let Some((_, t)) = start.iter().find(|(k, _)| *k == id)
                         {
-                            key.time = (t + moved).clamp(0.0, end);
+                            key.time = clean((t + moved).clamp(0.0, end));
                         }
                     }
                 }

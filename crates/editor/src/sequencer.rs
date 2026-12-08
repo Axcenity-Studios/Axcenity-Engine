@@ -633,6 +633,27 @@ impl SequenceDoc {
         section
     }
 
+    /// The binding `picked` is keyed and added by: its first tag with Bind
+    /// by tag; otherwise the binding a track of this sequence already finds
+    /// it by (older files name the World by its old name, `Workspace/…`),
+    /// so a new key joins that track; otherwise its path.
+    pub fn binding(&self, world: &World, picked: &Picked) -> String {
+        if self.by_tag && !picked.tags.is_empty() {
+            return binding_of(picked, true);
+        }
+        self.keys
+            .file
+            .tracks
+            .iter()
+            .map(|track| &track.target)
+            .find(|target| {
+                !target.starts_with(axcenity_anim::sequence::TAG_PREFIX)
+                    && axcenity_anim::sequence::resolve_binding(world, target) == Some(picked.id)
+            })
+            .cloned()
+            .unwrap_or_else(|| picked.path.clone())
+    }
+
     /// Gives the shot at the selected cut `camera` (a binding), or adds a
     /// shot of it at the playhead when no shot is picked. Returns the shot.
     pub fn use_camera(&mut self, camera: String) -> Section {
@@ -972,13 +993,23 @@ impl Sequencer {
             ui.add_space(8.0);
             ui.weak(theme::with_icon(
                 icons::FILM_SLATE,
-                "The Sequencer is open in its own tab, so it's edited there. Close that tab to \
-                 edit it here instead.",
+                "The Sequencer is shown in another place too, so it's edited there.",
             ));
             return true;
         }
         self.drawn_frame = Some(frame);
         false
+    }
+
+    /// What the Animation tab's Sequencer view says while the Sequencer has
+    /// its own tab open, where it's edited.
+    pub fn in_its_own_tab(ui: &mut egui::Ui) {
+        ui.add_space(8.0);
+        ui.weak(theme::with_icon(
+            icons::FILM_SLATE,
+            "The Sequencer is open in its own tab, so it's edited there. Close that tab to edit \
+             it here instead.",
+        ));
     }
 
     /// Shows the tab. Returns what it asks the editor for, and whether the
@@ -1185,7 +1216,7 @@ impl Sequencer {
                 && let Some(focus) = scene
                     .picked
                     .as_ref()
-                    .and_then(|picked| picked_focus(shown, picked, doc.by_tag))
+                    .and_then(|picked| picked_focus(shown, picked, doc.binding(shown, picked)))
             {
                 doc.keys.key_focus(&focus);
             }
@@ -1269,7 +1300,7 @@ fn keys_area(ui: &mut egui::Ui, doc: &mut SequenceDoc, scene: &SequencerScene, s
     let focus = scene
         .picked
         .as_ref()
-        .and_then(|picked| picked_focus(shown, picked, doc.by_tag));
+        .and_then(|picked| picked_focus(shown, picked, doc.binding(shown, picked)));
     if doc.keys.keys(ui, focus.as_ref())
         && let Some(focus) = &focus
     {
@@ -1323,8 +1354,8 @@ fn binding_of(picked: &Picked, by_tag: bool) -> String {
 }
 
 /// What can be keyed on `picked`, as it is in `world` now.
-pub(crate) fn picked_focus(world: &World, picked: &Picked, by_tag: bool) -> Option<Focus> {
-    let target = binding_of(picked, by_tag);
+/// `target` is the binding it's keyed by ([`SequenceDoc::binding`]).
+pub(crate) fn picked_focus(world: &World, picked: &Picked, target: String) -> Option<Focus> {
     let applied = axcenity_anim::Applied::default();
     let root = world.root();
     let path = axcenity_anim::target_path(world, root, picked.id)?;
