@@ -101,6 +101,11 @@ pub struct FaceLimits {
     pub look_down: f32,
     pub jaw_open: f32,
     pub jaw_sideways: f32,
+    /// How much the lids go with eyes that turn by bones, 0 to 1 (not
+    /// degrees): at 1 the upper lids come down as the eyes look down and
+    /// lift as they look up, as a person's do; 0 leaves the lids where
+    /// they are.
+    pub lids_follow: f32,
 }
 
 impl Default for FaceLimits {
@@ -111,6 +116,7 @@ impl Default for FaceLimits {
             look_down: 20.0,
             jaw_open: 25.0,
             jaw_sideways: 8.0,
+            lids_follow: 1.0,
         }
     }
 }

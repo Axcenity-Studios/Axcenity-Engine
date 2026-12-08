@@ -245,7 +245,7 @@ pub(crate) struct FaceLayers {
 /// squint, raised cheek and lowered brow close its eye anywhere along
 /// the lids (the build measures them, `face.blink_shares` in its report).
 type BlinkYields = (&'static str, [(&'static str, f32); 4]);
-const BLINK_YIELDS: [BlinkYields; 2] = [
+pub(crate) const BLINK_YIELDS: [BlinkYields; 2] = [
     (
         "Blink_Left",
         [
@@ -265,6 +265,21 @@ const BLINK_YIELDS: [BlinkYields; 2] = [
         ],
     ),
 ];
+
+/// How much of each eye (left, right) is left for a blink to close, by
+/// `controls`: what the controls in [`BLINK_YIELDS`] haven't closed.
+pub(crate) fn blink_room(controls: &[f32]) -> [f32; 2] {
+    BLINK_YIELDS.map(|(_, yields)| {
+        let closed: f32 = yields
+            .iter()
+            .filter_map(|(control, share)| {
+                let value = controls.get(face_control(control)?)?;
+                Some(value.clamp(0.0, 1.0) * share)
+            })
+            .sum();
+        (1.0 - closed).max(0.0)
+    })
+}
 
 impl FaceLayers {
     /// The face's controls: every layer over the ones under it. `rig` and
@@ -298,17 +313,11 @@ impl FaceLayers {
         // cheek and a lowered brow each close part of it. Blend shapes add,
         // so a blink closes only what the others leave open, or the upper
         // lid would go on past the lower one (a blink during a laugh).
-        for (blink, yields) in BLINK_YIELDS {
+        for (eye, (blink, _)) in BLINK_YIELDS.into_iter().enumerate() {
             let Some(blink) = face_control(blink) else {
                 continue;
             };
-            let closed: f32 = yields
-                .iter()
-                .filter_map(|(control, share)| {
-                    face_control(control).map(|index| out[index] * share)
-                })
-                .sum();
-            out[blink] = out[blink].min((1.0 - closed).max(0.0));
+            out[blink] = out[blink].min(blink_room(&out)[eye]);
         }
         out
     }
