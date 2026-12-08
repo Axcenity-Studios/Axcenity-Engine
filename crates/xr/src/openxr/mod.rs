@@ -22,7 +22,7 @@
 
 use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -38,9 +38,6 @@ const TICK: Duration = Duration::from_micros(11_111);
 /// The frames kept for a caller that stops polling (about 20 s); older
 /// ones are dropped first.
 const KEEP: usize = 1800;
-
-/// How long [`OpenXrHeadset::connect`] waits for the runtime to answer.
-const CONNECT_WAIT: Duration = Duration::from_secs(20);
 
 /// Why the headset couldn't be reached.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -124,66 +121,64 @@ pub struct Status {
     /// The controller layout in use for each hand, such as
     /// `/interaction_profiles/oculus/touch_controller`; empty when none.
     pub profiles: [String; 2],
-    /// Why the thread stopped, if it did.
-    pub error: Option<String>,
+    /// Connected to the runtime ([`OpenXrHeadset::offer`] answers).
+    pub connected: bool,
+    /// Why connecting failed or the session ended early, if it did.
+    pub failed: Option<ConnectError>,
     /// Frames read so far.
     pub frames: u64,
 }
 
 #[derive(Default)]
 struct Shared {
+    offer: Option<Offer>,
     frames: Vec<TrackedFrame>,
     status: Status,
 }
 
 /// A headset reached through OpenXR. Dropping it ends the session.
 pub struct OpenXrHeadset {
-    offer: Offer,
     shared: Arc<Mutex<Shared>>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl OpenXrHeadset {
-    /// Connects to the system's OpenXR runtime and starts reading the
-    /// headset. Frames arrive once the runtime starts the session, which
-    /// can wait until the headset is worn.
-    pub fn connect() -> Result<Self, ConnectError> {
+    /// Starts connecting to the system's OpenXR runtime on a thread of its
+    /// own and returns at once: the runtime can take as long as the
+    /// headset does to join (WiVRn waits for its headset). [`offer`]
+    /// answers once connected, [`status`] says how far it got or why it
+    /// failed, and frames arrive once the runtime starts the session.
+    ///
+    /// [`offer`]: Self::offer
+    /// [`status`]: Self::status
+    pub fn connect() -> Self {
         let shared = Arc::new(Mutex::new(Shared::default()));
         let stop = Arc::new(AtomicBool::new(false));
-        let (ready, answer) = mpsc::channel();
         let thread = {
             let shared = shared.clone();
             let stop = stop.clone();
             std::thread::Builder::new()
                 .name("axcenity-xr".to_owned())
-                .spawn(move || run(&stop, &shared, ready))
-                .map_err(|err| ConnectError::Failed(err.to_string()))?
+                .spawn(move || run(&stop, &shared))
         };
-        let offer = match answer.recv_timeout(CONNECT_WAIT) {
-            Ok(Ok(offer)) => offer,
-            Ok(Err(err)) => {
-                let _ = thread.join();
-                return Err(err);
-            }
-            Err(_) => {
-                stop.store(true, Ordering::Relaxed);
-                return Err(ConnectError::NoRuntime(
-                    "it didn't answer in 20 seconds".to_owned(),
-                ));
+        let thread = match thread {
+            Ok(thread) => Some(thread),
+            Err(err) => {
+                lock(&shared).status.failed = Some(ConnectError::Failed(err.to_string()));
+                None
             }
         };
-        Ok(Self {
-            offer,
+        Self {
             shared,
             stop,
-            thread: Some(thread),
-        })
+            thread,
+        }
     }
 
-    /// What the runtime and headset offer.
-    pub fn offer(&self) -> &Offer {
-        &self.offer
+    /// What the runtime and headset offer, once connected.
+    pub fn offer(&self) -> Option<Offer> {
+        lock(&self.shared).offer.clone()
     }
 
     /// Where the session is now.
@@ -203,13 +198,14 @@ impl Drop for OpenXrHeadset {
 
 impl Headset for OpenXrHeadset {
     fn info(&self) -> HeadsetInfo {
+        let offer = self.offer().unwrap_or_default();
         HeadsetInfo {
-            runtime: self.offer.runtime.clone(),
-            system: self.offer.system.clone(),
+            runtime: offer.runtime,
+            system: offer.system,
             tracks: Tracks {
                 head: true,
-                hands: self.offer.hand_tracking,
-                fingers: self.offer.hand_tracking,
+                hands: offer.hand_tracking,
+                fingers: offer.hand_tracking,
                 body: false,
                 controllers: true,
             },
@@ -229,25 +225,25 @@ fn lock(shared: &Mutex<Shared>) -> std::sync::MutexGuard<'_, Shared> {
 
 /// The session thread: opens everything, says so, then reads until told
 /// to stop or the runtime ends the session.
-fn run(
-    stop: &AtomicBool,
-    shared: &Mutex<Shared>,
-    ready: mpsc::Sender<Result<Offer, ConnectError>>,
-) {
+fn run(stop: &AtomicBool, shared: &Mutex<Shared>) {
     let mut link = match Link::open() {
         Ok(link) => link,
         Err(err) => {
-            let _ = ready.send(Err(err));
+            lock(shared).status.failed = Some(err);
             return;
         }
     };
-    let _ = ready.send(Ok(link.offer.clone()));
+    {
+        let mut shared = lock(shared);
+        shared.offer = Some(link.offer.clone());
+        shared.status.connected = true;
+    }
     let result = link.read_until(stop, shared);
     let mut shared = lock(shared);
     shared.status.running = false;
     shared.status.focused = false;
     if let Err(err) = result {
-        shared.status.error = Some(err.to_string());
+        shared.status.failed = Some(err);
     }
 }
 
@@ -273,6 +269,8 @@ struct Link {
     stage: oxr::Space,
     view: oxr::Space,
     trackers: Option<[oxr::HandTracker; 2]>,
+    /// Each hand's controller layout in use (empty when none).
+    profiles: [String; 2],
     running: bool,
     started: Instant,
 }
@@ -287,13 +285,14 @@ impl Link {
         // (it is the Khronos loader every runtime installs).
         let entry = unsafe { oxr::Entry::load(&()) }
             .map_err(|err| ConnectError::NoLoader(err.to_string()))?;
-        let available = entry
-            .enumerate_extensions()
-            .map_err(|err| ConnectError::NoRuntime(err.to_string()))?;
+        let no_runtime =
+            |err: oxr::sys::Result| ConnectError::NoRuntime(format!("{err}{}", runtime_hint()));
+        let available = entry.enumerate_extensions().map_err(no_runtime)?;
 
         let mut wanted = oxr::ExtensionSet::default();
         wanted.mnd_headless = available.mnd_headless;
         wanted.ext_hand_tracking = available.ext_hand_tracking;
+        wanted.meta_touch_controller_plus = available.meta_touch_controller_plus;
         #[cfg(windows)]
         {
             wanted.khr_win32_convert_performance_counter_time =
@@ -316,7 +315,7 @@ impl Link {
                 &[],
                 &(),
             )
-            .map_err(|err| ConnectError::NoRuntime(err.to_string()))?;
+            .map_err(no_runtime)?;
         let properties = instance.properties().map_err(failed)?;
         let runtime = properties.runtime_name.clone();
         let system = instance
@@ -403,7 +402,10 @@ impl Link {
         // What each controller layout calls the inputs. A runtime refusing
         // one layout keeps the others.
         let layouts = controller_layouts();
-        for layout in &layouts {
+        for layout in layouts
+            .iter()
+            .filter(|layout| !layout.touch_plus || available.meta_touch_controller_plus)
+        {
             let mut binds = Vec::new();
             let mut bad = None;
             for (input, kind) in &layout.inputs {
@@ -492,6 +494,7 @@ impl Link {
             stage,
             view,
             trackers,
+            profiles: Default::default(),
             running: false,
             started: Instant::now(),
         })
@@ -574,6 +577,7 @@ impl Link {
                             .and_then(|path| self.instance.path_to_string(path).ok())
                             .unwrap_or_default()
                     });
+                    self.profiles = profiles.clone();
                     lock(shared).status.profiles = profiles;
                 }
                 oxr::Event::InstanceLossPending(_) => return Ok(false),
@@ -606,7 +610,11 @@ impl Link {
             }
         }
         for side in HandSide::BOTH {
-            frame.controllers[side.index()] = self.controller(&self.sides[side.index()], time);
+            let i = side.index();
+            let stand_in = self.trackers.is_some() && self.profiles[i] == SIMPLE_PROFILE;
+            if !stand_in {
+                frame.controllers[i] = self.controller(&self.sides[i], time);
+            }
         }
         Ok(frame)
     }
@@ -642,6 +650,66 @@ impl Link {
             squeeze: value(&self.squeeze),
             buttons,
         })
+    }
+}
+
+/// Where an OpenXR runtime says it lives, if it is installed in a known
+/// place: WiVRn (Flatpak or package), Monado and SteamVR on Linux.
+pub fn installed_runtimes() -> Vec<std::path::PathBuf> {
+    use std::path::PathBuf;
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let mut places: Vec<PathBuf> = vec![
+        "/var/lib/flatpak/app/io.github.wivrn.wivrn/current/active/files/share/openxr/1/openxr_wivrn.json".into(),
+        "/usr/share/openxr/1/openxr_wivrn.json".into(),
+        "/usr/share/openxr/1/openxr_monado.json".into(),
+    ];
+    if let Some(home) = home {
+        places.push(home.join(
+            ".local/share/flatpak/app/io.github.wivrn.wivrn/current/active/files/share/openxr/1/openxr_wivrn.json",
+        ));
+        places.push(home.join(".steam/steam/steamapps/common/SteamVR/steamxr_linux64.json"));
+    }
+    if cfg!(target_os = "linux") {
+        places.retain(|place| place.is_file());
+    } else {
+        places.clear();
+    }
+    places
+}
+
+/// Whether the OpenXR loader has a runtime to load on Linux: one named by
+/// `XR_RUNTIME_JSON` or an `openxr/1/active_runtime.json` in the user's or
+/// the system's config folders. Always true elsewhere (Windows keeps it
+/// in the registry).
+pub fn has_active_runtime() -> bool {
+    if !cfg!(target_os = "linux") || std::env::var_os("XR_RUNTIME_JSON").is_some() {
+        return true;
+    }
+    let config_home = std::env::var_os("XDG_CONFIG_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME").map(|home| std::path::Path::new(&home).join(".config"))
+        });
+    let config_dirs = std::env::var("XDG_CONFIG_DIRS").unwrap_or_else(|_| "/etc/xdg".to_owned());
+    config_home
+        .into_iter()
+        .chain(config_dirs.split(':').map(std::path::PathBuf::from))
+        .chain(["/etc".into()])
+        .any(|dir| dir.join("openxr/1/active_runtime.json").is_file())
+}
+
+/// What to do when no runtime answers: which installed runtime to make
+/// active, if no runtime is active and one is installed.
+fn runtime_hint() -> String {
+    if has_active_runtime() {
+        return String::new();
+    }
+    match installed_runtimes().first() {
+        Some(found) => format!(
+            "; no OpenXR runtime is set as active, but one is installed at {0}: make it active in its own settings (WiVRn's dashboard) or with `mkdir -p ~/.config/openxr/1 && ln -sf '{0}' ~/.config/openxr/1/active_runtime.json`, or run with XR_RUNTIME_JSON='{0}'",
+            found.display()
+        ),
+        None => "; no OpenXR runtime is set as active".to_owned(),
     }
 }
 
@@ -685,6 +753,12 @@ fn hand(joints: &oxr::HandJointLocations) -> Option<Hand> {
     Some(hand)
 }
 
+/// The plain layout every runtime has. With hand tracking on, a runtime
+/// can answer it with the tracked hand itself (WiVRn's hand interaction:
+/// a "controller" whose trigger never moves), so it counts as a
+/// controller only when the runtime has no hand tracking.
+const SIMPLE_PROFILE: &str = "/interaction_profiles/khr/simple_controller";
+
 /// An input a controller layout binds.
 #[derive(Clone, Copy)]
 enum Input {
@@ -701,6 +775,8 @@ enum Input {
 struct Layout {
     profile: &'static str,
     inputs: Vec<(String, Input)>,
+    /// Needs `XR_META_touch_controller_plus` (Quest 3's controllers).
+    touch_plus: bool,
 }
 
 /// The controller layouts suggested to the runtime: Quest's Touch
@@ -738,16 +814,24 @@ fn controller_layouts() -> Vec<Layout> {
     simple.extend(both("menu/click", Input::Menu));
     vec![
         Layout {
+            profile: "/interaction_profiles/meta/touch_controller_plus",
+            inputs: touch.clone(),
+            touch_plus: true,
+        },
+        Layout {
             profile: "/interaction_profiles/oculus/touch_controller",
             inputs: touch,
+            touch_plus: false,
         },
         Layout {
             profile: "/interaction_profiles/valve/index_controller",
             inputs: index,
+            touch_plus: false,
         },
         Layout {
-            profile: "/interaction_profiles/khr/simple_controller",
+            profile: SIMPLE_PROFILE,
             inputs: simple,
+            touch_plus: false,
         },
     ]
 }

@@ -439,7 +439,7 @@ fn a_left_handed_recording_solves_as_a_right_handed_take() {
         .map(|i| synth::frame(&solver, &left_arm_up(&solver), f64::from(i) * 0.1))
         .collect();
     let posed = |mirrored: bool| {
-        let (take, settings) = solve(&solver, "Arm", &frames, mirrored, 30.0).unwrap();
+        let (take, settings) = solve(&solver, "Arm", &frames, mirrored, None, 30.0).unwrap();
         assert_eq!(settings.mirrored, mirrored);
         let mut pose = solver.rest_pose();
         take.sample(0.0, &take.bind(&solver.rig), &solver.rig, &mut pose);
@@ -466,4 +466,29 @@ fn a_left_handed_recording_solves_as_a_right_handed_take() {
         position(&as_mirrored, right).distance(reflected)
     );
     assert!(position(&as_mirrored, left).distance(position(&rest, left)) < 0.03);
+}
+
+#[test]
+fn a_take_is_sized_by_standing_height_even_when_it_starts_sitting() {
+    let solver = solver();
+    let ahead = Quat::IDENTITY;
+    // Sitting (1.2 m) for 80 frames, then standing (1.7 m) for 20.
+    let frames: Vec<TrackedFrame> = (0..100)
+        .map(|i| TrackedFrame {
+            time: f64::from(i) / 60.0,
+            head: Some(Pose::new(
+                Vec3::new(0.0, if i < 80 { 1.2 } else { 1.7 }, 0.0),
+                ahead,
+            )),
+            ..TrackedFrame::default()
+        })
+        .collect();
+    assert_eq!(standing_eye_height(&frames), Some(1.7));
+    let (_, settings) = solve(&solver, "Sit", &frames, false, None, 30.0).unwrap();
+    let expected = (solver.eye.y - solver.floor) / 1.7;
+    assert!((settings.calibration.scale - expected).abs() < 1e-5);
+    // A height given wins.
+    let (_, given) = solve(&solver, "Sit", &frames, false, Some(1.5), 30.0).unwrap();
+    assert!((given.calibration.scale - (solver.eye.y - solver.floor) / 1.5).abs() < 1e-5);
+    assert!(standing_eye_height(&[]).is_none());
 }

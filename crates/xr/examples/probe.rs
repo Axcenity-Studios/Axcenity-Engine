@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 use axcenity_anim::HumanoidMap;
 use axcenity_assets::{ModelFormat, Pick, XrRecorded, load_models};
-use axcenity_xr::openxr::OpenXrHeadset;
+use axcenity_xr::openxr::{Offer, OpenXrHeadset};
 use axcenity_xr::{
     HandJoint, HandSide, Headset, Recorder, Solver, TAKE_FRAME_RATE, TrackedFrame, solve, take_file,
 };
@@ -56,8 +56,8 @@ fn yes(on: bool) -> &'static str {
 
 fn probe(seconds: f64, out: &Path, mirror: bool, wait_hands: bool) -> Result<(), String> {
     println!("Connecting to the OpenXR runtime...");
-    let mut headset = OpenXrHeadset::connect().map_err(|err| err.to_string())?;
-    let offer = headset.offer().clone();
+    let mut headset = OpenXrHeadset::connect();
+    let offer = wait_for_offer(&headset)?;
     println!(
         "Runtime:              {} {}",
         offer.runtime, offer.runtime_version
@@ -89,8 +89,8 @@ fn probe(seconds: f64, out: &Path, mirror: bool, wait_hands: bool) -> Result<(),
             println!("  session: {}", status.state);
             last_state = status.state.clone();
         }
-        if let Some(err) = status.error {
-            return Err(err);
+        if let Some(err) = status.failed {
+            return Err(err.to_string());
         }
         if status.running {
             break;
@@ -171,7 +171,7 @@ fn write(
     out: &Path,
 ) -> Result<(), String> {
     let name = if mirrored { "Probe mirrored" } else { "Probe" };
-    let (take, settings) = solve(solver, name, frames, mirrored, TAKE_FRAME_RATE)
+    let (take, settings) = solve(solver, name, frames, mirrored, None, TAKE_FRAME_RATE)
         .ok_or("no frame had the head tracked, so nothing to solve")?;
     let file = take_file(take, frames, recorded.clone(), &settings);
     if let Some(folder) = out.parent() {
@@ -187,6 +187,31 @@ fn write(
         if mirrored { ", mirrored" } else { "" }
     );
     Ok(())
+}
+
+/// Waits (up to 5 minutes) for the runtime to answer: WiVRn answers once
+/// the headset has joined it.
+fn wait_for_offer(headset: &OpenXrHeadset) -> Result<Offer, String> {
+    let waited = Instant::now();
+    let mut told = false;
+    loop {
+        if let Some(offer) = headset.offer() {
+            return Ok(offer);
+        }
+        if let Some(err) = headset.status().failed {
+            return Err(err.to_string());
+        }
+        if !told && waited.elapsed() > Duration::from_secs(3) {
+            println!(
+                "  waiting for the runtime: connect the headset to it (in WiVRn, open the app on the headset)"
+            );
+            told = true;
+        }
+        if waited.elapsed() > Duration::from_secs(300) {
+            return Err("the runtime didn't answer in 5 minutes".to_owned());
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
 }
 
 /// Waits (up to 5 minutes) until both hands have been tracked for a
@@ -213,8 +238,8 @@ fn wait_for_hands(headset: &mut OpenXrHeadset) -> Result<(), String> {
             println!("Both hands tracked.");
             return Ok(());
         }
-        if let Some(err) = headset.status().error {
-            return Err(err);
+        if let Some(err) = headset.status().failed {
+            return Err(err.to_string());
         }
         std::thread::sleep(Duration::from_millis(50));
     }

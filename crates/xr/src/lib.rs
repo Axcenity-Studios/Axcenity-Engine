@@ -53,15 +53,34 @@ pub struct SolveSettings {
     pub mirrored: bool,
 }
 
+/// The wearer's standing eye height in a recording, in metres: the head's
+/// height that only 5 % of the frames are above, so sitting, crouching
+/// or bending for most of a take doesn't shrink it, and a moment on
+/// tiptoe doesn't stretch it. `None` without a tracked head.
+pub fn standing_eye_height(frames: &[TrackedFrame]) -> Option<f32> {
+    let mut heights: Vec<f32> = frames
+        .iter()
+        .filter_map(|frame| Some(frame.head?.position.y))
+        .collect();
+    if heights.is_empty() {
+        return None;
+    }
+    heights.sort_by(f32::total_cmp);
+    let at = ((heights.len() - 1) as f32 * 0.95).round() as usize;
+    Some(heights[at])
+}
+
 /// Solves `frames` (as recorded, times from 0) into a take named `name`,
-/// mirrored first when `mirrored`, calibrated on the first frame the
-/// wearer stands in ([`Calibration::standing`]). `None` when no frame has
-/// a head to calibrate on.
+/// mirrored first when `mirrored`. The wearer faces the way the first
+/// tracked head looks and is sized by `eye_height` (metres; the
+/// recording's [`standing_eye_height`] when `None`). `None` when no frame
+/// has a head to calibrate on.
 pub fn solve(
     solver: &Solver,
     name: &str,
     frames: &[TrackedFrame],
     mirrored: bool,
+    eye_height: Option<f32>,
     frame_rate: f32,
 ) -> Option<(Take, SolveSettings)> {
     let mirrored_frames;
@@ -71,9 +90,10 @@ pub fn solve(
     } else {
         frames
     };
+    let eye_height = eye_height.or_else(|| standing_eye_height(frames))?;
     let calibration = frames
         .iter()
-        .find_map(|frame| Calibration::standing(frame, solver))?;
+        .find_map(|frame| Calibration::standing_at(frame, solver, eye_height))?;
     let take = solver.take(name, frames, &calibration, frame_rate);
     Some((
         take,
