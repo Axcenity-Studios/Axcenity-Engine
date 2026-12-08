@@ -26,9 +26,11 @@
 //! The design and its phases: `docs/research/xr/README.md`.
 
 pub mod body;
+pub mod controls;
 pub mod frame;
 pub mod hands;
 mod headset;
+pub mod hud;
 pub mod mirror;
 #[cfg(feature = "openxr")]
 pub mod openxr;

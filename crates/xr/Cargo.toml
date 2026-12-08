@@ -12,15 +12,17 @@ authors.workspace = true
 [features]
 # Connects to a headset through the system's OpenXR runtime (WiVRn,
 # Monado, SteamVR, Meta Quest Link), loaded at run time.
-openxr = ["dep:openxr"]
+openxr = ["dep:openxr", "dep:ash"]
 
 [dependencies]
+ab_glyph.workspace = true
 axcenity-anim.workspace = true
 axcenity-assets.workspace = true
 glam.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 openxr = { workspace = true, optional = true }
+ash = { workspace = true, optional = true }
 axcenity-workspace-hack.workspace = true
 
 [[example]]
