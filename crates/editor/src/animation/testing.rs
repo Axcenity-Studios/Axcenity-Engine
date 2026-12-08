@@ -693,6 +693,46 @@ impl AnimationStudio {
             .collect()
     }
 
+    /// Presses the open linked clip's **Trim a copy**. Returns the undo
+    /// records it made.
+    pub fn trim_a_copy_of_open_clip(
+        &mut self,
+        project: &Path,
+        assets: &Assets,
+        world: &mut World,
+        output: &mut Output,
+    ) -> Vec<StudioAction> {
+        let mut actions = Vec::new();
+        let path = self.clip_path().expect("a clip is open");
+        self.act(
+            Pick::NewVersion(path, "trimmed"),
+            project,
+            assets,
+            world,
+            output,
+            &mut actions,
+        );
+        actions
+    }
+
+    /// The project's clips and state machines as Open ▾ lists them with no
+    /// search: each folder with its rows and how far each is indented.
+    pub fn open_list(&self) -> Vec<(String, Vec<(String, usize)>)> {
+        let paths = self.library();
+        let matches: Vec<&String> = paths.iter().collect();
+        super::picker_rows(&matches, &paths)
+            .into_iter()
+            .map(|(group, rows)| {
+                (
+                    group.to_owned(),
+                    rows.into_iter()
+                        .map(|(path, depth)| (path.clone(), depth))
+                        .collect(),
+                )
+            })
+            .collect()
+    }
+
     /// Picks Convert to keys in the open clip's ⋯ menu.
     pub fn convert_open_clip(
         &mut self,

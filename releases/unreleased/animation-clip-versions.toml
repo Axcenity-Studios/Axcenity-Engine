@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Trimmed copies of a clip are listed under it"
+details = "A linked clip's settings have Trim a copy, and a clip's ⋯ menu has New version under it. Each makes a copy in the folder named after the clip, so the original stays as it was. Open ▾ lists the copy right under its original, and renaming the original takes its versions along."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

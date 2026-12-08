@@ -150,6 +150,28 @@ impl AnimationStudio {
                     Err(err) => output.error(format!("Could not copy the clip `{path}`: {err}")),
                 }
             }
+            Pick::NewVersion(path, what) => {
+                actions.extend(self.write_all(project, output));
+                match store::new_version(project, &path, what) {
+                    Ok(written) => {
+                        output.info(format!(
+                            "Made `{}` under `{}`; the original stays as it was.",
+                            written.path,
+                            axcenity_anim::files::clip_name(&path)
+                        ));
+                        remember(
+                            actions,
+                            format!("New version of {}", axcenity_anim::files::clip_name(&path)),
+                            written.files,
+                            None,
+                        );
+                        let copy = written.path;
+                        self.rescan(project);
+                        self.open_clip(project, assets, &copy, world, output);
+                    }
+                    Err(err) => output.error(format!("Could not copy the clip `{path}`: {err}")),
+                }
+            }
             Pick::Delete(path) => {
                 let users = if is_controller(&path) {
                     Vec::new()
