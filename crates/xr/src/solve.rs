@@ -177,6 +177,22 @@ pub(crate) struct Finger {
     pub ends: [Option<usize>; 3],
 }
 
+/// One arm to place: its side, tracked hand, where the wrist goes (file
+/// space) and where the elbow points, when known.
+#[derive(Clone, Copy)]
+struct Arm<'a> {
+    side: HandSide,
+    hand: &'a Hand,
+    wrist: Vec3,
+    elbow: Option<Vec3>,
+}
+
+/// A hand joint this close to the other hand (metres, tracked) counts as
+/// touching it when the hand is fitted.
+const FIT_REACH: f32 = 0.08;
+/// How much more a touching joint weighs than one far from the other hand.
+const FIT_CONTACT: f32 = 6.0;
+
 /// Puts tracked frames onto one humanoid rig.
 #[derive(Clone, Debug)]
 pub struct Solver {
@@ -192,6 +208,9 @@ pub struct Solver {
     pub(crate) floor: f32,
     /// `[left, right]` × thumb to little.
     pub(crate) fingers: [[Finger; 5]; 2],
+    /// Whether hands near each other are placed by all their joints rather
+    /// than by the wrist alone ([`Solver::set_hand_fit`]).
+    pub(crate) hand_fit: bool,
 }
 
 const NEEDED: [HumanBone; 8] = [
@@ -266,7 +285,48 @@ impl Solver {
             eye,
             floor,
             fingers,
+            hand_fit: true,
         })
+    }
+
+    /// Whether hands near each other (a clap, interlaced fingers, a
+    /// two-handed grip) are placed so all their joints land closest to the
+    /// tracked ones, the joints touching the other hand counting most, or
+    /// by the wrist alone (the old way). On by default; off is for
+    /// comparing.
+    pub fn set_hand_fit(&mut self, on: bool) {
+        self.hand_fit = on;
+    }
+
+    /// Each tracked hand joint the rig has a bone at, with that bone: the
+    /// wrist on the hand bone, and each finger's four joints on its three
+    /// bones and the tip bone past them.
+    pub fn hand_joint_bones(&self, side: HandSide) -> Vec<(HandJoint, usize)> {
+        let hand = self.bone(match side {
+            HandSide::Left => HumanBone::LeftHand,
+            HandSide::Right => HumanBone::RightHand,
+        });
+        let mut pairs: Vec<(HandJoint, usize)> = hand
+            .map(|bone| (HandJoint::Wrist, bone))
+            .into_iter()
+            .collect();
+        for (finger, digit) in Digit::ALL.into_iter().enumerate() {
+            let chain = &self.fingers[side.index()][finger];
+            let joints = finger_joints(digit);
+            let bones = [
+                chain.bones[0],
+                chain.bones[1],
+                chain.bones[2],
+                chain.ends[2],
+            ];
+            pairs.extend(
+                joints
+                    .into_iter()
+                    .zip(bones)
+                    .filter_map(|(joint, bone)| Some((joint, bone?))),
+            );
+        }
+        pairs
     }
 
     /// The character's hand length at rest, metres: from the hand bone
@@ -330,11 +390,24 @@ impl Solver {
             }
         }
         let wrists = wrist_targets(&frame.hands, calibration);
+        let near = if self.hand_fit {
+            closeness(&frame.hands)
+        } else {
+            0.0
+        };
         for side in HandSide::BOTH {
             let elbow = body.and_then(|body| self.tracked_elbow(body, side, calibration));
             match (&frame.hands[side.index()], wrists[side.index()]) {
                 (Some(hand), Some(wrist)) => {
-                    self.solve_arm(side, hand, wrist, elbow, calibration, pose)
+                    let other = frame.hands[side.other().index()].as_ref();
+                    let near = other.map_or(0.0, |_| near);
+                    let arm = Arm {
+                        side,
+                        hand,
+                        wrist,
+                        elbow,
+                    };
+                    self.solve_arm(arm, other, near, calibration, pose)
                 }
                 _ => {
                     if let Some(body) = body {
@@ -502,15 +575,77 @@ impl Solver {
         );
     }
 
+    /// Places one arm, hand and fingers on its tracked hand. Near the other
+    /// hand (`near` over 0) the wrist then moves so the hand's joints land
+    /// closest to the tracked ones: the rig's palm and fingers are not the
+    /// wearer's shape, so a wrist placed exactly leaves the fingers that
+    /// touch the other hand off by a centimetre or two.
     fn solve_arm(
         &self,
-        side: HandSide,
-        hand: &Hand,
-        wrist: Vec3,
-        elbow: Option<Vec3>,
+        arm: Arm,
+        other: Option<&Hand>,
+        near: f32,
         calibration: &Calibration,
         pose: &mut [BoneTransform],
     ) {
+        self.place_hand(arm, calibration, pose);
+        if near <= 0.0 {
+            return;
+        }
+        let Some(shift) = self.hand_fit_shift(arm, other, calibration, pose) else {
+            return;
+        };
+        let shift = shift * near;
+        if shift.length() > 1e-4 {
+            let wrist = arm.wrist + shift;
+            self.place_hand(Arm { wrist, ..arm }, calibration, pose);
+        }
+    }
+
+    /// How far the solved hand is from where its joints were tracked, on
+    /// average (file space): the joints near `other` weigh most, the
+    /// runtime's guesses at hidden joints least. Targets keep the tracked
+    /// offsets from the wrist at hand scale.
+    fn hand_fit_shift(
+        &self,
+        arm: Arm,
+        other: Option<&Hand>,
+        calibration: &Calibration,
+        pose: &[BoneTransform],
+    ) -> Option<Vec3> {
+        let world = self.rig.world(pose);
+        let wrist = arm.hand.position(HandJoint::Wrist);
+        let (mut sum, mut weights) = (Vec3::ZERO, 0.0);
+        for (joint, bone) in self.hand_joint_bones(arm.side) {
+            let at = arm.hand.position(joint);
+            let target = arm.wrist + calibration.turn * ((at - wrist) * calibration.hand_scale);
+            let mut weight = if arm.hand.is_tracked(joint) {
+                1.0
+            } else {
+                0.25
+            };
+            if let Some(other) = other {
+                let gap = other
+                    .joints
+                    .iter()
+                    .map(|pose| pose.position.distance(at))
+                    .fold(f32::INFINITY, f32::min);
+                let touch = (1.0 - gap / FIT_REACH).clamp(0.0, 1.0);
+                weight *= 1.0 + FIT_CONTACT * touch * touch;
+            }
+            sum += (target - position(&world, bone)) * weight;
+            weights += weight;
+        }
+        (weights > 0.0).then(|| sum / weights)
+    }
+
+    fn place_hand(&self, arm: Arm, calibration: &Calibration, pose: &mut [BoneTransform]) {
+        let Arm {
+            side,
+            hand,
+            wrist,
+            elbow,
+        } = arm;
         let Some(hand_bone) = self.bone(match side {
             HandSide::Left => HumanBone::LeftHand,
             HandSide::Right => HumanBone::RightHand,
@@ -826,14 +961,22 @@ pub(crate) const HANDS_TOUCH: f32 = 0.10;
 /// Hands further apart than this are placed at body scale.
 pub(crate) const HANDS_APART: f32 = 0.30;
 
+/// How close the hands are: 0 apart (further than [`HANDS_APART`]), 1
+/// touching (within [`HANDS_TOUCH`]), easing between.
+pub(crate) fn closeness(hands: &[Option<Hand>; 2]) -> f32 {
+    let (Some(left), Some(right)) = (&hands[0], &hands[1]) else {
+        return 0.0;
+    };
+    let t =
+        ((HANDS_APART - hands_apart(left, right)) / (HANDS_APART - HANDS_TOUCH)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
 /// Where each wrist goes in file space. Apart, each is placed at body
 /// scale; as the hands come together their middle stays at body scale but
 /// the space between them goes to hand scale, so a clap, interlaced
 /// fingers or a two-handed grip meet on the character as on the wearer.
-pub(crate) fn wrist_targets(
-    hands: &[Option<Hand>; 2],
-    calibration: &Calibration,
-) -> [Option<Vec3>; 2] {
+pub fn wrist_targets(hands: &[Option<Hand>; 2], calibration: &Calibration) -> [Option<Vec3>; 2] {
     let at = |hand: &Option<Hand>| hand.map(|hand| hand.position(HandJoint::Wrist));
     let placed = [
         at(&hands[0]).map(|p| calibration.point(p)),
@@ -842,12 +985,10 @@ pub(crate) fn wrist_targets(
     let (Some(left), Some(right)) = (&hands[0], &hands[1]) else {
         return placed;
     };
-    let apart = hands_apart(left, right);
-    let t = ((HANDS_APART - apart) / (HANDS_APART - HANDS_TOUCH)).clamp(0.0, 1.0);
+    let t = closeness(hands);
     if t <= 0.0 {
         return placed;
     }
-    let t = t * t * (3.0 - 2.0 * t);
     let (l, r) = (
         left.position(HandJoint::Wrist),
         right.position(HandJoint::Wrist),

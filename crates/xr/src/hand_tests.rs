@@ -313,3 +313,76 @@ fn a_hand_hidden_by_the_other_hand_keeps_the_runtimes_estimate() {
     lost.hands[1].as_mut().unwrap().tracked = 0;
     assert!(!hands::counts(&lost, HandSide::Right));
 }
+
+/// A frame of hands meeting: the busy pose's hands moved in until their
+/// wrists are 12 cm apart, and each wearer's wrist joint 2 cm further back
+/// from the knuckles than the rig's (a palm of another shape).
+fn hands_meeting(solver: &Solver) -> TrackedFrame {
+    let mut frame = synth::frame(solver, &busy_pose(solver, 1.0), 0.0);
+    let [l, r] = [0, 1].map(|s| frame.hands[s].unwrap().position(HandJoint::Wrist));
+    let middle = (l + r) / 2.0;
+    for (s, wrist) in [(0, l), (1, r)] {
+        let hand = frame.hands[s].as_mut().unwrap();
+        let goal = middle + (wrist - middle).normalize() * 0.06;
+        for joint in &mut hand.joints {
+            joint.position += goal - wrist;
+        }
+        let back = (hand.position(HandJoint::Wrist) - hand.position(HandJoint::MiddleProximal))
+            .normalize();
+        hand.joints[HandJoint::Wrist as usize].position += back * 0.02;
+    }
+    frame
+}
+
+/// How far the solved hand's joints are from the tracked ones, mean over
+/// both hands' finger joints, metres.
+fn finger_error(solver: &Solver, frame: &TrackedFrame) -> f32 {
+    let mut pose = solver.rest_pose();
+    solver.solve(frame, &Calibration::IDENTITY, &mut pose);
+    let world = solver.rig().world(&pose);
+    let mut sum = 0.0;
+    let mut count = 0;
+    for side in HandSide::BOTH {
+        let hand = frame.hands[side.index()].unwrap();
+        for (joint, bone) in solver.hand_joint_bones(side) {
+            if joint != HandJoint::Wrist {
+                sum += world[bone].w_axis.truncate().distance(hand.position(joint));
+                count += 1;
+            }
+        }
+    }
+    sum / count as f32
+}
+
+#[test]
+fn hands_that_meet_are_placed_by_their_fingers_not_only_the_wrist() {
+    let fitted = solver();
+    let mut wrist_only = fitted.clone();
+    wrist_only.set_hand_fit(false);
+    let frame = hands_meeting(&fitted);
+    let before = finger_error(&wrist_only, &frame);
+    let now = finger_error(&fitted, &frame);
+    assert!(before > 0.015, "{before}");
+    assert!(now < 0.004, "{before} -> {now}");
+}
+
+#[test]
+fn hands_apart_are_still_placed_by_the_wrist() {
+    let fitted = solver();
+    let mut wrist_only = fitted.clone();
+    wrist_only.set_hand_fit(false);
+    let mut frame = synth::frame(&fitted, &busy_pose(&fitted, 1.0), 0.0);
+    let [l, r] = frame.hands.map(|h| h.unwrap());
+    assert!(crate::solve::hands_apart(&l, &r) > crate::solve::HANDS_APART);
+    for hand in frame.hands.iter_mut().flatten() {
+        let back = (hand.position(HandJoint::Wrist) - hand.position(HandJoint::MiddleProximal))
+            .normalize();
+        hand.joints[HandJoint::Wrist as usize].position += back * 0.02;
+    }
+    let solved = |solver: &Solver| {
+        let mut pose = solver.rest_pose();
+        solver.solve(&frame, &Calibration::IDENTITY, &mut pose);
+        pose
+    };
+    assert_eq!(solved(&fitted), solved(&wrist_only));
+}
