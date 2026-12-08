@@ -279,8 +279,12 @@ fn the_rules_view_says_each_states_rules_in_words_and_adds_one_as_an_undo_step()
         texts = frame(&mut app, Vec::new());
     }
     let has = |texts: &[(String, egui::Pos2)], wanted: &str| texts.iter().any(|(t, _)| t == wanted);
-    for wanted in ["Idle", "Walk", "Go to", "when", "Speed > 0.1"] {
-        assert!(has(&texts, wanted), "{wanted} in {texts:?}");
+    // The chain: Start ▸ Idle → Speed > 0.1 ▸ Walk, then it stays.
+    let ends = |texts: &[(String, egui::Pos2)], wanted: &str| {
+        texts.iter().any(|(t, _)| t.ends_with(wanted))
+    };
+    for wanted in [" Idle", " Walk", "→ Speed > 0.1", " stays"] {
+        assert!(ends(&texts, wanted), "{wanted} in {texts:?}");
     }
     assert!(
         texts.iter().any(|(t, _)| t.ends_with(" Start")),
@@ -301,14 +305,9 @@ fn the_rules_view_says_each_states_rules_in_words_and_adds_one_as_an_undo_step()
         }
         last
     };
-    // Walk's "Add a rule" is the last one listed before Any State's.
-    let adds: Vec<egui::Pos2> = texts
-        .iter()
-        .filter(|(t, _)| t.ends_with(" Add a rule"))
-        .map(|(_, pos)| *pos)
-        .collect();
-    assert_eq!(adds.len(), 3, "one per state and one for Any State");
-    texts = click(&mut app, adds[1]);
+    // Walk's card (click it in the chain) adds a rule back to Idle.
+    texts = click(&mut app, at(&texts, " Walk"));
+    texts = click(&mut app, at(&texts, " Add a rule"));
     texts = click(&mut app, at(&texts, "Idle"));
     let doc = app.animation.machine_doc();
     assert_eq!(doc.file.transitions.len(), 2);
@@ -351,4 +350,75 @@ fn the_rules_view_says_each_states_rules_in_words_and_adds_one_as_an_undo_step()
             },
         );
     }
+}
+
+/// Paul's chain: Wave, then Hop when Wave finishes, and nothing after Hop.
+/// The Rules view reads Start ▸ Wave → when it finishes ▸ Hop, and the
+/// preview plays Hop through, then the whole chain again from Start
+/// instead of standing still on Hop's last frame.
+#[test]
+fn the_preview_plays_the_chain_again_after_the_last_clip() {
+    let folder = copy_of_example("animation", "chain-replay");
+    let machine = StateMachineFile {
+        default_state: "Wave".into(),
+        states: vec![
+            StateDef::new(
+                "Wave",
+                Motion::Clip("assets/animations/noodle/Wave.anim.json".into()),
+                [0.0, 0.0],
+            ),
+            StateDef::new(
+                "Hop",
+                Motion::Clip("assets/animations/noodle/Hop.anim.json".into()),
+                [260.0, 0.0],
+            ),
+        ],
+        transitions: vec![axcenity_anim::TransitionDef {
+            exit_time: Some(1.0),
+            ..axcenity_anim::TransitionDef::new("Wave", "Hop")
+        }],
+        ..StateMachineFile::default()
+    };
+    fs::write(folder.join(STEPS), machine.to_json()).unwrap();
+    let mut app = EditorApp::new(Some(&folder));
+    app.animation.open_controller(
+        &folder,
+        &app.assets,
+        STEPS,
+        Some(NOODLE.into()),
+        &mut app.output,
+    );
+    let ctx = theme::test_context();
+    let mut texts = Vec::new();
+    for _ in 0..3 {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, SIZE)),
+            ..Default::default()
+        };
+        let output = crate::theme::run(&ctx, input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| app.animation_pane(ui, None));
+        });
+        texts = super::tests::drawn_texts(&output);
+    }
+    let has = |part: &str| texts.iter().any(|(t, _)| t.contains(part));
+    assert!(has("Start") && has(" Wave") && has(" Hop"), "{texts:?}");
+    assert!(has("→ when Wave finishes"), "{texts:?}");
+    assert!(has("Stay on the last clip"), "{texts:?}");
+
+    let assets = app.assets.clone();
+    let doc = app.animation.machine_doc();
+    let mut seen = Vec::new();
+    for _ in 0..(60 * 4) {
+        doc.tick(&assets, 1.0 / 60.0).unwrap();
+        let state = doc.live().state.map(|(state, _)| state);
+        if seen.last() != Some(&state) {
+            seen.push(state);
+        }
+    }
+    assert_eq!(
+        &seen[..3],
+        [Some(0), Some(1), Some(0)],
+        "Wave, Hop, then Wave again"
+    );
+    let _ = fs::remove_dir_all(&folder);
 }

@@ -112,6 +112,54 @@ impl ControllerDoc {
         }
         ui.weak(words::transition_header(transition));
         ui.add_space(2.0);
+        // The usual ways to move on, one click each.
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Move on");
+            let transition = &mut self.file.transitions[index];
+            let finishes = transition.exit_time.is_some() && transition.conditions.is_empty();
+            if ui
+                .selectable_label(finishes, format!("when {from} finishes"))
+                .on_hover_text(format!(
+                    "Play {to} as soon as {from} has played through once: for clips that follow one another"
+                ))
+                .clicked()
+            {
+                transition.conditions.clear();
+                transition.exit_time = Some(1.0);
+            }
+            let asked = !transition.conditions.is_empty();
+            if ui
+                .selectable_label(asked, "when a script says so")
+                .on_hover_text(
+                    "Wait for a parameter, a value a script sets: for example Speed (a number) set with Animator:SetNumber(\"Speed\", 3), and the condition Speed is more than 2",
+                )
+                .clicked()
+                && !asked
+            {
+                transition.exit_time = None;
+                match parameters_first(&self.file.parameters) {
+                    Some(name) => self.add_condition(index, &name),
+                    None => {
+                        self.new_parameter = Some(NewParameter {
+                            transition: index,
+                            condition: None,
+                            name: String::new(),
+                            kind: ParameterKind::Number,
+                            problem: None,
+                        })
+                    }
+                }
+            }
+        });
+        if !self.file.transitions[index].conditions.is_empty() {
+            ui.label(
+                egui::RichText::new(
+                    "Each condition checks a parameter: a number (Speed), an on/off (IsGrounded) or a one-time trigger (Jump) that a script sets with Animator:SetNumber, SetBool or SetTrigger.",
+                )
+                .weak()
+                .small(),
+            );
+        }
         let parameters = self.file.parameters.clone();
         let kind_of = |name: &str| {
             parameters
@@ -211,7 +259,8 @@ impl ControllerDoc {
             transition.exit_time = wait.then_some(1.0);
         }
         ui.horizontal_wrapped(|ui| {
-            ui.label("Blend");
+            ui.label("Blend")
+                .on_hover_text("How long the two clips mix as one becomes the other");
             for (label, seconds) in BLENDS {
                 if ui
                     .selectable_label((transition.blend - seconds).abs() < 1e-9, label)
@@ -221,6 +270,14 @@ impl ControllerDoc {
                 }
             }
         });
+        ui.label(
+            egui::RichText::new(format!(
+                "Instant cuts straight to {to}; Smooth mixes the two over {DEFAULT_BLEND} s; Slow over {} s, for big changes of pose.",
+                BLENDS[2].1
+            ))
+            .weak()
+            .small(),
+        );
         if words::never(transition) {
             ui.colored_label(
                 ui.visuals().warn_fg_color,
@@ -300,4 +357,9 @@ impl ControllerDoc {
             }
         }
     }
+}
+
+/// The first parameter's name, if the state machine has any.
+fn parameters_first(parameters: &[axcenity_anim::files::ParameterDef]) -> Option<String> {
+    parameters.first().map(|def| def.name().to_owned())
 }

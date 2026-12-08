@@ -76,6 +76,7 @@ impl ControllerDoc {
                 machine,
                 parameters,
                 problems,
+                held: 0.0,
             });
         }
         let run = self.preview.as_mut().expect("made above");
@@ -96,6 +97,26 @@ impl ControllerDoc {
                 .advance(&run.compiled, Some(&rig), &run.parameters, dt);
             run.machine
                 .evaluate(&run.compiled, Some(&rig), &mut run.parameters);
+            // At the end of a clip no rule leaves (the chain's last, set to
+            // stay), the preview plays it all again from Start after a
+            // moment, instead of standing still until it's restarted.
+            let state = run.machine.current.state;
+            let name = run.compiled.state_name(state);
+            let ended = run.machine.fade.is_none()
+                && !run.compiled.looping(state, &run.parameters)
+                && run.machine.current.phase >= 1.0
+                && !self.file.transitions.iter().any(|t| t.from == name);
+            run.held = if ended { run.held + dt } else { 0.0 };
+            if run.held > END_HOLD {
+                run.machine = Machine::new(&run.compiled);
+                run.parameters = self
+                    .file
+                    .parameters
+                    .iter()
+                    .map(|def| (def.name().to_owned(), def.initial()))
+                    .collect();
+                run.held = 0.0;
+            }
         }
         // Scrubbing a selected transition shows its two poses mixed.
         let pose = match self.selected {

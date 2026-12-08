@@ -26,48 +26,18 @@ impl ControllerDoc {
             width
         };
         let size = egui::vec2(width, ui.available_height());
-        ui.allocate_ui(size, |ui| self.rules_list(ui, clips, &mut open));
+        ui.allocate_ui(size, |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt("state machine chain")
+                .auto_shrink(false)
+                .show(ui, |ui| open = self.chain_ui(ui, clips));
+        });
         open
-    }
-
-    /// The cards, the Any State card and Add a state, scrolling.
-    fn rules_list(&mut self, ui: &mut egui::Ui, clips: &[String], open: &mut Option<usize>) {
-        egui::ScrollArea::vertical()
-            .id_salt("state machine rules")
-            .auto_shrink(false)
-            .show(ui, |ui| {
-                ui.add_space(4.0);
-                ui.label(
-                    egui::RichText::new(
-                        "Each state plays a clip. Its rules say when to go to another state. The character starts in the one marked Start.",
-                    )
-                    .weak(),
-                );
-                ui.add_space(6.0);
-                if self.file.states.is_empty() {
-                    ui.label("No states yet: add one with a clip to play.");
-                }
-                let playing = self.live().state.map(|(state, _)| state);
-                for index in 0..self.file.states.len() {
-                    if index >= self.file.states.len() {
-                        break;
-                    }
-                    if self.state_card(ui, index, clips, playing == Some(index)) {
-                        *open = Some(index);
-                    }
-                    ui.add_space(6.0);
-                }
-                if !self.file.states.is_empty() {
-                    self.any_state_card(ui);
-                    ui.add_space(6.0);
-                }
-                self.add_state_menu(ui, clips);
-            });
     }
 
     /// State `index`'s card: Start, its name, what it plays and its
     /// rules. Returns whether Edit clip was clicked.
-    fn state_card(
+    pub(super) fn state_card(
         &mut self,
         ui: &mut egui::Ui,
         index: usize,
@@ -312,7 +282,7 @@ impl ControllerDoc {
     }
 
     /// Any State's card: rules that can happen from every state.
-    fn any_state_card(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn any_state_card(&mut self, ui: &mut egui::Ui) {
         let palette = theme::palette(ui.ctx());
         egui::Frame::new()
             .stroke(egui::Stroke::new(1.0_f32, palette.border))
@@ -328,7 +298,7 @@ impl ControllerDoc {
     }
 
     /// + Add a state: a menu of `clips`, and an empty state.
-    fn add_state_menu(&mut self, ui: &mut egui::Ui, clips: &[String]) {
+    pub(super) fn add_state_menu(&mut self, ui: &mut egui::Ui, clips: &[String]) {
         let at = [
             self.file
                 .states
