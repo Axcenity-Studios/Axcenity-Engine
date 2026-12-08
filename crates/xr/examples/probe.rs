@@ -166,7 +166,7 @@ fn probe(
         });
         Shown {
             panel: Some(Arc::new(picture)),
-            menu: None,
+            ..Shown::default()
         }
     };
     headset.show(panel("Connected", Tone::Normal, offer.system.clone()));

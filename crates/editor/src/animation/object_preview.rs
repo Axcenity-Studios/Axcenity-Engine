@@ -697,6 +697,29 @@ impl ObjectPreview {
         }
     }
 
+    /// Draws the copy as the preview last showed it (posed and staged), as
+    /// `camera` sees it, with `renderer`: pictures of the character for
+    /// somewhere else, such as the headset's panel.
+    pub fn draw_into(
+        &self,
+        assets: &Assets,
+        camera: Camera,
+        renderer: &mut axcenity_render::TextureRenderer,
+    ) -> Result<(), String> {
+        let list = axcenity_scene::build_draw_list_posed(
+            &self.posed,
+            assets,
+            camera,
+            &self.drawn_poses,
+            &mut axcenity_scene::TerrainCache::new(),
+        );
+        renderer
+            .render(&list)
+            .map_err(|error| format!("{error:#}"))?;
+        renderer.take_shader_errors();
+        Ok(())
+    }
+
     /// The skeleton as posed, on the root in the posed copy.
     pub fn skeleton(&self) -> Option<Skeleton<'_>> {
         let (model, pose) = self.skeleton.as_ref()?;
