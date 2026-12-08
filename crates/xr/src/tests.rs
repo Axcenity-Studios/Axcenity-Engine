@@ -268,11 +268,20 @@ fn a_recorded_replay_becomes_a_take_file_that_plays_as_solved() {
             system: String::new(),
             target: "assets/models/Humanoid/Humanoid.glb".into(),
         },
-        &Calibration::IDENTITY,
+        &SolveSettings {
+            calibration: Calibration::IDENTITY,
+            mirrored: false,
+        },
     );
     let bytes = file.to_bytes();
     let read = XrTakeFile::from_bytes(&bytes).unwrap();
-    assert_eq!(file_calibration(&read), Some(Calibration::IDENTITY));
+    assert_eq!(
+        file_settings(&read),
+        Some(SolveSettings {
+            calibration: Calibration::IDENTITY,
+            mirrored: false
+        })
+    );
     assert_eq!(Replay::from_file(&read).unwrap().frames().len(), 73);
 
     // The take as assets read it poses the rig as the solver did.
@@ -368,4 +377,118 @@ fn a_rig_without_arms_is_refused_by_name() {
     let error = Solver::new(rig, map).unwrap_err();
     assert!(error.missing.contains(&"LeftUpperArm"), "{error}");
     assert!(error.to_string().contains("rig definition"));
+}
+
+/// The rest pose with the left arm swung out and the elbow bent.
+fn left_arm_up(solver: &Solver) -> Vec<BoneTransform> {
+    let mut pose = solver.rest_pose();
+    turn(
+        solver,
+        &mut pose,
+        HumanBone::LeftUpperArm,
+        Quat::from_axis_angle(solver.forward, -1.1) * Quat::from_rotation_y(0.4),
+    );
+    turn(
+        solver,
+        &mut pose,
+        HumanBone::LeftLowerArm,
+        Quat::from_axis_angle(Vec3::Y, 0.8),
+    );
+    pose
+}
+
+#[test]
+fn mirroring_swaps_the_hands_and_twice_gives_the_recording_back() {
+    let solver = solver();
+    let frame = synth::frame(&solver, &busy_pose(&solver, 1.0), 0.0);
+    let mirror = Mirror::facing(&frame).unwrap();
+    let once = mirror.frame(&frame);
+    // The left hand's wrist is now the right's, reflected.
+    let left = frame.hands[0].unwrap();
+    let right = once.hands[1].unwrap();
+    assert!(
+        right
+            .position(HandJoint::Wrist)
+            .distance(mirror.point(left.position(HandJoint::Wrist)))
+            < 1e-5
+    );
+    // Still a head looking the mirrored way, upright.
+    let head = once.head.unwrap();
+    let ahead = frame.head.unwrap().orientation * Vec3::NEG_Z;
+    let mirrored_ahead = mirror.point(ahead + mirror.origin) - mirror.origin;
+    assert!((head.orientation * Vec3::NEG_Z).distance(mirrored_ahead) < 1e-4);
+    // Twice is the recording.
+    let twice = mirror.frame(&once);
+    let poses = |f: &TrackedFrame| {
+        let mut all = vec![f.head.unwrap()];
+        for hand in f.hands.iter().flatten() {
+            all.extend(hand.joints);
+        }
+        all
+    };
+    for (a, b) in poses(&frame).iter().zip(&poses(&twice)) {
+        assert!(a.position.distance(b.position) < 1e-5);
+        assert!(degrees(a.orientation, b.orientation) < 0.1);
+    }
+}
+
+#[test]
+fn a_left_handed_recording_solves_as_a_right_handed_take() {
+    let solver = solver();
+    let frames: Vec<TrackedFrame> = (0..2)
+        .map(|i| synth::frame(&solver, &left_arm_up(&solver), f64::from(i) * 0.1))
+        .collect();
+    let posed = |mirrored: bool| {
+        let (take, settings) = solve(&solver, "Arm", &frames, mirrored, None, 30.0).unwrap();
+        assert_eq!(settings.mirrored, mirrored);
+        let mut pose = solver.rest_pose();
+        take.sample(0.0, &take.bind(&solver.rig), &solver.rig, &mut pose);
+        solver.rig.world(&pose)
+    };
+    let as_recorded = posed(false);
+    let as_mirrored = posed(true);
+    let rest = solver.rig.world(&solver.rest_pose());
+    let left = solver.bone(HumanBone::LeftHand).unwrap();
+    let right = solver.bone(HumanBone::RightHand).unwrap();
+    // Recorded: the left hand is up, the right at rest.
+    assert!(position(&as_recorded, left).distance(position(&rest, left)) > 0.2);
+    assert!(position(&as_recorded, right).distance(position(&rest, right)) < 0.03);
+    // Mirrored: the right hand is where the left was, reflected across the
+    // character's middle, and the left hand rests.
+    let middle = Mirror {
+        origin: Vec3::new(solver.eye.x, 0.0, solver.eye.z),
+        normal: solver.forward.cross(Vec3::Y).normalize(),
+    };
+    let reflected = middle.point(position(&as_recorded, left));
+    assert!(
+        position(&as_mirrored, right).distance(reflected) < 0.03,
+        "right hand {} away from the reflected left",
+        position(&as_mirrored, right).distance(reflected)
+    );
+    assert!(position(&as_mirrored, left).distance(position(&rest, left)) < 0.03);
+}
+
+#[test]
+fn a_take_is_sized_by_standing_height_even_when_it_starts_sitting() {
+    let solver = solver();
+    let ahead = Quat::IDENTITY;
+    // Sitting (1.2 m) for 80 frames, then standing (1.7 m) for 20.
+    let frames: Vec<TrackedFrame> = (0..100)
+        .map(|i| TrackedFrame {
+            time: f64::from(i) / 60.0,
+            head: Some(Pose::new(
+                Vec3::new(0.0, if i < 80 { 1.2 } else { 1.7 }, 0.0),
+                ahead,
+            )),
+            ..TrackedFrame::default()
+        })
+        .collect();
+    assert_eq!(standing_eye_height(&frames), Some(1.7));
+    let (_, settings) = solve(&solver, "Sit", &frames, false, None, 30.0).unwrap();
+    let expected = (solver.eye.y - solver.floor) / 1.7;
+    assert!((settings.calibration.scale - expected).abs() < 1e-5);
+    // A height given wins.
+    let (_, given) = solve(&solver, "Sit", &frames, false, Some(1.5), 30.0).unwrap();
+    assert!((given.calibration.scale - (solver.eye.y - solver.floor) / 1.5).abs() < 1e-5);
+    assert!(standing_eye_height(&[]).is_none());
 }

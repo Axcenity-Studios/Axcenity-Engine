@@ -200,6 +200,13 @@ openusd-schemas = { version = "=0.8.0", default-features = false, features = ["g
 # MIT OR Apache-2.0. Wraps the `meshoptimizer` C++ library (MIT), compiled from
 # source with `cc`, so it needs the C++ compiler `mlua` already uses.
 meshopt = "0.7"
+# OpenXR for Axcenity XR (`crates/xr`, phase XR2), MIT OR Apache-2.0: safe
+# wrappers over the OpenXR API. Only its default `loaded` feature, which
+# finds the system's OpenXR loader (`libopenxr_loader.so.1`,
+# `openxr_loader.dll`) at run time through `libloading`, so nothing links
+# against or builds a loader and a machine without one still runs the
+# engine. Optional in `xr` behind its `openxr` feature.
+openxr = "0.23"
 # The multiplayer transport (Phase 63), MIT OR Apache-2.0: reliable-ordered
 # and unreliable channels (`renet`) over UDP, with netcode's connection
 # handshake, timeouts and disconnect reasons (`renet_netcode`, over

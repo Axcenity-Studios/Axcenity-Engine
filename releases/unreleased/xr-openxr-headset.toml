@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Axcenity XR: the headset connects over OpenXR, and left-handed takes can be mirrored"
+details = "The xr crate now reads a real headset through the computer's OpenXR runtime (WiVRn or Monado on Linux): the head, all 26 joints of each hand and both controllers, about 90 times a second, without drawing anything in the headset. The xr-probe example shows what the headset offers, records a few seconds and saves a solved take. Recordings can be mirrored before solving, so motion done with the left hand becomes a right-handed take; the take file keeps the recording as made, so both hands' versions come from one file. Meta Quest Link and SteamVR, and the Mocap panel, come next."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = [869]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

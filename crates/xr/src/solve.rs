@@ -61,8 +61,16 @@ impl Calibration {
     /// From a frame of the wearer standing straight, looking ahead. `None`
     /// without a head, or with the head below 20 cm.
     pub fn standing(frame: &TrackedFrame, solver: &Solver) -> Option<Self> {
+        Self::standing_at(frame, solver, frame.head?.position.y)
+    }
+
+    /// Faces the wearer the way `frame`'s head looks and stands them where
+    /// it is, sized by `eye_height` (metres, standing) rather than the
+    /// head's height in `frame`, which is wrong when they sit or crouch
+    /// there. `None` without a head, or below 20 cm.
+    pub fn standing_at(frame: &TrackedFrame, solver: &Solver, eye_height: f32) -> Option<Self> {
         let head = frame.head?;
-        if head.position.y < 0.2 {
+        if eye_height < 0.2 {
             return None;
         }
         let facing = flat(head.orientation * Vec3::NEG_Z)?;
@@ -70,7 +78,7 @@ impl Calibration {
             turn: yaw_between(facing, solver.forward),
             origin: Vec3::new(head.position.x, 0.0, head.position.z),
             rig_origin: Vec3::new(solver.eye.x, solver.floor, solver.eye.z),
-            scale: (solver.eye.y - solver.floor) / head.position.y,
+            scale: (solver.eye.y - solver.floor) / eye_height,
         })
     }
 
