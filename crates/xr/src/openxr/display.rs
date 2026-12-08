@@ -24,6 +24,9 @@ pub struct Shown {
     pub panel: Option<Arc<Image>>,
     /// The wrist menu, over that hand's palm.
     pub menu: Option<(HandSide, Arc<Image>)>,
+    /// A lock badge over each hand (`[left, right]`, the wearer's own),
+    /// while it's locked or being locked.
+    pub badges: [Option<Arc<Image>>; 2],
 }
 
 /// One picture shown as a quad: its swapchain and what's in it.
@@ -160,10 +163,11 @@ fn posef(pose: &Pose) -> oxr::Posef {
     }
 }
 
-/// The panel and menu, and the frame loop's ends.
+/// The panel, menu and lock badges, and the frame loop's ends.
 pub(super) struct Display {
     panel: Quad,
     menu: Quad,
+    badges: [Quad; 2],
     stream: oxr::FrameStream<oxr::Vulkan>,
     waiter: oxr::FrameWaiter,
     blend: oxr::EnvironmentBlendMode,
@@ -194,6 +198,10 @@ impl Display {
         Ok(Self {
             panel: Quad::new(session, hud::PANEL_PIXELS, format)?,
             menu: Quad::new(session, hud::MENU_PIXELS, format)?,
+            badges: [
+                Quad::new(session, hud::BADGE_PIXELS, format)?,
+                Quad::new(session, hud::BADGE_PIXELS, format)?,
+            ],
             stream,
             waiter,
             blend,
@@ -222,6 +230,7 @@ impl Display {
         let head = tracked.and_then(|frame| frame.head);
         let mut panel_at = None;
         let mut menu_at = None;
+        let mut badges_at = [None; 2];
         if frame.state.should_render
             && let Some(head) = head
         {
@@ -239,11 +248,31 @@ impl Display {
                     Err(why) => problem = Some(why),
                 }
             }
+            for side in HandSide::BOTH {
+                let s = side.index();
+                if let Some(picture) = &shown.badges[s]
+                    && let Some(hand) = tracked.and_then(|f| f.hands[s])
+                {
+                    match self.badges[s].show(gpu, picture) {
+                        Ok(()) => badges_at[s] = Some(hud::badge_pose(&hand, &head)),
+                        Err(why) => problem = Some(why),
+                    }
+                }
+            }
         }
         let panel = panel_at.map(|pose| self.panel.layer(stage, &pose, hud::PANEL_SIZE));
         let menu = menu_at.map(|pose| self.menu.layer(stage, &pose, hud::MENU_SIZE));
+        let badges: Vec<_> = self
+            .badges
+            .iter()
+            .zip(badges_at)
+            .filter_map(|(quad, at)| Some(quad.layer(stage, &at?, hud::BADGE_SIZE)))
+            .collect();
+        // Later layers draw over earlier ones: the menu and badges over
+        // the panel.
         let layers: Vec<&oxr::CompositionLayerBase<'_, oxr::Vulkan>> = panel
             .iter()
+            .chain(badges.iter())
             .chain(menu.iter())
             .map(|layer| &**layer)
             .collect();

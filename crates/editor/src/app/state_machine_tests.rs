@@ -422,3 +422,77 @@ fn the_preview_plays_the_chain_again_after_the_last_clip() {
     );
     let _ = fs::remove_dir_all(&folder);
 }
+
+/// Then play… takes typing: "hop" and Enter adds Hop after the last clip,
+/// and the search is empty the next time the menu opens.
+#[test]
+fn then_play_adds_the_first_clip_matching_the_search_on_enter() {
+    let folder = copy_of_example("animation", "then-play-enter");
+    let machine = StateMachineFile {
+        default_state: "Idle".into(),
+        states: vec![StateDef::new(
+            "Idle",
+            Motion::Clip("assets/animations/noodle/Idle.anim.json".into()),
+            [0.0, 0.0],
+        )],
+        ..StateMachineFile::default()
+    };
+    fs::write(folder.join(STEPS), machine.to_json()).unwrap();
+    let mut app = EditorApp::new(Some(&folder));
+    app.animation.open_controller(
+        &folder,
+        &app.assets,
+        STEPS,
+        Some(NOODLE.into()),
+        &mut app.output,
+    );
+    let ctx = theme::test_context();
+    let frame = |app: &mut EditorApp, events: Vec<egui::Event>| {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, SIZE)),
+            events,
+            ..Default::default()
+        };
+        let output = crate::theme::run(&ctx, input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| app.animation_pane(ui, None));
+        });
+        super::tests::drawn_texts(&output)
+    };
+    let mut texts = Vec::new();
+    for _ in 0..3 {
+        texts = frame(&mut app, Vec::new());
+    }
+    let at = |texts: &[(String, egui::Pos2)], wanted: &str| {
+        texts
+            .iter()
+            .rev()
+            .find(|(t, _)| t.ends_with(wanted))
+            .unwrap_or_else(|| panic!("{wanted} in {texts:?}"))
+            .1
+    };
+    for events in click_frames(at(&texts, "Then play…")) {
+        frame(&mut app, events);
+    }
+    frame(&mut app, vec![egui::Event::Text("hop".into())]);
+    let key = |pressed| egui::Event::Key {
+        key: egui::Key::Enter,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    };
+    frame(&mut app, vec![key(true)]);
+    frame(&mut app, vec![key(false)]);
+    texts = frame(&mut app, Vec::new());
+    let doc = app.animation.machine_doc();
+    let chain: Vec<&str> = doc
+        .chain()
+        .into_iter()
+        .map(|state| doc.file.states[state].name.as_str())
+        .collect();
+    assert_eq!(chain, ["Idle", "Hop"], "{texts:?}");
+    assert!(
+        !texts.iter().any(|(t, _)| t == "hop"),
+        "the search is cleared: {texts:?}"
+    );
+}
