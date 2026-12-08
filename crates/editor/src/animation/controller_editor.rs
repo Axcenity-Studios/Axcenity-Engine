@@ -35,6 +35,8 @@ pub struct ControllerDoc {
     renaming: Option<(usize, String)>,
     /// The rule (transition) whose editor is open in the Rules view.
     rules_open: Option<usize>,
+    /// The chain step (a state) picked in the Rules view, edited under it.
+    chain_step: Option<usize>,
     /// The model the preview shows (a `MeshId`).
     pub preview_model: Option<String>,
     preview: Option<PreviewRun>,
@@ -68,7 +70,14 @@ struct PreviewRun {
     machine: Machine,
     parameters: BTreeMap<String, Parameter>,
     problems: Vec<String>,
+    /// How long it has held the end of a clip with no rule out of it: the
+    /// preview starts again from Start after `END_HOLD`.
+    held: f64,
 }
+
+/// How long the preview shows the end of the last clip before it plays the
+/// chain again from Start (a game holds it; the preview shows it again).
+const END_HOLD: f64 = 0.8;
 
 /// The controller as far as playing it goes: without where boxes are drawn.
 fn behaviour(file: &StateMachineFile) -> StateMachineFile {
@@ -93,6 +102,7 @@ impl ControllerDoc {
             view: GraphView::default(),
             renaming: None,
             rules_open: None,
+            chain_step: None,
             preview_model,
             preview: None,
             playing: true,
@@ -530,6 +540,7 @@ impl ControllerDoc {
     }
 }
 
+mod chain;
 mod inspector;
 mod layers;
 mod live;

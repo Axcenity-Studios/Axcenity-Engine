@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "State machines read as a chain of clips"
+details = "Logic's Rules view now shows a state machine as Start, its name and its clips in the order they play, with the rule between each pair in words. + Then play… adds the next clip, and When the last clip ends picks start again, stay on the last clip, or go back to a chosen clip. Other states fold away, and the rule editor and inspector explain their settings in plain words. The live preview no longer freezes at the end: after a clip with no rule out it starts the chain again."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

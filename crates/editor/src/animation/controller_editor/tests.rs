@@ -419,3 +419,63 @@ fn a_layer_opens_as_its_own_state_machine_and_saves_back_into_the_file() {
     assert!(doc.unwritten());
     let _ = std::fs::remove_dir_all(&project);
 }
+
+/// The chain (Logic's Rules): clips one after another from Start, a new
+/// one added after the last with Then play…, and what happens after the
+/// last clip (loop, stay, back to an earlier one) written as plain
+/// transitions that wait for the clip to finish.
+#[test]
+fn the_chain_plays_clips_in_turn_and_its_end_loops_stays_or_goes_back() {
+    use super::chain::End;
+    let mut doc = doc();
+    let names = |doc: &ControllerDoc| -> Vec<String> {
+        doc.chain()
+            .into_iter()
+            .map(|s| doc.file.states[s].name.clone())
+            .collect()
+    };
+    assert_eq!(names(&doc), ["Idle"], "Walk isn't reached from Start");
+    assert_eq!(doc.chain_end(), End::Stay);
+
+    // Then play… adds a state after the last, moving on when it finishes.
+    doc.then_play("assets/animations/ChopTree.anim.json");
+    doc.then_play("assets/animations/GetUp.anim.json");
+    assert_eq!(names(&doc), ["Idle", "ChopTree", "GetUp"]);
+    let rule = doc
+        .file
+        .transitions
+        .iter()
+        .find(|t| t.from == "Idle" && t.to == "ChopTree")
+        .unwrap();
+    assert_eq!(rule.exit_time, Some(1.0));
+    assert!(rule.conditions.is_empty());
+
+    // Loop: the last clip goes back to the first when it finishes.
+    doc.set_chain_end(End::Loop);
+    assert_eq!(doc.chain_end(), End::Loop);
+    assert!(
+        doc.file
+            .transitions
+            .iter()
+            .any(|t| t.from == "GetUp" && t.to == "Idle" && t.exit_time == Some(1.0))
+    );
+    // Adding another keeps it looping, now from the new last clip.
+    doc.then_play("assets/animations/Wave.anim.json");
+    assert_eq!(names(&doc), ["Idle", "ChopTree", "GetUp", "Wave"]);
+    assert_eq!(doc.chain_end(), End::Loop);
+    assert!(
+        !doc.file
+            .transitions
+            .iter()
+            .any(|t| t.from == "GetUp" && t.to == "Idle")
+    );
+
+    // Back to an earlier clip, then stay.
+    doc.set_chain_end(End::Back("ChopTree".into()));
+    assert_eq!(doc.chain_end(), End::Back("ChopTree".into()));
+    doc.set_chain_end(End::Stay);
+    assert_eq!(doc.chain_end(), End::Stay);
+    assert!(!doc.file.transitions.iter().any(|t| t.from == "Wave"));
+    // A state the chain doesn't reach stays where it was.
+    assert!(doc.file.states.iter().any(|s| s.name == "Walk"));
+}

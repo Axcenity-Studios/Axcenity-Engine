@@ -228,6 +228,10 @@ impl ControllerDoc {
             let mut remove = None;
             let mut renamed = None;
 
+            ui.label(egui::RichText::new("Set by scripts; rules check them.").weak().small())
+                .on_hover_text(
+                    "Values a script sets to steer the state machine, which rules check: a number such as Speed (Animator:SetNumber(\"Speed\", 3)), an on/off such as IsGrounded (SetBool), or a trigger such as Jump that's used once (SetTrigger). Change one here to try it in the preview.",
+                );
             if let Some(run) = &self.preview {
                 for problem in &run.problems {
                     ui.colored_label(ui.visuals().warn_fg_color, problem);
@@ -970,13 +974,14 @@ impl ControllerDoc {
             if self.scrub >= 1.0 {
                 "  (drag left to see the mix)"
             } else {
-                ""
+                "  (the preview holds this mix: drag right to play on)"
             }
         ));
 
         ui.separator();
         crate::responsive::form(ui, "transition settings", |ui| {
-            ui.label("Exit time");
+            ui.label("Wait for the clip")
+                .on_hover_text("Exit time: how much of the clip plays before this can happen");
             ui.horizontal_wrapped(|ui| {
                 let mut on = transition.exit_time.is_some();
                 if ui
@@ -994,11 +999,12 @@ impl ControllerDoc {
                 }
             });
             ui.end_row();
-            ui.label("Interruptible");
+            ui.label("Can be cut short").on_hover_text("Interruptible");
             ui.checkbox(&mut transition.interruptible, "")
                 .on_hover_text("On, another transition can take over while this one blends");
             ui.end_row();
-            ui.label("Priority");
+            ui.label("Goes first if tied")
+                .on_hover_text("Priority: a higher number wins");
             ui.add(egui::DragValue::new(&mut transition.priority).range(-100..=100))
                 .on_hover_text("When several transitions could happen at once, the highest goes");
             ui.end_row();
