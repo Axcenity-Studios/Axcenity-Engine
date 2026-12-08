@@ -96,7 +96,9 @@ impl AnimationStudio {
                 Ok(file) => {
                     let mut doc = ControllerDoc::open(path.to_owned(), file, preview);
                     if doc.preview_model.is_none() {
-                        doc.preview_model = doc.first_clip_source(project);
+                        doc.preview_model = doc
+                            .first_clip_source(project)
+                            .filter(|source| super::is_model_file(source));
                     }
                     self.machine.doc = Some(Box::new(doc));
                 }
@@ -239,7 +241,12 @@ impl AnimationStudio {
                     .map(|model| super::uncovered(&model))
                     .filter(animated)
                     .or_else(beside)
-                    .or_else(|| source.clone().filter(animated))
+                    .or_else(|| {
+                        source
+                            .clone()
+                            .filter(|source| super::is_model_file(source))
+                            .filter(animated)
+                    })
                     .or_else(|| self.files.models.iter().find(|m| animated(m)).cloned());
                 self.machine.doc = Some(Box::new(doc));
                 self.view = View::StateMachine;

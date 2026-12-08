@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Mocap: a status panel and controls inside the headset, and two-handed poses that match"
+details = "While recording with a VR headset you no longer need to watch the monitor: a panel floats ahead of you with what's tracked, the countdown, the recording time and the character, and a menu appears over a palm you turn toward your face. On Quest controllers, A records and stops, B calibrates after a short countdown, X saves and Y mirrors; with bare hands, hold a fingertip on a menu button to press it. Claps, interlaced fingers and two-handed grips now meet on the character as they do on you. A mocap clip no longer logs an error about loading its take as a model."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = [874]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

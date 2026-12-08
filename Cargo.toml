@@ -110,6 +110,9 @@ egui_dock = { version = "0.21", features = ["serde"] }
 # Pure-Rust sparse Cholesky (`LLT`) solver for biharmonic skin-weight and
 # morph-delta inpainting in `axcenity-avatar` (ADR-0046), MIT.
 faer = { version = "0.22", default-features = false, features = ["std", "sparse"] }
+# Draws text into Axcenity XR's in-headset panel (CPU, pure Rust), Apache-2.0.
+# The release egui already uses.
+ab_glyph = "0.2"
 glam = "0.34"
 # GPU text for the game's UI. 0.12 is the release for wgpu 30: upgrade it with wgpu.
 glyphon = "0.12"
@@ -207,6 +210,10 @@ meshopt = "0.7"
 # against or builds a loader and a machine without one still runs the
 # engine. Optional in `xr` behind its `openxr` feature.
 openxr = "0.23"
+# Vulkan for Axcenity XR's in-headset panel (the OpenXR session's own small
+# device). The release wgpu-hal already uses, so no new crate is built;
+# MIT OR Apache-2.0.
+ash = "0.38"
 # The multiplayer transport (Phase 63), MIT OR Apache-2.0: reliable-ordered
 # and unreliable channels (`renet`) over UDP, with netcode's connection
 # handshake, timeouts and disconnect reasons (`renet_netcode`, over
