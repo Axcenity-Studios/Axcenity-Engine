@@ -15,12 +15,19 @@
 //!   up with the character.
 //! - [`Mirror`]: a left-handed recording as a right-handed one (and
 //!   back), mirrored before solving ([`solve`] with `mirrored`).
+//! - [`hands`]: hands the headset can't see. [`GripLock`] holds a hand or
+//!   some fingers in a captured shape; [`fill_gaps`] blends over stretches
+//!   where a hand was lost and lists them as [`Gap`]s.
+//! - [`body`]: whole-body tracking (torso, arms, estimated legs) solved
+//!   onto the rig, and [`LimbLock`]s.
 //! - [`take_file`]: a take and its raw frames as an `.xrtake` file
 //!   ([`XrTakeFile`](axcenity_assets::XrTakeFile)).
 //!
 //! The design and its phases: `docs/research/xr/README.md`.
 
+pub mod body;
 pub mod frame;
+pub mod hands;
 mod headset;
 pub mod mirror;
 #[cfg(feature = "openxr")]
@@ -29,7 +36,12 @@ mod recorder;
 mod solve;
 pub mod synth;
 
-pub use frame::{Controller, HAND_JOINTS, Hand, HandJoint, HandSide, Pose, TrackedFrame};
+pub use body::{BodyShape, Limb, LimbLock, apply_limb_locks};
+pub use frame::{
+    ALL_BODY_JOINTS, ALL_JOINTS, BODY_JOINTS, Body, BodyJoint, Controller, HAND_JOINTS, Hand,
+    HandJoint, HandSide, Pose, TrackedFrame,
+};
+pub use hands::{Gap, GripLock, HandShape, apply_locks, fill_gaps};
 pub use headset::{Headset, HeadsetInfo, Replay, Tracks};
 pub use mirror::{Mirror, mirrored};
 pub use recorder::Recorder;
@@ -42,7 +54,7 @@ pub const TAKE_FRAME_RATE: f32 = 60.0;
 
 /// How a take was solved from its frames: kept in the take file, so the
 /// same take (or its other-handed twin) can be solved again.
-#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct SolveSettings {
     /// Lines the (mirrored, when `mirrored`) frames up with the character.
     pub calibration: Calibration,
@@ -51,6 +63,64 @@ pub struct SolveSettings {
     /// file's raw frames are always as recorded.
     #[serde(default)]
     pub mirrored: bool,
+    /// Grip locks put on the frames (as recorded) before solving.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub locks: Vec<GripLock>,
+    /// Limb locks put on the frames (as recorded) before solving.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub limb_locks: Vec<LimbLock>,
+    /// Where a hand wasn't seen and was filled in (as recorded: the
+    /// wearer's own hands).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gaps: Vec<Gap>,
+    /// Which layers the take keys.
+    #[serde(default)]
+    pub parts: Parts,
+}
+
+/// The layers a take keys. The base is the head, body and arms (to the
+/// wrists); the fingers and the legs are layers of their own, so a
+/// fingers-only take (a grip, a trigger squeeze) can go on top of any body
+/// animation, and estimated legs can be left out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Parts {
+    /// Head, spine, hips and arms, the hands turning at the wrists.
+    pub body: bool,
+    /// Every finger bone.
+    pub fingers: bool,
+    /// Thighs, shins, feet and toes (only moved with full-body tracking).
+    #[serde(default = "yes")]
+    pub legs: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+impl Default for Parts {
+    fn default() -> Self {
+        Self {
+            body: true,
+            fingers: true,
+            legs: true,
+        }
+    }
+}
+
+/// What to do to a recording's frames before solving them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SolveOptions {
+    /// Mirror them ([`mirrored`]), after locks and gap filling.
+    pub mirrored: bool,
+    /// The wearer's standing eye height in metres; the recording's
+    /// [`standing_eye_height`] when `None`.
+    pub eye_height: Option<f32>,
+    /// Grip locks (as recorded), applied first.
+    pub locks: Vec<GripLock>,
+    /// Limb locks (as recorded), applied first.
+    pub limb_locks: Vec<LimbLock>,
+    /// Which layers to key.
+    pub parts: Parts,
 }
 
 /// The wearer's standing eye height in a recording, in metres: the head's
@@ -70,36 +140,64 @@ pub fn standing_eye_height(frames: &[TrackedFrame]) -> Option<f32> {
     Some(heights[at])
 }
 
-/// Solves `frames` (as recorded, times from 0) into a take named `name`,
-/// mirrored first when `mirrored`. The wearer faces the way the first
-/// tracked head looks and is sized by `eye_height` (metres; the
-/// recording's [`standing_eye_height`] when `None`). `None` when no frame
-/// has a head to calibrate on.
+/// `frames` (as recorded) ready to solve: `locks` put on, then the
+/// stretches where a hand wasn't seen filled in ([`fill_gaps`]). Returns
+/// the frames and the stretches filled.
+pub fn prepare(
+    frames: &[TrackedFrame],
+    locks: &[GripLock],
+    limb_locks: &[LimbLock],
+) -> (Vec<TrackedFrame>, Vec<Gap>) {
+    let mut frames = frames.to_vec();
+    apply_locks(&mut frames, locks);
+    apply_limb_locks(&mut frames, limb_locks);
+    let gaps = fill_gaps(&mut frames);
+    (frames, gaps)
+}
+
+/// Solves `frames` (as recorded, times from 0) into a take named `name`:
+/// grip locks put on and lost hands filled in ([`prepare`]), then mirrored
+/// when asked. The wearer faces the way the first tracked head looks and
+/// is sized by the options' eye height. `None` when no frame has a head
+/// to calibrate on.
 pub fn solve(
     solver: &Solver,
     name: &str,
     frames: &[TrackedFrame],
-    mirrored: bool,
-    eye_height: Option<f32>,
+    options: &SolveOptions,
     frame_rate: f32,
 ) -> Option<(Take, SolveSettings)> {
-    let mirrored_frames;
-    let frames = if mirrored {
-        mirrored_frames = mirror::mirrored(frames);
-        &mirrored_frames
-    } else {
-        frames
-    };
-    let eye_height = eye_height.or_else(|| standing_eye_height(frames))?;
+    let (mut frames, gaps) = prepare(frames, &options.locks, &options.limb_locks);
+    if options.mirrored {
+        frames = mirror::mirrored(&frames);
+    }
+    let eye_height = options
+        .eye_height
+        .or_else(|| standing_eye_height(&frames))?;
     let calibration = frames
         .iter()
         .find_map(|frame| Calibration::standing_at(frame, solver, eye_height))?;
-    let take = solver.take(name, frames, &calibration, frame_rate);
+    let mut take = solver.take(name, &frames, &calibration, frame_rate);
+    let fingers = solver.finger_bone_names();
+    let legs = solver.leg_bone_names();
+    take.tracks.retain(|track| {
+        if fingers.contains(&track.bone.as_str()) {
+            options.parts.fingers
+        } else if legs.contains(&track.bone.as_str()) {
+            options.parts.legs
+        } else {
+            options.parts.body
+        }
+    });
     Some((
         take,
         SolveSettings {
             calibration,
-            mirrored,
+            mirrored: options.mirrored,
+            locks: options.locks.clone(),
+            limb_locks: options.limb_locks.clone(),
+            gaps,
+            parts: options.parts,
         },
     ))
 }
@@ -129,5 +227,9 @@ pub fn file_settings(file: &XrTakeFile) -> Option<SolveSettings> {
     serde_json::from_value(file.settings.clone()).ok()
 }
 
+#[cfg(test)]
+mod body_tests;
+#[cfg(test)]
+mod hand_tests;
 #[cfg(test)]
 mod tests;

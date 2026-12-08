@@ -29,7 +29,10 @@ use std::time::{Duration, Instant};
 use ::openxr as oxr;
 use glam::{Quat, Vec3};
 
-use crate::frame::{Controller, HAND_JOINTS, Hand, HandSide, Pose, TrackedFrame, buttons};
+use crate::frame::{
+    BODY_JOINTS, Body, BodyJoint, Controller, HAND_JOINTS, Hand, HandSide, Pose, TrackedFrame,
+    buttons,
+};
 use crate::headset::{Headset, HeadsetInfo, Tracks};
 
 /// How often the thread reads the headset.
@@ -95,7 +98,8 @@ pub struct Offer {
     /// supports it.
     pub hand_tracking: bool,
     /// Body tracking extensions on offer (`XR_FB_body_tracking`,
-    /// `XR_META_body_tracking_full_body`); read from XR3 on.
+    /// `XR_META_body_tracking_full_body` for the legs). Read when a body
+    /// tracker could be made.
     pub body_tracking: bool,
     pub full_body_tracking: bool,
     /// `XR_FB_passthrough` on offer.
@@ -206,7 +210,7 @@ impl Headset for OpenXrHeadset {
                 head: true,
                 hands: offer.hand_tracking,
                 fingers: offer.hand_tracking,
-                body: false,
+                body: offer.body_tracking,
                 controllers: true,
             },
         }
@@ -256,6 +260,9 @@ struct Side {
 
 /// Everything the thread holds open.
 struct Link {
+    /// First, so it's dropped (destroyed) while the session still lives:
+    /// fields drop in the order they're declared.
+    body: Option<BodyTracker>,
     offer: Offer,
     instance: oxr::Instance,
     session: oxr::Session<oxr::Headless>,
@@ -292,6 +299,9 @@ impl Link {
         let mut wanted = oxr::ExtensionSet::default();
         wanted.mnd_headless = available.mnd_headless;
         wanted.ext_hand_tracking = available.ext_hand_tracking;
+        wanted.fb_body_tracking = available.fb_body_tracking;
+        wanted.meta_body_tracking_full_body =
+            available.fb_body_tracking && available.meta_body_tracking_full_body;
         wanted.meta_touch_controller_plus = available.meta_touch_controller_plus;
         #[cfg(windows)]
         {
@@ -480,6 +490,21 @@ impl Link {
             None
         };
         drop(aim);
+        let body = match instance.exts().fb_body_tracking {
+            Some(fns) => {
+                let full = offer.full_body_tracking;
+                match BodyTracker::create(&session, fns, full) {
+                    Ok(tracker) => Some(tracker),
+                    Err(err) => {
+                        offer.notes.push(format!("body tracker: {err}"));
+                        offer.body_tracking = false;
+                        offer.full_body_tracking = false;
+                        None
+                    }
+                }
+            }
+            None => None,
+        };
 
         Ok(Self {
             offer,
@@ -494,6 +519,7 @@ impl Link {
             stage,
             view,
             trackers,
+            body,
             profiles: Default::default(),
             running: false,
             started: Instant::now(),
@@ -608,6 +634,9 @@ impl Link {
                     .flatten();
                 frame.hands[side.index()] = joints.and_then(|joints| hand(&joints));
             }
+        }
+        if let Some(body) = &self.body {
+            frame.body = body.locate(&self.stage, time);
         }
         for side in HandSide::BOTH {
             let i = side.index();
@@ -736,7 +765,9 @@ fn located(location: Option<oxr::SpaceLocation>) -> Option<Pose> {
         .then(|| pose(&location.pose))
 }
 
-/// A hand, when every joint's place and turn are known.
+/// A hand, when every joint's place and turn are known, with the joints
+/// the headset really sees marked tracked (both place and turn tracked,
+/// not the runtime's guess).
 fn hand(joints: &oxr::HandJointLocations) -> Option<Hand> {
     if joints
         .iter()
@@ -746,11 +777,152 @@ fn hand(joints: &oxr::HandJointLocations) -> Option<Hand> {
     }
     let mut hand = Hand {
         joints: [Pose::IDENTITY; HAND_JOINTS],
+        tracked: 0,
     };
+    let seen =
+        oxr::SpaceLocationFlags::POSITION_TRACKED | oxr::SpaceLocationFlags::ORIENTATION_TRACKED;
     for (i, joint) in joints.iter().enumerate().take(HAND_JOINTS) {
         hand.joints[i] = pose(&joint.pose);
+        if joint.location_flags.contains(seen) {
+            hand.tracked |= 1 << i;
+        }
     }
     Some(hand)
+}
+
+/// A body tracker (`XR_FB_body_tracking`), with the legs when the runtime
+/// has `XR_META_body_tracking_full_body`. The openxr crate has no safe
+/// wrapper for it, so it calls the extension's functions itself.
+struct BodyTracker {
+    handle: oxr::sys::BodyTrackerFB,
+    fns: oxr::raw::BodyTrackingFB,
+    full: bool,
+}
+
+/// Where each of our body joints is in the runtime's joint list (the
+/// first 70 are the same in both joint sets).
+fn body_joint_indices() -> [(BodyJoint, i32); BODY_JOINTS] {
+    use oxr::sys::{BodyJointFB as F, FullBodyJointMETA as M};
+    [
+        (BodyJoint::Hips, F::HIPS.into_raw()),
+        (BodyJoint::SpineLower, F::SPINE_LOWER.into_raw()),
+        (BodyJoint::SpineMiddle, F::SPINE_MIDDLE.into_raw()),
+        (BodyJoint::SpineUpper, F::SPINE_UPPER.into_raw()),
+        (BodyJoint::Chest, F::CHEST.into_raw()),
+        (BodyJoint::Neck, F::NECK.into_raw()),
+        (BodyJoint::Head, F::HEAD.into_raw()),
+        (BodyJoint::LeftShoulder, F::LEFT_SHOULDER.into_raw()),
+        (BodyJoint::LeftUpperArm, F::LEFT_ARM_UPPER.into_raw()),
+        (BodyJoint::LeftLowerArm, F::LEFT_ARM_LOWER.into_raw()),
+        (BodyJoint::LeftWrist, F::LEFT_HAND_WRIST.into_raw()),
+        (BodyJoint::RightShoulder, F::RIGHT_SHOULDER.into_raw()),
+        (BodyJoint::RightUpperArm, F::RIGHT_ARM_UPPER.into_raw()),
+        (BodyJoint::RightLowerArm, F::RIGHT_ARM_LOWER.into_raw()),
+        (BodyJoint::RightWrist, F::RIGHT_HAND_WRIST.into_raw()),
+        (BodyJoint::LeftUpperLeg, M::LEFT_UPPER_LEG.into_raw()),
+        (BodyJoint::LeftLowerLeg, M::LEFT_LOWER_LEG.into_raw()),
+        (BodyJoint::LeftAnkle, M::LEFT_FOOT_ANKLE.into_raw()),
+        (BodyJoint::LeftBall, M::LEFT_FOOT_BALL.into_raw()),
+        (BodyJoint::RightUpperLeg, M::RIGHT_UPPER_LEG.into_raw()),
+        (BodyJoint::RightLowerLeg, M::RIGHT_LOWER_LEG.into_raw()),
+        (BodyJoint::RightAnkle, M::RIGHT_FOOT_ANKLE.into_raw()),
+        (BodyJoint::RightBall, M::RIGHT_FOOT_BALL.into_raw()),
+    ]
+}
+
+impl BodyTracker {
+    fn create(
+        session: &oxr::Session<oxr::Headless>,
+        fns: oxr::raw::BodyTrackingFB,
+        full: bool,
+    ) -> Result<Self, oxr::sys::Result> {
+        let info = oxr::sys::BodyTrackerCreateInfoFB {
+            ty: oxr::sys::BodyTrackerCreateInfoFB::TYPE,
+            next: std::ptr::null(),
+            body_joint_set: if full {
+                oxr::sys::BodyJointSetFB::FULL_BODY_M
+            } else {
+                oxr::sys::BodyJointSetFB::DEFAULT
+            },
+        };
+        let mut handle = <oxr::sys::BodyTrackerFB as oxr::sys::Handle>::NULL;
+        // SAFETY: the session is live, `info` is a valid create info with
+        // no chain, and `handle` is written by the runtime on success.
+        let result = unsafe { (fns.create_body_tracker)(session.as_raw(), &info, &mut handle) };
+        if result.into_raw() < 0 {
+            return Err(result);
+        }
+        Ok(Self { handle, fns, full })
+    }
+
+    /// The body now, if the runtime tracks it: joints it knows the place
+    /// and turn of are valid; tracked when it measures both.
+    fn locate(&self, base: &oxr::Space, time: oxr::Time) -> Option<Body> {
+        let count = if self.full {
+            oxr::sys::FullBodyJointMETA::COUNT.into_raw()
+        } else {
+            oxr::sys::BodyJointFB::COUNT.into_raw()
+        } as usize;
+        let mut joints = vec![
+            oxr::sys::BodyJointLocationFB {
+                location_flags: oxr::SpaceLocationFlags::EMPTY,
+                pose: oxr::Posef::IDENTITY,
+            };
+            count
+        ];
+        let info = oxr::sys::BodyJointsLocateInfoFB {
+            ty: oxr::sys::BodyJointsLocateInfoFB::TYPE,
+            next: std::ptr::null(),
+            base_space: base.as_raw(),
+            time,
+        };
+        let mut locations = oxr::sys::BodyJointLocationsFB {
+            ty: oxr::sys::BodyJointLocationsFB::TYPE,
+            next: std::ptr::null_mut(),
+            is_active: oxr::sys::FALSE,
+            confidence: 0.0,
+            joint_count: count as u32,
+            joint_locations: joints.as_mut_ptr(),
+            skeleton_changed_count: 0,
+            time: oxr::Time::from_nanos(0),
+        };
+        // SAFETY: the tracker is live; `locations` points at `count` joint
+        // slots that outlive the call, as the joint set asks for.
+        let result = unsafe { (self.fns.locate_body_joints)(self.handle, &info, &mut locations) };
+        if result.into_raw() < 0 || locations.is_active == oxr::sys::FALSE {
+            return None;
+        }
+        let mut body = Body {
+            joints: [Pose::IDENTITY; BODY_JOINTS],
+            valid: 0,
+            tracked: 0,
+        };
+        let seen = oxr::SpaceLocationFlags::POSITION_TRACKED
+            | oxr::SpaceLocationFlags::ORIENTATION_TRACKED;
+        for (joint, index) in body_joint_indices() {
+            let Some(location) = joints.get(index as usize) else {
+                continue;
+            };
+            if location.location_flags.contains(valid()) {
+                body.joints[joint as usize] = pose(&location.pose);
+                body.valid |= joint.bit();
+                if location.location_flags.contains(seen) {
+                    body.tracked |= joint.bit();
+                }
+            }
+        }
+        (body.valid & BodyJoint::Hips.bit() != 0).then_some(body)
+    }
+}
+
+impl Drop for BodyTracker {
+    fn drop(&mut self) {
+        // SAFETY: made by `create` and destroyed once, here, while its
+        // session lives (`Link` declares the tracker before the session).
+        unsafe {
+            (self.fns.destroy_body_tracker)(self.handle);
+        }
+    }
 }
 
 /// The plain layout every runtime has. With hand tracking on, a runtime
@@ -867,7 +1039,12 @@ mod tests {
             radius: 0.01,
         };
         let mut joints = [joint; HAND_JOINTS];
-        assert!(hand(&joints).is_some());
+        // Known but not seen: the runtime's guess.
+        assert_eq!(hand(&joints).map(|hand| hand.tracked), Some(0));
+        joints[3].location_flags = valid()
+            | oxr::SpaceLocationFlags::POSITION_TRACKED
+            | oxr::SpaceLocationFlags::ORIENTATION_TRACKED;
+        assert_eq!(hand(&joints).map(|hand| hand.tracked), Some(1 << 3));
         joints[7].location_flags = oxr::SpaceLocationFlags::ORIENTATION_VALID;
         assert!(hand(&joints).is_none());
     }

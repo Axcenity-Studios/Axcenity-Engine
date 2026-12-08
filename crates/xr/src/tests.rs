@@ -20,14 +20,14 @@ fn human() -> Rig {
     models[0].rig.clone().unwrap().as_ref().clone()
 }
 
-fn solver() -> Solver {
+pub(crate) fn solver() -> Solver {
     let rig = human();
     let map = HumanoidMap::detect(&rig.bones);
     Solver::new(rig, map).unwrap()
 }
 
 /// Turns `role`'s bone by `turn` in the file's space, its children with it.
-fn turn(solver: &Solver, pose: &mut [BoneTransform], role: HumanBone, turn: Quat) {
+pub(crate) fn turn(solver: &Solver, pose: &mut [BoneTransform], role: HumanBone, turn: Quat) {
     let bone = solver.bone(role).unwrap();
     let world = solver.rig.world(pose);
     set_world_rotation(
@@ -41,7 +41,7 @@ fn turn(solver: &Solver, pose: &mut [BoneTransform], role: HumanBone, turn: Quat
 
 /// A pose with the head turned, both arms raised and bent, the hands
 /// twisted and every finger curled by its own amount.
-fn busy_pose(solver: &Solver, amount: f32) -> Vec<BoneTransform> {
+pub(crate) fn busy_pose(solver: &Solver, amount: f32) -> Vec<BoneTransform> {
     let mut pose = solver.rest_pose();
     turn(
         solver,
@@ -113,7 +113,7 @@ fn busy_pose(solver: &Solver, amount: f32) -> Vec<BoneTransform> {
     pose
 }
 
-fn degrees(a: Quat, b: Quat) -> f32 {
+pub(crate) fn degrees(a: Quat, b: Quat) -> f32 {
     a.angle_between(b).to_degrees()
 }
 
@@ -147,6 +147,18 @@ fn raw_rows_read_back_as_packed() {
         assert!(degrees(a.orientation, b.orientation) < 0.01);
     }
     assert!(unpack_all("another-layout", &values).is_none());
+    // Which joints were seen survives the row.
+    let mut guessed = frame.clone();
+    guessed.hands[0].as_mut().unwrap().tracked = 0b10_1010_1010_1010_1010_1010_1010;
+    let read = unpack_all(RAW_LAYOUT, &pack_all(&[guessed.clone()])).unwrap();
+    assert_eq!(
+        read[0].hands[0].unwrap().tracked,
+        guessed.hands[0].unwrap().tracked
+    );
+    // A first-layout row (no seen joints) reads as every joint seen.
+    let old = &values[..frame::RAW_STRIDE_1];
+    let read = unpack_all(frame::RAW_LAYOUT_1, old).unwrap();
+    assert_eq!(read[0].hands[0].unwrap().tracked, ALL_JOINTS);
 }
 
 #[test]
@@ -271,6 +283,10 @@ fn a_recorded_replay_becomes_a_take_file_that_plays_as_solved() {
         &SolveSettings {
             calibration: Calibration::IDENTITY,
             mirrored: false,
+            locks: Vec::new(),
+            limb_locks: Vec::new(),
+            gaps: Vec::new(),
+            parts: Parts::default(),
         },
     );
     let bytes = file.to_bytes();
@@ -279,7 +295,11 @@ fn a_recorded_replay_becomes_a_take_file_that_plays_as_solved() {
         file_settings(&read),
         Some(SolveSettings {
             calibration: Calibration::IDENTITY,
-            mirrored: false
+            mirrored: false,
+            locks: Vec::new(),
+            limb_locks: Vec::new(),
+            gaps: Vec::new(),
+            parts: Parts::default(),
         })
     );
     assert_eq!(Replay::from_file(&read).unwrap().frames().len(), 73);
@@ -439,7 +459,17 @@ fn a_left_handed_recording_solves_as_a_right_handed_take() {
         .map(|i| synth::frame(&solver, &left_arm_up(&solver), f64::from(i) * 0.1))
         .collect();
     let posed = |mirrored: bool| {
-        let (take, settings) = solve(&solver, "Arm", &frames, mirrored, None, 30.0).unwrap();
+        let (take, settings) = solve(
+            &solver,
+            "Arm",
+            &frames,
+            &SolveOptions {
+                mirrored,
+                ..SolveOptions::default()
+            },
+            30.0,
+        )
+        .unwrap();
         assert_eq!(settings.mirrored, mirrored);
         let mut pose = solver.rest_pose();
         take.sample(0.0, &take.bind(&solver.rig), &solver.rig, &mut pose);
@@ -484,11 +514,21 @@ fn a_take_is_sized_by_standing_height_even_when_it_starts_sitting() {
         })
         .collect();
     assert_eq!(standing_eye_height(&frames), Some(1.7));
-    let (_, settings) = solve(&solver, "Sit", &frames, false, None, 30.0).unwrap();
+    let (_, settings) = solve(&solver, "Sit", &frames, &SolveOptions::default(), 30.0).unwrap();
     let expected = (solver.eye.y - solver.floor) / 1.7;
     assert!((settings.calibration.scale - expected).abs() < 1e-5);
     // A height given wins.
-    let (_, given) = solve(&solver, "Sit", &frames, false, Some(1.5), 30.0).unwrap();
+    let (_, given) = solve(
+        &solver,
+        "Sit",
+        &frames,
+        &SolveOptions {
+            eye_height: Some(1.5),
+            ..SolveOptions::default()
+        },
+        30.0,
+    )
+    .unwrap();
     assert!((given.calibration.scale - (solver.eye.y - solver.floor) / 1.5).abs() < 1e-5);
     assert!(standing_eye_height(&[]).is_none());
 }

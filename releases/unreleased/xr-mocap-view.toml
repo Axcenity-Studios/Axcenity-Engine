@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Mocap: record a VR headset's motion onto a character from the Animation tab"
+details = "The Animation tab has a Mocap view: connect a headset through the computer's OpenXR runtime (WiVRn or Monado on Linux), see what it offers and what it tracks right now, watch the character copy you live, then record and save the take with a clip of it. Hands the headset loses sight of are blended over between good frames and marked after the take. Grip lock holds a hand, or chosen fingers, in the shape it had, so a grip around a pistol stays put while the wrist moves; toggle it with a button, the [ and ] keys or a pinch of the other hand, and save grips to the pose library. Takes can key the body and arms, the fingers and the legs separately, so a fingers-only take is possible. With body tracking (Quest), the hips, spine, elbows and legs follow too (the legs are the headset's estimate), and limbs can be locked. Left-handed recordings can be mirrored to right-handed, keeping both. Meta Quest Link and SteamVR come next."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = [871]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

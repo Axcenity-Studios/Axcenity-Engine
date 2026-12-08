@@ -275,6 +275,61 @@ pub fn new_clip(project: &Path, source: &str, take: &Take, name: &str) -> std::i
     Ok(written_new(&path, read_text(project, &path)))
 }
 
+/// Where takes recorded with a headset go (Axcenity XR).
+pub const MOCAP_FOLDER: &str = "assets/mocap";
+/// Where the clips made of recorded takes go.
+pub const MOCAP_CLIPS_FOLDER: &str = "assets/animations/Mocap";
+
+/// Saves a recorded take as `<name>.xrtake` in [`MOCAP_FOLDER`] (a number
+/// added if the name is taken, the take renamed to match) and a clip of
+/// the whole of it in [`MOCAP_CLIPS_FOLDER`]. Returns the take file's path
+/// and the clip as written (only the clip is text, for undo).
+pub fn save_mocap(
+    project: &Path,
+    name: &str,
+    file: &mut axcenity_assets::XrTakeFile,
+) -> std::io::Result<(String, Written)> {
+    let extension = format!(".{}", axcenity_assets::XR_TAKE_EXTENSION);
+    let take_path = free_file_path(project, MOCAP_FOLDER, name, &extension);
+    let stem = take_path
+        .rsplit('/')
+        .next()
+        .and_then(|file| file.strip_suffix(extension.as_str()))
+        .unwrap_or(name)
+        .to_owned();
+    file.take.name = stem.clone();
+    let full = project.join(&take_path);
+    if let Some(folder) = full.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    std::fs::write(&full, file.to_bytes())?;
+    let clip_path = free_clip_path(project, MOCAP_CLIPS_FOLDER, &stem);
+    let clip = ClipFile::of_take(
+        &take_path,
+        &file.take.name,
+        &file.take.clip,
+        0.0,
+        f64::from(file.take.duration),
+    );
+    save_clip(project, &clip_path, &clip)?;
+    Ok((
+        take_path,
+        written_new(&clip_path, read_text(project, &clip_path)),
+    ))
+}
+
+/// Saves `pose` (one key a bone) as `name` in the pose library's Hands
+/// folder, never over another pose (a number goes after the name).
+pub fn save_hand_pose(project: &Path, name: &str, pose: &ClipFile) -> std::io::Result<Written> {
+    let folder = format!(
+        "{}/Hands",
+        axcenity_editor_tools::posing::library::POSES_FOLDER
+    );
+    let path = free_clip_path(project, &folder, name);
+    save_clip(project, &path, pose)?;
+    Ok(written_new(&path, read_text(project, &path)))
+}
+
 /// Copies the clip at `path` beside it, as "<name> copy" (or with a number),
 /// and returns the copy's path.
 pub fn duplicate_clip(project: &Path, path: &str) -> std::io::Result<Written> {
