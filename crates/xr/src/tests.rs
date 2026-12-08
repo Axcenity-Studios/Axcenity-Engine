@@ -27,7 +27,7 @@ pub(crate) fn solver() -> Solver {
 }
 
 /// Turns `role`'s bone by `turn` in the file's space, its children with it.
-fn turn(solver: &Solver, pose: &mut [BoneTransform], role: HumanBone, turn: Quat) {
+pub(crate) fn turn(solver: &Solver, pose: &mut [BoneTransform], role: HumanBone, turn: Quat) {
     let bone = solver.bone(role).unwrap();
     let world = solver.rig.world(pose);
     set_world_rotation(
@@ -284,6 +284,7 @@ fn a_recorded_replay_becomes_a_take_file_that_plays_as_solved() {
             calibration: Calibration::IDENTITY,
             mirrored: false,
             locks: Vec::new(),
+            limb_locks: Vec::new(),
             gaps: Vec::new(),
             parts: Parts::default(),
         },
@@ -296,6 +297,7 @@ fn a_recorded_replay_becomes_a_take_file_that_plays_as_solved() {
             calibration: Calibration::IDENTITY,
             mirrored: false,
             locks: Vec::new(),
+            limb_locks: Vec::new(),
             gaps: Vec::new(),
             parts: Parts::default(),
         })

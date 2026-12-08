@@ -177,6 +177,139 @@ impl Hand {
     }
 }
 
+/// The body joints a recording keeps, from a headset's body tracking
+/// (`XR_FB_body_tracking`, and `XR_META_body_tracking_full_body` for the
+/// legs): where each bone starts, so the solver reads directions between
+/// them as it does a finger's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(usize)]
+pub enum BodyJoint {
+    Hips = 0,
+    SpineLower,
+    SpineMiddle,
+    SpineUpper,
+    Chest,
+    Neck,
+    Head,
+    LeftShoulder,
+    /// The shoulder joint, where the upper arm starts.
+    LeftUpperArm,
+    /// The elbow.
+    LeftLowerArm,
+    LeftWrist,
+    RightShoulder,
+    RightUpperArm,
+    RightLowerArm,
+    RightWrist,
+    /// The hip joint, where the thigh starts.
+    LeftUpperLeg,
+    /// The knee.
+    LeftLowerLeg,
+    LeftAnkle,
+    LeftBall,
+    RightUpperLeg,
+    RightLowerLeg,
+    RightAnkle,
+    RightBall,
+}
+
+/// How many joints a tracked body has.
+pub const BODY_JOINTS: usize = 23;
+
+impl BodyJoint {
+    pub const ALL: [BodyJoint; BODY_JOINTS] = {
+        use BodyJoint::*;
+        [
+            Hips,
+            SpineLower,
+            SpineMiddle,
+            SpineUpper,
+            Chest,
+            Neck,
+            Head,
+            LeftShoulder,
+            LeftUpperArm,
+            LeftLowerArm,
+            LeftWrist,
+            RightShoulder,
+            RightUpperArm,
+            RightLowerArm,
+            RightWrist,
+            LeftUpperLeg,
+            LeftLowerLeg,
+            LeftAnkle,
+            LeftBall,
+            RightUpperLeg,
+            RightLowerLeg,
+            RightAnkle,
+            RightBall,
+        ]
+    };
+
+    pub fn bit(self) -> u32 {
+        1 << self as u32
+    }
+
+    /// The same joint on the other side (itself in the middle).
+    pub fn mirrored(self) -> BodyJoint {
+        let i = self as usize;
+        let other = match i {
+            7..=10 => i + 4,
+            11..=14 => i - 4,
+            15..=18 => i + 4,
+            19..=22 => i - 4,
+            _ => i,
+        };
+        BodyJoint::ALL[other]
+    }
+}
+
+/// A tracked body: each [`BodyJoint`]'s pose, in tracking space.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Body {
+    pub joints: [Pose; BODY_JOINTS],
+    /// The joints the runtime gave (a bit each, `1 << joint`): without
+    /// full-body tracking, no legs.
+    pub valid: u32,
+    /// The joints it really sees rather than infers. A Quest never sees
+    /// the legs: Meta's "generative legs" estimate them from the rest.
+    pub tracked: u32,
+}
+
+/// Every body joint: [`Body::valid`] for a whole body.
+pub const ALL_BODY_JOINTS: u32 = (1 << BODY_JOINTS) - 1;
+
+impl Body {
+    pub fn joint(&self, joint: BodyJoint) -> &Pose {
+        &self.joints[joint as usize]
+    }
+
+    pub fn position(&self, joint: BodyJoint) -> Vec3 {
+        self.joints[joint as usize].position
+    }
+
+    pub fn has(&self, joint: BodyJoint) -> bool {
+        self.valid & joint.bit() != 0
+    }
+
+    /// Whether it has every one of `joints`.
+    pub fn has_all(&self, joints: &[BodyJoint]) -> bool {
+        joints.iter().all(|joint| self.has(*joint))
+    }
+
+    /// Whether it has the legs (full-body tracking).
+    pub fn has_legs(&self) -> bool {
+        self.has_all(&[
+            BodyJoint::LeftUpperLeg,
+            BodyJoint::LeftLowerLeg,
+            BodyJoint::LeftAnkle,
+            BodyJoint::RightUpperLeg,
+            BodyJoint::RightLowerLeg,
+            BodyJoint::RightAnkle,
+        ])
+    }
+}
+
 /// A tracked controller: OpenXR's grip pose (in the closed hand, -Z along
 /// the handle's axis) and aim pose (pointing forward), and its inputs.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -219,6 +352,8 @@ pub struct TrackedFrame {
     pub hands: [Option<Hand>; 2],
     /// `[left, right]`.
     pub controllers: [Option<Controller>; 2],
+    /// The whole body, from a headset with body tracking.
+    pub body: Option<Body>,
 }
 
 /// The name of the raw row layout below, kept in each take file.
@@ -233,9 +368,11 @@ const CONTROLLER: usize = 2 * POSE + 3;
 pub const RAW_STRIDE_1: usize = 2 + POSE + 2 * HAND_JOINTS * POSE + 2 * CONTROLLER;
 /// Numbers in one raw row: time, flags, head, two hands, two controllers,
 /// then each hand's tracked joints as two 13-bit halves (an `f32` holds
-/// whole numbers exactly only to 2^24).
-pub const RAW_STRIDE: usize = RAW_STRIDE_1 + 4;
+/// whole numbers exactly only to 2^24), then the body's joints and its
+/// valid and tracked joints.
+pub const RAW_STRIDE: usize = RAW_STRIDE_1 + 4 + BODY_JOINTS * POSE + 2;
 const HALF: u32 = 13;
+const BODY: u32 = 1 << 5;
 
 const HEAD: u32 = 1;
 const LEFT_HAND: u32 = 1 << 1;
@@ -264,6 +401,9 @@ impl TrackedFrame {
         if self.controllers[1].is_some() {
             flags |= RIGHT_CONTROLLER;
         }
+        if self.body.is_some() {
+            flags |= BODY;
+        }
         row.push(self.time as f32);
         row.push(flags as f32);
         pack_pose(row, self.head.unwrap_or_default());
@@ -286,6 +426,14 @@ impl TrackedFrame {
             let tracked = hand.map_or(0, |hand| hand.tracked);
             row.push((tracked & ((1 << HALF) - 1)) as f32);
             row.push((tracked >> HALF) as f32);
+        }
+        match &self.body {
+            Some(body) => {
+                body.joints.iter().for_each(|&pose| pack_pose(row, pose));
+                row.push((body.valid & ALL_BODY_JOINTS) as f32);
+                row.push((body.tracked & ALL_BODY_JOINTS) as f32);
+            }
+            None => row.extend([0.0; BODY_JOINTS * POSE + 2]),
         }
     }
 
@@ -335,11 +483,25 @@ impl TrackedFrame {
                 });
             }
         }
+        let at = RAW_STRIDE_1 + 4;
+        let body = (flags & BODY != 0 && row.len() == RAW_STRIDE).then(|| {
+            let values = &row[at..];
+            let mut joints = [Pose::IDENTITY; BODY_JOINTS];
+            for (joint, values) in joints.iter_mut().zip(values.chunks_exact(POSE)) {
+                *joint = unpack_pose(values);
+            }
+            Body {
+                joints,
+                valid: values[BODY_JOINTS * POSE] as u32 & ALL_BODY_JOINTS,
+                tracked: values[BODY_JOINTS * POSE + 1] as u32 & ALL_BODY_JOINTS,
+            }
+        });
         Some(Self {
             time: f64::from(row[0]),
             head: (flags & HEAD != 0).then_some(head),
             hands,
             controllers,
+            body,
         })
     }
 }

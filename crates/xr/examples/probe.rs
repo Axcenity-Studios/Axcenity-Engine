@@ -373,7 +373,7 @@ fn report(frames: &[TrackedFrame], seconds: f64) {
             side.name().to_lowercase()
         );
     }
-    let (_, gaps) = prepare(frames, &[]);
+    let (_, gaps) = prepare(frames, &[], &[]);
     if !gaps.is_empty() {
         let longest = gaps.iter().map(Gap::seconds).fold(0.0, f64::max);
         println!(
@@ -381,6 +381,11 @@ fn report(frames: &[TrackedFrame], seconds: f64) {
             gaps.len()
         );
     }
+    println!(
+        "  body:                {:5.1} % (legs {:5.1} %, estimated on a Quest)",
+        share(&|f| f.body.is_some()),
+        share(&|f| f.body.is_some_and(|body| body.has_legs()))
+    );
     println!(
         "  left controller:     {:5.1} %",
         share(&|f| f.controllers[0].is_some())

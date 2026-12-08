@@ -3,8 +3,8 @@
 //!
 //! The frames are mirrored before solving, across the upright plane
 //! through the wearer's head and the way it faces: every place is
-//! reflected, the left and right hands (all 26 joints) and controllers
-//! swap, and each pose keeps OpenXR's axes (-Z ahead, +Y up) so the
+//! reflected, the left and right hands (all 26 joints), controllers and
+//! body joints swap, and each pose keeps OpenXR's axes (-Z ahead, +Y up) so the
 //! solver reads a mirrored frame like any other. A prop that follows a
 //! controller follows the hand that now holds it. A take file keeps the
 //! frames as recorded, so the other-handed take can always be solved
@@ -12,7 +12,7 @@
 
 use glam::{Mat3, Quat, Vec3};
 
-use crate::frame::{Pose, TrackedFrame};
+use crate::frame::{BodyJoint, Pose, TrackedFrame};
 use crate::solve::flat;
 
 /// An upright mirror: a plane through `origin` with a level `normal`.
@@ -76,6 +76,22 @@ impl Mirror {
                 controller
             });
         }
+        mirrored.body = frame.body.map(|body| {
+            let mut flipped = body;
+            flipped.valid = 0;
+            flipped.tracked = 0;
+            for joint in BodyJoint::ALL {
+                let other = joint.mirrored();
+                flipped.joints[other as usize] = self.pose(body.joint(joint));
+                if body.has(joint) {
+                    flipped.valid |= other.bit();
+                }
+                if body.tracked & joint.bit() != 0 {
+                    flipped.tracked |= other.bit();
+                }
+            }
+            flipped
+        });
         mirrored
     }
 }

@@ -279,13 +279,33 @@ impl Solver {
         calibration: &Calibration,
         pose: &mut [BoneTransform],
     ) {
-        if let Some(head) = frame.head {
-            self.solve_body(head, calibration, pose);
+        let body = frame.body.as_ref().filter(|body| self.can_follow(body));
+        match body {
+            Some(body) => {
+                self.solve_torso(body, calibration, pose);
+                if let Some(head) = frame.head {
+                    self.turn_head(head, calibration, pose);
+                }
+            }
+            None => {
+                if let Some(head) = frame.head {
+                    self.solve_body(head, calibration, pose);
+                }
+            }
         }
         for side in HandSide::BOTH {
-            if let Some(hand) = &frame.hands[side.index()] {
-                self.solve_arm(side, hand, calibration, pose);
+            let elbow = body.and_then(|body| self.tracked_elbow(body, side, calibration));
+            match &frame.hands[side.index()] {
+                Some(hand) => self.solve_arm(side, hand, elbow, calibration, pose),
+                None => {
+                    if let Some(body) = body {
+                        self.reach_with_body(body, side, calibration, pose);
+                    }
+                }
             }
+        }
+        if let Some(body) = body {
+            self.solve_legs(body, calibration, pose);
         }
     }
 
@@ -360,6 +380,22 @@ impl Solver {
                 );
             }
         }
+        self.turn_head(head, calibration, pose);
+    }
+
+    /// Turns the head bone as the headset turns.
+    pub(crate) fn turn_head(
+        &self,
+        head: Pose,
+        calibration: &Calibration,
+        pose: &mut [BoneTransform],
+    ) {
+        let Some(head_bone) = self.bone(HumanBone::Head) else {
+            return;
+        };
+        let looking = calibration.direction(head.orientation * Vec3::NEG_Z);
+        let up = calibration.direction(head.orientation * Vec3::Y);
+        let turn = frame_match(self.forward, Vec3::Y, looking, up).unwrap_or(Quat::IDENTITY);
         let world = self.rig.world(pose);
         set_world_rotation(
             &self.rig,
@@ -370,11 +406,13 @@ impl Solver {
         );
     }
 
-    fn solve_arm(
+    /// Reaches `side`'s arm so the wrist is at `wrist` (file space), the
+    /// elbow toward `elbow` when known, else down, out and back.
+    pub(crate) fn reach_arm(
         &self,
         side: HandSide,
-        hand: &Hand,
-        calibration: &Calibration,
+        wrist: Vec3,
+        elbow: Option<Vec3>,
         pose: &mut [BoneTransform],
     ) {
         let (upper, lower, hand_role) = match side {
@@ -394,23 +432,27 @@ impl Solver {
         else {
             return;
         };
-        let world = self.rig.world(pose);
-        let facing = self
-            .bone(HumanBone::Hips)
-            .map(|hips| {
-                rotation(&world[hips]) * rotation(&self.rest_world[hips]).inverse() * self.forward
-            })
-            .and_then(flat)
-            .unwrap_or(self.forward);
-        let outward = match side {
-            HandSide::Left => Vec3::Y.cross(facing),
-            HandSide::Right => facing.cross(Vec3::Y),
-        };
-        let shoulder = position(&world, upper);
-        let length = position(&self.rest_world, lower).distance(position(&self.rest_world, upper))
-            + position(&self.rest_world, hand_bone).distance(position(&self.rest_world, lower));
-        let pole = shoulder + (Vec3::NEG_Y * 0.6 + outward * 0.3 - facing * 0.5) * length;
-        let wrist = calibration.point(hand.position(HandJoint::Wrist));
+        let pole = elbow.unwrap_or_else(|| {
+            let world = self.rig.world(pose);
+            let facing = self
+                .bone(HumanBone::Hips)
+                .map(|hips| {
+                    rotation(&world[hips])
+                        * rotation(&self.rest_world[hips]).inverse()
+                        * self.forward
+                })
+                .and_then(flat)
+                .unwrap_or(self.forward);
+            let outward = match side {
+                HandSide::Left => Vec3::Y.cross(facing),
+                HandSide::Right => facing.cross(Vec3::Y),
+            };
+            let shoulder = position(&world, upper);
+            let length = position(&self.rest_world, lower)
+                .distance(position(&self.rest_world, upper))
+                + position(&self.rest_world, hand_bone).distance(position(&self.rest_world, lower));
+            shoulder + (Vec3::NEG_Y * 0.6 + outward * 0.3 - facing * 0.5) * length
+        });
         ik::reach_toward(
             &self.rig,
             pose,
@@ -419,6 +461,24 @@ impl Solver {
             wrist,
             Some(pole),
         );
+    }
+
+    fn solve_arm(
+        &self,
+        side: HandSide,
+        hand: &Hand,
+        elbow: Option<Vec3>,
+        calibration: &Calibration,
+        pose: &mut [BoneTransform],
+    ) {
+        let Some(hand_bone) = self.bone(match side {
+            HandSide::Left => HumanBone::LeftHand,
+            HandSide::Right => HumanBone::RightHand,
+        }) else {
+            return;
+        };
+        let wrist = calibration.point(hand.position(HandJoint::Wrist));
+        self.reach_arm(side, wrist, elbow, pose);
 
         // The hand turns to the tracked palm.
         let world = self.rig.world(pose);
@@ -514,8 +574,14 @@ impl Solver {
             .collect()
     }
 
-    /// The bones a solve moves, parents first.
+    /// The bones a solve moves without body tracking, parents first.
     pub fn solved_bones(&self) -> Vec<usize> {
+        self.solved_bones_with(false, false)
+    }
+
+    /// The bones a solve moves, parents first: with body tracking also the
+    /// shoulders, and with `legs` the legs.
+    pub fn solved_bones_with(&self, body: bool, legs: bool) -> Vec<usize> {
         let mut roles = vec![
             HumanBone::Hips,
             HumanBone::Spine,
@@ -537,6 +603,21 @@ impl Solver {
                 }
             }
         }
+        if body {
+            roles.extend([HumanBone::LeftShoulder, HumanBone::RightShoulder]);
+        }
+        if legs {
+            roles.extend([
+                HumanBone::LeftUpperLeg,
+                HumanBone::LeftLowerLeg,
+                HumanBone::LeftFoot,
+                HumanBone::LeftToes,
+                HumanBone::RightUpperLeg,
+                HumanBone::RightLowerLeg,
+                HumanBone::RightFoot,
+                HumanBone::RightToes,
+            ]);
+        }
         let mut bones: Vec<usize> = roles.iter().filter_map(|role| self.bone(*role)).collect();
         bones.sort_unstable();
         bones.dedup();
@@ -557,7 +638,14 @@ impl Solver {
         let frame_rate = if frame_rate > 0.0 { frame_rate } else { 30.0 };
         let duration = frames.last().map_or(0.0, |frame| frame.time.max(0.0)) as f32;
         let samples = (duration * frame_rate).round() as usize + 1;
-        let bones = self.solved_bones();
+        let bodies = frames
+            .iter()
+            .filter_map(|frame| frame.body.as_ref())
+            .filter(|body| self.can_follow(body));
+        let (body, legs) = bodies.fold((false, false), |(_, legs), body| {
+            (true, legs || body.has_legs())
+        });
+        let bones = self.solved_bones_with(body, legs);
         let hips = self.bone(HumanBone::Hips);
         let mut tracks: Vec<Track> = bones
             .iter()

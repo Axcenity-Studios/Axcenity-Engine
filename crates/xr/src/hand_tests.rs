@@ -60,7 +60,7 @@ fn a_lost_stretch_is_blended_between_the_good_frames_and_listed() {
     for frame in &mut frames[..3] {
         frame.hands[0] = None;
     }
-    let (filled, gaps) = prepare(&frames, &[]);
+    let (filled, gaps) = prepare(&frames, &[], &[]);
     assert_eq!(
         gaps,
         vec![
@@ -205,12 +205,12 @@ fn a_take_keys_only_the_layers_asked_for() {
     };
     let all = tracks(Parts::default());
     let base = tracks(Parts {
-        body: true,
         fingers: false,
+        ..Parts::default()
     });
     let only_fingers = tracks(Parts {
         body: false,
-        fingers: true,
+        ..Parts::default()
     });
     assert_eq!(base.len() + only_fingers.len(), all.len());
     assert!(

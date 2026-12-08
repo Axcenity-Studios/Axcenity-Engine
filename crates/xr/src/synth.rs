@@ -31,6 +31,7 @@ pub fn frame(solver: &Solver, pose: &[BoneTransform], time: f64) -> TrackedFrame
         head,
         hands: HandSide::BOTH.map(|side| hand(solver, &world, side)),
         controllers: [None, None],
+        body: None,
     }
 }
 

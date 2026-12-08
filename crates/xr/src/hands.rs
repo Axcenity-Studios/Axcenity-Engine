@@ -106,45 +106,53 @@ impl HandShape {
 
 impl Serialize for HandShape {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let values: Vec<[f32; 7]> = self
-            .joints
-            .iter()
-            .map(|joint| {
-                let [x, y, z] = joint.position.to_array();
-                let [qx, qy, qz, qw] = joint.orientation.to_array();
-                [x, y, z, qx, qy, qz, qw]
-            })
-            .collect();
-        values.serialize(serializer)
+        poses_to_values(&self.joints).serialize(serializer)
     }
 }
 
 impl<'de> Deserialize<'de> for HandShape {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let values = Vec::<[f32; 7]>::deserialize(deserializer)?;
-        if values.len() != HAND_JOINTS {
-            return Err(serde::de::Error::invalid_length(
-                values.len(),
-                &"26 hand joints",
-            ));
-        }
-        let mut joints = [Pose::IDENTITY; HAND_JOINTS];
-        for (joint, value) in joints.iter_mut().zip(&values) {
-            let turn = Quat::from_xyzw(value[3], value[4], value[5], value[6]);
-            *joint = Pose::new(
-                Vec3::new(value[0], value[1], value[2]),
-                if turn.is_normalized() {
-                    // Kept exactly, so a shape reads back as written.
-                    turn
-                } else if turn.is_finite() && turn.length_squared() > 1e-6 {
-                    turn.normalize()
-                } else {
-                    Quat::IDENTITY
-                },
-            );
-        }
-        Ok(Self { joints })
+        Ok(Self {
+            joints: values_to_poses(&values)
+                .ok_or_else(|| serde::de::Error::invalid_length(values.len(), &"26 hand joints"))?,
+        })
     }
+}
+
+/// Poses as numbers for a file: position, then orientation `x y z w`.
+pub(crate) fn poses_to_values(poses: &[Pose]) -> Vec<[f32; 7]> {
+    poses
+        .iter()
+        .map(|pose| {
+            let [x, y, z] = pose.position.to_array();
+            let [qx, qy, qz, qw] = pose.orientation.to_array();
+            [x, y, z, qx, qy, qz, qw]
+        })
+        .collect()
+}
+
+/// [`poses_to_values`] read back; `None` unless there are exactly `N`.
+pub(crate) fn values_to_poses<const N: usize>(values: &[[f32; 7]]) -> Option<[Pose; N]> {
+    if values.len() != N {
+        return None;
+    }
+    let mut poses = [Pose::IDENTITY; N];
+    for (pose, value) in poses.iter_mut().zip(values) {
+        let turn = Quat::from_xyzw(value[3], value[4], value[5], value[6]);
+        *pose = Pose::new(
+            Vec3::new(value[0], value[1], value[2]),
+            if turn.is_normalized() {
+                // Kept exactly, so a shape reads back as written.
+                turn
+            } else if turn.is_finite() && turn.length_squared() > 1e-6 {
+                turn.normalize()
+            } else {
+                Quat::IDENTITY
+            },
+        );
+    }
+    Some(poses)
 }
 
 /// A hand (as recorded: the wearer's own left or right) held in a

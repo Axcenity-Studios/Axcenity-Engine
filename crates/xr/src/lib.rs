@@ -18,11 +18,14 @@
 //! - [`hands`]: hands the headset can't see. [`GripLock`] holds a hand or
 //!   some fingers in a captured shape; [`fill_gaps`] blends over stretches
 //!   where a hand was lost and lists them as [`Gap`]s.
+//! - [`body`]: whole-body tracking (torso, arms, estimated legs) solved
+//!   onto the rig, and [`LimbLock`]s.
 //! - [`take_file`]: a take and its raw frames as an `.xrtake` file
 //!   ([`XrTakeFile`](axcenity_assets::XrTakeFile)).
 //!
 //! The design and its phases: `docs/research/xr/README.md`.
 
+pub mod body;
 pub mod frame;
 pub mod hands;
 mod headset;
@@ -33,8 +36,10 @@ mod recorder;
 mod solve;
 pub mod synth;
 
+pub use body::{BodyShape, Limb, LimbLock, apply_limb_locks};
 pub use frame::{
-    ALL_JOINTS, Controller, HAND_JOINTS, Hand, HandJoint, HandSide, Pose, TrackedFrame,
+    ALL_BODY_JOINTS, ALL_JOINTS, BODY_JOINTS, Body, BodyJoint, Controller, HAND_JOINTS, Hand,
+    HandJoint, HandSide, Pose, TrackedFrame,
 };
 pub use hands::{Gap, GripLock, HandShape, apply_locks, fill_gaps};
 pub use headset::{Headset, HeadsetInfo, Replay, Tracks};
@@ -61,6 +66,9 @@ pub struct SolveSettings {
     /// Grip locks put on the frames (as recorded) before solving.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub locks: Vec<GripLock>,
+    /// Limb locks put on the frames (as recorded) before solving.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub limb_locks: Vec<LimbLock>,
     /// Where a hand wasn't seen and was filled in (as recorded: the
     /// wearer's own hands).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -71,14 +79,22 @@ pub struct SolveSettings {
 }
 
 /// The layers a take keys. The base is the head, body and arms (to the
-/// wrists); the fingers are a layer of their own, so a fingers-only take
-/// (a grip, a trigger squeeze) can go on top of any body animation.
+/// wrists); the fingers and the legs are layers of their own, so a
+/// fingers-only take (a grip, a trigger squeeze) can go on top of any body
+/// animation, and estimated legs can be left out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Parts {
     /// Head, spine, hips and arms, the hands turning at the wrists.
     pub body: bool,
     /// Every finger bone.
     pub fingers: bool,
+    /// Thighs, shins, feet and toes (only moved with full-body tracking).
+    #[serde(default = "yes")]
+    pub legs: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 impl Default for Parts {
@@ -86,6 +102,7 @@ impl Default for Parts {
         Self {
             body: true,
             fingers: true,
+            legs: true,
         }
     }
 }
@@ -100,6 +117,8 @@ pub struct SolveOptions {
     pub eye_height: Option<f32>,
     /// Grip locks (as recorded), applied first.
     pub locks: Vec<GripLock>,
+    /// Limb locks (as recorded), applied first.
+    pub limb_locks: Vec<LimbLock>,
     /// Which layers to key.
     pub parts: Parts,
 }
@@ -124,9 +143,14 @@ pub fn standing_eye_height(frames: &[TrackedFrame]) -> Option<f32> {
 /// `frames` (as recorded) ready to solve: `locks` put on, then the
 /// stretches where a hand wasn't seen filled in ([`fill_gaps`]). Returns
 /// the frames and the stretches filled.
-pub fn prepare(frames: &[TrackedFrame], locks: &[GripLock]) -> (Vec<TrackedFrame>, Vec<Gap>) {
+pub fn prepare(
+    frames: &[TrackedFrame],
+    locks: &[GripLock],
+    limb_locks: &[LimbLock],
+) -> (Vec<TrackedFrame>, Vec<Gap>) {
     let mut frames = frames.to_vec();
     apply_locks(&mut frames, locks);
+    apply_limb_locks(&mut frames, limb_locks);
     let gaps = fill_gaps(&mut frames);
     (frames, gaps)
 }
@@ -143,7 +167,7 @@ pub fn solve(
     options: &SolveOptions,
     frame_rate: f32,
 ) -> Option<(Take, SolveSettings)> {
-    let (mut frames, gaps) = prepare(frames, &options.locks);
+    let (mut frames, gaps) = prepare(frames, &options.locks, &options.limb_locks);
     if options.mirrored {
         frames = mirror::mirrored(&frames);
     }
@@ -155,9 +179,12 @@ pub fn solve(
         .find_map(|frame| Calibration::standing_at(frame, solver, eye_height))?;
     let mut take = solver.take(name, &frames, &calibration, frame_rate);
     let fingers = solver.finger_bone_names();
+    let legs = solver.leg_bone_names();
     take.tracks.retain(|track| {
         if fingers.contains(&track.bone.as_str()) {
             options.parts.fingers
+        } else if legs.contains(&track.bone.as_str()) {
+            options.parts.legs
         } else {
             options.parts.body
         }
@@ -168,6 +195,7 @@ pub fn solve(
             calibration,
             mirrored: options.mirrored,
             locks: options.locks.clone(),
+            limb_locks: options.limb_locks.clone(),
             gaps,
             parts: options.parts,
         },
@@ -199,6 +227,8 @@ pub fn file_settings(file: &XrTakeFile) -> Option<SolveSettings> {
     serde_json::from_value(file.settings.clone()).ok()
 }
 
+#[cfg(test)]
+mod body_tests;
 #[cfg(test)]
 mod hand_tests;
 #[cfg(test)]
