@@ -494,6 +494,17 @@ impl Solver {
         ))
     }
 
+    /// The names of the rig's finger bones (both hands): the fingers layer.
+    pub fn finger_bone_names(&self) -> Vec<&str> {
+        self.fingers
+            .iter()
+            .flatten()
+            .flat_map(|finger| finger.bones)
+            .flatten()
+            .map(|bone| self.rig.bones[bone].name.as_str())
+            .collect()
+    }
+
     /// The bones a solve moves, parents first.
     pub fn solved_bones(&self) -> Vec<usize> {
         let mut roles = vec![

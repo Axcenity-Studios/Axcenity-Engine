@@ -149,7 +149,7 @@ fn raw_rows_read_back_as_packed() {
     assert!(unpack_all("another-layout", &values).is_none());
     // Which joints were seen survives the row.
     let mut guessed = frame.clone();
-    guessed.hands[0].as_mut().unwrap().tracked = 0b1010_1010_1010_1010_1010_1010_10;
+    guessed.hands[0].as_mut().unwrap().tracked = 0b10_1010_1010_1010_1010_1010_1010;
     let read = unpack_all(RAW_LAYOUT, &pack_all(&[guessed.clone()])).unwrap();
     assert_eq!(
         read[0].hands[0].unwrap().tracked,
@@ -285,6 +285,7 @@ fn a_recorded_replay_becomes_a_take_file_that_plays_as_solved() {
             mirrored: false,
             locks: Vec::new(),
             gaps: Vec::new(),
+            parts: Parts::default(),
         },
     );
     let bytes = file.to_bytes();
@@ -296,6 +297,7 @@ fn a_recorded_replay_becomes_a_take_file_that_plays_as_solved() {
             mirrored: false,
             locks: Vec::new(),
             gaps: Vec::new(),
+            parts: Parts::default(),
         })
     );
     assert_eq!(Replay::from_file(&read).unwrap().frames().len(), 73);

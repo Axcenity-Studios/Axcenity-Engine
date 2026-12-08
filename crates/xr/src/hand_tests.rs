@@ -180,3 +180,44 @@ fn locks_and_gaps_are_kept_with_the_take_and_solve_again() {
     let read = axcenity_assets::XrTakeFile::from_bytes(&file.to_bytes()).unwrap();
     assert_eq!(file_settings(&read), Some(settings));
 }
+
+#[test]
+fn a_take_keys_only_the_layers_asked_for() {
+    let solver = solver();
+    let frames = moving_hands(10);
+    let fingers = solver.finger_bone_names();
+    assert_eq!(
+        fingers.len(),
+        30,
+        "the human has 3 bones on each of 10 fingers"
+    );
+    let tracks = |parts: Parts| {
+        let options = SolveOptions {
+            parts,
+            ..SolveOptions::default()
+        };
+        let (take, settings) = solve(&solver, "Layer", &frames, &options, 30.0).unwrap();
+        assert_eq!(settings.parts, parts);
+        take.tracks
+            .iter()
+            .map(|track| track.bone.clone())
+            .collect::<Vec<_>>()
+    };
+    let all = tracks(Parts::default());
+    let base = tracks(Parts {
+        body: true,
+        fingers: false,
+    });
+    let only_fingers = tracks(Parts {
+        body: false,
+        fingers: true,
+    });
+    assert_eq!(base.len() + only_fingers.len(), all.len());
+    assert!(
+        only_fingers
+            .iter()
+            .all(|bone| fingers.contains(&bone.as_str()))
+    );
+    assert!(base.iter().all(|bone| !fingers.contains(&bone.as_str())));
+    assert_eq!(only_fingers.len(), 30);
+}

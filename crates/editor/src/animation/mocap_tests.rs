@@ -5,11 +5,14 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use axcenity_anim::{ClipFile, HumanBone, HumanoidMap};
+use axcenity_anim::{ClipFile, Digit, HumanBone, HumanoidMap, Segment, Side};
 use axcenity_assets::{Assets, BoneTransform, Rig};
 use axcenity_core::{InstanceId, Value, World};
 use axcenity_render::glam::{Quat, Vec3};
-use axcenity_xr::{Headset, HeadsetInfo, Solver, TrackedFrame, Tracks, synth};
+use axcenity_xr::hands::fingers;
+use axcenity_xr::{
+    HandJoint, HandSide, Headset, HeadsetInfo, Parts, Solver, TrackedFrame, Tracks, synth,
+};
 
 use super::mocap::{Mocap, Phase, Source, Start};
 use super::*;
@@ -286,5 +289,141 @@ fn the_mocap_view_draws_its_headset_check_and_record_section() {
             },
         );
     }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// `frame` with each hand's fingertips bent `drop` metres down.
+fn spread(mut frame: TrackedFrame, drop: f32) -> TrackedFrame {
+    for hand in frame.hands.iter_mut().flatten() {
+        for tip in [
+            HandJoint::ThumbTip,
+            HandJoint::IndexTip,
+            HandJoint::MiddleTip,
+            HandJoint::RingTip,
+            HandJoint::LittleTip,
+        ] {
+            hand.joints[tip as usize].position.y -= drop;
+        }
+    }
+    frame
+}
+
+#[test]
+fn a_locked_grip_holds_through_a_recording_and_lost_hands_are_listed() {
+    let (root, assets, world, body) = character("grip");
+    let solver = solver_for(&assets, &world, body);
+    let rest = solver.rest_pose();
+    let mut mocap = Mocap::default();
+    mocap.follow(&world, &assets, Some(body));
+    let feed = Feed::default();
+    mocap.connect_to(Source::Other(Box::new(feed.clone())));
+    feed.push(frames(&solver, &rest, 0.0, 3, 1.0 / 60.0));
+    mocap.update(0.0);
+
+    // Lock the left hand's index and middle fingers as they are now.
+    mocap.set_lock_fingers(HandSide::Left, fingers::INDEX | fingers::MIDDLE);
+    assert_eq!(mocap.toggle_lock(HandSide::Left), Ok(true));
+    mocap.start = Start::Countdown;
+    mocap.record(1.0);
+    mocap.update(4.5);
+    assert_eq!(mocap.phase, Phase::Recording);
+    // A second of spread fingers; for the middle third the left hand is
+    // out of view (the runtime guesses).
+    feed.push((0..=60).map(|i| {
+        let mut frame = spread(
+            synth::frame(&solver, &rest, 5.0 + f64::from(i) / 60.0),
+            0.03,
+        );
+        if (20..40).contains(&i) {
+            frame.hands[0].as_mut().unwrap().tracked = 0;
+        }
+        frame
+    }));
+    mocap.update(5.0);
+    // Unlocked half way, by pinching the right hand's thumb and little
+    // finger for half a second.
+    let pinch = |time: f64| {
+        let mut frame = spread(synth::frame(&solver, &rest, time), 0.03);
+        let hand = frame.hands[1].as_mut().unwrap();
+        hand.joints[HandJoint::ThumbTip as usize].position = hand.position(HandJoint::LittleTip);
+        frame
+    };
+    feed.push([pinch(6.05)]);
+    mocap.update(5.5);
+    assert!(mocap.locks.locked[0], "a short pinch does nothing");
+    feed.push([pinch(6.1)]);
+    mocap.update(6.1);
+    assert!(
+        !mocap.locks.locked[0],
+        "a held pinch unlocks the other hand"
+    );
+    feed.push(frames(&solver, &rest, 6.2, 30, 1.0 / 60.0));
+    mocap.update(6.3);
+    mocap.stop(7.0).unwrap();
+
+    let settings = &mocap.recorded.as_ref().unwrap().settings;
+    assert_eq!(settings.locks.len(), 1);
+    let lock = &settings.locks[0];
+    assert_eq!(lock.side, HandSide::Left);
+    assert_eq!(lock.fingers, fingers::INDEX | fingers::MIDDLE);
+    assert_eq!(lock.from, 0.0);
+    assert!((lock.to - 1.1).abs() < 0.02, "unlocked at {}", lock.to);
+    // The left hand was lost from 20/60 s to 39/60 s and blended over.
+    assert_eq!(settings.gaps.len(), 1);
+    let gap = settings.gaps[0];
+    assert_eq!(gap.side, HandSide::Left);
+    assert!((gap.from - 20.0 / 60.0).abs() < 0.01 && (gap.to - 39.0 / 60.0).abs() < 0.01);
+
+    // In the take, the locked index finger keeps its captured (resting)
+    // shape while the spread ring finger follows the headset.
+    let rig = solver.rig();
+    let recorded = mocap.recorded.as_ref().unwrap();
+    let mut pose = solver.rest_pose();
+    recorded.take.sample(0.5, &recorded.binding, rig, &mut pose);
+    let map = HumanoidMap::detect(&rig.bones);
+    let bone = |digit| {
+        map.get(HumanBone::Finger(Side::Left, digit, Segment::Distal))
+            .unwrap()
+    };
+    let turned = |bone: usize| pose[bone].rotation.angle_between(rest[bone].rotation);
+    assert!(
+        turned(bone(Digit::Index)) < 0.05,
+        "{}",
+        turned(bone(Digit::Index))
+    );
+    assert!(
+        turned(bone(Digit::Ring)) > 0.1,
+        "{}",
+        turned(bone(Digit::Ring))
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_fingers_only_take_keys_just_the_fingers() {
+    let (root, assets, world, body) = character("fingers");
+    let solver = solver_for(&assets, &world, body);
+    let rest = solver.rest_pose();
+    let mut mocap = Mocap::default();
+    mocap.follow(&world, &assets, Some(body));
+    let feed = Feed::default();
+    mocap.connect_to(Source::Other(Box::new(feed.clone())));
+    mocap.parts = Parts {
+        body: false,
+        fingers: true,
+    };
+    mocap.record(0.0);
+    mocap.update(3.5);
+    feed.push(frames(&solver, &rest, 4.0, 30, 1.0 / 30.0));
+    mocap.update(4.0);
+    mocap.stop(5.0).unwrap();
+    let take = &mocap.recorded.as_ref().unwrap().take;
+    let fingers = solver.finger_bone_names();
+    assert_eq!(take.tracks.len(), fingers.len());
+    assert!(
+        take.tracks
+            .iter()
+            .all(|track| fingers.contains(&track.bone.as_str()))
+    );
     let _ = std::fs::remove_dir_all(&root);
 }

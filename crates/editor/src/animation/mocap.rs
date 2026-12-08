@@ -6,7 +6,12 @@
 //! roles from `anim::HumanoidMap`), so its clip plays on that character
 //! without retargeting. Mirror solves a left-handed recording as a
 //! right-handed take (the frames are mirrored before solving, so the take
-//! file still holds them as recorded). The design: `docs/research/xr/README.md`.
+//! file still holds them as recorded). Grip locks ([`hands`]) hold a hand
+//! or chosen fingers in a captured shape; after a recording, the panel
+//! shows where a hand was lost and blended over. The design:
+//! `docs/research/xr/README.md`.
+
+mod hands;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -14,9 +19,11 @@ use std::sync::Arc;
 use axcenity_anim::HumanoidMap;
 use axcenity_assets::{Assets, BoneTransform, Model, Take, XrRecorded};
 use axcenity_core::{InstanceId, Value, World};
+use axcenity_xr::hands::fingers;
 use axcenity_xr::openxr::{ConnectError, Offer, OpenXrHeadset, Status};
 use axcenity_xr::{
-    Calibration, Headset, Mirror, Recorder, SolveSettings, Solver, TAKE_FRAME_RATE, TrackedFrame,
+    ALL_JOINTS, Calibration, Gap, GripLock, HandSide, Headset, Mirror, Parts, Recorder,
+    SolveOptions, SolveSettings, Solver, TAKE_FRAME_RATE, TrackedFrame,
 };
 use eframe::egui;
 use eframe::egui_wgpu::RenderState;
@@ -121,9 +128,9 @@ struct Character {
 /// thrown away.
 pub(super) struct Recorded {
     frames: Vec<TrackedFrame>,
-    take: Take,
-    settings: SolveSettings,
-    binding: Vec<Option<usize>>,
+    pub(super) take: Take,
+    pub(super) settings: SolveSettings,
+    pub(super) binding: Vec<Option<usize>>,
     /// When it started playing (egui seconds).
     playing_since: f64,
 }
@@ -133,8 +140,12 @@ pub(super) struct Mocap {
     pub(super) source: Option<Source>,
     latest: Option<TrackedFrame>,
     /// When each part was last tracked (egui seconds): head, left hand,
-    /// right hand, left controller, right controller.
+    /// right hand, left controller, right controller. A hand counts only
+    /// when the headset really sees it.
     seen: [Option<f64>; 5],
+    /// When each hand was last reported but only guessed (out of view).
+    guessed: [Option<f64>; 2],
+    pub(super) locks: hands::HandLocks,
     recorder: Recorder,
     pub(super) phase: Phase,
     pub(super) start: Start,
@@ -145,6 +156,8 @@ pub(super) struct Mocap {
     pub(super) eye_height: Option<f32>,
     /// Also save the take solved the other way (mirrored or not).
     pub(super) also_other_hand: bool,
+    /// Which layers takes key: the body and arms, the fingers, or both.
+    pub(super) parts: Parts,
     character: Option<Character>,
     /// The live preview's calibration and the mirror through where the
     /// wearer stood for it.
@@ -166,12 +179,15 @@ impl Default for Mocap {
             source: None,
             latest: None,
             seen: [None; 5],
+            guessed: [None; 2],
+            locks: hands::HandLocks::default(),
             recorder: Recorder::new(),
             phase: Phase::Idle,
             start: Start::default(),
             mirror: false,
             eye_height: None,
             also_other_hand: false,
+            parts: Parts::default(),
             character: None,
             calibration: None,
             live: Vec::new(),
@@ -207,6 +223,7 @@ impl Mocap {
     pub(super) fn disconnect(&mut self) {
         if self.phase == Phase::Recording {
             self.recorder.stop();
+            self.locks.cancel();
         }
         self.phase = Phase::Idle;
         self.source = None;
@@ -282,10 +299,11 @@ impl Mocap {
         };
         for frame in &frames {
             self.recorder.push(frame);
+            let seen = |s: usize| frame.hands[s].is_some_and(|hand| hand.trusted(ALL_JOINTS));
             let parts = [
                 frame.head.is_some(),
-                frame.hands[0].is_some(),
-                frame.hands[1].is_some(),
+                seen(0),
+                seen(1),
                 frame.controllers[0].is_some(),
                 frame.controllers[1].is_some(),
             ];
@@ -294,9 +312,18 @@ impl Mocap {
                     *seen = Some(now);
                 }
             }
+            for s in 0..2 {
+                if frame.hands[s].is_some() && !seen(s) {
+                    self.guessed[s] = Some(now);
+                }
+            }
         }
         if let Some(last) = frames.last() {
             self.latest = Some(last.clone());
+            if let Some(side) = self.locks.gesture(last, now) {
+                // A failed pinch lock (the hand never seen) just doesn't lock.
+                let _ = self.toggle_lock(side);
+            }
         }
         match self.phase {
             Phase::WaitingForHands { since } => {
@@ -311,6 +338,7 @@ impl Mocap {
             }
             Phase::Counting { at } if now >= at => {
                 self.recorder.start();
+                self.locks.start_recording();
                 self.phase = Phase::Recording;
             }
             _ => {}
@@ -333,12 +361,29 @@ impl Mocap {
         let Some((calibration, mirror)) = &self.calibration else {
             return;
         };
-        let frame = if self.mirror {
-            mirror.frame(frame)
-        } else {
-            frame.clone()
-        };
+        let mut frame = frame.clone();
+        self.locks.apply(&mut frame);
+        if self.mirror {
+            frame = mirror.frame(&frame);
+        }
         solver.solve(&frame, calibration, &mut self.live);
+    }
+
+    /// The take's time now, while recording.
+    fn take_time(&self) -> Option<f64> {
+        (self.phase == Phase::Recording).then(|| self.recorder.seconds())
+    }
+
+    /// Locks or unlocks `side` (the wearer's own hand).
+    pub(super) fn toggle_lock(&mut self, side: HandSide) -> Result<bool, String> {
+        let at = self.take_time();
+        self.locks.toggle(side, self.latest.as_ref(), at)
+    }
+
+    /// Changes which fingers `side`'s lock holds.
+    pub(super) fn set_lock_fingers(&mut self, side: HandSide, mask: u8) {
+        let at = self.take_time();
+        self.locks.set_fingers(side, mask, at);
     }
 
     /// Lines the wearer up with the character as they stand now.
@@ -368,22 +413,37 @@ impl Mocap {
         if was != Phase::Recording {
             return Ok(());
         }
+        let end = self.recorder.seconds();
         let frames = self.recorder.stop();
+        let locks = self.locks.finish(end);
         if frames.len() < 2 {
             return Err("Nothing was recorded: no frames came from the headset.".to_owned());
         }
-        self.recorded = Some(self.solve(frames, now)?);
+        self.recorded = Some(self.solve(frames, locks, now)?);
         Ok(())
     }
 
-    fn solve(&self, frames: Vec<TrackedFrame>, now: f64) -> Result<Recorded, String> {
+    fn options(&self, mirrored: bool, locks: Vec<GripLock>) -> SolveOptions {
+        SolveOptions {
+            mirrored,
+            eye_height: self.eye_height,
+            locks,
+            parts: self.parts,
+        }
+    }
+
+    fn solve(
+        &self,
+        frames: Vec<TrackedFrame>,
+        locks: Vec<GripLock>,
+        now: f64,
+    ) -> Result<Recorded, String> {
         let solver = self.solver()?;
         let (take, settings) = axcenity_xr::solve(
             solver,
             &self.name,
             &frames,
-            self.mirror,
-            self.eye_height,
+            &self.options(self.mirror, locks),
             TAKE_FRAME_RATE,
         )
         .ok_or("The headset wasn't tracked in this recording, so there's nothing to solve.")?;
@@ -411,7 +471,8 @@ impl Mocap {
     pub(super) fn resolve(&mut self, now: f64) {
         if let Some(recorded) = self.recorded.take() {
             let frames = recorded.frames.clone();
-            self.recorded = self.solve(frames, now).ok().or(Some(recorded));
+            let locks = recorded.settings.locks.clone();
+            self.recorded = self.solve(frames, locks, now).ok().or(Some(recorded));
         }
     }
 
@@ -444,15 +505,18 @@ impl Mocap {
                 .map(|c| c.mesh.clone())
                 .unwrap_or_default(),
         };
-        let mut takes = vec![(name.clone(), recorded.take.clone(), recorded.settings)];
+        let mut takes = vec![(
+            name.clone(),
+            recorded.take.clone(),
+            recorded.settings.clone(),
+        )];
         if self.also_other_hand {
             let other = !recorded.settings.mirrored;
             let (take, settings) = axcenity_xr::solve(
                 solver,
                 &name,
                 &recorded.frames,
-                other,
-                self.eye_height,
+                &self.options(other, recorded.settings.locks.clone()),
                 TAKE_FRAME_RATE,
             )
             .ok_or("The other hand's take couldn't be solved.")?;
@@ -534,6 +598,19 @@ impl Mocap {
             // Tracking moves the preview every frame.
             ui.ctx().request_repaint();
         }
+        // `[` and `]` lock and unlock the left and right hand.
+        if !ui.ctx().egui_wants_keyboard_input() {
+            for (key, side) in [
+                (egui::Key::OpenBracket, HandSide::Left),
+                (egui::Key::CloseBracket, HandSide::Right),
+            ] {
+                if ui.input(|i| i.key_pressed(key))
+                    && let Err(why) = self.toggle_lock(side)
+                {
+                    output.warning(why);
+                }
+            }
+        }
         let mut open_clip = None;
         let mut panel_open = self.panel_open;
         crate::panels::panel(
@@ -548,6 +625,8 @@ impl Mocap {
                         self.headset_section(ui, now);
                         ui.separator();
                         open_clip = self.record_section(ui, project, now, output, actions);
+                        ui.separator();
+                        self.hands_section(ui, now, output);
                     });
             },
         );
@@ -568,6 +647,7 @@ impl Mocap {
                     .preview
                     .show_ui(ui, render_state, assets, &[], height, &settings);
                 self.overlay(ui, rect, now);
+                self.lock_overlay(ui, rect);
             });
         open_clip
     }
@@ -599,6 +679,26 @@ impl Mocap {
             text,
             egui::FontId::proportional(theme::type_scale::TITLE * 1.5),
             color,
+        );
+    }
+
+    /// Which hands are locked, over the preview's bottom edge.
+    fn lock_overlay(&self, ui: &egui::Ui, rect: egui::Rect) {
+        let locked: Vec<&str> = HandSide::BOTH
+            .into_iter()
+            .filter(|side| self.locks.locked[side.index()])
+            .map(|side| side.name())
+            .collect();
+        if locked.is_empty() || self.recorded.is_some() {
+            return;
+        }
+        let palette = theme::palette(ui.ctx());
+        ui.painter().text(
+            rect.center_bottom() - egui::vec2(0.0, theme::space::L * 2.0),
+            egui::Align2::CENTER_BOTTOM,
+            format!("{} {} grip locked", icons::LOCK, locked.join(" and ")),
+            egui::FontId::proportional(theme::type_scale::TITLE),
+            palette.warning,
         );
     }
 
@@ -690,9 +790,79 @@ impl Mocap {
         }
     }
 
+    /// Grip locks: each hand's Lock button and which fingers it holds.
+    fn hands_section(&mut self, ui: &mut egui::Ui, now: f64, output: &mut Output) {
+        let palette = theme::palette(ui.ctx());
+        ui.strong(format!("{} Grip lock", icons::HAND_GRABBING));
+        ui.weak(
+            "Keeps a hand's grip while the headset can't see it (around a pistol grip, behind your back). The wrist keeps moving.",
+        )
+        .on_hover_text("Lock with the button, [ and ], or by pinching the other hand's thumb and little finger for half a second. Locking captures the hand's shape as it is (or keeps the last one if it's out of view). The take keeps when each lock held.");
+        ui.weak("Keys [ and ]; or pinch the other hand's thumb and little finger.");
+        for side in HandSide::BOTH {
+            let s = side.index();
+            let locked = self.locks.locked[s];
+            ui.add_space(theme::space::XS);
+            ui.horizontal_wrapped(|ui| {
+                ui.label(format!("Your {} hand", side.name().to_lowercase()));
+                let button = if locked {
+                    egui::Button::new(
+                        egui::RichText::new(format!("{} Unlock", icons::LOCK)).color(palette.warning),
+                    )
+                } else {
+                    egui::Button::new(format!("{} Lock grip", icons::LOCK_OPEN))
+                };
+                if ui
+                    .add_enabled(self.source.is_some(), button)
+                    .on_hover_text(if locked {
+                        "Let the headset move these fingers again"
+                    } else {
+                        "Captures the hand's shape now (or the last one captured if it's out of view) and holds it"
+                    })
+                    .clicked()
+                    && let Err(why) = self.toggle_lock(side)
+                {
+                    output.warning(why);
+                }
+                if let Some(progress) = self.locks.pinching(side.other(), now) {
+                    ui.weak(format!("pinch {:.0} %", progress * 100.0));
+                } else if !locked && self.locks.shapes[s].is_some() {
+                    ui.weak("grip captured");
+                }
+            });
+            let mut mask = self.locks.fingers[s];
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = theme::space::XS;
+                if ui
+                    .selectable_label(mask == fingers::ALL, "Whole hand")
+                    .clicked()
+                {
+                    mask = fingers::ALL;
+                }
+                for (bit, name) in fingers::NAMED {
+                    let on = mask != fingers::ALL && mask & bit != 0;
+                    if ui.selectable_label(on, name).clicked() {
+                        mask = if mask == fingers::ALL {
+                            bit
+                        } else {
+                            mask ^ bit
+                        };
+                    }
+                }
+            });
+            if mask != 0 && mask != self.locks.fingers[s] {
+                self.set_lock_fingers(side, mask);
+            }
+        }
+    }
+
     fn check(&self, part: usize, now: f64, offered: bool) -> Check {
+        let guessed = (1..=2).contains(&part)
+            && self.guessed[part - 1].is_some_and(|at| now - at <= SEEN_FOR);
         if !offered {
             Check::NotOffered
+        } else if guessed {
+            Check::Guessed
         } else if self.seen_now(part, now) {
             Check::Now
         } else {
@@ -726,6 +896,18 @@ impl Mocap {
             }
         }
         let mut changed = false;
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Keys");
+            let before = self.parts;
+            ui.checkbox(&mut self.parts.body, "Head, body and arms")
+                .on_hover_text("The base layer: the head, spine and arms, the hands turning at the wrists.");
+            ui.checkbox(&mut self.parts.fingers, "Fingers")
+                .on_hover_text("The fingers layer. On its own (untick the body) it makes a fingers-only take, such as a grip or a trigger squeeze, to put on top of any body animation.");
+            if !self.parts.body && !self.parts.fingers {
+                self.parts = before;
+            }
+            changed |= self.parts != before;
+        });
         changed |= ui
             .checkbox(&mut self.mirror, "Mirror (left-handed to right-handed)")
             .on_hover_text(
@@ -816,6 +998,7 @@ impl Mocap {
                     ""
                 }
             ));
+            gap_strips(ui, recorded, now);
             ui.horizontal_wrapped(|ui| {
                 ui.label("Name");
                 ui.add(egui::TextEdit::singleline(&mut self.name).desired_width(140.0));
@@ -860,6 +1043,83 @@ impl Mocap {
     }
 }
 
+/// A strip a hand across the recorded take: where it was lost and blended
+/// over, where its grip was locked, and the playhead.
+fn gap_strips(ui: &mut egui::Ui, recorded: &Recorded, now: f64) {
+    let palette = theme::palette(ui.ctx());
+    let duration = f64::from(recorded.take.duration.max(1e-3));
+    let playhead = (now - recorded.playing_since).rem_euclid(duration);
+    for side in HandSide::BOTH {
+        let gaps: Vec<&Gap> = recorded
+            .settings
+            .gaps
+            .iter()
+            .filter(|gap| gap.side == side)
+            .collect();
+        let locks: Vec<&GripLock> = recorded
+            .settings
+            .locks
+            .iter()
+            .filter(|lock| lock.side == side)
+            .collect();
+        let lost: f64 = gaps.iter().map(|gap| gap.seconds()).sum();
+        let summary = match gaps.len() {
+            0 => "seen throughout".to_owned(),
+            1 => format!("lost once ({lost:.1} s), blended over"),
+            n => format!("lost {n} times ({lost:.1} s), blended over"),
+        };
+        ui.horizontal_wrapped(|ui| {
+            ui.label(format!("Your {} hand", side.name().to_lowercase()));
+            if gaps.is_empty() {
+                ui.weak(summary);
+            } else {
+                ui.colored_label(palette.warning, summary);
+            }
+        });
+        let width = ui.available_width().max(40.0);
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 8.0), egui::Sense::hover());
+        let painter = ui.painter_at(rect);
+        painter.rect_filled(rect, 2.0, palette.inset);
+        let x = |time: f64| rect.left() + rect.width() * (time / duration).clamp(0.0, 1.0) as f32;
+        let span = |from: f64, to: f64, color, top: f32, bottom: f32| {
+            let left = x(from);
+            let right = x(to).max(left + 2.0);
+            painter.rect_filled(
+                egui::Rect::from_x_y_ranges(left..=right, top..=bottom),
+                1.0,
+                color,
+            );
+        };
+        for lock in &locks {
+            span(
+                lock.from,
+                lock.to,
+                palette.accent,
+                rect.top(),
+                rect.center().y,
+            );
+        }
+        for gap in &gaps {
+            span(
+                gap.from,
+                gap.to,
+                palette.warning,
+                rect.center().y,
+                rect.bottom(),
+            );
+        }
+        let at = x(playhead);
+        painter.line_segment(
+            [egui::pos2(at, rect.top()), egui::pos2(at, rect.bottom())],
+            egui::Stroke::new(1.5, palette.text),
+        );
+    }
+    if recorded.settings.locks.is_empty() && recorded.settings.gaps.is_empty() {
+        return;
+    }
+    ui.weak("Top half: grip locked. Bottom half: hand lost and blended over.");
+}
+
 /// Calibration on `frame` (its head's height, or `eye_height`), and the
 /// mirror through where the wearer stands.
 fn calibrate(
@@ -898,6 +1158,8 @@ enum Check {
     NotOffered,
     /// Offered (nothing to see live).
     Offered,
+    /// Reported, but out of the cameras' view: the runtime's guess.
+    Guessed,
 }
 
 impl Check {
@@ -915,6 +1177,11 @@ impl Check {
             Check::Now => (icons::CHECK_CIRCLE, palette.success, "tracked"),
             Check::Offered => (icons::CHECK_CIRCLE, palette.success, "supported"),
             Check::NotNow => (icons::CIRCLE, palette.text_muted, "not seen"),
+            Check::Guessed => (
+                icons::WARNING_CIRCLE,
+                palette.warning,
+                "out of view (guessed)",
+            ),
             Check::NotOffered => (icons::MINUS_CIRCLE, palette.text_muted, "not supported"),
         };
         ui.horizontal(|ui| {

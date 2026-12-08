@@ -65,6 +65,29 @@ pub struct SolveSettings {
     /// wearer's own hands).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gaps: Vec<Gap>,
+    /// Which layers the take keys.
+    #[serde(default)]
+    pub parts: Parts,
+}
+
+/// The layers a take keys. The base is the head, body and arms (to the
+/// wrists); the fingers are a layer of their own, so a fingers-only take
+/// (a grip, a trigger squeeze) can go on top of any body animation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Parts {
+    /// Head, spine, hips and arms, the hands turning at the wrists.
+    pub body: bool,
+    /// Every finger bone.
+    pub fingers: bool,
+}
+
+impl Default for Parts {
+    fn default() -> Self {
+        Self {
+            body: true,
+            fingers: true,
+        }
+    }
 }
 
 /// What to do to a recording's frames before solving them.
@@ -77,6 +100,8 @@ pub struct SolveOptions {
     pub eye_height: Option<f32>,
     /// Grip locks (as recorded), applied first.
     pub locks: Vec<GripLock>,
+    /// Which layers to key.
+    pub parts: Parts,
 }
 
 /// The wearer's standing eye height in a recording, in metres: the head's
@@ -128,7 +153,15 @@ pub fn solve(
     let calibration = frames
         .iter()
         .find_map(|frame| Calibration::standing_at(frame, solver, eye_height))?;
-    let take = solver.take(name, &frames, &calibration, frame_rate);
+    let mut take = solver.take(name, &frames, &calibration, frame_rate);
+    let fingers = solver.finger_bone_names();
+    take.tracks.retain(|track| {
+        if fingers.contains(&track.bone.as_str()) {
+            options.parts.fingers
+        } else {
+            options.parts.body
+        }
+    });
     Some((
         take,
         SolveSettings {
@@ -136,6 +169,7 @@ pub fn solve(
             mirrored: options.mirrored,
             locks: options.locks.clone(),
             gaps,
+            parts: options.parts,
         },
     ))
 }
