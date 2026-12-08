@@ -172,6 +172,9 @@ impl AnimationStudio {
         self.from_state = None;
         self.clip.objects.forget();
         self.open_clip(project, assets, path, world, output);
+        // The state machine of what was followed (written by open_clip)
+        // isn't this clip's: Logic starts empty, ready to follow.
+        self.machine.doc = None;
         // A keyed clip previews on the first object an Animation plays it
         // on, instead of on nothing until something is selected.
         if matches!(self.clip.doc, Some(Clip::Property(_))) && self.clip.preview_on.is_none() {
@@ -304,7 +307,12 @@ impl AnimationStudio {
         }
         // A clip or state machine opened on its own (from Open or the
         // Assets panel) stays open: selecting something previews it there.
-        let open = self.clip.doc.is_some() || self.machine.doc.is_some();
+        // In Logic only a state machine counts: with none open there,
+        // selecting an object shows its own.
+        let open = match self.view {
+            View::StateMachine => self.machine.doc.is_some(),
+            _ => self.clip.doc.is_some() || self.machine.doc.is_some(),
+        };
         if self.subject.is_none() && open {
             return;
         }

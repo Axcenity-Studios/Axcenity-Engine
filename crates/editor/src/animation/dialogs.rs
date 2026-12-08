@@ -87,6 +87,7 @@ impl AnimationStudio {
                 // when something else is selected.
                 if !theirs && matches!(self.clip.doc, Some(Clip::Property(_))) {
                     self.subject = None;
+                    self.machine.doc = None;
                     self.clip.objects.forget();
                     self.clip.preview_on = player_of(world, assets, &path).or(self.clip.preview_on);
                 }

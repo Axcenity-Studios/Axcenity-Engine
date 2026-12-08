@@ -899,5 +899,19 @@ fn an_autoplay_clip_hidden_by_the_state_machine_is_added_as_a_state_and_a_clip_o
         Some(animation.clip.as_str()),
         "still open"
     );
+    // In Logic, the Noodle's state machine isn't kept: selecting the
+    // character shows the character's.
+    app.animation.show_logic();
+    app.selection = vec![noodle];
+    app.selected = Some(noodle);
+    frame(&mut app, Vec::new());
+    app.selection = vec![model];
+    app.selected = Some(model);
+    frame(&mut app, Vec::new());
+    assert!(
+        app.animation.open_state_clips().contains(&animation.clip),
+        "Logic follows to the character's state machine: {:?}",
+        app.animation.open_state_clips()
+    );
     let _ = fs::remove_dir_all(&folder);
 }
