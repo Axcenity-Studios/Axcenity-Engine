@@ -85,6 +85,33 @@ impl PropertyDoc {
         values.len()
     }
 
+    /// The moves not keyed yet (none once the playhead has moved or Play
+    /// started): what the Sequencer shows in amber as temporary.
+    pub fn pending(&self) -> &[EvaluatedProperty] {
+        if self.unkeyed() { &self.pending } else { &[] }
+    }
+
+    /// Keys every move not keyed yet at the playhead (Key them). Returns
+    /// how many values it keyed.
+    pub fn key_pending(&mut self) -> usize {
+        let values = self.pending().to_vec();
+        self.key_values(&values);
+        values.len()
+    }
+
+    /// Drops the moves not keyed yet (Discard).
+    pub fn discard_pending(&mut self) {
+        self.pending.clear();
+    }
+
+    /// Forgets moves not keyed yet once the playhead has moved or Play
+    /// started, so coming back to their time doesn't bring them back.
+    pub fn drop_stale_pending(&mut self) {
+        if self.playing || self.playhead != self.pending_at {
+            self.pending.clear();
+        }
+    }
+
     /// Key selected (K): keys the selected object's tracks, its pending
     /// moves, and where it is (Position and Orientation, or a UI element's
     /// Position and Size). With a bone selected, it keys the bones the
@@ -327,7 +354,7 @@ impl PropertyDoc {
 
     /// After keys moved: sorted again, and where a moved key landed on
     /// another, the moved one stays.
-    pub(super) fn tidy(&mut self) {
+    pub(crate) fn tidy(&mut self) {
         for track in &mut self.file.tracks {
             let moved = |key: &PropertyKeyframe| {
                 self.selected.contains(&(track.id.clone(), key.id.clone()))
