@@ -11,7 +11,8 @@ use axcenity_core::{InstanceId, Value, World};
 use axcenity_render::glam::{Quat, Vec3};
 use axcenity_xr::hands::fingers;
 use axcenity_xr::{
-    HandJoint, HandSide, Headset, HeadsetInfo, Parts, Solver, TrackedFrame, Tracks, synth,
+    HandJoint, HandSide, Headset, HeadsetInfo, Limb, Parts, Solver, TrackedFrame, Tracks, body,
+    synth,
 };
 
 use super::mocap::{Mocap, Phase, Source, Start};
@@ -36,7 +37,7 @@ impl Headset for Feed {
                 head: true,
                 hands: true,
                 fingers: true,
-                body: false,
+                body: true,
                 controllers: false,
             },
         }
@@ -411,6 +412,7 @@ fn a_fingers_only_take_keys_just_the_fingers() {
     mocap.parts = Parts {
         body: false,
         fingers: true,
+        legs: false,
     };
     mocap.record(0.0);
     mocap.update(3.5);
@@ -454,9 +456,68 @@ fn a_captured_grip_saves_to_the_pose_library_as_finger_bones() {
     assert_eq!(clip.tracks.len(), 15);
     assert!(clip.tracks.iter().all(|track| track.keys.len() == 1));
     // Only the left hand's: none of the right's.
-    assert!(clip.tracks.iter().all(|track| !track.target.contains("Right")));
+    assert!(
+        clip.tracks
+            .iter()
+            .all(|track| !track.target.contains("Right"))
+    );
     assert!(
         matches!(&actions[..], [StudioAction::RecordFiles { label, .. }] if label == "Save grip Pistol")
     );
     let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_tracked_body_moves_the_legs_and_a_locked_leg_is_kept_with_the_take() {
+    let (root, assets, world, body_part) = character("body");
+    let solver = solver_for(&assets, &world, body_part);
+    let rig = solver.rig().clone();
+    let map = HumanoidMap::detect(&rig.bones);
+    let rest = solver.rest_pose();
+    let mut knee_up = rest.clone();
+    let thigh = map.get(HumanBone::LeftUpperLeg).unwrap();
+    knee_up[thigh].rotation = Quat::from_rotation_x(-1.0) * knee_up[thigh].rotation;
+    let mut mocap = Mocap::default();
+    mocap.follow(&world, &assets, Some(body_part));
+    let feed = Feed::default();
+    mocap.connect_to(Source::Other(Box::new(feed.clone())));
+    // Standing: the live character copies a raised knee.
+    feed.push([body::synth_frame(&solver, &rest, 0.0)]);
+    mocap.update(0.0);
+    feed.push([body::synth_frame(&solver, &knee_up, 0.05)]);
+    mocap.update(0.1);
+    let foot = HumanBone::LeftFoot;
+    let live = mocap.pose_now(0.1).unwrap();
+    let off = hand_at(&rig, &live, foot).distance(hand_at(&rig, &knee_up, foot));
+    assert!(off < 0.05, "the live foot is {off} m off");
+
+    // Lock the left leg up, record a second standing, then unlock.
+    assert_eq!(mocap.toggle_limb(Limb::LeftLeg), Ok(true));
+    mocap.record(1.0);
+    mocap.update(4.5);
+    feed.push(frames_with_body(&solver, &rest, 5.0, 61));
+    mocap.update(5.0);
+    mocap.stop(6.0).unwrap();
+    let recorded = mocap.recorded.as_ref().unwrap();
+    assert_eq!(recorded.settings.limb_locks.len(), 1);
+    assert_eq!(recorded.settings.limb_locks[0].limb, Limb::LeftLeg);
+    // In the take the left foot stays up although the wearer stood.
+    let mut pose = solver.rest_pose();
+    recorded
+        .take
+        .sample(0.5, &recorded.binding, &rig, &mut pose);
+    let off = hand_at(&rig, &pose, foot).distance(hand_at(&rig, &knee_up, foot));
+    assert!(off < 0.05, "the locked foot is {off} m off");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+fn frames_with_body(
+    solver: &Solver,
+    pose: &[BoneTransform],
+    from: f64,
+    count: usize,
+) -> Vec<TrackedFrame> {
+    (0..count)
+        .map(|i| body::synth_frame(solver, pose, from + i as f64 / 60.0))
+        .collect()
 }

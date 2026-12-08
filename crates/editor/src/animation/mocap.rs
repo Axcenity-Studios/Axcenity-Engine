@@ -11,6 +11,7 @@
 //! shows where a hand was lost and blended over. The design:
 //! `docs/research/xr/README.md`.
 
+mod body;
 mod hands;
 
 use std::path::Path;
@@ -22,8 +23,8 @@ use axcenity_core::{InstanceId, Value, World};
 use axcenity_xr::hands::fingers;
 use axcenity_xr::openxr::{ConnectError, Offer, OpenXrHeadset, Status};
 use axcenity_xr::{
-    ALL_JOINTS, Calibration, Gap, GripLock, HandSide, Headset, Mirror, Parts, Recorder,
-    SolveOptions, SolveSettings, Solver, TAKE_FRAME_RATE, TrackedFrame,
+    ALL_JOINTS, Calibration, Gap, GripLock, HandSide, Headset, Limb, LimbLock, Mirror, Parts,
+    Recorder, SolveOptions, SolveSettings, Solver, TAKE_FRAME_RATE, TrackedFrame,
 };
 use eframe::egui;
 use eframe::egui_wgpu::RenderState;
@@ -69,6 +70,7 @@ impl Source {
                     position_tracking: true,
                     hand_tracking: info.tracks.hands,
                     body_tracking: info.tracks.body,
+                    full_body_tracking: info.tracks.body,
                     ..Offer::default()
                 })
             }
@@ -140,12 +142,13 @@ pub(super) struct Mocap {
     pub(super) source: Option<Source>,
     latest: Option<TrackedFrame>,
     /// When each part was last tracked (egui seconds): head, left hand,
-    /// right hand, left controller, right controller. A hand counts only
-    /// when the headset really sees it.
-    seen: [Option<f64>; 5],
+    /// right hand, left controller, right controller, body, legs. A hand
+    /// counts only when the headset really sees it.
+    seen: [Option<f64>; 7],
     /// When each hand was last reported but only guessed (out of view).
     guessed: [Option<f64>; 2],
     pub(super) locks: hands::HandLocks,
+    pub(super) limb_locks: body::LimbLocks,
     recorder: Recorder,
     pub(super) phase: Phase,
     pub(super) start: Start,
@@ -180,9 +183,10 @@ impl Default for Mocap {
         Self {
             source: None,
             latest: None,
-            seen: [None; 5],
+            seen: [None; 7],
             guessed: [None; 2],
             locks: hands::HandLocks::default(),
+            limb_locks: body::LimbLocks::default(),
             recorder: Recorder::new(),
             phase: Phase::Idle,
             start: Start::default(),
@@ -218,7 +222,7 @@ impl Mocap {
     pub(super) fn connect_to(&mut self, source: Source) {
         self.source = Some(source);
         self.latest = None;
-        self.seen = [None; 5];
+        self.seen = [None; 7];
         self.calibration = None;
         self.phase = Phase::Idle;
     }
@@ -227,6 +231,7 @@ impl Mocap {
         if self.phase == Phase::Recording {
             self.recorder.stop();
             self.locks.cancel();
+            self.limb_locks.cancel();
         }
         self.phase = Phase::Idle;
         self.source = None;
@@ -309,6 +314,8 @@ impl Mocap {
                 seen(1),
                 frame.controllers[0].is_some(),
                 frame.controllers[1].is_some(),
+                frame.body.is_some(),
+                frame.body.is_some_and(|body| body.has_legs()),
             ];
             for (seen, tracked) in self.seen.iter_mut().zip(parts) {
                 if tracked {
@@ -342,6 +349,7 @@ impl Mocap {
             Phase::Counting { at } if now >= at => {
                 self.recorder.start();
                 self.locks.start_recording();
+                self.limb_locks.start_recording();
                 self.phase = Phase::Recording;
             }
             _ => {}
@@ -366,6 +374,7 @@ impl Mocap {
         };
         let mut frame = frame.clone();
         self.locks.apply(&mut frame);
+        self.limb_locks.apply(&mut frame);
         if self.mirror {
             frame = mirror.frame(&frame);
         }
@@ -381,6 +390,12 @@ impl Mocap {
     pub(super) fn toggle_lock(&mut self, side: HandSide) -> Result<bool, String> {
         let at = self.take_time();
         self.locks.toggle(side, self.latest.as_ref(), at)
+    }
+
+    /// Locks or unlocks `limb` (the wearer's own).
+    pub(super) fn toggle_limb(&mut self, limb: Limb) -> Result<bool, String> {
+        let at = self.take_time();
+        self.limb_locks.toggle(limb, self.latest.as_ref(), at)
     }
 
     /// Changes which fingers `side`'s lock holds.
@@ -419,28 +434,25 @@ impl Mocap {
         let end = self.recorder.seconds();
         let frames = self.recorder.stop();
         let locks = self.locks.finish(end);
+        let limb_locks = self.limb_locks.finish(end);
         if frames.len() < 2 {
             return Err("Nothing was recorded: no frames came from the headset.".to_owned());
         }
-        self.recorded = Some(self.solve(frames, locks, now)?);
+        self.recorded = Some(self.solve(frames, (locks, limb_locks), now)?);
         Ok(())
     }
 
-    fn options(&self, mirrored: bool, locks: Vec<GripLock>) -> SolveOptions {
+    fn options(&self, mirrored: bool, (locks, limb_locks): Locks) -> SolveOptions {
         SolveOptions {
             mirrored,
             eye_height: self.eye_height,
             locks,
+            limb_locks,
             parts: self.parts,
         }
     }
 
-    fn solve(
-        &self,
-        frames: Vec<TrackedFrame>,
-        locks: Vec<GripLock>,
-        now: f64,
-    ) -> Result<Recorded, String> {
+    fn solve(&self, frames: Vec<TrackedFrame>, locks: Locks, now: f64) -> Result<Recorded, String> {
         let solver = self.solver()?;
         let (take, settings) = axcenity_xr::solve(
             solver,
@@ -474,7 +486,7 @@ impl Mocap {
     pub(super) fn resolve(&mut self, now: f64) {
         if let Some(recorded) = self.recorded.take() {
             let frames = recorded.frames.clone();
-            let locks = recorded.settings.locks.clone();
+            let locks = locks_of(&recorded.settings);
             self.recorded = self.solve(frames, locks, now).ok().or(Some(recorded));
         }
     }
@@ -519,7 +531,7 @@ impl Mocap {
                 solver,
                 &name,
                 &recorded.frames,
-                &self.options(other, recorded.settings.locks.clone()),
+                &self.options(other, locks_of(&recorded.settings)),
                 TAKE_FRAME_RATE,
             )
             .ok_or("The other hand's take couldn't be solved.")?;
@@ -678,6 +690,7 @@ impl Mocap {
                         open_clip = self.record_section(ui, project, now, output, actions);
                         ui.separator();
                         self.hands_section(ui, project, now, output, actions);
+                        self.limbs_section(ui, output);
                     });
             },
         );
@@ -801,7 +814,7 @@ impl Mocap {
             ui.weak(state);
             ui.add_space(theme::space::S);
             let hands = offer.hand_tracking;
-            let rows: [(&str, Check); 6] = [
+            let rows: [(&str, Check); 7] = [
                 ("Head", self.check(0, now, true)),
                 ("Left hand", self.check(1, now, hands)),
                 ("Right hand", self.check(2, now, hands)),
@@ -815,8 +828,12 @@ impl Mocap {
                     },
                 ),
                 (
-                    "Body tracking (not used yet)",
-                    Check::from_offer(offer.body_tracking),
+                    "Body (torso and arms)",
+                    self.check(5, now, offer.body_tracking),
+                ),
+                (
+                    "Legs (estimated by the headset)",
+                    self.check(6, now, offer.full_body_tracking),
                 ),
             ];
             for (label, check) in rows {
@@ -941,9 +958,43 @@ impl Mocap {
         }
     }
 
+    /// Limb locks, when the headset tracks the body.
+    fn limbs_section(&mut self, ui: &mut egui::Ui, output: &mut Output) {
+        let offered = self
+            .source
+            .as_ref()
+            .and_then(Source::offer)
+            .is_some_and(|offer| offer.body_tracking);
+        if !offered {
+            return;
+        }
+        ui.separator();
+        ui.strong(format!("{} Limb lock", icons::PERSON));
+        ui.weak("Holds a limb in its shape now, relative to your hips, while you record the rest.");
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = theme::space::XS;
+            for limb in Limb::ALL {
+                let locked = self.limb_locks.is_locked(limb);
+                let label = if locked {
+                    format!("{} {}", icons::LOCK, limb.name())
+                } else {
+                    limb.name().to_owned()
+                };
+                if ui.selectable_label(locked, label).clicked()
+                    && let Err(why) = self.toggle_limb(limb)
+                {
+                    output.warning(why);
+                }
+            }
+        });
+    }
+
     fn check(&self, part: usize, now: f64, offered: bool) -> Check {
+        // Guessed since it was last seen.
         let guessed = (1..=2).contains(&part)
-            && self.guessed[part - 1].is_some_and(|at| now - at <= SEEN_FOR);
+            && self.guessed[part - 1].is_some_and(|at| {
+                now - at <= SEEN_FOR && self.seen[part].is_none_or(|seen| at >= seen)
+            });
         if !offered {
             Check::NotOffered
         } else if guessed {
@@ -988,7 +1039,9 @@ impl Mocap {
                 .on_hover_text("The base layer: the head, spine and arms, the hands turning at the wrists.");
             ui.checkbox(&mut self.parts.fingers, "Fingers")
                 .on_hover_text("The fingers layer. On its own (untick the body) it makes a fingers-only take, such as a grip or a trigger squeeze, to put on top of any body animation.");
-            if !self.parts.body && !self.parts.fingers {
+            ui.checkbox(&mut self.parts.legs, "Legs")
+                .on_hover_text("With body tracking: the thighs, shins and feet. A Quest estimates the legs from the rest of the body rather than seeing them, so untick this to animate the legs another way.");
+            if !self.parts.body && !self.parts.fingers && !self.parts.legs {
                 self.parts = before;
             }
             changed |= self.parts != before;
@@ -1203,6 +1256,13 @@ fn gap_strips(ui: &mut egui::Ui, recorded: &Recorded, now: f64) {
         return;
     }
     ui.weak("Top half: grip locked. Bottom half: hand lost and blended over.");
+}
+
+/// A recording's grip and limb locks.
+type Locks = (Vec<GripLock>, Vec<LimbLock>);
+
+fn locks_of(settings: &SolveSettings) -> Locks {
+    (settings.locks.clone(), settings.limb_locks.clone())
 }
 
 /// Calibration on `frame` (its head's height, or `eye_height`), and the
