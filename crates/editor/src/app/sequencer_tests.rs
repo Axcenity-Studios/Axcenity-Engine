@@ -270,6 +270,8 @@ fn the_sequencer_says_to_turn_the_preview_off_to_move_things() {
             .collect::<Vec<_>>()
     };
     let has = |texts: &[String], part: &str| texts.iter().any(|t| t.contains(part));
+    // The keys in detail (shut at first) say it too when empty.
+    app.sequencer.keys_open = true;
     assert!(app.sequencer.preview_on);
     let shown = texts(&mut app);
     assert!(has(&shown, "Turn Preview off to move things"), "{shown:?}");
@@ -292,6 +294,9 @@ fn the_sequencers_keys_and_settings_grow_as_their_edges_are_dragged() {
     let folder = copy_of_example("cutscene", "sequencer-panels");
     let mut app = EditorApp::new(Some(&folder));
     app.new_sequence("Outro");
+    // The keys in detail are shut at first.
+    assert!(!app.sequencer.keys_open);
+    app.sequencer.keys_open = true;
     let ctx = crate::theme::test_context();
     let frame = |app: &mut EditorApp, events: Vec<egui::Event>| {
         let input = egui::RawInput {
@@ -349,5 +354,40 @@ fn the_sequencers_keys_and_settings_grow_as_their_edges_are_dragged() {
         taller.height() > keys.height() + 80.0,
         "the keys went from {keys:?} to {taller:?}"
     );
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// Shown in two places in one frame (the Animation tab's Sequencer view
+/// beside the Sequencer tab), the Sequencer draws in the first and the
+/// second says where it is, so egui never sees a widget or panel twice.
+#[test]
+fn the_sequencer_draws_once_a_frame_and_a_second_place_says_where_it_is() {
+    let folder = copy_of_example("cutscene", "sequencer-twice");
+    let mut app = EditorApp::new(Some(&folder));
+    app.open_sequence(INTRO);
+    let ctx = crate::theme::test_context();
+    let mut output = None;
+    for _ in 0..2 {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1000.0, 900.0),
+            )),
+            ..Default::default()
+        };
+        output = Some(crate::theme::run(&ctx, input, |ui| {
+            egui::Panel::top("first place")
+                .exact_size(450.0)
+                .show(ui, |ui| app.sequencer_pane(ui));
+            egui::CentralPanel::default().show(ui, |ui| app.sequencer_pane(ui));
+        }));
+    }
+    let texts: Vec<String> = drawn_texts(&output.unwrap())
+        .into_iter()
+        .map(|(text, _)| text)
+        .collect();
+    let count = |part: &str| texts.iter().filter(|t| t.contains(part)).count();
+    assert_eq!(count("Render Movie"), 1, "{texts:?}");
+    assert_eq!(count("open in its own tab"), 1, "{texts:?}");
     let _ = std::fs::remove_dir_all(&folder);
 }

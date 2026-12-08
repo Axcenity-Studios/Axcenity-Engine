@@ -1092,8 +1092,11 @@ impl EditorApp {
                     camera,
                     editable,
                 };
+                // Drawn once a frame: the Sequencer tab, if it's showing
+                // too, has it, and this says so.
+                let elsewhere = sequencer.drawn_frame_is(ui.ctx());
                 seq_actions.extend(sequencer.show(ui, &scene));
-                if sequencer.doc.is_none() {
+                if sequencer.doc.is_none() && !elsewhere {
                     // The same start screen as the Sequencer tab's.
                     let creates = [crate::opener::Create::new(
                         icons::PLUS,
