@@ -237,6 +237,69 @@ impl EditorApp {
 
     /// Brings the Sequencer's preview up to date for the Scene view, and
     /// whether it shows: while it's on and the tab is open outside Play.
+    /// Whether the Scene view shows the Sequencer's preview, so a change
+    /// made there (or in Properties) is tried on it, not the edited world.
+    pub(in crate::app) fn sequence_previewing(&self) -> bool {
+        !self.playing() && self.layout.is_open(Pane::Sequencer) && self.sequencer.shown().is_some()
+    }
+
+    /// A change tried on the Sequencer's preview ([`Sequencer::try_change`]).
+    ///
+    /// [`Sequencer::try_change`]: crate::sequencer::Sequencer::try_change
+    pub(in crate::app) fn sequence_edit(
+        &mut self,
+        changed: crate::gizmo::PartValues,
+        objects: &[InstanceId],
+    ) {
+        self.sequencer.try_change(changed, objects);
+    }
+
+    /// Around the Scene view while it shows the Sequencer's preview: red
+    /// with Record on (a change there keys), amber while changes aren't
+    /// keyed yet (temporary), with a word on which at the top.
+    pub(in crate::app) fn sequence_change_frame(&self, ctx: &egui::Context, rect: egui::Rect) {
+        let Some(doc) = &self.sequencer.doc else {
+            return;
+        };
+        let palette = theme::palette(ctx);
+        let (color, text) = if doc.keys.recording {
+            (palette.error, format!("{} Recording", icons::RECORD))
+        } else if !doc.keys.pending().is_empty() {
+            (
+                palette.warning,
+                format!(
+                    "{} Temporary: not in the sequence until keyed",
+                    icons::WARNING
+                ),
+            )
+        } else {
+            return;
+        };
+        let painter = ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Foreground,
+            egui::Id::new("sequence change frame"),
+        ));
+        painter.rect_stroke(
+            rect,
+            0,
+            egui::Stroke::new(2.0_f32, color),
+            egui::StrokeKind::Inside,
+        );
+        let top =
+            rect.top() + super::viewport_bar::top_inset(self.viewport_bar, rect.width()) + 6.0;
+        let galley = painter.layout_no_wrap(text, egui::FontId::proportional(13.0), color);
+        let at = egui::pos2(rect.center().x - galley.size().x / 2.0, top);
+        let back = egui::Rect::from_min_size(at, galley.size()).expand2(egui::vec2(8.0, 4.0));
+        painter.rect_filled(back, 4, palette.elevated);
+        painter.rect_stroke(
+            back,
+            4,
+            egui::Stroke::new(1.0_f32, color),
+            egui::StrokeKind::Inside,
+        );
+        painter.galley(at, galley, color);
+    }
+
     pub(in crate::app) fn update_sequence_preview(&mut self) -> bool {
         if self.playing() || !self.layout.is_open(Pane::Sequencer) {
             self.sequencer.preview_on &= self.layout.is_open(Pane::Sequencer);

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Try changes over the Sequencer's preview, and Record them as keys"
+details = "While the Sequencer previews, you can move things in the Scene view and change them in Properties. The changes go on the preview only and show as temporary (an amber frame and the object's lane name in amber) until you press Key them, or Discard them; moving the playhead drops them. Turn on Record to key every change at the playhead as you make it (a red frame). Shots beside Preview switches the Scene view between the sequence's shots and your own camera. New keys join the object's existing track in older sequence files instead of starting a second lane."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

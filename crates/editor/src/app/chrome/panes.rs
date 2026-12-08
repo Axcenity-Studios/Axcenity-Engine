@@ -97,7 +97,13 @@ impl EditorApp {
                 ui.add_space(theme::space::XS);
             }
         }
-        let world = shown(&self.world, &self.play);
+        // Over the Sequencer's preview, what it shows; a change there is
+        // tried on it (`sequence_edit`).
+        let previewing = self.sequence_previewing();
+        let world = match self.sequencer.shown().filter(|_| previewing) {
+            Some(preview) => &preview.world,
+            None => shown(&self.world, &self.play),
+        };
         let stylesheets = self
             .project
             .as_ref()
@@ -269,7 +275,17 @@ impl EditorApp {
             {
                 self.team_panel.editing_field = Some((*field).to_owned());
             }
-            self.apply(id, edit);
+            match edit {
+                properties::Edit::Property(field, value)
+                    if previewing
+                        && axcenity_anim::PropertyName::from_name(field).is_some_and(|p| {
+                            axcenity_anim::PropertyName::sequence_keyable().any(|k| k == p)
+                        }) =>
+                {
+                    self.sequence_edit(vec![(id, vec![(field, value)])], &[id]);
+                }
+                edit => self.apply(id, edit),
+            }
             ui.ctx().request_repaint();
         }
         if let (Some(id), Some(edit)) = (selected, style_edit) {
@@ -1413,9 +1429,13 @@ impl EditorApp {
             .project
             .as_ref()
             .map_or(&[][..], |project| project.stylesheets.as_slice());
-        // No tool during Play, the preview, or while painting the weather surface mask.
-        let tool = (!self.playing() && sequence.is_none() && !self.weather_ui.brush.is_active())
-            .then_some(self.tool);
+        // No tool during Play or while painting the weather surface mask;
+        // over the Sequencer's preview only those that move things, which
+        // try changes on it (`sequence_edit`).
+        let tool = (!self.playing()
+            && (sequence.is_none() || Tool::TRANSFORM.contains(&self.tool))
+            && !self.weather_ui.brush.is_active())
+        .then_some(self.tool);
         let preview = self.angular_preview();
         let terrain_brush = self
             .terrain_brush_view(&ctx)
@@ -1567,7 +1587,10 @@ impl EditorApp {
                             plugin_mouse,
                             plugin_drawings,
                             plugin_handles,
-                            play_camera: match sequence.and_then(|p| p.camera) {
+                            play_camera: match sequence
+                                .filter(|_| !self.sequencer.own_view)
+                                .and_then(|p| p.camera)
+                            {
                                 Some(shot) => Some(crate::viewport::PlayCamera {
                                     shown: axcenity_script::CameraView {
                                         position: shot.position,
@@ -1612,6 +1635,8 @@ impl EditorApp {
         if let Some(rect) = self.viewport_rect {
             if !has_sequence {
                 self.look_through_banner(&ctx, rect);
+            } else {
+                self.sequence_change_frame(&ctx, rect);
             }
             if !self.playing()
                 && !has_sequence

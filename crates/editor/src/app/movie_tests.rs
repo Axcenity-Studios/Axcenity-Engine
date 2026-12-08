@@ -344,8 +344,8 @@ fn the_sequencer_keys_the_sky_and_what_is_under_lighting() {
             app.world.set_property(id, name, value.clone()).unwrap();
         }
         let picked = crate::sequencer::Picked::of(&app.world, id).unwrap();
-        let focus =
-            crate::sequencer::picked_focus(&app.world, &picked, false).expect("something to key");
+        let focus = crate::sequencer::picked_focus(&app.world, &picked, picked.path.clone())
+            .expect("something to key");
         let doc = app.sequencer.doc.as_mut().unwrap();
         doc.keys.playhead = at;
         let tracked = doc

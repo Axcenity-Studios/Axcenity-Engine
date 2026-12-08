@@ -687,12 +687,12 @@ pub fn dropped(
     };
     doc.keys.playhead = time.clamp(0.0, doc.duration());
     doc.keys.playing = false;
-    let binding = binding_of(&picked, doc.by_tag);
+    let binding = doc.binding(shown, &picked);
     if picked.is_camera() {
         doc.add(Row::Camera, binding, "");
     } else if picked.class == ClassName::Sound {
         doc.add(Row::Audio, binding, "");
-    } else if let Some(focus) = picked_focus(shown, &picked, doc.by_tag) {
+    } else if let Some(focus) = picked_focus(shown, &picked, binding) {
         doc.keys.key_focus(&focus);
         doc.selected = None;
     }
@@ -751,12 +751,21 @@ fn lane_row(
     } else {
         theme::with_icon(lane.icon, &lane.label)
     };
+    // An object with a temporary change (not keyed yet) is named in amber.
+    let temporary = match &lane.kind {
+        LaneKind::Object(target) => doc.keys.pending().iter().any(|p| &p.target == target),
+        _ => false,
+    };
     painter.with_clip_rect(head.shrink(1.0)).text(
         egui::pos2(x, head.center().y),
         egui::Align2::LEFT_CENTER,
         label,
         egui::FontId::proportional(theme::type_scale::SMALL),
-        palette.text,
+        if temporary {
+            palette.warning
+        } else {
+            palette.text
+        },
     );
     painter.line_segment(
         [
