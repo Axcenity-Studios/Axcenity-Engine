@@ -1,4 +1,5 @@
 use super::*;
+use clip_editor::ClipAsk;
 
 impl AnimationStudio {
     /// The open clip: its toolbar, preview, drawer, timeline or dope sheet,
@@ -145,7 +146,7 @@ impl AnimationStudio {
             problem = Some(err);
         }
 
-        let mut rename = false;
+        let mut ask = None;
         let mut convert = false;
         let mut events = Vec::new();
         if stacked {
@@ -180,7 +181,7 @@ impl AnimationStudio {
                             .default_open(true)
                             .icon(widgets::chevron)
                             .show(ui, |ui| {
-                                rename = self.clip_inspector(ui, assets, project, output)
+                                ask = self.clip_inspector(ui, assets, project, output)
                             });
                     });
             });
@@ -210,7 +211,7 @@ impl AnimationStudio {
                 egui::ScrollArea::vertical()
                     .id_salt("clip inspector scroll")
                     .show(ui, |ui| {
-                        rename = self.clip_inspector(ui, assets, project, output)
+                        ask = self.clip_inspector(ui, assets, project, output)
                     })
             });
             panels::panel(ui, Edge::Left, "clip drawer", &mut panels.left, |ui| {
@@ -244,12 +245,23 @@ impl AnimationStudio {
                 actions,
             );
         }
-        if rename && let Some(path) = self.clip_path() {
-            self.dialog = Some(Dialog::Rename {
-                name: axcenity_anim::files::clip_name(&path).to_owned(),
-                path,
-                error: None,
-            });
+        match (ask, self.clip_path()) {
+            (Some(ClipAsk::Rename), Some(path)) => {
+                self.dialog = Some(Dialog::Rename {
+                    name: axcenity_anim::files::clip_name(&path).to_owned(),
+                    path,
+                    error: None,
+                });
+            }
+            (Some(ClipAsk::TrimCopy), Some(path)) => self.act(
+                Pick::NewVersion(path, "trimmed"),
+                project,
+                assets,
+                world,
+                output,
+                actions,
+            ),
+            _ => {}
         }
 
         if !events.is_empty() {
@@ -1168,27 +1180,28 @@ impl AnimationStudio {
         posed
     }
 
-    /// The open clip's settings. Returns true if Rename was pressed.
+    /// The open clip's settings, and what they asked for (Rename, Trim a
+    /// copy).
     pub(super) fn clip_inspector(
         &mut self,
         ui: &mut egui::Ui,
         assets: &Assets,
         project: &Path,
         output: &mut Output,
-    ) -> bool {
+    ) -> Option<ClipAsk> {
         self.posing_sections(ui, assets, project);
         match &mut self.clip.doc {
             Some(Clip::Take(doc)) => {
-                let rename = doc.inspector(ui);
+                let ask = doc.inspector(ui);
                 self.clip.retarget.show(ui, doc, assets, project, output);
-                rename
+                ask
             }
             Some(Clip::Property(doc)) => {
                 let rename = doc.inspector(ui, self.clip.objects.root_name());
                 doc.cleanup_section(ui, &assets.rig_definitions());
-                rename
+                rename.then_some(ClipAsk::Rename)
             }
-            None => false,
+            None => None,
         }
     }
 }
