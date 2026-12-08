@@ -534,11 +534,21 @@ pub struct Face {
     pub jaw_bone: Option<String>,
 }
 
-/// What a new character on this base wears.
+/// What a new character on this base wears, and the sliders it starts
+/// away from their own default.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Defaults {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<String>,
+    /// Parameter values a new character starts with, by parameter ID.
+    /// Not a parameter's `default`: that is what a description that
+    /// leaves the parameter out means, so changing it would change every
+    /// character saved without the value. A value here changes only
+    /// characters made from now on (the human base's `hand_size`: the
+    /// body as modelled has large hands, which characters saved before
+    /// 2026-12-08 keep).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub parameters: BTreeMap<String, f32>,
 }
 
 impl BaseManifest {
@@ -552,6 +562,18 @@ impl BaseManifest {
 
     pub fn parameter(&self, id: &str) -> Option<&Parameter> {
         self.parameters.iter().find(|p| p.id == id)
+    }
+
+    /// The value a new character has for `parameter`: the base's
+    /// [`Defaults::parameters`] value for it, else its own default. What
+    /// an editor compares against and resets to; a description that
+    /// leaves the parameter out still means `parameter.default`.
+    pub fn starting(&self, parameter: &Parameter) -> f32 {
+        self.defaults
+            .parameters
+            .get(&parameter.id)
+            .copied()
+            .unwrap_or(parameter.default)
     }
 
     pub fn region(&self, id: &str) -> Option<&Region> {
@@ -773,6 +795,21 @@ impl BaseManifest {
         }
         for (index, id) in self.defaults.items.iter().enumerate() {
             check_id(p, &format!("defaults.items[{index}]"), id);
+        }
+        for (id, value) in &self.defaults.parameters {
+            let at = format!("defaults.parameters.{id}");
+            match self.parameter(id) {
+                None => p.push(Problem::new(&at, format!("names no parameter `{id}`"))),
+                Some(parameter) => {
+                    let [low, high] = parameter.range;
+                    if !(value.is_finite() && *value >= low.min(high) && *value <= low.max(high)) {
+                        p.push(Problem::new(
+                            &at,
+                            format!("is {value}, outside `{id}`'s range"),
+                        ));
+                    }
+                }
+            }
         }
         problems
     }

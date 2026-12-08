@@ -104,9 +104,11 @@ pub struct PresetInfo {
 }
 
 /// Applies `preset` to `description`: sets what the preset's kind owns
-/// (a parameter or slot the preset leaves out goes back to its default or
-/// empty, but a parameter with choices, such as the frame, changes only
-/// when the preset names it) and leaves the rest, the name and every
+/// (a parameter or slot the preset leaves out goes back to where a new
+/// character on the base starts, its default or the base's
+/// `Defaults::parameters` value, or empty, but a parameter with choices,
+/// such as the frame, changes only when the preset names it) and leaves
+/// the rest, the name and every
 /// field it doesn't know alone; the `preset` block never comes along.
 /// What a parameter's choices wear is put right after. A `feature` preset
 /// sets the parameters of the feature it names and nothing else: no items,
@@ -142,7 +144,10 @@ pub fn apply_preset(
     };
     if kind == PresetKind::Character {
         description.base = preset.base.clone();
-        description.parameters = preset.parameters.clone();
+        // What the preset leaves out is where a new character on the base
+        // starts (`Defaults::parameters`), as a preset is put on one.
+        description.parameters = base.defaults.parameters.clone();
+        description.parameters.extend(preset.parameters.clone());
         description.items = preset.items.clone();
         description.materials = preset.materials.clone();
         description.skin = preset.skin.clone();
@@ -177,9 +182,15 @@ pub fn apply_preset(
                 description.parameters.insert(parameter.id.clone(), *value);
             }
             None if !parameter.choices.is_empty() => {}
-            None => {
-                description.parameters.remove(&parameter.id);
-            }
+            // Left out: back to where a new character starts.
+            None => match base.defaults.parameters.get(&parameter.id) {
+                Some(start) => {
+                    description.parameters.insert(parameter.id.clone(), *start);
+                }
+                None => {
+                    description.parameters.remove(&parameter.id);
+                }
+            },
         }
     }
     let chosen = chosen_slots(library, &base.id);

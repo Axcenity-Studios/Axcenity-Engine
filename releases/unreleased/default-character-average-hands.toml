@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "gameplay"
+title = "New default characters have average-size hands"
+details = "The default character's hands were large for its body (about 201 mm long where an adult's are about 190 mm), so a pistol or tool modelled at its real size looked small in them. A new default character, and a new character in Character Studio, now starts with Hand size at 0.94. Characters you already made keep their hands; set Hand size (or the Body's HandSize attribute) to 0.94 to match."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
