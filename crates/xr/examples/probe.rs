@@ -9,6 +9,9 @@
 //! the engine's human (`assets/characters/human/Humanoid.glb`), calibrated
 //! from the first frame: stand straight and look ahead when it starts.
 //! `--wait-hands` waits until both hands are tracked before the countdown.
+//! `--eye-height 1.65` sizes the take by that standing eye height (metres)
+//! instead of the recording's own. `--resolve <file.xrtake>` solves a take
+//! file's recorded frames again (with `--mirror`, also mirrored) next to it.
 //! `--mirror` also writes `<out>-mirrored.xrtake`: the same recording
 //! mirrored, so a left-handed take becomes right-handed.
 
@@ -16,45 +19,101 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use axcenity_anim::HumanoidMap;
-use axcenity_assets::{ModelFormat, Pick, XrRecorded, load_models};
+use axcenity_assets::{ModelFormat, Pick, XrRecorded, XrTakeFile, load_models};
 use axcenity_xr::openxr::{Offer, OpenXrHeadset};
 use axcenity_xr::{
-    HandJoint, HandSide, Headset, Recorder, Solver, TAKE_FRAME_RATE, TrackedFrame, solve, take_file,
+    HandJoint, HandSide, Headset, Recorder, Replay, Solver, TAKE_FRAME_RATE, TrackedFrame, solve,
+    standing_eye_height, take_file,
 };
 
 const HUMAN: &str = "AxcenityHuman/Body";
 
 fn main() {
-    let (flags, mut args): (Vec<String>, Vec<String>) = std::env::args()
-        .skip(1)
-        .partition(|arg| arg.starts_with("--"));
-    let mirror = flags.iter().any(|flag| flag == "--mirror");
-    let wait_hands = flags.iter().any(|flag| flag == "--wait-hands");
-    if let Some(flag) = flags
-        .iter()
-        .find(|flag| *flag != "--mirror" && *flag != "--wait-hands")
-    {
-        eprintln!("xr-probe: unknown option {flag}");
-        std::process::exit(2);
+    let mut mirror = false;
+    let mut wait_hands = false;
+    let mut eye_height = None;
+    let mut resolve = None;
+    let mut args = Vec::new();
+    let mut all = std::env::args().skip(1);
+    while let Some(arg) = all.next() {
+        match arg.as_str() {
+            "--mirror" => mirror = true,
+            "--wait-hands" => wait_hands = true,
+            "--eye-height" => eye_height = all.next().and_then(|h| h.parse::<f32>().ok()),
+            "--resolve" => resolve = all.next().map(PathBuf::from),
+            flag if flag.starts_with("--") => {
+                eprintln!("xr-probe: unknown option {flag}");
+                std::process::exit(2);
+            }
+            _ => args.push(arg),
+        }
     }
-    args.reverse();
-    let mut args = std::iter::from_fn(move || args.pop());
-    let seconds: f64 = args.next().and_then(|arg| arg.parse().ok()).unwrap_or(10.0);
-    let out = args
-        .next()
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("local/xr/probe.xrtake"));
-    if let Err(err) = probe(seconds, &out, mirror, wait_hands) {
+    let result = match resolve {
+        // Solve a take file's recorded frames again, with today's solver
+        // and these settings, next to it.
+        Some(file) => resolve_file(&file, mirror, eye_height),
+        None => {
+            let mut args = args.into_iter();
+            let seconds: f64 = args.next().and_then(|arg| arg.parse().ok()).unwrap_or(10.0);
+            let out = args
+                .next()
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from("local/xr/probe.xrtake"));
+            probe(seconds, &out, mirror, wait_hands, eye_height)
+        }
+    };
+    if let Err(err) = result {
         eprintln!("xr-probe: {err}");
         std::process::exit(1);
     }
+}
+
+/// Solves `file`'s recorded frames again into `<file>-resolved.xrtake`
+/// (and `<file>-resolved-mirrored.xrtake` with `mirror`).
+fn resolve_file(file: &Path, mirror: bool, eye_height: Option<f32>) -> Result<(), String> {
+    let bytes = std::fs::read(file).map_err(|err| format!("{}: {err}", file.display()))?;
+    let take = XrTakeFile::from_bytes(&bytes).map_err(|err| err.to_string())?;
+    let frames = Replay::from_file(&take)
+        .map_err(|err| err.to_string())?
+        .frames()
+        .to_vec();
+    let solver = human()?;
+    let stem = file.file_stem().unwrap_or_default().to_string_lossy();
+    if let Some(height) = eye_height.or_else(|| standing_eye_height(&frames)) {
+        println!("Standing eye height: {height:.2} m");
+    }
+    write(
+        &solver,
+        &frames,
+        &take.recorded,
+        false,
+        eye_height,
+        &file.with_file_name(format!("{stem}-resolved.xrtake")),
+    )?;
+    if mirror {
+        write(
+            &solver,
+            &frames,
+            &take.recorded,
+            true,
+            eye_height,
+            &file.with_file_name(format!("{stem}-resolved-mirrored.xrtake")),
+        )?;
+    }
+    Ok(())
 }
 
 fn yes(on: bool) -> &'static str {
     if on { "yes" } else { "no" }
 }
 
-fn probe(seconds: f64, out: &Path, mirror: bool, wait_hands: bool) -> Result<(), String> {
+fn probe(
+    seconds: f64,
+    out: &Path,
+    mirror: bool,
+    wait_hands: bool,
+    eye_height: Option<f32>,
+) -> Result<(), String> {
     println!("Connecting to the OpenXR runtime...");
     let mut headset = OpenXrHeadset::connect();
     let offer = wait_for_offer(&headset)?;
@@ -147,7 +206,7 @@ fn probe(seconds: f64, out: &Path, mirror: bool, wait_hands: bool) -> Result<(),
         system: offer.system.clone(),
         target: "assets/characters/human/Humanoid.glb".to_owned(),
     };
-    write(&solver, &frames, &recorded, false, out)?;
+    write(&solver, &frames, &recorded, false, eye_height, out)?;
     if mirror {
         let stem = out.file_stem().unwrap_or_default().to_string_lossy();
         write(
@@ -155,6 +214,7 @@ fn probe(seconds: f64, out: &Path, mirror: bool, wait_hands: bool) -> Result<(),
             &frames,
             &recorded,
             true,
+            eye_height,
             &out.with_file_name(format!("{stem}-mirrored.xrtake")),
         )?;
     }
@@ -168,10 +228,11 @@ fn write(
     frames: &[TrackedFrame],
     recorded: &XrRecorded,
     mirrored: bool,
+    eye_height: Option<f32>,
     out: &Path,
 ) -> Result<(), String> {
     let name = if mirrored { "Probe mirrored" } else { "Probe" };
-    let (take, settings) = solve(solver, name, frames, mirrored, None, TAKE_FRAME_RATE)
+    let (take, settings) = solve(solver, name, frames, mirrored, eye_height, TAKE_FRAME_RATE)
         .ok_or("no frame had the head tracked, so nothing to solve")?;
     let file = take_file(take, frames, recorded.clone(), &settings);
     if let Some(folder) = out.parent() {
