@@ -845,6 +845,14 @@ fn an_autoplay_clip_hidden_by_the_state_machine_is_added_as_a_state_and_a_clip_o
     frame(&mut app, vec![egui::Event::PointerMoved(at)]);
     frame(&mut app, vec![click(true)]);
     frame(&mut app, vec![click(false)]);
+    let texts = frame(&mut app, Vec::new());
+    assert!(
+        texts
+            .iter()
+            .any(|(t, _)| t.contains("plays it: give it a rule in Logic"))
+            && !texts.iter().any(|(t, _)| t.ends_with("Add as a state")),
+        "the warning gives way to where it plays: {texts:?}"
+    );
     assert!(
         app.animation.open_state_clips().contains(&animation.clip),
         "a state plays it now: {:?}",
@@ -855,10 +863,19 @@ fn an_autoplay_clip_hidden_by_the_state_machine_is_added_as_a_state_and_a_clip_o
         "and Logic shows the state machine"
     );
 
-    // Opened on its own (as from Open), the clip previews on the body that
-    // plays it, and selecting the character doesn't close it.
+    // Opened from Open ▾ while the tab follows the Noodle, the character's
+    // clip opens on its own: it previews on the body that plays it, and
+    // selecting the character doesn't close it. Nothing tries to draw the
+    // file of takes beside the body.
+    let noodle = app
+        .world
+        .find_first_child(app.world.workspace(), "Noodle")
+        .unwrap();
+    app.selection = vec![noodle];
+    app.selected = Some(noodle);
+    frame(&mut app, Vec::new());
     let mut output = std::mem::take(&mut app.output);
-    app.animation.open_clip_alone(
+    app.animation.pick_open(
         &folder,
         &app.assets,
         &animation.clip,
@@ -867,7 +884,13 @@ fn an_autoplay_clip_hidden_by_the_state_machine_is_added_as_a_state_and_a_clip_o
     );
     app.output = output;
     frame(&mut app, Vec::new());
+    frame(&mut app, Vec::new());
     assert_eq!(app.animation.preview_root_name().as_deref(), Some("Body"));
+    let errors = app.assets.take_errors();
+    assert!(
+        !errors.iter().any(|e| e.contains("no triangles")),
+        "{errors:?}"
+    );
     app.selection = vec![model];
     app.selected = Some(model);
     frame(&mut app, Vec::new());
@@ -875,6 +898,20 @@ fn an_autoplay_clip_hidden_by_the_state_machine_is_added_as_a_state_and_a_clip_o
         app.animation.open_file().as_deref(),
         Some(animation.clip.as_str()),
         "still open"
+    );
+    // In Logic, the Noodle's state machine isn't kept: selecting the
+    // character shows the character's.
+    app.animation.show_logic();
+    app.selection = vec![noodle];
+    app.selected = Some(noodle);
+    frame(&mut app, Vec::new());
+    app.selection = vec![model];
+    app.selected = Some(model);
+    frame(&mut app, Vec::new());
+    assert!(
+        app.animation.open_state_clips().contains(&animation.clip),
+        "Logic follows to the character's state machine: {:?}",
+        app.animation.open_state_clips()
     );
     let _ = fs::remove_dir_all(&folder);
 }

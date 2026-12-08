@@ -1,3 +1,4 @@
+use super::documents::player_of;
 use super::*;
 use crate::dialog;
 
@@ -69,8 +70,27 @@ impl AnimationStudio {
                 }
             }
             Pick::Open(path) => {
+                // Whether the followed object plays it (an Animation of its,
+                // or a state of its state machine).
+                let theirs = subject.as_ref().is_some_and(|subject| {
+                    subject.animations.iter().any(|a| a.clip == path)
+                        || (!subject.state_machine.is_empty()
+                            && self
+                                .states_of(&subject.state_machine)
+                                .iter()
+                                .any(|(_, clips)| clips.contains(&path)))
+                });
                 self.open_subject_clip(project, assets, &path, subject.as_ref(), world, output);
                 self.from_state = None;
+                // Another object's keyed clip opens on its own, as from the
+                // Assets panel: it previews where it plays, and stays open
+                // when something else is selected.
+                if !theirs && matches!(self.clip.doc, Some(Clip::Property(_))) {
+                    self.subject = None;
+                    self.machine.doc = None;
+                    self.clip.objects.forget();
+                    self.clip.preview_on = player_of(world, assets, &path).or(self.clip.preview_on);
+                }
             }
             Pick::ConvertToKeys(path) => {
                 if self.clip_path().as_deref() == Some(&path) {

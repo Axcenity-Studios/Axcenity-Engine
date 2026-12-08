@@ -631,6 +631,8 @@ pub struct Sequencer {
     /// The section's settings collapsed out of the way (they dock on the
     /// right when there's room, as every workspace's settings do).
     pub settings_closed: bool,
+    /// The keys (the bottom panel) collapsed out of the way.
+    pub keys_closed: bool,
     /// Show the open sequence in the Scene view.
     pub preview_on: bool,
     new_name: String,
@@ -832,20 +834,26 @@ impl Sequencer {
         };
         // What's picked is keyed as the preview shows it.
         let shown = self.preview.as_ref().map_or(scene.world, |p| &p.world);
-        // Wide enough, the picked section's settings dock on the right.
+        // Over the tab, K keys what's picked.
+        let hovered = ui.rect_contains_pointer(ui.max_rect());
+        // Wide enough, the keys dock at the bottom and the picked section's
+        // settings on the right, both resizable and collapsible as in every
+        // workspace; the sections fill the middle.
         let docked = ui.available_width() >= SETTINGS_BESIDE;
-        let mut open = !self.settings_closed;
+        let mut panels = crate::panels::Panels {
+            left: false,
+            right: !self.settings_closed,
+            bottom: !self.keys_closed,
+        };
         crate::responsive::toolbar(ui, |ui| {
             if docked {
-                let mut panels = crate::panels::Panels {
-                    right: open,
-                    ..Default::default()
-                };
                 panels.toggles(
                     ui,
-                    &[(crate::panels::Edge::Right, "the section's settings")],
+                    &[
+                        (crate::panels::Edge::Bottom, "the keys"),
+                        (crate::panels::Edge::Right, "the section's settings"),
+                    ],
                 );
-                open = panels.right;
                 ui.separator();
             }
             let mut duration = doc.duration();
@@ -874,133 +882,43 @@ impl Sequencer {
                 actions.push(SequencerAction::Insert(doc.path.clone()));
             }
         });
-
+        let previewing = self.preview_on;
         if docked {
+            // Panels first, then what fills the middle, so nothing drawn
+            // after them covers their edges.
+            crate::panels::panel(
+                ui,
+                crate::panels::Edge::Bottom,
+                "sequencer keys",
+                &mut panels.bottom,
+                |ui| keys_area(ui, doc, scene, shown, previewing, hovered),
+            );
             crate::panels::panel(
                 ui,
                 crate::panels::Edge::Right,
                 "sequencer section settings",
-                &mut open,
+                &mut panels.right,
                 |ui| {
                     egui::ScrollArea::vertical()
                         .id_salt("sequencer section settings scroll")
                         .show(ui, |ui| section_inspector(ui, doc, scene))
                 },
             );
-        }
-        self.settings_closed = !open;
-        let range = self.mode.range.map(|_| self.mode.bounds(doc.duration()));
-        // Both rows draw every frame; a click is on one of them.
-        let main = transport::bar_with(ui, &doc.keys, &mut self.rate, range);
-        let more = transport::sequence_bar(ui, &doc.keys, &self.mode, |ui| {
-            ui.add_space(6.0);
-            if ui
-                .small_button(theme::with_icon(icons::FILM_STRIP, "Render Movie"))
-                .on_hover_text(
-                    "Draw the sequence frame by frame into a video file or a folder of \
-                     PNGs: camera cuts, transitions, the overlay, particles and weather, at \
-                     any size and quality",
-                )
-                .clicked()
-            {
-                actions.push(SequencerAction::RenderMovie);
-            }
-        });
-        let command = main.or(more);
-        if let Some(command) = command {
-            let edits = doc.edit_points();
-            transport::apply_with(&mut doc.keys, &mut self.mode, &edits, command);
-        }
-
-        // The timeline: playhead, events, and the end as the duration.
-        let events: Vec<(f64, String)> = doc
-            .keys
-            .file
-            .events
-            .iter()
-            .map(|e| (e.time, e.name.clone()))
-            .collect();
-        let event_refs: Vec<(f64, &str)> = events.iter().map(|(t, n)| (*t, n.as_str())).collect();
-        let change = Timeline {
-            take_seconds: doc.duration(),
-            frame_rate: doc.keys.fps as f32,
-            start: 0.0,
-            end: doc.duration(),
-            playhead: doc.keys.playhead,
-            events: &event_refs,
-        }
-        .show(ui);
-        if let Some(at) = change.playhead {
-            doc.keys.playhead = at;
-            doc.keys.playing = false;
-        }
-        if let Some((index, at)) = change.moved_event
-            && let Some(event) = doc.keys.file.events.get_mut(index)
-        {
-            event.time = at;
-        }
-        if let Some(index) = change.removed_event
-            && index < doc.keys.file.events.len()
-        {
-            doc.keys.file.events.remove(index);
-        }
-        let strip = ui.min_rect();
-        let left = strip.left() + 6.0;
-        let width = (ui.available_width().max(120.0) - 12.0).max(1.0);
-
-        sections_view(ui, doc, left, width, range);
-        add_menu(ui, doc, scene);
-        if !docked {
+            self.settings_closed = !panels.right;
+            self.keys_closed = !panels.bottom;
+            egui::CentralPanel::default().show(ui, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("sequencer sections scroll")
+                    .show(ui, |ui| {
+                        sections_area(ui, doc, scene, &mut self.rate, &mut self.mode, &mut actions)
+                    });
+            });
+        } else {
+            sections_area(ui, doc, scene, &mut self.rate, &mut self.mode, &mut actions);
             ui.separator();
             section_inspector(ui, doc, scene);
-        }
-        ui.separator();
-
-        // The keys: property tracks and the sequence's own camera.
-        crate::responsive::toolbar(ui, |ui| {
-            if ui
-                .button(format!("{} Key camera", icons::VIDEO_CAMERA))
-                .on_hover_text(
-                    "Key the sequence's own camera at the playhead where the Scene view's camera is",
-                )
-                .clicked()
-            {
-                let (position, orientation) = scene.camera;
-                doc.keys.key_focus(&camera_focus(position, orientation));
-            }
-            ui.add_space(6.0);
-            let event = format!("Event{}", doc.keys.file.events.len() + 1);
-            if ui
-                .button(format!("{} Event", icons::FLAG))
-                .on_hover_text("Add an event at the playhead; scripts hear it as EventReached")
-                .clicked()
-            {
-                let time = doc.keys.playhead;
-                doc.keys.file.events.push(ClipEvent { time, name: event });
-                doc.keys
-                    .file
-                    .events
-                    .sort_by(|a, b| a.time.total_cmp(&b.time));
-            }
-        });
-        // The preview's Scene view has no tools: say how to change a pose.
-        if self.preview_on && scene.editable {
-            ui.weak(theme::with_icon(
-                icons::EYE,
-                "Previewing: the Scene view shows the sequence and can't be edited. Turn \
-                 Preview off to move things, then key them (K).",
-            ));
-        }
-        let focus = scene
-            .picked
-            .as_ref()
-            .and_then(|picked| picked_focus(shown, picked, doc.by_tag));
-        let key = doc.keys.keys(ui, focus.as_ref());
-        let hovered = ui.ui_contains_pointer();
-        if (key || (hovered && doc.keys.shortcuts(ui)))
-            && let Some(focus) = &focus
-        {
-            doc.keys.key_focus(focus);
+            ui.separator();
+            keys_area(ui, doc, scene, shown, previewing, hovered);
         }
         actions
     }
@@ -1021,6 +939,134 @@ impl Sequencer {
             Ok(None) => None,
             Err(err) => Some(Err(err)),
         }
+    }
+}
+
+/// The middle of the Sequencer: the transport, the timeline (playhead,
+/// events, and the end as the duration), the sections and the Add menu.
+fn sections_area(
+    ui: &mut egui::Ui,
+    doc: &mut SequenceDoc,
+    scene: &SequencerScene,
+    rate: &mut transport::Rate,
+    mode: &mut transport::PlayMode,
+    actions: &mut Vec<SequencerAction>,
+) {
+    let range = mode.range.map(|_| mode.bounds(doc.duration()));
+    // Both rows draw every frame; a click is on one of them.
+    let main = transport::bar_with(ui, &doc.keys, rate, range);
+    let more = transport::sequence_bar(ui, &doc.keys, mode, |ui| {
+        ui.add_space(6.0);
+        if ui
+            .small_button(theme::with_icon(icons::FILM_STRIP, "Render Movie"))
+            .on_hover_text(
+                "Draw the sequence frame by frame into a video file or a folder of \
+                 PNGs: camera cuts, transitions, the overlay, particles and weather, at \
+                 any size and quality",
+            )
+            .clicked()
+        {
+            actions.push(SequencerAction::RenderMovie);
+        }
+    });
+    if let Some(command) = main.or(more) {
+        let edits = doc.edit_points();
+        transport::apply_with(&mut doc.keys, mode, &edits, command);
+    }
+    let range = mode.range.map(|_| mode.bounds(doc.duration()));
+
+    let events: Vec<(f64, String)> = doc
+        .keys
+        .file
+        .events
+        .iter()
+        .map(|e| (e.time, e.name.clone()))
+        .collect();
+    let event_refs: Vec<(f64, &str)> = events.iter().map(|(t, n)| (*t, n.as_str())).collect();
+    let change = Timeline {
+        take_seconds: doc.duration(),
+        frame_rate: doc.keys.fps as f32,
+        start: 0.0,
+        end: doc.duration(),
+        playhead: doc.keys.playhead,
+        events: &event_refs,
+    }
+    .show(ui);
+    if let Some(at) = change.playhead {
+        doc.keys.playhead = at;
+        doc.keys.playing = false;
+    }
+    if let Some((index, at)) = change.moved_event
+        && let Some(event) = doc.keys.file.events.get_mut(index)
+    {
+        event.time = at;
+    }
+    if let Some(index) = change.removed_event
+        && index < doc.keys.file.events.len()
+    {
+        doc.keys.file.events.remove(index);
+    }
+    let strip = ui.min_rect();
+    let left = strip.left() + 6.0;
+    let width = (ui.available_width().max(120.0) - 12.0).max(1.0);
+
+    sections_view(ui, doc, left, width, range);
+    add_menu(ui, doc, scene);
+}
+
+/// The Sequencer's keys: the Key camera and Event buttons over the
+/// property tracks (`shown` is the world the picked thing is keyed from).
+fn keys_area(
+    ui: &mut egui::Ui,
+    doc: &mut SequenceDoc,
+    scene: &SequencerScene,
+    shown: &World,
+    previewing: bool,
+    hovered: bool,
+) {
+    crate::responsive::toolbar(ui, |ui| {
+        if ui
+            .button(format!("{} Key camera", icons::VIDEO_CAMERA))
+            .on_hover_text(
+                "Key the sequence's own camera at the playhead where the Scene view's camera is",
+            )
+            .clicked()
+        {
+            let (position, orientation) = scene.camera;
+            doc.keys.key_focus(&camera_focus(position, orientation));
+        }
+        ui.add_space(6.0);
+        let event = format!("Event{}", doc.keys.file.events.len() + 1);
+        if ui
+            .button(format!("{} Event", icons::FLAG))
+            .on_hover_text("Add an event at the playhead; scripts hear it as EventReached")
+            .clicked()
+        {
+            let time = doc.keys.playhead;
+            doc.keys.file.events.push(ClipEvent { time, name: event });
+            doc.keys
+                .file
+                .events
+                .sort_by(|a, b| a.time.total_cmp(&b.time));
+        }
+    });
+    // The preview's Scene view has no tools: say how to change a pose.
+    if previewing && scene.editable {
+        ui.weak(theme::with_icon(
+            icons::EYE,
+            "Previewing: the Scene view shows the sequence and can't be edited. Turn \
+             Preview off to move things, then key them (K).",
+        ));
+    }
+    let focus = scene
+        .picked
+        .as_ref()
+        .and_then(|picked| picked_focus(shown, picked, doc.by_tag));
+    let key = doc.keys.keys(ui, focus.as_ref());
+    if (key || (hovered && doc.keys.shortcuts(ui)))
+        && let Some(focus) = &focus
+    {
+        doc.keys.key_focus(focus);
     }
 }
 

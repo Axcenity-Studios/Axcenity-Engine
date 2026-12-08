@@ -584,6 +584,9 @@ pub struct AnimationStudio {
     /// What the selection stood for when last looked at, so a change of
     /// selection is followed once.
     last_selected: Option<InstanceId>,
+    /// Follow the selection next frame even if it hasn't changed (Go to
+    /// <name> beside a keyed clip's Add button).
+    follow_next: bool,
     /// The state whose clip was opened by double-clicking it, for the
     /// breadcrumb.
     from_state: Option<String>,

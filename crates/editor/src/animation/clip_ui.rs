@@ -398,6 +398,17 @@ impl AnimationStudio {
                     {
                         objects.add(world, id);
                     }
+                    if let Some(id) = objects.addable(world)
+                        && let Some(name) = world.get(id).map(|i| i.name().to_owned())
+                        && ui
+                            .small_button(format!("{} Go to {name}", icons::ARROW_RIGHT))
+                            .on_hover_text(format!(
+                                "Leave this clip and follow {name}, to give it a clip of its own"
+                            ))
+                            .clicked()
+                    {
+                        self.follow_next = true;
+                    }
                     self.clip.pose.overlay_toggles(ui);
                 }
             }
