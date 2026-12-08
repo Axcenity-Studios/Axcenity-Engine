@@ -257,6 +257,7 @@ impl Solver {
         })
     }
 
+    /// The rig it solves onto.
     pub fn rig(&self) -> &Rig {
         &self.rig
     }

@@ -825,6 +825,7 @@ dependencies = [
  "axcenity-updater",
  "axcenity-usage",
  "axcenity-workspace-hack",
+ "axcenity-xr",
  "chrono",
  "editpe",
  "eframe",

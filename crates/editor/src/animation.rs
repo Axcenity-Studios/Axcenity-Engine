@@ -81,6 +81,9 @@ mod clip_ui;
 pub(crate) use clip_ui::skinned_near;
 mod documents;
 mod machine_ui;
+mod mocap;
+#[cfg(test)]
+mod mocap_tests;
 
 use store::AnimationFiles;
 
@@ -464,6 +467,8 @@ enum View {
     StateMachine,
     /// Multi-track cinematic timeline (Sequencer).
     Sequencer,
+    /// Recording a headset wearer's motion onto the character (Mocap).
+    Mocap,
 }
 
 /// Whether Auto Key is on: a newtype so it starts on.
@@ -609,6 +614,8 @@ pub struct AnimationStudio {
     /// Where the outline was drawn and in which pass, so Delete over it
     /// is its own ([`AnimationStudio::outline_has_pointer`]).
     outline_drawn: Option<(egui::Rect, u64)>,
+    /// The Mocap view: the headset, recording and the takes made.
+    mocap: mocap::Mocap,
 }
 
 /// Which of the outline's sections are folded.
@@ -923,7 +930,7 @@ impl AnimationStudio {
         let open = match self.view {
             View::Clip => clip.clone().map(|path| (AnimKind::Clip, path)),
             View::StateMachine => machine.clone().map(|path| (AnimKind::StateMachine, path)),
-            View::Sequencer | View::Rig => None,
+            View::Sequencer | View::Rig | View::Mocap => None,
         };
         let alone = |kind: AnimKind, path: &str| {
             let text = match kind {

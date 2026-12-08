@@ -182,13 +182,14 @@ impl AnimationStudio {
                 Some((id, world.get(id)?.name().to_owned()))
             });
         let mut started = None;
+        let mut mocap_open = None;
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| {
                 let open = match self.view {
                     View::Clip => self.clip.doc.is_some(),
                     View::StateMachine => self.machine.doc.is_some(),
-                    View::Sequencer | View::Rig => true,
+                    View::Sequencer | View::Rig | View::Mocap => true,
                 };
                 if !open {
                     egui::ScrollArea::vertical()
@@ -256,6 +257,21 @@ impl AnimationStudio {
                             }
                         }
                     }
+                    View::Mocap => {
+                        let body = animatable.as_ref().map(|(id, _)| *id);
+                        if let Some(path) = self.mocap.show(
+                            ui,
+                            project,
+                            assets,
+                            render_state,
+                            world,
+                            body,
+                            output,
+                            &mut actions,
+                        ) {
+                            mocap_open = Some(path);
+                        }
+                    }
                     View::Sequencer => {
                         egui::Panel::top("animation sequencer bar").show(ui, |ui| {
                             responsive::toolbar(ui, |ui| {
@@ -284,6 +300,13 @@ impl AnimationStudio {
                     }
                 }
             });
+        if let Some(path) = mocap_open {
+            self.view = View::Clip;
+            started = Some(Started::Open(path));
+        }
+        if self.mocap.saved_since_scan() {
+            self.scanned = None;
+        }
         match started {
             Some(Started::Go(asked)) => go = Some(asked),
             Some(Started::New(New::PropertyClip)) => {
@@ -413,6 +436,18 @@ impl AnimationStudio {
             {
                 self.view = View::Sequencer;
             }
+            if ui
+                .selectable_label(
+                    self.view == View::Mocap,
+                    format!("{} Mocap", icons::VIRTUAL_REALITY),
+                )
+                .on_hover_text(
+                    "Motion capture: connect a VR headset, watch the character copy you, record takes onto it",
+                )
+                .clicked()
+            {
+                self.view = View::Mocap;
+            }
             ui.separator();
             let visuals = ui.visuals().clone();
             let palette = theme::palette(ui.ctx());
@@ -470,7 +505,7 @@ impl AnimationStudio {
             let open = match self.view {
                 View::Clip => self.clip_path(),
                 View::StateMachine => self.controller_path(),
-                View::Sequencer | View::Rig => None,
+                View::Sequencer | View::Rig | View::Mocap => None,
             };
             let mut paths = self.files.controllers.clone();
             paths.extend(self.files.clips.iter().cloned());
