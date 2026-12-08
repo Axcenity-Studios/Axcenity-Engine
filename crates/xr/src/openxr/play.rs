@@ -26,8 +26,8 @@
 
 use ::openxr as oxr;
 
-use super::{ConnectError, failed, pose, runtime_hint, valid};
-use crate::frame::Pose;
+use super::{ConnectError, failed, hand, pose, runtime_hint, valid};
+use crate::frame::{Hand, HandSide, Pose};
 
 /// A headset found and ready for a session, before there are graphics.
 pub struct PlayHeadset {
@@ -35,6 +35,7 @@ pub struct PlayHeadset {
     system: oxr::SystemId,
     eye_size: (u32, u32),
     blend: oxr::EnvironmentBlendMode,
+    hand_tracking: bool,
     runtime: String,
     name: String,
 }
@@ -84,6 +85,8 @@ impl PlayHeadset {
         }
         let mut wanted = oxr::ExtensionSet::default();
         wanted.khr_vulkan_enable2 = true;
+        // The wearer's own hands, where the runtime sees them (VR3).
+        wanted.ext_hand_tracking = available.ext_hand_tracking;
         let instance = entry
             .create_instance(
                 &oxr::ApplicationInfo {
@@ -109,6 +112,8 @@ impl PlayHeadset {
             .system_properties(system)
             .map(|properties| properties.system_name)
             .map_err(failed)?;
+        let hand_tracking =
+            available.ext_hand_tracking && instance.supports_hand_tracking(system).unwrap_or(false);
         let stereo = oxr::ViewConfigurationType::PRIMARY_STEREO;
         let views = instance
             .enumerate_view_configuration_views(system, stereo)
@@ -137,6 +142,7 @@ impl PlayHeadset {
             system,
             eye_size,
             blend,
+            hand_tracking,
             runtime,
             name,
         })
@@ -165,6 +171,12 @@ impl PlayHeadset {
     /// The runtime's name and version.
     pub fn runtime(&self) -> &str {
         &self.runtime
+    }
+
+    /// Whether the headset tracks the wearer's bare hands
+    /// (`XR_EXT_hand_tracking`).
+    pub fn tracks_hands(&self) -> bool {
+        self.hand_tracking
     }
 
     /// Starts playing on `session` (made by the renderer on its own
@@ -212,8 +224,20 @@ impl PlayHeadset {
         let head = session
             .create_reference_space(oxr::ReferenceSpaceType::VIEW, oxr::Posef::IDENTITY)
             .map_err(failed)?;
+        // A runtime that offers hand tracking and then can't make a
+        // tracker (the headset's hand tracking is switched off) plays
+        // without hands.
+        let hands = if self.hand_tracking {
+            session
+                .create_hand_tracker(oxr::Hand::LEFT)
+                .and_then(|left| Ok([left, session.create_hand_tracker(oxr::Hand::RIGHT)?]))
+                .ok()
+        } else {
+            None
+        };
         Ok(PlaySession {
             eyes,
+            hands,
             stage,
             head,
             stream,
@@ -256,6 +280,10 @@ pub struct PlayFrame {
     /// The picture of each eye's swapchain to draw into, held for this
     /// frame. `Some` exactly when `eyes` is.
     pub pictures: Option<[usize; 2]>,
+    /// The wearer's hands in the room, left then right, where the runtime
+    /// expects them when the frame is shown. `None` for a hand it can't
+    /// find, and for both on a headset without hand tracking.
+    pub hands: [Option<Hand>; 2],
 }
 
 /// What [`PlaySession::begin_frame`] found.
@@ -274,6 +302,7 @@ pub enum PlayStep {
 pub struct PlaySession {
     // Fields drop in this order: what was made from the session first.
     eyes: [oxr::Swapchain<oxr::Vulkan>; 2],
+    hands: Option<[oxr::HandTracker; 2]>,
     stage: oxr::Space,
     head: oxr::Space,
     stream: oxr::FrameStream<oxr::Vulkan>,
@@ -307,6 +336,12 @@ impl PlaySession {
         self.floor_level
     }
 
+    /// Whether the wearer's bare hands are tracked
+    /// ([`PlayFrame::hands`]).
+    pub fn tracks_hands(&self) -> bool {
+        self.hands.is_some()
+    }
+
     /// Whether the wearer is in the game: the headset is on and nothing
     /// of the runtime's (its menu) is over it.
     pub fn focused(&self) -> bool {
@@ -334,6 +369,7 @@ impl PlaySession {
             head: None,
             eyes: None,
             pictures: None,
+            hands: [None; 2],
         };
         if !state.should_render {
             return Ok(PlayStep::Frame(Box::new(frame)));
@@ -344,6 +380,16 @@ impl PlaySession {
             .ok()
             .filter(|location| location.location_flags.contains(valid()))
             .map(|location| pose(&location.pose));
+        if let Some(trackers) = &self.hands {
+            for side in HandSide::BOTH {
+                frame.hands[side.index()] = self
+                    .stage
+                    .locate_hand_joints(&trackers[side.index()], time)
+                    .ok()
+                    .flatten()
+                    .and_then(|joints| hand(&joints));
+            }
+        }
         let stereo = oxr::ViewConfigurationType::PRIMARY_STEREO;
         let (flags, views) = self
             .session

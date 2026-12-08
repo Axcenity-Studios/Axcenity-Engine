@@ -30,7 +30,7 @@ mod vr;
 mod watch;
 mod window;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::ffi::OsString;
 use std::fmt::Write as _;
 use std::fs;
@@ -1236,6 +1236,9 @@ impl App {
     /// The camera to draw and to hand to scripts: the follow camera when a
     /// third-person controller has a body, otherwise the fly camera.
     fn script_camera(&self) -> CameraState {
+        if let Some(head) = self.vr_head() {
+            return head;
+        }
         match self.sim.characters.view(&self.sim.world) {
             Some(view) => CameraState {
                 position: view.position,
@@ -1243,6 +1246,32 @@ impl App {
             },
             None => camera_state(&self.camera),
         }
+    }
+
+    /// In a VR headset, in a game with a character: the wearer's head,
+    /// which is then the game's camera (`vr.rs`). X is how far it looks
+    /// up and Y its turn, in degrees; a head tilted to the side reads
+    /// level.
+    fn vr_head(&self) -> Option<CameraState> {
+        let vr = self.vr.as_ref()?;
+        let standing = self.sim.characters.standing(&self.sim.world);
+        let (position, orientation) = vr.head(standing)?;
+        let forward = orientation * Vec3::NEG_Z;
+        // Looking straight up or down, the top of the head says which
+        // way round.
+        let flat = if forward.x.hypot(forward.z) > 1e-3 {
+            forward
+        } else {
+            orientation * (Vec3::NEG_Y * forward.y.signum())
+        };
+        Some(CameraState {
+            position: axcenity_core::Vector3::new(position.x, position.y, position.z),
+            orientation: axcenity_core::Vector3::new(
+                forward.y.clamp(-1.0, 1.0).asin().to_degrees(),
+                (-flat.x).atan2(-flat.z).to_degrees(),
+                0.0,
+            ),
+        })
     }
 
     /// The camera drawn: the host's (`script_camera`), or where scripts
@@ -1304,6 +1333,11 @@ impl App {
     /// camera flies (unless a controller or a script holds the view), and
     /// LocalScripts see the camera and the window's size.
     fn begin_camera(&mut self, seconds: f32, size: (u32, u32)) {
+        if let Some(vr) = &mut self.vr {
+            // The wearer's room follows the ground their character
+            // stepped onto.
+            vr.settle(self.sim.characters.standing(&self.sim.world), seconds);
+        }
         if self.sim.characters.view(&self.sim.world).is_none()
             && !self.sim.scripts.camera_scripted()
         {
@@ -1737,8 +1771,30 @@ impl App {
         let unseen = self.unseen;
         let rendered = if let Some(vr) = &mut self.vr {
             // Both eyes, and the headset's frame ended (`vr_frame` began
-            // it); the window gets a copy of the left eye.
-            vr.draw(self.renderer.as_mut().expect("checked"), &mut draw_list)
+            // it); the window gets a copy of the left eye. The wearer is
+            // the game's character unless scripts hold the camera, and
+            // doesn't see their own body.
+            let world = &self.sim.world;
+            let standing = if self.game_camera.scripted.is_none() {
+                self.sim.characters.standing(world)
+            } else {
+                None
+            };
+            let own: HashSet<u64> = standing
+                .and_then(|_| self.sim.characters.stepped_character(world))
+                .map(|character| {
+                    axcenity_character::body_parts(world, character)
+                        .into_iter()
+                        .map(axcenity_scene::item_id)
+                        .collect()
+                })
+                .unwrap_or_default();
+            vr.draw(
+                self.renderer.as_mut().expect("checked"),
+                &mut draw_list,
+                standing,
+                &own,
+            )
         } else if unseen {
             Ok(())
         } else {

@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "player"
+title = "VR: you are the game's character, and see your hands"
+details = "Playing with --vr in a game that has a character, you stand where the character stands and look out of its head: walking around your room walks the character (walls stop it), the keyboard or a gamepad walks it the way you look and takes you along, and falls, moving platforms, teleports and respawns carry you with it. Scripts' Camera, sound and streaming follow your head. Your own character isn't drawn; with hand tracking (a Quest's bare hands) your hands are drawn where they are. Controllers, teleport and smooth movement on the sticks, and game UI in the headset follow."
+features = ["player.standalone"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
