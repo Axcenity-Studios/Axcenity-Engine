@@ -179,6 +179,7 @@ mod headset {
     use axcenity_core::input::{InputEvent, InputKind};
     use axcenity_render::glam::{Quat, Vec3};
     use axcenity_render::{Camera, Capabilities, DrawList, EyeShade, GraphicsSettings, Renderer};
+    use axcenity_script::CameraState;
     use axcenity_xr::openxr::{PlayEye, PlayFrame, PlayHeadset, PlaySession, PlayStep};
     use axcenity_xr::{HandSide, Pose};
 
@@ -246,7 +247,7 @@ mod headset {
     }
 
     /// How often the log says how fast frames reach the headset
-    /// (`RUST_LOG=axcenity_player::vr=debug`).
+    /// (`RUST_LOG=axcenity_vr_play=debug`).
     const RATE_LOGGED_EVERY: Duration = Duration::from_secs(5);
 
     /// Finds the headset, opens the graphics device its runtime asks for
@@ -254,7 +255,7 @@ mod headset {
     /// show a copy of the left eye in, with its size in pixels (the
     /// player's window); a host with none (the editor, whose windows are
     /// another device's) reads the copy back instead
-    /// (`Renderer::read_mirror`). Blocks until the headset is there
+    /// (`Renderer::ask_eye_copy`). Blocks until the headset is there
     /// (WiVRn), then as long as any renderer's start: call it off the
     /// window's thread.
     pub fn start(
@@ -636,6 +637,29 @@ mod headset {
             Some((room.place(head.position), room.facing(head.orientation)))
         }
 
+        /// [`Vr::head`] as the camera scripts see: X is how far it looks
+        /// up and Y its turn, in degrees; a head tilted to the side reads
+        /// level.
+        pub fn head_camera(&self, standing: Option<Standing>) -> Option<CameraState> {
+            let (position, orientation) = self.head(standing)?;
+            let forward = orientation * Vec3::NEG_Z;
+            // Looking straight up or down, the top of the head says which
+            // way round.
+            let flat = if forward.x.hypot(forward.z) > 1e-3 {
+                forward
+            } else {
+                orientation * (Vec3::NEG_Y * forward.y.signum())
+            };
+            Some(CameraState {
+                position: axcenity_core::Vector3::new(position.x, position.y, position.z),
+                orientation: axcenity_core::Vector3::new(
+                    forward.y.clamp(-1.0, 1.0).asin().to_degrees(),
+                    (-flat.x).atan2(-flat.z).to_degrees(),
+                    0.0,
+                ),
+            })
+        }
+
         /// Draws `list` into both eyes of the frame begun, with the
         /// wearer's hands, and ends the frame. With `standing` (the
         /// character that takes input, unless scripts hold the camera)
@@ -863,6 +887,10 @@ mod headset {
         }
 
         pub fn head(&self, _: Option<Standing>) -> Option<(Vec3, Quat)> {
+            match *self {}
+        }
+
+        pub fn head_camera(&self, _: Option<Standing>) -> Option<axcenity_script::CameraState> {
             match *self {}
         }
 

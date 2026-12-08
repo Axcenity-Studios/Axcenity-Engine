@@ -507,3 +507,80 @@ fn a_pointer_lands_on_a_panel_in_its_pixels_from_the_top_left() {
             .is_none()
     );
 }
+
+#[test]
+fn a_copy_of_an_eye_is_read_back_small_without_waiting_for_it() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let eyes = eyes();
+    let mut renderer = headset_renderer(&device, &queue);
+    let (_texture, right_view, _) = create_target_texture(&device, SIZE.0, SIZE.1);
+    draw_both(&mut renderer, &mut room(), &eyes, &right_view);
+    let left = renderer.read_pixels();
+
+    // The same shape as the eye, a quarter its size.
+    let size = (SIZE.0 / 4, SIZE.1 / 4);
+    let mut copy = super::super::eyes::EyeCopy::new(&device, size);
+    // Nothing is drawn or handed over before a copy is asked for.
+    copy.draw(&device, &queue, &renderer.draw_view, SIZE);
+    assert!(copy.take(&device).is_none());
+    copy.ask();
+    copy.draw(&device, &queue, &renderer.draw_view, SIZE);
+    // Asked again while one is on its way: still one copy.
+    copy.ask();
+    copy.draw(&device, &queue, &renderer.draw_view, SIZE);
+    let picture = (0..2000)
+        .find_map(|_| {
+            let picture = copy.take(&device);
+            if picture.is_none() {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            picture
+        })
+        .expect("the copy never came");
+    assert_eq!(picture.size, size);
+    assert_eq!(picture.pixels.len(), (size.0 * size.1 * 4) as usize);
+    // Each of its pixels is the eye's there, smoothed over a few.
+    let mean = |pixels: &[u8], width: u32, (x, y): (u32, u32), side: u32| {
+        let mut sum = [0.0_f32; 3];
+        for row in y..y + side {
+            for column in x..x + side {
+                let at = ((row * width + column) * 4) as usize;
+                for channel in 0..3 {
+                    sum[channel] += f32::from(pixels[at + channel]);
+                }
+            }
+        }
+        sum.map(|channel| channel / (side * side) as f32)
+    };
+    let mut far = 0;
+    for y in 0..size.1 {
+        for x in 0..size.0 {
+            let small = mean(&picture.pixels, size.0, (x, y), 1);
+            let big = mean(&left, SIZE.0, (x * 4, y * 4), 4);
+            if (0..3).any(|channel| (small[channel] - big[channel]).abs() > 40.0) {
+                far += 1;
+            }
+        }
+    }
+    assert!(
+        far * 20 < size.0 * size.1,
+        "{far} of the copy's pixels aren't the eye's"
+    );
+    assert!(
+        picture.pixels.chunks(4).any(|pixel| pixel[0] > 60),
+        "the copy is black"
+    );
+    // The second ask is drawn with the next frame, once the first is taken.
+    copy.draw(&device, &queue, &renderer.draw_view, SIZE);
+    let again = (0..2000).find_map(|_| {
+        let picture = copy.take(&device);
+        if picture.is_none() {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        picture
+    });
+    assert_eq!(again.map(|picture| picture.size), Some(size));
+}

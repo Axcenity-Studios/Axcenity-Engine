@@ -1270,29 +1270,10 @@ impl App {
     }
 
     /// In a VR headset, in a game with a character: the wearer's head,
-    /// which is then the game's camera (`vr.rs`). X is how far it looks
-    /// up and Y its turn, in degrees; a head tilted to the side reads
-    /// level.
+    /// which is then the game's camera (`vr-play`).
     fn vr_head(&self) -> Option<CameraState> {
         let vr = self.vr.as_ref()?;
-        let standing = self.sim.characters.standing(&self.sim.world);
-        let (position, orientation) = vr.head(standing)?;
-        let forward = orientation * Vec3::NEG_Z;
-        // Looking straight up or down, the top of the head says which
-        // way round.
-        let flat = if forward.x.hypot(forward.z) > 1e-3 {
-            forward
-        } else {
-            orientation * (Vec3::NEG_Y * forward.y.signum())
-        };
-        Some(CameraState {
-            position: axcenity_core::Vector3::new(position.x, position.y, position.z),
-            orientation: axcenity_core::Vector3::new(
-                forward.y.clamp(-1.0, 1.0).asin().to_degrees(),
-                (-flat.x).atan2(-flat.z).to_degrees(),
-                0.0,
-            ),
-        })
+        vr.head_camera(self.sim.characters.standing(&self.sim.world))
     }
 
     /// In a VR headset, in a game with a character: the camera whose
