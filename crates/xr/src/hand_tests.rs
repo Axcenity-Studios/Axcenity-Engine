@@ -221,3 +221,95 @@ fn a_take_keys_only_the_layers_asked_for() {
     assert!(base.iter().all(|bone| !fingers.contains(&bone.as_str())));
     assert_eq!(only_fingers.len(), 30);
 }
+
+/// `hand` moved so its wrist is at `wrist`, and shrunk about it by `size`.
+fn placed(hand: &Hand, wrist: Vec3, size: f32) -> Hand {
+    let from = hand.position(HandJoint::Wrist);
+    Hand {
+        joints: hand
+            .joints
+            .map(|joint| Pose::new(wrist + (joint.position - from) * size, joint.orientation)),
+        ..*hand
+    }
+}
+
+#[test]
+fn hands_that_meet_keep_the_wearers_spacing_at_hand_scale() {
+    let frame = &moving_hands(1)[0];
+    let (left, right) = (frame.hands[0].unwrap(), frame.hands[1].unwrap());
+    let calibration = Calibration {
+        scale: 1.0,
+        hand_scale: 1.25,
+        ..Calibration::IDENTITY
+    };
+    // Wrists 6 cm apart (a clap): the gap grows by the hand scale, about
+    // the same middle.
+    let near = [
+        Some(placed(&left, Vec3::new(-0.03, 1.2, -0.3), 1.0)),
+        Some(placed(&right, Vec3::new(0.03, 1.2, -0.3), 1.0)),
+    ];
+    let [l, r] = crate::solve::wrist_targets(&near, &calibration).map(Option::unwrap);
+    assert!(
+        (l.distance(r) - 0.06 * 1.25).abs() < 1e-5,
+        "{}",
+        l.distance(r)
+    );
+    assert!(((l + r) / 2.0).distance(Vec3::new(0.0, 1.2, -0.3)) < 1e-5);
+    // A metre apart: each wrist at body scale, as before.
+    let far = [
+        Some(placed(&left, Vec3::new(-0.5, 1.2, -0.3), 1.0)),
+        Some(placed(&right, Vec3::new(0.5, 1.2, -0.3), 1.0)),
+    ];
+    let [l, r] = crate::solve::wrist_targets(&far, &calibration).map(Option::unwrap);
+    assert!((l.distance(r) - 1.0).abs() < 1e-5);
+}
+
+#[test]
+fn a_wearer_with_smaller_hands_gets_a_hand_scale_over_one() {
+    let solver = solver();
+    let frames: Vec<TrackedFrame> = moving_hands(5)
+        .into_iter()
+        .map(|mut frame| {
+            for hand in frame.hands.iter_mut().flatten() {
+                *hand = placed(hand, hand.position(HandJoint::Wrist), 0.8);
+            }
+            frame
+        })
+        .collect();
+    let scale = hand_scale(&solver, &frames).unwrap();
+    assert!((scale - 1.25).abs() < 0.02, "{scale}");
+    let (_, settings) = solve(&solver, "Small", &frames, &SolveOptions::default(), 30.0).unwrap();
+    assert!((settings.calibration.hand_scale - scale).abs() < 1e-5);
+}
+
+#[test]
+fn a_hand_hidden_by_the_other_hand_keeps_the_runtimes_estimate() {
+    let frame = &moving_hands(1)[0];
+    let (left, right) = (frame.hands[0].unwrap(), frame.hands[1].unwrap());
+    // The right hand's fingers are hidden (only the wrist seen).
+    let hidden = Hand {
+        tracked: 1 << HandJoint::Wrist as u32,
+        ..right
+    };
+    let together = TrackedFrame {
+        hands: [
+            Some(placed(&left, Vec3::new(-0.04, 1.2, -0.3), 1.0)),
+            Some(placed(&hidden, Vec3::new(0.04, 1.2, -0.3), 1.0)),
+        ],
+        ..TrackedFrame::default()
+    };
+    assert!(hands::counts(&together, HandSide::Right));
+    // The same hand alone, far from the other, is a guess to blend over.
+    let apart = TrackedFrame {
+        hands: [
+            Some(placed(&left, Vec3::new(-0.5, 1.2, -0.3), 1.0)),
+            Some(placed(&hidden, Vec3::new(0.5, 1.2, -0.3), 1.0)),
+        ],
+        ..TrackedFrame::default()
+    };
+    assert!(!hands::counts(&apart, HandSide::Right));
+    // Without its wrist seen it's lost even beside the other hand.
+    let mut lost = together.clone();
+    lost.hands[1].as_mut().unwrap().tracked = 0;
+    assert!(!hands::counts(&lost, HandSide::Right));
+}

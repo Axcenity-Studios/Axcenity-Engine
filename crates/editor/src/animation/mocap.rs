@@ -167,6 +167,8 @@ pub(super) struct Mocap {
     /// The live preview's calibration and the mirror through where the
     /// wearer stood for it.
     calibration: Option<(Calibration, Mirror)>,
+    /// The live calibration's hand scale is measured, not the body's.
+    hands_sized: bool,
     live: Vec<BoneTransform>,
     pub(super) recorded: Option<Recorded>,
     pub(super) name: String,
@@ -197,6 +199,7 @@ impl Default for Mocap {
             grip_name: "Grip".to_owned(),
             character: None,
             calibration: None,
+            hands_sized: false,
             live: Vec::new(),
             recorded: None,
             name: "Take".to_owned(),
@@ -368,6 +371,16 @@ impl Mocap {
         };
         if self.calibration.is_none() {
             self.calibration = calibrate(frame, solver, self.eye_height, self.mirror);
+            self.hands_sized = false;
+        }
+        // Size the hands from the first hand seen whole, so hands that
+        // meet on the wearer meet on the character.
+        if !self.hands_sized
+            && let Some((calibration, _)) = &mut self.calibration
+            && let Some(scale) = axcenity_xr::hand_scale(solver, std::slice::from_ref(frame))
+        {
+            calibration.hand_scale = scale;
+            self.hands_sized = true;
         }
         let Some((calibration, mirror)) = &self.calibration else {
             return;

@@ -209,8 +209,59 @@ impl Gap {
     }
 }
 
-/// Fills each stretch of `frames` where a hand isn't seen ([`Hand::trusted`]
-/// with every joint: run [`apply_locks`] first so locked fingers count):
+/// A hand's length, metres: from the wrist along the middle finger to its
+/// tip.
+pub fn hand_length(hand: &Hand) -> f32 {
+    use HandJoint::*;
+    [
+        Wrist,
+        MiddleProximal,
+        MiddleIntermediate,
+        MiddleDistal,
+        MiddleTip,
+    ]
+    .windows(2)
+    .map(|pair| hand.position(pair[0]).distance(hand.position(pair[1])))
+    .sum()
+}
+
+/// The wearer's hand length in a recording: the middle value over the
+/// hands seen whole (both sides). `None` without one.
+pub fn wearer_hand_length(frames: &[TrackedFrame]) -> Option<f32> {
+    let mut lengths: Vec<f32> = frames
+        .iter()
+        .flat_map(|frame| frame.hands.iter().flatten())
+        .filter(|hand| hand.tracked == ALL_JOINTS)
+        .map(hand_length)
+        .filter(|length| (0.08..0.35).contains(length))
+        .collect();
+    if lengths.is_empty() {
+        return None;
+    }
+    lengths.sort_by(f32::total_cmp);
+    Some(lengths[lengths.len() / 2])
+}
+
+/// Whether `frame`'s hand on `side` counts as there for gap filling. Apart
+/// from the other hand, it must be seen ([`Hand::trusted`]): a hand out of
+/// the cameras' view is the runtime's guess. Close to the other hand (a
+/// clap, interlaced fingers, a two-handed grip) one hand hides the other's
+/// fingers, and the runtime's estimate (what the headset draws) is better
+/// than blending, so a hand there counts if its wrist is seen.
+pub fn counts(frame: &TrackedFrame, side: HandSide) -> bool {
+    let Some(hand) = &frame.hands[side.index()] else {
+        return false;
+    };
+    if hand.trusted(ALL_JOINTS) {
+        return true;
+    }
+    let near = frame.hands[side.other().index()]
+        .is_some_and(|other| crate::solve::hands_apart(hand, &other) < crate::solve::HANDS_APART);
+    near && hand.is_tracked(HandJoint::Wrist)
+}
+
+/// Fills each stretch of `frames` where a hand doesn't [`count`](counts)
+/// (run [`apply_locks`] first so locked fingers count as seen):
 /// blended between the good hands on either side, each joint turning and
 /// moving with the wrist; at a take's start or end, the nearest good hand
 /// held. A filled hand is marked unseen. Returns the stretches, in order.
@@ -219,10 +270,7 @@ pub fn fill_gaps(frames: &mut [TrackedFrame]) -> Vec<Gap> {
     let mut gaps = Vec::new();
     for side in HandSide::BOTH {
         let s = side.index();
-        let good: Vec<bool> = frames
-            .iter()
-            .map(|frame| frame.hands[s].is_some_and(|hand| hand.trusted(ALL_JOINTS)))
-            .collect();
+        let good: Vec<bool> = frames.iter().map(|frame| counts(frame, side)).collect();
         if !good.contains(&true) {
             continue;
         }

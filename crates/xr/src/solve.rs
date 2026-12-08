@@ -46,6 +46,11 @@ pub struct Calibration {
     pub rig_origin: Vec3,
     /// The character's eye height over the wearer's.
     pub scale: f32,
+    /// The character's hand length over the wearer's. When the hands are
+    /// close (a clap, interlaced fingers, a two-handed grip), the space
+    /// between them is scaled by this rather than by height, so hands that
+    /// touch on the wearer touch on the character.
+    pub hand_scale: f32,
 }
 
 impl Calibration {
@@ -56,6 +61,7 @@ impl Calibration {
         origin: Vec3::ZERO,
         rig_origin: Vec3::ZERO,
         scale: 1.0,
+        hand_scale: 1.0,
     };
 
     /// From a frame of the wearer standing straight, looking ahead. `None`
@@ -79,6 +85,7 @@ impl Calibration {
             origin: Vec3::new(head.position.x, 0.0, head.position.z),
             rig_origin: Vec3::new(solver.eye.x, solver.floor, solver.eye.z),
             scale: (solver.eye.y - solver.floor) / eye_height,
+            hand_scale: (solver.eye.y - solver.floor) / eye_height,
         })
     }
 
@@ -101,6 +108,9 @@ struct StoredCalibration {
     origin: [f32; 3],
     rig_origin: [f32; 3],
     scale: f32,
+    /// Missing in takes from before hand sizing: the body's scale.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    hand_scale: Option<f32>,
 }
 
 impl From<Calibration> for StoredCalibration {
@@ -110,6 +120,7 @@ impl From<Calibration> for StoredCalibration {
             origin: calibration.origin.to_array(),
             rig_origin: calibration.rig_origin.to_array(),
             scale: calibration.scale,
+            hand_scale: Some(calibration.hand_scale),
         }
     }
 }
@@ -126,6 +137,7 @@ impl From<StoredCalibration> for Calibration {
             origin: Vec3::from_array(stored.origin),
             rig_origin: Vec3::from_array(stored.rig_origin),
             scale: stored.scale,
+            hand_scale: stored.hand_scale.unwrap_or(stored.scale),
         }
     }
 }
@@ -257,6 +269,30 @@ impl Solver {
         })
     }
 
+    /// The character's hand length at rest, metres: from the hand bone
+    /// along the middle finger to its tip (the last segment taken as long
+    /// as the one before when there's no tip bone).
+    pub fn hand_length(&self, side: HandSide) -> Option<f32> {
+        let hand = self.bone(match side {
+            HandSide::Left => HumanBone::LeftHand,
+            HandSide::Right => HumanBone::RightHand,
+        })?;
+        let middle = &self.fingers[side.index()][Digit::Middle as usize];
+        let at = |bone: usize| position(&self.rest_world, bone);
+        let [proximal, intermediate, distal] = middle.bones;
+        let (proximal, intermediate, distal) = (proximal?, intermediate?, distal?);
+        let last = match middle.ends[2] {
+            Some(tip) => at(tip).distance(at(distal)),
+            None => at(distal).distance(at(intermediate)),
+        };
+        Some(
+            at(hand).distance(at(proximal))
+                + at(proximal).distance(at(intermediate))
+                + at(intermediate).distance(at(distal))
+                + last,
+        )
+    }
+
     /// The rig it solves onto.
     pub fn rig(&self) -> &Rig {
         &self.rig
@@ -293,11 +329,14 @@ impl Solver {
                 }
             }
         }
+        let wrists = wrist_targets(&frame.hands, calibration);
         for side in HandSide::BOTH {
             let elbow = body.and_then(|body| self.tracked_elbow(body, side, calibration));
-            match &frame.hands[side.index()] {
-                Some(hand) => self.solve_arm(side, hand, elbow, calibration, pose),
-                None => {
+            match (&frame.hands[side.index()], wrists[side.index()]) {
+                (Some(hand), Some(wrist)) => {
+                    self.solve_arm(side, hand, wrist, elbow, calibration, pose)
+                }
+                _ => {
                     if let Some(body) = body {
                         self.reach_with_body(body, side, calibration, pose);
                     }
@@ -467,6 +506,7 @@ impl Solver {
         &self,
         side: HandSide,
         hand: &Hand,
+        wrist: Vec3,
         elbow: Option<Vec3>,
         calibration: &Calibration,
         pose: &mut [BoneTransform],
@@ -477,7 +517,6 @@ impl Solver {
         }) else {
             return;
         };
-        let wrist = calibration.point(hand.position(HandJoint::Wrist));
         self.reach_arm(side, wrist, elbow, pose);
 
         // The hand turns to the tracked palm.
@@ -731,6 +770,10 @@ pub(crate) fn hand_frame(
     (middle - wrist, back)
 }
 
+/// The tracked hand's frame (along the middle finger, out of the back of
+/// the hand), in file space: from the wrist joint's own turn, as the
+/// headset draws the hand, unless that disagrees with the knuckles by more
+/// than 35° (a runtime with other axes), then from the knuckles.
 fn tracked_hand_frame(
     hand: &Hand,
     side: HandSide,
@@ -744,7 +787,75 @@ fn tracked_hand_frame(
         at(HandJoint::LittleProximal),
         side,
     );
-    Some((along, back))
+    let wrist = hand.joint(HandJoint::Wrist).orientation;
+    let (turned_along, turned_back) = (
+        calibration.direction(wrist * Vec3::NEG_Z),
+        calibration.direction(wrist * Vec3::Y),
+    );
+    let agrees = |a: Vec3, b: Vec3| {
+        a.try_normalize()
+            .zip(b.try_normalize())
+            .is_some_and(|(a, b)| a.dot(b) > 35f32.to_radians().cos())
+    };
+    if hand.is_tracked(HandJoint::Wrist) && agrees(turned_along, along) && agrees(turned_back, back)
+    {
+        // The wrist's turn, with the knuckles' along direction: OpenXR's
+        // wrist points at the middle metacarpal, the rig's frame at the
+        // middle knuckle.
+        Some((along, turned_back))
+    } else {
+        Some((along, back))
+    }
+}
+
+/// How far apart two hands are at their closest joints, metres.
+pub(crate) fn hands_apart(a: &Hand, b: &Hand) -> f32 {
+    a.joints
+        .iter()
+        .flat_map(|p| {
+            b.joints
+                .iter()
+                .map(move |q| p.position.distance(q.position))
+        })
+        .fold(f32::INFINITY, f32::min)
+}
+
+/// Hands closer than this (closest joints, metres) keep the wearer's
+/// spacing at hand scale.
+pub(crate) const HANDS_TOUCH: f32 = 0.10;
+/// Hands further apart than this are placed at body scale.
+pub(crate) const HANDS_APART: f32 = 0.30;
+
+/// Where each wrist goes in file space. Apart, each is placed at body
+/// scale; as the hands come together their middle stays at body scale but
+/// the space between them goes to hand scale, so a clap, interlaced
+/// fingers or a two-handed grip meet on the character as on the wearer.
+pub(crate) fn wrist_targets(
+    hands: &[Option<Hand>; 2],
+    calibration: &Calibration,
+) -> [Option<Vec3>; 2] {
+    let at = |hand: &Option<Hand>| hand.map(|hand| hand.position(HandJoint::Wrist));
+    let placed = [
+        at(&hands[0]).map(|p| calibration.point(p)),
+        at(&hands[1]).map(|p| calibration.point(p)),
+    ];
+    let (Some(left), Some(right)) = (&hands[0], &hands[1]) else {
+        return placed;
+    };
+    let apart = hands_apart(left, right);
+    let t = ((HANDS_APART - apart) / (HANDS_APART - HANDS_TOUCH)).clamp(0.0, 1.0);
+    if t <= 0.0 {
+        return placed;
+    }
+    let t = t * t * (3.0 - 2.0 * t);
+    let (l, r) = (
+        left.position(HandJoint::Wrist),
+        right.position(HandJoint::Wrist),
+    );
+    let middle = calibration.point((l + r) * 0.5);
+    let scale = calibration.scale + (calibration.hand_scale - calibration.scale) * t;
+    let half = calibration.turn * ((r - l) * 0.5 * scale);
+    [Some(middle - half), Some(middle + half)]
 }
 
 pub(crate) fn position(world: &[Mat4], bone: usize) -> Vec3 {
