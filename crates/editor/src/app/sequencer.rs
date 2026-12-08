@@ -31,15 +31,8 @@ impl EditorApp {
             .map(axcenity_project::level_names)
             .unwrap_or_default();
         let presets = self.environment_presets.names(&self.assets).to_vec();
-        let picked = self.selected.and_then(|id| {
-            let instance = self.world.get(id)?;
-            Some(Picked {
-                id,
-                path: axcenity_anim::sequence::binding_path(&self.world, id)?,
-                tags: instance.tags().to_vec(),
-                name: instance.name().to_owned(),
-            })
-        });
+        let picked = self.selected.and_then(|id| Picked::of(&self.world, id));
+        let cameras = crate::sequencer::cameras_in(&self.world);
         let (position, orientation) = self.viewport.camera_view();
         let scene = SequencerScene {
             files: &files,
@@ -47,6 +40,7 @@ impl EditorApp {
             levels: &levels,
             presets: &presets,
             picked,
+            cameras: &cameras,
             world: &self.world,
             camera: (position, orientation),
             editable: folder.is_some() && !self.playing(),
@@ -59,6 +53,7 @@ impl EditorApp {
                 SequencerAction::New(name) => self.new_sequence(&name),
                 SequencerAction::Insert(path) => self.insert_sequence(&path),
                 SequencerAction::RenderMovie => self.open_render_movie(),
+                SequencerAction::NewCamera => self.new_sequence_camera(),
             }
         }
         self.flush_sequence(ui.ctx());
@@ -177,6 +172,31 @@ impl EditorApp {
             "Made the sequence `{path}`. Add camera cuts, sections and keys, then Insert puts \
              a Sequence that plays it in the World."
         ));
+    }
+
+    /// New camera from view: a Camera where the Scene view's camera is, in
+    /// the Workspace (one undo step, selected), given to the picked shot or
+    /// to a new shot at the playhead.
+    pub(in crate::app) fn new_sequence_camera(&mut self) {
+        if self.playing() || self.sequencer.doc.is_none() {
+            return;
+        }
+        let workspace = self.world.workspace();
+        self.insert(crate::tree::Insertable::Camera, Some(workspace));
+        let Some(path) = self
+            .selected
+            .filter(|&id| {
+                self.world
+                    .get(id)
+                    .is_some_and(|i| i.class() == ClassName::Camera)
+            })
+            .and_then(|id| axcenity_anim::sequence::binding_path(&self.world, id))
+        else {
+            return;
+        };
+        if let Some(doc) = &mut self.sequencer.doc {
+            doc.use_camera(path);
+        }
     }
 
     /// Puts a Sequence named after the file, playing it, in the Workspace.

@@ -41,7 +41,7 @@ use axcenity_anim::{
 };
 use axcenity_assets::Assets;
 use axcenity_audio::{GameAudio, Listener};
-use axcenity_core::{InstanceId, Vector3, World};
+use axcenity_core::{ClassName, InstanceId, Vector3, World};
 use eframe::egui;
 
 use crate::animation::object_preview::Focus;
@@ -138,6 +138,64 @@ pub struct Picked {
     /// Its tags, for binding by tag instead.
     pub tags: Vec<String>,
     pub name: String,
+    /// Its class, to tell a Camera (a shot) from a Sound or a part.
+    pub class: ClassName,
+}
+
+impl Picked {
+    /// What's selected, as the Sequencer binds it.
+    pub fn of(world: &World, id: InstanceId) -> Option<Self> {
+        let instance = world.get(id)?;
+        Some(Self {
+            id,
+            path: axcenity_anim::sequence::binding_path(world, id)?,
+            tags: instance.tags().to_vec(),
+            name: instance.name().to_owned(),
+            class: instance.class(),
+        })
+    }
+
+    /// Whether a camera shot can look through it: a Camera, or a Spline a
+    /// camera rides.
+    pub fn is_camera(&self) -> bool {
+        matches!(self.class, ClassName::Camera | ClassName::Spline)
+    }
+}
+
+/// A Camera (or a Spline a camera rides) in the world, for the shot picker.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CameraChoice {
+    pub id: InstanceId,
+    /// Its path binding.
+    pub path: String,
+    pub name: String,
+    pub spline: bool,
+}
+
+/// Every Camera and Spline in the Workspace, in tree order.
+pub fn cameras_in(world: &World) -> Vec<CameraChoice> {
+    world
+        .descendants(world.workspace())
+        .into_iter()
+        .filter_map(|id| {
+            let instance = world.get(id)?;
+            let spline = match instance.class() {
+                ClassName::Camera => false,
+                ClassName::Spline => true,
+                _ => return None,
+            };
+            // The Workspace's own CurrentCamera is the game's, not a shot.
+            if instance.class() == ClassName::Camera && instance.name() == "CurrentCamera" {
+                return None;
+            }
+            Some(CameraChoice {
+                id,
+                path: axcenity_anim::sequence::binding_path(world, id)?,
+                name: instance.name().to_owned(),
+                spline,
+            })
+        })
+        .collect()
 }
 
 /// What the tab is shown with.
@@ -152,6 +210,8 @@ pub struct SequencerScene<'a> {
     /// project's), for the Environment track's keys.
     pub presets: &'a [String],
     pub picked: Option<Picked>,
+    /// Every Camera and Spline in the world, for the shot picker.
+    pub cameras: &'a [CameraChoice],
     /// The world as the preview shows it now, to key what's picked.
     pub world: &'a World,
     /// The editor's fly camera, to key the sequence's own camera.
@@ -168,6 +228,9 @@ pub enum SequencerAction {
     Insert(String),
     /// Open the Render Movie window (`movie.rs`).
     RenderMovie,
+    /// Put a new Camera where the Scene view's camera is and give it the
+    /// shot: the picked shot's camera, or a new shot at the playhead.
+    NewCamera,
 }
 
 /// One open sequence.
@@ -193,6 +256,10 @@ pub struct SequenceDoc {
     pub view: Option<(f64, f64)>,
     /// Objects whose lanes are unfolded, a lane per property.
     pub folds: std::collections::BTreeSet<String>,
+    /// Picking a camera for a shot (its cut's id) in the Scene view or the
+    /// Explorer: what was selected when picking began, so the next Camera
+    /// selected is the pick.
+    pub picking: Option<(String, Option<InstanceId>)>,
 }
 
 impl SequenceDoc {
@@ -214,6 +281,7 @@ impl SequenceDoc {
             snap_edges: true,
             view: None,
             folds: Default::default(),
+            picking: None,
         }
     }
 
@@ -563,6 +631,18 @@ impl SequenceDoc {
         let section = Section { row, index };
         self.selected = Some(section);
         section
+    }
+
+    /// Gives the shot at the selected cut `camera` (a binding), or adds a
+    /// shot of it at the playhead when no shot is picked. Returns the shot.
+    pub fn use_camera(&mut self, camera: String) -> Section {
+        if let Some(section) = self.selected.filter(|s| s.row == Row::Camera)
+            && let Some(cut) = self.file.camera_cuts.get_mut(section.index)
+        {
+            cut.camera = camera;
+            return section;
+        }
+        self.add(Row::Camera, camera, "")
     }
 
     /// Whether sections of `row` can be cut in two. The sky's keys name
@@ -971,6 +1051,16 @@ impl Sequencer {
         let Some(doc) = &mut self.doc else {
             return actions;
         };
+        // Picking a shot's camera: the next Camera selected is it.
+        if let Some((cut, before)) = doc.picking.clone()
+            && let Some(picked) = scene.picked.as_ref().filter(|p| p.is_camera())
+            && Some(picked.id) != before
+        {
+            if let Some(shot) = doc.file.camera_cuts.iter_mut().find(|c| c.id == cut) {
+                shot.camera = picked.path.clone();
+            }
+            doc.picking = None;
+        }
         // What's picked is keyed as the preview shows it.
         let shown = self.preview.as_ref().map_or(scene.world, |p| &p.world);
         // Over the tab, its keys (below) are its own.
@@ -1040,7 +1130,7 @@ impl Sequencer {
                 |ui| {
                     egui::ScrollArea::vertical()
                         .id_salt("sequencer section settings scroll")
-                        .show(ui, |ui| section_inspector(ui, doc, scene))
+                        .show(ui, |ui| section_inspector(ui, doc, scene, &mut actions))
                 },
             );
             self.settings_closed = !panels.right;
@@ -1068,7 +1158,7 @@ impl Sequencer {
                 &mut actions,
             );
             ui.separator();
-            section_inspector(ui, doc, scene);
+            section_inspector(ui, doc, scene, &mut actions);
             ui.separator();
             keys_area(ui, doc, scene, shown);
         }
@@ -1169,7 +1259,8 @@ fn sections_area(
         ui.separator();
         add_menu(ui, doc, scene);
     });
-    lanes::show(ui, doc, range);
+    let shown = scene.world;
+    lanes::show(ui, doc, scene, shown, range, actions);
 }
 
 /// The Sequencer's keys in detail: the dope sheet and Curves over the
@@ -1418,6 +1509,104 @@ fn add_menu(ui: &mut egui::Ui, doc: &mut SequenceDoc, scene: &SequencerScene) {
     };
 }
 
+/// A shot's camera: a list of every Camera and Spline in the world, the
+/// camera's own moves, the selected one, picking one in the Scene view or
+/// the Explorer, and a new one where the Scene view's camera is.
+fn camera_rows(
+    ui: &mut egui::Ui,
+    cut: &mut CameraCut,
+    scene: &SequencerScene,
+    picking: &mut Option<(String, Option<InstanceId>)>,
+    actions: &mut Vec<SequencerAction>,
+) {
+    const OWN: &str = "The camera's own moves";
+    ui.label("Camera");
+    // Older files name the World by its old name, so match what the
+    // binding finds rather than its text.
+    let current = axcenity_anim::sequence::resolve_binding(scene.world, &cut.camera);
+    let is_current = |camera: &CameraChoice| current == Some(camera.id);
+    let shown = if cut.camera.is_empty() {
+        OWN.to_owned()
+    } else {
+        match scene.cameras.iter().find(|c| is_current(c)) {
+            Some(camera) => camera.name.clone(),
+            None => format!(
+                "{} {} (not found)",
+                icons::WARNING,
+                lanes::binding_label(&cut.camera)
+            ),
+        }
+    };
+    egui::ComboBox::from_id_salt("sequence shot camera")
+        .selected_text(shown)
+        .show_ui(ui, |ui| {
+            ui.selectable_value(&mut cut.camera, String::new(), OWN)
+                .on_hover_text("The moves Key camera keys (the Camera moves lane)");
+            if scene.cameras.is_empty() {
+                ui.weak("No Cameras in the Workspace yet");
+            }
+            for camera in scene.cameras {
+                let icon = if camera.spline {
+                    icons::PATH
+                } else {
+                    icons::VIDEO_CAMERA
+                };
+                if ui
+                    .selectable_label(is_current(camera), theme::with_icon(icon, &camera.name))
+                    .on_hover_text(&camera.path)
+                    .clicked()
+                {
+                    cut.camera = camera.path.clone();
+                }
+            }
+        })
+        .response
+        .on_hover_text("Every Camera in the game, and Splines a camera can ride");
+    ui.end_row();
+    ui.label("");
+    ui.horizontal_wrapped(|ui| {
+        let selected = scene.picked.as_ref().filter(|p| p.is_camera());
+        if ui
+            .add_enabled(selected.is_some(), egui::Button::new("Use selected"))
+            .on_hover_text("The Camera selected in the Explorer or the Scene view")
+            .on_disabled_hover_text("Select a Camera in the Explorer or the Scene view first")
+            .clicked()
+            && let Some(picked) = selected
+        {
+            cut.camera = picked.path.clone();
+        }
+        let mut on = picking.as_ref().is_some_and(|(id, _)| *id == cut.id);
+        if ui
+            .toggle_value(&mut on, theme::with_icon(icons::CURSOR_CLICK, "Pick"))
+            .on_hover_text("Then click a Camera in the Scene view or the Explorer")
+            .changed()
+        {
+            *picking = on.then(|| (cut.id.clone(), scene.picked.as_ref().map(|p| p.id)));
+        }
+        if ui
+            .button(theme::with_icon(icons::PLUS, "New camera from view"))
+            .on_hover_text(
+                "Put a new Camera where the Scene view's camera is (turn Preview off to aim it) \
+                 and use it for this shot",
+            )
+            .clicked()
+        {
+            actions.push(SequencerAction::NewCamera);
+        }
+    });
+    ui.end_row();
+    ui.label("");
+    if picking.as_ref().is_some_and(|(id, _)| *id == cut.id) {
+        ui.colored_label(
+            theme::palette(ui.ctx()).accent_text,
+            "Click a Camera in the Scene view or the Explorer",
+        );
+    } else {
+        ui.weak("Or drag a Camera from the Explorer onto the Camera lane");
+    }
+    ui.end_row();
+}
+
 /// How long a transition is when one is first picked, in seconds.
 const NEW_TRANSITION: f64 = 1.0;
 
@@ -1624,7 +1813,12 @@ fn clock_label(turn: ClockTurn) -> &'static str {
 }
 
 /// The selected section's settings.
-fn section_inspector(ui: &mut egui::Ui, doc: &mut SequenceDoc, scene: &SequencerScene) {
+fn section_inspector(
+    ui: &mut egui::Ui,
+    doc: &mut SequenceDoc,
+    scene: &SequencerScene,
+    actions: &mut Vec<SequencerAction>,
+) {
     let Some(section) = doc.selected else {
         ui.weak("Pick a section to set it, or drag it to move it.");
         return;
@@ -1680,15 +1874,13 @@ fn section_inspector(ui: &mut egui::Ui, doc: &mut SequenceDoc, scene: &Sequencer
         if !section.row.is_point() {
             seconds(ui, "End", &mut end);
         }
+        let picking = &mut doc.picking;
         let f = &mut doc.file;
         let i = section.index;
         match section.row {
             Row::Camera => {
                 if let Some(cut) = f.camera_cuts.get_mut(i) {
-                    binding(ui, "Camera", &mut cut.camera);
-                    ui.label("");
-                    ui.weak("Empty: the sequence's own camera keys");
-                    ui.end_row();
+                    camera_rows(ui, cut, scene, picking, actions);
                     transition_rows(ui, &mut cut.transition);
                 }
             }

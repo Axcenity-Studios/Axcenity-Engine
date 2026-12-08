@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Pick a shot's camera from the scene in the Sequencer"
+details = "A camera shot's settings now list every Camera (and camera Spline) in the World by name. Use selected takes the Camera selected in the Explorer or the Scene view, Pick waits for the next one you click, and New camera from view puts a Camera where the Scene view is looking and uses it. Drag a Camera from the Explorer onto the timeline to cut to it there; a Sound dragged in plays from there and anything else is keyed there. Right-click an empty stretch of the Camera lane to cut to any camera."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

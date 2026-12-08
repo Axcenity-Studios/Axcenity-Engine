@@ -343,12 +343,7 @@ fn the_sequencer_keys_the_sky_and_what_is_under_lighting() {
         for (name, value) in set {
             app.world.set_property(id, name, value.clone()).unwrap();
         }
-        let picked = crate::sequencer::Picked {
-            id,
-            path: axcenity_anim::sequence::binding_path(&app.world, id).unwrap(),
-            tags: Vec::new(),
-            name: app.world.get(id).unwrap().name().to_owned(),
-        };
+        let picked = crate::sequencer::Picked::of(&app.world, id).unwrap();
         let focus =
             crate::sequencer::picked_focus(&app.world, &picked, false).expect("something to key");
         let doc = app.sequencer.doc.as_mut().unwrap();
@@ -460,5 +455,125 @@ fn the_sequencer_keys_the_sky_and_what_is_under_lighting() {
     let focus = world.find_first_child(world.lighting(), "Focus").unwrap();
     assert_eq!(read(focus, "FocusDistance"), Some(number(25.0)));
     assert_eq!(read(world.workspace(), "GlobalWind"), Some(wind(10.0)));
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_shots_camera_is_picked_from_the_list_the_explorer_or_a_new_one_from_view() {
+    let folder = copy_of_example("cutscene", "sequencer-camera-pick");
+    let mut app = EditorApp::new(Some(&folder));
+    app.open_sequence(INTRO);
+    let ctx = crate::theme::test_context();
+    let tab = |app: &mut EditorApp| {
+        texts(&ctx, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| app.sequencer_pane(ui));
+        })
+    };
+    let find = |app: &EditorApp, name: &str| {
+        app.world
+            .find_first_child(app.world.workspace(), name)
+            .unwrap()
+    };
+    let camera = |app: &EditorApp, index: usize| {
+        app.sequencer.doc.as_ref().unwrap().file.camera_cuts[index]
+            .camera
+            .clone()
+    };
+    // The example's two Cameras are the shots to pick from.
+    let cameras = crate::sequencer::cameras_in(&app.world);
+    let names: Vec<_> = cameras.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(names, ["ShotWide", "ShotDoor"]);
+    assert_eq!(cameras[1].path, "World/ShotDoor");
+
+    // The first shot, picked: its camera by name, and the ways to change it.
+    let first = Section {
+        row: Row::Camera,
+        index: 0,
+    };
+    app.sequencer.doc.as_mut().unwrap().selected = Some(first);
+    let shown = tab(&mut app);
+    for part in ["ShotWide", "Use selected", "Pick", "New camera from view"] {
+        assert!(has(&shown, part), "{part}: {shown:?}");
+    }
+    assert!(has(&shown, "drag a Camera from the Explorer"), "{shown:?}");
+    // Its file says "Workspace/ShotWide", the World's old name: still found.
+    assert!(!has(&shown, "not found"), "{shown:?}");
+    if let Some(snapshots) = std::env::var_os("AXCENITY_SNAPSHOTS").map(PathBuf::from) {
+        crate::snapshot::snapshot(
+            &snapshots.join("sequencer-camera-pick.png"),
+            egui::vec2(1200.0, 700.0),
+            vec![Vec::new(); 3],
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.sequencer_pane(ui));
+            },
+        );
+    }
+
+    // Pick: the next Camera selected (in the Explorer or the Scene view)
+    // is the shot's; selecting something else first changes nothing.
+    let id = app.sequencer.doc.as_ref().unwrap().file.camera_cuts[0]
+        .id
+        .clone();
+    app.sequencer.doc.as_mut().unwrap().picking = Some((id, None));
+    let shown = tab(&mut app);
+    assert!(has(&shown, "Click a Camera in the Scene view"), "{shown:?}");
+    app.selected = Some(find(&app, "Door"));
+    tab(&mut app);
+    assert_eq!(camera(&app, 0), "Workspace/ShotWide");
+    app.selected = Some(find(&app, "ShotDoor"));
+    tab(&mut app);
+    assert_eq!(camera(&app, 0), "World/ShotDoor");
+    assert!(app.sequencer.doc.as_ref().unwrap().picking.is_none());
+
+    // New camera from view: a Camera in the Workspace, used for the shot.
+    app.new_sequence_camera();
+    let made = camera(&app, 0);
+    assert!(made.starts_with("World/"), "{made}");
+    assert!(
+        !["World/ShotWide", "World/ShotDoor"].contains(&made.as_str()),
+        "{made}"
+    );
+    assert_eq!(crate::sequencer::cameras_in(&app.world).len(), 3);
+
+    // Dropped from the Explorer: a Camera on the timeline is a new shot
+    // there, a Sound plays from there, and anything else is keyed there.
+    let scene_world = app.world.clone();
+    let door = find(&app, "Door");
+    let sound = scene_world
+        .descendants(scene_world.workspace())
+        .into_iter()
+        .find(|&id| scene_world.get(id).unwrap().class() == ClassName::Sound)
+        .unwrap();
+    let wide = find(&app, "ShotWide");
+    let doc = app.sequencer.doc.as_mut().unwrap();
+    let shots = doc.file.camera_cuts.len();
+    let audio = doc.file.audio.len();
+    let empty: [String; 0] = [];
+    let scene = crate::sequencer::SequencerScene {
+        files: &empty,
+        clips: &empty,
+        levels: &empty,
+        presets: &empty,
+        picked: None,
+        cameras: &[],
+        world: &scene_world,
+        camera: (Vector3::default(), Vector3::default()),
+        editable: true,
+    };
+    crate::sequencer::lanes::dropped(doc, &scene, &scene_world, wide, 9.5);
+    assert_eq!(doc.file.camera_cuts.len(), shots + 1);
+    assert_eq!(doc.keys.playhead, 9.5);
+    assert!(
+        doc.file
+            .camera_cuts
+            .iter()
+            .any(|c| c.camera == "World/ShotWide" && c.time == 9.5)
+    );
+    crate::sequencer::lanes::dropped(doc, &scene, &scene_world, sound, 2.0);
+    assert_eq!(doc.file.audio.len(), audio + 1);
+    assert_eq!(doc.keys.playhead, 2.0);
+    let tracks = doc.keys.file.tracks.len();
+    crate::sequencer::lanes::dropped(doc, &scene, &scene_world, door, 3.0);
+    assert!(doc.keys.file.tracks.len() > tracks, "the door is keyed");
     let _ = std::fs::remove_dir_all(&folder);
 }
