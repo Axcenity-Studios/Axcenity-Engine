@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "player"
+title = "VR: a game's scene in the headset (axcenity-player --vr)"
+details = "Start the player with --vr and the game is drawn in your VR headset through the system's OpenXR runtime (WiVRn, SteamVR, Meta Horizon Link) on Windows and Linux, at real-world scale with head tracking; the window shows what the left eye sees. You start where the game's camera is and can still move with the keyboard. This is the first step of VR play: hands, controllers, teleport and smooth movement, game UI in the headset, Play in VR from the editor and VR in built games follow. Until then temporal anti-aliasing, motion blur, screen-space reflections and ray tracing are off in the headset, and screen UI isn't shown there."
+features = ["player.standalone"]
+fixes = []
+introduces_issues = []
+prs = [882]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
