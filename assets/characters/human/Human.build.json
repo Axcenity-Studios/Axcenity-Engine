@@ -629,9 +629,9 @@
    0.09523
   ],
   "LeftIndexProximal": [
-   0.63123,
-   0.93798,
-   0.05551
+   0.62562,
+   0.94956,
+   0.0526
   ],
   "LeftIndexIntermediate": [
    0.64342,
@@ -644,9 +644,9 @@
    0.06618
   ],
   "LeftMiddleProximal": [
-   0.63548,
-   0.93975,
-   0.02661
+   0.63182,
+   0.94873,
+   0.02714
   ],
   "LeftMiddleIntermediate": [
    0.64955,
@@ -659,9 +659,9 @@
    0.02483
   ],
   "LeftRingProximal": [
-   0.63216,
-   0.94337,
-   0.00465
+   0.62794,
+   0.95307,
+   0.0071
   ],
   "LeftRingIntermediate": [
    0.64494,
@@ -674,9 +674,9 @@
    -0.00658
   ],
   "LeftLittleProximal": [
-   0.62147,
-   0.94604,
-   -0.01641
+   0.61831,
+   0.95581,
+   -0.01288
   ],
   "LeftLittleIntermediate": [
    0.62833,
@@ -749,9 +749,9 @@
    0.09523
   ],
   "RightIndexProximal": [
-   -0.63123,
-   0.93798,
-   0.05551
+   -0.62562,
+   0.94956,
+   0.0526
   ],
   "RightIndexIntermediate": [
    -0.64342,
@@ -764,9 +764,9 @@
    0.06618
   ],
   "RightMiddleProximal": [
-   -0.63548,
-   0.93975,
-   0.02661
+   -0.63182,
+   0.94873,
+   0.02714
   ],
   "RightMiddleIntermediate": [
    -0.64955,
@@ -779,9 +779,9 @@
    0.02483
   ],
   "RightRingProximal": [
-   -0.63216,
-   0.94337,
-   0.00465
+   -0.62794,
+   0.95307,
+   0.0071
   ],
   "RightRingIntermediate": [
    -0.64494,
@@ -794,9 +794,9 @@
    -0.00658
   ],
   "RightLittleProximal": [
-   -0.62147,
-   0.94604,
-   -0.01641
+   -0.61831,
+   0.95581,
+   -0.01288
   ],
   "RightLittleIntermediate": [
    -0.62833,
@@ -10231,5 +10231,24 @@
   "Skin",
   "Teeth",
   "Tongue"
- ]
+ ],
+ "knuckles": {
+  "version": 1,
+  "extend": {
+   "Index": 0.46,
+   "Middle": 0.26,
+   "Ring": 0.33,
+   "Little": 0.46
+  },
+  "moved_mm": {
+   "LeftIndexProximal": 13.19,
+   "LeftMiddleProximal": 9.71,
+   "LeftRingProximal": 10.86,
+   "LeftLittleProximal": 10.86,
+   "RightIndexProximal": 13.19,
+   "RightMiddleProximal": 9.71,
+   "RightRingProximal": 10.86,
+   "RightLittleProximal": 10.86
+  }
+ }
 }
