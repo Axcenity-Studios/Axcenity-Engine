@@ -310,6 +310,58 @@ fn screen_points_and_rays_meet_in_the_middle_and_points_behind_are_off_screen() 
 }
 
 #[test]
+fn a_rolled_camera_tilts_the_picture_and_its_screen_points_and_rays_with_it() {
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    runtime.set_viewport_size(800.0, 600.0);
+    runtime.set_camera(HOST);
+    start(
+        &mut runtime,
+        &mut world,
+        r#"
+        local camera = world.CurrentCamera
+        camera.CameraType = Enum.CameraType.Scriptable
+        camera.Position = Vector3.new(0, 5, 10)
+        camera.Orientation = Vector3.new(0, 0, 90)
+        -- A quarter turn round the line of sight: what's above the middle
+        -- of the view in the world shows to its right.
+        local at = camera:WorldToScreenPoint(Vector3.new(0, 6, 0))
+        print(math.round(at.X * 10) / 10, at.Y, at.Z)
+        local ray = camera:ScreenPointToRay(at.X, at.Y)
+        local there = ray.Origin + ray.Direction * (10 / -ray.Direction.Z)
+        print(math.round(there.X * 1000) / 1000, math.round(there.Y * 1000) / 1000)
+        -- Without a roll, it shows above the middle as before.
+        camera.Orientation = Vector3.new(0, 0, 0)
+        local level = camera:WorldToScreenPoint(Vector3.new(0, 6, 0))
+        print(level.X, math.round(level.Y * 10) / 10)
+        camera.Orientation = Vector3.new(0, 0, 90)
+        "#,
+    );
+    // One unit at ten away is 300 / (10 tan 25°) = 64.3 pixels.
+    assert_eq!(lines(&mut runtime), ["464.3	300	10", "0	6", "400	235.7"]);
+
+    let game = runtime.step_camera(&world, FRAME);
+    let view = game.view(HOST);
+    let up = view.up().expect("a rolled camera has its own up");
+    assert!(
+        (up - glam::Vec3::NEG_X).length() < 1e-4,
+        "rolled a quarter turn, up is -X: {up}"
+    );
+    assert_eq!(view.render_view().up, Some(up));
+    // Where it looks is unchanged: the roll is only round that line.
+    let camera = view.render_camera();
+    assert!((camera.look_at - camera.position - glam::Vec3::NEG_Z).length() < 1e-4);
+
+    // A camera that isn't rolled draws exactly as it always did.
+    let level = CameraView {
+        orientation: Vector3::new(-20.0, 35.0, 0.0),
+        ..view
+    };
+    assert_eq!(level.up(), None);
+    assert_eq!(level.render_view(), axcenity_render_types::View::default());
+}
+
+#[test]
 fn the_mouse_is_only_on_the_players_side() {
     let mut world = World::new();
     let mut runtime = ScriptRuntime::new();

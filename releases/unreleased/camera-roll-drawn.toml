@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "scripting"
+title = "A camera can roll"
+details = "`workspace.CurrentCamera`'s roll (`Orientation.Z`, or a rolled `Transform`) now tilts the picture round the line of sight, in the game, in the editor's Play and in movies, so a view can lean like a body camera or a tilted head. `ScreenPointToRay` and `WorldToScreenPoint` follow the roll. A camera that isn't rolled looks exactly as before; a camera transform tweened between two views can now show the slight roll it passes through. BillboardGuis and ProximityPrompts are still placed for the level view."
+features = []
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
