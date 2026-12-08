@@ -404,8 +404,8 @@ impl PropertyDoc {
     /// What an empty dope sheet or Curves view says to do first.
     pub fn empty_hint(&self) -> &'static str {
         if self.sequence {
-            "No tracks yet: with Preview off, select something in the Scene view, move it, and \
-             press K. Key camera keys the view."
+            "No tracks yet: select something in the Scene view, move it, and press K (or turn \
+             on Record to key as you go). Key camera keys the view."
         } else if self.recording {
             "No tracks yet: select something in the preview and move it. Auto Key keys it."
         } else {

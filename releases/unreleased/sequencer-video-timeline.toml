@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "The Sequencer's timeline works like a video editor's"
+details = "The Sequencer now shows a lane per track, with its name on the left and its clips under one playhead: camera shots, subtitles, each object's keys (unfold for a lane per property), animation clips, sounds, fades, letterbox, the sky and levels. Drag clips to move them and their ends to trim them; drags snap to the playhead, clip ends and keys (hold Alt to place freely). Cut splits a clip where you click, and C splits the selected clip at the playhead; animation clips and sounds carry on where the first half stopped. Ctrl+wheel zooms the timeline, Shift+wheel moves along it. Opening the Sequencer in the Animation tab and in its own tab at once no longer shows red duplicate-ID warnings."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = [877]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

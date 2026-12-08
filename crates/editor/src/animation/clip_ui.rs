@@ -1189,13 +1189,18 @@ impl AnimationStudio {
         project: &Path,
         output: &mut Output,
     ) -> Option<ClipAsk> {
+        // A linked clip's own settings (Start, End, Trim a copy) come
+        // first; posing its free bones comes after.
+        if let Some(Clip::Take(doc)) = &mut self.clip.doc {
+            let ask = doc.inspector(ui);
+            self.clip.retarget.show(ui, doc, assets, project, output);
+            ui.separator();
+            self.posing_sections(ui, assets, project);
+            return ask;
+        }
         self.posing_sections(ui, assets, project);
         match &mut self.clip.doc {
-            Some(Clip::Take(doc)) => {
-                let ask = doc.inspector(ui);
-                self.clip.retarget.show(ui, doc, assets, project, output);
-                ask
-            }
+            Some(Clip::Take(_)) => None,
             Some(Clip::Property(doc)) => {
                 let rename = doc.inspector(ui, self.clip.objects.root_name());
                 doc.cleanup_section(ui, &assets.rig_definitions());

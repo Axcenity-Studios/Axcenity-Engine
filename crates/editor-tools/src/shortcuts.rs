@@ -273,6 +273,8 @@ pub enum Action {
     ChildBone,
     /// + Key Pose: key everything the clip animates at the playhead.
     KeyPose,
+    /// The Sequencer's Cut: the selected clip in two at the playhead.
+    CutAtPlayhead,
     /// Select every key of the open clip.
     SelectAllKeys,
 
@@ -444,6 +446,7 @@ impl Action {
             ParentBone,
             ChildBone,
             KeyPose,
+            CutAtPlayhead,
             SelectAllKeys,
             DeleteNodes,
             DuplicateNodes,
@@ -658,6 +661,7 @@ impl Action {
             ParentBone => keys![NONE OpenBracket],
             ChildBone => keys![NONE CloseBracket],
             KeyPose => keys![SHIFT K],
+            CutAtPlayhead => keys![NONE C],
             SelectAllKeys => keys![CMD A],
 
             DeleteNodes => keys![NONE Delete, NONE Backspace],
@@ -772,9 +776,8 @@ impl Action {
             PlayPause | PreviousFrame | NextFrame | PreviousFrames | NextFrames | ClipStart
             | ClipEnd | PlayBackwards | LoopPlayback | MarkIn | MarkOut | ClearRange
             | PreviousEdit | NextEdit | KeySelected | DeleteKeys | CopyKeys | CutKeys
-            | PasteKeys | FrameCurves | ParentBone | ChildBone | KeyPose | SelectAllKeys => {
-                Context::Animation
-            }
+            | PasteKeys | FrameCurves | ParentBone | ChildBone | KeyPose | CutAtPlayhead
+            | SelectAllKeys => Context::Animation,
             DeleteNodes | DuplicateNodes | SelectAllNodes | ClearNodeSelection | FrameNodes
             | SearchNodes => Context::Graphs,
             AddToSelection | BoxSelect | Nudge | NudgeTen | CopyElements | PasteElements | Bold
@@ -868,6 +871,7 @@ impl Action {
             ParentBone => "Pick the bone above the picked one",
             ChildBone => "Pick the first bone under the picked one",
             KeyPose => "Key the whole pose at the playhead (+ Key Pose)",
+            CutAtPlayhead => "Cut the selected clip in two at the playhead (Sequencer)",
             SelectAllKeys => "Select every key of the clip",
             DeleteNodes => "Delete the selected nodes",
             DuplicateNodes => "Duplicate the selected nodes",
