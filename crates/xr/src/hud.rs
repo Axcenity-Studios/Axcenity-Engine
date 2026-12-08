@@ -8,6 +8,8 @@
 //! sits just over the palm, facing the eyes; the other hand's index
 //! fingertip presses its buttons ([`controls`](crate::controls)).
 
+use std::sync::Arc;
+
 use ab_glyph::{Font, FontRef, PxScale, ScaleFont, point};
 use glam::{Mat3, Quat, Vec2, Vec3};
 
@@ -30,6 +32,27 @@ impl Image {
             pixels: vec![0; (width * height * 4) as usize],
         }
     }
+}
+
+/// A picture shown on the panel (the character as the editor draws it).
+/// Pictures compare by which picture they are, not pixel by pixel.
+#[derive(Clone, Debug)]
+pub struct Picture(pub Arc<Image>);
+
+impl PartialEq for Picture {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+/// One hand's grip lock, as the panel shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LockLamp {
+    /// "Left hand".
+    pub hand: String,
+    pub locked: bool,
+    /// A pinch is locking (or unlocking) it: how far, 0 to 1.
+    pub changing: Option<f32>,
 }
 
 /// How the panel's headline reads.
@@ -69,13 +92,20 @@ pub struct PanelView {
     pub detail: String,
     /// Tracked parts, each with its light.
     pub lights: Vec<(String, Light)>,
-    /// Settings that are on, such as "Mirror" or "Left grip locked".
+    /// Each hand's grip lock.
+    pub locks: Vec<LockLamp>,
+    /// Settings that are on, such as "Mirror".
     pub flags: Vec<String>,
     /// How to work it from here, a line each.
     pub hints: Vec<String>,
     /// The character from the front as lines, both ends in 0..1 (x to the
-    /// right, y up).
+    /// right, y up): shown when there's no [`body`](Self::body) picture.
     pub figure: Vec<[Vec2; 2]>,
+    /// The character's hands seen from its eyes, [`HANDS_PICTURE`] pixels.
+    pub hands: Option<Picture>,
+    /// The character's whole body from the front, as in a mirror,
+    /// [`BODY_PICTURE`] pixels.
+    pub body: Option<Picture>,
 }
 
 /// One wrist-menu button.
@@ -97,9 +127,21 @@ pub struct MenuView {
 }
 
 /// The panel's picture size, pixels.
-pub const PANEL_PIXELS: [u32; 2] = [1024, 576];
-/// The panel's size in the headset, metres.
-pub const PANEL_SIZE: Vec2 = Vec2::new(0.48, 0.27);
+pub const PANEL_PIXELS: [u32; 2] = [1400, 640];
+/// The panel's size in the headset, metres (about 2,130 pixels a metre).
+pub const PANEL_SIZE: Vec2 = Vec2::new(0.656, 0.30);
+/// The text's width on the panel, pixels: the pictures are to its right.
+const TEXT_WIDTH: f32 = 600.0;
+/// The size of the panel's picture of the hands, pixels.
+pub const HANDS_PICTURE: [u32; 2] = [480, 600];
+/// The size of the panel's picture of the whole body, pixels.
+pub const BODY_PICTURE: [u32; 2] = [280, 600];
+/// A lock badge's picture size, pixels.
+pub const BADGE_PIXELS: [u32; 2] = [160, 160];
+/// A lock badge's size in the headset, metres.
+pub const BADGE_SIZE: Vec2 = Vec2::new(0.045, 0.045);
+/// How far above the palm a lock badge floats, metres.
+const BADGE_OVER_HAND: f32 = 0.09;
 /// The wrist menu's picture size, pixels.
 pub const MENU_PIXELS: [u32; 2] = [512, 384];
 /// The wrist menu's size in the headset, metres.
@@ -131,6 +173,8 @@ const AMBER: [u8; 4] = [236, 172, 48, 255];
 const GREEN: [u8; 4] = [80, 200, 110, 255];
 const GREY: [u8; 4] = [96, 100, 108, 255];
 const FIGURE: [u8; 4] = [130, 190, 255, 255];
+const LOCKED: [u8; 4] = [90, 170, 255, 255];
+const SLOT: [u8; 4] = [34, 37, 43, 255];
 
 fn font() -> FontRef<'static> {
     // Inter (SIL Open Font License), the editor's own font.
@@ -138,12 +182,14 @@ fn font() -> FontRef<'static> {
         .expect("Inter is a valid font")
 }
 
-/// The status panel's picture.
+/// The status panel's picture: text on the left, the character on the
+/// right (its hands from its eyes and its body as in a mirror, or the
+/// line figure until those are drawn).
 pub fn draw_panel(view: &PanelView) -> Image {
     let mut canvas = Canvas::new(PANEL_PIXELS[0], PANEL_PIXELS[1]);
     let (w, h) = (canvas.width(), canvas.height());
     canvas.rounded_rect(0.0, 0.0, w, h, 28.0, BACKGROUND);
-    let figure_left = w - 260.0;
+    let right = TEXT_WIDTH - 20.0;
     let tone = match view.tone {
         Tone::Normal => TEXT,
         Tone::Recording => RED,
@@ -155,60 +201,156 @@ pub fn draw_panel(view: &PanelView) -> Image {
         canvas.circle(58.0, 70.0, 16.0, RED);
         x = 90.0;
     }
-    canvas.text(x, 92.0, 56.0, &view.title, tone, figure_left - x - 20.0);
-    canvas.text(40.0, 148.0, 32.0, &view.detail, WEAK, figure_left - 60.0);
+    canvas.text(x, 92.0, 56.0, &view.title, tone, right - x);
+    canvas.text(40.0, 148.0, 30.0, &view.detail, WEAK, right - 40.0);
 
     // The tracked parts, a light each.
     let mut x = 40.0;
-    let mut y = 214.0;
+    let mut y = 210.0;
     for (name, light) in &view.lights {
         let colour = match light {
             Light::Seen => GREEN,
             Light::Guessed => AMBER,
             Light::Off => GREY,
         };
-        let width = canvas.measure(30.0, name) + 70.0;
-        if x + width > figure_left && x > 40.0 {
+        let width = canvas.measure(28.0, name) + 62.0;
+        if x + width > right && x > 40.0 {
             x = 40.0;
-            y += 46.0;
+            y += 42.0;
         }
-        canvas.circle(x + 12.0, y - 10.0, 11.0, colour);
-        canvas.text(x + 32.0, y, 30.0, name, TEXT, width);
+        canvas.circle(x + 11.0, y - 9.0, 10.0, colour);
+        canvas.text(x + 30.0, y, 28.0, name, TEXT, width);
         x += width;
+    }
+
+    // Each hand's grip lock: a padlock, and a filling bar while a pinch
+    // is locking or unlocking it.
+    for lock in &view.locks {
+        y += 56.0;
+        let (words, colour) = match (lock.changing, lock.locked) {
+            (Some(_), false) => (format!("Locking {}…", lower(&lock.hand)), AMBER),
+            (Some(_), true) => (format!("Unlocking {}…", lower(&lock.hand)), AMBER),
+            (None, true) => (format!("{} locked", lock.hand), LOCKED),
+            (None, false) => (format!("{} free", lock.hand), WEAK),
+        };
+        canvas.padlock(58.0, y - 12.0, 34.0, lock.locked, colour);
+        canvas.text(92.0, y, 30.0, &words, colour, right - 92.0);
+        if let Some(progress) = lock.changing {
+            let width = right - 92.0;
+            canvas.rounded_rect(92.0, y + 10.0, width, 8.0, 4.0, GREY);
+            canvas.rounded_rect(
+                92.0,
+                y + 10.0,
+                width * progress.clamp(0.0, 1.0),
+                8.0,
+                4.0,
+                AMBER,
+            );
+        }
     }
     if !view.flags.is_empty() {
         y += 52.0;
         canvas.text(
             40.0,
             y,
-            30.0,
+            28.0,
             &view.flags.join("  ·  "),
             [140, 196, 255, 255],
-            figure_left - 60.0,
+            right - 40.0,
         );
     }
 
-    // How to work it, at the bottom.
-    let mut y = h - 30.0 - 40.0 * (view.hints.len().saturating_sub(1)) as f32;
-    for hint in &view.hints {
-        canvas.text(40.0, y, 28.0, hint, WEAK, w - 80.0);
-        y += 40.0;
+    // How to work it, at the bottom, wrapped to the text's width.
+    let lines: Vec<String> = view
+        .hints
+        .iter()
+        .flat_map(|hint| canvas.wrap(24.0, hint, right - 40.0))
+        .collect();
+    let mut y = h - 28.0 - 32.0 * lines.len().saturating_sub(1) as f32;
+    for line in &lines {
+        canvas.text(40.0, y, 24.0, line, WEAK, right - 40.0);
+        y += 32.0;
     }
 
     // The character, on the right.
-    let box_min = Vec2::new(figure_left + 20.0, 40.0);
-    let box_size = Vec2::new(200.0, h - 200.0);
-    for [a, b] in &view.figure {
-        let at = |p: Vec2| box_min + Vec2::new(p.x, 1.0 - p.y) * box_size;
-        canvas.line(at(*a), at(*b), 5.0, FIGURE);
+    let [hw, hh] = HANDS_PICTURE.map(|n| n as f32);
+    let [bw, bh] = BODY_PICTURE.map(|n| n as f32);
+    let (hands_x, body_x, top) = (TEXT_WIDTH + 10.0, TEXT_WIDTH + hw + 20.0, 20.0);
+    match &view.hands {
+        Some(Picture(image)) => canvas.picture(hands_x, top, image, 18.0),
+        None => {
+            canvas.rounded_rect(hands_x, top, hw, hh, 18.0, SLOT);
+            canvas.text(
+                hands_x + 24.0,
+                top + hh / 2.0,
+                26.0,
+                "Hands from its eyes",
+                GREY,
+                hw - 48.0,
+            );
+        }
+    }
+    match &view.body {
+        Some(Picture(image)) => canvas.picture(body_x, top, image, 18.0),
+        None => {
+            canvas.rounded_rect(body_x, top, bw, bh, 18.0, SLOT);
+            let box_min = Vec2::new(body_x + 20.0, top + 20.0);
+            let box_size = Vec2::new(bw - 40.0, bh - 40.0);
+            for [a, b] in &view.figure {
+                let at = |p: Vec2| box_min + Vec2::new(p.x, 1.0 - p.y) * box_size;
+                canvas.line(at(*a), at(*b), 5.0, FIGURE);
+            }
+        }
+    }
+    for (x, label) in [(hands_x, "Hands"), (body_x, "Mirror")] {
+        let width = canvas.measure(22.0, label) + 20.0;
+        canvas.rounded_rect(x + 10.0, top + 10.0, width, 32.0, 10.0, [0, 0, 0, 150]);
+        canvas.text(x + 20.0, top + 34.0, 22.0, label, TEXT, width);
     }
 
     if let Some(big) = &view.big {
         let size = 220.0;
         let width = canvas.measure(size, big);
+        canvas.circle(w / 2.0, h / 2.0, 150.0, [0, 0, 0, 170]);
         canvas.text((w - width) / 2.0, h / 2.0 + 80.0, size, big, TEXT, w);
     }
     canvas.image
+}
+
+/// `hand` ("Left hand") in a sentence.
+fn lower(hand: &str) -> String {
+    hand.to_lowercase()
+}
+
+/// A lock badge's picture: a padlock, shut and ringed when the hand is
+/// locked, with a ring filling round it while a pinch is locking (or
+/// unlocking) it.
+pub fn draw_badge(locked: bool, changing: Option<f32>) -> Image {
+    let mut canvas = Canvas::new(BADGE_PIXELS[0], BADGE_PIXELS[1]);
+    let (cx, cy) = (canvas.width() / 2.0, canvas.height() / 2.0);
+    canvas.circle(cx, cy, 72.0, BACKGROUND);
+    let colour = match (changing, locked) {
+        (Some(_), _) => AMBER,
+        (None, true) => LOCKED,
+        (None, false) => WEAK,
+    };
+    canvas.padlock(cx, cy + 4.0, 70.0, locked, colour);
+    match changing {
+        Some(progress) => {
+            canvas.arc(cx, cy, 66.0, 10.0, 1.0, GREY);
+            canvas.arc(cx, cy, 66.0, 10.0, progress.clamp(0.0, 1.0), AMBER);
+        }
+        None if locked => canvas.arc(cx, cy, 66.0, 10.0, 1.0, LOCKED),
+        None => {}
+    }
+    canvas.image
+}
+
+/// Where a lock badge floats for `hand`: above the palm, facing the eyes.
+pub fn badge_pose(hand: &Hand, head: &Pose) -> Pose {
+    let palm = hand.joint(HandJoint::Palm).position;
+    let position = palm + Vec3::Y * BADGE_OVER_HAND;
+    Pose::new(position, facing(position, head.position))
 }
 
 /// The wrist menu's picture.
@@ -438,6 +580,122 @@ impl Canvas {
         });
     }
 
+    /// Draws `image` with its top left at (`x`, `y`), corners rounded by
+    /// `r`.
+    fn picture(&mut self, x: f32, y: f32, image: &Image, r: f32) {
+        let (w, h) = (image.width as f32, image.height as f32);
+        let r = r.min(w / 2.0).min(h / 2.0);
+        let inside = |px: f32, py: f32| {
+            let cx = px.clamp(r, w - r);
+            let cy = py.clamp(r, h - r);
+            (px - cx).powi(2) + (py - cy).powi(2) <= r * r
+        };
+        let (x0, y0) = (x.round() as i64, y.round() as i64);
+        for py in 0..image.height {
+            for px in 0..image.width {
+                let (fx, fy) = (px as f32, py as f32);
+                let near_corner = (fx < r || fx > w - r - 1.0) && (fy < r || fy > h - r - 1.0);
+                let cover = if near_corner {
+                    [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)]
+                        .iter()
+                        .filter(|(dx, dy)| inside(fx + dx, fy + dy))
+                        .count() as f32
+                        / 4.0
+                } else {
+                    1.0
+                };
+                let i = ((py * image.width + px) * 4) as usize;
+                let mut colour = [0; 4];
+                colour.copy_from_slice(&image.pixels[i..i + 4]);
+                self.blend(x0 + px as i64, y0 + py as i64, colour, cover);
+            }
+        }
+    }
+
+    /// Part of a ring round (`cx`, `cy`): `fraction` of the way round,
+    /// clockwise from the top.
+    fn arc(&mut self, cx: f32, cy: f32, r: f32, width: f32, fraction: f32, colour: [u8; 4]) {
+        if fraction <= 0.0 {
+            return;
+        }
+        let outer = r + width / 2.0;
+        self.fill(
+            [cx - outer, cy - outer, cx + outer, cy + outer],
+            colour,
+            |px, py| {
+                let (dx, dy) = (px - cx, py - cy);
+                if ((dx * dx + dy * dy).sqrt() - r).abs() > width / 2.0 {
+                    return false;
+                }
+                let mut turn = dx.atan2(-dy);
+                if turn < 0.0 {
+                    turn += std::f32::consts::TAU;
+                }
+                turn / std::f32::consts::TAU <= fraction
+            },
+        );
+    }
+
+    /// A padlock `size` pixels tall centred on (`cx`, `cy`): shut, or with
+    /// its shackle lifted open.
+    fn padlock(&mut self, cx: f32, cy: f32, size: f32, shut: bool, colour: [u8; 4]) {
+        let (bw, bh) = (size * 0.78, size * 0.56);
+        let body_top = cy + size / 2.0 - bh;
+        let r = size * 0.24;
+        let thick = size * 0.11;
+        let lift = if shut { 0.0 } else { size * 0.16 };
+        let top = body_top - size * 0.12 - lift;
+        // The shackle: a half ring over two legs; open, its right leg is
+        // short of the body.
+        self.fill(
+            [
+                cx - r - thick,
+                top - r - thick,
+                cx + r + thick,
+                body_top + 1.0,
+            ],
+            colour,
+            |px, py| {
+                let (dx, dy) = (px - cx, py - top);
+                if dy <= 0.0 {
+                    return ((dx * dx + dy * dy).sqrt() - r).abs() <= thick / 2.0;
+                }
+                let leg = (dx.abs() - r).abs() <= thick / 2.0;
+                let reaches = if dx > 0.0 && !shut {
+                    py <= top + size * 0.06
+                } else {
+                    py <= body_top + 1.0
+                };
+                leg && reaches
+            },
+        );
+        self.rounded_rect(cx - bw / 2.0, body_top, bw, bh, size * 0.1, colour);
+        // The keyhole.
+        self.circle(cx, body_top + bh * 0.42, size * 0.07, BACKGROUND);
+    }
+
+    /// `text` broken into lines no wider than `room` at `size` pixels.
+    fn wrap(&self, size: f32, text: &str, room: f32) -> Vec<String> {
+        let mut lines = Vec::new();
+        let mut line = String::new();
+        for word in text.split_whitespace() {
+            let longer = if line.is_empty() {
+                word.to_owned()
+            } else {
+                format!("{line} {word}")
+            };
+            if self.measure(size, &longer) > room && !line.is_empty() {
+                lines.push(std::mem::replace(&mut line, word.to_owned()));
+            } else {
+                line = longer;
+            }
+        }
+        if !line.is_empty() {
+            lines.push(line);
+        }
+        lines
+    }
+
     /// How wide `text` is at `size` pixels.
     fn measure(&self, size: f32, text: &str) -> f32 {
         let scaled = self.font.as_scaled(PxScale::from(size));
@@ -511,7 +769,19 @@ mod tests {
                 ("Right hand".to_owned(), Light::Guessed),
                 ("Body".to_owned(), Light::Off),
             ],
-            flags: vec!["Mirror".to_owned(), "Left grip locked".to_owned()],
+            locks: vec![
+                LockLamp {
+                    hand: "Left hand".to_owned(),
+                    locked: true,
+                    changing: None,
+                },
+                LockLamp {
+                    hand: "Right hand".to_owned(),
+                    locked: false,
+                    changing: Some(0.6),
+                },
+            ],
+            flags: vec!["Mirror".to_owned()],
             hints: vec![
                 "A record / stop   B calibrate   X save   Y mirror".to_owned(),
                 "Bare hands: turn a palm toward you for the menu".to_owned(),
@@ -520,7 +790,14 @@ mod tests {
                 [Vec2::new(0.5, 0.9), Vec2::new(0.5, 0.5)],
                 [Vec2::new(0.3, 0.75), Vec2::new(0.7, 0.75)],
             ],
+            hands: None,
+            body: None,
         }
+    }
+
+    fn pixel(image: &Image, x: u32, y: u32) -> [u8; 4] {
+        let i = ((y * image.width + x) * 4) as usize;
+        image.pixels[i..i + 4].try_into().unwrap()
     }
 
     /// Writes `image` as a raw file for a look, when asked
@@ -536,7 +813,10 @@ mod tests {
     #[test]
     fn the_panel_draws_its_text_lights_and_figure() {
         let image = draw_panel(&panel());
-        assert_eq!(image.pixels.len(), (1024 * 576 * 4) as usize);
+        assert_eq!(
+            image.pixels.len(),
+            (PANEL_PIXELS[0] * PANEL_PIXELS[1] * 4) as usize
+        );
         // The recording light is red, over the dark background.
         let at = |x: u32, y: u32| {
             let i = ((y * image.width + x) * 4) as usize;
@@ -554,6 +834,64 @@ mod tests {
         });
         assert_ne!(counting, image);
         keep(&counting, "panel-counting");
+    }
+
+    #[test]
+    fn the_panel_shows_the_characters_pictures_where_given() {
+        let solid = |[w, h]: [u32; 2], colour: [u8; 4]| {
+            Picture(Arc::new(Image {
+                width: w,
+                height: h,
+                pixels: colour.repeat((w * h) as usize),
+            }))
+        };
+        let image = draw_panel(&PanelView {
+            hands: Some(solid(HANDS_PICTURE, [200, 40, 40, 255])),
+            body: Some(solid(BODY_PICTURE, [40, 200, 40, 255])),
+            ..panel()
+        });
+        keep(&image, "panel-pictures");
+        let hands_middle = (TEXT_WIDTH + 10.0) as u32 + HANDS_PICTURE[0] / 2;
+        let body_middle = (TEXT_WIDTH + 20.0) as u32 + HANDS_PICTURE[0] + BODY_PICTURE[0] / 2;
+        assert_eq!(pixel(&image, hands_middle, 320), [200, 40, 40, 255]);
+        assert_eq!(pixel(&image, body_middle, 320), [40, 200, 40, 255]);
+        // The pictures' corners are rounded off.
+        let corner = pixel(&image, TEXT_WIDTH as u32 + 10, 20);
+        assert_ne!(corner, [200, 40, 40, 255]);
+    }
+
+    #[test]
+    fn a_badge_shows_locked_open_and_locking() {
+        let locked = draw_badge(true, None);
+        let free = draw_badge(false, None);
+        let locking = draw_badge(false, Some(0.5));
+        keep(&locked, "badge-locked");
+        keep(&locking, "badge-locking");
+        assert_eq!(locked.width, BADGE_PIXELS[0]);
+        // Locked: a blue ring all round; free: no ring.
+        let ring_top = (80, 80 - 66);
+        let ring_left = (80 - 66, 80);
+        assert_eq!(pixel(&locked, ring_top.0, ring_top.1)[..3], LOCKED[..3]);
+        assert_ne!(pixel(&free, ring_top.0, ring_top.1)[..3], LOCKED[..3]);
+        // Locking halfway: the right half of the ring is amber, the left
+        // still grey.
+        assert_eq!(pixel(&locking, 80 + 66, 80)[..3], AMBER[..3]);
+        assert_eq!(pixel(&locking, ring_left.0, ring_left.1)[..3], GREY[..3]);
+        // Open and shut padlocks differ.
+        keep(&free, "badge-free");
+        assert_ne!(draw_badge(false, Some(0.0)), draw_badge(true, Some(0.0)));
+    }
+
+    #[test]
+    fn a_badge_floats_over_the_palm_facing_the_eyes() {
+        let palm = Vec3::new(-0.2, 1.2, -0.4);
+        let hand = Hand::new([Pose::new(palm, Quat::IDENTITY); crate::frame::HAND_JOINTS]);
+        let head = Pose::new(Vec3::new(0.0, 1.6, 0.0), Quat::IDENTITY);
+        let pose = badge_pose(&hand, &head);
+        let palm = hand.joint(HandJoint::Palm).position;
+        assert!((pose.position - palm - Vec3::Y * BADGE_OVER_HAND).length() < 1e-5);
+        let toward = (head.position - pose.position).normalize();
+        assert!((pose.orientation * Vec3::Z).dot(toward) > 0.99);
     }
 
     #[test]

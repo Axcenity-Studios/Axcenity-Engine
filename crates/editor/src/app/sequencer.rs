@@ -31,15 +31,8 @@ impl EditorApp {
             .map(axcenity_project::level_names)
             .unwrap_or_default();
         let presets = self.environment_presets.names(&self.assets).to_vec();
-        let picked = self.selected.and_then(|id| {
-            let instance = self.world.get(id)?;
-            Some(Picked {
-                id,
-                path: axcenity_anim::sequence::binding_path(&self.world, id)?,
-                tags: instance.tags().to_vec(),
-                name: instance.name().to_owned(),
-            })
-        });
+        let picked = self.selected.and_then(|id| Picked::of(&self.world, id));
+        let cameras = crate::sequencer::cameras_in(&self.world);
         let (position, orientation) = self.viewport.camera_view();
         let scene = SequencerScene {
             files: &files,
@@ -47,10 +40,12 @@ impl EditorApp {
             levels: &levels,
             presets: &presets,
             picked,
+            cameras: &cameras,
             world: &self.world,
             camera: (position, orientation),
             editable: folder.is_some() && !self.playing(),
         };
+        let elsewhere = self.sequencer.drawn_frame_is(ui.ctx());
         let actions = self.sequencer.show(ui, &scene);
         for action in actions {
             match action {
@@ -58,10 +53,13 @@ impl EditorApp {
                 SequencerAction::New(name) => self.new_sequence(&name),
                 SequencerAction::Insert(path) => self.insert_sequence(&path),
                 SequencerAction::RenderMovie => self.open_render_movie(),
+                SequencerAction::NewCamera => self.new_sequence_camera(),
             }
         }
         self.flush_sequence(ui.ctx());
-        self.sequencer_opener(ui, &files);
+        if !elsewhere {
+            self.sequencer_opener(ui, &files);
+        }
     }
 
     /// Notes the open sequence as recent, and with none open draws the
@@ -176,6 +174,31 @@ impl EditorApp {
         ));
     }
 
+    /// New camera from view: a Camera where the Scene view's camera is, in
+    /// the Workspace (one undo step, selected), given to the picked shot or
+    /// to a new shot at the playhead.
+    pub(in crate::app) fn new_sequence_camera(&mut self) {
+        if self.playing() || self.sequencer.doc.is_none() {
+            return;
+        }
+        let workspace = self.world.workspace();
+        self.insert(crate::tree::Insertable::Camera, Some(workspace));
+        let Some(path) = self
+            .selected
+            .filter(|&id| {
+                self.world
+                    .get(id)
+                    .is_some_and(|i| i.class() == ClassName::Camera)
+            })
+            .and_then(|id| axcenity_anim::sequence::binding_path(&self.world, id))
+        else {
+            return;
+        };
+        if let Some(doc) = &mut self.sequencer.doc {
+            doc.use_camera(path);
+        }
+    }
+
     /// Puts a Sequence named after the file, playing it, in the Workspace.
     pub(in crate::app) fn insert_sequence(&mut self, path: &str) {
         if self.playing() {
@@ -214,6 +237,69 @@ impl EditorApp {
 
     /// Brings the Sequencer's preview up to date for the Scene view, and
     /// whether it shows: while it's on and the tab is open outside Play.
+    /// Whether the Scene view shows the Sequencer's preview, so a change
+    /// made there (or in Properties) is tried on it, not the edited world.
+    pub(in crate::app) fn sequence_previewing(&self) -> bool {
+        !self.playing() && self.layout.is_open(Pane::Sequencer) && self.sequencer.shown().is_some()
+    }
+
+    /// A change tried on the Sequencer's preview ([`Sequencer::try_change`]).
+    ///
+    /// [`Sequencer::try_change`]: crate::sequencer::Sequencer::try_change
+    pub(in crate::app) fn sequence_edit(
+        &mut self,
+        changed: crate::gizmo::PartValues,
+        objects: &[InstanceId],
+    ) {
+        self.sequencer.try_change(changed, objects);
+    }
+
+    /// Around the Scene view while it shows the Sequencer's preview: red
+    /// with Record on (a change there keys), amber while changes aren't
+    /// keyed yet (temporary), with a word on which at the top.
+    pub(in crate::app) fn sequence_change_frame(&self, ctx: &egui::Context, rect: egui::Rect) {
+        let Some(doc) = &self.sequencer.doc else {
+            return;
+        };
+        let palette = theme::palette(ctx);
+        let (color, text) = if doc.keys.recording {
+            (palette.error, format!("{} Recording", icons::RECORD))
+        } else if !doc.keys.pending().is_empty() {
+            (
+                palette.warning,
+                format!(
+                    "{} Temporary: not in the sequence until keyed",
+                    icons::WARNING
+                ),
+            )
+        } else {
+            return;
+        };
+        let painter = ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Foreground,
+            egui::Id::new("sequence change frame"),
+        ));
+        painter.rect_stroke(
+            rect,
+            0,
+            egui::Stroke::new(2.0_f32, color),
+            egui::StrokeKind::Inside,
+        );
+        let top =
+            rect.top() + super::viewport_bar::top_inset(self.viewport_bar, rect.width()) + 6.0;
+        let galley = painter.layout_no_wrap(text, egui::FontId::proportional(13.0), color);
+        let at = egui::pos2(rect.center().x - galley.size().x / 2.0, top);
+        let back = egui::Rect::from_min_size(at, galley.size()).expand2(egui::vec2(8.0, 4.0));
+        painter.rect_filled(back, 4, palette.elevated);
+        painter.rect_stroke(
+            back,
+            4,
+            egui::Stroke::new(1.0_f32, color),
+            egui::StrokeKind::Inside,
+        );
+        painter.galley(at, galley, color);
+    }
+
     pub(in crate::app) fn update_sequence_preview(&mut self) -> bool {
         if self.playing() || !self.layout.is_open(Pane::Sequencer) {
             self.sequencer.preview_on &= self.layout.is_open(Pane::Sequencer);
