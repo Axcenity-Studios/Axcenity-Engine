@@ -697,6 +697,8 @@ enum Go {
     StateMachine,
     /// A state's clip: the state's name and the clip's path.
     State(String, String),
+    /// A state picked in the outline: its card in Logic, or else its clip.
+    OutlineState(String, String),
     /// An Animation's clip, by its path.
     Animation(String),
     /// Animate the followed object (again): another clip and Animation.
