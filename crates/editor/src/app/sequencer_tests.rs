@@ -282,3 +282,72 @@ fn the_sequencer_says_to_turn_the_preview_off_to_move_things() {
     assert!(!has(&shown, "Turn Preview off"), "{shown:?}");
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// The Sequencer docks its keys at the bottom and the section's settings
+/// on the right, and both grow as far as their edges are dragged, as the
+/// Animate view's panels do.
+#[test]
+fn the_sequencers_keys_and_settings_grow_as_their_edges_are_dragged() {
+    use egui::containers::panel::PanelState;
+    let folder = copy_of_example("cutscene", "sequencer-panels");
+    let mut app = EditorApp::new(Some(&folder));
+    app.new_sequence("Outro");
+    let ctx = crate::theme::test_context();
+    let frame = |app: &mut EditorApp, events: Vec<egui::Event>| {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1200.0, 800.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        let _ = crate::theme::run(&ctx, input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| app.sequencer_pane(ui));
+        });
+    };
+    let rect = |name: &str| {
+        PanelState::load(&ctx, egui::Id::new(name))
+            .unwrap_or_else(|| panic!("no {name} panel"))
+            .outer_rect
+    };
+    for _ in 0..3 {
+        frame(&mut app, Vec::new());
+    }
+    let press = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    // Drags from `at` by `by` in ten steps.
+    let drag = |app: &mut EditorApp, mut at: egui::Pos2, by: egui::Vec2| {
+        frame(app, vec![egui::Event::PointerMoved(at)]);
+        frame(app, vec![press(at, true)]);
+        for _ in 0..10 {
+            at += by / 10.0;
+            frame(app, vec![egui::Event::PointerMoved(at)]);
+        }
+        frame(app, vec![press(at, false)]);
+        frame(app, Vec::new());
+    };
+
+    let settings = rect("sequencer section settings");
+    let at = egui::pos2(settings.left() + 1.0, settings.center().y);
+    drag(&mut app, at, egui::vec2(-150.0, 0.0));
+    let wider = rect("sequencer section settings");
+    assert!(
+        wider.width() > settings.width() + 100.0,
+        "the settings went from {settings:?} to {wider:?}"
+    );
+
+    let keys = rect("sequencer keys");
+    let at = egui::pos2(keys.center().x, keys.top() + 1.0);
+    drag(&mut app, at, egui::vec2(0.0, -120.0));
+    let taller = rect("sequencer keys");
+    assert!(
+        taller.height() > keys.height() + 80.0,
+        "the keys went from {keys:?} to {taller:?}"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}

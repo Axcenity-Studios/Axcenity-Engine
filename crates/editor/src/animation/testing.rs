@@ -451,6 +451,26 @@ impl AnimationStudio {
         matches!(self.clip.doc, Some(Clip::Property(_))).then_some(self.clip.objects.bones.tool)
     }
 
+    /// Opens `path` as the Open ▾ menu does.
+    pub fn pick_open(
+        &mut self,
+        project: &Path,
+        assets: &Assets,
+        path: &str,
+        world: &mut World,
+        output: &mut Output,
+    ) {
+        let mut actions = Vec::new();
+        self.act(
+            Pick::Open(path.to_owned()),
+            project,
+            assets,
+            world,
+            output,
+            &mut actions,
+        );
+    }
+
     /// The clips the open state machine's states play.
     pub fn open_state_clips(&self) -> Vec<String> {
         self.machine

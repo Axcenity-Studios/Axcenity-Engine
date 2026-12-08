@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "Sequencer panels resize; keyed clips stay open while adding props"
+details = "The Sequencer docks its keys at the bottom and the section's settings on the right, and both now resize by their edges. A keyed clip opened from Open ▾ that the followed object doesn't play previews where it plays and stays open when something is selected. Selecting a Part beside a keyed clip keeps the clip open with + Add and Go to buttons. After Add as a state, the outline says which state plays the clip."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = [870]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

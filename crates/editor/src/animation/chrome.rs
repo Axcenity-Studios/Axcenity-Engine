@@ -723,7 +723,27 @@ impl AnimationStudio {
             }
             // A state machine poses the body every frame, so an AutoPlay
             // Animation beside it never shows: offer to make it a state.
-            if animation.auto_play && !subject.state_machine.is_empty() {
+            let state = (animation.auto_play && !subject.state_machine.is_empty())
+                .then(|| {
+                    self.states_of(&subject.state_machine)
+                        .into_iter()
+                        .find(|(_, clips)| clips.contains(&animation.clip))
+                        .map(|(state, _)| state)
+                })
+                .flatten();
+            if let Some(state) = state {
+                // Added as a state already: say where it plays now.
+                ui.indent(("autoplay as state", animation.id), |ui| {
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "{} The state {state} plays it: give it a rule in Logic.",
+                            icons::CHECK
+                        ))
+                        .small()
+                        .weak(),
+                    );
+                });
+            } else if animation.auto_play && !subject.state_machine.is_empty() {
                 ui.indent(("autoplay hidden", animation.id), |ui| {
                     ui.label(
                         egui::RichText::new(format!(
