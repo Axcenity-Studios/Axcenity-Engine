@@ -47,6 +47,7 @@ use eframe::egui;
 use crate::animation::object_preview::Focus;
 use crate::animation::property_editor::PropertyDoc;
 use crate::animation::transport;
+use crate::gizmo::PartValues;
 use crate::theme::{self, icons};
 
 /// How long a new sequence is, in seconds.
@@ -820,6 +821,8 @@ pub struct Preview {
     animators: Animators,
     shown_at: Option<f64>,
     pub camera: Option<Shot>,
+    /// The temporary changes (moves not keyed yet) it shows on top.
+    temporary: Vec<EvaluatedProperty>,
 }
 
 impl Preview {
@@ -844,6 +847,10 @@ pub struct Sequencer {
     pub keys_open: bool,
     /// Show the open sequence in the Scene view.
     pub preview_on: bool,
+    /// While previewing, the Scene view is the editor's own camera rather
+    /// than the sequence's shots, to fly around and move things from any
+    /// side (Look through shots, off).
+    pub own_view: bool,
     new_name: String,
     preview: Option<Preview>,
     /// How fast the preview plays (the transport's rate).
@@ -887,24 +894,36 @@ impl Sequencer {
         assets: &Assets,
         revision: (u64, bool),
     ) -> Option<&Preview> {
-        let Some((file, time, playing)) = self
+        let Some((file, time, playing, temporary)) = self
             .doc
-            .as_ref()
+            .as_mut()
             .filter(|_| self.preview_on)
             // Sounds play forwards only.
             .map(|doc| {
+                doc.keys.drop_stale_pending();
                 let playing = doc.keys.playing && !self.mode.backwards;
-                (doc.current(), doc.keys.playhead, playing)
+                let temporary = doc.keys.pending().to_vec();
+                (doc.current(), doc.keys.playhead, playing, temporary)
             })
         else {
             self.stop_preview();
             return None;
         };
         let made_from = (revision, file.to_json());
+        // A temporary change taken back (discarded, or dropped as the
+        // playhead moved) can't be undone on the copy: it's made again.
+        // One that only changes value is shown over the last.
+        let taken_back = |p: &Preview| {
+            p.temporary.iter().any(|old| {
+                !temporary
+                    .iter()
+                    .any(|new| new.target == old.target && new.property == old.property)
+            })
+        };
         if self
             .preview
             .as_ref()
-            .is_none_or(|p| p.made_from != made_from)
+            .is_none_or(|p| p.made_from != made_from || taken_back(p))
         {
             self.stop_preview();
             match SequenceRun::new(file) {
@@ -918,6 +937,7 @@ impl Sequencer {
                         animators: Animators::new(),
                         shown_at: None,
                         camera: None,
+                        temporary: Vec::new(),
                     });
                 }
                 Err(why) => {
@@ -929,7 +949,8 @@ impl Sequencer {
             }
         }
         let preview = self.preview.as_mut().expect("made above");
-        if preview.shown_at != Some(time) {
+        let reshown = preview.shown_at != Some(time);
+        if reshown {
             preview.shown_at = Some(time);
             let applied = show_at(preview, assets, time);
             // Sounds only while it plays, not while scrubbing.
@@ -949,7 +970,56 @@ impl Sequencer {
             self.warnings
                 .extend(update.warnings.into_iter().map(|w| format!("Audio: {w}")));
         }
+        let preview = self.preview.as_mut().expect("made above");
+        if reshown || preview.temporary != temporary {
+            apply_temporary(&mut preview.world, &temporary);
+            preview.animators.update(&mut preview.world, assets, 0.0);
+            preview.temporary = temporary;
+        }
         self.preview.as_ref()
+    }
+
+    /// A change tried over the preview (the Scene view's tools and the
+    /// Properties panel while it shows): `changed` goes on its copy of the
+    /// world, and what that does to `objects` (or, with none, to what
+    /// changed) is a temporary change of the sequence, shown until it's
+    /// keyed, discarded or the playhead moves, or with Record on, keys at
+    /// the playhead. Properties a sequence can't key change only the copy.
+    pub fn try_change(&mut self, changed: PartValues, objects: &[InstanceId]) {
+        let (Some(doc), Some(preview)) = (&mut self.doc, &mut self.preview) else {
+            return;
+        };
+        if !self.preview_on {
+            return;
+        }
+        let world = &mut preview.world;
+        let mut properties: Vec<PropertyName> = Vec::new();
+        let mut ids: Vec<InstanceId> = objects.to_vec();
+        for (id, values) in changed {
+            if objects.is_empty() && !ids.contains(&id) {
+                ids.push(id);
+            }
+            for (name, value) in values {
+                let _ = world.set_property(id, name, value);
+                if let Some(property) = PropertyName::from_name(name)
+                    && !properties.contains(&property)
+                {
+                    properties.push(property);
+                }
+            }
+        }
+        let world = &*world;
+        let values: Vec<EvaluatedProperty> = ids
+            .iter()
+            .filter_map(|&id| Picked::of(world, id))
+            .filter_map(|picked| picked_focus(world, &picked, doc.binding(world, &picked)))
+            .flat_map(|focus| focus.values)
+            .filter(|value| properties.contains(&value.property))
+            .collect();
+        if !values.is_empty() {
+            let record = doc.keys.recording;
+            doc.keys.edit_from(values, record, |_| None);
+        }
     }
 
     /// The preview as last made, while it's on.
@@ -1082,6 +1152,7 @@ impl Sequencer {
         let Some(doc) = &mut self.doc else {
             return actions;
         };
+        doc.keys.drop_stale_pending();
         // Picking a shot's camera: the next Camera selected is it.
         if let Some((cut, before)) = doc.picking.clone()
             && let Some(picked) = scene.picked.as_ref().filter(|p| p.is_camera())
@@ -1131,6 +1202,19 @@ impl Sequencer {
             }
             ui.toggle_value(&mut self.preview_on, format!("{} Preview", icons::EYE))
                 .on_hover_text("Show the sequence at the playhead in the Scene view, without Play");
+            if self.preview_on {
+                let mut through = !self.own_view;
+                if ui
+                    .toggle_value(&mut through, format!("{} Shots", icons::VIDEO_CAMERA))
+                    .on_hover_text(
+                        "On, the Scene view looks through the sequence's shots. Off, it's your \
+                         own camera, to fly around and move things from any side.",
+                    )
+                    .changed()
+                {
+                    self.own_view = !through;
+                }
+            }
             if ui
                 .add_enabled(
                     scene.editable,
@@ -1277,21 +1361,107 @@ fn sections_area(
     }
     let range = mode.range.map(|_| mode.bounds(doc.duration()));
     // The preview's Scene view has no tools: say how to change a pose.
-    if previewing && scene.editable {
-        ui.weak(theme::with_icon(
-            icons::EYE,
-            "Previewing: the Scene view shows the sequence and can't be edited. Turn \
-             Preview off to move things, then key them (K).",
-        ));
+    if scene.editable {
+        change_status(ui, doc, previewing);
     }
-    // The tools, then Add: what goes on the timeline.
+    // The tools, then Record and Add: what goes on the timeline.
     crate::responsive::toolbar(ui, |ui| {
         lanes::tools(ui, doc);
         ui.separator();
+        if scene.editable {
+            record_toggle(ui, &mut doc.keys.recording);
+        }
         add_menu(ui, doc, scene);
     });
     let shown = scene.world;
     lanes::show(ui, doc, scene, shown, range, actions);
+}
+
+/// Record: on, a change made over the preview (moving something in the
+/// Scene view, or a value in Properties) keys it at the playhead, as Auto
+/// Key does in the Animation tab. Red while on.
+fn record_toggle(ui: &mut egui::Ui, recording: &mut bool) {
+    let text = format!("{} Record", icons::RECORD);
+    let text = if *recording {
+        egui::RichText::new(text).color(theme::palette(ui.ctx()).error)
+    } else {
+        egui::RichText::new(text)
+    };
+    if ui
+        .selectable_label(*recording, text)
+        .on_hover_text(
+            "On, moving something in the Scene view or changing it in Properties keys it at the \
+             playhead. Off, changes are temporary until you key them.",
+        )
+        .clicked()
+    {
+        *recording = !*recording;
+    }
+}
+
+/// What a change made over the preview does now, above the timeline: with
+/// Record on it keys (red); changes not keyed yet are temporary (amber),
+/// with Key them and Discard; otherwise, a line on trying changes.
+fn change_status(ui: &mut egui::Ui, doc: &mut SequenceDoc, previewing: bool) {
+    let palette = theme::palette(ui.ctx());
+    let temporary = doc.keys.pending().len();
+    if doc.keys.recording {
+        let text = if previewing {
+            format!(
+                "{} Recording: changes in the Scene view or Properties key at {}",
+                icons::RECORD,
+                crate::animation::transport::clock(doc.keys.playhead)
+            )
+        } else {
+            format!(
+                "{} Recording: turn Preview on to change things over the sequence",
+                icons::RECORD
+            )
+        };
+        ui.label(egui::RichText::new(text).color(palette.error));
+    } else if temporary > 0 {
+        let mut key = false;
+        let mut discard = false;
+        egui::Frame::new()
+            .stroke(egui::Stroke::new(1.0, palette.warning))
+            .corner_radius(theme::radius::CONTROL)
+            .inner_margin(egui::Margin::symmetric(6, 3))
+            .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    let what = if temporary == 1 {
+                        "1 temporary change".to_owned()
+                    } else {
+                        format!("{temporary} temporary changes")
+                    };
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "{} {what}, not keyed yet. Moving the playhead drops it.",
+                            icons::WARNING
+                        ))
+                        .color(palette.warning),
+                    );
+                    key = ui
+                        .button(theme::with_icon(icons::KEY, "Key them"))
+                        .on_hover_text("Keep the changes as keys at the playhead")
+                        .clicked();
+                    discard = ui
+                        .button("Discard")
+                        .on_hover_text("Put things back as the sequence has them")
+                        .clicked();
+                });
+            });
+        if key {
+            doc.keys.key_pending();
+        } else if discard {
+            doc.keys.discard_pending();
+        }
+    } else if previewing {
+        ui.weak(theme::with_icon(
+            icons::EYE,
+            "Move things in the Scene view (or change them in Properties) to try changes on the \
+             sequence. They stay temporary until you key them, or turn on Record to key as you go.",
+        ));
+    }
 }
 
 /// The Sequencer's keys in detail: the dope sheet and Curves over the
@@ -1305,6 +1475,22 @@ fn keys_area(ui: &mut egui::Ui, doc: &mut SequenceDoc, scene: &SequencerScene, s
         && let Some(focus) = &focus
     {
         doc.keys.key_focus(focus);
+    }
+}
+
+/// Puts temporary changes (moves not keyed yet) on `world`, each on the
+/// Instance its binding finds, as a track's key would.
+fn apply_temporary(world: &mut World, temporary: &[EvaluatedProperty]) {
+    let mut applied = axcenity_anim::Applied::default();
+    for change in temporary {
+        let Some(id) = axcenity_anim::sequence::resolve_binding(world, &change.target) else {
+            continue;
+        };
+        let rooted = EvaluatedProperty {
+            target: ".".to_owned(),
+            ..change.clone()
+        };
+        axcenity_anim::apply_evaluated(world, id, &[rooted], &mut applied);
     }
 }
 
@@ -1617,7 +1803,7 @@ fn camera_rows(
         if ui
             .button(theme::with_icon(icons::PLUS, "New camera from view"))
             .on_hover_text(
-                "Put a new Camera where the Scene view's camera is (turn Preview off to aim it) \
+                "Put a new Camera where the Scene view's camera is (turn Shots off to aim it) \
                  and use it for this shot",
             )
             .clicked()
