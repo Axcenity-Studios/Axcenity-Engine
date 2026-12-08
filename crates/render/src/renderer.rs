@@ -67,6 +67,7 @@ mod decals;
 mod depth_start;
 mod encoders;
 mod environment;
+mod eye_panel;
 mod eyes;
 mod fog;
 mod foliage;
@@ -122,6 +123,7 @@ mod water;
 #[cfg(test)]
 use crate::draw_list::{ChannelMap, MeshSource};
 use culling::{Bounds, Frustum, Reach, ShadowView};
+pub use eye_panel::EyePanel;
 pub use eyes::{EyeShade, EyeView};
 #[cfg(test)]
 use glam::Vec3;
@@ -149,13 +151,16 @@ use std::sync::Arc;
 mod scene;
 mod turned_text;
 mod types;
+mod ui_frame;
 
 use text::TextLine;
 use turned_text::{SHEET_KEY, ShapedText};
 use types::*;
+#[cfg(test)]
+use ui_pass::ui_layers;
 use ui_pass::{
-    UiLayer, create_sky_pipeline, create_ui_image_pipeline, create_ui_pipeline, glyph_color,
-    image_quad, ui_layers, ui_vertices,
+    create_sky_pipeline, create_ui_image_pipeline, create_ui_pipeline, glyph_color, image_quad,
+    ui_vertices,
 };
 
 /// Draws a scene into a window. The player uses this.
@@ -1213,15 +1218,17 @@ impl Renderer {
     /// then right) into picture `pictures[eye]` of that eye's swapchain,
     /// which the host has acquired and waited for, and a copy of the left
     /// eye into the window, with `shade` over both (the comfort vignette
-    /// and the fade to black). The list's own camera, its screen UI and its
-    /// lens effects aren't drawn (`list` is given back as it came). The
-    /// work is on its way to the GPU when this returns, so the host can
-    /// release the pictures and end the headset's frame.
+    /// and the fade to black). The list's screen UI is shown on `panel`,
+    /// standing in the world, or left out without one. The list's own
+    /// camera and its lens effects aren't drawn (`list` is given back as
+    /// it came). The work is on its way to the GPU when this returns, so
+    /// the host can release the pictures and end the headset's frame.
     pub fn render_eyes(
         &mut self,
         list: &mut DrawList,
         eyes: &[EyeView; 2],
         shade: EyeShade,
+        panel: Option<&EyePanel>,
         pictures: [usize; 2],
     ) -> Result<()> {
         self.hidden = true;
@@ -1237,7 +1244,7 @@ impl Renderer {
             anyhow::bail!("the headset handed out a picture the renderer wasn't given");
         };
         self.scene
-            .draw_eyes(list, eyes, shade, [left, right], targets.size)?;
+            .draw_eyes(list, eyes, shade, panel, [left, right], targets.size)?;
         self.hidden = false;
         self.frames_drawn = self.frames_drawn.saturating_add(1);
         if SAVE_PIPELINES_AFTER.contains(&self.frames_drawn) {

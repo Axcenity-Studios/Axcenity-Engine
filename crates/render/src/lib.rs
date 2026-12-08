@@ -69,7 +69,7 @@ pub use renderer::DebugView;
 #[cfg(feature = "debug-views")]
 pub use renderer::PATH_TRACED_MOST_PATHS;
 pub use renderer::{
-    BakedProbe, CpuSection, CullingBounds, DrawnPart, EyeShade, EyeView, FramePass,
+    BakedProbe, CpuSection, CullingBounds, DrawnPart, EyePanel, EyeShade, EyeView, FramePass,
     LIGHT_PROBE_BAKE_SIZE, LOD_LEVELS, LOD_SCREEN_SIZES, LightProbeBaker, MAX_GPU_PARTICLES,
     PROBE_BAKE_SIZE, PartPass, PartTimes, PosingStats, RayCpuStep, RayStep, RayTracingStats,
     RenderStats, Renderer, SHADOW_CASCADE_COUNT, ShaderError, SurfaceShader, TargetBytes,

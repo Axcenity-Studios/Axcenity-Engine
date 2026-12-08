@@ -12,7 +12,7 @@ use glam::{Quat, Vec3};
 use wgpu::util::DeviceExt;
 
 use super::types::{EyeTurn, ScenePipeline};
-use crate::{Camera, DrawList, LensEffects, Projection, View};
+use crate::{Camera, DrawList, EyePanel, LensEffects, Projection, View};
 
 /// One eye of a headset: where it is and how it's turned in the world, and
 /// its picture's edges as angles from straight ahead in radians, as OpenXR
@@ -87,20 +87,28 @@ pub struct EyeShade {
 impl ScenePipeline {
     /// Draws `list` once from each of `eyes` into its target, both
     /// `size`, the size last given to `new` or `resize`. The list's own
-    /// camera isn't drawn. Left out of both eyes: screen UI (drawn in
-    /// place it would sit at a different depth in each eye; a game's UI in
-    /// VR goes on a panel in the world) and the effects of a camera's
-    /// lens. `list` is given back as it came.
+    /// camera isn't drawn. Its screen UI is drawn by itself and shown on
+    /// `panel` in the world (in place it would sit at a different depth
+    /// in each eye); without a panel it's left out, as are the effects of
+    /// a camera's lens. `list` is given back as it came.
     pub(super) fn draw_eyes(
         &mut self,
         list: &mut DrawList,
         eyes: &[EyeView; 2],
         shade: EyeShade,
+        panel: Option<&EyePanel>,
         targets: [&wgpu::TextureView; 2],
         size: (u32, u32),
     ) -> Result<()> {
         let flat = (list.camera, list.view);
         let ui = std::mem::take(&mut list.ui);
+        // A panel with nothing on it isn't there.
+        let panel = panel.filter(|panel| !ui.is_empty() && panel.opacity > 0.0);
+        let mut drawn = match panel {
+            Some(panel) => self.draw_panel_picture(&ui, &list.fonts, panel),
+            None => Ok(()),
+        };
+        self.eye_panel_shown = panel.copied();
         let in_eyes = LensEffects {
             // Shafts of light are in the world, not the lens.
             sun_rays: list.lens.sun_rays,
@@ -108,21 +116,21 @@ impl ScenePipeline {
         };
         let lens = std::mem::replace(&mut list.lens, in_eyes);
         let aspect = size.0 as f32 / size.1.max(1) as f32;
-        let mut drawn = Ok(());
         // What doesn't depend on where an eye is, the shadow maps above
         // all, is drawn for the first and kept for the second (`EyeTurn`).
         let turns = [EyeTurn::First, EyeTurn::Second];
         for ((eye, target), turn) in eyes.iter().zip(targets).zip(turns) {
+            if drawn.is_err() {
+                break;
+            }
             (list.camera, list.view) = eye.camera(flat.0.fov_y_degrees);
             self.eye = turn;
             self.eye_shade = Some((shade, eye.ahead()));
             drawn = self.draw(list, target, aspect, size);
-            if drawn.is_err() {
-                break;
-            }
         }
         self.eye = EyeTurn::Whole;
         self.eye_shade = None;
+        self.eye_panel_shown = None;
         (list.camera, list.view) = flat;
         list.ui = ui;
         list.lens = lens;

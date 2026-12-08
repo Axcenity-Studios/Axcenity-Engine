@@ -20,10 +20,10 @@ use axcenity_core::input::{InputEvent, InputKind};
 pub(crate) const PAD: u8 = 200;
 
 /// A trigger or grip counts as pressed from here up...
-const PRESSED: f32 = 0.6;
+pub(crate) const PRESSED: f32 = 0.6;
 /// ...and as let go from here down, so one held at the edge doesn't
 /// flutter.
-const RELEASED: f32 = 0.4;
+pub(crate) const RELEASED: f32 = 0.4;
 
 /// A stick that moved less than this hasn't moved.
 const STICK_STEP: f32 = 0.004;

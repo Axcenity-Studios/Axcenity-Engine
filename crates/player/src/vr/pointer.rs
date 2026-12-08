@@ -70,6 +70,15 @@ fn bar(from: Vec3, to: Vec3, radius: f32, color: [f32; 3], id: u64) -> DrawItem 
     }
 }
 
+/// The light of a hand's pointer at the game's screen UI.
+const POINTER: [f32; 3] = [0.8, 0.92, 1.0];
+
+/// A pointer's beam from `from` to `to` (units): what a hand aims at the
+/// game's screen UI with (`panel.rs`).
+pub(crate) fn beam(from: Vec3, to: Vec3) -> DrawItem {
+    bar(from, to, BEAM * 0.7, POINTER, FIRST_ID + 0x1000)
+}
+
 /// The pieces of a pointed teleport: the arc, then the marker's ring and
 /// its arrow. One whose points aren't numbers draws nothing.
 pub(crate) fn pointer_items(pointed: &Pointed) -> Vec<DrawItem> {

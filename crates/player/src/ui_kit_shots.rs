@@ -620,6 +620,7 @@ fn write_ui_kit_shots() {
                     interaction: &mut interaction,
                     input: axcenity_ui::UiInput::default(),
                     seconds: 0.5,
+                    seen_from: None,
                 },
                 &axcenity_scene::Poses::new(),
                 &mut axcenity_scene::TerrainCache::new(),

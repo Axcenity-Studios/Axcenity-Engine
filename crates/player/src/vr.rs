@@ -24,7 +24,9 @@
 //!
 //! The controllers are the game's gamepad (`controllers.rs`). The two
 //! movement types, turning and the comfort settings are in `moving.rs`, and
-//! what the teleport hand points at is drawn by `pointer.rs`
+//! what the teleport hand points at is drawn by `pointer.rs`. The game's
+//! screen UI stands on a panel in front of the wearer, which a hand
+//! points at and its trigger clicks (`panel.rs`)
 //! (`docs/research/vr-play/README.md`).
 
 // Only Windows and Linux have a headset to drive; elsewhere the pieces below
@@ -37,6 +39,7 @@ use axcenity_render::{Camera, EyeView};
 mod controllers;
 mod hands;
 mod moving;
+mod panel;
 mod pointer;
 mod rig;
 
@@ -141,6 +144,21 @@ impl Room {
     }
 }
 
+/// A frame's pointer and clicks for the game's screen UI, from the
+/// wearer's hands ([`Vr::ui_input`]).
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct UiInput {
+    /// Where a hand points on the game's screen, in its pixels.
+    pub pointer: Option<[f32; 2]>,
+    /// Presses (true) and releases of the pointer, in order.
+    pub clicks: Vec<bool>,
+    /// How far the pointing hand's stick scrolls what the pointer is
+    /// over this frame, in pixels down the screen (as a mouse wheel
+    /// would): only while the game menu is open, when the sticks have
+    /// nothing else to do.
+    pub scroll: f32,
+}
+
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod headset {
     use std::path::PathBuf;
@@ -155,15 +173,16 @@ mod headset {
     use axcenity_core::World;
     use axcenity_core::input::{InputEvent, InputKind};
     use axcenity_render::glam::{Quat, Vec3};
-    use axcenity_render::{Capabilities, DrawList, EyeShade, GraphicsSettings, Renderer};
+    use axcenity_render::{Camera, Capabilities, DrawList, EyeShade, GraphicsSettings, Renderer};
     use axcenity_xr::openxr::{PlayEye, PlayFrame, PlayHeadset, PlaySession, PlayStep};
     use axcenity_xr::{HandSide, Pose};
     use winit::window::Window;
 
     use super::controllers::{self, Held, Pad};
-    use super::moving::{Hand, MoveMode, Mover, Settings, Tracked};
+    use super::moving::{Hand, Kept, Mover, Settings, Tracked};
+    use super::panel::{self, Panel, Pointing};
     use super::rig::Rig;
-    use super::{Centre, Room, RoomEye, hands, pointer};
+    use super::{Centre, Room, RoomEye, UiInput, hands, pointer};
 
     /// What a frame in the headset comes to.
     pub(crate) enum Step {
@@ -197,10 +216,23 @@ mod headset {
         mover: Mover,
         /// Where their movement settings are kept (`vr.json`).
         folder: Option<PathBuf>,
-        /// How long both sticks have been held clicked in, in seconds:
-        /// long enough changes between Teleport and Smooth. Negative once
-        /// it has, until they're let go.
-        both_clicked: f32,
+        /// The panel the game's screen UI stands on, and when it last
+        /// moved on (`panel.rs`).
+        panel: Panel,
+        panel_stepped: Instant,
+        /// The hand pointing at the panel this frame, and where.
+        pointing: Option<(usize, Pointing)>,
+        /// The hand that points when both could: the one that clicked
+        /// last, at first the hand that doesn't move the wearer.
+        ui_hand: usize,
+        /// Each hand's trigger, pulled or not, for the UI's clicks.
+        ui_down: [bool; 2],
+        /// The hand whose trigger is holding a click on the UI. The game
+        /// doesn't hear that trigger meanwhile.
+        ui_press: Option<usize>,
+        /// Whether the pointer's beam and dot are drawn: over something
+        /// to click, or with the game menu open.
+        ui_shown: bool,
         /// Frames drawn into the headset, and since when they're counted
         /// for the log.
         drawn: u64,
@@ -212,11 +244,6 @@ mod headset {
     /// How often the log says how fast frames reach the headset
     /// (`RUST_LOG=axcenity_player::vr=debug`).
     const RATE_LOGGED_EVERY: Duration = Duration::from_secs(5);
-
-    /// Both sticks held clicked in this long, in seconds, change between
-    /// Teleport and Smooth: the way to try both from inside the headset
-    /// until the game menu has its VR page (VR6).
-    const BOTH_CLICKED: f32 = 0.6;
 
     /// Finds the headset, opens the graphics device its runtime asks for
     /// and makes a renderer and a session on it, the window showing a
@@ -277,7 +304,13 @@ mod headset {
                 pad: Pad::default(),
                 mover: Mover::default(),
                 folder: None,
-                both_clicked: 0.0,
+                panel: Panel::default(),
+                panel_stepped: Instant::now(),
+                pointing: None,
+                ui_hand: 1,
+                ui_down: [false; 2],
+                ui_press: None,
+                ui_shown: false,
                 drawn: 0,
                 counted: (Instant::now(), 0),
                 focused: false,
@@ -335,7 +368,7 @@ mod headset {
         /// frame begun (the headset is off, or its menu has the input)
         /// everything they held is let go.
         pub(crate) fn input_events(&mut self) -> Vec<InputEvent> {
-            let controllers = match &self.frame {
+            let mut controllers = match &self.frame {
                 Some(frame) => frame.controllers.map(|controller| {
                     controller.map(|controller| Held {
                         stick: controller.stick,
@@ -346,6 +379,12 @@ mod headset {
                 }),
                 None => [None; 2],
             };
+            // A trigger clicking the screen UI isn't the game's too.
+            if let Some(hand) = self.ui_press
+                && let Some(controller) = &mut controllers[hand]
+            {
+                controller.trigger = 0.0;
+            }
             let swapped = self.mover.settings.move_hand == Hand::Right;
             let events = self.pad.events(controllers, swapped);
             for event in &events {
@@ -388,42 +427,143 @@ mod headset {
                 settings.turn,
                 settings.move_hand
             );
+            self.ui_hand = 1 - settings.move_hand.index();
             self.mover = Mover::new(settings);
             self.folder = folder;
         }
 
-        /// Both sticks held clicked in change between Teleport and
-        /// Smooth, with a buzz in both hands, and the choice is kept.
-        fn switch_on_both_clicks(&mut self, seconds: f32) {
-            let both = self.frame.as_ref().is_some_and(|frame| {
-                frame.controllers.iter().all(|controller| {
-                    controller.is_some_and(|controller| {
-                        controller.buttons & controllers::bits::STICK != 0
-                    })
-                })
+        /// The wearer's movement settings, as a game's scripts see them
+        /// (`UserGameSettings`'s `XR` properties).
+        pub(crate) fn settings(&self) -> Settings {
+            self.mover.settings
+        }
+
+        /// A change to them, from the game menu's VR page or a script:
+        /// it holds from this frame and is kept for the next start.
+        pub(crate) fn set_settings(&mut self, settings: Settings) {
+            if settings.move_hand != self.mover.settings.move_hand {
+                self.ui_hand = 1 - settings.move_hand.index();
+            }
+            self.mover.set(settings);
+            settings.save(self.folder.as_deref());
+        }
+
+        /// The size the game's screen UI is laid out for: the panel's.
+        pub(crate) fn screen(&self) -> (u32, u32) {
+            panel::PIXELS
+        }
+
+        /// The frame's pointer and clicks for the game's screen UI, read
+        /// right after the frame began: the panel moves on, a hand aimed
+        /// at it is the pointer, and its trigger clicks while the game
+        /// menu is open (`menu_open`) or the pointer is on something to
+        /// click (`on_control`, as the last frame's layout found it).
+        /// Anywhere else the trigger is the game's.
+        pub(crate) fn ui_input(&mut self, menu_open: bool, on_control: bool) -> UiInput {
+            let seconds = self.panel_stepped.elapsed().as_secs_f32();
+            self.panel_stepped = Instant::now();
+            let mut clicks = Vec::new();
+            let Some((head, controllers)) = self
+                .frame
+                .as_ref()
+                .map(|frame| (frame.head, frame.controllers))
+            else {
+                // The headset has the input: what was held is let go.
+                if self.ui_press.take().is_some() {
+                    clicks.push(false);
+                }
+                self.pointing = None;
+                self.ui_down = [false; 2];
+                self.ui_shown = false;
+                return UiInput {
+                    pointer: None,
+                    clicks,
+                    scroll: 0.0,
+                };
+            };
+            if let Some(head) = head.or(self.head) {
+                self.panel
+                    .step(head.position, head.orientation, menu_open, seconds);
+            }
+            let mut pointed = [None; 2];
+            let mut pulled = [false; 2];
+            for hand in 0..2 {
+                let Some(controller) = controllers[hand] else {
+                    self.ui_down[hand] = false;
+                    continue;
+                };
+                let was = self.ui_down[hand];
+                let down = if was {
+                    controller.trigger > controllers::RELEASED
+                } else {
+                    controller.trigger >= controllers::PRESSED
+                };
+                self.ui_down[hand] = down;
+                pulled[hand] = down && !was;
+                pointed[hand] = controller
+                    .aim
+                    .and_then(|aim| self.panel.pointed(aim.position, aim.orientation));
+            }
+            // A click that is held keeps its hand; else the hand that
+            // pulls its trigger at the panel points from then on, and a
+            // hand aimed elsewhere leaves it to the other.
+            let hand = self.ui_press.unwrap_or_else(|| {
+                if let Some(hand) = (0..2).find(|&hand| pulled[hand] && pointed[hand].is_some()) {
+                    self.ui_hand = hand;
+                }
+                if pointed[self.ui_hand].is_some() {
+                    self.ui_hand
+                } else {
+                    1 - self.ui_hand
+                }
             });
-            if !both {
-                self.both_clicked = 0.0;
-                return;
+            self.pointing = pointed[hand].map(|pointing| (hand, pointing));
+            if let Some(held) = self.ui_press
+                && !self.ui_down[held]
+            {
+                clicks.push(false);
+                self.ui_press = None;
             }
-            if self.both_clicked < 0.0 {
-                return;
+            if self.ui_press.is_none()
+                && pulled[hand]
+                && self.pointing.is_some()
+                && (menu_open || on_control)
+            {
+                clicks.push(true);
+                self.ui_press = Some(hand);
+                if let Some((_, pointing)) = &self.pointing {
+                    log::debug!(
+                        "VR pointer: a click at {:.0}, {:.0} of the screen UI",
+                        pointing.pixel[0],
+                        pointing.pixel[1]
+                    );
+                }
+                self.pulse(hand, 0.02, 0.4);
             }
-            self.both_clicked += seconds.max(0.0);
-            if self.both_clicked >= BOTH_CLICKED {
-                self.both_clicked = -1.0;
-                let mode = self.mover.switch_mode();
-                log::info!(
-                    "VR movement: {}",
-                    match mode {
-                        MoveMode::Teleport => "Teleport",
-                        MoveMode::Smooth => "Smooth",
-                    }
-                );
-                self.mover.settings.save(self.folder.as_deref());
-                self.pulse(0, 0.08, 0.6);
-                self.pulse(1, 0.08, 0.6);
+            self.ui_shown = menu_open || on_control || self.ui_press.is_some();
+            let scroll = controllers[hand]
+                .filter(|_| menu_open && self.pointing.is_some())
+                .map_or(0.0, |controller| {
+                    panel::scrolled(controller.stick[1], seconds)
+                });
+            UiInput {
+                pointer: self.pointing.map(|(_, pointing)| pointing.pixel),
+                clicks,
+                scroll,
             }
+        }
+
+        /// The camera whose picture the screen UI's panel is while the
+        /// wearer's body is `standing`: UI placed over things in the
+        /// world (a name over a character) is laid out from it.
+        pub(crate) fn ui_camera(&self, standing: Option<Standing>) -> Option<Camera> {
+            let room = self.rig?.room(
+                feet(&standing?),
+                self.session.floor_level(),
+                self.mover.settings.seated,
+            );
+            let head = self.head?;
+            self.panel.camera(&room, room.place(head.position))
         }
 
         /// Before the character controllers step, `seconds` after the
@@ -443,7 +583,6 @@ mod headset {
             if let Some(head) = self.frame.as_ref().and_then(|frame| frame.head) {
                 self.head = Some(head);
             }
-            self.switch_on_both_clicks(seconds);
             let move_hand = self.mover.settings.move_hand.index();
             let pointer = self.frame.as_ref().and_then(|frame| {
                 let aim = frame.controllers[move_hand]?.aim?;
@@ -559,10 +698,20 @@ mod headset {
                     list.items.extend(hands::hand_items(&joints, side));
                 }
             }
+            // The game's screen UI on its panel, with the pointer's dot,
+            // and the start of its beam from the hand.
+            let shown = self
+                .pointing
+                .filter(|_| self.ui_shown && !list.ui.is_empty());
+            if let Some((_, pointing)) = &shown {
+                list.items.extend(panel::beam_items(&room, pointing));
+            }
+            let dot = shown.map(|(_, pointing)| pointing.pixel);
+            let screen = self.panel.in_world(&room, dot);
             let views = [room.eye(&room_eye(&eyes[0])), room.eye(&room_eye(&eyes[1]))];
             let (vignette, fade) = self.mover.shade();
             let shade = EyeShade { vignette, fade };
-            let drawn = renderer.render_eyes(list, &views, shade, pictures);
+            let drawn = renderer.render_eyes(list, &views, shade, screen.as_ref(), pictures);
             self.end(drawn.is_ok());
             if drawn.is_ok() {
                 self.count();
@@ -638,8 +787,10 @@ mod headset {
     use axcenity_core::World;
     use axcenity_core::input::InputEvent;
     use axcenity_render::glam::{Quat, Vec3};
-    use axcenity_render::{Capabilities, DrawList, GraphicsSettings, Renderer};
+    use axcenity_render::{Camera, Capabilities, DrawList, GraphicsSettings, Renderer};
     use winit::window::Window;
+
+    use super::UiInput;
 
     pub(crate) enum Step {
         Frame,
@@ -668,6 +819,26 @@ mod headset {
         }
 
         pub(crate) fn keep_settings_in(&mut self, _: Option<PathBuf>) {
+            match *self {}
+        }
+
+        pub(crate) fn settings(&self) -> axcenity_script::XrSettings {
+            match *self {}
+        }
+
+        pub(crate) fn set_settings(&mut self, _: axcenity_script::XrSettings) {
+            match *self {}
+        }
+
+        pub(crate) fn screen(&self) -> (u32, u32) {
+            match *self {}
+        }
+
+        pub(crate) fn ui_input(&mut self, _: bool, _: bool) -> UiInput {
+            match *self {}
+        }
+
+        pub(crate) fn ui_camera(&self, _: Option<Standing>) -> Option<Camera> {
             match *self {}
         }
 

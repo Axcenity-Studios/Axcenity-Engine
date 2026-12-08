@@ -125,6 +125,7 @@ mod user_settings;
 mod watchdog;
 mod water;
 mod weather;
+mod xr_settings;
 
 use std::cell::Ref;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -188,6 +189,10 @@ pub use terrain::TerrainChunk;
 pub use travel::{MAX_ARRIVAL_BYTES, TRAVEL_SERVICE, TravelRequest};
 pub use user_settings::DisplayMode;
 pub use watchdog::DEFAULT_LIMIT as WATCHDOG_LIMIT;
+pub use xr_settings::{
+    XR_REACH, XR_SNAP_DEGREES, XR_TURN_SPEED, XrHand, XrMoveDirection, XrMoveMode, XrSettings,
+    XrTeleportStyle, XrTurnMode, XrVignette,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OutputKind {
@@ -1027,6 +1032,19 @@ impl ScriptRuntime {
     /// last call.
     pub fn take_display_change(&mut self) -> Option<DisplayMode> {
         self.client.take_display_change()
+    }
+
+    /// Hands LocalScripts the player's VR settings (`UserGameSettings.XRMoveMode`
+    /// and the rest) and whether the game is being played in a headset
+    /// (`XRActive`).
+    pub fn set_xr(&mut self, settings: XrSettings, active: bool) {
+        self.client.set_xr(settings, active);
+    }
+
+    /// The VR settings as a LocalScript left them, if one changed any since
+    /// the last call.
+    pub fn take_xr_change(&mut self) -> Option<XrSettings> {
+        self.client.take_xr_change()
     }
 
     /// Removes and returns the output produced since the last call.

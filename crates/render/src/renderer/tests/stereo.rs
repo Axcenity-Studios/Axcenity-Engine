@@ -86,7 +86,7 @@ fn draw_shaded(
 ) {
     renderer
         .scene
-        .draw_eyes(list, eyes, shade, [&renderer.draw_view, right], SIZE)
+        .draw_eyes(list, eyes, shade, None, [&renderer.draw_view, right], SIZE)
         .unwrap();
 }
 
@@ -298,4 +298,212 @@ fn the_comfort_vignette_closes_in_round_straight_ahead_and_the_fade_blacks_out()
     // And no shade is no change.
     let again = both(&mut renderer, EyeShade::default());
     assert_eq!(again[0], open[0]);
+}
+
+/// A red sheet for a panel `pixels` in size, with a green square in its
+/// top left quarter's middle.
+fn red_sheet(pixels: (u32, u32)) -> Vec<UiDrawItem> {
+    let (width, height) = (pixels.0 as f32, pixels.1 as f32);
+    let sheet = |position, size, color| {
+        UiDrawItem::Rectangle(UiRectangle {
+            position,
+            size,
+            color,
+            color_end: color,
+            ..UiRectangle::default()
+        })
+    };
+    vec![
+        sheet([0.0, 0.0], [width, height], [1.0, 0.0, 0.0, 1.0]),
+        sheet(
+            [width * 0.125, height * 0.125],
+            [width * 0.25, height * 0.25],
+            [0.0, 1.0, 0.0, 1.0],
+        ),
+    ]
+}
+
+/// The pixel of an eye's picture a world point is drawn at.
+fn pixel_of(eye: &EyeView, point: Vec3) -> (f32, f32) {
+    let (camera, view) = eye.camera(70.0);
+    let aspect = SIZE.0 as f32 / SIZE.1 as f32;
+    let (look, projection) = lighting::view_matrices(&camera, &view, aspect);
+    let clip = projection * look * point.extend(1.0);
+    (
+        (clip.x / clip.w * 0.5 + 0.5) * SIZE.0 as f32,
+        (0.5 - clip.y / clip.w * 0.5) * SIZE.1 as f32,
+    )
+}
+
+#[test]
+fn the_screen_ui_stands_on_a_panel_in_the_world_and_a_hand_passes_in_front_of_it() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let eyes = eyes();
+    let mut renderer = headset_renderer(&device, &queue);
+    let (mut texture, right_view, _) = create_target_texture(&device, SIZE.0, SIZE.1);
+    let pixels = (64, 36);
+    // Past the block within arm's reach and the far blocker, before the
+    // wall.
+    let panel = crate::EyePanel {
+        centre: Vec3::new(0.0, 0.0, -9.0),
+        orientation: glam::Quat::IDENTITY,
+        size: [12.0, 4.5],
+        pixels,
+        pointer: None,
+        within_reach: 3.0,
+        opacity: 1.0,
+    };
+    let mut both = |renderer: &mut TextureRenderer, ui: bool, panel: Option<crate::EyePanel>| {
+        let mut list = room();
+        if ui {
+            list.ui = red_sheet(pixels);
+        }
+        renderer
+            .scene
+            .draw_eyes(
+                &mut list,
+                &eyes,
+                EyeShade::default(),
+                panel.as_ref(),
+                [&renderer.draw_view, &right_view],
+                SIZE,
+            )
+            .unwrap();
+        assert_eq!(
+            list.ui.len(),
+            if ui { 2 } else { 0 },
+            "the list is as it came"
+        );
+        let left = renderer.read_pixels();
+        std::mem::swap(&mut renderer.texture, &mut texture);
+        let right = renderer.read_pixels();
+        std::mem::swap(&mut renderer.texture, &mut texture);
+        [left, right]
+    };
+    let at = |picture: &[u8], (x, y): (f32, f32)| {
+        let (x, y) = (
+            (x as usize).min(SIZE.0 as usize - 1),
+            (y as usize).min(SIZE.1 as usize - 1),
+        );
+        let at = (y * SIZE.0 as usize + x) * 4;
+        [picture[at], picture[at + 1], picture[at + 2]]
+    };
+    let red = |color: [u8; 3]| color[0] > 200 && color[1] < 40 && color[2] < 40;
+    let green = |color: [u8; 3]| color[1] > 200 && color[0] < 40 && color[2] < 40;
+
+    let bare = both(&mut renderer, false, None);
+    // Screen UI with no panel to stand on is left out, and so is a panel
+    // with nothing on it.
+    assert_eq!(both(&mut renderer, true, None), bare);
+    assert_eq!(both(&mut renderer, false, Some(panel)), bare);
+
+    let shown = both(&mut renderer, true, Some(panel));
+    // A point of the wearer's hand: the middle of the near block's face.
+    let hand = Vec3::new(-0.4, -0.3, -1.4);
+    // The far blocker's near face, in front of the panel's right side.
+    let far = Vec3::new(2.0, 0.0, -3.5);
+    for (eye, (shown, bare)) in eyes.iter().zip(shown.iter().zip(&bare)) {
+        // The sheet is where a thing standing there in the world would
+        // be drawn: its marks, and just inside and outside its edges.
+        let mark = panel.place([pixels.0 as f32 * 0.25, pixels.1 as f32 * 0.25]);
+        assert!(green(at(shown, pixel_of(eye, mark))));
+        let beside = panel.place([pixels.0 as f32 * 0.5, pixels.1 as f32 * 0.25]);
+        assert!(red(at(shown, pixel_of(eye, beside))));
+        let inside = panel.centre + Vec3::new(0.0, 2.1, 0.0);
+        let outside = panel.centre + Vec3::new(0.0, 2.45, 0.0);
+        assert!(red(at(shown, pixel_of(eye, inside))));
+        assert_eq!(
+            at(shown, pixel_of(eye, outside)),
+            at(bare, pixel_of(eye, outside))
+        );
+        // What's within reach is in front of it; what's further isn't.
+        assert_eq!(
+            at(shown, pixel_of(eye, hand)),
+            at(bare, pixel_of(eye, hand))
+        );
+        assert!(
+            red(at(shown, pixel_of(eye, far))),
+            "a far thing hid the panel"
+        );
+    }
+    // Each eye sees it from where it is: nearer than the wall, so further
+    // apart in the two pictures than the wall's own marks would be.
+    let mark = panel.centre;
+    let (left, right) = (pixel_of(&eyes[0], mark), pixel_of(&eyes[1], mark));
+    assert!((left.0 - right.0).abs() > 1.0, "{left:?} and {right:?}");
+
+    // With a shorter reach the block no longer hides it.
+    let short = both(
+        &mut renderer,
+        true,
+        Some(crate::EyePanel {
+            within_reach: 0.5,
+            ..panel
+        }),
+    );
+    assert!(red(at(&short[0], pixel_of(&eyes[0], hand))));
+
+    // The pointer's dot is white on it (from this far it's smaller than a
+    // pixel, so it whitens the red there), and half solid lets the wall
+    // show.
+    let pointed = both(
+        &mut renderer,
+        true,
+        Some(crate::EyePanel {
+            pointer: Some([pixels.0 as f32 * 0.75, pixels.1 as f32 * 0.75]),
+            ..panel
+        }),
+    );
+    let dot = panel.place([pixels.0 as f32 * 0.75, pixels.1 as f32 * 0.75]);
+    let color = at(&pointed[0], pixel_of(&eyes[0], dot));
+    assert!(
+        color[0] > 200 && color[1] > 100 && color[2] > 100,
+        "the dot is {color:?}"
+    );
+    let faint = both(
+        &mut renderer,
+        true,
+        Some(crate::EyePanel {
+            opacity: 0.5,
+            ..panel
+        }),
+    );
+    let color = at(&faint[0], pixel_of(&eyes[0], panel.centre));
+    assert!((100..230).contains(&color[0]) && color[1] > 5, "{color:?}");
+}
+
+#[test]
+fn a_pointer_lands_on_a_panel_in_its_pixels_from_the_top_left() {
+    let panel = crate::EyePanel {
+        centre: Vec3::new(1.0, 2.0, -4.0),
+        orientation: glam::Quat::from_rotation_y(0.3),
+        size: [4.0, 2.0],
+        pixels: (200, 100),
+        pointer: None,
+        within_reach: 3.0,
+        opacity: 1.0,
+    };
+    let eye = Vec3::new(0.5, 1.5, 0.0);
+    for pixel in [[0.5, 0.5], [100.0, 50.0], [199.0, 99.0], [30.0, 80.0]] {
+        let point = panel.place(pixel);
+        let (hit, along) = panel.hit(eye, (point - eye).normalize()).unwrap();
+        assert!((hit[0] - pixel[0]).abs() < 1e-2 && (hit[1] - pixel[1]).abs() < 1e-2);
+        assert!((along - (point - eye).length()).abs() < 1e-3);
+    }
+    // The top left is up and to the left of its middle, as it's read.
+    let corner = panel.place([0.0, 0.0]);
+    assert!(corner.y > panel.centre.y && corner.x < panel.centre.x);
+    // Off its edge, pointing away from it and from behind it: nothing.
+    let off = panel.place([230.0, 50.0]);
+    assert!(panel.hit(eye, (off - eye).normalize()).is_none());
+    assert!(panel.hit(eye, (eye - panel.centre).normalize()).is_none());
+    let behind = panel.centre - panel.orientation * Vec3::Z * 3.0;
+    assert!(
+        panel
+            .hit(behind, (panel.centre - behind).normalize())
+            .is_none()
+    );
 }
