@@ -193,6 +193,24 @@ const FIT_REACH: f32 = 0.08;
 /// How much more a touching joint weighs than one far from the other hand.
 const FIT_CONTACT: f32 = 6.0;
 
+/// Where to look at a posed character from ([`Solver::viewpoints`]), in
+/// the rig's own space.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Viewpoints {
+    /// Between the eyes.
+    pub eye: Vec3,
+    /// Which way the head faces.
+    pub looking: Vec3,
+    /// The middle of each palm, `[left, right]` (the character's own).
+    pub palms: [Vec3; 2],
+    /// Which way the body faces, level.
+    pub facing: Vec3,
+    pub hips: Vec3,
+    /// The floor's height, and the eyes' height above it at rest.
+    pub floor: f32,
+    pub eye_height: f32,
+}
+
 /// Puts tracked frames onto one humanoid rig.
 #[derive(Clone, Debug)]
 pub struct Solver {
@@ -783,6 +801,43 @@ impl Solver {
             }
         }
         lines
+    }
+
+    /// Where to look at the character in `pose` from, for pictures of it
+    /// (the headset's panel), in the rig's own space.
+    pub fn viewpoints(&self, pose: &[BoneTransform]) -> Viewpoints {
+        use HumanBone::*;
+        let world = self.rig.world(pose);
+        let at = |role: HumanBone| self.bone(role).map(|bone| position(&world, bone));
+        let head = self.bone(Head).unwrap_or(0);
+        // The eyes ride on the head: where they are at rest, in the head's
+        // own frame, then where the head is now.
+        let from_rest = world[head] * self.rest_world[head].inverse();
+        let eye = from_rest.transform_point3(self.eye);
+        let looking = from_rest
+            .transform_vector3(self.forward)
+            .try_normalize()
+            .unwrap_or(self.forward);
+        let palm = |hand: HumanBone, side: Side| {
+            let wrist = at(hand).unwrap_or(Vec3::ZERO);
+            match at(Finger(side, Digit::Middle, Segment::Proximal)) {
+                Some(knuckle) => (wrist + knuckle) / 2.0,
+                None => wrist,
+            }
+        };
+        let shoulders = at(LeftUpperArm).zip(at(RightUpperArm));
+        let facing = shoulders
+            .and_then(|(left, right)| flat((left - right).cross(Vec3::Y)))
+            .unwrap_or(self.forward);
+        Viewpoints {
+            eye,
+            looking,
+            palms: [palm(LeftHand, Side::Left), palm(RightHand, Side::Right)],
+            facing,
+            hips: at(Hips).unwrap_or(Vec3::ZERO),
+            floor: self.floor,
+            eye_height: self.eye.y - self.floor,
+        }
     }
 
     /// The rig's hand frame for `world`: along the middle finger, and out

@@ -289,12 +289,13 @@ fn the_sequencer_keys_the_environment_track_and_the_preview_scrubs_the_blend() {
             egui::CentralPanel::default().show(ui, |ui| app.sequencer_pane(ui));
         })
     };
-    // The row is there with the others, empty.
+    // No Sky lane until it has a key (the timeline shows only the tracks
+    // a sequence has, and the Camera's).
     let shown = tab(&mut app);
-    assert!(has(&shown, "Environment"), "{shown:?}");
+    assert!(!has(&shown, "Sky"), "{shown:?}");
     assert_eq!(read(&app).1, before, "drawing it changes nothing");
 
-    // Add section > Environment key > a preset, at the playhead: Clear at
+    // Add > Sky (environment preset) > a preset, at the playhead: Clear at
     // 2 s, SnowDay at 18 s, then Storm between them at 10 s.
     let steps = steps_of(&app);
     let doc = app.sequencer.doc.as_mut().unwrap();
@@ -333,6 +334,7 @@ fn the_sequencer_keys_the_environment_track_and_the_preview_scrubs_the_blend() {
     // The picked key's inspector: its preset, its blend and the clock.
     let shown = tab(&mut app);
     for label in [
+        "Sky",
         "Preset",
         "Blend",
         "Clock",

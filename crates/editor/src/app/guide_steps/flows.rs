@@ -657,12 +657,12 @@ fn sequencer(flow: &FlowFn, nothing: &dyn Fn() -> Box<dyn Fn(&mut EditorApp)>) {
             f.click_in("ShotWide", explorer());
             f.rest();
             f.shot("select-camera", &[In("ShotWide", explorer())]);
-            f.click_in("Add section", main_area());
+            f.click_in("Add", main_area());
             f.shot(
                 "camera-cut",
                 &[
-                    In("Add section", main_area()),
-                    Text("Camera cut (the selected Camera)"),
+                    In("Add", main_area()),
+                    Text("Camera shot (the selected Camera)"),
                 ],
             );
             f.key(Key::Escape);
@@ -680,7 +680,7 @@ fn sequencer(flow: &FlowFn, nothing: &dyn Fn() -> Box<dyn Fn(&mut EditorApp)>) {
             f.draw(1);
             f.shot(
                 "next-cut",
-                &[In("0:04.00", main_area()), In("Add section", main_area())],
+                &[In("0:04.00", main_area()), In("Add", main_area())],
             );
             f.app.sequencer.doc.as_mut().unwrap().keys.playhead = 10.0;
             f.draw(2);
@@ -691,17 +691,17 @@ fn sequencer(flow: &FlowFn, nothing: &dyn Fn() -> Box<dyn Fn(&mut EditorApp)>) {
             // The Environment track.
             f.app.sequencer.doc.as_mut().unwrap().keys.playhead = 2.0;
             f.draw(1);
-            f.click_in("Add section", main_area());
-            f.click("Environment key");
+            f.click_in("Add", main_area());
+            f.click("Sky (environment preset)");
             f.shot(
                 "environment-key",
-                &[Text("Environment key"), Text("Evening")],
+                &[Text("Sky (environment preset)"), Text("Evening")],
             );
             f.click("Evening");
             f.app.sequencer.doc.as_mut().unwrap().keys.playhead = 15.0;
             f.draw(1);
-            f.click_in("Add section", main_area());
-            f.click("Environment key");
+            f.click_in("Add", main_area());
+            f.click("Sky (environment preset)");
             f.click("Storm");
             f.rest();
             f.shot(
