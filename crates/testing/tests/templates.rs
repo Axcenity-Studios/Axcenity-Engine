@@ -104,6 +104,13 @@ fn the_arena_template_passes_its_game_tests() {
     passes_its_game_tests(Template::Arena);
 }
 
+/// On a monitor: a headset's part of it is checked in one (the VR play
+/// notes, `docs/research/vr-play/README.md`).
+#[test]
+fn the_vr_starter_template_passes_its_game_tests() {
+    passes_its_game_tests(Template::VrStarter);
+}
+
 /// Ground has the game menu kit too, with its game test.
 #[test]
 fn the_baseplate_template_passes_its_game_tests() {

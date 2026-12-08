@@ -245,6 +245,10 @@ mod headset {
         counted: (Instant, u64),
         /// Whether the game had the headset's focus at the last frame.
         focused: bool,
+        /// The room as the last frame was drawn in it, for what scripts
+        /// read while the game has no body of the wearer's
+        /// ([`Vr::tracked`]).
+        drawn_in: Option<Room>,
     }
 
     /// How often the log says how fast frames reach the headset
@@ -338,6 +342,7 @@ mod headset {
                 drawn: 0,
                 counted: (Instant::now(), 0),
                 focused: false,
+                drawn_in: None,
             },
         ))
     }
@@ -655,6 +660,63 @@ mod headset {
             Some((room.place(head.position), room.facing(head.orientation)))
         }
 
+        /// Where the wearer's head and hands are in the world, for a
+        /// game's scripts (`XRService`'s transforms): placed by their
+        /// body while it is `standing`, else by the room the last frame
+        /// was drawn in (scripts hold the camera, or the game has no
+        /// character). A hand is the grip of the controller it holds,
+        /// or a bare hand's palm; an aim is where a controller points.
+        pub fn tracked(&self, standing: Option<Standing>) -> axcenity_script::XrTracked {
+            let by_body = self.rig.zip(standing).map(|(rig, standing)| {
+                rig.room(
+                    feet(&standing),
+                    self.session.floor_level(),
+                    self.mover.settings.seated,
+                )
+            });
+            let Some(room) = by_body.or(self.drawn_in) else {
+                return axcenity_script::XrTracked::default();
+            };
+            let placed = |pose: Pose| (room.place(pose.position), room.facing(pose.orientation));
+            let mut tracked = axcenity_script::XrTracked {
+                head: self.head.map(placed),
+                ..Default::default()
+            };
+            if let Some(frame) = &self.frame {
+                for side in 0..2 {
+                    let controller = frame.controllers[side];
+                    let palm = frame.hands[side].map(|hand| hand.joints[0]);
+                    tracked.hands[side] = controller
+                        .and_then(|controller| controller.grip)
+                        .or(palm)
+                        .map(placed);
+                    tracked.aims[side] =
+                        controller.and_then(|controller| controller.aim).map(placed);
+                }
+            }
+            tracked
+        }
+
+        /// Buzzes the controller in `hand` for `seconds` at `strength`
+        /// (0 to 1): a game's `XRService:Vibrate`.
+        pub fn vibrate(&self, hand: axcenity_script::XrHand, strength: f32, seconds: f32) {
+            log::debug!("VR: a script buzzes the {hand:?} hand at {strength} for {seconds} s");
+            self.pulse(hand.index(), seconds, strength);
+        }
+
+        /// Where the built-in teleport stood the wearer's feet since the
+        /// last call, for a game's `XRService.Teleported`.
+        pub fn take_teleported(&mut self) -> Option<Vec3> {
+            self.mover.take_landed()
+        }
+
+        /// Whether the sticks move and turn the wearer (a game's
+        /// `XRService.MovementEnabled`). Off, the game moves its player
+        /// itself; their own steps about the room still walk the body.
+        pub fn set_movement(&mut self, on: bool) {
+            self.mover.set_enabled(on);
+        }
+
         /// [`Vr::head`] as the camera scripts see: X is how far it looks
         /// up and Y its turn, in degrees; a head tilted to the side reads
         /// level.
@@ -758,6 +820,7 @@ mod headset {
             let views = [room.eye(&room_eye(&eyes[0])), room.eye(&room_eye(&eyes[1]))];
             let (vignette, fade) = self.mover.shade();
             let shade = EyeShade { vignette, fade };
+            self.drawn_in = Some(room);
             let drawn = renderer.render_eyes(list, &views, shade, screen.as_ref(), pictures);
             self.end(drawn.is_ok());
             if drawn.is_ok() {
@@ -918,6 +981,22 @@ mod headset {
         }
 
         pub fn head(&self, _: Option<Standing>) -> Option<(Vec3, Quat)> {
+            match *self {}
+        }
+
+        pub fn tracked(&self, _: Option<Standing>) -> axcenity_script::XrTracked {
+            match *self {}
+        }
+
+        pub fn vibrate(&self, _: axcenity_script::XrHand, _: f32, _: f32) {
+            match *self {}
+        }
+
+        pub fn take_teleported(&mut self) -> Option<Vec3> {
+            match *self {}
+        }
+
+        pub fn set_movement(&mut self, _: bool) {
             match *self {}
         }
 

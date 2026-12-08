@@ -64,6 +64,9 @@ impl HostIo for App {
             // look (`vr/moving.rs`); the mouse turns nothing.
             let turn = self.vr_turn();
             if let Some(vr) = &mut self.vr {
+                // A game that moves its player itself turns the sticks'
+                // own moving off (`XRService.MovementEnabled`).
+                vr.set_movement(self.sim.scripts.xr_movement_enabled());
                 vr.walk(
                     &mut motion,
                     turn,
@@ -228,6 +231,13 @@ impl HostIo for App {
             && let Some(vr) = &mut self.vr
         {
             vr.set_settings(settings);
+        }
+        // And the buzzes its scripts asked of the controllers
+        // (`XRService:Vibrate`).
+        for buzz in self.sim.scripts.take_xr_vibrations() {
+            if let Some(vr) = &self.vr {
+                vr.vibrate(buzz.hand, buzz.strength, buzz.seconds);
+            }
         }
         if let Some(change) = self.sim.scripts.take_graphics_change()
             && self.fixed_graphics.is_none()

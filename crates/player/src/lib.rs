@@ -1403,6 +1403,21 @@ impl App {
             // The wearer's room follows the ground their character
             // stepped onto.
             vr.settle(self.sim.characters.standing(&self.sim.world), seconds);
+            // What the game's scripts read of the wearer this frame
+            // (`XRService`): their head and hands in the world, and a
+            // teleport that has just stood them somewhere.
+            let standing = if self.game_camera.scripted.is_none() {
+                self.sim.characters.standing(&self.sim.world)
+            } else {
+                None
+            };
+            self.sim.scripts.set_xr_tracked(vr.tracked(standing));
+            if let Some(at) = vr.take_teleported() {
+                self.sim.scripts.xr_teleported(
+                    &mut self.sim.world,
+                    axcenity_core::Vector3::new(at.x, at.y, at.z),
+                );
+            }
         }
         if self.sim.characters.view(&self.sim.world).is_none()
             && !self.sim.scripts.camera_scripted()

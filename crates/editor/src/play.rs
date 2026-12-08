@@ -1176,6 +1176,11 @@ impl HostIo for PlayHost<'_> {
             // and the move stick points a teleport or walks the way they
             // look (`vr-play`); the mouse turns nothing.
             let turn = if locked { 0.0 } else { wearer.turn };
+            // A game that moves its player itself turns the sticks' own
+            // moving off (`XRService.MovementEnabled`).
+            wearer
+                .vr
+                .set_movement(session.sim.scripts.xr_movement_enabled());
             wearer.vr.walk(
                 &mut motion,
                 turn,
@@ -1210,6 +1215,17 @@ impl HostIo for PlayHost<'_> {
             let standing = session.sim.characters.standing(&session.sim.world);
             wearer.vr.settle(standing, seconds as f32);
             session.head = wearer.vr.head_camera(standing);
+            // What the game's scripts read of the wearer this frame
+            // (`XRService`): their head and hands in the world, and a
+            // teleport that has just stood them somewhere.
+            let tracked = wearer.vr.tracked(session.wearer_standing());
+            session.sim.scripts.set_xr_tracked(tracked);
+            if let Some(at) = wearer.vr.take_teleported() {
+                session.sim.scripts.xr_teleported(
+                    &mut session.sim.world,
+                    axcenity_core::Vector3::new(at.x, at.y, at.z),
+                );
+            }
         }
         let seen = session.script_camera(self.camera);
         session.sim.scripts.set_camera(seen);
@@ -1322,6 +1338,13 @@ impl HostIo for PlayHost<'_> {
             && let Some(wearer) = &mut self.wearer
         {
             wearer.vr.set_settings(settings);
+        }
+        // And the buzzes its scripts asked of the controllers
+        // (`XRService:Vibrate`).
+        for buzz in session.sim.scripts.take_xr_vibrations() {
+            if let Some(wearer) = &self.wearer {
+                wearer.vr.vibrate(buzz.hand, buzz.strength, buzz.seconds);
+            }
         }
     }
 
