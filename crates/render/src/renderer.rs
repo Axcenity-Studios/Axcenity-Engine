@@ -605,9 +605,9 @@ impl Renderer {
     /// device the headset's OpenXR runtime asks for (`xr` and `system`
     /// are the host's instance and headset), starts a session on it,
     /// and makes every pipeline for pictures of `eye_size` pixels an eye.
-    /// `target` (usually a window, `width` × `height` physical pixels)
-    /// shows a copy of the left eye, when the headset's graphics card can
-    /// draw to it. `settings` picks the settings to start with, drawn as
+    /// `mirror` (a window, and its size in physical pixels) shows a copy
+    /// of the left eye, when the headset's graphics card can draw to it;
+    /// a host with no window on this device passes `None`. `settings` picks the settings to start with, drawn as
     /// [`GraphicsSettings::for_headset`] makes them.
     ///
     /// The host makes each eye's swapchain on the session it gets back
@@ -620,8 +620,7 @@ impl Renderer {
     /// [`HeadsetLink::format`]: crate::headset::HeadsetLink::format
     #[cfg(feature = "openxr")]
     pub fn on_headset(
-        target: impl Into<wgpu::SurfaceTarget<'static>>,
-        (width, height): (u32, u32),
+        mirror: Option<(wgpu::SurfaceTarget<'static>, (u32, u32))>,
         xr: &openxr::Instance,
         system: openxr::SystemId,
         eye_size: (u32, u32),
@@ -644,7 +643,13 @@ impl Renderer {
         );
         // The window's copy is a nicety: a card that can't draw to the
         // window (a headset on a second card) still plays.
-        let surface = match instance.create_surface(target) {
+        let (target, (width, height)) = match mirror {
+            Some((target, size)) => (Some(target), size),
+            // No window of this device's to copy to (the editor): sized
+            // as an eye, for whoever reads the copy back.
+            None => (None, eye_size),
+        };
+        let surface = target.and_then(|target| match instance.create_surface(target) {
             Ok(surface) if adapter.is_surface_supported(&surface) => Some(surface),
             Ok(_) => {
                 log::warn!("the headset's graphics card can't draw to the window: no mirror");
@@ -654,7 +659,7 @@ impl Renderer {
                 log::warn!("no drawing surface for the window ({err}): no mirror");
                 None
             }
-        };
+        });
         let renderer = Self::with_device(
             Opened {
                 instance,

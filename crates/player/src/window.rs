@@ -298,11 +298,15 @@ impl Starting {
             .name("graphics start".to_owned())
             .spawn(move || {
                 let mut chosen = None;
-                let started = vr::start(window, &game, |capabilities| {
+                // The window shows a copy of the left eye.
+                let size = window.inner_size();
+                let mirror = Some((vr::Mirror::from(window), (size.width, size.height)));
+                let started = vr::start(mirror, &game, |capabilities| {
                     let settings = settings(capabilities);
                     chosen = Some(settings.clone());
                     settings
-                });
+                })
+                .context("--vr");
                 let made = started.map(|(renderer, vr)| Started {
                     renderer,
                     settings: chosen.unwrap_or_default(),

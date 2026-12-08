@@ -1,0 +1,37 @@
+[package]
+name = "axcenity-vr-play"
+description = "Playing an Axcenity game in a VR headset: the room in the game's world, the wearer's hands, controllers as the gamepad, movement, and the UI panel."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+# Shared by the player (`--vr`) and the editor (Play > VR Headset), so it
+# knows neither: no windowing or UI toolkit crates.
+[dependencies]
+axcenity-assets.workspace = true
+axcenity-character.workspace = true
+axcenity-core.workspace = true
+axcenity-project.workspace = true
+axcenity-render.workspace = true
+axcenity-script.workspace = true
+anyhow.workspace = true
+log.workspace = true
+serde_json.workspace = true
+axcenity-workspace-hack.workspace = true
+
+# A headset is reached through the system's OpenXR runtime, where there are
+# desktop runtimes. Android (standalone headsets) comes with AXP2.
+[target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
+axcenity-render = { workspace = true, features = ["openxr"] }
+axcenity-xr = { workspace = true, features = ["openxr"] }
+
+[dev-dependencies]
+# The hands' picture test builds a world's draw list, draws it on a GPU
+# and can write what it drew.
+axcenity-scene.workspace = true
+pollster.workspace = true
+png.workspace = true
+
+[lints]
+workspace = true

@@ -26,7 +26,6 @@ mod splash;
 mod steam;
 // Only Windows and Linux have a headset to place the room for.
 #[cfg_attr(not(any(target_os = "linux", target_os = "windows")), allow(dead_code))]
-mod vr;
 mod watch;
 mod window;
 
@@ -56,9 +55,11 @@ use axcenity_render::{Capabilities, GraphicsSettings, Renderer};
 use axcenity_scene::{FlyCamera, MoveKeys, UiFrame};
 use axcenity_script::{CameraState, CameraView, GameCamera, OutputKind, ScriptRuntime};
 use axcenity_sim::{FrameCtx, HostIo, Hosts, Schedule, Sim};
+// Playing in a headset (`--vr`): shared with the editor's Play.
 use axcenity_ui::{
     LoadingGui, LogLevel, LogSide, NavKey, UiCursor, UiEvent, UiInput, UiInteraction,
 };
+use axcenity_vr_play as vr;
 use input::{CursorLock, PlayerInput, script_key};
 use watch::NetworkStart;
 use window::*;
