@@ -229,7 +229,21 @@ pub struct Solver {
     /// Whether hands near each other are placed by all their joints rather
     /// than by the wrist alone ([`Solver::set_hand_fit`]).
     pub(crate) hand_fit: bool,
+    /// Whether overlapping fingers and palms are pushed apart
+    /// ([`Solver::set_keep_apart`]).
+    pub(crate) keep_apart: bool,
+    /// Whether an untracked elbow turns with the palm
+    /// ([`Solver::set_turn_forearms`]).
+    pub(crate) turn_forearms: bool,
 }
+
+/// How far the elbow may turn from its usual place each way to untwist
+/// the wrist: steps of so many degrees.
+const ELBOW_STEPS: i32 = 5;
+const ELBOW_STEP: f32 = 12.0;
+/// What turning the elbow costs against the wrist's twist (both radians):
+/// it moves only when that takes off more than twice as much twist.
+const ELBOW_COST: f32 = 0.5;
 
 const NEEDED: [HumanBone; 8] = [
     HumanBone::Hips,
@@ -304,6 +318,8 @@ impl Solver {
             floor,
             fingers,
             hand_fit: true,
+            keep_apart: true,
+            turn_forearms: true,
         })
     }
 
@@ -314,6 +330,13 @@ impl Solver {
     /// comparing.
     pub fn set_hand_fit(&mut self, on: bool) {
         self.hand_fit = on;
+    }
+
+    /// Whether an elbow nothing tracks turns with the palm, so a palm
+    /// turned out or up turns the forearm instead of wringing the wrist
+    /// (on by default; off is for comparing).
+    pub fn set_turn_forearms(&mut self, on: bool) {
+        self.turn_forearms = on;
     }
 
     /// Each tracked hand joint the rig has a bone at, with that bone: the
@@ -413,6 +436,7 @@ impl Solver {
         } else {
             0.0
         };
+        let mut placed: [Option<Arm>; 2] = [None, None];
         for side in HandSide::BOTH {
             let elbow = body.and_then(|body| self.tracked_elbow(body, side, calibration));
             match (&frame.hands[side.index()], wrists[side.index()]) {
@@ -425,13 +449,34 @@ impl Solver {
                         wrist,
                         elbow,
                     };
-                    self.solve_arm(arm, other, near, calibration, pose)
+                    placed[side.index()] =
+                        Some(self.solve_arm(arm, other, near, calibration, pose));
                 }
                 _ => {
                     if let Some(body) = body {
                         self.reach_with_body(body, side, calibration, pose);
                     }
                 }
+            }
+        }
+        if self.keep_apart {
+            // Palms that meet move their wrists apart, half each; then
+            // fingers that sink into the other hand or a neighbour swing
+            // out of it.
+            if let [Some(mut left), Some(mut right)] = placed {
+                // A wrist moved turns its arm a little, so check again.
+                for _ in 0..3 {
+                    let Some(push) = self.palms_overlap(pose) else {
+                        break;
+                    };
+                    for (arm, way) in [(&mut left, 0.5), (&mut right, -0.5)] {
+                        arm.wrist += push * way;
+                        self.place_hand(*arm, calibration, pose);
+                    }
+                }
+            }
+            if placed.iter().any(Option::is_some) {
+                self.part_fingers(pose);
             }
         }
         if let Some(body) = body {
@@ -545,6 +590,153 @@ impl Solver {
         elbow: Option<Vec3>,
         pose: &mut [BoneTransform],
     ) {
+        let Some((upper, lower, hand_bone)) = self.arm_bones(side) else {
+            return;
+        };
+        let pole = elbow.unwrap_or_else(|| self.default_pole(side, pose));
+        ik::reach_toward(
+            &self.rig,
+            pose,
+            &[lower, upper],
+            hand_bone,
+            wrist,
+            Some(pole),
+        );
+        self.hinge_elbow(side, pole, pose);
+    }
+
+    /// Turns `side`'s upper arm and forearm about their own lengths so the
+    /// elbow bends as a hinge: its axis across the arm's bend, as at rest.
+    /// IK only swings bones, leaving their roll wherever the last swing
+    /// put it, so the forearm (and the hand's twist on it) drifted; with
+    /// the hinge set, what's left between forearm and hand is the wrist's
+    /// own turn. `pole` is where the elbow points, for a straight arm.
+    fn hinge_elbow(&self, side: HandSide, pole: Vec3, pose: &mut [BoneTransform]) {
+        let Some((upper, lower, hand_bone)) = self.arm_bones(side) else {
+            return;
+        };
+        let rest = |bone| position(&self.rest_world, bone);
+        let (Some(upper_rest), Some(fore_rest)) = (
+            (rest(lower) - rest(upper)).try_normalize(),
+            (rest(hand_bone) - rest(lower)).try_normalize(),
+        ) else {
+            return;
+        };
+        let rest_pole = self.default_pole(side, &self.rest) - rest(upper);
+        let Some(axis_rest) = hinge_axis(upper_rest, fore_rest, rest_pole) else {
+            return;
+        };
+        let world = self.rig.world(pose);
+        let (shoulder, elbow, wrist) = (
+            position(&world, upper),
+            position(&world, lower),
+            position(&world, hand_bone),
+        );
+        let (Some(upper_now), Some(fore_now)) = (
+            (elbow - shoulder).try_normalize(),
+            (wrist - elbow).try_normalize(),
+        ) else {
+            return;
+        };
+        let Some(axis_now) = hinge_axis(upper_now, fore_now, pole - shoulder) else {
+            return;
+        };
+        for (bone, from, to) in [(upper, upper_rest, upper_now), (lower, fore_rest, fore_now)] {
+            let Some(turn) = frame_match(from, axis_rest, to, axis_now) else {
+                continue;
+            };
+            let world = self.rig.world(pose);
+            set_world_rotation(
+                &self.rig,
+                pose,
+                &world,
+                bone,
+                turn * rotation(&self.rest_world[bone]),
+            );
+        }
+    }
+
+    /// Reaches `side`'s arm to `wrist` with its elbow turned about the
+    /// shoulder-to-wrist line, from the usual down, out and back, to where
+    /// the hand turned `hand_turn` (from rest, file space) is least
+    /// twisted against the forearm. A palm turned out or up turns the
+    /// forearm and the elbow with it, as a real arm does, instead of
+    /// wringing the wrist; the elbow moves only as far as it pays.
+    fn reach_untwisted(
+        &self,
+        side: HandSide,
+        wrist: Vec3,
+        hand_turn: Quat,
+        pose: &mut [BoneTransform],
+    ) {
+        let Some((upper, lower, hand_bone)) = self.arm_bones(side) else {
+            return;
+        };
+        let start = (pose[upper], pose[lower]);
+        let shoulder = position(&self.rig.world(pose), upper);
+        let Some(axis) = (wrist - shoulder).try_normalize() else {
+            self.reach_arm(side, wrist, None, pose);
+            return;
+        };
+        let pole = self.default_pole(side, pose);
+        let hand_world = hand_turn * rotation(&self.rest_world[hand_bone]);
+        let mut best = (f32::INFINITY, pole);
+        for step in -ELBOW_STEPS..=ELBOW_STEPS {
+            let turn = step as f32 * ELBOW_STEP.to_radians();
+            let candidate = shoulder + Quat::from_axis_angle(axis, turn) * (pole - shoulder);
+            (pose[upper], pose[lower]) = start;
+            ik::reach_toward(
+                &self.rig,
+                pose,
+                &[lower, upper],
+                hand_bone,
+                wrist,
+                Some(candidate),
+            );
+            self.hinge_elbow(side, candidate, pose);
+            let twist = self.wrist_twist(pose, side, hand_world).abs();
+            let cost = twist + ELBOW_COST * turn.abs();
+            if cost < best.0 {
+                best = (cost, candidate);
+            }
+        }
+        (pose[upper], pose[lower]) = start;
+        ik::reach_toward(
+            &self.rig,
+            pose,
+            &[lower, upper],
+            hand_bone,
+            wrist,
+            Some(best.1),
+        );
+        self.hinge_elbow(side, best.1, pose);
+    }
+
+    /// How far, radians, a hand turned to `hand_world` (file space) is
+    /// twisted against `side`'s forearm as `pose` places it: about the
+    /// forearm, from where the forearm would carry the hand at rest.
+    pub(crate) fn wrist_twist(
+        &self,
+        pose: &[BoneTransform],
+        side: HandSide,
+        hand_world: Quat,
+    ) -> f32 {
+        let Some((_, lower, hand_bone)) = self.arm_bones(side) else {
+            return 0.0;
+        };
+        let world = self.rig.world(pose);
+        let carried = rotation(&world[lower])
+            * rotation(&self.rest_world[lower]).inverse()
+            * rotation(&self.rest_world[hand_bone]);
+        let Some(along) = (position(&world, hand_bone) - position(&world, lower)).try_normalize()
+        else {
+            return 0.0;
+        };
+        axcenity_anim::twist::twist_angle((hand_world * carried.inverse()).normalize(), along)
+    }
+
+    /// `side`'s upper arm, forearm and hand bones.
+    fn arm_bones(&self, side: HandSide) -> Option<(usize, usize, usize)> {
         let (upper, lower, hand_role) = match side {
             HandSide::Left => (
                 HumanBone::LeftUpperArm,
@@ -557,12 +749,16 @@ impl Solver {
                 HumanBone::RightHand,
             ),
         };
-        let (Some(upper), Some(lower), Some(hand_bone)) =
-            (self.bone(upper), self.bone(lower), self.bone(hand_role))
-        else {
-            return;
+        Some((self.bone(upper)?, self.bone(lower)?, self.bone(hand_role)?))
+    }
+
+    /// Where `side`'s elbow points with nothing tracking it: down, out and
+    /// back from the shoulder, as the hips face.
+    fn default_pole(&self, side: HandSide, pose: &[BoneTransform]) -> Vec3 {
+        let Some((upper, lower, hand_bone)) = self.arm_bones(side) else {
+            return Vec3::ZERO;
         };
-        let pole = elbow.unwrap_or_else(|| {
+        {
             let world = self.rig.world(pose);
             let facing = self
                 .bone(HumanBone::Hips)
@@ -582,15 +778,7 @@ impl Solver {
                 .distance(position(&self.rest_world, upper))
                 + position(&self.rest_world, hand_bone).distance(position(&self.rest_world, lower));
             shoulder + (Vec3::NEG_Y * 0.6 + outward * 0.3 - facing * 0.5) * length
-        });
-        ik::reach_toward(
-            &self.rig,
-            pose,
-            &[lower, upper],
-            hand_bone,
-            wrist,
-            Some(pole),
-        );
+        }
     }
 
     /// Places one arm, hand and fingers on its tracked hand. Near the other
@@ -598,26 +786,30 @@ impl Solver {
     /// closest to the tracked ones: the rig's palm and fingers are not the
     /// wearer's shape, so a wrist placed exactly leaves the fingers that
     /// touch the other hand off by a centimetre or two.
-    fn solve_arm(
+    /// Returns the arm as placed (its wrist moved by the fit).
+    fn solve_arm<'a>(
         &self,
-        arm: Arm,
+        arm: Arm<'a>,
         other: Option<&Hand>,
         near: f32,
         calibration: &Calibration,
         pose: &mut [BoneTransform],
-    ) {
+    ) -> Arm<'a> {
         self.place_hand(arm, calibration, pose);
         if near <= 0.0 {
-            return;
+            return arm;
         }
         let Some(shift) = self.hand_fit_shift(arm, other, calibration, pose) else {
-            return;
+            return arm;
         };
         let shift = shift * near;
         if shift.length() > 1e-4 {
             let wrist = arm.wrist + shift;
-            self.place_hand(Arm { wrist, ..arm }, calibration, pose);
+            let arm = Arm { wrist, ..arm };
+            self.place_hand(arm, calibration, pose);
+            return arm;
         }
+        arm
     }
 
     /// How far the solved hand is from where its joints were tracked, on
@@ -670,15 +862,22 @@ impl Solver {
         }) else {
             return;
         };
-        self.reach_arm(side, wrist, elbow, pose);
-
-        // The hand turns to the tracked palm.
-        let world = self.rig.world(pose);
+        // The hand turns to the tracked palm; without a tracked elbow the
+        // elbow goes where that palm leaves the wrist least twisted.
         let rest = self.rig_hand_frame(&self.rest_world, side);
         let tracked = tracked_hand_frame(hand, side, calibration);
-        if let (Some((d0, s0)), Some((d1, s1))) = (rest, tracked)
-            && let Some(turn) = frame_match(d0, s0, d1, s1)
-        {
+        let hand_turn = match (rest, tracked) {
+            (Some((d0, s0)), Some((d1, s1))) => frame_match(d0, s0, d1, s1),
+            _ => None,
+        };
+        match (elbow, hand_turn) {
+            (None, Some(turn)) if self.turn_forearms => {
+                self.reach_untwisted(side, wrist, turn, pose)
+            }
+            _ => self.reach_arm(side, wrist, elbow, pose),
+        }
+        let world = self.rig.world(pose);
+        if let Some(turn) = hand_turn {
             set_world_rotation(
                 &self.rig,
                 pose,
@@ -1160,6 +1359,22 @@ pub(crate) fn set_world_rotation(
 
 /// The turn that takes a frame (a direction, and a second one across it)
 /// onto another. `None` if either pair is too short or lies in a line.
+/// An elbow's hinge axis, for an upper arm and forearm pointing `upper`
+/// and `fore` with the elbow pointing to `pole` (from the shoulder): across
+/// the bend, or for an arm (nearly) straight, across the way it would bend,
+/// away from the pole.
+fn hinge_axis(upper: Vec3, fore: Vec3, pole: Vec3) -> Option<Vec3> {
+    let bent = upper.cross(fore);
+    let away = -(pole - upper * pole.dot(upper));
+    let straight = upper.cross(away).try_normalize();
+    let blend = (bent.length() / 0.2).clamp(0.0, 1.0);
+    match (bent.try_normalize(), straight) {
+        (Some(b), Some(s)) => (b * blend + s * (1.0 - blend)).try_normalize(),
+        (Some(b), None) => Some(b),
+        (None, s) => s,
+    }
+}
+
 pub(crate) fn frame_match(
     along: Vec3,
     across: Vec3,
