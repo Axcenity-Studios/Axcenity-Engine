@@ -57,15 +57,22 @@ impl HostIo for App {
         self.sim
             .characters
             .set_players(self.sim.scripts.local_player(), others);
-        if let Some(vr) = &mut self.vr {
+        if self.vr.is_some() {
             // In a headset the wearer's head is the camera: their own
-            // steps walk the character first, the keys and a stick then
-            // walk it the way they look, and the mouse turns nothing.
-            vr.walk(
-                &mut self.sim.characters,
-                &mut self.sim.world,
-                &self.sim.assets,
-            );
+            // steps walk the character first; the turn stick turns them
+            // and the move stick points a teleport or walks the way they
+            // look (`vr/moving.rs`); the mouse turns nothing.
+            let turn = self.vr_turn();
+            if let Some(vr) = &mut self.vr {
+                vr.walk(
+                    &mut motion,
+                    turn,
+                    &mut self.sim.characters,
+                    &mut self.sim.world,
+                    &self.sim.assets,
+                    seconds,
+                );
+            }
             motion.look_dx = 0.0;
             motion.look_dy = 0.0;
             motion.zoom = 0.0;

@@ -53,6 +53,37 @@ impl EyeView {
     }
 }
 
+impl EyeView {
+    /// Where straight ahead is in this eye's picture, from the picture's
+    /// middle: x to the right and y down, in pictures. An eye's picture
+    /// reaches further to one side than the other, so it isn't the middle.
+    pub(super) fn ahead(&self) -> [f32; 2] {
+        let side = |near: f32, far: f32| {
+            let (near, far) = (near.tan(), far.tan());
+            let span = far - near;
+            if span.is_finite() && span.abs() > 1e-6 {
+                -near / span - 0.5
+            } else {
+                0.0
+            }
+        };
+        [side(self.left, self.right), side(self.up, self.down)]
+    }
+}
+
+/// What is laid over both eyes of a headset's frame for the wearer's
+/// comfort ([`crate::Renderer::render_eyes`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct EyeShade {
+    /// How far a black vignette closes in round where each eye looks
+    /// straight ahead: 0 none, 1 the most (the middle third stays clear).
+    /// Narrowing the view while the world moves past is what keeps
+    /// smooth movement comfortable.
+    pub vignette: f32,
+    /// How far the whole picture is faded to black: 0 not, 1 black.
+    pub fade: f32,
+}
+
 impl ScenePipeline {
     /// Draws `list` once from each of `eyes` into its target, both
     /// `size`, the size last given to `new` or `resize`. The list's own
@@ -64,6 +95,7 @@ impl ScenePipeline {
         &mut self,
         list: &mut DrawList,
         eyes: &[EyeView; 2],
+        shade: EyeShade,
         targets: [&wgpu::TextureView; 2],
         size: (u32, u32),
     ) -> Result<()> {
@@ -83,12 +115,14 @@ impl ScenePipeline {
         for ((eye, target), turn) in eyes.iter().zip(targets).zip(turns) {
             (list.camera, list.view) = eye.camera(flat.0.fov_y_degrees);
             self.eye = turn;
+            self.eye_shade = Some((shade, eye.ahead()));
             drawn = self.draw(list, target, aspect, size);
             if drawn.is_err() {
                 break;
             }
         }
         self.eye = EyeTurn::Whole;
+        self.eye_shade = None;
         (list.camera, list.view) = flat;
         list.ui = ui;
         list.lens = lens;
