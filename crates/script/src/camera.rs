@@ -29,6 +29,8 @@ const MAX_FIELD_OF_VIEW: f32 = 120.0;
 /// Looking straight up or down has no "up" to draw with, so the drawn view
 /// stops just short of it, as mouse look does.
 const MAX_PITCH: f32 = 89.0;
+/// A roll smaller than this, in degrees, is no roll.
+const ROLL_EPSILON: f32 = 1e-4;
 /// How far `Focus` is in front of a camera that has nothing to focus on.
 const FOCUS_DISTANCE: f32 = 10.0;
 /// How far one unit of shake intensity moves the camera at its strongest:
@@ -37,8 +39,9 @@ const SHAKE_STUDS: f32 = 0.25;
 const SHAKE_DEGREES: f32 = 1.0;
 
 /// Where the camera is and which way it looks, in the same terms as a
-/// Part: `orientation` is degrees around X, Y and Z (only X, looking up and
-/// down, and Y, turning, change the view).
+/// Part: `orientation` is degrees around X (looking up and down), Y
+/// (turning) and Z (rolling: tilting the picture sideways around the line
+/// of sight).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct CameraState {
     pub position: Vector3,
@@ -122,6 +125,28 @@ impl CameraView {
             position,
             look_at: position + to_vec3(look),
             fov_y_degrees: self.field_of_view,
+        }
+    }
+
+    /// Which way is up in the picture when the camera is rolled
+    /// (`orientation.z`): the world's up tilted round the line of sight.
+    /// `None` without a roll, which draws exactly as before.
+    pub fn up(self) -> Option<Vec3> {
+        if self.orientation.z.abs() < ROLL_EPSILON {
+            return None;
+        }
+        let pitch = self.orientation.x.clamp(-MAX_PITCH, MAX_PITCH);
+        let turned = Vector3::new(pitch, self.orientation.y, self.orientation.z);
+        Some(rotation_from_orientation(turned) * Vec3::Y)
+    }
+
+    /// How the picture sits around [`Self::render_camera`]: rolled by
+    /// [`Self::up`]. The renderer, and the rays and screen points scripts
+    /// ask for, use the same.
+    pub fn render_view(self) -> axcenity_render_types::View {
+        axcenity_render_types::View {
+            up: self.up(),
+            ..Default::default()
         }
     }
 }
@@ -373,7 +398,7 @@ impl Camera {
         let across = 2.0 * x / self.viewport.x.max(1.0) - 1.0;
         let up = 1.0 - 2.0 * y / self.viewport.y.max(1.0);
         let toward = Vec3::new(across * tan * aspect, up * tan, -1.0);
-        let direction = view_matrix(&camera)
+        let direction = view_matrix(&camera, self.view().up())
             .inverse()
             .transform_vector3(toward)
             .normalize();
@@ -388,7 +413,7 @@ impl Camera {
     pub fn screen_point(&self, point: Vector3) -> Vector3 {
         let camera = self.view().render_camera();
         let (tan, aspect) = self.lens();
-        let seen = view_matrix(&camera).transform_point3(to_vec3(point));
+        let seen = view_matrix(&camera, self.view().up()).transform_point3(to_vec3(point));
         let depth = -seen.z;
         // Points right at the camera have no place; keep them finite.
         let depth_or_tiny = if depth.abs() < 1e-6 { 1e-6 } else { depth };
@@ -410,9 +435,15 @@ impl Camera {
 }
 
 /// The renderer's view matrix: the same `look_at` as `render` and
-/// `scene::CameraView`, so rays match what is drawn.
-fn view_matrix(camera: &axcenity_render_types::Camera) -> Mat4 {
-    rh::view::look_at_mat4(camera.position, camera.look_at, Vec3::Y)
+/// `scene::CameraView`, so rays match what is drawn. `up` is a rolled
+/// camera's ([`CameraView::up`]).
+fn view_matrix(camera: &axcenity_render_types::Camera, up: Option<Vec3>) -> Mat4 {
+    let view = axcenity_render_types::View {
+        up,
+        ..Default::default()
+    };
+    let up = view.up_for(camera.look_at - camera.position);
+    rh::view::look_at_mat4(camera.position, camera.look_at, up)
 }
 
 /// Where a `CameraSubject` is: a part's CFrame, or a Model's pivot turned

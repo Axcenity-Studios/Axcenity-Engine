@@ -574,6 +574,15 @@ impl MovieJob {
         kept: bool,
     ) -> Result<Vec<u8>, String> {
         let camera = self.camera_of(shot);
+        // A shot rolled round its line of sight is drawn tilted, as in Play.
+        let up = shot.and_then(|shot| {
+            axcenity_script::CameraView {
+                position: shot.position,
+                orientation: shot.orientation,
+                field_of_view: shot.field_of_view,
+            }
+            .up()
+        });
         let view = match (incoming, &mut self.incoming) {
             (Some(()), Some((_, view))) => view,
             _ => &mut self.main,
@@ -585,6 +594,7 @@ impl MovieJob {
             self.animators.poses(),
             &mut view.terrain,
         );
+        list.view.up = up;
         let layout = self.ui.layout(
             &self.world,
             self.size,

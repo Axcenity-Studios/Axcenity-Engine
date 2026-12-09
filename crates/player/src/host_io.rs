@@ -258,7 +258,7 @@ impl HostIo for App {
         let on_top = self.loading_gui.as_ref().and_then(LoadingGui::on_top);
         let camera = self.shown_camera();
         self.terrain.set_blends(blends_to_draw(&self.sim));
-        let (draw_list, ui_layout) = axcenity_scene::build_draw_list_with_ui_interaction(
+        let (mut draw_list, ui_layout) = axcenity_scene::build_draw_list_with_ui_interaction(
             &self.sim.world,
             &self.sim.assets,
             camera,
@@ -277,6 +277,8 @@ impl HostIo for App {
             self.sim.animators.poses(),
             &mut self.terrain,
         );
+        // A camera scripts rolled tilts the picture round its line of sight.
+        draw_list.view.up = self.shown_view().up();
         self.frame_draw = Some(draw_list);
         self.frame_ui_layout = Some(ui_layout);
     }
