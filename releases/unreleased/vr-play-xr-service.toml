@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "scripting"
+title = "VR: XRService for scripts, and a VR Starter template"
+details = "ClientScripts can now use the headset through game:GetService(\"XRService\"): Enabled says whether the game is in a headset, GetHeadTransform, GetHandTransform and GetAimTransform give where the player's head and hands are and where a controller points, MoveMode and TurnMode read and change how the player moves (teleport or smooth, snap or smooth turns), MovementEnabled turns the built-in stick movement off for a game that moves its player itself, Vibrate buzzes a controller, and Teleported fires after each teleport. Outside a headset the service is there and says so, so one script serves both ways of playing. New Project has a VR Starter template made with it: teleport or walk about a hall and pop orbs with your hands, or walk into them on a monitor. Its built game plays in a headset when one is there (VR Headset: Optional)."
+features = ["scripting.scripts", "project.templates", "player.standalone"]
+fixes = []
+introduces_issues = []
+prs = [892]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

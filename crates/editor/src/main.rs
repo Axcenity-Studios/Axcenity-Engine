@@ -215,6 +215,11 @@ fn usage() -> String {
 }
 
 fn main() -> eframe::Result {
+    // Before any thread is started (it sets an environment variable): on
+    // Linux, a VR runtime that is installed but not set as the active one
+    // (WiVRn as a Flatpak) is used for this run, by Play in the VR Headset
+    // and the Mocap view (`docs/research/vr-play/README.md`, VR8).
+    let vr_runtime = axcenity_vr_play::adopt_installed_runtime();
     axcenity_release::console::attach_parent_console();
     // `--version` (and `--version --json`): this build's version, channel,
     // commit and toolchain, then exit.
@@ -240,6 +245,12 @@ fn main() -> eframe::Result {
             .default_filter_or("warn,wgpu_hal=error,calloop::loop_logic=error"),
     )
     .init();
+    if let Some(runtime) = &vr_runtime {
+        log::info!(
+            "no VR runtime is set as the active one: using {} for this run",
+            runtime.display()
+        );
+    }
     // A panic writes a crash report with a backtrace (EA08-7): a release
     // editor on Windows has no terminal to print it to.
     axcenity_release::crash::install(

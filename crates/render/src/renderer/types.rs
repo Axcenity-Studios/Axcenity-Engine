@@ -412,6 +412,12 @@ pub(super) struct PostUniform {
     /// The lens flare's ghosts' and halo's strength, then its dirt's, then
     /// unused ([`super::lens::add_lens`]). 0 is off.
     pub(super) flare: [f32; 4],
+    /// A headset eye's shade ([`super::lens::add_shade`]), all 0 on a flat
+    /// screen: where straight ahead is in the picture, from its middle (x
+    /// right, y down, in pictures), how far the picture is faded to black,
+    /// and where the vignette is whole (a share of the way from straight
+    /// ahead to a corner; 0 is the corner, as a lens's vignette has it).
+    pub(super) eye: [f32; 4],
 }
 
 /// The largest shadow cascade, in texels per side (Ultra's). The graphics
@@ -1296,6 +1302,14 @@ pub(super) struct ScenePipeline {
     /// the second is shown at too: two eyes at two exposures is hard to
     /// look at.
     pub(super) eye_exposure: f32,
+    /// The shade over the eye being drawn ([`crate::EyeShade`]) and
+    /// where straight ahead is in its picture, from the middle.
+    pub(super) eye_shade: Option<(crate::EyeShade, [f32; 2])>,
+    /// A headset's screen UI on a panel in the world: its picture and
+    /// pipeline, made the first time one is shown (`eye_panel.rs`).
+    pub(super) eye_panel: Option<Box<super::eye_panel::PanelPass>>,
+    /// The panel both eyes of the frame being drawn show, if any.
+    pub(super) eye_panel_shown: Option<crate::EyePanel>,
     /// Solid items' outlines, whatever their surface shader: their back
     /// faces, pushed out along their normals (`vs_outline`). Every face is
     /// drawn and the front ones left out by the shader.

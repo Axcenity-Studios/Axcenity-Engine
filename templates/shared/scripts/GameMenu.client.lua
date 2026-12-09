@@ -1,7 +1,8 @@
 -- The game menu: Menu (Escape, or Start on a controller) pauses the game
 -- and shows the rail on the left. Resume, Settings, Players, Save, Load,
 -- Reset character and Leave game; the Settings card has a page each for
--- Graphics, Sound, Chat, Controls and Interface.
+-- Graphics, Sound, Chat, Controls and Interface, and VR for someone
+-- playing in a headset (how they move and turn).
 --
 -- START HERE in MenuSettings.module.lua for what's on and which actions
 -- can be rebound. The menu itself is the GameMenu Screen (open it in the
@@ -12,7 +13,8 @@
 -- (a Dropdown, Toggle or Slider) is bound to it when the menu starts. So to
 -- add one, copy a row in the UI Designer and rename it after another
 -- UserGameSettings or GuiService property, such as "VolumetricFog" or
--- "CloudQuality"; to take one away, delete its row.
+-- "CloudQuality"; to take one away, delete its row. A Dropdown lists the
+-- Enum of the same name, or the one its Control's Enum attribute names.
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local SharedStorage = game:GetService("SharedStorage")
@@ -86,7 +88,7 @@ local function bind(row)
 	end
 	local target = owner(setting)
 	if control:IsA("Dropdown") then
-		local enum = Enum[setting]
+		local enum = Enum[control:GetAttribute("Enum") or setting]
 		local names = {}
 		for _, item in enum:GetEnumItems() do
 			table.insert(names, item.Name)
@@ -211,6 +213,12 @@ for _, action in settings.Actions do
 	end)
 end
 
+-- The VR page is only for someone playing in a headset. (Asked each time
+-- the menu opens: the headset can start after this script does.)
+local function pageOffered(name: string): boolean
+	return on(name .. "Page") and (name ~= "VR" or UserGameSettings.XRActive)
+end
+
 -- The tabs down the Settings card pick its page.
 local function showPage(name: string)
 	pages.CurrentPage = name
@@ -225,9 +233,7 @@ for _, tab in tabs:GetChildren() do
 		showPage(tab.Name)
 	end)
 	-- Pages that are switched off lose their tab too.
-	if not on(tab.Name .. "Page") then
-		tab.Visible = false
-	end
+	tab.Visible = pageOffered(tab.Name)
 end
 
 -- Players: everyone in the game, you first.
@@ -268,7 +274,8 @@ local function showCard(name: string?)
 		buttons[card].Class = if card == name then "gm-button gm-current" else "gm-button"
 	end
 	if name == "Settings" then
-		showPage(pages.CurrentPage ~= "" and pages.CurrentPage or "Graphics")
+		local page = pages.CurrentPage ~= "" and pages.CurrentPage or "Graphics"
+		showPage(if pageOffered(page) then page else "Graphics")
 	elseif name == "Players" then
 		showPlayers()
 	end
@@ -292,6 +299,10 @@ local function setOpen(open: boolean)
 	-- chat and leaderboard while the menu is open.
 	GuiService.MenuIsOpen = open
 	if open then
+		local vrTab = tabs:FindFirstChild("VR")
+		if vrTab then
+			vrTab.Visible = pageOffered("VR")
+		end
 		pause.Status.Text = ""
 		-- Save and Load need GameSaves.server.lua's SaveGame.
 		local saves = SharedStorage:FindFirstChild("SaveGame") ~= nil

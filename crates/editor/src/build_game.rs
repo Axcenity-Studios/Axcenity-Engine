@@ -83,6 +83,16 @@ impl ExportTarget {
         }
     }
 
+    /// The OpenXR loader's file beside a player for this system, where
+    /// headsets are played (`xr`'s `openxr/play.rs` looks for the same).
+    fn openxr_loader(self) -> Option<&'static str> {
+        match self {
+            Self::Windows => Some("openxr_loader.dll"),
+            Self::Linux => Some("libopenxr_loader.so.1"),
+            Self::MacOS => None,
+        }
+    }
+
     /// The system's name for people, and its folder in a build.
     pub fn label(self) -> &'static str {
         match self {
@@ -139,6 +149,10 @@ pub struct BuiltGame {
     /// A game on Steam whose Steam library couldn't be copied: why, and
     /// what to do (SH5).
     pub steam_note: Option<String>,
+    /// A game played in a VR headset (the project's VR setting, VR8):
+    /// what this system's build needs to find one, when it isn't all in
+    /// the build.
+    pub vr_note: Option<String>,
     /// What was built and how (R13), also written beside the game.
     pub report: BuildReport,
     /// Where the text report was written.
@@ -551,6 +565,9 @@ pub fn write_game(
     let steam = manifest
         .as_ref()
         .and_then(|manifest| manifest.steam.clone());
+    let vr = manifest
+        .as_ref()
+        .map_or(project::VrSupport::Off, |manifest| manifest.vr);
     let name = manifest
         .as_ref()
         .map(|manifest| manifest.name.trim().to_owned())
@@ -680,6 +697,52 @@ pub fn write_game(
             )?;
         }
     }
+    // A game played in a VR headset (VR8): the OpenXR loader that finds
+    // the headset's runtime goes beside the player when the editor has
+    // one for that system beside its own player. Windows has no loader of
+    // its own; Linux has the system's, which is tried first.
+    let mut vr_note = None;
+    if vr != project::VrSupport::Off {
+        let without = match vr {
+            project::VrSupport::Required => "waits for a headset it can't find",
+            _ => "plays on a monitor",
+        };
+        match target.openxr_loader() {
+            None => {
+                vr_note = Some(format!(
+                    "The game's VR Headset setting is {}, but headsets are played on Windows \
+                     and Linux: the {} build plays on a monitor.",
+                    vr.label(),
+                    target.label()
+                ));
+            }
+            Some(loader) => {
+                let beside = player.parent().map(|folder| folder.join(loader));
+                match beside.filter(|file| file.is_file()) {
+                    Some(file) => write(bundle.join(loader), Contents::Copy(&file), false)?,
+                    None if target == ExportTarget::Windows => {
+                        vr_note = Some(format!(
+                            "The game's VR Headset setting is {}, but {loader} wasn't found {}. \
+                             Windows has no OpenXR loader of its own: copy it beside the game's \
+                             program (it is in the Khronos OpenXR SDK's Windows release, under \
+                             Apache-2.0). Without it the game {without}.",
+                            vr.label(),
+                            target.player_place()
+                        ));
+                    }
+                    None => {
+                        vr_note = Some(format!(
+                            "The game's VR Headset setting is {}. On Linux it finds the headset \
+                             through the system's OpenXR loader ({loader}: `openxr-libs` on \
+                             Fedora, `libopenxr-loader1` on Debian and Ubuntu), which a VR \
+                             runtime's packages usually bring. Without it the game {without}.",
+                            vr.label()
+                        ));
+                    }
+                }
+            }
+        }
+    }
     match target {
         ExportTarget::MacOS => {
             if let Some(icon) = &icon {
@@ -757,6 +820,7 @@ pub fn write_game(
         .collect();
     build_report.notes = notes.clone();
     build_report.notes.extend(steam_note.clone());
+    build_report.notes.extend(vr_note.clone());
     if let Some(reason) = &unsigned {
         build_report
             .notes
@@ -779,6 +843,7 @@ pub fn write_game(
         unsigned,
         notes,
         steam_note,
+        vr_note,
         report: build_report,
         report_path: layout.reports.join(project::BUILD_REPORT_TEXT_FILE),
     })
@@ -1074,6 +1139,9 @@ pub fn build_from_command_line(mut args: impl Iterator<Item = OsString>) -> bool
                 if let Some(note) = &built.steam_note {
                     println!("{note}");
                 }
+                if let Some(note) = &built.vr_note {
+                    println!("{note}");
+                }
                 println!(
                     "{} profile; report at {}",
                     profile_name,
@@ -1273,6 +1341,76 @@ mod tests {
                 .join("no-sdk-out/Hello Part/Linux/libsteam_api.so")
                 .exists()
         );
+    }
+
+    /// VR8: a game whose VR Headset setting is on carries the setting to
+    /// its player, ships the OpenXR loader the editor has beside its
+    /// player for that system, and says what a system's build still needs.
+    #[test]
+    fn a_vr_game_carries_its_setting_and_the_openxr_loader_or_says_what_it_needs() {
+        let scratch = Scratch::new("vr");
+        let project = scratch.root.join("project");
+        // The loaders the editor has beside its (pretend) player.
+        fs::write(scratch.root.join("libopenxr_loader.so.1"), b"a loader").unwrap();
+
+        // A game that says nothing of VR ships no loader and no note.
+        let built = scratch.build(ExportTarget::Linux, false);
+        assert_eq!(built.vr_note, None);
+        assert!(
+            !scratch
+                .out(ExportTarget::Linux, "libopenxr_loader.so.1")
+                .exists()
+        );
+
+        project::set_vr_support(&project, project::VrSupport::Optional).unwrap();
+        let built = scratch.build(ExportTarget::Linux, false);
+        assert_eq!(built.vr_note, None);
+        assert_eq!(
+            fs::read(scratch.out(ExportTarget::Linux, "libopenxr_loader.so.1")).unwrap(),
+            b"a loader"
+        );
+        // The player reads the setting from the game's own manifest.
+        let unpacked = scratch.root.join("unpacked");
+        project::unpack_game(
+            &fs::read(scratch.out(ExportTarget::Linux, "data/game.axgame")).unwrap(),
+            &unpacked,
+        )
+        .unwrap();
+        let manifest: serde_json::Value =
+            serde_json::from_slice(&fs::read(unpacked.join("axcenity.json")).unwrap()).unwrap();
+        assert_eq!(manifest["vr"], "optional");
+
+        // Windows has no loader of its own: without one to ship, the
+        // build says where to get it and what happens without.
+        let built = scratch.build(ExportTarget::Windows, false);
+        let note = built.vr_note.expect("a note saying what to do");
+        assert!(note.contains("openxr_loader.dll wasn't found"), "{note}");
+        assert!(note.contains("plays on a monitor"), "{note}");
+        assert!(built.report.notes.contains(&note));
+        fs::write(scratch.root.join("openxr_loader.dll"), b"a loader").unwrap();
+        let built = scratch.build(ExportTarget::Windows, false);
+        assert_eq!(built.vr_note, None);
+        assert!(
+            scratch
+                .out(ExportTarget::Windows, "openxr_loader.dll")
+                .is_file()
+        );
+
+        // Headsets aren't played on macOS: its build plays on a monitor.
+        project::set_vr_support(&project, project::VrSupport::Required).unwrap();
+        let built = scratch.build(ExportTarget::MacOS, false);
+        let note = built.vr_note.expect("a note for the Mac's build");
+        assert!(
+            note.contains("the macOS build plays on a monitor"),
+            "{note}"
+        );
+
+        // Linux without a loader to ship: the system's is named.
+        fs::remove_file(scratch.root.join("libopenxr_loader.so.1")).unwrap();
+        let built = scratch.build(ExportTarget::Linux, false);
+        let note = built.vr_note.expect("a note naming the system's loader");
+        assert!(note.contains("openxr-libs"), "{note}");
+        assert!(note.contains("waits for a headset"), "{note}");
     }
 
     impl Drop for Scratch {

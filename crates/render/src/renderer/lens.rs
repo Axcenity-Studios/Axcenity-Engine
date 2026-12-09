@@ -304,3 +304,38 @@ pub(super) fn add_lens(
     });
     uniform.flare = [ghosts, dirt, 0.0, 0.0];
 }
+
+/// How far out from straight ahead a headset's comfort vignette starts
+/// when it's closed in the most, as a share of the way to a corner.
+const SHADE_CLOSED: f32 = 0.32;
+/// How wide the vignette's soft edge is, in the same terms.
+const SHADE_EDGE: f32 = 0.22;
+
+/// Shades a headset eye's picture (`uniform` after [`add_lens`], which
+/// leaves a headset no vignette of its own): `shade`'s comfort vignette,
+/// black closing in round straight ahead, which is `ahead` from the
+/// picture's middle, and its fade to black.
+pub(super) fn add_shade(
+    uniform: &mut PostUniform,
+    shade: crate::EyeShade,
+    ahead: [f32; 2],
+    aspect: f32,
+) {
+    let amount = |value: f32| {
+        if value.is_finite() {
+            value.clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    };
+    let (closed, fade) = (amount(shade.vignette), amount(shade.fade));
+    let mut whole = 0.0;
+    if closed > 0.0 {
+        // Open, the vignette starts past the corners; closed, well inside.
+        let start = 1.0 + SHADE_EDGE - closed * (1.0 + SHADE_EDGE - SHADE_CLOSED);
+        whole = start + SHADE_EDGE;
+        uniform.vignette = [1.0, start, aspect, uniform.vignette[3]];
+        uniform.vignette_color = [0.0; 4];
+    }
+    uniform.eye = [ahead[0], ahead[1], fade, whole];
+}

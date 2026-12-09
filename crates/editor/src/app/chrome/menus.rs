@@ -742,6 +742,20 @@ impl EditorApp {
                     self.set_ray_traced_by_default(ray_traced);
                 }
             }
+            // Whether built games are played in a VR headset (VR8).
+            if let Some(now) = self.project.as_ref().map(|project| project.vr) {
+                ui.separator();
+                for vr in axcenity_project::VrSupport::ALL {
+                    if ui
+                        .radio(now == vr, command_palette::vr_label(vr))
+                        .tip(vr.meaning())
+                        .clicked()
+                        && now != vr
+                    {
+                        self.set_vr_support(vr);
+                    }
+                }
+            }
         });
     }
 

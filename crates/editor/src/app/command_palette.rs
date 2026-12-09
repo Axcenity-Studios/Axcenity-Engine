@@ -138,6 +138,11 @@ impl SnapSwitch {
     }
 }
 
+/// File ▸ Build Game's entry for a VR setting: "VR Headset: Optional".
+pub(super) fn vr_label(vr: axcenity_project::VrSupport) -> String {
+    format!("VR Headset: {}", vr.label())
+}
+
 /// File ▸ Build Game's loading screen.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum LoadingChoice {
@@ -172,6 +177,8 @@ pub(super) enum Command {
     DeveloperConsole,
     /// File ▸ Build Game's Ray Traced Look by Default switch (RL2).
     RayTracedByDefault,
+    /// File ▸ Build Game's VR Headset choice (VR8).
+    BuiltGameVr(axcenity_project::VrSupport),
     OpenStylesheet,
     NewStylesheet,
     CheckAssets,
@@ -598,6 +605,17 @@ impl EditorApp {
                 None,
                 Ok(()),
             );
+            for vr in axcenity_project::VrSupport::ALL {
+                let label = vr_label(vr);
+                add(
+                    Command::BuiltGameVr(vr),
+                    &format!("{label} in Built Games"),
+                    "File › Build Game",
+                    &[&label],
+                    None,
+                    Ok(()),
+                );
+            }
         }
         add(
             Command::OpenStylesheet,
@@ -1046,6 +1064,7 @@ impl EditorApp {
                 crate::play::window::PlayWindow::WindowedFullscreen => {
                     "Play in Windowed Fullscreen"
                 }
+                crate::play::window::PlayWindow::Headset => "Play in the VR Headset",
             };
             add(
                 Command::PlayIn(mode),
@@ -1058,10 +1077,17 @@ impl EditorApp {
                     "Separate window",
                 ],
                 None,
-                when(
-                    project && !(playing && self.running()),
-                    "Open a project, and stop Run.",
-                ),
+                if mode.offered() {
+                    when(
+                        project && !(playing && self.running()),
+                        "Open a project, and stop Run.",
+                    )
+                } else {
+                    when(
+                        false,
+                        "VR headsets are played on Windows and Linux for now.",
+                    )
+                },
             );
         }
         add(
@@ -1428,6 +1454,7 @@ impl EditorApp {
                     self.set_ray_traced_by_default(on);
                 }
             }
+            Command::BuiltGameVr(vr) => self.set_vr_support(vr),
             Command::WaitForScript => {
                 if let Some(project) = &self.project {
                     let mut loading = project.loading_screen.clone();

@@ -9,7 +9,12 @@
 //! script's teleport, a respawn) carries the room, and the wearer, along.
 //!
 //! A head that walks on through a wall leaves its body behind at the
-//! wall: the eyes go on, the body waits. (Fading the view there is VR5.)
+//! wall: the eyes go on, the body waits, and the view fades to black
+//! (`moving.rs`).
+//!
+//! The wearer's sticks move the room too (VR5, `moving.rs`): turning
+//! turns it about the body ([`Rig::turn_by`]), and a teleport that dashes
+//! glides it to where the body already stands ([`Rig::glide`]).
 
 use axcenity_assets::Assets;
 use axcenity_character::Controllers;
@@ -54,6 +59,14 @@ pub(crate) struct Rig {
     /// The head's last known heading in the room (kept while it looks
     /// straight up or down).
     heading: f32,
+    /// How high the head was when the wearer took the body, in metres:
+    /// a seated wearer's sitting height.
+    sat: f32,
+    /// A dash under way: how far the room still is from the body's place,
+    /// in units of the world, and how much of the dash is left (1 to 0).
+    glide: (Vec3, f32),
+    /// How long that dash takes, in seconds.
+    glide_seconds: f32,
 }
 
 impl Rig {
@@ -69,7 +82,51 @@ impl Rig {
             floor: feet_y,
             head: floor_under(head),
             heading: looked,
+            sat: head.y,
+            glide: (Vec3::ZERO, 0.0),
+            glide_seconds: 0.0,
         }
+    }
+
+    /// Turns the room `angle` radians to the left about the body: a turn
+    /// on the stick. The wearer, standing over the body, turns on the
+    /// spot.
+    pub(crate) fn turn_by(&mut self, angle: f32) {
+        if angle.is_finite() {
+            self.turn = (self.turn + angle).rem_euclid(std::f32::consts::TAU);
+        }
+    }
+
+    /// The body was stood somewhere else at world height `feet_y` (a
+    /// teleport): the room's floor is there at once.
+    pub(crate) fn landed(&mut self, feet_y: f32) {
+        if feet_y.is_finite() {
+            self.floor = feet_y;
+        }
+    }
+
+    /// Starts a dash: the body has just been moved by `moved` (units of
+    /// the world), and the room follows it there over `seconds` rather
+    /// than at once.
+    pub(crate) fn glide(&mut self, moved: Vec3, seconds: f32) {
+        if moved.is_finite() && seconds > 0.0 {
+            self.glide = (-moved, 1.0);
+            self.glide_seconds = seconds;
+        }
+    }
+
+    /// Moves a dash on by `seconds`, and says whether one is under way.
+    pub(crate) fn gliding(&mut self, seconds: f32) -> bool {
+        if self.glide.1 <= 0.0 {
+            return false;
+        }
+        let step = if seconds.is_finite() && self.glide_seconds > 0.0 {
+            seconds.max(0.0) / self.glide_seconds
+        } else {
+            1.0
+        };
+        self.glide.1 = (self.glide.1 - step).max(0.0);
+        true
     }
 
     /// The wearer's own steps: how far the body has to walk across the
@@ -122,12 +179,21 @@ impl Rig {
 
     /// The room in the world for a body whose feet are at `feet`.
     /// `floor_level` says the headset's heights are above the floor.
-    pub(crate) fn room(&self, feet: Vec3, floor_level: bool) -> Room {
+    /// A `seated` wearer's head is lifted to where a standing one's is:
+    /// sitting as they sat when they took the body, their eyes are the
+    /// character's.
+    pub(crate) fn room(&self, feet: Vec3, floor_level: bool, seated: bool) -> Room {
         Room {
-            ground: Vec3::new(feet.x, self.floor, feet.z),
+            ground: Vec3::new(feet.x, self.floor, feet.z) + self.glide.0 * self.glide.1,
             turn: Quat::from_rotation_y(self.turn),
             floor: self.anchor,
-            lift: if floor_level { 0.0 } else { EYE_HEIGHT },
+            lift: if seated {
+                EYE_HEIGHT - self.sat
+            } else if floor_level {
+                0.0
+            } else {
+                EYE_HEIGHT
+            },
         }
     }
 }
@@ -137,20 +203,21 @@ impl Rig {
 /// takes input (walls stop it), and its camera turns to their gaze, so
 /// the keys and a stick walk the way they look. `head` is their head in
 /// the room, where it was last tracked. Without such a character there's
-/// no rig, and nothing to walk.
+/// no rig, and nothing to walk. True when the body is the wearer's to
+/// move: false while something holds it (a seat, a ragdoll, a script).
 pub(crate) fn walk(
     rig: &mut Option<Rig>,
     head: Option<(Vec3, Quat)>,
     characters: &mut Controllers,
     world: &mut World,
     assets: &Assets,
-) {
+) -> bool {
     let Some(standing) = characters.standing(world) else {
         *rig = None;
-        return;
+        return false;
     };
     let Some((position, orientation)) = head else {
-        return;
+        return false;
     };
     let rig = rig.get_or_insert_with(|| {
         // The wearer takes the body facing the way the game's camera
@@ -162,15 +229,17 @@ pub(crate) fn walk(
         Rig::start(position, orientation, facing, standing.feet.y)
     });
     let (dx, dz) = rig.steps(position);
-    if let Some((dx, dz)) = characters.walk_by(world, assets, dx, dz) {
+    let walked = characters.walk_by(world, assets, dx, dz);
+    if let Some((dx, dz)) = walked {
         rig.walked(dx, dz);
     }
     let (yaw, pitch) = rig.gaze(orientation);
     characters.look(world, yaw, pitch);
+    walked.is_some()
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::f32::consts::FRAC_PI_2;
 
     use axcenity_character::MoveInput;
@@ -180,7 +249,12 @@ mod tests {
 
     const FRAME: f32 = 1.0 / 72.0;
 
-    fn part(world: &mut World, parent: InstanceId, size: Vector3, position: Vector3) -> InstanceId {
+    pub(crate) fn part(
+        world: &mut World,
+        parent: InstanceId,
+        size: Vector3,
+        position: Vector3,
+    ) -> InstanceId {
         let part = world.create(ClassName::Part).unwrap();
         world.set_parent(part, Some(parent)).unwrap();
         world
@@ -198,7 +272,7 @@ mod tests {
     /// A wide floor with its top at y = 0, a wall across -Z whose near
     /// face is at z = -8, and a character 2 wide and 5 tall standing at
     /// the middle.
-    fn game() -> (World, InstanceId) {
+    pub(crate) fn game() -> (World, InstanceId) {
         let mut world = World::new();
         let workspace = world.workspace();
         part(
@@ -246,7 +320,7 @@ mod tests {
         let feet = Vec3::new(standing.feet.x, standing.feet.y, standing.feet.z);
         let rig = rig.as_mut().unwrap();
         rig.settle(standing.feet.y, standing.grounded, FRAME);
-        (rig.room(feet, true).place(head.0), feet)
+        (rig.room(feet, true, false).place(head.0), feet)
     }
 
     #[test]
@@ -366,7 +440,7 @@ mod tests {
         let (mut rig, head, turned) = started();
         assert_eq!(rig.steps(head), (0.0, 0.0));
         let feet = Vec3::new(10.0, 3.0, 20.0);
-        let room = rig.room(feet, true);
+        let room = rig.room(feet, true, false);
         // The head is over the feet, its real height up at the world's scale.
         let expected = feet + Vec3::Y * 1.6 * UNITS_PER_METRE;
         assert!(near(room.place(head), expected), "{}", room.place(head));
@@ -385,9 +459,11 @@ mod tests {
         assert!((dx - 0.5 * UNITS_PER_METRE).abs() < 1e-4 && dz.abs() < 1e-4);
         // The body walks all of it: the head is over the feet again, and
         // the spot where the wearer was is where it was in the world.
-        let before = rig.room(Vec3::new(10.0, 3.0, 20.0), true).place(head);
+        let before = rig
+            .room(Vec3::new(10.0, 3.0, 20.0), true, false)
+            .place(head);
         rig.walked(dx, dz);
-        let room = rig.room(Vec3::new(10.0 + dx, 3.0, 20.0 + dz), true);
+        let room = rig.room(Vec3::new(10.0 + dx, 3.0, 20.0 + dz), true, false);
         assert!(near(room.place(head), before));
         assert_eq!(rig.steps(stepped), (0.0, 0.0));
     }
@@ -400,7 +476,7 @@ mod tests {
         // The body gets a fifth of the way.
         rig.walked(dx * 0.2, 0.0);
         let feet = Vec3::new(10.0 + dx * 0.2, 3.0, 20.0);
-        let seen = rig.room(feet, true).place(stepped);
+        let seen = rig.room(feet, true, false).place(stepped);
         // The head is the rest of the step past the body, and the body
         // still has that far to walk.
         assert!((seen.x - feet.x - dx * 0.8).abs() < 1e-3, "{seen}");
@@ -412,7 +488,7 @@ mod tests {
     fn what_moves_the_body_carries_the_wearer() {
         let (mut rig, head, _) = started();
         rig.steps(head);
-        let at = |feet: Vec3| rig.room(feet, true).place(head);
+        let at = |feet: Vec3| rig.room(feet, true, false).place(head);
         let moved = at(Vec3::new(14.0, 3.0, 13.0)) - at(Vec3::new(10.0, 3.0, 20.0));
         assert!(near(moved, Vec3::new(4.0, 0.0, -7.0)), "{moved}");
     }
@@ -421,11 +497,11 @@ mod tests {
     fn a_recentred_room_moves_nothing_in_the_world() {
         let (mut rig, head, _) = started();
         let feet = Vec3::new(10.0, 3.0, 20.0);
-        let before = rig.room(feet, true).place(head);
+        let before = rig.room(feet, true, false).place(head);
         // The runtime puts the room's middle two metres away.
         let jumped = head + Vec3::new(2.0, 0.0, -1.0);
         assert_eq!(rig.steps(jumped), (0.0, 0.0));
-        assert!(near(rig.room(feet, true).place(jumped), before));
+        assert!(near(rig.room(feet, true, false).place(jumped), before));
     }
 
     #[test]
@@ -433,17 +509,17 @@ mod tests {
         let (mut rig, _, _) = started();
         // A step up of one unit, standing.
         rig.settle(4.0, true, 1.0 / 72.0);
-        let risen = rig.room(Vec3::ZERO, true).ground.y;
+        let risen = rig.room(Vec3::ZERO, true, false).ground.y;
         assert!(risen > 3.05 && risen < 3.5, "{risen}");
         for _ in 0..72 {
             rig.settle(4.0, true, 1.0 / 72.0);
         }
-        assert!((rig.room(Vec3::ZERO, true).ground.y - 4.0).abs() < 1e-3);
+        assert!((rig.room(Vec3::ZERO, true, false).ground.y - 4.0).abs() < 1e-3);
         // Falling, and landing far below.
         rig.settle(3.2, false, 1.0 / 72.0);
-        assert_eq!(rig.room(Vec3::ZERO, true).ground.y, 3.2);
+        assert_eq!(rig.room(Vec3::ZERO, true, false).ground.y, 3.2);
         rig.settle(-40.0, true, 1.0 / 72.0);
-        assert_eq!(rig.room(Vec3::ZERO, true).ground.y, -40.0);
+        assert_eq!(rig.room(Vec3::ZERO, true, false).ground.y, -40.0);
     }
 
     #[test]
@@ -460,7 +536,9 @@ mod tests {
     fn heights_from_where_the_head_started_stand_on_the_ground() {
         // No floor known: the headset's heights start at 0 at the head.
         let rig = Rig::start(Vec3::ZERO, Quat::IDENTITY, 0.0, 3.0);
-        let seen = rig.room(Vec3::new(0.0, 3.0, 0.0), false).place(Vec3::ZERO);
+        let seen = rig
+            .room(Vec3::new(0.0, 3.0, 0.0), false, false)
+            .place(Vec3::ZERO);
         assert!(near(
             seen,
             Vec3::new(0.0, 3.0 + EYE_HEIGHT * UNITS_PER_METRE, 0.0)

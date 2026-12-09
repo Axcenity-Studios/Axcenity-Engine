@@ -20,10 +20,10 @@ use axcenity_core::input::{InputEvent, InputKind};
 pub(crate) const PAD: u8 = 200;
 
 /// A trigger or grip counts as pressed from here up...
-const PRESSED: f32 = 0.6;
+pub(crate) const PRESSED: f32 = 0.6;
 /// ...and as let go from here down, so one held at the edge doesn't
 /// flutter.
-const RELEASED: f32 = 0.4;
+pub(crate) const RELEASED: f32 = 0.4;
 
 /// A stick that moved less than this hasn't moved.
 const STICK_STEP: f32 = 0.004;
@@ -97,8 +97,15 @@ impl Pad {
     /// `controllers` are the left and right hands', `None` for a hand
     /// that holds none (its buttons are let go and its stick centred).
     /// The gamepad connects when the first controller shows up and
-    /// disconnects when both are gone.
-    pub(crate) fn events(&mut self, controllers: [Option<Held>; 2]) -> Vec<InputEvent> {
+    /// disconnects when both are gone. `swapped` is a left-handed
+    /// wearer's choice (VR5): the sticks change hands, so the right
+    /// hand's is `Thumbstick1`, the one that moves, and its click
+    /// `ButtonL3`; the buttons, triggers and grips stay where they are.
+    pub(crate) fn events(
+        &mut self,
+        controllers: [Option<Held>; 2],
+        swapped: bool,
+    ) -> Vec<InputEvent> {
         let mut events = Vec::new();
         let any = controllers.iter().any(Option::is_some);
         if any && !self.connected {
@@ -111,6 +118,8 @@ impl Pad {
         let mut pressed = BTreeSet::new();
         for (hand, keys) in KEYS.iter().enumerate() {
             let held = controllers[hand].unwrap_or_default();
+            // Which of the gamepad's two sticks this hand's is.
+            let side = if swapped { 1 - hand } else { hand };
             let stick = held.stick.map(|axis| {
                 if axis.is_finite() {
                     axis.clamp(-1.0, 1.0)
@@ -118,14 +127,14 @@ impl Pad {
                     0.0
                 }
             });
-            let was = self.sticks[hand];
+            let was = self.sticks[side];
             let moved = (stick[0] - was[0]).abs().max((stick[1] - was[1]).abs());
             // Back to the middle is always told, however small the step.
             if moved >= STICK_STEP || (stick == [0.0, 0.0] && was != [0.0, 0.0]) {
-                self.sticks[hand] = stick;
+                self.sticks[side] = stick;
                 events.push(InputEvent::new(InputKind::PadStick {
                     pad: PAD,
-                    stick: keys.stick,
+                    stick: KEYS[side].stick,
                     position: stick,
                 }));
             }
@@ -144,7 +153,7 @@ impl Pad {
             for (bit, key) in [
                 (bits::PRIMARY, keys.primary),
                 (bits::SECONDARY, keys.secondary),
-                (bits::STICK, keys.click),
+                (bits::STICK, KEYS[side].click),
                 (bits::MENU, keys.menu),
             ] {
                 if held.buttons & bit != 0 {
@@ -184,7 +193,7 @@ mod tests {
 
     /// The game's held input after `pad` hears `controllers`.
     fn after(pad: &mut Pad, state: &mut InputState, controllers: [Option<Held>; 2]) -> usize {
-        let events = pad.events(controllers);
+        let events = pad.events(controllers, false);
         for event in &events {
             state.follow(event);
         }
@@ -306,7 +315,7 @@ mod tests {
         assert_eq!(state.stick(KeyCode::Thumbstick1), [1.0, 0.0]);
         // The headset's menu opens (or the controller sleeps): the stick
         // centres, the button is let go, the gamepad disconnects.
-        let events = pad.events([None, None]);
+        let events = pad.events([None, None], false);
         assert!(events.iter().any(|event| matches!(
             event.kind,
             InputKind::PadButton {
@@ -351,5 +360,38 @@ mod tests {
         // A stick that reports nonsense is centred.
         after(&mut pad, &mut state, at(f32::NAN));
         assert_eq!(state.pad(PAD).unwrap().sticks[0], [0.0, 0.0]);
+    }
+    #[test]
+    fn a_left_handed_wearers_sticks_change_hands_and_their_buttons_dont() {
+        let map = InputMap::default();
+        let mut pad = Pad::default();
+        let mut state = InputState::default();
+        let left = Held {
+            stick: [1.0, 0.0],
+            buttons: bits::PRIMARY,
+            ..Held::default()
+        };
+        let right = Held {
+            stick: [0.0, 1.0],
+            buttons: bits::PRIMARY | bits::STICK,
+            ..Held::default()
+        };
+        for event in pad.events([Some(left), Some(right)], true) {
+            state.follow(&event);
+        }
+        // The right stick walks and its click runs; the left looks.
+        assert_eq!(map.axis("Move", &state), [0.0, 1.0]);
+        let look = map.axis("Look", &state);
+        assert!(look[0] > 0.5 && look[1] == 0.0, "{look:?}");
+        // A is still the right hand's, X the left's.
+        for action in ["Run", "Jump", "Interact"] {
+            assert!(map.is_pressed(action, &state), "{action}");
+        }
+        // Swapping back while they're held hands each stick's place over.
+        for event in pad.events([Some(left), Some(right)], false) {
+            state.follow(&event);
+        }
+        assert_eq!(map.axis("Move", &state), [1.0, 0.0]);
+        assert!(!map.is_pressed("Run", &state));
     }
 }

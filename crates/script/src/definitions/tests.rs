@@ -492,6 +492,7 @@ fn described_fields_and_methods_exist() {
         ),
         ("ContentProvider", "game:GetService('ContentProvider')"),
         ("UserGameSettings", "game:GetService('UserGameSettings')"),
+        ("XRService", "game:GetService('XRService')"),
         ("LoadFirst", "game:GetService('LoadFirst')"),
         (
             "Tween",

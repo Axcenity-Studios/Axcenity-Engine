@@ -17,7 +17,7 @@ Command-line flags, environment variables, Cargo features and settings files. Ga
 
 | Binary | Flags |
 |---|---|
-| `axcenity-player [game]` | `--host [port]` (47800), `--join addr:port`, `--password <text>`, `--watch` (live reload from a project folder), `--dev` (F9 console in a built game), `--bench <frames>`, `--vr` (play in the VR headset through the system's OpenXR runtime, Windows and Linux; the window mirrors the left eye) |
+| `axcenity-player [game]` | `--host [port]` (47800), `--join addr:port`, `--password <text>`, `--watch` (live reload from a project folder), `--dev` (F9 console in a built game), `--bench <frames>`, `--vr` (play in the VR headset through the system's OpenXR runtime, Windows and Linux; the window mirrors the left eye; fails if there is none), `--no-vr` (play in the window whatever the game's VR Headset setting says). With neither, the game's setting decides (`vr` in `axcenity.json`: left out for Off, `"optional"`, `"required"`) |
 | `axcenity-server <game>` | `--port <port>`, `--password <text>`, `--bench <frames>`, `--bench-clients <n>`, `--help` |
 | `axcenity-editor [folder]` | `--cook <folder>` (cook and exit; 1 on failure), `--build-game …`, `--mcp <folder> [--profile lite\|standard\|full] [--mode read\|edit\|full]`, `--render-movie <folder> --sequence <path or name> --out <file or folder> [--size WxH] [--fps N] [--quality …] [--format h264\|av1\|ffv1\|png] [--range FROM:TO] [--warm-up N] [--motion-blur 0..1] [--no-ray-tracing] [--no-letterbox] [--no-ui]` (render a sequence as a movie and exit; `docs/editor/movie.md`), `--version`, `--resume <handoff>` (debug relaunch only) |
 | `axcenity-release` | `check [--tag v…]`, `prepare <version>`, `query compare\|introduced\|search …` |
