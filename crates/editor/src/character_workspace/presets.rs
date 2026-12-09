@@ -276,8 +276,22 @@ pub fn make(
     let mut preset = Description::new(name, &description.base);
     let mut tags = Vec::new();
     let base = library.base(&description.base);
+    // A slider the character leaves out is at its own default; where a
+    // new character starts elsewhere (the human base's hand size), the
+    // preset says so, since applying it puts what it leaves out at the
+    // start.
+    let unsaid = |parameter: &axcenity_avatar::Parameter| {
+        (!description.parameters.contains_key(&parameter.id)
+            && base.is_some_and(|base| base.starting(parameter) != parameter.default))
+        .then_some(parameter.default)
+    };
     if kind == PresetKind::Character {
         preset.parameters = description.parameters.clone();
+        for parameter in base.iter().flat_map(|base| &base.parameters) {
+            if let Some(value) = unsaid(parameter) {
+                preset.parameters.insert(parameter.id.clone(), value);
+            }
+        }
         preset.items = description.items.clone();
         preset.materials = description.materials.clone();
     } else if let Some(base) = base {
@@ -297,6 +311,8 @@ pub fn make(
             }
             if let Some(value) = description.parameters.get(&parameter.id) {
                 preset.parameters.insert(parameter.id.clone(), *value);
+            } else if let Some(value) = unsaid(parameter) {
+                preset.parameters.insert(parameter.id.clone(), value);
             }
         }
         let chosen = chosen_slots(library, &base.id);

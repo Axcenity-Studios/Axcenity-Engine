@@ -185,6 +185,32 @@ fn skin_and_character_presets() {
     assert_eq!(description.extra["note"], json!("mine, kept"));
 }
 
+/// What a preset leaves out goes to where the base starts a new
+/// character, which needn't be the slider's own default.
+#[test]
+fn a_preset_puts_what_it_leaves_out_where_a_new_character_starts() {
+    let mut library = fixtures::rich_library();
+    let base = library.bases.get_mut("test/body").unwrap();
+    base.defaults.parameters.insert("height".to_owned(), 0.9);
+    let athletic = preset("body", "athletic", r#""parameters": { "muscle": 0.7 },"#);
+    let mut description = character();
+    apply_preset(&mut description, &athletic, &library).unwrap();
+    assert_eq!(description.parameters["height"], 0.9);
+    assert!(!description.parameters.contains_key("fat"));
+    assert!(matches_preset(&description, &athletic, &library));
+    // A preset that names the value sets it.
+    let tall = preset("body", "tall", r#""parameters": { "height": 1.3 },"#);
+    apply_preset(&mut description, &tall, &library).unwrap();
+    assert_eq!(description.parameters["height"], 1.3);
+    // A character preset is put on a new character too.
+    let whole = preset("character", "whole", r#""parameters": { "fat": 0.9 },"#);
+    apply_preset(&mut description, &whole, &library).unwrap();
+    assert_eq!(
+        description.parameters,
+        BTreeMap::from([("fat".to_owned(), 0.9), ("height".to_owned(), 0.9)])
+    );
+}
+
 /// A `feature` preset of the test body naming `feature` (or none).
 fn feature_preset(id: &str, feature: Option<&str>, body: &str) -> Description {
     let feature = feature.map_or(String::new(), |f| format!(r#", "feature": "{f}""#));
