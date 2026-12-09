@@ -283,7 +283,7 @@ impl HostIo for App {
         let camera = self.shown_camera();
         let seen_from = self.vr_ui_camera();
         self.terrain.set_blends(blends_to_draw(&self.sim));
-        let (draw_list, ui_layout) = axcenity_scene::build_draw_list_with_ui_interaction(
+        let (mut draw_list, ui_layout) = axcenity_scene::build_draw_list_with_ui_interaction(
             &self.sim.world,
             &self.sim.assets,
             camera,
@@ -303,6 +303,8 @@ impl HostIo for App {
             self.sim.animators.poses(),
             &mut self.terrain,
         );
+        // A camera scripts rolled tilts the picture round its line of sight.
+        draw_list.view.up = self.shown_view().up();
         // Whether the pointer is on something a click is for: in a
         // headset that decides whose a trigger pull is (`vr.rs`).
         // A button, a text box, a slider, toggle or dropdown, or anywhere
