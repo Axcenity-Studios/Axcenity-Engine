@@ -597,7 +597,10 @@ fn play_shot(
         );
     };
     if own && !layers[0].is_empty() {
-        play(&layers[0], 1.0, listener);
+        // The shooter's own shot comes from the gun in their hands, so it
+        // pans with the gun (right of a first-person view, beside the
+        // character in third person) and arrives at once.
+        play(&layers[0], 1.0, position);
         return Ok(());
     }
     let weights = shot_layer_weights(distance);

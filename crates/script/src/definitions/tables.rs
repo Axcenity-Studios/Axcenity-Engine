@@ -1787,7 +1787,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             },
             Function {
                 name: "PlayShot",
-                doc: "Plays a gunshot at `position` from the Sounds in `folder`, by name: `shot_fp` or `FirstPerson` (the shooter's own ears, played when `own` is true), and `shot_near` / `Near`, `shot_mid` / `Mid` and `shot_far` / `Far` for everyone else, blended by how far the camera is (near to 15 m, mid from 40 m to 80 m, far past 160 m). A layer with several Sounds plays one at random, a little faster or slower and louder or softer each time. Each takes its Sound's Volume, PlaybackSpeed, roll-off distances and SoundGroup, and is heard after the time the sound takes to travel from there, dulled by the air on the way.",
+                doc: "Plays a gunshot at `position` from the Sounds in `folder`, by name: `shot_fp` or `FirstPerson` (the shooter's own, played alone when `own` is true, from `position` so it is heard on the gun), and `shot_near` / `Near`, `shot_mid` / `Mid` and `shot_far` / `Far` for everyone else, blended by how far the camera is (near to 15 m, mid from 40 m to 80 m, far past 160 m). A layer with several Sounds plays one at random, a little faster or slower and louder or softer each time. Each takes its Sound's Volume, PlaybackSpeed, roll-off distances and SoundGroup, and is heard after the time the sound takes to travel from there, dulled by the air on the way.",
                 params: &[
                     ("folder", "Instance"),
                     ("position", "Vector3"),

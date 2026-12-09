@@ -298,7 +298,7 @@ fn a_shot_plays_its_layers_blended_by_distance() {
     let source = r#"
 local Firearms = game:GetService("FirearmService")
 local shots = workspace.Shots
-Firearms:PlayShot(shots, Vector3.new(0, 0, 0), true)
+Firearms:PlayShot(shots, workspace.CurrentCamera.CFrame.Position + Vector3.new(0.5, -0.4, -1), true)
 Firearms:PlayShot(shots, workspace.CurrentCamera.CFrame.Position + Vector3.new(0, 0, -10), false)
 Firearms:PlayShot(shots, workspace.CurrentCamera.CFrame.Position + Vector3.new(0, 0, -1000), false)
 "#;
@@ -313,8 +313,23 @@ Firearms:PlayShot(shots, workspace.CurrentCamera.CFrame.Position + Vector3.new(0
             _ => None,
         })
         .collect();
-    // Own shot: the first-person layer alone. 3.5 m: near. 350 m: far.
+    // Own shot: the first-person layer alone, from the gun. 3.5 m: near.
+    // 350 m: far.
     assert_eq!(ids[0].0, "sounds/shot_fp_01.ogg");
+    let at: Vec<_> = actions
+        .iter()
+        .filter_map(|a| match a {
+            SoundAction::PlayAt { position, .. } => Some(*position),
+            _ => None,
+        })
+        .collect();
+    // The own shot (0.5, -0.4, -1 from the camera) against the near shot
+    // (0, 0, -10 from it).
+    let (dx, dy, dz) = (at[0].x - at[1].x, at[0].y - at[1].y, at[0].z - at[1].z);
+    assert!(
+        (dx - 0.5).abs() < 1e-3 && (dy + 0.4).abs() < 1e-3 && (dz - 9.0).abs() < 1e-3,
+        "{at:?}"
+    );
     assert!(ids[1].0.starts_with("sounds/shot_near_0"), "{ids:?}");
     // The missing mid layer is covered by its neighbour; at 350 m only far.
     assert_eq!(ids.last().unwrap().0, "sounds/shot_far_01.ogg");
