@@ -48,9 +48,21 @@ pub struct CameraView {
 
 impl CameraView {
     pub fn new(camera: Camera, aspect: f32) -> Self {
+        Self::with_up(camera, aspect, None)
+    }
+
+    /// [`Self::new`] for a camera rolled round its line of sight: `up` is
+    /// the picture's up direction ([`axcenity_render::View::up`]), and
+    /// `None` is the world's.
+    pub fn with_up(camera: Camera, aspect: f32, up: Option<Vec3>) -> Self {
+        let view = axcenity_render::View {
+            up,
+            ..Default::default()
+        };
+        let up = view.up_for(camera.look_at - camera.position);
         Self {
             // The same view matrix as the renderer, so rays match what is drawn.
-            world_to_camera: rh::view::look_at_mat4(camera.position, camera.look_at, Vec3::Y),
+            world_to_camera: rh::view::look_at_mat4(camera.position, camera.look_at, up),
             position: camera.position,
             tan_half_fov: (camera.fov_y_degrees.to_radians() / 2.0).tan(),
             aspect,
