@@ -417,7 +417,7 @@ impl App {
         }
         if self.dev.collisions && size.0 > 0 && size.1 > 0 {
             let (width, height) = (size.0 as f32, size.1 as f32);
-            let view = CameraView::new(camera, width / height);
+            let view = CameraView::with_up(camera, width / height, self.shown_view().up());
             let pixels = |point: axcenity_render::glam::Vec2| {
                 [
                     (point.x + 1.0) * 0.5 * width,
