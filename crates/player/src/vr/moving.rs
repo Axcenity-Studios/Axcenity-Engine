@@ -29,154 +29,41 @@ use axcenity_render::glam::{Quat, Vec3};
 use super::rig::{self, Rig};
 use super::{UNITS_PER_METRE, heading};
 
-/// Which built-in way the move stick moves the wearer.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum MoveMode {
-    /// Point where to stand, and be there.
-    #[default]
-    Teleport,
-    /// Walk on the stick.
-    Smooth,
-}
+use axcenity_script::{
+    XR_REACH as REACH, XR_SNAP_DEGREES as SNAP_DEGREES, XR_TURN_SPEED as TURN_SPEED,
+};
+/// The wearer's movement settings, and what each can be: the same ones a
+/// game's scripts see on `UserGameSettings` (`XRMoveMode` and the rest),
+/// which is how the game menu's VR page shows and changes them. A new
+/// game starts on Teleport with 45° snap turns (decision VD2).
+pub(crate) use axcenity_script::{
+    XrHand as Hand, XrMoveDirection as Steer, XrMoveMode as MoveMode, XrSettings as Settings,
+    XrTeleportStyle as Arrive, XrTurnMode as TurnMode, XrVignette as Vignette,
+};
 
-/// How a teleport arrives.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Arrive {
-    /// The view fades out, and in again there.
-    #[default]
-    Blink,
-    /// The view glides there fast.
-    Dash,
-}
-
-/// Which way forward on the stick walks, moving smoothly.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Steer {
-    /// The way the wearer looks.
-    #[default]
-    Head,
-    /// The way the hand on the move stick points.
-    Hand,
-}
-
-/// How the turn stick turns the wearer.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum TurnMode {
-    /// A fixed angle at a flick.
-    #[default]
-    Snap,
-    /// Round at a steady speed while it's held.
-    Smooth,
-}
-
-/// How far the edges of the view darken while the world moves past.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Vignette {
-    Off,
-    #[default]
-    Light,
-    Strong,
-}
-
-/// Which hand holds the move stick.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Hand {
-    #[default]
-    Left,
-    /// A left-handed wearer's choice: the right hand moves and the left
-    /// turns.
-    Right,
-}
-
-impl Hand {
-    /// 0 for the left, 1 for the right.
-    pub(crate) fn index(self) -> usize {
-        match self {
-            Hand::Left => 0,
-            Hand::Right => 1,
-        }
-    }
-}
-
-/// Names each of an enum's items for the settings file.
-macro_rules! named {
-    ($type:ty { $($item:ident),+ }) => {
-        impl $type {
-            fn name(self) -> &'static str {
-                match self {
-                    $(Self::$item => stringify!($item),)+
-                }
-            }
-
-            fn from_name(name: &str) -> Option<Self> {
-                match name {
-                    $(stringify!($item) => Some(Self::$item),)+
-                    _ => None,
-                }
-            }
-        }
-    };
-}
-
-named!(MoveMode { Teleport, Smooth });
-named!(Arrive { Blink, Dash });
-named!(Steer { Head, Hand });
-named!(TurnMode { Snap, Smooth });
-named!(Vignette { Off, Light, Strong });
-named!(Hand { Left, Right });
-
-/// The wearer's movement settings: theirs, for this computer, kept in
-/// `vr.json` beside `graphics.json`. A new game starts on Teleport with
-/// 45° snap turns (decision VD2).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Settings {
-    pub mode: MoveMode,
-    pub arrive: Arrive,
-    /// How far a teleport reaches across the ground, in metres.
-    pub reach: f32,
-    pub steer: Steer,
-    pub turn: TurnMode,
-    /// A snap turn's angle, in degrees.
-    pub snap_degrees: f32,
-    /// A smooth turn's speed with the stick held over, in degrees a
-    /// second.
-    pub turn_speed: f32,
-    pub vignette: Vignette,
-    pub move_hand: Hand,
-    /// The wearer plays sitting down: their eyes are lifted to where a
-    /// standing character's are, and crouching for real does nothing.
-    pub seated: bool,
-}
-
-impl Default for Settings {
-    fn default() -> Self {
-        Self {
-            mode: MoveMode::Teleport,
-            arrive: Arrive::Blink,
-            reach: 8.0,
-            steer: Steer::Head,
-            turn: TurnMode::Snap,
-            snap_degrees: 45.0,
-            turn_speed: 120.0,
-            vignette: Vignette::Light,
-            move_hand: Hand::Left,
-            seated: false,
-        }
-    }
-}
-
-/// The settings file's name in the game's player data folder.
+/// The settings file's name in the game's player data folder, beside
+/// `graphics.json`: they are the wearer's, for this computer.
 pub(crate) const FILE_NAME: &str = "vr.json";
 
-/// The limits each number is held to.
-const REACH: (f32, f32) = (2.0, 20.0);
-const SNAP_DEGREES: (f32, f32) = (15.0, 90.0);
-const TURN_SPEED: (f32, f32) = (30.0, 360.0);
-
-impl Settings {
+/// The settings as the settings file keeps them. (A trait, because the
+/// settings are another crate's type: it adds these to them here.)
+pub(crate) trait Kept: Sized {
     /// The settings `text` (a `vr.json`) holds. Anything it leaves out,
     /// or says wrongly, is as a new game has it.
-    pub(crate) fn from_json(text: &str) -> Self {
+    fn from_json(text: &str) -> Self;
+
+    fn to_json(self) -> String;
+
+    /// The settings saved in `folder`, or a new game's.
+    fn load(folder: Option<&Path>) -> Self;
+
+    /// Keeps the settings in `folder` for the next start (a failure is
+    /// only logged).
+    fn save(self, folder: Option<&Path>);
+}
+
+impl Kept for Settings {
+    fn from_json(text: &str) -> Self {
         let json = serde_json::from_str::<serde_json::Value>(text).unwrap_or_default();
         let name = |key: &str| json.get(key).and_then(serde_json::Value::as_str);
         let number = |key: &str, (least, most): (f32, f32)| {
@@ -216,7 +103,7 @@ impl Settings {
         }
     }
 
-    pub(crate) fn to_json(self) -> String {
+    fn to_json(self) -> String {
         let json = serde_json::json!({
             "move": self.mode.name(),
             "arrive": self.arrive.name(),
@@ -232,16 +119,13 @@ impl Settings {
         serde_json::to_string_pretty(&json).unwrap_or_default()
     }
 
-    /// The settings saved in `folder`, or a new game's.
-    pub(crate) fn load(folder: Option<&Path>) -> Self {
+    fn load(folder: Option<&Path>) -> Self {
         folder
             .and_then(|folder| fs::read_to_string(folder.join(FILE_NAME)).ok())
             .map_or_else(Self::default, |text| Self::from_json(&text))
     }
 
-    /// Keeps the settings in `folder` for the next start (a failure is
-    /// only logged).
-    pub(crate) fn save(self, folder: Option<&Path>) {
+    fn save(self, folder: Option<&Path>) {
         let Some(folder) = folder else {
             return;
         };
@@ -518,15 +402,14 @@ impl Mover {
         self.buzz.take()
     }
 
-    /// Changes between Teleport and Smooth, and says which it is now.
-    pub(crate) fn switch_mode(&mut self) -> MoveMode {
-        self.settings.mode = match self.settings.mode {
-            MoveMode::Teleport => MoveMode::Smooth,
-            MoveMode::Smooth => MoveMode::Teleport,
-        };
-        self.aim.drop();
-        self.pointed = None;
-        self.settings.mode
+    /// Takes changed settings (the game menu's VR page, or a script).
+    /// A teleport being pointed is dropped when the way to move changes.
+    pub(crate) fn set(&mut self, settings: Settings) {
+        if settings.mode != self.settings.mode {
+            self.aim.drop();
+            self.pointed = None;
+        }
+        self.settings = settings;
     }
 
     /// Before the character controllers step, `seconds` after the last

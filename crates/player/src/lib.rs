@@ -1006,6 +1006,11 @@ struct App {
     schedule: Schedule,
     /// The window's size in this frame.
     frame_size: winit::dpi::PhysicalSize<u32>,
+    /// Whether the pointer was on a button or a text box when the UI was
+    /// last laid out.
+    pointer_on_control: bool,
+    /// In a headset: a hand pointed at the screen UI's panel last frame.
+    vr_pointed: bool,
     /// True while this frame's Workspace assets are still loading.
     frame_loading_assets: bool,
     /// The list and UI layout the draw steps are building, for rendering.
@@ -1131,6 +1136,8 @@ impl App {
             cursor: CursorIcon::Default,
             schedule: Schedule::for_host(Hosts::PLAYER),
             frame_size: winit::dpi::PhysicalSize::new(0, 0),
+            pointer_on_control: false,
+            vr_pointed: false,
             frame_loading_assets: false,
             frame_draw: None,
             replay: None,
@@ -1287,6 +1294,30 @@ impl App {
         })
     }
 
+    /// In a VR headset, in a game with a character: the camera whose
+    /// picture the screen UI's panel is, which UI standing over things in
+    /// the world is placed from (`vr/panel.rs`).
+    fn vr_ui_camera(&self) -> Option<axcenity_render::Camera> {
+        let vr = self.vr.as_ref()?;
+        if self.game_camera.scripted.is_some() {
+            return None;
+        }
+        vr.ui_camera(self.sim.characters.standing(&self.sim.world))
+    }
+
+    /// The size the game's screen UI is laid out for: the window's, or in
+    /// a headset its panel's.
+    fn screen_size(&self) -> winit::dpi::PhysicalSize<u32> {
+        match (&self.vr, &self.window) {
+            (Some(vr), _) => {
+                let (width, height) = vr.screen();
+                winit::dpi::PhysicalSize::new(width, height)
+            }
+            (None, Some(window)) => window.inner_size(),
+            (None, None) => self.frame_size,
+        }
+    }
+
     /// The camera drawn: the host's (`script_camera`), or where scripts
     /// hold it, with their field of view and shake.
     fn shown_view(&self) -> CameraView {
@@ -1397,7 +1428,7 @@ impl App {
     }
 
     fn process_ui_mouse_events(&mut self, size: (u32, u32)) {
-        let camera = self.shown_camera();
+        let camera = self.vr_ui_camera().unwrap_or_else(|| self.shown_camera());
         let events = std::mem::take(&mut self.ui_mouse_events);
         for pressed in events {
             if pressed == self.ui_mouse_down {
@@ -1712,11 +1743,7 @@ impl App {
             self.game_seconds(real_seconds)
         };
         let mut watch = dev_console::Stopwatch::start();
-        let size = self
-            .window
-            .as_ref()
-            .expect("checked at the start of the event")
-            .inner_size();
+        let size = self.screen_size();
         self.frame_size = size;
         self.process_ui_mouse_events((size.width, size.height));
         self.process_ui_navigation(seconds);

@@ -90,6 +90,29 @@ describe("Game menu", function()
 		expect(game:GetService("ChatService").ChatEnabled).toBe(true)
 	end)
 
+	it("keeps the VR page for someone playing in a headset", function()
+		Test.press("Menu")
+		Test.click(menu.Pause.Buttons.Settings)
+		-- Nobody wears a headset in a test, so its tab is hidden.
+		expect(menu.Settings.Tabs.VR.Visible).toBe(false)
+		-- Its rows are bound all the same: how to move, and which hand.
+		local list = menu.Settings.Pages.VR.List
+		expect(list.XRMoveMode.Control.Options).toBe("Teleport\nSmooth")
+		expect(list.XRMoveHand.Control.Options).toBe("Left\nRight")
+		list.XRMoveMode.Control.Value = "Smooth"
+		Test.step()
+		list.XRSnapAngle.Control.Value = 30
+		Test.step()
+		-- Opening a page shows every setting as it is now.
+		Test.click(menu.Settings.Tabs.Interface)
+		expect(list.XRMoveMode.Control.Value).toBe("Smooth")
+		expect(list.XRSnapAngle.Readout.Text).toBe("30°")
+		list.XRMoveMode.Control.Value = "Teleport"
+		Test.step()
+		list.XRSnapAngle.Control.Value = 45
+		Test.step()
+	end)
+
 	it("rebinds Jump on the Controls page", function()
 		Test.press("Menu")
 		Test.click(menu.Pause.Buttons.Settings)

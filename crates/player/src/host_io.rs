@@ -222,6 +222,13 @@ impl HostIo for App {
             crate::display::apply(window, mode);
             crate::display::save(self.data_folder.as_deref(), mode);
         }
+        // So are the VR settings of someone playing in a headset (the
+        // game menu's VR page).
+        if let Some(settings) = self.sim.scripts.take_xr_change()
+            && let Some(vr) = &mut self.vr
+        {
+            vr.set_settings(settings);
+        }
         if let Some(change) = self.sim.scripts.take_graphics_change()
             && self.fixed_graphics.is_none()
             && let Some(renderer) = &mut self.renderer
@@ -264,6 +271,7 @@ impl HostIo for App {
         let size = self.frame_size;
         let on_top = self.loading_gui.as_ref().and_then(LoadingGui::on_top);
         let camera = self.shown_camera();
+        let seen_from = self.vr_ui_camera();
         self.terrain.set_blends(blends_to_draw(&self.sim));
         let (mut draw_list, ui_layout) = axcenity_scene::build_draw_list_with_ui_interaction(
             &self.sim.world,
@@ -280,12 +288,31 @@ impl HostIo for App {
                     on_top,
                 },
                 seconds: seconds as f32,
+                seen_from,
             },
             self.sim.animators.poses(),
             &mut self.terrain,
         );
         // A camera scripts rolled tilts the picture round its line of sight.
         draw_list.view.up = self.shown_view().up();
+        // Whether the pointer is on something a click is for: in a
+        // headset that decides whose a trigger pull is (`vr.rs`).
+        // A button, a text box, a slider, toggle or dropdown, or anywhere
+        // while a dropdown's list is open (a click there picks or closes).
+        self.pointer_on_control = self.pointer.is_some_and(|[x, y]| {
+            ui_layout.hit_button(x, y).is_some()
+                || ui_layout.hit_text_box(x, y).is_some()
+                || self.ui.open_dropdown().is_some()
+                || ui_layout
+                    .hover_target(x, y)
+                    .and_then(|id| self.sim.world.get(id))
+                    .is_some_and(|instance| {
+                        matches!(
+                            instance.class(),
+                            ClassName::Slider | ClassName::Toggle | ClassName::Dropdown
+                        )
+                    })
+        });
         self.frame_draw = Some(draw_list);
         self.frame_ui_layout = Some(ui_layout);
     }

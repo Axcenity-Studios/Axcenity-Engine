@@ -89,6 +89,7 @@ impl Context {
             lua.set_app_data(LoadingScreenRemoved::default());
             lua.set_app_data(UserGraphics::default());
             lua.set_app_data(crate::user_settings::UserDisplay::default());
+            lua.set_app_data(crate::xr_settings::UserXr::default());
             lua.set_app_data(crate::gui_service::GameMenuState::default());
         }
         sandbox::Shared::install(&lua)
@@ -1240,6 +1241,18 @@ impl Context {
             .lua
             .app_data_mut::<crate::user_settings::UserDisplay>()?;
         std::mem::take(&mut display.changed).then_some(display.mode)
+    }
+
+    pub fn set_xr(&self, settings: crate::xr_settings::XrSettings, active: bool) {
+        if let Some(mut xr) = self.lua.app_data_mut::<crate::xr_settings::UserXr>() {
+            xr.settings = settings;
+            xr.active = active;
+        }
+    }
+
+    pub fn take_xr_change(&self) -> Option<crate::xr_settings::XrSettings> {
+        let mut xr = self.lua.app_data_mut::<crate::xr_settings::UserXr>()?;
+        std::mem::take(&mut xr.changed).then_some(xr.settings)
     }
 
     pub fn take_loading_screen_removed(&self) -> bool {

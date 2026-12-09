@@ -909,6 +909,28 @@ declare extern type UserGameSettings with
 	DisplayMode: EnumDisplayMode
 	--- Read only. Whether DisplayMode does anything here: true in a built game's player, false in the editor's Play, whose window the editor's Play button chooses.
 	DisplayModeSupported: boolean
+	--- Read only. Whether the game is being played in a VR headset. The XR settings below only do anything while it is; a settings menu shows them only then.
+	XRActive: boolean
+	--- How the move stick moves someone in a headset: Teleport (push the stick to point an arc at where to stand, turn it to choose the way to face, let go to be there; the default) or Smooth (walk on the stick). Like every XR setting it is the player's own: the player applies a change at once and keeps it for this computer, and nil goes back to the default.
+	XRMoveMode: EnumXRMoveMode
+	--- How a teleport arrives: Blink (the view fades out, and in again there; the default) or Dash (the view glides there fast).
+	XRTeleportStyle: EnumXRTeleportStyle
+	--- How far a teleport reaches across the ground, in metres, kept within 2 to 20. 8 by default.
+	XRTeleportReach: number
+	--- Which way forward on the stick walks in Smooth: Head (the way the player looks; the default) or Hand (the way the hand on the move stick points).
+	XRMoveDirection: EnumXRMoveDirection
+	--- How the turn stick turns the player: Snap (XRSnapAngle at a flick; the default) or Smooth (round at XRTurnSpeed while it's held).
+	XRTurnMode: EnumXRTurnMode
+	--- A snap turn's angle in degrees, kept within 15 to 90. 45 by default.
+	XRSnapAngle: number
+	--- A smooth turn's speed with the stick held over, in degrees a second, kept within 30 to 360. 120 by default.
+	XRTurnSpeed: number
+	--- How far the edges of the view darken while the player walks on the stick, dashes or turns smoothly, which settles the stomach: Off, Light (the default) or Strong.
+	XRVignette: EnumXRVignette
+	--- The hand whose stick moves the player: Left (the default) or Right, a left-handed player's choice. The other hand's stick turns them and its trigger clicks the game's UI first.
+	XRMoveHand: EnumXRHand
+	--- Whether the player plays sitting down: their eyes are lifted to where a standing character's are, and crouching for real doesn't crouch the character. False by default.
+	XRSeated: boolean
 	--- Whether the GPU is opened with hardware ray tracing, which every RayTraced setting needs. Off unless the player or the game turned it on (a project can make it the default on GPUs that can, in Settings > This project). A change is saved at once but takes effect at the game's next start: compare with RayTracingActive to tell the player to restart. Nil goes back to the default.
 	HardwareRayTracing: boolean
 	--- Read only. Whether this GPU can trace rays in hardware, whether or not it was opened with them: offer HardwareRayTracing only where this is true.
@@ -1391,6 +1413,73 @@ declare extern type EnumDisplayModeItems with
 	Fullscreen: EnumDisplayMode
 	Borderless: EnumDisplayMode
 	function GetEnumItems(self): { EnumDisplayMode }
+end
+
+--- One choice of `Enum.XRMoveMode`.
+declare extern type EnumXRMoveMode extends EnumItem with
+end
+
+--- The choices of `Enum.XRMoveMode`.
+declare extern type EnumXRMoveModeItems with
+	Teleport: EnumXRMoveMode
+	Smooth: EnumXRMoveMode
+	function GetEnumItems(self): { EnumXRMoveMode }
+end
+
+--- One choice of `Enum.XRTeleportStyle`.
+declare extern type EnumXRTeleportStyle extends EnumItem with
+end
+
+--- The choices of `Enum.XRTeleportStyle`.
+declare extern type EnumXRTeleportStyleItems with
+	Blink: EnumXRTeleportStyle
+	Dash: EnumXRTeleportStyle
+	function GetEnumItems(self): { EnumXRTeleportStyle }
+end
+
+--- One choice of `Enum.XRMoveDirection`.
+declare extern type EnumXRMoveDirection extends EnumItem with
+end
+
+--- The choices of `Enum.XRMoveDirection`.
+declare extern type EnumXRMoveDirectionItems with
+	Head: EnumXRMoveDirection
+	Hand: EnumXRMoveDirection
+	function GetEnumItems(self): { EnumXRMoveDirection }
+end
+
+--- One choice of `Enum.XRTurnMode`.
+declare extern type EnumXRTurnMode extends EnumItem with
+end
+
+--- The choices of `Enum.XRTurnMode`.
+declare extern type EnumXRTurnModeItems with
+	Snap: EnumXRTurnMode
+	Smooth: EnumXRTurnMode
+	function GetEnumItems(self): { EnumXRTurnMode }
+end
+
+--- One choice of `Enum.XRVignette`.
+declare extern type EnumXRVignette extends EnumItem with
+end
+
+--- The choices of `Enum.XRVignette`.
+declare extern type EnumXRVignetteItems with
+	Off: EnumXRVignette
+	Light: EnumXRVignette
+	Strong: EnumXRVignette
+	function GetEnumItems(self): { EnumXRVignette }
+end
+
+--- One choice of `Enum.XRHand`.
+declare extern type EnumXRHand extends EnumItem with
+end
+
+--- The choices of `Enum.XRHand`.
+declare extern type EnumXRHandItems with
+	Left: EnumXRHand
+	Right: EnumXRHand
+	function GetEnumItems(self): { EnumXRHand }
 end
 
 --- One choice of `Enum.UserInputType`.
@@ -1950,6 +2039,12 @@ declare extern type EnumLibrary with
 	DepthOfField: EnumDepthOfFieldItems
 	MotionBlur: EnumMotionBlurItems
 	DisplayMode: EnumDisplayModeItems
+	XRMoveMode: EnumXRMoveModeItems
+	XRTeleportStyle: EnumXRTeleportStyleItems
+	XRMoveDirection: EnumXRMoveDirectionItems
+	XRTurnMode: EnumXRTurnModeItems
+	XRVignette: EnumXRVignetteItems
+	XRHand: EnumXRHandItems
 	UserInputType: EnumUserInputTypeItems
 	UserInputState: EnumUserInputStateItems
 	AssetFetchStatus: EnumAssetFetchStatusItems

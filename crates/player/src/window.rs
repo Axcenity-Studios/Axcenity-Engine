@@ -472,7 +472,15 @@ impl ApplicationHandler for App {
                 }
             }
             WindowEvent::CursorMoved { position, .. } => {
-                self.pointer = Some([position.x as f32, position.y as f32]);
+                let mut pointer = [position.x as f32, position.y as f32];
+                // In a headset the screen is the panel, whatever size the
+                // window showing an eye is: the mouse reaches all of it.
+                if let (Some(vr), Some(window)) = (&self.vr, &self.window) {
+                    let (screen, window) = (vr.screen(), window.inner_size());
+                    pointer[0] *= screen.0 as f32 / window.width.max(1) as f32;
+                    pointer[1] *= screen.1 as f32 / window.height.max(1) as f32;
+                }
+                self.pointer = Some(pointer);
             }
             WindowEvent::CursorLeft { .. } => self.pointer = None,
             WindowEvent::KeyboardInput { event, .. } => {
@@ -685,10 +693,26 @@ impl App {
             return;
         };
         let began = vr.begin();
+        // A hand aimed at the screen UI's panel is the pointer, and its
+        // trigger clicks what it's on (`vr/panel.rs`).
+        let ui = vr.ui_input(self.sim.scripts.menu_open(), self.pointer_on_control);
         // The controllers, as the game's gamepad: read with the frame the
         // headset just began, or let go when it began none.
         let events = vr.input_events();
         self.input.add_pad_events(events);
+        // The mouse points again once no hand does.
+        if ui.pointer.is_some() || self.vr_pointed {
+            self.pointer = ui.pointer;
+        }
+        self.vr_pointed = ui.pointer.is_some();
+        self.ui_mouse_events.extend(ui.clicks);
+        if ui.scroll != 0.0
+            && let Some(pointer) = ui.pointer
+        {
+            self.ui
+                .wheel(&self.sim.world, pointer, [0.0, ui.scroll])
+                .apply(&mut self.sim.world);
+        }
         match began {
             Ok(vr::Step::Frame) => {
                 self.unseen = false;
@@ -754,6 +778,9 @@ impl App {
                 self.vr = made.vr;
                 if let Some(vr) = &mut self.vr {
                     vr.keep_settings_in(self.data_folder.clone());
+                    // The game's scripts see them, and that it's played
+                    // in a headset (`UserGameSettings.XRActive`).
+                    self.sim.scripts.set_xr(vr.settings(), true);
                 }
                 (made.renderer, made.settings)
             }

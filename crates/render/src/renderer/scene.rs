@@ -333,6 +333,8 @@ impl ScenePipeline {
             eye_lamps: Vec::new(),
             eye_exposure: 1.0,
             eye_shade: None,
+            eye_panel: None,
+            eye_panel_shown: None,
             outline_pipeline,
             edge_pipeline,
             edges: false,
@@ -1774,51 +1776,8 @@ impl ScenePipeline {
         self.ensure_instance_capacity(instance_count as usize);
         write_pieces(&self.queue, &self.instance_buffer, &pieces);
         cpu.lap(CpuSection::Instances);
-        for font in &list.fonts {
-            if self.loaded_fonts.insert(font.path.clone()) {
-                self.font_system
-                    .db_mut()
-                    .load_font_data(font.data.as_ref().clone());
-                // A new face can change what fits.
-                self.fitted_sizes.clear();
-            }
-        }
-        // UI is drawn in its list's order, layer by layer (see `ui_layers`).
-        let layer_ranges = ui_layers(&list.ui);
-        let (text_buffers, text_lines, layers_with_text) =
-            self.prepare_ui_text(&list.ui, &layer_ranges, viewport_size)?;
-        let turned = self.prepare_turned_text(&list.ui, viewport_size)?;
-        // The sheet's underlines go first in the buffer.
-        let mut ui_vertices = turned.lines.clone();
-        let sheet_lines = 0..ui_vertices.len() as u32;
-        let mut ui_draws = Vec::with_capacity(layer_ranges.len());
-        for (index, range) in layer_ranges.iter().enumerate() {
-            let start = ui_vertices.len() as u32;
-            ui_vertices.extend(super::ui_vertices(
-                &list.ui,
-                range.clone(),
-                &text_lines,
-                viewport_size,
-            ));
-            let rectangles = start..ui_vertices.len() as u32;
-            let images = self.ui_image_draws(
-                &list.ui,
-                range.clone(),
-                &turned.quads,
-                viewport_size,
-                &mut ui_vertices,
-            );
-            ui_draws.push(UiLayer {
-                rectangles,
-                images,
-                text: layers_with_text[index],
-            });
-        }
-        self.ensure_ui_capacity(ui_vertices.len());
-        if !ui_vertices.is_empty() {
-            self.queue
-                .write_buffer(&self.ui_buffer, 0, bytemuck::cast_slice(&ui_vertices));
-        }
+        // UI is drawn in its list's order, layer by layer (`ui_frame.rs`).
+        let ui = self.prepare_ui(&list.ui, &list.fonts, viewport_size)?;
         let (sprite_draws, sprites_culled, emitter_textures) = {
             let textures = &self.textures;
             self.sprites.prepare(
@@ -2724,6 +2683,8 @@ impl ScenePipeline {
                 grid,
             );
         }
+        // A headset's panel reads the depth this leaves (`eye_panel.rs`).
+        let keeps_depth = self.keeps_depth();
         // Each pass is a block so it ends (is dropped) before the next
         // begins and before `encoder.finish()`, which need the encoder back.
         {
@@ -2731,7 +2692,7 @@ impl ScenePipeline {
                 &mut encoder,
                 &self.frame_targets,
                 (false, depth_started),
-                copied,
+                copied || keeps_depth,
             );
             pass.set_bind_group(0, frame_bind_group, &[]);
             pass.set_vertex_buffer(1, self.instance_buffer.slice(..));
@@ -2798,7 +2759,7 @@ impl ScenePipeline {
                     camera_position: frame_uniform.camera_position,
                 },
             );
-            let mut pass = begin_scene_pass(&mut encoder, targets, (true, true), false);
+            let mut pass = begin_scene_pass(&mut encoder, targets, (true, true), keeps_depth);
             pass.set_bind_group(0, frame_bind_group, &[]);
             pass.set_vertex_buffer(1, self.instance_buffer.slice(..));
             stamp_part(&mut pass, PartPass::Scene, Some(DrawnPart::SeeThrough));
@@ -2935,84 +2896,18 @@ impl ScenePipeline {
         }
 
         mark(&mut encoder, FramePass::Ui);
-        if turned.drawn
-            && let Some((sheet, _, _)) = &self.turned_text.sheet
-        {
-            let sheet_view = sheet.create_view(&wgpu::TextureViewDescriptor::default());
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("turned UI text"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    depth_slice: None,
-                    view: &sheet_view,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                ..Default::default()
-            });
-            if !sheet_lines.is_empty() {
-                pass.set_pipeline(&self.ui_pipeline);
-                pass.set_vertex_buffer(0, self.ui_buffer.slice(..));
-                pass.draw(sheet_lines.clone(), 0..1);
-            }
-            self.turned_text
-                .renderer
-                .render(&self.text_atlas, &self.turned_text.viewport, &mut pass)
-                .context("could not render turned UI text")?;
-        }
-        let _ = &turned.buffers;
-
-        let ui_drawn = !ui_vertices.is_empty() || !text_buffers.is_empty();
-        if ui_drawn {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("UI overlay"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    depth_slice: None,
-                    view,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Load,
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                ..Default::default()
-            });
-            for (index, layer) in ui_draws.iter().enumerate() {
-                if !layer.rectangles.is_empty() {
-                    pass.set_pipeline(&self.ui_pipeline);
-                    pass.set_vertex_buffer(0, self.ui_buffer.slice(..));
-                    pass.draw(layer.rectangles.clone(), 0..1);
-                }
-                if !layer.images.is_empty() {
-                    pass.set_vertex_buffer(0, self.ui_buffer.slice(..));
-                    for (key, start, count) in &layer.images {
-                        let (pipeline, group) = if *key == SHEET_KEY {
-                            let Some((_, group, _)) = &self.turned_text.sheet else {
-                                continue;
-                            };
-                            (&self.ui_sheet_pipeline, group)
-                        } else {
-                            let Some(group) = self.ui_image_groups.get(key) else {
-                                continue;
-                            };
-                            (&self.ui_image_pipeline, group)
-                        };
-                        pass.set_pipeline(pipeline);
-                        pass.set_bind_group(0, group, &[]);
-                        pass.draw(*start..*start + *count, 0..1);
-                    }
-                }
-                if layer.text {
-                    self.text_renderers[index]
-                        .render(&self.text_atlas, &self.text_viewport, &mut pass)
-                        .context("could not render UI text")?;
-                }
-            }
-        }
+        self.encode_ui(&mut encoder, view, &ui, false)?;
+        // A headset's screen UI, on its panel in the world.
+        self.encode_eye_panel(
+            &mut encoder,
+            view,
+            viewport_size,
+            glam::Mat4::from_cols_array_2d(&frame_uniform.view_proj),
+            (
+                list.camera.position,
+                list.camera.look_at - list.camera.position,
+            ),
+        );
 
         if let Some(timer) = timer {
             timer.end(&mut encoder);
@@ -3063,7 +2958,7 @@ impl ScenePipeline {
                     probe_drawn,
                     true,
                     true,
-                    turned.drawn || ui_drawn,
+                    ui.drawn(),
                 ],
                 cascades_timed,
             );

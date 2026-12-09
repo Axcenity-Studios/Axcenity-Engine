@@ -1305,6 +1305,11 @@ pub(super) struct ScenePipeline {
     /// The shade over the eye being drawn ([`crate::EyeShade`]) and
     /// where straight ahead is in its picture, from the middle.
     pub(super) eye_shade: Option<(crate::EyeShade, [f32; 2])>,
+    /// A headset's screen UI on a panel in the world: its picture and
+    /// pipeline, made the first time one is shown (`eye_panel.rs`).
+    pub(super) eye_panel: Option<Box<super::eye_panel::PanelPass>>,
+    /// The panel both eyes of the frame being drawn show, if any.
+    pub(super) eye_panel_shown: Option<crate::EyePanel>,
     /// Solid items' outlines, whatever their surface shader: their back
     /// faces, pushed out along their normals (`vs_outline`). Every face is
     /// drawn and the front ones left out by the shader.
