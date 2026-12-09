@@ -226,6 +226,7 @@ pub(super) fn template_icon(template: Template) -> &'static str {
         Template::Vehicle => icons::CAR_PROFILE,
         Template::TopDown => icons::MAP_TRIFOLD,
         Template::Arena => icons::USERS_THREE,
+        Template::VrStarter => icons::VIRTUAL_REALITY,
     }
 }
 

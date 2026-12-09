@@ -178,6 +178,13 @@ pub struct UserXr {
     /// True once a script has changed a setting since the host last took
     /// them.
     pub changed: bool,
+    /// Where the wearer's head and hands are this frame (`XRService`).
+    pub tracked: crate::xr_service::XrTracked,
+    /// Buzzes scripts asked for since the host last took them.
+    pub vibrations: Vec<crate::xr_service::XrVibration>,
+    /// `XRService.MovementEnabled` set false: the game moves its player
+    /// itself.
+    pub movement_off: bool,
 }
 
 fn xr(lua: &Lua) -> XrSettings {
@@ -188,7 +195,7 @@ fn xr(lua: &Lua) -> XrSettings {
 
 /// Changes the settings with `apply`, and marks them changed if they
 /// did.
-fn change(lua: &Lua, apply: impl FnOnce(&mut XrSettings)) {
+pub(crate) fn change(lua: &Lua, apply: impl FnOnce(&mut XrSettings)) {
     if let Some(mut xr) = lua.app_data_mut::<UserXr>() {
         let before = xr.settings;
         apply(&mut xr.settings);

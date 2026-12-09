@@ -600,13 +600,19 @@ fn the_arena_hosted_with_two_players_joined_keeps_each_players_team_menu_and_sta
 /// (320 × 180): a second into the game, from the game's own camera, HUD and
 /// all, drawn at 1280 × 720 and shrunk. Run it after changing a template's
 /// world: `cargo test -p axcenity-player write_template_pictures -- --ignored`.
+/// `AXCENITY_TEMPLATE=<folder>` (such as `vr-starter`) writes that one's
+/// alone, leaving the others as they were drawn.
 #[test]
 #[ignore = "writes the templates' pictures; run by hand after changing one"]
 fn write_template_pictures() {
     use axcenity_render::TextureRenderer;
     let (device, queue) = super::tests::test_gpu().expect("a GPU to draw with");
+    let only = std::env::var("AXCENITY_TEMPLATE").ok();
     for template in Template::GAMES {
         let test = template.folder().unwrap();
+        if only.as_deref().is_some_and(|only| only != test) {
+            continue;
+        }
         let folder = built_game(template, &format!("picture-{test}"));
         let saves = temp(test, "picture-saves");
         let (mut app, _) = App::open_game(&folder, &saves, 1.0, Start::Alone);
@@ -614,11 +620,12 @@ fn write_template_pictures() {
             let problems = app.game_frame(&[], MoveInput::default());
             assert!(problems.is_empty(), "{problems:#?}");
         }
-        // The Vehicle and the Arena show more from above than from behind
-        // the character.
+        // The Vehicle, the Arena and the VR Starter show more from above
+        // than from behind the character.
         let overview = match template {
             Template::Vehicle => Some((Vec3::new(-34.0, 22.0, 62.0), Vec3::new(10.0, 0.0, 14.0))),
             Template::Arena => Some((Vec3::new(0.0, 34.0, 52.0), Vec3::new(0.0, 0.0, 0.0))),
+            Template::VrStarter => Some((Vec3::new(-13.0, 9.0, 21.0), Vec3::new(0.0, 2.5, -4.0))),
             _ => None,
         };
         let camera = match overview {

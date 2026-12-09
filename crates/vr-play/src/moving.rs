@@ -359,6 +359,12 @@ pub(crate) struct Mover {
     /// A buzz for the move hand's controller, until the host takes it:
     /// seconds and strength.
     buzz: Option<(f32, f32)>,
+    /// Where a teleport stood the body, until the host takes it (a
+    /// game's `XRService.Teleported`).
+    landed: Option<Vec3>,
+    /// The game moves its player itself (`XRService.MovementEnabled`
+    /// false): the sticks neither move nor turn the wearer.
+    off: bool,
 }
 
 impl Mover {
@@ -402,6 +408,21 @@ impl Mover {
         self.buzz.take()
     }
 
+    /// Where a teleport stood the body's feet, once.
+    pub(crate) fn take_landed(&mut self) -> Option<Vec3> {
+        self.landed.take()
+    }
+
+    /// Turns the sticks' moving and turning on or off. Turned off, a
+    /// teleport being pointed is dropped; one on its way still arrives.
+    pub(crate) fn set_enabled(&mut self, on: bool) {
+        if !on && !self.off {
+            self.aim.drop();
+            self.pointed = None;
+        }
+        self.off = !on;
+    }
+
     /// Takes changed settings (the game menu's VR page, or a script).
     /// A teleport being pointed is dropped when the way to move changes.
     pub(crate) fn set(&mut self, settings: Settings) {
@@ -434,6 +455,16 @@ impl Mover {
         let head = tracked.map(|tracked| tracked.head);
         let free = rig::walk(rig, head, characters, world, assets);
         self.pointed = None;
+        // The game moves its player itself: the sticks are only its
+        // gamepad's.
+        let turn = if self.off { 0.0 } else { turn };
+        if self.off {
+            motion.stick = [0.0, 0.0];
+            motion.forward = false;
+            motion.back = false;
+            motion.left = false;
+            motion.right = false;
+        }
         let (Some(rig), Some(tracked)) = (rig.as_mut(), tracked) else {
             self.aim.drop();
             self.blink = None;
@@ -625,6 +656,7 @@ impl Mover {
                         .clamp(DASH_SECONDS.0, DASH_SECONDS.1);
                     rig.glide(moved, seconds);
                     self.buzz = Some((0.04, 0.4));
+                    self.landed = Some(to);
                 }
             }
         }
@@ -653,6 +685,7 @@ impl Mover {
             blink.clock = BLINK_OUT;
             if arrive(rig, orientation, blink.to, blink.facing, characters, world) {
                 self.buzz = Some((0.04, 0.4));
+                self.landed = Some(blink.to);
             } else {
                 self.blink = None;
             }
@@ -1083,6 +1116,64 @@ mod tests {
         // Without a controller the head steers.
         let motion = play.frame(HEAD, None, [0.0, 1.0], 0.0, FRAME);
         assert_eq!(motion.stick, [0.0, 1.0]);
+    }
+
+    #[test]
+    fn a_teleport_says_once_where_it_stood_the_wearer() {
+        let mut play = Play::new(Settings::default());
+        let pointer = play.aiming(-FRAC_PI_2);
+        play.frame(HEAD, pointer, [0.0, 1.0], 0.0, FRAME);
+        let pointed = play.mover.pointed().unwrap().point;
+        assert_eq!(play.mover.take_landed(), None, "pointing isn't landing");
+        play.frame(HEAD, pointer, [0.0, 0.0], 0.0, 0.03);
+        assert_eq!(play.mover.take_landed(), None, "not before it's dark");
+        play.frame(HEAD, pointer, [0.0, 0.0], 0.0, 0.06);
+        let landed = play.mover.take_landed().expect("the teleport arrived");
+        assert!((landed - pointed).length() < 0.2, "{landed} for {pointed}");
+        assert_eq!(play.mover.take_landed(), None, "said once");
+    }
+
+    #[test]
+    fn with_movement_off_the_sticks_move_and_turn_nobody() {
+        // Teleport: the stick points nothing, and a turn flick is kept.
+        let mut play = Play::new(Settings::default());
+        let start = play.feet();
+        let looked = play.looks();
+        let pointer = play.aiming(-FRAC_PI_2);
+        play.frame(HEAD, pointer, [0.0, 1.0], 0.0, FRAME);
+        assert!(play.mover.pointed().is_some());
+        play.mover.set_enabled(false);
+        assert!(
+            play.mover.pointed().is_none(),
+            "what was pointed is dropped"
+        );
+        for _ in 0..10 {
+            let motion = play.frame(HEAD, pointer, [0.0, 1.0], 1.0, FRAME);
+            assert_eq!(motion.stick, [0.0, 0.0]);
+        }
+        assert!(play.mover.pointed().is_none());
+        assert!((play.feet() - start).length() < 1e-3);
+        assert!(wrapped(play.looks() - looked).abs() < 1e-4);
+        assert_eq!(play.mover.take_buzz(), None);
+        assert_eq!(play.mover.take_landed(), None);
+
+        // Smooth: the stick walks nobody either.
+        let mut play = Play::new(Settings {
+            mode: MoveMode::Smooth,
+            ..Settings::default()
+        });
+        let start = play.feet();
+        play.mover.set_enabled(false);
+        for _ in 0..20 {
+            play.frame(HEAD, None, [0.0, 1.0], 0.0, FRAME);
+        }
+        assert!((play.feet() - start).length() < 1e-3);
+        // Turned on again, it walks.
+        play.mover.set_enabled(true);
+        for _ in 0..20 {
+            play.frame(HEAD, None, [0.0, 1.0], 0.0, FRAME);
+        }
+        assert!((play.feet() - start).length() > 0.5);
     }
 
     #[test]

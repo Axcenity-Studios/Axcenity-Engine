@@ -972,6 +972,18 @@ impl Context {
         });
     }
 
+    /// Fires `XRService.Teleported` with where the wearer now stands.
+    pub fn fire_xr_teleported(&self, world: &mut World, position: axcenity_core::Vector3) {
+        with_world(&self.lua, world, || {
+            events::fire(
+                &self.lua,
+                events::Owner::Service(crate::xr_service::XR_SERVICE),
+                "Teleported",
+                crate::types::LuaVector3(position),
+            );
+        });
+    }
+
     /// Fires `NetworkService.ConnectionFailed` with why (Phase 63).
     pub fn fire_connection_failed(&self, world: &mut World, reason: &str) {
         with_world(&self.lua, world, || {
@@ -1247,7 +1259,30 @@ impl Context {
         if let Some(mut xr) = self.lua.app_data_mut::<crate::xr_settings::UserXr>() {
             xr.settings = settings;
             xr.active = active;
+            if !active {
+                xr.tracked = Default::default();
+                xr.vibrations.clear();
+            }
         }
+    }
+
+    pub fn set_xr_tracked(&self, tracked: crate::xr_service::XrTracked) {
+        if let Some(mut xr) = self.lua.app_data_mut::<crate::xr_settings::UserXr>() {
+            xr.tracked = tracked;
+        }
+    }
+
+    pub fn take_xr_vibrations(&self) -> Vec<crate::xr_service::XrVibration> {
+        match self.lua.app_data_mut::<crate::xr_settings::UserXr>() {
+            Some(mut xr) => std::mem::take(&mut xr.vibrations),
+            None => Vec::new(),
+        }
+    }
+
+    pub fn xr_movement_enabled(&self) -> bool {
+        self.lua
+            .app_data_ref::<crate::xr_settings::UserXr>()
+            .is_none_or(|xr| !xr.movement_off)
     }
 
     pub fn take_xr_change(&self) -> Option<crate::xr_settings::XrSettings> {
