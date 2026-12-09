@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "audio"
+title = "A character no longer muffles sound, the player's own included"
+details = "With SoundService.Occlusion on, a character driven by a character controller counted as a wall: in first person a sound played at a held item (a gunshot at the muzzle) was muffled by the player's own body, and a character standing between the camera and a sound muffled it too. Characters are now passed by, for occlusion and for the room reverb."
+features = ["audio.sound"]
+fixes = []
+introduces_issues = []
+prs = [898]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
