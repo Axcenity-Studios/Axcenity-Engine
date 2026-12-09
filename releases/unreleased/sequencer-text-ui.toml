@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "animation"
+title = "Titles and the game's menus on the Sequencer's timeline"
+details = "Add ▸ Text puts a title on screen at the playhead: set its words (or a string key), place it at the top, middle or bottom (or anywhere), and set its size, color and fade in and out. Add ▸ UI shows the selected Screen or Panel of your game, such as a menu or HUD, for as long as its clip runs, and gives it back as it was when the sequence ends. Both drag, trim and cut like other clips. Sequences that use them need this version of the engine; others are written as before. Subtitles now sit above the letterbox's bottom bar."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = [883]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

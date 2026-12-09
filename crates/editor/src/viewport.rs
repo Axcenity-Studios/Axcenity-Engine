@@ -1712,6 +1712,8 @@ impl Viewport {
         );
         let mut draw_list =
             axcenity_scene::build_draw_list_posed(world, assets, camera, poses, &mut self.terrain);
+        // In Play, a camera scripts rolled tilts the picture as the player's does.
+        draw_list.view.up = play_camera.and_then(|play| play.shown.up());
         self.particles.draw(&mut draw_list, world, assets);
         self.particles.add_weather(&mut draw_list);
         let grid_spec = (show_grid && !game_playing).then(|| grid::spec(world, snap.grid_step()));

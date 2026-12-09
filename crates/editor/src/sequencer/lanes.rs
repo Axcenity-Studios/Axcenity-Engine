@@ -84,6 +84,7 @@ mod colors {
     pub const SKY: Color32 = Color32::from_rgb(226, 136, 90);
     pub const LEVEL: Color32 = Color32::from_rgb(169, 139, 232);
     pub const EVENT: Color32 = Color32::from_rgb(240, 200, 80);
+    pub const UI: Color32 = Color32::from_rgb(214, 120, 180);
 }
 
 /// What a drag on the timeline moves.
@@ -212,6 +213,24 @@ pub fn lanes(doc: &SequenceDoc, folds: &BTreeSet<String>) -> Vec<Lane> {
         icons::CHAT_TEXT,
         colors::TEXT,
         "Lines at the bottom of the screen",
+        &|_| true,
+    );
+    push_row(
+        &mut out,
+        Row::Text,
+        "Text",
+        icons::TEXT_T,
+        colors::TEXT,
+        "Titles on screen: placed, sized, colored and faded",
+        &|_| true,
+    );
+    push_row(
+        &mut out,
+        Row::Ui,
+        "UI",
+        icons::BROWSER,
+        colors::UI,
+        "The game's own menus and HUD, each shown from its start to its end",
         &|_| true,
     );
     for target in doc
