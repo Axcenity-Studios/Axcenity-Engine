@@ -61,6 +61,7 @@ mod game_menu_kit;
 mod game_tests;
 mod game_window;
 mod graphics_benchmark;
+mod headset_play;
 pub(crate) mod import_presets;
 mod input_settings;
 mod layers;
@@ -371,6 +372,18 @@ pub struct EditorApp {
     /// The Scene View is being drawn into the game's own window, which
     /// shows only the game (`scene_pane`).
     drawing_game_window: bool,
+    /// The VR headset being looked for, for Play to start in it
+    /// (`app/headset_play.rs`).
+    headset_start: Option<headset_play::HeadsetStart>,
+    /// The VR headset the game is played in, with its own graphics device
+    /// and renderer, while this Play is in one.
+    headset: Option<Box<headset_play::HeadsetGame>>,
+    /// What the headset's controllers did, as the game's gamepad, for the
+    /// next game frame.
+    headset_pads: Vec<axcenity_core::input::InputEvent>,
+    /// The Scene View's renderer was let go for the headset's, and is
+    /// to be made again.
+    headset_took_renderer: bool,
     /// The debugger's watch expressions (roadmap G6).
     watches: crate::watches::Watches,
     /// A button clicked in the viewport, delivered on the next Play frame.
@@ -740,6 +753,9 @@ impl DockViewer<'_> {
         match pane {
             // While the game plays in its own window, the Scene View says so.
             Pane::Scene if self.app.game_window_shown() => self.app.game_window_placeholder(ui),
+            // While Play waits for a VR headset or the game is in one, it
+            // shows the wait, or what its wearer sees.
+            Pane::Scene if self.app.headset_shown() => self.app.headset_pane(ui),
             Pane::Scene => *self.viewport = self.app.scene_pane(ui, self.render_state),
             Pane::Welcome => self.app.welcome_pane(ui),
             Pane::Explorer => self.app.explorer_pane(ui),
@@ -1198,6 +1214,10 @@ impl EditorApp {
             game_window: None,
             game_window_keys: None,
             drawing_game_window: false,
+            headset_start: None,
+            headset: None,
+            headset_pads: Vec::new(),
+            headset_took_renderer: false,
             watches: crate::watches::Watches::default(),
             pending_ui_activation: None,
             pending_ui_events: Vec::new(),
@@ -1545,6 +1565,17 @@ impl eframe::App for EditorApp {
         // First, so keys chosen from the macOS menu bar reach Play's too.
         self.take_native_menu_input(raw_input);
         self.take_nav_keys(ctx, raw_input);
+    }
+
+    /// Called by eframe before each frame it draws, and in place of one
+    /// while the window is hidden (covered, minimized, the screen
+    /// locked), when no UI pass runs at all. A game played in a VR
+    /// headset plays on then: its wearer isn't looking at this window.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let hidden = ctx.input(|input| input.viewport().visible() == Some(false));
+        if hidden && (self.headset.is_some() || self.headset_start.is_some()) {
+            self.headset_frames_unseen(ctx);
+        }
     }
 
     /// Called by eframe to draw each frame (only when something changed,
@@ -1904,8 +1935,11 @@ impl EditorApp {
         // be hidden, which under Wayland nothing else says
         // (`FramePacer::waits_for_display_when`).
         let focused = game_focused || ctx.input(|input| input.viewport().focused != Some(false));
+        // A game in a VR headset is paced by the headset: its frames
+        // never wait for this window's display (`headset_play.rs`).
+        let in_headset = self.headset.is_some();
         eframe::egui_wgpu::winit::set_pre_present_notify(
-            pace.always_waits || pace.pacer.waits_for_display_when(focused),
+            !in_headset && (pace.always_waits || pace.pacer.waits_for_display_when(focused)),
         );
     }
 
@@ -1936,6 +1970,56 @@ impl EditorApp {
             viewport_bar::Pace::Free
         });
         wait_until(due);
+    }
+
+    /// What a frame of the game's viewport did to its UI during Play: a
+    /// button clicked, the mouse for the game's input, what was scrolled
+    /// and which widgets changed, the text box clicked, and the layout's
+    /// warnings (each said once).
+    fn take_game_ui(&mut self, output: &mut ViewportOutput) {
+        if output.activated.is_some() {
+            self.pending_ui_activation = output.activated;
+        }
+        if self.playing() {
+            self.pending_game_input
+                .extend(std::mem::take(&mut output.game_input));
+        }
+        if let Some(play) = self.play.as_mut() {
+            for (id, at) in std::mem::take(&mut output.scrolled) {
+                let _ = play.world_mut().set_property(
+                    id,
+                    "CanvasPosition",
+                    axcenity_core::Value::Vector2(at),
+                );
+            }
+            // Setting a widget's Value fires its ValueChanged in the game.
+            for (id, value) in std::mem::take(&mut output.widget_values) {
+                let _ = play.world_mut().set_property(id, "Value", value);
+            }
+        }
+        if self.playing() {
+            self.pending_ui_events
+                .extend(std::mem::take(&mut output.ui_events));
+        }
+        if self.playing() {
+            if output.text_box.is_some() {
+                self.focused_text = output.text_box;
+            } else if output.viewport_clicked
+                && let Some(id) = self.focused_text.take()
+            {
+                self.pending_focus_lost = Some(id);
+            }
+        }
+        let fresh: Vec<String> = output
+            .ui_warnings
+            .iter()
+            .filter(|warning| !self.ui_warnings.contains(warning))
+            .cloned()
+            .collect();
+        self.ui_warnings.clone_from(&output.ui_warnings);
+        for warning in fresh {
+            self.output.warning(warning);
+        }
     }
 
     /// One frame: game time during Play, then the menu bar, the ribbon and
@@ -2082,6 +2166,11 @@ impl EditorApp {
         // The game window's keys from its last frame (dropped while paused,
         // as the editor window's are).
         let window_keys = self.game_window_keys.take();
+        // Play in a VR headset: it starts once the headset has answered,
+        // and then the headset's frames pace the game's. This waits for
+        // its next one.
+        self.headset_poll(ctx, render_state);
+        let headset = self.headset_begin();
         if self.playing() && !self.paused() {
             let now = Instant::now();
             let seconds = self
@@ -2174,11 +2263,27 @@ impl EditorApp {
             self.note_dev_frame(seconds);
             let seconds = seconds * self.dev.time_scale;
             self.play_frame(seconds, &input, activation, focus_lost);
+            if headset != headset_play::HeadsetPass::Out {
+                // Into the headset, and more of its frames before this
+                // window is drawn again: they don't wait for the monitor.
+                self.headset_draw(ctx, seconds as f32, true);
+                if headset == headset_play::HeadsetPass::Frame {
+                    self.headset_more_frames(ctx, now);
+                }
+            }
+            ctx.request_repaint();
+        } else if headset != headset_play::HeadsetPass::Out {
+            // Paused at a breakpoint: the game holds still, and its
+            // wearer still looks around in it. (What their controllers do
+            // meanwhile waits for Continue: a stick let go must be heard.)
+            self.headset_draw(ctx, 0.0, false);
             ctx.request_repaint();
         }
+        // In a headset the cursor is the editor's: a hand points there.
         let mouse = self
             .play
             .as_ref()
+            .filter(|_| !self.in_headset())
             .map_or((axcenity_core::MouseBehavior::Default, true), |play| {
                 play.mouse()
             });
@@ -2319,7 +2424,7 @@ impl EditorApp {
         } else if !self.character_opening_ui(ui, render_state) {
             self.start_screen(ui, render_state);
         }
-        if let Some(clicked) = output.clicked {
+        if let Some(clicked) = output.clicked.take() {
             if self.tool == Tool::Paint
                 && !self.playing()
                 && let Some(part) = clicked.part
@@ -2334,7 +2439,7 @@ impl EditorApp {
             // show the new selection there.
             ctx.request_repaint();
         }
-        if let Some(pointer) = output.terrain {
+        if let Some(pointer) = output.terrain.take() {
             if self.scatter_brushing() {
                 self.scatter_pointer(pointer);
             } else {
@@ -2342,22 +2447,22 @@ impl EditorApp {
             }
             ctx.request_repaint();
         }
-        if let Some(pick) = output.surface {
+        if let Some(pick) = output.surface.take() {
             self.constraint_surface(pick);
             ctx.request_repaint();
         }
-        if let Some(action) = output.spline {
+        if let Some(action) = output.spline.take() {
             self.spline_action(action);
             ctx.request_repaint();
         }
-        if let Some(mouse) = output.plugin_mouse {
+        if let Some(mouse) = output.plugin_mouse.take() {
             self.plugin_mouse(mouse);
         }
-        if let Some(moved) = output.plugin_handle {
+        if let Some(moved) = output.plugin_handle.take() {
             self.drag_plugin_handle(moved);
             ctx.request_repaint();
         }
-        if let Some(action) = output.wind {
+        if let Some(action) = output.wind.take() {
             self.wind_dial_action(action);
             ctx.request_repaint();
         }
@@ -2367,46 +2472,10 @@ impl EditorApp {
         {
             self.pick_constraint_tool(None);
         }
-        if output.activated.is_some() {
-            self.pending_ui_activation = output.activated;
-        }
-        if self.playing() {
-            self.pending_game_input.extend(output.game_input);
-        }
-        if let Some(play) = self.play.as_mut() {
-            for (id, at) in output.scrolled {
-                let _ = play.world_mut().set_property(
-                    id,
-                    "CanvasPosition",
-                    axcenity_core::Value::Vector2(at),
-                );
-            }
-            // Setting a widget's Value fires its ValueChanged in the game.
-            for (id, value) in output.widget_values {
-                let _ = play.world_mut().set_property(id, "Value", value);
-            }
-        }
-        if self.playing() {
-            self.pending_ui_events.extend(output.ui_events);
-        }
-        if self.playing() {
-            if output.text_box.is_some() {
-                self.focused_text = output.text_box;
-            } else if output.viewport_clicked
-                && let Some(id) = self.focused_text.take()
-            {
-                self.pending_focus_lost = Some(id);
-            }
-        }
-        let fresh: Vec<String> = output
-            .ui_warnings
-            .iter()
-            .filter(|warning| !self.ui_warnings.contains(warning))
-            .cloned()
-            .collect();
-        self.ui_warnings.clone_from(&output.ui_warnings);
-        for warning in fresh {
-            self.output.warning(warning);
+        // In a headset the game's UI is the headset's frames'
+        // (`headset_draw`), not this pane's.
+        if !self.in_headset() {
+            self.take_game_ui(&mut output);
         }
         // An asset let go over the viewport is placed where it was dropped.
         if let Some(target) = output.drop.filter(|target| target.released) {

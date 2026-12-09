@@ -124,7 +124,7 @@ mod water;
 use crate::draw_list::{ChannelMap, MeshSource};
 use culling::{Bounds, Frustum, Reach, ShadowView};
 pub use eye_panel::EyePanel;
-pub use eyes::{EyeShade, EyeView};
+pub use eyes::{EyePicture, EyeShade, EyeView};
 #[cfg(test)]
 use glam::Vec3;
 #[cfg(test)]
@@ -605,9 +605,9 @@ impl Renderer {
     /// device the headset's OpenXR runtime asks for (`xr` and `system`
     /// are the host's instance and headset), starts a session on it,
     /// and makes every pipeline for pictures of `eye_size` pixels an eye.
-    /// `target` (usually a window, `width` × `height` physical pixels)
-    /// shows a copy of the left eye, when the headset's graphics card can
-    /// draw to it. `settings` picks the settings to start with, drawn as
+    /// `mirror` (a window, and its size in physical pixels) shows a copy
+    /// of the left eye, when the headset's graphics card can draw to it;
+    /// a host with no window on this device passes `None`. `settings` picks the settings to start with, drawn as
     /// [`GraphicsSettings::for_headset`] makes them.
     ///
     /// The host makes each eye's swapchain on the session it gets back
@@ -620,8 +620,7 @@ impl Renderer {
     /// [`HeadsetLink::format`]: crate::headset::HeadsetLink::format
     #[cfg(feature = "openxr")]
     pub fn on_headset(
-        target: impl Into<wgpu::SurfaceTarget<'static>>,
-        (width, height): (u32, u32),
+        mirror: Option<(wgpu::SurfaceTarget<'static>, (u32, u32))>,
         xr: &openxr::Instance,
         system: openxr::SystemId,
         eye_size: (u32, u32),
@@ -644,7 +643,13 @@ impl Renderer {
         );
         // The window's copy is a nicety: a card that can't draw to the
         // window (a headset on a second card) still plays.
-        let surface = match instance.create_surface(target) {
+        let (target, (width, height)) = match mirror {
+            Some((target, size)) => (Some(target), size),
+            // No window of this device's to copy to (the editor): sized
+            // as an eye, for whoever reads the copy back.
+            None => (None, eye_size),
+        };
+        let surface = target.and_then(|target| match instance.create_surface(target) {
             Ok(surface) if adapter.is_surface_supported(&surface) => Some(surface),
             Ok(_) => {
                 log::warn!("the headset's graphics card can't draw to the window: no mirror");
@@ -654,7 +659,7 @@ impl Renderer {
                 log::warn!("no drawing surface for the window ({err}): no mirror");
                 None
             }
-        };
+        });
         let renderer = Self::with_device(
             Opened {
                 instance,
@@ -738,6 +743,7 @@ impl Renderer {
             mirror: surface
                 .is_some()
                 .then(|| eyes::Mirror::new(&device, config.format)),
+            copy: None,
         });
         let mut scene = ScenePipeline::new(
             device,
@@ -1251,7 +1257,37 @@ impl Renderer {
             self.save_pipeline_cache();
         }
         self.mirror(pictures[0]);
+        if let Some(targets) = &mut self.eyes
+            && let (Some(copy), Some(eye)) = (&mut targets.copy, targets.views[0].get(pictures[0]))
+        {
+            copy.draw(&self.scene.device, &self.scene.queue, eye, targets.size);
+        }
         Ok(())
+    }
+
+    /// For a host with no window on the headset's graphics device (the
+    /// editor, whose windows are another device's): asks for a copy of
+    /// the left eye of the next frame [`Renderer::render_eyes`] draws,
+    /// scaled to cover `width` × `height` pixels. Nothing waits for it:
+    /// [`Renderer::take_eye_copy`] hands it over some frames later, and
+    /// asking again before then changes nothing.
+    pub fn ask_eye_copy(&mut self, width: u32, height: u32) {
+        let Some(targets) = &mut self.eyes else {
+            return;
+        };
+        let size = (width.max(1), height.max(1));
+        if targets.copy.as_ref().is_none_or(|copy| copy.size() != size) {
+            targets.copy = Some(eyes::EyeCopy::new(&self.scene.device, size));
+        }
+        if let Some(copy) = &mut targets.copy {
+            copy.ask();
+        }
+    }
+
+    /// The eye copy asked for with [`Renderer::ask_eye_copy`], once the
+    /// GPU has drawn and handed it back. Never waits.
+    pub fn take_eye_copy(&mut self) -> Option<EyePicture> {
+        self.eyes.as_mut()?.copy.as_mut()?.take(&self.scene.device)
     }
 
     /// Shows the left eye's `picture` in the window, when there is one to

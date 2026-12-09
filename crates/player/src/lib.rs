@@ -26,7 +26,6 @@ mod splash;
 mod steam;
 // Only Windows and Linux have a headset to place the room for.
 #[cfg_attr(not(any(target_os = "linux", target_os = "windows")), allow(dead_code))]
-mod vr;
 mod watch;
 mod window;
 
@@ -56,9 +55,11 @@ use axcenity_render::{Capabilities, GraphicsSettings, Renderer};
 use axcenity_scene::{FlyCamera, MoveKeys, UiFrame};
 use axcenity_script::{CameraState, CameraView, GameCamera, OutputKind, ScriptRuntime};
 use axcenity_sim::{FrameCtx, HostIo, Hosts, Schedule, Sim};
+// Playing in a headset (`--vr`): shared with the editor's Play.
 use axcenity_ui::{
     LoadingGui, LogLevel, LogSide, NavKey, UiCursor, UiEvent, UiInput, UiInteraction,
 };
+use axcenity_vr_play as vr;
 use input::{CursorLock, PlayerInput, script_key};
 use watch::NetworkStart;
 use window::*;
@@ -1269,29 +1270,10 @@ impl App {
     }
 
     /// In a VR headset, in a game with a character: the wearer's head,
-    /// which is then the game's camera (`vr.rs`). X is how far it looks
-    /// up and Y its turn, in degrees; a head tilted to the side reads
-    /// level.
+    /// which is then the game's camera (`vr-play`).
     fn vr_head(&self) -> Option<CameraState> {
         let vr = self.vr.as_ref()?;
-        let standing = self.sim.characters.standing(&self.sim.world);
-        let (position, orientation) = vr.head(standing)?;
-        let forward = orientation * Vec3::NEG_Z;
-        // Looking straight up or down, the top of the head says which
-        // way round.
-        let flat = if forward.x.hypot(forward.z) > 1e-3 {
-            forward
-        } else {
-            orientation * (Vec3::NEG_Y * forward.y.signum())
-        };
-        Some(CameraState {
-            position: axcenity_core::Vector3::new(position.x, position.y, position.z),
-            orientation: axcenity_core::Vector3::new(
-                forward.y.clamp(-1.0, 1.0).asin().to_degrees(),
-                (-flat.x).atan2(-flat.z).to_degrees(),
-                0.0,
-            ),
-        })
+        vr.head_camera(self.sim.characters.standing(&self.sim.world))
     }
 
     /// In a VR headset, in a game with a character: the camera whose

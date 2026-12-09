@@ -1046,6 +1046,7 @@ impl EditorApp {
                 crate::play::window::PlayWindow::WindowedFullscreen => {
                     "Play in Windowed Fullscreen"
                 }
+                crate::play::window::PlayWindow::Headset => "Play in the VR Headset",
             };
             add(
                 Command::PlayIn(mode),
@@ -1058,10 +1059,17 @@ impl EditorApp {
                     "Separate window",
                 ],
                 None,
-                when(
-                    project && !(playing && self.running()),
-                    "Open a project, and stop Run.",
-                ),
+                if mode.offered() {
+                    when(
+                        project && !(playing && self.running()),
+                        "Open a project, and stop Run.",
+                    )
+                } else {
+                    when(
+                        false,
+                        "VR headsets are played on Windows and Linux for now.",
+                    )
+                },
             );
         }
         add(

@@ -1,10 +1,14 @@
 //! Both eyes of a VR headset (VR play, VR1): each eye's view of a draw
 //! list, drawn one after the other by the one scene pipeline, and one eye
-//! shown in the desktop window.
+//! shown in the desktop window, or copied out for a host whose windows
+//! are another device's (the editor).
 //!
 //! The pictures drawn into are the headset runtime's own (`headset.rs`,
 //! feature `openxr`); nothing here knows about OpenXR, so tests draw eyes
 //! into plain textures.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use anyhow::Result;
 use bytemuck::{Pod, Zeroable};
@@ -325,6 +329,160 @@ impl Mirror {
     }
 }
 
+/// One eye's picture, copied out of the headset's graphics device
+/// ([`crate::Renderer::take_eye_copy`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct EyePicture {
+    /// In pixels.
+    pub size: (u32, u32),
+    /// RGBA, sRGB encoded, rows from the top.
+    pub pixels: Vec<u8>,
+}
+
+/// The format a copied eye is drawn in: what [`EyePicture`] holds.
+const COPY_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
+
+/// A copy's buffer isn't read yet, can be, or couldn't be mapped.
+const WAITING: u8 = 0;
+const READY: u8 = 1;
+const FAILED: u8 = 2;
+
+/// One eye drawn small and read back, for a host with no window on the
+/// headset's device. Nothing here waits for the GPU: a copy asked for is
+/// drawn with the next frame and handed over some frames later.
+pub(super) struct EyeCopy {
+    mirror: Mirror,
+    texture: wgpu::Texture,
+    view: wgpu::TextureView,
+    size: (u32, u32),
+    buffer: wgpu::Buffer,
+    /// Bytes a row takes in `buffer`: copies want a multiple of 256.
+    row_bytes: u32,
+    /// A copy is wanted of the next frame drawn.
+    asked: bool,
+    /// The copy on its way: set by the GPU once `buffer` can be read.
+    reading: Option<Arc<AtomicU8>>,
+}
+
+impl EyeCopy {
+    pub(super) fn new(device: &wgpu::Device, size: (u32, u32)) -> Self {
+        let size = (size.0.max(1), size.1.max(1));
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("headset eye copy"),
+            size: wgpu::Extent3d {
+                width: size.0,
+                height: size.1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: COPY_FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let row_bytes = (size.0 * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("headset eye copy"),
+            size: u64::from(row_bytes * size.1),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        Self {
+            mirror: Mirror::new(device, COPY_FORMAT),
+            texture,
+            view,
+            size,
+            buffer,
+            row_bytes,
+            asked: false,
+            reading: None,
+        }
+    }
+
+    pub(super) fn size(&self) -> (u32, u32) {
+        self.size
+    }
+
+    /// Wants a copy of the next frame drawn. One already on its way
+    /// comes first.
+    pub(super) fn ask(&mut self) {
+        self.asked = true;
+    }
+
+    /// With a copy asked for and none on its way: draws `eye` (`eye_size`
+    /// pixels) into the copy and starts reading it back.
+    pub(super) fn draw(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        eye: &wgpu::TextureView,
+        eye_size: (u32, u32),
+    ) {
+        if !self.asked || self.reading.is_some() {
+            return;
+        }
+        self.asked = false;
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("headset eye copy"),
+        });
+        self.mirror
+            .draw(device, &mut encoder, eye, eye_size, &self.view, self.size);
+        encoder.copy_texture_to_buffer(
+            self.texture.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &self.buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(self.row_bytes),
+                    rows_per_image: None,
+                },
+            },
+            self.texture.size(),
+        );
+        queue.submit([encoder.finish()]);
+        let state = Arc::new(AtomicU8::new(WAITING));
+        let mapped = state.clone();
+        self.buffer
+            .slice(..)
+            .map_async(wgpu::MapMode::Read, move |result| {
+                let now = if result.is_ok() { READY } else { FAILED };
+                mapped.store(now, Ordering::Release);
+            });
+        self.reading = Some(state);
+    }
+
+    /// The copy on its way, if the GPU has finished it.
+    pub(super) fn take(&mut self, device: &wgpu::Device) -> Option<EyePicture> {
+        let state = self.reading.as_ref()?;
+        // Lets the GPU's finished work call back; never waits.
+        let _ = device.poll(wgpu::PollType::Poll);
+        match state.load(Ordering::Acquire) {
+            WAITING => return None,
+            READY => {}
+            _ => {
+                self.reading = None;
+                return None;
+            }
+        }
+        self.reading = None;
+        let row = (self.size.0 * 4) as usize;
+        let pixels = self.buffer.slice(..).get_mapped_range().ok().map(|mapped| {
+            mapped
+                .chunks(self.row_bytes as usize)
+                .flat_map(|padded| &padded[..row])
+                .copied()
+                .collect()
+        });
+        self.buffer.unmap();
+        Some(EyePicture {
+            size: self.size,
+            pixels: pixels?,
+        })
+    }
+}
+
 /// A headset's pictures to draw into, and the window's copy of one eye.
 pub(super) struct EyeTargets {
     /// Each picture's size in pixels: the scene pipeline's size.
@@ -338,6 +496,9 @@ pub(super) struct EyeTargets {
     pub(super) views: [Vec<wgpu::TextureView>; 2],
     /// `None` when the window can't show a copy.
     pub(super) mirror: Option<Mirror>,
+    /// A copy read back for a host with no window here, once it asked
+    /// for one.
+    pub(super) copy: Option<EyeCopy>,
 }
 
 #[cfg(test)]

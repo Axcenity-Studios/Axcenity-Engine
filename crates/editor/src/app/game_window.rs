@@ -24,8 +24,12 @@ impl EditorApp {
     /// menu asks for one. Run (no player), the MCP `game_run` tool and a
     /// game carried over a relaunch stay in the viewport.
     pub(super) fn open_game_window(&mut self) {
-        self.game_window = (self.playing() && !self.running() && self.play_window.own_window())
-            .then(|| GameWindow::new(self.play_window));
+        // A game in a VR headset has no window: the Scene View mirrors it.
+        self.game_window = (self.playing()
+            && !self.running()
+            && self.play_window.own_window()
+            && !self.in_headset())
+        .then(|| GameWindow::new(self.play_window));
     }
 
     /// The Play menu's pick: remembered for every Play after, and Play
@@ -42,6 +46,13 @@ impl EditorApp {
 
     /// Moves the game playing now to `mode`, for this Play only.
     fn move_game_to(&mut self, mode: PlayWindow) {
+        if mode == PlayWindow::Headset {
+            // It moves once the headset has answered (`headset_play.rs`).
+            self.connect_headset();
+            return;
+        }
+        self.cancel_headset();
+        self.close_headset();
         if self.game_window.as_ref().map(|window| window.mode) == Some(mode) {
             if let Some(window) = &mut self.game_window {
                 window.focus = true;
@@ -69,20 +80,18 @@ impl EditorApp {
             .color(palette.text_weak),
         );
         for mode in PlayWindow::ALL {
-            let shown = if self.playing() {
-                self.game_window
-                    .as_ref()
-                    .map_or(PlayWindow::Viewport, |window| window.mode)
-            } else {
-                self.play_window
-            };
+            let shown = self.shown_play_window();
             if ui
                 .add_enabled(
-                    !self.running() || !self.playing(),
+                    mode.offered() && (!self.running() || !self.playing()),
                     egui::Button::selectable(shown == mode, mode.label()),
                 )
                 .tip(mode.hint())
-                .on_disabled_hover_text("Run shows the server in the viewport.")
+                .on_disabled_hover_text(if mode.offered() {
+                    "Run shows the server in the viewport."
+                } else {
+                    "VR headsets are played on Windows and Linux for now."
+                })
                 .clicked()
             {
                 picked = Some(mode);
@@ -277,7 +286,7 @@ impl EditorApp {
 /// to stop: in fullscreen nothing else on the screen says so.
 fn paint_stop_hint(ctx: &egui::Context, mode: PlayWindow, strength: f32) {
     let text = match mode {
-        PlayWindow::Windowed | PlayWindow::Viewport => {
+        PlayWindow::Windowed | PlayWindow::Viewport | PlayWindow::Headset => {
             "Shift+F5 or closing this window stops the game"
         }
         PlayWindow::Fullscreen | PlayWindow::WindowedFullscreen => "Shift+F5 stops the game",

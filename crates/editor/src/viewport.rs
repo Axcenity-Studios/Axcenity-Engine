@@ -63,6 +63,7 @@ use crate::ui_handles::{self, Grip, Handles, UiDrag, UiDragEdit};
 
 mod game_input;
 mod grid;
+mod headset;
 mod input;
 mod legend;
 mod move_overlay;
@@ -73,6 +74,7 @@ mod probe_overlay;
 pub(crate) mod ray_badge;
 mod skeleton_overlay;
 mod streaming_overlay;
+pub use headset::HeadsetScene;
 pub use plugin_handles::HandleMove;
 mod view_cube;
 mod view_mode;
@@ -830,6 +832,9 @@ pub struct Viewport {
     /// The left button held during Play went down on the game's UI, so
     /// its release is the UI's too.
     ui_mouse_taken: bool,
+    /// The screen UI's pointer while the game plays in a VR headset
+    /// (`viewport/headset.rs`).
+    headset_pointer: headset::HeadsetPointer,
     /// `UserInputService.MouseBehavior` and `MouseIconEnabled` as last
     /// applied to the cursor during Play.
     held_cursor: (axcenity_core::MouseBehavior, bool),
@@ -936,6 +941,20 @@ impl Viewport {
         }
     }
 
+    /// Lets go of the viewport's renderer, with everything of the scene
+    /// it holds on the GPU: while the game is played in a VR headset the
+    /// Scene View draws nothing, and the headset's own renderer holds the
+    /// scene too. The next frame that draws the scene makes it again.
+    pub fn release_renderer(&mut self, render_state: &RenderState) {
+        self.making = None;
+        if let Some(target) = self.target.take() {
+            render_state
+                .renderer
+                .write()
+                .free_texture(&target.texture_id);
+        }
+    }
+
     /// How many meshes and textures are still on their way to the GPU.
     pub fn pending_uploads(&self) -> usize {
         self.target
@@ -973,6 +992,7 @@ impl Viewport {
             ui: axcenity_ui::UiInteraction::default(),
             ui_took_press: false,
             ui_mouse_taken: false,
+            headset_pointer: headset::HeadsetPointer::default(),
             held_cursor: (axcenity_core::MouseBehavior::Default, true),
             cursor_window: egui::ViewportId::ROOT,
             last_rect: egui::Rect::NOTHING,

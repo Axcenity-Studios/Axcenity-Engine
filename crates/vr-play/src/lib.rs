@@ -1,12 +1,18 @@
-//! Playing in a VR headset (`--vr`; VR play, VR1, VR3 and VR4): the
-//! headset's session, where its eyes and the wearer's hands are in the
-//! game's world each frame, and its controllers as the game's gamepad.
+//! Playing a game in a VR headset (VR play): the headset's session, where
+//! its eyes and the wearer's hands are in the game's world each frame, its
+//! controllers as the game's gamepad, how the wearer moves, and the panel
+//! the game's screen UI stands on.
+//!
+//! Two hosts play a game this way and share this crate: the player
+//! (`--vr`) and the editor (Play > VR Headset). A host makes a [`Vr`] with
+//! [`start`], and each frame calls [`Vr::begin`], the input and movement
+//! hooks its frame schedule has places for, and [`Vr::draw`].
 //!
 //! The headset is reached through the system's OpenXR runtime (WiVRn,
 //! SteamVR, Meta Quest Link), found at run time, on Windows and Linux.
 //! `axcenity_xr`'s play session owns the frame timing and the eyes;
 //! `axcenity_render` opens the graphics device the runtime asks for and
-//! draws each eye; this module joins them and places the room in the
+//! draws each eye; this crate joins them and places the room in the
 //! world.
 //!
 //! In a game with a character, its body is the wearer's (`rig.rs`): the
@@ -44,16 +50,16 @@ mod pointer;
 mod rig;
 
 /// Units per metre: the 1.75 m default humanoid is 5 units tall.
-pub(crate) const UNITS_PER_METRE: f32 = axcenity_project::STUDS_PER_METRE;
+pub const UNITS_PER_METRE: f32 = axcenity_project::STUDS_PER_METRE;
 
 /// How high a standing wearer's eyes are taken to be above the ground the
 /// game's camera stands for, in metres: the default humanoid's.
-pub(crate) const EYE_HEIGHT: f32 = 1.63;
+pub const EYE_HEIGHT: f32 = 1.63;
 
 /// One eye as the headset tracks it: in the room (metres, +Y up), with
 /// its picture's edges as angles in radians.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct RoomEye {
+pub struct RoomEye {
     pub position: Vec3,
     pub orientation: Quat,
     pub left: f32,
@@ -65,7 +71,7 @@ pub(crate) struct RoomEye {
 /// Where the wearer's head was when the room was lined up with the game's
 /// camera: that spot on the floor, and the way the head faced.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Centre {
+pub struct Centre {
     /// The head's place in the room, at floor height (y is 0).
     floor: Vec3,
     /// The head's heading in the room, in radians about +Y.
@@ -82,7 +88,7 @@ fn heading(forward: Vec3) -> Option<f32> {
 impl Centre {
     /// Lines the room up on a head at `position`, turned `orientation`.
     /// A head looking straight up or down keeps the room's own heading.
-    pub(crate) fn at(position: Vec3, orientation: Quat) -> Self {
+    pub fn at(position: Vec3, orientation: Quat) -> Self {
         Self {
             floor: Vec3::new(position.x, 0.0, position.z),
             yaw: heading(orientation * Vec3::NEG_Z).unwrap_or(0.0),
@@ -93,7 +99,7 @@ impl Centre {
 /// The room in the world: where a spot of its floor is, how it's turned,
 /// and whether the headset's heights are above the floor.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Room {
+pub struct Room {
     /// The world point `floor` is at: under the game's camera, or the
     /// character's feet.
     ground: Vec3,
@@ -110,7 +116,7 @@ impl Room {
     /// The room for a frame the game draws from `camera`, lined up on
     /// `centre`. `floor_level` says the headset's heights are above the
     /// floor (OpenXR's stage space).
-    pub(crate) fn under(camera: &Camera, centre: Centre, floor_level: bool) -> Self {
+    pub fn under(camera: &Camera, centre: Centre, floor_level: bool) -> Self {
         let yaw = heading(camera.look_at - camera.position).unwrap_or(0.0);
         Self {
             ground: camera.position - Vec3::Y * (EYE_HEIGHT * UNITS_PER_METRE),
@@ -121,18 +127,18 @@ impl Room {
     }
 
     /// A point of the room (metres) in the world (units).
-    pub(crate) fn place(&self, position: Vec3) -> Vec3 {
+    pub fn place(&self, position: Vec3) -> Vec3 {
         let from_floor = position - self.floor + Vec3::Y * self.lift;
         self.ground + self.turn * (from_floor * UNITS_PER_METRE)
     }
 
     /// A turn in the room, in the world.
-    pub(crate) fn facing(&self, orientation: Quat) -> Quat {
+    pub fn facing(&self, orientation: Quat) -> Quat {
         self.turn * orientation
     }
 
     /// `eye` in the world, for the renderer.
-    pub(crate) fn eye(&self, eye: &RoomEye) -> EyeView {
+    pub fn eye(&self, eye: &RoomEye) -> EyeView {
         EyeView {
             position: self.place(eye.position),
             orientation: self.facing(eye.orientation),
@@ -147,7 +153,7 @@ impl Room {
 /// A frame's pointer and clicks for the game's screen UI, from the
 /// wearer's hands ([`Vr::ui_input`]).
 #[derive(Debug, Default, PartialEq)]
-pub(crate) struct UiInput {
+pub struct UiInput {
     /// Where a hand points on the game's screen, in its pixels.
     pub pointer: Option<[f32; 2]>,
     /// Presses (true) and releases of the pointer, in order.
@@ -162,7 +168,6 @@ pub(crate) struct UiInput {
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod headset {
     use std::path::PathBuf;
-    use std::sync::Arc;
     use std::time::{Duration, Instant};
 
     use std::collections::HashSet;
@@ -174,18 +179,18 @@ mod headset {
     use axcenity_core::input::{InputEvent, InputKind};
     use axcenity_render::glam::{Quat, Vec3};
     use axcenity_render::{Camera, Capabilities, DrawList, EyeShade, GraphicsSettings, Renderer};
+    use axcenity_script::CameraState;
     use axcenity_xr::openxr::{PlayEye, PlayFrame, PlayHeadset, PlaySession, PlayStep};
     use axcenity_xr::{HandSide, Pose};
-    use winit::window::Window;
 
     use super::controllers::{self, Held, Pad};
     use super::moving::{Hand, Kept, Mover, Settings, Tracked};
     use super::panel::{self, Panel, Pointing};
     use super::rig::Rig;
-    use super::{Centre, Room, RoomEye, UiInput, hands, pointer};
+    use super::{Centre, Mirror, Room, RoomEye, UiInput, hands, pointer};
 
     /// What a frame in the headset comes to.
-    pub(crate) enum Step {
+    pub enum Step {
         /// The runtime waited for this frame and it is begun: run the
         /// game's steps, then [`Vr::draw`].
         Frame,
@@ -196,7 +201,7 @@ mod headset {
     }
 
     /// A game being played in a headset.
-    pub(crate) struct Vr {
+    pub struct Vr {
         session: PlaySession,
         /// The frame begun and not yet ended.
         frame: Option<PlayFrame>,
@@ -242,22 +247,25 @@ mod headset {
     }
 
     /// How often the log says how fast frames reach the headset
-    /// (`RUST_LOG=axcenity_player::vr=debug`).
+    /// (`RUST_LOG=axcenity_vr_play=debug`).
     const RATE_LOGGED_EVERY: Duration = Duration::from_secs(5);
 
     /// Finds the headset, opens the graphics device its runtime asks for
-    /// and makes a renderer and a session on it, the window showing a
-    /// copy of the left eye. Blocks until the headset is there (WiVRn),
-    /// then as long as any renderer's start: call it off the window's
-    /// thread.
-    pub(crate) fn start(
-        window: Arc<Window>,
+    /// and makes a renderer and a session on it. `mirror` is a window to
+    /// show a copy of the left eye in, with its size in pixels (the
+    /// player's window); a host with none (the editor, whose windows are
+    /// another device's) reads the copy back instead
+    /// (`Renderer::ask_eye_copy`). Blocks until the headset is there
+    /// (WiVRn), then as long as any renderer's start: call it off the
+    /// window's thread.
+    pub fn start(
+        mirror: Option<(Mirror, (u32, u32))>,
         title: &str,
         settings: impl FnOnce(&Capabilities) -> GraphicsSettings,
     ) -> Result<(Renderer, Vr)> {
         let headset = PlayHeadset::open(title)
             .map_err(|err| anyhow::anyhow!("{err}"))
-            .context("--vr: no VR headset to play in")?;
+            .context("no VR headset to play in")?;
         let eye_size = headset.eye_size();
         log::info!(
             "VR headset: {} through {}, {} x {} pixels an eye",
@@ -266,16 +274,14 @@ mod headset {
             eye_size.0,
             eye_size.1
         );
-        let size = window.inner_size();
         let (mut renderer, link) = Renderer::on_headset(
-            window,
-            (size.width, size.height),
+            mirror,
             headset.instance(),
             headset.system(),
             eye_size,
             settings,
         )
-        .context("--vr: the headset's graphics couldn't be set up")?;
+        .context("the headset's graphics couldn't be set up")?;
         let mut session = headset
             .start(
                 link.session,
@@ -285,7 +291,7 @@ mod headset {
                 eye_size,
             )
             .map_err(|err| anyhow::anyhow!("{err}"))
-            .context("--vr: the headset's session couldn't start")?;
+            .context("the headset's session couldn't start")?;
         renderer.set_eye_pictures(session.swapchains())?;
         if !session.tracks_hands() {
             log::info!("the VR headset doesn't track bare hands: hands show with controllers");
@@ -346,7 +352,7 @@ mod headset {
 
     impl Vr {
         /// Waits until the headset wants the next frame and begins it.
-        pub(crate) fn begin(&mut self) -> Result<Step> {
+        pub fn begin(&mut self) -> Result<Step> {
             // A frame left open by an error is closed, showing nothing.
             self.end(false);
             let step = self
@@ -367,7 +373,7 @@ mod headset {
         /// events for the game's input (`controllers.rs`). Without a
         /// frame begun (the headset is off, or its menu has the input)
         /// everything they held is let go.
-        pub(crate) fn input_events(&mut self) -> Vec<InputEvent> {
+        pub fn input_events(&mut self) -> Vec<InputEvent> {
             let mut controllers = match &self.frame {
                 Some(frame) => frame.controllers.map(|controller| {
                     controller.map(|controller| Held {
@@ -419,7 +425,7 @@ mod headset {
         /// Takes the wearer's movement settings from `folder` (the
         /// game's player data folder, `vr.json`), where changes they make
         /// in the headset are kept.
-        pub(crate) fn keep_settings_in(&mut self, folder: Option<PathBuf>) {
+        pub fn keep_settings_in(&mut self, folder: Option<PathBuf>) {
             let settings = Settings::load(folder.as_deref());
             log::info!(
                 "VR movement: {:?}, {:?} turns, the {:?} hand moves",
@@ -434,13 +440,13 @@ mod headset {
 
         /// The wearer's movement settings, as a game's scripts see them
         /// (`UserGameSettings`'s `XR` properties).
-        pub(crate) fn settings(&self) -> Settings {
+        pub fn settings(&self) -> Settings {
             self.mover.settings
         }
 
         /// A change to them, from the game menu's VR page or a script:
         /// it holds from this frame and is kept for the next start.
-        pub(crate) fn set_settings(&mut self, settings: Settings) {
+        pub fn set_settings(&mut self, settings: Settings) {
             if settings.move_hand != self.mover.settings.move_hand {
                 self.ui_hand = 1 - settings.move_hand.index();
             }
@@ -449,7 +455,7 @@ mod headset {
         }
 
         /// The size the game's screen UI is laid out for: the panel's.
-        pub(crate) fn screen(&self) -> (u32, u32) {
+        pub fn screen(&self) -> (u32, u32) {
             panel::PIXELS
         }
 
@@ -459,7 +465,7 @@ mod headset {
         /// menu is open (`menu_open`) or the pointer is on something to
         /// click (`on_control`, as the last frame's layout found it).
         /// Anywhere else the trigger is the game's.
-        pub(crate) fn ui_input(&mut self, menu_open: bool, on_control: bool) -> UiInput {
+        pub fn ui_input(&mut self, menu_open: bool, on_control: bool) -> UiInput {
             let seconds = self.panel_stepped.elapsed().as_secs_f32();
             self.panel_stepped = Instant::now();
             let mut clicks = Vec::new();
@@ -556,7 +562,7 @@ mod headset {
         /// The camera whose picture the screen UI's panel is while the
         /// wearer's body is `standing`: UI placed over things in the
         /// world (a name over a character) is laid out from it.
-        pub(crate) fn ui_camera(&self, standing: Option<Standing>) -> Option<Camera> {
+        pub fn ui_camera(&self, standing: Option<Standing>) -> Option<Camera> {
             let room = self.rig?.room(
                 feet(&standing?),
                 self.session.floor_level(),
@@ -571,7 +577,7 @@ mod headset {
         /// takes input and its camera turns to their gaze, the turn
         /// stick (`turn`, right positive) turns them, and the move stick
         /// (in `motion`) points a teleport or walks ([`Mover::step`]).
-        pub(crate) fn walk(
+        pub fn walk(
             &mut self,
             motion: &mut MoveInput,
             turn: f32,
@@ -611,7 +617,7 @@ mod headset {
         /// After the character controllers stepped, `seconds` after the
         /// last frame: the room's floor follows the ground `standing`
         /// (the character that takes input) is on.
-        pub(crate) fn settle(&mut self, standing: Option<Standing>, seconds: f32) {
+        pub fn settle(&mut self, standing: Option<Standing>, seconds: f32) {
             if let (Some(rig), Some(standing)) = (&mut self.rig, standing) {
                 rig.settle(standing.feet.y, standing.grounded, seconds);
             }
@@ -621,7 +627,7 @@ mod headset {
         /// `standing`: the game's camera, for scripts, sound and what's
         /// loaded around it. `None` without a character or a tracked
         /// head, when the game's own camera stands.
-        pub(crate) fn head(&self, standing: Option<Standing>) -> Option<(Vec3, Quat)> {
+        pub fn head(&self, standing: Option<Standing>) -> Option<(Vec3, Quat)> {
             let room = self.rig?.room(
                 feet(&standing?),
                 self.session.floor_level(),
@@ -631,6 +637,29 @@ mod headset {
             Some((room.place(head.position), room.facing(head.orientation)))
         }
 
+        /// [`Vr::head`] as the camera scripts see: X is how far it looks
+        /// up and Y its turn, in degrees; a head tilted to the side reads
+        /// level.
+        pub fn head_camera(&self, standing: Option<Standing>) -> Option<CameraState> {
+            let (position, orientation) = self.head(standing)?;
+            let forward = orientation * Vec3::NEG_Z;
+            // Looking straight up or down, the top of the head says which
+            // way round.
+            let flat = if forward.x.hypot(forward.z) > 1e-3 {
+                forward
+            } else {
+                orientation * (Vec3::NEG_Y * forward.y.signum())
+            };
+            Some(CameraState {
+                position: axcenity_core::Vector3::new(position.x, position.y, position.z),
+                orientation: axcenity_core::Vector3::new(
+                    forward.y.clamp(-1.0, 1.0).asin().to_degrees(),
+                    (-flat.x).atan2(-flat.z).to_degrees(),
+                    0.0,
+                ),
+            })
+        }
+
         /// Draws `list` into both eyes of the frame begun, with the
         /// wearer's hands, and ends the frame. With `standing` (the
         /// character that takes input, unless scripts hold the camera)
@@ -638,7 +667,7 @@ mod headset {
         /// ids, aren't drawn; without, the room is under the list's
         /// camera. A frame the headset wants nothing drawn for is ended
         /// as it is.
-        pub(crate) fn draw(
+        pub fn draw(
             &mut self,
             renderer: &mut Renderer,
             list: &mut DrawList,
@@ -764,7 +793,7 @@ mod headset {
 
         /// Closes the session: `renderer` lets go of the headset's
         /// pictures first, as they go with it.
-        pub(crate) fn close(mut self, renderer: Option<&mut Renderer>) {
+        pub fn close(mut self, renderer: Option<&mut Renderer>) {
             self.end(false);
             self.session.request_exit();
             if let Some(renderer) = renderer {
@@ -777,7 +806,6 @@ mod headset {
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
 mod headset {
     use std::path::PathBuf;
-    use std::sync::Arc;
 
     use std::collections::HashSet;
 
@@ -788,62 +816,61 @@ mod headset {
     use axcenity_core::input::InputEvent;
     use axcenity_render::glam::{Quat, Vec3};
     use axcenity_render::{Camera, Capabilities, DrawList, GraphicsSettings, Renderer};
-    use winit::window::Window;
 
-    use super::UiInput;
+    use super::{Mirror, UiInput};
 
-    pub(crate) enum Step {
+    pub enum Step {
         Frame,
         Idle,
         Ended,
     }
 
     /// Never made on this system: `start` always fails.
-    pub(crate) enum Vr {}
+    pub enum Vr {}
 
-    pub(crate) fn start(
-        _window: Arc<Window>,
+    pub fn start(
+        _mirror: Option<(Mirror, (u32, u32))>,
         _title: &str,
         _settings: impl FnOnce(&Capabilities) -> GraphicsSettings,
     ) -> Result<(Renderer, Vr)> {
-        anyhow::bail!("--vr: VR headsets are played on Windows and Linux for now")
+        anyhow::bail!("VR headsets are played on Windows and Linux for now")
     }
 
     impl Vr {
-        pub(crate) fn begin(&mut self) -> Result<Step> {
+        pub fn begin(&mut self) -> Result<Step> {
             match *self {}
         }
 
-        pub(crate) fn input_events(&mut self) -> Vec<InputEvent> {
+        pub fn input_events(&mut self) -> Vec<InputEvent> {
             match *self {}
         }
 
-        pub(crate) fn keep_settings_in(&mut self, _: Option<PathBuf>) {
+        pub fn keep_settings_in(&mut self, _: Option<PathBuf>) {
             match *self {}
         }
 
-        pub(crate) fn settings(&self) -> axcenity_script::XrSettings {
+        pub fn settings(&self) -> axcenity_script::XrSettings {
             match *self {}
         }
 
-        pub(crate) fn set_settings(&mut self, _: axcenity_script::XrSettings) {
+        pub fn set_settings(&mut self, _: axcenity_script::XrSettings) {
             match *self {}
         }
 
-        pub(crate) fn screen(&self) -> (u32, u32) {
+        pub fn screen(&self) -> (u32, u32) {
             match *self {}
         }
 
-        pub(crate) fn ui_input(&mut self, _: bool, _: bool) -> UiInput {
+        pub fn ui_input(&mut self, _: bool, _: bool) -> UiInput {
             match *self {}
         }
 
-        pub(crate) fn ui_camera(&self, _: Option<Standing>) -> Option<Camera> {
+        pub fn ui_camera(&self, _: Option<Standing>) -> Option<Camera> {
             match *self {}
         }
 
         #[allow(clippy::too_many_arguments)]
-        pub(crate) fn walk(
+        pub fn walk(
             &mut self,
             _: &mut MoveInput,
             _: f32,
@@ -855,15 +882,19 @@ mod headset {
             match *self {}
         }
 
-        pub(crate) fn settle(&mut self, _: Option<Standing>, _: f32) {
+        pub fn settle(&mut self, _: Option<Standing>, _: f32) {
             match *self {}
         }
 
-        pub(crate) fn head(&self, _: Option<Standing>) -> Option<(Vec3, Quat)> {
+        pub fn head(&self, _: Option<Standing>) -> Option<(Vec3, Quat)> {
             match *self {}
         }
 
-        pub(crate) fn draw(
+        pub fn head_camera(&self, _: Option<Standing>) -> Option<axcenity_script::CameraState> {
+            match *self {}
+        }
+
+        pub fn draw(
             &mut self,
             _: &mut Renderer,
             _: &mut DrawList,
@@ -873,13 +904,16 @@ mod headset {
             match *self {}
         }
 
-        pub(crate) fn close(self, _: Option<&mut Renderer>) {
+        pub fn close(self, _: Option<&mut Renderer>) {
             match self {}
         }
     }
 }
 
-pub(crate) use headset::{Step, Vr, start};
+pub use headset::{Step, Vr, start};
+
+/// A window for the copy of the left eye: what a renderer can draw to.
+pub type Mirror = axcenity_render::wgpu::SurfaceTarget<'static>;
 
 #[cfg(test)]
 mod tests {
@@ -973,5 +1007,27 @@ mod tests {
         let room = Room::under(&game, centre, false);
         let seen = room.eye(&eye(Vec3::ZERO, Quat::IDENTITY));
         assert!(near(seen.position, game.position), "{}", seen.position);
+    }
+
+    /// A GPU device for picture tests, or `None` on machines without one.
+    pub(crate) fn test_gpu() -> Option<(axcenity_render::wgpu::Device, axcenity_render::wgpu::Queue)>
+    {
+        let instance = axcenity_render::adapters::instance();
+        let adapter =
+            pollster::block_on(axcenity_render::adapters::adapter(&instance, None)).ok()?;
+        pollster::block_on(adapter.request_device(&Default::default())).ok()
+    }
+
+    /// Writes RGBA `pixels` as a PNG, for a test that keeps its picture.
+    pub(crate) fn write_png(path: &std::path::Path, pixels: &[u8], (width, height): (u32, u32)) {
+        let file = std::fs::File::create(path).unwrap();
+        let mut encoder = png::Encoder::new(file, width, height);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder
+            .write_header()
+            .unwrap()
+            .write_image_data(pixels)
+            .unwrap();
     }
 }
