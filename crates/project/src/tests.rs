@@ -1360,3 +1360,31 @@ fn asset_check_finds_items_the_world_names_that_arent_there() {
     );
     let _ = fs::remove_dir_all(parent);
 }
+
+#[test]
+fn the_vr_setting_is_kept_in_the_manifest_and_off_takes_it_out_again() {
+    let parent = std::env::temp_dir().join(format!("axcenity-vr-support-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&parent);
+    fs::create_dir_all(&parent).unwrap();
+    let folder = create_project(&parent, "Headset").unwrap();
+    // A project says nothing of VR until asked: its games play on a monitor.
+    assert_eq!(read_manifest(&folder).unwrap().vr, VrSupport::Off);
+    for vr in [VrSupport::Optional, VrSupport::Required] {
+        set_vr_support(&folder, vr).unwrap();
+        assert_eq!(read_manifest(&folder).unwrap().vr, vr);
+        // The opened project carries it to the player and the build.
+        assert_eq!(load(&folder).unwrap().manifest.vr, vr);
+    }
+    let text = fs::read_to_string(folder.join(MANIFEST_FILE)).unwrap();
+    assert!(text.contains(r#""vr": "required""#), "{text}");
+    set_vr_support(&folder, VrSupport::Off).unwrap();
+    assert_eq!(read_manifest(&folder).unwrap().vr, VrSupport::Off);
+    // Taken out, not left as "off": older editors read the manifest.
+    let text = fs::read_to_string(folder.join(MANIFEST_FILE)).unwrap();
+    assert!(!text.contains("\"vr\""), "{text}");
+    // Each setting says what it means for a built game.
+    for vr in VrSupport::ALL {
+        assert!(!vr.label().is_empty() && vr.meaning().contains("monitor"));
+    }
+    let _ = fs::remove_dir_all(&parent);
+}

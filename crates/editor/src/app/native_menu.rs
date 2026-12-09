@@ -525,6 +525,15 @@ impl EditorApp {
             ready,
             project.ray_traced_by_default,
         );
+        items.separator();
+        for vr in axcenity_project::VrSupport::ALL {
+            items.check(
+                super::command_palette::vr_label(vr),
+                MenuAction::Command(Command::BuiltGameVr(vr)),
+                ready,
+                project.vr == vr,
+            );
+        }
         items
     }
 

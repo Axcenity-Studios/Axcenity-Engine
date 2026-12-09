@@ -1097,6 +1097,9 @@ struct OpenProject {
     /// Whether built games start with the ray traced look on GPUs that can
     /// ray trace (File > Build Game, runtime lighting parity RL2).
     ray_traced_by_default: bool,
+    /// Whether built games are played in a VR headset (File > Build Game;
+    /// VR play, VR8).
+    vr: axcenity_project::VrSupport,
     /// How built games' loading screen goes (File > Build Game).
     loading_screen: axcenity_project::LoadingScreen,
     /// The game's icon and banner (Settings > This project > Branding).

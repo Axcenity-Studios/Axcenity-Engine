@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
 
+use super::vr_start::{ASK_AGAIN, Claim, OPTIONAL_WAIT, VrStart, waiting_title};
 use super::*;
 
 /// Seconds since `last_frame` (0 for the first frame), and records now as the latest frame.
@@ -224,7 +225,24 @@ pub(crate) struct Starting {
     surface_lost: bool,
     /// And a resume after it: the window has a surface again.
     back: bool,
+    /// The VR headset this start asks for, if it asks for one (VR8).
+    asking: Option<Asking>,
+    /// A game that needs a headset found none: when it asks again.
+    again_at: Option<Instant>,
 }
+
+/// A headset asked for as the game starts (`vr_start.rs`).
+struct Asking {
+    start: VrStart,
+    /// Whether the headset or the window's own renderer gets the window.
+    claim: Claim,
+    since: Instant,
+}
+
+/// Picks the graphics settings to start with once the card is known.
+/// Kept by the game (`App::chooser`) to be asked again: a game that
+/// waited for a headset starts a renderer a second time.
+pub(crate) type Chooser = Arc<dyn Fn(&Capabilities) -> GraphicsSettings + Send + Sync>;
 
 /// What [`Starting`] makes.
 struct Started {
@@ -238,18 +256,8 @@ struct Started {
 impl Starting {
     /// Makes a renderer for `window` on a new thread, with the settings
     /// `settings` picks for the card. The window's surface is made here,
-    /// on the window's own thread, as macOS and iOS need. `headset` is
-    /// the game's name for a game played in a VR headset (`--vr`): the
-    /// thread then finds the headset first and makes the renderer on the
-    /// graphics device its runtime asks for.
-    fn begin(
-        window: &Arc<Window>,
-        headset: Option<String>,
-        settings: impl FnOnce(&Capabilities) -> GraphicsSettings + Send + 'static,
-    ) -> anyhow::Result<Self> {
-        if let Some(game) = headset {
-            return Self::begin_in_headset(window.clone(), game, settings);
-        }
+    /// on the window's own thread, as macOS and iOS need.
+    fn begin(window: &Arc<Window>, settings: Chooser) -> anyhow::Result<Self> {
         let surface = axcenity_render::WindowSurface::new(window.clone())?;
         let size = window.inner_size();
         let (send, made) = mpsc::channel();
@@ -281,19 +289,27 @@ impl Starting {
             made,
             surface_lost: false,
             back: false,
+            asking: None,
+            again_at: None,
         })
     }
 
-    /// [`Starting::begin`] for a game played in a VR headset. The
-    /// window's surface is made on the thread, after the device: the
-    /// headset's runtime makes the graphics instance a surface belongs
-    /// to, and Windows and Linux let any thread make one.
+    /// [`Starting::begin`] for a game played in a VR headset, called
+    /// `game` in the headset's menus: the thread finds the headset first
+    /// and makes the renderer on the graphics device its runtime asks
+    /// for. The window's surface is made on the thread, after the device:
+    /// the headset's runtime makes the graphics instance a surface
+    /// belongs to, and Windows and Linux let any thread make one. `start`
+    /// is why a headset is asked for (`--vr`, or the game's VR setting).
     fn begin_in_headset(
         window: Arc<Window>,
         game: String,
-        settings: impl FnOnce(&Capabilities) -> GraphicsSettings + Send + 'static,
+        settings: Chooser,
+        start: VrStart,
     ) -> anyhow::Result<Self> {
         let (send, made) = mpsc::channel();
+        let claim = Claim::default();
+        let theirs = claim.clone();
         std::thread::Builder::new()
             .name("graphics start".to_owned())
             .spawn(move || {
@@ -301,12 +317,23 @@ impl Starting {
                 // The window shows a copy of the left eye.
                 let size = window.inner_size();
                 let mirror = Some((vr::Mirror::from(window), (size.width, size.height)));
-                let started = vr::start(mirror, &game, |capabilities| {
-                    let settings = settings(capabilities);
-                    chosen = Some(settings.clone());
-                    settings
-                })
-                .context("--vr");
+                let started = vr::start_if(
+                    mirror,
+                    &game,
+                    |capabilities| {
+                        let settings = settings(capabilities);
+                        chosen = Some(settings.clone());
+                        settings
+                    },
+                    // A game that plays in the window when no headset
+                    // answers soon may have gone on without it.
+                    move || theirs.headset_takes(),
+                )
+                .context(if start == VrStart::Must {
+                    "--vr"
+                } else {
+                    "the game's VR setting"
+                });
                 let made = started.map(|(renderer, vr)| Started {
                     renderer,
                     settings: chosen.unwrap_or_default(),
@@ -318,6 +345,12 @@ impl Starting {
             made,
             surface_lost: false,
             back: false,
+            asking: Some(Asking {
+                start,
+                claim,
+                since: Instant::now(),
+            }),
+            again_at: None,
         })
     }
 
@@ -408,24 +441,34 @@ impl ApplicationHandler for App {
         let fixed = self.fixed_graphics.clone();
         // A LocalScript may have changed them as it started.
         let change = self.sim.scripts.take_graphics_change();
-        let settings = move |capabilities: &Capabilities| {
+        let settings: Chooser = Arc::new(move |capabilities: &Capabilities| {
             let folder = folder.as_deref();
-            let settings = match change {
+            let settings = match change.clone() {
                 Some(change) => graphics::changed(folder, change, capabilities),
                 None => graphics::start(folder, capabilities, ray_traced_start),
             };
             // `--quality` or `--graphics`: held for the run, not saved.
-            match fixed {
+            match fixed.clone() {
                 Some(fixed) => graphics::fit_machine(fixed, capabilities),
                 None => settings,
             }
-        };
-        // `--vr`: the game's own name is what the headset's menus show.
-        let headset = self.vr_wanted.then(|| {
-            let name = self.title.strip_suffix(" - Axcenity Player");
-            name.unwrap_or(&self.title).to_owned()
         });
-        match Starting::begin(&window, headset, settings) {
+        self.chooser = Some(settings.clone());
+        // In a headset by `--vr` or the game's VR setting (`vr_start.rs`),
+        // else in the window.
+        let starting = match self.vr_start {
+            VrStart::Window => Starting::begin(&window, settings),
+            start => {
+                if start != VrStart::IfThere {
+                    // A game that may play in the window says nothing
+                    // of headsets to someone at a monitor.
+                    window.set_title(&waiting_title(self.game_name(), None));
+                }
+                let game = self.game_name().to_owned();
+                Starting::begin_in_headset(window.clone(), game, settings, start)
+            }
+        };
+        match starting {
             Ok(starting) => self.starting = Some(starting),
             Err(err) => return self.fail(event_loop, err),
         }
@@ -766,16 +809,104 @@ impl App {
 }
 
 impl App {
+    /// The game's own name: what a headset's menus show, and the start
+    /// of the window's title.
+    fn game_name(&self) -> &str {
+        let name = self.title.strip_suffix(" - Axcenity Player");
+        name.unwrap_or(&self.title)
+    }
+
+    /// Starts the renderer a second time, in place of a start that asked
+    /// for a VR headset and got none: in the window ([`VrStart::Window`],
+    /// a game whose VR is Optional), or asking for the headset again (a
+    /// game whose VR is Required).
+    fn start_again(&mut self, event_loop: &ActiveEventLoop, start: VrStart) {
+        let (Some(window), Some(settings)) = (self.window.clone(), self.chooser.clone()) else {
+            return;
+        };
+        let was = self.starting.take();
+        let again = match start {
+            VrStart::Window => {
+                window.set_title(&self.title);
+                Starting::begin(&window, settings)
+            }
+            start => {
+                let game = self.game_name().to_owned();
+                Starting::begin_in_headset(window, game, settings, start)
+            }
+        };
+        match again {
+            Ok(mut starting) => {
+                // Android and iOS: what happened to the surface meanwhile.
+                if let Some(was) = was {
+                    starting.surface_lost = was.surface_lost;
+                    starting.back = was.back;
+                }
+                self.starting = Some(starting);
+            }
+            Err(err) => self.fail(event_loop, err),
+        }
+    }
+
     /// Takes the renderer `Starting` made, if it's ready, and sets it up
     /// for the game. True once there's no renderer still being made.
     fn take_started(&mut self, event_loop: &ActiveEventLoop) -> bool {
-        let Some(starting) = &self.starting else {
+        let Some(starting) = &mut self.starting else {
             return true;
         };
+        // A game that needs a headset asks for it again after a rest.
+        if let Some(at) = starting.again_at {
+            if Instant::now() >= at {
+                self.start_again(event_loop, self.vr_start);
+            }
+            return false;
+        }
         let Some(made) = starting.ready() else {
+            // A game that only prefers a headset has waited long enough
+            // for one, unless it answered this moment.
+            let gave_up = starting.asking.as_ref().is_some_and(|asking| {
+                asking.start == VrStart::IfThere
+                    && asking.since.elapsed() >= OPTIONAL_WAIT
+                    && asking.claim.window_takes()
+            });
+            if gave_up {
+                log::info!(
+                    "no VR headset answered in {} s: playing in the window (--vr waits for one)",
+                    OPTIONAL_WAIT.as_secs()
+                );
+                self.start_again(event_loop, VrStart::Window);
+            }
             return false;
         };
         let (surface_lost, back) = (starting.surface_lost, starting.back);
+        // No headset for a game that asked for one by its own setting.
+        match (&made, starting.asking.as_ref().map(|asking| asking.start)) {
+            (Err(err), Some(VrStart::IfThere)) => {
+                log::info!("playing in the window: {err:#}");
+                self.start_again(event_loop, VrStart::Window);
+                return false;
+            }
+            (Err(err), Some(VrStart::Waits)) => {
+                let why = format!("{err:#}");
+                // Said once, and again when the reason changes: the game
+                // may wait a long while.
+                if self.vr_waits_for.as_deref() != Some(why.as_str()) {
+                    log::warn!(
+                        "this game is made for a VR headset and found none ({why}); asking \
+                         again every {} s. --no-vr plays it in the window",
+                        ASK_AGAIN.as_secs()
+                    );
+                    self.vr_waits_for = Some(why.clone());
+                }
+                starting.again_at = Some(Instant::now() + ASK_AGAIN);
+                let title = waiting_title(self.game_name(), Some(&why));
+                if let Some(window) = &self.window {
+                    window.set_title(&title);
+                }
+                return false;
+            }
+            _ => {}
+        }
         self.starting = None;
         let (mut renderer, settings) = match made {
             Ok(made) => {
@@ -785,6 +916,10 @@ impl App {
                     // The game's scripts see them, and that it's played
                     // in a headset (`UserGameSettings.XRActive`).
                     self.sim.scripts.set_xr(vr.settings(), true);
+                }
+                // The title said a headset was looked for.
+                if let Some(window) = &self.window {
+                    window.set_title(&self.title);
                 }
                 (made.renderer, made.settings)
             }

@@ -68,15 +68,72 @@ fn play_blend(modes: &[oxr::EnvironmentBlendMode]) -> oxr::EnvironmentBlendMode 
     }
 }
 
+/// The OpenXR loader's file name on this system.
+const LOADER: &str = if cfg!(target_os = "windows") {
+    "openxr_loader.dll"
+} else if cfg!(target_os = "macos") {
+    "libopenxr_loader.dylib"
+} else {
+    "libopenxr_loader.so.1"
+};
+
+/// The OpenXR loader: the system's, else one shipped beside the program
+/// (VR8: Windows has no system-wide loader, so a built game carries its
+/// own, and Windows looks beside the program by itself; on Linux, where
+/// the system's is the rule, the program's folder isn't searched unless
+/// asked).
+fn loader() -> Result<oxr::Entry, ConnectError> {
+    // SAFETY: the system's OpenXR loader conforms to the specification
+    // (it is the Khronos loader every runtime installs).
+    let system = match unsafe { oxr::Entry::load(&()) } {
+        Ok(entry) => return Ok(entry),
+        Err(err) => err.to_string(),
+    };
+    let beside = std::env::current_exe()
+        .ok()
+        .and_then(|program| Some(program.parent()?.join(LOADER)))
+        .filter(|file| file.is_file());
+    if let Some(file) = beside {
+        // SAFETY: a loader shipped with the game is the Khronos loader
+        // too (Build Game copies it from beside the editor's player).
+        if let Ok(entry) = unsafe { oxr::Entry::load_from(&file, &()) } {
+            return Ok(entry);
+        }
+    }
+    Err(ConnectError::NoLoader(system))
+}
+
+/// On Linux, when no OpenXR runtime is set as the active one but one is
+/// installed (WiVRn as a Flatpak sets none), names the first found as the
+/// one to use for this run of the program, and says which. Nothing is
+/// written to the person's settings. Does nothing when a runtime is
+/// active, when `XR_RUNTIME_JSON` is set, or on other systems (Windows
+/// keeps the active runtime in the registry).
+///
+/// It sets an environment variable, which is only sound while nothing
+/// else can be reading the environment: it does nothing unless this is
+/// the program's only thread, so call it first thing in `main`.
+pub fn adopt_installed_runtime() -> Option<std::path::PathBuf> {
+    if !cfg!(target_os = "linux") || super::has_active_runtime() {
+        return None;
+    }
+    let found = super::installed_runtimes().into_iter().next()?;
+    let threads = std::fs::read_dir("/proc/self/task").ok()?.count();
+    if threads != 1 {
+        return None;
+    }
+    // SAFETY: this is the only thread (counted above), so nothing reads
+    // or writes the environment while it changes.
+    unsafe { std::env::set_var("XR_RUNTIME_JSON", &found) };
+    Some(found)
+}
+
 impl PlayHeadset {
     /// Finds the system's OpenXR runtime and its headset, for a game
     /// called `game`. Blocks: WiVRn answers only once the headset has
     /// connected to it, so call this off the window's thread.
     pub fn open(game: &str) -> Result<Self, ConnectError> {
-        // SAFETY: the system's OpenXR loader conforms to the specification
-        // (it is the Khronos loader every runtime installs).
-        let entry = unsafe { oxr::Entry::load(&()) }
-            .map_err(|err| ConnectError::NoLoader(err.to_string()))?;
+        let entry = loader()?;
         let no_runtime =
             |err: oxr::sys::Result| ConnectError::NoRuntime(format!("{err}{}", runtime_hint()));
         let available = entry.enumerate_extensions().map_err(no_runtime)?;

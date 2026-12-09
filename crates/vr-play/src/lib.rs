@@ -180,6 +180,7 @@ mod headset {
     use axcenity_render::glam::{Quat, Vec3};
     use axcenity_render::{Camera, Capabilities, DrawList, EyeShade, GraphicsSettings, Renderer};
     use axcenity_script::CameraState;
+    pub use axcenity_xr::openxr::adopt_installed_runtime;
     use axcenity_xr::openxr::{PlayEye, PlayFrame, PlayHeadset, PlaySession, PlayStep};
     use axcenity_xr::{HandSide, Pose};
 
@@ -263,9 +264,26 @@ mod headset {
         title: &str,
         settings: impl FnOnce(&Capabilities) -> GraphicsSettings,
     ) -> Result<(Renderer, Vr)> {
+        start_if(mirror, title, settings, || true)
+    }
+
+    /// [`start`], for a host that may stop waiting for the headset (a
+    /// built game that plays on a monitor when no headset answers soon,
+    /// VR8). `wanted` is asked once, when the headset has answered and
+    /// before anything is made on the mirror's window: `false` lets go of
+    /// the headset and fails.
+    pub fn start_if(
+        mirror: Option<(Mirror, (u32, u32))>,
+        title: &str,
+        settings: impl FnOnce(&Capabilities) -> GraphicsSettings,
+        wanted: impl FnOnce() -> bool,
+    ) -> Result<(Renderer, Vr)> {
         let headset = PlayHeadset::open(title)
             .map_err(|err| anyhow::anyhow!("{err}"))
             .context("no VR headset to play in")?;
+        if !wanted() {
+            anyhow::bail!("the VR headset answered after the game stopped waiting for it");
+        }
         let eye_size = headset.eye_size();
         log::info!(
             "VR headset: {} through {}, {} x {} pixels an eye",
@@ -836,6 +854,19 @@ mod headset {
         anyhow::bail!("VR headsets are played on Windows and Linux for now")
     }
 
+    pub fn start_if(
+        _mirror: Option<(Mirror, (u32, u32))>,
+        _title: &str,
+        _settings: impl FnOnce(&Capabilities) -> GraphicsSettings,
+        _wanted: impl FnOnce() -> bool,
+    ) -> Result<(Renderer, Vr)> {
+        anyhow::bail!("VR headsets are played on Windows and Linux for now")
+    }
+
+    pub fn adopt_installed_runtime() -> Option<PathBuf> {
+        None
+    }
+
     impl Vr {
         pub fn begin(&mut self) -> Result<Step> {
             match *self {}
@@ -910,7 +941,10 @@ mod headset {
     }
 }
 
-pub use headset::{Step, Vr, start};
+pub use headset::{Step, Vr, adopt_installed_runtime, start, start_if};
+
+/// Whether this system has headsets to play in (`start` can succeed).
+pub const HEADSETS_HERE: bool = cfg!(any(target_os = "linux", target_os = "windows"));
 
 /// A window for the copy of the left eye: what a renderer can draw to.
 pub type Mirror = axcenity_render::wgpu::SurfaceTarget<'static>;
