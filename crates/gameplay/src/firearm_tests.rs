@@ -84,10 +84,18 @@ fn a_service_pistol_flips_about_seven_degrees_and_settles_quickly() {
         "peak at {}",
         r.flip_time
     );
-    assert!(r.settle_time < 0.3, "settles at {}", r.settle_time);
-    // The slide unlocks, bottoms and returns within tens of milliseconds.
+    // Back on the sights in about a third of a second, as a fast pair is.
+    assert!(r.settle_time < 0.35, "settles at {}", r.settle_time);
+    // The slide unlocks, bottoms within about 10 ms and is home within
+    // 20 to 60 ms, as high-speed measurements of pistol slides find (a
+    // .32 blowback's slide is back in 6 ms and home in 31).
     assert!(r.unlock_time > 0.0 && r.unlock_time < r.slide_back_time);
-    assert!(r.slide_back_time < r.slide_home_time && r.slide_home_time < 0.1);
+    assert!(r.slide_back_time < 0.012, "back at {}", r.slide_back_time);
+    assert!(
+        (0.02..0.06).contains(&r.slide_home_time),
+        "home at {}",
+        r.slide_home_time
+    );
     assert!((4.0..12.0).contains(&r.slide_speed), "{}", r.slide_speed);
 }
 

@@ -397,12 +397,19 @@ const STEP: f64 = 2e-5;
 pub const RESPONSE_SECONDS: f64 = 0.6;
 /// How often [`Response`] keeps a sample (s).
 pub const SAMPLE_SECONDS: f64 = 0.001;
-/// Restitution when the slide strikes the frame at full travel.
-const STOP_RESTITUTION: f64 = 0.25;
+/// Restitution when the slide strikes the frame at full travel: the
+/// recoil spring is close to solid there, so it rebounds little.
+const STOP_RESTITUTION: f64 = 0.1;
 /// Restitution when the slide slams home.
 const HOME_RESTITUTION: f64 = 0.05;
 /// The slide's rails' friction (N).
 const SLIDE_FRICTION: f64 = 6.0;
+/// What the slide does on its way back besides the spring (N): cocking the
+/// hammer or striker and pulling the case out of the chamber.
+const COCK_DRAG: f64 = 12.0;
+/// What it does on its way home (N): stripping the next round off the
+/// magazine under the magazine spring and pushing it up the feed ramp.
+const FEED_DRAG: f64 = 15.0;
 /// The muzzle settles once it stays within this of where it started (rad).
 const SETTLED: f64 = 0.5 * PI / 180.0;
 
@@ -533,7 +540,9 @@ pub fn simulate(gun: &Firearm, shooter: &Shooter) -> Response {
             };
             on_slide += push(t, to_slide);
             if cycling {
-                let f = spring(s) + SLIDE_FRICTION * (u - v).signum();
+                let back = u > v;
+                let drag = SLIDE_FRICTION + if back { COCK_DRAG } else { FEED_DRAG };
+                let f = spring(s) + if back { drag } else { -drag };
                 on_slide -= f;
                 on_frame += f;
             } else if on_slide > spring(0.0) {
