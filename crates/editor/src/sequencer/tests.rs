@@ -304,3 +304,54 @@ fn drags_snap_to_the_playhead_clip_ends_keys_and_events() {
     });
     assert!(lanes::snap_points(&doc, None).contains(&8.25));
 }
+
+#[test]
+fn text_and_ui_clips_have_lanes_cut_in_two_and_are_written_only_when_used() {
+    let mut doc = doc();
+    assert!(!doc.current().to_json().contains("texts"));
+    doc.keys.playhead = 1.0;
+    let title = doc.add(Row::Text, String::new(), "");
+    let menu = doc.add(Row::Ui, "World/Menu".into(), "");
+    assert_eq!(doc.sections(Row::Text), [(1.0, 4.0, "Title".to_owned())]);
+    assert_eq!(doc.sections(Row::Ui), [(1.0, 3.0, "Menu".to_owned())]);
+    let none = std::collections::BTreeSet::new();
+    let names: Vec<String> = lanes::lanes(&doc, &none)
+        .into_iter()
+        .map(|lane| lane.label)
+        .collect();
+    assert!(
+        names.contains(&"Text".to_owned()) && names.contains(&"UI".to_owned()),
+        "{names:?}"
+    );
+    // A new title fades in and out; cut in two, the halves meet without
+    // fading out and back in.
+    let second = doc.split(title, 2.0).unwrap();
+    let texts = &doc.file.texts;
+    assert_eq!(
+        (texts[0].end, texts[0].fade_in, texts[0].fade_out),
+        (2.0, 0.5, 0.0)
+    );
+    assert_eq!(
+        (texts[1].start, texts[1].fade_in, texts[1].fade_out),
+        (2.0, 0.0, 0.5)
+    );
+    assert_eq!(second.index, 1);
+    assert!(doc.split(menu, 2.0).is_some());
+    assert_eq!(doc.file.ui.len(), 2);
+    let text = doc.current().to_json();
+    assert!(
+        text.contains("\"texts\"") && text.contains("\"ui\""),
+        "{text}"
+    );
+    let read = SequenceFile::from_json(&text).unwrap();
+    assert_eq!(read.texts, doc.file.texts);
+    doc.delete(Section {
+        row: Row::Ui,
+        index: 0,
+    });
+    doc.delete(Section {
+        row: Row::Ui,
+        index: 0,
+    });
+    assert!(!doc.current().to_json().contains("\"ui\""));
+}

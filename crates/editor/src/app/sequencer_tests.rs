@@ -549,3 +549,83 @@ fn the_sequencer_draws_once_a_frame_and_a_second_place_says_where_it_is() {
     assert_eq!(count("shown in another place too"), 1, "{texts:?}");
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// A title and one of the game's menus on the timeline: the preview shows
+/// them while their clips run, and the edited world keeps the menu as it was.
+#[test]
+fn the_preview_shows_text_and_the_games_ui_while_their_clips_run() {
+    let folder = copy_of_example("cutscene", "sequencer-text-ui");
+    let mut app = EditorApp::new(Some(&folder));
+    let workspace = app.world.workspace();
+    let menu = app.world.create(ClassName::ScreenGui).unwrap();
+    app.world.set_name(menu, "PauseMenu").unwrap();
+    app.world.set_parent(menu, Some(workspace)).unwrap();
+    let card = app.world.create(ClassName::TextLabel).unwrap();
+    app.world.set_name(card, "Card").unwrap();
+    app.world
+        .set_property(card, "Text", Value::String("Paused".into()))
+        .unwrap();
+    app.world
+        .set_property(
+            card,
+            "Size",
+            Value::UDim2(axcenity_core::UDim2::new(0.3, 0.0, 0.2, 0.0)),
+        )
+        .unwrap();
+    app.world.set_parent(card, Some(menu)).unwrap();
+    app.open_sequence(INTRO);
+    let doc = app.sequencer.doc.as_mut().unwrap();
+    doc.keys.playhead = 1.0;
+    let title = doc.add(Row::Text, String::new(), "Chapter One");
+    doc.file.texts[title.index].position = [0.5, 0.2];
+    doc.file.texts[title.index].fade_in = 0.0;
+    doc.keys.playhead = 2.0;
+    doc.add(Row::Ui, "World/PauseMenu".into(), "");
+    let shown = |app: &mut EditorApp, at: f64| {
+        app.sequencer.doc.as_mut().unwrap().keys.playhead = at;
+        assert!(app.update_sequence_preview());
+        let world = &app.sequencer.shown().unwrap().world;
+        let overlay = world
+            .find_first_child(world.workspace(), axcenity_anim::sequence::OVERLAY_NAME)
+            .unwrap();
+        let label = world
+            .find_first_child(
+                overlay,
+                &format!("{}title1", axcenity_anim::sequence::TEXT_PREFIX),
+            )
+            .unwrap();
+        let on = |id, name| world.get(id).unwrap().property(name) == Some(&Value::Bool(true));
+        (on(label, "Visible"), on(menu, "Enabled"))
+    };
+    assert_eq!(shown(&mut app, 0.5), (false, false));
+    assert_eq!(shown(&mut app, 2.5), (true, true));
+    assert_eq!(shown(&mut app, 4.5), (false, false));
+    // The edited world's menu is as it was.
+    assert_eq!(
+        app.world.get(menu).unwrap().property("Enabled"),
+        Some(&Value::Bool(true))
+    );
+    if let Some(snapshots) = std::env::var_os("AXCENITY_SNAPSHOTS").map(std::path::PathBuf::from) {
+        app.sequencer.doc.as_mut().unwrap().keys.playhead = 2.5;
+        app.sequencer.doc.as_mut().unwrap().selected = Some(title);
+        crate::snapshot::snapshot(
+            &snapshots.join("sequencer-text.png"),
+            egui::vec2(1100.0, 650.0),
+            vec![Vec::new(); 3],
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.sequencer_pane(ui));
+            },
+        );
+        crate::snapshot::snapshot_rendered(
+            &snapshots.join("sequencer-text-preview.png"),
+            egui::vec2(800.0, 450.0),
+            vec![Vec::new(); 3],
+            |ui, render| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    let _ = app.scene_pane(ui, Some(render));
+                });
+            },
+        );
+    }
+    let _ = std::fs::remove_dir_all(&folder);
+}
