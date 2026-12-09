@@ -33,7 +33,7 @@ use axcenity_anim::environment::{ClockTurn, EnvironmentKey};
 use axcenity_anim::sequence::{
     AnimationSection, AudioSection, CAMERA_TARGET, CameraCut, FadeSection, LetterboxSection,
     LevelSection, SEQUENCE_EXTENSION, SEQUENCES_FOLDER, SequenceFile, SequenceRun, Shot,
-    SubtitleSection, Transition,
+    SubtitleSection, TextSection, Transition, UiSection,
 };
 use axcenity_anim::{
     Animators, ClipEvent, Easing, EasingDirection, EasingStyle, EvaluatedProperty, Interp, Poses,
@@ -81,10 +81,14 @@ pub enum Row {
     Letterbox,
     Subtitle,
     Level,
+    /// Titles on screen.
+    Text,
+    /// The game's own Screens and Panels, shown for a while.
+    Ui,
 }
 
 impl Row {
-    pub const ALL: [Row; 8] = [
+    pub const ALL: [Row; 10] = [
         Row::Camera,
         Row::Environment,
         Row::Animation,
@@ -93,6 +97,8 @@ impl Row {
         Row::Letterbox,
         Row::Subtitle,
         Row::Level,
+        Row::Text,
+        Row::Ui,
     ];
 
     pub fn label(self) -> &'static str {
@@ -105,6 +111,8 @@ impl Row {
             Row::Letterbox => "Letterbox",
             Row::Subtitle => "Subtitles",
             Row::Level => "Levels",
+            Row::Text => "Text",
+            Row::Ui => "UI",
         }
     }
 
@@ -160,6 +168,11 @@ impl Picked {
     /// camera rides.
     pub fn is_camera(&self) -> bool {
         matches!(self.class, ClassName::Camera | ClassName::Spline)
+    }
+
+    /// Whether a UI section can show it: a Screen, or anything on one.
+    pub fn is_ui(&self) -> bool {
+        self.class == ClassName::ScreenGui || self.class.is_gui()
     }
 }
 
@@ -399,6 +412,19 @@ impl SequenceDoc {
                 .iter()
                 .map(|s| (s.start, s.end, s.level.clone()))
                 .collect(),
+            Row::Text => f
+                .texts
+                .iter()
+                .map(|s| {
+                    let label = if s.text.is_empty() { &s.key } else { &s.text };
+                    (s.start, s.end, label.clone())
+                })
+                .collect(),
+            Row::Ui => {
+                f.ui.iter()
+                    .map(|s| (s.start, s.end, lanes::binding_label(&s.target)))
+                    .collect()
+            }
         }
     }
 
@@ -475,6 +501,16 @@ impl SequenceDoc {
                     span(&mut s.start, &mut s.end);
                 }
             }
+            Row::Text => {
+                if let Some(s) = f.texts.get_mut(i) {
+                    span(&mut s.start, &mut s.end);
+                }
+            }
+            Row::Ui => {
+                if let Some(s) = f.ui.get_mut(i) {
+                    span(&mut s.start, &mut s.end);
+                }
+            }
         }
     }
 
@@ -496,6 +532,8 @@ impl SequenceDoc {
             Row::Letterbox => take(&mut f.letterbox, i),
             Row::Subtitle => take(&mut f.subtitles, i),
             Row::Level => take(&mut f.levels, i),
+            Row::Text => take(&mut f.texts, i),
+            Row::Ui => take(&mut f.ui, i),
         }
         self.selected = None;
     }
@@ -514,6 +552,8 @@ impl SequenceDoc {
             .chain(f.letterbox.iter().map(|s| s.id.as_str()))
             .chain(f.subtitles.iter().map(|s| s.id.as_str()))
             .chain(f.levels.iter().map(|s| s.id.as_str()))
+            .chain(f.texts.iter().map(|s| s.id.as_str()))
+            .chain(f.ui.iter().map(|s| s.id.as_str()))
             .collect();
         (1..)
             .map(|n| format!("{prefix}{n}"))
@@ -627,6 +667,28 @@ impl SequenceDoc {
                     level: extra.to_owned(),
                 });
                 f.levels.len() - 1
+            }
+            Row::Text => {
+                let id = self.new_id("title");
+                let f = &mut self.file;
+                let end = (start + 3.0).min(self.keys.file.duration);
+                let text = if extra.is_empty() { "Title" } else { extra };
+                let mut title = TextSection::new(id, start, end, text);
+                title.fade_in = 0.5;
+                title.fade_out = 0.5;
+                f.texts.push(title);
+                f.texts.len() - 1
+            }
+            Row::Ui => {
+                let id = self.new_id("ui");
+                let f = &mut self.file;
+                f.ui.push(UiSection {
+                    id,
+                    start,
+                    end,
+                    target: binding,
+                });
+                f.ui.len() - 1
             }
         };
         let section = Section { row, index };
@@ -763,6 +825,31 @@ impl SequenceDoc {
                 second.id = id;
                 second.start = at;
                 f.levels.insert(i + 1, second);
+                i + 1
+            }
+            Row::Text => {
+                let id = self.new_id("title");
+                let f = &mut self.file;
+                let first = &mut f.texts[i];
+                let mut second = first.clone();
+                // The halves meet without fading out and back in.
+                first.end = at;
+                first.fade_out = 0.0;
+                second.id = id;
+                second.start = at;
+                second.fade_in = 0.0;
+                f.texts.insert(i + 1, second);
+                i + 1
+            }
+            Row::Ui => {
+                let id = self.new_id("ui");
+                let f = &mut self.file;
+                let first = &mut f.ui[i];
+                let mut second = first.clone();
+                first.end = at;
+                second.id = id;
+                second.start = at;
+                f.ui.insert(i + 1, second);
                 i + 1
             }
             Row::Environment | Row::Letterbox => return None,
@@ -1617,6 +1704,28 @@ fn add_menu(ui: &mut egui::Ui, doc: &mut SequenceDoc, scene: &SequencerScene) {
             doc.add(Row::Subtitle, String::new(), "");
             ui.close();
         }
+        if ui
+            .button("Text")
+            .on_hover_text("A title on screen: place it, size it, color it and fade it")
+            .clicked()
+        {
+            doc.add(Row::Text, String::new(), "");
+            ui.close();
+        }
+        let ui_target = scene.picked.as_ref().filter(|p| p.is_ui());
+        if ui
+            .add_enabled(
+                ui_target.is_some(),
+                egui::Button::new("UI (the selected Screen or Panel)"),
+            )
+            .on_hover_text("Shows one of the game's menus or HUD for a while, hidden around it")
+            .on_disabled_hover_text("Select a Screen or a Panel in the Explorer first")
+            .clicked()
+            && let Some(target) = ui_target
+        {
+            doc.add(Row::Ui, binding_of(target, doc.by_tag), "");
+            ui.close();
+        }
         ui.add_enabled_ui(binding.is_some(), |ui| {
             crate::widgets::menu_button(ui, None, "Animation", |ui| {
                 if scene.clips.is_empty() {
@@ -1822,6 +1931,80 @@ fn camera_rows(
         ui.weak("Or drag a Camera from the Explorer onto the Camera lane");
     }
     ui.end_row();
+}
+
+/// A title's settings: its words, where it sits (with Top, Middle and
+/// Bottom), how big, its color and its fades.
+fn text_rows(ui: &mut egui::Ui, s: &mut TextSection) {
+    ui.label("Text");
+    ui.add(
+        egui::TextEdit::multiline(&mut s.text)
+            .desired_rows(2)
+            .desired_width(170.0),
+    );
+    ui.end_row();
+    ui.label("String key");
+    ui.add(egui::TextEdit::singleline(&mut s.key).desired_width(150.0))
+        .on_hover_text(
+            "Optional: a key in the string table (File > Strings), shown in the player's \
+             language instead of the text",
+        );
+    ui.end_row();
+    ui.label("Place");
+    ui.horizontal_wrapped(|ui| {
+        for (name, y) in [("Top", 0.2), ("Middle", 0.5), ("Bottom", 0.75)] {
+            if ui
+                .selectable_label(s.position == [0.5, y], name)
+                .on_hover_text(format!(
+                    "Centred across, at the {} of the screen",
+                    name.to_lowercase()
+                ))
+                .clicked()
+            {
+                s.position = [0.5, y];
+            }
+        }
+    });
+    ui.end_row();
+    ui.label("");
+    ui.horizontal(|ui| {
+        ui.add(
+            egui::DragValue::new(&mut s.position[0])
+                .speed(0.01)
+                .range(0.0..=1.0)
+                .prefix("across "),
+        )
+        .on_hover_text("0 is the left edge, 1 the right");
+        ui.add(
+            egui::DragValue::new(&mut s.position[1])
+                .speed(0.01)
+                .range(0.0..=1.0)
+                .prefix("down "),
+        )
+        .on_hover_text("0 is the top edge, 1 the bottom");
+    });
+    ui.end_row();
+    ui.label("Size");
+    ui.add(
+        egui::DragValue::new(&mut s.size)
+            .speed(1.0)
+            .range(8.0..=200.0)
+            .suffix(" pt"),
+    );
+    ui.end_row();
+    ui.label("Color");
+    ui.color_edit_button_rgb(&mut s.color);
+    ui.end_row();
+    for (label, value) in [("Fade in", &mut s.fade_in), ("Fade out", &mut s.fade_out)] {
+        ui.label(label);
+        ui.add(
+            egui::DragValue::new(value)
+                .speed(0.05)
+                .range(0.0..=10.0)
+                .suffix(" s"),
+        );
+        ui.end_row();
+    }
 }
 
 /// How long a transition is when one is first picked, in seconds.
@@ -2156,6 +2339,19 @@ fn section_inspector(
                     ui.label("Text");
                     ui.add(egui::TextEdit::singleline(&mut s.text).desired_width(150.0))
                         .on_hover_text("Shown when the string table hasn't got the key");
+                    ui.end_row();
+                }
+            }
+            Row::Text => {
+                if let Some(s) = f.texts.get_mut(i) {
+                    text_rows(ui, s);
+                }
+            }
+            Row::Ui => {
+                if let Some(s) = f.ui.get_mut(i) {
+                    binding(ui, "Screen or Panel", &mut s.target);
+                    ui.label("");
+                    ui.weak("Shown from its start to its end, hidden around it");
                     ui.end_row();
                 }
             }

@@ -99,7 +99,11 @@ impl App {
     /// Where `point` is drawn in a window `size` big, by the scene's own
     /// projection (the renderer's), in pixels from the top left.
     fn drawn_at(&self, point: Vector3, size: (u32, u32)) -> [f32; 2] {
-        let view = ScreenView::new(self.shown_camera(), size.0 as f32 / size.1 as f32);
+        let view = ScreenView::with_up(
+            self.shown_camera(),
+            size.0 as f32 / size.1 as f32,
+            self.shown_view().up(),
+        );
         let screen = view
             .project_point(Vec3::new(point.x, point.y, point.z))
             .expect("in front of the camera");
@@ -281,5 +285,41 @@ fn render_step_functions_place_the_drawn_camera_in_priority_order_and_debris_cle
             && line.contains("{\"player\":\"Player\",\"score\":")),
         "{said:?}"
     );
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_camera_scripts_roll_tilts_the_picture_that_is_drawn() {
+    let (mut app, folder) = open("camera", None);
+    app.frame_size = winit::dpi::PhysicalSize::new(960, 540);
+    app.camera_frame((960, 540));
+    let held = app.game_camera.scripted.expect("Scriptable holds the view");
+
+    // Level: the picture's up is the world's.
+    app.game_camera.scripted = Some(CameraState {
+        orientation: Vector3::new(held.orientation.x, held.orientation.y, 0.0),
+        ..held
+    });
+    HostIo::draw_scene(&mut app, 0.0);
+    let level = app.frame_draw.take().expect("the scene was drawn");
+    assert_eq!(level.view.up, None);
+
+    // Rolled ten degrees round its line of sight: up leans the same way,
+    // and the line of sight stays where it was.
+    app.game_camera.scripted = Some(CameraState {
+        orientation: Vector3::new(held.orientation.x, held.orientation.y, 10.0),
+        ..held
+    });
+    HostIo::draw_scene(&mut app, 0.0);
+    let rolled = app.frame_draw.take().expect("the scene was drawn");
+    let up = rolled.view.up.expect("a rolled camera draws rolled");
+    let forward = (rolled.camera.look_at - rolled.camera.position).normalize();
+    assert_eq!(rolled.camera.position, level.camera.position);
+    assert_eq!(rolled.camera.look_at, level.camera.look_at);
+    assert!(up.dot(forward).abs() < 1e-4, "up is across the view: {up}");
+    let level_up = level.view.up_for(forward);
+    let upright = (level_up - forward * level_up.dot(forward)).normalize();
+    let lean = up.dot(upright).clamp(-1.0, 1.0).acos().to_degrees();
+    assert!((lean - 10.0).abs() < 1e-2, "leans {lean} degrees");
     let _ = std::fs::remove_dir_all(&folder);
 }
