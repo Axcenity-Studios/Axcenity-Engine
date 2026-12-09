@@ -835,6 +835,28 @@ declare extern type GuiService with
 	function LeaveGame(self): ()
 end
 
+--- A game played in a VR headset, from `game:GetService("XRService")`. ClientScripts only: the headset is on the player's own head. `Enabled` says whether the game is in one now; the transforms are where the player's head and hands are in the world this frame; `Vibrate` buzzes a controller. The engine moves the player itself, by teleport or smoothly on the stick, and turns them with the other stick: `MoveMode` and `TurnMode` choose how, and `MovementEnabled = false` turns that off for a game that moves its player another way. The controllers are also the game's gamepad, so the input map's gamepad bindings and InputService read their sticks, triggers and buttons. Outside a headset the service is there all the same: `Enabled` is false, the transforms are nil and `Vibrate` does nothing, so one script serves both.
+declare extern type XRService with
+	--- Read only. Whether the game is being played in a VR headset (the same as `UserGameSettings.XRActive`).
+	Enabled: boolean
+	--- How the move stick moves the player: Teleport (point an arc at where to stand, turn the stick to choose the way to face, let go to be there) or Smooth (walk on the stick). It is the player's own setting, the same one as `UserGameSettings.XRMoveMode` and the game menu's VR page: a change holds at once and is kept on their computer, and nil goes back to Teleport.
+	MoveMode: EnumXRMoveMode
+	--- How the turn stick turns the player: Snap (a fixed angle at a flick) or Smooth (round while it's held). The player's own setting, the same one as `UserGameSettings.XRTurnMode`; nil goes back to Snap.
+	TurnMode: EnumXRTurnMode
+	--- Whether the engine's own moving and turning in a headset is on. True as a game starts. Set it false to move the player yourself, or to hold them still for a moment: the sticks then do nothing by themselves (scripts still read them as the gamepad's), while walking about the real room still moves the character. It is the game's, not the player's, and isn't kept.
+	MovementEnabled: boolean
+	--- Fires when the built-in teleport has moved the player, with where their feet now are: `function(position: Vector3) ... end`.
+	Teleported: Signal
+	--- Where the player's head is in the world this frame (the point between their eyes; -Z is the way they look), or nil outside a headset or while the headset has lost tracking.
+	function GetHeadTransform(self): Transform?
+	--- Where `hand` is in the world this frame: the grip of the controller it holds (in the closed hand, where a held thing sits), or its palm when the headset tracks the bare hand. Nil outside a headset or while that hand isn't tracked. `XRService:GetHandTransform(Enum.XRHand.Right)`.
+	function GetHandTransform(self, hand: EnumXRHand): Transform?
+	--- Where `hand`'s controller points this frame: a Transform at the controller looking along its aim (-Z), for pointing at things and shooting. Nil outside a headset, while the controller isn't tracked, and for a bare hand.
+	function GetAimTransform(self, hand: EnumXRHand): Transform?
+	--- Buzzes the controller in `hand`: `strength` from 0 to 1 (0.5 when left out) for `seconds` (0.1 when left out, 2 at most). Does nothing outside a headset.
+	function Vibrate(self, hand: EnumXRHand, strength: number?, seconds: number?): ()
+end
+
 --- This computer's graphics settings, from `game:GetService("UserGameSettings")`, for a settings menu. `GraphicsQuality` picks a preset, and each other field overrides one of its values; reading a field gives the value chosen (its override, or the preset's), and setting it to nil goes back to the preset's. Changing the preset keeps the overrides. Saved on this computer by the player (never in the game); in the editor's Play they start from the editor's Graphics settings and are put back at Stop. The GPU may draw less than was chosen: the player's log and the editor's Settings say why. ClientScripts only.
 declare extern type UserGameSettings with
 	--- The preset: Low, Medium, High or Ultra, or Automatic (High, or Low on a computer without a graphics card).
@@ -909,6 +931,28 @@ declare extern type UserGameSettings with
 	DisplayMode: EnumDisplayMode
 	--- Read only. Whether DisplayMode does anything here: true in a built game's player, false in the editor's Play, whose window the editor's Play button chooses.
 	DisplayModeSupported: boolean
+	--- Read only. Whether the game is being played in a VR headset. The XR settings below only do anything while it is; a settings menu shows them only then.
+	XRActive: boolean
+	--- How the move stick moves someone in a headset: Teleport (push the stick to point an arc at where to stand, turn it to choose the way to face, let go to be there; the default) or Smooth (walk on the stick). Like every XR setting it is the player's own: the player applies a change at once and keeps it for this computer, and nil goes back to the default.
+	XRMoveMode: EnumXRMoveMode
+	--- How a teleport arrives: Blink (the view fades out, and in again there; the default) or Dash (the view glides there fast).
+	XRTeleportStyle: EnumXRTeleportStyle
+	--- How far a teleport reaches across the ground, in metres, kept within 2 to 20. 8 by default.
+	XRTeleportReach: number
+	--- Which way forward on the stick walks in Smooth: Head (the way the player looks; the default) or Hand (the way the hand on the move stick points).
+	XRMoveDirection: EnumXRMoveDirection
+	--- How the turn stick turns the player: Snap (XRSnapAngle at a flick; the default) or Smooth (round at XRTurnSpeed while it's held).
+	XRTurnMode: EnumXRTurnMode
+	--- A snap turn's angle in degrees, kept within 15 to 90. 45 by default.
+	XRSnapAngle: number
+	--- A smooth turn's speed with the stick held over, in degrees a second, kept within 30 to 360. 120 by default.
+	XRTurnSpeed: number
+	--- How far the edges of the view darken while the player walks on the stick, dashes or turns smoothly, which settles the stomach: Off, Light (the default) or Strong.
+	XRVignette: EnumXRVignette
+	--- The hand whose stick moves the player: Left (the default) or Right, a left-handed player's choice. The other hand's stick turns them and its trigger clicks the game's UI first.
+	XRMoveHand: EnumXRHand
+	--- Whether the player plays sitting down: their eyes are lifted to where a standing character's are, and crouching for real doesn't crouch the character. False by default.
+	XRSeated: boolean
 	--- Whether the GPU is opened with hardware ray tracing, which every RayTraced setting needs. Off unless the player or the game turned it on (a project can make it the default on GPUs that can, in Settings > This project). A change is saved at once but takes effect at the game's next start: compare with RayTracingActive to tell the player to restart. Nil goes back to the default.
 	HardwareRayTracing: boolean
 	--- Read only. Whether this GPU can trace rays in hardware, whether or not it was opened with them: offer HardwareRayTracing only where this is true.
@@ -1391,6 +1435,73 @@ declare extern type EnumDisplayModeItems with
 	Fullscreen: EnumDisplayMode
 	Borderless: EnumDisplayMode
 	function GetEnumItems(self): { EnumDisplayMode }
+end
+
+--- One choice of `Enum.XRMoveMode`.
+declare extern type EnumXRMoveMode extends EnumItem with
+end
+
+--- The choices of `Enum.XRMoveMode`.
+declare extern type EnumXRMoveModeItems with
+	Teleport: EnumXRMoveMode
+	Smooth: EnumXRMoveMode
+	function GetEnumItems(self): { EnumXRMoveMode }
+end
+
+--- One choice of `Enum.XRTeleportStyle`.
+declare extern type EnumXRTeleportStyle extends EnumItem with
+end
+
+--- The choices of `Enum.XRTeleportStyle`.
+declare extern type EnumXRTeleportStyleItems with
+	Blink: EnumXRTeleportStyle
+	Dash: EnumXRTeleportStyle
+	function GetEnumItems(self): { EnumXRTeleportStyle }
+end
+
+--- One choice of `Enum.XRMoveDirection`.
+declare extern type EnumXRMoveDirection extends EnumItem with
+end
+
+--- The choices of `Enum.XRMoveDirection`.
+declare extern type EnumXRMoveDirectionItems with
+	Head: EnumXRMoveDirection
+	Hand: EnumXRMoveDirection
+	function GetEnumItems(self): { EnumXRMoveDirection }
+end
+
+--- One choice of `Enum.XRTurnMode`.
+declare extern type EnumXRTurnMode extends EnumItem with
+end
+
+--- The choices of `Enum.XRTurnMode`.
+declare extern type EnumXRTurnModeItems with
+	Snap: EnumXRTurnMode
+	Smooth: EnumXRTurnMode
+	function GetEnumItems(self): { EnumXRTurnMode }
+end
+
+--- One choice of `Enum.XRVignette`.
+declare extern type EnumXRVignette extends EnumItem with
+end
+
+--- The choices of `Enum.XRVignette`.
+declare extern type EnumXRVignetteItems with
+	Off: EnumXRVignette
+	Light: EnumXRVignette
+	Strong: EnumXRVignette
+	function GetEnumItems(self): { EnumXRVignette }
+end
+
+--- One choice of `Enum.XRHand`.
+declare extern type EnumXRHand extends EnumItem with
+end
+
+--- The choices of `Enum.XRHand`.
+declare extern type EnumXRHandItems with
+	Left: EnumXRHand
+	Right: EnumXRHand
+	function GetEnumItems(self): { EnumXRHand }
 end
 
 --- One choice of `Enum.UserInputType`.
@@ -1950,6 +2061,12 @@ declare extern type EnumLibrary with
 	DepthOfField: EnumDepthOfFieldItems
 	MotionBlur: EnumMotionBlurItems
 	DisplayMode: EnumDisplayModeItems
+	XRMoveMode: EnumXRMoveModeItems
+	XRTeleportStyle: EnumXRTeleportStyleItems
+	XRMoveDirection: EnumXRMoveDirectionItems
+	XRTurnMode: EnumXRTurnModeItems
+	XRVignette: EnumXRVignetteItems
+	XRHand: EnumXRHandItems
 	UserInputType: EnumUserInputTypeItems
 	UserInputState: EnumUserInputStateItems
 	AssetFetchStatus: EnumAssetFetchStatusItems
@@ -2181,10 +2298,12 @@ declare extern type Game extends Instance with
 	GuiService: GuiService
 	--- This computer's graphics settings (same as `game:GetService("UserGameSettings")`). ClientScripts only.
 	UserGameSettings: UserGameSettings
+	--- A game played in a VR headset: the player's head and hands, how they move, a controller's buzz (same as `game:GetService("XRService")`). ClientScripts only. ClientScripts only.
+	XRService: XRService
 	--- What loads first on the player's side, with `RemoveDefaultLoadingScreen` (same as `game:GetService("LoadFirst")`).
 	LoadFirst: LoadFirst
 	[string]: any
-	--- The service with this class name, such as `"Players"`, `"LoadFirst"`, `"RunService"`, `"SaveService"`, `"LevelService"`, `"NetworkService"`, `"ReplayService"`, `"ShieldService"` (Scripts only), `"LocalizationService"`, `"GuiService"`, `"Cleanup"`, `"HttpService"`, `"ContentProvider"`, `"DataService"`, `"DatabaseService"` (Scripts only), `"TravelService"` (Scripts only), `"HubService"` (Scripts only), `"DialogueService"`, `"QuestService"`, `"PathService"`, `"GameplayService"`, `"FactionService"`, `"ItemService"`, `"ConsoleService"`, `"PhysicsService"`, `"TweenService"`, `"TagService"`, `"UserGameSettings"`, `"InputService"` or `"ActionService"`.
+	--- The service with this class name, such as `"Players"`, `"LoadFirst"`, `"RunService"`, `"SaveService"`, `"LevelService"`, `"NetworkService"`, `"ReplayService"`, `"ShieldService"` (Scripts only), `"LocalizationService"`, `"GuiService"`, `"Cleanup"`, `"HttpService"`, `"ContentProvider"`, `"DataService"`, `"DatabaseService"` (Scripts only), `"TravelService"` (Scripts only), `"HubService"` (Scripts only), `"DialogueService"`, `"QuestService"`, `"PathService"`, `"GameplayService"`, `"FactionService"`, `"ItemService"`, `"ConsoleService"`, `"PhysicsService"`, `"TweenService"`, `"TagService"`, `"UserGameSettings"`, `"XRService"`, `"InputService"` or `"ActionService"`.
 	function GetService(self, className: string): Instance
 	--- Like GetService, but nil when there's no service with this name, instead of an error: `if game:FindService("QuestService") then ... end`.
 	function FindService(self, className: string): Instance?

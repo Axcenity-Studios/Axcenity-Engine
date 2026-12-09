@@ -57,15 +57,25 @@ impl HostIo for App {
         self.sim
             .characters
             .set_players(self.sim.scripts.local_player(), others);
-        if let Some(vr) = &mut self.vr {
+        if self.vr.is_some() {
             // In a headset the wearer's head is the camera: their own
-            // steps walk the character first, the keys and a stick then
-            // walk it the way they look, and the mouse turns nothing.
-            vr.walk(
-                &mut self.sim.characters,
-                &mut self.sim.world,
-                &self.sim.assets,
-            );
+            // steps walk the character first; the turn stick turns them
+            // and the move stick points a teleport or walks the way they
+            // look (`vr/moving.rs`); the mouse turns nothing.
+            let turn = self.vr_turn();
+            if let Some(vr) = &mut self.vr {
+                // A game that moves its player itself turns the sticks'
+                // own moving off (`XRService.MovementEnabled`).
+                vr.set_movement(self.sim.scripts.xr_movement_enabled());
+                vr.walk(
+                    &mut motion,
+                    turn,
+                    &mut self.sim.characters,
+                    &mut self.sim.world,
+                    &self.sim.assets,
+                    seconds,
+                );
+            }
             motion.look_dx = 0.0;
             motion.look_dy = 0.0;
             motion.zoom = 0.0;
@@ -215,6 +225,20 @@ impl HostIo for App {
             crate::display::apply(window, mode);
             crate::display::save(self.data_folder.as_deref(), mode);
         }
+        // So are the VR settings of someone playing in a headset (the
+        // game menu's VR page).
+        if let Some(settings) = self.sim.scripts.take_xr_change()
+            && let Some(vr) = &mut self.vr
+        {
+            vr.set_settings(settings);
+        }
+        // And the buzzes its scripts asked of the controllers
+        // (`XRService:Vibrate`).
+        for buzz in self.sim.scripts.take_xr_vibrations() {
+            if let Some(vr) = &self.vr {
+                vr.vibrate(buzz.hand, buzz.strength, buzz.seconds);
+            }
+        }
         if let Some(change) = self.sim.scripts.take_graphics_change()
             && self.fixed_graphics.is_none()
             && let Some(renderer) = &mut self.renderer
@@ -257,6 +281,7 @@ impl HostIo for App {
         let size = self.frame_size;
         let on_top = self.loading_gui.as_ref().and_then(LoadingGui::on_top);
         let camera = self.shown_camera();
+        let seen_from = self.vr_ui_camera();
         self.terrain.set_blends(blends_to_draw(&self.sim));
         let (mut draw_list, ui_layout) = axcenity_scene::build_draw_list_with_ui_interaction(
             &self.sim.world,
@@ -273,12 +298,31 @@ impl HostIo for App {
                     on_top,
                 },
                 seconds: seconds as f32,
+                seen_from,
             },
             self.sim.animators.poses(),
             &mut self.terrain,
         );
         // A camera scripts rolled tilts the picture round its line of sight.
         draw_list.view.up = self.shown_view().up();
+        // Whether the pointer is on something a click is for: in a
+        // headset that decides whose a trigger pull is (`vr.rs`).
+        // A button, a text box, a slider, toggle or dropdown, or anywhere
+        // while a dropdown's list is open (a click there picks or closes).
+        self.pointer_on_control = self.pointer.is_some_and(|[x, y]| {
+            ui_layout.hit_button(x, y).is_some()
+                || ui_layout.hit_text_box(x, y).is_some()
+                || self.ui.open_dropdown().is_some()
+                || ui_layout
+                    .hover_target(x, y)
+                    .and_then(|id| self.sim.world.get(id))
+                    .is_some_and(|instance| {
+                        matches!(
+                            instance.class(),
+                            ClassName::Slider | ClassName::Toggle | ClassName::Dropdown
+                        )
+                    })
+        });
         self.frame_draw = Some(draw_list);
         self.frame_ui_layout = Some(ui_layout);
     }

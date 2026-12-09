@@ -265,7 +265,9 @@ impl EditorApp {
     /// Where Play shows the game: this Play's place while it plays, else
     /// the Play menu's choice.
     pub(in crate::app) fn shown_play_window(&self) -> crate::play::window::PlayWindow {
-        if self.playing() {
+        if self.in_headset() || (self.playing() && self.headset_waited_for()) {
+            crate::play::window::PlayWindow::Headset
+        } else if self.playing() {
             self.game_window
                 .as_ref()
                 .map_or(crate::play::window::PlayWindow::Viewport, |window| {

@@ -580,6 +580,10 @@ fn class_member(lua: &Lua, class: ClassName, key: &str) -> mlua::Result<Option<m
         }
         (ClassName::DataModel, "LoadFirst") => LuaReplicatedFirst.into_lua(lua)?,
         (ClassName::DataModel, "UserGameSettings") => LuaUserGameSettings.into_lua(lua)?,
+        (ClassName::DataModel, "XRService") => {
+            crate::sides::check(lua, "XRService")?;
+            crate::xr_service::LuaXrService.into_lua(lua)?
+        }
         (ClassName::Workspace, "CurrentCamera") => LuaCamera.into_lua(lua)?,
         (ClassName::Players, "LocalPlayer") => lua
             .app_data_ref::<LocalPlayer>()
@@ -1207,7 +1211,7 @@ fn set_playing(lua: &Lua, sound: InstanceId, playing: bool) -> mlua::Result<()> 
 
 /// `game:GetService(name)`: a service by its class name, such as
 /// `"Players"`, or `"InputService"`, `"ActionService"` or
-/// `"UserGameSettings"` (LocalScripts only), `"RunService"`, `"TweenService"`, `"TagService"`, `"SaveService"`, `"LevelService"`,
+/// `"UserGameSettings"` or `"XRService"` (LocalScripts only), `"RunService"`, `"TweenService"`, `"TagService"`, `"SaveService"`, `"LevelService"`,
 /// `"NetworkService"`, `"ReplayService"`, `"ShieldService"` (Scripts only), `"LocalizationService"`, `"GuiService"`, `"HttpService"`,
 /// `"DataService"`, `"ConsoleService"` or
 /// `"LoadFirst"`, which aren't Instances. An old name, such as
@@ -1234,7 +1238,7 @@ pub fn find_service(lua: &Lua) -> mlua::Result<Function> {
 }
 
 /// The engine's services that aren't Instances, by name.
-const ENGINE_SERVICES: [&str; 19] = [
+const ENGINE_SERVICES: [&str; 20] = [
     "ActionService",
     "ConsoleService",
     "ContentProvider",
@@ -1254,6 +1258,7 @@ const ENGINE_SERVICES: [&str; 19] = [
     "TagService",
     "TweenService",
     "UserGameSettings",
+    "XRService",
 ];
 
 /// Every name `GetService` takes on this side: the services in the game
@@ -1299,6 +1304,10 @@ fn service(lua: &Lua, name: &str) -> mlua::Result<Option<mlua::Value>> {
         "UserGameSettings" => {
             sides::check(lua, name)?;
             LuaUserGameSettings.into_lua(lua)
+        }
+        "XRService" => {
+            sides::check(lua, name)?;
+            crate::xr_service::LuaXrService.into_lua(lua)
         }
         "RunService" => LuaRunService.into_lua(lua),
         "TweenService" => LuaTweenService.into_lua(lua),

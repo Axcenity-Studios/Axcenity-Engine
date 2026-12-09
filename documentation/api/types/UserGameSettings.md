@@ -303,6 +303,94 @@ UserGameSettings.DisplayModeSupported: boolean
 
 Read only. Whether DisplayMode does anything here: true in a built game's player, false in the editor's Play, whose window the editor's Play button chooses.
 
+#### XRActive
+
+```luau
+UserGameSettings.XRActive: boolean
+```
+
+Read only. Whether the game is being played in a VR headset. The XR settings below only do anything while it is; a settings menu shows them only then.
+
+#### XRMoveMode
+
+```luau
+UserGameSettings.XRMoveMode: EnumXRMoveMode
+```
+
+How the move stick moves someone in a headset: Teleport (push the stick to point an arc at where to stand, turn it to choose the way to face, let go to be there; the default) or Smooth (walk on the stick). Like every XR setting it is the player's own: the player applies a change at once and keeps it for this computer, and nil goes back to the default.
+
+#### XRTeleportStyle
+
+```luau
+UserGameSettings.XRTeleportStyle: EnumXRTeleportStyle
+```
+
+How a teleport arrives: Blink (the view fades out, and in again there; the default) or Dash (the view glides there fast).
+
+#### XRTeleportReach
+
+```luau
+UserGameSettings.XRTeleportReach: number
+```
+
+How far a teleport reaches across the ground, in metres, kept within 2 to 20. 8 by default.
+
+#### XRMoveDirection
+
+```luau
+UserGameSettings.XRMoveDirection: EnumXRMoveDirection
+```
+
+Which way forward on the stick walks in Smooth: Head (the way the player looks; the default) or Hand (the way the hand on the move stick points).
+
+#### XRTurnMode
+
+```luau
+UserGameSettings.XRTurnMode: EnumXRTurnMode
+```
+
+How the turn stick turns the player: Snap (XRSnapAngle at a flick; the default) or Smooth (round at XRTurnSpeed while it's held).
+
+#### XRSnapAngle
+
+```luau
+UserGameSettings.XRSnapAngle: number
+```
+
+A snap turn's angle in degrees, kept within 15 to 90. 45 by default.
+
+#### XRTurnSpeed
+
+```luau
+UserGameSettings.XRTurnSpeed: number
+```
+
+A smooth turn's speed with the stick held over, in degrees a second, kept within 30 to 360. 120 by default.
+
+#### XRVignette
+
+```luau
+UserGameSettings.XRVignette: EnumXRVignette
+```
+
+How far the edges of the view darken while the player walks on the stick, dashes or turns smoothly, which settles the stomach: Off, Light (the default) or Strong.
+
+#### XRMoveHand
+
+```luau
+UserGameSettings.XRMoveHand: EnumXRHand
+```
+
+The hand whose stick moves the player: Left (the default) or Right, a left-handed player's choice. The other hand's stick turns them and its trigger clicks the game's UI first.
+
+#### XRSeated
+
+```luau
+UserGameSettings.XRSeated: boolean
+```
+
+Whether the player plays sitting down: their eyes are lifted to where a standing character's are, and crouching for real doesn't crouch the character. False by default.
+
 #### HardwareRayTracing
 
 ```luau

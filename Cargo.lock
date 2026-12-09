@@ -824,6 +824,7 @@ dependencies = [
  "axcenity-ui",
  "axcenity-updater",
  "axcenity-usage",
+ "axcenity-vr-play",
  "axcenity-workspace-hack",
  "axcenity-xr",
  "chrono",
@@ -1154,8 +1155,8 @@ dependencies = [
  "axcenity-sim",
  "axcenity-steam",
  "axcenity-ui",
+ "axcenity-vr-play",
  "axcenity-workspace-hack",
- "axcenity-xr",
  "env_logger",
  "log",
  "memory-stats",
@@ -1520,6 +1521,26 @@ dependencies = [
  "objc2 0.6.5",
  "objc2-metal 0.3.2",
  "sysinfo",
+]
+
+[[package]]
+name = "axcenity-vr-play"
+version = "0.3.0-alpha.1"
+dependencies = [
+ "anyhow",
+ "axcenity-assets",
+ "axcenity-character",
+ "axcenity-core",
+ "axcenity-project",
+ "axcenity-render",
+ "axcenity-scene",
+ "axcenity-script",
+ "axcenity-workspace-hack",
+ "axcenity-xr",
+ "log",
+ "png",
+ "pollster 0.4.0",
+ "serde_json",
 ]
 
 [[package]]

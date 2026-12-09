@@ -254,6 +254,14 @@ Game.UserGameSettings: UserGameSettings
 
 This computer's graphics settings (same as `game:GetService("UserGameSettings")`). ClientScripts only.
 
+#### XRService
+
+```luau
+Game.XRService: XRService
+```
+
+A game played in a VR headset: the player's head and hands, how they move, a controller's buzz (same as `game:GetService("XRService")`). ClientScripts only. ClientScripts only.
+
 #### LoadFirst
 
 ```luau
@@ -270,7 +278,7 @@ What loads first on the player's side, with `RemoveDefaultLoadingScreen` (same a
 Game:GetService(className: string): Instance
 ```
 
-The service with this class name, such as `"Players"`, `"LoadFirst"`, `"RunService"`, `"SaveService"`, `"LevelService"`, `"NetworkService"`, `"ReplayService"`, `"ShieldService"` (Scripts only), `"LocalizationService"`, `"GuiService"`, `"Cleanup"`, `"HttpService"`, `"ContentProvider"`, `"DataService"`, `"DatabaseService"` (Scripts only), `"TravelService"` (Scripts only), `"HubService"` (Scripts only), `"DialogueService"`, `"QuestService"`, `"PathService"`, `"GameplayService"`, `"FactionService"`, `"ItemService"`, `"ConsoleService"`, `"PhysicsService"`, `"TweenService"`, `"TagService"`, `"UserGameSettings"`, `"InputService"` or `"ActionService"`.
+The service with this class name, such as `"Players"`, `"LoadFirst"`, `"RunService"`, `"SaveService"`, `"LevelService"`, `"NetworkService"`, `"ReplayService"`, `"ShieldService"` (Scripts only), `"LocalizationService"`, `"GuiService"`, `"Cleanup"`, `"HttpService"`, `"ContentProvider"`, `"DataService"`, `"DatabaseService"` (Scripts only), `"TravelService"` (Scripts only), `"HubService"` (Scripts only), `"DialogueService"`, `"QuestService"`, `"PathService"`, `"GameplayService"`, `"FactionService"`, `"ItemService"`, `"ConsoleService"`, `"PhysicsService"`, `"TweenService"`, `"TagService"`, `"UserGameSettings"`, `"XRService"`, `"InputService"` or `"ActionService"`.
 
 ```lua
 local TweenService = game:GetService("TweenService")

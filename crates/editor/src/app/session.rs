@@ -278,6 +278,7 @@ impl EditorApp {
         let show_splash = project.manifest.show_splash;
         let developer_console = project.manifest.developer_console;
         let ray_traced_by_default = project.manifest.ray_traced_by_default;
+        let vr = project.manifest.vr;
         let loading_screen = project.manifest.loading_screen.clone();
         let branding = project.manifest.branding.clone();
         self.profiler.set_budget(project.manifest.memory_budget);
@@ -411,6 +412,7 @@ impl EditorApp {
             show_splash,
             developer_console,
             ray_traced_by_default,
+            vr,
             loading_screen,
             branding,
             input_map: project.input_map,
@@ -548,6 +550,16 @@ impl EditorApp {
     }
     fn start_game(&mut self) {
         if self.playing() || self.viewport.is_dragging() || self.project.is_none() {
+            return;
+        }
+        // Play ▸ VR Headset: the headset is looked for first, and Play
+        // starts in it when it answers (`headset_play.rs`). Run has no
+        // player to wear one.
+        if !self.play_settings.run
+            && self.play_window == crate::play::window::PlayWindow::Headset
+            && self.headset.is_none()
+        {
+            self.connect_headset();
             return;
         }
         // A half-typed value is part of the world being saved, so end its step.
@@ -870,6 +882,10 @@ impl EditorApp {
     /// values kept from Play, which are copied in as one undo step.
     pub(super) fn stop(&mut self) {
         self.tabs.paused = None;
+        // A headset still being looked for isn't waited for any more, and
+        // one the game is in is let go.
+        self.cancel_headset();
+        self.close_headset();
         // Its window closes: egui closes a viewport that isn't shown.
         self.game_window = None;
         self.game_window_keys = None;
@@ -1024,6 +1040,8 @@ impl EditorApp {
                 .gamepads
                 .get_or_insert_with(axcenity_ui::Gamepads::new)
                 .poll();
+            // A VR headset's controllers are a gamepad too.
+            pads.append(&mut self.headset_pads);
             keys.extend(self.pad_nav.update(
                 self.viewport.ui(),
                 session.world(),
@@ -1092,7 +1110,11 @@ impl EditorApp {
             self.crashed(crash);
             return;
         }
-        let (width, height) = self.viewport.pixel_size();
+        // In a headset the game's screen is its panel.
+        let (width, height) = match &self.headset {
+            Some(headset) => headset.screen(),
+            None => self.viewport.pixel_size(),
+        };
         session.set_viewport_size(width as f32, height as f32);
         let (position, orientation) = self.viewport.camera_view();
         let camera = CameraState {
@@ -1104,18 +1126,36 @@ impl EditorApp {
         // The controllers read the input map's actions, with the player's
         // rebinds, as in the player.
         self.game_keys.follow(input);
+        let typing = self.focused_text.is_some() || self.chat_typing.is_some();
+        // What turns a headset's wearer: the turn stick alone.
+        let turn = if typing {
+            0.0
+        } else {
+            self.game_keys.look_sticks(&session.input_map())[0]
+        };
         let motion = self.game_keys.motion(
             &session.input_map(),
             [look_dx, look_dy],
             zoom,
             seconds as f32,
         );
-        let motion = if self.focused_text.is_some() || self.chat_typing.is_some() {
+        let motion = if typing {
             axcenity_character::MoveInput::default()
         } else {
             motion
         };
-        let frame = session.frame(seconds, input, motion, camera, &mut self.output);
+        let frame = match &mut self.headset {
+            Some(headset) => session.frame_in_headset(
+                seconds,
+                input,
+                motion,
+                turn,
+                camera,
+                &mut self.output,
+                headset.vr(),
+            ),
+            None => session.frame(seconds, input, motion, camera, &mut self.output),
+        };
         if let Some(cost) = session.cost() {
             if self.profiler.memory_due() {
                 self.profiler.record_memory(session.memory());
@@ -1294,6 +1334,7 @@ impl EditorApp {
     /// The engine panicked during Play: say so, and go back to editing.
     pub(super) fn crashed(&mut self, crash: Crash) {
         self.play = None;
+        self.close_headset();
         self.tabs.paused = None;
         self.output.error(format!(
             "The engine crashed during Play: {}. Play stopped, and the world is back \

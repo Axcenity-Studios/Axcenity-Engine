@@ -72,6 +72,9 @@ pub struct Arguments {
     /// `--vr`: play in the VR headset the system's OpenXR runtime has,
     /// the window showing what the left eye sees (VR play, VR1).
     pub vr: bool,
+    /// `--no-vr`: play in the window, whatever the game's VR setting
+    /// (VR8). A game set to Optional or Required looks for no headset.
+    pub no_vr: bool,
 }
 
 /// Hosting or joining from the start.
@@ -175,6 +178,8 @@ impl Arguments {
                 parsed.replay = Some(PathBuf::from(file));
             } else if argument == "--vr" {
                 parsed.vr = true;
+            } else if argument == "--no-vr" {
+                parsed.no_vr = true;
             } else if argument == "--lan" {
                 parsed.lan = true;
             } else if argument == "--no-port-map" {
@@ -218,6 +223,9 @@ impl Arguments {
         }
         if parsed.bench_report.is_some() && parsed.bench.is_none() {
             bail!("--bench-report goes with --bench\n\n{USAGE}");
+        }
+        if parsed.vr && parsed.no_vr {
+            bail!("--vr and --no-vr say opposite things: give one\n\n{USAGE}");
         }
         Ok(parsed)
     }
@@ -560,6 +568,17 @@ mod tests {
         assert!(vr.vr);
         assert_eq!(vr.game, Some(PathBuf::from("game.axgame")));
         assert!(parse(&["--vr", "crates/samples/projects/part"]).unwrap().vr);
+    }
+
+    #[test]
+    fn no_vr_keeps_the_game_in_the_window_and_cant_go_with_vr() {
+        assert!(!parse(&["game.axgame"]).unwrap().no_vr);
+        let flat = parse(&["game.axgame", "--no-vr"]).unwrap();
+        assert!(flat.no_vr && !flat.vr);
+        assert_eq!(flat.game, Some(PathBuf::from("game.axgame")));
+        assert!(parse(&["--no-vr"]).unwrap().no_vr);
+        let both = parse(&["--vr", "--no-vr", "game.axgame"]).unwrap_err();
+        assert!(both.to_string().contains("--vr and --no-vr"), "{both}");
     }
 
     /// A one-triangle glTF `width` units wide at `assets/models/tri.gltf`.

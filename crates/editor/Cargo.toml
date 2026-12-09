@@ -10,6 +10,7 @@ authors.workspace = true
 axcenity-anim.workspace = true
 # Motion capture from a headset (Axcenity XR): the Animation tab's Mocap view.
 axcenity-xr = { workspace = true, features = ["openxr"] }
+axcenity-vr-play.workspace = true
 axcenity-assets.workspace = true
 axcenity-cook.workspace = true
 axcenity-audio.workspace = true

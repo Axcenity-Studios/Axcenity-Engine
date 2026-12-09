@@ -459,6 +459,9 @@ impl EditorApp {
             if let Some(note) = &built.steam_note {
                 self.output.warning(note.clone());
             }
+            if let Some(note) = &built.vr_note {
+                self.output.warning(note.clone());
+            }
             if let Some(reason) = &built.unsigned {
                 self.output.warning(format!(
                     "The game's app couldn't be signed, so macOS may refuse to open it on \
