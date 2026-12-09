@@ -588,3 +588,72 @@ fn look_settings_are_kept_beside_the_rebinds_and_reach_the_input_map() {
     assert_eq!(printed, ["1\tfalse"]);
     assert_eq!(runtime.input_map().look.gamepad_sensitivity, 10.0);
 }
+
+#[test]
+fn a_local_script_reads_and_changes_how_someone_moves_in_a_headset() {
+    use crate::{XrHand, XrMoveMode, XrSettings, XrTurnMode, XrVignette};
+
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    // Nobody is in a headset until the host says so.
+    let printed = run(
+        &mut runtime,
+        &mut world,
+        "Flat.client.lua",
+        "print(game:GetService('UserGameSettings').XRActive)",
+    );
+    assert_eq!(printed, ["false"]);
+
+    let kept = XrSettings {
+        mode: XrMoveMode::Smooth,
+        move_hand: XrHand::Right,
+        ..XrSettings::default()
+    };
+    runtime.set_xr(kept, true);
+    let printed = run(
+        &mut runtime,
+        &mut world,
+        "Headset.client.lua",
+        "local s = game:GetService('UserGameSettings')
+        print(s.XRActive, s.XRMoveMode.Name, s.XRMoveHand.Name, s.XRSnapAngle)
+        s.XRMoveMode = Enum.XRMoveMode.Teleport
+        s.XRTurnMode = Enum.XRTurnMode.Smooth
+        s.XRVignette = Enum.XRVignette.Strong
+        s.XRSnapAngle = 500
+        s.XRTurnSpeed = 90
+        s.XRSeated = true
+        s.XRMoveHand = nil
+        print(s.XRMoveMode.Name, s.XRSnapAngle, s.XRMoveHand.Name)
+        print(pcall(function() s.XRMoveMode = 'Flying' end))
+        print(pcall(function() s.XRActive = true end))",
+    );
+    assert_eq!(printed[0], "true\tSmooth\tRight\t45");
+    assert_eq!(
+        printed[1], "Teleport\t90\tLeft",
+        "numbers are held in range"
+    );
+    assert!(printed[2].starts_with("false\t"), "{printed:?}");
+    assert!(printed[3].starts_with("false\t"), "{printed:?}");
+    assert_eq!(
+        runtime.take_xr_change(),
+        Some(XrSettings {
+            mode: XrMoveMode::Teleport,
+            turn: XrTurnMode::Smooth,
+            vignette: XrVignette::Strong,
+            snap_degrees: 90.0,
+            turn_speed: 90.0,
+            seated: true,
+            ..XrSettings::default()
+        })
+    );
+    assert_eq!(runtime.take_xr_change(), None, "taken once");
+
+    // Setting what is already so is no change for the host to keep.
+    run(
+        &mut runtime,
+        &mut world,
+        "Same.client.lua",
+        "game:GetService('UserGameSettings').XRSeated = true",
+    );
+    assert_eq!(runtime.take_xr_change(), None);
+}

@@ -46,7 +46,7 @@ mod play;
 mod play_input;
 
 pub use display::Shown;
-pub use play::{PlayEye, PlayFrame, PlayHeadset, PlaySession, PlayStep};
+pub use play::{PlayEye, PlayFrame, PlayHeadset, PlaySession, PlayStep, adopt_installed_runtime};
 pub use play_input::PlayController;
 
 /// How often the thread reads the headset.

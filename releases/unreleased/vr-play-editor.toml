@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "editor"
+title = "VR: playtest in the headset from the editor (Play ▸ VR Headset)"
+details = "The Play menu has a new entry, VR Headset (Windows and Linux). Pick it with your headset's link running (SteamVR, WiVRn, the Quest's Link) and the open project plays in the headset: the Scene View waits for the headset to answer, then mirrors what the left eye sees with the frames a second, Stop and Play Here. It is the same Play as in the Scene View, so Stop, Pause, Properties, the Explorer, the Console and breakpoints all work while you are in the headset, and what you change on the game menu's VR page is kept for the built game too. Picking it while a game plays moves that game into the headset; Play Here brings it back. The Animation tab's Mocap view lets go of the headset while a game plays in it."
+features = ["editor.play-mode"]
+fixes = []
+introduces_issues = []
+prs = [890]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

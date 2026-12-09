@@ -2473,6 +2473,68 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
         }],
     },
     ValueType {
+        class: "XRService",
+        doc: "A game played in a VR headset, from `game:GetService(\"XRService\")`. ClientScripts only: the headset is on the player's own head. `Enabled` says whether the game is in one now; the transforms are where the player's head and hands are in the world this frame; `Vibrate` buzzes a controller. The engine moves the player itself, by teleport or smoothly on the stick, and turns them with the other stick: `MoveMode` and `TurnMode` choose how, and `MovementEnabled = false` turns that off for a game that moves its player another way. The controllers are also the game's gamepad, so the input map's gamepad bindings and InputService read their sticks, triggers and buttons. Outside a headset the service is there all the same: `Enabled` is false, the transforms are nil and `Vibrate` does nothing, so one script serves both.",
+        fields: &[
+            Field {
+                name: "Enabled",
+                ty: "boolean",
+                doc: "Read only. Whether the game is being played in a VR headset (the same as `UserGameSettings.XRActive`).",
+            },
+            Field {
+                name: "MoveMode",
+                ty: "EnumXRMoveMode",
+                doc: "How the move stick moves the player: Teleport (point an arc at where to stand, turn the stick to choose the way to face, let go to be there) or Smooth (walk on the stick). It is the player's own setting, the same one as `UserGameSettings.XRMoveMode` and the game menu's VR page: a change holds at once and is kept on their computer, and nil goes back to Teleport.",
+            },
+            Field {
+                name: "TurnMode",
+                ty: "EnumXRTurnMode",
+                doc: "How the turn stick turns the player: Snap (a fixed angle at a flick) or Smooth (round while it's held). The player's own setting, the same one as `UserGameSettings.XRTurnMode`; nil goes back to Snap.",
+            },
+            Field {
+                name: "MovementEnabled",
+                ty: "boolean",
+                doc: "Whether the engine's own moving and turning in a headset is on. True as a game starts. Set it false to move the player yourself, or to hold them still for a moment: the sticks then do nothing by themselves (scripts still read them as the gamepad's), while walking about the real room still moves the character. It is the game's, not the player's, and isn't kept.",
+            },
+            Field {
+                name: "Teleported",
+                ty: "Signal",
+                doc: "Fires when the built-in teleport has moved the player, with where their feet now are: `function(position: Vector3) ... end`.",
+            },
+        ],
+        operators: &[],
+        methods: &[
+            Function {
+                name: "GetHeadTransform",
+                doc: "Where the player's head is in the world this frame (the point between their eyes; -Z is the way they look), or nil outside a headset or while the headset has lost tracking.",
+                params: &[],
+                returns: "Transform?",
+            },
+            Function {
+                name: "GetHandTransform",
+                doc: "Where `hand` is in the world this frame: the grip of the controller it holds (in the closed hand, where a held thing sits), or its palm when the headset tracks the bare hand. Nil outside a headset or while that hand isn't tracked. `XRService:GetHandTransform(Enum.XRHand.Right)`.",
+                params: &[("hand", "EnumXRHand")],
+                returns: "Transform?",
+            },
+            Function {
+                name: "GetAimTransform",
+                doc: "Where `hand`'s controller points this frame: a Transform at the controller looking along its aim (-Z), for pointing at things and shooting. Nil outside a headset, while the controller isn't tracked, and for a bare hand.",
+                params: &[("hand", "EnumXRHand")],
+                returns: "Transform?",
+            },
+            Function {
+                name: "Vibrate",
+                doc: "Buzzes the controller in `hand`: `strength` from 0 to 1 (0.5 when left out) for `seconds` (0.1 when left out, 2 at most). Does nothing outside a headset.",
+                params: &[
+                    ("hand", "EnumXRHand"),
+                    ("strength", "number?"),
+                    ("seconds", "number?"),
+                ],
+                returns: "()",
+            },
+        ],
+    },
+    ValueType {
         class: "UserGameSettings",
         doc: "This computer's graphics settings, from `game:GetService(\"UserGameSettings\")`, for a settings menu. `GraphicsQuality` picks a preset, and each other field overrides one of its values; reading a field gives the value chosen (its override, or the preset's), and setting it to nil goes back to the preset's. Changing the preset keeps the overrides. Saved on this computer by the player (never in the game); in the editor's Play they start from the editor's Graphics settings and are put back at Stop. The GPU may draw less than was chosen: the player's log and the editor's Settings say why. ClientScripts only.",
         fields: &[
@@ -2655,6 +2717,61 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 name: "DisplayModeSupported",
                 ty: "boolean",
                 doc: "Read only. Whether DisplayMode does anything here: true in a built game's player, false in the editor's Play, whose window the editor's Play button chooses.",
+            },
+            Field {
+                name: "XRActive",
+                ty: "boolean",
+                doc: "Read only. Whether the game is being played in a VR headset. The XR settings below only do anything while it is; a settings menu shows them only then.",
+            },
+            Field {
+                name: "XRMoveMode",
+                ty: "EnumXRMoveMode",
+                doc: "How the move stick moves someone in a headset: Teleport (push the stick to point an arc at where to stand, turn it to choose the way to face, let go to be there; the default) or Smooth (walk on the stick). Like every XR setting it is the player's own: the player applies a change at once and keeps it for this computer, and nil goes back to the default.",
+            },
+            Field {
+                name: "XRTeleportStyle",
+                ty: "EnumXRTeleportStyle",
+                doc: "How a teleport arrives: Blink (the view fades out, and in again there; the default) or Dash (the view glides there fast).",
+            },
+            Field {
+                name: "XRTeleportReach",
+                ty: "number",
+                doc: "How far a teleport reaches across the ground, in metres, kept within 2 to 20. 8 by default.",
+            },
+            Field {
+                name: "XRMoveDirection",
+                ty: "EnumXRMoveDirection",
+                doc: "Which way forward on the stick walks in Smooth: Head (the way the player looks; the default) or Hand (the way the hand on the move stick points).",
+            },
+            Field {
+                name: "XRTurnMode",
+                ty: "EnumXRTurnMode",
+                doc: "How the turn stick turns the player: Snap (XRSnapAngle at a flick; the default) or Smooth (round at XRTurnSpeed while it's held).",
+            },
+            Field {
+                name: "XRSnapAngle",
+                ty: "number",
+                doc: "A snap turn's angle in degrees, kept within 15 to 90. 45 by default.",
+            },
+            Field {
+                name: "XRTurnSpeed",
+                ty: "number",
+                doc: "A smooth turn's speed with the stick held over, in degrees a second, kept within 30 to 360. 120 by default.",
+            },
+            Field {
+                name: "XRVignette",
+                ty: "EnumXRVignette",
+                doc: "How far the edges of the view darken while the player walks on the stick, dashes or turns smoothly, which settles the stomach: Off, Light (the default) or Strong.",
+            },
+            Field {
+                name: "XRMoveHand",
+                ty: "EnumXRHand",
+                doc: "The hand whose stick moves the player: Left (the default) or Right, a left-handed player's choice. The other hand's stick turns them and its trigger clicks the game's UI first.",
+            },
+            Field {
+                name: "XRSeated",
+                ty: "boolean",
+                doc: "Whether the player plays sitting down: their eyes are lifted to where a standing character's are, and crouching for real doesn't crouch the character. False by default.",
             },
             Field {
                 name: "HardwareRayTracing",
@@ -4134,7 +4251,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::DataModel,
         Function {
             name: "GetService",
-            doc: "The service with this class name, such as `\"Players\"`, `\"LoadFirst\"`, `\"RunService\"`, `\"SaveService\"`, `\"LevelService\"`, `\"NetworkService\"`, `\"ReplayService\"`, `\"ShieldService\"` (Scripts only), `\"LocalizationService\"`, `\"GuiService\"`, `\"Cleanup\"`, `\"HttpService\"`, `\"ContentProvider\"`, `\"DataService\"`, `\"DatabaseService\"` (Scripts only), `\"TravelService\"` (Scripts only), `\"HubService\"` (Scripts only), `\"DialogueService\"`, `\"QuestService\"`, `\"PathService\"`, `\"GameplayService\"`, `\"FactionService\"`, `\"ItemService\"`, `\"FirearmService\"`, `\"ConsoleService\"`, `\"PhysicsService\"`, `\"TweenService\"`, `\"TagService\"`, `\"UserGameSettings\"`, `\"InputService\"` or `\"ActionService\"`.",
+            doc: "The service with this class name, such as `\"Players\"`, `\"LoadFirst\"`, `\"RunService\"`, `\"SaveService\"`, `\"LevelService\"`, `\"NetworkService\"`, `\"ReplayService\"`, `\"ShieldService\"` (Scripts only), `\"LocalizationService\"`, `\"GuiService\"`, `\"Cleanup\"`, `\"HttpService\"`, `\"ContentProvider\"`, `\"DataService\"`, `\"DatabaseService\"` (Scripts only), `\"TravelService\"` (Scripts only), `\"HubService\"` (Scripts only), `\"DialogueService\"`, `\"QuestService\"`, `\"PathService\"`, `\"GameplayService\"`, `\"FactionService\"`, `\"ItemService\"`, `\"FirearmService\"`, `\"ConsoleService\"`, `\"PhysicsService\"`, `\"TweenService\"`, `\"TagService\"`, `\"UserGameSettings\"`, `\"XRService\"`, `\"InputService\"` or `\"ActionService\"`.",
             params: &[("className", "string")],
             returns: "Instance",
         },
@@ -5514,6 +5631,14 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
             name: "UserGameSettings",
             ty: "UserGameSettings",
             doc: "This computer's graphics settings (same as `game:GetService(\"UserGameSettings\")`).",
+        },
+    ),
+    (
+        ClassName::DataModel,
+        Field {
+            name: "XRService",
+            ty: "XRService",
+            doc: "A game played in a VR headset: the player's head and hands, how they move, a controller's buzz (same as `game:GetService(\"XRService\")`). ClientScripts only.",
         },
     ),
     (

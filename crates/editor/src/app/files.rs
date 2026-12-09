@@ -321,6 +321,26 @@ impl EditorApp {
         }
     }
 
+    /// Stores whether built games are played in a VR headset (the
+    /// project's VR setting, VR8), and says what it means.
+    pub(super) fn set_vr_support(&mut self, vr: project::VrSupport) {
+        let Some(folder) = self.project.as_ref().map(|project| project.folder.clone()) else {
+            return;
+        };
+        match project::set_vr_support(&folder, vr) {
+            Ok(()) => {
+                if let Some(project) = &mut self.project {
+                    project.vr = vr;
+                }
+                self.output
+                    .info(format!("VR headset, {}: {}", vr.label(), vr.meaning()));
+            }
+            Err(err) => self
+                .output
+                .error(format!("Could not update the VR headset setting: {err}")),
+        }
+    }
+
     /// Stores whether built games start with the ray traced look where the
     /// GPU can ray trace, and says so.
     pub(super) fn set_ray_traced_by_default(&mut self, on: bool) {

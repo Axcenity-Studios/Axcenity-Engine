@@ -60,6 +60,7 @@ Values that aren't Instances, such as Vector3, Transform and Signal.
 | [ShieldService](types/ShieldService.md) | The game's side of Axcenity Shield, its multiplayer protection, from `game:GetService("ShieldService")` in a Script (a ClientScript gets an error: a player's device is never trusted with it). |
 | [LocalizationService](types/LocalizationService.md) | The language UI text shows, from `game:GetService("LocalizationService")`. |
 | [GuiService](types/GuiService.md) | The player's game UI settings, from `game:GetService("GuiService")`, for a settings menu. |
+| [XRService](types/XRService.md) | A game played in a VR headset, from `game:GetService("XRService")`. |
 | [UserGameSettings](types/UserGameSettings.md) | This computer's graphics settings, from `game:GetService("UserGameSettings")`, for a settings menu. |
 | [Tween](types/Tween.md) | Properties moving to goals, made by `TweenService:Create`. |
 | [ProgressTracker](types/ProgressTracker.md) | Work being done, counted out of a total or as named steps, from a ProgressBar's `Track` or `Watch`. |

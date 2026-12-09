@@ -522,6 +522,12 @@ pub enum EnumType {
     DepthOfField,
     MotionBlur,
     DisplayMode,
+    XrMoveMode,
+    XrTeleportStyle,
+    XrMoveDirection,
+    XrTurnMode,
+    XrVignette,
+    XrHand,
     UserInputType,
     UserInputState,
     AssetFetchStatus,
@@ -602,6 +608,12 @@ impl EnumType {
         EnumType::DepthOfField,
         EnumType::MotionBlur,
         EnumType::DisplayMode,
+        EnumType::XrMoveMode,
+        EnumType::XrTeleportStyle,
+        EnumType::XrMoveDirection,
+        EnumType::XrTurnMode,
+        EnumType::XrVignette,
+        EnumType::XrHand,
         EnumType::UserInputType,
         EnumType::UserInputState,
         EnumType::AssetFetchStatus,
@@ -668,6 +680,12 @@ impl EnumType {
             EnumType::DepthOfField => "DepthOfField",
             EnumType::MotionBlur => "MotionBlur",
             EnumType::DisplayMode => "DisplayMode",
+            EnumType::XrMoveMode => "XRMoveMode",
+            EnumType::XrTeleportStyle => "XRTeleportStyle",
+            EnumType::XrMoveDirection => "XRMoveDirection",
+            EnumType::XrTurnMode => "XRTurnMode",
+            EnumType::XrVignette => "XRVignette",
+            EnumType::XrHand => "XRHand",
             EnumType::RayTracedShadows => "RayTracedShadows",
             EnumType::ParticleEmitterShape => "ParticleEmitterShape",
             EnumType::ParticleEmitterShapeStyle => "ParticleEmitterShapeStyle",
@@ -736,6 +754,12 @@ impl EnumType {
             EnumType::DepthOfField => user_settings::depth_of_field_quality_names(),
             EnumType::MotionBlur => user_settings::motion_blur_quality_names(),
             EnumType::DisplayMode => user_settings::display_mode_names(),
+            EnumType::XrMoveMode => crate::xr_settings::XrMoveMode::names(),
+            EnumType::XrTeleportStyle => crate::xr_settings::XrTeleportStyle::names(),
+            EnumType::XrMoveDirection => crate::xr_settings::XrMoveDirection::names(),
+            EnumType::XrTurnMode => crate::xr_settings::XrTurnMode::names(),
+            EnumType::XrVignette => crate::xr_settings::XrVignette::names(),
+            EnumType::XrHand => crate::xr_settings::XrHand::names(),
             EnumType::RayTracedShadows => user_settings::ray_traced_shadows_names(),
             EnumType::RayTracedAmbientOcclusion => {
                 user_settings::ray_traced_ambient_occlusion_names()
@@ -906,6 +930,12 @@ impl LuaEnumItem {
             | EnumType::DepthOfField
             | EnumType::MotionBlur
             | EnumType::DisplayMode
+            | EnumType::XrMoveMode
+            | EnumType::XrTeleportStyle
+            | EnumType::XrMoveDirection
+            | EnumType::XrTurnMode
+            | EnumType::XrVignette
+            | EnumType::XrHand
             | EnumType::RayTracedShadows
             | EnumType::RayTracedAmbientOcclusion
             | EnumType::RayTracedGlobalIllumination

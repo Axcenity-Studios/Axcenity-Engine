@@ -125,6 +125,8 @@ mod user_settings;
 mod watchdog;
 mod water;
 mod weather;
+mod xr_service;
+mod xr_settings;
 
 use std::cell::Ref;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -188,6 +190,11 @@ pub use terrain::TerrainChunk;
 pub use travel::{MAX_ARRIVAL_BYTES, TRAVEL_SERVICE, TravelRequest};
 pub use user_settings::DisplayMode;
 pub use watchdog::DEFAULT_LIMIT as WATCHDOG_LIMIT;
+pub use xr_service::{XR_SERVICE, XR_VIBRATE_SECONDS, XrPose, XrTracked, XrVibration};
+pub use xr_settings::{
+    XR_REACH, XR_SNAP_DEGREES, XR_TURN_SPEED, XrHand, XrMoveDirection, XrMoveMode, XrSettings,
+    XrTeleportStyle, XrTurnMode, XrVignette,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OutputKind {
@@ -1029,6 +1036,50 @@ impl ScriptRuntime {
         self.client.take_display_change()
     }
 
+    /// Hands LocalScripts the player's VR settings (`UserGameSettings.XRMoveMode`
+    /// and the rest) and whether the game is being played in a headset
+    /// (`XRActive`).
+    pub fn set_xr(&mut self, settings: XrSettings, active: bool) {
+        self.client.set_xr(settings, active);
+    }
+
+    /// The VR settings as a LocalScript left them, if one changed any since
+    /// the last call.
+    pub fn take_xr_change(&mut self) -> Option<XrSettings> {
+        self.client.take_xr_change()
+    }
+
+    /// Hands LocalScripts where the wearer's head and hands are in the
+    /// world this frame (`XRService`'s transforms). Kept until the next
+    /// call, and forgotten when [`ScriptRuntime::set_xr`] says the game
+    /// has left the headset.
+    pub fn set_xr_tracked(&mut self, tracked: XrTracked) {
+        self.client.set_xr_tracked(tracked);
+    }
+
+    /// The buzzes LocalScripts asked for (`XRService:Vibrate`) since the
+    /// last call.
+    pub fn take_xr_vibrations(&mut self) -> Vec<XrVibration> {
+        self.client.take_xr_vibrations()
+    }
+
+    /// Whether the built-in moving and turning in a headset is on
+    /// (`XRService.MovementEnabled`, true until a LocalScript turns it
+    /// off).
+    pub fn xr_movement_enabled(&self) -> bool {
+        self.client.xr_movement_enabled()
+    }
+
+    /// Fires `XRService.Teleported` with where the wearer now stands: the
+    /// built-in teleport has moved them there.
+    pub fn xr_teleported(&mut self, world: &mut World, position: Vector3) {
+        self.fire_changes(world);
+        self.client.fire_xr_teleported(world, position);
+        self.collect(Side::Client);
+        self.fire_change_rounds(world);
+        self.fire_changes(world);
+    }
+
     /// Removes and returns the output produced since the last call.
     pub fn take_output(&mut self) -> Vec<OutputLine> {
         std::mem::take(&mut self.output)
@@ -1278,6 +1329,9 @@ mod environment_tests;
 
 #[cfg(test)]
 mod user_settings_tests;
+
+#[cfg(test)]
+mod xr_service_tests;
 
 #[cfg(test)]
 mod cframe_tests;

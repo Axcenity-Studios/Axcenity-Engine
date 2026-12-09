@@ -1053,6 +1053,41 @@ settings.GraphicsQuality = Enum.GraphicsQuality.High
 settings.ShadowLOD = true"#,
     ),
     (
+        "XRService.GetHandTransform",
+        r#"-- In a ClientScript: a ball that follows the right hand in VR.
+local XR = game:GetService("XRService")
+local ball = World:WaitForChild("Ball")
+game:GetService("RunService").Update:Connect(function()
+	local hand = XR:GetHandTransform(Enum.XRHand.Right)
+	if hand then
+		ball.Transform = hand
+	end
+end)"#,
+    ),
+    (
+        "XRService.Vibrate",
+        r#"-- In a ClientScript: a short buzz in the hand that picked something up.
+local XR = game:GetService("XRService")
+XR:Vibrate(Enum.XRHand.Right, 0.5, 0.1)"#,
+    ),
+    (
+        "XRService.Teleported",
+        r#"-- In a ClientScript: after each teleport, say where the player stands.
+local XR = game:GetService("XRService")
+XR.Teleported:Connect(function(position)
+	print("Now standing at", position)
+end)"#,
+    ),
+    (
+        "XRService.MoveMode",
+        r#"-- In a ClientScript: start this game on smooth movement, turning smoothly.
+local XR = game:GetService("XRService")
+if XR.Enabled then
+	XR.MoveMode = Enum.XRMoveMode.Smooth
+	XR.TurnMode = Enum.XRTurnMode.Smooth
+end"#,
+    ),
+    (
         "DataLayerService.SetLayerActive",
         r#"local layers = game:GetService("DataLayerService")
 layers:SetLayerActive("Night", true)
