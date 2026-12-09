@@ -1,6 +1,7 @@
 //! Where Play shows the game: in the editor's Scene View, as it always has,
-//! or in an OS window of its own, windowed, fullscreen or windowed
-//! fullscreen (`docs/architecture/play-mode.md`, Play in a window).
+//! in an OS window of its own, windowed, fullscreen or windowed
+//! fullscreen (`docs/architecture/play-mode.md`, Play in a window), or in
+//! a VR headset (the same doc, Play in a VR headset).
 //!
 //! The game in its own window is still the editor's Play: the same session
 //! on a copy of the world, drawn by the same viewport, so Stop, Properties,
@@ -29,14 +30,18 @@ pub enum PlayWindow {
     /// A window with no title bar, as big as the screen's work area: the
     /// taskbar or Dock stays, and switching to the editor is instant.
     WindowedFullscreen,
+    /// A VR headset, through the system's OpenXR runtime: the game is
+    /// around its wearer, and the Scene View shows what they see.
+    Headset,
 }
 
 impl PlayWindow {
-    pub const ALL: [PlayWindow; 4] = [
+    pub const ALL: [PlayWindow; 5] = [
         PlayWindow::Viewport,
         PlayWindow::Windowed,
         PlayWindow::Fullscreen,
         PlayWindow::WindowedFullscreen,
+        PlayWindow::Headset,
     ];
 
     /// What the Play menu calls it.
@@ -46,6 +51,7 @@ impl PlayWindow {
             PlayWindow::Windowed => "Window",
             PlayWindow::Fullscreen => "Fullscreen",
             PlayWindow::WindowedFullscreen => "Windowed fullscreen",
+            PlayWindow::Headset => "VR Headset",
         }
     }
 
@@ -73,6 +79,12 @@ impl PlayWindow {
                 "Play in a borderless window that fills the screen, with the taskbar or Dock \
                  still there, so switching to the editor is instant. Shift+F5 stops the game."
             }
+            PlayWindow::Headset => {
+                "Play in the VR headset connected to this computer (SteamVR, WiVRn, the \
+                 Quest's Link or another OpenXR runtime). You are the game's character: \
+                 the Scene View shows what you see, and Stop, Properties, the Explorer and \
+                 breakpoints work as in any Play."
+            }
         }
     }
 
@@ -82,6 +94,7 @@ impl PlayWindow {
             PlayWindow::Windowed => icons::APP_WINDOW,
             PlayWindow::Fullscreen => icons::CORNERS_OUT,
             PlayWindow::WindowedFullscreen => icons::FRAME_CORNERS,
+            PlayWindow::Headset => icons::VIRTUAL_REALITY,
         }
     }
 
@@ -92,6 +105,7 @@ impl PlayWindow {
             PlayWindow::Windowed => "window",
             PlayWindow::Fullscreen => "fullscreen",
             PlayWindow::WindowedFullscreen => "windowed fullscreen",
+            PlayWindow::Headset => "vr headset",
         }
     }
 
@@ -105,7 +119,13 @@ impl PlayWindow {
 
     /// Whether the game gets an OS window of its own.
     pub fn own_window(self) -> bool {
-        self != PlayWindow::Viewport
+        !matches!(self, PlayWindow::Viewport | PlayWindow::Headset)
+    }
+
+    /// Whether this computer's system can show the game there: headsets
+    /// are played on Windows and Linux for now.
+    pub fn offered(self) -> bool {
+        self != PlayWindow::Headset || cfg!(any(target_os = "linux", target_os = "windows"))
     }
 }
 
@@ -164,9 +184,9 @@ pub fn builder(mode: PlayWindow, title: &str, editor: Option<egui::Rect>) -> egu
         .with_min_inner_size([320.0, 180.0])
         .with_active(true);
     match mode {
-        // Play doesn't open a window in the viewport; this is only so the
-        // function is total.
-        PlayWindow::Viewport | PlayWindow::Windowed => {
+        // Play doesn't open a window in the viewport or for a headset;
+        // this is only so the function is total.
+        PlayWindow::Viewport | PlayWindow::Windowed | PlayWindow::Headset => {
             let builder = builder.with_inner_size(WINDOW_SIZE);
             match editor {
                 Some(editor) => {
@@ -224,8 +244,23 @@ mod tests {
         }
         assert_eq!(PlayWindow::from_text(""), PlayWindow::Viewport);
         assert_eq!(PlayWindow::from_text("exclusive"), PlayWindow::Viewport);
+        // The Scene View and a VR headset are no window of the game's own.
         assert!(!PlayWindow::Viewport.own_window());
-        assert!(PlayWindow::ALL[1..].iter().all(|mode| mode.own_window()));
+        assert!(!PlayWindow::Headset.own_window());
+        let windows = [
+            PlayWindow::Windowed,
+            PlayWindow::Fullscreen,
+            PlayWindow::WindowedFullscreen,
+        ];
+        assert!(windows.iter().all(|mode| mode.own_window()));
+        assert_eq!(PlayWindow::ALL.len(), windows.len() + 2);
+        // Headsets are played on Windows and Linux; the rest everywhere.
+        assert_eq!(
+            PlayWindow::Headset.offered(),
+            cfg!(any(target_os = "linux", target_os = "windows"))
+        );
+        assert!(windows.iter().all(|mode| mode.offered()));
+        assert!(PlayWindow::Viewport.offered());
     }
 
     #[test]

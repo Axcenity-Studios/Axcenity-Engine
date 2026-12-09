@@ -16,6 +16,10 @@ pub enum Template {
     Vehicle,
     TopDown,
     Arena,
+    /// A game for a VR headset that also plays on a monitor (VR play,
+    /// VR9): made with `XRService` only, and its built game looks for a
+    /// headset ([`Template::vr`]).
+    VrStarter,
 }
 
 /// What every template has (the game menu kit): the pause menu, the
@@ -27,7 +31,7 @@ const SHARED_FOLDER: &str = "shared";
 include!(concat!(env!("OUT_DIR"), "/template_files.rs"));
 
 impl Template {
-    pub const ALL: [Template; 7] = [
+    pub const ALL: [Template; 8] = [
         Template::Ground,
         Template::Empty,
         Template::FirstPerson,
@@ -35,6 +39,7 @@ impl Template {
         Template::Vehicle,
         Template::TopDown,
         Template::Arena,
+        Template::VrStarter,
     ];
 
     /// The templates that start from (almost) nothing. (The Starter scene
@@ -42,12 +47,13 @@ impl Template {
     pub const BLANK: [Template; 2] = [Template::Ground, Template::Empty];
 
     /// The playable genre templates.
-    pub const GAMES: [Template; 5] = [
+    pub const GAMES: [Template; 6] = [
         Template::FirstPerson,
         Template::ThirdPerson,
         Template::Vehicle,
         Template::TopDown,
         Template::Arena,
+        Template::VrStarter,
     ];
 
     pub fn name(self) -> &'static str {
@@ -59,6 +65,7 @@ impl Template {
             Template::Vehicle => "Vehicle",
             Template::TopDown => "Top Down",
             Template::Arena => "Multiplayer Arena",
+            Template::VrStarter => "VR Starter",
         }
     }
 
@@ -73,6 +80,7 @@ impl Template {
             Template::Vehicle => "Race a car round a track against the clock.",
             Template::TopDown => "Click to move, past enemies that hunt you.",
             Template::Arena => "Red against blue, for up to 8 players.",
+            Template::VrStarter => "Teleport about and pop orbs with your hands.",
         }
     }
 
@@ -97,6 +105,9 @@ impl Template {
             Template::Arena => {
                 "Red against blue for up to 8 players, with a leaderboard, chat and respawns."
             }
+            Template::VrStarter => {
+                "A game for a VR headset that also plays on a monitor: teleport or walk on the stick, and pop orbs with your hands."
+            }
         }
     }
 
@@ -109,6 +120,7 @@ impl Template {
             Template::Vehicle => Some("vehicle"),
             Template::TopDown => Some("top-down"),
             Template::Arena => Some("arena"),
+            Template::VrStarter => Some("vr-starter"),
         }
     }
 
@@ -156,6 +168,16 @@ impl Template {
     /// first-person and top-down templates place characters of their own.
     pub fn has_default_character(self) -> bool {
         !matches!(self, Template::FirstPerson | Template::TopDown)
+    }
+
+    /// Whether a game built from it plays in a VR headset
+    /// ([`VrSupport`]): the VR Starter's does when one is there, and on a
+    /// monitor otherwise.
+    pub fn vr(self) -> VrSupport {
+        match self {
+            Template::VrStarter => VrSupport::Optional,
+            _ => VrSupport::Off,
+        }
     }
 
     pub(super) fn world(self) -> &'static str {
@@ -333,11 +355,16 @@ fn create_project_with(
     let folder = make_project_folder(parent, name)?;
     let name = name.trim();
     let engine = axcenity_release::Version::current().to_string();
-    let manifest = serde_json::json!({
+    let mut manifest = serde_json::json!({
         "name": name,
         "format_version": FORMAT_VERSION,
         "engine": { "created_with": engine, "saved_with": engine },
     });
+    if template.vr() != VrSupport::Off
+        && let Ok(vr) = serde_json::to_value(template.vr())
+    {
+        manifest["vr"] = vr;
+    }
     let manifest_text = serde_json::to_string_pretty(&manifest).unwrap_or_default();
     let mut written = fs::create_dir(folder.join(SCRIPTS_FOLDER))
         .map_err(SaveError::new(&folder))

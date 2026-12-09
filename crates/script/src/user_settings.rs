@@ -248,7 +248,7 @@ fn item(enum_type: EnumType, name: &'static str) -> LuaEnumItem {
 
 /// What a script set an enum override to: one of `all` (by its item name
 /// in `enum_type`), or `None` for nil, which goes back to the preset's.
-fn enum_choice<T: Copy>(
+pub(crate) fn enum_choice<T: Copy>(
     lua: &Lua,
     property: &str,
     enum_type: EnumType,
@@ -869,6 +869,9 @@ impl UserData for LuaUserGameSettings {
                 .app_data_ref::<UserDisplay>()
                 .is_some_and(|display| display.supported))
         });
+
+        // How the player moves in a VR headset (`xr_settings.rs`).
+        crate::xr_settings::add_fields(fields);
 
         fields.add_field_method_get("MasterVolume", |lua, _| Ok(world(lua)?.master_volume()));
         fields.add_field_method_set("MasterVolume", |lua, _, value: mlua::Value| {

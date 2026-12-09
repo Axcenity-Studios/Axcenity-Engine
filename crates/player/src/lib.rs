@@ -24,9 +24,9 @@ mod preload;
 mod replay_view;
 mod splash;
 mod steam;
+mod vr_start;
 // Only Windows and Linux have a headset to place the room for.
 #[cfg_attr(not(any(target_os = "linux", target_os = "windows")), allow(dead_code))]
-mod vr;
 mod watch;
 mod window;
 
@@ -56,9 +56,11 @@ use axcenity_render::{Capabilities, GraphicsSettings, Renderer};
 use axcenity_scene::{FlyCamera, MoveKeys, UiFrame};
 use axcenity_script::{CameraState, CameraView, GameCamera, OutputKind, ScriptRuntime};
 use axcenity_sim::{FrameCtx, HostIo, Hosts, Schedule, Sim};
+// Playing in a headset (`--vr`): shared with the editor's Play.
 use axcenity_ui::{
     LoadingGui, LogLevel, LogSide, NavKey, UiCursor, UiEvent, UiInput, UiInteraction,
 };
+use axcenity_vr_play as vr;
 use input::{CursorLock, PlayerInput, script_key};
 use watch::NetworkStart;
 use window::*;
@@ -105,7 +107,7 @@ const PIXELS_PER_NOTCH: f32 = 40.0;
 pub const GAME_FILE: &str = "game.axgame";
 pub const USAGE: &str = "usage: axcenity-player [--watch] [--dev] [--host [port] [--lan] [--no-port-map] | --join address:port] [--relay address:port] \
                      [--password text] [--bench frames [--bench-report folder]] [--size WxH] [--quality preset] [--graphics file.json] \
-                     [--replay file] [--vr] \
+                     [--replay file] [--vr | --no-vr] \
                      [project-folder | game.axgame]  (or --version [--json])\n\
                      example: cargo run -p axcenity-player -- crates/samples/projects/part\n\
                      --watch reloads a project folder's changed assets while it plays\n\
@@ -124,7 +126,8 @@ pub const USAGE: &str = "usage: axcenity-player [--watch] [--dev] [--host [port]
                      --replay watches a .replay of the game (Space pauses, Left/Right jump, \
                      Up/Down speed, Tab follows a player)\n\
                      --vr plays in the VR headset (through the system's OpenXR runtime, on Windows \
-                     and Linux), the window showing what the left eye sees";
+                     and Linux), the window showing what the left eye sees; --no-vr plays in the \
+                     window a game that would start in a headset (its VR is Optional or Required)";
 
 /// The player's terrain and draw cache: it groups still parts
 /// (`TerrainCache::set_group_still_parts`, performance PI-16), since
@@ -170,6 +173,20 @@ impl Launch {
             game: None,
             event_loop: None,
         }
+    }
+}
+
+/// The VR runtime [`adopt_installed_vr_runtime`] chose, for the log.
+static ADOPTED_VR_RUNTIME: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// On Linux, when no OpenXR runtime is set as the active one but one is
+/// installed (WiVRn as a Flatpak sets none), uses it for this run, so a
+/// game finds the headset without its player setting anything (VR8).
+/// Nothing is written to their settings. Call it first thing in `main`:
+/// it does nothing once the program has other threads.
+pub fn adopt_installed_vr_runtime() {
+    if let Some(runtime) = vr::adopt_installed_runtime() {
+        let _ = ADOPTED_VR_RUNTIME.set(runtime);
     }
 }
 
@@ -528,7 +545,22 @@ pub fn run(launch: Launch) -> Result<()> {
         );
     }
     app.window_size = arguments.size;
-    app.vr_wanted = arguments.vr;
+    // The game's VR setting, unless the command line says (VR8).
+    app.vr_start = vr_start::vr_start(
+        arguments.vr,
+        arguments.no_vr,
+        project.manifest.vr,
+        arguments.bench.is_some() || arguments.replay.is_some(),
+        vr::HEADSETS_HERE,
+    );
+    if app.vr_start != vr_start::VrStart::Window
+        && let Some(runtime) = ADOPTED_VR_RUNTIME.get()
+    {
+        log::info!(
+            "no OpenXR runtime is set as the active one: using the one installed at {} for this run",
+            runtime.display()
+        );
+    }
     app.fixed_graphics = fixed_graphics;
     app.bench_scene = axcenity_core::bench::scene_name(&project.folder);
     app.bench_report = arguments.bench_report.clone();
@@ -940,8 +972,15 @@ struct App {
     /// request, and how many seconds it may still wait (Phase 80).
     region_waits: Vec<(u64, f64)>,
     window: Option<Arc<Window>>,
-    /// `--vr`: the game is played in a VR headset.
-    vr_wanted: bool,
+    /// What the start does about a VR headset: the game's VR setting,
+    /// or `--vr` and `--no-vr` (`vr_start.rs`).
+    vr_start: vr_start::VrStart,
+    /// Picks the graphics settings for a renderer as it starts; kept so a
+    /// start that waited for a headset can begin again.
+    chooser: Option<window::Chooser>,
+    /// Why a game made for a headset is still waiting for one, as last
+    /// said in the log: said again only when the reason changes.
+    vr_waits_for: Option<String>,
     /// The headset's session, while the game is played in one. Before
     /// `renderer`, so it goes first: its pictures are on the renderer's
     /// device.
@@ -1006,6 +1045,11 @@ struct App {
     schedule: Schedule,
     /// The window's size in this frame.
     frame_size: winit::dpi::PhysicalSize<u32>,
+    /// Whether the pointer was on a button or a text box when the UI was
+    /// last laid out.
+    pointer_on_control: bool,
+    /// In a headset: a hand pointed at the screen UI's panel last frame.
+    vr_pointed: bool,
     /// True while this frame's Workspace assets are still loading.
     frame_loading_assets: bool,
     /// The list and UI layout the draw steps are building, for rendering.
@@ -1098,7 +1142,9 @@ impl App {
             terrain: game_terrain_cache(),
             region_waits: Vec::new(),
             window: None,
-            vr_wanted: false,
+            vr_start: vr_start::VrStart::Window,
+            chooser: None,
+            vr_waits_for: None,
             vr: None,
             renderer: None,
             starting: None,
@@ -1131,6 +1177,8 @@ impl App {
             cursor: CursorIcon::Default,
             schedule: Schedule::for_host(Hosts::PLAYER),
             frame_size: winit::dpi::PhysicalSize::new(0, 0),
+            pointer_on_control: false,
+            vr_pointed: false,
             frame_loading_assets: false,
             frame_draw: None,
             replay: None,
@@ -1204,6 +1252,19 @@ impl App {
         self.input.motion_input(look, zoom, seconds)
     }
 
+    /// In a VR headset: how far the turn stick is over (right positive),
+    /// which is the input map's `Look` action's sticks. None of it while
+    /// the built-in controllers take no input (`controller_input`).
+    fn vr_turn(&self) -> f32 {
+        if self.text_focus.is_some()
+            || self.chat_typing.is_some()
+            || self.sim.scripts.movement_locked(&self.sim.world)
+        {
+            return 0.0;
+        }
+        self.input.look_sticks()[0]
+    }
+
     /// Checks on the asset preload: true while the Workspace's assets are
     /// still loading.
     fn preload_loading(&mut self) -> bool {
@@ -1249,29 +1310,34 @@ impl App {
     }
 
     /// In a VR headset, in a game with a character: the wearer's head,
-    /// which is then the game's camera (`vr.rs`). X is how far it looks
-    /// up and Y its turn, in degrees; a head tilted to the side reads
-    /// level.
+    /// which is then the game's camera (`vr-play`).
     fn vr_head(&self) -> Option<CameraState> {
         let vr = self.vr.as_ref()?;
-        let standing = self.sim.characters.standing(&self.sim.world);
-        let (position, orientation) = vr.head(standing)?;
-        let forward = orientation * Vec3::NEG_Z;
-        // Looking straight up or down, the top of the head says which
-        // way round.
-        let flat = if forward.x.hypot(forward.z) > 1e-3 {
-            forward
-        } else {
-            orientation * (Vec3::NEG_Y * forward.y.signum())
-        };
-        Some(CameraState {
-            position: axcenity_core::Vector3::new(position.x, position.y, position.z),
-            orientation: axcenity_core::Vector3::new(
-                forward.y.clamp(-1.0, 1.0).asin().to_degrees(),
-                (-flat.x).atan2(-flat.z).to_degrees(),
-                0.0,
-            ),
-        })
+        vr.head_camera(self.sim.characters.standing(&self.sim.world))
+    }
+
+    /// In a VR headset, in a game with a character: the camera whose
+    /// picture the screen UI's panel is, which UI standing over things in
+    /// the world is placed from (`vr/panel.rs`).
+    fn vr_ui_camera(&self) -> Option<axcenity_render::Camera> {
+        let vr = self.vr.as_ref()?;
+        if self.game_camera.scripted.is_some() {
+            return None;
+        }
+        vr.ui_camera(self.sim.characters.standing(&self.sim.world))
+    }
+
+    /// The size the game's screen UI is laid out for: the window's, or in
+    /// a headset its panel's.
+    fn screen_size(&self) -> winit::dpi::PhysicalSize<u32> {
+        match (&self.vr, &self.window) {
+            (Some(vr), _) => {
+                let (width, height) = vr.screen();
+                winit::dpi::PhysicalSize::new(width, height)
+            }
+            (None, Some(window)) => window.inner_size(),
+            (None, None) => self.frame_size,
+        }
     }
 
     /// The camera drawn: the host's (`script_camera`), or where scripts
@@ -1337,6 +1403,21 @@ impl App {
             // The wearer's room follows the ground their character
             // stepped onto.
             vr.settle(self.sim.characters.standing(&self.sim.world), seconds);
+            // What the game's scripts read of the wearer this frame
+            // (`XRService`): their head and hands in the world, and a
+            // teleport that has just stood them somewhere.
+            let standing = if self.game_camera.scripted.is_none() {
+                self.sim.characters.standing(&self.sim.world)
+            } else {
+                None
+            };
+            self.sim.scripts.set_xr_tracked(vr.tracked(standing));
+            if let Some(at) = vr.take_teleported() {
+                self.sim.scripts.xr_teleported(
+                    &mut self.sim.world,
+                    axcenity_core::Vector3::new(at.x, at.y, at.z),
+                );
+            }
         }
         if self.sim.characters.view(&self.sim.world).is_none()
             && !self.sim.scripts.camera_scripted()
@@ -1384,7 +1465,7 @@ impl App {
     }
 
     fn process_ui_mouse_events(&mut self, size: (u32, u32)) {
-        let camera = self.shown_camera();
+        let camera = self.vr_ui_camera().unwrap_or_else(|| self.shown_camera());
         let events = std::mem::take(&mut self.ui_mouse_events);
         for pressed in events {
             if pressed == self.ui_mouse_down {
@@ -1699,11 +1780,7 @@ impl App {
             self.game_seconds(real_seconds)
         };
         let mut watch = dev_console::Stopwatch::start();
-        let size = self
-            .window
-            .as_ref()
-            .expect("checked at the start of the event")
-            .inner_size();
+        let size = self.screen_size();
         self.frame_size = size;
         self.process_ui_mouse_events((size.width, size.height));
         self.process_ui_navigation(seconds);

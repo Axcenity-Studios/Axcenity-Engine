@@ -284,6 +284,7 @@
     * [ShieldService](api/types/ShieldService.md)
     * [LocalizationService](api/types/LocalizationService.md)
     * [GuiService](api/types/GuiService.md)
+    * [XRService](api/types/XRService.md)
     * [UserGameSettings](api/types/UserGameSettings.md)
     * [Tween](api/types/Tween.md)
     * [ProgressTracker](api/types/ProgressTracker.md)

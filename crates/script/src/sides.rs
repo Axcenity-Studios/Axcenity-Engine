@@ -161,6 +161,12 @@ pub const SIDE_ONLY_APIS: &[SideOnlyApi] = &[
         instead: "change them from a ClientScript, such as one behind a settings menu",
     },
     SideOnlyApi {
+        name: "XRService",
+        side: Side::Client,
+        because: "a VR headset is on the player's own head",
+        instead: "read the head and hands in a ClientScript and send what the server needs through a NetworkEvent",
+    },
+    SideOnlyApi {
         name: "MenuIsOpen",
         side: Side::Client,
         because: "the game menu is on the player's screen",
