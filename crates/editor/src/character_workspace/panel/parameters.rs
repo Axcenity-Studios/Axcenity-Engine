@@ -132,7 +132,7 @@ pub(in super::super) fn hidden_changes(
                 .any(|group| group.id == p.group && group.category == category)
         })
         .filter(|p| !level.shows(parameter_level(p)))
-        .filter(|p| (value_of(description, Some(base), &p.id) - p.default).abs() > 1.0e-4)
+        .filter(|p| (value_of(description, Some(base), &p.id) - base.starting(p)).abs() > 1.0e-4)
         .map(parameter_level)
         .collect();
     let needed = hidden.iter().copied().max()?;
@@ -451,7 +451,7 @@ fn parameter(
                     about: &about,
                     value,
                     range: parameter.range,
-                    default: parameter.default,
+                    default: base.starting(parameter),
                     // The same lock as the choices' above: one value.
                     locked: Some(locked),
                 },
@@ -504,7 +504,7 @@ fn parameter(
             about: &about,
             value,
             range: parameter.range,
-            default: parameter.default,
+            default: base.starting(parameter),
             locked: Some(locked),
         },
         sides,

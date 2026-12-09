@@ -415,6 +415,19 @@ impl RigEditor {
                     );
                     ui.end_row();
                 }
+                // A share, not an angle: how much the lids go with eyes
+                // that turn by bones.
+                ui.label("Lids follow the eyes")
+                    .on_hover_text("How much the eyelids come down as the eyes look down and lift as they look up, when the eyes turn by bones. 0 leaves the lids still.");
+                let mut percent = limits.lids_follow * 100.0;
+                ui.add(
+                    egui::DragValue::new(&mut percent)
+                        .speed(1.0)
+                        .range(0.0..=100.0)
+                        .suffix("%"),
+                );
+                limits.lids_follow = percent / 100.0;
+                ui.end_row();
             });
         changed |= *limits != before;
 

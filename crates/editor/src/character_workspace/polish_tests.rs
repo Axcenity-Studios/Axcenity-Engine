@@ -194,6 +194,30 @@ fn the_human_family_has_sound_presets_and_new_offers_them() {
 /// in a tall picture), so the builds read apart: neighbouring body tiles
 /// differ in at least 3% of their pixels (a pixel counts when a channel
 /// moves by more than 15, the plan's R3 measure).
+/// A preset made from a character saved before new ones started with
+/// average hands says what that character's hands are, so putting it on
+/// a new character gives the hands it was saved with; a new character's
+/// preset carries the start it has.
+#[test]
+fn a_preset_made_from_an_older_character_keeps_its_hands() {
+    let folder = test_folder("polish-preset-hands");
+    let workspace = CharacterWorkspace::open_new(&folder, &Start::default()).unwrap();
+    let library = workspace.library();
+    let new = applier::default_description(&library, DEFAULT_BASE);
+    assert_eq!(new.parameters["hand_size"], 0.94);
+    let older = Description::new("Older", DEFAULT_BASE);
+    for kind in [PresetKind::Body, PresetKind::Character] {
+        let preset = presets::make(&older, kind, "Older", "own/older", &library);
+        assert_eq!(preset.parameters["hand_size"], 1.0, "{kind:?}");
+        let mut made = new.clone();
+        axcenity_avatar::apply_preset(&mut made, &preset, &library).unwrap();
+        assert_eq!(made.parameters["hand_size"], 1.0, "{kind:?}");
+        let preset = presets::make(&new, kind, "New", "own/new", &library);
+        assert_eq!(preset.parameters["hand_size"], 0.94, "{kind:?}");
+    }
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
 #[test]
 fn body_preset_tiles_are_framed_so_the_builds_read_apart() {
     let folder = test_folder("polish-body-tiles");
