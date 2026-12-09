@@ -63,7 +63,12 @@ fn done(app: &EditorApp) -> bool {
 /// Where `point` is drawn by the scene's own projection (the renderer's),
 /// in pixels from the viewport's top left.
 fn drawn_at(app: &EditorApp, point: Vector3) -> [f32; 2] {
-    let view = ScreenView::new(shown(app).render_camera(), SIZE.0 as f32 / SIZE.1 as f32);
+    let shown = shown(app);
+    let view = ScreenView::with_up(
+        shown.render_camera(),
+        SIZE.0 as f32 / SIZE.1 as f32,
+        shown.up(),
+    );
     let screen = view
         .project_point(Vec3::new(point.x, point.y, point.z))
         .expect("in front of the camera");
