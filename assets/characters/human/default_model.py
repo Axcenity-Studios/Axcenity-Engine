@@ -7,6 +7,9 @@ become 30 shapes and about 2 MB), so the engine can carry it inside the
 program.
 
     python default_model.py            (no Blender needed)
+
+Run `knuckles.py` on the base's files first: this refuses a body whose
+knuckles are still where MakeHuman has them.
 """
 
 import json
@@ -16,6 +19,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import knuckles  # noqa: E402
 from glb import Glb  # noqa: E402
 
 PARTS = "HumanParts.glb"
@@ -27,6 +31,8 @@ def main(out=None):
     with open(os.path.join(HERE, "Human.build.json")) as file:
         controls = set(json.load(file)["face"]["controls"])
     model = Glb(os.path.join(HERE, PARTS))
+    if not any((node.get("extras") or {}).get(knuckles.MARK) == knuckles.VERSION for node in model.json["nodes"]):
+        raise SystemExit(f"{PARTS} still has its knuckles at the finger webs: run knuckles.py first")
     briefs = Glb(os.path.join(HERE, BRIEFS))
     briefs.strip_targets()
     model.strip_targets(keep=controls)
