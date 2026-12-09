@@ -559,3 +559,45 @@ fn viewpoints_follow_the_head_and_hands() {
     assert!(turned.eye.distance(rest.eye) > 0.01);
     assert_eq!(turned.palms, rest.palms);
 }
+
+#[test]
+fn a_palm_turned_out_turns_the_forearm_not_just_the_wrist() {
+    let solver = solver();
+    let mut wringing = solver.clone();
+    wringing.set_turn_forearms(false);
+    // The left arm bent in front, then the hand turned 110 degrees about
+    // the forearm: a palm turned up and out.
+    let mut pose = busy_pose(&solver, 0.6);
+    let world = solver.rig.world(&pose);
+    let lower = solver.bone(HumanBone::LeftLowerArm).unwrap();
+    let hand = solver.bone(HumanBone::LeftHand).unwrap();
+    let along = (position(&world, hand) - position(&world, lower)).normalize();
+    turn(
+        &solver,
+        &mut pose,
+        HumanBone::LeftHand,
+        Quat::from_axis_angle(along, 110_f32.to_radians()),
+    );
+    let frame = synth::frame(&solver, &pose, 0.0);
+    let hand_world = rotation(&solver.rig.world(&pose)[hand]);
+    let solved = |solver: &Solver| {
+        let mut out = solver.rest_pose();
+        solver.solve(&frame, &Calibration::IDENTITY, &mut out);
+        out
+    };
+    let (turned, wrung) = (solved(&solver), solved(&wringing));
+    let twist = |pose: &[BoneTransform]| {
+        solver
+            .wrist_twist(pose, HandSide::Left, hand_world)
+            .abs()
+            .to_degrees()
+    };
+    let (now, before) = (twist(&turned), twist(&wrung));
+    eprintln!("wrist twist {before:.0} -> {now:.0} degrees");
+    assert!(before > 60.0, "{before}");
+    assert!(now < before - 30.0, "{before} -> {now}");
+    // The hand itself ends up the same: where and how it's turned.
+    let [a, b] = [&turned, &wrung].map(|pose| solver.rig.world(pose)[hand]);
+    assert!(position(&[a], 0).distance(position(&[b], 0)) < 0.01);
+    assert!(degrees(rotation(&a), rotation(&b)) < 2.0);
+}

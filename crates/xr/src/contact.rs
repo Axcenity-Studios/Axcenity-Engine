@@ -1,0 +1,326 @@
+//! Hands that never pass through each other. Hand tracking guesses at
+//! fingers it can't see (one hand behind the other, fingers laced), and
+//! the character's hands aren't the wearer's shape, so solved fingers can
+//! sink into the other hand or into a neighbour. After the arms are
+//! placed, each finger segment and the palm are taken as capsules (a line
+//! with a radius, about as thick as the character's fingers), and
+//! overlapping ones are pushed apart: fingers swing at their joints,
+//! palms that meet move their wrists apart. It's a best guess: where the
+//! tracking is unsure, the hands touch instead of merging.
+
+use glam::{Mat4, Quat, Vec3};
+
+use crate::frame::HandSide;
+use crate::solve::{Solver, position, rotation, segment_direction, set_world_rotation};
+use axcenity_anim::{Digit, HumanBone};
+use axcenity_assets::BoneTransform;
+
+/// A finger's radius as a share of the character's hand length (wrist to
+/// middle fingertip): about 9 mm on a 21 cm hand.
+const FINGER_RADIUS: f32 = 0.042;
+/// The thumb's, a little thicker.
+const THUMB_RADIUS: f32 = 0.048;
+/// The palm's, from the hand bone to each knuckle: half its thickness.
+const PALM_RADIUS: f32 = 0.06;
+/// Passes over every overlap; each pushes them apart, and a push can
+/// start another, so a few settle a laced grip.
+const PASSES: usize = 6;
+/// The most a finger bone turns in one pass, radians: a big push is
+/// shared out over the passes, so no finger snaps.
+const MOST_TURN: f32 = 0.35;
+/// A distal segment with no tip bone is taken as this share of the
+/// segment before it.
+const TIP_SHARE: f32 = 0.8;
+/// Neighbouring fingers of one hand may lie this close (a share of their
+/// radii) before they're pushed apart: fingers held together touch.
+const SAME_HAND: f32 = 0.85;
+
+/// What a capsule is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Part {
+    /// A finger's segment (0 to 2), turned by its bone.
+    Finger {
+        finger: usize,
+        segment: usize,
+        bone: usize,
+    },
+    /// The palm from the hand bone to one finger's knuckle.
+    Palm,
+}
+
+/// One capsule of a posed hand.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Capsule {
+    pub side: HandSide,
+    pub part: Part,
+    pub from: Vec3,
+    pub to: Vec3,
+    pub radius: f32,
+}
+
+impl Capsule {
+    /// The closest points of two capsules' lines: on `self`, on `other`.
+    fn closest(&self, other: &Capsule) -> (Vec3, Vec3) {
+        closest_points(self.from, self.to, other.from, other.to)
+    }
+}
+
+impl Solver {
+    /// Whether overlapping fingers and palms are pushed apart (on by
+    /// default; off is for comparing).
+    pub fn set_keep_apart(&mut self, on: bool) {
+        self.keep_apart = on;
+    }
+
+    /// The capsules of `side`'s hand posed as `world`: each finger
+    /// segment, and the palm from the hand bone to each finger's knuckle.
+    pub(crate) fn hand_capsules(&self, world: &[Mat4], side: HandSide) -> Vec<Capsule> {
+        let Some(hand) = self.bone(match side {
+            HandSide::Left => HumanBone::LeftHand,
+            HandSide::Right => HumanBone::RightHand,
+        }) else {
+            return Vec::new();
+        };
+        let Some(length) = self.hand_length(side) else {
+            return Vec::new();
+        };
+        let mut capsules = Vec::new();
+        let wrist = position(world, hand);
+        for (finger, digit) in Digit::ALL.into_iter().enumerate() {
+            let chain = &self.fingers[side.index()][finger];
+            let radius = length
+                * if digit == Digit::Thumb {
+                    THUMB_RADIUS
+                } else {
+                    FINGER_RADIUS
+                };
+            if digit != Digit::Thumb
+                && let Some(knuckle) = chain.bones[0]
+            {
+                capsules.push(Capsule {
+                    side,
+                    part: Part::Palm,
+                    from: wrist,
+                    to: position(world, knuckle),
+                    radius: length * PALM_RADIUS,
+                });
+            }
+            for segment in 0..3 {
+                let Some(bone) = chain.bones[segment] else {
+                    continue;
+                };
+                let from = position(world, bone);
+                let to = match chain.ends[segment] {
+                    Some(end) => position(world, end),
+                    None => {
+                        // No tip bone: the segment points on as the bone
+                        // turned it, as long as a share of the one before.
+                        let Some(rest) = segment_direction(&self.rest_world, chain, segment) else {
+                            continue;
+                        };
+                        let turn =
+                            rotation(&world[bone]) * rotation(&self.rest_world[bone]).inverse();
+                        from + turn * rest * TIP_SHARE
+                    }
+                };
+                capsules.push(Capsule {
+                    side,
+                    part: Part::Finger {
+                        finger,
+                        segment,
+                        bone,
+                    },
+                    from,
+                    to,
+                    radius,
+                });
+            }
+        }
+        capsules
+    }
+
+    /// How deep `pose`'s palms overlap and which way the left one should
+    /// move to clear the right (file space), if they do.
+    pub(crate) fn palms_overlap(&self, pose: &[BoneTransform]) -> Option<Vec3> {
+        let world = self.rig.world(pose);
+        let palms = |side| {
+            self.hand_capsules(&world, side)
+                .into_iter()
+                .filter(|capsule| capsule.part == Part::Palm)
+                .collect::<Vec<_>>()
+        };
+        let (left, right) = (palms(HandSide::Left), palms(HandSide::Right));
+        let mut push = Vec3::ZERO;
+        let mut deepest = 0.0_f32;
+        for a in &left {
+            for b in &right {
+                let (pa, pb) = a.closest(b);
+                let gap = pa.distance(pb);
+                let depth = a.radius + b.radius - gap;
+                if depth > 0.0 {
+                    let away = (pa - pb)
+                        .try_normalize()
+                        .unwrap_or(Vec3::Y.cross(self.forward));
+                    push += away * depth;
+                    deepest = deepest.max(depth);
+                }
+            }
+        }
+        // The pushes' way, as deep as the deepest overlap.
+        push.try_normalize().map(|away| away * deepest)
+    }
+
+    /// Pushes overlapping fingers apart, between the hands and between
+    /// neighbours of one hand, by swinging finger bones at their joints.
+    pub(crate) fn part_fingers(&self, pose: &mut [BoneTransform]) {
+        for _ in 0..PASSES {
+            let world = self.rig.world(pose);
+            let capsules: Vec<Capsule> = HandSide::BOTH
+                .into_iter()
+                .flat_map(|side| self.hand_capsules(&world, side))
+                .collect();
+            // Each bone's wanted push: summed, then applied once a pass.
+            let mut pushes: Vec<(usize, Vec3, Vec3)> = Vec::new();
+            for (i, a) in capsules.iter().enumerate() {
+                for b in &capsules[i + 1..] {
+                    let same_hand = a.side == b.side;
+                    let allowed = if same_hand { SAME_HAND } else { 1.0 };
+                    if same_hand && !neighbours(a.part, b.part) {
+                        continue;
+                    }
+                    let (pa, pb) = a.closest(b);
+                    let gap = pa.distance(pb);
+                    let depth = (a.radius + b.radius) * allowed - gap;
+                    if depth <= 0.0 {
+                        continue;
+                    }
+                    let away = match (pa - pb).try_normalize() {
+                        Some(away) => away,
+                        // Crossing exactly: apart across both lines.
+                        None => (a.to - a.from)
+                            .cross(b.to - b.from)
+                            .try_normalize()
+                            .unwrap_or(Vec3::Y),
+                    };
+                    // Fingers share the push; against a palm the finger
+                    // takes it all.
+                    let (share_a, share_b) = match (a.part, b.part) {
+                        (Part::Finger { .. }, Part::Finger { .. }) => (0.5, 0.5),
+                        (Part::Finger { .. }, Part::Palm) => (1.0, 0.0),
+                        (Part::Palm, Part::Finger { .. }) => (0.0, 1.0),
+                        (Part::Palm, Part::Palm) => (0.0, 0.0),
+                    };
+                    if let Part::Finger { bone, .. } = a.part {
+                        pushes.push((bone, lever(a, pa), away * depth * share_a));
+                    }
+                    if let Part::Finger { bone, .. } = b.part {
+                        pushes.push((bone, lever(b, pb), -away * depth * share_b));
+                    }
+                }
+            }
+            if pushes.is_empty() {
+                return;
+            }
+            // Parents first, so a child's turn is worked out from where
+            // its parent left it... applied in one go from this pass's
+            // world, then the next pass checks again.
+            pushes.sort_by_key(|(bone, _, _)| *bone);
+            let mut turned: Vec<(usize, Quat)> = Vec::new();
+            for (bone, at, push) in pushes {
+                let joint = position(&world, bone);
+                let arm = at - joint;
+                let Some(turn) = swing(arm, arm + push) else {
+                    continue;
+                };
+                match turned.iter_mut().find(|(b, _)| *b == bone) {
+                    Some((_, sum)) => *sum = (turn * *sum).normalize(),
+                    None => turned.push((bone, turn)),
+                }
+            }
+            // Children's world turns follow their parents', so turn each
+            // bone from the pose as its parents now are.
+            for (bone, turn) in turned {
+                let world = self.rig.world(pose);
+                set_world_rotation(
+                    &self.rig,
+                    pose,
+                    &world,
+                    bone,
+                    limit(turn, MOST_TURN) * rotation(&world[bone]),
+                );
+            }
+        }
+    }
+}
+
+/// Whether two parts of one hand are neighbours that can press into each
+/// other: segments of fingers side by side (the thumb with the index).
+fn neighbours(a: Part, b: Part) -> bool {
+    match (a, b) {
+        (Part::Finger { finger: fa, .. }, Part::Finger { finger: fb, .. }) => fa.abs_diff(fb) == 1,
+        _ => false,
+    }
+}
+
+/// Where on `capsule` to push it from: the closest point, but at least
+/// half way along, so a push at the joint still turns the bone.
+fn lever(capsule: &Capsule, at: Vec3) -> Vec3 {
+    let along = capsule.to - capsule.from;
+    let length = along.length_squared();
+    if length <= 1e-12 {
+        return capsule.to;
+    }
+    let t = ((at - capsule.from).dot(along) / length).clamp(0.5, 1.0);
+    capsule.from + along * t
+}
+
+/// The turn that swings `from` onto `to`'s direction.
+fn swing(from: Vec3, to: Vec3) -> Option<Quat> {
+    let (from, to) = (from.try_normalize()?, to.try_normalize()?);
+    Some(Quat::from_rotation_arc(from, to))
+}
+
+/// `turn`, cut down to at most `most` radians.
+fn limit(turn: Quat, most: f32) -> Quat {
+    let (axis, angle) = turn.to_axis_angle();
+    if angle <= most || !axis.is_finite() {
+        turn
+    } else {
+        Quat::from_axis_angle(axis, most)
+    }
+}
+
+/// The closest points between segments `a0`-`a1` and `b0`-`b1`.
+pub(crate) fn closest_points(a0: Vec3, a1: Vec3, b0: Vec3, b1: Vec3) -> (Vec3, Vec3) {
+    let (d1, d2, r) = (a1 - a0, b1 - b0, a0 - b0);
+    let (a, e, f) = (d1.length_squared(), d2.length_squared(), d2.dot(r));
+    let eps = 1e-12;
+    let (s, t) = if a <= eps && e <= eps {
+        (0.0, 0.0)
+    } else if a <= eps {
+        (0.0, (f / e).clamp(0.0, 1.0))
+    } else {
+        let c = d1.dot(r);
+        if e <= eps {
+            ((-c / a).clamp(0.0, 1.0), 0.0)
+        } else {
+            let b = d1.dot(d2);
+            let denom = a * e - b * b;
+            let mut s = if denom > eps {
+                ((b * f - c * e) / denom).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let mut t = (b * s + f) / e;
+            if t < 0.0 {
+                t = 0.0;
+                s = (-c / a).clamp(0.0, 1.0);
+            } else if t > 1.0 {
+                t = 1.0;
+                s = ((b - c) / a).clamp(0.0, 1.0);
+            }
+            (s, t)
+        }
+    };
+    (a0 + d1 * s, b0 + d2 * t)
+}
