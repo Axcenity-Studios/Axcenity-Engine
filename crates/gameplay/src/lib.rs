@@ -29,6 +29,8 @@ mod description_system;
 pub mod dialogue;
 pub mod equipment;
 pub mod faction;
+pub mod firearm;
+mod firearm_service;
 pub mod gameplay_id;
 mod gameplay_service;
 pub mod health;
@@ -56,6 +58,8 @@ mod description_tests;
 #[cfg(test)]
 mod dialogue_tests;
 #[cfg(test)]
+mod firearm_tests;
+#[cfg(test)]
 mod health_tests;
 #[cfg(test)]
 mod humanoid_tests;
@@ -75,6 +79,7 @@ pub use character_system::{
 pub use debris::Debris;
 pub use description_system::DescriptionSystem;
 pub use faction::FactionService;
+pub use firearm_service::{FirearmService, shot_layer_weights};
 pub use gameplay_service::GameplayService;
 pub use item_grid::GridDrop;
 pub use item_service::{ItemService, item_dropped};
@@ -97,6 +102,7 @@ pub fn install(runtime: &mut ScriptRuntime) {
     runtime.add_system(GameplayService);
     runtime.add_system(FactionService);
     runtime.add_system(ItemService::default());
+    runtime.add_system(FirearmService::default());
 }
 
 /// A [`ScriptRuntime`] with every game system, for hosts and tests.

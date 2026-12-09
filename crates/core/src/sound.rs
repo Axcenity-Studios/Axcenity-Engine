@@ -16,8 +16,8 @@ pub mod footsteps;
 mod spatial;
 
 pub use spatial::{
-    MAX_WALLS, OPEN_CUTOFF, ROLL_OFF_MODES, RollOff, absorption, emitter_part, emitter_position,
-    muffle, wall_weight,
+    MAX_WALLS, OPEN_CUTOFF, ROLL_OFF_MODES, RollOff, SPEED_OF_SOUND, UNITS_PER_METRE, absorption,
+    air_cutoff, emitter_part, emitter_position, muffle, travel_time, wall_weight,
 };
 
 use crate::{ClassName, Instance, InstanceId, Value, Vector3, World};
@@ -40,7 +40,10 @@ pub enum SoundAction {
     /// `ClickSound`. Nothing stops it; it plays to its end.
     PlayOnce { sound_id: String },
     /// Plays a sound file once at a place in the world, belonging to no
-    /// Sound: a footstep ([`footsteps`]). It pans and fades with distance
+    /// Sound: a footstep ([`footsteps`]), a gunshot (`FirearmService:PlayShot`).
+    /// It's heard after the time sound takes to travel from there
+    /// ([`travel_time`]), dulled by the air on the way ([`air_cutoff`]). It
+    /// pans and fades with distance
     /// as a spatial Sound with the default `Inverse` roll-off from
     /// `min_distance` to `max_distance` does, takes the ReverbZone reverb
     /// the listener is in, and plays through `group` (a SoundGroup) when

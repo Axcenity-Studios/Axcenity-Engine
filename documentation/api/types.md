@@ -44,6 +44,8 @@ Values that aren't Instances, such as Vector3, Transform and Signal.
 | [FactionService](types/FactionService.md) | Factions and how they regard each other (feature expansion AE-01.1), from `game:GetService("FactionService")`. |
 | [ItemService](types/ItemService.md) | Items as records (feature expansion AE-01.2), from `game:GetService("ItemService")`. |
 | [PathService](types/PathService.md) | Paths across the game's navigation mesh, the one NavigationAgents and Humanoids' `MoveTo` walk on, from `game:GetService("PathService")`: plan a patrol, check that a target can be reached, or move an NPC of your own. |
+| [FirearmService](types/FirearmService.md) | Firearm physics for scripts, from `game:GetService("FirearmService")`: a shot's push (bullet and powder gas momentum), how the gun and hands move after it (slide cycle, muzzle flip, kick), the bullet's flight with drag and real gravity, and layered gunshots that are heard after the sound has travelled and dulled by the air. |
+| [Recoil](types/Recoil.md) | A gun's recoil as it plays out, from `FirearmService:CreateRecoil(spec)`: the engine's simulation of one shot (the slide's cycle, the hands as damped springs), added up over every shot still moving the gun, so quick shots climb. |
 | [Path](types/Path.md) | A walk across the navigation mesh, from `PathService:CreatePath()`. |
 | [ConsoleService](types/ConsoleService.md) | The game's own commands for the Game Console (F9), from `game:GetService("ConsoleService")`. |
 | [DataTable](types/DataTable.md) | A data table, read-only. |
