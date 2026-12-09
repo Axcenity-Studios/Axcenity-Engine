@@ -734,6 +734,30 @@ enum Root {
 }
 
 impl AnimationStudio {
+    /// The Mocap view lets go of the VR headset for a game to be played
+    /// in it (one program holds one headset session), and can't connect
+    /// again until [`AnimationStudio::headset_returned`]. A take being
+    /// recorded stops there. Returns whether it held the headset.
+    pub fn lend_headset(&mut self) -> bool {
+        let held = self.mocap.source.is_some();
+        if held {
+            self.mocap.disconnect();
+        }
+        self.mocap.lent = true;
+        held
+    }
+
+    /// Whether the headset is lent to a game being played in it.
+    #[cfg(test)]
+    pub fn headset_lent(&self) -> bool {
+        self.mocap.lent
+    }
+
+    /// The game let go of the headset: the Mocap view can connect again.
+    pub fn headset_returned(&mut self) {
+        self.mocap.lent = false;
+    }
+
     /// Writes what's open if it has changes (before Play, on Save).
     pub fn write_all(&mut self, project: &Path, output: &mut Output) -> Vec<StudioAction> {
         flush(&mut self.clip.doc, &mut self.machine.doc, project, output)

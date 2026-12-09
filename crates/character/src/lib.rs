@@ -43,7 +43,7 @@ mod wearer;
 
 pub use predict::{CharacterState, ClimbState, Drive, FeelState, ProbeHeights, probe_heights};
 pub use seat::SeatChange;
-pub use wearer::Standing;
+pub use wearer::{Landing, Standing};
 
 /// Gap left between the character and a wall or ceiling, in units. Ground
 /// probes also start this far above the surface they look for.

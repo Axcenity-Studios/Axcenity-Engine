@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "player"
+title = "VR: teleport and smooth movement, turning and comfort"
+details = "Playing with --vr, there are two built-in ways to move. Teleport (what a new game starts on): push the move stick forward to throw an arc from your hand to a ring on the ground, turn the stick to turn the ring's arrow the way you want to face, and let go to be there, by a quick fade or a fast glide; the arc turns red where you can't stand. Smooth: the stick walks your character the way you look, or the way your hand points. The other stick turns you, 45 degrees at a flick or smoothly. While the world moves past, the edges of the view darken (off, light or strong), and the view fades to black if you put your head through a wall. Crouching for real crouches your character, there is a seated setting, and left-handed players can swap the sticks. Your choices are kept in vr.json in the game's player data folder, and are changed on the game menu's VR page."
+features = ["player.standalone"]
+fixes = []
+introduces_issues = []
+prs = [888]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

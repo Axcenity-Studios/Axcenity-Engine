@@ -23,4 +23,6 @@ return {
 	ChatPage = true,
 	ControlsPage = true,
 	InterfacePage = true,
+	-- Only shown to someone playing in a VR headset.
+	VRPage = true,
 }

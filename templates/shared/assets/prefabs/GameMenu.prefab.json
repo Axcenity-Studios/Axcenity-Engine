@@ -549,6 +549,26 @@
                     "Text": "Interface",
                     "Class": "gm-tab"
                   }
+                },
+                {
+                  "class": "Button",
+                  "name": "VR",
+                  "properties": {
+                    "Position": [
+                      0,
+                      0,
+                      0,
+                      0
+                    ],
+                    "Size": [
+                      1,
+                      0,
+                      0,
+                      40
+                    ],
+                    "Text": "VR",
+                    "Class": "gm-tab"
+                  }
                 }
               ]
             },
@@ -2814,6 +2834,991 @@
                                   18
                                 ],
                                 "Text": "The scores at the top right (Tab hides it too).",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-hint"
+                              }
+                            },
+                            {
+                              "class": "Toggle",
+                              "name": "Control",
+                              "properties": {
+                                "Position": [
+                                  1,
+                                  -72,
+                                  0.5,
+                                  -14
+                                ],
+                                "Size": [
+                                  0,
+                                  52,
+                                  0,
+                                  28
+                                ],
+                                "Class": "gm-toggle"
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "class": "Panel",
+                  "name": "VR",
+                  "properties": {
+                    "Position": [
+                      0,
+                      0,
+                      0,
+                      0
+                    ],
+                    "Size": [
+                      1,
+                      0,
+                      1,
+                      0
+                    ],
+                    "BackgroundTransparency": 1,
+                    "Class": "gm-page"
+                  },
+                  "children": [
+                    {
+                      "class": "ScrollPanel",
+                      "name": "List",
+                      "properties": {
+                        "Position": [
+                          0,
+                          0,
+                          0,
+                          0
+                        ],
+                        "Size": [
+                          1,
+                          0,
+                          1,
+                          0
+                        ],
+                        "BackgroundTransparency": 1,
+                        "CanvasSize": [
+                          0,
+                          0,
+                          0,
+                          0
+                        ],
+                        "ScrollingDirection": "Y",
+                        "AutomaticCanvasSize": "Y",
+                        "ScrollBarThickness": 6,
+                        "Class": "gm-list"
+                      },
+                      "children": [
+                        {
+                          "class": "Panel",
+                          "name": "XRMoveMode",
+                          "properties": {
+                            "Position": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "Size": [
+                              1,
+                              0,
+                              0,
+                              64
+                            ],
+                            "BackgroundTransparency": 0,
+                            "Class": "gm-row"
+                          },
+                          "children": [
+                            {
+                              "class": "Label",
+                              "name": "Label",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  12
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  22
+                                ],
+                                "Text": "Movement",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-label"
+                              }
+                            },
+                            {
+                              "class": "Label",
+                              "name": "Hint",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  34
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  18
+                                ],
+                                "Text": "Teleport points where to stand. Smooth walks on the stick.",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-hint"
+                              }
+                            },
+                            {
+                              "class": "Dropdown",
+                              "name": "Control",
+                              "properties": {
+                                "Position": [
+                                  1,
+                                  -236,
+                                  0.5,
+                                  -18
+                                ],
+                                "Size": [
+                                  0,
+                                  220,
+                                  0,
+                                  36
+                                ],
+                                "Options": "",
+                                "Placeholder": "",
+                                "Class": "gm-dropdown"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "class": "Panel",
+                          "name": "XRTeleportStyle",
+                          "properties": {
+                            "Position": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "Size": [
+                              1,
+                              0,
+                              0,
+                              64
+                            ],
+                            "BackgroundTransparency": 0,
+                            "Class": "gm-row"
+                          },
+                          "children": [
+                            {
+                              "class": "Label",
+                              "name": "Label",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  12
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  22
+                                ],
+                                "Text": "Teleport arrival",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-label"
+                              }
+                            },
+                            {
+                              "class": "Label",
+                              "name": "Hint",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  34
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  18
+                                ],
+                                "Text": "Blink fades you there. Dash glides you there fast.",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-hint"
+                              }
+                            },
+                            {
+                              "class": "Dropdown",
+                              "name": "Control",
+                              "properties": {
+                                "Position": [
+                                  1,
+                                  -236,
+                                  0.5,
+                                  -18
+                                ],
+                                "Size": [
+                                  0,
+                                  220,
+                                  0,
+                                  36
+                                ],
+                                "Options": "",
+                                "Placeholder": "",
+                                "Class": "gm-dropdown"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "class": "Panel",
+                          "name": "XRTeleportReach",
+                          "properties": {
+                            "Position": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "Size": [
+                              1,
+                              0,
+                              0,
+                              64
+                            ],
+                            "BackgroundTransparency": 0,
+                            "Class": "gm-row"
+                          },
+                          "children": [
+                            {
+                              "class": "Label",
+                              "name": "Label",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  12
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  22
+                                ],
+                                "Text": "Teleport reach",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-label"
+                              }
+                            },
+                            {
+                              "class": "Label",
+                              "name": "Hint",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  34
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  18
+                                ],
+                                "Text": "How far away you can point a teleport.",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-hint"
+                              }
+                            },
+                            {
+                              "class": "Slider",
+                              "name": "Control",
+                              "properties": {
+                                "Position": [
+                                  1,
+                                  -236,
+                                  0.5,
+                                  -10
+                                ],
+                                "Size": [
+                                  0,
+                                  160,
+                                  0,
+                                  20
+                                ],
+                                "MinValue": 2,
+                                "MaxValue": 20,
+                                "Step": 1,
+                                "Value": 2,
+                                "Class": "gm-slider"
+                              },
+                              "attributes": {
+                                "Scale": 1,
+                                "Unit": " m"
+                              }
+                            },
+                            {
+                              "class": "Label",
+                              "name": "Readout",
+                              "properties": {
+                                "Position": [
+                                  1,
+                                  -68,
+                                  0.5,
+                                  -11
+                                ],
+                                "Size": [
+                                  0,
+                                  52,
+                                  0,
+                                  22
+                                ],
+                                "Text": "",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-readout"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "class": "Panel",
+                          "name": "XRMoveDirection",
+                          "properties": {
+                            "Position": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "Size": [
+                              1,
+                              0,
+                              0,
+                              64
+                            ],
+                            "BackgroundTransparency": 0,
+                            "Class": "gm-row"
+                          },
+                          "children": [
+                            {
+                              "class": "Label",
+                              "name": "Label",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  12
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  22
+                                ],
+                                "Text": "Smooth direction",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-label"
+                              }
+                            },
+                            {
+                              "class": "Label",
+                              "name": "Hint",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  34
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  18
+                                ],
+                                "Text": "Walk the way your head faces, or the way your hand points.",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-hint"
+                              }
+                            },
+                            {
+                              "class": "Dropdown",
+                              "name": "Control",
+                              "properties": {
+                                "Position": [
+                                  1,
+                                  -236,
+                                  0.5,
+                                  -18
+                                ],
+                                "Size": [
+                                  0,
+                                  220,
+                                  0,
+                                  36
+                                ],
+                                "Options": "",
+                                "Placeholder": "",
+                                "Class": "gm-dropdown"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "class": "Panel",
+                          "name": "XRTurnMode",
+                          "properties": {
+                            "Position": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "Size": [
+                              1,
+                              0,
+                              0,
+                              64
+                            ],
+                            "BackgroundTransparency": 0,
+                            "Class": "gm-row"
+                          },
+                          "children": [
+                            {
+                              "class": "Label",
+                              "name": "Label",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  12
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  22
+                                ],
+                                "Text": "Turning",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-label"
+                              }
+                            },
+                            {
+                              "class": "Label",
+                              "name": "Hint",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  34
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  18
+                                ],
+                                "Text": "Snap turns by an angle at a flick. Smooth turns while held.",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-hint"
+                              }
+                            },
+                            {
+                              "class": "Dropdown",
+                              "name": "Control",
+                              "properties": {
+                                "Position": [
+                                  1,
+                                  -236,
+                                  0.5,
+                                  -18
+                                ],
+                                "Size": [
+                                  0,
+                                  220,
+                                  0,
+                                  36
+                                ],
+                                "Options": "",
+                                "Placeholder": "",
+                                "Class": "gm-dropdown"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "class": "Panel",
+                          "name": "XRSnapAngle",
+                          "properties": {
+                            "Position": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "Size": [
+                              1,
+                              0,
+                              0,
+                              64
+                            ],
+                            "BackgroundTransparency": 0,
+                            "Class": "gm-row"
+                          },
+                          "children": [
+                            {
+                              "class": "Label",
+                              "name": "Label",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  12
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  22
+                                ],
+                                "Text": "Snap angle",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-label"
+                              }
+                            },
+                            {
+                              "class": "Label",
+                              "name": "Hint",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  34
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  18
+                                ],
+                                "Text": "How far one snap turns you.",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-hint"
+                              }
+                            },
+                            {
+                              "class": "Slider",
+                              "name": "Control",
+                              "properties": {
+                                "Position": [
+                                  1,
+                                  -236,
+                                  0.5,
+                                  -10
+                                ],
+                                "Size": [
+                                  0,
+                                  160,
+                                  0,
+                                  20
+                                ],
+                                "MinValue": 15,
+                                "MaxValue": 90,
+                                "Step": 15,
+                                "Value": 15,
+                                "Class": "gm-slider"
+                              },
+                              "attributes": {
+                                "Scale": 1,
+                                "Unit": "°"
+                              }
+                            },
+                            {
+                              "class": "Label",
+                              "name": "Readout",
+                              "properties": {
+                                "Position": [
+                                  1,
+                                  -68,
+                                  0.5,
+                                  -11
+                                ],
+                                "Size": [
+                                  0,
+                                  52,
+                                  0,
+                                  22
+                                ],
+                                "Text": "",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-readout"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "class": "Panel",
+                          "name": "XRTurnSpeed",
+                          "properties": {
+                            "Position": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "Size": [
+                              1,
+                              0,
+                              0,
+                              64
+                            ],
+                            "BackgroundTransparency": 0,
+                            "Class": "gm-row"
+                          },
+                          "children": [
+                            {
+                              "class": "Label",
+                              "name": "Label",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  12
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  22
+                                ],
+                                "Text": "Smooth turn speed",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-label"
+                              }
+                            },
+                            {
+                              "class": "Label",
+                              "name": "Hint",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  34
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  18
+                                ],
+                                "Text": "Degrees a second with the stick held over.",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-hint"
+                              }
+                            },
+                            {
+                              "class": "Slider",
+                              "name": "Control",
+                              "properties": {
+                                "Position": [
+                                  1,
+                                  -236,
+                                  0.5,
+                                  -10
+                                ],
+                                "Size": [
+                                  0,
+                                  160,
+                                  0,
+                                  20
+                                ],
+                                "MinValue": 30,
+                                "MaxValue": 360,
+                                "Step": 10,
+                                "Value": 30,
+                                "Class": "gm-slider"
+                              },
+                              "attributes": {
+                                "Scale": 1,
+                                "Unit": "°"
+                              }
+                            },
+                            {
+                              "class": "Label",
+                              "name": "Readout",
+                              "properties": {
+                                "Position": [
+                                  1,
+                                  -68,
+                                  0.5,
+                                  -11
+                                ],
+                                "Size": [
+                                  0,
+                                  52,
+                                  0,
+                                  22
+                                ],
+                                "Text": "",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-readout"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "class": "Panel",
+                          "name": "XRVignette",
+                          "properties": {
+                            "Position": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "Size": [
+                              1,
+                              0,
+                              0,
+                              64
+                            ],
+                            "BackgroundTransparency": 0,
+                            "Class": "gm-row"
+                          },
+                          "children": [
+                            {
+                              "class": "Label",
+                              "name": "Label",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  12
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  22
+                                ],
+                                "Text": "Comfort vignette",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-label"
+                              }
+                            },
+                            {
+                              "class": "Label",
+                              "name": "Hint",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  34
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  18
+                                ],
+                                "Text": "Darkens the edges of your view while you move or turn.",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-hint"
+                              }
+                            },
+                            {
+                              "class": "Dropdown",
+                              "name": "Control",
+                              "properties": {
+                                "Position": [
+                                  1,
+                                  -236,
+                                  0.5,
+                                  -18
+                                ],
+                                "Size": [
+                                  0,
+                                  220,
+                                  0,
+                                  36
+                                ],
+                                "Options": "",
+                                "Placeholder": "",
+                                "Class": "gm-dropdown"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "class": "Panel",
+                          "name": "XRMoveHand",
+                          "properties": {
+                            "Position": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "Size": [
+                              1,
+                              0,
+                              0,
+                              64
+                            ],
+                            "BackgroundTransparency": 0,
+                            "Class": "gm-row"
+                          },
+                          "children": [
+                            {
+                              "class": "Label",
+                              "name": "Label",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  12
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  22
+                                ],
+                                "Text": "Move hand",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-label"
+                              }
+                            },
+                            {
+                              "class": "Label",
+                              "name": "Hint",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  34
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  18
+                                ],
+                                "Text": "The hand whose stick moves you. The other one turns you.",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-hint"
+                              }
+                            },
+                            {
+                              "class": "Dropdown",
+                              "name": "Control",
+                              "properties": {
+                                "Position": [
+                                  1,
+                                  -236,
+                                  0.5,
+                                  -18
+                                ],
+                                "Size": [
+                                  0,
+                                  220,
+                                  0,
+                                  36
+                                ],
+                                "Options": "",
+                                "Placeholder": "",
+                                "Class": "gm-dropdown"
+                              },
+                              "attributes": {
+                                "Enum": "XRHand"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "class": "Panel",
+                          "name": "XRSeated",
+                          "properties": {
+                            "Position": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "Size": [
+                              1,
+                              0,
+                              0,
+                              64
+                            ],
+                            "BackgroundTransparency": 0,
+                            "Class": "gm-row"
+                          },
+                          "children": [
+                            {
+                              "class": "Label",
+                              "name": "Label",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  12
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  22
+                                ],
+                                "Text": "Seated",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-label"
+                              }
+                            },
+                            {
+                              "class": "Label",
+                              "name": "Hint",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  34
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  18
+                                ],
+                                "Text": "Play sitting down, at a standing height.",
                                 "BackgroundTransparency": 1,
                                 "Class": "gm-row-hint"
                               }

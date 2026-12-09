@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "player"
+title = "VR: the game's menus and HUD in the headset, and a VR settings page"
+details = "Playing with --vr, a game's screen UI (its HUD, menus and chat) stands on a panel floating in front of you, which stays put while you look around and comes back in front when you turn or walk away. Point a controller at it: a beam and a dot show where, the trigger clicks, holding it drags a slider, and with the menu open the stick scrolls a list. Your hands pass in front of the panel. The controller's menu button opens the game menu, whose Settings now have a VR page for someone in a headset: Teleport or Smooth movement, blink or dash, teleport reach, walking by head or hand, snap or smooth turning with its angle and speed, the comfort vignette, which hand moves, and seated play. Changes hold at once and are kept. Scripts get the same settings as UserGameSettings.XRMoveMode, XRTurnMode and the rest, and XRActive to tell whether the game is in a headset."
+features = ["player.standalone", "ui.game-ui", "scripting.scripts"]
+fixes = []
+introduces_issues = []
+prs = [889]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

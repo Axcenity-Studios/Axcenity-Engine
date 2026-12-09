@@ -79,6 +79,14 @@ impl PlayerInput {
         MoveInput::from_actions(&self.map, &self.game, look, zoom, seconds)
     }
 
+    /// The `Look` action's sticks alone (right and up positive, -1 to 1),
+    /// without the mouse: what turns a VR headset's wearer.
+    pub fn look_sticks(&self) -> [f32; 2] {
+        let mut sticks = self.game.clone();
+        sticks.mouse_delta = [0.0, 0.0];
+        self.map.axis("Look", &sticks)
+    }
+
     /// Takes the frame's events, with the mouse's movement since the last
     /// frame (at `pointer`) at the end, and starts the next frame.
     pub fn take_events(&mut self, pointer: Option<[f32; 2]>) -> Vec<InputEvent> {

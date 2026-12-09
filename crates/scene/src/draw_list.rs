@@ -313,6 +313,7 @@ pub fn build_draw_list_with_ui(
             interaction: &mut UiInteraction::default(),
             input: UiInput::default(),
             seconds: 0.0,
+            seen_from: None,
         },
         &Poses::new(),
         &mut TerrainCache::for_one_frame(),
@@ -326,6 +327,10 @@ pub struct UiFrame<'a> {
     pub interaction: &'a mut UiInteraction,
     pub input: UiInput,
     pub seconds: f32,
+    /// The camera UI standing over things in the world (BillboardGuis)
+    /// is placed from, when it isn't the scene's: in a headset the
+    /// screen is a panel in the world, seen from the wearer's head.
+    pub seen_from: Option<Camera>,
 }
 
 /// Builds a scene and interactive UI layout for the pointer, held button
@@ -349,7 +354,7 @@ pub fn build_draw_list_with_ui_interaction(
         viewport_size,
         stylesheets,
         ui.input,
-        Some(&camera),
+        Some(ui.seen_from.as_ref().unwrap_or(&camera)),
         ui.seconds,
     );
     list.ui = layout.draw_items.clone();

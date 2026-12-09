@@ -301,6 +301,52 @@ pub struct Manifest {
     /// is never loaded.
     #[serde(default)]
     pub steam: Option<SteamApp>,
+    /// Whether the built game is played in a VR headset (VR play, VR8).
+    #[serde(default)]
+    pub vr: VrSupport,
+}
+
+/// `vr` in the manifest: how a built game goes about a VR headset as it
+/// starts. The player's `--vr` and `--no-vr` say otherwise for one run.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VrSupport {
+    /// Played on a monitor.
+    #[default]
+    Off,
+    /// Played in the headset when one is connected as the game starts, on
+    /// a monitor otherwise.
+    Optional,
+    /// Made for a headset: the game waits for one.
+    Required,
+}
+
+impl VrSupport {
+    pub const ALL: [VrSupport; 3] = [Self::Off, Self::Optional, Self::Required];
+
+    /// The name the editor's menus show.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Off => "Off",
+            Self::Optional => "Optional",
+            Self::Required => "Required",
+        }
+    }
+
+    /// What it means for a built game, in a sentence.
+    pub fn meaning(self) -> &'static str {
+        match self {
+            Self::Off => "Built games play on a monitor (--vr still plays them in a headset).",
+            Self::Optional => {
+                "Built games start in the VR headset when one is connected, and on a monitor \
+                 otherwise (--no-vr keeps them on the monitor)."
+            }
+            Self::Required => {
+                "Built games are made for a VR headset: they wait for one as they start \
+                 (--no-vr plays them on a monitor anyway)."
+            }
+        }
+    }
 }
 
 /// `steam` in the manifest: the game's Steam App ID (not a secret) and how
@@ -444,6 +490,16 @@ pub fn set_developer_console(folder: &Path, on: bool) -> Result<(), SaveError> {
 /// the ray traced look (`Manifest::ray_traced_by_default`).
 pub fn set_ray_traced_by_default(folder: &Path, on: bool) -> Result<(), SaveError> {
     update_manifest(folder, "ray_traced_by_default", serde_json::Value::Bool(on))
+}
+
+/// Stores whether built games are played in a VR headset
+/// (`Manifest::vr`). Off takes the key out again, so a project that never
+/// asked for a headset opens in engines from before the setting.
+pub fn set_vr_support(folder: &Path, vr: VrSupport) -> Result<(), SaveError> {
+    match serde_json::to_value(vr) {
+        Ok(value) if vr != VrSupport::Off => update_manifest(folder, "vr", value),
+        _ => remove_manifest_key(folder, "vr"),
+    }
 }
 
 /// Stores whether the project's picture is one the person chose
@@ -735,6 +791,7 @@ pub(crate) fn load_project_with(
                 chosen_picture: false,
                 multiplayer: Multiplayer::default(),
                 steam: None,
+                vr: VrSupport::Off,
             }
         }
     };

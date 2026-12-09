@@ -1,0 +1,25 @@
+/* The HUD: the orb count, the hint and, in a headset, the movement button. */
+
+.hud-orbs {
+    color: #a5f3fc;
+    font-size: 26px;
+    font-weight: bold;
+}
+
+.hud-hint {
+    color: #f3f4f6;
+    font-size: 15px;
+}
+
+.hud-button {
+    background-color: rgba(15, 15, 17, 0.94);
+    color: #f3f4f6;
+    font-size: 14px;
+    font-weight: 600;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 10px;
+}
+
+.hud-button:hover {
+    background-color: #2f6fed;
+}

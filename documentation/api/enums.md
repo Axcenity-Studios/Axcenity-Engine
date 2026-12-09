@@ -126,6 +126,42 @@ The choices of `Enum.DisplayMode`.
 
 Items: `Windowed`, `Fullscreen`, `Borderless`
 
+## Enum.XRMoveMode
+
+The choices of `Enum.XRMoveMode`.
+
+Items: `Teleport`, `Smooth`
+
+## Enum.XRTeleportStyle
+
+The choices of `Enum.XRTeleportStyle`.
+
+Items: `Blink`, `Dash`
+
+## Enum.XRMoveDirection
+
+The choices of `Enum.XRMoveDirection`.
+
+Items: `Head`, `Hand`
+
+## Enum.XRTurnMode
+
+The choices of `Enum.XRTurnMode`.
+
+Items: `Snap`, `Smooth`
+
+## Enum.XRVignette
+
+The choices of `Enum.XRVignette`.
+
+Items: `Off`, `Light`, `Strong`
+
+## Enum.XRHand
+
+The choices of `Enum.XRHand`.
+
+Items: `Left`, `Right`
+
 ## Enum.UserInputType
 
 The choices of `Enum.UserInputType`.
