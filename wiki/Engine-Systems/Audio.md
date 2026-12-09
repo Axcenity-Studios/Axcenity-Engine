@@ -35,7 +35,7 @@ flowchart LR
 
 ## Roll-off and occlusion (G8, PR #128)
 
-`Sound.RollOffMode` (`Inverse`, `Linear`, `LinearSquare`, `InverseTapered`; curve in `core/src/sound/spatial.rs`): the audio engine sets each spatial track's volume itself every frame, gliding over 60 ms. `SoundService.Occlusion`: `sim::Occlusion` casts rays from the listener to playing spatial Sounds in earshot, weighing each anchored solid part and Terrain in between by its material and thickness (`wall_weight`, up to 3 plain walls; 2026-12-06), at most 8 Sounds and 6 rays each per frame, and hands the result to `GameAudio::set_walls`; `muffle` takes fractional walls. The dedicated server skips it.
+`Sound.RollOffMode` (`Inverse`, `Linear`, `LinearSquare`, `InverseTapered`; curve in `core/src/sound/spatial.rs`): the audio engine sets each spatial track's volume itself every frame, gliding over 60 ms. `SoundService.Occlusion`: `sim::Occlusion` casts rays from the listener to playing spatial Sounds in earshot, weighing each anchored solid part and Terrain in between by its material and thickness (`wall_weight`, up to 3 plain walls; 2026-12-06), at most 8 Sounds and 6 rays each per frame, and hands the result to `GameAudio::set_walls`; `muffle` takes fractional walls. A character's parts never count (`occlusion::is_wall`, 2026-12-09): a controller anchors them, and in first person the camera is inside the player's own. The dedicated server skips it.
 
 ## Room reverb (2026-12-06)
 

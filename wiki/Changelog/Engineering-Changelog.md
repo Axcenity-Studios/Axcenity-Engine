@@ -11,6 +11,10 @@ tags: [history]
 
 Architecture-level changes, newest first. Not every commit: the ones that changed how the engine is built, how it performs, or a decision. Git history (`git log --first-parent origin/main`) and PR descriptions have the rest.
 
+## 2026-12-09
+
+- **A character is never a wall to sound** (`sim/src/occlusion.rs` `is_wall`, used by `walls_between` and by `acoustics::met`; found wiring the pistol showcase's sounds): a character controller anchors the parts it moves, so a character read as an anchored solid and counted as a wall, although the rule was always that loose parts and characters don't muffle. In first person the camera is inside the player's own character, so a Sound at the muzzle of a held pistol (not part of the character) was muffled by about 8 dB and lost its top end; a character standing between the camera and any sound muffled it, and one near the camera counted as a surface of the room's reverb. Parts of a Model with a Humanoid or a character controller are now passed by for occlusion and for the room's reverb, anchored or not.
+
 ## 2026-12-08
 
 - **A camera's roll is drawn** (`script/src/camera.rs` `CameraView::up`, `render_view`; `scene::CameraView::with_up`; first-person finding F3 from the weapons work: a body-camera view couldn't tilt, since only a camera's pitch and turn reached the picture): `workspace.CurrentCamera`'s `Orientation.Z` (or a rolled `Transform`) now turns the picture round the line of sight. The game's camera gives the draw list's `View::up` (the renderer already drew a rolled view for a headset's eye) in the player (`host_io.rs` `draw_scene`), the editor's Play (`viewport.rs`) and a movie's shots (`movie/job.rs`), and `ScreenPointToRay` and `WorldToScreenPoint` use the same up, so a tag set from a screen point stays on its part. A camera that isn't rolled draws exactly as before (`up` is `None`). Known limit: BillboardGuis and ProximityPrompts are placed for the level view. Tests `a_rolled_camera_tilts_the_picture_and_its_screen_points_and_rays_with_it` (script), `a_camera_scripts_roll_tilts_the_picture_that_is_drawn` (player). `docs/scripting/client-server.md`.
