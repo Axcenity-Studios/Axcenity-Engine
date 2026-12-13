@@ -20009,7 +20009,10 @@
   "defaults": {
     "items": [
       "axcenity/human-boxer-briefs"
-    ]
+    ],
+    "parameters": {
+      "hand_size": 0.94
+    }
   },
   "material_maps": [
     {

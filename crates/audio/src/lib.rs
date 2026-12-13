@@ -54,7 +54,7 @@ use kira::track::{
     MainTrackBuilder, SpatialTrackBuilder, SpatialTrackDistances, SpatialTrackHandle, TrackBuilder,
     TrackHandle,
 };
-use kira::{AudioManager, AudioManagerSettings, Decibels, DefaultBackend, Tween};
+use kira::{AudioManager, AudioManagerSettings, Decibels, DefaultBackend, StartTime, Tween};
 use thiserror::Error;
 
 use effects::{AddEffects, EffectChain, Level, Meter, ZoneReverb};
@@ -1492,10 +1492,13 @@ where
             return Ok(());
         }
         let gain = self.monitor.sound_gain(&self.groups, group);
+        // Heard when the sound gets here, dulled by the air it crossed.
+        let delay = mix::travel_time(distance);
         let data = self
             .sound_data(sound_id, assets)?
             .volume(decibels(volume * gain))
-            .playback_rate(speed.clamp(0.01, 20.0));
+            .playback_rate(speed.clamp(0.01, 20.0))
+            .start_time(StartTime::Delayed(Duration::from_secs_f64(delay)));
         let failed = |message: String| AudioError::Play {
             sound_id: sound_id.to_owned(),
             message,
@@ -1509,6 +1512,10 @@ where
             .attenuation_function(None)
             .volume(Decibels(amplitude_db(heard)))
             .spatialization_strength(SPATIALIZATION_STRENGTH);
+        let air = mix::air_cutoff(distance);
+        if air < mix::OPEN_CUTOFF {
+            builder.add_effect(FilterBuilder::new().mode(FilterMode::LowPass).cutoff(air));
+        }
         let zone = ZoneReverb::build(&mut builder, self.zone.reverb, self.zone.blend);
         let parent = group.and_then(|group| self.buses.get_mut(&group));
         let mut track = match parent {

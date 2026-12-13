@@ -234,7 +234,7 @@ fn a_change_hidden_by_the_level_is_counted_with_the_level_that_shows_it() {
 
 #[test]
 fn the_navigation_is_in_the_briefs_order_with_features_from_detailed() {
-    let (_, base) = human();
+    let (library, base) = human();
     let labels: Vec<&str> = Category::ALL.iter().map(|c| nav::label(*c)).collect();
     assert_eq!(
         labels,
@@ -249,7 +249,9 @@ fn the_navigation_is_in_the_briefs_order_with_features_from_detailed() {
             "Presets"
         ]
     );
-    let mut description = Description::new("x", DEFAULT_BASE);
+    // A new character: where the base starts one (its hand size).
+    let mut description =
+        axcenity_gameplay::description::default_description(&library, DEFAULT_BASE);
     description.parameters.insert("nose_scale_vert".into(), 0.4);
     description.parameters.insert("nose_hump".into(), 0.2);
     let face = nav::features(&base, &description, Category::Face, Level::Detailed);
@@ -301,6 +303,11 @@ fn the_navigation_is_in_the_briefs_order_with_features_from_detailed() {
     assert_eq!(body(Level::Advanced), body(Level::Detailed));
     assert_eq!(nav::changed(&base, &description, Category::Face), 2);
     assert_eq!(nav::changed(&base, &description, Category::Body), 0);
+    // A character saved before new ones started with average hands says
+    // nothing about its own, which are as modelled: one value away from
+    // where a new character starts.
+    let older = Description::new("older", DEFAULT_BASE);
+    assert_eq!(nav::changed(&base, &older, Category::Body), 1);
 }
 
 #[test]

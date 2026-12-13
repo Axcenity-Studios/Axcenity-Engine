@@ -419,6 +419,18 @@ fn pretty(value: &serde_json::Value) -> String {
 /// The default character's `CrouchSpeedScale`.
 const CROUCH_SPEED_SCALE: f64 = 0.25;
 
+/// The `HandSize` body slider a new default character's `Body` starts
+/// with. The body as modelled has large hands for its 1.75 m: 201 mm from
+/// the wrist to the middle fingertip and about 95 mm across the palm,
+/// where an adult's are about 190 mm and 87 mm on average. 0.94 brings
+/// them to 189 mm and 89 mm, so a held Tool sized like the real thing
+/// (a pistol's grip) sits in the hand as it would in a person's. The
+/// human base starts a described character at the same size (its
+/// manifest's `defaults.parameters.hand_size`; a test holds the two
+/// together). A character made before this has no attribute and keeps
+/// the hands as modelled.
+pub const DEFAULT_HAND_SIZE: f64 = 0.94;
+
 /// Builds the default character with no parent: a Model named Character,
 /// its feet at `position`, facing -Z (as characters do), holding the
 /// invisible `HumanoidRootPart`, the MeshPart `Body` welded to it (with an
@@ -526,6 +538,9 @@ pub fn default_character(world: &mut World, position: Vector3) -> InstanceId {
             )
             .expect("an Attachment takes attributes");
     }
+    world
+        .set_attribute(body, "HandSize", Some(Value::Number(DEFAULT_HAND_SIZE)))
+        .expect("a MeshPart takes attributes");
     model
 }
 

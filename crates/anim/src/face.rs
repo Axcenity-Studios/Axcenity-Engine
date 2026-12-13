@@ -7,7 +7,9 @@
 //! are bones when the model has them, found by name (`LeftEye`, `eye.L`,
 //! `rig:LeftEye`, `Jaw` …) or named by the profile: Eye_Look_* turn
 //! the eye bones (and then not the look shapes), and Jaw_Open, Jaw_Left
-//! and Jaw_Right turn the jaw bone as well as their shapes. Turns are
+//! and Jaw_Right turn the jaw bone as well as their shapes. Eyes turned by
+//! bones take their lids with them (the blink and wide shapes, by the
+//! profile's `lids_follow`), which a look shape does by itself. Turns are
 //! about the body's own axes (its left, up and forward, from the resting
 //! skeleton), within the profile's limits, on top of whatever the body's
 //! pose has the bone doing.
@@ -273,6 +275,10 @@ pub struct FaceRig {
     driven: Vec<bool>,
     jaw: Option<TurnedBone>,
     eyes: [Option<TurnedBone>; 2],
+    /// The controls that close each eye and open it wide, which follow
+    /// eyes that turn by bones ([`FaceRig::lids`]).
+    blinks: [usize; 2],
+    wides: [usize; 2],
     /// The body's left, up and forward, in the file's space.
     axes: Mat3,
     limits: FaceLimits,
@@ -287,6 +293,16 @@ const EYE_LOOK: [&str; 4] = [
     "Eye_Look_Left",
     "Eye_Look_Right",
 ];
+
+/// How far down the eyes look, in degrees, by the time a lid that goes
+/// with them has closed: an upper lid rides the eyeball, so the gap
+/// between the lids narrows as the eye turns down and is shut at about
+/// here (a person looking at their own hands, 25 degrees down, has the
+/// lids about two fifths closed).
+const LIDS_CLOSE_AT: f32 = 60.0;
+/// A lid lifts half as far for eyes looking up as it drops for eyes
+/// looking down: past that the white shows above the iris (a stare).
+const LIDS_LIFT: f32 = 0.5;
 
 impl FaceRig {
     /// Matches `profile` (called `name`) to `model`, saying what doesn't
@@ -405,6 +421,13 @@ impl FaceRig {
             }
         }
 
+        // A share, not degrees: held to 0 to 1 without a word.
+        limits.lids_follow = if limits.lids_follow.is_finite() {
+            limits.lids_follow.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+
         let has_eyes = eyes.iter().any(Option::is_some);
         let drives_shape =
             |control: &str| face_control(control).is_some_and(|i| !drives[i].is_empty());
@@ -444,12 +467,15 @@ impl FaceRig {
                 world[head].to_scale_rotation_translation().1.normalize(),
             ))
         });
+        let standard = |name: &str| face_control(name).expect("a standard control");
         let face = FaceRig {
             profile: name.to_owned(),
             drives,
             driven,
             jaw,
             eyes,
+            blinks: ["Blink_Left", "Blink_Right"].map(standard),
+            wides: ["Eye_Wide_Left", "Eye_Wide_Right"].map(standard),
             axes,
             limits,
             head,
@@ -484,11 +510,44 @@ impl FaceRig {
         self.eyes.iter().any(Option::is_some)
     }
 
+    /// How far the lids go with the eyes for `controls`: the share of a
+    /// blink the upper lids come down by (the eyes looking down), and the
+    /// share of a wide eye they lift by (looking up). Nothing unless the
+    /// eyes turn by bones: a look shape moves the lids itself, and a bone
+    /// only the eyeball, which left the lids open over eyes looking at the
+    /// floor (Paul, 2026-12-08, on a character watching its hands: "it
+    /// looks somewhat creepy primarily because there is no eyelid
+    /// movement").
+    pub fn lids(&self, controls: &[f32]) -> (f32, f32) {
+        if !self.eyes_turn() || self.limits.lids_follow <= 0.0 {
+            return (0.0, 0.0);
+        }
+        let value = |name: &str| {
+            face_control(name)
+                .and_then(|index| controls.get(index))
+                .map_or(0.0, |value| value.clamp(0.0, 1.0))
+        };
+        let down = self.limits.look_down * value("Eye_Look_Down")
+            - self.limits.look_up * value("Eye_Look_Up");
+        let share = self.limits.lids_follow * (down.abs() / LIDS_CLOSE_AT).min(1.0);
+        if down >= 0.0 {
+            (share, 0.0)
+        } else {
+            (0.0, share * LIDS_LIFT)
+        }
+    }
+
     /// The model's blend shape weights for `controls` (one value per
     /// standard control, 0 to 1), into `weights`: shapes no control drives
     /// keep the model's own values. With eye bones, Eye_Look_* turn the
-    /// bones and not the look shapes.
+    /// bones and not the look shapes, and the lids go with the eyes
+    /// ([`FaceRig::lids`]): toward a blink, or a wide eye, by what is left
+    /// of the way there, so a blink still closes the eye and no more.
     pub fn weights(&self, model: &Model, controls: &[f32], weights: &mut Vec<f32>) {
+        let (lower, lift) = self.lids(controls);
+        // A lid that goes with the eye stops where a blink would: at what
+        // a squint or a raised cheek has left open.
+        let room = crate::face_play::blink_room(controls);
         weights.clear();
         weights.extend(
             model
@@ -497,8 +556,14 @@ impl FaceRig {
                 .zip(&self.driven)
                 .map(|(target, &driven)| if driven { 0.0 } else { target.default_weight }),
         );
-        for ((control, drives), &value) in FACE_CONTROLS.iter().zip(&self.drives).zip(controls) {
-            let value = value.clamp(0.0, 1.0);
+        let controlled = FACE_CONTROLS.iter().zip(&self.drives).zip(controls);
+        for (index, ((control, drives), &value)) in controlled.enumerate() {
+            let mut value = value.clamp(0.0, 1.0);
+            if let Some(eye) = self.blinks.iter().position(|&blink| blink == index) {
+                value = value.max((value + (1.0 - value) * lower).min(room[eye]));
+            } else if self.wides.contains(&index) {
+                value += (1.0 - value) * lift;
+            }
             if value == 0.0 || (self.eyes_turn() && EYE_LOOK.contains(&control.name)) {
                 continue;
             }

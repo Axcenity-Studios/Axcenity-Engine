@@ -45,6 +45,7 @@ fn described_system_methods_are_the_installed_ones_and_exist() {
         &crate::GameplayService,
         &crate::FactionService,
         &crate::ItemService::default(),
+        &crate::FirearmService::default(),
     ]
     .iter()
     .flat_map(|system| system.methods(&lua).unwrap())
@@ -112,6 +113,7 @@ fn described_system_services_are_the_installed_ones_and_their_members_exist() {
         &crate::GameplayService,
         &crate::FactionService,
         &crate::ItemService::default(),
+        &crate::FirearmService::default(),
     ]
     .iter()
     .flat_map(|system| system.services().iter().copied())
@@ -141,7 +143,13 @@ fn described_system_services_are_the_installed_ones_and_their_members_exist() {
     }
     // Value types a system makes, with a sample of each.
     use axcenity_script::system::DESCRIBED_SYSTEM_TYPES;
-    let samples = [("Path", "game:GetService('PathService'):CreatePath()")];
+    let samples = [
+        ("Path", "game:GetService('PathService'):CreatePath()"),
+        (
+            "Recoil",
+            "game:GetService('FirearmService'):CreateRecoil({ Cartridge = '9x19mm', Mass = 0.9, Barrel = 0.114 })",
+        ),
+    ];
     for class in DESCRIBED_SYSTEM_TYPES {
         let (_, sample) = samples
             .iter()
@@ -192,6 +200,7 @@ fn described_system_fields_are_kept_and_read() {
         &crate::GameplayService,
         &crate::FactionService,
         &crate::ItemService::default(),
+        &crate::FirearmService::default(),
     ];
     let mut checks = vec![
         "local humanoid = Instance.new('Avatar')\nhumanoid.Parent = Instance.new('Model')"

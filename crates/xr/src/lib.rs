@@ -26,6 +26,7 @@
 //! The design and its phases: `docs/research/xr/README.md`.
 
 pub mod body;
+mod contact;
 pub mod controls;
 pub mod frame;
 pub mod hands;

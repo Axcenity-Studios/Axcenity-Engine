@@ -105,7 +105,7 @@ pub(super) fn features(
                     label: label.to_owned(),
                     changed: parameters
                         .iter()
-                        .filter(|p| value_of(description, Some(base), &p.id) != p.default)
+                        .filter(|p| value_of(description, Some(base), &p.id) != base.starting(p))
                         .count(),
                 })
         })
@@ -127,7 +127,7 @@ pub(super) fn changed(base: &BaseManifest, description: &Description, category: 
                 .any(|group| group.id == p.group && group.category == data)
         })
         .filter(|p| p.choices.is_empty())
-        .filter(|p| value_of(description, Some(base), &p.id) != p.default)
+        .filter(|p| value_of(description, Some(base), &p.id) != base.starting(p))
         .count();
     let materials = if data == axcenity_avatar::Category::Skin {
         base.materials

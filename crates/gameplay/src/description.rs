@@ -188,8 +188,10 @@ pub fn description_of(
     Ok(default_description(library, base))
 }
 
-/// A new character on the base model `base`: its default items, every
-/// parameter at its default.
+/// A new character on the base model `base`: its default items, and
+/// every parameter at its default but those the base starts a new
+/// character away from it (`Defaults::parameters`: the human base's hand
+/// size).
 pub fn default_description(library: &Library, base: &str) -> Description {
     let mut description = Description::new("New Character", base);
     if let Some(manifest) = library.base(base) {
@@ -199,6 +201,7 @@ pub fn default_description(library: &Library, base: &str) -> Description {
             .iter()
             .map(axcenity_avatar::WornItem::new)
             .collect();
+        description.parameters = manifest.defaults.parameters.clone();
     }
     description
 }

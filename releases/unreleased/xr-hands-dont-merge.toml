@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "animation"
+title = "Mocap: hands and fingers no longer pass through each other, and wrists turn naturally"
+details = "When your hands meet while recording with a VR headset (a clap, laced fingers, a two-handed grip), the character's fingers and palms now touch instead of sinking into each other, even where the headset can only guess at hidden fingers. Turning a palm forward or up turns the character's forearm and elbow with it instead of wringing the wrist."
+features = ["animation.clips"]
+fixes = []
+introduces_issues = []
+prs = [897]
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"

@@ -1,6 +1,7 @@
 //! Grip locks and filling in lost hands.
 
-use glam::{Quat, Vec3};
+use axcenity_assets::BoneTransform;
+use glam::{Mat3, Quat, Vec3};
 
 use crate::hands::{blend, finger_joints, fingers};
 use crate::tests::{busy_pose, solver};
@@ -415,5 +416,124 @@ fn the_figure_shows_the_character_upright_and_mirrored() {
             &picture.pixels,
         )
         .unwrap();
+    }
+}
+
+/// How far into each other `pose`'s hands sink at worst, as a share of
+/// the two capsules' radii (0 just touching or apart, 1 lines crossing):
+/// between the hands, and between neighbouring fingers of a hand.
+fn sinking(solver: &Solver, pose: &[BoneTransform]) -> (f32, f32) {
+    let world = solver.rig().world(pose);
+    let [left, right] = HandSide::BOTH.map(|side| solver.hand_capsules(&world, side));
+    let depth = |a: &crate::contact::Capsule, b: &crate::contact::Capsule, allowed: f32| {
+        let (pa, pb) = crate::contact::closest_points(a.from, a.to, b.from, b.to);
+        let radii = (a.radius + b.radius) * allowed;
+        ((radii - pa.distance(pb)) / radii).max(0.0)
+    };
+    let mut between: f32 = 0.0;
+    for a in &left {
+        for b in &right {
+            between = between.max(depth(a, b, 1.0));
+        }
+    }
+    let mut within: f32 = 0.0;
+    for hand in [&left, &right] {
+        for (i, a) in hand.iter().enumerate() {
+            for b in &hand[i + 1..] {
+                if let (
+                    crate::contact::Part::Finger { finger: fa, .. },
+                    crate::contact::Part::Finger { finger: fb, .. },
+                ) = (a.part, b.part)
+                    && fa.abs_diff(fb) == 1
+                {
+                    within = within.max(depth(a, b, 0.85));
+                }
+            }
+        }
+    }
+    (between, within)
+}
+
+/// Palms pressed together in front of the chest, fingers forward, the
+/// palms' middles `apart` metres apart (less than a palm's thickness
+/// sinks them into each other): the right hand is the left mirrored.
+fn palms_together(solver: &Solver, apart: f32) -> TrackedFrame {
+    let mut frame = synth::frame(solver, &solver.rest_pose(), 0.0);
+    let mut left = frame.hands[0].unwrap();
+    let wrist = left.position(HandJoint::Wrist);
+    let along = (left.position(HandJoint::MiddleProximal) - wrist).normalize();
+    let across = (left.position(HandJoint::IndexProximal)
+        - left.position(HandJoint::LittleProximal))
+    .normalize();
+    // Fingers forward (+Z), thumb up: the palm of the left hand then faces
+    // the right (-X).
+    let from = Mat3::from_cols(along, across, along.cross(across)).transpose();
+    let to = Mat3::from_cols(Vec3::Z, Vec3::Y, Vec3::Z.cross(Vec3::Y));
+    let turn = Quat::from_mat3(&(to * from)).normalize();
+    let goal = Vec3::new(0.0, 1.25, 0.25);
+    for joint in &mut left.joints {
+        joint.position = goal + turn * (joint.position - wrist);
+        joint.orientation = (turn * joint.orientation).normalize();
+    }
+    // The wrist sits half `apart` to the left (+X) of the body's middle.
+    for joint in &mut left.joints {
+        joint.position.x += apart / 2.0;
+    }
+    let mut right = left;
+    for joint in &mut right.joints {
+        joint.position.x = -joint.position.x;
+        let q = joint.orientation;
+        joint.orientation = Quat::from_xyzw(q.x, -q.y, -q.z, q.w);
+    }
+    frame.hands = [Some(left), Some(right)];
+    frame
+}
+
+#[test]
+fn hands_pushed_into_each_other_touch_instead_of_merging() {
+    let solver = solver();
+    let mut merging = solver.clone();
+    merging.set_keep_apart(false);
+    // Pressed together harder than palms can be: the tracking's guess
+    // when one hand hides the other.
+    let frame = palms_together(&solver, -0.01);
+    let solved = |solver: &Solver| {
+        let mut pose = solver.rest_pose();
+        solver.solve(&frame, &Calibration::IDENTITY, &mut pose);
+        pose
+    };
+    let (before, _) = sinking(&solver, &solved(&merging));
+    let (between, within) = sinking(&solver, &solved(&solver));
+    eprintln!("sinking before {before}, now between {between} within {within}");
+    assert!(before > 0.5, "the test hands should merge: {before}");
+    assert!(between < 0.15, "{before} -> {between}");
+    assert!(within < 0.15, "neighbours: {within}");
+
+    // Fingers laced: one hand half a finger higher, pushed through.
+    let mut laced = palms_together(&solver, -0.05);
+    for joint in &mut laced.hands[1].as_mut().unwrap().joints {
+        joint.position.y += 0.01;
+    }
+    let mut pose = solver.rest_pose();
+    solver.solve(&laced, &Calibration::IDENTITY, &mut pose);
+    let (between, within) = sinking(&solver, &pose);
+    eprintln!("laced: between {between} within {within}");
+    assert!(between < 0.15 && within < 0.15, "{between} {within}");
+}
+
+#[test]
+fn hands_apart_are_left_as_they_are() {
+    let solver = solver();
+    let mut merging = solver.clone();
+    merging.set_keep_apart(false);
+    let frame = synth::frame(&solver, &busy_pose(&solver, 1.0), 0.0);
+    let solved = |solver: &Solver| {
+        let mut pose = solver.rest_pose();
+        solver.solve(&frame, &Calibration::IDENTITY, &mut pose);
+        pose
+    };
+    let (kept, apart) = (solved(&solver), solved(&merging));
+    for (a, b) in kept.iter().zip(&apart) {
+        assert!(a.rotation.angle_between(b.rotation) < 0.01);
     }
 }

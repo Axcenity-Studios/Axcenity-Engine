@@ -187,13 +187,14 @@ pub const DESCRIBED_SYSTEM_SERVICES: &[&str] = &[
     "GameplayService",
     "FactionService",
     "ItemService",
+    "FirearmService",
 ];
 
 /// Value types the API definitions describe that game systems make (a
 /// PathService's `Path`), skipped and checked as
 /// [`DESCRIBED_SYSTEM_SERVICES`] are.
 #[doc(hidden)]
-pub const DESCRIBED_SYSTEM_TYPES: &[&str] = &["Path"];
+pub const DESCRIBED_SYSTEM_TYPES: &[&str] = &["Path", "Recoil"];
 
 /// Instance methods the API definitions describe that game systems add
 /// ([`GameSystem::methods`]), skipped and checked as
@@ -553,6 +554,21 @@ pub fn set_property(lua: &Lua, id: InstanceId, key: &str, value: mlua::Value) ->
 pub fn camera_yaw(lua: &Lua) -> Option<f32> {
     let camera = lua.app_data_ref::<crate::camera::Camera>()?;
     Some(camera.state.orientation.y.to_radians())
+}
+
+/// Where the camera is on `lua`'s side (`workspace.CurrentCamera`'s
+/// position), if it has one: where sounds are heard from.
+pub fn camera_position(lua: &Lua) -> Option<axcenity_core::Vector3> {
+    let camera = lua.app_data_ref::<crate::camera::Camera>()?;
+    Some(camera.state.position)
+}
+
+/// Asks the host to play a sound, as a Sound's `Play` does: hosts apply
+/// these after the script step.
+pub fn play_sound(lua: &Lua, action: axcenity_core::sound::SoundAction) {
+    if let Some(mut actions) = lua.app_data_mut::<crate::SoundActions>() {
+        actions.0.push(action);
+    }
 }
 
 /// The `Enum.HumanoidStateType` item named `name` (one of

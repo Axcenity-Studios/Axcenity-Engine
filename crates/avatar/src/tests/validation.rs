@@ -285,3 +285,42 @@ fn a_colour_map_with_mistakes_reports_each() {
         &["material_maps[0].colour_map", "leads out of the library"],
     );
 }
+
+/// A base's starting values are for parameters it has, inside their
+/// ranges; one is what a new character has and an editor resets to, and
+/// a parameter without one starts at its own default.
+#[test]
+fn a_bases_starting_values_are_checked_and_are_where_a_new_character_starts() {
+    let mut base = fixtures::base();
+    let height = base.parameter("height").unwrap().clone();
+    assert_eq!(base.starting(&height), height.default);
+    base.defaults.parameters.insert("height".to_owned(), 0.9);
+    assert_eq!(base.validate(), Vec::new());
+    assert_eq!(base.starting(&height), 0.9);
+    // What a description that leaves the value out means doesn't change.
+    let saved = crate::Description::new("Ada", "test/body");
+    assert_eq!(
+        crate::parameter_values(&base, &saved)["height"],
+        height.default
+    );
+    // And the manifest keeps it.
+    let read = crate::BaseManifest::from_json(&base.to_json()).unwrap();
+    assert_eq!(read.defaults.parameters["height"], 0.9);
+
+    base.defaults.parameters.insert("height".to_owned(), 9.0);
+    base.defaults.parameters.insert("wings".to_owned(), 1.0);
+    let problems: Vec<String> = base.validate().iter().map(ToString::to_string).collect();
+    assert_eq!(problems.len(), 2, "{problems:?}");
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.contains("outside `height`'s range")),
+        "{problems:?}"
+    );
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.contains("names no parameter `wings`")),
+        "{problems:?}"
+    );
+}
