@@ -1054,3 +1054,54 @@ fn the_starter_animations_play_on_the_human_bases_own_skeleton() {
         }
     }
 }
+
+/// A finger turns at its knuckle, which is inside the hand: about a
+/// quarter of the first finger bone lies under the skin of the palm, behind
+/// the web between the fingers. MakeHuman's skeleton has that joint at the
+/// web, which left the human base's fingers a third short of a hand of its
+/// size from knuckle to tip (the index 70 mm where a hand has 85 to 90), so
+/// a fist folded at the webs and a hand couldn't wrap what it held
+/// (`assets/characters/human/knuckles.py` moves the joints; Paul,
+/// 2026-12-08). A first bone as long as real is 1.5 to 2 times the middle
+/// one; with the joint at the web it was 1.1 to 1.4 times.
+#[test]
+fn the_human_bases_fingers_turn_at_the_knuckles() {
+    use axcenity_assets::{ModelFormat, Pick, load_models};
+    use std::path::Path;
+
+    let human = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/characters/human");
+    for file in ["HumanParts.glb", "Humanoid.glb"] {
+        let bytes = std::fs::read(human.join(file)).unwrap();
+        let picks = [Pick::Objects(vec!["AxcenityHuman/Body".to_owned()])];
+        let models = load_models(&bytes, Path::new("."), ModelFormat::Gltf, &picks).unwrap();
+        let rig = models[0].rig.clone().unwrap();
+        let length = |name: &str| {
+            let bone = rig
+                .bone(name)
+                .unwrap_or_else(|| panic!("{file} has {name}"));
+            rig.bones[bone].rest.translation.length()
+        };
+        for side in ["Left", "Right"] {
+            for finger in ["Index", "Middle", "Ring", "Little"] {
+                // A bone's place on its parent is its parent's length.
+                let first = length(&format!("{side}{finger}Intermediate"));
+                let middle = length(&format!("{side}{finger}Distal"));
+                assert!(
+                    first >= 1.5 * middle && first <= 2.1 * middle,
+                    "{file}: {side}{finger}'s first bone is {:.1} mm, its middle one {:.1} mm",
+                    first * 1000.0,
+                    middle * 1000.0
+                );
+            }
+            // And no further into the hand than a knuckle is: the index
+            // finger's first bone is about two fifths of the way from the
+            // wrist to its knuckle.
+            let palm = length(&format!("{side}IndexProximal"));
+            let first = length(&format!("{side}IndexIntermediate"));
+            assert!(
+                first > 0.35 * palm && first < 0.45 * palm,
+                "{file}: {side} {first} of {palm}"
+            );
+        }
+    }
+}

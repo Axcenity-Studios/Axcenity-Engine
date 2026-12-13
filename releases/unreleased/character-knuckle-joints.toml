@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "animation"
+title = "The default character's fingers bend at the knuckles"
+details = "The default character's fingers used to bend where they leave the palm, at the webs between them, so its fingers were about a third short from knuckle to tip and a fist or a grip folded in the wrong place. The four knuckle joints of each hand now sit inside the hand, where a real hand bends (the first finger bones are 10 to 13 mm longer), so fingers wrap further round what they hold and a fist folds along the palm's crease. The hand looks the same at rest, and the starter animations play as before. A hand pose you made on the old joints still plays, with the fingertips landing a little further round."
+features = []
+fixes = []
+introduces_issues = []
+prs = [894]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
