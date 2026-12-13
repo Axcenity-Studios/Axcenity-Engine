@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "gameplay"
+title = "Guns kick, fly and sound by their own numbers: FirearmService"
+details = "A new FirearmService works out how a gun moves when it fires from its cartridge, weight, barrel, bore height and action: the push of the bullet and powder gas, a pistol's slide running back against its spring and slamming home, and the shooter's arms and wrists taking it, with one hand or two. CreateRecoil gives a script the flip, kick, sideways turn and slide travel to pose the gun and camera with, and repeated shots add up. Cast flies a bullet with drag and real gravity to whatever it hits and says how fast it arrives and with how much energy. PlayShot plays a gunshot from close, middle and far recordings blended by distance. And every one-shot sound played at a place, footsteps included, now arrives after its distance at the speed of sound, duller the further it travelled."
+features = ["gameplay.framework", "audio.sound"]
+fixes = []
+introduces_issues = []
+prs = [896]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

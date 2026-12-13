@@ -142,6 +142,39 @@ pub fn absorption(material: Option<Material>) -> f32 {
 /// The low-pass cutoff of a Sound nothing is in front of: above hearing.
 pub const OPEN_CUTOFF: f64 = 20_000.0;
 
+/// Engine units per metre: the 1.75 m humanoid is 5 units tall.
+pub const UNITS_PER_METRE: f32 = 5.0 / 1.75;
+
+/// The speed of sound in air at 20 °C, in metres a second.
+pub const SPEED_OF_SOUND: f32 = 343.0;
+
+/// How long a sound takes to travel `distance` units through air, in
+/// seconds: a shot 100 m off is heard about 0.3 s after it's seen.
+pub fn travel_time(distance: f32) -> f64 {
+    if !distance.is_finite() || distance <= 0.0 {
+        return 0.0;
+    }
+    f64::from(distance / UNITS_PER_METRE / SPEED_OF_SOUND)
+}
+
+/// Air absorption, dB per metre per hertz², fitted to ISO 9613-1 at 20 °C
+/// and 70% humidity (about 0.1 dB/m at 8 kHz, 0.03 at 4 kHz): air takes
+/// out the highs roughly as the square of frequency.
+const AIR_ABSORPTION: f64 = 1.64e-9;
+
+/// The low-pass cutoff in hertz that the air between a sound and the
+/// listener, `distance` units apart, amounts to: where it has taken 3 dB
+/// off. [`OPEN_CUTOFF`] (nothing heard taken off) within about 4.5 m;
+/// about 4.3 kHz at 100 m and 1.9 kHz at 500 m, which is why a distant
+/// shot is a dull thump.
+pub fn air_cutoff(distance: f32) -> f64 {
+    if !distance.is_finite() || distance <= 0.0 {
+        return OPEN_CUTOFF;
+    }
+    let metres = f64::from(distance / UNITS_PER_METRE);
+    (3.0 / (AIR_ABSORPTION * metres)).sqrt().min(OPEN_CUTOFF)
+}
+
 /// Where a spatial Sound is heard from, in units: the nearest ancestor
 /// Part, MeshPart or Terrain, or the Sound's own `Position`.
 pub fn emitter_position(world: &World, sound: InstanceId) -> Vector3 {
@@ -306,5 +339,16 @@ mod tests {
             .unwrap();
         assert_eq!(emitter_part(&world, loose), None);
         assert_eq!(emitter_position(&world, loose), own);
+    }
+
+    #[test]
+    fn sound_takes_time_to_travel_and_the_air_dulls_it() {
+        let metres = |m: f32| m * UNITS_PER_METRE;
+        assert!((travel_time(metres(343.0)) - 1.0).abs() < 1e-6);
+        assert_eq!(travel_time(0.0), 0.0);
+        assert_eq!(air_cutoff(metres(3.0)), OPEN_CUTOFF);
+        let at_100 = air_cutoff(metres(100.0));
+        assert!((4_000.0..4_600.0).contains(&at_100), "{at_100}");
+        assert!(air_cutoff(metres(500.0)) < at_100);
     }
 }

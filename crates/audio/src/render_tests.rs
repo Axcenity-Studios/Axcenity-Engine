@@ -610,6 +610,50 @@ fn a_sound_played_at_a_place_fades_with_distance_follows_its_group_and_ends() {
     assert!(rms(&rig.play(0.25)) < 1e-4);
 }
 
+/// A gunshot 100 m off (`FirearmService:PlayShot`) is heard about 0.29 s
+/// after it's fired, and duller than one close by: the air takes the highs.
+#[test]
+fn a_far_sound_arrives_late_and_dulled_by_the_air() {
+    let mut rig = Rig::new();
+    rig.engine
+        .set_listener(Listener::from_view(Vector3::default(), Vector3::default()));
+    let metres = |m: f32| m * mix::UNITS_PER_METRE;
+    let shot = |rig: &mut Rig, at: f32| {
+        let action = SoundAction::PlayAt {
+            sound_id: NOISE.to_owned(),
+            position: Vector3::new(at, 0.0, 0.0),
+            volume: 1.0,
+            speed: 1.0,
+            min_distance: 5.0,
+            max_distance: 10_000.0,
+            group: None,
+        };
+        let (world, assets) = (&rig.world, &rig.assets);
+        rig.engine.apply(action, world, assets).unwrap();
+    };
+    shot(&mut rig, metres(2.0));
+    let close = rig.play(0.1);
+    let _ = rig.play(1.0);
+
+    shot(&mut rig, metres(100.0));
+    let heard = rig.play(0.5);
+    let first = heard
+        .iter()
+        .position(|s| s.abs() > 1e-5)
+        .unwrap_or(heard.len());
+    let arrived = first as f64 / f64::from(RATE);
+    assert!((0.27..0.31).contains(&arrived), "heard after {arrived} s");
+    let far = &heard[first..(first + RATE as usize / 10).min(heard.len())];
+    // Brightness for its loudness, as it's quieter far off too.
+    let tone = |x: &[f32]| brightness(x) / rms(x).max(1e-9);
+    assert!(
+        tone(far) < 0.8 * tone(&close),
+        "duller far off: {} vs {}",
+        tone(far),
+        tone(&close)
+    );
+}
+
 #[test]
 fn a_crowd_of_footsteps_keeps_only_the_newest_playing() {
     let mut rig = Rig::new();

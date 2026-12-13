@@ -270,6 +270,8 @@
     * [FactionService](api/types/FactionService.md)
     * [ItemService](api/types/ItemService.md)
     * [PathService](api/types/PathService.md)
+    * [FirearmService](api/types/FirearmService.md)
+    * [Recoil](api/types/Recoil.md)
     * [Path](api/types/Path.md)
     * [ConsoleService](api/types/ConsoleService.md)
     * [DataTable](api/types/DataTable.md)

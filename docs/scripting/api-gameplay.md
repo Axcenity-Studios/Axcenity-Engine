@@ -96,3 +96,43 @@ end
 ```
 
 ItemService keeps a ledger of what it gave and took (`ItemService::ledger` in Rust): the records held plus what destroyed containers took (`ItemStore::lost`) always equal given minus taken, which `items_tests.rs` checks over thousands of random operations. How records reach devices: [networking.md](../architecture/networking.md) ("Item records"). The example is `crates/samples/projects/items`: a `gear` and a `potions` items table, a hero's Backpack (8 slots, 20 weight) and Equipment (`Head, MainHand`) and a Public chest that start with their `StartingItems`; E at the chest takes everything, H drinks a potion (an ability that `Take`s one and heals by its `Heals` column) and G equips the gear, so the sword adds 5 Strength and is in hand from its Tool template, and the crown waits for Level 5. Its game tests cover stacking, splitting, a refused heavy give, equipment, dropping and picking up, and the chest's prompt. The UI's ItemGrids are above.
+
+## Firearms
+
+`game:GetService("FirearmService")`, on both sides (`crates/gameplay/src/firearm.rs` is the physics, with no Lua in it; `firearm_service.rs` the service). It works out how a gun moves when it fires, where its bullet goes and how its shot is heard, from the gun's own numbers, so a pistol, a magnum and a revolver each kick and sound like themselves without hand-tuned curves. It moves nothing by itself: a script reads the numbers and poses the gun, the arms and the camera.
+
+**A gun** is a table (lengths in metres, masses in kilograms, forces in newtons):
+
+| Key | Means |
+|---|---|
+| `Cartridge` | One of `GetCartridges()`: `9x19mm`, `.45 ACP`, `.50 AE`, `5.7x28mm`, `.357 Magnum`, `.38 Special`, `.380 ACP`, `.40 S&W`, `.44 Magnum`. Its bullet, powder, published velocity and test barrel, G1 ballistic coefficient and loudness. |
+| `Mass` | The loaded gun. |
+| `Barrel` | Barrel length; the velocity scales from the cartridge's test barrel by (length ratio)^0.15. `Velocity` sets it outright. |
+| `BoreHeight` | Bore axis above the top of the shooter's grip: the lever the push flips the gun by. 0.02 by default. |
+| `Action` | `Fixed` (revolver, the frame takes the push), `ShortRecoil` (slide and barrel recoil locked together, the barrel stops, the slide runs on), `Blowback`, `DelayedBlowback` (the slide alone), `Gas` (with `GasSlideShare`, the part of the push the slide takes). |
+| `SlideMass`, `BarrelMass`, `SpringPreload`, `SpringFull`, `Travel`, `UnlockTravel` | The slide: its mass, the barrel's, the recoil spring's force at rest and fully back, how far it runs back and how far before the barrel unlocks. Defaults fit a service pistol. |
+| `Hands` | `"Two"` (the default) or `"One"`: the shooter model the gun is held in. |
+
+**Recoil.** The push is the bullet's momentum plus the powder gas leaving at 1.5 times the bullet's speed (SAAMI's handgun factor), given the gun as its action passes it on: a revolver's frame all at once; a pistol's slide (and barrel, until it unlocks) back against the spring while cocking the hammer, then home stripping the next round (back in about 6 ms, home in 25 to 35 ms for a service pistol), the slide striking the frame at the end of its travel and slamming home, the gun taking each blow as it lands. The shooter is a damped spring along the bore (the arms: 2.5 kg at 4 Hz two-handed, 1.4 kg at 3 Hz one-handed) and a turning spring about the wrists (the flip), stepped every 20 microseconds over 0.6 s. A service 9 mm flips about 7° two-handed and peaks after 0.04 to 0.1 s; one hand flips it more than 1.4 times as far; a .50 AE about 25°.
+
+- `Simulate(gun)` returns a table: `Flip` and `FlipTime` (degrees, seconds to the peak), `Kick` and `KickTime` (metres back), `Dip` (degrees below the start as it settles), `SettleTime`, `UnlockTime`, `SlideBackTime`, `SlideHomeTime`, `SlideSpeed`, `PeakForce`, `Velocity`, `Energy`, `Impulse`, `FreeRecoilSpeed`, `FreeRecoilEnergy`, and `Pitch`, `Back` and `Slide` curves sampled every millisecond.
+- `CreateRecoil(gun)` returns a **Recoil**, the response worked out once and replayed: `Fire(scale?)` adds a shot (shots in quick succession add up, as a fast string of shots climbs), `Step(dt)` advances it, `Reset()`. Read after each step: `Pitch`, `Yaw`, `Roll` (degrees; each shot's sideways turn and roll vary at random by 0.08 and 0.16 of its flip), `Back` and `Up` (units), `Slide` (units the slide is back), `CameraPitch` and `CameraYaw` (the part of it a first-person camera should take: 0.16 and 0.3), `Moving` and `Stats` (the `Simulate` table).
+- `Cast(origin, direction, cartridge, params?)` flies a bullet from `origin` along `direction` (units) at the cartridge's velocity, with drag from its G1 coefficient and real gravity (9.81 m/s², not the Workspace's), in steps of 1/240 s, and returns the first `workspace:Raycast` hit with `Time`, `Speed` (units a second), `Energy` (joules), `Velocity` and `Travelled` added, or nil after 2 km. `cartridge` is a name or a gun table (its barrel sets the velocity). `params` are RaycastParams.
+- `PlayShot(folder, position, own?)` plays a gunshot at `position` from a Folder of Sounds named by distance: `shot_fp` (the shooter's own, played alone when `own` is true, from `position`, so it is heard on the gun: to the right of a first-person view, beside the character in third person), `shot_near` (to 15 m), `shot_mid` (from 40 m), `shot_far` (from 160 m), crossfaded between, a missing layer standing in for its neighbour. Each shot varies ±3 % in speed and ±1.5 dB, and reads each Sound's `Volume`, `PlaybackSpeed`, roll-off distances and `SoundGroup`. As every one-shot played at a place, it reaches the camera after its distance at the speed of sound, duller the further it is ([api-sound.md](api-sound.md#footsteps)).
+- `GetCartridge(name)` is the cartridge's numbers; `GetCartridges()` their names.
+
+```lua
+local Firearms = game:GetService("FirearmService")
+local gun = { Cartridge = "9x19mm", Mass = 0.905, Barrel = 0.114, BoreHeight = 0.019,
+	Action = "ShortRecoil", SlideMass = 0.31 }
+local recoil = Firearms:CreateRecoil(gun)
+-- on the trigger:
+recoil:Fire()
+Firearms:PlayShot(gunModel.Sounds, muzzle.WorldPosition, true)
+local hit = Firearms:Cast(muzzle.WorldPosition, muzzle.WorldTransform.LookVector, gun, params)
+-- every frame:
+recoil:Step(dt)
+grip.Transform = rest * Transform.Angles(math.rad(recoil.Pitch), math.rad(recoil.Yaw), 0) * Transform.new(0, 0, recoil.Back)
+```
+
+`cargo run -p axcenity-gameplay --example firearm_profile -- gun.json` prints a gun's numbers (ballistics, slide timing, both hands' curves at 120 Hz, downrange at 10, 25, 50 and 100 m) for an animator to key by. Tests: `crates/gameplay/src/firearm_tests.rs`.
