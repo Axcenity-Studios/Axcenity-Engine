@@ -19,7 +19,7 @@ use axcenity_core::sound::{Reverb, absorption};
 use axcenity_core::{ClassName, Value, Vector3, World};
 use axcenity_physics::QueryParams;
 
-use crate::occlusion::{anchored, cast_past_plants, wall_of};
+use crate::occlusion::{cast_past_plants, is_wall, wall_of};
 
 /// The ways the rays go: along each axis and toward each corner of a cube.
 pub const WAYS: usize = 14;
@@ -271,7 +271,7 @@ fn met(world: &World, assets: &Assets, from: Vector3, way: Vector3) -> Option<(f
     let reach = Vector3::new(way.x * REACH, way.y * REACH, way.z * REACH);
     for _ in 0..3 {
         let hit = cast_past_plants(world, assets, from, reach, &params)?;
-        if anchored(world, hit.instance) {
+        if is_wall(world, hit.instance) {
             let (material, _) = wall_of(world, hit.instance);
             return Some((hit.distance, absorption(material)));
         }

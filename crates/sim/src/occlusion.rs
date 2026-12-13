@@ -103,8 +103,8 @@ fn in_earshot(
 /// How many plain walls the anchored, solid parts a ray from `listener`
 /// to `at` passes through count as (up to [`MAX_WALLS`] parts, each by its
 /// material and thickness), and the rays it took. The Sound's own object is
-/// passed by, and so are loose parts, which move: a character walking
-/// past shouldn't muffle the music.
+/// passed by, and so are loose parts, which move, and characters
+/// ([`is_wall`]): a character walking past shouldn't muffle the music.
 fn walls_between(
     world: &World,
     assets: &Assets,
@@ -126,7 +126,7 @@ fn walls_between(
         let Some(hit) = cast_past_plants(world, assets, listener, direction, &params) else {
             break;
         };
-        if anchored(world, hit.instance) {
+        if is_wall(world, hit.instance) {
             parts += 1;
             let (material, thickness) = wall_of(world, hit.instance);
             walls += wall_weight(material, thickness);
@@ -227,7 +227,39 @@ fn between(from: Vector3, to: Vector3) -> Vector3 {
     Vector3::new(to.x - from.x, to.y - from.y, to.z - from.z)
 }
 
-pub(crate) fn anchored(world: &World, part: InstanceId) -> bool {
+/// Whether `part` is a wall to sound: anchored (or terrain) and not part
+/// of a character. A character controller anchors the parts it moves, so
+/// a character reads as anchored while it walks about; it never muffles
+/// or echoes, and least of all the listener's own, which the camera is
+/// inside of in first person (found building the pistol showcase,
+/// 2026-12-09: the player's own shot at the muzzle was muffled by the
+/// player's body).
+pub(crate) fn is_wall(world: &World, part: InstanceId) -> bool {
+    anchored(world, part) && !in_a_character(world, part)
+}
+
+/// Whether `part` belongs to a character: it is, or is inside, a Model
+/// that has a Humanoid or a character controller.
+fn in_a_character(world: &World, part: InstanceId) -> bool {
+    let mut at = Some(part);
+    while let Some(id) = at {
+        let Some(instance) = world.get(id) else {
+            return false;
+        };
+        let is_character = instance.children().iter().any(|&child| {
+            world.get(child).is_some_and(|child| {
+                child.class() == ClassName::Humanoid || child.class().is_character_controller()
+            })
+        });
+        if is_character {
+            return true;
+        }
+        at = instance.parent();
+    }
+    false
+}
+
+fn anchored(world: &World, part: InstanceId) -> bool {
     world
         .get(part)
         .is_some_and(|instance| instance.property("Anchored") == Some(&Value::Bool(true)))
@@ -335,6 +367,45 @@ mod tests {
             .unwrap();
         let mut occlusion = Occlusion::default();
         assert_eq!(scene.walls(&mut occlusion, sound), Some(0.0));
+    }
+
+    /// A character whose controller anchors its parts, as a moving
+    /// character's are: a Model with a Humanoid.
+    fn character(scene: &mut Scene, x: f32) -> InstanceId {
+        let body = scene.part(Vector3::new(x, 0.0, 0.0), Vector3::new(2.0, 5.0, 2.0), true);
+        let world = &mut scene.world;
+        let model = world.create(ClassName::Model).unwrap();
+        world.set_parent(model, Some(world.workspace())).unwrap();
+        let humanoid = world.create(ClassName::Humanoid).unwrap();
+        world.set_parent(humanoid, Some(model)).unwrap();
+        world.set_parent(body, Some(model)).unwrap();
+        model
+    }
+
+    /// The pistol showcase, 2026-12-09: a controller anchors its
+    /// character's parts, and the player's own shot, a Sound at the muzzle
+    /// of a pistol that isn't part of the character, was muffled by the
+    /// player's own body round the camera.
+    #[test]
+    fn a_character_is_no_wall_even_with_its_parts_anchored() {
+        let mut scene = Scene::new();
+        let sound = scene.sound(40.0);
+        // Another character between, and the listener's own round it.
+        character(&mut scene, 10.0);
+        character(&mut scene, 0.5);
+        let mut occlusion = Occlusion::default();
+        assert_eq!(scene.walls(&mut occlusion, sound), Some(0.0));
+        // A wall behind them still counts.
+        scene.wall(20.0);
+        assert_eq!(scene.walls(&mut occlusion, sound), Some(1.0));
+        // The same body outside a character is a wall.
+        scene.part(
+            Vector3::new(30.0, 0.0, 0.0),
+            Vector3::new(2.0, 5.0, 2.0),
+            true,
+        );
+        let with_a_block = scene.walls(&mut occlusion, sound).unwrap();
+        assert!(with_a_block > 1.0, "{with_a_block}");
     }
 
     #[test]
