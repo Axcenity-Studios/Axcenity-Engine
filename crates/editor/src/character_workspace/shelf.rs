@@ -128,7 +128,7 @@ pub fn overview(description: &Description, library: &Library) -> Overview {
             .unwrap_or(parameter.default);
         match parameter.nearest_choice(value) {
             Some(choice) => body.push(choice.label.clone()),
-            None if (value - parameter.default).abs() > 1e-3 => set += 1,
+            None if (value - base.starting(parameter)).abs() > 1e-3 => set += 1,
             None => {}
         }
     }

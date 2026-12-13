@@ -78,7 +78,8 @@ pub fn add_game_character_library(
 }
 
 /// The default game character's description: the human base's default
-/// character (its default items, every parameter at its default) in
+/// character (its default items and starting values, every other
+/// parameter at its default) in
 /// [`DEFAULT_GAME_OUTFIT`], named `Character`. `None` when `library`
 /// hasn't the base.
 pub fn game_character_description(library: &Library) -> Option<Description> {
@@ -96,6 +97,7 @@ pub fn game_character_description(library: &Library) -> Option<Description> {
         )
         .map(WornItem::new)
         .collect();
+    description.parameters = base.defaults.parameters.clone();
     Some(description)
 }
 
@@ -272,6 +274,53 @@ mod tests {
         assert_eq!(
             world.get(body).unwrap().property("MeshId"),
             Some(&Value::String(DEFAULT_HUMANOID_MODEL_PATH.to_owned()))
+        );
+        let _ = fs::remove_dir_all(&folder);
+    }
+
+    /// A new default character has average-size hands, bare or
+    /// described, and a character saved before (nothing about its hands
+    /// in its description) keeps the hands as modelled.
+    #[test]
+    fn a_new_default_character_has_average_hands_and_an_older_one_keeps_its_own() {
+        let mut world = World::new();
+        let character = default_character(&mut world, Vector3::default());
+        let body = world.find_first_child(character, "Body").unwrap();
+        assert_eq!(
+            world.get(body).unwrap().attribute("HandSize"),
+            Some(&Value::Number(crate::DEFAULT_HAND_SIZE))
+        );
+
+        let (library, _, _) = Library::read(&shipped());
+        let hands = |description: &Description| {
+            axcenity_avatar::resolve(&library, description)
+                .unwrap()
+                .attributes["HandSize"]
+        };
+        let new = game_character_description(&library).unwrap();
+        assert!(
+            (f64::from(hands(&new)) - crate::DEFAULT_HAND_SIZE).abs() < 1e-6,
+            "{}",
+            hands(&new)
+        );
+        let older = Description::new("Older", DEFAULT_GAME_BASE);
+        assert_eq!(hands(&older), 1.0);
+
+        // The prefab a new project's players are copies of holds both.
+        let folder = temp("average-hands");
+        add_default_game_character(&folder, Some(&shipped())).unwrap();
+        let (world, character) = prefab(&folder);
+        let body = world.find_first_child(character, "Body").unwrap();
+        assert_eq!(
+            world.get(body).unwrap().attribute("HandSize"),
+            Some(&Value::Number(crate::DEFAULT_HAND_SIZE))
+        );
+        let kept = kept_description(&world, character).unwrap();
+        let data = world.get(kept).unwrap().property("Data").unwrap();
+        let kept = Description::from_json(data.as_str().unwrap()).unwrap();
+        assert_eq!(
+            kept.parameters.get("hand_size"),
+            new.parameters.get("hand_size")
         );
         let _ = fs::remove_dir_all(&folder);
     }

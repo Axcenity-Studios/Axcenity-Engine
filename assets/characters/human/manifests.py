@@ -87,6 +87,13 @@ PROPORTIONS = [
     ("hand_size", "Hand size", "HandSize", (0.85, 1.15), "advanced", "How large the hands are for the body."),
     ("foot_size", "Foot size", "FootSize", (0.9, 1.15), "advanced", "How large the feet are for the body."),
 ]
+# What a new character starts with away from a slider's own default. The
+# hands as MakeHuman models them are large for the body (201 mm from the
+# wrist to the middle fingertip at 1.75 m, where an adult's are about
+# 190 mm on average), so a new character's start at 0.94. A slider's own
+# default stays 1: a description that leaves it out means that, and the
+# characters saved before 2026-12-08 keep their hands.
+START_VALUES = {"hand_size": 0.94}
 MATERIAL_SHADING = {"Skin": "skin", "Eyes": "standard", "Teeth": "standard", "Tongue": "standard",
                     "Brows": "hair", "Lashes": "hair"}
 # The values of its shading model a slot offers a person. The skin: its
@@ -246,7 +253,7 @@ def base_manifest(data):
                        **({"values": MATERIAL_VALUES[name]} if name in MATERIAL_VALUES else {})}
                       for name in sorted(data["materials"])],
         "face": {"profile": "axcenity", "eye_bones": ["LeftEye", "RightEye"], "jaw_bone": "Jaw"},
-        "defaults": {"items": MALE_WEARS},
+        "defaults": {"items": MALE_WEARS, "parameters": START_VALUES},
         **({"material_maps": skins["maps"]} if skins.get("maps") else {}),
         **({"features": body.get("features", []) + face.get("features", [])}
            if body.get("features") or face.get("features") else {}),
