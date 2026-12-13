@@ -117,6 +117,120 @@ fn the_profile_naming_the_most_shapes_is_chosen_unless_one_is_named() {
     assert_eq!(choose_face_profile(&bare, &none, "").unwrap().0, "axcenity");
 }
 
+/// A head with eye bones and the lids' shapes under the standard names,
+/// with or without look shapes.
+fn lidded_head(look_shapes: bool, eye_bones: bool) -> (Model, FaceProfile) {
+    let mut model = head(Quat::IDENTITY);
+    let mut shapes = vec![
+        "Blink_Left",
+        "Blink_Right",
+        "Eye_Wide_Left",
+        "Eye_Wide_Right",
+    ];
+    if look_shapes {
+        shapes.extend(["Eye_Look_Down", "Eye_Look_Up"]);
+    }
+    model.morph_targets = shapes
+        .into_iter()
+        .map(|name| MorphTarget {
+            name: name.into(),
+            default_weight: 0.0,
+        })
+        .collect();
+    if !eye_bones {
+        let mut rig = (**model.rig.as_ref().unwrap()).clone();
+        rig.bones.truncate(2);
+        model.rig = Some(Arc::new(rig));
+    }
+    (model, built_in_face_profile("axcenity").unwrap())
+}
+
+/// Eyes turned by bones take their lids with them (Paul, 2026-12-08: a
+/// character looking down at its hands with its lids wide open "looks
+/// somewhat creepy primarily because there is no eyelid movement"). A
+/// bone turns only the eyeball, so the face rig lowers the upper lids by
+/// the blink shapes as the eyes look down and lifts them by the wide
+/// shapes as they look up.
+#[test]
+fn the_lids_go_with_eyes_that_turn_by_bones() {
+    let (model, profile) = lidded_head(false, true);
+    let (face, _) = FaceRig::bind(&model, "axcenity", &profile);
+    let weights = |face: &FaceRig, model: &Model, set: &[(&str, f32)]| {
+        let mut weights = Vec::new();
+        face.weights(model, &controls(set), &mut weights);
+        weights
+    };
+    // [Blink_Left, Blink_Right, Eye_Wide_Left, Eye_Wide_Right]
+    assert_eq!(weights(&face, &model, &[]), [0.0; 4], "looking ahead");
+    // All the way down is 20 degrees: a third of the way to closed.
+    let down = weights(&face, &model, &[("Eye_Look_Down", 1.0)]);
+    assert!((down[0] - 20.0 / 60.0).abs() < 1e-6, "{down:?}");
+    assert_eq!(down[0], down[1], "both lids");
+    assert_eq!(down[2..], [0.0, 0.0]);
+    let half = weights(&face, &model, &[("Eye_Look_Down", 0.5)]);
+    assert!((half[0] - 10.0 / 60.0).abs() < 1e-6, "it goes with the eye");
+    // Up is 25 degrees, and the lids lift half as far as they drop.
+    let up = weights(&face, &model, &[("Eye_Look_Up", 1.0)]);
+    assert!((up[2] - 0.5 * 25.0 / 60.0).abs() < 1e-6, "{up:?}");
+    assert_eq!(up[..2], [0.0, 0.0]);
+    assert_eq!(up[2], up[3]);
+    // Sideways moves no lid.
+    assert_eq!(weights(&face, &model, &[("Eye_Look_Left", 1.0)]), [0.0; 4]);
+    // A blink still closes the eye, and no further; a half blink closes
+    // what the look left open by half.
+    let blink = weights(
+        &face,
+        &model,
+        &[
+            ("Eye_Look_Down", 1.0),
+            ("Blink_Left", 1.0),
+            ("Blink_Right", 0.5),
+        ],
+    );
+    assert_eq!(blink[0], 1.0);
+    assert!((blink[1] - (0.5 + 0.5 / 3.0)).abs() < 1e-6, "{blink:?}");
+
+    // The lid stops where a blink would: an eye already closed by
+    // Eye_Closed has nothing left for it, and a squint leaves 29%.
+    let closed = weights(
+        &face,
+        &model,
+        &[
+            ("Eye_Look_Down", 1.0),
+            ("Eye_Closed_Left", 1.0),
+            ("Eye_Squint_Right", 1.0),
+        ],
+    );
+    assert_eq!(closed[0], 0.0, "{closed:?}");
+    assert!((closed[1] - 0.29).abs() < 1e-6, "{closed:?}");
+
+    // A profile can turn it off, or down; a value that is no share is held
+    // to one.
+    for (follow, expected) in [
+        (0.0, 0.0),
+        (0.5, 1.0 / 6.0),
+        (7.0, 1.0 / 3.0),
+        (f32::NAN, 0.0),
+    ] {
+        let mut own = profile.clone();
+        own.limits.lids_follow = follow;
+        let (face, _) = FaceRig::bind(&model, "own", &own);
+        let down = weights(&face, &model, &[("Eye_Look_Down", 1.0)]);
+        assert!((down[0] - expected).abs() < 1e-6, "{follow}: {down:?}");
+    }
+    let read = FaceProfile::from_json(r#"{ "format_version": 1, "limits": { "lids_follow": 0 } }"#);
+    assert_eq!(read.unwrap().limits.lids_follow, 0.0);
+    assert_eq!(profile.limits.lids_follow, 1.0, "on unless a profile says");
+
+    // Eyes that look by shapes are left to their shapes, which move the
+    // lids as their author made them.
+    let (model, profile) = lidded_head(true, false);
+    let (face, _) = FaceRig::bind(&model, "axcenity", &profile);
+    let down = weights(&face, &model, &[("Eye_Look_Down", 1.0)]);
+    assert_eq!(down, [0.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
+    assert_eq!(face.lids(&controls(&[("Eye_Look_Down", 1.0)])), (0.0, 0.0));
+}
+
 #[test]
 fn controls_set_the_shapes_they_drive_and_leave_the_others_as_the_file_has_them() {
     let model = head(Quat::IDENTITY);

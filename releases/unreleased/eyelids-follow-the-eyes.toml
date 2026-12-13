@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "animation"
+title = "Eyelids go with the eyes"
+details = "On a character whose eyes are bones (the default character among them), looking down used to turn only the eyeballs: the lids stayed wide open over eyes aimed at the floor, which read as a stare. The upper lids now come down as the eyes look down and lift a little as they look up, whatever moves the eyes: a clip, a script setting Eye_Look_Down, or the gaze following the camera or a target. A blink still closes the eye fully and no further. A face profile's limits can turn it down or off with lids_follow (0 to 1), also on Character Studio's face rig page as Lids follow the eyes."
+features = []
+fixes = []
+introduces_issues = []
+prs = [895]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
