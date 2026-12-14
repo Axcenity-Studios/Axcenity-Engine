@@ -679,6 +679,80 @@ fn leaf_litter_lies_on_the_ground_and_snow_covers_it() {
     );
 }
 
+/// Fallen leaves lie scattered, not in rows: seen from straight above,
+/// how much of each column and each row of the picture is leaf doesn't rise
+/// and fall with a beat. Until 2026-12-14 a leaf lay near the middle of each
+/// cell of one square grid, and a strewn road looked like dotted paper (the
+/// owner's Overgrown Street in autumn).
+#[test]
+fn fallen_leaves_lie_scattered_not_in_rows() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    const SIDE: usize = 256;
+    let mut renderer = TextureRenderer::new(&device, &queue, SIDE as u32, SIDE as u32);
+    let open = |_x: f32| [-1.0e9, 0.0, 0.0, 0.0];
+    let mut list = terrain_ground_with(open);
+    // Near enough that single leaves are drawn (not their far average),
+    // and a few pixels each.
+    list.camera.position = Vec3::new(0.0, 11.0, 0.01);
+    renderer.render(&list).unwrap();
+    let bare = renderer.read_pixels();
+    list.season.litter = 0.4;
+    list.season.litter_fresh = 1.0;
+    renderer.render(&list).unwrap();
+    let littered = renderer.read_pixels();
+    super::card_set::evidence("leaf-litter", &littered, SIDE as u32, SIDE as u32);
+    // A leaf is where the ground has changed.
+    let leaf: Vec<bool> = bare
+        .chunks(4)
+        .zip(littered.chunks(4))
+        .map(|(a, b)| (0..3).any(|c| a[c].abs_diff(b[c]) > 12))
+        .collect();
+    let share = leaf.iter().filter(|&&l| l).count() as f32 / leaf.len() as f32;
+    assert!(
+        (0.03..0.6).contains(&share),
+        "some of the ground is leaves and some bare: {share}"
+    );
+    // The strongest beat in how full the columns (or rows) are: how alike
+    // the profile is to itself moved along, over moves longer than a leaf.
+    let beat = |profile: Vec<f32>| -> f32 {
+        let mean = profile.iter().sum::<f32>() / profile.len() as f32;
+        let centred: Vec<f32> = profile.iter().map(|v| v - mean).collect();
+        let power: f32 = centred.iter().map(|v| v * v).sum::<f32>() / centred.len() as f32;
+        (20..80)
+            .map(|lag| {
+                let pairs = centred.len() - lag;
+                let sum: f32 = (0..pairs).map(|i| centred[i] * centred[i + lag]).sum();
+                (sum / pairs as f32 / power.max(1e-9)).abs()
+            })
+            .fold(0.0, f32::max)
+    };
+    // The broad drifts (thicker here, thinner there) aren't a beat: take
+    // each column against the average of those around it.
+    let detail = |profile: Vec<f32>| -> Vec<f32> {
+        (0..profile.len())
+            .map(|i| {
+                let from = i.saturating_sub(24);
+                let to = (i + 25).min(profile.len());
+                profile[i] - profile[from..to].iter().sum::<f32>() / (to - from) as f32
+            })
+            .collect()
+    };
+    let columns: Vec<f32> = (0..SIDE)
+        .map(|x| (0..SIDE).filter(|y| leaf[y * SIDE + x]).count() as f32)
+        .collect();
+    let rows: Vec<f32> = (0..SIDE)
+        .map(|y| (0..SIDE).filter(|x| leaf[y * SIDE + x]).count() as f32)
+        .collect();
+    let strongest = beat(detail(columns)).max(beat(detail(rows)));
+    assert!(
+        strongest < 0.45,
+        "leaves don't lie in rows: a beat of {strongest}"
+    );
+}
+
 /// On the ground (a terrain), the bare ground between the patches of snow
 /// under a crown is winter ground: dark mud and dead leaves, browner than
 /// the grey-green ground is without snow. In the open it's snow.

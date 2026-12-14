@@ -2753,18 +2753,101 @@ fn weathered(
 
 // Fallen leaves (`frame.climate.z`, a Climate's or a Season's LeafLitter):
 // the colours they lie in, bright (yellow, orange, red) while fresh and
-// `WINTER_LITTER` brown once old, how rough they are, how far a leaf is
-// across (units), and the distance over which the single leaves blend into
-// their average so far ground doesn't shimmer.
+// `WINTER_LITTER` brown once old, how rough they are, and the distance over
+// which the single leaves blend into their average so far ground doesn't
+// shimmer. They lie in three scatterings (`LITTER_LAYERS`: how far a cell of
+// each is across, in units, and the way its cells are turned), a leaf at
+// most `LITTER_LONG` of a cell from its middle to its tip.
 const LITTER_YELLOW: vec3<f32> = vec3<f32>(0.52, 0.36, 0.06);
 const LITTER_ORANGE: vec3<f32> = vec3<f32>(0.5, 0.2, 0.04);
 const LITTER_RED: vec3<f32> = vec3<f32>(0.34, 0.07, 0.03);
 const LITTER_ROUGHNESS: f32 = 0.75;
-const LITTER_LEAF: f32 = 0.33;
 const LITTER_BLEND: vec2<f32> = vec2<f32>(15.0, 50.0);
+const LITTER_LONG: f32 = 0.48;
+const LITTER_EDGE: f32 = 0.18;
+// Leaves lie in heaps: the least and most of its place's share a leaf's
+// chance is, by a noise a little over half a unit across.
+const LITTER_HEAPED: vec2<f32> = vec2<f32>(0.4, 1.6);
+// The share of a cell a leaf covers, on average over the sizes and shapes
+// `litter_layer` gives them: what far ground, which draws no single leaves,
+// takes the litter to cover, so it's as thick there as near.
+const LITTER_LEAF_AREA: f32 = 0.26;
+
+// Four numbers from 0 to 1 for each cell (a hash).
+fn litter_hash(cell: vec2<f32>) -> vec4<f32> {
+    var p = fract(cell.xyxy * vec4<f32>(0.1031, 0.1030, 0.0973, 0.1099));
+    p += dot(p, p.wzxy + 33.33);
+    return fract((p.xxyz + p.yzzw) * p.zywx);
+}
+
+// The leaf on top at a point: how much of the point it covers, how strongly
+// it claims the point over the leaves under it, the two numbers its colour
+// is picked by, and how bright it is there.
+struct LitterLeaf {
+    cover: f32,
+    claim: f32,
+    tint: vec2<f32>,
+    shade: f32,
+}
+
+// One scattering of leaves laid over `under`: cells `across` units wide,
+// turned by `turn`, a leaf in each with a chance of `share`. A leaf lies
+// anywhere in its cell, any way round, in its own size and width, so no two
+// cells look alike and no rows show: until 2026-12-14 every leaf was the
+// same oval within 0.15 of the middle of a cell of one square grid, and a
+// road strewn with them was a sheet of dotted paper. A leaf reaches into the
+// cells beside its own, so the four cells nearest the point are looked at.
+fn litter_layer(place: vec2<f32>, across: f32, turn: f32, share: f32, under: LitterLeaf)
+    -> LitterLeaf {
+    var out = under;
+    let c = cos(turn);
+    let s = sin(turn);
+    let cells = vec2<f32>(c * place.x + s * place.y, c * place.y - s * place.x) / across
+        + turn * 17.0;
+    let first = floor(cells - 0.5);
+    for (var i = 0; i < 4; i++) {
+        let cell = first + vec2<f32>(f32(i & 1), f32(i >> 1u));
+        let a = litter_hash(cell + turn * 7.0);
+        if a.x >= share * LITTER_HEAPED.y {
+            continue;
+        }
+        // Leaves lie in small heaps, a few together and a gap: a leaf's
+        // chance is by where its own middle lies, so it's whole or not there.
+        let middle = cell + a.yz;
+        let lies = (middle - turn * 17.0) * across;
+        let heap = cloud_noise2(vec2<f32>(c * lies.x - s * lies.y, c * lies.y + s * lies.x)
+            * 1.7 + 23.0);
+        let there = smoothstep(0.0, 0.04,
+            share * mix(LITTER_HEAPED.x, LITTER_HEAPED.y, heap) - a.x);
+        if there <= 0.0 {
+            continue;
+        }
+        let b = litter_hash(cell + 61.0 + turn * 3.0);
+        let off_middle = cells - middle;
+        let way = a.w * 6.2831853;
+        let along = vec2<f32>(cos(way) * off_middle.x + sin(way) * off_middle.y,
+            cos(way) * off_middle.y - sin(way) * off_middle.x);
+        let half_long = LITTER_LONG * (0.7 + 0.3 * b.x);
+        let half_wide = half_long * (0.5 + 0.3 * b.y);
+        // Two arcs that meet in a point at each end.
+        let reach = along.x / half_long;
+        let off = abs(along.y) / half_wide;
+        let cover = there * (1.0 - smoothstep(1.0 - LITTER_EDGE, 1.0, off + reach * reach));
+        let claim = cover * (0.5 + b.z);
+        if claim > out.claim {
+            // Darker along its midrib, one half tipped a little to the light.
+            let rib = 1.0 - 0.22 * (1.0 - smoothstep(0.0, 0.14, off));
+            out.claim = claim;
+            out.tint = vec2<f32>(b.w, fract(a.x * 37.0 + b.x * 11.0));
+            out.shade = (0.82 + 0.36 * b.z) * rib * (1.0 + 0.07 * sign(along.y));
+        }
+        out.cover = max(out.cover, cover);
+    }
+    return out;
+}
 
 // The ground's colour (rgb) and roughness (w) with the fallen leaves on it:
-// single leaves, each its own way round and colour, gathered thicker in
+// single leaves, each its own way round, size and colour, gathered thicker in
 // drifts and under crowns (the weather field's canopy) and none under a
 // roof. Only on ground facing up (`up`, its normal's height); the weather
 // after it wets them and the snow covers them.
@@ -2782,30 +2865,35 @@ fn leaf_litter(world_position: vec3<f32>, up: f32, base_color: vec3<f32>, roughn
     if here <= 0.001 {
         return vec4<f32>(base_color, roughness);
     }
-    // A leaf a cell, there by the share the litter covers.
-    let cells = place / LITTER_LEAF;
-    let cell = floor(cells);
-    let pick = vec4<f32>(cloud_hash2(cell), cloud_hash2(cell + 31.0), cloud_hash2(cell + 57.0),
-        cloud_hash2(cell + 83.0));
-    let turn = pick.y * 6.2831853;
-    let within = fract(cells) - 0.5 + (pick.zw - 0.5) * 0.3;
-    let along = vec2<f32>(cos(turn) * within.x + sin(turn) * within.y,
-        cos(turn) * within.y - sin(turn) * within.x);
-    let shape = 1.0 - smoothstep(0.3, 0.42, length(along * vec2<f32>(1.0, 1.7)));
     let share = saturate(here * 1.4);
-    let leaf = shape * step(pick.x, share);
     // Thick litter is a carpet: the gaps between leaves are leaves too.
-    let carpet = smoothstep(0.55, 1.0, share);
+    let carpet = smoothstep(0.55, 1.0, share) * 0.85;
     let away = distance(frame.camera_position.xyz, world_position);
     let far = smoothstep(LITTER_BLEND.x, LITTER_BLEND.y, away);
-    let cover = mix(max(leaf, carpet * 0.85), share * 0.8 + carpet * 0.15, far);
-    // Its colour: bright by the share still fresh, else brown.
-    let bright_pick = select(mix(LITTER_ORANGE, LITTER_RED, pick.w * 2.0 - 1.0),
-        mix(LITTER_YELLOW, LITTER_ORANGE, pick.w * 2.0), pick.w < 0.5);
     let fresh = frame.climate.w;
-    let own = select(WINTER_LITTER * (0.75 + 0.5 * pick.z), bright_pick, pick.z < fresh);
     let average = mix(WINTER_LITTER, (LITTER_YELLOW + LITTER_ORANGE + LITTER_RED) / 3.0, fresh);
-    let colour = mix(own, average, far);
+    // What the three scatterings cover between them, leaves lying over leaves.
+    let each = 1.0 - share * LITTER_LEAF_AREA;
+    let spread = 1.0 - each * each * each;
+    var cover = spread + (1.0 - spread) * carpet;
+    var colour = average;
+    if far < 1.0 {
+        var leaf = LitterLeaf(0.0, 0.0, vec2<f32>(0.5), 1.0);
+        leaf = litter_layer(place, 0.36, 0.52, share, leaf);
+        leaf = litter_layer(place, 0.29, 1.83, share, leaf);
+        leaf = litter_layer(place, 0.23, 2.9, share, leaf);
+        // Its colour: bright by the share still fresh, else brown.
+        let bright = select(mix(LITTER_ORANGE, LITTER_RED, leaf.tint.x * 2.0 - 1.0),
+            mix(LITTER_YELLOW, LITTER_ORANGE, leaf.tint.x * 2.0), leaf.tint.x < 0.5);
+        let own = select(WINTER_LITTER * (0.75 + 0.5 * leaf.tint.x), bright, leaf.tint.y < fresh)
+            * leaf.shade;
+        // Under the single leaves the carpet is the leaves' average, a little
+        // darker for lying under them.
+        let near = max(leaf.cover, carpet);
+        let lying = mix(average * 0.8, own, saturate(leaf.cover / max(near, 0.001)));
+        colour = mix(lying, average, far);
+        cover = mix(near, cover, far);
+    }
     return vec4<f32>(mix(base_color, colour, cover), mix(roughness, LITTER_ROUGHNESS, cover));
 }
 
