@@ -1475,17 +1475,27 @@ fn lit_leaf(
         GLOSSY_LEAF_ROUGHNESS, glossy_leaf));
     // Rain and snow lie on the plant, not on each card of it: on the top of
     // its crown, the way the crown faces there, and more on the cards that
-    // face up themselves. No water stands on leaves.
-    let lie = normalize(mix(shaded.normal, canopy.normal, LEAF_SNOW_CROWN)
-        + vec3<f32>(0.0, LEAF_SNOW_LIFT * canopy.openness, 0.0));
+    // face up themselves. No water stands on leaves. Ivy (a glossy leaf,
+    // clinging to a wall or a car) and what hangs has no crown to cap: it
+    // lies by how each leaf faces. Until 2026-12-14 ivy took it by its box as
+    // a bush's crown does, and the ivy on the side of Paul's snowy pickup was
+    // flat white cut-outs of leaves.
+    let clings = glossy_leaf || in.hangs > 0.5;
+    let crowned = select(1.0, 0.0, clings);
+    let lie = normalize(mix(shaded.normal, canopy.normal, LEAF_SNOW_CROWN * crowned)
+        + vec3<f32>(0.0, LEAF_SNOW_LIFT * canopy.openness * crowned, 0.0));
     var weather = weathered_lying(in.world_position, lie, false, false, true, -1.0, bent,
         base_color, metalness, rough);
     // Little snow clings to a blade of grass or a low plant's thin leaves:
     // half what lies on a crown's.
     weather.base_color = mix(base_color, weather.base_color,
         1.0 - LEAF_SNOW_LOW * low * weather.snow);
-    // Snow settled between the blades and round the stems near the ground.
-    let settled = snow_among_blades(in.world_position);
+    // Snow settled between the blades and round the stems near the ground:
+    // not on ivy or what hangs, whose leaves the ground's snow buries or
+    // doesn't reach. Until 2026-12-14 ivy on the side of Paul's snowy pickup
+    // was taken for grass in the snow (the field's ground there blends from
+    // the pickup's top to the road) and turned white.
+    let settled = select(snow_among_blades(in.world_position), 0.0, clings);
     if settled > 0.0 {
         weather.base_color = mix(weather.base_color, SNOW_COLOR, settled);
         weather.roughness = mix(weather.roughness, SNOW_ROUGHNESS, settled);

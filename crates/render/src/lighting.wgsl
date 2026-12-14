@@ -2141,8 +2141,9 @@ const WINTER_MUD: vec3<f32> = vec3<f32>(0.05, 0.043, 0.035);
 const WINTER_LITTER: vec3<f32> = vec3<f32>(0.15, 0.09, 0.045);
 const WINTER_GROUND: f32 = 0.85;
 const WINTER_MUD_ROUGHNESS: f32 = 0.55;
-// How ragged those patches' edges are (a share of the share).
-const SNOW_PATCH_EDGE: f32 = 0.1;
+// How ragged those patches' edges are (a share of the share; 0.1 until
+// 2026-12-14, when the patches blown in onto a porch's steps had hard edges).
+const SNOW_PATCH_EDGE: f32 = 0.2;
 const WET_PATCH_EDGE: f32 = 0.18;
 
 // How far inside weather box `b` `p` is: whole inside, fading to none
@@ -2241,8 +2242,9 @@ const SNOW_CAP_SLOPE: vec2<f32> = vec2<f32>(0.45, 0.8);
 const SNOW_CAP_DEPTH: f32 = 0.7;
 const SNOW_CAP_WHOLE: f32 = 0.04;
 // The most the slab rises on an item, as a share of how wide the item is
-// across the ground at its narrowest (shader.wgsl's `item_vertex`).
-const SNOW_CAP_ROOM: f32 = 0.6;
+// across the ground at its narrowest (shader.wgsl's `item_vertex`). (0.6
+// until 2026-12-14: a stool's or a chair seat's slab stood as a block.)
+const SNOW_CAP_ROOM: f32 = 0.45;
 // The most the slab rises on a ledge of a bigger thing (a windowsill, a
 // rail, a step on a house drawn as one model), as a share of how wide the
 // ledge is at its narrowest (renderer/snow_caps.rs's `ledges`): a thin
@@ -2251,16 +2253,17 @@ const SNOW_LEDGE_ROOM: f32 = 0.35;
 // A slab's sides lean in: its top is drawn in from the ledge's edge by this
 // share of how far the snow rose there (a bank a little over 50 degrees off
 // upright, about as steep as loose snow lies), and by no more than this
-// share of the ledge's narrower width from each side, so what lies on a
-// narrow top is a ridge more than a slab (shader.wgsl's `item_vertex`).
-// Upright sides read as a block cut from a sheet, not as snow that settled;
-// at 0.85 and 0.3 (the first day of leaning) a kerb-high pavement still
-// carried a sharp-sided block.
-const SNOW_CAP_LEAN: vec2<f32> = vec2<f32>(1.3, 0.42);
+// share of the ledge's narrower width from each side (shader.wgsl's
+// `item_vertex`). Upright sides read as a block cut from a sheet, not as
+// snow that settled; at 0.85 of the rise a kerb-high pavement still carried
+// a sharp-sided block, and at 0.42 of the width a crate's and a chair's top
+// were drawn into a tent's ridge (both tried on Paul's scenes, 2026-12-14).
+const SNOW_CAP_LEAN: vec2<f32> = vec2<f32>(1.3, 0.2);
 // How far a slab's sides are lit as if they faced up: the skirt's normals
 // run from the top's to the thing's side's, which lit the foot of a bank as
-// a wall.
-const SNOW_CAP_BANK: f32 = 0.8;
+// a wall. At 0.8 the crease between a crate's or a kerb's top and its slab's
+// side read as a cut edge.
+const SNOW_CAP_BANK: f32 = 2.0;
 // How far the grain of a slab's surface tips it (as `SNOW_GRAIN`), and how
 // many grains a unit (world space, so a slab's sides are as fine as its top).
 const SNOW_SLAB_GRAIN: vec2<f32> = vec2<f32>(0.18, 3.1);
