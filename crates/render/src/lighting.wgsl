@@ -2182,6 +2182,11 @@ fn weather_boxed(shares: vec2<f32>, world_position: vec3<f32>) -> vec2<f32> {
 var<private> item_weather_code: f32 = 0.0;
 const WEATHER_INTERIOR: f32 = 1.0;
 const WEATHER_EXTERIOR: f32 = 2.0;
+// Whether the item being drawn is a character's (`DrawItem::decal_role`):
+// set beside `item_weather_code`. A character takes the rain but no snow
+// (`weather_sample_as`): until 2026-12-14 snow settled on a walking
+// character's hat, shoulders, back and legs (Paul's showcase video).
+var<private> item_is_character: bool = false;
 
 // `weather_field_sample` as the item being drawn is painted
 // (`item_weather_code`): one painted Interior is as under a roof wherever
@@ -2224,8 +2229,11 @@ fn weather_sample_as(world_position: vec3<f32>, ground: bool, canopy: bool) -> v
         }
     }
     let field = weather_field_painted(world_position, ground);
-    let shares = weather_boxed(weather_open_shares(exposure * field.x, select(0.0, field.w, canopy)),
+    var shares = weather_boxed(weather_open_shares(exposure * field.x, select(0.0, field.w, canopy)),
         world_position);
+    if item_is_character {
+        shares.y = 0.0;
+    }
     let thickness = select(0.35, frame.weather.z, frame.weather.z > 0.0);
     let bank = select(0.0, min(field.z * SNOW_BANK.x, SNOW_BANK.y * thickness) * min(shares.y, 1.0), ground);
     return vec4<f32>(shares.x, field.y, shares.y, bank);

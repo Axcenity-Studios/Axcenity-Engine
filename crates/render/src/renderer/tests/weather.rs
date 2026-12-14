@@ -247,6 +247,58 @@ fn a_block_painted_interior_stays_bare_and_one_painted_exterior_takes_snow_under
 }
 
 #[test]
+fn a_characters_items_take_the_rain_but_no_snow() {
+    // Paul's showcase video, 2026-12-14: walking through the snowy yard, a
+    // character's hat, shoulders, back and legs turned white as snow
+    // settled on them. A character's items (`DecalRole::Character`) stay
+    // free of snow, slab and all, but still get wet in the rain.
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    without_screen_reflections(&mut renderer);
+    let character = || {
+        let mut list = block_on_floor();
+        list.items[1].decal_role = crate::DecalRole::Character;
+        list
+    };
+    let bare_top = pixel_at(&mut renderer, &character(), TOP);
+
+    let snow = Weather {
+        wetness: 0.0,
+        snow: 1.0,
+        snow_thickness: 0.5,
+        ..Weather::default()
+    };
+    let mut list = block_on_floor();
+    list.weather = snow;
+    let snowy_block = pixel_at(&mut renderer, &list, TOP);
+    assert!(
+        brightness(snowy_block) > brightness(bare_top) + 150,
+        "a plain block takes the snow"
+    );
+    let mut list = character();
+    list.weather = snow;
+    let snowy_character = pixel_at(&mut renderer, &list, TOP);
+    assert!(
+        brightness(snowy_character).abs_diff(brightness(bare_top)) <= 6,
+        "a character's top in snow: {snowy_character:?}, bare {bare_top:?}"
+    );
+
+    let mut list = character();
+    list.weather = Weather {
+        wetness: 1.0,
+        ..Weather::default()
+    };
+    let wet_character = pixel_at(&mut renderer, &list, TOP);
+    assert!(
+        brightness(wet_character) + 10 < brightness(bare_top),
+        "a character still darkens in the rain: {wet_character:?}, dry {bare_top:?}"
+    );
+}
+
+#[test]
 fn weather_field_shelters_roof_and_manual_interior_from_snow() {
     let Some((device, queue)) = test_device() else {
         eprintln!("skipped: no graphics adapter on this machine");
