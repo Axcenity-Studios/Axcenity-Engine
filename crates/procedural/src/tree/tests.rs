@@ -904,8 +904,8 @@ fn a_dead_tree_ends_in_weathered_splinters_and_snags() {
 }
 
 #[test]
-fn a_pine_grows_its_boughs_in_whorls_with_dead_stubs_at_the_bottom() {
-    let recipe = TreeRecipe::preset(Preset::Pine);
+fn a_pine_set_out_in_levels_has_whorls_with_dead_stubs_at_the_bottom() {
+    let recipe = in_levels(Preset::Pine);
     let level = &recipe.levels[0];
     let tree = generate(&recipe, 0);
     let stems = &tree.skeleton.stems;
@@ -1312,20 +1312,10 @@ fn grown_presets() -> impl Iterator<Item = TreeRecipe> {
 }
 
 #[test]
-fn broadleaves_are_grown_and_conifers_set_out_in_whorls() {
-    let grown: Vec<String> = grown_presets().map(|recipe| recipe.name).collect();
-    assert_eq!(
-        grown,
-        [
-            "Oak",
-            "Maple",
-            "Birch",
-            "Willow",
-            "Poplar",
-            "Bush",
-            "Dead Tree"
-        ]
-    );
+fn every_species_is_grown_and_an_older_recipe_keeps_its_levels() {
+    for recipe in every_preset() {
+        assert!(recipe.growth.grown(), "{}", recipe.name);
+    }
     // A recipe saved before trees were grown says nothing of it, and
     // grows level by level as it did.
     let mut old = serde_json::to_value(TreeRecipe::preset(Preset::Oak)).unwrap();
@@ -1334,6 +1324,81 @@ fn broadleaves_are_grown_and_conifers_set_out_in_whorls() {
     assert!(!read.growth.grown());
     let (a, b) = (generate(&read, 0), generate(&in_levels(Preset::Oak), 0));
     assert_eq!(a.full().bark.positions, b.full().bark.positions);
+}
+
+#[test]
+fn a_grown_conifer_has_one_leader_and_dead_stubs_under_its_crown() {
+    for preset in [Preset::Pine, Preset::Spruce] {
+        let recipe = TreeRecipe::preset(preset);
+        for variant in 0..3 {
+            let tree = generate(&recipe, variant);
+            let stems = &tree.skeleton.stems;
+            // One trunk nearly to the top, whatever grows beside it.
+            let top = stems
+                .iter()
+                .flat_map(|stem| &stem.points)
+                .map(|point| point.y)
+                .fold(0.0, f32::max);
+            let leader = stems[0].points.last().unwrap().y;
+            assert!(leader > top * 0.85, "{}: {leader} of {top}", recipe.name);
+            // As many stubs as asked for: snapped, bare, with nothing on
+            // them, and under every needle.
+            let stubs: Vec<usize> = (0..stems.len()).filter(|&i| stems[i].broken).collect();
+            assert_eq!(stubs.len(), recipe.growth.stubs as usize, "{}", recipe.name);
+            let lowest_leaf = tree
+                .leaf_anchors
+                .iter()
+                .map(|anchor| anchor.position.y)
+                .fold(f32::INFINITY, f32::min);
+            for &i in &stubs {
+                assert_eq!(stems[i].parent.map(|parent| parent.0), Some(0));
+                assert!(stems.iter().all(|stem| stem.parent.map(|p| p.0) != Some(i)));
+                assert!(stems[i].points[0].y < lowest_leaf);
+                assert!(stems[i].length() < recipe.trunk.length * 0.2);
+            }
+        }
+    }
+    assert!(TreeRecipe::preset(Preset::Pine).growth.stubs > 0);
+}
+
+#[test]
+fn a_crown_grown_in_tiers_has_its_boughs_in_plates_with_air_between() {
+    // Level, even tiers, so each plate is where it's counted.
+    let mut recipe = TreeRecipe::preset(Preset::Pine);
+    recipe.growth.lobes = 0.0;
+    recipe.growth.droop = 0.0;
+    recipe.growth.up = 0.0;
+    recipe.growth.twigs = 0.0;
+    recipe.growth.crooked = 0.0;
+    recipe.trunk.lean = 0.0;
+    let in_plates = |recipe: &TreeRecipe| {
+        let tiers = 6.0;
+        let bottom = recipe.growth.crown_base * recipe.trunk.length;
+        let gap = (recipe.trunk.length - bottom) / tiers;
+        let tree = generate(recipe, 0);
+        // (the outer half of each bough: near the trunk it climbs or dips
+        // to its plate)
+        let points: Vec<Vec3> = tree
+            .skeleton
+            .stems
+            .iter()
+            .skip(1)
+            .flat_map(|stem| &stem.points[stem.points.len() / 2..])
+            .copied()
+            .filter(|point| point.y > bottom)
+            .collect();
+        assert!(points.len() > 200, "{}", points.len());
+        let near = points
+            .iter()
+            .filter(|point| (((point.y - bottom) / gap).fract() - 0.5).abs() < 0.25)
+            .count();
+        near as f32 / points.len() as f32
+    };
+    recipe.growth.tiers = 6;
+    let tiered = in_plates(&recipe);
+    recipe.growth.tiers = 0;
+    let even = in_plates(&recipe);
+    assert!(tiered > 0.8 && even < 0.65, "{tiered} {even}");
 }
 
 #[test]

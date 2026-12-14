@@ -231,6 +231,14 @@ pub struct Growth {
     pub lobe_size: f32,
     /// 0 to 1: how much of the crown is left as open gaps between limbs.
     pub gaps: f32,
+    /// Grows the crown in this many flat tiers up the trunk, with open
+    /// air between them: a conifer's whorls of boughs, each sagging by
+    /// `droop` on its way out and turned up by `up` at its end, and as
+    /// uneven as `lobes`. 0 fills the crown evenly.
+    pub tiers: u32,
+    /// How many dead stubs are left on the bare trunk under the crown:
+    /// the boughs the tree shed as it grew up.
+    pub stubs: u32,
     /// How many buds the limbs grow toward: more make denser, finer
     /// branching.
     pub buds: u32,
@@ -282,6 +290,8 @@ impl Default for Growth {
             lobes: 0.35,
             lobe_size: 0.25,
             gaps: 0.15,
+            tiers: 0,
+            stubs: 0,
             buds: 2600,
             reach: 0.2,
             kill: 0.055,
@@ -756,7 +766,7 @@ pub enum Preset {
     Willow,
     /// A tall, narrow column of upswept limbs.
     Poplar,
-    /// A conifer: one straight trunk to the top, short level whorls.
+    /// A conifer: a tall bare trunk under a clumped crown of rising boughs.
     Pine,
     /// A dense, dark cone of drooping boughs down to the ground.
     Spruce,
@@ -801,7 +811,7 @@ impl Preset {
             Preset::Birch => "A slender pale trunk with fine, drooping twigs.",
             Preset::Willow => "Long leafy whips hanging from arching limbs.",
             Preset::Poplar => "A tall, narrow column of upswept limbs.",
-            Preset::Pine => "A tall conifer: a bare trunk under level whorls.",
+            Preset::Pine => "A tall conifer: a bare trunk under a clumped crown of rising boughs.",
             Preset::Spruce => "A dark cone of drooping boughs down to the ground.",
             Preset::Bush => "A low shrub of many stems, leafy all over.",
             Preset::Dead => "A bare, broken, weathered tree.",
@@ -948,7 +958,7 @@ impl TreeRecipe {
             Preset::Pine => TreeRecipe {
                 trunk: Trunk {
                     length: 38.0,
-                    radius: 0.9,
+                    radius: 0.72,
                     tip_radius: 0.05,
                     flare: 0.35,
                     lean: 1.5,
@@ -992,9 +1002,9 @@ impl TreeRecipe {
                     ..BarkLook::named("Plated (pine)").bark()
                 },
                 leaves: Leaves {
-                    clusters: 3.5,
+                    clusters: 1.8,
                     per_cluster: 4,
-                    size: 1.3,
+                    size: 1.45,
                     size_jitter: 0.2,
                     spread: 40.0,
                     droop: 0.06,
@@ -1004,6 +1014,33 @@ impl TreeRecipe {
                     top_lift: 0.6,
                     crossed: 0.5,
                     ..LeafLook::named("Pine needles").leaves()
+                },
+                growth: Growth {
+                    method: GrowthMethod::Grown,
+                    crown_base: 0.58,
+                    crown_width: 0.3,
+                    widest: 0.55,
+                    fullness: 2.8,
+                    lobes: 0.8,
+                    lobe_size: 0.15,
+                    gaps: 0.35,
+                    tiers: 6,
+                    stubs: 6,
+                    buds: 2200,
+                    reach: 0.13,
+                    kill: 0.035,
+                    step: 0.014,
+                    leader: 0.6,
+                    up: 0.16,
+                    straightness: 0.5,
+                    droop: 0.12,
+                    crooked: 0.5,
+                    exponent: 2.3,
+                    prune: 0.7,
+                    twigs: 1.2,
+                    twig_length: 0.9,
+                    twig_droop: 0.2,
+                    ..Growth::default()
                 },
                 ..base
             },
@@ -1345,7 +1382,7 @@ impl TreeRecipe {
                     ..BarkLook::named("Smooth").bark()
                 },
                 leaves: Leaves {
-                    clusters: 2.2,
+                    clusters: 1.2,
                     per_cluster: 3,
                     size: 1.0,
                     size_jitter: 0.2,
@@ -1394,7 +1431,7 @@ impl TreeRecipe {
             Preset::Spruce => TreeRecipe {
                 trunk: Trunk {
                     length: 34.0,
-                    radius: 0.85,
+                    radius: 0.62,
                     tip_radius: 0.04,
                     flare: 0.4,
                     lean: 1.0,
@@ -1438,7 +1475,7 @@ impl TreeRecipe {
                     ..BarkLook::named("Plated (pine)").bark()
                 },
                 leaves: Leaves {
-                    clusters: 3.0,
+                    clusters: 1.5,
                     per_cluster: 3,
                     size: 1.35,
                     size_jitter: 0.2,
@@ -1448,9 +1485,46 @@ impl TreeRecipe {
                     face_out: 0.3,
                     twig_start: 0.0,
                     limb_start: 0.3,
-                    top_scale: 0.5,
+                    top_scale: 0.65,
                     top_lift: 0.7,
                     ..LeafLook::named("Spruce needles").leaves()
+                },
+                growth: Growth {
+                    method: GrowthMethod::Grown,
+                    crown_base: 0.08,
+                    crown_width: 0.23,
+                    widest: 0.05,
+                    fullness: 1.15,
+                    lobes: 0.3,
+                    lobe_size: 0.12,
+                    gaps: 0.1,
+                    tiers: 18,
+                    buds: 3800,
+                    reach: 0.11,
+                    kill: 0.03,
+                    step: 0.014,
+                    leader: 1.0,
+                    up: 0.12,
+                    straightness: 0.8,
+                    droop: 0.5,
+                    crooked: 0.1,
+                    exponent: 2.5,
+                    prune: 0.3,
+                    twigs: 2.0,
+                    twig_length: 1.2,
+                    twig_droop: 0.9,
+                    ..Growth::default()
+                },
+                mesh: MeshDetail {
+                    // Needles all along its boughs: the farther copies
+                    // keep fewer.
+                    lods: MeshDetail::default()
+                        .lods
+                        .into_iter()
+                        .zip([0.4, 0.2, 0.1])
+                        .map(|(lod, leaves)| LodDetail { leaves, ..lod })
+                        .collect(),
+                    ..MeshDetail::default()
                 },
                 ..base
             },
@@ -1504,7 +1578,7 @@ impl TreeRecipe {
                     ..BarkLook::named("Papery (birch)").bark()
                 },
                 leaves: Leaves {
-                    clusters: 3.0,
+                    clusters: 1.4,
                     per_cluster: 4,
                     size: 0.5,
                     size_jitter: 0.25,
