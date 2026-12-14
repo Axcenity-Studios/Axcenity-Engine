@@ -362,7 +362,15 @@ pub(super) fn ledges(vertices: &[Vertex], indices: &[u32]) -> Vec<u32> {
     let mut low: FxHashMap<u32, [f32; 2]> = FxHashMap::default();
     let mut high: FxHashMap<u32, [f32; 2]> = FxHashMap::default();
     let mut area: FxHashMap<u32, f32> = FxHashMap::default();
-    let mut edges: FxHashMap<([u32; 3], [u32; 3]), (u32, f32, u32)> = FxHashMap::default();
+    /// An edge of a ledge: the ledge, how long it is, and how many of the
+    /// ledge's faces have it.
+    struct Edge {
+        ledge: u32,
+        length: f32,
+        faces: u32,
+    }
+    type Place = [u32; 3];
+    let mut edges: FxHashMap<(Place, Place), Edge> = FxHashMap::default();
     for (face, corners) in triangles.iter().enumerate() {
         let ledge = root(&mut parent, face as u32);
         let [a, b, c] = corners.map(position);
@@ -378,16 +386,20 @@ pub(super) fn ledges(vertices: &[Vertex], indices: &[u32]) -> Vec<u32> {
                 place(&vertices[corner as usize]),
                 place(&vertices[next as usize]),
             );
-            let edge = edges
+            edges
                 .entry(if from <= to { (from, to) } else { (to, from) })
-                .or_insert((ledge, (position(next) - p).length(), 0));
-            edge.2 += 1;
+                .or_insert(Edge {
+                    ledge,
+                    length: (position(next) - p).length(),
+                    faces: 0,
+                })
+                .faces += 1;
         }
     }
     let mut rim: FxHashMap<u32, f32> = FxHashMap::default();
-    for &(ledge, length, faces) in edges.values() {
-        if faces == 1 {
-            *rim.entry(ledge).or_default() += length;
+    for edge in edges.values() {
+        if edge.faces == 1 {
+            *rim.entry(edge.ledge).or_default() += edge.length;
         }
     }
     let mut word_at: FxHashMap<[u32; 3], u32> =
