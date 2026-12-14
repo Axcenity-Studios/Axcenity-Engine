@@ -2,6 +2,12 @@ use super::lamp_shadows::LampDraw;
 use super::*;
 use rustc_hash::FxHashMap;
 
+/// The world's `Weather` wetness from which wet weather's reflections are
+/// drawn ([`GraphicsSettings::wet_reflections`]), and under which they go
+/// again.
+const WET_ON: f32 = 0.15;
+const WET_OFF: f32 = 0.05;
+
 impl ScenePipeline {
     pub(super) fn new(
         device: wgpu::Device,
@@ -455,6 +461,7 @@ impl ScenePipeline {
             ray_reflections: None,
             screen_reflections: None,
             screen_gi_previous: None,
+            wet: false,
             camera_probe: None,
             no_ray_reflections,
             weather_field,
@@ -553,11 +560,38 @@ impl ScenePipeline {
         Some(scale)
     }
 
+    /// Turns wet weather's reflections on once surfaces are a little wet
+    /// (`wetness` over [`WET_ON`]) and off once they're nearly dry again
+    /// (under [`WET_OFF`]), so a drying world doesn't flicker them. Only
+    /// when that changes what's drawn are the settings applied again.
+    fn follow_wetness(&mut self, wetness: f32) {
+        let wet = if self.wet {
+            wetness > WET_OFF
+        } else {
+            wetness > WET_ON
+        };
+        if wet == self.wet {
+            return;
+        }
+        self.wet = wet;
+        let dry = self.settings.effective(&self.capabilities);
+        let wet = dry.when_wet();
+        if dry.screen_space_reflections != wet.screen_space_reflections
+            || dry.camera_reflection_probe != wet.camera_reflection_probe
+        {
+            let settings = self.settings.clone();
+            self.apply_graphics(&settings);
+        }
+    }
+
     fn apply_graphics(&mut self, settings: &GraphicsSettings) {
         let old_quality = self.graphics.texture_quality;
         let old_samples = self.graphics.anti_aliasing.samples();
         self.settings = settings.clone();
         self.graphics = settings.effective(&self.capabilities);
+        if self.wet {
+            self.graphics = self.graphics.when_wet();
+        }
         // Screen-space GI's bounce starts again from the first frame drawn
         // with the new settings, not from a picture they no longer make.
         self.screen_gi_previous = None;
@@ -758,6 +792,7 @@ impl ScenePipeline {
         viewport_size: (u32, u32),
     ) -> Result<()> {
         let mut cpu = cpu_timer::CpuTimer::start();
+        self.follow_wetness(list.weather.wetness);
         // Screen-space outlines keep the prepass's targets alive while the
         // world has them.
         // So does depth of field, with a target of its own, and motion blur,

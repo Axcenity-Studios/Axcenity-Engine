@@ -2,7 +2,8 @@
 //! floor shows a glowing block that's on the screen, from the second frame
 //! (they read last frame's picture), a floor under a roof doesn't mirror
 //! the bright sky the roof hides, a rough floor is left as it was, and
-//! turning them off frees the pass and draws as before.
+//! turning them off frees the pass and draws as before. At Medium, wet
+//! weather turns them on (and the camera's probe) and drying turns them off.
 
 use super::*;
 
@@ -311,4 +312,48 @@ fn light_probes_shade_the_sky_a_roof_hides_in_reflections() {
             && brightness(on_under) < brightness(on_open) * 0.6,
         "the open floor keeps more of the sky: {off_open:?} -> {on_open:?}, under {on_under:?}"
     );
+}
+
+#[test]
+fn at_medium_wet_weather_turns_them_and_the_camera_probe_on_and_drying_turns_them_off() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut list = floor_and_red_block(0.05);
+    let at = on_screen(&list, mirror_point(&list));
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    renderer.set_graphics(&crate::GraphicsSettings {
+        anti_aliasing: Some(crate::AntiAliasing::Off),
+        ..crate::GraphicsSettings::preset(crate::Quality::Medium)
+    });
+    let mut drawn = |renderer: &mut TextureRenderer, wetness: f32| {
+        list.weather.wetness = wetness;
+        let pixels = frames(renderer, &list, 3);
+        let graphics = renderer.graphics();
+        let on = (
+            graphics.screen_space_reflections,
+            graphics.camera_reflection_probe,
+        );
+        assert_eq!(on.0, renderer.scene.screen_reflections.is_some());
+        assert_eq!(on.1, renderer.scene.camera_probe.is_some());
+        (on, pixel(&pixels, at))
+    };
+    // Dry, Medium draws neither: the floor shows no block.
+    let (on, dry) = drawn(&mut renderer, 0.0);
+    assert_eq!(on, (false, false));
+    // A little damp, still not.
+    assert_eq!(drawn(&mut renderer, 0.1).0, (false, false));
+    // Wet, both: the wet floor mirrors the red block.
+    let (on, wet) = drawn(&mut renderer, 1.0);
+    assert_eq!(on, (true, true));
+    assert!(
+        wet[0] > dry[0] + 40 && wet[0] > wet[1] + 40,
+        "the wet floor shows the red block: {dry:?} -> {wet:?}"
+    );
+    // Drying, they stay on until it's nearly dry, so they don't flicker.
+    assert_eq!(drawn(&mut renderer, 0.1).0, (true, true));
+    let (on, dried) = drawn(&mut renderer, 0.0);
+    assert_eq!(on, (false, false));
+    assert_eq!(dried, dry, "dry again draws as before");
 }

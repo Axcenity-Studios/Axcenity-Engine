@@ -151,6 +151,14 @@ UserGameSettings.CameraReflectionProbe: boolean
 
 Whether a reflection probe follows the camera, one face a frame, so a canopy or an eave darkens reflections where no ReflectionProbe's box is. Needs ReflectionQuality Medium or more. On at Ultra.
 
+#### WetReflections
+
+```luau
+UserGameSettings.WetReflections: boolean
+```
+
+Whether wet weather turns on ScreenSpaceReflections and CameraReflectionProbe while surfaces are wet, so puddles and wet roofs mirror what stands around them instead of a bare sky. On at Medium.
+
 #### RealtimeGI
 
 ```luau
