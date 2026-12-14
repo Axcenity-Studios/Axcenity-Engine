@@ -74,7 +74,7 @@ Lets `player`'s balance in `currency` grow by `amount` beyond the policy's ledge
 #### ValidateHit
 
 ```luau
-ShieldService:ValidateHit(shooter: Player, target: BasePart, hitPosition: Vector3, maxRange: number?): boolean
+ShieldService:ValidateHit(shooter: Player, target: Instance, hitPosition: Vector3, maxRange: number?): boolean
 ```
 
 Whether a hit `shooter` claims on `target` (a part) at `hitPosition` stands: judged against where the target was as the shooter's device showed it, and within `maxRange` of their character if given. It pauses the script until the end of the frame. A refused hit flags the shooter and is kept as evidence.

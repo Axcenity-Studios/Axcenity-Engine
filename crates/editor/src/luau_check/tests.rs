@@ -160,3 +160,23 @@ fn the_shipped_luau_lsp_is_used_before_the_paths() {
     assert_eq!(find_in(&places), Some((on_path, Source::Variable)));
     std::fs::remove_dir_all(&folder).unwrap();
 }
+
+/// luau-lsp rejecting the definitions file is a failure to check, not a
+/// list of `Unknown global`s for every engine name.
+#[test]
+fn definitions_that_fail_to_load_are_a_failure_not_findings() {
+    let printed = "\
+[INFO] Loading definitions file: @roblox - axcenity.d.luau
+[ERROR] Failed to read definitions file axcenity.d.luau. Extended types will not be provided
+/axcenity.d.luau: TypeError: Unknown type 'BasePart'
+project/scripts/VR.client.lua:4.12-4.18: TypeError: Unknown global 'Vector3'
+";
+    assert_eq!(
+        definitions_failure(printed).as_deref(),
+        Some("luau-lsp couldn't load the engine's definitions: TypeError: Unknown type 'BasePart'")
+    );
+    assert_eq!(
+        definitions_failure("[INFO] Loading definitions file: @roblox - axcenity.d.luau\n"),
+        None
+    );
+}

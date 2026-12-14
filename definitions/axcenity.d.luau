@@ -842,7 +842,7 @@ declare extern type ShieldService with
 	--- Lets `player`'s balance in `currency` grow by `amount` beyond the policy's ledger rate within `seconds` (5 if left out): a purchase or a reward given at once. The currency must be one the game's `shield.json` ledger names.
 	function AllowGain(self, player: Player, currency: string, amount: number, seconds: number?): ()
 	--- Whether a hit `shooter` claims on `target` (a part) at `hitPosition` stands: judged against where the target was as the shooter's device showed it, and within `maxRange` of their character if given. It pauses the script until the end of the frame. A refused hit flags the shooter and is kept as evidence.
-	function ValidateHit(self, shooter: Player, target: BasePart, hitPosition: Vector3, maxRange: number?): boolean
+	function ValidateHit(self, shooter: Player, target: Instance, hitPosition: Vector3, maxRange: number?): boolean
 	--- Shows `message` (1 to 200 characters on one line) in `player`'s chat, as Shield.
 	function Warn(self, player: Player, message: string): ()
 	--- Refuses what `player`'s device sends in `category`, `"Movement"` (their character is held where the server has it) or `"Network"` (their NetworkEvents and NetworkFunctions), for `seconds` (1 to 86400), for `reason`.
@@ -2225,6 +2225,7 @@ declare extern type Instance with
 	--- The nearest Instance above this one that `IsA(className)`, or nil.
 	function FindFirstAncestorWhichIsA(self, className: string): Instance?
 	--- The child with this name, waiting (as `task.wait` does) until there is one. With `timeout`, gives nil after that many seconds. Without one, warns once after 5 seconds and keeps waiting.
+	function WaitForChild(self, name: string): Instance
 	function WaitForChild(self, name: string, timeout: number?): Instance?
 	--- The Instances directly inside this one, in order.
 	function GetChildren(self): {Instance}

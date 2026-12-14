@@ -282,6 +282,11 @@ impl Writer {
         } else {
             format!("self, {params}")
         };
+        for (owner, name, overload) in OVERLOADS {
+            if *owner == self.owner && *name == method.name {
+                self.line(&format!("\tfunction {name}{overload}"));
+            }
+        }
         self.line(&format!(
             "\tfunction {}({with_self}): {}",
             method.name, method.returns

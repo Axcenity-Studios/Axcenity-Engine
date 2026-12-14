@@ -598,6 +598,11 @@ fn run(program: &Path, folder: &Path, file: &str) -> Result<Vec<Diagnostic>, Str
     let output = child.wait_with_output().map_err(|err| err.to_string())?;
     let mut printed = String::from_utf8_lossy(&output.stdout).into_owned();
     printed.push_str(&String::from_utf8_lossy(&output.stderr));
+    // Without the definitions every engine global (`Vector3`, `Enum`,
+    // `world`) would be an `Unknown global`: no findings beat false ones.
+    if let Some(reason) = definitions_failure(&printed) {
+        return Err(reason);
+    }
     let found = parse(&printed);
     // Exit code 1 with nothing read means luau-lsp itself failed (a bad
     // definitions file, an unknown option).
@@ -610,6 +615,25 @@ fn run(program: &Path, folder: &Path, file: &str) -> Result<Vec<Diagnostic>, Str
         return Err(format!("luau-lsp failed: {reason}"));
     }
     Ok(found)
+}
+
+/// Why luau-lsp didn't load the engine's definitions, if it said it
+/// didn't: `[ERROR] Failed to read definitions file`, followed by the
+/// definitions' own error, such as `/axcenity.d.luau: TypeError: Unknown
+/// type 'BasePart'`. It then checks the script without them.
+fn definitions_failure(printed: &str) -> Option<String> {
+    if !printed.contains("Failed to read definitions file") {
+        return None;
+    }
+    let cause = printed
+        .lines()
+        .find(|line| line.contains("axcenity.d.luau:") && !is_log_line(line))
+        .and_then(|line| line.split_once("axcenity.d.luau:"))
+        .map(|(_, cause)| cause.trim().to_owned());
+    Some(match cause {
+        Some(cause) => format!("luau-lsp couldn't load the engine's definitions: {cause}"),
+        None => "luau-lsp couldn't load the engine's definitions".to_owned(),
+    })
 }
 
 /// Each script's last check, with the key ([`check_key`]) it was for.
