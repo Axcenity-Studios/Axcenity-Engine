@@ -105,6 +105,10 @@ fn at_rest(skin: vec2<u32>) -> bool {
     return skin.y == 0u || skin.y == FOLIAGE_CORNERS || skin.y == LEDGE_CORNERS;
 }
 
+// How near straight up an item's own up has to be for its ledges to be the
+// world's (`item_vertex`): within about 14 degrees.
+const UPRIGHT: f32 = 0.97;
+
 // The ledge corner `index` lies on (renderer/snow_caps.rs's `ledges`): how
 // wide it is across the mesh's X and Z, in its own units (xy; as wide as can
 // be for an item without the data), and the way out of the ledge at the
@@ -337,8 +341,20 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
         let on = corner_ledge(vertex.index, instance.skin);
         let ledge = on.xy * vec2<f32>(length(instance.model_0.xyz), length(instance.model_2.xyz));
         let narrow = min(ledge.x, ledge.y);
-        out.rise = min(snow_cap(world_position.xyz, facing.y),
-            min(SNOW_CAP_ROOM * 2.0 * min(across.x, across.y), SNOW_LEDGE_ROOM * narrow));
+        // A corner on none of an upright item's ledges takes no snow. The
+        // ledges are found in the mesh's own space, where a model is fitted
+        // to a unit box; stretched to the item's size, a face that doesn't
+        // face up there can face up in the world. Until 2026-12-14 such
+        // corners rose by the whole depth of the snow: the bevels under the
+        // pickets' tops in Paul's Overgrown Street (one model 7.5 by 5 by 88
+        // units) stood a sliver of snow a foot high over every picket. A
+        // tilted item's ledges don't lie up, so its corners keep the item's
+        // own limit.
+        let upright = normalize(instance.model_1.xyz).y > UPRIGHT;
+        let off_ledges = instance.skin.y == LEDGE_CORNERS && upright && on.x > 65000.0;
+        out.rise = select(min(snow_cap(world_position.xyz, facing.y),
+            min(SNOW_CAP_ROOM * 2.0 * min(across.x, across.y), SNOW_LEDGE_ROOM * narrow)), 0.0,
+            off_ledges);
         world_position.y += out.rise;
         // The snow's top is drawn in from its ledge's edge, so the slab's
         // sides (the skirt, from the thing's edge up to the top) lean in
@@ -777,7 +793,8 @@ fn pixel_surface_with(in: VertexOut, facing: f32, specular_aa: bool) -> Surface 
     // a roof's shingles showed through its snow.
     if in.rise > 0.0 {
         let snow = snow_cap_cover(in.world_position, in.rise);
-        let slab = normalize(in.normal) * facing;
+        let slab = normalize(normalize(in.normal) * facing
+            + vec3<f32>(0.0, SNOW_CAP_BANK, 0.0));
         let average = in.base_color.rgb
             * textureSampleLevel(base_color_texture, material_sampler, in.uv, 16.0).rgb;
         // Only as far as the slab has risen: a dusting has lifted nothing

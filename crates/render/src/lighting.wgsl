@@ -2249,11 +2249,18 @@ const SNOW_CAP_ROOM: f32 = 0.6;
 // cap, as snow on a sill slides off what it can't hold.
 const SNOW_LEDGE_ROOM: f32 = 0.35;
 // A slab's sides lean in: its top is drawn in from the ledge's edge by this
-// share of how far the snow rose there (a side about 40 degrees off
-// upright), and by no more than this share of the ledge's narrower width
-// from each side (shader.wgsl's `item_vertex`). Upright sides read as a
-// block cut from a sheet, not as snow that settled.
-const SNOW_CAP_LEAN: vec2<f32> = vec2<f32>(0.85, 0.3);
+// share of how far the snow rose there (a bank a little over 50 degrees off
+// upright, about as steep as loose snow lies), and by no more than this
+// share of the ledge's narrower width from each side, so what lies on a
+// narrow top is a ridge more than a slab (shader.wgsl's `item_vertex`).
+// Upright sides read as a block cut from a sheet, not as snow that settled;
+// at 0.85 and 0.3 (the first day of leaning) a kerb-high pavement still
+// carried a sharp-sided block.
+const SNOW_CAP_LEAN: vec2<f32> = vec2<f32>(1.3, 0.42);
+// How far a slab's sides are lit as if they faced up: the skirt's normals
+// run from the top's to the thing's side's, which lit the foot of a bank as
+// a wall.
+const SNOW_CAP_BANK: f32 = 0.8;
 // How far the grain of a slab's surface tips it (as `SNOW_GRAIN`), and how
 // many grains a unit (world space, so a slab's sides are as fine as its top).
 const SNOW_SLAB_GRAIN: vec2<f32> = vec2<f32>(0.18, 3.1);
@@ -2262,8 +2269,10 @@ const SNOW_CAP_UNEVEN: vec2<f32> = vec2<f32>(0.6, 1.15);
 // How ragged the foot of a slab's side is: up to this share of the slab's
 // depth, the thing's own side shows through where the snow hasn't built out
 // to its edge, in tongues this many units across. (0.55 of the depth while
-// the sides stood upright; leaning, more of the side shows from above.)
-const SNOW_CAP_RAGGED: vec2<f32> = vec2<f32>(0.35, 0.45);
+// the sides stood upright, 0.35 the first day they leant; leaning, more of
+// the side shows from above, and on a crate's planks the tongues read as a
+// zig-zag.)
+const SNOW_CAP_RAGGED: vec2<f32> = vec2<f32>(0.18, 0.45);
 
 // The share of the slab's depth that lies over `place`: deeper here and
 // shallower there, by the place alone (so corners that meet still rise
@@ -2767,26 +2776,26 @@ fn weathered(
 // most `LITTER_LONG` of a cell from its middle to its tip.
 // (Ochre, rust and a dull red, as leaves are once they've lain a day: until
 // 2026-12-14 they were paint-bright, and a strewn road read as confetti.)
-const LITTER_YELLOW: vec3<f32> = vec3<f32>(0.4, 0.29, 0.085);
-const LITTER_ORANGE: vec3<f32> = vec3<f32>(0.35, 0.195, 0.06);
-const LITTER_RED: vec3<f32> = vec3<f32>(0.25, 0.1, 0.045);
+const LITTER_YELLOW: vec3<f32> = vec3<f32>(0.44, 0.32, 0.085);
+const LITTER_ORANGE: vec3<f32> = vec3<f32>(0.42, 0.2, 0.05);
+const LITTER_RED: vec3<f32> = vec3<f32>(0.3, 0.09, 0.04);
 const LITTER_ROUGHNESS: f32 = 0.75;
 const LITTER_BLEND: vec2<f32> = vec2<f32>(15.0, 50.0);
 const LITTER_LONG: f32 = 0.5;
 const LITTER_EDGE: f32 = 0.18;
 // Of fresh litter, the share of leaves that have their colour still: the
 // rest have gone brown already, as some of any fall have.
-const LITTER_BRIGHT: f32 = 0.72;
+const LITTER_BRIGHT: f32 = 0.85;
 // How much of a leaf's colour is its neighbourhood's (the tree it fell
 // from) and not its own, by a noise some units across.
-const LITTER_KIN: f32 = 0.4;
+const LITTER_KIN: f32 = 0.25;
 // Leaves lie in heaps: the least and most of its place's share a leaf's
 // chance is, by a noise a little over half a unit across.
 const LITTER_HEAPED: vec2<f32> = vec2<f32>(0.4, 1.6);
 // The share of a cell a leaf covers, on average over the sizes and shapes
 // `litter_layer` gives them: what far ground, which draws no single leaves,
 // takes the litter to cover, so it's as thick there as near.
-const LITTER_LEAF_AREA: f32 = 0.22;
+const LITTER_LEAF_AREA: f32 = 0.2;
 
 // Four numbers from 0 to 1 for each cell (a hash).
 fn litter_hash(cell: vec2<f32>) -> vec4<f32> {
@@ -2845,7 +2854,7 @@ fn litter_layer(place: vec2<f32>, across: f32, turn: f32, share: f32, under: Lit
         let along = vec2<f32>(cos(way) * off_middle.x + sin(way) * off_middle.y,
             cos(way) * off_middle.y - sin(way) * off_middle.x);
         // From half the longest to the longest, small leaves the commoner.
-        let half_long = LITTER_LONG * (0.5 + 0.5 * b.x * b.x);
+        let half_long = LITTER_LONG * (0.55 + 0.45 * b.x * b.x);
         let half_wide = half_long * (0.45 + 0.4 * b.y);
         // Two arcs that meet in a point at each end, the edge between them
         // toothed, a few teeth or many by the leaf, and the leaf a little
@@ -2867,7 +2876,7 @@ fn litter_layer(place: vec2<f32>, across: f32, turn: f32, share: f32, under: Lit
             let blotch = cloud_noise2(along / half_long * 2.3 + a.yz * 31.0);
             out.claim = claim;
             out.tint = vec2<f32>(b.w, fract(a.x * 37.0 + b.x * 11.0));
-            out.shade = (0.8 + 0.34 * b.z) * rib * veins * (0.86 + 0.28 * blotch)
+            out.shade = (0.92 + 0.3 * b.z) * rib * veins * (0.86 + 0.28 * blotch)
                 * (1.0 + 0.1 * (b.y - 0.5) * along.y / half_wide);
             // Brown from the edge in, further on some leaves than others,
             // and in spots.
@@ -2898,7 +2907,7 @@ fn leaf_litter(world_position: vec3<f32>, up: f32, base_color: vec3<f32>, roughn
     if here <= 0.001 {
         return vec4<f32>(base_color, roughness);
     }
-    let share = saturate(here * 1.4);
+    let share = saturate(here * 2.1);
     // Thick litter is a carpet: the gaps between leaves are leaves too.
     let carpet = smoothstep(0.55, 1.0, share) * 0.85;
     let away = distance(frame.camera_position.xyz, world_position);
@@ -2913,9 +2922,9 @@ fn leaf_litter(world_position: vec3<f32>, up: f32, base_color: vec3<f32>, roughn
     var colour = average;
     if far < 1.0 {
         var leaf = LitterLeaf(0.0, 0.0, vec2<f32>(0.5), 1.0, 0.0);
-        leaf = litter_layer(place, 0.36, 0.52, share, leaf);
-        leaf = litter_layer(place, 0.29, 1.83, share, leaf);
-        leaf = litter_layer(place, 0.23, 2.9, share, leaf);
+        leaf = litter_layer(place, 0.44, 0.52, share, leaf);
+        leaf = litter_layer(place, 0.36, 1.83, share, leaf);
+        leaf = litter_layer(place, 0.29, 2.9, share, leaf);
         // Its colour: bright by the share still fresh, else brown.
         // Leaves near each other fell from the same tree: their colour is
         // partly the neighbourhood's.
@@ -2924,7 +2933,7 @@ fn leaf_litter(world_position: vec3<f32>, up: f32, base_color: vec3<f32>, roughn
         let bright = select(mix(LITTER_ORANGE, LITTER_RED, hue * 2.0 - 1.0),
             mix(LITTER_YELLOW, LITTER_ORANGE, hue * 2.0), hue < 0.5);
         let brown = WINTER_LITTER * (0.75 + 0.5 * leaf.tint.x);
-        let own = select(brown, mix(bright, brown * 1.15, leaf.worn * 0.8),
+        let own = select(brown, mix(bright, brown * 1.15, leaf.worn * 0.55),
             leaf.tint.y < fresh * LITTER_BRIGHT) * leaf.shade;
         // Under the single leaves the carpet is the leaves' average, a little
         // darker for lying under them.
