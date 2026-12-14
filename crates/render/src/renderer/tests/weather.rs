@@ -1405,6 +1405,126 @@ fn snow_on_a_narrow_post_is_no_taller_than_the_post_is_wide() {
     assert_ne!(cap, sky, "a cap of snow on the post");
 }
 
+/// A slab of snow's sides lean in, as a heap's do (`SNOW_CAP_LEAN`): seen
+/// from the side against the sky, the snow on a block is as wide as the
+/// block at its foot and narrower toward its top. Until 2026-12-14 its
+/// sides stood upright, a block cut from a sheet (Paul: "snow accumulation
+/// looks too rigid and sharp not like realistic snow with softer edges").
+#[test]
+fn a_slab_of_snows_sides_lean_in() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    const SIDE: usize = 256;
+    let mut renderer = TextureRenderer::new(&device, &queue, SIDE as u32, SIDE as u32);
+    let mut list = block_on_floor();
+    list.weather = Weather {
+        snow: 1.0,
+        snow_thickness: 1.0,
+        ..Weather::default()
+    };
+    renderer.render(&list).unwrap();
+    super::card_set::evidence(
+        "snow-slab",
+        &renderer.read_pixels(),
+        SIDE as u32,
+        SIDE as u32,
+    );
+    // From far off and level with the block's top (y 4), nearly without
+    // perspective: a pixel is `unit` units.
+    let level = 4.4;
+    list.camera = Camera {
+        position: Vec3::new(60.0, level, 0.0),
+        look_at: Vec3::new(0.0, level, 0.0),
+        fov_y_degrees: 6.0,
+    };
+    let unit = 2.0 * 60.0 * 3f32.to_radians().tan() / SIDE as f32;
+    renderer.render(&list).unwrap();
+    let pixels = renderer.read_pixels();
+    super::card_set::evidence("snow-slab-side", &pixels, SIDE as u32, SIDE as u32);
+    let sky = pixels[..4].to_vec();
+    // How wide what stands against the sky is at world height `y`, in units.
+    let wide = |y: f32| -> f32 {
+        let row = (SIDE as f32 / 2.0 - (y - level) / unit) as usize;
+        (0..SIDE)
+            .filter(|x| pixels[(row * SIDE + x) * 4..][..4] != sky[..])
+            .count() as f32
+            * unit
+    };
+    // The slab's top: the highest row with snow over the block's middle.
+    let top = (1..60)
+        .map(|step| 4.0 + step as f32 * 0.02)
+        .take_while(|&y| {
+            let row = (SIDE as f32 / 2.0 - (y - level) / unit) as usize;
+            pixels[(row * SIDE + SIDE / 2) * 4..][..4] != sky[..]
+        })
+        .last()
+        .expect("snow on the block");
+    let rise = top - 4.0;
+    assert!(rise > 0.3, "a slab on the block: {rise}");
+    let (foot, shoulder) = (wide(4.0 + 0.06), wide(4.0 + 0.7 * rise));
+    assert!(
+        (3.8..4.3).contains(&foot),
+        "as wide as the block at its foot: {foot}"
+    );
+    assert!(
+        shoulder < foot - 0.3 && shoulder > 2.0,
+        "narrower toward its top: {shoulder} against {foot} (it rose {rise})"
+    );
+}
+
+/// The first snow doesn't change what a thing looks like under it: its own
+/// texture stays until the slab has risen (`SNOW_CAP_WHOLE`). Until
+/// 2026-12-14 a thing's maps were swapped for its average colour the moment
+/// its corners rose at all, at a cover of 0.2, with no snow on it yet:
+/// stones lying in sand turned one flat dark colour as snow began to fall
+/// (Paul's Desert Homestead: "phantom rocks which appear when the snow
+/// shows up").
+#[test]
+fn a_dusting_of_snow_leaves_a_things_own_texture_showing() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    without_screen_reflections(&mut renderer);
+    let mut list = block_on_floor();
+    list.items[1].material.base_color = [1.0; 3];
+    list.items[1].material.base_color_texture = Some(Checker::texture(4747, 4));
+    // Places on the block's top, a light or a dark square of the checker
+    // under each.
+    let places: Vec<Vec3> = (0..5)
+        .flat_map(|x| {
+            (0..5).map(move |z| Vec3::new(x as f32 * 0.7 - 1.4, 4.0, z as f32 * 0.7 - 1.4))
+        })
+        .collect();
+    let mut top = |cover: f32| -> Vec<u32> {
+        list.weather = Weather {
+            snow: cover,
+            snow_thickness: 1.0,
+            ..Weather::default()
+        };
+        places
+            .iter()
+            .map(|&place| brightness(pixel_at(&mut renderer, &list, place)))
+            .collect()
+    };
+    let (before, after) = (top(0.19), top(0.21));
+    let spread = before.iter().max().unwrap() - before.iter().min().unwrap();
+    assert!(spread > 60, "the checker shows on the top: {before:?}");
+    let changed = before
+        .iter()
+        .zip(&after)
+        .map(|(a, b)| a.abs_diff(*b))
+        .max()
+        .unwrap();
+    assert!(
+        changed < spread / 4,
+        "the top looks the same a little more snow on: {before:?} then {after:?}"
+    );
+}
+
 #[test]
 fn snow_lifts_nothing_under_shelter_and_draws_no_skirt_in_clear_weather() {
     let Some((device, queue)) = test_device() else {

@@ -2248,6 +2248,12 @@ const SNOW_CAP_ROOM: f32 = 0.6;
 // ledge is at its narrowest (renderer/snow_caps.rs's `ledges`): a thin
 // cap, as snow on a sill slides off what it can't hold.
 const SNOW_LEDGE_ROOM: f32 = 0.35;
+// A slab's sides lean in: its top is drawn in from the ledge's edge by this
+// share of how far the snow rose there (a side about 40 degrees off
+// upright), and by no more than this share of the ledge's narrower width
+// from each side (shader.wgsl's `item_vertex`). Upright sides read as a
+// block cut from a sheet, not as snow that settled.
+const SNOW_CAP_LEAN: vec2<f32> = vec2<f32>(0.85, 0.3);
 // How far the grain of a slab's surface tips it (as `SNOW_GRAIN`), and how
 // many grains a unit (world space, so a slab's sides are as fine as its top).
 const SNOW_SLAB_GRAIN: vec2<f32> = vec2<f32>(0.18, 3.1);
@@ -2255,8 +2261,9 @@ const SNOW_SLAB_GRAIN: vec2<f32> = vec2<f32>(0.18, 3.1);
 const SNOW_CAP_UNEVEN: vec2<f32> = vec2<f32>(0.6, 1.15);
 // How ragged the foot of a slab's side is: up to this share of the slab's
 // depth, the thing's own side shows through where the snow hasn't built out
-// to its edge, in tongues this many units across.
-const SNOW_CAP_RAGGED: vec2<f32> = vec2<f32>(0.55, 0.45);
+// to its edge, in tongues this many units across. (0.55 of the depth while
+// the sides stood upright; leaning, more of the side shows from above.)
+const SNOW_CAP_RAGGED: vec2<f32> = vec2<f32>(0.35, 0.45);
 
 // The share of the slab's depth that lies over `place`: deeper here and
 // shallower there, by the place alone (so corners that meet still rise

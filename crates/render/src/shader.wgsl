@@ -105,14 +105,23 @@ fn at_rest(skin: vec2<u32>) -> bool {
     return skin.y == 0u || skin.y == FOLIAGE_CORNERS || skin.y == LEDGE_CORNERS;
 }
 
-// How wide the ledge corner `index` lies on is across the mesh's X and Z,
-// in its own units (renderer/snow_caps.rs's `ledges`), or as wide as can
-// be for an item without the data.
-fn corner_ledge(index: u32, skin: vec2<u32>) -> vec2<f32> {
+// The ledge corner `index` lies on (renderer/snow_caps.rs's `ledges`): how
+// wide it is across the mesh's X and Z, in its own units (xy; as wide as can
+// be for an item without the data), and the way out of the ledge at the
+// corner across X and Z (zw: a unit long at the ledge's edge, nothing in
+// its middle). A width is its logarithm in 10 bits over `LEDGE_OCTAVES`
+// octaves, half each side of 1, the top code as wide as can be.
+const LEDGE_OCTAVES: f32 = 20.0;
+fn corner_ledge(index: u32, skin: vec2<u32>) -> vec4<f32> {
     if skin.y != LEDGE_CORNERS {
-        return vec2<f32>(65504.0);
+        return vec4<f32>(65504.0, 65504.0, 0.0, 0.0);
     }
-    return unpack2x16float(foliage_corners[skin.x + index]);
+    let word = foliage_corners[skin.x + index];
+    let codes = vec2<f32>(f32(word & 1023u), f32((word >> 10u) & 1023u));
+    let wide = select(exp2(codes / 1022.0 * LEDGE_OCTAVES - LEDGE_OCTAVES * 0.5),
+        vec2<f32>(65504.0), codes > vec2<f32>(1022.5));
+    let out = (vec2<f32>(f32((word >> 20u) & 63u), f32((word >> 26u) & 63u)) - 32.0) / 31.0;
+    return vec4<f32>(wide, out);
 }
 
 // Corner `index`'s foliage data, as its instance's `skin` finds it, or
@@ -325,12 +334,25 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
         // (`corner_ledge`, its widths in the mesh's units times the item's
         // stretch along them): a windowsill on a house drawn as one model
         // takes a thin cap, not the roof's slab (`SNOW_LEDGE_ROOM`).
-        let ledge = corner_ledge(vertex.index, instance.skin)
-            * vec2<f32>(length(instance.model_0.xyz), length(instance.model_2.xyz));
+        let on = corner_ledge(vertex.index, instance.skin);
+        let ledge = on.xy * vec2<f32>(length(instance.model_0.xyz), length(instance.model_2.xyz));
+        let narrow = min(ledge.x, ledge.y);
         out.rise = min(snow_cap(world_position.xyz, facing.y),
-            min(SNOW_CAP_ROOM * 2.0 * min(across.x, across.y),
-                SNOW_LEDGE_ROOM * min(ledge.x, ledge.y)));
+            min(SNOW_CAP_ROOM * 2.0 * min(across.x, across.y), SNOW_LEDGE_ROOM * narrow));
         world_position.y += out.rise;
+        // The snow's top is drawn in from its ledge's edge, so the slab's
+        // sides (the skirt, from the thing's edge up to the top) lean in
+        // as a heap's do: by a share of how far it rose (`SNOW_CAP_LEAN`),
+        // and no further than leaves the ledge most of its top.
+        let way_out = instance.model_0.xyz * on.z + instance.model_2.xyz * on.w;
+        let level = vec2<f32>(way_out.x, way_out.z);
+        let far_out = length(level);
+        if far_out > 1e-5 {
+            let drawn_in = min(SNOW_CAP_LEAN.x * out.rise, SNOW_CAP_LEAN.y * narrow);
+            world_position = vec4<f32>(world_position.x - level.x / far_out * drawn_in,
+                world_position.y, world_position.z - level.y / far_out * drawn_in,
+                world_position.w);
+        }
     }
     out.clip_position = select(frame.view_proj * world_position, FALLEN,
         fallen_leaf(foliage.w));
@@ -758,8 +780,18 @@ fn pixel_surface_with(in: VertexOut, facing: f32, specular_aa: bool) -> Surface 
         let slab = normalize(in.normal) * facing;
         let average = in.base_color.rgb
             * textureSampleLevel(base_color_texture, material_sampler, in.uv, 16.0).rgb;
-        shaded.base_color = mix(average, snow_slab_color(in.world_position), snow);
-        shaded.normal = normalize(mix(slab, snow_slab_normal(in.world_position, slab), snow));
+        // Only as far as the slab has risen: a dusting has lifted nothing
+        // worth the name, and the thing keeps its own maps under it. Until
+        // 2026-12-14 the thing's maps went the moment its corners rose at
+        // all (from a cover of 0.2), a hair's breadth with no snow on it
+        // yet: stones lying in sand turned one flat dark colour as the
+        // first snow fell (Paul's Desert Homestead: "phantom rocks which
+        // appear when the snow shows up").
+        let risen = max(snow, smoothstep(0.0, SNOW_CAP_WHOLE, in.rise));
+        shaded.base_color = mix(shaded.base_color,
+            mix(average, snow_slab_color(in.world_position), snow), risen);
+        shaded.normal = normalize(mix(shaded.normal,
+            normalize(mix(slab, snow_slab_normal(in.world_position, slab), snow)), risen));
         shaded.metalness = mix(shaded.metalness, 0.0, snow);
         shaded.roughness = mix(shaded.roughness, SNOW_ROUGHNESS, snow);
         shaded.emissive = shaded.emissive * (1.0 - snow);
