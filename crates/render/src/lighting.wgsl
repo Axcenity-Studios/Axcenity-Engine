@@ -2765,20 +2765,28 @@ fn weathered(
 // shimmer. They lie in three scatterings (`LITTER_LAYERS`: how far a cell of
 // each is across, in units, and the way its cells are turned), a leaf at
 // most `LITTER_LONG` of a cell from its middle to its tip.
-const LITTER_YELLOW: vec3<f32> = vec3<f32>(0.52, 0.36, 0.06);
-const LITTER_ORANGE: vec3<f32> = vec3<f32>(0.5, 0.2, 0.04);
-const LITTER_RED: vec3<f32> = vec3<f32>(0.34, 0.07, 0.03);
+// (Ochre, rust and a dull red, as leaves are once they've lain a day: until
+// 2026-12-14 they were paint-bright, and a strewn road read as confetti.)
+const LITTER_YELLOW: vec3<f32> = vec3<f32>(0.4, 0.29, 0.085);
+const LITTER_ORANGE: vec3<f32> = vec3<f32>(0.35, 0.195, 0.06);
+const LITTER_RED: vec3<f32> = vec3<f32>(0.25, 0.1, 0.045);
 const LITTER_ROUGHNESS: f32 = 0.75;
 const LITTER_BLEND: vec2<f32> = vec2<f32>(15.0, 50.0);
-const LITTER_LONG: f32 = 0.48;
+const LITTER_LONG: f32 = 0.5;
 const LITTER_EDGE: f32 = 0.18;
+// Of fresh litter, the share of leaves that have their colour still: the
+// rest have gone brown already, as some of any fall have.
+const LITTER_BRIGHT: f32 = 0.72;
+// How much of a leaf's colour is its neighbourhood's (the tree it fell
+// from) and not its own, by a noise some units across.
+const LITTER_KIN: f32 = 0.4;
 // Leaves lie in heaps: the least and most of its place's share a leaf's
 // chance is, by a noise a little over half a unit across.
 const LITTER_HEAPED: vec2<f32> = vec2<f32>(0.4, 1.6);
 // The share of a cell a leaf covers, on average over the sizes and shapes
 // `litter_layer` gives them: what far ground, which draws no single leaves,
 // takes the litter to cover, so it's as thick there as near.
-const LITTER_LEAF_AREA: f32 = 0.26;
+const LITTER_LEAF_AREA: f32 = 0.22;
 
 // Four numbers from 0 to 1 for each cell (a hash).
 fn litter_hash(cell: vec2<f32>) -> vec4<f32> {
@@ -2789,12 +2797,14 @@ fn litter_hash(cell: vec2<f32>) -> vec4<f32> {
 
 // The leaf on top at a point: how much of the point it covers, how strongly
 // it claims the point over the leaves under it, the two numbers its colour
-// is picked by, and how bright it is there.
+// is picked by, how bright it is there, and how far the point has gone
+// brown (its edge, its spots).
 struct LitterLeaf {
     cover: f32,
     claim: f32,
     tint: vec2<f32>,
     shade: f32,
+    worn: f32,
 }
 
 // One scattering of leaves laid over `under`: cells `across` units wide,
@@ -2824,7 +2834,7 @@ fn litter_layer(place: vec2<f32>, across: f32, turn: f32, share: f32, under: Lit
         let lies = (middle - turn * 17.0) * across;
         let heap = cloud_noise2(vec2<f32>(c * lies.x - s * lies.y, c * lies.y + s * lies.x)
             * 1.7 + 23.0);
-        let there = smoothstep(0.0, 0.04,
+        let there = smoothstep(0.0, 0.012,
             share * mix(LITTER_HEAPED.x, LITTER_HEAPED.y, heap) - a.x);
         if there <= 0.0 {
             continue;
@@ -2834,19 +2844,35 @@ fn litter_layer(place: vec2<f32>, across: f32, turn: f32, share: f32, under: Lit
         let way = a.w * 6.2831853;
         let along = vec2<f32>(cos(way) * off_middle.x + sin(way) * off_middle.y,
             cos(way) * off_middle.y - sin(way) * off_middle.x);
-        let half_long = LITTER_LONG * (0.7 + 0.3 * b.x);
-        let half_wide = half_long * (0.5 + 0.3 * b.y);
-        // Two arcs that meet in a point at each end.
+        // From half the longest to the longest, small leaves the commoner.
+        let half_long = LITTER_LONG * (0.5 + 0.5 * b.x * b.x);
+        let half_wide = half_long * (0.45 + 0.4 * b.y);
+        // Two arcs that meet in a point at each end, the edge between them
+        // toothed, a few teeth or many by the leaf, and the leaf a little
+        // fuller toward its stem than its tip.
         let reach = along.x / half_long;
-        let off = abs(along.y) / half_wide;
-        let cover = there * (1.0 - smoothstep(1.0 - LITTER_EDGE, 1.0, off + reach * reach));
+        let off = abs(along.y) / half_wide * (1.0 + 0.25 * reach * (b.z - 0.3));
+        let teeth = 0.09 * (0.5 + 0.5 * sin(reach * (5.0 + 9.0 * b.w) + a.w * 40.0))
+            * (1.0 - reach * reach);
+        let out_to = off + reach * reach + teeth;
+        let cover = there * (1.0 - smoothstep(1.0 - LITTER_EDGE, 1.0, out_to));
         let claim = cover * (0.5 + b.z);
         if claim > out.claim {
-            // Darker along its midrib, one half tipped a little to the light.
-            let rib = 1.0 - 0.22 * (1.0 - smoothstep(0.0, 0.14, off));
+            // Darker along its midrib and, fainter, along the veins that
+            // leave it toward the tip; lighter and darker in blotches; one
+            // half tipped a little to the light, as a leaf that has curled.
+            let rib = 1.0 - 0.2 * (1.0 - smoothstep(0.0, 0.12, off));
+            let vein = abs(fract((reach * 0.5 + 0.5) * 4.0 - off * 1.3) - 0.5);
+            let veins = 1.0 - 0.1 * (1.0 - smoothstep(0.0, 0.09, vein)) * (1.0 - off);
+            let blotch = cloud_noise2(along / half_long * 2.3 + a.yz * 31.0);
             out.claim = claim;
             out.tint = vec2<f32>(b.w, fract(a.x * 37.0 + b.x * 11.0));
-            out.shade = (0.82 + 0.36 * b.z) * rib * (1.0 + 0.07 * sign(along.y));
+            out.shade = (0.8 + 0.34 * b.z) * rib * veins * (0.86 + 0.28 * blotch)
+                * (1.0 + 0.1 * (b.y - 0.5) * along.y / half_wide);
+            // Brown from the edge in, further on some leaves than others,
+            // and in spots.
+            out.worn = saturate(smoothstep(1.0 - 0.75 * a.z, 1.0, out_to)
+                + smoothstep(0.62, 0.8, blotch) * a.y);
         }
         out.cover = max(out.cover, cover);
     }
@@ -2878,22 +2904,28 @@ fn leaf_litter(world_position: vec3<f32>, up: f32, base_color: vec3<f32>, roughn
     let away = distance(frame.camera_position.xyz, world_position);
     let far = smoothstep(LITTER_BLEND.x, LITTER_BLEND.y, away);
     let fresh = frame.climate.w;
-    let average = mix(WINTER_LITTER, (LITTER_YELLOW + LITTER_ORANGE + LITTER_RED) / 3.0, fresh);
+    let average = mix(WINTER_LITTER, (LITTER_YELLOW + LITTER_ORANGE + LITTER_RED) / 3.0,
+        fresh * LITTER_BRIGHT * 0.85);
     // What the three scatterings cover between them, leaves lying over leaves.
     let each = 1.0 - share * LITTER_LEAF_AREA;
     let spread = 1.0 - each * each * each;
     var cover = spread + (1.0 - spread) * carpet;
     var colour = average;
     if far < 1.0 {
-        var leaf = LitterLeaf(0.0, 0.0, vec2<f32>(0.5), 1.0);
+        var leaf = LitterLeaf(0.0, 0.0, vec2<f32>(0.5), 1.0, 0.0);
         leaf = litter_layer(place, 0.36, 0.52, share, leaf);
         leaf = litter_layer(place, 0.29, 1.83, share, leaf);
         leaf = litter_layer(place, 0.23, 2.9, share, leaf);
         // Its colour: bright by the share still fresh, else brown.
-        let bright = select(mix(LITTER_ORANGE, LITTER_RED, leaf.tint.x * 2.0 - 1.0),
-            mix(LITTER_YELLOW, LITTER_ORANGE, leaf.tint.x * 2.0), leaf.tint.x < 0.5);
-        let own = select(WINTER_LITTER * (0.75 + 0.5 * leaf.tint.x), bright, leaf.tint.y < fresh)
-            * leaf.shade;
+        // Leaves near each other fell from the same tree: their colour is
+        // partly the neighbourhood's.
+        let kin = cloud_noise2(place * 0.11 + 71.0);
+        let hue = saturate(mix(leaf.tint.x, kin * 1.3 - 0.15, LITTER_KIN));
+        let bright = select(mix(LITTER_ORANGE, LITTER_RED, hue * 2.0 - 1.0),
+            mix(LITTER_YELLOW, LITTER_ORANGE, hue * 2.0), hue < 0.5);
+        let brown = WINTER_LITTER * (0.75 + 0.5 * leaf.tint.x);
+        let own = select(brown, mix(bright, brown * 1.15, leaf.worn * 0.8),
+            leaf.tint.y < fresh * LITTER_BRIGHT) * leaf.shade;
         // Under the single leaves the carpet is the leaves' average, a little
         // darker for lying under them.
         let near = max(leaf.cover, carpet);
