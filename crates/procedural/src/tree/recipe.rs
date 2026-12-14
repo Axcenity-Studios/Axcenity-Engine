@@ -1089,7 +1089,7 @@ impl TreeRecipe {
                     ..BarkLook::named("Papery (birch)").bark()
                 },
                 leaves: Leaves {
-                    clusters: 1.1,
+                    clusters: 1.8,
                     per_cluster: 3,
                     size: 1.0,
                     size_jitter: 0.25,
@@ -1097,9 +1097,9 @@ impl TreeRecipe {
                     droop: 0.3,
                     fold: 0.03,
                     face_out: 0.4,
-                    twig_start: 0.2,
-                    limb_start: 0.5,
-                    pockets: 0.3,
+                    twig_start: 0.1,
+                    limb_start: 0.35,
+                    pockets: 0.15,
                     pocket_size: 2.5,
                     flutter: 0.09,
                     ..LeafLook::named("Small (birch)").leaves()

@@ -140,6 +140,7 @@ impl Assets {
         if own_file {
             return Vec::new();
         }
+        let project = self.folder();
         let shared = self.lock();
         let mut models: Vec<String> = shared
             .models
@@ -153,8 +154,14 @@ impl Assets {
             })
             .map(str::to_owned)
             .collect();
+        drop(shared);
         models.sort();
         models.dedup();
+        // A model the host made and inserted but hasn't written yet (a tree
+        // being shaped in the Tree Studio) has no file to read again.
+        if let Some(project) = project {
+            models.retain(|model| project.join(model).exists());
+        }
         models
     }
 
@@ -509,6 +516,26 @@ mod tests {
             &assets.model_blocking(TRIANGLE).unwrap(),
             &inserted
         ));
+        let _ = fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_file_beside_an_inserted_model_not_written_yet_reports_nothing() {
+        let folder = project("unwritten");
+        write_triangle(&folder, 1.0);
+        let assets = Assets::new(&folder);
+        // A model made here and shown before its file is written, as the
+        // Tree Studio shows the tree being shaped.
+        let model = read_model(&folder, TRIANGLE).unwrap();
+        let shown = assets.insert("assets/models/unwritten.glb", model);
+        // Its texture lands in the folder first.
+        fs::write(folder.join("assets/models/bark.png"), [0u8; 4]).unwrap();
+        assert_ne!(assets.reload("assets/models/bark.png"), Reload::Failed);
+        assert!(assets.take_errors().is_empty());
+        let kept = assets
+            .model_blocking("assets/models/unwritten.glb")
+            .unwrap();
+        assert!(Arc::ptr_eq(&shown, &kept));
         let _ = fs::remove_dir_all(&folder);
     }
 
