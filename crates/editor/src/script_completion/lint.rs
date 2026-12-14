@@ -101,6 +101,15 @@ pub fn check(source: &str, world: &World) -> Vec<Diagnostic> {
     found
 }
 
+/// Whether any Instance class has a member called `name`.
+fn any_class_has(api: &Api, name: &str) -> bool {
+    api.classes.iter().any(|class| {
+        api.members
+            .get(class)
+            .is_some_and(|entries| entries.iter().any(|entry| entry.name == name))
+    })
+}
+
 /// Why `ty` can't have `name` (after `:` when `colon`), if it can't.
 fn unknown(
     api: &Api,
@@ -112,6 +121,11 @@ fn unknown(
     match ty {
         Ty::Instance { class, id } => {
             if member(api, ty, name, colon).is_some() || member(api, ty, name, !colon).is_some() {
+                return None;
+            }
+            // A plain Instance (`FindFirstChild`'s result) may be of any
+            // class: `remote:FireServer()` is fine if some class has it.
+            if class == "Instance" && any_class_has(api, name) {
                 return None;
             }
             if colon {
@@ -340,6 +354,24 @@ function t:other() end
 print(door.Name, script.Parent, Players.LocalPlayer, ...)
 "#;
         assert_eq!(messages(source), Vec::new());
+    }
+
+    /// `FindFirstChild` gives a plain Instance, which may be of any class:
+    /// a method some class has is fine on it (the template game menu's
+    /// `SharedStorage:FindFirstChild("SaveGame"):InvokeServer(...)`), one
+    /// no class has is still an error.
+    #[test]
+    fn a_plain_instance_may_have_any_classs_methods() {
+        let source = "local remote = game.SharedStorage:FindFirstChild(\"SaveGame\")\n\
+                      if remote then\n\
+                      \tprint(remote:InvokeServer(\"Save\"))\n\
+                      \tremote:FireServer()\n\
+                      \tremote:Destory()\n\
+                      end\n";
+        let found = messages(source);
+        assert_eq!(found.len(), 1, "{found:#?}");
+        assert_eq!((found[0].0, found[0].1), (5, Severity::Error));
+        assert!(found[0].2.contains("Destory"), "{found:#?}");
     }
 
     #[test]

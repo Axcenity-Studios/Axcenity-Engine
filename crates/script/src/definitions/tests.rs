@@ -54,6 +54,119 @@ fn definitions_are_well_formed() {
     assert!(open.is_none(), "`{open:?}` is never closed");
 }
 
+/// luau-lsp drops the whole definitions file at its first unknown type
+/// (`TypeError: Unknown type 'BasePart'`), and every script then gets
+/// `Unknown global` for `Vector3`, `Enum`, `world` and the rest. So every
+/// name the declarations use as a type must be one they declare, or one of
+/// Luau's own.
+#[test]
+fn every_type_the_definitions_use_is_declared() {
+    let text = lua_definitions();
+    let unknown = undeclared_types(&text);
+    assert!(
+        unknown.is_empty(),
+        "{DEFINITIONS_PATH} uses types it never declares (luau-lsp would reject the whole \
+         file): {unknown:?}"
+    );
+    // The check itself finds one.
+    let broken = "declare extern type A with\n\tfunction F(self, b: B): A\nend\n";
+    assert_eq!(undeclared_types(broken), vec![("B".to_owned(), 2)]);
+}
+
+/// Each name used as a type that the text doesn't declare, with the first
+/// line (from 1) that uses it.
+fn undeclared_types(text: &str) -> Vec<(String, usize)> {
+    const LUAU_TYPES: &[&str] = &[
+        "any", "boolean", "buffer", "never", "nil", "number", "string", "thread", "unknown",
+        "userdata", "vector",
+    ];
+    // Words of the definition syntax, not names.
+    const KEYWORDS: &[&str] = &[
+        "declare", "end", "export", "extends", "extern", "false", "function", "read", "self",
+        "true", "type", "typeof", "with", "write",
+    ];
+    let mut declared: BTreeSet<String> = LUAU_TYPES.iter().map(|name| name.to_string()).collect();
+    let mut used: Vec<(String, usize)> = Vec::new();
+    for (number, line) in text.lines().enumerate() {
+        let line = line.trim();
+        if line.starts_with("--") {
+            continue;
+        }
+        let line = without_strings(line);
+        let words = words(&line);
+        for (index, &(start, end)) in words.iter().enumerate() {
+            let word = &line[start..end];
+            let before = line[..start].trim_end();
+            let after = line[end..].trim_start();
+            let previous = index.checked_sub(1).map(|i| &line[words[i].0..words[i].1]);
+            if previous == Some("type") {
+                // `declare extern type X` or `export type X = ...`.
+                declared.insert(word.to_owned());
+                continue;
+            }
+            // Members (`.x`), names (`x:`, `x =`) and functions (`F(`) aren't types.
+            if KEYWORDS.contains(&word)
+                || before.ends_with('.')
+                || after.starts_with([':', '(', '=', '.'])
+                || matches!(previous, Some("function" | "declare"))
+            {
+                continue;
+            }
+            used.push((word.to_owned(), number + 1));
+        }
+    }
+    let mut unknown: Vec<(String, usize)> = Vec::new();
+    for (word, number) in used {
+        if !declared.contains(&word) && !unknown.iter().any(|(seen, _)| *seen == word) {
+            unknown.push((word, number));
+        }
+    }
+    unknown
+}
+
+/// `line` with each string literal's text taken out (`"Neon"` becomes `""`).
+fn without_strings(line: &str) -> String {
+    let mut kept = String::with_capacity(line.len());
+    let mut in_string = false;
+    let mut escaped = false;
+    for c in line.chars() {
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == '"' {
+                in_string = false;
+                kept.push(c);
+            }
+        } else {
+            if c == '"' {
+                in_string = true;
+            }
+            kept.push(c);
+        }
+    }
+    kept
+}
+
+/// The byte ranges of `line`'s identifiers.
+fn words(line: &str) -> Vec<(usize, usize)> {
+    let mut found = Vec::new();
+    let mut start = None;
+    for (at, c) in line.char_indices().chain([(line.len(), ' ')]) {
+        let part_of_word = c.is_ascii_alphanumeric() || c == '_';
+        match (start, part_of_word) {
+            (None, true) if !c.is_ascii_digit() => start = Some(at),
+            (Some(from), false) => {
+                found.push((from, at));
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    found
+}
+
 #[test]
 fn every_property_has_a_description() {
     // What a class inherits is described once, for its doc parent.

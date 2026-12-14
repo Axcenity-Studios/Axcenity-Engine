@@ -290,12 +290,28 @@ impl EditorApp {
                 files.insert(tab.path.clone(), tab.text.clone());
             }
         }
-        let sourcemap =
+        let mut sourcemap =
             sourcemap(&self.world, self.world.root(), &paths).unwrap_or_else(|| Sourcemap {
                 name: "Game".to_owned(),
                 class_name: "DataModel".to_owned(),
                 ..Default::default()
             });
+        // A service's old name (`game:GetService("ReplicatedStorage")`, as
+        // scripts still may write it) leads to the same modules.
+        let old_names: Vec<Sourcemap> = sourcemap
+            .children
+            .iter()
+            .flat_map(|service| {
+                axcenity_core::renames::CLASSES
+                    .iter()
+                    .filter(|(old, class)| class.as_str() == service.name && *old != service.name)
+                    .map(|(old, _)| Sourcemap {
+                        name: (*old).to_owned(),
+                        ..service.clone()
+                    })
+            })
+            .collect();
+        sourcemap.children.extend(old_names);
         ProjectFiles {
             files: files.into_iter().collect(),
             sourcemap,
@@ -563,7 +579,7 @@ print(#steps)
         });
         let found = lsp_problems(&app, script);
         assert_eq!(found.len(), 1, "{found:?}");
-        assert_eq!(found[0].0, 3);
+        assert_eq!(found[0].0, 3, "{found:?}");
         assert!(found[0].1.contains("spiral"), "{found:?}");
 
         // The module gains `spiral` in its tab, unsaved: the script is
@@ -590,9 +606,52 @@ print(#steps)
         let _ = std::fs::remove_dir_all(&folder);
     }
 
-    /// Checked as the editor checks them (luau-lsp's `roblox` platform, the
-    /// sourcemap, the definitions without `require`), every example's
-    /// scripts have no errors: following requires adds no false ones.
+    /// What the editor finds in every Lua script of the project at
+    /// `folder`, checked as it checks them (luau-lsp's `roblox` platform,
+    /// the sourcemap, the definitions without `require`), as
+    /// `name/path:line: message` with each problem's severity, and how many
+    /// scripts there were. With `own`, the editor's own checks too.
+    fn problems_in(
+        checker: &Checker,
+        name: &str,
+        folder: &std::path::Path,
+        own: bool,
+    ) -> (usize, Vec<(Severity, String)>) {
+        let app = EditorApp::new(Some(folder));
+        let project = std::sync::Arc::new(app.project_files());
+        let mut checked = 0;
+        let mut found = Vec::new();
+        for (path, text) in &project.files {
+            if !path.ends_with(".lua") {
+                continue;
+            }
+            let key = luau_check::check_key(path, project.stamp());
+            checker.check(path, key, project.clone());
+            let done = checker
+                .wait(std::time::Duration::from_secs(30))
+                .unwrap_or_else(|| panic!("luau-lsp didn't answer for {name}/{path}"));
+            checked += 1;
+            let mut problems = done
+                .result
+                .unwrap_or_else(|why| panic!("{name}/{path}: {why}"));
+            if own {
+                problems.extend(crate::script_completion::lint::check(text, &app.world));
+            }
+            for problem in problems {
+                found.push((
+                    problem.severity,
+                    format!(
+                        "{name}/{path}:{}: {} ({})",
+                        problem.line, problem.message, problem.code
+                    ),
+                ));
+            }
+        }
+        (checked, found)
+    }
+
+    /// Every example's scripts have no errors: following requires adds no
+    /// false ones.
     #[test]
     fn every_example_script_checks_without_errors() {
         let Some((program, _)) = luau_check::find() else {
@@ -608,27 +667,47 @@ print(#steps)
                 continue;
             }
             let name = entry.file_name().to_string_lossy().into_owned();
-            let app = EditorApp::new(Some(&entry.path()));
-            let project = std::sync::Arc::new(app.project_files());
-            for (path, _) in &project.files {
-                if !path.ends_with(".lua") {
-                    continue;
-                }
-                let key = luau_check::check_key(path, project.stamp());
-                checker.check(path, key, project.clone());
-                let done = checker.wait(std::time::Duration::from_secs(30)).unwrap();
-                checked += 1;
-                for problem in done.result.unwrap() {
-                    if problem.severity == Severity::Error {
-                        errors.push(format!(
-                            "{name}/{path}:{}: {}",
-                            problem.line, problem.message
-                        ));
-                    }
-                }
-            }
+            let (scripts, found) = problems_in(&checker, &name, &entry.path(), false);
+            checked += scripts;
+            errors.extend(
+                found
+                    .into_iter()
+                    .filter(|(severity, _)| *severity == Severity::Error)
+                    .map(|(_, text)| text),
+            );
         }
         assert!(checked > 50, "only {checked} scripts");
         assert!(errors.is_empty(), "{}", errors.join("\n"));
+    }
+
+    /// A project just made from any built-in template opens with nothing
+    /// underlined in its scripts: no errors or warnings from luau-lsp or the
+    /// editor's own checks (a VR Starter once opened with eight red
+    /// `Unknown global 'Vector3'`s when the definitions didn't load).
+    #[test]
+    fn every_template_script_checks_without_problems() {
+        let Some((program, _)) = luau_check::find() else {
+            eprintln!("skipped: no luau-lsp");
+            return;
+        };
+        let checker = Checker::start(program).unwrap();
+        let parent = std::env::temp_dir().join(format!(
+            "axcenity-editor-template-checks-{}",
+            std::process::id()
+        ));
+        let mut checked = 0;
+        let mut found = Vec::new();
+        for template in axcenity_project::Template::ALL {
+            let _ = std::fs::remove_dir_all(&parent);
+            std::fs::create_dir_all(&parent).unwrap();
+            let folder =
+                axcenity_project::create_project_from(&parent, "My Game", template).unwrap();
+            let (scripts, problems) = problems_in(&checker, template.name(), &folder, true);
+            checked += scripts;
+            found.extend(problems.into_iter().map(|(_, text)| text));
+        }
+        let _ = std::fs::remove_dir_all(&parent);
+        assert!(checked > 10, "only {checked} scripts");
+        assert!(found.is_empty(), "{}", found.join("\n"));
     }
 }

@@ -2357,7 +2357,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 doc: "Whether a hit `shooter` claims on `target` (a part) at `hitPosition` stands: judged against where the target was as the shooter's device showed it, and within `maxRange` of their character if given. It pauses the script until the end of the frame. A refused hit flags the shooter and is kept as evidence.",
                 params: &[
                     ("shooter", "Player"),
-                    ("target", "BasePart"),
+                    ("target", "Instance"),
                     ("hitPosition", "Vector3"),
                     ("maxRange", "number?"),
                 ],
@@ -3139,6 +3139,14 @@ pub(super) const INSTANCE_FIELDS: &[Field] = &[
         doc: "Whether this Instance is on this device: Enum.StreamingState.StreamedIn, or StreamedOut for one world streaming took away (or a Model whose contents are away). Works on an Instance that isn't there, so it never errors. Read-only.",
     },
 ];
+
+/// Narrower forms of a method that luau-lsp tries first, as (owner,
+/// method, signature after the name). `WaitForChild` without a timeout
+/// never gives nil, so `world:WaitForChild("Car"):WaitForChild("Seat")`
+/// isn't a "could be nil" error; with one it can. Only the definitions file
+/// has them: the API reference shows the method's one full form.
+pub(super) const OVERLOADS: &[(&str, &str, &str)] =
+    &[("Instance", "WaitForChild", "(self, name: string): Instance")];
 
 pub(super) const INSTANCE_METHODS: &[Function] = &[
     Function {
