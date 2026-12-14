@@ -88,6 +88,7 @@ pub fn build_draw_list_posed(
         poses,
         glow,
         blends: &terrain.blends,
+        unseen: &terrain.unseen,
     };
     let mut items = Vec::new();
     let mut chunks = Vec::new();
@@ -112,6 +113,9 @@ pub fn build_draw_list_posed(
             // the parts kept inside a UnionOperation (Phase 50), nor what
             // streaming has unloaded (Phase 80).
             .filter(|&id| !terrain.streaming.is_hidden(id))
+            // Nor what the host leaves out (the player's character with
+            // its camera inside it).
+            .filter(|id| !terrain.unseen.contains(id))
             .filter(|&id| !axcenity_core::csg::out_of_world(world, id))
             .filter_map(|id| Some((id, world.get(id)?)))
         {
@@ -194,6 +198,9 @@ pub(crate) struct InstanceFrame<'a> {
     /// only lights by them: callers move the draw items they hand on, so
     /// kept items stay where the world has their parts.
     pub(crate) blends: &'a crate::blend::Blends,
+    /// What the host leaves out of this frame
+    /// ([`TerrainCache::set_unseen`]).
+    pub(crate) unseen: &'a rustc_hash::FxHashSet<InstanceId>,
 }
 
 /// What a frame's Instances add to the draw list besides draw items.
@@ -224,6 +231,7 @@ pub(crate) fn add_instance(
         poses,
         glow,
         blends,
+        unseen: _,
     } = *frame;
     let first_item = items.len();
     match instance.class() {

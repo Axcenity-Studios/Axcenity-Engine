@@ -424,6 +424,9 @@ pub struct ViewportScene<'a> {
     /// Moving parts drawn between physics steps during Play (roadmap G3);
     /// `None` draws every part where the world has it.
     pub blends: Option<axcenity_scene::Blends>,
+    /// The player's character during Play while its own camera is too
+    /// close to draw it (`play::Session::unseen_character`): left out.
+    pub unseen: Option<InstanceId>,
     /// A Terrain Studio brush, which takes the left button while it's on.
     pub terrain_brush: Option<TerrainBrush>,
     /// The Constraint tool, when it's on: the left button picks part
@@ -1311,6 +1314,7 @@ impl Viewport {
             physics,
             poses,
             blends,
+            unseen,
             playing: game_playing,
             terrain_brush,
             constraint_pick,
@@ -1680,6 +1684,7 @@ impl Viewport {
         let still = axcenity_scene::Poses::new();
         let poses = poses.unwrap_or(&still);
         self.terrain.set_blends(blends.unwrap_or_default());
+        self.terrain.set_unseen(world, unseen);
         // During Play the game's frame streams the world, as for particles.
         if !game_playing {
             stream_editing(

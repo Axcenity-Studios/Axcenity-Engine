@@ -2,6 +2,12 @@
 //! where the camera looks back toward where it wants to be stops at the
 //! first solid part, and the camera sits there; when the way clears it
 //! eases back out. Every engine's follow camera does this (a "spring arm").
+//!
+//! Held within [`UNSEEN_WITHIN`] of where it looks, the camera is in the
+//! character's head or right behind it, and hair, eyes and teeth fill the
+//! view. Stopping it further out would put it through the wall, so hosts
+//! leave the character out of that frame instead
+//! (`Controllers::too_close_to_draw`), as other engines' cameras do.
 
 use axcenity_assets::Assets;
 use axcenity_core::{InstanceId, Vector3, World};
@@ -13,6 +19,10 @@ pub const CAMERA_RADIUS: f32 = 0.25;
 /// nothing is in the way. Pulling in is at once, so a wall is never seen
 /// through.
 pub const EASE_OUT_SECONDS: f32 = 0.2;
+/// A follow camera nearer than this to where it looks doesn't draw its own
+/// character, in units: a head is about one across, so from here in it
+/// fills the view, and under half of this the camera is inside it.
+pub const UNSEEN_WITHIN: f32 = 1.5;
 
 /// How far back from `look` along `back` (a unit vector) the camera can be,
 /// up to `wanted`: as far as a ball of [`CAMERA_RADIUS`] goes before it

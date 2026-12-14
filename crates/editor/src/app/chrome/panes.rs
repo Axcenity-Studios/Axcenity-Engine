@@ -1584,6 +1584,11 @@ impl EditorApp {
                                 .as_ref()
                                 .filter(|_| sequence.is_none())
                                 .map(|play| play.blends()),
+                            unseen: self
+                                .play
+                                .as_ref()
+                                .filter(|_| sequence.is_none())
+                                .and_then(|play| play.unseen_character()),
                             terrain_brush,
                             constraint_pick: self
                                 .constraint_tool
