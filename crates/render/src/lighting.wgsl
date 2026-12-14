@@ -886,7 +886,14 @@ fn sky_irradiance(n: vec3<f32>) -> vec3<f32> {
 // changes nothing.
 const OVERCAST_FROM: vec2<f32> = vec2<f32>(0.4, 0.9);
 const OVERCAST_LIGHT: f32 = 0.8;
+// How far the light under them goes toward the clouds' own color.
+const OVERCAST_TINT: f32 = 0.5;
 fn under_clouds(light: vec3<f32>) -> vec3<f32> {
+    return under_clouds_tinted(light, OVERCAST_TINT);
+}
+
+// `under_clouds`, going `tint` of the way to the clouds' color.
+fn under_clouds_tinted(light: vec3<f32>, tint: f32) -> vec3<f32> {
     let clouds = frame.clouds;
     if clouds.color.w == 0.0 {
         return light;
@@ -898,7 +905,7 @@ fn under_clouds(light: vec3<f32>) -> vec3<f32> {
         return light;
     }
     let grey = dot(light, vec3<f32>(0.2126, 0.7152, 0.0722));
-    let overcast = grey * mix(vec3<f32>(1.0), clouds.color.rgb, 0.5) * mix(1.0, OVERCAST_LIGHT, thick);
+    let overcast = grey * mix(vec3<f32>(1.0), clouds.color.rgb, tint) * mix(1.0, OVERCAST_LIGHT, thick);
     return mix(light, overcast, share);
 }
 
@@ -922,6 +929,25 @@ fn sky_specular(dir: vec3<f32>, roughness: f32) -> vec3<f32> {
             * frame.night.z);
     }
     return under_clouds(environment_specular(dir, roughness));
+}
+
+// The sky as a surface of `roughness` mirrors it along `dir`. A smooth one
+// shows the clouds themselves, and the cloud pass draws their undersides
+// in their whole color, so a storm's dark clouds are mirrored dark: with
+// `sky_specular`'s half-way tint, which is right for the light that
+// arrives under them, puddles and wet roofs under a storm mirrored a sky
+// nearly twice as bright as the one drawn overhead and read as snow
+// (found shooting the showcase's street in rain at Medium, 2026-12-14).
+// A rough one gathers its light from all over, as its diffuse light does,
+// and keeps `sky_specular`'s. White clouds are the same either way.
+fn sky_mirrored(dir: vec3<f32>, roughness: f32) -> vec3<f32> {
+    let tint = mix(1.0, OVERCAST_TINT, smoothstep(0.1, 0.9, roughness));
+    if frame.environment.x > 0.5 {
+        let level = roughness * frame.environment.y;
+        return under_clouds_tinted(textureSampleLevel(environment_map, environment_sampler, dir, level).rgb
+            * frame.night.z, tint);
+    }
+    return under_clouds_tinted(environment_specular(dir, roughness), tint);
 }
 
 // The diffuse light reaching a surface at `position` facing `n` from all
@@ -1148,7 +1174,7 @@ fn reflected_open(position: vec3<f32>, dir: vec3<f32>, roughness: f32, environme
             break;
         }
     }
-    let sky = environment * sky_specular(dir, roughness);
+    let sky = environment * sky_mirrored(dir, roughness);
     let sky_open = min(open, around.sky_seen);
     if sky_open >= 1.0 {
         return color + left * sky;
