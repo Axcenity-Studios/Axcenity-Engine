@@ -394,6 +394,10 @@ impl TreeRecipe {
             lod.min_radius *= scale;
         }
         self.mesh.segment_length = (self.mesh.segment_length * scale.sqrt()).clamp(0.2, 4.0);
+        // A grown tree's crown is in shares of the trunk; its twigs grow
+        // with it, as many along each limb.
+        self.growth.twig_length *= scale;
+        self.growth.twigs /= scale;
         self.bark.uv_tile = self.bark.uv_tile.map(|tile| tile * scale.sqrt());
     }
 }
