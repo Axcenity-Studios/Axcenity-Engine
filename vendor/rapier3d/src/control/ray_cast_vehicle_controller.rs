@@ -152,7 +152,12 @@ pub struct Wheel {
     /// The wheel’s current rotation on its axle.
     pub rotation: Real,
     delta_rotation: Real,
-    roll_influence: Real, // TODO: make this public?
+    // AXCENITY PATCH: public, so a car can lean as much as its sideways
+    // grip would lean it (1) or less (the default 0.1).
+    /// How much the tyres' sideways impulses lean the chassis: 1 applies
+    /// them where the tyres touch the ground, 0 at the centre of mass's
+    /// height.
+    pub roll_influence: Real,
     /// The maximum force applied by the suspension.
     pub max_suspension_force: Real,
 

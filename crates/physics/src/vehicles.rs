@@ -17,6 +17,30 @@
 //! throttle, holds the car with the Brakes wheels; otherwise a coasting car
 //! slows by rolling resistance. After each step the wheel's `WheelPart` is
 //! moved to the wheel, spinning as it rolls and turning as it steers.
+//!
+//! On top of that, each part of which is off on a Classic seat (the
+//! class defaults), so cars made before drive as they did:
+//! - `Gears` above 0 is an automatic gearbox: an engine between
+//!   `IdleRpm` and `RedlineRpm` with a torque curve, the gears spread so
+//!   the top one reaches `MaxSpeed` at the redline, shifting up and down by
+//!   the engine's speed (a moment without push each shift), and a reverse
+//!   gear as short as first. `Torque` is then the push in first gear at
+//!   the curve's peak.
+//! - `BrakeStrength` above 0 brakes every wheel when `Throttle` is against
+//!   the way the car rolls; once it has all but stopped, it reverses.
+//! - `Ackermann` turns each steering wheel round one point on the line of
+//!   the wheels that don't steer, so the inside wheel turns tighter.
+//! - `SteerAtSpeed` below 1 steers less the faster the car goes.
+//! - `BodyRoll` above rapier's 0.1 lets the tyres' sideways grip lean
+//!   the car in a turn as it would (1), and with it shift its weight.
+//! - `AntiRoll` is a bar across each axle (two wheels side by side) that
+//!   pushes the squashed side up and the other down, so the car leans less.
+//!
+//! Whatever the preset, each tyre's grip follows the ground under it: Ice
+//! slides, Concrete grips (the ground's friction over Plastic's, from 0.02
+//! to 1.4 times the wheel's `Friction`). Physics writes the seat's
+//! `Speed`, `Gear` and `Rpm` once a frame for scripts (a speedometer, an
+//! engine sound).
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -45,9 +69,24 @@ const SIDE_GRIP: f32 = 0.5;
 /// The most a wheel's spring pushes, in car weights: a hard landing is
 /// caught without the spring launching the car.
 const MAX_SPRING_WEIGHTS: f32 = 4.0;
+/// Seconds each gear change takes, without push.
+const SHIFT_SECONDS: f32 = 0.25;
+/// The share of the redline the gearbox shifts up at, and down below.
+const SHIFT_UP: f32 = 0.9;
+const SHIFT_DOWN: f32 = 0.45;
+/// How many times first gear's ratio is the top gear's, for each gear
+/// above the first (capped at [`MOST_SPREAD`]).
+const SPREAD_PER_GEAR: f32 = 0.55;
+const MOST_SPREAD: f32 = 4.0;
+/// The friction tyres grip as given on (Plastic's), and the least and
+/// most share of a wheel's `Friction` the ground leaves it.
+const PLASTIC_FRICTION: f32 = 0.5;
+const LEAST_GRIP: f32 = 0.02;
+const MOST_GRIP: f32 = 1.4;
 
 /// One VehicleSeat's car this frame.
 pub(crate) struct Vehicle {
+    seat: InstanceId,
     chassis: RigidBodyHandle,
     controller: DynamicRayCastVehicleController,
     /// The controller's wheels, in the same order.
@@ -56,6 +95,14 @@ pub(crate) struct Vehicle {
     wheel_bodies: HashSet<RigidBodyHandle>,
     groups: Groups,
     drive: Drive,
+    /// Where the wheels that don't steer are along the car (the line
+    /// Ackermann steering turns round), and how far ahead of it the
+    /// steering wheels are on average, in the first wheel's frame.
+    pivot: f32,
+    wheelbase: f32,
+    /// Pairs of wheels side by side (indices into `wheels`, left first),
+    /// for the anti-roll bars.
+    axles: Vec<(usize, usize)>,
 }
 
 /// A VehicleSeat's settings, read once a frame.
@@ -69,6 +116,14 @@ struct Drive {
     max_speed: f32,
     torque: f32,
     hold: bool,
+    gears: u32,
+    idle_rpm: f32,
+    redline_rpm: f32,
+    ackermann: f32,
+    steer_at_speed: f32,
+    anti_roll: f32,
+    body_roll: f32,
+    brake_strength: f32,
 }
 
 /// One VehicleWheel.
@@ -82,15 +137,48 @@ struct Wheel {
     brakes: bool,
     /// Its `SuspensionDamping`, before [`drive`] limits it.
     damping: f32,
+    /// Its `Friction`, before the ground's grip scales it.
+    friction: f32,
+    /// Where it is on the car, in the first wheel's frame: to the right
+    /// (+X) and along (-Z is forward).
+    across: f32,
+    along: f32,
     /// The part moved to it, and that part's body.
     part: Option<(InstanceId, RigidBodyHandle)>,
+    /// How that part is turned on the wheel (`WheelPartOrientation`).
+    part_turn: Quat,
 }
 
-/// How far a wheel has rolled and steered, in radians. Not saved.
-#[derive(Clone, Copy, Debug, Default)]
+/// How far a wheel has rolled and steered, in radians, and how much of its
+/// `Friction` the ground under it last left it. Not saved.
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Rolling {
     rotation: f32,
     steering: f32,
+    grip: f32,
+}
+
+impl Default for Rolling {
+    fn default() -> Self {
+        Self {
+            rotation: 0.0,
+            steering: 0.0,
+            grip: 1.0,
+        }
+    }
+}
+
+/// A VehicleSeat's gearbox and engine between steps, and what the seat
+/// shows. Not saved.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Engine {
+    /// -1 reverse, 0 none yet, 1 and up the forward gears.
+    gear: i32,
+    /// Seconds left of a gear change.
+    shifting: f32,
+    rpm: f32,
+    /// Units a second along the way the car faces.
+    speed: f32,
 }
 
 /// Every VehicleSeat in the Workspace whose part is in a moving body, with
@@ -117,18 +205,27 @@ pub(crate) fn read(
             continue;
         }
         let mut vehicle = Vehicle {
+            seat,
             chassis,
             controller: DynamicRayCastVehicleController::new(chassis),
             wheels: Vec::new(),
             wheel_bodies: HashSet::new(),
             groups: body.seen.groups,
             drive: Drive::read(instance),
+            pivot: 0.0,
+            wheelbase: 0.0,
+            axles: Vec::new(),
         };
-        for &id in &wheels {
-            if let Some(wheel) = read_wheel(world, parts, chassis, id) {
-                vehicle.add(world, wheel, rolling.get(&id).copied());
-            }
+        let mut found: Vec<Wheel> = wheels
+            .iter()
+            .filter_map(|&id| read_wheel(world, parts, chassis, id))
+            .collect();
+        place_on_car(&mut found);
+        for wheel in found {
+            let kept = rolling.get(&wheel.id).copied();
+            vehicle.add(world, wheel, kept);
         }
+        vehicle.measure();
         vehicles.push(vehicle);
     }
     vehicles
@@ -150,6 +247,7 @@ impl Drive {
         let throttle = number("Throttle").clamp(-1.0, 1.0);
         let steer = number("Steer").clamp(-1.0, 1.0);
         let hand_brake = seat.property("HandBrake").and_then(Value::as_bool) == Some(true);
+        let idle_rpm = number("IdleRpm").max(0.0);
         Self {
             throttle,
             // Steer right (positive) turns the wheels clockwise from above.
@@ -158,6 +256,28 @@ impl Drive {
             max_speed: number("MaxSpeed").max(0.0),
             torque: number("Torque").max(0.0),
             hold: hand_brake || (!occupied && throttle == 0.0),
+            gears: number("Gears").clamp(0.0, 12.0) as u32,
+            idle_rpm,
+            redline_rpm: number("RedlineRpm").max(idle_rpm + 1.0),
+            ackermann: number("Ackermann").clamp(0.0, 1.0),
+            // A seat made before it has none: steer fully at any speed.
+            steer_at_speed: seat
+                .property("SteerAtSpeed")
+                .and_then(Value::as_number)
+                .map(|n| n as f32)
+                .filter(|n| n.is_finite())
+                .unwrap_or(1.0)
+                .clamp(0.0, 1.0),
+            anti_roll: number("AntiRoll").max(0.0),
+            // A seat made before it has none: rapier's own 0.1.
+            body_roll: seat
+                .property("BodyRoll")
+                .and_then(Value::as_number)
+                .map(|n| n as f32)
+                .filter(|n| n.is_finite())
+                .unwrap_or(0.1)
+                .clamp(0.0, 1.0),
+            brake_strength: number("BrakeStrength").max(0.0),
         }
     }
 }
@@ -182,24 +302,123 @@ fn read_wheel(
         // already, and one welded to others can't be placed by itself.
         .and_then(|part| Some((part, parts.get(&part).filter(|body| body.root)?.body)))
         .filter(|(_, body)| *body != chassis);
-    Some(Wheel {
-        id,
-        frame: on.offset * local_pose(wheel)?,
-        steers: flag("Steers"),
-        driven: flag("Driven"),
-        brakes: flag("Brakes"),
-        damping: wheel
-            .property("SuspensionDamping")
+    let number = |name: &str| {
+        wheel
+            .property(name)
             .and_then(Value::as_number)
             .map(|n| n as f32)
             .filter(|n| n.is_finite())
             .unwrap_or(0.0)
-            .max(0.0),
+            .max(0.0)
+    };
+    Some(Wheel {
+        id,
+        frame: on.offset * local_pose(wheel)?,
+        friction: number("Friction"),
+        across: 0.0,
+        along: 0.0,
+        steers: flag("Steers"),
+        driven: flag("Driven"),
+        brakes: flag("Brakes"),
+        damping: number("SuspensionDamping"),
         part,
+        part_turn: wheel
+            .property("WheelPartOrientation")
+            .and_then(Value::as_vector3)
+            .filter(|v| crate::finite(*v))
+            .map_or(Quat::IDENTITY, crate::orientation_to_quat),
     })
 }
 
+/// Sets each wheel's place on the car, in the first wheel's frame (the
+/// car's own, since a car's wheels all face the same way).
+fn place_on_car(wheels: &mut [Wheel]) {
+    let Some(turn) = wheels.first().map(|wheel| wheel.frame.rotation.inverse()) else {
+        return;
+    };
+    for wheel in wheels {
+        let at = turn * wheel.frame.translation;
+        wheel.across = at.x;
+        wheel.along = at.z;
+    }
+}
+
 impl Vehicle {
+    /// Finds the line the car turns round and pairs the wheels into
+    /// axles, once its wheels are added.
+    fn measure(&mut self) {
+        let average = |pick: &dyn Fn(&Wheel) -> bool| {
+            let (sum, count) = self
+                .wheels
+                .iter()
+                .filter(|wheel| pick(wheel))
+                .fold((0.0, 0), |(sum, count), wheel| {
+                    (sum + wheel.along, count + 1)
+                });
+            (count > 0).then(|| sum / count as f32)
+        };
+        let fixed = average(&|wheel| !wheel.steers);
+        let all = average(&|_| true).unwrap_or(0.0);
+        self.pivot = fixed.unwrap_or(all);
+        // Forward is -Z, so the steering wheels ahead are further down Z.
+        self.wheelbase = average(&|wheel| wheel.steers).map_or(0.0, |front| self.pivot - front);
+        // Two wheels side by side: about the same distance along the car,
+        // on either side of its middle. Each wheel is in one axle at most.
+        let mut taken = vec![false; self.wheels.len()];
+        for i in 0..self.wheels.len() {
+            if taken[i] {
+                continue;
+            }
+            let a = &self.wheels[i];
+            let partner = (i + 1..self.wheels.len())
+                .filter(|&j| !taken[j])
+                .filter(|&j| {
+                    let b = &self.wheels[j];
+                    (a.along - b.along).abs() < 0.5 && (a.across * b.across) < 0.0
+                })
+                .min_by(|&j, &k| {
+                    let d = |n: usize| (self.wheels[n].along - a.along).abs();
+                    d(j).total_cmp(&d(k))
+                });
+            if let Some(j) = partner {
+                taken[i] = true;
+                taken[j] = true;
+                let left_first = if a.across < self.wheels[j].across {
+                    (i, j)
+                } else {
+                    (j, i)
+                };
+                self.axles.push(left_first);
+            }
+        }
+    }
+
+    /// The angle `wheel` heads for (radians, positive left) when the car
+    /// as a whole steers `steering`: with Ackermann, round the point on
+    /// the line of the fixed wheels that the middle of the car turns
+    /// round, so a wheel nearer that point turns tighter.
+    fn wheel_steering(&self, wheel: &Wheel, steering: f32) -> f32 {
+        if !wheel.steers {
+            return 0.0;
+        }
+        let ackermann = self.drive.ackermann;
+        if ackermann == 0.0 || steering == 0.0 || self.wheelbase.abs() < 0.01 {
+            return steering;
+        }
+        // The middle of the car turns round a point `wheelbase / tan`
+        // to the left (right for negative steering) of the pivot line; a
+        // wheel `across` to the right is that much further from it.
+        let tan = steering.tan();
+        let ahead = self.pivot - wheel.along;
+        let out = self.wheelbase + wheel.across * tan;
+        if out * self.wheelbase <= 0.0 {
+            // Past the turning point: keep the plain angle.
+            return steering;
+        }
+        let own = (ahead * tan / out).atan();
+        steering + (own - steering) * ackermann
+    }
+
     fn add(&mut self, world: &World, wheel: Wheel, rolling: Option<Rolling>) {
         let Some(instance) = world.get(wheel.id) else {
             return;
@@ -248,55 +467,92 @@ impl Vehicle {
 }
 
 /// Before a fixed step: pushes, steers and brakes each car's wheels and
-/// lets the controller add their springs' and tyres' impulses to its body.
+/// lets the controller add their springs' and tyres' impulses to its body,
+/// then its anti-roll bars'. Keeps each car's gearbox in `engines`.
 pub(crate) fn drive(
     rapier: &mut PhysicsWorld,
     vehicles: &mut [Vehicle],
     rolling: &mut BTreeMap<InstanceId, Rolling>,
+    engines: &mut BTreeMap<InstanceId, Engine>,
 ) {
     let dt = STEP_SECONDS as f32;
     let gravity = rapier.gravity.length();
     let pull = rapier.gravity * dt;
     for vehicle in vehicles {
-        let Some(body) = rapier.bodies.get_mut(vehicle.chassis) else {
+        let Some(body) = rapier.bodies.get(vehicle.chassis) else {
             continue;
         };
         let drive = vehicle.drive;
-        let steering = |wheel: &Wheel| if wheel.steers { drive.steering } else { 0.0 };
+        let rotation = body.position().rotation;
+        let velocity = body.linvel();
+        let frame = vehicle
+            .wheels
+            .first()
+            .map_or(Quat::IDENTITY, |wheel| wheel.frame.rotation);
+        let up = rotation * (frame * Vec3::Y);
+        let forward = rotation * (frame * Vec3::NEG_Z);
+        let speed = forward.dot(velocity);
+        // Less steering the faster it goes, down to SteerAtSpeed's share at
+        // MaxSpeed.
+        let fast = if drive.max_speed > 0.0 {
+            (speed.abs() / drive.max_speed).min(1.0)
+        } else {
+            0.0
+        };
+        let steering = drive.steering * (1.0 + (drive.steer_at_speed - 1.0) * fast);
+        let targets: Vec<f32> = vehicle
+            .wheels
+            .iter()
+            .map(|wheel| vehicle.wheel_steering(wheel, steering))
+            .collect();
         let turning = vehicle
             .controller
             .wheels()
             .iter()
-            .zip(&vehicle.wheels)
-            .any(|(state, wheel)| state.steering != steering(wheel));
+            .zip(&targets)
+            .any(|(state, &target)| state.steering != target);
+        let engine = engines.entry(vehicle.seat).or_default();
+        let Some(body) = rapier.bodies.get_mut(vehicle.chassis) else {
+            continue;
+        };
         if drive.throttle != 0.0 || turning {
             body.wake_up(true);
         } else if body.is_sleeping() {
             // A car at rest stays asleep: its springs add nothing then.
+            engine.speed = 0.0;
+            engine.rpm = if drive.gears > 0 || drive.throttle != 0.0 {
+                drive.idle_rpm
+            } else {
+                engine.rpm.min(drive.idle_rpm)
+            };
             continue;
         }
         let mass = body.mass();
-        let rotation = body.position().rotation;
-        let velocity = body.linvel();
         // The tyres hold against the slope gravity is about to pull the
         // car down this step, not only against how fast it moves now, or a
         // braked car would creep downhill a step's pull at a time.
-        let up = vehicle
-            .wheels
-            .first()
-            .map_or(Vec3::Y, |wheel| rotation * (wheel.frame.rotation * Vec3::Y));
         let downhill = pull - up * pull.dot(up);
         body.set_linvel(velocity + downhill, false);
+        // Throttle against the way it rolls is the brakes, with them.
+        let braking =
+            drive.brake_strength > 0.0 && drive.throttle * speed < 0.0 && speed.abs() > HOLD_SPEED;
+        let push = if braking {
+            engine.speed = speed;
+            0.0
+        } else {
+            engine.push(&drive, speed, dt)
+        };
         let count = |pick: fn(&Wheel) -> bool| vehicle.wheels.iter().filter(|w| pick(w)).count();
-        let (driven, braking) = (count(|w| w.driven), count(|w| w.brakes));
+        let (driven, braking_wheels) = (count(|w| w.driven), count(|w| w.brakes));
         let all = vehicle.wheels.len();
         let (pose, center) = (*body.position(), body.center_of_mass());
         let inverse_inertia = body.mass_properties().effective_world_inv_inertia;
-        for (state, wheel) in vehicle
+        for ((state, wheel), &target) in vehicle
             .controller
             .wheels_mut()
             .iter_mut()
             .zip(&vehicle.wheels)
+            .zip(&targets)
         {
             // The springs' damping works a step at a time, so too much
             // overshoots and the car rocks harder each step. Each wheel
@@ -309,29 +565,31 @@ pub(crate) fn drive(
             let most = 1.0 / (all as f32 * mass * dt * give);
             state.damping_compression = wheel.damping.min(most);
             state.damping_relaxation = wheel.damping.min(most);
-            let target = steering(wheel);
             let step = drive.turn_speed * dt;
             state.steering += (target - state.steering).clamp(-step, step);
             state.max_suspension_force = mass * gravity * MAX_SPRING_WEIGHTS;
+            state.roll_influence = drive.body_roll;
             state.engine_force = 0.0;
-            if wheel.driven && drive.throttle != 0.0 {
-                let forward = rotation * (wheel.frame.rotation * Vec3::NEG_Z);
-                let speed = forward.dot(velocity);
-                // Pushing the way it rolls gives less near MaxSpeed.
-                let room = if speed * drive.throttle > 0.0 && drive.max_speed > 0.0 {
-                    (1.0 - speed.abs() / drive.max_speed).max(0.0)
-                } else if drive.max_speed > 0.0 {
-                    1.0
-                } else {
-                    0.0
-                };
-                state.engine_force = drive.torque * mass * drive.throttle * room / driven as f32;
+            if wheel.driven && push != 0.0 {
+                state.engine_force = push * mass / driven as f32;
             }
-            state.brake = if drive.hold && wheel.brakes {
-                mass * HOLD_DECELERATION * dt / braking as f32
+            state.brake = if braking {
+                mass * drive.brake_strength * drive.throttle.abs() * dt / all as f32
+            } else if drive.hold && wheel.brakes {
+                mass * HOLD_DECELERATION * dt / braking_wheels as f32
             } else {
                 mass * ROLLING_DECELERATION * dt / all as f32
             };
+        }
+        // Each tyre grips as the ground it was last on lets it.
+        for (state, wheel) in vehicle
+            .controller
+            .wheels_mut()
+            .iter_mut()
+            .zip(&vehicle.wheels)
+        {
+            let grip = rolling.get(&wheel.id).map_or(1.0, |r| r.grip);
+            state.friction_slip = wheel.friction * grip;
         }
         let wheel_bodies = &vehicle.wheel_bodies;
         let predicate = |_, collider: &rapier3d::prelude::Collider| {
@@ -366,15 +624,209 @@ pub(crate) fn drive(
                 velocity -= along_ground;
             }
             body.set_linvel(velocity - downhill, false);
+            anti_roll(vehicle, body, mass, dt);
         }
         for (state, wheel) in vehicle.controller.wheels().iter().zip(&vehicle.wheels) {
+            let info = state.raycast_info();
+            let ground = info
+                .ground_object
+                .filter(|_| info.is_in_contact)
+                .and_then(|collider| rapier.colliders.get(collider));
+            let kept = rolling.get(&wheel.id).map_or(1.0, |r| r.grip);
             rolling.insert(
                 wheel.id,
                 Rolling {
                     rotation: state.rotation,
                     steering: state.steering,
+                    // In the air it keeps the last ground's.
+                    grip: ground.map_or(kept, |collider| surface_grip(collider.friction())),
                 },
             );
+        }
+    }
+}
+
+/// How much of a tyre's `Friction` ground of this friction leaves it.
+fn surface_grip(friction: f32) -> f32 {
+    if !friction.is_finite() {
+        return 1.0;
+    }
+    (friction.max(0.0) / PLASTIC_FRICTION).clamp(LEAST_GRIP, MOST_GRIP)
+}
+
+/// Each axle's anti-roll bar: the side squashed more is pushed up at its
+/// wheel, the other side down by as much, so the car leans less in a turn
+/// and keeps the same weight on the ground.
+fn anti_roll(vehicle: &Vehicle, body: &mut rapier3d::prelude::RigidBody, mass: f32, dt: f32) {
+    let stiffness = vehicle.drive.anti_roll;
+    if stiffness == 0.0 {
+        return;
+    }
+    let states = vehicle.controller.wheels();
+    for &(left, right) in &vehicle.axles {
+        let (a, b) = (&states[left], &states[right]);
+        if !a.raycast_info().is_in_contact && !b.raycast_info().is_in_contact {
+            continue;
+        }
+        let squashed = |state: &rapier3d::control::Wheel| {
+            state.suspension_rest_length - state.raycast_info().suspension_length
+        };
+        // Like the springs, no stiffer than the springs themselves, or it
+        // pushes the car over the other way within a step.
+        let stiffness = stiffness.min(a.suspension_stiffness.min(b.suspension_stiffness));
+        let force = stiffness * mass * (squashed(a) - squashed(b));
+        let up = -(body.position().rotation * a.direction_cs);
+        let impulse = up * force * dt;
+        body.apply_impulse_at_point(impulse, a.raycast_info().hard_point_ws, false);
+        body.apply_impulse_at_point(-impulse, b.raycast_info().hard_point_ws, false);
+    }
+}
+
+impl Engine {
+    /// The push the driven wheels give this step, in units a second
+    /// squared (negative backward), from the seat's Throttle at `speed`
+    /// along the car, moving the gearbox on by `dt`.
+    fn push(&mut self, drive: &Drive, speed: f32, dt: f32) -> f32 {
+        self.speed = speed;
+        let throttle = drive.throttle;
+        let span = drive.redline_rpm - drive.idle_rpm;
+        if drive.gears == 0 {
+            // No gearbox: a steady push, less the closer it gets to
+            // MaxSpeed (as cars always drove).
+            self.gear = if speed > HOLD_SPEED || (throttle > 0.0 && speed > -HOLD_SPEED) {
+                1
+            } else if speed < -HOLD_SPEED || throttle < 0.0 {
+                -1
+            } else {
+                0
+            };
+            let share = if drive.max_speed > 0.0 {
+                (speed.abs() / drive.max_speed).min(1.0)
+            } else {
+                0.0
+            };
+            self.rpm = drive.idle_rpm + span * share.max(throttle.abs() * 0.3);
+            if throttle == 0.0 {
+                return 0.0;
+            }
+            // Pushing the way it rolls gives less near MaxSpeed.
+            let room = if speed * throttle > 0.0 && drive.max_speed > 0.0 {
+                (1.0 - speed.abs() / drive.max_speed).max(0.0)
+            } else if drive.max_speed > 0.0 {
+                1.0
+            } else {
+                0.0
+            };
+            return drive.torque * throttle * room;
+        }
+        let gears = drive.gears as i32;
+        // Into gear: forward for forward Throttle unless it still rolls
+        // back, reverse for backward Throttle once it has all but stopped.
+        if throttle > 0.0 && self.gear <= 0 && speed > -HOLD_SPEED {
+            self.gear = 1;
+        } else if throttle < 0.0 && self.gear >= 0 && speed < HOLD_SPEED {
+            self.gear = -1;
+        } else if self.gear == 0 && speed.abs() > HOLD_SPEED {
+            // Rolling without Throttle yet: the gear it rolls in.
+            self.gear = if speed < 0.0 { -1 } else { 1 };
+        }
+        if self.gear == 0 {
+            self.rpm = drive.idle_rpm;
+            return 0.0;
+        }
+        let ratio = gear_ratio(drive.gears, self.gear);
+        // The engine turns with the wheels, never slower than idle; at a
+        // standstill with Throttle the clutch lets it rev up.
+        let turning = if drive.max_speed > 0.0 {
+            drive.redline_rpm * speed.abs() / drive.max_speed * ratio
+        } else {
+            drive.redline_rpm
+        };
+        let launch = drive.idle_rpm + span * 0.5 * throttle.abs();
+        // Rolled faster than the gear goes (downhill, mid-shift), it stays
+        // at the redline: the limiter holds it there.
+        self.rpm = turning.max(launch).clamp(drive.idle_rpm, drive.redline_rpm);
+        if self.shifting > 0.0 {
+            self.shifting = (self.shifting - dt).max(0.0);
+            return 0.0;
+        }
+        if self.gear >= 1 {
+            let share = turning / drive.redline_rpm;
+            if share > SHIFT_UP && self.gear < gears {
+                self.gear += 1;
+                self.shifting = SHIFT_SECONDS;
+                return 0.0;
+            }
+            if share < SHIFT_DOWN && self.gear > 1 {
+                self.gear -= 1;
+                self.shifting = SHIFT_SECONDS;
+                return 0.0;
+            }
+        }
+        if throttle == 0.0 || (throttle > 0.0) != (self.gear > 0) {
+            return 0.0;
+        }
+        // The rev limiter: no push at the redline.
+        if turning >= drive.redline_rpm {
+            return 0.0;
+        }
+        let first = gear_ratio(drive.gears, 1);
+        drive.torque * torque_curve(self.rpm / drive.redline_rpm) * ratio / first * throttle
+    }
+}
+
+/// How many times faster the engine turns than in the top gear, in `gear`
+/// of `gears` (reverse is as short as first). The ratios are spread evenly
+/// on a log scale, first gear [`SPREAD_PER_GEAR`] more for each gear.
+fn gear_ratio(gears: u32, gear: i32) -> f32 {
+    if gears <= 1 {
+        return 1.0;
+    }
+    let spread = (1.0 + SPREAD_PER_GEAR * (gears - 1) as f32).min(MOST_SPREAD);
+    let gear = gear.unsigned_abs().clamp(1, gears);
+    spread.powf((gears - gear) as f32 / (gears - 1) as f32)
+}
+
+/// The engine's torque at `share` of its redline, as a share of its peak:
+/// rising to the peak at 60% and falling a little toward the redline.
+fn torque_curve(share: f32) -> f32 {
+    let off = (share - 0.6) / 0.6;
+    (1.0 - 0.45 * off * off).clamp(0.4, 1.0)
+}
+
+/// Once per frame, after the last step: writes each car's seat's `Speed`,
+/// `Gear` and `Rpm` where they changed (Speed to a hundredth, Rpm to a
+/// whole number, so a parked car writes nothing).
+pub(crate) fn write_seats(
+    world: &mut World,
+    parts: &mut BTreeMap<InstanceId, Body>,
+    vehicles: &[Vehicle],
+    engines: &BTreeMap<InstanceId, Engine>,
+) {
+    for vehicle in vehicles {
+        let Some(engine) = engines.get(&vehicle.seat) else {
+            continue;
+        };
+        let Some(seat) = parts.get_mut(&vehicle.seat) else {
+            continue;
+        };
+        let values = [
+            ("Speed", (f64::from(engine.speed) * 100.0).round() / 100.0),
+            ("Gear", f64::from(engine.gear)),
+            ("Rpm", f64::from(engine.rpm).round()),
+        ];
+        let id = vehicle.seat;
+        let changed = world.get(id).is_some_and(|instance| {
+            values
+                .iter()
+                .any(|(name, n)| instance.property(name) != Some(&Value::Number(*n)))
+        });
+        if changed {
+            crate::own_write(world, id, &mut seat.revision, |world| {
+                for (name, n) in values {
+                    let _ = world.set_property(id, name, Value::Number(n));
+                }
+            });
         }
     }
 }
@@ -421,7 +873,8 @@ pub(crate) fn place_wheels(
             let rotation = turn
                 * wheel.frame.rotation
                 * Quat::from_rotation_y(state.steering)
-                * Quat::from_rotation_x(-state.rotation);
+                * Quat::from_rotation_x(-state.rotation)
+                * wheel.part_turn;
             let pose = Pose::from_parts(center, rotation);
             if let Some(body) = bodies.get_mut(handle)
                 && *body.position() != pose

@@ -186,6 +186,33 @@ pub(crate) fn in_sight(
     hit.is_none_or(|hit| hit.distance >= length - 1e-2)
 }
 
+/// The Seat or VehicleSeat a prompt is directly in, if it is: triggering
+/// it sits the player's character there, with no script.
+pub(crate) fn seat_of_prompt(world: &World, prompt: InstanceId) -> Option<InstanceId> {
+    let parent = world.get(prompt)?.parent()?;
+    world
+        .get(parent)
+        .filter(|seat| ClassName::is_seat(seat.class()))
+        .map(|_| parent)
+}
+
+fn occupant(world: &World, seat: InstanceId) -> Option<InstanceId> {
+    world
+        .get(seat)?
+        .property("Occupant")?
+        .as_instance()
+        .filter(|&id| world.contains(id))
+}
+
+/// Whether the character `holder` sits in a VehicleSeat.
+fn driving(world: &World, holder: InstanceId) -> bool {
+    world
+        .all_below(world.workspace(), |class| class == ClassName::VehicleSeat)
+        .into_iter()
+        .filter_map(|seat| occupant(world, seat))
+        .any(|controller| world.get(controller).and_then(|c| c.parent()) == Some(holder))
+}
+
 /// A prompt in reach this frame.
 struct Candidate {
     id: InstanceId,
@@ -209,12 +236,18 @@ fn exclusivity(world: &World, id: InstanceId) -> String {
 /// The enabled prompts in the Workspace within reach (and in sight, when
 /// they need it) of `viewer`, nearest first.
 fn candidates(world: &World, assets: &Assets, viewer: &Viewer) -> Vec<Candidate> {
+    // A driver sees no prompts: E gets out of the car.
+    if viewer.skip.iter().any(|&holder| driving(world, holder)) {
+        return Vec::new();
+    }
     let mut found: Vec<Candidate> = world
         .all_below(world.workspace(), |class| {
             class == ClassName::ProximityPrompt
         })
         .into_iter()
         .filter(|&id| flag(world, id, "Enabled", true))
+        // A seat's prompt shows only while the seat is free.
+        .filter(|&id| seat_of_prompt(world, id).is_none_or(|seat| occupant(world, seat).is_none()))
         .filter_map(|id| {
             let (position, part) = place(world, id)?;
             let distance = position.distance(viewer.position);

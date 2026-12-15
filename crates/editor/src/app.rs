@@ -124,6 +124,7 @@ mod to_terrain;
 mod toolbox;
 mod tree_ops;
 mod trees;
+mod vehicles;
 pub(crate) use trees::{GROW_FLAG as GROW_TREES_FLAG, grow_trees_from_command_line};
 mod ui_graphs;
 mod ui_links;
@@ -2768,6 +2769,8 @@ mod environment_tests;
 mod group_mesh_tests;
 #[cfg(test)]
 mod level_tests;
+#[cfg(test)]
+mod make_drivable_tests;
 #[cfg(test)]
 mod model_studio_tests;
 #[cfg(test)]

@@ -4440,7 +4440,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::VehicleSeat,
         "Torque",
-        "How hard the driven wheels push at full Throttle: units a second squared on flat ground, whatever the car weighs. At the default 80 a car climbs slopes up to about 24°.",
+        "How hard the driven wheels push at full Throttle: units a second squared on flat ground, whatever the car weighs (in first gear at the engine's best, with Gears). At the default 80 a car climbs slopes up to about 24°.",
     ),
     (
         ClassName::VehicleSeat,
@@ -4466,6 +4466,66 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::VehicleSeat,
         "HandBrake",
         "If true, the wheels with Brakes on hold the car still. An empty seat with no Throttle holds the car the same way; otherwise a car with no Throttle coasts, slowing a little.",
+    ),
+    (
+        ClassName::VehicleSeat,
+        "VehiclePreset",
+        "How the car drives, in one choice: Classic (one steady push, as cars always drove), Car, Truck, Sports or OffRoad. Picking one writes MaxSpeed, Torque, TurnSpeed, SteerAngle, Gears, IdleRpm, RedlineRpm, Ackermann, SteerAtSpeed, AntiRoll, BodyRoll and BrakeStrength; picking the same one again keeps what was tuned after. Custom writes nothing.",
+    ),
+    (
+        ClassName::VehicleSeat,
+        "Gears",
+        "Forward gears of the automatic gearbox, 0 for none. With gears, the engine runs between IdleRpm and RedlineRpm, the top gear reaches MaxSpeed at the redline, the gearbox shifts by the engine's speed, reverse is as short as first, and Torque is the push in first gear.",
+    ),
+    (
+        ClassName::VehicleSeat,
+        "IdleRpm",
+        "The engine's speed at rest, for the gearbox and Rpm.",
+    ),
+    (
+        ClassName::VehicleSeat,
+        "RedlineRpm",
+        "The engine's most speed: the gearbox shifts up just under it, and the limiter stops the push at it.",
+    ),
+    (
+        ClassName::VehicleSeat,
+        "Ackermann",
+        "0 to 1. At 1 each steering wheel turns round the same point on the line of the wheels that don't steer, so the inside wheel turns tighter, as a real steering axle does; at 0 both turn alike.",
+    ),
+    (
+        ClassName::VehicleSeat,
+        "SteerAtSpeed",
+        "How much of SteerAngle is left at MaxSpeed (0 to 1): the faster the car, the less it steers, so it doesn't spin at speed. 1 steers fully at any speed.",
+    ),
+    (
+        ClassName::VehicleSeat,
+        "AntiRoll",
+        "How hard each axle's anti-roll bar (two wheels side by side) keeps the car level in a turn, like SuspensionStiffness. 0 for none.",
+    ),
+    (
+        ClassName::VehicleSeat,
+        "BodyRoll",
+        "0 to 1: how much the tyres' sideways grip leans the car in a turn. 1 leans as much as it would; the default 0.1 barely.",
+    ),
+    (
+        ClassName::VehicleSeat,
+        "BrakeStrength",
+        "Units a second squared the brakes slow the car when Throttle is against the way it rolls (S while going forward); once it has all but stopped, it reverses. 0: Throttle pushes back instead.",
+    ),
+    (
+        ClassName::VehicleSeat,
+        "Speed",
+        "Read-only: units a second the car rolls forward (negative backward), written by physics every frame.",
+    ),
+    (
+        ClassName::VehicleSeat,
+        "Gear",
+        "Read-only: the gear it's in, -1 reverse, 0 none, 1 and up forward (1 or -1 without Gears).",
+    ),
+    (
+        ClassName::VehicleSeat,
+        "Rpm",
+        "Read-only: the engine's speed, between IdleRpm and RedlineRpm, for a rev counter or an engine sound's PlaybackSpeed.",
     ),
     (
         ClassName::VehicleWheel,
@@ -4500,7 +4560,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::VehicleWheel,
         "Friction",
-        "How much grip the tyre has before it slides, braking or pushing.",
+        "How much grip the tyre has before it slides, braking or pushing, on Plastic. Other ground scales it by its friction: Concrete grips more, Ice almost not at all.",
+    ),
+    (
+        ClassName::VehicleWheel,
+        "WheelPartOrientation",
+        "How the WheelPart is turned on the wheel, in degrees like an Orientation, so a model's wheel keeps the way it was made (its hubcap facing out) while it spins and steers. Make Drivable sets it.",
     ),
     (
         ClassName::VehicleWheel,

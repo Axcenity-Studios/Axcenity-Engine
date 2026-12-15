@@ -38,7 +38,7 @@ pub fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function
 }
 
 /// Makes `controller` the occupant of `seat` and takes it off any other seat.
-fn sit(world: &mut World, seat: InstanceId, controller: InstanceId) {
+pub(crate) fn sit(world: &mut World, seat: InstanceId, controller: InstanceId) {
     let occupied: Vec<InstanceId> = world
         .all_below(world.root(), ClassName::is_seat)
         .into_iter()

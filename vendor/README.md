@@ -16,7 +16,7 @@ and `NOTICE` names the three copies.
 ## rapier3d 0.36.1
 
 The release as published on crates.io (`.cargo_vcs_info.json` names its
-upstream commit), with one change:
+upstream commit), with two changes:
 
 - `src/geometry/narrow_phase/pair_update.rs`: contact recycling (reusing a
   pair's contact points while the pair has barely moved) skipped every pair
@@ -28,12 +28,16 @@ upstream commit), with one change:
   `PhysicalProperties`) never kept their contacts, and a stack of ten of them
   toppled where Plastic stood (`physics` test
   `a_stack_of_ice_blocks_stands_like_plastic`).
+- `src/control/ray_cast_vehicle_controller.rs`: `Wheel::roll_influence` is
+  public (upstream has it private with a "make this public?" note), so a
+  VehicleSeat's `BodyRoll` can say how far the car leans in a turn
+  (`physics/src/vehicles.rs`).
 
 ### Upgrading rapier
 
 Copy the new release from `~/.cargo/registry/src/*/rapier3d-<version>`,
-carry the change over (search for `hooks_involved`), and run the physics
-tests. Drop the copy once upstream recycles pairs like these.
+carry the changes over (search for `hooks_involved` and `AXCENITY PATCH`),
+and run the physics tests. Drop the copy once upstream recycles pairs like these.
 
 ## egui-wgpu 0.36.2
 

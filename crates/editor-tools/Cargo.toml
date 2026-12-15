@@ -27,6 +27,8 @@ test-support = []
 [dev-dependencies]
 # The built-in props' prefabs, read in `props.rs`'s tests.
 axcenity-project.workspace = true
+# Make Drivable's cars, driven (`vehicle.rs`'s tests).
+axcenity-physics.workspace = true
 axcenity-editor-kit = { workspace = true, features = ["test-support"] }
 
 [lints]

@@ -183,6 +183,8 @@ pub struct Physics {
     /// The cars, read again every frame, and how far each wheel has rolled.
     vehicles: Vec<vehicles::Vehicle>,
     rolling: BTreeMap<InstanceId, vehicles::Rolling>,
+    /// Each VehicleSeat's gearbox, by seat.
+    engines: BTreeMap<InstanceId, vehicles::Engine>,
     /// The bodies of the Ragdolls that are on, at the last sync.
     ragdoll_bodies: HashSet<InstanceId>,
     /// Constraints that broke since the last
@@ -589,6 +591,7 @@ impl Physics {
             floats: Default::default(),
             vehicles: Vec::new(),
             rolling: BTreeMap::new(),
+            engines: BTreeMap::new(),
             ragdoll_bodies: HashSet::new(),
             broken: Vec::new(),
             breakables: BTreeMap::new(),
@@ -764,7 +767,12 @@ impl Physics {
             {
                 self.buoyancy_time += floating.elapsed();
             }
-            vehicles::drive(&mut self.rapier, &mut self.vehicles, &mut self.rolling);
+            vehicles::drive(
+                &mut self.rapier,
+                &mut self.vehicles,
+                &mut self.rolling,
+                &mut self.engines,
+            );
             for fracture in self.progressive.values_mut() {
                 fracture.new_step();
             }
@@ -797,6 +805,7 @@ impl Physics {
                 self.remember_wheels_before_writing();
             }
             vehicles::write_wheels(world, &mut self.parts, &wheels);
+            vehicles::write_seats(world, &mut self.parts, &self.vehicles, &self.engines);
         }
         if !interpolating {
             self.blending.forget();
@@ -1479,6 +1488,8 @@ mod mover_tests;
 #[cfg(test)]
 mod query_tests;
 
+#[cfg(test)]
+mod vehicle_drive_tests;
 #[cfg(test)]
 mod vehicle_tests;
 

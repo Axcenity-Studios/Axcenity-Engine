@@ -73,6 +73,7 @@ impl EditorApp {
             Action::ReportBug(id) => self.report_bug_about(id),
             Action::GroupAsMesh(_) => self.solid_action(super::solid::SolidAction::GroupAsMesh),
             Action::UngroupMesh(_) => self.solid_action(super::solid::SolidAction::UngroupMesh),
+            Action::MakeDrivable(id) => self.make_drivable(id),
             Action::EditInCharacterStudio(id) => {
                 // A failure is said in the Output.
                 let _ = self.edit_in_character_studio(id);

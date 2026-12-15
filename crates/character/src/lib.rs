@@ -103,7 +103,9 @@ const STICK_LOOK_SPEED: f32 = 900.0;
 /// character while it is held, as if `Crouch` were true. `run` runs a
 /// walking character (`RunSpeed`) while it is held. `stick` is a
 /// controller stick, right and forward positive, -1 to 1: pushed part way,
-/// the character walks that much slower. `zoom` is mouse wheel notches
+/// the character walks that much slower. `interact` is the Interact action
+/// (E): pressed in a VehicleSeat it gets out, where Jump is the hand brake.
+/// `zoom` is mouse wheel notches
 /// since the last step, toward the screen positive: it moves a third-person
 /// camera closer. [`MoveInput::from_actions`] reads all of it from the
 /// input map's actions.
@@ -117,6 +119,7 @@ pub struct MoveInput {
     pub jump: bool,
     pub crouch: bool,
     pub run: bool,
+    pub interact: bool,
     pub look_dx: f32,
     pub look_dy: f32,
     pub zoom: f32,
@@ -151,6 +154,7 @@ impl MoveInput {
             jump: map.is_pressed("Jump", state),
             crouch: map.is_pressed("Crouch", state),
             run: map.is_pressed("Run", state),
+            interact: map.is_pressed("Interact", state),
             look_dx: look[0] * settings.mouse_sensitivity + lx * stick,
             look_dy: up_down * (look[1] * settings.mouse_sensitivity - ly * stick),
             zoom,
@@ -458,6 +462,9 @@ pub struct Controllers {
     /// The Game Console's `noclip` (Phase 71): the character that
     /// takes input flies through everything, Jump up and Crouch down.
     noclip: bool,
+    /// Whether Interact was held at the last step, so only a new press
+    /// gets out of a car (the press that got in is still held).
+    interact_held: bool,
     /// The last step of the character that takes input, for prediction
     /// (MP6a, [`Controllers::take_drive`]).
     driven: Option<(InstanceId, Drive)>,
@@ -588,7 +595,9 @@ impl Controllers {
         self.intents.clear();
         self.pushes.clear();
         let active = self.active_of(world);
-        self.update_seats(world, assets, active, input.jump);
+        let interact = input.interact && !self.interact_held;
+        self.interact_held = input.interact;
+        self.update_seats(world, assets, active, input.jump, interact);
         // Controllers without input move once something asks them to,
         // and from then on keep falling and landing.
         for id in controllers(world) {
@@ -1362,6 +1371,11 @@ fn is_driver(world: &World, id: InstanceId) -> bool {
 /// movement and owns the camera. `None` when no controller has a body.
 pub fn player_character(world: &World) -> Option<InstanceId> {
     world.get(active_id(world)?)?.parent()
+}
+
+/// The controller of the [`player_character`].
+pub fn player_controller(world: &World) -> Option<InstanceId> {
+    active_id(world)
 }
 
 /// Every Player's character that a controller drives, with its Player, in

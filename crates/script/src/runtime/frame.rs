@@ -340,10 +340,34 @@ impl ScriptRuntime {
             self.fire_changes(world);
         }
         for fired in fired.iter().filter(|fired| fired.event == "Triggered") {
+            self.sit_by_prompt(world, fired.instance);
             for system in self.systems.clone() {
                 system.prompt_triggered(self, world, fired.instance, &input);
             }
         }
+    }
+
+    /// A triggered ProximityPrompt in a free Seat or VehicleSeat sits the
+    /// player's character there, after the prompt's scripts ran (one that
+    /// already sat someone wins), as a touch would: on this device, which
+    /// claims the seat from the server in multiplayer. No script needed.
+    fn sit_by_prompt(&mut self, world: &mut World, prompt: InstanceId) {
+        let Some(seat) = crate::prompt::seat_of_prompt(world, prompt) else {
+            return;
+        };
+        let taken = world
+            .get(seat)
+            .and_then(|seat| seat.property("Occupant"))
+            .and_then(Value::as_instance)
+            .is_some_and(|id| world.contains(id));
+        if taken {
+            return;
+        }
+        let Some(controller) = axcenity_character::player_controller(world) else {
+            return;
+        };
+        crate::seat::sit(world, seat, controller);
+        self.fire_changes(world);
     }
 
     /// Each game system's [`GameSystem::step_input`], then the changes.

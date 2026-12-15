@@ -1749,13 +1749,18 @@ impl World {
         // Material brings its preset: setting the one a part has keeps the
         // Metalness and Roughness someone tuned (EA01-11).
         let material = if count > 0 { value.as_material() } else { None };
-        // Likewise only a new MovementPreset writes its values (AP2e).
-        let preset = if count > 0 && key == "MovementPreset" {
-            value
+        // Likewise only a new MovementPreset (AP2e) or VehiclePreset
+        // writes its values.
+        let preset: Option<Vec<(&'static str, Value)>> = match (count > 0, key) {
+            (true, "MovementPreset") => value
                 .as_str()
                 .and_then(crate::movement_preset::movement_preset)
-        } else {
-            None
+                .map(|preset| preset.properties().collect()),
+            (true, "VehiclePreset") => value
+                .as_str()
+                .and_then(crate::vehicle_preset::vehicle_preset)
+                .map(|preset| preset.properties().collect()),
+            _ => None,
         };
         *slot = value;
         if count > 0 {
@@ -1786,11 +1791,12 @@ impl World {
                 }
             }
         }
-        // A movement preset's values, as a Material's above but more of
-        // them (a list only then, so other sets still allocate nothing).
+        // A movement or vehicle preset's values, as a Material's above but
+        // more of them (a list only then, so other sets still allocate
+        // nothing).
         let mut written: Vec<&'static str> = Vec::new();
         if let Some(preset) = preset {
-            for (name, value) in preset.properties() {
+            for (name, value) in preset {
                 if let Some(slot) = instance.properties.get_mut(name)
                     && slot.kind() == value.kind()
                     && *slot != value

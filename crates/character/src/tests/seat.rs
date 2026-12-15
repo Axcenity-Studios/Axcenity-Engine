@@ -70,6 +70,13 @@ fn sit_from_script(world: &mut World, seat: InstanceId, controller: InstanceId) 
         .unwrap();
 }
 
+fn interact() -> MoveInput {
+    MoveInput {
+        interact: true,
+        ..MoveInput::default()
+    }
+}
+
 fn jump() -> MoveInput {
     MoveInput {
         jump: true,
@@ -430,13 +437,22 @@ fn on_a_vehicle_seat_move_sets_throttle_and_steer_and_the_camera_turns_with_the_
     let view = controllers.view(&world).unwrap();
     assert!((view.orientation.y - 60.0).abs() < 1e-3, "{view:?}");
 
-    // Getting out lets go of the car, and the camera stops turning with it.
-    run(&mut world, &mut controllers, keys, 1);
+    // Jump is the hand brake in a car, held while it's held.
     run(&mut world, &mut controllers, jump(), 1);
+    assert!(controllers.is_seated(controller), "Jump doesn't get out");
+    assert!(flag(&world, driver, "HandBrake"));
+    run(&mut world, &mut controllers, MoveInput::default(), 1);
+    assert!(!flag(&world, driver, "HandBrake"));
+
+    // Interact (E) gets out, lets go of the car, and the camera stops
+    // turning with it.
+    run(&mut world, &mut controllers, keys, 1);
+    run(&mut world, &mut controllers, interact(), 1);
     assert!(!controllers.is_seated(controller));
     assert_eq!(occupant(&world, driver), None);
     assert_eq!(number(&world, driver, "Throttle"), 0.0);
     assert_eq!(number(&world, driver, "Steer"), 0.0);
+    assert!(!flag(&world, driver, "HandBrake"));
     world
         .set_property(
             driver,
@@ -447,4 +463,72 @@ fn on_a_vehicle_seat_move_sets_throttle_and_steer_and_the_camera_turns_with_the_
     run(&mut world, &mut controllers, MoveInput::default(), 1);
     let view = controllers.view(&world).unwrap();
     assert!((view.orientation.y - 60.0).abs() < 1e-3, "{view:?}");
+}
+
+/// A VehicleSeat facing -Z at the origin, anchored, 2 × 1 × 2.
+fn vehicle_seat(world: &mut World) -> InstanceId {
+    let seat = world.create(ClassName::VehicleSeat).unwrap();
+    world.set_parent(seat, Some(world.workspace())).unwrap();
+    for (name, value) in [
+        ("Anchored", Value::Bool(true)),
+        ("Size", Value::Vector3(Vector3::new(2.0, 1.0, 2.0))),
+        ("Position", Value::Vector3(Vector3::new(0.0, 0.5, -10.0))),
+    ] {
+        world.set_property(seat, name, value).unwrap();
+    }
+    seat
+}
+
+#[test]
+fn the_press_that_gets_into_a_car_doesnt_get_out_and_the_driver_steps_out_to_the_left() {
+    let (mut world, controller, _) = standing();
+    let driver = vehicle_seat(&mut world);
+    let mut controllers = Controllers::default();
+    // E is still held from the prompt that sat it down.
+    sit_from_script(&mut world, driver, controller);
+    run(&mut world, &mut controllers, interact(), 3);
+    assert!(controllers.is_seated(controller), "held since it sat down");
+    run(&mut world, &mut controllers, MoveInput::default(), 1);
+    run(&mut world, &mut controllers, interact(), 1);
+    assert!(!controllers.is_seated(controller));
+    // Out to the seat's left (-X), beside it, not in front of it.
+    let body = Body::read(&world, controller).unwrap();
+    assert!(body.pivot_x < -1.5, "{}", body.pivot_x);
+    assert!((body.pivot_z + 10.0).abs() < 0.5, "{}", body.pivot_z);
+}
+
+#[test]
+fn an_exit_attachment_in_the_seat_is_where_the_driver_gets_out() {
+    let (mut world, controller, _) = standing();
+    let driver = vehicle_seat(&mut world);
+    let exit = world.create(ClassName::Attachment).unwrap();
+    world.set_name(exit, "Exit").unwrap();
+    world.set_parent(exit, Some(driver)).unwrap();
+    world
+        .set_property(
+            exit,
+            "Position",
+            Value::Vector3(Vector3::new(4.0, -0.5, 1.0)),
+        )
+        .unwrap();
+    let mut controllers = Controllers::default();
+    sit_from_script(&mut world, driver, controller);
+    run(&mut world, &mut controllers, MoveInput::default(), 1);
+    run(&mut world, &mut controllers, interact(), 1);
+    assert!(!controllers.is_seated(controller));
+    let body = Body::read(&world, controller).unwrap();
+    assert!((body.pivot_x - 4.0).abs() < 0.1, "{}", body.pivot_x);
+    assert!((body.pivot_z + 9.0).abs() < 0.1, "{}", body.pivot_z);
+}
+
+#[test]
+fn interact_also_gets_up_from_a_plain_seat() {
+    let (mut world, controller, _) = standing();
+    let chair = seat(&mut world, Vector3::new(0.0, 1.0, -10.0), 0.0, true);
+    let mut controllers = Controllers::default();
+    sit_from_script(&mut world, chair, controller);
+    run(&mut world, &mut controllers, MoveInput::default(), 1);
+    assert!(controllers.is_seated(controller));
+    run(&mut world, &mut controllers, interact(), 1);
+    assert!(!controllers.is_seated(controller));
 }

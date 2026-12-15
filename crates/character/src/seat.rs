@@ -9,8 +9,12 @@
 //!
 //! A VehicleSeat is a Seat that drives its car (Phase 40): while the
 //! character that receives input sits on it, the Move action sets its
-//! `Throttle` and `Steer`, and the camera turns with the car, so it stays
-//! behind it until the driver gets out. Getting out lets go of both.
+//! `Throttle` and `Steer`, Jump holds its `HandBrake`, and the camera turns
+//! with the car, so it stays behind it until the driver gets out. In a
+//! VehicleSeat a new press of Interact (E) gets out, not Jump; in any seat
+//! Interact does. Getting out lets go of all three, and a driver steps out
+//! to the seat's left (its -X), or to an Attachment named `Exit` in the
+//! seat, rather than in front of it into the car.
 
 use axcenity_assets::Assets;
 use axcenity_core::{ClassName, InstanceId, PlayRequest, Value, Vector3, World};
@@ -60,6 +64,7 @@ impl Controllers {
         assets: &Assets,
         active: Option<InstanceId>,
         jump: bool,
+        interact: bool,
     ) {
         let gone: Vec<InstanceId> = self
             .seated
@@ -72,7 +77,13 @@ impl Controllers {
         }
         let mut stood = Vec::new();
         for (&id, seated) in &self.seated {
-            let asked = take_jump(world, id) || (active == Some(id) && jump);
+            // In a car, Jump is the hand brake: only Interact gets out.
+            let pressed = if is_vehicle_seat(world, seated.seat) {
+                interact
+            } else {
+                jump || interact
+            };
+            let asked = take_jump(world, id) || (active == Some(id) && pressed);
             let in_seat = seat_in_workspace(world, seated.seat)
                 && occupant(world, seated.seat) == Some(id)
                 && flag(world, id, "Sit")
@@ -131,6 +142,7 @@ impl Controllers {
         let steer = (axis(input.right, input.left) + input.stick[0]).clamp(-1.0, 1.0);
         let _ = world.set_property(seated.seat, "Throttle", Value::Number(throttle.into()));
         let _ = world.set_property(seated.seat, "Steer", Value::Number(steer.into()));
+        let _ = world.set_property(seated.seat, "HandBrake", Value::Bool(input.jump));
         let now = vehicle_heading(world, seated.seat)?;
         seated.heading = Some(now);
         let turned = (now - last + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
@@ -231,6 +243,7 @@ impl Controllers {
             for name in ["Throttle", "Steer"] {
                 let _ = world.set_property(seated.seat, name, Value::Number(0.0));
             }
+            let _ = world.set_property(seated.seat, "HandBrake", Value::Bool(false));
         }
         if world.contains(id) {
             let _ = world.set_property(id, "Sit", Value::Bool(false));
@@ -358,8 +371,21 @@ fn sit_point(world: &World, seat: InstanceId) -> Option<Vector3> {
 /// its front face looks, along the ground), clear of it, its feet as high
 /// as they were on the seat.
 fn stand_point(world: &World, seat: InstanceId, body: &Body) -> Option<(f32, f32, f32)> {
+    if let Some(exit) = world
+        .find_first_child(seat, "Exit")
+        .filter(|&id| world.get(id).map(|i| i.class()) == Some(ClassName::Attachment))
+        .and_then(|exit| axcenity_physics::joints::attachment_point(world, exit))
+    {
+        return Some((exit.x, exit.y, exit.z));
+    }
     let (center, half, orientation) = seat_box(world, seat)?;
-    let front = rotate(orientation, Vector3::new(0.0, 0.0, -1.0));
+    // Out of a car to the seat's left, not forward into the dashboard.
+    let out = if is_vehicle_seat(world, seat) {
+        Vector3::new(-1.0, 0.0, 0.0)
+    } else {
+        Vector3::new(0.0, 0.0, -1.0)
+    };
+    let front = rotate(orientation, out);
     let len = front.x.hypot(front.z);
     let (fx, fz) = if len > 1e-3 {
         (front.x / len, front.z / len)
@@ -369,6 +395,10 @@ fn stand_point(world: &World, seat: InstanceId, body: &Body) -> Option<(f32, f32
     let reach = half.x * fx.abs() + half.z * fz.abs() + body.radius + STAND_GAP;
     let feet = sit_point(world, seat).map_or(center.y + half.y, |point| point.y);
     Some((center.x + fx * reach, feet, center.z + fz * reach))
+}
+
+fn is_vehicle_seat(world: &World, seat: InstanceId) -> bool {
+    world.get(seat).map(|i| i.class()) == Some(ClassName::VehicleSeat)
 }
 
 /// The yaw of a camera looking the way a VehicleSeat faces (its -Z along
