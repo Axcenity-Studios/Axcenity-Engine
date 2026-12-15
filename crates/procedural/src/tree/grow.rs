@@ -49,6 +49,10 @@ const ALONG: f32 = 0.1;
 const LEAST_FORK: f32 = 40.0;
 const CROWDED: f32 = 24.0;
 
+/// The most a tip turns in one step (degrees), where shoots sprout only
+/// while young ([`Growth::sprouting`]).
+const TIP_TURN: f32 = 22.0;
+
 /// How often a crooked limb's tip takes a new bend, a step, and how
 /// strong the most crooked limbs' bends are next to their buds' pull.
 const ELBOWS: f32 = 0.12;
@@ -603,9 +607,15 @@ fn colonize(
                 .normalize_or(pull)
             };
             // A side shoot leaves its limb at an angle, and not where
-            // another already grows: none hugs the limb it's on.
+            // another already grows: none hugs the limb it's on. A young
+            // shoot's tip turns only a little a step, so it never curls
+            // back on itself.
             let direction = if tip {
-                direction
+                if sprouting > 0 && !leads {
+                    turned_at_most(node.direction, direction, TIP_TURN.to_radians())
+                } else {
+                    direction
+                }
             } else {
                 let along = direction.dot(node.direction);
                 let across = (direction - node.direction * along).normalize_or_zero();
