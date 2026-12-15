@@ -167,6 +167,16 @@ impl Controllers {
         let Some(point) = sit_point(world, seat) else {
             return;
         };
+        // Face the way the seat does before sitting down: a driver who got
+        // in by a prompt from beside the car, or anyone who walked into a
+        // seat sideways, would otherwise sit facing the way they came.
+        let body = match seat_heading(world, seat) {
+            Some(yaw) if self.turn(world, &body, id, yaw) => match Body::read(world, id) {
+                Some(body) => body,
+                None => return,
+            },
+            _ => body,
+        };
         translate(
             world,
             &body.parts,
@@ -404,13 +414,22 @@ fn is_vehicle_seat(world: &World, seat: InstanceId) -> bool {
 /// The yaw of a camera looking the way a VehicleSeat faces (its -Z along
 /// the ground), or `None` for a plain Seat.
 fn vehicle_heading(world: &World, seat: InstanceId) -> Option<f32> {
-    let instance = world.get(seat)?;
-    if instance.class() != ClassName::VehicleSeat {
+    if !is_vehicle_seat(world, seat) {
         return None;
     }
+    seat_heading(world, seat)
+}
+
+/// The way any seat faces (its -Z along the ground), as a yaw: 0 faces -Z,
+/// turning toward -X as it grows (a character's facing and the camera's).
+/// `None` for a seat on its side.
+fn seat_heading(world: &World, seat: InstanceId) -> Option<f32> {
+    let instance = world.get(seat)?;
     let orientation = instance.property("Orientation")?.as_vector3()?;
     let front = rotate(orientation, Vector3::new(0.0, 0.0, -1.0));
-    // The camera's yaw 0 looks along -Z, turning toward -X as it grows.
+    if front.x.hypot(front.z) < 1e-3 {
+        return None;
+    }
     let heading = (-front.x).atan2(-front.z);
     heading.is_finite().then_some(heading)
 }

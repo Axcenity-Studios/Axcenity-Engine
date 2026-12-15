@@ -532,3 +532,29 @@ fn interact_also_gets_up_from_a_plain_seat() {
     run(&mut world, &mut controllers, interact(), 1);
     assert!(!controllers.is_seated(controller));
 }
+
+#[test]
+fn a_character_sits_facing_the_way_the_seat_faces() {
+    let (mut world, controller, body) = standing();
+    let driver = vehicle_seat(&mut world);
+    world
+        .set_property(
+            driver,
+            "Orientation",
+            Value::Vector3(Vector3::new(0.0, 90.0, 0.0)),
+        )
+        .unwrap();
+    let mut controllers = Controllers::default();
+    sit_from_script(&mut world, driver, controller);
+    run(&mut world, &mut controllers, MoveInput::default(), 1);
+    assert!(controllers.is_seated(controller));
+    // The character was made facing -Z; the seat faces -X (turned 90°).
+    let turned = world
+        .get(body)
+        .unwrap()
+        .property("Orientation")
+        .and_then(Value::as_vector3)
+        .unwrap();
+    let off = (turned.y - 90.0 + 180.0).rem_euclid(360.0) - 180.0;
+    assert!(off.abs() < 1.0, "{turned:?}");
+}

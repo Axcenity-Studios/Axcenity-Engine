@@ -74,6 +74,12 @@ pub struct Prompts {
     /// The actions held last frame, so a press is the frame one goes down.
     held: BTreeSet<String>,
     shown: Vec<ShownPrompt>,
+    /// Whether the player's character drove last frame. The press of
+    /// Interact that gets a driver out reaches the prompts after the
+    /// character has stood up (characters step first), when the car's own
+    /// Drive prompt shows again: that frame triggers nothing, or the same
+    /// press would sit them straight back in.
+    was_driving: bool,
 }
 
 /// Where the player character's middle is and what to leave out of
@@ -311,7 +317,13 @@ impl Prompts {
         seconds: f64,
     ) -> Vec<Fired> {
         let map = &input.map;
-        let showing = match Viewer::find(world, camera) {
+        let viewer = Viewer::find(world, camera);
+        let driving_now = viewer
+            .as_ref()
+            .is_some_and(|viewer| viewer.skip.iter().any(|&holder| driving(world, holder)));
+        let just_out = self.was_driving && !driving_now;
+        self.was_driving = driving_now;
+        let showing = match viewer {
             Some(viewer) => showing(candidates(world, assets, &viewer)),
             None => Vec::new(),
         };
@@ -348,7 +360,7 @@ impl Prompts {
             });
             let duration = number(world, id, "HoldDuration", 0.0).max(0.0);
             let is_down = down.contains(&candidate.action);
-            let pressed = is_down && !self.held.contains(&candidate.action);
+            let pressed = is_down && !self.held.contains(&candidate.action) && !just_out;
             if is_down {
                 if let Some(held) = &mut hold.held {
                     *held += seconds;

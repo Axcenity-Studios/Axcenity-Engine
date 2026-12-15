@@ -17,6 +17,9 @@ use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 use axcenity_render::glam::{Quat, Vec3};
 use axcenity_scene::{orientation_from_rotation, rotation_from_orientation};
 
+/// How far below the seat's top a driver's feet go, in units.
+const DRIVER_FEET_BELOW: f32 = 1.0;
+
 /// Which wheels push the car.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DriveWheels {
@@ -501,6 +504,22 @@ pub fn make_drivable(
         "MaxActivationDistance",
         Value::Number(f64::from(width * 0.5 + 6.0)),
     );
+    // A sitting character's feet go at the seat's SeatOffset, else on its
+    // top, where a driver's hips should be: a stud lower keeps a
+    // 5-stud character's head under the roof (checked in the Desert
+    // Homestead pickup).
+    let feet = make(world, ClassName::Attachment, "DriverFeet", seat);
+    set(
+        world,
+        feet,
+        "Position",
+        Value::Vector3(Vector3::new(
+            0.0,
+            seat_size.y / 2.0 - DRIVER_FEET_BELOW,
+            0.0,
+        )),
+    );
+    set(world, seat, "SeatOffset", Value::Instance(Some(feet)));
     // Out beside the driver's door, on the ground.
     let edge = if side < 0.0 { -low.x } else { high.x };
     let out = (edge - across.abs()).max(0.0) + 2.5;
@@ -671,6 +690,24 @@ mod tests {
             .unwrap();
         // The seat's -X is the car's left: out past the body's side.
         assert!(out.x < -2.0, "{out:?}");
+        // The driver's feet go a stud below the seat's top.
+        let feet = world.find_first_child(made.seat, "DriverFeet").unwrap();
+        assert_eq!(
+            world.get(made.seat).unwrap().property("SeatOffset"),
+            Some(&Value::Instance(Some(feet)))
+        );
+        let feet_y = world
+            .get(feet)
+            .unwrap()
+            .property("Position")
+            .unwrap()
+            .as_vector3()
+            .unwrap()
+            .y;
+        assert!(
+            (feet_y - (0.2 - DRIVER_FEET_BELOW)).abs() < 1e-4,
+            "{feet_y}"
+        );
         // The body is welded to the chassis and loose; the wheels aren't.
         assert!(!flag(&world, made.chassis, "Anchored"));
         let cab = world.find_first_child(model, "Cab").unwrap();

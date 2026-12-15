@@ -545,3 +545,44 @@ fn a_taken_seats_prompt_doesnt_show_or_seat_anyone_else() {
             .any(|shown| shown.prompt == prompt)
     );
 }
+
+#[test]
+fn the_press_that_gets_a_driver_out_doesnt_sit_them_back_in() {
+    let mut world = World::new();
+    let body = character(&mut world, 4.0);
+    let controller = world
+        .get(world.get(body).unwrap().parent().unwrap())
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .find(|&id| world.get(id).unwrap().class() == ClassName::ThirdPersonController)
+        .unwrap();
+    let (seat, _prompt) = driver_seat(&mut world);
+    let occupant = |world: &World| {
+        world
+            .get(seat)
+            .unwrap()
+            .property("Occupant")
+            .and_then(Value::as_instance)
+    };
+    let mut runtime = ScriptRuntime::new();
+    world
+        .set_property(seat, "Occupant", Value::Instance(Some(controller)))
+        .unwrap();
+    frames(&mut runtime, &mut world, 1);
+    // The character steps first and stands up on the press of E; the
+    // prompts see the same press with the seat free again.
+    world
+        .set_property(seat, "Occupant", Value::Instance(None))
+        .unwrap();
+    key(&mut runtime, &mut world, KeyCode::E, true);
+    runtime.step_prompts(&mut world, FRAME);
+    assert_eq!(occupant(&world), None, "stays out");
+    key(&mut runtime, &mut world, KeyCode::E, false);
+    frames(&mut runtime, &mut world, 1);
+    // A new press gets back in.
+    key(&mut runtime, &mut world, KeyCode::E, true);
+    runtime.step_prompts(&mut world, FRAME);
+    assert_eq!(occupant(&world), Some(controller));
+}
