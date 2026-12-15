@@ -239,6 +239,15 @@ pub struct Growth {
     /// How many dead stubs are left on the bare trunk under the crown:
     /// the boughs the tree shed as it grew up.
     pub stubs: u32,
+    /// How many main limbs leave the trunk under its top, each where it
+    /// will (an oak's few great scaffold limbs, that fork on out); 0 lets
+    /// a shoot grow from anywhere on the trunk in the crown (a conifer's).
+    pub scaffolds: u32,
+    /// How many steps a shoot keeps putting out side shoots after it
+    /// grew: a few for a tree whose limbs fork on out near their ends, so
+    /// old limbs don't sprout long thin shoots deep in the crown; 0 lets
+    /// every shoot sprout as long as buds are near.
+    pub sprouting: u32,
     /// How many buds the limbs grow toward: more make denser, finer
     /// branching.
     pub buds: u32,
@@ -292,6 +301,8 @@ impl Default for Growth {
             gaps: 0.15,
             tiers: 0,
             stubs: 0,
+            scaffolds: 0,
+            sprouting: 0,
             buds: 2600,
             reach: 0.2,
             kill: 0.055,
@@ -925,14 +936,14 @@ impl TreeRecipe {
                     fullness: 2.2,
                     lobes: 0.6,
                     gaps: 0.3,
-                    buds: 3000,
+                    buds: 1200,
                     leader: 0.3,
                     up: 0.12,
                     straightness: 0.45,
                     droop: 0.05,
-                    exponent: 2.2,
+                    exponent: 2.0,
                     prune: 0.6,
-                    twigs: 0.7,
+                    twigs: 1.4,
                     twig_length: 1.2,
                     twig_droop: 0.1,
                     reach: 0.23,
@@ -940,6 +951,9 @@ impl TreeRecipe {
                     step: 0.021,
                     lobe_size: 0.23,
                     crooked: 0.7,
+                    scaffolds: 5,
+                    sprouting: 6,
+                    stubs: 3,
                     ..Growth::default()
                 },
                 mesh: MeshDetail {
@@ -1208,7 +1222,7 @@ impl TreeRecipe {
                     widest: 0.45,
                     fullness: 2.4,
                     lobes: 0.3,
-                    buds: 3200,
+                    buds: 2000,
                     leader: 0.15,
                     up: 0.3,
                     straightness: 0.6,
@@ -1219,6 +1233,9 @@ impl TreeRecipe {
                     step: 0.023,
                     lobe_size: 0.27,
                     crooked: 0.35,
+                    scaffolds: 4,
+                    sprouting: 6,
+                    stubs: 2,
                     ..Growth::default()
                 },
                 mesh: MeshDetail {
@@ -1324,7 +1341,7 @@ impl TreeRecipe {
                     widest: 0.6,
                     fullness: 2.0,
                     lobes: 0.3,
-                    buds: 2400,
+                    buds: 1800,
                     leader: 0.15,
                     up: 0.45,
                     straightness: 0.55,
@@ -1337,6 +1354,8 @@ impl TreeRecipe {
                     step: 0.028,
                     lobe_size: 0.33,
                     crooked: 0.4,
+                    scaffolds: 4,
+                    sprouting: 8,
                     ..Growth::default()
                 },
                 ..base
