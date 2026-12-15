@@ -299,3 +299,31 @@ fn every_preset_at_speed_on_full_lock_stays_on_its_wheels() {
         assert!(at.y > 0.5 && at.y < 3.0, "{}: {at:?}", preset.name);
     }
 }
+
+#[test]
+fn a_car_whose_driver_was_destroyed_in_the_seat_brakes_as_an_empty_one() {
+    let mut world = World::new();
+    let mut physics = Physics::new();
+    let car = driven_car(&mut world, &mut physics, "Classic");
+    part(
+        &mut world,
+        Vector3::new(0.0, -0.5, -300.0),
+        Vector3::new(600.0, 1.0, 700.0),
+        true,
+    );
+    set(&mut world, car.seat, "Throttle", Value::Number(1.0));
+    run(&mut physics, &mut world, 1.5);
+    assert!(speed(&world, &car) > 20.0, "{}", speed(&world, &car));
+    // A script takes the character away while it still sits there: the
+    // seat's Occupant names an Instance that's gone.
+    set(&mut world, car.seat, "Throttle", Value::Number(0.0));
+    let driver = world
+        .get(car.seat)
+        .unwrap()
+        .property("Occupant")
+        .and_then(Value::as_instance)
+        .unwrap();
+    world.destroy(driver).unwrap();
+    run(&mut physics, &mut world, 2.0);
+    assert!(speed(&world, &car) < 0.5, "{}", speed(&world, &car));
+}

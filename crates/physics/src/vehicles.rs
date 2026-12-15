@@ -211,7 +211,7 @@ pub(crate) fn read(
             wheels: Vec::new(),
             wheel_bodies: HashSet::new(),
             groups: body.seen.groups,
-            drive: Drive::read(instance),
+            drive: Drive::read(world, instance),
             pivot: 0.0,
             wheelbase: 0.0,
             axles: Vec::new(),
@@ -232,7 +232,7 @@ pub(crate) fn read(
 }
 
 impl Drive {
-    fn read(seat: &axcenity_core::Instance) -> Self {
+    fn read(world: &World, seat: &axcenity_core::Instance) -> Self {
         let number = |name: &str| {
             seat.property(name)
                 .and_then(Value::as_number)
@@ -240,10 +240,12 @@ impl Drive {
                 .filter(|n| n.is_finite())
                 .unwrap_or(0.0)
         };
+        // A driver destroyed in the seat (a script took the character
+        // away) leaves it empty, so its car is held again.
         let occupied = seat
             .property("Occupant")
             .and_then(Value::as_instance)
-            .is_some();
+            .is_some_and(|driver| world.contains(driver));
         let throttle = number("Throttle").clamp(-1.0, 1.0);
         let steer = number("Steer").clamp(-1.0, 1.0);
         let hand_brake = seat.property("HandBrake").and_then(Value::as_bool) == Some(true);
