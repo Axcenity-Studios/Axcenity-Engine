@@ -1,17 +1,20 @@
 //! Trees generated from a recipe (foliage plan T1,
 //! `docs/research/foliage-grass-seasons.md`): `.axtree` files hold a
-//! hierarchy of generators (trunk, branch levels, mesh detail, bark) that
-//! [`generate`] grows into limbs ([`skeleton`]) and meshes as continuous
-//! tubes ([`mesher`]), giving an ordinary [`Model`] every other system takes
-//! as it takes an imported one.
+//! hierarchy of generators (trunk, branch levels or a grown crown, mesh
+//! detail, bark) that [`generate`] grows into limbs ([`skeleton`]: level
+//! by level, or `grow.rs`: by space colonization, as the broadleaf species
+//! are) and meshes as continuous tubes ([`mesher`]), giving an ordinary
+//! [`Model`] every other system takes as it takes an imported one.
 //!
-//! Written from published ideas only (stacked growth functions, the pipe
-//! model of limb radii, rotation-minimizing tube frames): no code of any
-//! other generator (Mtree is GPL-3.0; SpeedTree is proprietary).
+//! Written from published ideas only (stacked growth functions, space
+//! colonization, the pipe model of limb radii, rotation-minimizing tube
+//! frames): no code of any other generator (Mtree is GPL-3.0; SpeedTree is
+//! proprietary).
 //!
 //! Deterministic: the same recipe and variant give the same mesh on every
 //! machine ([`TREE_GENERATOR_VERSION`] changes when the output does).
 
+mod grow;
 pub mod leaves;
 pub mod looks;
 pub mod mesher;
@@ -30,13 +33,14 @@ pub use leaves::Crown;
 pub use looks::{BARK_LOOKS, BarkLook, HEIGHT_RANGE, LEAF_LOOKS, LeafLook};
 pub use mesher::{TreeLevel, TreeMesh};
 pub use recipe::{
-    Bark, BranchLevel, Curve, Leaves, LodDetail, MeshDetail, Preset, TreeRecipe, Trunk, textures,
+    Bark, BranchLevel, Curve, Growth, GrowthMethod, Leaves, LodDetail, MeshDetail, Preset,
+    TreeRecipe, Trunk, textures,
 };
 pub use skeleton::{Skeleton, Stem};
 
 /// Bump when the same recipe and variant would give a different mesh, so
 /// anything kept from an older one (a cooked model) is made again.
-pub const TREE_GENERATOR_VERSION: u32 = 12;
+pub const TREE_GENERATOR_VERSION: u32 = 13;
 
 /// The sway a generated tree's bark is given ([`ModelMaterial::sway`]): a
 /// built-in tree's (`scene/src/foliage.rs`).
@@ -152,6 +156,27 @@ fn leaf_anchors(skeleton: &Skeleton, leaves: &Leaves, sway: &paint::Sway) -> Vec
             None
         }
     };
+    if let Some(below) = skeleton.leafy_below {
+        // A grown tree: on every living limb's thin outer parts.
+        for (index, stem) in skeleton.stems.iter().enumerate() {
+            if stem.broken {
+                continue;
+            }
+            let length = stem.length().max(1e-6);
+            for k in 0..stem.points.len() {
+                // Not on the first point, which is inside its parent.
+                if stem.radii[k] <= below && (k > 0 || stem.parent.is_none()) {
+                    anchors.push(LeafAnchor {
+                        position: stem.points[k],
+                        direction: stem.direction(k),
+                        radius: stem.radii[k],
+                        sway: sway.at(&skeleton.stems, index, stem.along[k] / length),
+                    });
+                }
+            }
+        }
+        return anchors;
+    }
     for (index, stem) in skeleton.stems.iter().enumerate() {
         let Some(from) = from(stem.level) else {
             continue;
