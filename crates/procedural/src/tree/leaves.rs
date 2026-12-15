@@ -405,6 +405,12 @@ impl Shell {
     }
 }
 
+/// The most a leaf card's tip is turned round its middle line from its
+/// foot (radians), and the most its middle bows out, as a share of its
+/// length.
+const TWIST: f32 = 0.55;
+const BOW: f32 = 0.08;
+
 /// The leaves of the first `copy.keep` share of `clusters` (at most
 /// `copy.budget` triangles), those inside its shell left out, the kept
 /// ones grown to cover about as much as all would.
@@ -502,6 +508,10 @@ pub fn mesh(
                 width = length * (across / long.max(1e-4));
                 (cell, leaves.stem_right)
             });
+            // Not flat: twisted along its length and bowed out, each its
+            // own way, so a crown is a mass of leaves at every angle.
+            let twist = rng.range(-TWIST, TWIST);
+            let bow = rng.range(0.3, 1.0) * BOW;
             leaf(
                 &mut mesh,
                 Leaf {
@@ -514,6 +524,8 @@ pub fn mesh(
                     width,
                     droop: leaves.droop,
                     fold: leaves.fold,
+                    twist,
+                    bow,
                     cell,
                     outline,
                 },
@@ -539,6 +551,11 @@ struct Leaf {
     width: f32,
     droop: f32,
     fold: f32,
+    /// How far its tip is turned round its middle line from its foot
+    /// (radians), and how far its middle bows out toward its face, as a
+    /// share of its length.
+    twist: f32,
+    bow: f32,
     /// The part of the leaf picture it shows (`[u0, v0, u1, v1]`), and
     /// whether the stem is at its right; `None` for a plain blade.
     cell: Option<([f32; 4], bool)>,
@@ -645,9 +662,11 @@ fn leaf(mesh: &mut TreeMesh, leaf: Leaf, detailed: bool, crown: [f32; 4], paint:
     let corners: Vec<Vec3> = shape
         .iter()
         .map(|&[t, s]| {
+            let (sin, cos) = (leaf.twist * t).sin_cos();
             leaf.base
                 + leaf.along * leaf.length * t
-                + across * leaf.width * s
+                + (across * cos + face * sin) * leaf.width * s
+                + face * leaf.bow * leaf.length * 4.0 * t * (1.0 - t)
                 // A card's sides fold the same however it's trimmed, so a
                 // trimmed card lies on the whole cell's.
                 + face * leaf.fold * leaf.width * if leaf.cell.is_some() { 0.5 } else { s.abs() }

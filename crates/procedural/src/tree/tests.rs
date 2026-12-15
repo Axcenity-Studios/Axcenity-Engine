@@ -1580,3 +1580,24 @@ fn a_broadleaf_keeps_short_stout_stumps_of_lost_limbs() {
         );
     }
 }
+
+#[test]
+fn leaf_cards_are_twisted_and_bowed_not_flat() {
+    let tree = generate(&TreeRecipe::preset(Preset::Oak), 0);
+    let leaves = &tree.full().leaves;
+    // A full-detail card is six corners: foot, middle and tip rows.
+    let cards: Vec<&[[f32; 3]]> = leaves.positions.chunks_exact(6).take(200).collect();
+    assert!(cards.len() == 200, "{} cards", cards.len());
+    let bent = cards
+        .iter()
+        .filter(|card| {
+            let p: Vec<Vec3> = card.iter().map(|&c| Vec3::from(c)).collect();
+            let normal = (p[1] - p[0]).cross(p[5] - p[0]).normalize_or_zero();
+            let size = p[0].distance(p[3]).max(1e-4);
+            // How far the tip row stands off the plane of the foot.
+            let off = (p[3] - p[0]).dot(normal).abs().max((p[2] - p[0]).dot(normal).abs());
+            off > size * 0.05
+        })
+        .count();
+    assert!(bent > 150, "only {bent} of 200 cards are bent");
+}
