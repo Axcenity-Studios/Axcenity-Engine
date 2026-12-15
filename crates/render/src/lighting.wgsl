@@ -2145,8 +2145,10 @@ var<private> weather_crown: f32 = 0.0;
 const CROWN_PATCHES: vec2<f32> = vec2<f32>(0.05, 0.3);
 // A partial share out from under a crown (`snow_patches`): the snow is
 // whole from a share of `y`, gone below one of `x`, its edge ragged by
-// `z` of a share in grains `w` units across.
-const SNOW_EVEN: vec4<f32> = vec4<f32>(0.05, 0.3, 0.2, 0.3);
+// `z` of a share in grains `w` units across (and a third of that). With
+// grains 0.3 across and whole only from 0.3, the thin snow blown far in
+// under a porch roof lay in white blobs with the floor between.
+const SNOW_EVEN: vec4<f32> = vec4<f32>(0.08, 0.22, 0.16, 0.12);
 
 // How much of `place` a partial `share` of the world's snow covers. Under
 // a crown it lies in patches (`weather_patches`): the snow falls through
@@ -2162,7 +2164,8 @@ fn snow_patches(place: vec2<f32>, share: f32) -> f32 {
     if share <= 0.0 || share >= 1.0 {
         return max(share, 0.0);
     }
-    let grain = cloud_noise2(place / SNOW_EVEN.w + 23.0) - 0.5;
+    let grain = 0.65 * cloud_noise2(place / SNOW_EVEN.w + 23.0)
+        + 0.35 * cloud_noise2(place * 3.0 / SNOW_EVEN.w + 5.0) - 0.5;
     let even = smoothstep(SNOW_EVEN.x, SNOW_EVEN.y, share + grain * SNOW_EVEN.z);
     return mix(even, weather_patches(place, share, SNOW_PATCH_EDGE),
         smoothstep(CROWN_PATCHES.x, CROWN_PATCHES.y, weather_crown));
