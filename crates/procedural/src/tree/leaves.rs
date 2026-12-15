@@ -149,7 +149,7 @@ pub fn clusters(recipe: &TreeRecipe, anchors: &[LeafAnchor]) -> (Vec<Cluster>, C
 /// A smooth noise of `p` (0 to 1, changing over about one unit), the same
 /// for the same `seed`: values at whole points from a hash, blended
 /// smoothly between them.
-fn value_noise(p: Vec3, seed: u64) -> f32 {
+pub(super) fn value_noise(p: Vec3, seed: u64) -> f32 {
     let cell = p.floor();
     let f = p - cell;
     let f = f * f * (Vec3::splat(3.0) - 2.0 * f);
