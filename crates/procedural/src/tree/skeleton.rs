@@ -35,6 +35,30 @@ pub struct Stem {
 }
 
 impl Stem {
+    /// A limb with these points and radii (at least two of each), its
+    /// lengths along worked out; its radius never more than `cap`.
+    pub(super) fn new(
+        level: usize,
+        parent: Option<(usize, f32)>,
+        points: Vec<Vec3>,
+        radii: Vec<f32>,
+        v_start: f32,
+        broken: bool,
+        cap: f32,
+    ) -> Self {
+        let along = lengths_along(&points);
+        Self {
+            level,
+            parent,
+            points,
+            radii,
+            along,
+            v_start,
+            broken,
+            cap,
+        }
+    }
+
     /// Its whole length in units.
     pub fn length(&self) -> f32 {
         self.along.last().copied().unwrap_or(0.0)
@@ -76,6 +100,9 @@ pub struct Skeleton {
     /// The trunk's point where its finely meshed base ends
     /// ([`super::MeshDetail::base_height`]); 0 when it has none.
     pub base_end: usize,
+    /// A grown tree's leaves go on every limb thinner than this (units)
+    /// rather than on its last levels; `None` for a tree grown in levels.
+    pub leafy_below: Option<f32>,
 }
 
 /// The seed for variant `variant` of a recipe seeded with `seed`.
@@ -85,6 +112,9 @@ pub(super) fn variant_seed(seed: u64, variant: u32) -> u64 {
 
 /// Grows the limbs of `recipe`'s tree number `variant`.
 pub fn grow(recipe: &TreeRecipe, variant: u32) -> Skeleton {
+    if recipe.growth.grown() {
+        return super::grow::grow(recipe, variant);
+    }
     let seed = variant_seed(recipe.seed, variant);
     let (trunk, base_end) = trunk(recipe, seed);
     let mut stems = vec![trunk];
@@ -112,7 +142,11 @@ pub fn grow(recipe: &TreeRecipe, variant: u32) -> Skeleton {
         parents = grown;
     }
     pipe_radii(&mut stems, recipe.pipe);
-    Skeleton { stems, base_end }
+    Skeleton {
+        stems,
+        base_end,
+        leafy_below: None,
+    }
 }
 
 /// How many segments a limb `length` units long is cut into: at least 3,
@@ -342,10 +376,10 @@ fn branch(
 }
 
 /// The most a limb turns at one of its points, in degrees.
-const MAX_TURN: f32 = 35.0;
+pub(super) const MAX_TURN: f32 = 35.0;
 
 /// `to`, or `from` turned toward it by no more than `limit` radians.
-fn turned_at_most(from: Vec3, to: Vec3, limit: f32) -> Vec3 {
+pub(super) fn turned_at_most(from: Vec3, to: Vec3, limit: f32) -> Vec3 {
     let angle = from.angle_between(to);
     if angle <= limit {
         return to;
@@ -353,7 +387,7 @@ fn turned_at_most(from: Vec3, to: Vec3, limit: f32) -> Vec3 {
     from.slerp(to, limit / angle).normalize_or(to)
 }
 
-fn lengths_along(points: &[Vec3]) -> Vec<f32> {
+pub(super) fn lengths_along(points: &[Vec3]) -> Vec<f32> {
     let mut total = 0.0;
     let mut along = Vec::with_capacity(points.len());
     along.push(0.0);

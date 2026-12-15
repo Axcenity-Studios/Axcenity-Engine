@@ -403,6 +403,8 @@ fn recipe_from_spec(spec: &str) -> Result<TreeRecipe, String> {
                 if let Some(level) = recipe.levels.first_mut() {
                     level.length *= share;
                 }
+                // (a grown tree's crown itself)
+                recipe.growth.crown_width *= share;
             }
             other => {
                 return Err(format!(
@@ -1454,7 +1456,19 @@ mod tests {
             {
                 continue;
             }
-            let files = tree_files(&project, preset).unwrap();
+            // `AXCENITY_TREE_LEAVES=0` draws them bare (their winter
+            // look) and `AXCENITY_TREE_SEED` another tree of each.
+            let bare = std::env::var("AXCENITY_TREE_LEAVES").is_ok_and(|v| v == "0");
+            let seed: Option<u64> = std::env::var("AXCENITY_TREE_SEED")
+                .ok()
+                .and_then(|v| v.parse().ok());
+            let files = tree_files_named(&project, &preset.file_stem(), || {
+                let mut recipe = TreeRecipe::preset(preset);
+                recipe.leaves.enabled &= !bare;
+                recipe.seed = seed.unwrap_or(recipe.seed);
+                recipe
+            })
+            .unwrap();
             let part = world.create(ClassName::MeshPart).unwrap();
             let size = files.size;
             x += size.x.max(size.z) / 2.0 + 4.0;
@@ -1482,7 +1496,7 @@ mod tests {
         let (width, height) = (2400, 900);
         let mut renderer = TextureRenderer::new(&device, &queue, width, height);
         // Models load the first time they're drawn.
-        for _ in 0..3 {
+        for _ in 0..8 {
             let list = axcenity_scene::build_draw_list(&world, &assets, camera);
             renderer.render(&list).unwrap();
         }
@@ -1543,8 +1557,26 @@ mod tests {
             &sheet,
         );
         // Up close: the trunk and the leaves overhead.
+        // (`AXCENITY_TREE_LEAVES=0` for its bare limbs, and
+        // `AXCENITY_TREE_VIEW=x,y,z,x,y,z` for another eye and target.)
         let preset = species.first().copied().unwrap_or(Preset::Oak);
-        let files = tree_files(&project, preset).unwrap();
+        let bare = std::env::var("AXCENITY_TREE_LEAVES").is_ok_and(|v| v == "0");
+        let _ = std::fs::remove_file(
+            project
+                .join(TREES_FOLDER)
+                .join(format!("{}.axtree", preset.file_stem())),
+        );
+        let files = tree_files_named(&project, &preset.file_stem(), || {
+            let mut recipe = TreeRecipe::preset(preset);
+            recipe.leaves.enabled &= !bare;
+            recipe
+        })
+        .unwrap();
+        let view: Vec<f32> = std::env::var("AXCENITY_TREE_VIEW")
+            .ok()
+            .map(|v| v.split(',').filter_map(|n| n.trim().parse().ok()).collect())
+            .filter(|v: &Vec<f32>| v.len() == 6)
+            .unwrap_or_else(|| vec![1.5, 3.0, 7.0, 0.0, 6.5, 0.0]);
         let mut world = World::new();
         let workspace = world.workspace();
         let part = world.create(ClassName::MeshPart).unwrap();
@@ -1562,13 +1594,13 @@ mod tests {
         world.set_parent(part, Some(workspace)).unwrap();
         let assets = axcenity_assets::Assets::new(&project);
         let camera = axcenity_render::Camera {
-            position: Vec3::new(1.5, 3.0, 7.0),
-            look_at: Vec3::new(0.0, 6.5, 0.0),
+            position: Vec3::new(view[0], view[1], view[2]),
+            look_at: Vec3::new(view[3], view[4], view[5]),
             fov_y_degrees: 60.0,
         };
         let (width, height) = (1600, 900);
         let mut renderer = TextureRenderer::new(&device, &queue, width, height);
-        for _ in 0..6 {
+        for _ in 0..8 {
             let list = axcenity_scene::build_draw_list(&world, &assets, camera);
             renderer.render(&list).unwrap();
         }
