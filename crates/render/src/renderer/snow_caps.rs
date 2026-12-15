@@ -230,6 +230,17 @@ pub(super) fn skirt(vertices: &[Vertex], indices: &[u32]) -> Vec<u32> {
 /// lighting.wgsl's `SNOW_CAP_SLOPE.x`.
 const LEDGE_UP: f32 = 0.45;
 
+/// The most the snow's top is drawn in from a ledge's edge, as a share of
+/// the ledge's narrower width: lighting.wgsl's `SNOW_CAP_LEAN.y`.
+const LEAN_WIDTH: f32 = 0.2;
+
+/// How much of the room a corner on a ledge's edge has before the next
+/// corner inward it may be drawn in by: a corner drawn in past it folded
+/// the snow's top back over itself, and on porch steps whose edges were
+/// rounded the top's edge stood out past the slab's side as a thin sheet
+/// (Paul, 2026-12-15: "a strange plane on top of the snow itself").
+const LEAN_ROOM: f32 = 0.8;
+
 /// A corner that lies on no face snow can lie on: as wide as can be both
 /// ways, and no way out (`corner_ledge` in shader.wgsl).
 const NO_LEDGE: u32 = WIDEST | (WIDEST << 10) | (32 << 20) | (32 << 26);
@@ -295,6 +306,11 @@ fn ledge_word(width: [f32; 2], out: Vec2) -> u32 {
 /// in as a heap's do and don't stand as a cut block's (Paul, 2026-12-14:
 /// "snow accumulation looks too rigid and sharp not like realistic snow
 /// with softer edges").
+///
+/// A corner's way out is as long as the share of that drawing in it has
+/// room for before the ledge's next corner inward ([`LEAN_ROOM`]): on a
+/// rounded edge the first ring in is a finger's width away, and drawn in
+/// past it the snow's top folded back over itself.
 pub(super) fn ledges(vertices: &[Vertex], indices: &[u32]) -> Vec<u32> {
     if indices
         .iter()
@@ -402,6 +418,31 @@ pub(super) fn ledges(vertices: &[Vertex], indices: &[u32]) -> Vec<u32> {
             *rim.entry(edge.ledge).or_default() += edge.length;
         }
     }
+    // How far in each corner on a ledge's edge can be drawn before it
+    // passes the next corner of the ledge inward, across the ground: on a
+    // rounded edge (a bevel of a few segments) the first ring in is a
+    // finger's width from the edge ([`LEAN_ROOM`]).
+    let mut room_at: FxHashMap<[u32; 3], f32> = FxHashMap::default();
+    for corners in &triangles {
+        for (i, &from) in corners.iter().enumerate() {
+            let to = corners[(i + 1) % 3];
+            for (edge, inner) in [(from, to), (to, from)] {
+                let at = place(&vertices[edge as usize]);
+                let Some(out) = out_at.get(&at) else {
+                    continue;
+                };
+                if out_at.contains_key(&place(&vertices[inner as usize])) {
+                    continue;
+                }
+                let apart = position(inner) - position(edge);
+                let room = Vec2::new(apart.x, apart.z)
+                    .dot(-out.normalize_or_zero())
+                    .max(0.0);
+                let least = room_at.entry(at).or_insert(f32::INFINITY);
+                *least = least.min(room);
+            }
+        }
+    }
     let mut word_at: FxHashMap<[u32; 3], u32> =
         FxHashMap::with_capacity_and_hasher(first_at.len(), Default::default());
     for (face, corners) in triangles.iter().enumerate() {
@@ -416,9 +457,15 @@ pub(super) fn ledges(vertices: &[Vertex], indices: &[u32]) -> Vec<u32> {
         ];
         for &corner in corners {
             let at = place(&vertices[corner as usize]);
+            // The way out, as long as the share of the most the snow is
+            // drawn in ([`LEAN_WIDTH`] of the narrower width) that the
+            // corner has room for.
+            let room = room_at.get(&at).map_or(1.0, |&room| {
+                (LEAN_ROOM * room / (LEAN_WIDTH * width[0].min(width[1]))).min(1.0)
+            });
             let out = out_at
                 .get(&at)
-                .map_or(Vec2::ZERO, |out| out.normalize_or_zero());
+                .map_or(Vec2::ZERO, |out| out.normalize_or_zero() * room);
             word_at.insert(at, ledge_word(width, out));
         }
     }
@@ -800,5 +847,74 @@ mod tests {
         let (walls, _) = cube();
         assert!(ledges(&walls, &[0, 1, 2]).is_empty());
         assert!(ledges(&walls, &[0, 1, 99]).is_empty());
+    }
+
+    /// The length of a ledge word's way out (as the shader reads it).
+    fn way_out(word: u32) -> f32 {
+        Vec2::new(
+            ((word >> 20) & 63) as f32 - 32.0,
+            ((word >> 26) & 63) as f32 - 32.0,
+        )
+        .length()
+            / 31.0
+    }
+
+    /// A step 2 long (X), 1 deep (Z) and 0.5 high, its front top edge
+    /// rounded by 0.05 in three segments and shaded smooth (a corner at
+    /// each of the arc's 0, 30, 60 and 90 degrees, one normal a corner), as
+    /// a bevel modifier leaves a porch step. Only the top, the rounded edge
+    /// and the front: the profile from the top's back edge over the lip and
+    /// down the front, drawn along X.
+    fn rounded_step() -> (Vec<Vertex>, Vec<u32>) {
+        let (top, front, radius) = (0.5_f32, 1.0_f32, 0.05_f32);
+        let mut profile = vec![(top, 0.0, 0.0_f32)];
+        for (at, normal_at) in [(0.0_f32, 7.5_f32), (30.0, 30.0), (60.0, 60.0), (90.0, 82.5)] {
+            let (at, n) = (at.to_radians(), normal_at.to_radians());
+            profile.push((
+                top - radius + radius * at.cos(),
+                front - radius + radius * at.sin(),
+                n,
+            ));
+        }
+        profile.push((0.0, front, 90f32.to_radians()));
+        let mut vertices = Vec::new();
+        for x in [-1.0_f32, 1.0] {
+            for &(y, z, n) in &profile {
+                vertices.push(vertex([x, y, z], [0.0, n.cos(), n.sin()]));
+            }
+        }
+        let count = profile.len() as u32;
+        let mut indices = Vec::new();
+        for i in 0..count - 1 {
+            let (a, b) = (i, i + 1);
+            indices.extend([a, b, b + count, a, b + count, a + count]);
+        }
+        (vertices, indices)
+    }
+
+    #[test]
+    fn the_snow_on_a_rounded_edge_is_drawn_in_no_further_than_its_next_corner() {
+        // A box's top has nothing inside its rim: its corners are drawn in
+        // the whole way.
+        let (vertices, indices) = cube();
+        let words = ledges(&vertices, &indices);
+        for &word in &words[8..12] {
+            assert!((way_out(word) - 1.0).abs() < 0.05, "{}", way_out(word));
+        }
+        // The rounded step: the rim is the corner at 60 degrees (the last
+        // face up is the one from 30 to 60), 0.018 in front of the corner
+        // at 30. The most it's drawn in is 0.2 of the step's depth (1), so
+        // it may go 0.8 of 0.018 over 0.2 of that: a way out 0.07 long.
+        let (vertices, indices) = rounded_step();
+        let words = ledges(&vertices, &indices);
+        let rim = words[3];
+        assert!(
+            (0.04..0.12).contains(&way_out(rim)),
+            "the rim's way out: {}",
+            way_out(rim)
+        );
+        // Inside it, no way out; the front's foot is on no ledge.
+        assert_eq!(way_out(words[2]), 0.0);
+        assert_eq!(words[5], NO_LEDGE);
     }
 }

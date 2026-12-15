@@ -3055,3 +3055,525 @@ fn split_terrain_is_pressed_into_the_prints_shape() {
     assert!(red(fine) > 60, "the post shows down in the print: {fine:?}");
     assert!(red(coarse) < 30, "unsplit, the snow covers it: {coarse:?}");
 }
+
+/// Porch steps as a house drawn whole has them (Paul's Desert Homestead):
+/// two boxes, the upper behind the lower, each with its long edges rounded
+/// in three segments and shaded smooth (one normal a corner, as a bevel
+/// modifier leaves them), in front of a deck that makes the item's box as
+/// big as a house. Made in world units, then into the unit box the item's
+/// transform stretches ([`STEPS_SIZE`]).
+struct RoundedSteps {
+    positions: Vec<[f32; 3]>,
+    normals: Vec<[f32; 3]>,
+    indices: Vec<u32>,
+}
+
+const STEPS_SIZE: Vec3 = Vec3::new(10.0, 2.0, 8.0);
+const STEPS_MIDDLE: Vec3 = Vec3::new(0.0, 0.6, -1.0);
+/// The steps' tops (y) and fronts (z): the lower one's, then the upper's.
+const STEP_TOPS: [(f32, f32); 2] = [(0.45, 1.85), (0.92, 0.95)];
+
+impl RoundedSteps {
+    fn new() -> Self {
+        let mut mesh = Self {
+            positions: Vec::new(),
+            normals: Vec::new(),
+            indices: Vec::new(),
+        };
+        let radius = 0.05;
+        for (top, front) in STEP_TOPS {
+            mesh.add_step(
+                Vec3::new(-2.4, -0.4, front - 0.95),
+                Vec3::new(2.4, top, front),
+                radius,
+            );
+        }
+        // The deck the steps go up to, a plain box.
+        mesh.add_step(Vec3::new(-4.9, -0.4, -5.0), Vec3::new(4.9, 1.4, 0.0), 0.0);
+        mesh
+    }
+
+    /// A box from `low` to `high`, every edge of its top and its upright
+    /// corners rounded by `radius` in three segments and shaded smooth (one
+    /// normal a corner, as a bevel modifier leaves them; the bevel's rings
+    /// at 0, 30, 60 and 90 degrees, their normals between their segments'),
+    /// its sides straight down to its foot. No bottom: it stands in the
+    /// floor. A radius of 0 is a plain box, its faces flat.
+    fn add_step(&mut self, low: Vec3, high: Vec3, radius: f32) {
+        if radius <= 0.0 {
+            return self.add_box(low, high);
+        }
+        // The way a ring faces: `along` and `across` are its angle from
+        // the top toward each side (degrees, signed by the side).
+        let way = |along: f32, across: f32| {
+            let slope = |angle: f32| angle.signum() * angle.abs().min(89.0).to_radians().tan();
+            Vec3::new(slope(along), 1.0, slope(across)).normalize()
+        };
+        // The grid over the top: each side's rings from its edge (90) in.
+        let rings: [(f32, f32); 8] = [
+            (-90.0, -82.5),
+            (-60.0, -60.0),
+            (-30.0, -30.0),
+            (-0.0, -7.5),
+            (0.0, 7.5),
+            (30.0, 30.0),
+            (60.0, 60.0),
+            (90.0, 82.5),
+        ];
+        let inner = |at: f32, lo: f32, hi: f32| {
+            if at < 0.0 || (at == 0.0 && at.is_sign_negative()) {
+                lo + radius
+            } else {
+                hi - radius
+            }
+        };
+        let first = self.positions.len() as u32;
+        for &(ax, nx) in &rings {
+            for &(az, nz) in &rings {
+                let middle = Vec3::new(
+                    inner(ax, low.x, high.x),
+                    high.y - radius,
+                    inner(az, low.z, high.z),
+                );
+                self.positions
+                    .push((middle + way(ax, az) * radius).to_array());
+                self.normals.push(way(nx, nz).to_array());
+            }
+        }
+        for i in 0..7u32 {
+            for j in 0..7u32 {
+                let at = |i: u32, j: u32| first + i * 8 + j;
+                self.indices.extend([
+                    at(i, j),
+                    at(i, j + 1),
+                    at(i + 1, j + 1),
+                    at(i, j),
+                    at(i + 1, j + 1),
+                    at(i + 1, j),
+                ]);
+            }
+        }
+        // The sides: round the grid's edge, from each of its corners down.
+        let mut edge: Vec<(u32, u32)> = Vec::new();
+        edge.extend((0..8).map(|j| (0, j)));
+        edge.extend((1..8).map(|i| (i, 7)));
+        edge.extend((0..7).rev().map(|j| (7, j)));
+        edge.extend((1..7).rev().map(|i| (i, 0)));
+        let start = self.positions.len() as u32;
+        for &(i, j) in &edge {
+            let top = (first + i * 8 + j) as usize;
+            let [x, _, z] = self.positions[top];
+            let n = self.normals[top];
+            let level = Vec3::new(n[0], 0.0, n[2]).normalize();
+            self.positions.push([x, high.y - radius, z]);
+            self.normals.push(level.to_array());
+            self.positions.push([x, low.y, z]);
+            self.normals.push(level.to_array());
+        }
+        let count = edge.len() as u32;
+        for k in 0..count {
+            let next = (k + 1) % count;
+            let (a, b) = (start + 2 * k, start + 2 * next);
+            self.indices.extend([a, a + 1, b + 1, a, b + 1, b]);
+        }
+        // The grid's edge to the sides' tops.
+        for k in 0..count {
+            let next = (k + 1) % count;
+            let (i, j) = edge[k as usize];
+            let (ni, nj) = edge[next as usize];
+            let (a, b) = (first + i * 8 + j, first + ni * 8 + nj);
+            let (c, d) = (start + 2 * k, start + 2 * next);
+            self.indices.extend([a, c, d, a, d, b]);
+        }
+    }
+
+    /// A box from `low` to `high`, its faces flat (no bottom).
+    fn add_box(&mut self, low: Vec3, high: Vec3) {
+        let quad = |mesh: &mut Self, corners: [Vec3; 4], normal: Vec3| {
+            let first = mesh.positions.len() as u32;
+            for corner in corners {
+                mesh.positions.push(corner.to_array());
+                mesh.normals.push(normal.to_array());
+            }
+            mesh.indices
+                .extend([first, first + 1, first + 2, first, first + 2, first + 3]);
+        };
+        let (l, h) = (low, high);
+        let v = Vec3::new;
+        quad(
+            self,
+            [
+                v(l.x, h.y, l.z),
+                v(l.x, h.y, h.z),
+                v(h.x, h.y, h.z),
+                v(h.x, h.y, l.z),
+            ],
+            Vec3::Y,
+        );
+        quad(
+            self,
+            [
+                v(l.x, l.y, h.z),
+                v(h.x, l.y, h.z),
+                v(h.x, h.y, h.z),
+                v(l.x, h.y, h.z),
+            ],
+            Vec3::Z,
+        );
+        quad(
+            self,
+            [
+                v(h.x, l.y, l.z),
+                v(l.x, l.y, l.z),
+                v(l.x, h.y, l.z),
+                v(h.x, h.y, l.z),
+            ],
+            Vec3::NEG_Z,
+        );
+        quad(
+            self,
+            [
+                v(h.x, l.y, h.z),
+                v(h.x, l.y, l.z),
+                v(h.x, h.y, l.z),
+                v(h.x, h.y, h.z),
+            ],
+            Vec3::X,
+        );
+        quad(
+            self,
+            [
+                v(l.x, l.y, l.z),
+                v(l.x, l.y, h.z),
+                v(l.x, h.y, h.z),
+                v(l.x, h.y, l.z),
+            ],
+            Vec3::NEG_X,
+        );
+    }
+
+    /// Into the unit box the item's transform stretches.
+    fn fitted(mut self) -> Self {
+        for p in &mut self.positions {
+            *p = ((Vec3::from(*p) - STEPS_MIDDLE) / STEPS_SIZE).to_array();
+        }
+        self
+    }
+}
+
+impl MeshSource for RoundedSteps {
+    fn key(&self) -> u64 {
+        0x57E9_0001
+    }
+    fn positions(&self) -> &[[f32; 3]] {
+        &self.positions
+    }
+    fn normals(&self) -> &[[f32; 3]] {
+        &self.normals
+    }
+    fn uvs(&self) -> &[[f32; 2]] {
+        &[]
+    }
+    fn indices(&self) -> &[u32] {
+        &self.indices
+    }
+}
+
+/// [`RoundedSteps`] on the floor, brown stone, seen from in front of and
+/// above the lower step's lip, as Paul's porch shot is.
+fn rounded_steps_on_floor() -> DrawList {
+    let mut list = block_on_floor();
+    list.items[1] = DrawItem {
+        shape: Shape::Mesh(Arc::new(RoundedSteps::new().fitted())),
+        transform: Mat4::from_scale_rotation_translation(
+            STEPS_SIZE,
+            glam::Quat::IDENTITY,
+            STEPS_MIDDLE,
+        ),
+        material: Material {
+            base_color: [0.32, 0.27, 0.22],
+            ..Material::default()
+        },
+        ..list.items[1].clone()
+    };
+    list.camera = Camera {
+        position: Vec3::new(0.6, 2.6, 7.0),
+        look_at: Vec3::new(-0.6, 0.5, 1.3),
+        fov_y_degrees: 34.0,
+    };
+    list.sun.direction = Vec3::new(-0.3, 0.8, 0.6).normalize();
+    list.sun.intensity = 1.2;
+    list
+}
+
+/// The brightness of each pixel of a `side`-square frame, a row at a time.
+fn brightness_map(pixels: &[u8]) -> Vec<u32> {
+    pixels
+        .chunks(4)
+        .map(|pixel| brightness([pixel[0], pixel[1], pixel[2], 255]))
+        .collect()
+}
+
+/// In each column of rows `rows` of a `side`-square brightness map, every
+/// unbroken run of snow (brighter than `snow`) at least 12 rows long, less
+/// two rows at either end: what a step's snow is seen as from above and in
+/// front, its top and its side one run down to the dark stone under it.
+fn snow_runs(map: &[u32], side: usize, rows: std::ops::Range<usize>, snow: u32) -> Vec<Vec<u32>> {
+    let mut runs = Vec::new();
+    for x in (side / 12..side - side / 64).step_by(4) {
+        let column: Vec<u32> = rows.clone().map(|y| map[y * side + x]).collect();
+        let mut at = 0;
+        while at < column.len() {
+            if column[at] <= snow {
+                at += 1;
+                continue;
+            }
+            let start = at;
+            while at < column.len() && column[at] > snow {
+                at += 1;
+            }
+            if at - start >= 12 {
+                runs.push(column[start + 2..at - 2].to_vec());
+            }
+        }
+    }
+    runs
+}
+
+/// Snow on a porch step whose edges are rounded (a house model's, shaded
+/// smooth) is one cushion: its top runs into its rounded side with no line
+/// between. Until 2026-12-15 the corners at the rim of the rounded edge were
+/// drawn in (`SNOW_CAP_LEAN`) past the edge's next ring inward, which
+/// wasn't, so the snow's top folded back over itself: a thin sheet stood
+/// out over the slab's side with a dark seam under its edge, the sheet's
+/// underside (Paul's porch steps, 2026-12-15: "a strange plane on top of the
+/// snow itself"). Each column of the steps' snow, top and side, is now
+/// even: nowhere darker than 0.85 of its own middle.
+#[test]
+fn snow_on_a_rounded_step_is_one_cushion_without_a_sheet_over_its_edge() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    const SIDE: usize = 512;
+    let mut renderer = TextureRenderer::new(&device, &queue, SIDE as u32, SIDE as u32);
+    let mut list = rounded_steps_on_floor();
+    for (thickness, share) in [(0.35, 1.0), (0.6, 1.0), (0.6, 0.5)] {
+        list.weather = Weather {
+            snow: 1.0,
+            snow_thickness: thickness,
+            ..Weather::default()
+        };
+        list.weather_boxes = if share < 1.0 {
+            vec![weather_box(
+                Vec3::new(0.0, 1.0, 1.0),
+                Vec3::new(6.0, 3.0, 6.0),
+                1.0,
+                share,
+            )]
+        } else {
+            Vec::new()
+        };
+        renderer.render(&list).unwrap();
+        let pixels = renderer.read_pixels();
+        super::card_set::evidence(
+            &format!("rounded-steps-{thickness}-{share}"),
+            &pixels,
+            SIDE as u32,
+            SIDE as u32,
+        );
+        // The two steps' snow, top and side, between the deck's foot and
+        // the floor in front (rows 90 to 330 of 512).
+        let runs = snow_runs(&brightness_map(&pixels), SIDE, 90..330, 270);
+        assert!(
+            runs.len() > 100,
+            "the steps' snow is seen: {} runs",
+            runs.len()
+        );
+        let seamed = runs
+            .iter()
+            .filter(|run| {
+                let least = *run.iter().min().unwrap();
+                least * 100 < median(run.to_vec()) * 85
+            })
+            .count();
+        // (A column or two at a step's end may cross its corner.)
+        assert!(
+            seamed * 50 <= runs.len(),
+            "{seamed} of {} columns of the steps' snow (thickness {thickness}, share {share}) \
+             have a dark line across them",
+            runs.len()
+        );
+    }
+}
+
+/// Under a partial share (where a porch roof's shelter begins) the foot of
+/// the snow on a step's front is one even line along the step, not tongues
+/// with the stone showing between them (`SNOW_CAP_FOOT`; Paul's porch steps,
+/// 2026-12-15: "it looks jagged").
+#[test]
+fn the_foot_of_the_snow_on_a_step_is_even() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    const SIDE: usize = 512;
+    let mut renderer = TextureRenderer::new(&device, &queue, SIDE as u32, SIDE as u32);
+    let mut list = rounded_steps_on_floor();
+    list.weather = Weather {
+        snow: 1.0,
+        snow_thickness: 0.6,
+        ..Weather::default()
+    };
+    list.weather_boxes = vec![weather_box(
+        Vec3::new(0.0, 1.0, 1.0),
+        Vec3::new(6.0, 3.0, 6.0),
+        1.0,
+        0.5,
+    )];
+    renderer.render(&list).unwrap();
+    let map = brightness_map(&renderer.read_pixels());
+    // Down each column over the upper step: the row where its snow (the
+    // first run of it 12 rows long) ends on the stone.
+    let feet: Vec<(f32, f32)> = (60..SIDE - 12)
+        .step_by(2)
+        .filter_map(|x| {
+            let mut run = 0;
+            (100..260).find_map(|y| {
+                if map[y * SIDE + x] > 270 {
+                    run += 1;
+                    None
+                } else if run >= 12 {
+                    Some((x as f32, y as f32))
+                } else {
+                    run = 0;
+                    None
+                }
+            })
+        })
+        .collect();
+    assert!(
+        feet.len() > 150,
+        "the upper step's foot is seen: {}",
+        feet.len()
+    );
+    // Off the straight line through them (least squares), in pixels.
+    let n = feet.len() as f32;
+    let (sx, sy) = feet
+        .iter()
+        .fold((0.0, 0.0), |(a, b), &(x, y)| (a + x, b + y));
+    let (mx, my) = (sx / n, sy / n);
+    let slope = feet.iter().map(|&(x, y)| (x - mx) * (y - my)).sum::<f32>()
+        / feet.iter().map(|&(x, _)| (x - mx) * (x - mx)).sum::<f32>();
+    let off = (feet
+        .iter()
+        .map(|&(x, y)| (y - my - slope * (x - mx)).powi(2))
+        .sum::<f32>()
+        / n)
+        .sqrt();
+    assert!(
+        off < 1.5,
+        "the foot strays {off} pixels off a straight line"
+    );
+}
+
+/// The ground where a roof's shelter begins (no crown over it) in snow:
+/// thinner snow, and where it's bare the ground's own colour, not the dark
+/// mud and dead leaves of the ground under a crown (`snow_patches`). Until
+/// 2026-12-15 any partial share lay in patches metres across with mud
+/// between them: brown blotches at the foot of Paul's porch steps.
+#[test]
+fn ground_under_a_roofs_edge_in_snow_has_no_mud() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    // West of x 0 a roof 3.9 over the ground lets about a fifth of the
+    // snow in (`weather_cell_exposure`); east is open.
+    let mut list = terrain_ground_with(|x| [if x < 0.0 { 3.9 } else { -1.0e9 }, 0.0, 0.0, 0.0]);
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    let side = SIZE as usize;
+    let west = |pixels: &[u8]| -> Vec<[u8; 4]> {
+        (0..side * side)
+            .filter(|i| i % side < side / 2 - 6)
+            .map(|i| pixels[i * 4..][..4].try_into().unwrap())
+            .collect()
+    };
+    renderer.render(&list).unwrap();
+    let summer = west(&renderer.read_pixels());
+    list.weather = Weather {
+        snow: 1.0,
+        snow_thickness: 0.6,
+        ..Weather::default()
+    };
+    renderer.render(&list).unwrap();
+    let winter = west(&renderer.read_pixels());
+    let green = median(summer.iter().map(|&p| brightness(p)).collect());
+    // None as dark as mud (damp at the snow's edge is lighter), and none
+    // brown as dead leaves are (redder than green; the ground is greener,
+    // the snow a bluish white).
+    let darker = winter
+        .iter()
+        .filter(|&&p| brightness(p) * 10 < green * 6)
+        .count();
+    let browner = winter
+        .iter()
+        .filter(|&&p| i32::from(p[0]) > i32::from(p[1]) + 6)
+        .count();
+    assert!(
+        darker == 0 && browner == 0,
+        "under the roof's edge {darker} pixels are as dark as mud and {browner} brown, of {}",
+        winter.len()
+    );
+}
+
+/// Rain where a roof's shelter begins (no crown over it) wets the ground
+/// evenly, by its share (`wet_patches`), not in dark wet blotches beside dry
+/// ones as under a crown. Until 2026-12-15 a sheltered porch in the rain
+/// was blotched dark and light.
+#[test]
+fn ground_under_a_roofs_edge_in_rain_is_wet_evenly() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut list = terrain_ground_with(|x| [if x < 0.0 { 3.5 } else { -1.0e9 }, 0.0, 0.0, 0.0]);
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    without_screen_reflections(&mut renderer);
+    let side = SIZE as usize;
+    let half = |pixels: &[u8], west: bool| -> Vec<u32> {
+        (0..side * side)
+            .filter(|i| {
+                if west {
+                    i % side < side / 2 - 6
+                } else {
+                    i % side > side / 2 + 6
+                }
+            })
+            .map(|i| brightness(pixels[i * 4..][..4].try_into().unwrap()))
+            .collect()
+    };
+    renderer.render(&list).unwrap();
+    let dry = median(half(&renderer.read_pixels(), true));
+    list.weather = Weather {
+        wetness: 0.9,
+        ..Weather::default()
+    };
+    renderer.render(&list).unwrap();
+    let pixels = renderer.read_pixels();
+    let mut under = half(&pixels, true);
+    let open = median(half(&pixels, false));
+    under.sort_unstable();
+    let (low, high) = (under[under.len() / 20], under[under.len() * 19 / 20]);
+    // Wetter than dry ground and drier than the open, and even: the
+    // lightest twentieth and the darkest within a twentieth of each other.
+    assert!(
+        open < under[under.len() / 2] && under[under.len() / 2] < dry,
+        "half wet: {} between the open's {open} and the dry {dry}",
+        under[under.len() / 2]
+    );
+    assert!(
+        high * 100 < low * 105,
+        "evenly wet: from {low} to {high} (dry {dry}, open {open})"
+    );
+}

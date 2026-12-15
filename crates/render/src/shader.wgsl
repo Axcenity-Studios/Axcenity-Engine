@@ -290,6 +290,9 @@ struct VertexOut {
     // A plant's baked data (`corner_foliage`): how open it is to the sky,
     // and its shade mask (below 0 for an item without the data).
     @location(13) foliage: vec2<f32>,
+    // How high the top of the snow lying on the item stands over this
+    // point, in units (`item_vertex`): its slab's side is `rise` of it.
+    @location(14) slab_top: f32,
 }
 
 @vertex
@@ -324,6 +327,7 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
     let moves = instance.sway.z > 0.0 || fract(instance.sway.w) > 0.0;
     out.hangs = select(0.0, 1.0, instance.sway.y < 0.0 && moves);
     out.rise = 0.0;
+    out.slab_top = 0.0;
     if frame.weather.y > 0.0 && frame.weather.z > 0.0 && instance.base_color.a >= 1.0
         && instance.surface.z <= 0.0 && !moves && at_rest(instance.skin)
         && item_role(instance.sway.w) != ROLE_DECAL {
@@ -352,19 +356,28 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
         // own limit.
         let upright = normalize(instance.model_1.xyz).y > UPRIGHT;
         let off_ledges = instance.skin.y == LEDGE_CORNERS && upright && on.x > 65000.0;
-        out.rise = select(min(snow_cap(world_position.xyz, facing.y),
-            min(SNOW_CAP_ROOM * 2.0 * min(across.x, across.y), SNOW_LEDGE_ROOM * narrow)), 0.0,
-            off_ledges);
+        let room = min(SNOW_CAP_ROOM * 2.0 * min(across.x, across.y), SNOW_LEDGE_ROOM * narrow);
+        out.rise = select(min(snow_cap(world_position.xyz, facing.y), room), 0.0, off_ledges);
+        // How high the slab's top stands here, as a level corner here
+        // rises: what its side's rounding runs down from
+        // (`snow_slab_rounded`). Found in the fragment shader from the
+        // place alone until 2026-12-15, it was the snow's whole depth where
+        // the ledge held less, and the side's top was already turned away
+        // from the top's: a crease along every step's edge.
+        out.slab_top = select(min(snow_cap(world_position.xyz, 1.0), room), 0.0, off_ledges);
         world_position.y += out.rise;
         // The snow's top is drawn in from its ledge's edge, so the slab's
         // sides (the skirt, from the thing's edge up to the top) lean in
         // as a heap's do: by a share of how far it rose (`SNOW_CAP_LEAN`),
-        // and no further than leaves the ledge most of its top.
+        // and no further than leaves the ledge most of its top, nor past
+        // the ledge's next corner inward (the way out is shortened to the
+        // room there is, renderer/snow_caps.rs's `ledges`).
         let way_out = instance.model_0.xyz * on.z + instance.model_2.xyz * on.w;
         let level = vec2<f32>(way_out.x, way_out.z);
         let far_out = length(level);
         if far_out > 1e-5 {
-            let drawn_in = min(SNOW_CAP_LEAN.x * out.rise, SNOW_CAP_LEAN.y * narrow);
+            let drawn_in = min(SNOW_CAP_LEAN.x * out.rise, SNOW_CAP_LEAN.y * narrow)
+                * min(length(on.zw), 1.0);
             world_position = vec4<f32>(world_position.x - level.x / far_out * drawn_in,
                 world_position.y, world_position.z - level.y / far_out * drawn_in,
                 world_position.w);
@@ -793,10 +806,9 @@ fn pixel_surface_with(in: VertexOut, facing: f32, specular_aa: bool) -> Surface 
     // a roof's shingles showed through its snow.
     slab_snow = 0.0;
     if in.rise > 0.0 {
-        let snow = snow_cap_cover(in.world_position, in.rise);
+        let snow = snow_cap_cover(in.world_position, in.rise, in.slab_top);
         slab_snow = snow;
-        let slab = snow_slab_rounded(normalize(in.normal) * facing, in.rise,
-            snow_cap_top(in.world_position));
+        let slab = snow_slab_rounded(normalize(in.normal) * facing, in.rise, in.slab_top);
         let average = in.base_color.rgb
             * textureSampleLevel(base_color_texture, material_sampler, in.uv, 16.0).rgb;
         // Only as far as the slab has risen: a dusting has lifted nothing
