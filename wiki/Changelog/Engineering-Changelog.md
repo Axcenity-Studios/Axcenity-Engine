@@ -11,6 +11,10 @@ tags: [history]
 
 Architecture-level changes, newest first. Not every commit: the ones that changed how the engine is built, how it performs, or a decision. Git history (`git log --first-parent origin/main`) and PR descriptions have the rest.
 
+## 2026-12-15
+
+- **Snow on ivy lies in clumps** (`render` `shader.wgsl` `ivy_snow_lie`, `IVY_SNOW_STEEP`, `IVY_SNOW_CLUMP`, `IVY_SNOW_BARE`, `IVY_SNOW_FAR`; test `snow_on_ivy_lies_in_clumps_on_the_leaves_that_face_up`; Paul's showcase review 2026-12-14: ivy snow "at a weird angle and looking messy"): ivy took snow by each leaf card's facing, so every card tipped up turned wholly white with its cut-out's hard outline, at whatever angle the card stood. Its leaves now take it in soft world-space clumps a few centimetres across with leaf between, and steeper leaves hold less; far off the clumps blend to their average. `docs/rendering/weather.md`.
+
 ## 2026-12-14
 
 - **Ivy in snow; snow constants tuned by eye on Paul's scenes** (`render` `shader.wgsl` `lit_leaf`; `lighting.wgsl` `SNOW_CAP_LEAN` (1.3, 0.2), `SNOW_CAP_BANK` 2.0, `SNOW_CAP_ROOM` 0.45, `SNOW_PATCH_EDGE` 0.2). Ivy (a glossy leaf) and what hangs takes snow by how each leaf faces and none of the snow among blades: a sheet of it on the side of a snowy pickup was capped as a bush's crown and taken for grass in the snow, flat white cut-outs (test `ivy_on_a_wall_takes_snow_by_how_its_leaves_face`: 30 and 45 times whiter before, 1 after, leaves tipped up still 2 or more). The four constants were set over four rebuild rounds against stills of the porch, steps, chair, stool, crates and kerb. Known limitations added to `docs/rendering/weather.md`: wedges on a crate's pad, bowls that never fill, a bucket sheltered by its own handle, a thin ground slab's whiter sheet.
