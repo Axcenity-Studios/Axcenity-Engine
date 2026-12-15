@@ -1946,6 +1946,55 @@ fn a_weather_box_with_twice_the_snow_lifts_the_slab_twice_as_high() {
     );
 }
 
+/// Paul's porch steps (2026-12-14): under a porch roof the drift's partial
+/// share lifted a slab on each step that was white only in patches, the
+/// step's flat average colour between them and dark veins where they ended.
+/// A slab that has risen is snow all over, thinner where the share is less.
+#[test]
+fn a_slab_under_a_partial_share_is_snow_all_over_not_patches() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    without_screen_reflections(&mut renderer);
+    let mut list = block_on_floor();
+    list.camera = Camera {
+        position: Vec3::new(0.0, 14.0, 0.01),
+        look_at: Vec3::new(0.0, 4.0, 0.0),
+        fov_y_degrees: 30.0,
+    };
+    let top = |renderer: &mut TextureRenderer, list: &DrawList| -> Vec<u32> {
+        renderer.render(list).unwrap();
+        let pixels = renderer.read_pixels();
+        let mut out = Vec::new();
+        for y in 18..46usize {
+            for x in 18..46usize {
+                out.push(brightness(
+                    pixels[(y * SIZE as usize + x) * 4..][..4]
+                        .try_into()
+                        .unwrap(),
+                ));
+            }
+        }
+        out
+    };
+    let bare = top(&mut renderer, &list);
+    let bare_mean = bare.iter().sum::<u32>() / bare.len() as u32;
+    list.weather = Weather {
+        snow: 1.0,
+        snow_thickness: 0.5,
+        ..Weather::default()
+    };
+    list.weather_boxes = vec![box_over_the_block(1.0, 0.5)];
+    let half = top(&mut renderer, &list);
+    let darkest = *half.iter().min().unwrap();
+    assert!(
+        darkest > bare_mean + 250,
+        "every pixel of the slab's top is snow: darkest {darkest}, bare {bare_mean}"
+    );
+}
+
 #[test]
 fn the_frame_takes_the_nearest_weather_boxes_in_order_and_none_in_clear_weather() {
     let mut list = block_on_floor();

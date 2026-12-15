@@ -2183,6 +2183,13 @@ fn weather_boxed(shares: vec2<f32>, world_position: vec3<f32>) -> vec2<f32> {
 var<private> item_weather_code: f32 = 0.0;
 const WEATHER_INTERIOR: f32 = 1.0;
 const WEATHER_EXTERIOR: f32 = 2.0;
+// How much of the pixel being drawn is the snow slab lying on its item
+// (`snow_cap_cover`, set by shader.wgsl's `pixel_surface_with`): the snow
+// lying there is at least that (`weathered_lying`), so the damp ring at the
+// edge of a dusting's patches isn't drawn over a slab. Until 2026-12-14 a
+// slab under a porch roof was veined with dark lines where the patches of
+// its partial share ended (Paul's porch steps).
+var<private> slab_snow: f32 = 0.0;
 
 // `weather_field_sample` as the item being drawn is painted
 // (`item_weather_code`): one painted Interior is as under a roof wherever
@@ -2286,6 +2293,26 @@ fn snow_cap_uneven(place: vec2<f32>) -> f32 {
         0.6 * cloud_noise2(place * 0.9 + 11.0) + 0.4 * cloud_noise2(place.yx * 2.7));
 }
 
+// The way the snow lying on a thing faces at a point of its slab whose
+// mesh normal is `n`, `rise` units up a slab `top` units deep: a slab's
+// top faces up, and its side (the skirt) turns over from the top's way to
+// straight out down its height as a quarter round, the way snow settled on
+// a step's or a deck's edge is rounded. Until 2026-12-14 a side was lit as
+// one flat face leaning in (`SNOW_CAP_BANK`), and a step's snow read as a
+// slab with a chamfered edge (Paul: "snow is smooth, not flat or chamfered
+// like an angle").
+fn snow_slab_rounded(n: vec3<f32>, rise: f32, top: f32) -> vec3<f32> {
+    let out = vec3<f32>(n.x, 0.0, n.z);
+    let side = length(out);
+    if side < 0.3 || top <= 1e-3 {
+        return normalize(n + vec3<f32>(0.0, SNOW_CAP_BANK, 0.0));
+    }
+    // From the top's edge (whole rise: facing up) to the foot (straight out).
+    let down = 1.0 - saturate(rise / top);
+    let turn = down * 1.45;
+    return normalize(vec3<f32>(0.0, cos(turn), 0.0) + out / side * sin(turn));
+}
+
 // The color of the snow lying on a thing at `p`: a little lighter and
 // darker grain by grain, in world space.
 fn snow_slab_color(p: vec3<f32>) -> vec3<f32> {
@@ -2324,9 +2351,21 @@ fn snow_cap_cover(world_position: vec3<f32>, rise: f32) -> f32 {
         * 0.65 + cloud_noise2(world_position.zx / (SNOW_CAP_RAGGED.y * 0.37)) * 0.35;
     let foot = SNOW_CAP_RAGGED.x * depth * tongues;
     // A partial share (under a crown, where shelter begins) lies in the
-    // same patches as on what isn't lifted (`weather_patches`).
-    return smoothstep(foot, foot + SNOW_CAP_WHOLE, rise)
-        * weather_patches(world_position.xz, here, SNOW_PATCH_EDGE);
+    // same patches as on what isn't lifted (`weather_patches`) only while
+    // it's a dusting: a slab that has risen is snow all over, thinner where
+    // the share is less (`snow_cap` lifts by the share). Until 2026-12-14
+    // the slab under a porch roof rose by the drift's share and was white
+    // only in patches, the thing's flat average color between them (Paul:
+    // "discoloration" on the porch's steps).
+    let settled = max(weather_patches(world_position.xz, here, SNOW_PATCH_EDGE),
+        smoothstep(SNOW_CAP_WHOLE, 2.0 * SNOW_CAP_WHOLE, snow_cap_top(world_position)));
+    return smoothstep(foot, foot + SNOW_CAP_WHOLE, rise) * settled;
+}
+
+// How high the slab's top stands at `world_position` (`snow_cap` for a
+// face looking straight up), as the corners of a level ledge there rose.
+fn snow_cap_top(world_position: vec3<f32>) -> f32 {
+    return snow_cap(world_position, 1.0);
 }
 
 // How far, in units, the snow lifts a corner at `world_position` whose
@@ -3033,8 +3072,8 @@ fn weathered_lying(
     // Snow first, since what it covers shows through only at its edge.
     // No whiter than whole: a deeper share only lifts it (`snow_cap`,
     // terrain.wgsl).
-    let lying = snow_lying(place, snow_driven(lie), cover)
-        * weather_patches(place, min(snow_share, 1.0), SNOW_PATCH_EDGE);
+    let lying = max(snow_lying(place, snow_driven(lie), cover)
+        * weather_patches(place, min(snow_share, 1.0), SNOW_PATCH_EDGE), slab_snow);
     // Deep footprints thin the snow slightly on thin layers so ground peeks through.
     let snow_thin = footprint * clamp(0.45 - 0.15 * thickness, 0.1, 0.45);
     let snow = clamp(lying * (1.0 - snow_thin), 0.0, 1.0);

@@ -791,10 +791,12 @@ fn pixel_surface_with(in: VertexOut, facing: f32, specular_aa: bool) -> Surface 
     // the thing's average color, its map's smallest level. Before
     // 2026-12-06 streaks of the thing's texture ran up the slab's sides and
     // a roof's shingles showed through its snow.
+    slab_snow = 0.0;
     if in.rise > 0.0 {
         let snow = snow_cap_cover(in.world_position, in.rise);
-        let slab = normalize(normalize(in.normal) * facing
-            + vec3<f32>(0.0, SNOW_CAP_BANK, 0.0));
+        slab_snow = snow;
+        let slab = snow_slab_rounded(normalize(in.normal) * facing, in.rise,
+            snow_cap_top(in.world_position));
         let average = in.base_color.rgb
             * textureSampleLevel(base_color_texture, material_sampler, in.uv, 16.0).rgb;
         // Only as far as the slab has risen: a dusting has lifted nothing
@@ -805,8 +807,14 @@ fn pixel_surface_with(in: VertexOut, facing: f32, specular_aa: bool) -> Surface 
         // first snow fell (Paul's Desert Homestead: "phantom rocks which
         // appear when the snow shows up").
         let risen = max(snow, smoothstep(0.0, SNOW_CAP_WHOLE, in.rise));
+        // The average is for the skirt, whose texture coordinates are
+        // stretched up the slab; on the top, where they aren't, what the
+        // snow leaves showing is the thing itself. Until 2026-12-14 bare
+        // spots on a slab's top were one flat colour (Paul's porch steps).
+        let skirt = 1.0 - smoothstep(0.5, 0.85, (normalize(in.normal) * facing).y);
+        let bare = mix(shaded.base_color, average, skirt);
         shaded.base_color = mix(shaded.base_color,
-            mix(average, snow_slab_color(in.world_position), snow), risen);
+            mix(bare, snow_slab_color(in.world_position), snow), risen);
         shaded.normal = normalize(mix(shaded.normal,
             normalize(mix(slab, snow_slab_normal(in.world_position, slab), snow)), risen));
         shaded.metalness = mix(shaded.metalness, 0.0, snow);
