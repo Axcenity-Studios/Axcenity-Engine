@@ -133,17 +133,20 @@ fn toned(color: [f32; 3], saturation: f32, brightness: f32, w: f32) -> [f32; 4] 
 
 /// The uniform for `look` on `ground`, seen from `eye` through `frustum`,
 /// with the tiles the placing pass walks: the first (world tile numbers)
-/// and how many along X and Z, or `None` when none is within reach. `dry`
-/// (0 to 1, the Season's, `DrawList::season`) dries the grass that far
-/// from its own dryness toward all dry.
+/// and how many along X and Z, or `None` when none is within reach.
+/// `season` is the time of year's turned, bare, dry and fresh (each 0 to
+/// 1, `Season::uniform`): dry takes the grass that far from its own
+/// dryness toward all dry and, in patches, its living blades toward straw;
+/// fresh lightens them toward spring's green (`seasoned_grass`).
 fn field_uniform(
     ground: &GrassGround,
     look: &GrassLook,
     eye: Vec3,
     frustum: &Frustum,
     reach: GrassReach,
-    dry: f32,
+    season: [f32; 4],
 ) -> Option<(FieldUniform, [u32; 2])> {
+    let [_, _, dry, fresh] = season.map(|value| value.clamp(0.0, 1.0));
     let max_distance = (look.max_distance * reach.farthest).max(1.0);
     let density = look.density.clamp(0.05, 64.0);
     let step = 1.0 / density.sqrt();
@@ -205,7 +208,7 @@ fn field_uniform(
             look.color_variation.clamp(0.0, 1.0),
             {
                 let own = look.dryness.clamp(0.0, 1.0);
-                own + (1.0 - own) * dry.clamp(0.0, 1.0)
+                own + (1.0 - own) * dry
             },
             look.translucency.clamp(0.0, 1.0),
         ],
@@ -221,7 +224,7 @@ fn field_uniform(
         flower_color: straw(look.flower_color, full * 0.9),
         eye: [eye.x, eye.y, eye.z, TILE],
         tiles: [first.x, first.y, counts[0] as f32, counts[1] as f32],
-        reach: [reach.widen, 0.0, 0.0, 0.0],
+        reach: [reach.widen, dry, fresh, 0.0],
         planes: frustum.planes().map(|plane| plane.to_array()),
         bases: quads(bases),
         capacities: quads(CAPACITIES),
@@ -383,10 +386,10 @@ impl GrassPass {
         }
         let frustum = Frustum::of(view_proj);
         let eye = list.camera.position;
-        let [_, _, dry, _] = list.season.uniform(list.weather.snow);
+        let season = list.season.uniform(list.weather.snow);
         for field in &list.grass {
             let Some((uniform, tiles)) =
-                field_uniform(&field.ground, &field.look, eye, &frustum, reach, dry)
+                field_uniform(&field.ground, &field.look, eye, &frustum, reach, season)
             else {
                 continue;
             };
@@ -822,7 +825,7 @@ mod tests {
             Vec3::new(4.0, 2.0, 4.0),
             &frustum,
             reach,
-            0.0,
+            [0.0; 4],
         );
         assert!(near.is_some());
         let far = field_uniform(
@@ -831,7 +834,7 @@ mod tests {
             Vec3::new(400.0, 2.0, 4.0),
             &frustum,
             reach,
-            0.0,
+            [0.0; 4],
         );
         assert!(far.is_none());
     }

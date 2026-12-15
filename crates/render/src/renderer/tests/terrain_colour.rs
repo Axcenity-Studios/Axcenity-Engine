@@ -1,6 +1,7 @@
 //! A TerrainLayer's macro variation (realism pass RP4): a big field of one
 //! layer drifts in brightness and saturation from place to place, and with
-//! none it's one flat tone.
+//! none it's one flat tone. And a grassy layer follows the time of year
+//! (`DrawList::season`) while soil doesn't.
 
 use std::sync::Arc;
 
@@ -89,5 +90,121 @@ fn macro_variation_breaks_up_a_field_of_one_layer() {
     assert!(
         varied > 4.0 && varied > flat * 3.0,
         "with full variation it drifts: {flat} then {varied}"
+    );
+}
+
+/// The middle 32 × 32 pixels' mean linear colour of a 64 × 64 picture of
+/// a field of one layer of `color`, seen from straight above at time of
+/// year `season`.
+fn field_colour(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    key: u64,
+    color: [f32; 3],
+    season: crate::Season,
+) -> Vec3 {
+    let layers = Arc::new(crate::TerrainLayers {
+        id: key,
+        key,
+        layers: vec![crate::TerrainLayer {
+            color,
+            roughness: 1.0,
+            ..terrain::tests::layer()
+        }],
+        view: crate::TerrainView::Shaded,
+        height_range: [0.0, 1.0],
+        grid_origin: [-200.0, -200.0],
+        grid_cell: [400.0, 400.0],
+    });
+    let mut list = list_of(vec![DrawItem {
+        lod_bias: 1.0,
+        shape: Shape::Mesh(Arc::new(Ground)),
+        transform: Mat4::from_scale(Vec3::new(20.0, 1.0, 20.0)),
+        material: Material {
+            terrain: Some(crate::TerrainSurface {
+                layers,
+                weights: [
+                    Arc::new(Weights(key * 2, [255, 0, 0, 0])),
+                    Arc::new(Weights(key * 2 + 1, [0; 4])),
+                ],
+            }),
+            ..Material::default()
+        },
+        uv_tile: 0.0,
+        casts_shadow: false,
+        id: 0,
+        cull_distance: 0.0,
+        skin: None,
+        sway: None,
+        decal_role: Default::default(),
+        weather: Default::default(),
+    }]);
+    list.camera.position = Vec3::new(0.0, 250.0, 0.0);
+    list.camera.look_at = Vec3::new(0.0, 0.0, -0.001);
+    list.ambient.intensity = 0.3;
+    list.season = season;
+    let size = 64;
+    let mut renderer = TextureRenderer::new(device, queue, size, size);
+    renderer.render(&list).unwrap();
+    let pixels = renderer.read_pixels();
+    // The frame is sRGB.
+    let linear = |byte: u8| (f32::from(byte) / 255.0).powf(2.2);
+    let mut sum = Vec3::ZERO;
+    for y in 16..48 {
+        for x in 16..48 {
+            let i = ((y * size + x) * 4) as usize;
+            sum += Vec3::new(
+                linear(pixels[i]),
+                linear(pixels[i + 1]),
+                linear(pixels[i + 2]),
+            );
+        }
+    }
+    sum / (32.0 * 32.0)
+}
+
+/// Paul's showcase review (2026-12-14): the grass's colour didn't change
+/// with the seasons. A grassy layer dries toward straw in autumn and comes
+/// in lighter in spring; soil keeps its colour all year; high summer
+/// changes nothing.
+#[test]
+fn a_grassy_layer_follows_the_season_and_soil_does_not() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let grass = [0.16, 0.3, 0.08];
+    let soil = [0.33, 0.27, 0.19];
+    let autumn = crate::Season {
+        turned: 1.0,
+        bare: 0.7,
+        dry: 0.65,
+        ..crate::Season::default()
+    };
+    let spring = crate::Season {
+        fresh: 1.0,
+        ..crate::Season::default()
+    };
+    let warmth = |c: Vec3| c.x / c.y.max(1e-4);
+    let summer_grass = field_colour(&device, &queue, 51, grass, crate::Season::default());
+    let autumn_grass = field_colour(&device, &queue, 52, grass, autumn);
+    let spring_grass = field_colour(&device, &queue, 53, grass, spring);
+    let summer_soil = field_colour(&device, &queue, 54, soil, crate::Season::default());
+    let autumn_soil = field_colour(&device, &queue, 55, soil, autumn);
+    eprintln!(
+        "grass: summer {summer_grass}, autumn {autumn_grass}, spring {spring_grass}; \
+         soil: summer {summer_soil}, autumn {autumn_soil}"
+    );
+    assert!(
+        warmth(autumn_grass) > 1.6 * warmth(summer_grass),
+        "autumn's grass {autumn_grass} is straw against summer's {summer_grass}"
+    );
+    assert!(
+        spring_grass.y > summer_grass.y && warmth(spring_grass) > warmth(summer_grass),
+        "spring's grass {spring_grass} is lighter and yellower than summer's {summer_grass}"
+    );
+    assert!(
+        (autumn_soil - summer_soil).abs().max_element() < 0.01,
+        "soil keeps its colour: {summer_soil} then {autumn_soil}"
     );
 }

@@ -34,7 +34,8 @@ struct GrassField {
     tiles: vec4<f32>,
     // x: how much wider (a power of 2) a tuft spreads for each level the
     // tufts round it have thinned (the Grass Detail setting's,
-    // `GrassDetail::reach`); yzw: nothing yet.
+    // `GrassDetail::reach`); y and z: the time of year's dry and fresh
+    // (`Season::uniform`, `seasoned_grass` in grass.wgsl); w: nothing yet.
     reach: vec4<f32>,
     // The view's planes (unit normal and offset; inside is >= 0).
     planes: array<vec4<f32>, 6>,
