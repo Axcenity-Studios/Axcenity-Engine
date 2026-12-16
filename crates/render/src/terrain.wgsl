@@ -315,7 +315,7 @@ fn sample_layer(
 // The most of a grassy layer's colour the time of year's dryness
 // (`frame.season.z`) takes toward straw, and spring's freshness (w) toward
 // its light green; and straw's brightness against the grass's own.
-const GROUND_SEASON: vec3<f32> = vec3<f32>(0.8, 0.3, 1.25);
+const GROUND_SEASON: vec3<f32> = vec3<f32>(0.85, 0.3, 1.25);
 
 // The ground's colour `color` at `place` at this time of year: only where
 // it's green (grass, moss) does it change, so soil, sand, rock and roads
@@ -329,8 +329,9 @@ fn seasoned_ground(color: vec3<f32>, place: vec2<f32>) -> vec3<f32> {
         return color;
     }
     // How green: 0 where green is no stronger than red or blue, 1 where
-    // it's a good deal stronger (a grass texture's texels mostly are).
-    let green = saturate((color.g - max(color.r, color.b)) / max(color.g, 1e-4) * 4.0);
+    // it's a sixth stronger or more (a grass or moss texture's texels mostly
+    // are; at a quarter, Overgrown Street's Lawn and Moss changed little).
+    let green = saturate((color.g - max(color.r, color.b)) / max(color.g, 1e-4) * 6.0);
     let drifts = value_noise(place / 18.0) * 0.7 + value_noise(place / 5.0 + 31.7) * 0.3;
     let dry = saturate(season.z * (0.55 + 0.8 * drifts)) * GROUND_SEASON.x * green;
     let spring = mix(color, season_colour(SEASON_FRESH, color, SEASON_BRIGHTNESS.z),

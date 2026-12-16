@@ -95,7 +95,9 @@ fn tuft_tint(place: vec2<f32>) -> vec3<f32> {
 
 // The most of a living blade's tip colour and of its root's the time of
 // year's dryness takes toward straw, and of its colour spring's green.
-const GRASS_SEASON_DRY: vec2<f32> = vec2<f32>(0.85, 0.55);
+const GRASS_SEASON_DRY: vec2<f32> = vec2<f32>(0.9, 0.7);
+// How bright the season's straw is against the layer's own `DryColor`.
+const GRASS_SEASON_STRAW: f32 = 1.05;
 const GRASS_SEASON_FRESH: f32 = 0.4;
 
 // How dry the time of year (`grass_field.reach.y`) has a blade at `place`
@@ -115,7 +117,12 @@ fn seasoned_grass(color: vec3<f32>, dry: f32, root: f32) -> vec3<f32> {
     let fresh = grass_field.reach.z;
     let spring = mix(color, season_colour(SEASON_FRESH, color, SEASON_BRIGHTNESS.z),
         GRASS_SEASON_FRESH * fresh * (1.0 - dry));
-    let straw = grass_field.dry_color.rgb * mix(1.0, 0.6, root);
+    // Straw's own colour (`SEASON_STRAW`) at the brightness of the layer's
+    // straw: a layer whose `DryColor` is olive still dries to straw. Until
+    // 2026-12-15 it went to `DryColor` itself, and Overgrown Street's
+    // olive one left autumn's grass reading green (Paul's review).
+    let straw = season_colour(SEASON_STRAW, grass_field.dry_color.rgb, GRASS_SEASON_STRAW)
+        * mix(1.0, 0.6, root);
     return mix(spring, straw, mix(GRASS_SEASON_DRY.x, GRASS_SEASON_DRY.y, root) * dry);
 }
 
@@ -159,9 +166,9 @@ fn tuft_blade(root: vec3<f32>, packed: u32, k: u32, count: u32, height: f32, wid
         blade.profile = PROFILE_LEAF;
         blade.roughness = 0.5;
         let green = grass_field.tip_color.rgb * vec3<f32>(0.72, 0.86, 0.74) * tint;
-        blade.root_color = seasoned_grass(green * 0.7, 0.8 * year_dry, 1.0);
+        blade.root_color = seasoned_grass(green * 0.7, year_dry, 1.0);
         blade.tip_color = seasoned_grass(mix(green, grass_field.dry_color.rgb, 0.25 * dryness),
-            0.8 * year_dry, 0.0);
+            year_dry, 0.0);
         if variant == 0u {
             // A rosette lying low (plantain, dandelion), its leaves curling up.
             blade.length = height * (0.24 + 0.14 * r.z);

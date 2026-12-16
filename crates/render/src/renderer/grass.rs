@@ -131,6 +131,20 @@ fn toned(color: [f32; 3], saturation: f32, brightness: f32, w: f32) -> [f32; 4] 
     [c.x, c.y, c.z, w]
 }
 
+/// The straw the time of year dries toward, at the brightness of the
+/// layer's own `dry` straw `own` (linear): its own colour in summer, and as
+/// the year dries (`dry`, 0 to 1) more and more the season's straw
+/// (`SEASON_STRAW` in lighting.wgsl), so a layer whose own straw is olive
+/// still browns. Until 2026-12-15 Overgrown Street's olive DryColor left
+/// autumn's grass (its dead blades, thatch and tips) reading green.
+fn seasoned_straw(own: [f32; 3], dry: f32) -> [f32; 3] {
+    const SEASON_STRAW: [f32; 3] = [0.42, 0.33, 0.15];
+    let luminance = |c: [f32; 3]| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    let scale = luminance(own) / luminance(SEASON_STRAW);
+    let share = (dry / 0.5).clamp(0.0, 1.0);
+    std::array::from_fn(|i| own[i] + (SEASON_STRAW[i] * scale - own[i]) * share)
+}
+
 /// The uniform for `look` on `ground`, seen from `eye` through `frustum`,
 /// with the tiles the placing pass walks: the first (world tile numbers)
 /// and how many along X and Z, or `None` when none is within reach.
@@ -220,7 +234,7 @@ fn field_uniform(
         ],
         root_color: linear(look.root_color, (look.seed & 0xff_ffff) as f32),
         tip_color: linear(look.tip_color, full),
-        dry_color: straw(look.dry_color, step),
+        dry_color: straw(seasoned_straw(look.dry_color, dry), step),
         flower_color: straw(look.flower_color, full * 0.9),
         eye: [eye.x, eye.y, eye.z, TILE],
         tiles: [first.x, first.y, counts[0] as f32, counts[1] as f32],
@@ -795,6 +809,23 @@ mod tests {
                 .copied();
             assert_eq!(most, Some(blades * (rows + 1) * 2 - 1));
         }
+    }
+
+    #[test]
+    fn the_seasons_straw_takes_over_an_olive_layers_own_as_the_year_dries() {
+        let olive = [0.36, 0.4, 0.2];
+        assert_eq!(
+            seasoned_straw(olive, 0.0),
+            olive,
+            "summer keeps the layer's own"
+        );
+        let autumn = seasoned_straw(olive, 0.65);
+        assert!(autumn[0] > autumn[1], "autumn's straw is warm: {autumn:?}");
+        let luminance = |c: [f32; 3]| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+        assert!(
+            (luminance(autumn) - luminance(olive)).abs() < 1e-4,
+            "as bright as the layer's own"
+        );
     }
 
     #[test]

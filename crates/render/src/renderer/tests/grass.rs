@@ -356,15 +356,17 @@ fn the_grass_browns_through_autumn_and_freshens_in_spring() {
         eprintln!("skipped: no graphics adapter on this machine");
         return;
     };
-    let meadow = |season: crate::Season| {
+    let meadow = |season: crate::Season, dry_color: Option<[f32; 3]>| {
         let mut list = daylight(Vec3::new(0.0, 3.0, 12.0), Vec3::new(0.0, 0.4, 0.0));
         list.season = season;
+        let look = GrassLook::default();
         list.grass.push(GrassField {
             id: 4,
             ground: flat_ground(4, 30.0, |_, _| 1.0),
             look: GrassLook {
                 blade_height: 0.9,
-                ..GrassLook::default()
+                dry_color: dry_color.unwrap_or(look.dry_color),
+                ..look
             },
         });
         list
@@ -379,8 +381,8 @@ fn the_grass_browns_through_autumn_and_freshens_in_spring() {
         ..msaa_preset(Quality::High)
     });
     // The mean linear colour of the frame's lower part, all grass.
-    let mut colour = |season: crate::Season| -> Vec3 {
-        let list = meadow(season);
+    let mut colour_of = |season: crate::Season, dry_color: Option<[f32; 3]>| -> Vec3 {
+        let list = meadow(season, dry_color);
         renderer.render(&list).unwrap();
         renderer.render(&list).unwrap();
         let pixels = renderer.read_pixels();
@@ -399,6 +401,7 @@ fn the_grass_browns_through_autumn_and_freshens_in_spring() {
         }
         sum / (rows.len() as u32 * size.0) as f32
     };
+    let mut colour = |season: crate::Season| colour_of(season, None);
     let warmth = |c: Vec3| c.x / c.y.max(1e-4);
     let summer = colour(crate::Season::default());
     let late_summer = colour(crate::Season {
@@ -416,8 +419,26 @@ fn the_grass_browns_through_autumn_and_freshens_in_spring() {
         fresh: 1.0,
         ..crate::Season::default()
     });
+    // A layer whose own straw is olive (Overgrown Street's) still dries to
+    // straw: until 2026-12-15 its autumn grass read green.
+    let olive = Some([0.36, 0.4, 0.2]);
+    let olive_summer = colour_of(crate::Season::default(), olive);
+    let olive_autumn = colour_of(
+        crate::Season {
+            turned: 1.0,
+            bare: 0.7,
+            dry: 0.65,
+            ..crate::Season::default()
+        },
+        olive,
+    );
     eprintln!(
-        "grass: summer {summer}, late summer {late_summer}, autumn {autumn}, spring {spring}"
+        "grass: summer {summer}, late summer {late_summer}, autumn {autumn}, spring {spring}; \
+         olive straw: summer {olive_summer}, autumn {olive_autumn}"
+    );
+    assert!(
+        warmth(olive_autumn) > 1.4 * warmth(olive_summer),
+        "with an olive DryColor autumn's grass {olive_autumn} is still straw against {olive_summer}"
     );
     assert!(
         warmth(late_summer) > 1.1 * warmth(summer),
