@@ -338,6 +338,12 @@ fn pause_stop_and_time_position() {
     game.frames(1);
     assert!((game.door_turn() - 67.5).abs() < 0.01);
     assert!(game.printed().is_empty());
+    // A whole number of seconds is a number too (Lua hands it over as an
+    // integer; until 2026-12-14 it was refused).
+    game.command("world.Intro.TimePosition = 1");
+    game.frames(1);
+    assert!((game.door_turn() - 45.0).abs() < 0.01);
+    assert!(game.printed().is_empty());
 
     // Stop lets go of everything it added (the Cellar too) and goes back.
     game.command("world.Intro:Stop() print(world.Intro.TimePosition)");
