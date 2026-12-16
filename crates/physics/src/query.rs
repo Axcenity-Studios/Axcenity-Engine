@@ -841,22 +841,9 @@ pub fn surface_hits(
             if aabb.mins.cmpgt(path_high).any() || aabb.maxs.cmplt(path_low).any() {
                 continue;
             }
-            let Some(found) =
-                collider
-                    .shape()
-                    .cast_ray_and_get_normal(collider.position(), &ray, length, true)
-            else {
+            let Some(found) = first_surface(collider, &ray, from, length) else {
                 continue;
             };
-            // Started inside: no surface to stop on, so it passes out. A
-            // convex hull says so with a zero normal, or with a hit right
-            // where the ray starts.
-            if found.normal.length_squared() < 0.5
-                || (found.time_of_impact <= f32::EPSILON
-                    && collider.shape().contains_point(collider.position(), from))
-            {
-                continue;
-            }
             if hit
                 .as_ref()
                 .is_some_and(|best: &RayHit| found.time_of_impact >= best.distance)
@@ -874,6 +861,37 @@ pub fn surface_hits(
         }
     }
     hits
+}
+
+/// Where `ray` (from `from`, `length` long) first meets `collider`'s
+/// surface from outside. Started inside it, there's no surface to stop on,
+/// so the ray passes out: a convex hull says so with a zero normal, or with
+/// a hit right where the ray starts. A collider made of pieces (a model's
+/// `_COL` objects, a decomposed mesh) is taken a piece at a time: started
+/// inside its roof, the ray passes out of the roof and still lands on its
+/// floor. Until 2026-12-14 the whole collider let the ray by, so looking
+/// under a house's own porch roof found the ground under the house, and no
+/// snow drifted in under any roof of a model with collision pieces.
+fn first_surface(
+    collider: &Collider,
+    ray: &Ray,
+    from: Vec3,
+    length: f32,
+) -> Option<rapier3d::parry::query::RayIntersection> {
+    let cast = |shape: &dyn Shape, pose: &Pose| {
+        let found = shape.cast_ray_and_get_normal(pose, ray, length, true)?;
+        let inside = found.normal.length_squared() < 0.5
+            || (found.time_of_impact <= f32::EPSILON && shape.contains_point(pose, from));
+        (!inside).then_some(found)
+    };
+    let Some(pieces) = collider.shape().as_compound() else {
+        return cast(collider.shape(), collider.position());
+    };
+    pieces
+        .shapes()
+        .iter()
+        .filter_map(|(pose, shape)| cast(&**shape, &(*collider.position() * *pose)))
+        .min_by(|a, b| a.time_of_impact.total_cmp(&b.time_of_impact))
 }
 
 /// The shape a [`shapecast`] sweeps.
