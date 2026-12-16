@@ -602,6 +602,75 @@ fn a_hit_on_leaves_says_so() {
     assert!(under[0].unwrap().position.y.abs() < 1e-3, "{under:?}");
 }
 
+/// A path that starts inside one piece of a model's collision passes out
+/// of that piece only: from inside a porch's roof down, it lands on the
+/// porch's floor, a piece of the same model, not on the ground under the
+/// house (the weather's look under a roof for the snow that drifts in,
+/// Paul's Desert Homestead, 2026-12-14).
+#[test]
+fn a_path_from_inside_one_collision_piece_still_meets_the_others() {
+    let mut world = World::new();
+    let ground = floor(&mut world);
+    let assets = Assets::default();
+    let mut porch = block_model(axcenity_assets::ModelMaterial::default());
+    let piece = |low: [f32; 3], high: [f32; 3]| -> Vec<[f32; 3]> {
+        (0..8)
+            .map(|i| {
+                [
+                    if i & 1 == 0 { low[0] } else { high[0] },
+                    if i & 2 == 0 { low[1] } else { high[1] },
+                    if i & 4 == 0 { low[2] } else { high[2] },
+                ]
+            })
+            .collect()
+    };
+    // In the part's box (-0.5 to 0.5): a roof over the top fifth, a floor
+    // under the bottom fifth, open between.
+    porch.collision = vec![
+        piece([-0.5, 0.3, -0.5], [0.5, 0.5, 0.5]),
+        piece([-0.5, -0.5, -0.5], [0.5, -0.3, 0.5]),
+    ];
+    assets.insert("porch.glb", porch);
+    let id = world.create(ClassName::MeshPart).unwrap();
+    world.set_parent(id, Some(world.workspace())).unwrap();
+    set(
+        &mut world,
+        id,
+        "MeshId",
+        Value::String("porch.glb".to_owned()),
+    );
+    set(&mut world, id, "Position", Value::Vector3(v(0.0, 6.0, 0.0)));
+    set(&mut world, id, "Size", Value::Vector3(v(10.0, 10.0, 10.0)));
+    set(&mut world, id, "Anchored", Value::Bool(true));
+    // The model stands from y 1 to 11: its roof from 9, its floor up to 3.
+    let hits = surface_hits(
+        &world,
+        &assets,
+        None,
+        &[
+            // From inside the roof, down.
+            (v(0.0, 10.9, 0.0), v(0.0, -1.0, 0.0)),
+            // From just over the floor, up: the roof's underside.
+            (v(0.0, 3.05, 0.0), v(0.0, 10.9, 0.0)),
+            // From inside the floor, down: out of it to the ground.
+            (v(0.0, 2.0, 0.0), v(0.0, -1.0, 0.0)),
+        ],
+    );
+    let down = hits[0].unwrap();
+    assert_eq!(down.instance, id);
+    assert!((down.position.y - 3.0).abs() < 1e-3, "{down:?}");
+    let up = hits[1].unwrap();
+    assert!(
+        up.instance == id && (up.position.y - 9.0).abs() < 1e-3,
+        "{up:?}"
+    );
+    let out = hits[2].unwrap();
+    assert!(
+        out.instance == ground && out.position.y.abs() < 1e-3,
+        "{out:?}"
+    );
+}
+
 /// Roadmap R17.4: particles' paths meet solid surfaces, passing by their
 /// own part, parts with CanCollide off and the parts they start inside.
 #[test]

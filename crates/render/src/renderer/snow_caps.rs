@@ -22,7 +22,7 @@
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 
-use glam::Vec3;
+use glam::{Vec2, Vec3};
 use rustc_hash::FxHashMap;
 
 use crate::mesh::Vertex;
@@ -230,16 +230,56 @@ pub(super) fn skirt(vertices: &[Vertex], indices: &[u32]) -> Vec<u32> {
 /// lighting.wgsl's `SNOW_CAP_SLOPE.x`.
 const LEDGE_UP: f32 = 0.45;
 
-/// A corner that lies on no face snow can lie on: as wide as a 16-bit
-/// float holds, both ways (`corner_ledge` in shader.wgsl).
-const NO_LEDGE: u32 = 0x7bff_7bff;
+/// A corner that lies on no face snow can lie on: as wide as can be both
+/// ways, and no way out (`corner_ledge` in shader.wgsl).
+const NO_LEDGE: u32 = WIDEST | (WIDEST << 10) | (32 << 20) | (32 << 26);
 
-/// How wide the ledge each corner lies on is, in the mesh's own units, as
-/// two 16-bit floats in a word (WGSL's `unpack2x16float`): across X in the
-/// low half, across Z in the high. A ledge is a run of faces that face up
-/// far enough to hold snow (from [`LEDGE_UP`]), joined where they share a
-/// corner's place; its width each way is the span of its corners. Corners
-/// on no such face get [`NO_LEDGE`]. Empty for a mesh with no face up.
+/// A ledge's width is kept in 10 bits, as its logarithm: from
+/// 2^-10 units (`WIDTH_OCTAVES` octaves, half each side of 1) in steps of
+/// 1.4% up, the top code being "as wide as can be". Must match
+/// shader.wgsl's `corner_ledge`.
+const WIDTH_OCTAVES: f32 = 20.0;
+const WIDEST: u32 = 1023;
+
+/// A width's code (`WIDTH_OCTAVES`).
+fn width_code(width: f32) -> u32 {
+    if width.is_nan() || width >= 1000.0 {
+        return WIDEST;
+    }
+    let octaves = width.max(1e-3).log2() + WIDTH_OCTAVES * 0.5;
+    ((octaves / WIDTH_OCTAVES * (WIDEST - 1) as f32).round() as u32).min(WIDEST - 1)
+}
+
+/// A corner's word: how wide its ledge is across X (the low 10 bits) and Z
+/// (the next 10), and the way out of the ledge at the corner across X and Z
+/// (6 bits each: -31 to 31 over 31, plus 32).
+fn ledge_word(width: [f32; 2], out: Vec2) -> u32 {
+    let way = |v: f32| (v.clamp(-1.0, 1.0) * 31.0).round() as i32 + 32;
+    width_code(width[0])
+        | (width_code(width[1]) << 10)
+        | ((way(out.x) as u32) << 20)
+        | ((way(out.y) as u32) << 26)
+}
+
+/// What the snow needs to know of the ledge each corner lies on, in the
+/// mesh's own units, a word a corner ([`ledge_word`]): how wide the ledge is
+/// across X and across Z, and which way is out of it at the corner. A ledge
+/// is a run of faces that face up far enough to hold snow (from
+/// [`LEDGE_UP`]), joined where they share a corner's place; its width each
+/// way is the span of its corners, or four times its area over the length
+/// of its rim if that's less: a pot's rim is a ring as wide across as the
+/// pot, but the snow lies on a rim a finger wide. Every corner at a place a
+/// ledge has a corner gets the ledge's word, whichever face it's a corner
+/// of; a corner that faces up on no such face (a bevel whose normals are
+/// bent up) gets a ledge of no width, so nothing rises on it; corners that
+/// don't face up get [`NO_LEDGE`]. Empty for a mesh with no face up.
+///
+/// Until 2026-12-14 only the corners of the faces themselves got a ledge,
+/// though the shader lifts a corner by its own normal: a picket's bevelled
+/// top, its corners' normals bent up, rose by the whole depth of the snow,
+/// a white sliver five times the picket's width on every picket of Paul's
+/// Overgrown Street ("Snow does not stack up to a foot on a small
+/// surface"), and a pot's rim took a slab as for the pot's whole width.
 ///
 /// The snow on an item rises no more than a share of how narrow what it
 /// lies on is (shader.wgsl's `item_vertex`): a house drawn as one model is
@@ -247,6 +287,14 @@ const NO_LEDGE: u32 = 0x7bff_7bff;
 /// on them stood as tall as on its roof (Paul, 2026-12-07: "Snow
 /// accumulation on windowsills also does not look right and for the most
 /// part should be very minimal").
+///
+/// The way out at a corner is the level part of the normals of the faces
+/// that meet there and don't face up (a box's sides at its top's edge),
+/// added up and made a unit long; none in the middle of a ledge. The snow's
+/// top is drawn in from its ledge's edge against it, so a slab's sides lean
+/// in as a heap's do and don't stand as a cut block's (Paul, 2026-12-14:
+/// "snow accumulation looks too rigid and sharp not like realistic snow
+/// with softer edges").
 pub(super) fn ledges(vertices: &[Vertex], indices: &[u32]) -> Vec<u32> {
     if indices
         .iter()
@@ -255,16 +303,13 @@ pub(super) fn ledges(vertices: &[Vertex], indices: &[u32]) -> Vec<u32> {
         return Vec::new();
     }
     let position = |index: u32| Vec3::from(vertices[index as usize].position);
-    let triangles: Vec<[u32; 3]> = indices
-        .chunks_exact(3)
-        .map(|t| [t[0], t[1], t[2]])
-        .filter(|&[a, b, c]| {
-            let normal = (position(b) - position(a))
-                .cross(position(c) - position(a))
-                .normalize_or_zero();
-            normal.y >= LEDGE_UP
-        })
-        .collect();
+    let facing = |&[a, b, c]: &[u32; 3]| {
+        (position(b) - position(a))
+            .cross(position(c) - position(a))
+            .normalize_or_zero()
+    };
+    let all = || indices.chunks_exact(3).map(|t| [t[0], t[1], t[2]]);
+    let triangles: Vec<[u32; 3]> = all().filter(|t| facing(t).y >= LEDGE_UP).collect();
     if triangles.is_empty() {
         return Vec::new();
     }
@@ -292,30 +337,102 @@ pub(super) fn ledges(vertices: &[Vertex], indices: &[u32]) -> Vec<u32> {
             }
         }
     }
-    // Each ledge's span across X and Z.
+    // The way out at each place a ledge has a corner: the other faces there.
+    let mut out_at: FxHashMap<[u32; 3], Vec2> = FxHashMap::default();
+    for corners in all() {
+        let normal = facing(&corners);
+        if normal.y >= LEDGE_UP {
+            continue;
+        }
+        for (i, &corner) in corners.iter().enumerate() {
+            let at = place(&vertices[corner as usize]);
+            if first_at.contains_key(&at) {
+                // By the angle the face has at the corner, so a side cut
+                // into two triangles counts as one face whichever way.
+                let here = position(corner);
+                let angle = (position(corners[(i + 1) % 3]) - here)
+                    .angle_between(position(corners[(i + 2) % 3]) - here);
+                *out_at.entry(at).or_default() += Vec2::new(normal.x, normal.z) * angle;
+            }
+        }
+    }
+    // Each ledge's span across X and Z, its area, and its rim: the edges
+    // only one of its faces has (an edge by its two places, so corners
+    // split along it still share it).
     let mut low: FxHashMap<u32, [f32; 2]> = FxHashMap::default();
     let mut high: FxHashMap<u32, [f32; 2]> = FxHashMap::default();
+    let mut area: FxHashMap<u32, f32> = FxHashMap::default();
+    /// An edge of a ledge: the ledge, how long it is, and how many of the
+    /// ledge's faces have it.
+    struct Edge {
+        ledge: u32,
+        length: f32,
+        faces: u32,
+    }
+    type Place = [u32; 3];
+    let mut edges: FxHashMap<(Place, Place), Edge> = FxHashMap::default();
     for (face, corners) in triangles.iter().enumerate() {
         let ledge = root(&mut parent, face as u32);
-        for &corner in corners {
+        let [a, b, c] = corners.map(position);
+        *area.entry(ledge).or_default() += (b - a).cross(c - a).length() * 0.5;
+        for (i, &corner) in corners.iter().enumerate() {
             let p = position(corner);
             let l = low.entry(ledge).or_insert([f32::INFINITY; 2]);
             *l = [l[0].min(p.x), l[1].min(p.z)];
             let h = high.entry(ledge).or_insert([f32::NEG_INFINITY; 2]);
             *h = [h[0].max(p.x), h[1].max(p.z)];
+            let next = corners[(i + 1) % 3];
+            let (from, to) = (
+                place(&vertices[corner as usize]),
+                place(&vertices[next as usize]),
+            );
+            edges
+                .entry(if from <= to { (from, to) } else { (to, from) })
+                .or_insert(Edge {
+                    ledge,
+                    length: (position(next) - p).length(),
+                    faces: 0,
+                })
+                .faces += 1;
         }
     }
-    let mut words = vec![NO_LEDGE; vertices.len()];
+    let mut rim: FxHashMap<u32, f32> = FxHashMap::default();
+    for edge in edges.values() {
+        if edge.faces == 1 {
+            *rim.entry(edge.ledge).or_default() += edge.length;
+        }
+    }
+    let mut word_at: FxHashMap<[u32; 3], u32> =
+        FxHashMap::with_capacity_and_hasher(first_at.len(), Default::default());
     for (face, corners) in triangles.iter().enumerate() {
         let ledge = root(&mut parent, face as u32);
         let (l, h) = (low[&ledge], high[&ledge]);
-        let word = u32::from(super::environment::half((h[0] - l[0]).max(1e-4)))
-            | (u32::from(super::environment::half((h[1] - l[1]).max(1e-4))) << 16);
+        let across = rim
+            .get(&ledge)
+            .map_or(f32::INFINITY, |&rim| 4.0 * area[&ledge] / rim.max(1e-6));
+        let width = [
+            (h[0] - l[0]).min(across).max(1e-3),
+            (h[1] - l[1]).min(across).max(1e-3),
+        ];
         for &corner in corners {
-            words[corner as usize] = word;
+            let at = place(&vertices[corner as usize]);
+            let out = out_at
+                .get(&at)
+                .map_or(Vec2::ZERO, |out| out.normalize_or_zero());
+            word_at.insert(at, ledge_word(width, out));
         }
     }
-    words
+    // A corner the shader would lift (its own normal faces up) on no ledge
+    // has no room for snow.
+    let no_room = ledge_word([0.0; 2], Vec2::ZERO);
+    vertices
+        .iter()
+        .map(|vertex| match word_at.get(&place(vertex)) {
+            Some(&word) => word,
+            None if vertex.normal[1] >= LEDGE_UP => no_room,
+            None => NO_LEDGE,
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -588,17 +705,97 @@ mod tests {
         );
         let words = ledges(&vertices, &indices);
         assert_eq!(words.len(), vertices.len());
-        let word = |x: f32, z: f32| {
-            u32::from(super::super::environment::half(x))
-                | (u32::from(super::super::environment::half(z)) << 16)
+        // A word's widths, as the shader reads them, and its way out.
+        let widths = |word: u32| {
+            let width = |code: u32| {
+                2f32.powf(code as f32 / (WIDEST - 1) as f32 * WIDTH_OCTAVES - WIDTH_OCTAVES * 0.5)
+            };
+            [width(word & 1023), width((word >> 10) & 1023)]
         };
+        let way = |word: u32| {
+            Vec2::new(
+                ((word >> 20) & 63) as f32 - 32.0,
+                ((word >> 26) & 63) as f32 - 32.0,
+            ) / 31.0
+        };
+        let near = |a: f32, b: f32| (a / b - 1.0).abs() < 0.01;
         let top = |first: usize| &words[first + 8..first + 12];
         // The house's corners are the first 24, the sill's the next; each
         // box's top is its third face.
-        assert!(top(0).iter().all(|&w| w == word(4.0, 4.0)), "roof");
-        assert!(top(24).iter().all(|&w| w == word(2.0, 0.3)), "sill");
-        // Its sides hold no snow.
-        assert!(words[..8].iter().all(|&w| w == NO_LEDGE));
+        for &w in top(0) {
+            let [x, z] = widths(w);
+            assert!(near(x, 4.0) && near(z, 4.0), "roof: {x} by {z}");
+        }
+        // The sill is 0.3 deep; along its length it counts as no wider
+        // than four times its area over its rim (2.4 / 4.6).
+        for &w in top(24) {
+            let [x, z] = widths(w);
+            assert!(near(x, 2.4 / 4.6) && near(z, 0.3), "sill: {x} by {z}");
+        }
+        // The way out at each of the roof's corners is away from its
+        // middle, level, a unit long.
+        for (&w, corner) in top(0).iter().zip(&vertices[8..12]) {
+            let out = way(w);
+            let from_middle = Vec2::new(corner.position[0], corner.position[2]).normalize();
+            assert!((out.length() - 1.0).abs() < 0.06, "{out}");
+            assert!(out.dot(from_middle) > 0.97, "{out} at {from_middle}");
+        }
+        // Its bottom holds no snow (the fourth face), nor the sides'
+        // corners along it. (The sides' corners along the roof's edge
+        // carry the roof's word, though they don't face up and don't rise.)
+        assert!(words[12..16].iter().all(|&w| w == NO_LEDGE));
+        for (&w, corner) in words[..24].iter().zip(&vertices[..24]) {
+            if corner.position[1] < 0.0 {
+                assert_eq!(w, NO_LEDGE);
+            }
+        }
+        assert_eq!(way(NO_LEDGE), Vec2::ZERO);
+        assert_eq!(NO_LEDGE & 0xf_ffff, WIDEST | (WIDEST << 10));
+        // A pot's rim: a ring 2 units across and 0.1 wide, flat on top.
+        // The snow has the rim's width to lie on (twice it, by area over
+        // rim), not the pot's.
+        let mut ring = Vec::new();
+        let mut faces = Vec::new();
+        let corner = |i: usize, half: f32| {
+            let (x, z) = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)][i % 4];
+            vertex([x * half, 0.0, z * half], [0.0, 1.0, 0.0])
+        };
+        for i in 0..4 {
+            let first = ring.len() as u32;
+            ring.extend([
+                corner(i, 1.0),
+                corner(i + 1, 1.0),
+                corner(i + 1, 0.9),
+                corner(i, 0.9),
+            ]);
+            // Wound to face up.
+            faces.extend([first, first + 2, first + 1, first, first + 3, first + 2]);
+        }
+        let rim = ledges(&ring, &faces);
+        assert_eq!(rim.len(), ring.len());
+        for &w in &rim {
+            let [x, z] = widths(w);
+            assert!(near(x, 0.2) && near(z, 0.2), "rim: {x} by {z}");
+        }
+        // A bevel whose corners' normals are bent up, on a steep face that
+        // joins no ledge: the shader would lift them, so they get a ledge
+        // of no width. The flat top beside it keeps its own.
+        let mut bevelled = vec![
+            vertex([0.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+            vertex([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+            vertex([0.0, 0.0, 1.0], [0.0, 1.0, 0.0]),
+        ];
+        bevelled.extend([
+            vertex([5.0, 0.0, 0.0], [0.6, 0.8, 0.0]),
+            vertex([5.0, 0.0, 1.0], [0.6, 0.8, 0.0]),
+            vertex([5.1, -1.0, 0.0], [0.6, 0.8, 0.0]),
+        ]);
+        let words = ledges(&bevelled, &[0, 2, 1, 3, 4, 5]);
+        assert!(widths(words[0])[0] > 0.2, "the flat top");
+        for &w in &words[3..] {
+            let [x, z] = widths(w);
+            assert!(x < 0.002 && z < 0.002, "bevel: {x} by {z}");
+        }
         // A mesh with no face up has no ledges; a broken one none either.
         let (walls, _) = cube();
         assert!(ledges(&walls, &[0, 1, 2]).is_empty());

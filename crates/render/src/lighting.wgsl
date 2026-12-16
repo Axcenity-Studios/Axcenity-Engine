@@ -2156,8 +2156,9 @@ const WINTER_MUD: vec3<f32> = vec3<f32>(0.05, 0.043, 0.035);
 const WINTER_LITTER: vec3<f32> = vec3<f32>(0.15, 0.09, 0.045);
 const WINTER_GROUND: f32 = 0.85;
 const WINTER_MUD_ROUGHNESS: f32 = 0.55;
-// How ragged those patches' edges are (a share of the share).
-const SNOW_PATCH_EDGE: f32 = 0.1;
+// How ragged those patches' edges are (a share of the share; 0.1 until
+// 2026-12-14, when the patches blown in onto a porch's steps had hard edges).
+const SNOW_PATCH_EDGE: f32 = 0.2;
 const WET_PATCH_EDGE: f32 = 0.18;
 
 // How far inside weather box `b` `p` is: whole inside, fading to none
@@ -2256,13 +2257,28 @@ const SNOW_CAP_SLOPE: vec2<f32> = vec2<f32>(0.45, 0.8);
 const SNOW_CAP_DEPTH: f32 = 0.7;
 const SNOW_CAP_WHOLE: f32 = 0.04;
 // The most the slab rises on an item, as a share of how wide the item is
-// across the ground at its narrowest (shader.wgsl's `item_vertex`).
-const SNOW_CAP_ROOM: f32 = 0.6;
+// across the ground at its narrowest (shader.wgsl's `item_vertex`). (0.6
+// until 2026-12-14: a stool's or a chair seat's slab stood as a block.)
+const SNOW_CAP_ROOM: f32 = 0.45;
 // The most the slab rises on a ledge of a bigger thing (a windowsill, a
 // rail, a step on a house drawn as one model), as a share of how wide the
 // ledge is at its narrowest (renderer/snow_caps.rs's `ledges`): a thin
 // cap, as snow on a sill slides off what it can't hold.
 const SNOW_LEDGE_ROOM: f32 = 0.35;
+// A slab's sides lean in: its top is drawn in from the ledge's edge by this
+// share of how far the snow rose there (a bank a little over 50 degrees off
+// upright, about as steep as loose snow lies), and by no more than this
+// share of the ledge's narrower width from each side (shader.wgsl's
+// `item_vertex`). Upright sides read as a block cut from a sheet, not as
+// snow that settled; at 0.85 of the rise a kerb-high pavement still carried
+// a sharp-sided block, and at 0.42 of the width a crate's and a chair's top
+// were drawn into a tent's ridge (both tried on Paul's scenes, 2026-12-14).
+const SNOW_CAP_LEAN: vec2<f32> = vec2<f32>(1.3, 0.2);
+// How far a slab's sides are lit as if they faced up: the skirt's normals
+// run from the top's to the thing's side's, which lit the foot of a bank as
+// a wall. At 0.8 the crease between a crate's or a kerb's top and its slab's
+// side read as a cut edge.
+const SNOW_CAP_BANK: f32 = 2.0;
 // How far the grain of a slab's surface tips it (as `SNOW_GRAIN`), and how
 // many grains a unit (world space, so a slab's sides are as fine as its top).
 const SNOW_SLAB_GRAIN: vec2<f32> = vec2<f32>(0.18, 3.1);
@@ -2270,8 +2286,11 @@ const SNOW_SLAB_GRAIN: vec2<f32> = vec2<f32>(0.18, 3.1);
 const SNOW_CAP_UNEVEN: vec2<f32> = vec2<f32>(0.6, 1.15);
 // How ragged the foot of a slab's side is: up to this share of the slab's
 // depth, the thing's own side shows through where the snow hasn't built out
-// to its edge, in tongues this many units across.
-const SNOW_CAP_RAGGED: vec2<f32> = vec2<f32>(0.55, 0.45);
+// to its edge, in tongues this many units across. (0.55 of the depth while
+// the sides stood upright, 0.35 the first day they leant; leaning, more of
+// the side shows from above, and on a crate's planks the tongues read as a
+// zig-zag.)
+const SNOW_CAP_RAGGED: vec2<f32> = vec2<f32>(0.18, 0.45);
 
 // The share of the slab's depth that lies over `place`: deeper here and
 // shallower there, by the place alone (so corners that meet still rise
@@ -2787,18 +2806,127 @@ fn weathered(
 
 // Fallen leaves (`frame.climate.z`, a Climate's or a Season's LeafLitter):
 // the colours they lie in, bright (yellow, orange, red) while fresh and
-// `WINTER_LITTER` brown once old, how rough they are, how far a leaf is
-// across (units), and the distance over which the single leaves blend into
-// their average so far ground doesn't shimmer.
-const LITTER_YELLOW: vec3<f32> = vec3<f32>(0.52, 0.36, 0.06);
-const LITTER_ORANGE: vec3<f32> = vec3<f32>(0.5, 0.2, 0.04);
-const LITTER_RED: vec3<f32> = vec3<f32>(0.34, 0.07, 0.03);
+// `WINTER_LITTER` brown once old, how rough they are, and the distance over
+// which the single leaves blend into their average so far ground doesn't
+// shimmer. They lie in three scatterings (`LITTER_LAYERS`: how far a cell of
+// each is across, in units, and the way its cells are turned), a leaf at
+// most `LITTER_LONG` of a cell from its middle to its tip.
+// (Ochre, rust and a dull red, as leaves are once they've lain a day: until
+// 2026-12-14 they were paint-bright, and a strewn road read as confetti.)
+const LITTER_YELLOW: vec3<f32> = vec3<f32>(0.44, 0.32, 0.085);
+const LITTER_ORANGE: vec3<f32> = vec3<f32>(0.42, 0.2, 0.05);
+const LITTER_RED: vec3<f32> = vec3<f32>(0.3, 0.09, 0.04);
 const LITTER_ROUGHNESS: f32 = 0.75;
-const LITTER_LEAF: f32 = 0.33;
 const LITTER_BLEND: vec2<f32> = vec2<f32>(15.0, 50.0);
+const LITTER_LONG: f32 = 0.5;
+const LITTER_EDGE: f32 = 0.18;
+// Of fresh litter, the share of leaves that have their colour still: the
+// rest have gone brown already, as some of any fall have.
+const LITTER_BRIGHT: f32 = 0.85;
+// How much of a leaf's colour is its neighbourhood's (the tree it fell
+// from) and not its own, by a noise some units across.
+const LITTER_KIN: f32 = 0.25;
+// Leaves lie in heaps: the least and most of its place's share a leaf's
+// chance is, by a noise a little over half a unit across.
+const LITTER_HEAPED: vec2<f32> = vec2<f32>(0.4, 1.6);
+// The share of a cell a leaf covers, on average over the sizes and shapes
+// `litter_layer` gives them: what far ground, which draws no single leaves,
+// takes the litter to cover, so it's as thick there as near.
+const LITTER_LEAF_AREA: f32 = 0.2;
+
+// Four numbers from 0 to 1 for each cell (a hash).
+fn litter_hash(cell: vec2<f32>) -> vec4<f32> {
+    var p = fract(cell.xyxy * vec4<f32>(0.1031, 0.1030, 0.0973, 0.1099));
+    p += dot(p, p.wzxy + 33.33);
+    return fract((p.xxyz + p.yzzw) * p.zywx);
+}
+
+// The leaf on top at a point: how much of the point it covers, how strongly
+// it claims the point over the leaves under it, the two numbers its colour
+// is picked by, how bright it is there, and how far the point has gone
+// brown (its edge, its spots).
+struct LitterLeaf {
+    cover: f32,
+    claim: f32,
+    tint: vec2<f32>,
+    shade: f32,
+    worn: f32,
+}
+
+// One scattering of leaves laid over `under`: cells `across` units wide,
+// turned by `turn`, a leaf in each with a chance of `share`. A leaf lies
+// anywhere in its cell, any way round, in its own size and width, so no two
+// cells look alike and no rows show: until 2026-12-14 every leaf was the
+// same oval within 0.15 of the middle of a cell of one square grid, and a
+// road strewn with them was a sheet of dotted paper. A leaf reaches into the
+// cells beside its own, so the four cells nearest the point are looked at.
+fn litter_layer(place: vec2<f32>, across: f32, turn: f32, share: f32, under: LitterLeaf)
+    -> LitterLeaf {
+    var out = under;
+    let c = cos(turn);
+    let s = sin(turn);
+    let cells = vec2<f32>(c * place.x + s * place.y, c * place.y - s * place.x) / across
+        + turn * 17.0;
+    let first = floor(cells - 0.5);
+    for (var i = 0; i < 4; i++) {
+        let cell = first + vec2<f32>(f32(i & 1), f32(i >> 1u));
+        let a = litter_hash(cell + turn * 7.0);
+        if a.x >= share * LITTER_HEAPED.y {
+            continue;
+        }
+        // Leaves lie in small heaps, a few together and a gap: a leaf's
+        // chance is by where its own middle lies, so it's whole or not there.
+        let middle = cell + a.yz;
+        let lies = (middle - turn * 17.0) * across;
+        let heap = cloud_noise2(vec2<f32>(c * lies.x - s * lies.y, c * lies.y + s * lies.x)
+            * 1.7 + 23.0);
+        let there = smoothstep(0.0, 0.012,
+            share * mix(LITTER_HEAPED.x, LITTER_HEAPED.y, heap) - a.x);
+        if there <= 0.0 {
+            continue;
+        }
+        let b = litter_hash(cell + 61.0 + turn * 3.0);
+        let off_middle = cells - middle;
+        let way = a.w * 6.2831853;
+        let along = vec2<f32>(cos(way) * off_middle.x + sin(way) * off_middle.y,
+            cos(way) * off_middle.y - sin(way) * off_middle.x);
+        // From half the longest to the longest, small leaves the commoner.
+        let half_long = LITTER_LONG * (0.55 + 0.45 * b.x * b.x);
+        let half_wide = half_long * (0.45 + 0.4 * b.y);
+        // Two arcs that meet in a point at each end, the edge between them
+        // toothed, a few teeth or many by the leaf, and the leaf a little
+        // fuller toward its stem than its tip.
+        let reach = along.x / half_long;
+        let off = abs(along.y) / half_wide * (1.0 + 0.25 * reach * (b.z - 0.3));
+        let teeth = 0.09 * (0.5 + 0.5 * sin(reach * (5.0 + 9.0 * b.w) + a.w * 40.0))
+            * (1.0 - reach * reach);
+        let out_to = off + reach * reach + teeth;
+        let cover = there * (1.0 - smoothstep(1.0 - LITTER_EDGE, 1.0, out_to));
+        let claim = cover * (0.5 + b.z);
+        if claim > out.claim {
+            // Darker along its midrib and, fainter, along the veins that
+            // leave it toward the tip; lighter and darker in blotches; one
+            // half tipped a little to the light, as a leaf that has curled.
+            let rib = 1.0 - 0.2 * (1.0 - smoothstep(0.0, 0.12, off));
+            let vein = abs(fract((reach * 0.5 + 0.5) * 4.0 - off * 1.3) - 0.5);
+            let veins = 1.0 - 0.1 * (1.0 - smoothstep(0.0, 0.09, vein)) * (1.0 - off);
+            let blotch = cloud_noise2(along / half_long * 2.3 + a.yz * 31.0);
+            out.claim = claim;
+            out.tint = vec2<f32>(b.w, fract(a.x * 37.0 + b.x * 11.0));
+            out.shade = (0.92 + 0.3 * b.z) * rib * veins * (0.86 + 0.28 * blotch)
+                * (1.0 + 0.1 * (b.y - 0.5) * along.y / half_wide);
+            // Brown from the edge in, further on some leaves than others,
+            // and in spots.
+            out.worn = saturate(smoothstep(1.0 - 0.75 * a.z, 1.0, out_to)
+                + smoothstep(0.62, 0.8, blotch) * a.y);
+        }
+        out.cover = max(out.cover, cover);
+    }
+    return out;
+}
 
 // The ground's colour (rgb) and roughness (w) with the fallen leaves on it:
-// single leaves, each its own way round and colour, gathered thicker in
+// single leaves, each its own way round, size and colour, gathered thicker in
 // drifts and under crowns (the weather field's canopy) and none under a
 // roof. Only on ground facing up (`up`, its normal's height); the weather
 // after it wets them and the snow covers them.
@@ -2816,30 +2944,41 @@ fn leaf_litter(world_position: vec3<f32>, up: f32, base_color: vec3<f32>, roughn
     if here <= 0.001 {
         return vec4<f32>(base_color, roughness);
     }
-    // A leaf a cell, there by the share the litter covers.
-    let cells = place / LITTER_LEAF;
-    let cell = floor(cells);
-    let pick = vec4<f32>(cloud_hash2(cell), cloud_hash2(cell + 31.0), cloud_hash2(cell + 57.0),
-        cloud_hash2(cell + 83.0));
-    let turn = pick.y * 6.2831853;
-    let within = fract(cells) - 0.5 + (pick.zw - 0.5) * 0.3;
-    let along = vec2<f32>(cos(turn) * within.x + sin(turn) * within.y,
-        cos(turn) * within.y - sin(turn) * within.x);
-    let shape = 1.0 - smoothstep(0.3, 0.42, length(along * vec2<f32>(1.0, 1.7)));
-    let share = saturate(here * 1.4);
-    let leaf = shape * step(pick.x, share);
+    let share = saturate(here * 2.1);
     // Thick litter is a carpet: the gaps between leaves are leaves too.
-    let carpet = smoothstep(0.55, 1.0, share);
+    let carpet = smoothstep(0.55, 1.0, share) * 0.85;
     let away = distance(frame.camera_position.xyz, world_position);
     let far = smoothstep(LITTER_BLEND.x, LITTER_BLEND.y, away);
-    let cover = mix(max(leaf, carpet * 0.85), share * 0.8 + carpet * 0.15, far);
-    // Its colour: bright by the share still fresh, else brown.
-    let bright_pick = select(mix(LITTER_ORANGE, LITTER_RED, pick.w * 2.0 - 1.0),
-        mix(LITTER_YELLOW, LITTER_ORANGE, pick.w * 2.0), pick.w < 0.5);
     let fresh = frame.climate.w;
-    let own = select(WINTER_LITTER * (0.75 + 0.5 * pick.z), bright_pick, pick.z < fresh);
-    let average = mix(WINTER_LITTER, (LITTER_YELLOW + LITTER_ORANGE + LITTER_RED) / 3.0, fresh);
-    let colour = mix(own, average, far);
+    let average = mix(WINTER_LITTER, (LITTER_YELLOW + LITTER_ORANGE + LITTER_RED) / 3.0,
+        fresh * LITTER_BRIGHT * 0.85);
+    // What the three scatterings cover between them, leaves lying over leaves.
+    let each = 1.0 - share * LITTER_LEAF_AREA;
+    let spread = 1.0 - each * each * each;
+    var cover = spread + (1.0 - spread) * carpet;
+    var colour = average;
+    if far < 1.0 {
+        var leaf = LitterLeaf(0.0, 0.0, vec2<f32>(0.5), 1.0, 0.0);
+        leaf = litter_layer(place, 0.44, 0.52, share, leaf);
+        leaf = litter_layer(place, 0.36, 1.83, share, leaf);
+        leaf = litter_layer(place, 0.29, 2.9, share, leaf);
+        // Its colour: bright by the share still fresh, else brown.
+        // Leaves near each other fell from the same tree: their colour is
+        // partly the neighbourhood's.
+        let kin = cloud_noise2(place * 0.11 + 71.0);
+        let hue = saturate(mix(leaf.tint.x, kin * 1.3 - 0.15, LITTER_KIN));
+        let bright = select(mix(LITTER_ORANGE, LITTER_RED, hue * 2.0 - 1.0),
+            mix(LITTER_YELLOW, LITTER_ORANGE, hue * 2.0), hue < 0.5);
+        let brown = WINTER_LITTER * (0.75 + 0.5 * leaf.tint.x);
+        let own = select(brown, mix(bright, brown * 1.15, leaf.worn * 0.55),
+            leaf.tint.y < fresh * LITTER_BRIGHT) * leaf.shade;
+        // Under the single leaves the carpet is the leaves' average, a little
+        // darker for lying under them.
+        let near = max(leaf.cover, carpet);
+        let lying = mix(average * 0.8, own, saturate(leaf.cover / max(near, 0.001)));
+        colour = mix(lying, average, far);
+        cover = mix(near, cover, far);
+    }
     return vec4<f32>(mix(base_color, colour, cover), mix(roughness, LITTER_ROUGHNESS, cover));
 }
 

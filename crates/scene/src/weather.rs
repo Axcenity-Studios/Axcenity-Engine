@@ -696,7 +696,7 @@ impl SkyGrid {
     /// cells so dynamic roofs/doors stay fresh. A ray that lands on one of
     /// `passers` (a character, or a part lying in the snow) is cast again
     /// past it: what moves over the ground is no roof to it.
-    fn update(&mut self, surfaces: &mut Surfaces, passers: &[prints::Passer]) {
+    fn update(&mut self, surfaces: &mut Surfaces, passers: &[prints::Passer], wind: Vec3) {
         let count = FIELD_SIZE * FIELD_SIZE;
         let mut indices = Vec::with_capacity(ROOF_RAYS_PER_FRAME);
         for (idx, &done) in self.sampled.iter().enumerate() {
@@ -720,7 +720,7 @@ impl SkyGrid {
         let top_y = self.camera_y + SKY_RAY_HEIGHT;
         let bottom_y = self.camera_y - SKY_RAY_DEPTH;
         if indices.is_empty() {
-            self.look_under(surfaces, bottom_y);
+            self.look_under(surfaces, bottom_y, wind);
             return;
         }
         let places: Vec<(f32, f32)> = indices
@@ -751,15 +751,21 @@ impl SkyGrid {
             self.trunk[idx] = column.trunk;
             self.sampled[idx] = true;
         }
-        self.look_under(surfaces, bottom_y);
+        self.look_under(surfaces, bottom_y, wind);
     }
 
     /// Once every cell's top is known, looks under some of them for what
     /// shelters the ground and how much snow drifts in ([`shelter`]).
-    fn look_under(&mut self, surfaces: &mut Surfaces, bottom_y: f32) {
+    fn look_under(&mut self, surfaces: &mut Surfaces, bottom_y: f32, wind: Vec3) {
         if self.sampled.iter().all(|&done| done) {
-            self.roof_drift
-                .update(surfaces, &self.roof_y, FIELD_SIZE, self.origin, bottom_y);
+            self.roof_drift.update(
+                surfaces,
+                &self.roof_y,
+                FIELD_SIZE,
+                self.origin,
+                bottom_y,
+                wind,
+            );
         }
     }
 
@@ -1121,7 +1127,7 @@ impl WeatherState {
                 .get_or_insert_with(|| SkyGrid::new(origin, camera.y));
             grid.recenter(origin, camera.y);
             let passers = self.prints.passers();
-            grid.update(surfaces, &passers);
+            grid.update(surfaces, &passers, wind);
             // What stands upwind of each cell, from its ground.
             let shelter = self
                 .shelter
@@ -3198,7 +3204,7 @@ mod tests {
             inward.windows(2).all(|pair| pair[1] <= pair[0] + 1e-6),
             "{inward:?}"
         );
-        assert!(inward[1] < inward[0] && inward[5] < 0.1, "{inward:?}");
+        assert!(inward[1] < inward[0] && inward[5] < 0.2, "{inward:?}");
         // The ground in the open isn't under anything.
         assert_eq!(code(8.5, 20.5), 0);
 
@@ -3231,6 +3237,72 @@ mod tests {
             0.0,
         );
         assert!((share - inward[0]).abs() < 1e-6, "{share}");
+    }
+
+    /// The wind blows snow in under a roof (Paul's showcase review,
+    /// 2026-12-14): deep under the side of a carport that faces the wind,
+    /// and hardly at all under the side in its lee. In still air both sides
+    /// take the same.
+    #[test]
+    fn the_wind_blows_snow_in_under_the_side_of_a_roof_that_faces_it() {
+        let solids = [
+            (
+                Vec3::new(-200.0, -1.0, -200.0),
+                Vec3::new(200.0, 0.0, 200.0),
+            ),
+            // A carport: a roof 8 units up on no walls.
+            (Vec3::new(10.0, 8.0, 10.0), Vec3::new(30.0, 8.5, 30.0)),
+        ];
+        let drifts = |wind: Vec3| -> (Vec<f32>, Vec<f32>) {
+            let (mut world, weather) = world_with_weather();
+            set(&mut world, weather, "Intensity", Value::Number(1.0));
+            world
+                .set_property(
+                    world.workspace(),
+                    "GlobalWind",
+                    Value::Vector3(Vector3::new(wind.x, wind.y, wind.z)),
+                )
+                .unwrap();
+            let mut surfaces =
+                |_skip: Option<InstanceId>, paths: &[(Vector3, Vector3)]| box_hits(&solids, paths);
+            let mut random = Random::default();
+            let mut state = WeatherState::default();
+            state.note_camera(view(Vec3::new(20.0, 2.0, 20.0)));
+            for _ in 0..200 {
+                state.update(&world, 0.016, &mut random, &mut surfaces);
+            }
+            let field = state.field().expect("weather field populated");
+            let drift = |x: f32, z: f32| {
+                let gx = (x - field.origin[0]).floor() as usize;
+                let gz = (z - field.origin[1]).floor() as usize;
+                roof_drift::drift_of(
+                    (field.cells[gz * field.size as usize + gx][3] / roof_drift::DRIFT_STEP).floor()
+                        as u8,
+                )
+            };
+            (
+                (10..20).map(|x| drift(x as f32 + 0.5, 20.5)).collect(),
+                (20..30)
+                    .rev()
+                    .map(|x| drift(x as f32 + 0.5, 20.5))
+                    .collect(),
+            )
+        };
+        let (west, east) = drifts(Vec3::ZERO);
+        eprintln!("still air: in from the west {west:?}, in from the east {east:?}");
+        for (w, e) in west.iter().zip(&east) {
+            assert!((w - e).abs() < 0.08, "{west:?} against {east:?}");
+        }
+        // Blowing toward +X: the snow comes from the west.
+        let (windward, lee) = drifts(Vec3::new(9.0, 0.0, 0.0));
+        eprintln!("wind from the west: in from the west {windward:?}, in from the east {lee:?}");
+        assert!(windward[0] > 0.6, "{windward:?}");
+        assert!(
+            windward[4] > west[4] + 0.2,
+            "it blows in deeper: {windward:?} against {west:?}"
+        );
+        assert!(windward[9] > 0.0, "and reaches far in: {windward:?}");
+        assert!(lee[0] < 0.15, "the lee stays nearly bare: {lee:?}");
     }
 
     #[test]
