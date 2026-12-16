@@ -731,6 +731,83 @@ fn leaf_litter_lies_on_the_ground_and_snow_covers_it() {
     );
 }
 
+/// Fallen leaves lie scattered, not in rows: seen from straight above,
+/// how much of each column and each row of the picture is leaf doesn't rise
+/// and fall with a beat. Until 2026-12-14 a leaf lay near the middle of each
+/// cell of one square grid, and a strewn road looked like dotted paper (the
+/// owner's Overgrown Street in autumn).
+#[test]
+fn fallen_leaves_lie_scattered_not_in_rows() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    const SIDE: usize = 256;
+    let mut renderer = TextureRenderer::new(&device, &queue, SIDE as u32, SIDE as u32);
+    let open = |_x: f32| [-1.0e9, 0.0, 0.0, 0.0];
+    let mut list = terrain_ground_with(open);
+    // Near enough that single leaves are drawn (not their far average),
+    // and a few pixels each.
+    list.camera.position = Vec3::new(0.0, 11.0, 0.01);
+    renderer.render(&list).unwrap();
+    let bare = renderer.read_pixels();
+    list.season.litter = 0.4;
+    list.season.litter_fresh = 1.0;
+    renderer.render(&list).unwrap();
+    let littered = renderer.read_pixels();
+    super::card_set::evidence("leaf-litter", &littered, SIDE as u32, SIDE as u32);
+    // A leaf is where the ground has changed.
+    let leaf: Vec<bool> = bare
+        .chunks(4)
+        .zip(littered.chunks(4))
+        .map(|(a, b)| (0..3).any(|c| a[c].abs_diff(b[c]) > 12))
+        .collect();
+    let share = leaf.iter().filter(|&&l| l).count() as f32 / leaf.len() as f32;
+    assert!(
+        (0.03..0.6).contains(&share),
+        "some of the ground is leaves and some bare: {share}"
+    );
+    // The strongest beat in how full the columns (or rows) are: how alike
+    // the profile is to itself moved along, over moves longer than a leaf.
+    let beat = |profile: Vec<f32>| -> f32 {
+        let mean = profile.iter().sum::<f32>() / profile.len() as f32;
+        let centred: Vec<f32> = profile.iter().map(|v| v - mean).collect();
+        let power: f32 = centred.iter().map(|v| v * v).sum::<f32>() / centred.len() as f32;
+        (20..80)
+            .map(|lag| {
+                let pairs = centred.len() - lag;
+                let sum: f32 = (0..pairs).map(|i| centred[i] * centred[i + lag]).sum();
+                (sum / pairs as f32 / power.max(1e-9)).abs()
+            })
+            .fold(0.0, f32::max)
+    };
+    // The broad drifts (thicker here, thinner there) aren't a beat: take
+    // each column against the average of those around it.
+    let detail = |profile: Vec<f32>| -> Vec<f32> {
+        (0..profile.len())
+            .map(|i| {
+                let from = i.saturating_sub(24);
+                let to = (i + 25).min(profile.len());
+                profile[i] - profile[from..to].iter().sum::<f32>() / (to - from) as f32
+            })
+            .collect()
+    };
+    let columns: Vec<f32> = (0..SIDE)
+        .map(|x| (0..SIDE).filter(|y| leaf[y * SIDE + x]).count() as f32)
+        .collect();
+    let rows: Vec<f32> = (0..SIDE)
+        .map(|y| (0..SIDE).filter(|x| leaf[y * SIDE + x]).count() as f32)
+        .collect();
+    // (The grid's beat was 0.91. Leaves lying in small heaps have one of
+    // their own, at the heaps' spacing and well under that: up to about
+    // 0.5 with leaves this size.)
+    let strongest = beat(detail(columns)).max(beat(detail(rows)));
+    assert!(
+        strongest < 0.6,
+        "leaves don't lie in rows: a beat of {strongest}"
+    );
+}
+
 /// On the ground (a terrain), the bare ground between the patches of snow
 /// under a crown is winter ground: dark mud and dead leaves, browner than
 /// the grey-green ground is without snow. In the open it's snow.
@@ -1381,6 +1458,280 @@ fn snow_on_a_narrow_post_is_no_taller_than_the_post_is_wide() {
         .max_by_key(|pixel| pixel[..3].iter().copied().min())
         .unwrap();
     assert_ne!(cap, sky, "a cap of snow on the post");
+}
+
+/// A slab of snow's sides lean in, as a heap's do (`SNOW_CAP_LEAN`): seen
+/// from the side against the sky, the snow on a block is as wide as the
+/// block at its foot and narrower toward its top. Until 2026-12-14 its
+/// sides stood upright, a block cut from a sheet (Paul: "snow accumulation
+/// looks too rigid and sharp not like realistic snow with softer edges").
+#[test]
+fn a_slab_of_snows_sides_lean_in() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    const SIDE: usize = 256;
+    let mut renderer = TextureRenderer::new(&device, &queue, SIDE as u32, SIDE as u32);
+    let mut list = block_on_floor();
+    list.weather = Weather {
+        snow: 1.0,
+        snow_thickness: 1.0,
+        ..Weather::default()
+    };
+    renderer.render(&list).unwrap();
+    super::card_set::evidence(
+        "snow-slab",
+        &renderer.read_pixels(),
+        SIDE as u32,
+        SIDE as u32,
+    );
+    // From far off and level with the block's top (y 4), nearly without
+    // perspective: a pixel is `unit` units.
+    let level = 4.4;
+    list.camera = Camera {
+        position: Vec3::new(60.0, level, 0.0),
+        look_at: Vec3::new(0.0, level, 0.0),
+        fov_y_degrees: 6.0,
+    };
+    let unit = 2.0 * 60.0 * 3f32.to_radians().tan() / SIDE as f32;
+    renderer.render(&list).unwrap();
+    let pixels = renderer.read_pixels();
+    super::card_set::evidence("snow-slab-side", &pixels, SIDE as u32, SIDE as u32);
+    let sky = pixels[..4].to_vec();
+    // How wide what stands against the sky is at world height `y`, in units.
+    let wide = |y: f32| -> f32 {
+        let row = (SIDE as f32 / 2.0 - (y - level) / unit) as usize;
+        (0..SIDE)
+            .filter(|x| pixels[(row * SIDE + x) * 4..][..4] != sky[..])
+            .count() as f32
+            * unit
+    };
+    // The slab's top: the highest row with snow over the block's middle.
+    let top = (1..60)
+        .map(|step| 4.0 + step as f32 * 0.02)
+        .take_while(|&y| {
+            let row = (SIDE as f32 / 2.0 - (y - level) / unit) as usize;
+            pixels[(row * SIDE + SIDE / 2) * 4..][..4] != sky[..]
+        })
+        .last()
+        .expect("snow on the block");
+    let rise = top - 4.0;
+    assert!(rise > 0.3, "a slab on the block: {rise}");
+    let (foot, shoulder) = (wide(4.0 + 0.06), wide(4.0 + 0.7 * rise));
+    assert!(
+        (3.8..4.3).contains(&foot),
+        "as wide as the block at its foot: {foot}"
+    );
+    assert!(
+        shoulder < foot - 0.3 && shoulder > 2.0,
+        "narrower toward its top: {shoulder} against {foot} (it rose {rise})"
+    );
+}
+
+/// Two pickets in one model, as a fence is: thin posts at either end of a
+/// unit box, each with a flat top and steep bevels down its two Z sides.
+/// Seen in the mesh's own space the bevels don't face up; stretched as the
+/// item is (8 by 2 by 8), they do.
+struct BevelledPickets {
+    positions: Vec<[f32; 3]>,
+    normals: Vec<[f32; 3]>,
+    indices: Vec<u32>,
+}
+
+impl BevelledPickets {
+    fn new() -> Self {
+        let mut mesh = Self {
+            positions: Vec::new(),
+            normals: Vec::new(),
+            indices: Vec::new(),
+        };
+        let (half, top, shoulder, flat) = (0.02_f32, 0.5_f32, 0.46_f32, 0.012_f32);
+        for x in [-0.45_f32, 0.45] {
+            let (x0, x1) = (x - half, x + half);
+            // The flat top, the bevels down to the shoulders, the four sides.
+            mesh.quad([
+                [x0, top, flat],
+                [x1, top, flat],
+                [x1, top, -flat],
+                [x0, top, -flat],
+            ]);
+            mesh.quad([
+                [x0, shoulder, half],
+                [x1, shoulder, half],
+                [x1, top, flat],
+                [x0, top, flat],
+            ]);
+            mesh.quad([
+                [x1, shoulder, -half],
+                [x0, shoulder, -half],
+                [x0, top, -flat],
+                [x1, top, -flat],
+            ]);
+            mesh.quad([
+                [x0, -0.5, half],
+                [x1, -0.5, half],
+                [x1, shoulder, half],
+                [x0, shoulder, half],
+            ]);
+            mesh.quad([
+                [x1, -0.5, -half],
+                [x0, -0.5, -half],
+                [x0, shoulder, -half],
+                [x1, shoulder, -half],
+            ]);
+            mesh.quad([
+                [x1, -0.5, half],
+                [x1, -0.5, -half],
+                [x1, top, -half],
+                [x1, top, half],
+            ]);
+            mesh.quad([
+                [x0, -0.5, -half],
+                [x0, -0.5, half],
+                [x0, top, half],
+                [x0, top, -half],
+            ]);
+        }
+        mesh
+    }
+
+    /// A flat quad, its corners counter-clockwise seen from outside.
+    fn quad(&mut self, corners: [[f32; 3]; 4]) {
+        let [a, b, c, _] = corners.map(Vec3::from);
+        let normal = (b - a).cross(c - a).normalize();
+        let first = self.positions.len() as u32;
+        for corner in corners {
+            self.positions.push(corner);
+            self.normals.push(normal.to_array());
+        }
+        self.indices
+            .extend([first, first + 1, first + 2, first, first + 2, first + 3]);
+    }
+}
+
+impl MeshSource for BevelledPickets {
+    fn key(&self) -> u64 {
+        0x0B0C_5E11
+    }
+    fn positions(&self) -> &[[f32; 3]] {
+        &self.positions
+    }
+    fn normals(&self) -> &[[f32; 3]] {
+        &self.normals
+    }
+    fn uvs(&self) -> &[[f32; 2]] {
+        &[]
+    }
+    fn indices(&self) -> &[u32] {
+        &self.indices
+    }
+}
+
+/// Snow on a picket stands no higher than the picket is thin, even where
+/// the model is stretched: the bevels under a picket's top don't face up
+/// in the model's own space (where its ledges are found), but do on the
+/// stretched item, and they take no snow. Until 2026-12-14 they rose by the
+/// whole depth of the snow, a sliver a foot high over every picket of Paul's
+/// Overgrown Street fence ("Snow does not stack up to a foot on a small
+/// surface").
+#[test]
+fn snow_on_a_stretched_models_pickets_stays_as_thin_as_their_tops() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    const SIDE: usize = 256;
+    let mut renderer = TextureRenderer::new(&device, &queue, SIDE as u32, SIDE as u32);
+    let mut list = block_on_floor();
+    // The model 8 by 2 by 8, standing on the floor: each picket 0.32 thick,
+    // its top at y 2, its bevels dropping 0.32 over 0.064.
+    list.items[1].shape = Shape::Mesh(std::sync::Arc::new(BevelledPickets::new()));
+    list.items[1].transform = Mat4::from_scale_rotation_translation(
+        Vec3::new(8.0, 2.0, 8.0),
+        glam::Quat::IDENTITY,
+        Vec3::new(0.0, 1.0, 0.0),
+    );
+    list.weather = Weather {
+        snow: 1.0,
+        snow_thickness: 1.0,
+        ..Weather::default()
+    };
+    // From far off along X and level with the pickets' tops, nearly
+    // without perspective: a pixel is `unit` units.
+    let level = 2.0;
+    list.camera = Camera {
+        position: Vec3::new(60.0, level, 0.0),
+        look_at: Vec3::new(0.0, level, 0.0),
+        fov_y_degrees: 6.0,
+    };
+    let unit = 2.0 * 60.0 * 3f32.to_radians().tan() / SIDE as f32;
+    renderer.render(&list).unwrap();
+    let pixels = renderer.read_pixels();
+    super::card_set::evidence("snow-pickets-side", &pixels, SIDE as u32, SIDE as u32);
+    let sky = pixels[..4].to_vec();
+    // The highest row anything stands against the sky over the pickets.
+    let highest = (0..SIDE)
+        .find(|&row| (0..SIDE).any(|x| pixels[(row * SIDE + x) * 4..][..4] != sky[..]))
+        .expect("the pickets against the sky");
+    let over = (SIDE as f32 / 2.0 - highest as f32) * unit;
+    assert!(
+        over < 0.15,
+        "the snow over the pickets stands no higher than a picket is thick (0.32), \
+         and well under the snow's depth: {over} over the top"
+    );
+    assert!(over > -0.05, "the pickets' tops are in view: {over}");
+}
+
+/// The first snow doesn't change what a thing looks like under it: its own
+/// texture stays until the slab has risen (`SNOW_CAP_WHOLE`). Until
+/// 2026-12-14 a thing's maps were swapped for its average colour the moment
+/// its corners rose at all, at a cover of 0.2, with no snow on it yet:
+/// stones lying in sand turned one flat dark colour as snow began to fall
+/// (Paul's Desert Homestead: "phantom rocks which appear when the snow
+/// shows up").
+#[test]
+fn a_dusting_of_snow_leaves_a_things_own_texture_showing() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    without_screen_reflections(&mut renderer);
+    let mut list = block_on_floor();
+    list.items[1].material.base_color = [1.0; 3];
+    list.items[1].material.base_color_texture = Some(Checker::texture(4747, 4));
+    // Places on the block's top, a light or a dark square of the checker
+    // under each.
+    let places: Vec<Vec3> = (0..5)
+        .flat_map(|x| {
+            (0..5).map(move |z| Vec3::new(x as f32 * 0.7 - 1.4, 4.0, z as f32 * 0.7 - 1.4))
+        })
+        .collect();
+    let mut top = |cover: f32| -> Vec<u32> {
+        list.weather = Weather {
+            snow: cover,
+            snow_thickness: 1.0,
+            ..Weather::default()
+        };
+        places
+            .iter()
+            .map(|&place| brightness(pixel_at(&mut renderer, &list, place)))
+            .collect()
+    };
+    let (before, after) = (top(0.19), top(0.21));
+    let spread = before.iter().max().unwrap() - before.iter().min().unwrap();
+    assert!(spread > 60, "the checker shows on the top: {before:?}");
+    let changed = before
+        .iter()
+        .zip(&after)
+        .map(|(a, b)| a.abs_diff(*b))
+        .max()
+        .unwrap();
+    assert!(
+        changed < spread / 4,
+        "the top looks the same a little more snow on: {before:?} then {after:?}"
+    );
 }
 
 #[test]

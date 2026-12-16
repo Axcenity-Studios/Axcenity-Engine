@@ -16,7 +16,12 @@
 //!   round by each of [`SLANTS`]; the share of the snow that comes from
 //!   where they reach the sky lies on that floor. A porch's snow thins in
 //!   from its roof's edge, further the higher the roof, and nothing reaches
-//!   into a room past its walls.
+//!   into a room past its walls. The wind tips where the snow comes from
+//!   ([`slants`]): it blows in deep under the side of a porch that faces
+//!   the wind and hardly at all under the side in its lee (Paul's showcase
+//!   review, 2026-12-14: "Snow should still be showing under the overhangs
+//!   but lighter or with varying depths and snow drifts dependent on the
+//!   wind"; until then the drift was the same all round, whatever blew).
 //!
 //! Both ride in the field's channel 3 over the bank, the hollow and the
 //! tread, in [`DRIFT_STEP`]s (lighting.wgsl's `weather_cell_drift` and
@@ -38,34 +43,69 @@ pub(super) const DRIFT_LEVELS: f32 = 14.0;
 /// How many cells round a cell are searched for the ground it stands over:
 /// only a cell whose top stands [`SHELTER_LOW`]'s least over the lowest
 /// within this reach is looked under. The middle of a wide roof isn't, and
-/// no drift reaches there.
-const DRIFT_REACH: i32 = 6;
+/// no drift reaches there. As far as the wind blows snow in under a roof 8
+/// units up ([`MOST_TIPPED`] and the steepest of [`SLANTS`]).
+const DRIFT_REACH: i32 = 14;
 /// The most cells looked under in one update (each takes 2 rays, and an
-/// overhang `WAYS × SLANTS` more).
-const CELLS_AN_UPDATE: usize = 12;
-/// The ways round the rays slant, and how far from straight up (degrees)
-/// with how much of the falling snow comes from there: most falls nearly
-/// straight, some slants in the wind.
+/// overhang `WAYS × SLANTS` more), those nearest the camera first.
+const CELLS_AN_UPDATE: usize = 24;
+/// The ways round the rays slant, and how far from straight up (degrees).
 const WAYS: usize = 8;
-const SLANTS: [(f32, f32); 3] = [(15.0, 0.5), (30.0, 0.3), (45.0, 0.2)];
+const SLANTS: [f32; 4] = [15.0, 30.0, 45.0, 60.0];
+/// How closely the falling snow keeps to the way it comes from: a ray's
+/// share of it is `exp(GATHERED × the cosine of its angle from that way)`.
+/// In still air that's 0.46, 0.31, 0.16 and 0.07 of the snow at the four
+/// slants: most falls nearly straight.
+const GATHERED: f32 = 4.0;
+/// How fast snow falls (units a second, as the flakes drawn do): the wind's
+/// speed against it tips the way the snow comes from off straight up, at
+/// most [`MOST_TIPPED`] degrees.
+const SNOW_FALLS: f32 = 5.0;
+const MOST_TIPPED: f32 = 55.0;
+/// The wind has changed, for the drift, once the way the snow comes from
+/// has turned this far (its cosine): every cell is looked under again.
+const TURNED: f32 = 0.985;
 /// How far up a drift ray goes (units): past that, it's the sky.
 const DRIFT_RAY_LENGTH: f32 = 64.0;
 /// What counts as room under a thing's top: the floor at least this far
 /// under it (units), else it's solid.
 const ROOM_UNDER: f32 = 0.3;
 
+const UNKNOWN: u8 = 0;
+const PASSED_BY: u8 = 1;
+const LOOKED_UNDER: u8 = 2;
+
 /// Each cell's shelter code round the camera, and whether it's known.
 #[derive(Debug)]
 pub(super) struct RoofDrift {
     code: Vec<u8>,
-    known: Vec<bool>,
+    /// What's known of each cell: nothing yet ([`UNKNOWN`]), that it doesn't
+    /// stand over the ground round it ([`PASSED_BY`], by the cells the grid
+    /// held then), or what its rays found ([`LOOKED_UNDER`]).
+    known: Vec<u8>,
+    /// The cells, those nearest the grid's middle (the camera) first.
+    nearest: Vec<u32>,
+    /// The way the snow came from when the cells were last looked under.
+    from: Vec3,
 }
 
 impl RoofDrift {
     pub(super) fn new(count: usize) -> Self {
+        let side = count.isqrt().max(1);
+        let middle = (side as f32 - 1.0) * 0.5;
+        let mut nearest: Vec<u32> = (0..count as u32).collect();
+        nearest.sort_by_key(|&index| {
+            let (x, z) = (
+                (index as usize % side) as f32,
+                (index as usize / side) as f32,
+            );
+            ((x - middle).powi(2) + (z - middle).powi(2)) as u32
+        });
         Self {
             code: vec![0; count],
-            known: vec![false; count],
+            known: vec![UNKNOWN; count],
+            nearest,
+            from: Vec3::Y,
         }
     }
 
@@ -84,7 +124,7 @@ impl RoofDrift {
     /// dz)` of the old (`side` a side); cells new to the grid are unknown.
     pub(super) fn shift(&mut self, dx: i32, dz: i32, side: usize) {
         let mut code = vec![0; side * side];
-        let mut known = vec![false; side * side];
+        let mut known = vec![UNKNOWN; side * side];
         for z in 0..side as i32 {
             for x in 0..side as i32 {
                 let (ox, oz) = (x + dx, z + dz);
@@ -99,13 +139,16 @@ impl RoofDrift {
                 known[new] = self.known[old];
             }
         }
-        // A cell near the old edge was looked at without what's past it.
+        // A cell near the old edge was passed by without what's past it:
+        // the ground it stands over may be there. What its rays found
+        // doesn't change with the grid.
         for z in 0..side as i32 {
             for x in 0..side as i32 {
                 let (ox, oz) = (x + dx, z + dz);
                 let edge = ox.min(oz).min(side as i32 - 1 - ox.max(oz));
-                if edge < DRIFT_REACH {
-                    known[(z * side as i32 + x) as usize] = false;
+                let index = (z * side as i32 + x) as usize;
+                if edge < DRIFT_REACH && known[index] == PASSED_BY {
+                    known[index] = UNKNOWN;
                 }
             }
         }
@@ -121,7 +164,7 @@ impl RoofDrift {
             for dx in -DRIFT_REACH..=DRIFT_REACH {
                 let (nx, nz) = (x + dx, z + dz);
                 if nx >= 0 && nz >= 0 && nx < side as i32 && nz < side as i32 {
-                    self.known[(nz * side as i32 + nx) as usize] = false;
+                    self.known[(nz * side as i32 + nx) as usize] = UNKNOWN;
                 }
             }
         }
@@ -129,8 +172,8 @@ impl RoofDrift {
 
     /// Looks under up to [`CELLS_AN_UPDATE`] cells not yet known whose top
     /// stands well over the ground round them (`roof_y`, `side` a side, its
-    /// cell `(0, 0)` at world `origin`, from `bottom_y` up). Call once every
-    /// cell's top is known.
+    /// cell `(0, 0)` at world `origin`, from `bottom_y` up), with the snow
+    /// blown by `wind` (units a second). Call once every cell's top is known.
     pub(super) fn update(
         &mut self,
         surfaces: &mut Surfaces,
@@ -138,15 +181,27 @@ impl RoofDrift {
         side: usize,
         origin: [i32; 2],
         bottom_y: f32,
+        wind: Vec3,
     ) {
+        let from = snow_comes_from(wind);
+        if from.dot(self.from) < TURNED {
+            // The old drifts stay until each cell is looked under again.
+            self.from = from;
+            self.known.fill(UNKNOWN);
+        }
+        if !self.known.contains(&UNKNOWN) {
+            return;
+        }
+        let lowest = lowest_within(roof_y, side, DRIFT_REACH as usize);
         let mut look = Vec::new();
-        for index in 0..roof_y.len() {
-            if self.known[index] {
+        for at in 0..self.nearest.len() {
+            let index = self.nearest[at] as usize;
+            if index >= roof_y.len() || self.known[index] != UNKNOWN {
                 continue;
             }
-            if !stands_over_ground(roof_y, side, index) {
+            if !(known_top(roof_y[index]) && roof_y[index] - lowest[index] >= SHELTER_LOW.0) {
                 self.code[index] = 0;
-                self.known[index] = true;
+                self.known[index] = PASSED_BY;
                 continue;
             }
             look.push(index);
@@ -198,7 +253,7 @@ impl RoofDrift {
                 Some(_) => self.code[index] = SOLID,
                 None => self.code[index] = 0,
             }
-            self.known[index] = true;
+            self.known[index] = LOOKED_UNDER;
         }
         let under: Vec<bool> = surfaces(None, &up).iter().map(Option::is_some).collect();
         let mut overhangs = Vec::new();
@@ -213,7 +268,7 @@ impl RoofDrift {
             return;
         }
         // Slanting up from each overhang's floor to the sky.
-        let ways = slants();
+        let ways = slants(self.from);
         let rays: Vec<(Vector3, Vector3)> = overhangs
             .iter()
             .flat_map(|&(index, floor)| {
@@ -241,19 +296,35 @@ impl RoofDrift {
     }
 }
 
-/// The share of the snow coming from the way at each slant and way round:
-/// a unit long, and its weight (all sum to 1).
-fn slants() -> Vec<(Vec3, f32)> {
+/// The way the falling snow comes from in `wind` (a unit long, pointing
+/// up into it): straight up in still air, tipped toward where the wind blows
+/// from by its speed against the snow's fall.
+pub(super) fn snow_comes_from(wind: Vec3) -> Vec3 {
+    let along = Vec3::new(wind.x, 0.0, wind.z);
+    let speed = along.length();
+    if speed < 1e-3 {
+        return Vec3::Y;
+    }
+    let tipped = (speed / SNOW_FALLS).atan().min(MOST_TIPPED.to_radians());
+    -along / speed * tipped.sin() + Vec3::Y * tipped.cos()
+}
+
+/// The share of the snow that comes from each slant and way round when it
+/// comes, on the whole, from `from`: the way (a unit long) and its weight
+/// (all sum to 1), more the nearer the way is to `from`.
+fn slants(from: Vec3) -> Vec<(Vec3, f32)> {
     let mut out = Vec::with_capacity(WAYS * SLANTS.len());
-    for &(degrees, weight) in &SLANTS {
+    for &degrees in &SLANTS {
         let (sin, cos) = degrees.to_radians().sin_cos();
         for way in 0..WAYS {
             let turn = way as f32 / WAYS as f32 * std::f32::consts::TAU;
-            out.push((
-                Vec3::new(turn.cos() * sin, cos, turn.sin() * sin),
-                weight / WAYS as f32,
-            ));
+            let ray = Vec3::new(turn.cos() * sin, cos, turn.sin() * sin);
+            out.push((ray, (GATHERED * ray.dot(from)).exp()));
         }
+    }
+    let whole: f32 = out.iter().map(|&(_, weight)| weight).sum();
+    for (_, weight) in &mut out {
+        *weight /= whole;
     }
     out
 }
@@ -272,27 +343,42 @@ pub(super) fn drift_of(code: u8) -> f32 {
     }
 }
 
-/// Whether cell `index`'s top stands at least [`SHELTER_LOW`]'s least over
-/// the lowest top within [`DRIFT_REACH`] of it.
-fn stands_over_ground(roof_y: &[f32], side: usize, index: usize) -> bool {
-    let known = |height: f32| height > OPEN_SKY_Y * 0.5;
-    let here = roof_y[index];
-    if !known(here) {
-        return false;
-    }
-    let (x, z) = ((index % side) as i32, (index / side) as i32);
-    let mut lowest = here;
-    for dz in -DRIFT_REACH..=DRIFT_REACH {
-        for dx in -DRIFT_REACH..=DRIFT_REACH {
-            let (nx, nz) = (x + dx, z + dz);
-            if nx < 0 || nz < 0 || nx >= side as i32 || nz >= side as i32 {
-                continue;
-            }
-            let near = roof_y[(nz * side as i32 + nx) as usize];
-            if known(near) {
-                lowest = lowest.min(near);
-            }
+/// Whether a cell's top is known (not open sky all the way down).
+fn known_top(height: f32) -> bool {
+    height > OPEN_SKY_Y * 0.5
+}
+
+/// The lowest known top within `reach` cells of each cell, its own counted
+/// (a cell with none known near it gets infinity): the ground a roof stands
+/// over. Along the rows and then along the columns, so its cost doesn't
+/// grow with the square of the reach.
+fn lowest_within(roof_y: &[f32], side: usize, reach: usize) -> Vec<f32> {
+    let height = |index: usize| {
+        if known_top(roof_y[index]) {
+            roof_y[index]
+        } else {
+            f32::INFINITY
+        }
+    };
+    let mut rows = vec![f32::INFINITY; roof_y.len()];
+    for z in 0..side {
+        for x in 0..side {
+            let from = x.saturating_sub(reach);
+            let to = (x + reach).min(side - 1);
+            rows[z * side + x] = (from..=to)
+                .map(|nx| height(z * side + nx))
+                .fold(f32::INFINITY, f32::min);
         }
     }
-    here - lowest >= SHELTER_LOW.0
+    let mut out = vec![f32::INFINITY; roof_y.len()];
+    for z in 0..side {
+        let from = z.saturating_sub(reach);
+        let to = (z + reach).min(side - 1);
+        for x in 0..side {
+            out[z * side + x] = (from..=to)
+                .map(|nz| rows[nz * side + x])
+                .fold(f32::INFINITY, f32::min);
+        }
+    }
+    out
 }
