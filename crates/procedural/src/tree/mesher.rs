@@ -476,10 +476,13 @@ fn sides(stem: &Stem) -> Vec<Vec3> {
         .collect()
 }
 
+/// The most a limb turns between two of a copy's rings, in degrees.
+const PICK_TURN: f32 = 50.0;
+
 /// The points of `stem` a copy has rings at: its first and last, `keep`
 /// (where the trunk's base ends), and between them each point at least
 /// `spacing` units on from the last one taken (`base_spacing` up to
-/// `keep`).
+/// `keep`), or where the limb has turned more than [`PICK_TURN`] since.
 fn picks(stem: &Stem, spacing: f32, base_spacing: f32, keep: usize) -> Vec<usize> {
     let last = stem.points.len() - 1;
     let mut picks = vec![0];
@@ -488,7 +491,17 @@ fn picks(stem: &Stem, spacing: f32, base_spacing: f32, keep: usize) -> Vec<usize
         let since = stem.along[k] - stem.along[*picks.last().unwrap()];
         let room = stem.along[last] - stem.along[k];
         // Not so close to the tip that the last segment is a sliver.
-        if k == keep || (since >= spacing * 0.999 && room >= spacing * 0.5) {
+        let spaced = since >= spacing * 0.999 && room >= spacing * 0.5;
+        // A crooked limb keeps a ring wherever it has turned far since the
+        // last one, or the tube between them would fold over.
+        // (never rings closer than the limb is thick: they'd overlap)
+        let turned = since >= (stem.radii[k] * 2.0).max(spacing * 0.3)
+            && room >= spacing * 0.3
+            && stem
+                .direction(k)
+                .angle_between(stem.direction(*picks.last().unwrap()))
+                > PICK_TURN.to_radians();
+        if k == keep || spaced || turned {
             picks.push(k);
         }
     }
@@ -517,7 +530,18 @@ impl Tube<'_> {
     }
 
     fn v(&self, k: usize) -> f32 {
-        (self.stem.v_start + self.stem.along[k]) / self.recipe.bark.uv_tile[1].max(0.01)
+        (self.stem.v_start + self.stem.along[k] / self.squeeze())
+            / self.recipe.bark.uv_tile[1].max(0.01)
+    }
+
+    /// How much of the bark's picture is squeezed round the limb: under 1
+    /// for a limb thinner than one copy of it is wide, which has the whole
+    /// picture round it all the same. The picture runs along such a limb
+    /// as much faster, so the bark keeps its proportions (finer on thin
+    /// limbs, as on a tree) rather than stretching into streaks.
+    fn squeeze(&self) -> f32 {
+        let tile = self.recipe.bark.uv_tile[0].max(0.01);
+        (std::f32::consts::TAU * self.stem.radii[0] / tile).clamp(0.2, 1.0)
     }
 
     /// The ring's frame at point `k`: along the limb, sideways, and the
@@ -731,6 +755,7 @@ impl Tube<'_> {
         }
         rings.extend((from..picks.len()).map(|i| self.ring(picks, i)));
         smooth_normals(&mut rings, self.corners);
+        let squeeze = self.squeeze();
         let first = mesh.positions.len() as u32;
         for ring in &rings {
             for j in 0..=corners {
@@ -740,7 +765,7 @@ impl Tube<'_> {
                     ring.normals[j],
                     [
                         repeats * (j as f32 / corners as f32 + twist * along),
-                        (self.stem.v_start + along) / tile,
+                        (self.stem.v_start + along / squeeze) / tile,
                     ],
                     ring.tangents[j],
                 );
@@ -756,7 +781,7 @@ impl Tube<'_> {
         let uv = |j: f32, along: f32| {
             [
                 repeats * (j + twist * along),
-                (self.stem.v_start + along) / tile,
+                (self.stem.v_start + along / squeeze) / tile,
             ]
         };
         if self.stem.broken {

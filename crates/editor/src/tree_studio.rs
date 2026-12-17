@@ -20,8 +20,8 @@ use std::sync::mpsc;
 use axcenity_editor_tools::object_viewer::ObjectViewer;
 use axcenity_procedural::tree::recipe::MAX_LEVELS;
 use axcenity_procedural::tree::{
-    BARK_LOOKS, BarkLook, BranchLevel, Curve, HEIGHT_RANGE, LEAF_LOOKS, LeafLook, Preset,
-    TreeRecipe,
+    BARK_LOOKS, BarkLook, BranchLevel, Curve, Growth, GrowthMethod, HEIGHT_RANGE, LEAF_LOOKS,
+    LeafLook, Preset, TreeRecipe,
 };
 use eframe::egui;
 use eframe::egui_wgpu::RenderState;
@@ -854,6 +854,30 @@ fn size_and_trunk(ui: &mut egui::Ui, recipe: &mut TreeRecipe, reach: f32) {
 }
 
 fn branches(ui: &mut egui::Ui, recipe: &mut TreeRecipe, selected: &mut usize) {
+    responsive::toolbar(ui, |ui| {
+        let grown = recipe.growth.grown();
+        if widgets::chip(ui, "Grown", grown)
+            .tip(
+                "Limbs compete for room in the crown's shape, forking where there's space                  and shedding shoots in the shade, as a real broadleaf grows. Every seed is                  its own tree.",
+            )
+            .clicked()
+        {
+            recipe.growth.method = GrowthMethod::Grown;
+        }
+        if widgets::chip(ui, "In levels", !grown)
+            .tip(
+                "Limbs set out level by level at the angles and counts you give: regular, as trees \
+                 saved before grown trees are.",
+            )
+            .clicked()
+        {
+            recipe.growth.method = GrowthMethod::Levels;
+        }
+    });
+    if recipe.growth.grown() {
+        crown(ui, &mut recipe.growth);
+        return;
+    }
     let palette = theme::palette(ui.ctx());
     responsive::toolbar(ui, |ui| {
         for (index, level) in recipe.levels.iter().enumerate() {
@@ -1023,6 +1047,154 @@ fn branches(ui: &mut egui::Ui, recipe: &mut TreeRecipe, selected: &mut usize) {
             &mut level.roll,
             0.0..=360.0,
             "°",
+        );
+    });
+}
+
+/// A grown tree's crown and how its limbs compete for it.
+fn crown(ui: &mut egui::Ui, growth: &mut Growth) {
+    responsive::form(ui, "tree crown form", |ui| {
+        share(
+            ui,
+            "Crown starts",
+            "How far up the trunk the crown starts: bare trunk below it.",
+            &mut growth.crown_base,
+        );
+        number(
+            ui,
+            "Crown width",
+            "The crown's widest half-width, as a share of the tree's height.",
+            &mut growth.crown_width,
+            0.05..=1.0,
+            "",
+        );
+        share(
+            ui,
+            "Widest at",
+            "Where the crown is widest, from its bottom to its top: low for a cone, high \
+             for a vase.",
+            &mut growth.widest,
+        );
+        number(
+            ui,
+            "Fullness",
+            "How full the outline is: 1 a pointed diamond, 2 an oval, 4 a boxy dome or column.",
+            &mut growth.fullness,
+            1.0..=4.0,
+            "",
+        );
+        share(
+            ui,
+            "Lobes",
+            "How lumpy the outline is: 0 a smooth shape, more for boughs standing out of it.",
+            &mut growth.lobes,
+        );
+        share(
+            ui,
+            "Gaps",
+            "How much of the crown is left as open sky between the limbs.",
+            &mut growth.gaps,
+        );
+        count(
+            ui,
+            "Tiers",
+            "Grows the crown in this many flat tiers up the trunk with open air between, as a \
+             conifer's whorls of boughs: Droop sags them, Upward turns their ends up and Lobes \
+             makes them uneven. 0 fills the crown evenly.",
+            &mut growth.tiers,
+            0..=24,
+        );
+        count(
+            ui,
+            "Dead stubs",
+            "How many snapped-off dead boughs are left on the bare trunk under the crown.",
+            &mut growth.stubs,
+            0..=24,
+        );
+        share(
+            ui,
+            "Leader",
+            "How far up through the crown the trunk carries on as one stem: none for an \
+             oak's spreading forks, all the way for a spire.",
+            &mut growth.leader,
+        );
+        count(
+            ui,
+            "Density",
+            "How many buds the limbs grow toward: more make a denser crown of finer limbs.",
+            &mut growth.buds,
+            200..=8000,
+        );
+        number(
+            ui,
+            "Upward",
+            "How much shoots turn up toward the light.",
+            &mut growth.up,
+            0.0..=1.5,
+            "",
+        );
+        number(
+            ui,
+            "Straightness",
+            "How much a shoot keeps its own way: low for gnarled, winding limbs.",
+            &mut growth.straightness,
+            0.0..=1.5,
+            "",
+        );
+        share(
+            ui,
+            "Crookedness",
+            "How crooked the limbs are, bent this way and that as an old oak's; none leaves \
+             smooth arcs.",
+            &mut growth.crooked,
+        );
+        number(
+            ui,
+            "Droop",
+            "How much the outer limbs hang, as a weeping tree's do.",
+            &mut growth.droop,
+            0.0..=1.5,
+            "",
+        );
+        share(
+            ui,
+            "Self-pruning",
+            "How many small shoots deep in the crown's shade are shed, leaving the big \
+             limbs clean.",
+            &mut growth.prune,
+        );
+        number(
+            ui,
+            "Limb thickness",
+            "How quickly limbs thin at each fork: 2 keeps them stout out to the twigs, 3 \
+             thins them fast.",
+            &mut growth.exponent,
+            1.8..=3.2,
+            "",
+        );
+        number(
+            ui,
+            "Twigs",
+            "Fine twigs along the outer shoots, per unit of their length.",
+            &mut growth.twigs,
+            0.0..=5.0,
+            "",
+        );
+        number(
+            ui,
+            "Twig length",
+            "How long each twig is.",
+            &mut growth.twig_length,
+            0.1..=6.0,
+            " units",
+        );
+        number(
+            ui,
+            "Twig droop",
+            "How far the twigs hang: high for a willow's whips.",
+            &mut growth.twig_droop,
+            0.0..=2.5,
+            "",
         );
     });
 }
