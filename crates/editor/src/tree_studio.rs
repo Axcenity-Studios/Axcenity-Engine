@@ -866,7 +866,8 @@ fn branches(ui: &mut egui::Ui, recipe: &mut TreeRecipe, selected: &mut usize) {
         }
         if widgets::chip(ui, "In levels", !grown)
             .tip(
-                "Limbs set out level by level at the angles and counts you give: regular,                  as a conifer's whorls are.",
+                "Limbs set out level by level at the angles and counts you give: regular, as trees \
+                 saved before grown trees are.",
             )
             .clicked()
         {
@@ -1093,6 +1094,22 @@ fn crown(ui: &mut egui::Ui, growth: &mut Growth) {
             "Gaps",
             "How much of the crown is left as open sky between the limbs.",
             &mut growth.gaps,
+        );
+        count(
+            ui,
+            "Tiers",
+            "Grows the crown in this many flat tiers up the trunk with open air between, as a \
+             conifer's whorls of boughs: Droop sags them, Upward turns their ends up and Lobes \
+             makes them uneven. 0 fills the crown evenly.",
+            &mut growth.tiers,
+            0..=24,
+        );
+        count(
+            ui,
+            "Dead stubs",
+            "How many snapped-off dead boughs are left on the bare trunk under the crown.",
+            &mut growth.stubs,
+            0..=24,
         );
         share(
             ui,
