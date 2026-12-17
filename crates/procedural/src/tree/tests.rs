@@ -7,6 +7,14 @@ fn every_preset() -> impl Iterator<Item = TreeRecipe> {
     Preset::ALL.into_iter().map(TreeRecipe::preset)
 }
 
+/// A species grown level by level (as recipes saved before trees were
+/// grown are), for what only the levels do.
+fn in_levels(preset: Preset) -> TreeRecipe {
+    let mut recipe = TreeRecipe::preset(preset);
+    recipe.growth.method = super::GrowthMethod::Levels;
+    recipe
+}
+
 #[test]
 fn the_same_recipe_and_variant_give_the_same_tree() {
     for recipe in every_preset() {
@@ -84,7 +92,7 @@ fn every_branch_starts_inside_the_limb_it_grows_on() {
 
 #[test]
 fn branches_leave_their_parent_at_about_their_angle() {
-    let mut recipe = TreeRecipe::preset(Preset::Oak);
+    let mut recipe = in_levels(Preset::Oak);
     recipe.levels = vec![BranchLevel {
         angle: 60.0,
         angle_spread: 0.0,
@@ -105,7 +113,7 @@ fn branches_leave_their_parent_at_about_their_angle() {
 
 #[test]
 fn the_pipe_model_thickens_the_trunk_under_its_limbs() {
-    let mut recipe = TreeRecipe::preset(Preset::Oak);
+    let mut recipe = in_levels(Preset::Oak);
     recipe.pipe = 0.0;
     let thin = generate(&recipe, 0);
     recipe.pipe = 1.0;
@@ -119,7 +127,7 @@ fn the_pipe_model_thickens_the_trunk_under_its_limbs() {
 
 #[test]
 fn thin_limbs_are_left_out_with_what_would_grow_on_them() {
-    let mut recipe = TreeRecipe::preset(Preset::Oak);
+    let mut recipe = in_levels(Preset::Oak);
     let all = generate(&recipe, 0).skeleton.stems.len();
     recipe.mesh.min_radius = 0.2;
     let some = generate(&recipe, 0);
@@ -241,14 +249,8 @@ fn a_tree_is_a_model_as_tall_as_it_was_grown() {
             }
         }
         // The trunk's length and sunk foot, give or take its lean and the
-        // limbs that reach above it. A bush's stems grow well above its
-        // short trunk.
+        // limbs that reach above it.
         let tall = recipe.trunk.length + recipe.trunk.sink;
-        let tall = if recipe.name == "Bush" {
-            tall * 1.6
-        } else {
-            tall
-        };
         assert!(
             model.size[1] > tall * 0.85 && model.size[1] < tall * 1.6,
             "{}: {:?}",
@@ -492,7 +494,7 @@ fn any_first_few_leaf_clusters_spread_over_the_whole_crown() {
 
 #[test]
 fn leaves_have_places_on_the_outer_half_of_the_finest_limbs() {
-    let recipe = TreeRecipe::preset(Preset::Oak);
+    let recipe = in_levels(Preset::Oak);
     let tree = generate(&recipe, 0);
     assert!(!tree.leaf_anchors.is_empty());
     let deepest = tree.skeleton.stems.iter().map(|s| s.level).max().unwrap();
@@ -821,7 +823,7 @@ fn side_limbs_are_welded_onto_their_parents() {
 
 #[test]
 fn limbs_carry_on_into_terminal_twigs() {
-    let recipe = TreeRecipe::preset(Preset::Oak);
+    let recipe = in_levels(Preset::Oak);
     assert!(recipe.levels[2].terminal);
     let tree = generate(&recipe, 0);
     let stems = &tree.skeleton.stems;
@@ -902,8 +904,8 @@ fn a_dead_tree_ends_in_weathered_splinters_and_snags() {
 }
 
 #[test]
-fn a_pine_grows_its_boughs_in_whorls_with_dead_stubs_at_the_bottom() {
-    let recipe = TreeRecipe::preset(Preset::Pine);
+fn a_pine_set_out_in_levels_has_whorls_with_dead_stubs_at_the_bottom() {
+    let recipe = in_levels(Preset::Pine);
     let level = &recipe.levels[0];
     let tree = generate(&recipe, 0);
     let stems = &tree.skeleton.stems;
@@ -1302,4 +1304,221 @@ fn print_preset_stats() {
                 .collect::<Vec<_>>()
         );
     }
+}
+
+/// The species grown rather than set out in levels.
+fn grown_presets() -> impl Iterator<Item = TreeRecipe> {
+    every_preset().filter(|recipe| recipe.growth.grown())
+}
+
+#[test]
+fn every_species_is_grown_and_an_older_recipe_keeps_its_levels() {
+    for recipe in every_preset() {
+        assert!(recipe.growth.grown(), "{}", recipe.name);
+    }
+    // A recipe saved before trees were grown says nothing of it, and
+    // grows level by level as it did.
+    let mut old = serde_json::to_value(TreeRecipe::preset(Preset::Oak)).unwrap();
+    old.as_object_mut().unwrap().remove("growth");
+    let read = TreeRecipe::from_json(&old.to_string()).unwrap();
+    assert!(!read.growth.grown());
+    let (a, b) = (generate(&read, 0), generate(&in_levels(Preset::Oak), 0));
+    assert_eq!(a.full().bark.positions, b.full().bark.positions);
+}
+
+#[test]
+fn a_grown_conifer_has_one_leader_and_dead_stubs_under_its_crown() {
+    for preset in [Preset::Pine, Preset::Spruce] {
+        let recipe = TreeRecipe::preset(preset);
+        for variant in 0..3 {
+            let tree = generate(&recipe, variant);
+            let stems = &tree.skeleton.stems;
+            // One trunk nearly to the top, whatever grows beside it.
+            let top = stems
+                .iter()
+                .flat_map(|stem| &stem.points)
+                .map(|point| point.y)
+                .fold(0.0, f32::max);
+            let leader = stems[0].points.last().unwrap().y;
+            assert!(leader > top * 0.85, "{}: {leader} of {top}", recipe.name);
+            // As many stubs as asked for: snapped, bare, with nothing on
+            // them, and under every needle.
+            let stubs: Vec<usize> = (0..stems.len()).filter(|&i| stems[i].broken).collect();
+            assert_eq!(stubs.len(), recipe.growth.stubs as usize, "{}", recipe.name);
+            let lowest_leaf = tree
+                .leaf_anchors
+                .iter()
+                .map(|anchor| anchor.position.y)
+                .fold(f32::INFINITY, f32::min);
+            for &i in &stubs {
+                assert_eq!(stems[i].parent.map(|parent| parent.0), Some(0));
+                assert!(stems.iter().all(|stem| stem.parent.map(|p| p.0) != Some(i)));
+                assert!(stems[i].points[0].y < lowest_leaf);
+                assert!(stems[i].length() < recipe.trunk.length * 0.2);
+            }
+        }
+    }
+    assert!(TreeRecipe::preset(Preset::Pine).growth.stubs > 0);
+}
+
+#[test]
+fn a_crown_grown_in_tiers_has_its_boughs_in_plates_with_air_between() {
+    // Level, even tiers, so each plate is where it's counted.
+    let mut recipe = TreeRecipe::preset(Preset::Pine);
+    recipe.growth.lobes = 0.0;
+    recipe.growth.droop = 0.0;
+    recipe.growth.up = 0.0;
+    recipe.growth.twigs = 0.0;
+    recipe.growth.crooked = 0.0;
+    recipe.trunk.lean = 0.0;
+    let in_plates = |recipe: &TreeRecipe| {
+        let tiers = 6.0;
+        let bottom = recipe.growth.crown_base * recipe.trunk.length;
+        let gap = (recipe.trunk.length - bottom) / tiers;
+        let tree = generate(recipe, 0);
+        // (the outer half of each bough: near the trunk it climbs or dips
+        // to its plate)
+        let points: Vec<Vec3> = tree
+            .skeleton
+            .stems
+            .iter()
+            .skip(1)
+            .flat_map(|stem| &stem.points[stem.points.len() / 2..])
+            .copied()
+            .filter(|point| point.y > bottom)
+            .collect();
+        assert!(points.len() > 200, "{}", points.len());
+        let near = points
+            .iter()
+            .filter(|point| (((point.y - bottom) / gap).fract() - 0.5).abs() < 0.25)
+            .count();
+        near as f32 / points.len() as f32
+    };
+    recipe.growth.tiers = 6;
+    let tiered = in_plates(&recipe);
+    recipe.growth.tiers = 0;
+    let even = in_plates(&recipe);
+    assert!(tiered > 0.8 && even < 0.65, "{tiered} {even}");
+}
+
+#[test]
+fn a_grown_tree_fills_its_crown_and_every_seed_is_its_own_tree() {
+    for recipe in grown_presets() {
+        let growth = &recipe.growth;
+        let height = recipe.trunk.length;
+        let trees: Vec<_> = (0..3).map(|variant| generate(&recipe, variant)).collect();
+        for tree in &trees {
+            let stems = &tree.skeleton.stems;
+            assert!(stems.len() > 30, "{}: {}", recipe.name, stems.len());
+            // Limbs stay within the crown's outline (its lobes and twigs
+            // reach a little past it) and reach most of the way up and out.
+            let foot = stems[0].points[tree.skeleton.base_end.max(1)];
+            let (mut out, mut top) = (0.0f32, 0.0f32);
+            for point in stems.iter().flat_map(|stem| &stem.points) {
+                out = out.max(Vec3::new(point.x - foot.x, 0.0, point.z - foot.z).length());
+                top = top.max(point.y);
+            }
+            let widest = growth.crown_width * height;
+            let lean = recipe.trunk.lean.to_radians().tan() * height + recipe.trunk.wobble;
+            let most = widest * (1.0 + growth.lobes) + lean + growth.twig_length * 1.5;
+            assert!(out < most, "{}: {out} {most}", recipe.name);
+            if !recipe.trunk.broken {
+                assert!(out > widest * 0.45, "{}: {out} {widest}", recipe.name);
+                assert!(top > height * 0.8, "{}: {top}", recipe.name);
+            }
+            assert!(top < height * 1.1 + growth.twig_length, "{}", recipe.name);
+        }
+        // Another seed forks elsewhere: not the same limbs moved a little.
+        let limbs = |tree: &super::Tree| tree.skeleton.stems.len();
+        assert!(
+            limbs(&trees[0]) != limbs(&trees[1]) || limbs(&trees[1]) != limbs(&trees[2]),
+            "{}",
+            recipe.name
+        );
+    }
+}
+
+#[test]
+fn a_grown_trees_limbs_thin_at_every_fork_and_never_kink() {
+    for recipe in grown_presets() {
+        let tree = generate(&recipe, 0);
+        let stems = &tree.skeleton.stems;
+        // The trunk is as thick at the ground as the recipe says, before
+        // its flare.
+        let trunk = &stems[0];
+        let ground = trunk.points.iter().position(|p| p.y >= 0.0).unwrap();
+        let flare = (1.0 + recipe.trunk.flare) * 1.15;
+        assert!(
+            trunk.radii[ground] >= recipe.trunk.radius * 0.99
+                && trunk.radii[ground] <= recipe.trunk.radius * flare * 1.01,
+            "{}: {}",
+            recipe.name,
+            trunk.radii[ground]
+        );
+        for stem in stems {
+            // Never thicker going out.
+            assert!(
+                stem.radii.windows(2).all(|pair| pair[1] <= pair[0] + 1e-5),
+                "{}",
+                recipe.name
+            );
+            let Some((parent, t)) = stem.parent else {
+                continue;
+            };
+            // Thinner than the limb it grows on, where it grows.
+            let on = stems[parent].at(t).2;
+            assert!(stem.radii[0] <= on * 0.9 + 1e-5, "{}", recipe.name);
+            // No turn sharper than a tube takes without folding.
+            for k in 1..stem.points.len() - 1 {
+                let turn = stem
+                    .direction(k - 1)
+                    .angle_between(stem.direction(k))
+                    .to_degrees();
+                assert!(
+                    turn <= super::skeleton::MAX_TURN + 0.5,
+                    "{}: {turn}",
+                    recipe.name
+                );
+            }
+        }
+        // Twigs are a small share of the trunk: a real tree's taper.
+        let thinnest = stems
+            .iter()
+            .map(|stem| *stem.radii.last().unwrap())
+            .fold(f32::MAX, f32::min);
+        assert!(thinnest < recipe.trunk.radius * 0.12, "{}", recipe.name);
+    }
+}
+
+#[test]
+fn a_grown_tree_sheds_small_shoots_deep_in_its_shade() {
+    let mut recipe = TreeRecipe::preset(Preset::Oak);
+    recipe.growth.twigs = 0.0;
+    recipe.growth.prune = 0.0;
+    let all = generate(&recipe, 0).skeleton.stems.len();
+    recipe.growth.prune = 1.0;
+    let pruned = generate(&recipe, 0);
+    assert!(pruned.skeleton.stems.len() < all * 9 / 10);
+    // What's left still reaches the crown's outside.
+    let widest = recipe.growth.crown_width * recipe.trunk.length;
+    let out = pruned
+        .skeleton
+        .stems
+        .iter()
+        .flat_map(|stem| &stem.points)
+        .map(|p| Vec3::new(p.x, 0.0, p.z).length())
+        .fold(0.0, f32::max);
+    assert!(out > widest * 0.6, "{out}");
+}
+
+#[test]
+fn a_grown_trees_leaves_are_on_its_thin_outer_limbs() {
+    let recipe = TreeRecipe::preset(Preset::Oak);
+    let tree = generate(&recipe, 0);
+    let below = tree.skeleton.leafy_below.unwrap();
+    assert!(tree.leaf_anchors.len() > 500);
+    assert!(tree.leaf_anchors.iter().all(|a| a.radius <= below));
+    // None down on the trunk or the big limbs' inner parts.
+    let crown = recipe.growth.crown_base * recipe.trunk.length;
+    assert!(tree.leaf_anchors.iter().all(|a| a.position.y > crown * 0.5));
 }
