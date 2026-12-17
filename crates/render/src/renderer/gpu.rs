@@ -880,7 +880,7 @@ pub(super) fn upload_mesh(
         .into_iter()
         .map(|index| index as u16)
         .collect();
-    upload_buffers(
+    let mut gpu = upload_buffers(
         device,
         bytes,
         name,
@@ -891,7 +891,16 @@ pub(super) fn upload_mesh(
         ),
         (mesh.indices.len(), skirt.len()),
         wgpu::IndexFormat::Uint16,
-    )
+    );
+    // The built-in shapes' ledges too: the snow on a Part leans in from
+    // its edges and keeps to its top's width as on any model.
+    add_ledges(
+        device,
+        bytes,
+        &mut gpu,
+        &super::snow_caps::ledges(&mesh.vertices, &wide),
+    );
+    gpu
 }
 
 /// Uploads a caller's mesh, or `None` (with a warning) if its data doesn't

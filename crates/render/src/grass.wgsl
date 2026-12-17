@@ -357,7 +357,12 @@ const GRASS_DEEP_SKY: f32 = 0.5;
 // with the wind, which bend whole patches at once and catch the light as
 // they go, and each blade's own quick flutter (`phase`). Plants'
 // `swayed_by` leans by height, which left grass a hand high all but still.
-const GRASS_WIND_SPEED: f32 = 9.0;
+// A light breeze (5 units a second) is half the push of a gale, and each
+// blade sways slowly on its own besides its flutter: with the push by a
+// speed of 9 and the flutter alone, grass in a breeze of 4.5 moved its tips
+// a hand's breadth in two seconds and looked still (Paul's showcase review,
+// 2026-12-14: "Grass is also not swaying lightly or to the wind").
+const GRASS_WIND_SPEED: f32 = 6.5;
 const GRASS_WIND_BEND: f32 = 0.95;
 fn grass_wind_bend(root: vec2<f32>, strength: f32, phase: f32) -> f32 {
     let wind = frame.clock.yw;
@@ -372,7 +377,8 @@ fn grass_wind_bend(root: vec2<f32>, strength: f32, phase: f32) -> f32 {
     let swell = cloud_noise2((root - wind * time) * 0.03);
     let gust = smoothstep(0.3, 0.85, wave) * (0.6 + 0.8 * swell);
     let flutter = sin(time * (2.6 + 0.2 * speed) + phase) * (0.12 + 0.1 * push);
-    return strength * GRASS_WIND_BEND * push * (0.3 + 0.9 * gust + flutter);
+    let sway = sin(time * 0.9 + phase * 1.7 + root.x * 0.31 + root.y * 0.23) * 0.18;
+    return strength * GRASS_WIND_BEND * push * (0.3 + 0.9 * gust + flutter + sway);
 }
 
 // Grass under lying snow (2026-12-06, Paul: "in reality more grass will
