@@ -1447,7 +1447,7 @@ mod tests {
         let project = crate::character_studio::test_folder("tree-species-picture");
         let mut world = World::new();
         let workspace = world.workspace();
-        let mut x = 0.0;
+        let (mut x, mut tallest) = (0.0f32, 0.0f32);
         let only: Option<String> = std::env::var("AXCENITY_TREES").ok();
         for preset in Preset::ALL {
             if only
@@ -1471,6 +1471,7 @@ mod tests {
             .unwrap();
             let part = world.create(ClassName::MeshPart).unwrap();
             let size = files.size;
+            tallest = tallest.max(size.y);
             x += size.x.max(size.z) / 2.0 + 4.0;
             for (name, value) in [
                 ("Anchored", Value::Bool(true)),
@@ -1487,9 +1488,16 @@ mod tests {
             x += size.x.max(size.z) / 2.0 + 4.0;
         }
         let assets = axcenity_assets::Assets::new(&project);
-        let middle = Vec3::new(x / 2.0, 14.0, 0.0);
+        // Far enough back for the whole row, and for the tallest of a
+        // short row.
+        let tall = tallest * 0.55 / 22.5f32.to_radians().tan();
+        let middle = Vec3::new(
+            x / 2.0,
+            if tall > x * 0.5 { tallest * 0.5 } else { 14.0 },
+            0.0,
+        );
         let camera = axcenity_render::Camera {
-            position: middle + Vec3::new(0.0, 4.0, x * 0.5),
+            position: middle + Vec3::new(0.0, 4.0, (x * 0.5).max(tall)),
             look_at: middle,
             fov_y_degrees: 45.0,
         };

@@ -2,8 +2,7 @@
 //! `docs/research/foliage-grass-seasons.md`): `.axtree` files hold a
 //! hierarchy of generators (trunk, branch levels or a grown crown, mesh
 //! detail, bark) that [`generate`] grows into limbs ([`skeleton`]: level
-//! by level, or `grow.rs`: by space colonization, as the broadleaf species
-//! are) and meshes as continuous tubes ([`mesher`]), giving an ordinary
+//! by level, or `grow.rs`: by space colonization, as every species is) and meshes as continuous tubes ([`mesher`]), giving an ordinary
 //! [`Model`] every other system takes as it takes an imported one.
 //!
 //! Written from published ideas only (stacked growth functions, space
