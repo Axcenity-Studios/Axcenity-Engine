@@ -231,7 +231,12 @@ pub(crate) fn set(lua: &Lua, id: InstanceId, key: &str, value: mlua::Value) -> m
             "Sequence.{key} is read-only; use Play, Pause and Stop"
         )));
     }
-    let Some(seconds) = value.as_f64().filter(|s| s.is_finite()) else {
+    // (A whole number comes from Lua as an integer: `TimePosition = 2`.)
+    let seconds = match value {
+        mlua::Value::Integer(whole) => Some(whole as f64),
+        other => other.as_f64(),
+    };
+    let Some(seconds) = seconds.filter(|s| s.is_finite()) else {
         return Err(mlua::Error::runtime(
             "Sequence.TimePosition must be a number of seconds",
         ));

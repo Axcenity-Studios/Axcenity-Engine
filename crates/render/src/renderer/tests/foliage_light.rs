@@ -670,3 +670,128 @@ fn a_glossy_leaf_in_a_dim_room_doesnt_mirror_the_sky() {
     );
     assert!(glossy < open * 0.5, "dim {glossy} against bright {open}");
 }
+
+/// Ivy on a wall: a sheet of glossy leaf cards in a 6-unit box, one card
+/// thick, every card facing `facing`, clinging or (`hangs`) hanging. Under
+/// full snow, the mean blue (linear) over its upper part, against the same
+/// sheet with no snow: how far the snow whitened it there. With `ground`,
+/// a weather field says the ground everywhere is that high (world Y), as
+/// the field's cells blend from a car's roof to the road beside it.
+fn ivy_sheet_whitened(
+    renderer: &mut TextureRenderer,
+    facing: Vec3,
+    key: u64,
+    ground: Option<f32>,
+    hangs: bool,
+) -> f32 {
+    let mut sheet = Cards::empty(key);
+    let normal = facing.normalize();
+    let across = normal.cross(Vec3::Y).normalize_or(Vec3::X) * 0.03;
+    let up = normal.cross(across).normalize() * 0.03;
+    for row in 0..24 {
+        for column in 0..24 {
+            let middle = Vec3::new(
+                -0.45 + 0.9 * column as f32 / 23.0,
+                -0.45 + 0.9 * row as f32 / 23.0,
+                0.01 * ((row * 7 + column * 3) % 5) as f32 - 0.02,
+            );
+            sheet.add(
+                [
+                    middle - across - up,
+                    middle + across - up,
+                    middle + across + up,
+                    middle - across + up,
+                ],
+                normal,
+            );
+        }
+    }
+    let material = Material {
+        glossy_leaf: true,
+        ..leaf(0.42)
+    };
+    let mut item = thing(
+        Shape::Mesh(Arc::new(sheet)),
+        Vec3::splat(6.0),
+        CROWN,
+        material,
+    );
+    if hangs {
+        item.sway = Some(crate::Sway::hanging(CROWN.y + 3.0, 6.0, 0.3, 0.0));
+    }
+    let mut upper = |snow: f32| {
+        let mut list = overcast(vec![item.clone()], BESIDE, CROWN);
+        list.weather = crate::Weather {
+            snow,
+            snow_thickness: 1.0,
+            ..crate::Weather::default()
+        };
+        if let Some(ground) = ground {
+            let size = crate::WEATHER_FIELD_SIZE;
+            list.weather_field = Some(Arc::new(crate::WeatherField {
+                origin: [-32.0, -32.0],
+                cell_size: 1.0,
+                size,
+                cells: vec![[ground, 0.0, 0.0, 0.0]; (size * size) as usize],
+                prints: None,
+                far: None,
+                shelter: None,
+            }));
+        }
+        renderer.render(&list).unwrap();
+        let pixels = renderer.read_pixels();
+        let (cx, cy) = on_screen(&list, CROWN + Vec3::new(0.0, 2.0, 0.0));
+        let (mut sum, mut count) = (0.0, 0.0);
+        for y in cy - 6..=cy + 6 {
+            for x in cx - 20..=cx + 20 {
+                let level = f32::from(pixels[(y * SIZE as usize + x) * 4 + 2]) / 255.0;
+                sum += linear_color([level; 3]).x;
+                count += 1.0;
+            }
+        }
+        sum / count
+    };
+    let snowy = upper(1.0);
+    snowy / upper(0.0).max(1e-4)
+}
+
+/// Snow on ivy lies by how each leaf faces, not as on the top of a bush, and
+/// ivy isn't grass standing in the snow: a sheet of it on a wall, its leaves
+/// facing out, stays leaf under full snow, near the ground too, while leaves
+/// tipped up hold snow. Clinging and hanging ivy alike. Until 2026-12-14 the
+/// upper half of a sheet took snow as a crown's top does (30 times whiter)
+/// and near the ground it took the snow settled among blades (45 times): the
+/// ivy on the side of Paul's snowy pickup was flat white cut-outs.
+#[test]
+fn ivy_on_a_wall_takes_snow_by_how_its_leaves_face() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    // One renderer for all of them (a renderer each, lavapipe ran out of
+    // memory in the cloud).
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    renderer.set_graphics(&GraphicsSettings {
+        anti_aliasing: Some(AntiAliasing::Off),
+        ambient_occlusion: Some(AmbientOcclusion::Off),
+        contact_shadows: Some(false),
+        ..msaa_preset(Quality::High)
+    });
+    for hangs in [false, true] {
+        let mut whitened =
+            |facing, key, ground| ivy_sheet_whitened(&mut renderer, facing, key, ground, hangs);
+        let out = whitened(Vec3::Z, 0x1f_5e01, None);
+        let tipped_up = whitened(Vec3::new(0.0, 1.0, 0.6), 0x1f_5e02, None);
+        // The ground a little under the part measured (its middle is 2 up).
+        let near_ground = whitened(Vec3::Z, 0x1f_5e01, Some(CROWN.y + 1.5));
+        assert!(out < 1.6, "ivy facing out from the wall stays leaf: {out}x");
+        assert!(
+            near_ground < 1.6,
+            "ivy near the ground isn't grass in the snow: {near_ground}x"
+        );
+        assert!(
+            tipped_up > out * 1.5,
+            "leaves facing up hold snow: {tipped_up}x against {out}x"
+        );
+    }
+}
