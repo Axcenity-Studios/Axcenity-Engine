@@ -2226,13 +2226,6 @@ fn weather_boxed(shares: vec2<f32>, world_position: vec3<f32>) -> vec2<f32> {
     return out;
 }
 
-// The `WeatherSurface` of the item being drawn (`DrawItem::weather`):
-// set by shader.wgsl's `item_vertex` and `pixel_surface_with` from the
-// item's code (`item_weather`), and 0 for anything else (the ground,
-// grass), which takes the weather as the field says.
-var<private> item_weather_code: f32 = 0.0;
-const WEATHER_INTERIOR: f32 = 1.0;
-const WEATHER_EXTERIOR: f32 = 2.0;
 // How much of the pixel being drawn is the snow slab lying on its item
 // (`snow_cap_cover`, set by shader.wgsl's `pixel_surface_with`): the snow
 // lying there is at least that (`weathered_lying`), so the damp ring at the
@@ -2240,6 +2233,14 @@ const WEATHER_EXTERIOR: f32 = 2.0;
 // slab under a porch roof was veined with dark lines where the patches of
 // its partial share ended (Paul's porch steps).
 var<private> slab_snow: f32 = 0.0;
+
+// The `WeatherSurface` of the item being drawn (`DrawItem::weather`):
+// set by shader.wgsl's `item_vertex` and `pixel_surface_with` from the
+// item's code (`item_weather`), and 0 for anything else (the ground,
+// grass), which takes the weather as the field says.
+var<private> item_weather_code: f32 = 0.0;
+const WEATHER_INTERIOR: f32 = 1.0;
+const WEATHER_EXTERIOR: f32 = 2.0;
 
 // `weather_field_sample` as the item being drawn is painted
 // (`item_weather_code`): one painted Interior is as under a roof wherever
@@ -2284,10 +2285,10 @@ fn weather_sample_as(world_position: vec3<f32>, ground: bool, canopy: bool) -> v
     let field = weather_field_painted(world_position, ground);
     let shares = weather_boxed(weather_open_shares(exposure * field.x, select(0.0, field.w, canopy)),
         world_position);
-    // A plant's own leaves are the crown.
-    weather_crown = select(1.0, field.w, canopy);
     let thickness = select(0.35, frame.weather.z, frame.weather.z > 0.0);
     let bank = select(0.0, min(field.z * SNOW_BANK.x, SNOW_BANK.y * thickness) * min(shares.y, 1.0), ground);
+    // A plant's own leaves are the crown.
+    weather_crown = select(1.0, field.w, canopy);
     return vec4<f32>(shares.x, field.y, shares.y, bank);
 }
 
