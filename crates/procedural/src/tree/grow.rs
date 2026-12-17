@@ -14,6 +14,11 @@
 //! (Leonardo's rule), the zig-zag of the steps is smoothed out, and fine
 //! twigs are set along the outer shoots.
 //!
+//! A conifer is grown the same way with its buds in tiers
+//! ([`Growth::tiers`]): flat, uneven plates up the trunk, which stays the
+//! leader to its top, with dead stubs left under the crown
+//! ([`Growth::stubs`]).
+//!
 //! The result is an ordinary [`Skeleton`]: chains of the thickest way on
 //! through each fork as limbs, the others as limbs growing on them, so the
 //! mesher, leaves, levels of detail and stand-ins take it as they take a
@@ -36,6 +41,10 @@ const ALONG: f32 = 0.1;
 /// close to another shoot of the same point it may not grow.
 const LEAST_FORK: f32 = 40.0;
 const CROWDED: f32 = 24.0;
+
+/// How much of a tier's height its buds fill; the rest is the open air
+/// between two whorls of boughs.
+const TIER_THICKNESS: f32 = 0.4;
 
 /// The most shoots a tree grows, and the most steps it takes.
 const MAX_NODES: usize = 24_000;
@@ -200,6 +209,7 @@ pub fn grow(recipe: &TreeRecipe, variant: u32) -> Skeleton {
     let (mut stems, tip) = chains(recipe, growth, &nodes, base_end);
     // Leaves and twigs go on limbs up to a few times a shoot's tip thick.
     let leafy = tip * growth.leafy_below.max(1.0);
+    stubs(growth, &envelope, &mut stems, seed);
     twigs(recipe, growth, &mut stems, leafy, seed);
     Skeleton {
         stems,
@@ -297,7 +307,9 @@ fn trunk(
                 wood: 0.0,
                 gone: false,
                 snapped: false,
-                leader: false,
+                // A crown in tiers is a conifer's: its trunk is the
+                // leader to its top, however stout a bough beside it.
+                leader: growth.tiers > 0,
                 // A bare trunk narrows a little on its way up.
                 shape: flare * skirt * (1.0 + 0.14 * (1.0 - (h / top).clamp(0.0, 1.0))),
             }
@@ -313,25 +325,82 @@ fn scatter_buds(growth: &Growth, envelope: &Envelope, axis: Vec3, rng: &mut Rng)
     let gaps = growth.gaps.clamp(0.0, 0.95);
     let gap_size = (envelope.width * 0.35).max(1.0);
     let reach = envelope.width * (1.0 + envelope.lobes * 0.6);
+    let tiers = tiers(growth, envelope, rng);
     let mut buds = Vec::with_capacity(count);
     for _ in 0..count * 40 {
         if buds.len() == count {
             break;
         }
-        let point = Vec3::new(
-            axis.x + rng.range(-reach, reach),
-            rng.range(envelope.bottom, envelope.top),
-            axis.z + rng.range(-reach, reach),
-        );
-        if envelope.depth(point, axis) > 1.0 {
+        if tiers.is_empty() {
+            let point = Vec3::new(
+                axis.x + rng.range(-reach, reach),
+                rng.range(envelope.bottom, envelope.top),
+                axis.z + rng.range(-reach, reach),
+            );
+            if envelope.depth(point, axis) > 1.0 {
+                continue;
+            }
+            if gaps > 0.0 && value_noise(point / gap_size, envelope.seed ^ 0x6A95) < gaps * 0.7 {
+                continue;
+            }
+            buds.push(point);
             continue;
         }
-        if gaps > 0.0 && value_noise(point / gap_size, envelope.seed ^ 0x6A95) < gaps * 0.7 {
+        // In tiers, a bud is in its tier's plate: flat plates of boughs
+        // with air between.
+        let tier = &tiers[rng.below(tiers.len())];
+        let half = envelope.half_width(tier.height) * tier.extent;
+        let flat = Vec3::new(rng.range(-half, half), 0.0, rng.range(-half, half));
+        let out = flat.length() / half.max(1e-3);
+        let level = Vec3::new(axis.x, tier.height, axis.z) + flat + tier.aside * half;
+        if out > 1.0 || envelope.depth(level, axis) > 1.0 {
             continue;
         }
-        buds.push(point);
+        if gaps > 0.0 && value_noise(level / gap_size, envelope.seed ^ 0x6A95) < gaps * 0.7 {
+            continue;
+        }
+        // A bough sags on its way out and turns up at its end.
+        let sag = half * out * (growth.up.max(0.0) * 2.0 * out - growth.droop.max(0.0));
+        let within = rng.range(-0.5, 0.5) * tier.thickness;
+        buds.push(Vec3::new(
+            level.x,
+            (level.y + sag + within).max(0.3),
+            level.z,
+        ));
     }
     buds
+}
+
+/// One plate of a tiered crown's buds.
+struct Tier {
+    /// Its height on the trunk, in units.
+    height: f32,
+    /// How thick it is, in units.
+    thickness: f32,
+    /// How far out it goes, as a share of the crown's width there.
+    extent: f32,
+    /// How far to one side its middle is, as a share of its own width.
+    aside: Vec3,
+}
+
+/// A tiered crown's plates, lowest first (none when it isn't in tiers).
+/// No two are alike: a year's whorl is a little higher or lower, longer
+/// or shorter, and heavier on one side than the next.
+fn tiers(growth: &Growth, envelope: &Envelope, rng: &mut Rng) -> Vec<Tier> {
+    let count = growth.tiers.min(64) as usize;
+    let uneven = growth.lobes.clamp(0.0, 1.0);
+    let gap = (envelope.top - envelope.bottom) / count.max(1) as f32;
+    (0..count)
+        .map(|tier| {
+            let turn = rng.range(0.0, std::f32::consts::TAU);
+            Tier {
+                height: envelope.bottom + gap * (tier as f32 + 0.5 + rng.range(-0.4, 0.4) * uneven),
+                thickness: gap * TIER_THICKNESS * rng.range(0.7, 1.3),
+                extent: 1.0 - rng.range(0.0, 0.5) * uneven,
+                aside: Vec3::new(turn.cos(), 0.0, turn.sin()) * rng.range(0.0, 0.6) * uneven,
+            }
+        })
+        .collect()
 }
 
 /// Grows shoots toward the buds until none is left to reach or nothing
@@ -355,6 +424,10 @@ fn colonize(
         }
     }
     let width = envelope.width.max(1e-3);
+    // The leader of a crown in tiers keeps on straight up, whatever
+    // pulls at it.
+    let trunk_top = nodes.len() - 1;
+    let upright = growth.tiers > 0;
     for _ in 0..MAX_STEPS {
         if buds.is_empty() || nodes.len() >= MAX_NODES {
             break;
@@ -423,12 +496,18 @@ fn colonize(
             } else {
                 Vec3::ZERO
             };
-            let direction = (pull
-                + bend
-                + Vec3::Y * growth.up
-                + node.direction * own
-                + Vec3::NEG_Y * growth.droop.max(0.0) * out.min(1.5))
-            .normalize_or(pull);
+            let leads = upright && tip && (index == trunk_top || node.leader);
+            let direction = if leads {
+                (pull * 0.3 + bend * 0.25 + Vec3::Y * 1.5 + node.direction * own)
+                    .normalize_or(Vec3::Y)
+            } else {
+                (pull
+                    + bend
+                    + Vec3::Y * growth.up
+                    + node.direction * own
+                    + Vec3::NEG_Y * growth.droop.max(0.0) * out.min(1.5))
+                .normalize_or(pull)
+            };
             // A side shoot leaves its limb at an angle, and not where
             // another already grows: none hugs the limb it's on.
             let direction = if tip {
@@ -473,7 +552,7 @@ fn colonize(
                 wood: 0.0,
                 gone: false,
                 snapped: false,
-                leader: false,
+                leader: leads,
                 shape: 0.0,
             });
             grid.add(new, position);
@@ -855,6 +934,53 @@ fn resample(points: &[Vec3], radii: &[f32], fixed: usize, spacing: f32) -> (Vec<
         out_radii.push(rest_radii[i] + (rest_radii[i + 1] - rest_radii[i]) * f);
     }
     (out_points, out_radii)
+}
+
+/// Dead stubs on the bare trunk under the crown: what's left of the
+/// boughs the tree shed as it grew up, snapped off short.
+fn stubs(growth: &Growth, envelope: &Envelope, stems: &mut Vec<Stem>, seed: u64) {
+    let count = growth.stubs.min(40) as usize;
+    if count == 0 || stems.is_empty() {
+        return;
+    }
+    let mut rng = Rng::new(seed ^ 0x57B5_0000_0000_0000, 0);
+    let total = stems[0].length();
+    let mut roll = rng.range(0.0, std::f32::consts::TAU);
+    let mut made = 0;
+    for _ in 0..count * 8 {
+        if made == count {
+            break;
+        }
+        let t = rng.range(0.0, 1.0);
+        let (base, up, radius) = stems[0].at(t);
+        // The upper half of the bare trunk: lower down they have long
+        // since rotted off.
+        if base.y < envelope.bottom * 0.45 || base.y > envelope.bottom - radius {
+            continue;
+        }
+        roll += 137.5f32.to_radians() + rng.range(-0.5, 0.5);
+        let side = Quat::from_axis_angle(up, roll) * up.any_orthonormal_vector();
+        let out = (side + up * rng.range(-0.15, 0.45)).normalize();
+        let length = radius * rng.range(1.6, 4.5);
+        let thick = (radius * rng.range(0.1, 0.2)).max(0.02);
+        // Out from the trunk's middle, sagging a little, and snapped.
+        let points = vec![
+            base,
+            base + out * (radius + length * 0.5),
+            base + out * (radius + length) + Vec3::NEG_Y * length * rng.range(0.0, 0.15),
+        ];
+        let radii = vec![thick, thick * 0.85, thick * 0.7];
+        stems.push(Stem::new(
+            1,
+            Some((0, t)),
+            points,
+            radii,
+            stems[0].v_start + total * t,
+            true,
+            radius * 0.5,
+        ));
+        made += 1;
+    }
 }
 
 /// Fine twigs along the outer shoots, more of them toward each shoot's
