@@ -113,6 +113,7 @@ fn changes_has_a_row_for_every_setting() {
         shadow_lod: _,
         screen_space_reflections: _,
         camera_reflection_probe: _,
+        wet_reflections: _,
         realtime_gi: _,
         screen_space_gi: _,
         volumetric_fog: _,
@@ -134,7 +135,7 @@ fn changes_has_a_row_for_every_setting() {
         ray_traced_reflections: _,
         ray_tracing: _,
     } = &high;
-    let edits: [fn(&mut GraphicsSettings); 36] = [
+    let edits: [fn(&mut GraphicsSettings); 37] = [
         |s| s.quality = Quality::Low,
         |s| s.automatic = !s.automatic,
         |s| s.shadow_quality = other(s.shadow_quality(), ShadowQuality::Low, ShadowQuality::Ultra),
@@ -169,6 +170,7 @@ fn changes_has_a_row_for_every_setting() {
         |s| s.shadow_lod = Some(!s.shadow_lod()),
         |s| s.screen_space_reflections = Some(!s.screen_space_reflections()),
         |s| s.camera_reflection_probe = Some(!s.camera_reflection_probe()),
+        |s| s.wet_reflections = Some(!s.wet_reflections()),
         |s| s.realtime_gi = Some(!s.realtime_gi()),
         |s| s.screen_space_gi = Some(!s.screen_space_gi()),
         |s| s.volumetric_fog = Some(!s.volumetric_fog()),
