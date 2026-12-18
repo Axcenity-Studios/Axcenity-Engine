@@ -317,6 +317,7 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
     // Painted Interior or Exterior, the item takes the weather so
     // (lighting.wgsl's `weather_sample_as`), snow slab included.
     item_weather_code = item_weather(instance.sway.w);
+    item_is_character = item_role(instance.sway.w) == ROLE_CHARACTER;
     // Snow with a thickness lies on a solid thing as a slab: the corners
     // that face up rise by its depth. Not on what's see-through or cut out
     // (leaves take snow by their crown, `lit_leaf`), on what sways or is
@@ -767,6 +768,7 @@ fn pixel_surface_with(in: VertexOut, facing: f32, specular_aa: bool) -> Surface 
     // Everything after reads the weather as the item is painted
     // (`weather_sample_as`).
     item_weather_code = item_weather(in.role);
+    item_is_character = item_role(in.role) == ROLE_CHARACTER;
     var input: SurfaceInput;
     input.uv = in.uv;
     input.world_position = in.world_position;
