@@ -139,6 +139,7 @@ fn graphics_settings_survive_a_restart() {
         shadow_lod: Some(false),
         screen_space_reflections: Some(false),
         camera_reflection_probe: Some(true),
+        wet_reflections: Some(false),
         realtime_gi: Some(true),
         screen_space_gi: Some(false),
         volumetric_fog: Some(true),

@@ -413,6 +413,28 @@ pub(super) fn graphics_page(
                 }
             },
         );
+        row(
+            ui,
+            "Reflections in wet weather",
+            Cost::Medium,
+            "While it's wet, screen-space reflections and the camera's probe: about 1 ms at 1440p \
+             in Overgrown Street's rain, which held 60 fps at Medium (RX 9070 XT).",
+            |ui| {
+                choice(
+                    ui,
+                    "reflections in wet weather",
+                    &mut settings.wet_reflections,
+                    preset.wet_reflections(),
+                    &[true, false],
+                    on_off,
+                )
+                .on_hover_text(
+                    "While it rains and after, screen-space reflections and the camera's probe \
+                     are drawn even where they're off, so puddles and wet roofs mirror what \
+                     stands around them instead of a bare sky.",
+                );
+            },
+        );
     });
 
     ui.add_space(space::L);

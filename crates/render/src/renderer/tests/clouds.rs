@@ -520,3 +520,96 @@ fn traced_clouds_flicker_no_more_than_the_sky_passs() {
         "traced {traced}, the sky pass's {marched}"
     );
 }
+
+/// A wide mirror (smooth white metal) floor seen from just over it, looking
+/// level: the sky fills the top half of the frame and its reflection the
+/// bottom half, row for row.
+fn sky_over_a_mirror() -> DrawList {
+    let mut floor = item(Shape::Block, Vec3::new(0.0, -0.5, 0.0), 1.0);
+    floor.transform = Mat4::from_scale_rotation_translation(
+        Vec3::new(20_000.0, 1.0, 20_000.0),
+        glam::Quat::IDENTITY,
+        Vec3::new(0.0, -0.5, 0.0),
+    );
+    floor.material = Material {
+        base_color: [1.0; 3],
+        metalness: 1.0,
+        roughness: 0.0,
+        ..Material::default()
+    };
+    let mut list = list_of(vec![floor]);
+    list.sky = Sky::default();
+    list.sky.environment_intensity = 1.0;
+    list.camera = Camera {
+        position: CLOUDY + Vec3::new(0.0, 2.0, 0.0),
+        look_at: CLOUDY + Vec3::new(0.0, 2.0, -100.0),
+        fov_y_degrees: 70.0,
+    };
+    list.sun.intensity = 3.0;
+    list.sun.direction = Vec3::new(0.3, 1.0, 0.2).normalize();
+    list.ambient.intensity = 0.0;
+    list.shadows.enabled = false;
+    list
+}
+
+#[test]
+fn a_mirror_shows_the_clouds_as_dark_as_they_are_drawn() {
+    // Found shooting the showcase's street in rain (2026-12-14): under a
+    // storm's dark clouds, puddles and wet roofs mirrored a sky nearly twice
+    // as bright as the one overhead (113 to 128 against 63 to 71 here) and
+    // read as snow wherever no reflection was traced.
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    let mut list = sky_over_a_mirror();
+    let white = Clouds {
+        cover: 1.0,
+        density: 0.7,
+        ..Clouds::default()
+    };
+    // The Storm environment preset's clouds.
+    let storm = Clouds {
+        cover: 0.85,
+        density: 0.55,
+        color: [0.36, 0.38, 0.43],
+        ..Clouds::default()
+    };
+    // How bright a row of the frame is, from 0 to 255.
+    let row = |pixels: &[u8], row: usize| {
+        let width = SIZE as usize;
+        let sum: f32 = pixels[row * width * 4..][..width * 4]
+            .chunks_exact(4)
+            .map(|p| f32::from(p[0]) + f32::from(p[1]) + f32::from(p[2]))
+            .sum();
+        sum / (3.0 * SIZE as f32)
+    };
+    let mut mirrored = Vec::new();
+    for (name, clouds) in [
+        ("clear", Clouds::default()),
+        ("white", white),
+        ("storm", storm),
+    ] {
+        list.clouds = clouds;
+        renderer.render(&list).unwrap();
+        let pixels = renderer.read_pixels();
+        // High in the sky, a third of the way down and near the middle of
+        // its half: each against the row that mirrors it.
+        for sky_row in [4, 16, 32] {
+            let (sky, mirror) = (
+                row(&pixels, sky_row),
+                row(&pixels, SIZE as usize - 1 - sky_row),
+            );
+            assert!(
+                (mirror - sky).abs() <= 0.15 * sky + 6.0,
+                "{name}, row {sky_row}: the sky is {sky}, its mirror image {mirror}"
+            );
+        }
+        mirrored.push(row(&pixels, SIZE as usize - 5));
+    }
+    assert!(
+        mirrored[2] < 0.6 * mirrored[1],
+        "a storm's clouds are mirrored darker than white ones: {mirrored:?}"
+    );
+}

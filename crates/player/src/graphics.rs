@@ -135,6 +135,7 @@ mod tests {
             shadow_lod: Some(false),
             screen_space_reflections: Some(false),
             camera_reflection_probe: Some(false),
+            wet_reflections: Some(true),
             realtime_gi: Some(true),
             screen_space_gi: Some(true),
             volumetric_fog: Some(false),

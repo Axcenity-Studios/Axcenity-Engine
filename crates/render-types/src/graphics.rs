@@ -909,6 +909,13 @@ pub struct GraphicsSettings {
     /// environment maps (reflection quality Medium or more). On at Ultra.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub camera_reflection_probe: Option<bool>,
+    /// While it's wet (the world's `Weather` wetness), screen-space
+    /// reflections and the camera's reflection probe are drawn even where
+    /// the settings leave them off, so puddles and wet roofs mirror what
+    /// stands around them rather than a bare sky that reads as snow. On at
+    /// Medium.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wet_reflections: Option<bool>,
     /// Light probe volumes kept up to date as the world's light changes,
     /// a few probes each frame. Off at every preset.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1013,6 +1020,7 @@ impl GraphicsSettings {
             chromatic_aberration: Some(false),
             lens_flare: Some(false),
             screen_space_reflections: Some(false),
+            wet_reflections: Some(false),
             screen_space_gi: Some(false),
             ray_tracing: Some(false),
             ..self.clone()
@@ -1186,6 +1194,15 @@ impl GraphicsSettings {
     pub fn camera_reflection_probe(&self) -> bool {
         self.camera_reflection_probe
             .unwrap_or(self.quality >= Quality::Ultra)
+    }
+
+    /// Whether wet weather turns on screen-space reflections and the
+    /// camera's reflection probe: the override, or the preset's (on at
+    /// Medium; High and Ultra draw screen-space reflections already, and
+    /// Low draws no environment maps).
+    pub fn wet_reflections(&self) -> bool {
+        self.wet_reflections
+            .unwrap_or(self.quality == Quality::Medium)
     }
 
     /// Whether light probe volumes are traced again as the light changes:
@@ -1573,6 +1590,11 @@ impl GraphicsSettings {
             // It is drawn into the environment maps' probe array.
             camera_reflection_probe: self.camera_reflection_probe()
                 && reflection_quality.map().is_some(),
+            // What wet weather turns on: each needs what it needs dry.
+            wet_screen_space_reflections: screen_space_reflections
+                || (self.wet_reflections() && capabilities.compute_shaders),
+            wet_camera_reflection_probe: (self.camera_reflection_probe() || self.wet_reflections())
+                && reflection_quality.map().is_some(),
             realtime_gi,
             realtime_gi_tier: self.realtime_gi_tier(),
             screen_space_gi,
@@ -1727,6 +1749,11 @@ pub struct EffectiveGraphics {
     /// Whether a reflection probe follows the camera (needs the
     /// environment maps).
     pub camera_reflection_probe: bool,
+    /// `screen_space_reflections` and `camera_reflection_probe` while the
+    /// world is wet (see [`GraphicsSettings::wet_reflections`] and
+    /// [`EffectiveGraphics::when_wet`]).
+    pub wet_screen_space_reflections: bool,
+    pub wet_camera_reflection_probe: bool,
     /// Whether light probe volumes are traced again as the light changes.
     pub realtime_gi: bool,
     /// How much real-time GI traces each frame while it's on.
@@ -1774,6 +1801,18 @@ pub struct EffectiveGraphics {
     pub ray_traced_reflections: RayTracedReflections,
     /// Why each lowered value was lowered, for showing in the settings.
     pub notes: Vec<String>,
+}
+
+impl EffectiveGraphics {
+    /// These settings while the world is wet: with the reflections wet
+    /// weather turns on.
+    pub fn when_wet(&self) -> Self {
+        Self {
+            screen_space_reflections: self.wet_screen_space_reflections,
+            camera_reflection_probe: self.wet_camera_reflection_probe,
+            ..self.clone()
+        }
+    }
 }
 
 impl Default for EffectiveGraphics {
@@ -2267,6 +2306,7 @@ mod tests {
             shadow_lod: Some(false),
             screen_space_reflections: Some(true),
             camera_reflection_probe: Some(true),
+            wet_reflections: Some(false),
             realtime_gi: Some(true),
             screen_space_gi: Some(false),
             volumetric_fog: Some(false),
@@ -2540,6 +2580,56 @@ mod tests {
             assert!(tier.probes_per_frame <= RealtimeGiTier::MAX_PROBES_PER_FRAME);
             last = work;
         }
+    }
+
+    #[test]
+    fn wet_weather_turns_reflections_on_at_medium_only() {
+        let wet = |quality| {
+            GraphicsSettings::preset(quality)
+                .effective(&Capabilities::default())
+                .when_wet()
+        };
+        // Medium draws neither while dry, both while wet.
+        let medium = GraphicsSettings::preset(Quality::Medium).effective(&Capabilities::default());
+        assert!(!medium.screen_space_reflections && !medium.camera_reflection_probe);
+        assert!(wet(Quality::Medium).screen_space_reflections);
+        assert!(wet(Quality::Medium).camera_reflection_probe);
+        // High keeps its own (screen-space reflections, no camera probe:
+        // the probe costs frames there), Ultra already has both, Low has
+        // no environment maps and stays as it is.
+        assert!(wet(Quality::High).screen_space_reflections);
+        assert!(!wet(Quality::High).camera_reflection_probe);
+        assert!(!wet(Quality::Low).screen_space_reflections);
+        assert!(!wet(Quality::Low).camera_reflection_probe);
+        // Turned off, Medium stays dry-looking; without compute shaders
+        // there are no screen-space reflections to turn on.
+        let off = GraphicsSettings {
+            wet_reflections: Some(false),
+            ..GraphicsSettings::preset(Quality::Medium)
+        };
+        assert!(
+            !off.effective(&Capabilities::default())
+                .when_wet()
+                .screen_space_reflections
+        );
+        let no_compute = Capabilities {
+            compute_shaders: false,
+            ..Capabilities::default()
+        };
+        let medium = GraphicsSettings::preset(Quality::Medium).effective(&no_compute);
+        assert!(!medium.when_wet().screen_space_reflections);
+        assert!(medium.when_wet().camera_reflection_probe);
+        // A headset never marches them.
+        let headset = GraphicsSettings::preset(Quality::Medium).for_headset();
+        assert!(
+            !headset
+                .effective(&Capabilities::default())
+                .when_wet()
+                .screen_space_reflections
+        );
+        // Unset, it isn't written.
+        let json = serde_json::to_string(&GraphicsSettings::preset(Quality::Medium)).unwrap();
+        assert!(!json.contains("wet_reflections"), "{json}");
     }
 
     #[test]
@@ -3023,6 +3113,7 @@ mod tests {
                         shadow_lod: post,
                         screen_space_reflections: post,
                         camera_reflection_probe: post,
+                        wet_reflections: post,
                         realtime_gi: post,
                         screen_space_gi: post,
                         volumetric_fog: post,
@@ -3074,6 +3165,15 @@ mod tests {
                         );
                         assert!(
                             effective.camera_reflection_probe <= settings.camera_reflection_probe()
+                        );
+                        // Wet weather only ever adds what it may.
+                        let wet = effective.when_wet();
+                        assert!(wet.screen_space_reflections >= effective.screen_space_reflections);
+                        assert!(wet.camera_reflection_probe >= effective.camera_reflection_probe);
+                        assert!(
+                            wet.screen_space_reflections
+                                <= (settings.screen_space_reflections()
+                                    || settings.wet_reflections())
                         );
                         assert!(effective.realtime_gi <= settings.realtime_gi());
                         assert_eq!(effective.screen_space_gi, settings.screen_space_gi());

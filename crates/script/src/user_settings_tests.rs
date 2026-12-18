@@ -451,7 +451,7 @@ fn every_graphics_override_is_a_setting_for_local_scripts() {
         "scripts/more.client.lua",
         "local s = game:GetService('UserGameSettings')
         print(s.TextureBudget, s.RayTracingDistance, s.RayTracedShadowResolution)
-        print(s.ShadowLOD, s.ScreenSpaceReflections, s.CameraReflectionProbe)
+        print(s.ShadowLOD, s.ScreenSpaceReflections, s.CameraReflectionProbe, s.WetReflections)
         print(s.DynamicResolutionMinScale, s.DynamicResolutionMaxScale)
         print(pcall(function() s.DynamicResolutionMinScale = 0.6 end))
         s.TextureBudget = 3000.4
@@ -460,15 +460,16 @@ fn every_graphics_override_is_a_setting_for_local_scripts() {
         s.ShadowLOD = false
         s.ScreenSpaceReflections = false
         s.CameraReflectionProbe = true
+        s.WetReflections = true
         s.DynamicResolutionFrameRate = 90
         s.DynamicResolutionMaxScale = 1.5
         s.DynamicResolutionMinScale = 2
         print(s.TextureBudget, s.RayTracingDistance, s.RayTracedShadowResolution)
-        print(s.ShadowLOD, s.ScreenSpaceReflections, s.CameraReflectionProbe)
+        print(s.ShadowLOD, s.ScreenSpaceReflections, s.CameraReflectionProbe, s.WetReflections)
         print(s.DynamicResolutionMinScale, s.DynamicResolutionMaxScale)",
     );
     assert_eq!(printed[0], "1024\t400\tEnum.RayTracedShadowResolution.Half");
-    assert_eq!(printed[1], "true\ttrue\tfalse");
+    assert_eq!(printed[1], "true\ttrue\tfalse\tfalse");
     assert_eq!(printed[2], "0.5\t1");
     assert!(
         printed[3].starts_with("false\t") && printed[3].contains("set DynamicResolutionFrameRate"),
@@ -478,7 +479,7 @@ fn every_graphics_override_is_a_setting_for_local_scripts() {
         printed[4],
         "3000\t5000\tEnum.RayTracedShadowResolution.Full"
     );
-    assert_eq!(printed[5], "false\tfalse\ttrue");
+    assert_eq!(printed[5], "false\tfalse\ttrue\ttrue");
     // The lowest is never above the highest.
     assert_eq!(printed[6], "1.5\t1.5");
     let change = runtime.take_graphics_change().unwrap();
@@ -491,6 +492,7 @@ fn every_graphics_override_is_a_setting_for_local_scripts() {
     assert_eq!(change.shadow_lod, Some(false));
     assert_eq!(change.screen_space_reflections, Some(false));
     assert_eq!(change.camera_reflection_probe, Some(true));
+    assert_eq!(change.wet_reflections, Some(true));
     let dynamic = change.dynamic_resolution.unwrap();
     assert_eq!(
         (dynamic.target_fps, dynamic.min_scale, dynamic.max_scale),

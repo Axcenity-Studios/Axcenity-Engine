@@ -1473,6 +1473,10 @@ pub(super) struct ScenePipeline {
     /// The graphics settings last asked for, and what's used of them.
     pub(super) settings: GraphicsSettings,
     pub(super) graphics: EffectiveGraphics,
+    /// Whether the world was wet enough at the last frame for wet
+    /// weather's reflections ([`GraphicsSettings::wet_reflections`]):
+    /// `graphics` is then the settings' [`EffectiveGraphics::when_wet`].
+    pub(super) wet: bool,
     pub(super) meshes: Meshes,
     pub(super) instance_buffer: wgpu::Buffer,
     /// How many instances fit in `instance_buffer` before it must grow.

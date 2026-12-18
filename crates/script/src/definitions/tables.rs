@@ -2624,6 +2624,11 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 doc: "Whether a reflection probe follows the camera, one face a frame, so a canopy or an eave darkens reflections where no ReflectionProbe's box is. Needs ReflectionQuality Medium or more. On at Ultra.",
             },
             Field {
+                name: "WetReflections",
+                ty: "boolean",
+                doc: "Whether wet weather turns on ScreenSpaceReflections and CameraReflectionProbe while surfaces are wet, so puddles and wet roofs mirror what stands around them instead of a bare sky. On at Medium.",
+            },
+            Field {
                 name: "RealtimeGI",
                 ty: "boolean",
                 doc: "Light probe volumes traced again a few probes each frame, so their bounced light follows a moving sun or changing lamps. Off at every preset, and off on a GPU without compute shaders.",

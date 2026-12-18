@@ -608,6 +608,15 @@ impl UserData for LuaUserGameSettings {
             Ok(())
         });
 
+        fields.add_field_method_get("WetReflections", |lua, _| {
+            Ok(settings(lua).wet_reflections())
+        });
+        fields.add_field_method_set("WetReflections", |lua, _, value: mlua::Value| {
+            let chosen = bool_choice(lua, "WetReflections", value)?;
+            change(lua, |settings, _| settings.wet_reflections = chosen);
+            Ok(())
+        });
+
         fields.add_field_method_get("RealtimeGI", |lua, _| Ok(settings(lua).realtime_gi()));
         fields.add_field_method_set("RealtimeGI", |lua, _, value: mlua::Value| {
             let chosen = bool_choice(lua, "RealtimeGI", value)?;

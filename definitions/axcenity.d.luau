@@ -941,6 +941,8 @@ declare extern type UserGameSettings with
 	ScreenSpaceReflections: boolean
 	--- Whether a reflection probe follows the camera, one face a frame, so a canopy or an eave darkens reflections where no ReflectionProbe's box is. Needs ReflectionQuality Medium or more. On at Ultra.
 	CameraReflectionProbe: boolean
+	--- Whether wet weather turns on ScreenSpaceReflections and CameraReflectionProbe while surfaces are wet, so puddles and wet roofs mirror what stands around them instead of a bare sky. On at Medium.
+	WetReflections: boolean
 	--- Light probe volumes traced again a few probes each frame, so their bounced light follows a moving sun or changing lamps. Off at every preset, and off on a GPU without compute shaders.
 	RealtimeGI: boolean
 	--- Light bounced off what's on the screen near a surface, such as a red wall's glow on the floor beside it, gathered by ambient occlusion from the last frame's picture. Needs AmbientOcclusion. On at High and Ultra.
