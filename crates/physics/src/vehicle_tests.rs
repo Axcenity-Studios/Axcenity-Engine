@@ -4,7 +4,12 @@ use axcenity_core::{ClassName, InstanceId, PartType, TerrainData, Value, Vector3
 
 use super::*;
 
-fn part(world: &mut World, position: Vector3, size: Vector3, anchored: bool) -> InstanceId {
+pub(crate) fn part(
+    world: &mut World,
+    position: Vector3,
+    size: Vector3,
+    anchored: bool,
+) -> InstanceId {
     let id = world.create(ClassName::Part).unwrap();
     world.set_parent(id, Some(world.workspace())).unwrap();
     set(world, id, "Position", Value::Vector3(position));
@@ -13,11 +18,11 @@ fn part(world: &mut World, position: Vector3, size: Vector3, anchored: bool) -> 
     id
 }
 
-fn set(world: &mut World, id: InstanceId, name: &str, value: Value) {
+pub(crate) fn set(world: &mut World, id: InstanceId, name: &str, value: Value) {
     world.set_property(id, name, value).unwrap();
 }
 
-fn vector(world: &World, id: InstanceId, name: &str) -> Vector3 {
+pub(crate) fn vector(world: &World, id: InstanceId, name: &str) -> Vector3 {
     world
         .get(id)
         .unwrap()
@@ -26,14 +31,14 @@ fn vector(world: &World, id: InstanceId, name: &str) -> Vector3 {
         .unwrap()
 }
 
-fn run(physics: &mut Physics, world: &mut World, seconds: f64) {
+pub(crate) fn run(physics: &mut Physics, world: &mut World, seconds: f64) {
     for _ in 0..(seconds * 60.0).round() as u32 {
         physics.step(world, 1.0 / 60.0);
     }
 }
 
 /// A 40×1×200 floor whose top is at Y = 0, reaching far toward -Z.
-fn floor(world: &mut World) -> InstanceId {
+pub(crate) fn floor(world: &mut World) -> InstanceId {
     part(
         world,
         Vector3::new(0.0, -0.5, -80.0),
@@ -45,15 +50,15 @@ fn floor(world: &mut World) -> InstanceId {
 /// An empty car facing -Z: a 6×1×10 chassis with its middle at `at`, a
 /// VehicleSeat welded on top, four wheels a unit below the chassis's middle
 /// (front ones steer) and an anchored, uncolliding cylinder for each.
-struct Car {
-    seat: InstanceId,
-    chassis: InstanceId,
+pub(crate) struct Car {
+    pub(crate) seat: InstanceId,
+    pub(crate) chassis: InstanceId,
     /// Front left, front right, back left, back right.
-    wheels: [InstanceId; 4],
-    wheel_parts: [InstanceId; 4],
+    pub(crate) wheels: [InstanceId; 4],
+    pub(crate) wheel_parts: [InstanceId; 4],
 }
 
-fn car(world: &mut World, at: Vector3) -> Car {
+pub(crate) fn car(world: &mut World, at: Vector3) -> Car {
     let chassis = part(world, at, Vector3::new(6.0, 1.0, 10.0), false);
     let seat = world.create(ClassName::VehicleSeat).unwrap();
     world.set_parent(seat, Some(world.workspace())).unwrap();
@@ -100,7 +105,7 @@ fn car(world: &mut World, at: Vector3) -> Car {
 }
 
 /// The car's speed along the ground, in units a second.
-fn speed(world: &World, car: &Car) -> f32 {
+pub(crate) fn speed(world: &World, car: &Car) -> f32 {
     let v = vector(world, car.chassis, "AssemblyLinearVelocity");
     v.x.hypot(v.z)
 }
@@ -189,7 +194,7 @@ fn steer_turns_the_front_wheels_and_the_car_and_the_wheel_parts_follow() {
 }
 
 /// `v` turned by an Orientation in degrees: Z first, then X, then Y.
-fn rotate(orientation: Vector3, v: Vector3) -> Vector3 {
+pub(crate) fn rotate(orientation: Vector3, v: Vector3) -> Vector3 {
     let (sx, cx) = orientation.x.to_radians().sin_cos();
     let (sy, cy) = orientation.y.to_radians().sin_cos();
     let (sz, cz) = orientation.z.to_radians().sin_cos();

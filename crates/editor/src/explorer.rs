@@ -295,6 +295,10 @@ pub enum Action {
     /// Give back the parts the grouped MeshPart `id` (and the rest of the
     /// selection) was made of.
     UngroupMesh(InstanceId),
+    /// Turn the Model `id` (a car with its wheels as parts of their own)
+    /// into a vehicle a character can drive
+    /// (`editor_tools::vehicle::make_drivable`).
+    MakeDrivable(InstanceId),
     /// Open the character `id` is (or is part of) in Character Studio,
     /// and back (refinement R10, `character_workspace/game.rs`).
     EditInCharacterStudio(InstanceId),
@@ -1278,6 +1282,8 @@ enum RowCommand {
     GroupAsMesh,
     /// Ungroup Mesh, on the selection.
     UngroupMesh,
+    /// Make Drivable, on a Model.
+    MakeDrivable,
     /// Edit in Character Studio, on a character.
     EditCharacter,
     Rename,
@@ -1307,6 +1313,7 @@ impl RowCommand {
             RowCommand::ReportBug => Some(Action::ReportBug(id)),
             RowCommand::GroupAsMesh => Some(Action::GroupAsMesh(id)),
             RowCommand::UngroupMesh => Some(Action::UngroupMesh(id)),
+            RowCommand::MakeDrivable => Some(Action::MakeDrivable(id)),
             RowCommand::EditCharacter => Some(Action::EditInCharacterStudio(id)),
             RowCommand::MakeUnique => Some(Action::MakeUnique(id)),
             RowCommand::Prefab(action) => Some(Action::Prefab(action)),
@@ -1401,6 +1408,18 @@ pub(crate) fn scene_bounds(
         }
     }
     (low.x <= high.x).then(|| ((low + high) / 2.0, (high - low).length() / 2.0))
+}
+
+/// Whether Make Drivable is offered for `id`: a Model with no
+/// VehicleSeat in it yet. (Whether its wheels can be found is said when
+/// it's picked.)
+pub(crate) fn can_make_drivable(world: &World, id: InstanceId) -> bool {
+    world
+        .get(id)
+        .is_some_and(|instance| instance.class() == ClassName::Model)
+        && world
+            .all_below(id, |class| class == ClassName::VehicleSeat)
+            .is_empty()
 }
 
 /// The right-click menu of `id`'s row: Open (for scripts) or Animate (for
@@ -1547,6 +1566,23 @@ fn row_menu(
             .clicked()
     {
         chosen = Some(RowCommand::UngroupMesh);
+    }
+    // Make Drivable: a Model with wheels and no driver's seat yet.
+    if can_make_drivable(world, id)
+        && ui
+            .button(theme::menu_item(
+                ui.ctx(),
+                icons::STEERING_WHEEL,
+                "Make Drivable",
+            ))
+            .on_hover_text(
+                "Turn this car into a vehicle a character can drive: its wheels (parts named \
+                 Wheel, Tire or Tyre) get suspension and steering, and it gets a driver's seat \
+                 with a Drive prompt. One undo step.",
+            )
+            .clicked()
+    {
+        chosen = Some(RowCommand::MakeDrivable);
     }
     if crate::character_workspace::game::editable_character(world, id).is_some()
         && ui

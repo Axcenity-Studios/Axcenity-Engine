@@ -218,6 +218,22 @@ pub(super) fn value_edit(ui: &mut egui::Ui, name: &str, value: Value) -> Option<
             choice_control(ui, name, current, &choices, |choice| choice)
                 .map(|choice| Value::String(choice.to_owned()))
         }
+        // A VehicleSeat's driving preset: the built-in ones and Custom;
+        // picking one writes its values.
+        Value::String(text) if name == "VehiclePreset" => {
+            let choices: Vec<&'static str> = axcenity_core::vehicle_preset::VEHICLE_PRESETS
+                .iter()
+                .map(|preset| preset.name)
+                .chain([axcenity_core::movement_preset::CUSTOM])
+                .collect();
+            let current = choices
+                .iter()
+                .copied()
+                .find(|choice| text.eq_ignore_ascii_case(choice))
+                .unwrap_or(axcenity_core::movement_preset::CUSTOM);
+            choice_control(ui, name, current, &choices, |choice| choice)
+                .map(|choice| Value::String(choice.to_owned()))
+        }
         // How a character controller finds walls (AP2c).
         Value::String(text) if name == "CollisionMode" => {
             let current = if text.eq_ignore_ascii_case("Sweep") {

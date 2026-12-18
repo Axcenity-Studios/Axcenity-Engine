@@ -31,3 +31,4 @@ pub mod shortcuts;
 pub mod snapping;
 pub mod terrain_tool;
 pub mod tree;
+pub mod vehicle;

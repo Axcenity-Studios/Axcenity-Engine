@@ -3174,7 +3174,7 @@ declare extern type VehicleSeat extends Instance with
 	SeatOffset: Instance?
 	--- Units a second the driven wheels stop pushing at. They push less the closer the car gets.
 	MaxSpeed: number
-	--- How hard the driven wheels push at full Throttle: units a second squared on flat ground, whatever the car weighs. At the default 80 a car climbs slopes up to about 24°.
+	--- How hard the driven wheels push at full Throttle: units a second squared on flat ground, whatever the car weighs (in first gear at the engine's best, with Gears). At the default 80 a car climbs slopes up to about 24°.
 	Torque: number
 	--- Degrees a second the steering wheels turn toward where Steer points them.
 	TurnSpeed: number
@@ -3186,6 +3186,30 @@ declare extern type VehicleSeat extends Instance with
 	Steer: number
 	--- If true, the wheels with Brakes on hold the car still. An empty seat with no Throttle holds the car the same way; otherwise a car with no Throttle coasts, slowing a little.
 	HandBrake: boolean
+	--- How the car drives, in one choice: Classic (one steady push, as cars always drove), Car, Truck, Sports or OffRoad. Picking one writes MaxSpeed, Torque, TurnSpeed, SteerAngle, Gears, IdleRpm, RedlineRpm, Ackermann, SteerAtSpeed, AntiRoll, BodyRoll and BrakeStrength; picking the same one again keeps what was tuned after. Custom writes nothing.
+	VehiclePreset: string
+	--- Forward gears of the automatic gearbox, 0 for none. With gears, the engine runs between IdleRpm and RedlineRpm, the top gear reaches MaxSpeed at the redline, the gearbox shifts by the engine's speed, reverse is as short as first, and Torque is the push in first gear.
+	Gears: number
+	--- The engine's speed at rest, for the gearbox and Rpm.
+	IdleRpm: number
+	--- The engine's most speed: the gearbox shifts up just under it, and the limiter stops the push at it.
+	RedlineRpm: number
+	--- 0 to 1. At 1 each steering wheel turns round the same point on the line of the wheels that don't steer, so the inside wheel turns tighter, as a real steering axle does; at 0 both turn alike.
+	Ackermann: number
+	--- How much of SteerAngle is left at MaxSpeed (0 to 1): the faster the car, the less it steers, so it doesn't spin at speed. 1 steers fully at any speed.
+	SteerAtSpeed: number
+	--- How hard each axle's anti-roll bar (two wheels side by side) keeps the car level in a turn, like SuspensionStiffness. 0 for none.
+	AntiRoll: number
+	--- 0 to 1: how much the tyres' sideways grip leans the car in a turn. 1 leans as much as it would; the default 0.1 barely.
+	BodyRoll: number
+	--- Units a second squared the brakes slow the car when Throttle is against the way it rolls (S while going forward); once it has all but stopped, it reverses. 0: Throttle pushes back instead.
+	BrakeStrength: number
+	--- Read-only: units a second the car rolls forward (negative backward), written by physics every frame.
+	Speed: number
+	--- Read-only: the gear it's in, -1 reverse, 0 none, 1 and up forward (1 or -1 without Gears).
+	Gear: number
+	--- Read-only: the engine's speed, between IdleRpm and RedlineRpm, for a rev counter or an engine sound's PlaybackSpeed.
+	Rpm: number
 	--- If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
 	Locked: boolean
 	--- Its Position and Orientation as one Transform. Setting it sets both; it isn't saved itself.
@@ -6473,7 +6497,7 @@ declare extern type VehicleWheel extends Instance with
 	SuspensionStiffness: number
 	--- How much the spring holds back bouncing. Higher settles the car sooner; the engine lowers it where more would make the car rock.
 	SuspensionDamping: number
-	--- How much grip the tyre has before it slides, braking or pushing.
+	--- How much grip the tyre has before it slides, braking or pushing, on Plastic. Other ground scales it by its friction: Concrete grips more, Ice almost not at all.
 	Friction: number
 	--- If true, the wheel turns with the seat's Steer.
 	Steers: boolean
@@ -6483,6 +6507,8 @@ declare extern type VehicleWheel extends Instance with
 	Brakes: boolean
 	--- A part moved to the wheel every frame during Play, spinning as it rolls and turning as it steers: its middle at the wheel's and its X along the axle, as a Cylinder's round faces are. Make it Anchored with CanCollide off; nil shows nothing.
 	WheelPart: Instance?
+	--- How the WheelPart is turned on the wheel, in degrees like an Orientation, so a model's wheel keeps the way it was made (its hubcap facing out) while it spins and steers. Make Drivable sets it.
+	WheelPartOrientation: Vector3
 	[string]: any
 end
 

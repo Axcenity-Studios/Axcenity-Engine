@@ -56,15 +56,17 @@ pub const SNAP: f32 = 4.0;
 /// How fast an eased correction goes: half of what's left in this long.
 const EASE_HALF_LIFE: f32 = 0.05;
 
-const FORWARD: u8 = 1;
-const BACK: u8 = 2;
-const LEFT: u8 = 4;
-const RIGHT: u8 = 8;
-const JUMP: u8 = 16;
-const CROUCH: u8 = 32;
-const RUN: u8 = 64;
+const FORWARD: u16 = 1;
+const BACK: u16 = 2;
+const LEFT: u16 = 4;
+const RIGHT: u16 = 8;
+const JUMP: u16 = 16;
+const CROUCH: u16 = 32;
+const RUN: u16 = 64;
 /// The camera was at the eyes (`Drive::eyes`).
-const EYES: u8 = 128;
+const EYES: u16 = 128;
+/// Interact (gets out of a VehicleSeat; protocol 43).
+const INTERACT: u16 = 256;
 
 /// One step a device took of its own character.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -72,7 +74,7 @@ pub struct Move {
     pub seq: u32,
     pub seconds: f32,
     pub yaw: f32,
-    pub keys: u8,
+    pub keys: u16,
     pub stick: Option<[f32; 2]>,
 }
 
@@ -88,6 +90,7 @@ impl Move {
             (input.crouch, CROUCH),
             (input.run, RUN),
             (drive.eyes, EYES),
+            (input.interact, INTERACT),
         ]
         .into_iter()
         .filter(|&(held, _)| held)
@@ -102,7 +105,7 @@ impl Move {
     }
 
     pub fn drive(&self) -> Drive {
-        let held = |bit: u8| self.keys & bit != 0;
+        let held = |bit: u16| self.keys & bit != 0;
         Drive {
             input: MoveInput {
                 forward: held(FORWARD),
@@ -112,6 +115,7 @@ impl Move {
                 jump: held(JUMP),
                 crouch: held(CROUCH),
                 run: held(RUN),
+                interact: held(INTERACT),
                 // A modified device's NaN or huge stick, or yaw, would
                 // go into the server's character (BUG-005).
                 stick: self

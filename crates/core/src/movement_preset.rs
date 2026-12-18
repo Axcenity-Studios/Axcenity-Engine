@@ -246,10 +246,10 @@ pub fn movement_preset(name: &str) -> Option<&'static MovementPreset> {
 }
 
 /// Whether setting property `name` can write other properties too (a new
-/// `Material`, a new `MovementPreset`). Whatever sets several properties
+/// `Material`, a new `MovementPreset` or `VehiclePreset`). Whatever sets several properties
 /// at once sets these first, so its other values win.
 pub fn writes_others(name: &str) -> bool {
-    matches!(name, "Material" | "MovementPreset")
+    matches!(name, "Material" | "MovementPreset" | "VehiclePreset")
 }
 
 /// The properties setting `name` may write besides itself, whatever the
@@ -258,6 +258,7 @@ pub fn may_write(name: &str) -> &'static [&'static str] {
     match name {
         "Material" => &["Metalness", "Roughness"],
         "MovementPreset" => &PRESET_PROPERTIES,
+        "VehiclePreset" => &crate::vehicle_preset::VEHICLE_PRESET_PROPERTIES,
         _ => &[],
     }
 }
@@ -268,6 +269,14 @@ pub fn written_by(name: &str, value: &Value) -> &'static [&'static str] {
         "Material" if value.as_material().is_some() => &["Metalness", "Roughness"],
         "MovementPreset" if value.as_str().and_then(movement_preset).is_some() => {
             &PRESET_PROPERTIES
+        }
+        "VehiclePreset"
+            if value
+                .as_str()
+                .and_then(crate::vehicle_preset::vehicle_preset)
+                .is_some() =>
+        {
+            &crate::vehicle_preset::VEHICLE_PRESET_PROPERTIES
         }
         _ => &[],
     }

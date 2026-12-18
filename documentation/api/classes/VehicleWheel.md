@@ -68,7 +68,7 @@ How much the spring holds back bouncing. Higher settles the car sooner; the engi
 VehicleWheel.Friction: number
 ```
 
-How much grip the tyre has before it slides, braking or pushing.
+How much grip the tyre has before it slides, braking or pushing, on Plastic. Other ground scales it by its friction: Concrete grips more, Ice almost not at all.
 
 #### Steers
 
@@ -101,4 +101,12 @@ VehicleWheel.WheelPart: Instance?
 ```
 
 A part moved to the wheel every frame during Play, spinning as it rolls and turning as it steers: its middle at the wheel's and its X along the axle, as a Cylinder's round faces are. Make it Anchored with CanCollide off; nil shows nothing.
+
+#### WheelPartOrientation
+
+```luau
+VehicleWheel.WheelPartOrientation: Vector3
+```
+
+How the WheelPart is turned on the wheel, in degrees like an Orientation, so a model's wheel keeps the way it was made (its hubcap facing out) while it spins and steers. Make Drivable sets it.
 

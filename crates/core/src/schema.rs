@@ -316,6 +316,22 @@ pub const SCRIPT_READ_ONLY: &[(ClassName, &str, &str)] = &[
         "Occupant",
         "Seat.Occupant is read-only; use seat:Sit(controller) to sit a character, or set controller.Sit = false to stand it up",
     ),
+    // A VehicleSeat's readouts.
+    (
+        ClassName::VehicleSeat,
+        "Speed",
+        "VehicleSeat.Speed is read-only: physics writes how fast the car rolls",
+    ),
+    (
+        ClassName::VehicleSeat,
+        "Gear",
+        "VehicleSeat.Gear is read-only: the gearbox picks it from Throttle and speed",
+    ),
+    (
+        ClassName::VehicleSeat,
+        "Rpm",
+        "VehicleSeat.Rpm is read-only: physics writes the engine's speed",
+    ),
     // The Climate's outputs.
     (
         ClassName::Climate,

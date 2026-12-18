@@ -179,10 +179,10 @@ fn insert_vehicle_makes_a_car_in_one_step_that_drives_with_wasd_and_a_gamepad() 
     assert!(moved > 8.0, "{before:?} {after:?}");
     brake(&mut app, chassis);
 
-    // Space gets out: the car stays where it stopped, and the camera is the
-    // character's again.
-    play(&mut app, &[key(KeyCode::Space, true)], 1);
-    play(&mut app, &[key(KeyCode::Space, false)], 1);
+    // Interact (E) gets out (Space is the hand brake in a VehicleSeat): the
+    // car stays where it stopped, and the camera is the character's again.
+    play(&mut app, &[key(KeyCode::E, true)], 1);
+    play(&mut app, &[key(KeyCode::E, false)], 1);
     assert_eq!(occupant(&app), Some(Value::Instance(None)));
     let stopped = game_vector(&app, chassis, "Position");
     play(&mut app, &[], 90);

@@ -76,7 +76,7 @@ rapier keeps its defaults (4 iterations, a stabilization pass): fewer made stack
 
 ## Testing
 
-`cargo nextest run -p axcenity-physics` (128 tests: `sync_tests.rs`, `assembly_tests.rs`, `joint_tests.rs`, `break_tests.rs`, `fracture_tests.rs`, `progressive_tests.rs`, `vehicle_tests.rs`, `query_tests.rs`, `mover_tests.rs`); player tests for vehicles, ragdolls, destruction.
+`cargo nextest run -p axcenity-physics` (128 tests: `sync_tests.rs`, `assembly_tests.rs`, `joint_tests.rs`, `break_tests.rs`, `fracture_tests.rs`, `progressive_tests.rs`, `vehicle_tests.rs`, `vehicle_drive_tests.rs`, `query_tests.rs`, `mover_tests.rs`); player tests for vehicles, ragdolls, destruction.
 
 ## Limitations
 
@@ -86,6 +86,7 @@ rapier keeps its defaults (4 iterations, a stabilization pass): fewer made stack
 - Lag compensation (Phase 81) not built.
 - One friction coefficient (no separate static friction); acceleration isn't a property (CP6).
 - Water holds parts up and drags them (AP1b, `physics/src/buoyancy.rs`, `docs/architecture/water.md`), and with `WavePhysics` on floats ride the drawn waves (AP1c, the CPU copy `core::water::waves` must match `water.wgsl`), and characters swim in it (AP1d, `character/src/swim.rs`: a controller mode in the character's own frame step, not the fixed step, since characters are ray-probe controllers, ADR-0007; predicted like the rest of their movement, and the server's checks count swimming as standing). Splashes (AP1e, `scene/src/particles/splashes.rs`) are cosmetic, made on each drawing device from how parts moved, never by the physics or the server; the editor's Water overlay reads the buoyancy points through `DebugView::floats` without changing them. Buoyancy samples at most 27 points a collider, so a thin long part floats by a coarse grid. There are no force volumes besides the global wind, and characters can't push or ride dynamic bodies (EA05-05). The advanced physics program's AP0 audit plans these (`docs/research/advanced-physics/README.md`).
+- Vehicles (V1 driving model, `physics/src/vehicles.rs`): the gearbox is automatic with one built-in torque curve; no clutch, differential split, traction control or ABS; the tyres don't spin faster than the ground (rapier's controller turns the wheels from the ground speed), so there's no wheelspin or burnout; grip follows the ground part's material but not a Terrain's paint (terrain colliders have one friction). `BodyRoll` needs our patch to rapier (`roll_influence` made public, `vendor/README.md`).
 - The vendored rapier 0.36.1 includes a soft-body solver (`vendor/rapier3d/src/dynamics/soft_body/`: ropes, cloth, volumes, attachments to rigid bodies, tearing) that the engine doesn't use yet; AP0 measured it (a 64-particle rope 0.07 ms a step, a 32 × 32 cloth ~2 ms on the cloud container) and plans ropes and cloth on it.
 
 ## Development guidance

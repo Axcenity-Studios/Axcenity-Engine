@@ -454,3 +454,135 @@ fn a_click_outside_max_activation_distance_does_nothing() {
         ["MouseHoverEnter Player", "MouseClick Player"]
     );
 }
+
+/// A VehicleSeat at x = 0 with a "Drive" prompt in it and no script.
+fn driver_seat(world: &mut World) -> (InstanceId, InstanceId) {
+    let seat = world.create(ClassName::VehicleSeat).unwrap();
+    world.set_parent(seat, Some(world.workspace())).unwrap();
+    for (property, value) in [
+        ("Position", Value::Vector3(Vector3::new(0.0, 1.0, 0.0))),
+        ("Size", Value::Vector3(Vector3::new(2.0, 1.0, 2.0))),
+        ("Anchored", Value::Bool(true)),
+        ("Disabled", Value::Bool(true)),
+    ] {
+        world.set_property(seat, property, value).unwrap();
+    }
+    let prompt = world.create(ClassName::ProximityPrompt).unwrap();
+    world.set_parent(prompt, Some(seat)).unwrap();
+    world
+        .set_property(prompt, "ActionText", Value::String("Drive".into()))
+        .unwrap();
+    world
+        .set_property(prompt, "RequiresLineOfSight", Value::Bool(false))
+        .unwrap();
+    (seat, prompt)
+}
+
+#[test]
+fn a_prompt_in_a_seat_sits_the_player_there_without_a_script_and_hides_while_driving() {
+    let mut world = World::new();
+    let body = character(&mut world, 4.0);
+    let controller = world
+        .get(world.get(body).unwrap().parent().unwrap())
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .find(|&id| world.get(id).unwrap().class() == ClassName::ThirdPersonController)
+        .unwrap();
+    let (seat, prompt) = driver_seat(&mut world);
+    let mut runtime = ScriptRuntime::new();
+    frames(&mut runtime, &mut world, 1);
+    let shown: Vec<InstanceId> = runtime.shown_prompts().iter().map(|s| s.prompt).collect();
+    assert_eq!(shown, [prompt]);
+    key(&mut runtime, &mut world, KeyCode::E, true);
+    runtime.step_prompts(&mut world, FRAME);
+    let occupant = world
+        .get(seat)
+        .unwrap()
+        .property("Occupant")
+        .and_then(Value::as_instance);
+    assert_eq!(occupant, Some(controller));
+    assert_eq!(
+        world.get(controller).unwrap().property("Sit"),
+        Some(&Value::Bool(true))
+    );
+    key(&mut runtime, &mut world, KeyCode::E, false);
+    // Driving, a door in reach doesn't show either: E gets out.
+    let door_prompt = door(&mut world, 0.0);
+    let door = world.get(door_prompt).unwrap().parent().unwrap();
+    world
+        .set_property(
+            door,
+            "Position",
+            Value::Vector3(Vector3::new(6.0, 2.5, 0.0)),
+        )
+        .unwrap();
+    frames(&mut runtime, &mut world, 1);
+    assert!(
+        runtime.shown_prompts().is_empty(),
+        "{:?}",
+        runtime.shown_prompts()
+    );
+}
+
+#[test]
+fn a_taken_seats_prompt_doesnt_show_or_seat_anyone_else() {
+    let mut world = World::new();
+    let _body = character(&mut world, 4.0);
+    let (seat, prompt) = driver_seat(&mut world);
+    let someone = world.create(ClassName::ThirdPersonController).unwrap();
+    world.set_parent(someone, Some(world.workspace())).unwrap();
+    world
+        .set_property(seat, "Occupant", Value::Instance(Some(someone)))
+        .unwrap();
+    let mut runtime = ScriptRuntime::new();
+    frames(&mut runtime, &mut world, 1);
+    assert!(
+        !runtime
+            .shown_prompts()
+            .iter()
+            .any(|shown| shown.prompt == prompt)
+    );
+}
+
+#[test]
+fn the_press_that_gets_a_driver_out_doesnt_sit_them_back_in() {
+    let mut world = World::new();
+    let body = character(&mut world, 4.0);
+    let controller = world
+        .get(world.get(body).unwrap().parent().unwrap())
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .find(|&id| world.get(id).unwrap().class() == ClassName::ThirdPersonController)
+        .unwrap();
+    let (seat, _prompt) = driver_seat(&mut world);
+    let occupant = |world: &World| {
+        world
+            .get(seat)
+            .unwrap()
+            .property("Occupant")
+            .and_then(Value::as_instance)
+    };
+    let mut runtime = ScriptRuntime::new();
+    world
+        .set_property(seat, "Occupant", Value::Instance(Some(controller)))
+        .unwrap();
+    frames(&mut runtime, &mut world, 1);
+    // The character steps first and stands up on the press of E; the
+    // prompts see the same press with the seat free again.
+    world
+        .set_property(seat, "Occupant", Value::Instance(None))
+        .unwrap();
+    key(&mut runtime, &mut world, KeyCode::E, true);
+    runtime.step_prompts(&mut world, FRAME);
+    assert_eq!(occupant(&world), None, "stays out");
+    key(&mut runtime, &mut world, KeyCode::E, false);
+    frames(&mut runtime, &mut world, 1);
+    // A new press gets back in.
+    key(&mut runtime, &mut world, KeyCode::E, true);
+    runtime.step_prompts(&mut world, FRAME);
+    assert_eq!(occupant(&world), Some(controller));
+}

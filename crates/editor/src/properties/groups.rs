@@ -12,7 +12,7 @@ pub struct Section {
 
 /// The groups, in panel order, and which properties go in each. Name and
 /// ClassName come first, under "Data", and aren't in the property map.
-pub(super) const GROUPS: [(&str, &[&str]); 39] = [
+pub(super) const GROUPS: [(&str, &[&str]); 40] = [
     (
         "Appearance",
         &[
@@ -455,6 +455,33 @@ pub(super) const GROUPS: [(&str, &[&str]); 39] = [
             "Brightness",
         ],
     ),
+    // A VehicleSeat's: how its car drives, then what it's told and shows.
+    // Only a VehicleSeat's panel uses it ([`only_for_vehicle_seats`]):
+    // Torque and Speed are other classes' too.
+    (
+        "Driving",
+        &[
+            "VehiclePreset",
+            "MaxSpeed",
+            "Torque",
+            "Gears",
+            "IdleRpm",
+            "RedlineRpm",
+            "BrakeStrength",
+            "SteerAngle",
+            "TurnSpeed",
+            "Ackermann",
+            "SteerAtSpeed",
+            "AntiRoll",
+            "BodyRoll",
+            "Throttle",
+            "Steer",
+            "HandBrake",
+            "Speed",
+            "Gear",
+            "Rpm",
+        ],
+    ),
     (
         "Movement",
         &[
@@ -556,6 +583,7 @@ pub fn sections(instance: &Instance) -> Vec<Section> {
             "Animation" => matches!(instance.class(), ClassName::Animator | ClassName::Animation),
             "Sequence" => instance.class() == ClassName::Sequence,
             "Movement" => instance.class().is_character_controller(),
+            "Driving" => instance.class() == ClassName::VehicleSeat,
             // A lens effect's Color is in its own section.
             "Appearance" | "Behavior" => {
                 instance.class() != ClassName::ParticleEmitter && !instance.class().is_lens_effect()
@@ -570,9 +598,15 @@ pub fn sections(instance: &Instance) -> Vec<Section> {
                 .collect(),
         })
         .collect();
+    let seat = instance.class() == ClassName::VehicleSeat;
     let other = instance
         .properties()
-        .filter(|(name, _)| !GROUPS.iter().any(|(_, names)| names.contains(name)))
+        .filter(|(name, _)| {
+            !GROUPS
+                .iter()
+                .filter(|(title, _)| seat || !only_for_vehicle_seats(title))
+                .any(|(_, names)| names.contains(name))
+        })
         .map(|(name, value)| (name, value.clone()))
         .collect();
     sections.push(Section {
@@ -581,6 +615,12 @@ pub fn sections(instance: &Instance) -> Vec<Section> {
     });
     sections.retain(|section| !section.properties.is_empty());
     sections
+}
+
+/// Whether a group's names are left in Other for every class but a
+/// VehicleSeat, whose own section it is.
+fn only_for_vehicle_seats(title: &str) -> bool {
+    title == "Driving"
 }
 
 /// The title of the section that holds rare settings.

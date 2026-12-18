@@ -2948,6 +2948,39 @@ impl ClassName {
                         ("Steer", Value::Number(0.0)),
                         // On, the braking wheels hold the car still.
                         ("HandBrake", Value::Bool(false)),
+                        // A name from `vehicle_preset::VEHICLE_PRESETS`;
+                        // a new one writes the properties below and the
+                        // four above. Classic is these defaults.
+                        ("VehiclePreset", Value::String("Classic".to_owned())),
+                        // Forward gears of the automatic gearbox; 0 for
+                        // none (one steady push, as cars always had).
+                        ("Gears", Value::Number(0.0)),
+                        // The engine's speed at rest and its most, for the
+                        // gearbox and for `Rpm`.
+                        ("IdleRpm", Value::Number(800.0)),
+                        ("RedlineRpm", Value::Number(6000.0)),
+                        // 0 (both steering wheels turn alike) to 1 (the
+                        // inside one turns tighter, round one point).
+                        ("Ackermann", Value::Number(0.0)),
+                        // How much of SteerAngle is left at MaxSpeed.
+                        ("SteerAtSpeed", Value::Number(1.0)),
+                        // How hard each axle's anti-roll bar keeps the car
+                        // level in a turn, like SuspensionStiffness.
+                        ("AntiRoll", Value::Number(0.0)),
+                        // How much the tyres' sideways grip leans the car
+                        // in a turn: 1 as much as it would, 0.1 barely.
+                        ("BodyRoll", Value::Number(0.1)),
+                        // Units a second squared the brakes slow the car
+                        // when Throttle is against the way it rolls; 0 and
+                        // Throttle pushes back instead.
+                        ("BrakeStrength", Value::Number(0.0)),
+                        // Written by physics every frame (read-only to
+                        // scripts): units a second forward (negative
+                        // backward), the gear (-1 reverse, 0 none) and the
+                        // engine's speed.
+                        ("Speed", Value::Number(0.0)),
+                        ("Gear", Value::Number(0.0)),
+                        ("Rpm", Value::Number(0.0)),
                     ]);
                 }
                 properties
@@ -3396,6 +3429,13 @@ impl ClassName {
                 // A part moved to the wheel every frame, spinning as it
                 // rolls and turning as it steers, or none.
                 ("WheelPart", Value::Instance(None)),
+                // How that part is turned on the wheel (degrees, as an
+                // Orientation): a model's wheel keeps the turn it was
+                // made with.
+                (
+                    "WheelPartOrientation",
+                    Value::Vector3(Vector3::new(0.0, 0.0, 0.0)),
+                ),
             ],
             ClassName::Ragdoll => vec![
                 // On, physics moves the capsules and they pose the bones;

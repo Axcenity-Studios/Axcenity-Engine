@@ -506,6 +506,7 @@ impl Physics {
         movers::forget(&mut self.learned, &moved);
         self.vehicles = vehicles::read(world, &self.parts, &self.rapier.bodies, &self.rolling);
         self.rolling.retain(|id, _| world.contains(*id));
+        self.engines.retain(|id, _| world.contains(*id));
         self.breakables = fracture::breakables(world, &self.parts);
         // Their pieces are made ready now, so a hit doesn't wait for them
         // to be read or their shapes made (AP3c).
