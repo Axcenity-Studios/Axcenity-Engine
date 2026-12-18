@@ -3762,3 +3762,26 @@ fn coated_ambient(ambient: vec3<f32>, world_position: vec3<f32>, n: vec3<f32>, v
         around));
     return ambient * (1.0 - reflectance.x) + coat;
 }
+
+// The time of year (`Frame::season`, seasons S3): autumn's colours, linear,
+// a tree picking its place between yellow, orange and red; the brown of a
+// dead leaf, which the last leaves hanging on in winter are; spring's light
+// yellow-green; and the straw a low plant dries to. Each takes the leaf's
+// own brightness, times its `SEASON_BRIGHTNESS` (autumn leaves reflect more
+// than summer's dark green), so a dark wood stays dark. Leaves use them
+// (shader.wgsl's `seasoned_leaf`), and so do grass (`seasoned_grass`) and
+// the ground (terrain.wgsl's `seasoned_ground`).
+const SEASON_YELLOW: vec3<f32> = vec3<f32>(0.62, 0.42, 0.035);
+const SEASON_ORANGE: vec3<f32> = vec3<f32>(0.64, 0.22, 0.03);
+const SEASON_RED: vec3<f32> = vec3<f32>(0.5, 0.07, 0.04);
+const SEASON_BROWN: vec3<f32> = vec3<f32>(0.3, 0.17, 0.07);
+const SEASON_FRESH: vec3<f32> = vec3<f32>(0.42, 0.6, 0.1);
+const SEASON_STRAW: vec3<f32> = vec3<f32>(0.42, 0.33, 0.15);
+// x autumn's colours, y dead brown, z spring's green, w straw.
+const SEASON_BRIGHTNESS: vec4<f32> = vec4<f32>(1.7, 1.1, 1.3, 1.4);
+
+// `color` scaled to `brightness` times `like`'s luminance.
+fn season_colour(color: vec3<f32>, like: vec3<f32>, brightness: f32) -> vec3<f32> {
+    let weights = vec3<f32>(0.2126, 0.7152, 0.0722);
+    return color * (dot(like, weights) * brightness / max(dot(color, weights), 1e-4));
+}

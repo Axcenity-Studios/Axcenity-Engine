@@ -131,19 +131,36 @@ fn toned(color: [f32; 3], saturation: f32, brightness: f32, w: f32) -> [f32; 4] 
     [c.x, c.y, c.z, w]
 }
 
+/// The straw the time of year dries toward, at the brightness of the
+/// layer's own `dry` straw `own` (linear): its own colour in summer, and as
+/// the year dries (`dry`, 0 to 1) more and more the season's straw
+/// (`SEASON_STRAW` in lighting.wgsl), so a layer whose own straw is olive
+/// still browns. Until 2026-12-15 Overgrown Street's olive DryColor left
+/// autumn's grass (its dead blades, thatch and tips) reading green.
+fn seasoned_straw(own: [f32; 3], dry: f32) -> [f32; 3] {
+    const SEASON_STRAW: [f32; 3] = [0.42, 0.33, 0.15];
+    let luminance = |c: [f32; 3]| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    let scale = luminance(own) / luminance(SEASON_STRAW);
+    let share = (dry / 0.5).clamp(0.0, 1.0);
+    std::array::from_fn(|i| own[i] + (SEASON_STRAW[i] * scale - own[i]) * share)
+}
+
 /// The uniform for `look` on `ground`, seen from `eye` through `frustum`,
 /// with the tiles the placing pass walks: the first (world tile numbers)
-/// and how many along X and Z, or `None` when none is within reach. `dry`
-/// (0 to 1, the Season's, `DrawList::season`) dries the grass that far
-/// from its own dryness toward all dry.
+/// and how many along X and Z, or `None` when none is within reach.
+/// `season` is the time of year's turned, bare, dry and fresh (each 0 to
+/// 1, `Season::uniform`): dry takes the grass that far from its own
+/// dryness toward all dry and, in patches, its living blades toward straw;
+/// fresh lightens them toward spring's green (`seasoned_grass`).
 fn field_uniform(
     ground: &GrassGround,
     look: &GrassLook,
     eye: Vec3,
     frustum: &Frustum,
     reach: GrassReach,
-    dry: f32,
+    season: [f32; 4],
 ) -> Option<(FieldUniform, [u32; 2])> {
+    let [_, _, dry, fresh] = season.map(|value| value.clamp(0.0, 1.0));
     let max_distance = (look.max_distance * reach.farthest).max(1.0);
     let density = look.density.clamp(0.05, 64.0);
     let step = 1.0 / density.sqrt();
@@ -205,7 +222,7 @@ fn field_uniform(
             look.color_variation.clamp(0.0, 1.0),
             {
                 let own = look.dryness.clamp(0.0, 1.0);
-                own + (1.0 - own) * dry.clamp(0.0, 1.0)
+                own + (1.0 - own) * dry
             },
             look.translucency.clamp(0.0, 1.0),
         ],
@@ -217,11 +234,11 @@ fn field_uniform(
         ],
         root_color: linear(look.root_color, (look.seed & 0xff_ffff) as f32),
         tip_color: linear(look.tip_color, full),
-        dry_color: straw(look.dry_color, step),
+        dry_color: straw(seasoned_straw(look.dry_color, dry), step),
         flower_color: straw(look.flower_color, full * 0.9),
         eye: [eye.x, eye.y, eye.z, TILE],
         tiles: [first.x, first.y, counts[0] as f32, counts[1] as f32],
-        reach: [reach.widen, 0.0, 0.0, 0.0],
+        reach: [reach.widen, dry, fresh, 0.0],
         planes: frustum.planes().map(|plane| plane.to_array()),
         bases: quads(bases),
         capacities: quads(CAPACITIES),
@@ -383,10 +400,10 @@ impl GrassPass {
         }
         let frustum = Frustum::of(view_proj);
         let eye = list.camera.position;
-        let [_, _, dry, _] = list.season.uniform(list.weather.snow);
+        let season = list.season.uniform(list.weather.snow);
         for field in &list.grass {
             let Some((uniform, tiles)) =
-                field_uniform(&field.ground, &field.look, eye, &frustum, reach, dry)
+                field_uniform(&field.ground, &field.look, eye, &frustum, reach, season)
             else {
                 continue;
             };
@@ -795,6 +812,23 @@ mod tests {
     }
 
     #[test]
+    fn the_seasons_straw_takes_over_an_olive_layers_own_as_the_year_dries() {
+        let olive = [0.36, 0.4, 0.2];
+        assert_eq!(
+            seasoned_straw(olive, 0.0),
+            olive,
+            "summer keeps the layer's own"
+        );
+        let autumn = seasoned_straw(olive, 0.65);
+        assert!(autumn[0] > autumn[1], "autumn's straw is warm: {autumn:?}");
+        let luminance = |c: [f32; 3]| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+        assert!(
+            (luminance(autumn) - luminance(olive)).abs() < 1e-4,
+            "as bright as the layer's own"
+        );
+    }
+
+    #[test]
     fn nothing_is_placed_when_the_ground_is_out_of_reach() {
         let ground = GrassGround {
             key: 1,
@@ -822,7 +856,7 @@ mod tests {
             Vec3::new(4.0, 2.0, 4.0),
             &frustum,
             reach,
-            0.0,
+            [0.0; 4],
         );
         assert!(near.is_some());
         let far = field_uniform(
@@ -831,7 +865,7 @@ mod tests {
             Vec3::new(400.0, 2.0, 4.0),
             &frustum,
             reach,
-            0.0,
+            [0.0; 4],
         );
         assert!(far.is_none());
     }

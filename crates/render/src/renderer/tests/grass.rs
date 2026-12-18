@@ -1,6 +1,7 @@
 //! Grass layers (foliage plan G2, renderer/grass.rs): tufts grow only
 //! where their ground says they do, not in holes or on bare ground, and
-//! they're drawn in the depth and normal prepass too. An ignored test
+//! they're drawn in the depth and normal prepass too, and they brown with
+//! the time of year. An ignored test
 //! writes stills of a meadow for looking at
 //! (`AXCENITY_GRASS_STILLS=<folder> cargo test -p axcenity-render
 //! grass_stills -- --ignored`).
@@ -341,6 +342,115 @@ fn wet_ground_soaks_the_thatch_away() {
     assert!(
         wet_dark < dry_dark * 0.6,
         "wet, it soaks away: {wet_dark} vs {dry_dark} dry"
+    );
+}
+
+/// Paul's showcase review (2026-12-14): the grass didn't change colour
+/// with the seasons. Its blades brown toward straw, in drifts, as the
+/// year dries (late summer some, autumn most), and spring's come in
+/// lighter. The ground under it is soil, which keeps its colour, so only
+/// the blades change.
+#[test]
+fn the_grass_browns_through_autumn_and_freshens_in_spring() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let meadow = |season: crate::Season, dry_color: Option<[f32; 3]>| {
+        let mut list = daylight(Vec3::new(0.0, 3.0, 12.0), Vec3::new(0.0, 0.4, 0.0));
+        list.season = season;
+        let look = GrassLook::default();
+        list.grass.push(GrassField {
+            id: 4,
+            ground: flat_ground(4, 30.0, |_, _| 1.0),
+            look: GrassLook {
+                blade_height: 0.9,
+                dry_color: dry_color.unwrap_or(look.dry_color),
+                ..look
+            },
+        });
+        list
+    };
+    // One renderer for every frame: a renderer each runs the software GPU
+    // out of memory.
+    let size = (96, 64);
+    let mut renderer = TextureRenderer::new(&device, &queue, size.0, size.1);
+    renderer.set_graphics(&GraphicsSettings {
+        anti_aliasing: Some(AntiAliasing::Off),
+        ambient_occlusion: Some(AmbientOcclusion::Off),
+        ..msaa_preset(Quality::High)
+    });
+    // The mean linear colour of the frame's lower part, all grass.
+    let mut colour_of = |season: crate::Season, dry_color: Option<[f32; 3]>| -> Vec3 {
+        let list = meadow(season, dry_color);
+        renderer.render(&list).unwrap();
+        renderer.render(&list).unwrap();
+        let pixels = renderer.read_pixels();
+        let linear = |byte: u8| (f32::from(byte) / 255.0).powf(2.2);
+        let rows = 24..size.1;
+        let mut sum = Vec3::ZERO;
+        for y in rows.clone() {
+            for x in 0..size.0 {
+                let i = ((y * size.0 + x) * 4) as usize;
+                sum += Vec3::new(
+                    linear(pixels[i]),
+                    linear(pixels[i + 1]),
+                    linear(pixels[i + 2]),
+                );
+            }
+        }
+        sum / (rows.len() as u32 * size.0) as f32
+    };
+    let mut colour = |season: crate::Season| colour_of(season, None);
+    let warmth = |c: Vec3| c.x / c.y.max(1e-4);
+    let summer = colour(crate::Season::default());
+    let late_summer = colour(crate::Season {
+        turned: 0.12,
+        dry: 0.3,
+        ..crate::Season::default()
+    });
+    let autumn = colour(crate::Season {
+        turned: 1.0,
+        bare: 0.7,
+        dry: 0.65,
+        ..crate::Season::default()
+    });
+    let spring = colour(crate::Season {
+        fresh: 1.0,
+        ..crate::Season::default()
+    });
+    // A layer whose own straw is olive (Overgrown Street's) still dries to
+    // straw: until 2026-12-15 its autumn grass read green.
+    let olive = Some([0.36, 0.4, 0.2]);
+    let olive_summer = colour_of(crate::Season::default(), olive);
+    let olive_autumn = colour_of(
+        crate::Season {
+            turned: 1.0,
+            bare: 0.7,
+            dry: 0.65,
+            ..crate::Season::default()
+        },
+        olive,
+    );
+    eprintln!(
+        "grass: summer {summer}, late summer {late_summer}, autumn {autumn}, spring {spring}; \
+         olive straw: summer {olive_summer}, autumn {olive_autumn}"
+    );
+    assert!(
+        warmth(olive_autumn) > 1.4 * warmth(olive_summer),
+        "with an olive DryColor autumn's grass {olive_autumn} is still straw against {olive_summer}"
+    );
+    assert!(
+        warmth(late_summer) > 1.1 * warmth(summer),
+        "late summer's grass {late_summer} is browner than summer's {summer}"
+    );
+    assert!(
+        warmth(autumn) > 1.1 * warmth(late_summer) && warmth(autumn) > 1.3 * warmth(summer),
+        "autumn's grass {autumn} is mostly straw against {late_summer} and {summer}"
+    );
+    assert!(
+        spring.y > summer.y,
+        "spring's grass {spring} is lighter than summer's {summer}"
     );
 }
 

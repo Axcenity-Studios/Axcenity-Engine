@@ -93,6 +93,39 @@ fn tuft_tint(place: vec2<f32>) -> vec3<f32> {
         * (1.0 + 0.9 * variation * tone);
 }
 
+// The most of a living blade's tip colour and of its root's the time of
+// year's dryness takes toward straw, and of its colour spring's green.
+const GRASS_SEASON_DRY: vec2<f32> = vec2<f32>(0.9, 0.7);
+// How bright the season's straw is against the layer's own `DryColor`.
+const GRASS_SEASON_STRAW: f32 = 1.05;
+const GRASS_SEASON_FRESH: f32 = 0.4;
+
+// How dry the time of year (`grass_field.reach.y`) has a blade at `place`
+// gone: in patches about 11 units across, some ahead, some behind, and
+// each blade (`pick`, 0 to 1) a little different, so late summer's meadow
+// browns in drifts with green still among it.
+fn grass_season_dry(place: vec2<f32>, pick: f32) -> f32 {
+    let drifts = grass_noise2(place / 11.0, grass_seed() + 29u);
+    return saturate(grass_field.reach.y * (0.5 + 0.8 * drifts) * (0.7 + 0.6 * pick));
+}
+
+// A living blade's colour `color` at this time of year: dried `dry`
+// (`grass_season_dry`) toward the layer's straw, its root (`root` 1, tip
+// 0) toward a browner straw and by less; spring's (`grass_field.reach.z`)
+// lighter, yellow-green. All 0 changes nothing.
+fn seasoned_grass(color: vec3<f32>, dry: f32, root: f32) -> vec3<f32> {
+    let fresh = grass_field.reach.z;
+    let spring = mix(color, season_colour(SEASON_FRESH, color, SEASON_BRIGHTNESS.z),
+        GRASS_SEASON_FRESH * fresh * (1.0 - dry));
+    // Straw's own colour (`SEASON_STRAW`) at the brightness of the layer's
+    // straw: a layer whose `DryColor` is olive still dries to straw. Until
+    // 2026-12-15 it went to `DryColor` itself, and Overgrown Street's
+    // olive one left autumn's grass reading green (Paul's review).
+    let straw = season_colour(SEASON_STRAW, grass_field.dry_color.rgb, GRASS_SEASON_STRAW)
+        * mix(1.0, 0.6, root);
+    return mix(spring, straw, mix(GRASS_SEASON_DRY.x, GRASS_SEASON_DRY.y, root) * dry);
+}
+
 // Blade `k` of the tuft at `root` (`packed` as the compute pass wrote it).
 // `height` is the tuft's height, `widen` how much it spreads.
 fn tuft_blade(root: vec3<f32>, packed: u32, k: u32, count: u32, height: f32, widen: f32)
@@ -120,6 +153,11 @@ fn tuft_blade(root: vec3<f32>, packed: u32, k: u32, count: u32, height: f32, wid
     blade.tip_color = mix(grass_field.tip_color.rgb * tint, grass_field.dry_color.rgb,
         0.45 * dryness);
     blade.dryness = 0.35 * dryness;
+    // And the time of year takes whole blades, in drifts.
+    let year_dry = grass_season_dry(place, r.z);
+    blade.root_color = seasoned_grass(blade.root_color, year_dry, 1.0);
+    blade.tip_color = seasoned_grass(blade.tip_color, year_dry, 0.0);
+    blade.dryness = mix(blade.dryness, 1.0, 0.6 * year_dry);
 
     if kind == KIND_WEED {
         let variant = seed % 3u;
@@ -128,8 +166,9 @@ fn tuft_blade(root: vec3<f32>, packed: u32, k: u32, count: u32, height: f32, wid
         blade.profile = PROFILE_LEAF;
         blade.roughness = 0.5;
         let green = grass_field.tip_color.rgb * vec3<f32>(0.72, 0.86, 0.74) * tint;
-        blade.root_color = green * 0.7;
-        blade.tip_color = mix(green, grass_field.dry_color.rgb, 0.25 * dryness);
+        blade.root_color = seasoned_grass(green * 0.7, year_dry, 1.0);
+        blade.tip_color = seasoned_grass(mix(green, grass_field.dry_color.rgb, 0.25 * dryness),
+            year_dry, 0.0);
         if variant == 0u {
             // A rosette lying low (plantain, dandelion), its leaves curling up.
             blade.length = height * (0.24 + 0.14 * r.z);

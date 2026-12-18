@@ -312,6 +312,33 @@ fn sample_layer(
 }
 
 // Blue low, through green and yellow, to white high.
+// The most of a grassy layer's colour the time of year's dryness
+// (`frame.season.z`) takes toward straw, and spring's freshness (w) toward
+// its light green; and straw's brightness against the grass's own.
+const GROUND_SEASON: vec3<f32> = vec3<f32>(0.85, 0.3, 1.25);
+
+// The ground's colour `color` at `place` at this time of year: only where
+// it's green (grass, moss) does it change, so soil, sand, rock and roads
+// keep theirs. It dries toward straw in autumn and winter, in drifts about
+// 18 units across (some ahead, some still green), as the grass on it does
+// (grass.wgsl's `seasoned_grass`), and comes in lighter in spring. All 0
+// changes nothing.
+fn seasoned_ground(color: vec3<f32>, place: vec2<f32>) -> vec3<f32> {
+    let season = frame.season;
+    if season.z <= 0.0 && season.w <= 0.0 {
+        return color;
+    }
+    // How green: 0 where green is no stronger than red or blue, 1 where
+    // it's a sixth stronger or more (a grass or moss texture's texels mostly
+    // are; at a quarter, Overgrown Street's Lawn and Moss changed little).
+    let green = saturate((color.g - max(color.r, color.b)) / max(color.g, 1e-4) * 6.0);
+    let drifts = value_noise(place / 18.0) * 0.7 + value_noise(place / 5.0 + 31.7) * 0.3;
+    let dry = saturate(season.z * (0.55 + 0.8 * drifts)) * GROUND_SEASON.x * green;
+    let spring = mix(color, season_colour(SEASON_FRESH, color, SEASON_BRIGHTNESS.z),
+        GROUND_SEASON.y * season.w * green);
+    return mix(spring, season_colour(SEASON_STRAW, color, GROUND_SEASON.z), dry);
+}
+
 fn height_ramp(t: f32) -> vec3<f32> {
     let low = mix(vec3<f32>(0.05, 0.15, 0.6), vec3<f32>(0.15, 0.6, 0.25), smoothstep(0.0, 0.35, t));
     let mid = mix(low, vec3<f32>(0.85, 0.75, 0.25), smoothstep(0.35, 0.7, t));
@@ -395,6 +422,7 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
         if dot(blended_normal, blended_normal) > 1e-8 {
             shading_normal = normalize(blended_normal);
         }
+        base_color = seasoned_ground(base_color, in.world_position.xz);
         if view == 3u {
             var debug = vec3<f32>(0.0);
             for (var i = 0u; i < count; i++) {
