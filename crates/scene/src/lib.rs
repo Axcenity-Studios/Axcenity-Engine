@@ -54,6 +54,8 @@ mod season;
 mod terrain;
 mod terrain_water;
 mod time_of_day;
+#[cfg(test)]
+mod unseen_tests;
 mod weather;
 
 pub use blend::Blends;

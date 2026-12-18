@@ -1229,6 +1229,34 @@ impl Controllers {
         Eye::of(world, id) == Some(Eye::Follow) && Eye::seen(world, id) == Some(Eye::Eyes)
     }
 
+    /// The character that takes input, while its own follow camera is too
+    /// close to draw it: a wall holds the camera within
+    /// [`camera::UNSEEN_WITHIN`] of where it looks (the head), or
+    /// `CameraDistance` is that short. A host that shows this camera leaves
+    /// the character and everything in it out of the frame
+    /// (`scene::TerrainCache::set_unseen`), so the inside of its head isn't
+    /// what the player sees. `None` at the eyes (first person, or zoomed
+    /// all the way in): the camera sits in front of the face there, and
+    /// the body and what it holds are seen.
+    pub fn too_close_to_draw(&self, world: &World) -> Option<InstanceId> {
+        let id = match self.active {
+            Some(id) if is_driver(world, id) => id,
+            _ => self.active_of(world)?,
+        };
+        if Eye::seen(world, id)? != Eye::Follow {
+            return None;
+        }
+        let wanted = camera_distance(world, id);
+        let reach = self
+            .camera_reach
+            .filter(|&(of, _)| of == id)
+            .map_or(wanted, |(_, reach)| reach.min(wanted));
+        if reach >= camera::UNSEEN_WITHIN {
+            return None;
+        }
+        world.get(id)?.parent()
+    }
+
     /// After the Animators pose the characters (`poses`): where the eyes
     /// of the character that takes input are, while its camera is at its
     /// eyes, from the eye bones of its skinned body (`LeftEye` and

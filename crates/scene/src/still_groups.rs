@@ -227,6 +227,10 @@ impl StillGroups {
         for &id in frame.poses.keys() {
             self.leave(entries, id);
         }
+        // What the host leaves out of the frame isn't in a group's chunk.
+        for &id in frame.unseen {
+            self.leave(entries, id);
+        }
     }
 
     /// Puts `entry` into the group of its square.

@@ -966,6 +966,50 @@ fn a_wall_behind_the_character_holds_the_camera_in_front_of_it() {
 }
 
 #[test]
+fn a_camera_held_at_the_head_leaves_its_character_out_of_the_frame() {
+    // Found shooting the showcase (2026-12-14): entering a house, the wall
+    // by the door held the camera inside the character's head.
+    let (mut world, controller, _) = standing();
+    let character = world.get(controller).unwrap().parent();
+    set(&mut world, controller, "CameraDistance", 10.0);
+    let mut controllers = Controllers::default();
+    run(&mut world, &mut controllers, MoveInput::default(), 1);
+    assert_eq!(controllers.too_close_to_draw(&world), None, "in the open");
+
+    // A wall whose face is 1.2 units behind: the camera is held under a
+    // unit from where it looks.
+    let wall = solid(
+        &mut world,
+        PartType::Block,
+        Vector3::new(40.0, 40.0, 1.0),
+        Vector3::new(0.0, 10.0, 1.7),
+    );
+    run(&mut world, &mut controllers, MoveInput::default(), 1);
+    assert!(zoomed(&world, &controllers) < camera::UNSEEN_WITHIN);
+    assert_eq!(controllers.too_close_to_draw(&world), character);
+    // With the wall gone it's drawn again as soon as the camera is clear
+    // of it, before it has eased all the way out.
+    world.destroy(wall).unwrap();
+    run(&mut world, &mut controllers, MoveInput::default(), 4);
+    assert!(zoomed(&world, &controllers) < 10.0);
+    assert_eq!(controllers.too_close_to_draw(&world), None);
+
+    // A game that keeps the camera that close by its zoom gets the same.
+    set(&mut world, controller, "CameraMinZoomDistance", 1.0);
+    set(&mut world, controller, "CameraDistance", 1.0);
+    run(&mut world, &mut controllers, MoveInput::default(), 1);
+    assert_eq!(controllers.too_close_to_draw(&world), character);
+    // At the eyes the camera is in front of the face: the body is seen.
+    set(&mut world, controller, "CameraMinZoomDistance", 0.5);
+    set(&mut world, controller, "CameraDistance", 0.5);
+    run(&mut world, &mut controllers, MoveInput::default(), 1);
+    assert!(controllers.zoomed_to_eyes(&world));
+    assert_eq!(controllers.too_close_to_draw(&world), None);
+    let (world, _, _) = standing_as(ClassName::FirstPersonController);
+    assert_eq!(Controllers::default().too_close_to_draw(&world), None);
+}
+
+#[test]
 fn zoomed_in_to_the_eyes_the_character_turns_with_the_camera_at_once() {
     let (mut world, controller, body) = standing();
     set(&mut world, controller, "CameraDistance", 0.5);

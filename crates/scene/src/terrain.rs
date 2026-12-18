@@ -79,6 +79,8 @@ pub struct TerrainCache {
     pub(crate) draw_cache: crate::retained::DrawCache,
     /// Moving parts drawn between physics steps this frame (roadmap G3).
     pub(crate) blends: crate::blend::Blends,
+    /// What the host leaves out of the frame: see [`Self::set_unseen`].
+    pub(crate) unseen: rustc_hash::FxHashSet<InstanceId>,
     /// Terrains' GrassLayers' grids, kept between frames (foliage plan G1).
     grass: crate::grass::GrassCache,
 }
@@ -96,6 +98,7 @@ impl Default for TerrainCache {
             meshes: Default::default(),
             draw_cache: crate::retained::DrawCache::new(crate::retained::on_by_default()),
             blends: crate::blend::Blends::default(),
+            unseen: Default::default(),
             grass: Default::default(),
         }
     }
@@ -206,6 +209,26 @@ impl TerrainCache {
     /// frame from the physics step's.
     pub fn set_blends(&mut self, blends: crate::blend::Blends) {
         self.blends = blends;
+    }
+
+    /// Leaves `root` and everything in it out of what's drawn from the next
+    /// frame on, until the host says otherwise (`None` draws everything):
+    /// the player's own character while its follow camera is held inside
+    /// it (`character::Controllers::too_close_to_draw`). Its lights still
+    /// shine, so a lantern it carries doesn't go out; it casts no shadow
+    /// meanwhile. Nothing is unloaded, as streaming would: the kept draw
+    /// items stay, and the frame it's seen again costs nothing more.
+    pub fn set_unseen(&mut self, world: &World, root: Option<InstanceId>) {
+        self.unseen.clear();
+        let Some(root) = root else {
+            return;
+        };
+        let draws = |id: &InstanceId| world.get(*id).is_some_and(|i| !i.class().is_light());
+        self.unseen.extend(
+            std::iter::once(root)
+                .chain(world.descendants(root))
+                .filter(draws),
+        );
     }
 
     /// One that's thrown away after one frame, with nothing kept: there's

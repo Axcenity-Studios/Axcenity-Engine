@@ -1309,6 +1309,17 @@ impl App {
         }
     }
 
+    /// The player's character while the camera drawn is its own follow
+    /// camera and a wall holds it too close to draw the character (inside
+    /// its head, or right behind it): it's left out of the frame. Not when
+    /// scripts hold the camera or a headset is it.
+    fn unseen_character(&self) -> Option<InstanceId> {
+        if self.game_camera.scripted.is_some() || self.vr_head().is_some() {
+            return None;
+        }
+        self.sim.characters.too_close_to_draw(&self.sim.world)
+    }
+
     /// In a VR headset, in a game with a character: the wearer's head,
     /// which is then the game's camera (`vr-play`).
     fn vr_head(&self) -> Option<CameraState> {

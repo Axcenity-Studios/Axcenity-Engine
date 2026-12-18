@@ -283,6 +283,8 @@ impl HostIo for App {
         let camera = self.shown_camera();
         let seen_from = self.vr_ui_camera();
         self.terrain.set_blends(blends_to_draw(&self.sim));
+        let unseen = self.unseen_character();
+        self.terrain.set_unseen(&self.sim.world, unseen);
         let (mut draw_list, ui_layout) = axcenity_scene::build_draw_list_with_ui_interaction(
             &self.sim.world,
             &self.sim.assets,

@@ -301,6 +301,11 @@ impl DrawCache {
             if hiding && streaming.is_hidden(entry.id) {
                 continue;
             }
+            // What the host leaves out keeps its items for the frame it's
+            // seen again.
+            if !frame.unseen.is_empty() && frame.unseen.contains(&entry.id) {
+                continue;
+            }
             // Moving parts are drawn between physics steps, without
             // moving the items kept for them.
             let id = entry.id;

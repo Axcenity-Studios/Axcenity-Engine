@@ -323,3 +323,46 @@ fn a_camera_scripts_roll_tilts_the_picture_that_is_drawn() {
     assert!((lean - 10.0).abs() < 1e-2, "leans {lean} degrees");
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn the_character_is_left_out_only_while_its_own_camera_is_at_its_head() {
+    let (mut app, folder) = open("camera", None);
+    let size = (960, 540);
+    let character = axcenity_character::player_character(&app.sim.world).unwrap();
+    let controller = *app
+        .sim
+        .world
+        .get(character)
+        .unwrap()
+        .children()
+        .iter()
+        .find(|&&child| {
+            let class = app.sim.world.get(child).unwrap().class();
+            class.is_character_controller()
+        })
+        .unwrap();
+    // A camera kept a unit behind where it looks: at the back of the head.
+    for name in ["CameraMinZoomDistance", "CameraDistance"] {
+        app.sim
+            .world
+            .set_property(controller, name, Value::Number(1.0))
+            .unwrap();
+    }
+    // While the script's flyover holds the view the character is drawn,
+    // however close its own camera would be.
+    app.camera_frame(size);
+    assert!(app.game_camera.scripted.is_some());
+    assert_eq!(app.unseen_character(), None);
+    // Custom again, the camera is the character's own: it's left out.
+    app.fly_over(size);
+    assert_eq!(app.game_camera.scripted, None);
+    assert_eq!(app.unseen_character(), Some(character));
+    // Zoomed back out, it's drawn.
+    app.sim
+        .world
+        .set_property(controller, "CameraDistance", Value::Number(12.0))
+        .unwrap();
+    app.camera_frame(size);
+    assert_eq!(app.unseen_character(), None);
+    let _ = std::fs::remove_dir_all(&folder);
+}
