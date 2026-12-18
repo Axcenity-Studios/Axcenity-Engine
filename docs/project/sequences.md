@@ -63,7 +63,7 @@ An **environment preset** (`anim::environment::EnvironmentPreset`, `crates/anim/
 | SnowDay | 13 | 1 | 0.45, 0.4 | 0.8, 0.5, 0.8 0.82 0.88, 15 | Snow, 0.6 | 0 | 1 | 4, 0, 1.5 | −0.15 |
 | SnowNight | 19.3 | 1 | 0.45, 0.4 | 0.8, 0.5, 0.8 0.82 0.88, 15 | Snow, 0.6 | 0 | 1 | 4, 0, 1.5 | −0.15 |
 
-Each also sets `SnowThickness` 0.35. Evening and SnowNight are after sunset (the sun sets at 18 on the engine's equinox day): moonlit.
+Each also sets `SnowThickness` 0.3 (`SNOW_THICKNESS`; 0.35 until 2026-12-15): about 10 cm on open ground, so a cushion on a porch step stands a third to a half of its rise, as fresh snow on steps does in photographs (Wikimedia Commons, "Snow Steps - geograph.org.uk - 1651983"); at 0.35 the cushions on Paul's porch covered most of each step's front. Storm's values are unchanged: the rain under a roof's edge wets the ground evenly whatever the preset (`wet_patches`, [weather](../rendering/weather.md)). Evening and SnowNight are after sunset (the sun sets at 18 on the engine's equinox day): moonlit.
 
 **A project's own**: `assets/environments/<name>.environment.json` (`ENVIRONMENTS_FOLDER`, format 1, `to_json` and `from_json`), found by name before the built-ins (`find_preset`), so a file named `Storm` replaces the built-in Storm. A file that can't be read is an error, not the built-in. They're files, not Instances under Lighting, because a sequence names them and is a file in `assets/` too (both are packed by Build Game, shared in a Collaborate session and the same in every level), and because a file can leave a value out, which an Instance's properties can't. A new optional file doesn't change the project's format ([ADR-0016](../../wiki/Architecture/Architecture-Decisions/ADR-0016-Text-Project-Format-With-Migrations.md)).
 
