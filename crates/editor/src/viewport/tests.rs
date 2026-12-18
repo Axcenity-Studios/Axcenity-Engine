@@ -674,3 +674,19 @@ fn losing_the_focus_lets_a_dragged_part_go() {
     let (drag, _) = drag_frame(&ctx, &mut viewport, &world, vec![moved(120.0)], true);
     assert!(drag.grabbed.is_none() && viewport.drag.is_none());
 }
+
+#[test]
+fn a_renderer_still_being_made_is_looked_for_but_never_waited_on() {
+    let mut viewport = Viewport::new();
+    assert!(!viewport.renderer_on_its_way(), "none was asked for");
+    let thread = viewport.pretend_renderer_on_its_way();
+    // Each look returns at once while the thread is still at work.
+    let looked = Instant::now();
+    assert!(viewport.renderer_on_its_way());
+    assert!(viewport.renderer_on_its_way());
+    assert!(looked.elapsed() < std::time::Duration::from_secs(1));
+    // A thread that failed leaves the first frame to make one itself.
+    drop(thread);
+    assert!(!viewport.renderer_on_its_way());
+    assert!(viewport.making.is_none());
+}
