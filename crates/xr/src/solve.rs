@@ -274,6 +274,8 @@ const ELBOW_COST: f32 = 0.5;
 /// How much what keeps a finger out of the other hand may change in a
 /// frame, degrees.
 const CONTACT_EASE: f32 = 3.0;
+/// The most keeping the hands apart bends a finger joint, degrees.
+const CONTACT_MOST: f32 = 30.0;
 
 const NEEDED: [HumanBone; 8] = [
     HumanBone::Hips,
@@ -520,24 +522,34 @@ impl Solver {
                 // instead of flicking as the overlap comes and goes. Only
                 // when `pose` is the one the last frame left (live solving
                 // and takes carry it on); a fresh pose takes the push whole.
+                // (Compared by their dot: in f32 `angle_between` can't
+                // tell turns closer than about 0.07 degrees apart.)
                 let last = self.last_fingers.take_copy().filter(|(_, left)| {
                     left.len() == before.len()
                         && left
                             .iter()
                             .zip(&before)
-                            .all(|(a, b)| a.angle_between(*b) < 1e-3)
+                            .all(|(a, b)| a.dot(*b).abs() > 1.0 - 1e-5)
                 });
-                if let Some((last_tracked, last_left)) = last {
-                    for (i, &bone) in fingers.iter().enumerate() {
+                let most_push = CONTACT_MOST.to_radians();
+                for (i, &bone) in fingers.iter().enumerate() {
+                    // A finger pressed hard into the other hand bends only
+                    // so far out of it: past that it would fold the wrong
+                    // way, and a push that size flips from frame to frame.
+                    let mut wants = pose[bone].rotation * tracked[i].inverse();
+                    let push = wants.angle_between(Quat::IDENTITY);
+                    if push > most_push {
+                        wants = Quat::IDENTITY.slerp(wants, most_push / push);
+                    }
+                    if let Some((last_tracked, last_left)) = &last {
                         let was = last_left[i] * last_tracked[i].inverse();
-                        let wants = pose[bone].rotation * tracked[i].inverse();
                         let change = was.angle_between(wants);
                         let most = CONTACT_EASE.to_radians();
                         if change > most {
-                            let added = was.slerp(wants, most / change);
-                            pose[bone].rotation = (added * tracked[i]).normalize();
+                            wants = was.slerp(wants, most / change);
                         }
                     }
+                    pose[bone].rotation = (wants * tracked[i]).normalize();
                 }
                 let left = fingers.iter().map(|&bone| pose[bone].rotation).collect();
                 self.last_fingers.set(Some((tracked, left)));
