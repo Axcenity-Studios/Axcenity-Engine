@@ -1595,7 +1595,10 @@ fn leaf_cards_are_twisted_and_bowed_not_flat() {
             let normal = (p[1] - p[0]).cross(p[5] - p[0]).normalize_or_zero();
             let size = p[0].distance(p[3]).max(1e-4);
             // How far the tip row stands off the plane of the foot.
-            let off = (p[3] - p[0]).dot(normal).abs().max((p[2] - p[0]).dot(normal).abs());
+            let off = (p[3] - p[0])
+                .dot(normal)
+                .abs()
+                .max((p[2] - p[0]).dot(normal).abs());
             off > size * 0.05
         })
         .count();

@@ -1126,7 +1126,10 @@ fn the_human_bases_hands_and_feet_are_finer_and_its_skin_has_a_normal_map() {
             .find(|p| p.material.name == "Skin")
             .unwrap_or_else(|| panic!("{file} has a Skin"));
         let triangles = skin.indices.len() / 3;
-        assert!(triangles > 55_000, "{file}: the body has {triangles} triangles");
+        assert!(
+            triangles > 55_000,
+            "{file}: the body has {triangles} triangles"
+        );
         let normal = skin
             .material
             .normal_texture
@@ -1134,6 +1137,9 @@ fn the_human_bases_hands_and_feet_are_finer_and_its_skin_has_a_normal_map() {
             .unwrap_or_else(|| panic!("{file}: the skin has no normal map"));
         assert_eq!((normal.width, normal.height), (size, size), "{file}");
         assert!(!skin.material.normal_flip_green, "{file}");
-        assert!(!skin.tangents.is_empty(), "{file}: the skin has no tangents");
+        assert!(
+            !skin.tangents.is_empty(),
+            "{file}: the skin has no tangents"
+        );
     }
 }
