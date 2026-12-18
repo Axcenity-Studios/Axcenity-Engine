@@ -473,6 +473,95 @@ fn the_far_field_shelters_what_the_near_field_doesnt_reach() {
     );
 }
 
+/// Rain on terrain seen straight down, across the near weather field's
+/// edge (x = 0): the near field's cells have deep hollows, the far field's
+/// none. Returns each column's brightness, averaged over the middle rows.
+const WETNESS: f32 = 0.6;
+fn rain_across_the_near_fields_edge(renderer: &mut TextureRenderer) -> Vec<f32> {
+    // Hollows are the ground's: terrain's.
+    let mut list = terrain_ground_with(|_| [-1.0e9, 0.0, 0.0, 0.0]);
+    list.weather = Weather {
+        wetness: WETNESS,
+        ..Weather::default()
+    };
+    // The hollow's steps (0 to 63 of the deepest) in a cell's w, over 256.
+    let deep = 63.0 * 256.0;
+    let size = 16u32;
+    let far_size = 64u32;
+    list.weather_field = Some(std::sync::Arc::new(crate::WeatherField {
+        origin: [-16.0, -8.0],
+        cell_size: 1.0,
+        size,
+        cells: vec![[-1.0e9, 0.0, 0.0, deep]; (size * size) as usize],
+        prints: None,
+        far: Some(crate::WeatherFar {
+            origin: [-64.0, -64.0],
+            cell_size: 2.0,
+            size: far_size,
+            cells: std::sync::Arc::new(vec![
+                [-1.0e9, 0.0, 0.0, 0.0];
+                (far_size * far_size) as usize
+            ]),
+            key: 1,
+            version: 1,
+        }),
+        shelter: None,
+    }));
+    renderer.render(&list).unwrap();
+    let pixels = renderer.read_pixels();
+    (0..SIZE as usize)
+        .map(|x| {
+            let rows = 12..52usize;
+            let sum: u32 = rows
+                .clone()
+                .map(|y| {
+                    brightness(
+                        pixels[(y * SIZE as usize + x) * 4..][..4]
+                            .try_into()
+                            .unwrap(),
+                    )
+                })
+                .sum();
+            sum as f32 / rows.len() as f32
+        })
+        .collect()
+}
+
+/// Paul, 2026-12-14 (again): "a weird hard cutoff where the water is
+/// loading at a certain distance". Puddles and gathered water took the near
+/// weather field's hollows inside it and the far field's past it with
+/// nothing between, so the water changed in a line 32 units out that moved
+/// with the camera. They blend from one to the other toward the near
+/// field's edge, as its shelter and drifts do.
+#[test]
+fn rain_water_blends_across_the_near_fields_edge_and_doesnt_end_in_a_line() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    without_screen_reflections(&mut renderer);
+    let columns = rain_across_the_near_fields_edge(&mut renderer);
+    let side = |range: std::ops::Range<usize>| {
+        range.clone().map(|x| columns[x]).sum::<f32>() / range.len() as f32
+    };
+    // Well inside the near field (x < -4) and well past it (x > 4).
+    let (near, far) = (side(2..14), side(50..62));
+    let whole = (near - far).abs();
+    assert!(
+        whole > 8.0,
+        "the hollows gather water: near {near}, far {far}"
+    );
+    let steepest = columns[8..56]
+        .windows(2)
+        .map(|w| (w[1] - w[0]).abs())
+        .fold(0.0f32, f32::max);
+    assert!(
+        steepest < whole * 0.3,
+        "no step at the edge: {steepest} between neighbouring columns of a change of {whole} ({columns:?})"
+    );
+}
+
 /// A dark floor seen straight down, 16 units across, under snow, with a
 /// weather field whose cells west of x = 0 are under a whole canopy (the
 /// field's channel 1 at `CANOPY_CODE`) and east of it open.
