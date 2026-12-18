@@ -684,6 +684,29 @@ fn ivy_sheet_whitened(
     ground: Option<f32>,
     hangs: bool,
 ) -> f32 {
+    let mean = |levels: Vec<f32>| levels.iter().sum::<f32>() / levels.len() as f32;
+    let snowy = mean(ivy_sheet_levels(
+        renderer, BESIDE, facing, key, ground, hangs, 1.0,
+    ));
+    snowy
+        / mean(ivy_sheet_levels(
+            renderer, BESIDE, facing, key, ground, hangs, 0.0,
+        ))
+        .max(1e-4)
+}
+
+/// [`ivy_sheet_whitened`]'s sheet under `snow`, seen from `eye`: the blue
+/// (linear) of each pixel over its upper part.
+#[allow(clippy::too_many_arguments)]
+fn ivy_sheet_levels(
+    renderer: &mut TextureRenderer,
+    eye: Vec3,
+    facing: Vec3,
+    key: u64,
+    ground: Option<f32>,
+    hangs: bool,
+    snow: f32,
+) -> Vec<f32> {
     let mut sheet = Cards::empty(key);
     let normal = facing.normalize();
     let across = normal.cross(Vec3::Y).normalize_or(Vec3::X) * 0.03;
@@ -706,8 +729,11 @@ fn ivy_sheet_whitened(
             );
         }
     }
+    // Cut out, as ivy's leaf cards are: a solid card would take the snow
+    // as a slab (`item_vertex`), not as a leaf.
     let material = Material {
         glossy_leaf: true,
+        alpha_cutoff: 0.5,
         ..leaf(0.42)
     };
     let mut item = thing(
@@ -720,7 +746,7 @@ fn ivy_sheet_whitened(
         item.sway = Some(crate::Sway::hanging(CROWN.y + 3.0, 6.0, 0.3, 0.0));
     }
     let mut upper = |snow: f32| {
-        let mut list = overcast(vec![item.clone()], BESIDE, CROWN);
+        let mut list = overcast(vec![item.clone()], eye, CROWN);
         list.weather = crate::Weather {
             snow,
             snow_thickness: 1.0,
@@ -741,18 +767,65 @@ fn ivy_sheet_whitened(
         renderer.render(&list).unwrap();
         let pixels = renderer.read_pixels();
         let (cx, cy) = on_screen(&list, CROWN + Vec3::new(0.0, 2.0, 0.0));
-        let (mut sum, mut count) = (0.0, 0.0);
+        let mut levels = Vec::new();
         for y in cy - 6..=cy + 6 {
             for x in cx - 20..=cx + 20 {
                 let level = f32::from(pixels[(y * SIZE as usize + x) * 4 + 2]) / 255.0;
-                sum += linear_color([level; 3]).x;
-                count += 1.0;
+                levels.push(linear_color([level; 3]).x);
             }
         }
-        sum / count
+        levels
     };
-    let snowy = upper(1.0);
-    snowy / upper(0.0).max(1e-4)
+    upper(snow)
+}
+
+/// Snow on ivy lies in clumps, not as whole leaves turned white: on a sheet
+/// of leaves tipped up under full snow, part of what's seen is snow and
+/// part is still leaf, and a leaf tipped halfway to the side holds much
+/// less than one facing up. Paul's snowy pickup (2026-12-14): every leaf
+/// facing up a little was a flat white cut-out, "snow accumulating at a
+/// weird angle and looking messy".
+#[test]
+fn snow_on_ivy_lies_in_clumps_on_the_leaves_that_face_up() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    renderer.set_graphics(&GraphicsSettings {
+        anti_aliasing: Some(AntiAliasing::Off),
+        ambient_occlusion: Some(AmbientOcclusion::Off),
+        contact_shadows: Some(false),
+        ..msaa_preset(Quality::High)
+    });
+    // From above and in front, where leaves facing up and leaves tipped to
+    // the side both show their faces whole.
+    let above = CROWN + Vec3::new(0.0, 10.0, 8.0);
+    let mut levels = |facing: Vec3, key: u64, snow: f32| {
+        ivy_sheet_levels(&mut renderer, above, facing, key, None, false, snow)
+    };
+    let mean = |levels: &[f32]| levels.iter().sum::<f32>() / levels.len() as f32;
+    let up = Vec3::new(0.0, 1.0, 0.3);
+    let bare = levels(up, 0x1f_5e11, 0.0);
+    let snowy = levels(up, 0x1f_5e11, 1.0);
+    // A pixel is snow where it's several times the bare leaf's blue.
+    let white = snowy
+        .iter()
+        .filter(|&&level| level > 4.0 * mean(&bare))
+        .count() as f32
+        / snowy.len() as f32;
+    let facing_up = mean(&snowy) / mean(&bare);
+    let side = Vec3::new(0.0, 1.0, 1.0);
+    let tipped = mean(&levels(side, 0x1f_5e12, 1.0)) / mean(&levels(side, 0x1f_5e12, 0.0));
+    eprintln!("ivy: white share {white}, whitened up {facing_up}x, tipped 45 degrees {tipped}x");
+    assert!(
+        white > 0.2 && white < 0.8,
+        "snow lies on the leaves in clumps, leaf between: {white} of it white"
+    );
+    assert!(
+        tipped < 0.5 * facing_up,
+        "a leaf tipped halfway holds much less: {tipped}x against {facing_up}x"
+    );
 }
 
 /// Snow on ivy lies by how each leaf faces, not as on the top of a bush, and

@@ -1256,6 +1256,17 @@ const LEAF_SNOW_LIFT: f32 = 0.45;
 // How much less snow a low plant's leaves hold (grass, ferns: thin leaves
 // that bend under it), as a share of what a crown's hold.
 const LEAF_SNOW_LOW: f32 = 0.5;
+// Snow on clinging and hanging leaves (ivy; `ivy_snow_lie`): how steeply a
+// leaf's facing counts (its height raised to this power, so a leaf tipped
+// 30 degrees from up still holds its clumps whole and one at 45 about
+// half as much), the size in units
+// of the clumps it lies in, and how much less up a leaf counts between
+// them (where none lies).
+const IVY_SNOW_STEEP: f32 = 1.4;
+const IVY_SNOW_CLUMP: f32 = 0.07;
+const IVY_SNOW_BARE: f32 = 0.45;
+// The distances in units over which the clumps blend to their average.
+const IVY_SNOW_FAR: vec2<f32> = vec2<f32>(10.0, 30.0);
 // How far a low plant's leaves face up for the light, whichever way their
 // cards face (added to the bent normal before it's made unit length), and
 // the heights in units between which that fades out: grass and low brush
@@ -1408,6 +1419,31 @@ fn leaf_tone(unflipped_normal: vec3<f32>, world_position: vec3<f32>, base_color:
     return base_color * tint * (1.0 + LEAF_TONE_VARIATION * tone) * (1.0 + plant_tone);
 }
 
+// The way snow lies on a clinging or hanging leaf facing `normal` at
+// `world_position`: its own facing, but steeper (`IVY_SNOW_STEEP`), and
+// steeper still between clumps a few centimetres across, so a leaf tipped
+// up carries snow in soft clumps with leaf between, as snow caught in ivy
+// does, not a whole leaf turned white with the card's hard outline (Paul's
+// snowy pickup, 2026-12-14: "snow accumulating at a weird angle and
+// looking messy"). The clumps are fixed in the world, not on the leaf, so
+// a swaying leaf moves under them a little; at this size it reads as the
+// snow shifting.
+fn ivy_snow_lie(normal: vec3<f32>, world_position: vec3<f32>) -> vec3<f32> {
+    let at = world_position / IVY_SNOW_CLUMP;
+    let clump = 0.5 * cloud_noise2(vec2<f32>(at.x + 0.6 * at.z, at.y) + 17.0)
+        + 0.5 * cloud_noise2(vec2<f32>(at.z - 0.6 * at.x, at.y * 1.3) + 43.0);
+    // Far off the clumps are smaller than a pixel and would shimmer: there
+    // their average holds.
+    let far = smoothstep(IVY_SNOW_FAR.x, IVY_SNOW_FAR.y,
+        distance(frame.camera_position.xyz, world_position));
+    let held = mix(mix(IVY_SNOW_BARE, 1.0, smoothstep(0.34, 0.58, clump)),
+        0.5 * (1.0 + IVY_SNOW_BARE), far);
+    let up = pow(max(normal.y, 0.0), IVY_SNOW_STEEP) * held;
+    let level = normal.xz / max(length(normal.xz), 1e-4);
+    let side = sqrt(max(1.0 - up * up, 0.0));
+    return vec3<f32>(level.x * side, up, level.y * side);
+}
+
 // A leaf's light: reflected, and come through it from behind.
 fn lit_leaf(
     in: VertexOut,
@@ -1464,8 +1500,11 @@ fn lit_leaf(
     // flat white cut-outs of leaves.
     let clings = glossy_leaf || in.hangs > 0.5;
     let crowned = select(1.0, 0.0, clings);
-    let lie = normalize(mix(shaded.normal, canopy.normal, LEAF_SNOW_CROWN * crowned)
+    var lie = normalize(mix(shaded.normal, canopy.normal, LEAF_SNOW_CROWN * crowned)
         + vec3<f32>(0.0, LEAF_SNOW_LIFT * canopy.openness * crowned, 0.0));
+    if clings {
+        lie = ivy_snow_lie(lie, in.world_position);
+    }
     var weather = weathered_lying(in.world_position, lie, false, false, true, -1.0, bent,
         base_color, metalness, rough);
     // Little snow clings to a blade of grass or a low plant's thin leaves:
