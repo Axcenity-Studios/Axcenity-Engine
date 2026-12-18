@@ -91,6 +91,7 @@ fn the_built_in_presets_are_whole_valid_and_as_documented() {
         let snow = preset(snowy);
         assert_eq!(snow.number(Weather, "SnowCover"), Some(1.0));
         assert_eq!(snow.number(Weather, "Intensity"), Some(0.6));
+        assert_eq!(snow.number(Weather, "SnowThickness"), Some(0.3));
         assert_eq!(
             snow.get(Weather, "Precipitation").unwrap().as_choice(),
             Some("Snow")

@@ -526,6 +526,9 @@ fn described(value: &PresetValue) -> String {
     }
 }
 
+/// The snow's thickness every built-in preset sets (`built_in`).
+const SNOW_THICKNESS: f64 = 0.3;
+
 /// The built-in preset called `name` (any case), if there is one.
 pub fn built_in(name: &str) -> Option<EnvironmentPreset> {
     use EnvironmentTarget::{Atmosphere, Clouds, ColorCorrection, Lighting, Weather, Workspace};
@@ -639,7 +642,13 @@ pub fn built_in(name: &str) -> Option<EnvironmentPreset> {
     preset.set(Weather, "Intensity", number(look.falling.1));
     preset.set(Weather, "Wetness", number(look.wetness));
     preset.set(Weather, "SnowCover", number(look.snow_cover));
-    preset.set(Weather, "SnowThickness", number(0.35));
+    // How deep the snow lies: 0.3 units (about 10 cm) on open ground, so
+    // a cushion on a porch step (0.7 of it, `SNOW_CAP_DEPTH`) stands about
+    // a third to a half of a step's rise, as fresh snow on steps does in
+    // photographs (Wikimedia Commons, "Snow Steps - geograph.org.uk -
+    // 1651983"). 0.35 until 2026-12-15: on Paul's porch the cushions
+    // covered most of each step's front.
+    preset.set(Weather, "SnowThickness", number(SNOW_THICKNESS));
     preset.set(ColorCorrection, "Saturation", number(look.saturation));
     preset.set(Workspace, "GlobalWind", PresetValue::Triple(look.wind));
     Some(preset)

@@ -83,7 +83,7 @@ fn reflect_hit_snow(position: vec3<f32>, n: vec3<f32>, color: vec3<f32>) -> vec3
     let up = n.y;
     let share = weather_sample(position).z;
     let lying = snow_lying(position.xz, up, cover)
-        * weather_patches(position.xz, min(share, 1.0), SNOW_PATCH_EDGE);
+        * snow_patches(position.xz, min(share, 1.0));
     return mix(color, SNOW_COLOR, lying);
 }
 
