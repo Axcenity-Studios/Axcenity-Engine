@@ -794,8 +794,11 @@ pub struct Viewport {
     /// Made on the first frame, once eframe has set up the GPU.
     target: Option<Target>,
     /// The renderer being made on a thread while a project opens (see
-    /// [`Self::make_renderer_in_background`]), taken on the first frame.
+    /// [`Self::make_renderer_in_background`]). Never waited on: each frame
+    /// looks whether it has come ([`Self::renderer_on_its_way`]).
     making: Option<std::sync::mpsc::Receiver<TextureRenderer>>,
+    /// The renderer that thread made, until a frame draws with it.
+    made: Option<TextureRenderer>,
     /// While a project opens behind the loading screen: every mesh and
     /// texture in its world is sent to the GPU, not only what's in view
     /// (see `app/session.rs`).
@@ -926,18 +929,32 @@ impl Viewport {
     /// yet: setting up its pipelines takes a second or more on some cards,
     /// which would otherwise freeze the first frame that draws the scene.
     /// Called while a project loads, so it's ready when the project opens.
-    pub fn make_renderer_in_background(&mut self, render_state: &RenderState) {
-        if self.target.is_some() || self.making.is_some() {
+    /// `graphics` are the settings it will draw with: set here, on the
+    /// thread too, since a different anti-aliasing would make the first
+    /// frame build every pipeline again (as long as making them did).
+    pub fn make_renderer_in_background(
+        &mut self,
+        render_state: &RenderState,
+        graphics: &axcenity_render::GraphicsSettings,
+    ) {
+        if self.target.is_some() || self.making.is_some() || self.made.is_some() {
             return;
         }
         let (sender, receiver) = std::sync::mpsc::channel();
         let device = render_state.device.clone();
         let queue = render_state.queue.clone();
+        let graphics = if self.rays_hidden {
+            graphics.without_ray_traced_effects()
+        } else {
+            graphics.clone()
+        };
         // The size is a stand-in: the first frame resizes it to the panel.
         let spawned = std::thread::Builder::new()
             .name("viewport renderer".to_owned())
             .spawn(move || {
-                let _ = sender.send(TextureRenderer::new(&device, &queue, 640, 360));
+                let mut renderer = TextureRenderer::new(&device, &queue, 640, 360);
+                renderer.set_graphics(&graphics);
+                let _ = sender.send(renderer);
             });
         if spawned.is_ok() {
             self.making = Some(receiver);
@@ -950,12 +967,47 @@ impl Viewport {
     /// scene too. The next frame that draws the scene makes it again.
     pub fn release_renderer(&mut self, render_state: &RenderState) {
         self.making = None;
+        self.made = None;
         if let Some(target) = self.target.take() {
             render_state
                 .renderer
                 .write()
                 .free_texture(&target.texture_id);
         }
+    }
+
+    /// Whether the renderer is still being made on its thread. Setting up
+    /// its pipelines can take many seconds (a first run, or a new driver,
+    /// with nothing in the pipeline cache): the window keeps drawing the
+    /// loading screen meanwhile, rather than freezing on a blank window
+    /// (Linux then offers to force quit it). Looks whether it has come.
+    pub fn renderer_on_its_way(&mut self) -> bool {
+        let Some(receiver) = &self.making else {
+            return false;
+        };
+        match receiver.try_recv() {
+            Ok(renderer) => {
+                self.made = Some(renderer);
+                self.making = None;
+                false
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => true,
+            // The thread failed: the first frame that draws makes one.
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.making = None;
+                false
+            }
+        }
+    }
+
+    /// A renderer on its way from a thread that hasn't sent it yet; it
+    /// fails when the returned sender is dropped unsent. For tests that
+    /// need no GPU.
+    #[cfg(test)]
+    pub fn pretend_renderer_on_its_way(&mut self) -> std::sync::mpsc::Sender<TextureRenderer> {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        self.making = Some(receiver);
+        sender
     }
 
     /// How many meshes and textures are still on their way to the GPU.
@@ -973,6 +1025,7 @@ impl Viewport {
             looking: false,
             target: None,
             making: None,
+            made: None,
             opening: false,
             speed_changed_at: None,
             drag: None,
@@ -1339,6 +1392,24 @@ impl Viewport {
         let size = ui.available_size();
         let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
         self.last_rect = rect;
+        // The renderer made while the project loaded isn't here yet: say
+        // so (the loading screen covers this while it's up), never wait
+        // for it, so the window keeps answering.
+        if self.target.is_none() && self.renderer_on_its_way() {
+            let palette = theme::palette(ui.ctx());
+            let painter = ui.painter_at(rect);
+            painter.rect_filled(rect, 0, palette.app_bg);
+            painter.text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                "Setting up the Scene View's shaders…",
+                egui::FontId::proportional(14.0),
+                palette.text_secondary,
+            );
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(50));
+            return ViewportOutput::default();
+        }
         let pixels_per_point = ui.ctx().pixels_per_point();
         let pointer = ui.input(|input| input.pointer.latest_pos());
         let pointer_pixels = pointer
@@ -1616,15 +1687,13 @@ impl Viewport {
             widget_values.extend(released.value);
         }
         let text_box = clicked_ui(axcenity_ui::UiLayout::hit_text_box).flatten();
-        let making = self.making.take();
+        let made = self.made.take();
         let target = self.target.get_or_insert_with(|| {
-            // Made on a thread while the project loaded, if it was: waits
-            // for the rest of it (the thread failing makes one here).
-            let renderer = making
-                .and_then(|receiver| receiver.recv().ok())
-                .unwrap_or_else(|| {
-                    TextureRenderer::new(&render_state.device, &render_state.queue, width, height)
-                });
+            // Made on a thread while the project loaded, if it was (`show`
+            // draws nothing until it's come), or made here.
+            let renderer = made.unwrap_or_else(|| {
+                TextureRenderer::new(&render_state.device, &render_state.queue, width, height)
+            });
             let texture_id = render_state.renderer.write().register_native_texture(
                 &render_state.device,
                 renderer.view(),
