@@ -1,6 +1,8 @@
 use glam::Vec3;
 
+use super::grow;
 use super::recipe::{BranchLevel, Curve, Preset, TREE_FORMAT, TreeRecipe};
+use super::skeleton::Stem;
 use super::{generate, mesher};
 
 fn every_preset() -> impl Iterator<Item = TreeRecipe> {
@@ -898,9 +900,15 @@ fn a_dead_tree_ends_in_weathered_splinters_and_snags() {
             assert_eq!(*w, 0.0);
         }
     }
-    // A living oak has no splinters.
+    // A living oak's only broken ends are the stumps of limbs it lost,
+    // on its trunk.
     let oak = generate(&TreeRecipe::preset(Preset::Oak), 0);
-    assert!(oak.skeleton.stems.iter().all(|stem| !stem.broken));
+    assert!(
+        oak.skeleton
+            .stems
+            .iter()
+            .all(|stem| !stem.broken || stem.parent.map(|p| p.0) == Some(0))
+    );
 }
 
 #[test]
@@ -1521,4 +1529,75 @@ fn a_grown_trees_leaves_are_on_its_thin_outer_limbs() {
     // None down on the trunk or the big limbs' inner parts.
     let crown = recipe.growth.crown_base * recipe.trunk.length;
     assert!(tree.leaf_anchors.iter().all(|a| a.position.y > crown * 0.5));
+}
+
+/// The thickest limb growing on a tree's trunk, as a share of the
+/// trunk's radius.
+fn thickest_limb(recipe: &TreeRecipe, variant: u32) -> f32 {
+    grow::grow(recipe, variant)
+        .stems
+        .iter()
+        .filter(|stem| stem.level == 1 && !stem.broken)
+        .map(|stem| stem.radii[0] / recipe.trunk.radius)
+        .fold(0.0, f32::max)
+}
+
+#[test]
+fn a_broadleaf_with_a_few_main_limbs_parts_into_stout_limbs_not_a_brush() {
+    for preset in [Preset::Oak, Preset::Maple, Preset::Willow] {
+        let recipe = TreeRecipe::preset(preset);
+        assert!(recipe.growth.scaffolds > 0 && recipe.growth.sprouting > 0);
+        // The same tree with shoots from anywhere on the trunk, at any age.
+        let mut brush = recipe.clone();
+        brush.growth.scaffolds = 0;
+        brush.growth.sprouting = 0;
+        for variant in 0..3 {
+            let main = thickest_limb(&recipe, variant);
+            let without = thickest_limb(&brush, variant);
+            assert!(
+                main > 0.4 && main > without,
+                "{} {variant}: thickest limb {main} of the trunk, {without} without main limbs",
+                recipe.name
+            );
+        }
+    }
+}
+
+#[test]
+fn a_broadleaf_keeps_short_stout_stumps_of_lost_limbs() {
+    let recipe = TreeRecipe::preset(Preset::Oak);
+    let tree = grow::grow(&recipe, 0);
+    let stems = &tree.stems;
+    let stubs: Vec<&Stem> = stems.iter().filter(|stem| stem.broken).collect();
+    assert_eq!(stubs.len(), recipe.growth.stubs as usize);
+    for stub in stubs {
+        let (_, _, trunk) = stems[0].at(stub.parent.unwrap().1);
+        assert!(stub.radii[0] > trunk * 0.15, "{} on {trunk}", stub.radii[0]);
+        assert!(
+            stub.length() < trunk * 3.0,
+            "{} long on {trunk}",
+            stub.length()
+        );
+    }
+}
+
+#[test]
+fn leaf_cards_are_twisted_and_bowed_not_flat() {
+    let tree = generate(&TreeRecipe::preset(Preset::Oak), 0);
+    let leaves = &tree.full().leaves;
+    // A full-detail card is six corners: foot, middle and tip rows.
+    let cards: Vec<&[[f32; 3]]> = leaves.positions.chunks_exact(6).take(200).collect();
+    assert!(cards.len() == 200, "{} cards", cards.len());
+    let bent = cards
+        .iter()
+        .filter(|card| {
+            let p: Vec<Vec3> = card.iter().map(|&c| Vec3::from(c)).collect();
+            let normal = (p[1] - p[0]).cross(p[5] - p[0]).normalize_or_zero();
+            let size = p[0].distance(p[3]).max(1e-4);
+            // How far the tip row stands off the plane of the foot.
+            let off = (p[3] - p[0]).dot(normal).abs().max((p[2] - p[0]).dot(normal).abs());
+            off > size * 0.05
+        })
+        .count();
+    assert!(bent > 150, "only {bent} of 200 cards are bent");
 }

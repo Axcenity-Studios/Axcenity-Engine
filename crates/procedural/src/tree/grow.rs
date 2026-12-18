@@ -14,6 +14,13 @@
 //! (Leonardo's rule), the zig-zag of the steps is smoothed out, and fine
 //! twigs are set along the outer shoots.
 //!
+//! A broadleaf's trunk can leave its crown to a few main limbs
+//! ([`Growth::scaffolds`]) and end in a fork of two or three, and a shoot
+//! puts out side shoots only for its first few steps
+//! ([`Growth::sprouting`]), so limbs fork on out near their ends instead
+//! of old limbs sprouting long thin shoots deep in the crown. A crooked
+//! limb keeps its bend for a while and then turns at an elbow.
+//!
 //! A conifer is grown the same way with its buds in tiers
 //! ([`Growth::tiers`]): flat, uneven plates up the trunk, which stays the
 //! leader to its top, with dead stubs left under the crown
@@ -41,6 +48,15 @@ const ALONG: f32 = 0.1;
 /// close to another shoot of the same point it may not grow.
 const LEAST_FORK: f32 = 40.0;
 const CROWDED: f32 = 24.0;
+
+/// The most a tip turns in one step (degrees), where shoots sprout only
+/// while young ([`Growth::sprouting`]).
+const TIP_TURN: f32 = 22.0;
+
+/// How often a crooked limb's tip takes a new bend, a step, and how
+/// strong the most crooked limbs' bends are next to their buds' pull.
+const ELBOWS: f32 = 0.12;
+const BEND: f32 = 1.0;
 
 /// How much of a tier's height its buds fill; the rest is the open air
 /// between two whorls of boughs.
@@ -76,6 +92,12 @@ struct Node {
     /// The bare trunk's own shape here (root flare, buttress skirt), a
     /// factor on the radius.
     shape: f32,
+    /// The step it grew in (0 for the trunk's).
+    born: u32,
+    /// Which way its limb is bent here, kept from shoot to shoot until a
+    /// new one is drawn: so a crooked limb runs straight a while, then
+    /// turns at an elbow, as an oak's do.
+    bend: Vec3,
 }
 
 /// The crown's shape: how far a point is from its middle, 1 on its
@@ -164,11 +186,19 @@ impl Grid {
             .push(index as u32);
     }
 
-    /// The nearest node to `point` within `reach` (not more than a cell),
-    /// and how far it is.
-    fn nearest(&self, nodes: &[Node], point: Vec3, reach: f32) -> Option<(usize, f32)> {
+    /// The nearest node to `point` within `reach` (not more than a cell)
+    /// that `may_grow`, and how far it is; and how far the nearest node of
+    /// any is.
+    fn nearest(
+        &self,
+        nodes: &[Node],
+        point: Vec3,
+        reach: f32,
+        may_grow: impl Fn(&Node, Vec3) -> bool,
+    ) -> (Option<(usize, f32)>, f32) {
         let key = self.key(point);
         let mut best: Option<(usize, f32)> = None;
+        let mut any = f32::INFINITY;
         for dx in -1..=1 {
             for dy in -1..=1 {
                 for dz in -1..=1 {
@@ -176,15 +206,20 @@ impl Grid {
                         continue;
                     };
                     for &index in list {
-                        let distance = nodes[index as usize].position.distance(point);
-                        if distance <= reach && best.is_none_or(|(_, d)| distance < d) {
+                        let node = &nodes[index as usize];
+                        let distance = node.position.distance(point);
+                        any = any.min(distance);
+                        if distance <= reach
+                            && best.is_none_or(|(_, d)| distance < d)
+                            && may_grow(node, point)
+                        {
                             best = Some((index as usize, distance));
                         }
                     }
                 }
             }
         }
-        best
+        (best, any)
     }
 }
 
@@ -263,8 +298,14 @@ fn trunk(
     };
     let sink = trunk.sink.max(0.0);
     let crown = envelope.bottom;
-    // The leader runs on up into the crown as one trunk.
-    let top = (crown + growth.leader.clamp(0.0, 1.0) * (envelope.top - crown))
+    // The leader runs on up into the crown as one trunk; one with a few
+    // main limbs forks higher or lower, tree by tree.
+    let forks_at = if growth.scaffolds > 0 {
+        Rng::new(seed ^ 0x70F0_0000_0000_0000, 0).range(0.65, 1.35)
+    } else {
+        1.0
+    };
+    let top = (crown + growth.leader.clamp(0.0, 1.0) * forks_at * (envelope.top - crown))
         .clamp(crown.max(0.3), length * 0.98);
     let base_top = recipe.mesh.base_height.min(top * 0.8);
     let mut heights = Vec::new();
@@ -282,6 +323,7 @@ fn trunk(
     // The root flare is over within the bare trunk's lower third, however
     // low the crown starts, so a short trunk isn't a cone.
     let flare_height = trunk.flare_height.max(0.1).min((crown * 0.3).max(0.3));
+    let scaffolds = scaffold_heights(growth, crown, top, step, seed);
     let nodes = heights
         .iter()
         .enumerate()
@@ -301,8 +343,12 @@ fn trunk(
                 } else {
                     Vec::new()
                 },
-                // Shoots grow from the trunk within the crown.
-                growing: h >= crown - step * 0.5,
+                // Shoots grow from the trunk within the crown (only where
+                // its main limbs leave it, when it has a few).
+                growing: h >= crown - step * 0.5
+                    && (scaffolds.is_empty()
+                        || k + 1 == heights.len()
+                        || scaffolds.iter().any(|&s| (s - h).abs() < step * 0.5)),
                 area: 0.0,
                 wood: 0.0,
                 gone: false,
@@ -312,10 +358,36 @@ fn trunk(
                 leader: growth.tiers > 0,
                 // A bare trunk narrows a little on its way up.
                 shape: flare * skirt * (1.0 + 0.14 * (1.0 - (h / top).clamp(0.0, 1.0))),
+                born: 0,
+                bend: Vec3::ZERO,
             }
         })
         .collect();
     (nodes, base_end)
+}
+
+/// Where on the trunk its [`Growth::scaffolds`] main limbs leave it,
+/// between the crown's bottom and the trunk's top: about evenly spaced up
+/// it, each a little off by the seed, and one more or fewer by it (none,
+/// when it has no few).
+fn scaffold_heights(growth: &Growth, crown: f32, top: f32, step: f32, seed: u64) -> Vec<f32> {
+    if growth.scaffolds == 0 {
+        return Vec::new();
+    }
+    let mut rng = Rng::new(seed ^ 0x5CAF_F01D_0000_0000, 0);
+    // One more or fewer, tree by tree.
+    let count = (growth.scaffolds.min(12) as usize + rng.below(3))
+        .saturating_sub(1)
+        .max(1);
+    let span = (top - crown).max(step);
+    let gap = span / count as f32;
+    (0..count)
+        .map(|k| {
+            let h = crown + gap * (k as f32 + rng.range(0.15, 0.85));
+            // On a node: the trunk has one a step.
+            h.min(top - step)
+        })
+        .collect()
 }
 
 /// The buds the limbs grow toward: spread through the crown, left out in
@@ -428,7 +500,27 @@ fn colonize(
     // pulls at it.
     let trunk_top = nodes.len() - 1;
     let upright = growth.tiers > 0;
-    for _ in 0..MAX_STEPS {
+    let sprouting = growth.sprouting;
+    let one_limb_each = growth.scaffolds > 0;
+    // A tip grows toward the buds ahead of it (it can't turn back); a
+    // shoot behind one puts out side shoots for its first few steps only.
+    let may_grow = |node: &Node, bud: Vec3, now: u32| {
+        if sprouting == 0 {
+            return true;
+        }
+        if node.children.is_empty() {
+            (bud - node.position).dot(node.direction) > 0.0
+        } else if one_limb_each && node.shape > 0.0 {
+            // Each of a trunk's few main limbs is one limb.
+            node.children.len() < 2
+        } else {
+            now - node.born <= sprouting
+        }
+    };
+    if growth.scaffolds > 0 && !upright {
+        fork_top(nodes, trunk_top, step, envelope.seed, &mut grid);
+    }
+    for now in 0..MAX_STEPS as u32 {
         if buds.is_empty() || nodes.len() >= MAX_NODES {
             break;
         }
@@ -437,23 +529,25 @@ fn colonize(
         // (the sum of the ways to its buds, how many, the way to its
         // nearest bud and how far that is)
         let mut pulls: HashMap<usize, (Vec3, u32, Vec3, f32)> = HashMap::new();
-        buds.retain(|&bud| match grid.nearest(nodes, bud, reach) {
-            Some((_, distance)) if distance < kill => false,
-            Some((index, distance)) => {
-                let way = (bud - nodes[index].position).normalize_or_zero();
-                let pull = pulls
-                    .entry(index)
-                    .or_insert((Vec3::ZERO, 0, way, f32::INFINITY));
-                pull.0 += way;
-                pull.1 += 1;
-                if distance < pull.3 {
-                    pull.2 = way;
-                    pull.3 = distance;
+        buds.retain(
+            |&bud| match grid.nearest(nodes, bud, reach, |n, b| may_grow(n, b, now)) {
+                (_, any) if any < kill => false,
+                (Some((index, distance)), _) => {
+                    let way = (bud - nodes[index].position).normalize_or_zero();
+                    let pull = pulls
+                        .entry(index)
+                        .or_insert((Vec3::ZERO, 0, way, f32::INFINITY));
+                    pull.0 += way;
+                    pull.1 += 1;
+                    if distance < pull.3 {
+                        pull.2 = way;
+                        pull.3 = distance;
+                    }
+                    true
                 }
-                true
-            }
-            None => true,
-        });
+                (None, _) => true,
+            },
+        );
         if pulls.is_empty() {
             break;
         }
@@ -483,18 +577,22 @@ fn colonize(
             } else {
                 0.0
             };
-            // Bent this way and that as it goes: a smooth field over the
-            // crown, so a limb's bends are its own and last a while.
+            // Bent this way and that as it goes: a tip keeps its limb's
+            // bend for a few steps, then (now and then) takes a new one,
+            // an elbow; a side shoot strikes out with one of its own.
             let crooked = growth.crooked.clamp(0.0, 1.0);
-            let bend = if crooked > 0.0 {
-                let at = node.position / (step * 7.0);
-                Vec3::new(
-                    value_noise(at, envelope.seed ^ 0xC100) - 0.5,
-                    value_noise(at, envelope.seed ^ 0xC200) - 0.5,
-                    value_noise(at, envelope.seed ^ 0xC300) - 0.5,
-                ) * (crooked * 3.0)
-            } else {
+            let new_shoot = nodes.len();
+            let mut draw = Rng::new(envelope.seed ^ 0xE1B0_0000_0000_0000, new_shoot as u64);
+            let bend = if crooked <= 0.0 {
                 Vec3::ZERO
+            } else if tip && node.bend != Vec3::ZERO && draw.unit() > ELBOWS {
+                node.bend
+            } else {
+                let around = draw.range(0.0, std::f32::consts::TAU);
+                let height = draw.range(-1.0, 1.0);
+                let flat = (1.0 - height * height).sqrt();
+                Vec3::new(flat * around.cos(), height, flat * around.sin())
+                    * (crooked * draw.range(0.4, 1.0) * BEND)
             };
             let leads = upright && tip && (index == trunk_top || node.leader);
             let direction = if leads {
@@ -509,9 +607,15 @@ fn colonize(
                 .normalize_or(pull)
             };
             // A side shoot leaves its limb at an angle, and not where
-            // another already grows: none hugs the limb it's on.
+            // another already grows: none hugs the limb it's on. A young
+            // shoot's tip turns only a little a step, so it never curls
+            // back on itself.
             let direction = if tip {
-                direction
+                if sprouting > 0 && !leads {
+                    turned_at_most(node.direction, direction, TIP_TURN.to_radians())
+                } else {
+                    direction
+                }
             } else {
                 let along = direction.dot(node.direction);
                 let across = (direction - node.direction * along).normalize_or_zero();
@@ -554,6 +658,8 @@ fn colonize(
                 snapped: false,
                 leader: leads,
                 shape: 0.0,
+                born: now + 1,
+                bend,
             });
             grid.add(new, position);
             grew = true;
@@ -561,6 +667,42 @@ fn colonize(
         if !grew {
             break;
         }
+    }
+}
+
+/// A trunk with a few main limbs ends in a fork of two or three as
+/// stout as each other (which, by the seed), leaning out from its top
+/// each its own way, instead of carrying on as one leader.
+fn fork_top(nodes: &mut Vec<Node>, top: usize, step: f32, seed: u64, grid: &mut Grid) {
+    let mut rng = Rng::new(seed ^ 0xF0F4_0000_0000_0000, 0);
+    let arms = 2 + rng.below(2);
+    let up = nodes[top].direction;
+    let side = up.any_orthogonal_vector().normalize();
+    let turn = rng.range(0.0, std::f32::consts::TAU);
+    for k in 0..arms {
+        let around =
+            turn + std::f32::consts::TAU * (k as f32 + rng.range(-0.15, 0.15)) / arms as f32;
+        let out = Quat::from_axis_angle(up, around) * side;
+        let lean = rng.range(25.0_f32, 42.0).to_radians();
+        let direction = (up * lean.cos() + out * lean.sin()).normalize();
+        let position = nodes[top].position + direction * step;
+        let new = nodes.len();
+        nodes[top].children.push(new);
+        nodes.push(Node {
+            position,
+            direction,
+            children: Vec::new(),
+            growing: true,
+            area: 0.0,
+            wood: 0.0,
+            gone: false,
+            snapped: false,
+            leader: false,
+            shape: 0.0,
+            born: 0,
+            bend: Vec3::ZERO,
+        });
+        grid.add(new, position);
     }
 }
 
@@ -762,7 +904,7 @@ fn chains(
         let toward_tip = (share.ln() / tip_share.ln()).clamp(0.0, 1.0);
         // (a grown shoot has no shape of its own: 0)
         let shape = if node.shape > 0.0 { node.shape } else { 1.0 };
-        (rule(share) * fine.powf(toward_tip * toward_tip)).max(thinnest) * shape
+        (rule(share) * fine.powf(toward_tip.powi(3))).max(thinnest) * shape
     };
     let mut stems: Vec<Stem> = Vec::new();
     // (first node, the limb it grows on and the node it grows from there)
@@ -951,18 +1093,31 @@ fn stubs(growth: &Growth, envelope: &Envelope, stems: &mut Vec<Stem>, seed: u64)
         if made == count {
             break;
         }
-        let t = rng.range(0.0, 1.0);
+        // (about how far up the trunk the crown starts)
+        let t = rng.range(0.0, (envelope.bottom * 1.1 / total.max(1e-3)).min(1.0));
         let (base, up, radius) = stems[0].at(t);
         // The upper half of the bare trunk: lower down they have long
         // since rotted off.
         if base.y < envelope.bottom * 0.45 || base.y > envelope.bottom - radius {
             continue;
         }
+        // A broadleaf's limbs rose from its trunk.
+        let rise = if growth.tiers > 0 {
+            0.0
+        } else {
+            rng.range(0.4, 1.1)
+        };
         roll += 137.5f32.to_radians() + rng.range(-0.5, 0.5);
         let side = Quat::from_axis_angle(up, roll) * up.any_orthonormal_vector();
-        let out = (side + up * rng.range(-0.15, 0.45)).normalize();
-        let length = radius * rng.range(1.6, 4.5);
-        let thick = (radius * rng.range(0.1, 0.2)).max(0.02);
+        let out = (side + up * (rng.range(-0.15, 0.45) + rise)).normalize();
+        // A conifer's are thin twigs of dead boughs; a broadleaf's, the
+        // short stout stumps of limbs it lost.
+        let (length, thick) = if growth.tiers > 0 {
+            (radius * rng.range(1.6, 4.5), radius * rng.range(0.1, 0.2))
+        } else {
+            (radius * rng.range(0.6, 1.3), radius * rng.range(0.16, 0.28))
+        };
+        let thick = thick.max(0.02);
         // Out from the trunk's middle, sagging a little, and snapped.
         let points = vec![
             base,
