@@ -1412,32 +1412,25 @@ impl RayScene {
             }
         });
         let tlas = changed.then_some(&self.tlas);
-        if steps.is_some() {
-            // One build a step, each stamped before it.
-            let new_meshes: Vec<wgpu::BlasBuildEntry> = new_meshes.collect();
-            let moving: Vec<wgpu::BlasBuildEntry> = posed_entries.chain(bundle_entries).collect();
-            let groups: Vec<wgpu::BlasBuildEntry> = group_entries.collect();
-            for (index, entries) in [new_meshes, moving, groups].iter().enumerate() {
-                step(encoder, RayStep::NewMeshes as usize + index);
-                if !entries.is_empty() {
-                    encoder.build_acceleration_structures(entries.iter(), None);
-                }
-            }
-            step(encoder, RayStep::Tlas as usize);
-            if let Some(tlas) = tlas {
-                encoder.build_acceleration_structures(std::iter::empty(), Some(tlas));
-            }
-            step(encoder, RayStep::COUNT);
-        } else {
-            let entries: Vec<wgpu::BlasBuildEntry> = new_meshes
-                .chain(posed_entries)
-                .chain(bundle_entries)
-                .chain(group_entries)
-                .collect();
-            if changed || !entries.is_empty() {
-                encoder.build_acceleration_structures(entries.iter(), tlas);
+        // One build a step (each stamped before it when timed). All of a
+        // frame's BLASes and the TLAS in one build was four to five times
+        // slower on the GPU: the Acceleration structures pass took 25-28 ms
+        // against 6-7 ms on RADV (RX 9070 XT) while driving through Desert
+        // Homestead's swaying brush with the camera turning.
+        let new_meshes: Vec<wgpu::BlasBuildEntry> = new_meshes.collect();
+        let moving: Vec<wgpu::BlasBuildEntry> = posed_entries.chain(bundle_entries).collect();
+        let groups: Vec<wgpu::BlasBuildEntry> = group_entries.collect();
+        for (index, entries) in [new_meshes, moving, groups].iter().enumerate() {
+            step(encoder, RayStep::NewMeshes as usize + index);
+            if !entries.is_empty() {
+                encoder.build_acceleration_structures(entries.iter(), None);
             }
         }
+        step(encoder, RayStep::Tlas as usize);
+        if let Some(tlas) = tlas {
+            encoder.build_acceleration_structures(std::iter::empty(), Some(tlas));
+        }
+        step(encoder, RayStep::COUNT);
         self.slots = slots;
         self.instances = instances;
         self.built = true;
