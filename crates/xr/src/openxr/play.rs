@@ -24,6 +24,8 @@
 //! One OpenXR session runs at a time in a process: a motion capture
 //! headset must be dropped before a play session starts.
 
+use std::time::{Duration, Instant};
+
 use ::openxr as oxr;
 
 use super::play_input::{PlayController, PlayInput};
@@ -366,6 +368,13 @@ pub struct PlayFrame {
     /// none, and for both while the wearer's input isn't the game's (the
     /// runtime's menu is open).
     pub controllers: [Option<PlayController>; 2],
+    /// How long the runtime made the game wait for this frame (its pacing),
+    /// and then for the eyes' pictures to be free, for the log's frame
+    /// times.
+    pub waited: Duration,
+    pub pictures_waited: Duration,
+    /// How often the headset shows a frame (its refresh rate's period).
+    pub period: Duration,
 }
 
 /// What [`PlaySession::begin_frame`] found.
@@ -459,7 +468,9 @@ impl PlaySession {
         if !self.running {
             return Ok(PlayStep::Idle);
         }
+        let asked = Instant::now();
         let state = self.waiter.wait().map_err(failed)?;
+        let waited = asked.elapsed();
         self.stream.begin().map_err(failed)?;
         let time = state.predicted_display_time;
         let mut frame = PlayFrame {
@@ -470,6 +481,9 @@ impl PlaySession {
             pictures: None,
             hands: [None; 2],
             controllers: [None; 2],
+            waited,
+            pictures_waited: Duration::ZERO,
+            period: Duration::from_nanos(state.predicted_display_period.as_nanos().max(0) as u64),
         };
         // The controllers are read whether or not the frame is drawn: a
         // button let go while the headset is off must still be let go.
@@ -521,6 +535,7 @@ impl PlaySession {
         // A picture of each eye's swapchain, the renderer's until the
         // frame ends.
         let mut pictures = [0; 2];
+        let asked = Instant::now();
         for (picture, swapchain) in pictures.iter_mut().zip(&mut self.eyes) {
             let acquired = swapchain.acquire_image().and_then(|index| {
                 swapchain.wait_image(oxr::Duration::INFINITE)?;
@@ -535,6 +550,7 @@ impl PlaySession {
                 }
             }
         }
+        frame.pictures_waited = asked.elapsed();
         frame.pictures = Some(pictures);
         frame.views = views;
         Ok(PlayStep::Frame(Box::new(frame)))

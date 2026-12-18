@@ -43,6 +43,7 @@ use axcenity_render::glam::{Quat, Vec3};
 use axcenity_render::{Camera, EyeView};
 
 mod controllers;
+mod frame_times;
 mod hands;
 mod moving;
 mod panel;
@@ -185,6 +186,7 @@ mod headset {
     use axcenity_xr::{HandSide, Pose};
 
     use super::controllers::{self, Held, Pad};
+    use super::frame_times::FrameTimes;
     use super::moving::{Hand, Kept, Mover, Settings, Tracked};
     use super::panel::{self, Panel, Pointing};
     use super::rig::Rig;
@@ -249,6 +251,11 @@ mod headset {
         /// read while the game has no body of the wearer's
         /// ([`Vr::tracked`]).
         drawn_in: Option<Room>,
+        /// Where the frames' time goes, for the log's rate line; when the
+        /// frame being played began, and when the last one ended.
+        times: FrameTimes,
+        began_at: Option<Instant>,
+        ended_at: Option<Instant>,
     }
 
     /// How often the log says how fast frames reach the headset
@@ -343,6 +350,9 @@ mod headset {
                 counted: (Instant::now(), 0),
                 focused: false,
                 drawn_in: None,
+                times: FrameTimes::default(),
+                began_at: None,
+                ended_at: None,
             },
         ))
     }
@@ -378,12 +388,22 @@ mod headset {
         pub fn begin(&mut self) -> Result<Step> {
             // A frame left open by an error is closed, showing nothing.
             self.end(false);
+            let asked = Instant::now();
+            if let Some(ended) = self.ended_at.take() {
+                self.times.host += asked - ended;
+            }
             let step = self
                 .session
                 .begin_frame()
                 .map_err(|err| anyhow::anyhow!("the VR headset stopped answering: {err}"))?;
             Ok(match step {
                 PlayStep::Frame(frame) => {
+                    self.times.waited += frame.waited;
+                    self.times.pictures += frame.pictures_waited;
+                    if !frame.period.is_zero() {
+                        self.times.period = frame.period;
+                    }
+                    self.began_at = Some(Instant::now());
                     self.frame = Some(*frame);
                     Step::Frame
                 }
@@ -757,6 +777,10 @@ mod headset {
             let Some(frame) = &self.frame else {
                 return Ok(());
             };
+            let drawing = Instant::now();
+            if let Some(began) = self.began_at.take() {
+                self.times.game += drawing - began;
+            }
             let (Some(eyes), Some(pictures)) = (frame.eyes, frame.pictures) else {
                 self.end(false);
                 return Ok(());
@@ -822,8 +846,14 @@ mod headset {
             let shade = EyeShade { vignette, fade };
             self.drawn_in = Some(room);
             let drawn = renderer.render_eyes(list, &views, shade, screen.as_ref(), pictures);
+            let ending = Instant::now();
+            self.times.drawing += ending - drawing;
             self.end(drawn.is_ok());
+            let ended = Instant::now();
+            self.times.ending += ended - ending;
+            self.ended_at = Some(ended);
             if drawn.is_ok() {
+                self.times.frame();
                 self.count();
             }
             drawn
@@ -854,10 +884,12 @@ mod headset {
             if seconds >= RATE_LOGGED_EVERY {
                 let frames = self.drawn - then;
                 log::debug!(
-                    "VR: {frames} frames in {:.1} s ({:.1} a second)",
+                    "VR: {frames} frames in {:.1} s ({:.1} a second); {}",
                     seconds.as_secs_f32(),
-                    frames as f32 / seconds.as_secs_f32()
+                    frames as f32 / seconds.as_secs_f32(),
+                    self.times.summary()
                 );
+                self.times.restart();
                 self.counted = (Instant::now(), self.drawn);
             }
         }
