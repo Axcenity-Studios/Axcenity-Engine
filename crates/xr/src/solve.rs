@@ -235,6 +235,33 @@ pub struct Solver {
     /// Whether an untracked elbow turns with the palm
     /// ([`Solver::set_turn_forearms`]).
     pub(crate) turn_forearms: bool,
+    /// The last frame's fingers, for easing what keeping the hands apart
+    /// adds from one frame to the next.
+    pub(crate) last_fingers: LastFingers,
+}
+
+/// The finger bones' turns the last frame solved: as tracked, and as left
+/// after keeping the hands apart. A solver is shared by `&`, so it sits
+/// behind a lock; a copied solver starts with a copy of it.
+#[derive(Debug, Default)]
+pub(crate) struct LastFingers(std::sync::Mutex<Option<(Vec<Quat>, Vec<Quat>)>>);
+
+impl Clone for LastFingers {
+    fn clone(&self) -> Self {
+        Self(std::sync::Mutex::new(self.take_copy()))
+    }
+}
+
+impl LastFingers {
+    fn take_copy(&self) -> Option<(Vec<Quat>, Vec<Quat>)> {
+        self.0.lock().map_or(None, |last| last.clone())
+    }
+
+    fn set(&self, last: Option<(Vec<Quat>, Vec<Quat>)>) {
+        if let Ok(mut kept) = self.0.lock() {
+            *kept = last;
+        }
+    }
 }
 
 /// How far the elbow may turn from its usual place each way to untwist
@@ -244,8 +271,8 @@ const ELBOW_STEP: f32 = 12.0;
 /// What turning the elbow costs against the wrist's twist (both radians):
 /// it moves only when that takes off more than twice as much twist.
 const ELBOW_COST: f32 = 0.5;
-/// How much further than the tracking moved it a finger may turn in a
-/// frame to stay out of the other hand, degrees.
+/// How much what keeps a finger out of the other hand may change in a
+/// frame, degrees.
 const CONTACT_EASE: f32 = 3.0;
 
 const NEEDED: [HumanBone; 8] = [
@@ -323,6 +350,7 @@ impl Solver {
             hand_fit: true,
             keep_apart: true,
             turn_forearms: true,
+            last_fingers: LastFingers::default(),
         })
     }
 
@@ -487,17 +515,32 @@ impl Solver {
             if placed.iter().any(Option::is_some) {
                 let tracked: Vec<Quat> = fingers.iter().map(|&bone| pose[bone].rotation).collect();
                 self.part_fingers(pose);
-                // What the push adds may change only a little a frame, so
-                // a finger near the other hand eases out and back instead
-                // of flicking between frames as the overlap comes and goes.
-                for ((&bone, before), tracked) in fingers.iter().zip(&before).zip(&tracked) {
-                    let now = pose[bone].rotation;
-                    let allowed = before.angle_between(*tracked) + CONTACT_EASE.to_radians();
-                    let moved = before.angle_between(now);
-                    if moved > allowed {
-                        pose[bone].rotation = before.slerp(now, allowed / moved).normalize();
+                // What the push adds to a finger may change only a little a
+                // frame, so a finger near the other hand eases out and back
+                // instead of flicking as the overlap comes and goes. Only
+                // when `pose` is the one the last frame left (live solving
+                // and takes carry it on); a fresh pose takes the push whole.
+                let last = self.last_fingers.take_copy().filter(|(_, left)| {
+                    left.len() == before.len()
+                        && left
+                            .iter()
+                            .zip(&before)
+                            .all(|(a, b)| a.angle_between(*b) < 1e-3)
+                });
+                if let Some((last_tracked, last_left)) = last {
+                    for (i, &bone) in fingers.iter().enumerate() {
+                        let was = last_left[i] * last_tracked[i].inverse();
+                        let wants = pose[bone].rotation * tracked[i].inverse();
+                        let change = was.angle_between(wants);
+                        let most = CONTACT_EASE.to_radians();
+                        if change > most {
+                            let added = was.slerp(wants, most / change);
+                            pose[bone].rotation = (added * tracked[i]).normalize();
+                        }
                     }
                 }
+                let left = fingers.iter().map(|&bone| pose[bone].rotation).collect();
+                self.last_fingers.set(Some((tracked, left)));
             }
         }
         if let Some(body) = body {

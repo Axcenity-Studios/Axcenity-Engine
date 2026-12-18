@@ -176,6 +176,21 @@ impl Solver {
                 .into_iter()
                 .flat_map(|side| self.hand_capsules(&world, side))
                 .collect();
+            // Each hand's palm middle: a finger pushed out of the other
+            // hand goes back toward its own side, the same way every
+            // frame, never through to the far side.
+            let middle = |side: HandSide| {
+                let ends: Vec<Vec3> = capsules
+                    .iter()
+                    .filter(|c| c.side == side && c.part == Part::Palm)
+                    .flat_map(|c| [c.from, c.to])
+                    .collect();
+                (!ends.is_empty()).then(|| ends.iter().sum::<Vec3>() / ends.len() as f32)
+            };
+            let own_side = match (middle(HandSide::Left), middle(HandSide::Right)) {
+                (Some(left), Some(right)) => (left - right).try_normalize(),
+                _ => None,
+            };
             // Each bone's wanted push: summed, then applied once a pass.
             let mut pushes: Vec<(usize, usize, Vec3, Vec3)> = Vec::new();
             for (i, a) in capsules.iter().enumerate() {
@@ -193,7 +208,22 @@ impl Solver {
                         continue;
                     }
                     let away = match (pa - pb).try_normalize() {
-                        Some(away) => away,
+                        // `a` pushed toward its own hand's side.
+                        // As far as it points across to the far side, it
+                        // is bent back toward `a`'s own (smoothly, so it
+                        // can't flip as the two lines cross).
+                        Some(away) => match own_side {
+                            Some(left) => {
+                                let toward = if a.side == HandSide::Left {
+                                    left
+                                } else {
+                                    -left
+                                };
+                                let back = (-away.dot(toward)).max(0.0) * 2.0;
+                                (away + toward * back).try_normalize().unwrap_or(toward)
+                            }
+                            None => away,
+                        },
                         // Crossing exactly: apart across both lines.
                         None => (a.to - a.from)
                             .cross(b.to - b.from)
