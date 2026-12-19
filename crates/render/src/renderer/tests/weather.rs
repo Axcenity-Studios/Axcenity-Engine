@@ -3803,3 +3803,159 @@ fn a_smooth_floor_under_crowns_mirrors_their_shade_and_not_the_open_sky() {
         "under the crowns {under}, in the open {open}: water among trees mirrored the open sky"
     );
 }
+
+/// A car-shaped model: a body and a cabin, every top face in a fine grid
+/// as a real model's is (so the slab's corners rise place by place), made
+/// in the unit box and stretched by [`CAR_SIZE`].
+struct CarShape {
+    positions: Vec<[f32; 3]>,
+    normals: Vec<[f32; 3]>,
+    indices: Vec<u32>,
+}
+
+const CAR_SIZE: Vec3 = Vec3::new(4.4, 1.9, 1.8);
+
+impl CarShape {
+    fn new() -> Self {
+        let mut mesh = Self {
+            positions: Vec::new(),
+            normals: Vec::new(),
+            indices: Vec::new(),
+        };
+        let middle = Vec3::new(0.0, 0.95, 0.0);
+        let to_unit = |p: Vec3| (p - middle) / CAR_SIZE;
+        mesh.add_box(
+            to_unit(Vec3::new(-2.2, 0.35, -0.9)),
+            to_unit(Vec3::new(2.2, 1.15, 0.9)),
+        );
+        if std::env::var("AXCENITY_CAR").as_deref() != Ok("body") {
+            mesh.add_box(
+                to_unit(Vec3::new(-1.1, 1.15, -0.8)),
+                to_unit(Vec3::new(1.0, 1.9, 0.8)),
+            );
+        }
+        mesh
+    }
+
+    /// A box from `low` to `high`, each face a grid of 0.15-unit quads.
+    fn add_box(&mut self, low: Vec3, high: Vec3) {
+        for axis in 0..3 {
+            for side in [-1.0_f32, 1.0] {
+                let mut n = Vec3::ZERO;
+                n[axis] = side;
+                let (ua, va) = ((axis + 1) % 3, (axis + 2) % 3);
+                let span = (high - low) * CAR_SIZE;
+                let (nu, nv) = (
+                    (span[ua] / 0.15).ceil().max(1.0) as u32,
+                    (span[va] / 0.15).ceil().max(1.0) as u32,
+                );
+                let first = self.positions.len() as u32;
+                for j in 0..=nv {
+                    for i in 0..=nu {
+                        let mut p = if side > 0.0 { high } else { low };
+                        p[ua] = low[ua] + (high[ua] - low[ua]) * i as f32 / nu as f32;
+                        p[va] = low[va] + (high[va] - low[va]) * j as f32 / nv as f32;
+                        // Exactly where the neighbouring face puts it,
+                        // unless AXCENITY_CAR_LOOSE leaves the sums' last bits.
+                        if std::env::var("AXCENITY_CAR_LOOSE").is_err() {
+                            p = (p * 65536.0).round() / 65536.0;
+                        }
+                        self.positions.push(p.to_array());
+                        self.normals.push(n.to_array());
+                    }
+                }
+                for j in 0..nv {
+                    for i in 0..nu {
+                        let a = first + j * (nu + 1) + i;
+                        let (b, c, d) = (a + 1, a + nu + 2, a + nu + 1);
+                        if side > 0.0 {
+                            self.indices.extend([a, b, c, a, c, d]);
+                        } else {
+                            self.indices.extend([a, c, b, a, d, c]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+impl MeshSource for CarShape {
+    fn key(&self) -> u64 {
+        0xCA5_0001
+    }
+    fn positions(&self) -> &[[f32; 3]] {
+        &self.positions
+    }
+    fn normals(&self) -> &[[f32; 3]] {
+        &self.normals
+    }
+    fn uvs(&self) -> &[[f32; 2]] {
+        &[]
+    }
+    fn indices(&self) -> &[u32] {
+        &self.indices
+    }
+}
+
+/// Pictures of a car in a unit of snow, for looking at by eye: set
+/// AXCENITY_SNAPSHOTS to a folder. (cargo test -p axcenity-render --lib
+/// car_in_snow_picture -- --ignored)
+#[test]
+#[ignore = "writes pictures to look at"]
+fn car_in_snow_picture() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let folder =
+        std::path::PathBuf::from(std::env::var("AXCENITY_SNAPSHOTS").unwrap_or("/tmp".into()));
+    let thickness: f32 = std::env::var("AXCENITY_SNOW")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1.0);
+    let (w, h) = (640, 360);
+    let mut renderer = TextureRenderer::new(&device, &queue, w, h);
+    let mut list = block_on_floor();
+    list.items[1] = DrawItem {
+        shape: Shape::Mesh(Arc::new(CarShape::new())),
+        transform: Mat4::from_scale_rotation_translation(
+            CAR_SIZE,
+            glam::Quat::IDENTITY,
+            Vec3::new(0.0, 0.95, 0.0),
+        ),
+        material: Material {
+            base_color: [0.35, 0.12, 0.1],
+            ..Material::default()
+        },
+        ..list.items[1].clone()
+    };
+    list.weather = Weather {
+        snow: 1.0,
+        snow_thickness: thickness,
+        ..Weather::default()
+    };
+    for (name, position, look_at) in [
+        ("side", Vec3::new(1.0, 1.6, 7.5), Vec3::new(0.0, 1.4, 0.0)),
+        ("corner", Vec3::new(5.5, 2.6, 4.5), Vec3::new(0.0, 1.3, 0.0)),
+        ("low", Vec3::new(4.0, 1.3, 2.6), Vec3::new(0.0, 1.9, 0.0)),
+        ("hood", Vec3::new(-3.2, 1.5, 3.0), Vec3::new(-1.6, 1.2, 0.0)),
+    ] {
+        list.camera = Camera {
+            position,
+            look_at,
+            fov_y_degrees: 40.0,
+        };
+        for _ in 0..8 {
+            renderer.render(&list).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        let pixels = renderer.read_pixels();
+        let tag = std::env::var("AXCENITY_CAR").unwrap_or_default();
+        let path = folder.join(format!("car-snow-{tag}{thickness}-{name}.ppm"));
+        let mut ppm = format!("P6\n{w} {h}\n255\n").into_bytes();
+        ppm.extend(pixels.chunks(4).flat_map(|p| [p[0], p[1], p[2]]));
+        std::fs::write(&path, ppm).unwrap();
+        eprintln!("wrote {}", path.display());
+    }
+}

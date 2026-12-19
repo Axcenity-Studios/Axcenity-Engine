@@ -113,19 +113,33 @@ const UPRIGHT: f32 = 0.97;
 // wide it is across the mesh's X and Z, in its own units (xy; as wide as can
 // be for an item without the data), and the way out of the ledge at the
 // corner across X and Z (zw: a unit long at the ledge's edge, nothing in
-// its middle). A width is its logarithm in 10 bits over `LEDGE_OCTAVES`
-// octaves, half each side of 1, the top code as wide as can be.
+// its middle; on a rounded ledge's band, the way to its edge). A width is
+// its logarithm in 8 bits over `LEDGE_OCTAVES` octaves, half each side of
+// 1, the top code as wide as can be.
 const LEDGE_OCTAVES: f32 = 20.0;
 fn corner_ledge(index: u32, skin: vec2<u32>) -> vec4<f32> {
     if skin.y != LEDGE_CORNERS {
         return vec4<f32>(65504.0, 65504.0, 0.0, 0.0);
     }
     let word = foliage_corners[skin.x + index];
-    let codes = vec2<f32>(f32(word & 1023u), f32((word >> 10u) & 1023u));
-    let wide = select(exp2(codes / 1022.0 * LEDGE_OCTAVES - LEDGE_OCTAVES * 0.5),
-        vec2<f32>(65504.0), codes > vec2<f32>(1022.5));
-    let out = (vec2<f32>(f32((word >> 20u) & 63u), f32((word >> 26u) & 63u)) - 32.0) / 31.0;
+    let codes = vec2<f32>(f32(word & 255u), f32((word >> 8u) & 255u));
+    let wide = select(exp2(codes / 254.0 * LEDGE_OCTAVES - LEDGE_OCTAVES * 0.5),
+        vec2<f32>(65504.0), codes > vec2<f32>(254.5));
+    let out = (vec2<f32>(f32((word >> 16u) & 63u), f32((word >> 22u) & 63u)) - 32.0) / 31.0;
     return vec4<f32>(wide, out);
+}
+
+// How far in from its ledge's outer edge corner `index` lies, as a share
+// of the ledge's narrower width (renderer/snow_caps.rs's `INWARD_MOST`):
+// 0 on the edge, and below 0 for a corner past the band or on a ledge not
+// rounded over (or an item without the data).
+const LEDGE_INWARD_MOST: f32 = 0.3;
+fn corner_inward(index: u32, skin: vec2<u32>) -> f32 {
+    if skin.y != LEDGE_CORNERS {
+        return -1.0;
+    }
+    let code = foliage_corners[skin.x + index] >> 28u;
+    return select(f32(code) / 14.0 * LEDGE_INWARD_MOST, -1.0, code == 15u);
 }
 
 // Corner `index`'s foliage data, as its instance's `skin` finds it, or
@@ -291,8 +305,11 @@ struct VertexOut {
     // and its shade mask (below 0 for an item without the data).
     @location(13) foliage: vec2<f32>,
     // How high the top of the snow lying on the item stands over this
-    // point, in units (`item_vertex`): its slab's side is `rise` of it.
-    @location(14) slab_top: f32,
+    // point, in units (`item_vertex`): its slab's side is `rise` of it (x).
+    // And how its top leans out where it's rounded over its ledge's edge
+    // (`SNOW_PILLOW`), across the ground: the slope of the top, toward the
+    // edge (yz). (One output: a small GPU passes 16 from vertex to pixel.)
+    @location(14) slab: vec3<f32>,
 }
 
 @vertex
@@ -328,7 +345,7 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
     let moves = instance.sway.z > 0.0 || fract(instance.sway.w) > 0.0;
     out.hangs = select(0.0, 1.0, instance.sway.y < 0.0 && moves);
     out.rise = 0.0;
-    out.slab_top = 0.0;
+    out.slab = vec3<f32>(0.0);
     if frame.weather.y > 0.0 && frame.weather.z > 0.0 && instance.base_color.a >= 1.0
         && instance.surface.z <= 0.0 && !moves && at_rest(instance.skin)
         && item_role(instance.sway.w) != ROLE_DECAL {
@@ -365,7 +382,30 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
         // place alone until 2026-12-15, it was the snow's whole depth where
         // the ledge held less, and the side's top was already turned away
         // from the top's: a crease along every step's edge.
-        out.slab_top = select(min(snow_cap(world_position.xyz, 1.0), room), 0.0, off_ledges);
+        out.slab.x = select(min(snow_cap(world_position.xyz, 1.0), room), 0.0, off_ledges);
+        let way_out = instance.model_0.xyz * on.z + instance.model_2.xyz * on.w;
+        let level = vec2<f32>(way_out.x, way_out.z);
+        let far_out = length(level);
+        // On a ledge made of many faces the snow is rounded over the edge,
+        // a cushion (`SNOW_PILLOW`): the rim rises a share of the depth
+        // (none on a sheet's open edge) and the top swells to its whole
+        // depth over a band in from the edge, leaning out as it falls.
+        let inward = corner_inward(vertex.index, instance.skin);
+        let rounded = inward >= 0.0 && out.rise > 0.0;
+        if rounded {
+            // In units: the share of the narrower width in the mesh, times
+            // the item's stretch along the way to the edge.
+            let stretch = select(1.0, far_out / max(length(on.zw), 1e-5), far_out > 1e-5);
+            let from_edge = inward * min(on.x, on.y) * stretch;
+            let band = max(min(SNOW_PILLOW.x * narrow, SNOW_PILLOW.y * out.slab.x), 1e-4);
+            let t = saturate(from_edge / band);
+            let edge = select(0.0, SNOW_PILLOW.z, far_out > 1e-5 || inward > 0.0);
+            let full = out.rise;
+            out.rise = full * mix(edge, 1.0, 1.0 - (1.0 - t) * (1.0 - t));
+            let slope = min((1.0 - edge) * full * 2.0 * (1.0 - t) / band, SNOW_PILLOW.w);
+            let lean = select(vec2<f32>(0.0), level / far_out * slope, far_out > 1e-5);
+            out.slab = vec3<f32>(out.slab.x, lean);
+        }
         world_position.y += out.rise;
         // The snow's top is drawn in from its ledge's edge, so the slab's
         // sides (the skirt, from the thing's edge up to the top) lean in
@@ -373,10 +413,9 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
         // and no further than leaves the ledge most of its top, nor past
         // the ledge's next corner inward (the way out is shortened to the
         // room there is, renderer/snow_caps.rs's `ledges`).
-        let way_out = instance.model_0.xyz * on.z + instance.model_2.xyz * on.w;
-        let level = vec2<f32>(way_out.x, way_out.z);
-        let far_out = length(level);
-        if far_out > 1e-5 {
+        // (Not a corner of a rounded ledge's band: its way out is the way
+        // to the edge, and it isn't drawn in.)
+        if far_out > 1e-5 && !(rounded && inward > 0.0) {
             let drawn_in = min(SNOW_CAP_LEAN.x * out.rise, SNOW_CAP_LEAN.y * narrow)
                 * min(length(on.zw), 1.0);
             world_position = vec4<f32>(world_position.x - level.x / far_out * drawn_in,
@@ -808,9 +847,10 @@ fn pixel_surface_with(in: VertexOut, facing: f32, specular_aa: bool) -> Surface 
     // a roof's shingles showed through its snow.
     slab_snow = 0.0;
     if in.rise > 0.0 {
-        let snow = snow_cap_cover(in.world_position, in.rise, in.slab_top);
+        let snow = snow_cap_cover(in.world_position, in.rise, in.slab.x);
         slab_snow = snow;
-        let slab = snow_slab_rounded(normalize(in.normal) * facing, in.rise, in.slab_top);
+        let slab = normalize(snow_slab_rounded(normalize(in.normal) * facing, in.rise, in.slab.x)
+            + vec3<f32>(in.slab.y, 0.0, in.slab.z));
         let average = in.base_color.rgb
             * textureSampleLevel(base_color_texture, material_sampler, in.uv, 16.0).rgb;
         // Only as far as the slab has risen: a dusting has lifted nothing
