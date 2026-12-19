@@ -3796,4 +3796,3 @@ fn ground_under_a_roofs_edge_in_rain_is_wet_evenly() {
         "evenly wet: from {low} to {high} (dry {dry}, open {open})"
     );
 }
-
