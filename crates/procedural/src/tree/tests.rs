@@ -1402,6 +1402,8 @@ fn a_crown_grown_in_tiers_has_its_boughs_in_plates_with_air_between() {
             .count();
         near as f32 / points.len() as f32
     };
+    // (one build: the plates are counted from the recipe's own crown)
+    recipe.growth.variety = 0.0;
     recipe.growth.tiers = 6;
     let tiered = in_plates(&recipe);
     recipe.growth.tiers = 0;
@@ -1412,10 +1414,12 @@ fn a_crown_grown_in_tiers_has_its_boughs_in_plates_with_air_between() {
 #[test]
 fn a_grown_tree_fills_its_crown_and_every_seed_is_its_own_tree() {
     for recipe in grown_presets() {
-        let growth = &recipe.growth;
-        let height = recipe.trunk.length;
         let trees: Vec<_> = (0..3).map(|variant| generate(&recipe, variant)).collect();
-        for tree in &trees {
+        for (variant, tree) in trees.iter().enumerate() {
+            // Each seed's own build of the recipe.
+            let recipe = grow::varied(&recipe, variant as u32);
+            let growth = &recipe.growth;
+            let height = recipe.trunk.length;
             let stems = &tree.skeleton.stems;
             assert!(stems.len() > 30, "{}: {}", recipe.name, stems.len());
             // Limbs stay within the crown's outline (its lobes and twigs
@@ -1595,9 +1599,95 @@ fn leaf_cards_are_twisted_and_bowed_not_flat() {
             let normal = (p[1] - p[0]).cross(p[5] - p[0]).normalize_or_zero();
             let size = p[0].distance(p[3]).max(1e-4);
             // How far the tip row stands off the plane of the foot.
-            let off = (p[3] - p[0]).dot(normal).abs().max((p[2] - p[0]).dot(normal).abs());
+            let off = (p[3] - p[0])
+                .dot(normal)
+                .abs()
+                .max((p[2] - p[0]).dot(normal).abs());
             off > size * 0.05
         })
         .count();
     assert!(bent > 150, "only {bent} of 200 cards are bent");
+}
+
+#[test]
+fn a_grove_of_one_kind_differs_in_build_from_seed_to_seed() {
+    let recipe = TreeRecipe::preset(Preset::Poplar);
+    assert!(recipe.growth.variety > 0.5);
+    let builds: Vec<TreeRecipe> = (0..8)
+        .map(|variant| grow::varied(&recipe, variant).into_owned())
+        .collect();
+    let spread = |of: fn(&TreeRecipe) -> f32| {
+        let values: Vec<f32> = builds.iter().map(of).collect();
+        let (low, high) = values
+            .iter()
+            .fold((f32::INFINITY, 0.0f32), |(l, h), &v| (l.min(v), h.max(v)));
+        high - low
+    };
+    assert!(spread(|r| r.trunk.length) > recipe.trunk.length * 0.1);
+    assert!(spread(|r| r.growth.crown_base) > 0.05);
+    assert!(spread(|r| r.trunk.lean) > recipe.trunk.lean * 0.5);
+    // None asked for: the recipe as it is.
+    let mut same = recipe.clone();
+    same.growth.variety = 0.0;
+    assert!(matches!(
+        grow::varied(&same, 3),
+        std::borrow::Cow::Borrowed(_)
+    ));
+}
+
+#[test]
+fn a_pines_lower_boughs_lie_flat_and_only_its_top_sweeps_up() {
+    let mut recipe = TreeRecipe::preset(Preset::Pine);
+    recipe.growth.variety = 0.0;
+    let skeleton = grow::grow(&recipe, 0);
+    let bottom = recipe.growth.crown_base * recipe.trunk.length;
+    let span = recipe.trunk.length - bottom;
+    // How steeply each bough's outer half climbs, low in the crown and in
+    // its top three tenths.
+    let (mut low, mut top) = (Vec::new(), Vec::new());
+    for stem in skeleton.stems.iter().filter(|s| s.level == 1 && !s.broken) {
+        let n = stem.points.len();
+        if n < 4 {
+            continue;
+        }
+        let climb = (stem.points[n - 1] - stem.points[n / 2])
+            .normalize_or_zero()
+            .y;
+        let share = (stem.points[0].y - bottom) / span;
+        if share < 0.5 {
+            low.push(climb);
+        } else if share > 0.7 {
+            top.push(climb);
+        }
+    }
+    let mean = |v: &[f32]| v.iter().sum::<f32>() / v.len().max(1) as f32;
+    assert!(low.len() >= 5 && top.len() >= 2);
+    // (before: low ones climbed 0.21, the top 0.38)
+    assert!(
+        mean(&low) < 0.1 && mean(&top) > mean(&low) + 0.3,
+        "{low:?} {top:?}"
+    );
+}
+
+#[test]
+fn soft_needle_shading_follows_the_crown() {
+    // Each needle card's light leans further out of the crown.
+    let mut recipe = TreeRecipe::preset(Preset::Spruce);
+    assert!(recipe.leaves.soft_normals > 0.0);
+    let outward = |recipe: &TreeRecipe| {
+        let tree = generate(recipe, 0);
+        let leaves = &tree.full().leaves;
+        let n = leaves.normals.len().min(4000);
+        let sum: f32 = (0..n)
+            .map(|i| {
+                let c = leaves.crown[i];
+                Vec3::from(leaves.normals[i]).dot(Vec3::new(c[0], c[1], c[2]))
+            })
+            .sum();
+        sum / n as f32
+    };
+    let soft = outward(&recipe);
+    recipe.leaves.soft_normals = 0.0;
+    let hard = outward(&recipe);
+    assert!(soft > hard + 0.1, "{soft} {hard}");
 }
