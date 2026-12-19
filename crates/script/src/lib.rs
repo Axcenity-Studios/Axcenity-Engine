@@ -247,12 +247,15 @@ struct Shatters(Vec<Shatter>);
 /// pieces fly from (`None` for the part's middle), and how hard. Or, with
 /// `damage`, its `fracture:Damage(point, amount)` (advanced physics AP3b):
 /// a hit on a Progressive Fracture at `point` with `amount` as its force.
+/// Or, with `blast` (destruction D3), a `world:Blast(position, radius,
+/// force)` reaching `blast` units from `point`: `fracture` is the World.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shatter {
     pub fracture: InstanceId,
     pub point: Option<axcenity_core::Vector3>,
     pub force: f32,
     pub damage: bool,
+    pub blast: Option<f32>,
 }
 
 /// How many recent `workspace:Raycast` calls the editor overlay can show.

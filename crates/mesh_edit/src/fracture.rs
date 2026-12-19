@@ -37,6 +37,20 @@ pub enum Pattern {
 /// again a few times. Uniform spreads them evenly over the box; Impact
 /// crowds them toward its middle.
 pub fn seed_points(mesh: &Mesh, count: usize, seed: u64, pattern: Pattern) -> Vec<Vec3> {
+    seed_points_near(mesh, count, seed, pattern, &[])
+}
+
+/// [`seed_points`], with every third seed crowded around one of the weak
+/// spots `focus` (in turn), in the mesh's space: more, smaller pieces
+/// there, so it breaks there in small pieces (destruction D2). With no
+/// weak spots the seeds are [`seed_points`]'s.
+pub fn seed_points_near(
+    mesh: &Mesh,
+    count: usize,
+    seed: u64,
+    pattern: Pattern,
+    focus: &[Vec3],
+) -> Vec<Vec3> {
     if mesh.is_empty() {
         return Vec::new();
     }
@@ -51,11 +65,20 @@ pub fn seed_points(mesh: &Mesh, count: usize, seed: u64, pattern: Pattern) -> Ve
     let mut seeds: Vec<Vec3> = Vec::with_capacity(count);
     while seeds.len() < count {
         let mut chosen = None;
+        let near = (!focus.is_empty() && seeds.len().is_multiple_of(3))
+            .then(|| focus[(seeds.len() / 3) % focus.len()]);
         for _ in 0..SEED_TRIES {
-            let mut point = match pattern {
-                Pattern::Uniform => min + (max - min) * random.vec3(),
+            let mut point = match (near, pattern) {
+                // Around a weak spot, as Impact crowds them round the
+                // middle, within a third of the part's longest half.
+                (Some(spot), _) => (spot
+                    + random.direction() * (half.max_element() / 3.0) * random.unit().powi(2))
+                .clamp(min, max),
+                (None, Pattern::Uniform) => min + (max - min) * random.vec3(),
                 // Squaring the distance from the middle bunches seeds there.
-                Pattern::Impact => middle + random.direction() * half * random.unit().powi(2),
+                (None, Pattern::Impact) => {
+                    middle + random.direction() * half * random.unit().powi(2)
+                }
             };
             // In a thin part (a pane, a plank) every seed is on the middle
             // plane, so the cuts go straight through it, as cracks in glass
@@ -109,6 +132,18 @@ pub fn fracture_cells(
     seed: u64,
     pattern: Pattern,
 ) -> (Vec<Mesh>, Vec<Vec3>) {
+    fracture_cells_near(mesh, count, seed, pattern, &[])
+}
+
+/// [`fracture_cells`] with seeds crowded round the weak spots `focus`
+/// ([`seed_points_near`]).
+pub fn fracture_cells_near(
+    mesh: &Mesh,
+    count: usize,
+    seed: u64,
+    pattern: Pattern,
+    focus: &[Vec3],
+) -> (Vec<Mesh>, Vec<Vec3>) {
     let count = count.clamp(1, MAX_PIECES);
     if mesh.is_empty() {
         return (Vec::new(), Vec::new());
@@ -117,7 +152,7 @@ pub fn fracture_cells(
         let (min, max) = mesh.bounds();
         return (vec![mesh.clone()], vec![(min + max) / 2.0]);
     }
-    let seeds = seed_points(mesh, count, seed, pattern);
+    let seeds = seed_points_near(mesh, count, seed, pattern, focus);
     (0..seeds.len())
         .filter_map(|index| Some((cell(mesh, &seeds, index)?, seeds[index])))
         .unzip()

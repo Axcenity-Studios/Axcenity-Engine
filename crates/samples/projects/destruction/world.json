@@ -122,6 +122,159 @@
             }
           }
         ]
+      },
+      {
+        "class": "Part",
+        "name": "LeftPillar",
+        "properties": {
+          "Position": [-9, 2.3, 20],
+          "Size": [2, 4.6, 4],
+          "Color": [0.55, 0.55, 0.52],
+          "Material": "Concrete",
+          "Anchored": true
+        }
+      },
+      {
+        "class": "Part",
+        "name": "RightPillar",
+        "properties": {
+          "Position": [9, 2.3, 20],
+          "Size": [2, 4.6, 4],
+          "Color": [0.55, 0.55, 0.52],
+          "Material": "Concrete",
+          "Anchored": true
+        }
+      },
+      {
+        "class": "Part",
+        "name": "Plank",
+        "properties": {
+          "Position": [0, 5, 20],
+          "Size": [20, 0.8, 4],
+          "Color": [0.55, 0.38, 0.22],
+          "Material": "Wood",
+          "Anchored": true
+        },
+        "children": [
+          {
+            "class": "Fracture",
+            "name": "Fracture",
+            "properties": {
+              "Pieces": 16,
+              "Seed": 3,
+              "DamageMode": "FractureDamageMode.Progressive",
+              "InteriorMaterial": "Wood",
+              "DebrisLifetime": 8,
+              "LoadStrength": 30000,
+              "Variation": 0.3,
+              "PiecesId": "assets/models/Plank.fracture.glb"
+            },
+            "children": [
+              {
+                "class": "Attachment",
+                "name": "WeakSpot",
+                "properties": {
+                  "Position": [-4, 0, 0]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "class": "Part",
+        "name": "PlankCrate",
+        "properties": {
+          "Position": [4, 6.4, 20],
+          "Size": [2, 2, 2],
+          "Color": [0.85, 0.7, 0.3]
+        }
+      },
+      {
+        "class": "Part",
+        "name": "AnvilCrate",
+        "properties": {
+          "Position": [-2, 10, 20],
+          "Size": [3, 3, 3],
+          "Color": [0.45, 0.45, 0.5],
+          "Material": "Metal",
+          "Anchored": true
+        }
+      },
+      {
+        "class": "Part",
+        "name": "BlastWall",
+        "properties": {
+          "Position": [-28, 4, 22],
+          "Size": [12, 8, 1],
+          "Color": [0.62, 0.3, 0.22],
+          "Material": "Brick",
+          "Anchored": true
+        },
+        "children": [
+          {
+            "class": "Fracture",
+            "name": "Fracture",
+            "properties": {
+              "Pieces": 48,
+              "Seed": 5,
+              "DamageMode": "FractureDamageMode.Progressive",
+              "InteriorMaterial": "Brick",
+              "Strength": 400,
+              "ConnectionStrength": 150,
+              "DebrisLifetime": 8,
+              "Variation": 0.25,
+              "PiecesId": "assets/models/BlastWall.fracture.glb"
+            }
+          }
+        ]
+      },
+      {
+        "class": "Part",
+        "name": "BlastWindow",
+        "properties": {
+          "Position": [-23.5, 2, 19.5],
+          "Size": [4, 4, 0.2],
+          "Color": [0.62, 0.82, 0.95],
+          "Material": "Glass",
+          "Anchored": true
+        },
+        "children": [
+          {
+            "class": "Fracture",
+            "name": "Fracture",
+            "properties": {
+              "Pieces": 16,
+              "Seed": 2,
+              "Pattern": "FracturePattern.Impact",
+              "InteriorMaterial": "Glass",
+              "Threshold": 25,
+              "DebrisLifetime": 6,
+              "PiecesId": "assets/models/BlastWindow.fracture.glb"
+            }
+          }
+        ]
+      },
+      {
+        "class": "Part",
+        "name": "LooseCrate",
+        "properties": {
+          "Position": [-25, 0.75, 18],
+          "Size": [1.5, 1.5, 1.5],
+          "Color": [0.5, 0.35, 0.2],
+          "Material": "Wood"
+        }
+      },
+      {
+        "class": "Part",
+        "name": "Bomb",
+        "properties": {
+          "Position": [-28, 0.5, 19.5],
+          "Size": [1, 1, 1],
+          "Color": [0.8, 0.12, 0.1],
+          "Shape": "Ball",
+          "Anchored": true
+        }
       }
     ]
   },

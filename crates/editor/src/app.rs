@@ -96,6 +96,7 @@ mod status_bar;
 mod studios;
 mod update_scripts;
 
+mod breakable;
 mod buildings;
 mod collab_conflicts;
 mod collab_handoff;
@@ -132,6 +133,7 @@ mod ui_selection;
 mod update_install;
 mod updates;
 mod version_history;
+pub(crate) use breakable::can_make_breakable;
 pub(crate) use version_history::local_when;
 mod viewport_bar;
 mod wake_log;
@@ -236,6 +238,8 @@ pub struct EditorApp {
     /// What the edit world's SplineMeshes and SplineScatters made (Phase
     /// 74), made again as their splines change (`generate_frame`).
     generators: axcenity_procedural::Generators,
+    /// Fractures whose pieces are out of date (destruction D2).
+    fracture_refresh: breakable::FractureRefresh,
     /// The Instance shown in Properties and given handles. The last of [`selection`](Self::selection).
     selected: Option<InstanceId>,
     /// Every selected Instance, in the order they were added. The viewport and
@@ -1161,6 +1165,7 @@ impl EditorApp {
             project: None,
             assets: Assets::default(),
             generators: Default::default(),
+            fracture_refresh: Default::default(),
             selected: None,
             selection: Vec::new(),
             status_busy: None,
@@ -2145,6 +2150,7 @@ impl EditorApp {
             ctx.request_repaint_after(every);
         }
         self.generate_frame();
+        self.refresh_fractures();
         self.palette_frame(ctx);
         self.css_shortcut(ctx);
         if !studio {
@@ -2749,6 +2755,8 @@ mod tour_snapshots;
 #[cfg(test)]
 mod welcome_tests;
 
+#[cfg(test)]
+mod breakable_tests;
 #[cfg(test)]
 mod collab_handoff_tests;
 #[cfg(test)]

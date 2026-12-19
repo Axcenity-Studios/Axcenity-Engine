@@ -1,0 +1,121 @@
+//! Blasts (destruction D3): `Physics::blast` (a script's
+//! `workspace:Blast(position, radius, force)`) breaks and throws what is
+//! around a point. Every Fracture's part within `radius` is hit, harder the
+//! nearer it is (`force` at the middle, nothing at `radius`): a Progressive
+//! one's pieces take that as damage, as from a hit, and what it lets go is
+//! thrown away from the blast; a Shatter one shatters when the force over
+//! its part's mass passes its `Threshold`, as a hit that fast would. Then
+//! every loose body within `radius` is pushed away from the point by the
+//! same falling-off force, at most [`MAX_PUSH_SPEED`].
+
+use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
+use rapier3d::glamx::Vec3;
+
+use crate::{Mass, Physics, fracture, progressive, to_vec3, to_vector3};
+
+/// The fastest a blast throws a loose body (units a second): a light one
+/// next to a big blast would otherwise fly off at hundreds.
+const MAX_PUSH_SPEED: f32 = 60.0;
+
+impl Physics {
+    /// A blast at `point` reaching `radius` units with `force` (mass times
+    /// units a second) at its middle: see the module. Returns how many
+    /// Fractures it broke or damaged. The pieces and pushes join the
+    /// simulation at the next step.
+    pub fn blast(&mut self, world: &mut World, point: Vector3, radius: f32, force: f32) -> usize {
+        if !crate::finite(point)
+            || radius.is_nan()
+            || radius <= 0.0
+            || !force.is_finite()
+            || force <= 0.0
+        {
+            return 0;
+        }
+        let center = to_vec3(point);
+        // Where everything is now, before any of it breaks.
+        self.write_to_world(world);
+        let near = |at: Vec3| (1.0 - at.distance(center) / radius).clamp(0.0, 1.0);
+        let fractures: Vec<(InstanceId, InstanceId)> = world
+            .all_of(ClassName::Fracture)
+            .filter_map(|fracture| {
+                let part = world.get(fracture)?.parent()?;
+                world
+                    .get(part)?
+                    .class()
+                    .is_base_part()
+                    .then_some((fracture, part))
+            })
+            .collect();
+        let mut hit = 0;
+        for (fracture, part) in fractures {
+            let Some((closest, velocity)) = closest_point(world, part, center) else {
+                continue;
+            };
+            let reach = near(closest);
+            if reach <= 0.0 {
+                continue;
+            }
+            if world.get(fracture).is_some_and(progressive::is_progressive)
+                && let Some(state) = self.progressive_state(world, fracture)
+            {
+                let outcome = state.hit_within(world, center, force, velocity, radius);
+                if outcome.first_break {
+                    self.shattered.push(fracture);
+                }
+                hit += 1;
+                continue;
+            }
+            // A Shatter part breaks if the blast throws it faster than
+            // its Threshold.
+            let threshold = world
+                .get(fracture)
+                .map_or(f32::INFINITY, fracture::threshold_of);
+            let mass = Mass::of(world, &self.assets, part).map_or(1.0, |mass| mass.mass.max(1e-3));
+            if force * reach / mass <= threshold {
+                continue;
+            }
+            if let Some(debris) = fracture::shatter(
+                world,
+                &self.assets,
+                &mut self.piece_files,
+                fracture,
+                point,
+                force * reach,
+                to_vector3(velocity),
+            ) {
+                self.shattered.push(fracture);
+                self.debris.push(debris);
+                hit += 1;
+            }
+        }
+        // Loose bodies are pushed away (pieces made now move already).
+        for (_, body) in self.rapier.bodies.iter_mut() {
+            if !body.is_dynamic() {
+                continue;
+            }
+            let at = body.center_of_mass();
+            let reach = near(at);
+            if reach <= 0.0 {
+                continue;
+            }
+            let away = (at - center).normalize_or(Vec3::Y);
+            let push = (force * reach).min(body.mass() * MAX_PUSH_SPEED);
+            body.apply_impulse(away * push, true);
+        }
+        self.sync_from_world(world);
+        hit
+    }
+}
+
+/// The point of `part`'s box nearest `to`, and how the part moves.
+fn closest_point(world: &World, part: InstanceId, to: Vec3) -> Option<(Vec3, Vec3)> {
+    let instance = world.get(part)?;
+    let vector = |name| instance.property(name).and_then(Value::as_vector3);
+    let (position, size) = (to_vec3(vector("Position")?), to_vec3(vector("Size")?));
+    let turn = crate::orientation_to_quat(vector("Orientation").unwrap_or_default());
+    let local = turn.inverse() * (to - position);
+    let half = size.abs() / 2.0;
+    let closest = position + turn * local.clamp(-half, half);
+    let velocity = vector("AssemblyLinearVelocity").map_or(Vec3::ZERO, to_vec3);
+    Some((closest, velocity))
+}

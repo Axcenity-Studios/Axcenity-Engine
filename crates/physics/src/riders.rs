@@ -33,6 +33,9 @@ pub(crate) struct Riders {
     pairs: HashSet<(ColliderHandle, RigidBodyHandle)>,
     /// The colliders given the filter hook, to take it off again.
     flagged: Vec<ColliderHandle>,
+    /// The riders of this frame's steps, kept for the loads they put on
+    /// what they stand on (destruction D1).
+    standing: Vec<(Vec<InstanceId>, InstanceId)>,
 }
 
 impl Riders {
@@ -49,6 +52,7 @@ impl Riders {
         parts: &BTreeMap<InstanceId, Body>,
         colliders: &mut rapier3d::prelude::ColliderSet,
     ) {
+        self.standing.clear();
         if self.wanted.is_empty() && self.flagged.is_empty() {
             return;
         }
@@ -84,7 +88,12 @@ impl Riders {
             }
         }
         self.flagged = now.into_iter().collect();
-        self.wanted.clear();
+        self.standing = std::mem::take(&mut self.wanted);
+    }
+
+    /// Each part characters stand on in this frame's steps, with theirs.
+    pub(crate) fn standing(&self) -> &[(Vec<InstanceId>, InstanceId)] {
+        &self.standing
     }
 
     fn skips(&self, collider: ColliderHandle, body: Option<RigidBodyHandle>) -> bool {

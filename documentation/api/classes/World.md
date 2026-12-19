@@ -167,6 +167,14 @@ for _, part in world:GetPartBoundsInRadius(Vector3.new(0, 0, 0), 10) do
 end
 ```
 
+#### Blast
+
+```luau
+World:Blast(position: Vector3, radius: number, force: number): ()
+```
+
+A blast at `position` before the next physics step, `force` (mass times units a second) at its middle falling off to nothing `radius` units away. Every breakable part in reach takes it as a hit: a Progressive Fracture's pieces take that much damage and what breaks off is thrown away from the blast; a Shatter one shatters when `force` over its mass passes its Threshold. Then every loose part in reach is pushed away from it, at most 60 units a second. Fires Shattered on what first breaks. Draws and sounds nothing: add a ParticleEmitter and a Sound for the look.
+
 #### GetPartsInPart
 
 ```luau

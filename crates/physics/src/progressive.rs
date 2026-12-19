@@ -48,6 +48,9 @@ struct Settings {
     /// 0: no limit.
     max_active: usize,
     lifetime: f64,
+    /// `LoadStrength` (destruction D1): 0, or what the welds of let-go
+    /// groups hold, per unit of their face.
+    load: f32,
 }
 
 impl Settings {
@@ -66,6 +69,7 @@ impl Settings {
             max_releases: number("MaxReleasesPerStep", 16.0).max(1.0) as usize,
             max_active: number("MaxActivePieces", 128.0).max(0.0) as usize,
             lifetime: debris_lifetime(world, fracture),
+            load: crate::load::load_strength(world, fracture).unwrap_or(0.0),
         }
     }
 }
@@ -88,6 +92,9 @@ struct Split {
     /// Groups that lost their support but stay anchored for the budget,
     /// or pieces gone: settle again in the next step.
     waiting: bool,
+    /// The hit that left groups waiting, and how far it reached, to throw
+    /// them as it would have when they go.
+    pending: Option<(Vec3, f32, f32)>,
 }
 
 /// A Progressive Fracture's damage and pieces.
@@ -98,6 +105,9 @@ pub(crate) struct Progressive {
     graph: Arc<FractureGraph>,
     /// Each link's face in the world's units.
     area: Vec<f32>,
+    /// Each link's share of its strength: weak spots and `Variation`
+    /// (destruction D1, [`crate::load::link_factors`]).
+    factor: Vec<f32>,
     /// Each piece's volume in the world's units.
     volume: Vec<f32>,
     /// How far a hit's damage reaches: twice a piece's size on average.
@@ -163,6 +173,8 @@ impl Progressive {
             })
             .collect();
         let average = volume.iter().sum::<f32>() / volume.len().max(1) as f32;
+        let radius = 2.0 * average.max(1e-9).cbrt();
+        let factor = crate::load::link_factors(world, fracture, &graph, &layout.local, radius);
         let mut supports = vec![false; graph.pieces.len()];
         for &piece in &graph.supports {
             supports[piece as usize] = true;
@@ -175,10 +187,11 @@ impl Progressive {
         Some(Self {
             fracture,
             settings: Settings::of(world, fracture),
-            radius: 2.0 * average.max(1e-9).cbrt(),
+            radius,
             damage: vec![0.0; graph.pieces.len()],
             alive: vec![true; graph.links.len()],
             area,
+            factor,
             volume,
             supports,
             anchored_part,
@@ -243,10 +256,24 @@ impl Progressive {
         force: f32,
         velocity: Vec3,
     ) -> Outcome {
+        self.hit_within(world, point, force, velocity, self.radius)
+    }
+
+    /// [`hit`](Self::hit), its damage reaching `radius` rather than the
+    /// pieces' own reach: a blast's (destruction D3).
+    pub(crate) fn hit_within(
+        &mut self,
+        world: &mut World,
+        point: Vec3,
+        force: f32,
+        velocity: Vec3,
+        within: f32,
+    ) -> Outcome {
+        let within = within.max(1e-6);
         let centers = self.centers(world);
         for (index, center) in centers.iter().enumerate() {
             if let Some(center) = center {
-                let reach = 1.0 - center.distance(point) / self.radius;
+                let reach = 1.0 - center.distance(point) / within;
                 if reach > 0.0 {
                     self.damage[index] += force.max(0.0) * reach;
                 }
@@ -262,7 +289,7 @@ impl Progressive {
             if gone
                 || a >= self.settings.strength
                 || b >= self.settings.strength
-                || a + b >= self.settings.connection * self.area[index]
+                || a + b >= self.settings.connection * self.area[index] * self.factor[index]
             {
                 self.alive[index] = false;
                 broke = true;
@@ -278,7 +305,11 @@ impl Progressive {
             }
             outcome.first_break = true;
         }
+        // What a blast lets go is thrown from as far as it reaches.
+        let own = self.radius;
+        self.radius = own.max(within / 2.0);
         self.settle(world, Some((point, force)));
+        self.radius = own;
         outcome.changed = true;
         outcome
     }
@@ -318,11 +349,95 @@ impl Progressive {
     /// Lets go groups still waiting for the budget. True if it changed
     /// anything.
     pub(crate) fn release_waiting(&mut self, world: &mut World) -> bool {
-        if !self.split.as_ref().is_some_and(|split| split.waiting) {
+        let Some(split) = self.split.as_ref().filter(|split| split.waiting) else {
             return false;
+        };
+        match split.pending {
+            Some((point, force, radius)) => {
+                let own = self.radius;
+                self.radius = radius;
+                self.settle(world, Some((point, force)));
+                self.radius = own;
+            }
+            None => self.settle(world, None),
+        }
+        true
+    }
+
+    /// Breaks the links `links` under load (destruction D1): the part
+    /// breaks into its pieces if it hadn't, and what no longer holds is let
+    /// go (within the step's budget), falling as it was, not thrown.
+    pub(crate) fn break_links(&mut self, world: &mut World, links: &[usize]) -> Outcome {
+        let mut broke = false;
+        for &link in links {
+            if let Some(alive) = self.alive.get_mut(link)
+                && *alive
+            {
+                *alive = false;
+                broke = true;
+            }
+        }
+        let mut outcome = Outcome::default();
+        if !broke {
+            return outcome;
+        }
+        if self.split.is_none() {
+            let velocity = world
+                .get(self.layout.part)
+                .and_then(|part| part.property("AssemblyLinearVelocity"))
+                .and_then(Value::as_vector3)
+                .map_or(Vec3::ZERO, to_vec3);
+            if !self.break_part(world, velocity) {
+                return outcome;
+            }
+            outcome.first_break = true;
         }
         self.settle(world, None);
-        true
+        outcome.changed = true;
+        outcome
+    }
+
+    /// Which links still join their pieces.
+    pub(crate) fn alive(&self) -> &[bool] {
+        &self.alive
+    }
+
+    /// Which pieces still stand where the part was: all of them before it
+    /// breaks; after, the anchored ones still in the game.
+    pub(crate) fn standing(&self) -> Vec<bool> {
+        match &self.split {
+            None => vec![true; self.graph.pieces.len()],
+            Some(split) => split
+                .pieces
+                .iter()
+                .zip(&split.anchored)
+                .map(|(piece, anchored)| piece.is_some() && *anchored)
+                .collect(),
+        }
+    }
+
+    /// Which supports still hold: those not past `Strength`.
+    pub(crate) fn holding(&self) -> Vec<bool> {
+        self.damage
+            .iter()
+            .map(|damage| *damage < self.settings.strength)
+            .collect()
+    }
+
+    /// True once the part has broken into its pieces.
+    pub(crate) fn is_split(&self) -> bool {
+        self.split.is_some()
+    }
+
+    /// The pieces in the game with their index, once it has broken.
+    pub(crate) fn indexed_pieces(&self) -> impl Iterator<Item = (usize, InstanceId)> + '_ {
+        self.split.iter().flat_map(|split| {
+            split
+                .pieces
+                .iter()
+                .enumerate()
+                .filter_map(|(index, piece)| Some((index, (*piece)?)))
+        })
     }
 
     /// Replaces the part with its pieces, all anchored if it was, all
@@ -349,6 +464,7 @@ impl Progressive {
             welds: BTreeMap::new(),
             released: Vec::new(),
             waiting: false,
+            pending: None,
         });
         true
     }
@@ -482,6 +598,11 @@ impl Progressive {
             }
         }
         split.waiting = waiting;
+        split.pending = match hit {
+            Some((point, force)) if waiting => Some((point, force, self.radius)),
+            _ if waiting => split.pending,
+            _ => None,
+        };
 
         // The welds a spanning tree of each let-go group's links needs.
         let mut wanted: BTreeSet<(u32, u32)> = BTreeSet::new();
@@ -539,6 +660,24 @@ impl Progressive {
             };
             let _ = world.set_property(weld, "Part0", Value::Instance(Some(a)));
             let _ = world.set_property(weld, "Part1", Value::Instance(Some(b)));
+            // Under load, a group let go keeps breaking where it's
+            // overloaded, as the part did: its welds break past what their
+            // face holds pulled (force) and bent (torque, as a beam's
+            // section: stress × face × depth ÷ 6).
+            if self.settings.load > 0.0
+                && let Some(link) = self
+                    .graph
+                    .links
+                    .iter()
+                    .position(|link| (link.a.min(link.b), link.a.max(link.b)) == pair)
+            {
+                let holds = self.settings.load * self.factor[link];
+                let area = self.area[link];
+                let force = f64::from(holds * area);
+                let torque = f64::from(holds * area * area.sqrt() / 6.0);
+                let _ = world.set_property(weld, "BreakForce", Value::Number(force));
+                let _ = world.set_property(weld, "BreakTorque", Value::Number(torque));
+            }
             let _ = world.set_parent(weld, Some(a));
             split.welds.insert(pair, weld);
         }

@@ -57,13 +57,16 @@
 mod api;
 pub mod assembly;
 mod ball_tree;
+mod blast;
 mod blend;
 mod buoyancy;
+mod carry;
 mod debug;
 mod drag;
 mod fracture;
 mod hulls;
 pub mod joints;
+mod load;
 mod mass;
 mod material;
 mod memory;
@@ -198,6 +201,13 @@ pub struct Physics {
     progressive: BTreeMap<InstanceId, progressive::Progressive>,
     /// Fractures' pieces files, read when they first sync (AP3c).
     piece_files: fracture::PieceFiles,
+    /// Fractures with a `LoadStrength` (destruction D1), by Fracture, and
+    /// the parts whose pushes load them: by part, its Fracture and its
+    /// piece (`None` for the whole part, not yet broken).
+    carriers: BTreeMap<InstanceId, load::Carrier>,
+    load_targets: HashMap<InstanceId, (InstanceId, Option<usize>)>,
+    /// What each parked car's wheels last pressed on, by seat.
+    parked: BTreeMap<InstanceId, Vec<vehicles::GroundLoad>>,
     /// Fractures that shattered since the last
     /// [`take_shattered`](Self::take_shattered).
     shattered: Vec<InstanceId>,
@@ -598,6 +608,9 @@ impl Physics {
             debris: Vec::new(),
             progressive: BTreeMap::new(),
             piece_files: fracture::PieceFiles::default(),
+            carriers: BTreeMap::new(),
+            load_targets: HashMap::new(),
+            parked: BTreeMap::new(),
             shattered: Vec::new(),
             held: BTreeSet::new(),
             far_sleep: None,
@@ -791,6 +804,7 @@ impl Physics {
             vehicles::place_wheels(&mut self.rapier.bodies, &self.vehicles, &mut wheels);
             self.find_touches();
             self.shatter_hit_parts(world, &before);
+            self.carry_loads(world);
             fracture::age(world, &mut self.debris, STEP_SECONDS);
             self.step_progressive(world);
             self.unsimulated_seconds = (self.unsimulated_seconds - STEP_SECONDS).max(0.0);
@@ -1510,3 +1524,9 @@ mod buoyancy_tests;
 
 #[cfg(test)]
 mod property_tests;
+
+#[cfg(test)]
+mod load_tests;
+
+#[cfg(test)]
+mod blast_tests;
