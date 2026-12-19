@@ -1259,6 +1259,33 @@ fn a_project_opened_in_the_background_opens_once_it_is_read() {
 }
 
 #[test]
+fn the_loading_screen_stays_while_the_scene_views_renderer_is_made() {
+    let ctx = theme::test_context();
+    let mut app = EditorApp::new(None);
+    app.begin_open(&ctx, &example("touched"));
+    // Setting up its pipelines on a thread outlasts reading the files.
+    let thread = app.viewport.pretend_renderer_on_its_way();
+    draw_until_loaded(&mut app, &ctx);
+    assert!(app.project.is_some());
+    // Frames keep coming, quickly, and the screen stays: it says what
+    // it's waiting for rather than freezing on a blank window.
+    for _ in 0..FINISHING_FRAMES + 3 * u64::from(loading::SETTLED_FRAMES) {
+        let _ = crate::theme::run(&ctx, Default::default(), |ui| app.frame(ui, None));
+    }
+    assert!(app.cover_until.is_some(), "the renderer isn't here yet");
+    // Once it's there (here the thread failed, so the first frame that
+    // draws makes one), frames settle and the screen goes.
+    drop(thread);
+    for _ in 0..=loading::SETTLED_FRAMES + 1 {
+        if app.cover_until.is_none() {
+            break;
+        }
+        let _ = crate::theme::run(&ctx, Default::default(), |ui| app.frame(ui, None));
+    }
+    assert_eq!(app.cover_until, None);
+}
+
+#[test]
 fn a_folder_that_fails_to_open_in_the_background_is_reported() {
     let ctx = theme::test_context();
     let mut app = EditorApp::new(None);
