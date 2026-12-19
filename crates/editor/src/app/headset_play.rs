@@ -250,7 +250,8 @@ impl EditorApp {
                 self.viewport.release_renderer(render_state);
                 self.headset_took_renderer = true;
             } else if std::mem::take(&mut self.headset_took_renderer) {
-                self.viewport.make_renderer_in_background(render_state);
+                self.viewport
+                    .make_renderer_in_background(render_state, &self.graphics);
             }
         }
         let Some(start) = &self.headset_start else {
