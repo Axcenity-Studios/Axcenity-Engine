@@ -275,10 +275,15 @@ impl ScriptRuntime {
 
     /// Frame-order step 3, before physics steps: hands the scripts'
     /// `fracture:Shatter(point, force)` calls to `physics`, which replaces
-    /// the parts with their pieces now (Phase 42), and their
-    /// `fracture:Damage(point, amount)` calls (AP3b).
+    /// the parts with their pieces now (Phase 42), their
+    /// `fracture:Damage(point, amount)` calls (AP3b) and their
+    /// `world:Blast(position, radius, force)` calls (destruction D3).
     pub fn apply_shatters(&mut self, world: &mut World, physics: &mut axcenity_physics::Physics) {
         for shatter in std::mem::take(&mut self.shatters) {
+            if let (Some(radius), Some(point)) = (shatter.blast, shatter.point) {
+                physics.blast(world, point, radius, shatter.force);
+                continue;
+            }
             match (shatter.damage, shatter.point) {
                 (true, Some(point)) => {
                     physics.damage(world, shatter.fracture, point, shatter.force);

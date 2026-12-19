@@ -147,7 +147,13 @@ fn the_pieces_fade_out_and_are_gone_after_the_debris_lifetime() {
 #[test]
 fn the_examples_pieces_are_what_generate_makes_from_the_same_seed() {
     let game = Game::start();
-    for name in ["GlassPane", "BrickWall"] {
+    for name in [
+        "GlassPane",
+        "BrickWall",
+        "Plank",
+        "BlastWall",
+        "BlastWindow",
+    ] {
         let part = game.find(name).unwrap();
         let fracture = game.world.find_first_child(part, "Fracture").unwrap();
         let path = format!("assets/models/{name}.fracture.glb");
@@ -289,4 +295,79 @@ fn assert_same_pieces(made: &[u8], saved: &[u8]) {
             );
         }
     }
+}
+
+fn position(game: &Game, id: InstanceId) -> axcenity_core::Vector3 {
+    game.world
+        .get(id)
+        .unwrap()
+        .property("Position")
+        .and_then(Value::as_vector3)
+        .unwrap()
+}
+
+#[test]
+fn the_plank_holds_the_light_crate_and_snaps_under_the_metal_one() {
+    let mut game = Game::start();
+    // Its own weight and the light crate: it holds.
+    game.run_until(5.9);
+    assert!(game.find("Plank").is_some());
+    assert_eq!(game.said("the plank snapped"), 0);
+    let crate_ = game.find("PlankCrate").unwrap();
+    assert!(position(&game, crate_).y > 6.0);
+    // The metal crate drops at 6 s, lands about 0.5 s later and snaps it;
+    // both crates fall through, and the ends on the pillars still stand.
+    game.run_until(8.0);
+    assert_eq!(
+        game.said("the plank snapped under the weight"),
+        1,
+        "{:?}",
+        game.printed
+    );
+    assert!(game.find("Plank").is_none());
+    let anvil = game.find("AnvilCrate").unwrap();
+    assert!(
+        position(&game, anvil).y < 3.0,
+        "{:?}",
+        position(&game, anvil)
+    );
+    let pieces = game.find("PlankPieces").unwrap();
+    let standing = game
+        .world
+        .get(pieces)
+        .unwrap()
+        .children()
+        .iter()
+        .filter(|&&piece| {
+            game.world.get(piece).unwrap().property("Anchored") == Some(&Value::Bool(true))
+        })
+        .count();
+    assert!((2..16).contains(&standing), "{standing} of 16 stand");
+}
+
+#[test]
+fn the_bomb_blows_a_hole_in_the_wall_shatters_the_window_and_pushes_the_crate() {
+    let mut game = Game::start();
+    game.run_until(7.9);
+    assert!(game.find("BlastWall").is_some() && game.find("BlastWindow").is_some());
+    let crate_ = game.find("LooseCrate").unwrap();
+    let before = position(&game, crate_);
+    // The bomb goes off at 8 s.
+    game.run_until(9.0);
+    assert_eq!(game.said("the bomb went off"), 1, "{:?}", game.printed);
+    assert_eq!(game.said("the blast blew a hole in the wall"), 1);
+    assert_eq!(game.said("the blast shattered the window"), 1);
+    assert!(game.find("BlastWall").is_none() && game.find("BlastWindow").is_none());
+    let pieces = game.find("BlastWallPieces").unwrap();
+    let pieces = game.world.get(pieces).unwrap().children().to_vec();
+    let thrown = pieces
+        .iter()
+        .filter(|&&piece| {
+            game.world.get(piece).unwrap().property("Anchored") == Some(&Value::Bool(false))
+        })
+        .count();
+    assert!(thrown > 4 && thrown < 40, "{thrown} of 48 let go");
+    // The crate was pushed away from the bomb.
+    let after = position(&game, crate_);
+    assert!(after.x > before.x + 0.5, "{before:?} → {after:?}");
 }

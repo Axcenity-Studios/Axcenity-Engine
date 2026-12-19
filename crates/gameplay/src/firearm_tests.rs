@@ -345,3 +345,98 @@ Firearms:PlayShot(shots, workspace.CurrentCamera.CFrame.Position + Vector3.new(0
         "{speeds:?}"
     );
 }
+
+/// A Fracture in `part` in `mode`, its pieces "generated".
+fn breakable(world: &mut World, part: InstanceId, mode: &str) -> InstanceId {
+    let fracture = world.create(ClassName::Fracture).unwrap();
+    world.set_parent(fracture, Some(part)).unwrap();
+    for (key, value) in [
+        (
+            "PiecesId",
+            Value::String("assets/models/Wall.fracture.glb".into()),
+        ),
+        (
+            "DamageMode",
+            Value::EnumItem(axcenity_core::EnumItem {
+                enum_name: "FractureDamageMode".into(),
+                item: mode.into(),
+            }),
+        ),
+    ] {
+        world.set_property(fracture, key, value).unwrap();
+    }
+    fracture
+}
+
+const SHOOT: &str = r#"
+local Firearms = game:GetService("FirearmService")
+local hit = Firearms:Cast(Vector3.new(0, 0, 0), Vector3.new(0, 0, -1), "9x19mm")
+print(string.format("%.0f", hit.Energy))
+"#;
+
+/// Runs `SHOOT` in a server Script; its output and the shatters queued.
+fn shoot_on_server(world: &mut World) -> (Vec<String>, Vec<axcenity_script::Shatter>) {
+    let mut runtime = script_runtime();
+    let script = world.create(ClassName::Script).unwrap();
+    world
+        .set_parent(script, Some(world.server_script_service()))
+        .unwrap();
+    runtime.start_script(world, script, "scripts/gun.server.lua", SHOOT);
+    runtime.step(world, FRAME);
+    (lines(&mut runtime), runtime.take_shatters())
+}
+
+#[test]
+fn a_bullet_breaks_the_breakable_part_it_hits_on_the_server() {
+    let mut world = World::new();
+    let target = wall(&mut world, -20.0);
+    let fracture = breakable(&mut world, target, "Progressive");
+    let (out, shatters) = shoot_on_server(&mut world);
+    let energy: f32 = out[0].parse().unwrap();
+    assert!((300.0..700.0).contains(&energy), "{energy}");
+    assert_eq!(shatters.len(), 1);
+    let shatter = shatters[0];
+    assert_eq!(shatter.fracture, fracture);
+    assert!(shatter.damage && shatter.blast.is_none());
+    assert!(
+        (shatter.force - energy * 0.5).abs() < 1.0,
+        "{}",
+        shatter.force
+    );
+    let point = shatter.point.unwrap();
+    assert!((point.z + 19.5).abs() < 0.01, "{point:?}");
+
+    // Glass shatters from the hit.
+    let mut world = World::new();
+    let target = wall(&mut world, -20.0);
+    let fracture = breakable(&mut world, target, "Shatter");
+    let (_, shatters) = shoot_on_server(&mut world);
+    assert_eq!(shatters.len(), 1);
+    assert_eq!(shatters[0].fracture, fracture);
+    assert!(!shatters[0].damage && shatters[0].point.is_some());
+
+    // A part with no Fracture, or none generated, is left alone.
+    let mut world = World::new();
+    let target = wall(&mut world, -20.0);
+    let fracture = breakable(&mut world, target, "Progressive");
+    world
+        .set_property(fracture, "PiecesId", Value::String(String::new()))
+        .unwrap();
+    assert!(shoot_on_server(&mut world).1.is_empty());
+}
+
+#[test]
+fn a_bullet_cast_on_a_client_breaks_nothing() {
+    let mut world = World::new();
+    let target = wall(&mut world, -20.0);
+    breakable(&mut world, target, "Progressive");
+    let mut runtime = script_runtime();
+    let local = world.create(ClassName::LocalScript).unwrap();
+    world
+        .set_parent(local, Some(world.starter_player_scripts()))
+        .unwrap();
+    runtime.start_script(&mut world, local, "scripts/gun.client.lua", SHOOT);
+    runtime.step(&mut world, FRAME);
+    assert_eq!(lines(&mut runtime).len(), 1);
+    assert!(runtime.take_shatters().is_empty());
+}

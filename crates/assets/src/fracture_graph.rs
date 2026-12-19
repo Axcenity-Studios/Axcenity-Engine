@@ -26,6 +26,11 @@ pub struct FractureGraph {
     /// `pieces`, in order). Empty for a part that isn't anchored.
     #[serde(default)]
     pub supports: Vec<u32>,
+    /// What its part and Fracture were when it was made (destruction D2,
+    /// `mesh_edit::signature`): the editor makes the pieces again when
+    /// they've changed. Empty in older files, which it leaves alone.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub made_for: String,
 }
 
 /// One piece: its object in the `.glb`, how much space it fills and where
@@ -140,6 +145,7 @@ mod tests {
                 normal: [1.0, 0.0, 0.0],
             }],
             supports: vec![0],
+            made_for: "Part;Size=…".into(),
         };
         let text = graph.to_json();
         assert_eq!(FractureGraph::from_json(&text), Ok(graph.clone()));

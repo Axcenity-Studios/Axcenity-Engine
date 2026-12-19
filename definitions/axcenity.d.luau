@@ -2395,6 +2395,8 @@ declare extern type World extends Instance with
 	function GetPartBoundsInBox(self, cframe: Transform, size: Vector3, params: OverlapParams?): {Instance}
 	--- The parts whose bounding boxes are within `radius` units of `position`, in Explorer order. Terrain isn't listed.
 	function GetPartBoundsInRadius(self, position: Vector3, radius: number, params: OverlapParams?): {Instance}
+	--- A blast at `position` before the next physics step, `force` (mass times units a second) at its middle falling off to nothing `radius` units away. Every breakable part in reach takes it as a hit: a Progressive Fracture's pieces take that much damage and what breaks off is thrown away from the blast; a Shatter one shatters when `force` over its mass passes its Threshold. Then every loose part in reach is pushed away from it, at most 60 units a second. Fires Shattered on what first breaks. Draws and sounds nothing: add a ParticleEmitter and a Sound for the look.
+	function Blast(self, position: Vector3, radius: number, force: number): ()
 	--- The parts whose shapes overlap `part`'s, not counting it, in Explorer order: what's inside a trigger zone. Terrain isn't listed.
 	function GetPartsInPart(self, part: Instance, params: OverlapParams?): {Instance}
 	--- Places a ProjectedDecal of the picture `texture` (a project path, such as "assets/textures/hole.png") at `cframe`, facing its LookVector, `size` units (a Vector3: width, height, depth; or a number for a cube), and returns it. It fades out over the last second of `lifetime` seconds (10 if left out) and is then destroyed. Past the World's MaxSpawnedDecals, the oldest goes first. For bullet holes: `world:SpawnDecal("assets/textures/hole.png", Transform.lookAt(hit.Position, hit.Position + hit.Normal), 0.5, 20)`.
@@ -6743,6 +6745,10 @@ declare extern type Fracture extends Instance with
 	MaxReleasesPerStep: number
 	--- In Progressive DamageMode, the most pieces broken off that may be about at once; past it the oldest go early. 0: no limit.
 	MaxActivePieces: number
+	--- How much load each unit of the faces between its pieces carries before they part: what rests on it, the wheels of cars and characters on it, and its own weight across a span. The load flows to the supports, so a plank snaps under a heavy crate, a bridge under a truck, and what is left above a hole in a wall falls. Faces pressed together hold ten times as much as ones pulled or bent. A Shatter part shatters where it gives; a Progressive one breaks there and drops only what no longer holds. 0: weight never breaks it. Needs the `.fracture.json` Generate writes.
+	LoadStrength: number
+	--- 0 to 1: how much each connection's strength (for ConnectionStrength and LoadStrength) varies at random, from Seed, so the part never breaks the same tidy way. Attachments in the Fracture are weak spots: connections near one hold as little as a fifth of their strength, and Generate cuts more, smaller pieces there.
+	Variation: number
 	--- Fires once when the part is replaced by its pieces, hit hard enough or by `Shatter` (in Progressive DamageMode, when it first breaks). The handler gets no arguments; the part has left the game (its Parent is nil) and the pieces are in a Model named after it.
 	Shattered: Signal
 	[string]: any
