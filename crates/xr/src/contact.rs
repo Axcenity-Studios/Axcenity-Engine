@@ -31,9 +31,6 @@ const MOST_TURN: f32 = 0.35;
 /// A distal segment with no tip bone is taken as this share of the
 /// segment before it.
 const TIP_SHARE: f32 = 0.8;
-/// Neighbouring fingers of one hand may lie this close (a share of their
-/// radii) before they're pushed apart: fingers held together touch.
-const SAME_HAND: f32 = 0.85;
 
 /// What a capsule is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -179,23 +176,54 @@ impl Solver {
                 .into_iter()
                 .flat_map(|side| self.hand_capsules(&world, side))
                 .collect();
+            // Each hand's palm middle: a finger pushed out of the other
+            // hand goes back toward its own side, the same way every
+            // frame, never through to the far side.
+            let middle = |side: HandSide| {
+                let ends: Vec<Vec3> = capsules
+                    .iter()
+                    .filter(|c| c.side == side && c.part == Part::Palm)
+                    .flat_map(|c| [c.from, c.to])
+                    .collect();
+                (!ends.is_empty()).then(|| ends.iter().sum::<Vec3>() / ends.len() as f32)
+            };
+            let own_side = match (middle(HandSide::Left), middle(HandSide::Right)) {
+                (Some(left), Some(right)) => (left - right).try_normalize(),
+                _ => None,
+            };
             // Each bone's wanted push: summed, then applied once a pass.
-            let mut pushes: Vec<(usize, Vec3, Vec3)> = Vec::new();
+            let mut pushes: Vec<(usize, usize, Vec3, Vec3)> = Vec::new();
             for (i, a) in capsules.iter().enumerate() {
                 for b in &capsules[i + 1..] {
-                    let same_hand = a.side == b.side;
-                    let allowed = if same_hand { SAME_HAND } else { 1.0 };
-                    if same_hand && !neighbours(a.part, b.part) {
+                    // Fingers of one hand lie side by side as tracked
+                    // (the runtime's own hand model keeps them apart):
+                    // only the two hands are kept out of each other.
+                    if a.side == b.side {
                         continue;
                     }
                     let (pa, pb) = a.closest(b);
                     let gap = pa.distance(pb);
-                    let depth = (a.radius + b.radius) * allowed - gap;
+                    let depth = a.radius + b.radius - gap;
                     if depth <= 0.0 {
                         continue;
                     }
                     let away = match (pa - pb).try_normalize() {
-                        Some(away) => away,
+                        // `a` pushed toward its own hand's side.
+                        // As far as it points across to the far side, it
+                        // is bent back toward `a`'s own (smoothly, so it
+                        // can't flip as the two lines cross).
+                        Some(away) => match own_side {
+                            Some(left) => {
+                                let toward = if a.side == HandSide::Left {
+                                    left
+                                } else {
+                                    -left
+                                };
+                                let back = (-away.dot(toward)).max(0.0) * 2.0;
+                                (away + toward * back).try_normalize().unwrap_or(toward)
+                            }
+                            None => away,
+                        },
                         // Crossing exactly: apart across both lines.
                         None => (a.to - a.from)
                             .cross(b.to - b.from)
@@ -210,11 +238,11 @@ impl Solver {
                         (Part::Palm, Part::Finger { .. }) => (0.0, 1.0),
                         (Part::Palm, Part::Palm) => (0.0, 0.0),
                     };
-                    if let Part::Finger { bone, .. } = a.part {
-                        pushes.push((bone, lever(a, pa), away * depth * share_a));
+                    if let Part::Finger { bone, segment, .. } = a.part {
+                        pushes.push((bone, segment, lever(a, pa), away * depth * share_a));
                     }
-                    if let Part::Finger { bone, .. } = b.part {
-                        pushes.push((bone, lever(b, pb), -away * depth * share_b));
+                    if let Part::Finger { bone, segment, .. } = b.part {
+                        pushes.push((bone, segment, lever(b, pb), -away * depth * share_b));
                     }
                 }
             }
@@ -224,13 +252,20 @@ impl Solver {
             // Parents first, so a child's turn is worked out from where
             // its parent left it... applied in one go from this pass's
             // world, then the next pass checks again.
-            pushes.sort_by_key(|(bone, _, _)| *bone);
+            pushes.sort_by_key(|(bone, _, _, _)| *bone);
             let mut turned: Vec<(usize, Quat)> = Vec::new();
-            for (bone, at, push) in pushes {
+            for (bone, segment, at, push) in pushes {
                 let joint = position(&world, bone);
                 let arm = at - joint;
                 let Some(turn) = swing(arm, arm + push) else {
                     continue;
+                };
+                // A joint past the knuckle is a hinge: it gives way only
+                // by curling or straightening, never sideways.
+                let turn = if segment > 0 {
+                    about(turn, world[bone].x_axis.truncate())
+                } else {
+                    turn
                 };
                 match turned.iter_mut().find(|(b, _)| *b == bone) {
                     Some((_, sum)) => *sum = (turn * *sum).normalize(),
@@ -253,15 +288,6 @@ impl Solver {
     }
 }
 
-/// Whether two parts of one hand are neighbours that can press into each
-/// other: segments of fingers side by side (the thumb with the index).
-fn neighbours(a: Part, b: Part) -> bool {
-    match (a, b) {
-        (Part::Finger { finger: fa, .. }, Part::Finger { finger: fb, .. }) => fa.abs_diff(fb) == 1,
-        _ => false,
-    }
-}
-
 /// Where on `capsule` to push it from: the closest point, but at least
 /// half way along, so a push at the joint still turns the bone.
 fn lever(capsule: &Capsule, at: Vec3) -> Vec3 {
@@ -278,6 +304,20 @@ fn lever(capsule: &Capsule, at: Vec3) -> Vec3 {
 fn swing(from: Vec3, to: Vec3) -> Option<Quat> {
     let (from, to) = (from.try_normalize()?, to.try_normalize()?);
     Some(Quat::from_rotation_arc(from, to))
+}
+
+/// The part of `turn` about `axis` (its twist about it).
+fn about(turn: Quat, axis: Vec3) -> Quat {
+    let Some(axis) = axis.try_normalize() else {
+        return Quat::IDENTITY;
+    };
+    let along = turn.xyz().dot(axis) * axis;
+    let twist = Quat::from_xyzw(along.x, along.y, along.z, turn.w);
+    if twist.length_squared() <= 1e-12 {
+        Quat::IDENTITY
+    } else {
+        twist.normalize()
+    }
 }
 
 /// `turn`, cut down to at most `most` radians.
