@@ -197,38 +197,61 @@ pub fn show_step(
     paint(ui, rect, name, &status, Some(elapsed), mark)
 }
 
-/// The screen held after the project opens, while its scene is sent to
-/// the graphics card: `uploads` is how many of the meshes and textures on
-/// their way are there, of how many, while any are. After a load too quick
-/// to show its screen (`shown` false), only the background, so nothing
-/// flashes up.
+/// What the screen held after the project opens is waiting for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Finishing {
+    /// The Scene View's renderer, still setting up its pipelines on a
+    /// thread (shaders compiled for this graphics card and driver).
+    Preparing,
+    /// Meshes and textures on their way to the graphics card: how many
+    /// are there, of how many.
+    Uploading((usize, usize)),
+    /// The first frames that draw the scene, until they come quickly.
+    Settling,
+}
+
+/// The screen held after the project opens, while the Scene View gets
+/// ready (`step`). After a load too quick to show its screen (`shown`
+/// false), only the background, so nothing flashes up.
 pub fn show_finishing(
     ui: &mut egui::Ui,
     rect: Rect,
     name: &str,
     shown: bool,
-    uploads: Option<(usize, usize)>,
+    step: Finishing,
     mark: Option<&egui::TextureHandle>,
 ) {
     if !shown {
         paint_blank(ui, rect);
         return;
     }
-    let status = Status {
-        doing: finishing_text(uploads),
-        count: uploads,
-        ..Status::default()
-    };
+    let status = finishing_status(step);
     paint(ui, rect, name, &status, None, mark);
 }
 
-/// What the screen says while the scene goes to the graphics card.
-fn finishing_text(uploads: Option<(usize, usize)>) -> String {
-    match uploads {
-        Some(_) => "Sending models and textures to the graphics card".to_owned(),
-        None => "Getting the editor ready".to_owned(),
+/// What the screen says while the Scene View gets ready.
+fn finishing_status(step: Finishing) -> Status {
+    match step {
+        Finishing::Preparing => Status {
+            doing: "Setting up the Scene View's shaders".to_owned(),
+            note: Some(PREPARING_NOTE.to_owned()),
+            ..Status::default()
+        },
+        Finishing::Uploading(uploads) => Status {
+            doing: "Sending models and textures to the graphics card".to_owned(),
+            count: Some(uploads),
+            ..Status::default()
+        },
+        Finishing::Settling => Status {
+            doing: "Getting the editor ready".to_owned(),
+            ..Status::default()
+        },
     }
 }
+
+/// Under the bar while the Scene View's renderer is made.
+const PREPARING_NOTE: &str = "Shaders are compiled for your graphics card the first time this \
+     engine version runs; later opens are quicker.";
 
 /// How many frames in a row must come quickly for the editor to count as
 /// ready after a project opens (see [`Settling`]).
@@ -674,6 +697,20 @@ mod tests {
         let settled = settles(&slow);
         assert!(!settled[settled.len() - 2]);
         assert!(settled[settled.len() - 1]);
+    }
+
+    #[test]
+    fn the_screen_after_opening_says_what_the_scene_view_waits_for() {
+        let preparing = finishing_status(Finishing::Preparing);
+        assert_eq!(preparing.doing, "Setting up the Scene View's shaders");
+        assert_eq!(preparing.count, None, "no made-up fill");
+        assert!(preparing.note.is_some(), "says why it takes a while");
+        let uploading = finishing_status(Finishing::Uploading((3, 8)));
+        assert_eq!(uploading.count, Some((3, 8)));
+        assert_eq!(
+            finishing_status(Finishing::Settling).doing,
+            "Getting the editor ready"
+        );
     }
 
     #[test]
