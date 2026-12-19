@@ -2403,6 +2403,15 @@ const SNOW_LEDGE_ROOM: f32 = 0.35;
 // a sharp-sided block, and at 0.42 of the width a crate's and a chair's top
 // were drawn into a tent's ridge (both tried on Paul's scenes, 2026-12-14).
 const SNOW_CAP_LEAN: vec2<f32> = vec2<f32>(1.3, 0.2);
+// The snow on a ledge made of many faces (a car's roof and bonnet, a
+// sculpted ledge) is rounded over its edge as a cushion (shader.wgsl's
+// `item_vertex`, renderer/snow_caps.rs's `ledges`): the band it rounds over
+// is at most this share of the ledge's narrower width and this many times
+// the slab's depth (x, y); its rim rises this share of the depth (z); and
+// its top leans out at most this steeply (w, rise over run). A crate's or a
+// step's top, all edge, keeps its whole depth to the rim. Until 2026-12-18
+// a finely made car carried a block its whole depth to the rim, sides sheer.
+const SNOW_PILLOW: vec4<f32> = vec4<f32>(0.25, 1.5, 0.35, 2.5);
 // How far a slab's sides are lit as if they faced up: the skirt's normals
 // run from the top's to the thing's side's, which lit the foot of a bank as
 // a wall. At 0.8 the crease between a crate's or a kerb's top and its slab's
@@ -2412,6 +2421,8 @@ const SNOW_CAP_BANK: f32 = 2.0;
 // many grains a unit (world space, so a slab's sides are as fine as its top).
 const SNOW_SLAB_GRAIN: vec2<f32> = vec2<f32>(0.18, 3.1);
 // The least and most of that depth a place holds (`snow_cap_uneven`).
+// (0.6 to 1.15 until 2026-12-18, two fifths of it in lumps a third of a
+// unit across: on a car the slab's top was a row of humps.)
 const SNOW_CAP_UNEVEN: vec2<f32> = vec2<f32>(0.6, 1.15);
 // How far, in radians, a slab's side has turned by its foot: past straight
 // out, so the foot droops over the thing's edge as settled snow does.

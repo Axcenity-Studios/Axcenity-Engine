@@ -36,10 +36,22 @@ const MOST: usize = 4;
 /// no skirt between them: they rise together.
 const SAME_WAY: f32 = 0.9995;
 
-/// A corner's place, exactly: split corners are copies of one position.
+/// How finely corners' places are told apart: to 1/16384 of a unit, a
+/// hair of the unit box a model is fitted to.
+const PLACE_GRAIN: f32 = 16384.0;
+
+/// A corner's place, to [`PLACE_GRAIN`]: split corners are copies of one
+/// position, or nearly. Until 2026-12-18 places were told apart exactly,
+/// and where a model's faces met at corners a last bit apart (two faces'
+/// corners worked out by different sums, as a modeller's export leaves
+/// them) its edge got no skirt and no way out: the slab of snow on a car's
+/// roof stood loose over it, a sheet floating in the air seen from the side
+/// (Paul, 2026-12-18: "the snow accumulation still looks weird").
 fn place(vertex: &Vertex) -> [u32; 3] {
-    // -0.0 and 0.0 are the same place.
-    vertex.position.map(|value| (value + 0.0).to_bits())
+    // -0.0 and 0.0 round to the same place.
+    vertex
+        .position
+        .map(|value| (value * PLACE_GRAIN).round() as i32 as u32)
 }
 
 /// A mesh's skirt made on a worker: its indices with the skirt's after
@@ -242,15 +254,44 @@ const LEAN_WIDTH: f32 = 0.2;
 const LEAN_ROOM: f32 = 0.8;
 
 /// A corner that lies on no face snow can lie on: as wide as can be both
-/// ways, and no way out (`corner_ledge` in shader.wgsl).
-const NO_LEDGE: u32 = WIDEST | (WIDEST << 10) | (32 << 20) | (32 << 26);
+/// ways, no way out, and no edge to round (`corner_ledge` in shader.wgsl).
+const NO_LEDGE: u32 = WIDEST | (WIDEST << 8) | (32 << 16) | (32 << 22) | (FAR_IN << 28);
 
-/// A ledge's width is kept in 10 bits, as its logarithm: from
+/// A ledge's width is kept in 8 bits, as its logarithm: from
 /// 2^-10 units (`WIDTH_OCTAVES` octaves, half each side of 1) in steps of
-/// 1.4% up, the top code being "as wide as can be". Must match
-/// shader.wgsl's `corner_ledge`.
+/// 5.6% up, the top code being "as wide as can be". Must match
+/// shader.wgsl's `corner_ledge`. (10 bits until 2026-12-18; the width only
+/// limits how deep the slab is, so the 1.4% steps bought nothing.)
 const WIDTH_OCTAVES: f32 = 20.0;
-const WIDEST: u32 = 1023;
+const WIDEST: u32 = 255;
+
+/// The snow on a ledge made of many faces is rounded over its edge as a
+/// cushion: its rim rises a share of the slab's depth and the top swells
+/// to the whole depth over a band in from the edge (shader.wgsl's
+/// `item_vertex`, lighting.wgsl's `SNOW_PILLOW`). Each corner's word keeps
+/// how far in from the nearest outer edge it is, in 4 bits: 0 on the edge,
+/// 1 to 14 up to [`INWARD_MOST`] of the ledge's narrower width, and
+/// [`FAR_IN`] past that or on a ledge too coarse to round (a crate's top,
+/// all edge: its slab keeps its whole depth to the rim).
+///
+/// Until 2026-12-18 the snow on a finely made model (a car, every face a
+/// hand wide) rose as a block its whole depth to the rim, the rim drawn in
+/// no further than its next corner, a hand: on Paul's Overgrown Street the
+/// car under the ivy carried a slab as tall as its doors, its sides sheer
+/// and lumpy (Paul: "the snow accumulation still looks weird in some
+/// areas").
+const INWARD_MOST: f32 = 0.3;
+const FAR_IN: u32 = 15;
+
+/// How far in from the edge, as a share of the ledge's narrower width, the
+/// snow may round over (lighting.wgsl's `SNOW_PILLOW.x`).
+const PILLOW_REACH: f32 = 0.25;
+
+/// A ledge is rounded only if every edge of its faces within
+/// [`PILLOW_REACH`] of its outer edge is shorter than this share of that
+/// reach: a band crossed by one long face would be one ramp, the whole
+/// top a wedge (a porch step's bevelled lip and its one-face tread).
+const PILLOW_FINE: f32 = 0.6;
 
 /// A width's code (`WIDTH_OCTAVES`).
 fn width_code(width: f32) -> u32 {
@@ -261,15 +302,129 @@ fn width_code(width: f32) -> u32 {
     ((octaves / WIDTH_OCTAVES * (WIDEST - 1) as f32).round() as u32).min(WIDEST - 1)
 }
 
-/// A corner's word: how wide its ledge is across X (the low 10 bits) and Z
-/// (the next 10), and the way out of the ledge at the corner across X and Z
-/// (6 bits each: -31 to 31 over 31, plus 32).
-fn ledge_word(width: [f32; 2], out: Vec2) -> u32 {
+/// A corner's word: how wide its ledge is across X (the low 8 bits) and Z
+/// (the next 8), the way out of the ledge at the corner across X and Z (6
+/// bits each: -31 to 31 over 31, plus 32), and how far in from the edge it
+/// is (the top 4 bits, [`INWARD_MOST`]).
+fn ledge_word(width: [f32; 2], out: Vec2, inward: u32) -> u32 {
     let way = |v: f32| (v.clamp(-1.0, 1.0) * 31.0).round() as i32 + 32;
     width_code(width[0])
-        | (width_code(width[1]) << 10)
-        | ((way(out.x) as u32) << 20)
-        | ((way(out.y) as u32) << 26)
+        | (width_code(width[1]) << 8)
+        | ((way(out.x) as u32) << 16)
+        | ((way(out.y) as u32) << 22)
+        | (inward.min(FAR_IN) << 28)
+}
+
+/// A corner's place ([`place`]).
+type Place = [u32; 3];
+
+/// An edge of a ledge: the ledge, how long it is, and how many of the
+/// ledge's faces have it.
+struct Edge {
+    ledge: u32,
+    length: f32,
+    faces: u32,
+}
+
+/// How far in from its ledge's outer edge each place of a ledge that is
+/// rounded over lies ([`INWARD_MOST`]'s code), and the way to that edge
+/// across the ground (a unit long; nothing on the edge itself). A place on
+/// a ledge that isn't rounded isn't in it.
+///
+/// The outer edge is the ledge's rim where the thing falls away (the way
+/// out at a place there points away from the ledge's middle) or where
+/// nothing joins it at all (an open sheet's edge, where the snow tapers to
+/// nothing); not where a wall stands up from it, where snow lies deep.
+/// The distance is along the ledge's edges, from the nearest such place.
+fn rounded_over(
+    edges: &FxHashMap<(Place, Place), Edge>,
+    ledge_at: &FxHashMap<Place, (u32, Vec3)>,
+    out_at: &FxHashMap<Place, Vec2>,
+    width_of: &FxHashMap<u32, [f32; 2]>,
+) -> FxHashMap<Place, (u32, Vec2)> {
+    let narrow = |ledge: u32| width_of[&ledge][0].min(width_of[&ledge][1]);
+    use std::cmp::Reverse;
+    use std::collections::BinaryHeap;
+    let mut next_to: FxHashMap<Place, Vec<(Place, f32)>> = FxHashMap::default();
+    let mut on_rim: FxHashMap<Place, ()> = FxHashMap::default();
+    for (&(a, b), edge) in edges {
+        next_to.entry(a).or_default().push((b, edge.length));
+        next_to.entry(b).or_default().push((a, edge.length));
+        if edge.faces == 1 {
+            on_rim.insert(a, ());
+            on_rim.insert(b, ());
+        }
+    }
+    let spot = |at: &Place| ledge_at[at].1;
+    let level = |v: Vec3| Vec2::new(v.x, v.z);
+    // Where the thing falls away (or nothing joins): a place on the rim
+    // whose way out points away from a neighbour on the ledge.
+    let falls_away = |at: &Place| match out_at.get(at) {
+        None => true,
+        Some(&out) => next_to[at]
+            .iter()
+            .any(|(other, _)| out.dot(level(spot(other) - spot(at))) < -1e-6),
+    };
+    // Nearest edge place by the ledge's own edges (Dijkstra): its distance
+    // and the edge place it's nearest.
+    let mut nearest: FxHashMap<Place, (f32, Place)> = FxHashMap::default();
+    let mut heap = BinaryHeap::new();
+    for at in on_rim.keys() {
+        if ledge_at.contains_key(at) && falls_away(at) {
+            nearest.insert(*at, (0.0, *at));
+            heap.push(Reverse((0u32, *at)));
+        }
+    }
+    while let Some(Reverse((bits, at))) = heap.pop() {
+        let (far, from) = nearest[&at];
+        if bits != far.to_bits() {
+            continue;
+        }
+        for &(other, length) in &next_to[&at] {
+            let reach = far + length;
+            if nearest.get(&other).is_none_or(|&(known, _)| reach < known) {
+                nearest.insert(other, (reach, from));
+                heap.push(Reverse((reach.to_bits(), other)));
+            }
+        }
+    }
+    // A ledge is rounded if it has an outer edge and is made finely enough
+    // near it (`PILLOW_FINE`): each edge measured across X and Z by the
+    // ledge's width each way, as a model stretched to its size is.
+    let mut coarse: FxHashMap<u32, bool> = FxHashMap::default();
+    for (&(a, b), edge) in edges {
+        let reach = PILLOW_REACH * narrow(edge.ledge);
+        let near_edge = [a, b]
+            .iter()
+            .any(|at| nearest.get(at).is_some_and(|&(far, _)| far < reach));
+        let [x, z] = width_of[&edge.ledge];
+        let run = spot(&b) - spot(&a);
+        let share = Vec2::new(run.x / x, run.z / z).length();
+        let flag = coarse.entry(edge.ledge).or_insert(false);
+        if near_edge && share > PILLOW_FINE * PILLOW_REACH {
+            *flag = true;
+        }
+    }
+    ledge_at
+        .iter()
+        .filter_map(|(at, &(ledge, here))| {
+            let (far, from) = *nearest.get(at)?;
+            if coarse.get(&ledge).copied().unwrap_or(true) {
+                return None;
+            }
+            if far <= 0.0 {
+                return Some((*at, (0, Vec2::ZERO)));
+            }
+            let share = far / narrow(ledge);
+            let to_edge = level(spot(&from) - here).normalize_or_zero();
+            let code = if share > INWARD_MOST || to_edge == Vec2::ZERO {
+                FAR_IN
+            } else {
+                ((share / INWARD_MOST * (FAR_IN - 1) as f32).ceil() as u32).clamp(1, FAR_IN - 1)
+            };
+            Some((*at, (code, to_edge)))
+        })
+        .collect()
 }
 
 /// What the snow needs to know of the ledge each corner lies on, in the
@@ -378,14 +533,6 @@ pub(super) fn ledges(vertices: &[Vertex], indices: &[u32]) -> Vec<u32> {
     let mut low: FxHashMap<u32, [f32; 2]> = FxHashMap::default();
     let mut high: FxHashMap<u32, [f32; 2]> = FxHashMap::default();
     let mut area: FxHashMap<u32, f32> = FxHashMap::default();
-    /// An edge of a ledge: the ledge, how long it is, and how many of the
-    /// ledge's faces have it.
-    struct Edge {
-        ledge: u32,
-        length: f32,
-        faces: u32,
-    }
-    type Place = [u32; 3];
     let mut edges: FxHashMap<(Place, Place), Edge> = FxHashMap::default();
     for (face, corners) in triangles.iter().enumerate() {
         let ledge = root(&mut parent, face as u32);
@@ -443,35 +590,55 @@ pub(super) fn ledges(vertices: &[Vertex], indices: &[u32]) -> Vec<u32> {
             }
         }
     }
-    let mut word_at: FxHashMap<[u32; 3], u32> =
+    // Each ledge's widths, and each of its places' ledge and spot.
+    let mut width_of: FxHashMap<u32, [f32; 2]> = FxHashMap::default();
+    let mut ledge_at: FxHashMap<Place, (u32, Vec3)> =
         FxHashMap::with_capacity_and_hasher(first_at.len(), Default::default());
     for (face, corners) in triangles.iter().enumerate() {
         let ledge = root(&mut parent, face as u32);
-        let (l, h) = (low[&ledge], high[&ledge]);
-        let across = rim
-            .get(&ledge)
-            .map_or(f32::INFINITY, |&rim| 4.0 * area[&ledge] / rim.max(1e-6));
-        let width = [
-            (h[0] - l[0]).min(across).max(1e-3),
-            (h[1] - l[1]).min(across).max(1e-3),
-        ];
+        width_of.entry(ledge).or_insert_with(|| {
+            let (l, h) = (low[&ledge], high[&ledge]);
+            let across = rim
+                .get(&ledge)
+                .map_or(f32::INFINITY, |&rim| 4.0 * area[&ledge] / rim.max(1e-6));
+            [
+                (h[0] - l[0]).min(across).max(1e-3),
+                (h[1] - l[1]).min(across).max(1e-3),
+            ]
+        });
         for &corner in corners {
-            let at = place(&vertices[corner as usize]);
-            // The way out, as long as the share of the most the snow is
-            // drawn in ([`LEAN_WIDTH`] of the narrower width) that the
-            // corner has room for.
-            let room = room_at.get(&at).map_or(1.0, |&room| {
-                (LEAN_ROOM * room / (LEAN_WIDTH * width[0].min(width[1]))).min(1.0)
-            });
-            let out = out_at
-                .get(&at)
-                .map_or(Vec2::ZERO, |out| out.normalize_or_zero() * room);
-            word_at.insert(at, ledge_word(width, out));
+            ledge_at.insert(place(&vertices[corner as usize]), (ledge, position(corner)));
         }
+    }
+    let narrow = |ledge: u32| {
+        let width = width_of[&ledge];
+        width[0].min(width[1])
+    };
+    let inward = rounded_over(&edges, &ledge_at, &out_at, &width_of);
+    let mut word_at: FxHashMap<[u32; 3], u32> =
+        FxHashMap::with_capacity_and_hasher(first_at.len(), Default::default());
+    for (&at, &(ledge, _)) in &ledge_at {
+        let width = width_of[&ledge];
+        // The way out, as long as the share of the most the snow is drawn
+        // in ([`LEAN_WIDTH`] of the narrower width) that the corner has
+        // room for; on a rounded ledge's band, the way to its edge.
+        let room = room_at.get(&at).map_or(1.0, |&room| {
+            (LEAN_ROOM * room / (LEAN_WIDTH * narrow(ledge))).min(1.0)
+        });
+        let (code, out) = match inward.get(&at) {
+            Some(&(code, to_edge)) if (1..FAR_IN).contains(&code) => (code, to_edge),
+            found => (
+                found.map_or(FAR_IN, |&(code, _)| code),
+                out_at
+                    .get(&at)
+                    .map_or(Vec2::ZERO, |out| out.normalize_or_zero() * room),
+            ),
+        };
+        word_at.insert(at, ledge_word(width, out, code));
     }
     // A corner the shader would lift (its own normal faces up) on no ledge
     // has no room for snow.
-    let no_room = ledge_word([0.0; 2], Vec2::ZERO);
+    let no_room = ledge_word([0.0; 2], Vec2::ZERO, FAR_IN);
     vertices
         .iter()
         .map(|vertex| match word_at.get(&place(vertex)) {
@@ -757,15 +924,15 @@ mod tests {
             let width = |code: u32| {
                 2f32.powf(code as f32 / (WIDEST - 1) as f32 * WIDTH_OCTAVES - WIDTH_OCTAVES * 0.5)
             };
-            [width(word & 1023), width((word >> 10) & 1023)]
+            [width(word & 255), width((word >> 8) & 255)]
         };
         let way = |word: u32| {
             Vec2::new(
-                ((word >> 20) & 63) as f32 - 32.0,
-                ((word >> 26) & 63) as f32 - 32.0,
+                ((word >> 16) & 63) as f32 - 32.0,
+                ((word >> 22) & 63) as f32 - 32.0,
             ) / 31.0
         };
-        let near = |a: f32, b: f32| (a / b - 1.0).abs() < 0.01;
+        let near = |a: f32, b: f32| (a / b - 1.0).abs() < 0.03;
         let top = |first: usize| &words[first + 8..first + 12];
         // The house's corners are the first 24, the sill's the next; each
         // box's top is its third face.
@@ -797,7 +964,7 @@ mod tests {
             }
         }
         assert_eq!(way(NO_LEDGE), Vec2::ZERO);
-        assert_eq!(NO_LEDGE & 0xf_ffff, WIDEST | (WIDEST << 10));
+        assert_eq!(NO_LEDGE & 0xffff, WIDEST | (WIDEST << 8));
         // A pot's rim: a ring 2 units across and 0.1 wide, flat on top.
         // The snow has the rim's width to lie on (twice it, by area over
         // rim), not the pot's.
@@ -852,8 +1019,8 @@ mod tests {
     /// The length of a ledge word's way out (as the shader reads it).
     fn way_out(word: u32) -> f32 {
         Vec2::new(
-            ((word >> 20) & 63) as f32 - 32.0,
-            ((word >> 26) & 63) as f32 - 32.0,
+            ((word >> 16) & 63) as f32 - 32.0,
+            ((word >> 22) & 63) as f32 - 32.0,
         )
         .length()
             / 31.0
@@ -916,5 +1083,119 @@ mod tests {
         // Inside it, no way out; the front's foot is on no ledge.
         assert_eq!(way_out(words[2]), 0.0);
         assert_eq!(words[5], NO_LEDGE);
+    }
+
+    /// A unit cube like [`cube`], each face a grid of `n` by `n` quads, as a
+    /// finely made model's are; its top's corners come first.
+    fn fine_cube(n: u32) -> (Vec<Vertex>, Vec<u32>) {
+        let mut vertices = Vec::new();
+        let mut indices = Vec::new();
+        for (normal, u, v) in [
+            (Vec3::Y, Vec3::Z, Vec3::X),
+            (Vec3::X, Vec3::Y, Vec3::Z),
+            (Vec3::NEG_X, Vec3::Z, Vec3::Y),
+            (Vec3::NEG_Y, Vec3::X, Vec3::Z),
+            (Vec3::Z, Vec3::X, Vec3::Y),
+            (Vec3::NEG_Z, Vec3::Y, Vec3::X),
+        ] {
+            let first = vertices.len() as u32;
+            for j in 0..=n {
+                for i in 0..=n {
+                    let (su, sv) = (
+                        i as f32 / n as f32 * 2.0 - 1.0,
+                        j as f32 / n as f32 * 2.0 - 1.0,
+                    );
+                    let at = (normal + u * su + v * sv) * 0.5;
+                    vertices.push(vertex(at.to_array(), normal.to_array()));
+                }
+            }
+            for j in 0..n {
+                for i in 0..n {
+                    let a = first + j * (n + 1) + i;
+                    indices.extend([a, a + 1, a + n + 2, a, a + n + 2, a + n + 1]);
+                }
+            }
+        }
+        (vertices, indices)
+    }
+
+    /// How far in from its ledge's outer edge a word says its corner is
+    /// (`INWARD_MOST`'s code).
+    fn inward(word: u32) -> u32 {
+        word >> 28
+    }
+
+    #[test]
+    fn corners_a_hair_apart_are_one_place_and_the_top_still_gets_its_skirt() {
+        // An exported model's faces can meet at corners a last bit apart
+        // (worked out by different sums); the top's slab stood loose over a
+        // car's roof, with no skirt down to it and no way out.
+        let (vertices, indices) = cube();
+        let whole = skirt(&vertices, &indices).len();
+        let mut apart = vertices.clone();
+        for corner in &mut apart[8..12] {
+            corner.position[1] += 3e-7;
+            corner.position[0] *= 1.000_000_5;
+        }
+        assert_eq!(skirt(&apart, &indices).len(), whole);
+        let words = ledges(&apart, &indices);
+        for &word in &words[8..12] {
+            assert!((way_out(word) - 1.0).abs() < 0.05, "{}", way_out(word));
+        }
+    }
+
+    #[test]
+    fn a_finely_made_top_is_rounded_over_its_edge_and_a_box_top_is_not() {
+        // A box's top is all edge: no rounding, its slab keeps its depth to
+        // the rim and is drawn in as before.
+        let (vertices, indices) = cube();
+        let words = ledges(&vertices, &indices);
+        for &word in &words[8..12] {
+            assert_eq!(inward(word), FAR_IN);
+        }
+        // The same box made of 20 by 20 quads a face: the rim is the edge
+        // (0, with its way out), corners within 0.3 of the width in count
+        // in from it, pointing to the nearest edge, and the middle is past
+        // the band.
+        let n = 20;
+        let (vertices, indices) = fine_cube(n);
+        let words = ledges(&vertices, &indices);
+        let row = n + 1;
+        let at = |i: u32, j: u32| words[(j * row + i) as usize];
+        let rim = at(0, n / 2);
+        assert_eq!(inward(rim), 0);
+        // Its way out is as long as the room to the next corner in allows
+        // (`LEAN_ROOM`): 0.8 of 0.05 over 0.2 of the width.
+        assert!((0.15..0.25).contains(&way_out(rim)), "{}", way_out(rim));
+        assert_eq!(inward(at(n / 2, n / 2)), FAR_IN, "the middle");
+        // Two quads in: 0.1 of the width.
+        let two_in = at(2, n / 2);
+        let code = inward(two_in);
+        assert!((4..=6).contains(&code), "two quads in: {code}");
+        let way = Vec2::new(
+            ((two_in >> 16) & 63) as f32 - 32.0,
+            ((two_in >> 22) & 63) as f32 - 32.0,
+        ) / 31.0;
+        let corner = vertices[(n / 2 * row + 2) as usize].position;
+        let toward_edge = if corner[0].abs() > corner[2].abs() {
+            Vec2::new(corner[0].signum(), 0.0)
+        } else {
+            Vec2::new(0.0, corner[2].signum())
+        };
+        assert!(way.dot(toward_edge) > 0.95, "{way} toward {toward_edge}");
+        // Deeper in than the band counts nothing.
+        assert_eq!(inward(at(8, n / 2)), FAR_IN);
+    }
+
+    #[test]
+    fn a_sheets_open_edge_is_an_edge_with_no_way_out() {
+        // A finely made sheet with nothing under its edges (a roof drawn as
+        // one surface): its snow tapers to nothing there.
+        let (vertices, indices) = fine_cube(10);
+        let top = 11 * 11;
+        let words = ledges(&vertices[..top], &indices[..10 * 10 * 6]);
+        assert_eq!(inward(words[5]), 0);
+        assert_eq!(way_out(words[5]), 0.0);
+        assert_eq!(inward(words[5 * 11 + 5]), FAR_IN);
     }
 }
