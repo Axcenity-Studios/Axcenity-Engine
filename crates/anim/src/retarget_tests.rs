@@ -1105,3 +1105,41 @@ fn the_human_bases_fingers_turn_at_the_knuckles() {
         }
     }
 }
+
+/// `refine.py` divides the human base's hands and feet (26,756 triangles
+/// became 58,602) and `skin_detail.py` gives its skin a normal map: the
+/// base's own at 4096, the default model's (built into the program) at
+/// 2048. Without a normal map the Skin model draws no pores.
+#[test]
+fn the_human_bases_hands_and_feet_are_finer_and_its_skin_has_a_normal_map() {
+    use axcenity_assets::{ModelFormat, Pick, load_models};
+    use std::path::Path;
+
+    let human = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/characters/human");
+    for (file, size) in [("HumanParts.glb", 4096), ("Humanoid.glb", 2048)] {
+        let bytes = std::fs::read(human.join(file)).unwrap();
+        let picks = [Pick::Objects(vec!["AxcenityHuman/Body".to_owned()])];
+        let models = load_models(&bytes, Path::new("."), ModelFormat::Gltf, &picks).unwrap();
+        let skin = models[0]
+            .primitives
+            .iter()
+            .find(|p| p.material.name == "Skin")
+            .unwrap_or_else(|| panic!("{file} has a Skin"));
+        let triangles = skin.indices.len() / 3;
+        assert!(
+            triangles > 55_000,
+            "{file}: the body has {triangles} triangles"
+        );
+        let normal = skin
+            .material
+            .normal_texture
+            .as_ref()
+            .unwrap_or_else(|| panic!("{file}: the skin has no normal map"));
+        assert_eq!((normal.width, normal.height), (size, size), "{file}");
+        assert!(!skin.material.normal_flip_green, "{file}");
+        assert!(
+            !skin.tangents.is_empty(),
+            "{file}: the skin has no tangents"
+        );
+    }
+}

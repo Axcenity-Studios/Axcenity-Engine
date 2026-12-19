@@ -80,25 +80,19 @@ pub(crate) fn busy_pose(solver: &Solver, amount: f32) -> Vec<BoneTransform> {
             hand,
             Quat::from_rotation_z(0.6 * sign * amount),
         );
-        let world = solver.rig.world(&pose);
-        let at = |digit| {
-            position(
-                &world,
-                solver
-                    .bone(HumanBone::Finger(side, digit, Segment::Proximal))
-                    .unwrap(),
-            )
-        };
-        let across = (at(Digit::Index) - at(Digit::Little)).normalize();
         for (index, digit) in Digit::ALL.into_iter().enumerate() {
             for segment in Segment::ALL {
-                let Some(_) = solver.bone(HumanBone::Finger(side, digit, segment)) else {
+                let Some(bone) = solver.bone(HumanBone::Finger(side, digit, segment)) else {
                     continue;
                 };
-                let axis = if digit == Digit::Thumb {
-                    Vec3::Y
+                // Each joint curls about its own hinge (the bone's X axis),
+                // as a real finger does; the thumb's base also swings.
+                let world = solver.rig.world(&pose);
+                let hinge = -world[bone].x_axis.truncate().normalize();
+                let axis = if digit == Digit::Thumb && segment == Segment::Proximal {
+                    (hinge + Vec3::Y).normalize()
                 } else {
-                    across
+                    hinge
                 };
                 let curl = (0.3 + 0.12 * index as f32) * amount;
                 turn(

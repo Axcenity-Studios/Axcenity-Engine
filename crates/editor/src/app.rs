@@ -2085,7 +2085,8 @@ impl EditorApp {
         if self.loading.is_some()
             && let Some(render_state) = render_state
         {
-            self.viewport.make_renderer_in_background(render_state);
+            self.viewport
+                .make_renderer_in_background(render_state, &self.graphics);
         }
         if self.follow_loading(ctx) {
             self.loading_frame(ui);
