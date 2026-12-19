@@ -1252,6 +1252,38 @@ fn sky_open_along(world_position: vec3<f32>, dir: vec3<f32>, pixel: vec2<f32>) -
     return 1.0 - SKY_OPEN_SHADE * upward * fade * (1.0 - lit);
 }
 
+// How much of the sky a smooth surface among trees sees mirrored along
+// `dir`, by the weather field's canopy (the share of each cell under a
+// plant's crown, `weather_field_sample`): at the surface and at two points
+// along the way across the ground, the nearest counting most. A smooth
+// surface's mirror is left out of the light probes' measure of the sky
+// (`SKY_SEEN_ROUGHNESS`), and where the screen's reflection found nothing
+// (past the screen's edge, or a grazing ray between trunks) it fell back
+// to the open sky: in rain the standing water among the trees of Paul's
+// Overgrown Street shone white in the middle distance, in noisy patches
+// where some of the screen's rays hit trunks and some didn't (2026-12-18:
+// "this weird white water effect"). What the crowns hide is a canopy's
+// underside, lit as `reflected_open`'s blocked sky is. Only for the
+// smooth (a rough surface's is the probes'), only with a weather field.
+const CANOPY_MIRROR_STEPS: vec3<f32> = vec3<f32>(0.0, 5.0, 14.0);
+const CANOPY_MIRROR_WEIGHTS: vec3<f32> = vec3<f32>(0.4, 0.35, 0.25);
+const CANOPY_MIRROR_SHADE: f32 = 0.9;
+fn sky_open_under_crowns(world_position: vec3<f32>, dir: vec3<f32>, roughness: f32) -> f32 {
+    if frame.weather.w <= 0.5 {
+        return 1.0;
+    }
+    let glossy = 1.0 - smoothstep(SKY_SEEN_ROUGHNESS.x, SKY_SEEN_ROUGHNESS.y, roughness);
+    if glossy <= 0.0 {
+        return 1.0;
+    }
+    var crowns = 0.0;
+    for (var k = 0; k < 3; k++) {
+        let along = world_position + dir * CANOPY_MIRROR_STEPS[k];
+        crowns += CANOPY_MIRROR_WEIGHTS[k] * saturate(weather_field_sample(along, true).w);
+    }
+    return 1.0 - CANOPY_MIRROR_SHADE * glossy * crowns;
+}
+
 // The low 16 bits of `bits` as a half float, positive and finite (as
 // ray_reflections.wgsl writes them). By hand: `unpack2x16float` needs a
 // capability the scene shader doesn't ask every GPU for.
@@ -1284,6 +1316,9 @@ fn traced_reflected(
     var open = 1.0;
     if screen && solid {
         open = sky_open_along(world_position, dir, pixel);
+    }
+    if solid {
+        open = min(open, sky_open_under_crowns(world_position, dir, roughness));
     }
     let probes = reflected_open(world_position, dir, roughness, environment, open, around);
     let cutoff = frame.ray_reflections.x;
