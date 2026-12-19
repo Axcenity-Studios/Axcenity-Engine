@@ -82,7 +82,17 @@ pub struct Atmosphere {
     /// on the PC's Desert Homestead stills 1 turned the far range lavender
     /// and 0.5 kept the ridges' detail while they still stepped back.
     pub aerial_perspective: f32,
+    /// Light from a town or a lit shore below, cast up onto the air low
+    /// in the sky (light pollution: linear red, green and blue at the
+    /// horizon, fading out by `NIGHT_GLOW_HEIGHT` up). Black, by default,
+    /// adds none. It's in the sky by day too, where it's lost in the
+    /// daylight.
+    pub night_glow: [f32; 3],
 }
+
+/// How far up the sky (a direction's height, its y) the night glow fades
+/// by `e`: about 7 degrees, as a town's glow hangs low over it.
+const NIGHT_GLOW_HEIGHT: f32 = 0.12;
 
 impl Default for Atmosphere {
     fn default() -> Self {
@@ -98,6 +108,7 @@ impl Default for Atmosphere {
             glare: 0.0,
             haze: 0.0,
             aerial_perspective: 0.5,
+            night_glow: [0.0; 3],
         }
     }
 }
@@ -395,7 +406,9 @@ impl Air {
         let away = (1.0 - dir.dot(atmosphere.sun_direction.normalize_or(Vec3::Y))) * 0.5;
         let tint = Vec3::from(atmosphere.tint).max(Vec3::ZERO);
         let decay = Vec3::ONE.lerp(Vec3::from(atmosphere.decay).max(Vec3::ZERO), away);
-        light.as_vec3() * tint * decay * SKY_BRIGHTNESS
+        let glow = Vec3::from(atmosphere.night_glow).max(Vec3::ZERO)
+            * (-dir.y.max(0.0) / NIGHT_GLOW_HEIGHT).exp();
+        light.as_vec3() * tint * decay * SKY_BRIGHTNESS + glow
     }
 }
 
@@ -551,6 +564,43 @@ mod tests {
         let night_sky = air.radiance(&night, Vec3::Y);
         assert!(night_sky.length() < 0.1 * air.radiance(&noon, Vec3::Y).length());
         assert!(night_sky.length() > 0.0, "the moon lights the sky a little");
+    }
+
+    #[test]
+    fn a_night_glow_lifts_the_horizon_and_leaves_the_sky_overhead_dark() {
+        let air = earth();
+        let night = Atmosphere {
+            sun_direction: Vec3::new(1.0, -0.5, 0.0),
+            moon_direction: Vec3::new(-1.0, 0.5, 0.0),
+            ..Default::default()
+        };
+        let glowing = Atmosphere {
+            night_glow: [0.012, 0.008, 0.006],
+            ..night
+        };
+        let horizon = Vec3::new(0.0, 0.02, 1.0).normalize();
+        let (dark, lit) = (
+            air.radiance(&night, horizon),
+            air.radiance(&glowing, horizon),
+        );
+        assert!(
+            lit.x > dark.x + 0.009 && lit.x > lit.z,
+            "a warm glow on the horizon: {dark} to {lit}"
+        );
+        let (dark, lit) = (
+            air.radiance(&night, Vec3::Y),
+            air.radiance(&glowing, Vec3::Y),
+        );
+        assert!(
+            (lit - dark).x < 0.0001,
+            "none of it overhead: {dark} to {lit}"
+        );
+        let up_a_little = Vec3::new(0.0, 0.25, 1.0).normalize();
+        let lifted = air.radiance(&glowing, up_a_little) - air.radiance(&night, up_a_little);
+        assert!(
+            lifted.x < 0.15 * 0.012 && lifted.x > 0.0,
+            "it fades within a few degrees: {lifted}"
+        );
     }
 
     #[test]

@@ -4885,6 +4885,8 @@ declare extern type Atmosphere extends Instance with
 	Haze: number
 	--- How thick the air between the camera and what it sees is, from 0 (none) to 10: far things fade into the sky's own colors, bluer and paler the further they are, until they melt into the sky behind them; under overcast clouds they fade into grey. 0.5 by default.
 	AerialPerspective: number
+	--- Light from a town or a lit shore below, cast up onto the air low in the sky round the horizon (light pollution): the color at the horizon, fading out about 7 degrees up. Black (the default) adds none. At night a dim warm grey lifts the horizon, so far buildings stand out dark against it and the sea's horizon melts into the sky.
+	NightGlow: Color
 	--- How many times thicker the height fog is than Density and Haze make it, from 0 (no fog, the sky kept) to 100, leaving the sky and the sun's color as they are. 1 by default.
 	FogDensity: number
 	--- The height in units (world Y) at and below which the fog is thickest; above it, it thins by FogFalloff. Offset lowers it further, by up to 250 units. 0 by default.

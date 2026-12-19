@@ -146,7 +146,22 @@ fn air_of(atmosphere: &Instance) -> Atmosphere {
         glare: number_of("Glare", 0.0, 10.0) as f32,
         haze: number_of("Haze", 0.0, 10.0) as f32,
         aerial_perspective: number_of("AerialPerspective", 0.5, 10.0) as f32,
+        night_glow: night_glow_of(atmosphere),
         ..Default::default()
+    }
+}
+
+/// How bright a `NightGlow` of white is at the horizon, in the sky's
+/// linear light: about a moonlit night sky's own, so a dim warm grey
+/// (60, 48, 40) lifts the horizon without lighting the sky overhead.
+const NIGHT_GLOW_LIGHT: f32 = 0.25;
+
+/// An Atmosphere's `NightGlow` in linear light ([`NIGHT_GLOW_LIGHT`] for
+/// white), black when it's missing.
+fn night_glow_of(atmosphere: &Instance) -> [f32; 3] {
+    match atmosphere.property("NightGlow").and_then(Value::as_color3) {
+        Some(color) => (linear([color.r, color.g, color.b]) * NIGHT_GLOW_LIGHT).to_array(),
+        None => [0.0; 3],
     }
 }
 

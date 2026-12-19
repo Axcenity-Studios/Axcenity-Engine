@@ -827,25 +827,47 @@ fn cell_hash(cell: vec3<f32>) -> vec4<f32> {
 }
 
 // The stars' light looking along `dir`: a few of the cells of a grid around
-// the viewer hold a star, at a point of their own, about a pixel wide
-// (`spread`) and of its own brightness, fading out toward the horizon.
+// the viewer hold a star, at a point of their own and of its own
+// brightness, fading out toward the horizon.
+//
+// Each is a point: its light falls on the pixel it's in and a little on
+// the ones round it (a bell `STAR_WIDTH` of a pixel, `spread`, wide).
+// Most are at the edge of seeing, from `STAR_LIGHT.x` to `.y` (by the
+// square of their own number), and the top `STAR_BRIGHT` share of them
+// bright, up to `STAR_LIGHT.z` more. Until 2026-12-19 each was a cone 1.2
+// pixels in radius, so 2 or 3 pixels across, and two thirds of them were
+// half as bright as the brightest or more: at 800 pixels across, a night
+// over Paul's pier read as falling snow, not stars. Low near the horizon
+// they fade (`STAR_HORIZON`, the air's haze and the lights below), and the
+// clouds and fog drawn over the sky hide them (`fs_sky`).
+const STAR_GRID: f32 = 220.0;
+// The share of the grid's cells that hold a star.
+const STAR_FILL: f32 = 0.011;
+const STAR_WIDTH: f32 = 0.75;
+const STAR_LIGHT: vec3<f32> = vec3<f32>(0.015, 0.095, 2.2);
+const STAR_BRIGHT: f32 = 0.1;
+// The height of the direction (its y) they fade in over, from the horizon.
+const STAR_HORIZON: f32 = 0.3;
 fn stars(dir: vec3<f32>, spread: f32) -> vec3<f32> {
     if dir.y <= 0.0 {
         return vec3<f32>(0.0);
     }
-    let scaled = dir * 150.0;
-    let cell = floor(scaled);
+    let cell = floor(dir * STAR_GRID);
     let hash = cell_hash(cell);
-    if hash.w < 0.993 {
+    if hash.w < 1.0 - STAR_FILL {
         return vec3<f32>(0.0);
     }
-    let star = normalize(cell + 0.15 + hash.xyz * 0.7);
-    let width = max(spread, 0.0004) * 1.2;
-    let near = 1.0 - smoothstep(0.0, width, acos(clamp(dot(dir, star), -1.0, 1.0)));
-    // Most are faint; a few are bright.
-    let brightness = pow((hash.w - 0.993) / 0.007, 3.0);
+    // Kept clear of the cell's sides, so a star isn't cut off by the next
+    // cell's at a low resolution.
+    let star = normalize(cell + 0.3 + hash.xyz * 0.4);
+    let width = max(spread, 0.0002) * STAR_WIDTH;
+    let off = acos(clamp(dot(dir, star), -1.0, 1.0)) / width;
+    let near = exp(-2.0 * off * off);
+    let own = (hash.w - (1.0 - STAR_FILL)) / STAR_FILL;
+    let bright = max(own - (1.0 - STAR_BRIGHT), 0.0) / STAR_BRIGHT;
+    let brightness = mix(STAR_LIGHT.x, STAR_LIGHT.y, own * own) + STAR_LIGHT.z * bright * bright;
     let tint = mix(vec3<f32>(0.75, 0.85, 1.0), vec3<f32>(1.0, 0.9, 0.75), hash.x);
-    return tint * near * (0.15 + 1.85 * brightness) * smoothstep(0.0, 0.15, dir.y);
+    return tint * near * brightness * smoothstep(0.0, STAR_HORIZON, dir.y);
 }
 
 // Light from the whole sky that reaches a surface facing `n`: a smooth
@@ -1631,10 +1653,28 @@ const WET_GATHERED_LEVEL: f32 = 0.5;
 
 // How rough a film of water leaves a surface `roughness` rough, `away`
 // units from the camera.
-fn weather_film(roughness: f32, away: f32) -> f32 {
+fn weather_film(place: vec2<f32>, up: f32, roughness: f32, away: f32) -> f32 {
     let keep = mix(WET_FILM, WET_FILM_COARSE, smoothstep(0.6, 0.95, roughness));
-    let film = min(roughness, max(roughness * keep, WET_FILM_ROUGHNESS));
+    var film = min(roughness, max(roughness * keep, WET_FILM_ROUGHNESS));
+    // Damp, not glossy, in patches of the level ground (`film_damp`).
+    let damp = film_damp(place) * smoothstep(0.6, 0.9, up);
+    film = mix(film, max(film, min(roughness, WET_DAMP_ROUGHNESS)), damp);
     return mix(film, roughness, smoothstep(WET_SHEEN_REACH.x, WET_SHEEN_REACH.y, away));
+}
+// Level ground isn't wet alike all over: the water drains off its crowns
+// and stands in its dips, so in patches a few metres across (two octaves
+// of the clouds' noise over the world's x and z, so they stay put) its film
+// is only damp, as rough as `WET_DAMP_ROUGHNESS` (or its own, if smoother),
+// between the glossy wet ground and the puddles. Until 2026-12-19 the
+// film was alike everywhere, and a rained-on street mirrored the lamps
+// down its whole length like a sheet of glass (Paul, on Midnight Avenue).
+// `WET_DAMP` is where in the noise the patches start and are whole.
+const WET_DAMP_ROUGHNESS: f32 = 0.65;
+const WET_DAMP: vec2<f32> = vec2<f32>(0.42, 0.62);
+fn film_damp(place: vec2<f32>) -> f32 {
+    let n = 0.65 * cloud_noise2(place * 0.11 + vec2<f32>(17.0, -9.0))
+        + 0.35 * cloud_noise2(place * 0.37 + vec2<f32>(-3.0, 23.0));
+    return smoothstep(WET_DAMP.x, WET_DAMP.y, n);
 }
 // Water runs down walls in streaks: between them a wall is this much as wet.
 const WET_WALL_DRY: f32 = 0.5;
@@ -2958,7 +2998,7 @@ fn weathered_prepass_on(world_position: vec3<f32>, geometric: vec3<f32>, roughne
     let snow = snow_lying(world_position.xz, up, frame.weather.y)
         * snow_patches(world_position.xz, min(sample.z, 1.0));
     let away = distance(frame.camera_position.xyz, world_position);
-    var film = weather_film(roughness, away);
+    var film = weather_film(world_position.xz, up, roughness, away);
     if ground {
         film = ground_film(roughness, away);
     }
@@ -3277,7 +3317,7 @@ fn weathered_lying(
     let grey = dot(darker, vec3<f32>(0.2126, 0.7152, 0.0722));
     out.base_color = max(mix(vec3<f32>(grey), darker, 1.0 + WET_SATURATION * soaked), vec3<f32>(0.0));
     // Water stands only on level ground, in puddles; elsewhere it's a film.
-    var film = weather_film(roughness, away);
+    var film = weather_film(place, up, roughness, away);
     if ground {
         film = ground_film(roughness, away);
     }

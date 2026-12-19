@@ -1522,6 +1522,10 @@ impl ClassName {
                 // from 0 (none) to 10: far things fade into the sky's own
                 // color, bluer and paler with distance.
                 ("AerialPerspective", Value::Number(0.5)),
+                // Light from a town or a lit shore below, low in the sky
+                // round the horizon at night (light pollution); black adds
+                // none.
+                ("NightGlow", Value::Color3(Color3::new(0.0, 0.0, 0.0))),
                 // Its height fog (exponential): how many times thicker than
                 // Density and Haze make it, leaving the sky as it is (0 is
                 // none, up to 100)...

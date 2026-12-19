@@ -127,11 +127,27 @@ fn fs_downsample(in: VertexOut) -> @location(0) vec4<f32> {
     return vec4<f32>(finite_light((taps[0] + taps[1] + taps[2] + taps[3]) * 0.25, MOST_LIGHT), 1.0);
 }
 
-// A bloom level, blown up and added to the bigger one (the pipeline adds).
+// How much of each smaller, blurrier level is added to the one above it.
+// Below 1, the glow is mostly the tight levels: a lamp keeps a crisp core
+// and a soft skirt that dies away, not a wide haze over what stands near
+// it. Until 2026-12-19 every level counted the same (1), so the widest,
+// 32 times blurrier than the first, gave as much as the first and a night
+// street's neon and string lights washed the walls round them.
+const BLOOM_SCATTER: f32 = 0.6;
+// `BLOOM_LEVELS` (renderer/types.rs) levels at their weights add up to as
+// much light as the same levels at 1 each, as before: the glow is as
+// bright in all, only tighter.
+const BLOOM_KEPT: f32 = 5.0 / (1.0 + BLOOM_SCATTER + BLOOM_SCATTER * BLOOM_SCATTER
+    + BLOOM_SCATTER * BLOOM_SCATTER * BLOOM_SCATTER
+    + BLOOM_SCATTER * BLOOM_SCATTER * BLOOM_SCATTER * BLOOM_SCATTER);
+
+// A bloom level, blown up and added to the bigger one (the pipeline adds),
+// at `BLOOM_SCATTER` of its light.
 @fragment
 fn fs_upsample(in: VertexOut) -> @location(0) vec4<f32> {
     let taps = blur_4x4(in.uv, 0.5);
-    return vec4<f32>(finite_light((taps[0] + taps[1] + taps[2] + taps[3]) * 0.25, MOST_LIGHT), 1.0);
+    let blurred = (taps[0] + taps[1] + taps[2] + taps[3]) * (0.25 * BLOOM_SCATTER);
+    return vec4<f32>(finite_light(blurred, MOST_LIGHT), 1.0);
 }
 
 // The tone mapping curves. Each must match its copy in tone_mapping.rs.
@@ -302,7 +318,8 @@ fn lens_finish(input: vec3<f32>, uv: vec2<f32>, pixel: vec2<f32>) -> vec3<f32> {
 fn fs_composite(in: VertexOut) -> @location(0) vec4<f32> {
     var color = through_lens(in.uv);
     if post.flags.x > 0.5 {
-        let glow = finite_light(textureSampleLevel(bloom, linear_sampler, in.uv, 0.0).rgb, MOST_LIGHT);
+        let glow = finite_light(textureSampleLevel(bloom, linear_sampler, in.uv, 0.0).rgb, MOST_LIGHT)
+            * BLOOM_KEPT;
         color += glow * post.values.y;
         if post.flare.x > 0.0 || post.flare.y > 0.0 {
             color += lens_flare(in.uv, glow) * post.values.y;
@@ -393,7 +410,8 @@ fn flare_tap(at: vec2<f32>, toward: vec2<f32>) -> vec3<f32> {
     let r = textureSampleLevel(bloom, linear_sampler, at + toward * FLARE_FRINGE, 0.0).r;
     let g = textureSampleLevel(bloom, linear_sampler, at, 0.0).g;
     let b = textureSampleLevel(bloom, linear_sampler, at - toward * FLARE_FRINGE, 0.0).b;
-    let core = max(finite_light(vec3<f32>(r, g, b), MOST_LIGHT) - vec3<f32>(FLARE_FLOOR), vec3<f32>(0.0));
+    let read = finite_light(vec3<f32>(r, g, b), MOST_LIGHT) * BLOOM_KEPT;
+    let core = max(read - vec3<f32>(FLARE_FLOOR), vec3<f32>(0.0));
     return select(vec3<f32>(0.0), core, inside);
 }
 
