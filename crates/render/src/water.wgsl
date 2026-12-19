@@ -23,6 +23,9 @@ const WATER_GRID_CELLS: f32 = 64.0;
 // The waves the corners move by, and those the pixels' normals add to them.
 const CORNER_WAVES: u32 = 4u;
 const ALL_WAVES: u32 = 7u;
+// The short-crested waves the fragment shader adds to the normal with
+// variation (`water_waves`).
+const SPECTRUM_WAVES: u32 = 14u;
 // How many steps a screen-space reflection takes, each longer than the last.
 const REFLECTION_STEPS: u32 = 24u;
 // A depth that keeps the waves whole, for water whose depth isn't known.
@@ -208,6 +211,47 @@ fn water_waves(rest: vec2<f32>, time: f32, look: WaterLook, count: u32, cell: f3
         // The height's slope: the wave's, plus its swing's.
         let slope = height * c * along + base * s * amount_slope;
         normal -= vec3<f32>(slope.x, pinch * kh * s, slope.y);
+    }
+
+    // A sea of short crests (2026-12-19, Paul on Lumen Pier: "the water looks
+    // way too symmetrical, like an image"). Seven waves, however warped, add
+    // up to a few long straight crests, and seen across open water those read
+    // as one ruled pattern. Real water is a spectrum: many waves of every
+    // length, coming from a broad fan of directions, so no crest runs far
+    // before others cross it. In the fragment shader, with variation, add
+    // SPECTRUM_WAVES more to the normal only (the corners and the physics
+    // keep the first four): lengths stepping down by an irrational ratio
+    // from 1.15 of the biggest, directions spread by the golden angle over
+    // about ±110° of the wind (a few run against it), each bent by the same
+    // warp, rising and calming with the gust patches, every one about as
+    // steep as the next (a sea's slopes are spread evenly over its lengths).
+    // Each fades as it gets shorter than a few pixels, as the others do.
+    if count == ALL_WAVES && variation > 0.0 {
+        let steep = min(look.height / max(look.length, 0.5), 0.12) * 6.2831853 * 0.65 * variation;
+        // Squared, so the calm patches stay glassy and the rough ones chop.
+        let gust = min(gust_env * gust_env, 2.2);
+        for (var j = 0u; j < SPECTRUM_WAVES; j++) {
+            let fj = f32(j);
+            let wave_length = look.length * 1.15 * pow(0.8, fj) * (1.0 + 0.09 * sin(fj * 2.7));
+            let fade = clamp((wave_length / max(cell, 1e-6) - 2.0) * 0.5, 0.0, 1.0);
+            if fade <= 0.0 {
+                break;
+            }
+            let angle = look.direction + 1.9 * sin(fj * 2.3999632 + 0.6);
+            let direction = vec2<f32>(cos(angle), sin(angle));
+            let k = 6.2831853 / wave_length;
+            let omega = sqrt(WATER_GRAVITY * k) * look.speed;
+            let m = vec2<f32>(cos(fj * 1.13 + 0.4), sin(fj * 1.13 + 0.4));
+            let warp = (warp_a * m.x - warp_b * m.y) * direction.x + (warp_a * m.y + warp_b * m.x) * direction.y;
+            let pushed = push * 0.35 * warp.x;
+            let phase = k * (dot(direction, rest) + pushed) - omega * time + fj * 2.71;
+            // Each wave's own patches, so they don't all swell together.
+            let own = water_noise(rest * (scale * (1.6 + 0.23 * fj)) + drift_b * (1.0 + 0.1 * fj)
+                + vec2<f32>(fj * 13.1, -fj * 7.7));
+            let amount = steep * gust * clamp(0.75 + 0.6 * own.x, 0.1, 1.4) * fade;
+            let slope = amount * cos(phase);
+            normal -= vec3<f32>(direction.x * slope, 0.0, direction.y * slope);
+        }
     }
 
     // In the fragment shader, layer two counter-drifting domain-warped organic
