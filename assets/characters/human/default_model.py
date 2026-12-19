@@ -12,19 +12,51 @@ Run `knuckles.py` on the base's files first: this refuses a body whose
 knuckles are still where MakeHuman has them.
 """
 
+import io
 import json
 import os
 import sys
+
+from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 import knuckles  # noqa: E402
+import numpy as np  # noqa: E402
 from glb import Glb  # noqa: E402
 
 PARTS = "HumanParts.glb"
 BRIEFS = os.path.join("items", "boxer-briefs", "BoxerBriefs.glb")
 OUT = "Humanoid.glb"
+#: The largest normal map the model carries (`skin_detail.py` draws the
+#: base's at 4096): it is built into the program.
+NORMAL_SIZE = 2048
+
+
+def shrink_normal_maps(model, size=NORMAL_SIZE):
+    """Brings each material's normal map down to `size` (its vectors made
+    whole again after the resize)."""
+    j = model.json
+    images = {j["textures"][m["normalTexture"]["index"]]["source"]
+              for m in j.get("materials", []) if "normalTexture" in m}
+    data = bytearray(model.bin)
+    for index in images:
+        image = j["images"][index]
+        picture = Image.open(io.BytesIO(model.view(image["bufferView"]))).convert("RGB")
+        if max(picture.size) <= size:
+            continue
+        picture = picture.resize((size, size), Image.LANCZOS)
+        n = np.asarray(picture, dtype=np.float64) / 127.5 - 1.0
+        n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-6)
+        picture = Image.fromarray(np.round((n + 1.0) * 127.5).astype(np.uint8), "RGB")
+        out = io.BytesIO()
+        picture.save(out, format="PNG", optimize=True)
+        data.extend(b"\0" * (-len(data) % 4))
+        j["bufferViews"].append({"buffer": 0, "byteOffset": len(data), "byteLength": out.tell()})
+        data.extend(out.getvalue())
+        image["bufferView"] = len(j["bufferViews"]) - 1
+    model.bin = bytes(data)
 
 
 def main(out=None):
@@ -38,6 +70,7 @@ def main(out=None):
     model.strip_targets(keep=controls)
     root = model.json["scenes"][0]["nodes"][0]
     model.add_meshes(briefs, under=root)
+    shrink_normal_maps(model)
     size = model.write(out or os.path.join(HERE, OUT))
     kept = {model.json["nodes"][i]["name"]: len((model.json["meshes"][model.json["nodes"][i]["mesh"]].get("extras") or {})
                                                  .get("targetNames", []))

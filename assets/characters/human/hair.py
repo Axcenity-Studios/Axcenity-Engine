@@ -76,7 +76,7 @@ AUTHORED = (0.283, 0.203, 0.137)
 # a 2048 map the painting's own shading is taken out.
 DETAIL = (0.7, 1.3)
 SHADING_RADIUS = 40
-FLOW_RADIUS = 14
+FLOW_RADIUS = 12
 ROUGHNESS = 0.45
 # Colours: the realistic hairstyle's own variants, which are absolute
 # because the texture is brought to that hairstyle's authored brown first
@@ -147,24 +147,11 @@ def maps(texture, folder, name, size):
     colour_path = os.path.join(folder, name + "_Colour.png")
     Image.fromarray((out * 255.0 + 0.5).astype(np.uint8), "RGBA").save(colour_path, optimize=True)
 
-    # The direction the brightness changes least in, smoothed.
-    gy, gx = np.gradient(light * alpha)
-    radius = max(1, FLOW_RADIUS * image.size[0] // 2048)
-    # Blurring signed products: shift them into 0 to 1 and back.
-    def smooth(values):
-        span = max(float(np.abs(values).max()), 1e-6)
-        return (blurred(values / span * 0.5 + 0.5, radius) - 0.5) * 2.0 * span
-    xx, yy, xy = smooth(gx * gx), smooth(gy * gy), smooth(gx * gy)
-    # The tensor's major axis is across the strands, at this angle:
-    across = 0.5 * np.arctan2(2.0 * xy, xx - yy)
-    dx, dy = -np.sin(across), np.cos(across)
-    flip = (dy < 0) | ((dy == 0) & (dx < 0))
-    dx, dy = np.where(flip, -dx, dx), np.where(flip, -dy, dy)
-    # Where the painting says nothing (flat or clear), straight down.
-    strength = np.sqrt((xx - yy) ** 2 + 4.0 * xy ** 2)
-    quiet = strength < strength.max() * 1e-4
-    dx, dy = np.where(quiet, 0.0, dx), np.where(quiet, 1.0, dy)
-    flow = np.dstack([0.5 + 0.5 * dx, 0.5 + 0.5 * dy, np.zeros_like(dx)])
+    # The direction the brightness changes least in, smoothed (worked in
+    # floating point: `hair_detail.strand_flow`).
+    from hair_detail import strand_flow
+    flow = strand_flow(light.astype(np.float64), alpha.astype(np.float64), FLOW_RADIUS * image.size[0] / 2048)
+    flow = np.dstack([flow, np.zeros(flow.shape[:2])])
     flow_path = os.path.join(folder, name + "_Flow.png")
     Image.fromarray((flow * 255.0 + 0.5).astype(np.uint8), "RGB").save(flow_path, optimize=True)
     return colour_path, flow_path
