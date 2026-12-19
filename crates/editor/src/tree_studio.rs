@@ -1292,6 +1292,14 @@ fn crown(ui: &mut egui::Ui, growth: &mut Growth) {
                  and Lobes makes them uneven. 0 fills the crown evenly.",
             )
             .count(ui, &mut growth.tiers, 0..=24);
+            Setting::new(
+                icons::SHUFFLE,
+                "Seed variety",
+                ("Alike", "Varied"),
+                "How much each seed's tree differs in build: trunk length, crown width, where \
+                 the crown starts and how far it leans. 0 keeps every seed to the same build.",
+            )
+            .share(ui, &mut growth.variety);
         },
     );
     group(
@@ -1759,6 +1767,14 @@ fn leaf_groups(ui: &mut egui::Ui, leaves: &mut axcenity_procedural::tree::Leaves
                 "How much light passes through a leaf from behind.",
             )
             .share(ui, &mut leaves.translucency);
+            Setting::new(
+                icons::GRADIENT,
+                "Soft shading",
+                ("Crisp", "Soft"),
+                "How far each card's light follows the whole crown's rounded shape instead of \
+                 its own face: softens a dense crown's light and shade.",
+            )
+            .share(ui, &mut leaves.soft_normals);
         },
     );
 }

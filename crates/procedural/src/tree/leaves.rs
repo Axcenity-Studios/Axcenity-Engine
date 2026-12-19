@@ -526,6 +526,7 @@ pub fn mesh(
                     fold: leaves.fold,
                     twist,
                     bow,
+                    soft: leaves.soft_normals.clamp(0.0, 1.0),
                     cell,
                     outline,
                 },
@@ -556,6 +557,8 @@ struct Leaf {
     /// share of its length.
     twist: f32,
     bow: f32,
+    /// How far its light follows the crown's shape ([`Leaves::soft_normals`](super::Leaves)).
+    soft: f32,
     /// The part of the leaf picture it shows (`[u0, v0, u1, v1]`), and
     /// whether the stem is at its right; `None` for a plain blade.
     cell: Option<([f32; 4], bool)>,
@@ -687,7 +690,9 @@ fn leaf(mesh: &mut TreeMesh, leaf: Leaf, detailed: bool, crown: [f32; 4], paint:
         let flat = normal.normalize_or(face);
         // Bent out from the cluster's middle and out of the crown, but
         // never past the face's own side (it is lit from the side it faces).
-        let bent = flat + (corner - leaf.middle).normalize_or(leaf.out) * 0.6 + leaf.out * 0.4;
+        let bent = flat
+            + (corner - leaf.middle).normalize_or(leaf.out) * 0.6
+            + leaf.out * (0.4 + leaf.soft * 2.0);
         let bent = bent.normalize_or(flat);
         let normal = if bent.dot(flat) < 0.3 {
             (bent + flat).normalize_or(flat)

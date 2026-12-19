@@ -39,7 +39,7 @@ pub use skeleton::{Skeleton, Stem};
 
 /// Bump when the same recipe and variant would give a different mesh, so
 /// anything kept from an older one (a cooked model) is made again.
-pub const TREE_GENERATOR_VERSION: u32 = 14;
+pub const TREE_GENERATOR_VERSION: u32 = 15;
 
 /// The sway a generated tree's bark is given ([`ModelMaterial::sway`]): a
 /// built-in tree's (`scene/src/foliage.rs`).
@@ -97,6 +97,8 @@ pub struct LeafAnchor {
 
 /// Tree number `variant` of `recipe`.
 pub fn generate(recipe: &TreeRecipe, variant: u32) -> Tree {
+    // This seed's own build of the recipe ([`Growth::variety`]).
+    let recipe = &*grow::varied(recipe, variant);
     let skeleton = skeleton::grow(recipe, variant);
     let mut levels = mesher::bark_levels(recipe, &skeleton);
     let sway = paint::Sway::new(&skeleton);

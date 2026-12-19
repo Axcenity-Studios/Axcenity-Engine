@@ -31,6 +31,7 @@
 //! mesher, leaves, levels of detail and stand-ins take it as they take a
 //! tree grown in levels.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, VecDeque};
 
 use glam::{IVec3, Quat, Vec3};
@@ -61,6 +62,10 @@ const BEND: f32 = 1.0;
 /// How much of a tier's height its buds fill; the rest is the open air
 /// between two whorls of boughs.
 const TIER_THICKNESS: f32 = 0.4;
+
+/// How much of `up` a tiered crown's lower and middle boughs take (the
+/// top tiers take all of it).
+const TIER_LOW_UP: f32 = 0.25;
 
 /// The most shoots a tree grows, and the most steps it takes.
 const MAX_NODES: usize = 24_000;
@@ -127,6 +132,14 @@ impl Envelope {
             lobe_size: (growth.lobe_size * height).max(0.2),
             seed,
         }
+    }
+
+    /// How much of `up` a tiered crown's boughs take at height `y`: the
+    /// lower and middle tiers lie nearly flat, only the top ones sweep up.
+    fn rise(&self, y: f32) -> f32 {
+        let share = ((y - self.bottom) / (self.top - self.bottom).max(1e-3)).clamp(0.0, 1.0);
+        let t = ((share - 0.6) / 0.4).clamp(0.0, 1.0);
+        TIER_LOW_UP + (1.0 - TIER_LOW_UP) * t * t * (3.0 - 2.0 * t)
     }
 
     /// The crown's half-width at height `y` (0 outside it).
@@ -221,6 +234,27 @@ impl Grid {
         }
         (best, any)
     }
+}
+
+/// `recipe` as tree number `variant` is built ([`Growth::variety`]): its
+/// trunk a little longer or shorter against its crown, the crown starting
+/// higher or lower and a little wider or narrower, the trunk leaning more
+/// or less. The recipe itself when it asks for no variety or isn't grown.
+pub(super) fn varied(recipe: &TreeRecipe, variant: u32) -> Cow<'_, TreeRecipe> {
+    let variety = recipe.growth.variety.clamp(0.0, 1.0);
+    if variety <= 0.0 || !recipe.growth.grown() {
+        return Cow::Borrowed(recipe);
+    }
+    let seed = variant_seed(recipe.seed, variant);
+    let mut rng = Rng::new(seed ^ 0x7A41_E700_0000_0000, 0);
+    let mut built = recipe.clone();
+    let mut by = |low: f32, high: f32| 1.0 + variety * rng.range(low, high);
+    built.trunk.length *= by(-0.15, 0.15);
+    built.growth.crown_width *= by(-0.15, 0.15);
+    built.trunk.lean *= by(-0.7, 1.0);
+    let crown = recipe.growth.crown_base + variety * rng.range(-0.08, 0.08);
+    built.growth.crown_base = crown.clamp(0.02, 0.9);
+    Cow::Owned(built)
 }
 
 /// Grows `recipe`'s tree number `variant` by space colonization.
@@ -432,7 +466,8 @@ fn scatter_buds(growth: &Growth, envelope: &Envelope, axis: Vec3, rng: &mut Rng)
             continue;
         }
         // A bough sags on its way out and turns up at its end.
-        let sag = half * out * (growth.up.max(0.0) * 2.0 * out - growth.droop.max(0.0));
+        let up = growth.up.max(0.0) * envelope.rise(tier.height);
+        let sag = half * out * (up * 2.0 * out - growth.droop.max(0.0));
         let within = rng.range(-0.5, 0.5) * tier.thickness;
         buds.push(Vec3::new(
             level.x,
@@ -599,9 +634,15 @@ fn colonize(
                 (pull * 0.3 + bend * 0.25 + Vec3::Y * 1.5 + node.direction * own)
                     .normalize_or(Vec3::Y)
             } else {
+                // (a tiered crown's lower boughs reach up less)
+                let up = if upright {
+                    growth.up * envelope.rise(node.position.y)
+                } else {
+                    growth.up
+                };
                 (pull
                     + bend
-                    + Vec3::Y * growth.up
+                    + Vec3::Y * up
                     + node.direction * own
                     + Vec3::NEG_Y * growth.droop.max(0.0) * out.min(1.5))
                 .normalize_or(pull)
