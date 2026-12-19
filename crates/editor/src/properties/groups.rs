@@ -264,6 +264,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
             "Glare",
             "Haze",
             "AerialPerspective",
+            "NightGlow",
             "FogDensity",
             "FogHeight",
             "FogFalloff",

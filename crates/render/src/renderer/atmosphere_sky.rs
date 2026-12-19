@@ -213,7 +213,12 @@ fn sky_key(atmosphere: &Atmosphere, ground: Vec3, image: bool) -> u64 {
         atmosphere.glare,
         atmosphere.haze,
     ];
-    let colors = [atmosphere.tint, atmosphere.decay, ground.to_array()];
+    let colors = [
+        atmosphere.tint,
+        atmosphere.decay,
+        atmosphere.night_glow,
+        ground.to_array(),
+    ];
     for number in numbers.into_iter().chain(colors.into_iter().flatten()) {
         number.to_bits().hash(&mut hasher);
     }

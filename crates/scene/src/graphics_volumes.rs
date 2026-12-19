@@ -261,6 +261,7 @@ fn mix_air(a: Atmosphere, b: Atmosphere, w: f32) -> Atmosphere {
         glare: lerp(a.glare, b.glare, w),
         haze: lerp(a.haze, b.haze, w),
         aerial_perspective: lerp(a.aerial_perspective, b.aerial_perspective, w),
+        night_glow: lerp3(a.night_glow, b.night_glow, w),
         ..a
     }
 }

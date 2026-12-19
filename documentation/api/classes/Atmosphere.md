@@ -76,6 +76,14 @@ Atmosphere.AerialPerspective: number
 
 How thick the air between the camera and what it sees is, from 0 (none) to 10: far things fade into the sky's own colors, bluer and paler the further they are, until they melt into the sky behind them; under overcast clouds they fade into grey. 0.5 by default.
 
+#### NightGlow
+
+```luau
+Atmosphere.NightGlow: Color
+```
+
+Light from a town or a lit shore below, cast up onto the air low in the sky round the horizon (light pollution): the color at the horizon, fading out about 7 degrees up. Black (the default) adds none. At night a dim warm grey lifts the horizon, so far buildings stand out dark against it and the sea's horizon melts into the sky.
+
 #### FogDensity
 
 ```luau

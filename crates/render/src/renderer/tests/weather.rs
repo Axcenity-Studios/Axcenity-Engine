@@ -3718,3 +3718,81 @@ fn ground_under_a_roofs_edge_in_rain_is_wet_evenly() {
         "evenly wet: from {low} to {high} (dry {dry}, open {open})"
     );
 }
+
+/// A wide dark floor (roughness 0.5) seen straight down from high above,
+/// with the sun straight behind the camera, so each pixel shows the peak
+/// of the sun's reflection, the brighter the smoother the floor is there:
+/// wet by `wetness`, too little for puddles. The brightness of the pixels
+/// in a ring round the middle, which all look out at the same angle, sorted.
+fn floor_under_the_sun_ring(renderer: &mut TextureRenderer, wetness: f32) -> Vec<u32> {
+    let floor = DrawItem {
+        transform: Mat4::from_scale_rotation_translation(
+            Vec3::new(400.0, 1.0, 400.0),
+            glam::Quat::IDENTITY,
+            Vec3::new(0.0, -0.5, 0.0),
+        ),
+        material: Material {
+            base_color: [0.03; 3],
+            roughness: 0.5,
+            ..Material::default()
+        },
+        ..item(Shape::Block, Vec3::ZERO, 1.0)
+    };
+    let mut list = list_of(vec![floor]);
+    list.sun.direction = Vec3::Y;
+    list.sun.intensity = 1.0;
+    list.camera = Camera {
+        position: Vec3::new(0.0, 200.0, 0.0),
+        look_at: Vec3::new(0.0, 0.0, -0.001),
+        fov_y_degrees: 14.0,
+    };
+    list.weather = Weather {
+        wetness,
+        snow: 0.0,
+        ..Weather::default()
+    };
+    renderer.render(&list).unwrap();
+    let pixels = renderer.read_pixels();
+    let middle = SIZE as f32 / 2.0;
+    let mut ring: Vec<u32> = (0..SIZE * SIZE)
+        .filter(|&i| {
+            let (x, y) = (
+                (i % SIZE) as f32 + 0.5 - middle,
+                (i / SIZE) as f32 + 0.5 - middle,
+            );
+            (19.0..26.0).contains(&x.hypot(y))
+        })
+        .map(|i| {
+            let pixel = &pixels[i as usize * 4..][..4];
+            brightness([pixel[0], pixel[1], pixel[2], 255])
+        })
+        .collect();
+    ring.sort_unstable();
+    ring
+}
+
+#[test]
+fn wet_level_ground_is_glossy_in_places_and_only_damp_in_others() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    without_screen_reflections(&mut renderer);
+    let spread = |light: &[u32]| {
+        let low = light[light.len() / 10].max(1) as f32;
+        let high = light[light.len() * 9 / 10] as f32;
+        (low, high)
+    };
+    let (dry_low, dry_high) = spread(&floor_under_the_sun_ring(&mut renderer, 0.0));
+    assert!(
+        dry_high < dry_low * 1.1,
+        "dry, it's alike all round: {dry_low} to {dry_high}"
+    );
+    let (low, high) = spread(&floor_under_the_sun_ring(&mut renderer, 0.3));
+    eprintln!("dry: {dry_low} to {dry_high}, wet: {low} to {high}");
+    assert!(
+        high > low * 1.25,
+        "wet, the glossy patches shine and the damp ones less: {low} to {high}"
+    );
+}

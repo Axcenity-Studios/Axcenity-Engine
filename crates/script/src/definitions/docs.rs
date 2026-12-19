@@ -2218,6 +2218,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Atmosphere,
+        "NightGlow",
+        "Light from a town or a lit shore below, cast up onto the air low in the sky round the horizon (light pollution): the color at the horizon, fading out about 7 degrees up. Black (the default) adds none. At night a dim warm grey lifts the horizon, so far buildings stand out dark against it and the sea's horizon melts into the sky.",
+    ),
+    (
+        ClassName::Atmosphere,
         "FogDensity",
         "How many times thicker the height fog is than Density and Haze make it, from 0 (no fog, the sky kept) to 100, leaving the sky and the sun's color as they are. 1 by default.",
     ),

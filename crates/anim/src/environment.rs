@@ -348,6 +348,7 @@ pub const CAPTURED: [(EnvironmentTarget, &[&str]); 8] = [
             "Color",
             "Decay",
             "AerialPerspective",
+            "NightGlow",
             "FogDensity",
             "FogHeight",
             "FogFalloff",
