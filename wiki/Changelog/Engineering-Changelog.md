@@ -11,6 +11,10 @@ tags: [history]
 
 Architecture-level changes, newest first. Not every commit: the ones that changed how the engine is built, how it performs, or a decision. Git history (`git log --first-parent origin/main`) and PR descriptions have the rest.
 
+## 2026-12-19
+
+- **Six of the human base's hairstyles are hair cards over their MakeHuman mesh** (`assets/characters/human/hair_cards.py`; Paul 2026-12-18: keep the hairstyles' fit as templates and make the hair itself realistic): both bobs, the long hair, the braid and two short ones read as a helmet or as slabs. Each keeps its mesh as a cap and gets three layers of cards walked over it along its flow map (each corner skinned and shaped as the cap under it), in one atlas with the cap's maps in a quarter of it, so the item, its material and its colour variants are unchanged. Files grow to 9-19 MB, mostly the cards' shapes. Test `the_rebuilt_hairstyles_are_cards_that_follow_the_body` (anim). The braid's strands over the head are drawn to where the braid starts (its painting runs every way there).
+
 ## 2026-12-18
 
 - **The human base's hairstyles are lit along their strands** (`assets/characters/human/hair_detail.py`; the ten `hair/*/*.glb`; Paul 2026-12-18: some hairstyles look good, others not): none had a normal map, so `assets` worked out no tangents for them and the Hair model lit every strand along model-space +X whatever the flow map said; and the flow maps themselves pointed one way across each whole texture (`hair.maps` smoothed the structure tensor through 8-bit pictures, where the squared gradients rounded to one grey), so `hair_detail.py` works each flow map out again in floating point (`strand_flow`, which `hair.maps` now uses too) and stores it. Each now has a strand normal map (white noise drawn out along its flow map by line integral convolution; JPEG, 2048) and a data map (root to tip by surface distance from the crown, a value per strand, streaks, occlusion off the head; 1024). Test `every_hairstyle_has_a_normal_map_and_a_data_map` (`anim`). [Characters](../Engine-Systems/Characters.md).

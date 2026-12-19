@@ -1150,7 +1150,7 @@ fn the_human_bases_hands_and_feet_are_finer_and_its_skin_has_a_normal_map() {
 /// a value per strand, streaks, occlusion).
 #[test]
 fn every_hairstyle_has_a_normal_map_and_a_data_map() {
-    use axcenity_assets::{ModelFormat, load_models};
+    use axcenity_assets::{ModelFormat, Pick, load_models};
     use std::path::Path;
 
     let hair = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/characters/human/hair");
@@ -1166,8 +1166,12 @@ fn every_hairstyle_has_a_normal_map_and_a_data_map() {
                 continue;
             }
             let bytes = std::fs::read(&file).unwrap();
-            let models = load_models(&bytes, Path::new("."), ModelFormat::Gltf, &[]).unwrap();
-            for primitive in models.iter().flat_map(|m| &m.primitives) {
+            let stem = file.file_stem().unwrap().to_str().unwrap();
+            let picks = [Pick::Objects(vec![format!("AxcenityHuman/{stem}")])];
+            let models = load_models(&bytes, Path::new("."), ModelFormat::Gltf, &picks).unwrap();
+            let primitives: Vec<_> = models.iter().flat_map(|m| &m.primitives).collect();
+            assert!(!primitives.is_empty(), "{}: no mesh", file.display());
+            for primitive in primitives {
                 let name = file.display();
                 assert!(
                     primitive.material.normal_texture.is_some(),
@@ -1183,4 +1187,58 @@ fn every_hairstyle_has_a_normal_map_and_a_data_map() {
         }
     }
     assert_eq!(seen, 10);
+}
+
+/// `hair_cards.py` (2026-12-19) laid hair cards over the six hairstyles
+/// that read as helmets or slabs: each has many more corners than its
+/// MakeHuman mesh alone (the largest of those, the first bob, has 5,432),
+/// every corner of it skinned, and the body's shapes move the cards too.
+#[test]
+fn the_rebuilt_hairstyles_are_cards_that_follow_the_body() {
+    use axcenity_assets::{ModelFormat, Pick, load_models};
+    use std::path::Path;
+
+    let hair = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/characters/human/hair");
+    for (folder, file) in [
+        ("bob01", "HairBob01"),
+        ("bob02", "HairBob02"),
+        ("braid01", "HairBraid01"),
+        ("long01", "HairLong01"),
+        ("short03", "HairShort03"),
+        ("short04", "HairShort04"),
+    ] {
+        let bytes = std::fs::read(hair.join(folder).join(format!("{file}.glb"))).unwrap();
+        let picks = [Pick::Objects(vec![format!("AxcenityHuman/{file}")])];
+        let models = load_models(&bytes, Path::new("."), ModelFormat::Gltf, &picks).unwrap();
+        let primitive = &models[0].primitives[0];
+        let corners = primitive.positions.len();
+        assert!(corners > 7_000, "{file}: no cards ({corners} corners)");
+        assert_eq!(
+            primitive.weights.len(),
+            corners,
+            "{file}: corners without weights"
+        );
+        assert!(
+            primitive
+                .weights
+                .iter()
+                .all(|w| (w.iter().sum::<f32>() - 1.0).abs() < 1e-3),
+            "{file}: weights that don't add up to 1"
+        );
+        assert!(
+            primitive.material.hair_flow_texture.is_some(),
+            "{file}: no flow map"
+        );
+        // The cards are the corners after the MakeHuman mesh's; a shape
+        // that moves the head moves some of them.
+        let last = corners as u32 - 1;
+        let moving = primitive
+            .morphs
+            .iter()
+            .filter(|m| m.corners.last() == Some(&last) || m.corners.len() > corners / 2);
+        assert!(
+            moving.count() > 10,
+            "{file}: the body's shapes don't move the cards"
+        );
+    }
 }
