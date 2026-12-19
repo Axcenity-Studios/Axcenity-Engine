@@ -4,6 +4,7 @@ use axcenity_assets::BoneTransform;
 use glam::{Mat3, Quat, Vec3};
 
 use crate::hands::{blend, finger_joints, fingers};
+use crate::solve::rotation;
 use crate::tests::{busy_pose, solver};
 use crate::*;
 
@@ -536,4 +537,91 @@ fn hands_apart_are_left_as_they_are() {
     for (a, b) in kept.iter().zip(&apart) {
         assert!(a.rotation.angle_between(b.rotation) < 0.01);
     }
+}
+
+/// How far each finger joint past the knuckle turns other than about its
+/// own hinge (degrees, the worst over both hands): sideways bend and roll.
+fn off_hinge(solver: &Solver, pose: &[BoneTransform]) -> f32 {
+    let world = solver.rig.world(pose);
+    let mut worst = 0.0f32;
+    for side in HandSide::BOTH {
+        for finger in &solver.fingers[side.index()] {
+            for segment in 1..3 {
+                let (Some(bone), Some(parent)) = (finger.bones[segment], finger.bones[segment - 1])
+                else {
+                    continue;
+                };
+                // The joint's own turn, in the parent's frame, from rest.
+                let rest = rotation(&solver.rest_world[parent]).inverse()
+                    * rotation(&solver.rest_world[bone]);
+                let now = rotation(&world[parent]).inverse() * rotation(&world[bone]);
+                let turn = now * rest.inverse();
+                // The hinge square to the segment, as the solver keeps it.
+                let to_parent = rotation(&solver.rest_world[parent]).inverse();
+                let along = (to_parent
+                    * crate::solve::segment_direction(&solver.rest_world, finger, segment)
+                        .unwrap())
+                .normalize();
+                let hinge = to_parent * solver.rest_world[bone].x_axis.truncate();
+                let hinge = (hinge - along * hinge.dot(along)).normalize();
+                let along = turn.xyz().dot(hinge) * hinge;
+                let swing_twist = Quat::from_xyzw(along.x, along.y, along.z, turn.w).normalize();
+                let off = turn * swing_twist.inverse();
+                worst = worst.max(off.angle_between(Quat::IDENTITY).to_degrees());
+            }
+        }
+    }
+    worst
+}
+
+#[test]
+fn fingers_bend_only_at_their_joints_and_never_sideways_past_the_knuckle() {
+    let solver = solver();
+    let truth = busy_pose(&solver, 1.0);
+    let mut frame = synth::frame(&solver, &truth, 0.0);
+    // Tracking noise: each finger's last two joints knocked 5 mm sideways
+    // and the tip bent back past straight.
+    for hand in frame.hands.iter_mut().flatten() {
+        let across = (hand.position(HandJoint::IndexProximal)
+            - hand.position(HandJoint::LittleProximal))
+        .normalize();
+        for (i, joint) in [
+            HandJoint::IndexDistal,
+            HandJoint::MiddleTip,
+            HandJoint::RingDistal,
+            HandJoint::LittleTip,
+            HandJoint::ThumbTip,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let sign = if i % 2 == 0 { 1.0 } else { -1.0 };
+            hand.joints[joint as usize].position += across * 0.005 * sign;
+        }
+    }
+    let mut pose = solver.rest_pose();
+    solver.solve(&frame, &Calibration::IDENTITY, &mut pose);
+    let off = off_hinge(&solver, &pose);
+    eprintln!("joints past the knuckle turn {off:.2} degrees off their hinge");
+    assert!(off < 0.5, "{off}");
+    // Unknocked, the fingers still land where they were.
+    let clean = synth::frame(&solver, &truth, 0.0);
+    let mut pose = solver.rest_pose();
+    solver.solve(&clean, &Calibration::IDENTITY, &mut pose);
+    assert!(off_hinge(&solver, &pose) < 0.5);
+}
+
+#[test]
+fn a_finger_bent_back_past_its_reach_stops_at_it() {
+    let (dir, hinge) = (Vec3::Z, Vec3::X);
+    let limits = crate::solve::limits(axcenity_anim::Digit::Index, 1);
+    // 60 degrees backwards (away from the palm, which is hinge × along = -Y).
+    let back = Quat::from_axis_angle(hinge, -60f32.to_radians()) * dir;
+    let turn = crate::solve::finger_turn(dir, hinge, back, limits).unwrap();
+    let got = (turn * dir).angle_between(dir).to_degrees();
+    assert!((got - 5.0).abs() < 0.1, "{got}");
+    // Within reach it follows exactly.
+    let curl = Quat::from_axis_angle(hinge, 80f32.to_radians()) * dir;
+    let turn = crate::solve::finger_turn(dir, hinge, curl, limits).unwrap();
+    assert!((turn * dir).angle_between(curl) < 1e-3);
 }
