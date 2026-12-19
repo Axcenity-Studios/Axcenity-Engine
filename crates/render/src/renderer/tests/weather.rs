@@ -1858,6 +1858,91 @@ fn snow_lifts_nothing_under_shelter_and_draws_no_skirt_in_clear_weather() {
     assert_eq!(sheltered, sky, "no snow, no slab under a roof");
 }
 
+/// A mirror floor (as smooth as standing water) seen low across it, with a
+/// weather field whose cells west of x = 0 are under a whole canopy and
+/// east of it open: the mean brightness of the floor's left and right
+/// thirds, low in the picture.
+fn smooth_floor_half_under_a_crown(renderer: &mut TextureRenderer) -> (f32, f32) {
+    let mut list = list_of(vec![DrawItem {
+        transform: Mat4::from_scale_rotation_translation(
+            Vec3::new(200.0, 1.0, 200.0),
+            glam::Quat::IDENTITY,
+            Vec3::new(0.0, -0.5, 0.0),
+        ),
+        // A mirror, so all it shows is what it reflects.
+        material: Material {
+            base_color: [1.0; 3],
+            roughness: 0.0,
+            metalness: 1.0,
+            ..Material::default()
+        },
+        ..item(Shape::Block, Vec3::ZERO, 1.0)
+    }]);
+    list.camera = Camera {
+        position: Vec3::new(0.0, 1.5, 12.0),
+        look_at: Vec3::new(0.0, 0.0, -8.0),
+        fov_y_degrees: 50.0,
+    };
+    list.sky = Sky::default();
+    list.sky.environment_intensity = 1.0;
+    list.sun.direction = Vec3::new(0.3, 1.0, 0.2).normalize();
+    list.sun.intensity = 3.0;
+    list.ambient.intensity = 0.0;
+    list.shadows.enabled = false;
+    // Rain's wetness: the weather field counts only while it's wet or
+    // snowing.
+    list.weather = Weather {
+        wetness: 0.5,
+        ..Weather::default()
+    };
+    let size = 64u32;
+    let cells = (0..size * size)
+        .map(|i| {
+            let x = (i % size) as f32 - 32.0 + 0.5;
+            [-1.0e9, if x < 0.0 { 0.45 } else { 0.0 }, 0.0, 0.0]
+        })
+        .collect();
+    list.weather_field = Some(std::sync::Arc::new(crate::WeatherField {
+        origin: [-32.0, -32.0],
+        cell_size: 1.0,
+        size,
+        cells,
+        prints: None,
+        far: None,
+        shelter: None,
+    }));
+    renderer.render(&list).unwrap();
+    let pixels = renderer.read_pixels();
+    let (w, h) = (64usize, 64usize);
+    let mean = |from: usize, to: usize| {
+        let mut sum = 0.0;
+        let mut count = 0.0;
+        for y in h * 6 / 10..h * 9 / 10 {
+            for x in from..to {
+                let p = &pixels[(y * w + x) * 4..];
+                sum += (p[0] as f32 + p[1] as f32 + p[2] as f32) / 3.0;
+                count += 1.0;
+            }
+        }
+        sum / count
+    };
+    (mean(2, w / 3), mean(w * 2 / 3, w - 2))
+}
+
+#[test]
+fn a_smooth_floor_under_crowns_mirrors_their_shade_and_not_the_open_sky() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+    let (under, open) = smooth_floor_half_under_a_crown(&mut renderer);
+    assert!(
+        under < open * 0.6,
+        "under the crowns {under}, in the open {open}: water among trees mirrored the open sky"
+    );
+}
+
 /// A weather box `half_size` around `middle`, with these shares of the
 /// world's wetness and snow inside it.
 fn weather_box(middle: Vec3, half_size: Vec3, wetness: f32, snow: f32) -> crate::WeatherBox {
@@ -3716,90 +3801,5 @@ fn ground_under_a_roofs_edge_in_rain_is_wet_evenly() {
     assert!(
         high * 100 < low * 105,
         "evenly wet: from {low} to {high} (dry {dry}, open {open})"
-    );
-}
-
-/// A mirror floor (as smooth as standing water) seen low across it, with a
-/// weather field whose cells west of x = 0 are under a whole canopy and
-/// east of it open: the mean brightness of the floor's left and right
-/// thirds, low in the picture.
-fn smooth_floor_half_under_a_crown(renderer: &mut TextureRenderer) -> (f32, f32) {
-    let mut list = list_of(vec![DrawItem {
-        transform: Mat4::from_scale_rotation_translation(
-            Vec3::new(200.0, 1.0, 200.0),
-            glam::Quat::IDENTITY,
-            Vec3::new(0.0, -0.5, 0.0),
-        ),
-        // A mirror, so all it shows is what it reflects.
-        material: Material {
-            base_color: [1.0; 3],
-            roughness: 0.0,
-            metalness: 1.0,
-            ..Material::default()
-        },
-        ..item(Shape::Block, Vec3::ZERO, 1.0)
-    }]);
-    list.camera = Camera {
-        position: Vec3::new(0.0, 1.5, 12.0),
-        look_at: Vec3::new(0.0, 0.0, -8.0),
-        fov_y_degrees: 50.0,
-    };
-    list.sky = Sky::default();
-    list.sky.environment_intensity = 1.0;
-    list.sun.direction = Vec3::new(0.3, 1.0, 0.2).normalize();
-    list.sun.intensity = 3.0;
-    list.ambient.intensity = 0.0;
-    list.shadows.enabled = false;
-    // Rain's wetness: the weather field counts only while it's wet or
-    // snowing.
-    list.weather = Weather {
-        wetness: 0.5,
-        ..Weather::default()
-    };
-    let size = 64u32;
-    let cells = (0..size * size)
-        .map(|i| {
-            let x = (i % size) as f32 - 32.0 + 0.5;
-            [-1.0e9, if x < 0.0 { 0.45 } else { 0.0 }, 0.0, 0.0]
-        })
-        .collect();
-    list.weather_field = Some(std::sync::Arc::new(crate::WeatherField {
-        origin: [-32.0, -32.0],
-        cell_size: 1.0,
-        size,
-        cells,
-        prints: None,
-        far: None,
-        shelter: None,
-    }));
-    renderer.render(&list).unwrap();
-    let pixels = renderer.read_pixels();
-    let (w, h) = (64usize, 64usize);
-    let mean = |from: usize, to: usize| {
-        let mut sum = 0.0;
-        let mut count = 0.0;
-        for y in h * 6 / 10..h * 9 / 10 {
-            for x in from..to {
-                let p = &pixels[(y * w + x) * 4..];
-                sum += (p[0] as f32 + p[1] as f32 + p[2] as f32) / 3.0;
-                count += 1.0;
-            }
-        }
-        sum / count
-    };
-    (mean(2, w / 3), mean(w * 2 / 3, w - 2))
-}
-
-#[test]
-fn a_smooth_floor_under_crowns_mirrors_their_shade_and_not_the_open_sky() {
-    let Some((device, queue)) = test_device() else {
-        eprintln!("skipped: no graphics adapter on this machine");
-        return;
-    };
-    let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
-    let (under, open) = smooth_floor_half_under_a_crown(&mut renderer);
-    assert!(
-        under < open * 0.6,
-        "under the crowns {under}, in the open {open}: water among trees mirrored the open sky"
     );
 }
