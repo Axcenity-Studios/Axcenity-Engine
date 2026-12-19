@@ -235,6 +235,33 @@ pub struct Solver {
     /// Whether an untracked elbow turns with the palm
     /// ([`Solver::set_turn_forearms`]).
     pub(crate) turn_forearms: bool,
+    /// The last frame's fingers, for easing what keeping the hands apart
+    /// adds from one frame to the next.
+    pub(crate) last_fingers: LastFingers,
+}
+
+/// The finger bones' turns the last frame solved: as tracked, and as left
+/// after keeping the hands apart. A solver is shared by `&`, so it sits
+/// behind a lock; a copied solver starts with a copy of it.
+#[derive(Debug, Default)]
+pub(crate) struct LastFingers(std::sync::Mutex<Option<(Vec<Quat>, Vec<Quat>)>>);
+
+impl Clone for LastFingers {
+    fn clone(&self) -> Self {
+        Self(std::sync::Mutex::new(self.take_copy()))
+    }
+}
+
+impl LastFingers {
+    fn take_copy(&self) -> Option<(Vec<Quat>, Vec<Quat>)> {
+        self.0.lock().map_or(None, |last| last.clone())
+    }
+
+    fn set(&self, last: Option<(Vec<Quat>, Vec<Quat>)>) {
+        if let Ok(mut kept) = self.0.lock() {
+            *kept = last;
+        }
+    }
 }
 
 /// How far the elbow may turn from its usual place each way to untwist
@@ -244,6 +271,11 @@ const ELBOW_STEP: f32 = 12.0;
 /// What turning the elbow costs against the wrist's twist (both radians):
 /// it moves only when that takes off more than twice as much twist.
 const ELBOW_COST: f32 = 0.5;
+/// How much what keeps a finger out of the other hand may change in a
+/// frame, degrees.
+const CONTACT_EASE: f32 = 3.0;
+/// The most keeping the hands apart bends a finger joint, degrees.
+const CONTACT_MOST: f32 = 30.0;
 
 const NEEDED: [HumanBone; 8] = [
     HumanBone::Hips,
@@ -320,6 +352,7 @@ impl Solver {
             hand_fit: true,
             keep_apart: true,
             turn_forearms: true,
+            last_fingers: LastFingers::default(),
         })
     }
 
@@ -430,6 +463,13 @@ impl Solver {
                 }
             }
         }
+        // The fingers as the last frame left them (`pose` comes back each
+        // frame), for easing what keeping the hands apart adds.
+        let fingers: Vec<usize> = HandSide::BOTH
+            .into_iter()
+            .flat_map(|side| self.finger_bones(side))
+            .collect();
+        let before: Vec<Quat> = fingers.iter().map(|&bone| pose[bone].rotation).collect();
         let wrists = wrist_targets(&frame.hands, calibration);
         let near = if self.hand_fit {
             closeness(&frame.hands)
@@ -461,8 +501,7 @@ impl Solver {
         }
         if self.keep_apart {
             // Palms that meet move their wrists apart, half each; then
-            // fingers that sink into the other hand or a neighbour swing
-            // out of it.
+            // fingers that sink into the other hand swing out of it.
             if let [Some(mut left), Some(mut right)] = placed {
                 // A wrist moved turns its arm a little, so check again.
                 for _ in 0..3 {
@@ -476,7 +515,44 @@ impl Solver {
                 }
             }
             if placed.iter().any(Option::is_some) {
+                let tracked: Vec<Quat> = fingers.iter().map(|&bone| pose[bone].rotation).collect();
                 self.part_fingers(pose);
+                // What the push adds to a finger may change only a little a
+                // frame, so a finger near the other hand eases out and back
+                // instead of flicking as the overlap comes and goes. Only
+                // when `pose` is the one the last frame left (live solving
+                // and takes carry it on); a fresh pose takes the push whole.
+                // (Compared by their dot: in f32 `angle_between` can't
+                // tell turns closer than about 0.07 degrees apart.)
+                let last = self.last_fingers.take_copy().filter(|(_, left)| {
+                    left.len() == before.len()
+                        && left
+                            .iter()
+                            .zip(&before)
+                            .all(|(a, b)| a.dot(*b).abs() > 1.0 - 1e-5)
+                });
+                let most_push = CONTACT_MOST.to_radians();
+                for (i, &bone) in fingers.iter().enumerate() {
+                    // A finger pressed hard into the other hand bends only
+                    // so far out of it: past that it would fold the wrong
+                    // way, and a push that size flips from frame to frame.
+                    let mut wants = pose[bone].rotation * tracked[i].inverse();
+                    let push = wants.angle_between(Quat::IDENTITY);
+                    if push > most_push {
+                        wants = Quat::IDENTITY.slerp(wants, most_push / push);
+                    }
+                    if let Some((last_tracked, last_left)) = &last {
+                        let was = last_left[i] * last_tracked[i].inverse();
+                        let change = was.angle_between(wants);
+                        let most = CONTACT_EASE.to_radians();
+                        if change > most {
+                            wants = was.slerp(wants, most / change);
+                        }
+                    }
+                    pose[bone].rotation = (wants * tracked[i]).normalize();
+                }
+                let left = fingers.iter().map(|&bone| pose[bone].rotation).collect();
+                self.last_fingers.set(Some((tracked, left)));
             }
         }
         if let Some(body) = body {
@@ -912,7 +988,16 @@ impl Solver {
                 if following == Vec3::ZERO || tracked == Vec3::ZERO {
                     continue;
                 }
-                let swing = Quat::from_rotation_arc(following, tracked);
+                // The rig's fingers curl about their bones' own X axis
+                // (back of the hand × the segment, at rest): bend about it
+                // and to the side within the joint's reach, never roll, so
+                // a finger can't bend where it has no joint or twist about
+                // its length.
+                let hinge = (follow * -self.rest_world[bone].x_axis.truncate()).normalize_or_zero();
+                let swing = match finger_turn(following, hinge, tracked, limits(digit, segment)) {
+                    Some(turn) => turn,
+                    None => Quat::from_rotation_arc(following, tracked),
+                };
                 set_world_rotation(
                     &self.rig,
                     pose,
@@ -1207,6 +1292,57 @@ pub(crate) fn finger_joints(digit: Digit) -> [HandJoint; 4] {
         Digit::Ring => [RingProximal, RingIntermediate, RingDistal, RingTip],
         Digit::Little => [LittleProximal, LittleIntermediate, LittleDistal, LittleTip],
     }
+}
+
+/// How far a finger joint bends from its rest pose, degrees: curl
+/// (toward the palm) from and to, and to either side.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct JointLimits {
+    pub curl: (f32, f32),
+    pub side: f32,
+}
+
+/// The reach of a finger's joint at the start of `segment`: a knuckle
+/// curls and spreads, the two joints past it only curl (hinges); the
+/// thumb's base swings widely.
+pub(crate) fn limits(digit: Digit, segment: usize) -> JointLimits {
+    let (curl, side) = match (digit, segment) {
+        (Digit::Thumb, 0) => ((-35.0, 65.0), 45.0),
+        (Digit::Thumb, 1) => ((-15.0, 75.0), 10.0),
+        (Digit::Thumb, _) => ((-25.0, 90.0), 0.0),
+        (Digit::Index, 0) => ((-30.0, 95.0), 22.0),
+        (Digit::Little, 0) => ((-30.0, 95.0), 28.0),
+        (_, 0) => ((-30.0, 95.0), 16.0),
+        (_, 1) => ((-5.0, 115.0), 0.0),
+        _ => ((-15.0, 90.0), 0.0),
+    };
+    JointLimits { curl, side }
+}
+
+/// The turn that takes a finger segment from `following` (where its
+/// parent carries it) toward `tracked`: a spread to the side, then a curl
+/// about `hinge`, each kept within `limits`, with no roll about the
+/// segment. `None` when the directions are degenerate.
+pub(crate) fn finger_turn(
+    following: Vec3,
+    hinge: Vec3,
+    tracked: Vec3,
+    limits: JointLimits,
+) -> Option<Quat> {
+    let along = following.normalize_or_zero();
+    // The hinge square to the segment, and the way a curl moves it.
+    let hinge = (hinge - along * hinge.dot(along)).normalize_or_zero();
+    let tracked = tracked.normalize_or_zero();
+    if along == Vec3::ZERO || hinge == Vec3::ZERO || tracked == Vec3::ZERO {
+        return None;
+    }
+    let palm = hinge.cross(along);
+    let side = tracked.dot(hinge).clamp(-1.0, 1.0).asin();
+    let flat = tracked - hinge * tracked.dot(hinge);
+    let curl = flat.dot(palm).atan2(flat.dot(along));
+    let side = side.clamp(-limits.side.to_radians(), limits.side.to_radians());
+    let curl = curl.clamp(limits.curl.0.to_radians(), limits.curl.1.to_radians());
+    Some(Quat::from_axis_angle(hinge, curl) * Quat::from_axis_angle(palm, -side))
 }
 
 /// Which way a finger's segment points in `world`: to the bone that ends it,
