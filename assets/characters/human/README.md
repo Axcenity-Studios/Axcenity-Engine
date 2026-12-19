@@ -66,7 +66,7 @@ The **underwear cut from the body** (`underwear.py`) has no such attribute: it l
 
 - It carries the body's and the face's shapes, so it keeps to the head through every slider, but **not** the face's expression shapes (a fringe bound to the brow would rise with it), and no normals with its shapes (they were half of each file).
 - Its material is marked for the engine's **Hair shading model** (`extras.axcenity_shading`, `axcenity_hair_shell`) and cut out by the texture's alpha, so its edge is soft under TAA and it casts its shadow through its holes (`docs/rendering/hair.md`).
-- Its maps are made from MakeHuman's painted texture (`hair.maps`): the **colour map** is the painted strands brought to one authored brown with the painting's own shading taken out, and the **flow map** is the direction the painted strands run (read from the painting), which is where the Hair model puts its highlights.
+- Its maps are made from MakeHuman's painted texture (`hair.maps`): the **colour map** is the painted strands brought to one authored brown with the painting's own shading taken out, and the **flow map** is the direction the painted strands run (read from the painting), which is where the Hair model puts its highlights. `hair_detail.py` (plain Python, after `take_library.py`) then adds a **normal map** (strands drawn out along the flow map by line integral convolution, as rounded ridges, with the painting's own light and dark; without a normal map the engine works out no tangents and the Hair model lit every strand along one fixed direction) and a **data map** (root to tip by the surface distance from the hairstyle's highest corner, a value per strand, a few streaks, and occlusion where the hair lies close to the head).
 - **Colour** is a variant, the same eight on every hairstyle (black, dark brown, brown, auburn, ginger, blonde, platinum, grey): the realistic hairstyle's values, with a dye for the three that need a hue.
 - Randomize draws them though they are drafts (the base's hair slot says `random_drafts`), so a random character isn't always bald.
 - A new character is bald, as on the realistic base: a hairstyle is picked on the Hair page.
@@ -84,6 +84,7 @@ blender -b --python assets/characters/human/hair.py -- --assets <system> --syste
     --out <library>/human/hair
 python -I assets/characters/human/take_library.py <library>/human
 python -I assets/characters/human/wardrobe_shapes.py   # again, for the garments just taken
+python -I assets/characters/human/hair_detail.py       # the hairstyles' normal and data maps (about 2 min each)
 blender -b --python assets/characters/human/animations.py -- --out <folder> \
     --mocap <UAL1_Standard.glb> <UAL2_Standard.glb>
 python -I assets/characters/human/knuckles.py         # after build.py and animations.py, before default_model.py
