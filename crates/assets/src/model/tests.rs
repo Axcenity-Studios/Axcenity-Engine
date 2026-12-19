@@ -676,6 +676,76 @@ fn the_same_embedded_texture_in_two_models_is_one_image() {
     assert!(shared_embedded(shared).is_none());
 }
 
+/// A triangle in a `.gltf` whose color comes from the texture file `texture`
+/// beside it, as kits exported as `.gltf` files name theirs.
+fn triangle_naming(folder: &Path, texture: &str, mesh_name: &str) -> Model {
+    let floats: [f32; 24] = [
+        0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, //
+        0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, //
+        0.0, 1.0, 1.0, 1.0, 0.0, 0.0,
+    ];
+    let bytes: Vec<u8> = floats.iter().flat_map(|f| f.to_le_bytes()).collect();
+    std::fs::write(folder.join(format!("{mesh_name}.bin")), bytes).unwrap();
+    let gltf = format!(
+        r#"{{
+        "asset": {{ "version": "2.0" }},
+        "buffers": [ {{ "uri": "{mesh_name}.bin", "byteLength": 96 }} ],
+        "bufferViews": [
+            {{ "buffer": 0, "byteOffset": 0, "byteLength": 36 }},
+            {{ "buffer": 0, "byteOffset": 36, "byteLength": 36 }},
+            {{ "buffer": 0, "byteOffset": 72, "byteLength": 24 }}
+        ],
+        "accessors": [
+            {{ "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3",
+              "min": [0, 0, 0], "max": [1, 1, 0] }},
+            {{ "bufferView": 1, "componentType": 5126, "count": 3, "type": "VEC3" }},
+            {{ "bufferView": 2, "componentType": 5126, "count": 3, "type": "VEC2" }}
+        ],
+        "images": [ {{ "uri": "{texture}" }} ],
+        "textures": [ {{ "source": 0 }} ],
+        "materials": [ {{ "pbrMetallicRoughness": {{ "baseColorTexture": {{ "index": 0 }} }} }} ],
+        "meshes": [ {{ "name": "{mesh_name}", "primitives": [ {{
+            "attributes": {{ "POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2 }},
+            "material": 0
+        }} ] }} ]
+    }}"#
+    );
+    load_model(gltf.as_bytes(), folder, ModelFormat::Gltf).unwrap()
+}
+
+#[test]
+fn models_naming_the_same_texture_file_share_one_image() {
+    let folder = std::env::temp_dir().join("axcenity-gltf-shared-texture-file");
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("brick.png"), checker_png()).unwrap();
+    std::fs::write(folder.join("plaster.png"), checker_png()).unwrap();
+    let texture = |model: &Model| {
+        model.primitives[0]
+            .material
+            .base_color_texture
+            .clone()
+            .expect("textured")
+    };
+    // Two buildings of one kit name the same file: one image between them.
+    let corner = triangle_naming(&folder, "brick.png", "corner");
+    let hotel = triangle_naming(&folder, "brick.png", "hotel");
+    assert!(Arc::ptr_eq(&texture(&corner), &texture(&hotel)));
+    // Another file is another image, even with the same pixels.
+    let shop = triangle_naming(&folder, "plaster.png", "shop");
+    assert!(!Arc::ptr_eq(&texture(&corner), &texture(&shop)));
+    // A file written again since is read again.
+    let file = std::fs::File::options()
+        .write(true)
+        .open(folder.join("brick.png"))
+        .unwrap();
+    file.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(60))
+        .unwrap();
+    drop(file);
+    let repainted = triangle_naming(&folder, "brick.png", "repainted");
+    assert!(!Arc::ptr_eq(&texture(&corner), &texture(&repainted)));
+}
+
 /// Writes `face.bin` into `folder` and returns a glTF file using it: two
 /// meshes, `Skin` (a 2×2 square in the XY plane, facing +Z) and `Lash` (a
 /// triangle above it), with blend shapes named as Blender writes them
