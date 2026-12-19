@@ -67,6 +67,8 @@ SEED = 20261218
 #: as large), the data map at half the colour map's size.
 JPEG_QUALITY = 92
 DATA_SHRINK = 2
+#: How far the strands' direction is smoothed (texels of a 2048 map).
+FLOW_SIGMA = 12.0
 
 
 def blur(values, sigma):
@@ -75,6 +77,30 @@ def blur(values, sigma):
     fx = np.fft.rfftfreq(w)[None, :]
     return np.fft.irfft2(np.fft.rfft2(values) * np.exp(-2.0 * (np.pi * sigma) ** 2 * (fx * fx + fy * fy)),
                          s=values.shape)
+
+
+def strand_flow(light, alpha, radius):
+    """The way the painted strands run at each texel, as a flow map's two
+    channels (`docs/rendering/hair.md`, each `0.5 + 0.5 * d`): the
+    structure tensor's quiet axis (across a strand the brightness changes,
+    along it it doesn't), smoothed over `radius` texels, pointing down the
+    texture where it can (nothing in a painting says which end is the
+    root), and straight down where the painting says nothing.
+
+    Worked in floating point: `hair.py` first smoothed the tensor through
+    8-bit pictures, where the squared gradients rounded to the same grey
+    everywhere, so every hairstyle's flow map came out one direction
+    across the whole texture (found 2026-12-19 tracing cards along it)."""
+    gy, gx = np.gradient(light * alpha)
+    xx, yy, xy = blur(gx * gx, radius), blur(gy * gy, radius), blur(gx * gy, radius)
+    across = 0.5 * np.arctan2(2.0 * xy, xx - yy)
+    dx, dy = -np.sin(across), np.cos(across)
+    flip = (dy < 0) | ((dy == 0) & (dx < 0))
+    dx, dy = np.where(flip, -dx, dx), np.where(flip, -dy, dy)
+    strength = np.sqrt((xx - yy) ** 2 + 4.0 * xy ** 2)
+    quiet = (strength < strength.max() * 1e-3) | (blur(alpha, radius) < 0.05)
+    dx, dy = np.where(quiet, 0.0, dx), np.where(quiet, 1.0, dy)
+    return np.stack([0.5 + 0.5 * dx, 0.5 + 0.5 * dy], axis=-1)
 
 
 def sample(field, x, y):
@@ -224,15 +250,13 @@ def detail(path):
     colour_texture = material["pbrMetallicRoughness"]["baseColorTexture"]["index"]
     colour = np.asarray(image_of(model, colour_texture).convert("RGBA"), dtype=np.float64) / 255.0
     size = colour.shape[0]
-    flow_image = np.asarray(image_of(model, extras["axcenity_hair_flow"]["index"]).convert("RGB"),
-                            dtype=np.float64) / 255.0
-    if flow_image.shape[0] != size:
-        flow_image = np.asarray(Image.fromarray((flow_image * 255).astype(np.uint8)).resize((size, size)),
-                                dtype=np.float64) / 255.0
-    flow = flow_image[..., :2] * 2.0 - 1.0
-    flow /= np.maximum(np.linalg.norm(flow, axis=-1, keepdims=True), 1e-6)
     scale = size / 2048.0
     alpha = colour[..., 3]
+    light = colour[..., :3] @ np.array([0.2126, 0.7152, 0.0722])
+    # The flow map, worked out again from the painting (`strand_flow`).
+    flow_map = strand_flow(light, alpha, FLOW_SIGMA * scale)
+    flow = flow_map * 2.0 - 1.0
+    flow /= np.maximum(np.linalg.norm(flow, axis=-1, keepdims=True), 1e-6)
     rng = np.random.default_rng(SEED)
 
     # Strands: fine noise along the flow; clumps: coarser noise along it.
@@ -247,7 +271,6 @@ def detail(path):
     coarse = np.asarray(Image.fromarray(coarse.astype(np.float32), "F").resize((size, size), Image.BILINEAR),
                         dtype=np.float64)
 
-    light = colour[..., :3] @ np.array([0.2126, 0.7152, 0.0722])
     hair = alpha > 0.02
 
     # The relief: strands as ridges plus the painting's light and dark.
@@ -286,9 +309,13 @@ def detail(path):
     binary = bytearray(model.bin)
     normal_index = add_image(model, normal, "Hair_Normal", binary, jpeg=True)
     data_index = add_image(model, data_image, "Hair_Data", binary)
+    flow_picture = np.dstack([flow_map, np.zeros((size, size))])
+    flow_index = add_image(model, Image.fromarray(np.round(flow_picture * 255).astype(np.uint8), "RGB"),
+                           "Hair_Flow", binary)
     model.bin = bytes(binary)
     material["normalTexture"] = {"index": normal_index}
     extras["axcenity_hair_data"] = {"index": data_index}
+    extras["axcenity_hair_flow"] = {"index": flow_index}
     extras[MARK] = VERSION
     return {"bytes": model.write(path), "size": size}
 
