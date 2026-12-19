@@ -46,6 +46,7 @@ The default game menu (2026-11-30): a pause rail, a Settings card with five page
 - **Leave game** asks first (`GameMenu.Confirm`: Stay, Leave); Leave calls `GuiService:LeaveGame()`: the player closes, and the editor stops Play.
 - **`MenuSettings.module.lua`** (START HERE): `Title`, `Actions`, `Slot`, and `false` for any of `MenuButton`, `SettingsButton`, `PlayersButton`, `SaveAndLoad`, `ResetCharacter`, `LeaveButton`, `GraphicsPage`, `SoundPage`, `ChatPage`, `ControlsPage`, `InterfacePage`, `VRPage` leaves that part out.
 - **The look** is `menu.css`: only `gm-` classes, and the colours are variables on `#game-menu` (the Screen's `Id`): `--gm-accent` (the editor's blue), surfaces, text and danger, in Inter. Panels are solid, since the renderer blends in linear light and a 94% panel lets bright text behind it show through.
+- **Built in for VR games**: a game played in a headset that has no menu of its own (no `GameMenu`) gets this kit when it starts, with Save and Load off, so a headset player can always change their settings and how they move ([../research/vr-play/README.md](../research/vr-play/README.md), The built-in game menu). Nothing is written to the project.
 - **Each device's own UI**: ScreenGuis are in the Workspace, which a host shares with every player, so `LocalGui.claim(name)` gives the first device to ask the Screen itself (its `Owner` attribute) and every later device a copy of its own, switching the original off there. Single-player always gets the original. Both the menu and the HUDs use it.
 
 ## Your own templates

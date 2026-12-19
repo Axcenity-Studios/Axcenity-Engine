@@ -36,6 +36,7 @@ mod asset_refs;
 mod backup;
 pub mod branding;
 mod build_profiles;
+mod built_in_menu;
 mod character_library;
 mod collaborate_file;
 mod compat;
@@ -75,6 +76,7 @@ mod ui_graphs;
 mod update_scripts;
 mod user_templates;
 
+pub use built_in_menu::*;
 pub use character_library::{
     CHARACTER_LIBRARY_PATH, add_character_library, add_character_packages,
     add_character_packages_for, remove_retired_packages,
@@ -617,6 +619,7 @@ pub struct BlockScriptFile {
 }
 
 /// A CSS file from the project folder.
+#[derive(Clone, Debug)]
 pub struct StylesheetFile {
     /// Relative path with `/` separators on every OS.
     pub path: String,
