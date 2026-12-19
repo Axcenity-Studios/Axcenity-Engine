@@ -1150,7 +1150,7 @@ fn the_human_bases_hands_and_feet_are_finer_and_its_skin_has_a_normal_map() {
 /// a value per strand, streaks, occlusion).
 #[test]
 fn every_hairstyle_has_a_normal_map_and_a_data_map() {
-    use axcenity_assets::{ModelFormat, load_models};
+    use axcenity_assets::{ModelFormat, Pick, load_models};
     use std::path::Path;
 
     let hair = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/characters/human/hair");
@@ -1166,8 +1166,12 @@ fn every_hairstyle_has_a_normal_map_and_a_data_map() {
                 continue;
             }
             let bytes = std::fs::read(&file).unwrap();
-            let models = load_models(&bytes, Path::new("."), ModelFormat::Gltf, &[]).unwrap();
-            for primitive in models.iter().flat_map(|m| &m.primitives) {
+            let stem = file.file_stem().unwrap().to_str().unwrap();
+            let picks = [Pick::Objects(vec![format!("AxcenityHuman/{stem}")])];
+            let models = load_models(&bytes, Path::new("."), ModelFormat::Gltf, &picks).unwrap();
+            let primitives: Vec<_> = models.iter().flat_map(|m| &m.primitives).collect();
+            assert!(!primitives.is_empty(), "{}: no mesh", file.display());
+            for primitive in primitives {
                 let name = file.display();
                 assert!(
                     primitive.material.normal_texture.is_some(),
