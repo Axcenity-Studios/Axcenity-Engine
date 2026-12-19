@@ -180,10 +180,18 @@ impl EditorApp {
         let waited = self
             .cover_started
             .map_or(0.0, |started| started.elapsed().as_secs_f32());
-        let settled = self
+        let mut settled = self
             .cover_settling
             .frame(ctx.cumulative_frame_nr(), std::time::Instant::now());
-        let ready = pending == 0 && settled;
+        // The Scene View's renderer, made on a thread while the project
+        // loaded, may still be setting up its pipelines: frames come
+        // quickly meanwhile, but they don't count toward settling.
+        let preparing = self.viewport.renderer_on_its_way();
+        if preparing {
+            self.cover_settling = loading::Settling::default();
+            settled = false;
+        }
+        let ready = !preparing && pending == 0 && settled;
         if ctx.cumulative_frame_nr() >= until && (ready || waited >= FINISHING_LIMIT) {
             self.cover_until = None;
             self.cover_started = None;
@@ -213,8 +221,16 @@ impl EditorApp {
         let shown = self.cover_shown || waited >= loading::GRACE;
         let uploads = (pending > 0).then(|| (self.cover_uploads - pending, self.cover_uploads));
         let mark = self.brand.as_ref().map(|brand| brand.mark());
+        let step = if preparing {
+            loading::Finishing::Preparing
+        } else {
+            match uploads {
+                Some(uploads) => loading::Finishing::Uploading(uploads),
+                None => loading::Finishing::Settling,
+            }
+        };
         finishing_area(rect).interactable(true).show(ctx, |ui| {
-            loading::show_finishing(ui, rect, name, shown, uploads, mark)
+            loading::show_finishing(ui, rect, name, shown, step, mark)
         });
         ctx.request_repaint();
     }
