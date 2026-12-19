@@ -44,7 +44,7 @@ CHARACTERS = [
     ("male", "Male", "The human base's male body, as it's built: a start for any character.", {},
      ["axcenity/human-boxer-briefs"]),
     ("female", "Female", "The human base's female body, as it's built.", {"frame": 1},
-     ["axcenity/human-briefs", "axcenity/human-bralette"]),
+     ["makehuman/sports-briefs", "makehuman/sports-bra"]),
 ]
 # Builds: a body preset names no body type, so it never changes it.
 BODIES = [

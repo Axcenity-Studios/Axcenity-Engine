@@ -958,14 +958,18 @@ fn the_human_bases_underwear_goes_under_its_clothes() {
             .unwrap()
             .remove(0)
     };
-    // The feminine frame's (since 2026-11-30: Paul found the boxer briefs
-    // and bandeau on her strange); the boxer briefs and the bandeau are
-    // still in the library.
-    const BRIEFS: &str = "axcenity/human-briefs";
-    const BRALETTE: &str = "axcenity/human-bralette";
+    // The feminine frame's: since 2026-12-19 (Paul: the community packs'
+    // underwear looked better) punkduck's sports briefs and bra; before
+    // that briefs and a bralette cut from the body (since 2026-11-30: Paul
+    // found the boxer briefs and bandeau on her strange). The bandeau,
+    // briefs and bralette are still in the library.
+    const BRIEFS: &str = "makehuman/sports-briefs";
+    const BRALETTE: &str = "makehuman/sports-bra";
     for id in [
         "axcenity/human-boxer-briefs",
         "axcenity/human-bandeau",
+        "axcenity/human-briefs",
+        "axcenity/human-bralette",
         BRIEFS,
         BRALETTE,
     ] {
@@ -1276,6 +1280,14 @@ fn the_human_bases_body_has_parts_to_pick_and_clothes_follow_them() {
             &["Bust_Size_Up", "Body_Breast_Dist_Incr"][..],
         ),
         ("axcenity/human-briefs", &["Body_Buttocks_Volume_Incr"][..]),
+        (
+            "makehuman/sports-bra",
+            &["Bust_Size_Up", "Body_Breast_Dist_Incr"][..],
+        ),
+        (
+            "makehuman/sports-briefs",
+            &["Body_Buttocks_Volume_Incr"][..],
+        ),
     ] {
         let have = follows(id);
         for shape in shapes {

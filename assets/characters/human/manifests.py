@@ -114,12 +114,16 @@ MATERIAL_LABELS = {"Skin": "Skin", "Brows": "Brows", "Lashes": "Lashes"}
 BOXER_BRIEFS = "axcenity/human-boxer-briefs"
 BANDEAU = "axcenity/human-bandeau"
 # The feminine frame's own (Paul, 2026-11-30: the bandeau and the boxer
-# briefs looked strange on her): briefs and a triangle bralette. The
-# bandeau stays in the wardrobe.
+# briefs looked strange on her) were briefs and a triangle bralette cut
+# from the body; since 2026-12-19 (Paul: the community packs' underwear
+# looked better) punkduck's sports bra and briefs (`community_underwear.py`).
+# The bandeau, briefs and bralette stay in the library.
 BRIEFS = "axcenity/human-briefs"
 BRALETTE = "axcenity/human-bralette"
+SPORTS_BRA = "makehuman/sports-bra"
+SPORTS_BRIEFS = "makehuman/sports-briefs"
 MALE_WEARS = [BOXER_BRIEFS]
-FEMALE_WEARS = [BRIEFS, BRALETTE]
+FEMALE_WEARS = [SPORTS_BRIEFS, SPORTS_BRA]
 #: The garments shipped beside the base (the rest are downloaded: README).
 SHIPPED = ("male_casualsuit01", "shoes01", "female_casualsuit01", "shoes04")
 
