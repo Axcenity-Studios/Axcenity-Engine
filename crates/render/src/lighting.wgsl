@@ -1252,6 +1252,38 @@ fn sky_open_along(world_position: vec3<f32>, dir: vec3<f32>, pixel: vec2<f32>) -
     return 1.0 - SKY_OPEN_SHADE * upward * fade * (1.0 - lit);
 }
 
+// How much of the sky a smooth surface among trees sees mirrored along
+// `dir`, by the weather field's canopy (the share of each cell under a
+// plant's crown, `weather_field_sample`): at the surface and at two points
+// along the way across the ground, the nearest counting most. A smooth
+// surface's mirror is left out of the light probes' measure of the sky
+// (`SKY_SEEN_ROUGHNESS`), and where the screen's reflection found nothing
+// (past the screen's edge, or a grazing ray between trunks) it fell back
+// to the open sky: in rain the standing water among the trees of Paul's
+// Overgrown Street shone white in the middle distance, in noisy patches
+// where some of the screen's rays hit trunks and some didn't (2026-12-18:
+// "this weird white water effect"). What the crowns hide is a canopy's
+// underside, lit as `reflected_open`'s blocked sky is. Only for the
+// smooth (a rough surface's is the probes'), only with a weather field.
+const CANOPY_MIRROR_STEPS: vec3<f32> = vec3<f32>(0.0, 5.0, 14.0);
+const CANOPY_MIRROR_WEIGHTS: vec3<f32> = vec3<f32>(0.4, 0.35, 0.25);
+const CANOPY_MIRROR_SHADE: f32 = 0.9;
+fn sky_open_under_crowns(world_position: vec3<f32>, dir: vec3<f32>, roughness: f32) -> f32 {
+    if frame.weather.w <= 0.5 {
+        return 1.0;
+    }
+    let glossy = 1.0 - smoothstep(SKY_SEEN_ROUGHNESS.x, SKY_SEEN_ROUGHNESS.y, roughness);
+    if glossy <= 0.0 {
+        return 1.0;
+    }
+    var crowns = 0.0;
+    for (var k = 0; k < 3; k++) {
+        let along = world_position + dir * CANOPY_MIRROR_STEPS[k];
+        crowns += CANOPY_MIRROR_WEIGHTS[k] * saturate(weather_field_sample(along, true).w);
+    }
+    return 1.0 - CANOPY_MIRROR_SHADE * glossy * crowns;
+}
+
 // The low 16 bits of `bits` as a half float, positive and finite (as
 // ray_reflections.wgsl writes them). By hand: `unpack2x16float` needs a
 // capability the scene shader doesn't ask every GPU for.
@@ -1284,6 +1316,9 @@ fn traced_reflected(
     var open = 1.0;
     if screen && solid {
         open = sky_open_along(world_position, dir, pixel);
+    }
+    if solid {
+        open = min(open, sky_open_under_crowns(world_position, dir, roughness));
     }
     let probes = reflected_open(world_position, dir, roughness, environment, open, around);
     let cutoff = frame.ray_reflections.x;
@@ -2368,6 +2403,15 @@ const SNOW_LEDGE_ROOM: f32 = 0.35;
 // a sharp-sided block, and at 0.42 of the width a crate's and a chair's top
 // were drawn into a tent's ridge (both tried on Paul's scenes, 2026-12-14).
 const SNOW_CAP_LEAN: vec2<f32> = vec2<f32>(1.3, 0.2);
+// The snow on a ledge made of many faces (a car's roof and bonnet, a
+// sculpted ledge) is rounded over its edge as a cushion (shader.wgsl's
+// `item_vertex`, renderer/snow_caps.rs's `ledges`): the band it rounds over
+// is at most this share of the ledge's narrower width and this many times
+// the slab's depth (x, y); its rim rises this share of the depth (z); and
+// its top leans out at most this steeply (w, rise over run). A crate's or a
+// step's top, all edge, keeps its whole depth to the rim. Until 2026-12-18
+// a finely made car carried a block its whole depth to the rim, sides sheer.
+const SNOW_PILLOW: vec4<f32> = vec4<f32>(0.25, 1.5, 0.35, 2.5);
 // How far a slab's sides are lit as if they faced up: the skirt's normals
 // run from the top's to the thing's side's, which lit the foot of a bank as
 // a wall. At 0.8 the crease between a crate's or a kerb's top and its slab's
@@ -2377,6 +2421,8 @@ const SNOW_CAP_BANK: f32 = 2.0;
 // many grains a unit (world space, so a slab's sides are as fine as its top).
 const SNOW_SLAB_GRAIN: vec2<f32> = vec2<f32>(0.18, 3.1);
 // The least and most of that depth a place holds (`snow_cap_uneven`).
+// (0.6 to 1.15 until 2026-12-18, two fifths of it in lumps a third of a
+// unit across: on a car the slab's top was a row of humps.)
 const SNOW_CAP_UNEVEN: vec2<f32> = vec2<f32>(0.6, 1.15);
 // How far, in radians, a slab's side has turned by its foot: past straight
 // out, so the foot droops over the thing's edge as settled snow does.
