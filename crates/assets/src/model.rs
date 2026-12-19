@@ -2490,14 +2490,18 @@ impl Reader<'_> {
         if let Some(decoded) = self.images.get(&image.index()) {
             return Ok(decoded.clone());
         }
-        // Packs embed the same texture in many models: each is decoded and
-        // uploaded once however many embed it.
+        // Packs embed the same texture in many models, and kits exported as
+        // `.gltf` files point many models at the same texture files: each is
+        // decoded and uploaded once however many models use it.
         let embedded = match image.source() {
             gltf::image::Source::View { view, .. } => self
                 .buffers
                 .get(view.buffer().index())
                 .and_then(|buffer| buffer.get(view.offset()..view.offset() + view.length()))
                 .map(|bytes| embedded_key(self.project(), bytes)),
+            gltf::image::Source::Uri { uri, .. } if !uri.starts_with("data:") => {
+                percent_decode(uri).map(|file| referenced_key(self.project(), self.folder, &file))
+            }
             gltf::image::Source::Uri { .. } => None,
         };
         if let Some(shared) = embedded.and_then(shared_embedded) {
@@ -2565,6 +2569,27 @@ fn embedded_key(project: Option<&Path>, bytes: &[u8]) -> EmbeddedKey {
     project.hash(&mut hasher);
     bytes.hash(&mut hasher);
     (bytes.len(), hasher.finish())
+}
+
+/// The key of a texture file a model names (a `.gltf`'s `uri`), shared by
+/// every model in the same folder that names it the same way (the image
+/// keeps the name it was given), and told apart from embedded bytes by its
+/// tag. A file changed on disk since it was read keys anew by its modified
+/// time, so a re-exported texture isn't the old one.
+fn referenced_key(project: Option<&Path>, folder: &Path, name: &str) -> EmbeddedKey {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    project.hash(&mut hasher);
+    "referenced file".hash(&mut hasher);
+    name.hash(&mut hasher);
+    let file = folder.join(name);
+    let file = std::fs::canonicalize(&file).unwrap_or(file);
+    file.hash(&mut hasher);
+    std::fs::metadata(&file)
+        .and_then(|meta| meta.modified())
+        .ok()
+        .hash(&mut hasher);
+    (0, hasher.finish())
 }
 
 fn shared_embedded(key: EmbeddedKey) -> Option<Arc<Image>> {
