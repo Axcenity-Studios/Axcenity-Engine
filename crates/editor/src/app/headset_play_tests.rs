@@ -161,6 +161,54 @@ fn a_game_playing_can_be_sent_to_the_headset_and_plays_on_without_one() {
     app.stop();
 }
 
+/// A game without a menu of its own gets the built-in game menu in the
+/// headset, for that Play only (`docs/research/vr-play/README.md`). With no
+/// headset here, Play starts as it does once one has answered.
+#[test]
+fn a_game_without_a_menu_gets_the_built_in_one_in_the_headset_for_that_play() {
+    let ctx = crate::theme::test_context();
+    let mut app = EditorApp::new(Some(&example("touched")));
+    frame(&mut app, &ctx);
+    let menu_in =
+        |world: &axcenity_core::World| world.find_first_descendant(world.root(), "GameMenu");
+    let built_in_sheet = |app: &EditorApp| {
+        app.project
+            .as_ref()
+            .unwrap()
+            .stylesheets
+            .iter()
+            .any(|sheet| sheet.path() == axcenity_project::BUILT_IN_MENU_CSS)
+    };
+
+    // In the Scene View the game plays as it is.
+    app.play();
+    assert!(menu_in(app.play.as_ref().unwrap().server().world()).is_none());
+    assert!(!built_in_sheet(&app));
+    app.stop();
+
+    app.play_window = PlayWindow::Headset;
+    app.start_session(None);
+    assert!(app.playing());
+    assert!(menu_in(app.play.as_ref().unwrap().server().world()).is_some());
+    assert!(built_in_sheet(&app));
+    // Its scripts start, and find their menu, with no error.
+    crate::app::tests::play_for(&mut app, 2.0);
+    assert!(app.playing());
+    assert!(
+        app.output
+            .lines()
+            .iter()
+            .any(|line| line.text.contains("it gets the built-in game menu"))
+    );
+    assert!(errors(&app).is_empty(), "{:?}", errors(&app));
+
+    app.stop();
+    // The world being edited never had it, and its stylesheet went with
+    // the game.
+    assert!(menu_in(&app.world).is_none());
+    assert!(!built_in_sheet(&app));
+}
+
 /// File ▸ Build Game's VR Headset entries: the project keeps what is
 /// picked, for its built games (`docs/research/vr-play/README.md`, VR8).
 #[test]

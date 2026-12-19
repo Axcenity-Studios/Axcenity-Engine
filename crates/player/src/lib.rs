@@ -190,6 +190,27 @@ pub fn adopt_installed_vr_runtime() {
     }
 }
 
+/// A game that may be played in a headset (`vr_start` isn't the window)
+/// and has no menu of its own gets the game menu kit, built in, so its
+/// players can change their settings and how they move there (the menu's VR
+/// page). Returns what the assets need: the menu's mark.
+fn give_built_in_menu(
+    project: &mut axcenity_project::Project,
+    vr_start: vr_start::VrStart,
+) -> Option<axcenity_project::BuiltInGameMenu> {
+    if vr_start == vr_start::VrStart::Window {
+        return None;
+    }
+    let menu = axcenity_project::add_built_in_game_menu(
+        &mut project.world,
+        &mut project.scripts,
+        &project.manifest.name,
+    )?;
+    log::info!("the game has no menu of its own: it gets the built-in game menu");
+    project.stylesheets.push(menu.stylesheet.clone());
+    Some(menu)
+}
+
 /// Runs the player until its window closes: loads the game, starts its
 /// scripts, hosts or joins if asked, and runs the frame loop on
 /// `launch.event_loop`. `--version` and `--help` print and return.
@@ -254,8 +275,17 @@ pub fn run(launch: Launch) -> Result<()> {
     // bundled next to the player) is a built game.
     let game_path = arguments.game.clone();
     let folder = open_game(bytes, arguments.game.take())?;
-    let project = axcenity_project::load(&folder.path)
+    let mut project = axcenity_project::load(&folder.path)
         .with_context(|| format!("could not open the project in `{}`", folder.path.display()))?;
+    // The game's VR setting, unless the command line says (VR8).
+    let vr_start = vr_start::vr_start(
+        arguments.vr,
+        arguments.no_vr,
+        project.manifest.vr,
+        arguments.bench.is_some() || arguments.replay.is_some(),
+        vr::HEADSETS_HERE,
+    );
+    let built_in_menu = give_built_in_menu(&mut project, vr_start);
     // Saves and logs go in the player's data for this game, never the
     // game's folder.
     let data_folder = axcenity_save::game_folder(&project.manifest.name);
@@ -356,6 +386,12 @@ pub fn run(launch: Launch) -> Result<()> {
         splash.hold();
     }
     let assets = Assets::new(&project.folder);
+    if let Some(menu) = &built_in_menu {
+        match axcenity_assets::decode_texture(menu.mark, axcenity_project::GAME_MENU_MARK) {
+            Ok(mark) => assets.put_texture(axcenity_project::GAME_MENU_MARK, mark),
+            Err(err) => log::warn!("the built-in game menu's mark doesn't read: {err}"),
+        }
+    }
     // `branding://icon` and `branding://banner`, for ImageLabels and scripts.
     let branding = &project.manifest.branding;
     assets.set_branding(branding.icon.as_deref(), branding.banner.as_deref());
@@ -545,14 +581,7 @@ pub fn run(launch: Launch) -> Result<()> {
         );
     }
     app.window_size = arguments.size;
-    // The game's VR setting, unless the command line says (VR8).
-    app.vr_start = vr_start::vr_start(
-        arguments.vr,
-        arguments.no_vr,
-        project.manifest.vr,
-        arguments.bench.is_some() || arguments.replay.is_some(),
-        vr::HEADSETS_HERE,
-    );
+    app.vr_start = vr_start;
     if app.vr_start != vr_start::VrStart::Window
         && let Some(runtime) = ADOPTED_VR_RUNTIME.get()
     {

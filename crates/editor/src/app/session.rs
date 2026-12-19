@@ -654,7 +654,23 @@ impl EditorApp {
             self.output
                 .error(format!("A script won't run: {}", files::chain(problem)));
         }
-        let scripts = axcenity_project::in_start_order(game, scripts, objects);
+        let mut scripts = axcenity_project::in_start_order(game, scripts, objects);
+        // Play ▸ VR Headset: a game without a menu of its own gets the
+        // built-in game menu, with its VR page, as the player gives one to a
+        // game started in a headset. Only the game's copy has it.
+        let mut built_in_menu = None;
+        if resumed.is_none()
+            && !self.play_settings.run
+            && self.play_window == crate::play::window::PlayWindow::Headset
+        {
+            let mut world = game.clone();
+            if let Some(menu) =
+                axcenity_project::add_built_in_game_menu(&mut world, &mut scripts, &project.name)
+            {
+                built_in_menu = Some((world, menu));
+            }
+        }
+        let game = built_in_menu.as_ref().map_or(game, |(world, _)| world);
         let (position, orientation) = self.viewport.camera_view();
         self.play_graphics = self
             .play_game_graphics
@@ -689,6 +705,9 @@ impl EditorApp {
                         .error(format!("{err}; Play uses Shield's Standard profile")),
                 }
                 self.play = Some(session);
+                if let Some((_, menu)) = built_in_menu {
+                    self.show_built_in_menu(menu);
+                }
                 self.viewport.clear_particles();
                 self.viewport.clear_ui();
                 self.pending_emits.clear();
@@ -896,8 +915,37 @@ impl EditorApp {
     /// Stops the game and throws its world away. The world being edited was
     /// never touched, so it's back exactly as before Play, except for the
     /// values kept from Play, which are copied in as one undo step.
+    /// Shows the built-in game menu that `start_session` gave the game: its
+    /// stylesheet joins the project's for the length of Play (`stop` takes
+    /// it out again), and its mark joins the assets.
+    fn show_built_in_menu(&mut self, menu: axcenity_project::BuiltInGameMenu) {
+        self.output.info(
+            "The game has no menu of its own, so in the headset it gets the built-in game \
+             menu (the menu button on a controller opens it). Add the game menu kit to give \
+             it a menu of its own.",
+        );
+        match axcenity_assets::decode_texture(menu.mark, axcenity_project::GAME_MENU_MARK) {
+            Ok(image) => self
+                .assets
+                .put_texture(axcenity_project::GAME_MENU_MARK, image),
+            Err(err) => self
+                .output
+                .warning(format!("The built-in game menu's mark: {err}")),
+        }
+        if let Some(project) = &mut self.project {
+            let file = menu.stylesheet;
+            let (stylesheet, _) = axcenity_ui::parse_stylesheet(&file.path, &file.source);
+            project.stylesheets.push(stylesheet);
+        }
+    }
     pub(super) fn stop(&mut self) {
         self.tabs.paused = None;
+        // The built-in game menu's stylesheet was the game's only.
+        if let Some(project) = &mut self.project {
+            project
+                .stylesheets
+                .retain(|sheet| sheet.path() != axcenity_project::BUILT_IN_MENU_CSS);
+        }
         // A headset still being looked for isn't waited for any more, and
         // one the game is in is let go.
         self.cancel_headset();
