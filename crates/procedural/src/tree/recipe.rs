@@ -248,6 +248,11 @@ pub struct Growth {
     /// old limbs don't sprout long thin shoots deep in the crown; 0 lets
     /// every shoot sprout as long as buds are near.
     pub sprouting: u32,
+    /// 0 to 1: how much each seed's tree differs from the next in its
+    /// build: trunk length against its crown, where the crown starts and
+    /// how far the trunk leans, so a grove of the same kind isn't a row
+    /// of copies.
+    pub variety: f32,
     /// How many buds the limbs grow toward: more make denser, finer
     /// branching.
     pub buds: u32,
@@ -303,6 +308,7 @@ impl Default for Growth {
             stubs: 0,
             scaffolds: 0,
             sprouting: 0,
+            variety: 0.0,
             buds: 2600,
             reach: 0.2,
             kill: 0.055,
@@ -538,6 +544,10 @@ pub struct Leaves {
     /// corners, so rays through the crown and the depth and shadow passes
     /// test far fewer clear texels. Pictures of your own keep whole cells.
     pub trim_cards: bool,
+    /// 0 to 1: how far each leaf's light follows the crown's own shape
+    /// rather than the card's, so a dense crown (a spruce's needles)
+    /// shades as soft layers the sun picks out instead of a dark mass.
+    pub soft_normals: f32,
 }
 
 impl Default for Leaves {
@@ -572,6 +582,7 @@ impl Default for Leaves {
             cells: Vec::new(),
             stem_right: false,
             trim_cards: true,
+            soft_normals: 0.0,
         }
     }
 }
@@ -1054,6 +1065,7 @@ impl TreeRecipe {
                     twigs: 1.2,
                     twig_length: 0.9,
                     twig_droop: 0.2,
+                    variety: 0.5,
                     ..Growth::default()
                 },
                 ..base
@@ -1116,6 +1128,7 @@ impl TreeRecipe {
                     pockets: 0.15,
                     pocket_size: 2.5,
                     flutter: 0.09,
+                    top_scale: 1.35,
                     ..LeafLook::named("Small (birch)").leaves()
                 },
                 mesh: MeshDetail {
@@ -1150,6 +1163,7 @@ impl TreeRecipe {
                     step: 0.015,
                     lobe_size: 0.13,
                     crooked: 0.25,
+                    variety: 1.0,
                     ..Growth::default()
                 },
                 ..base
@@ -1218,13 +1232,13 @@ impl TreeRecipe {
                 growth: Growth {
                     method: GrowthMethod::Grown,
                     crown_base: 0.25,
-                    crown_width: 0.4,
-                    widest: 0.45,
+                    crown_width: 0.5,
+                    widest: 0.55,
                     fullness: 2.4,
                     lobes: 0.3,
                     buds: 2000,
                     leader: 0.15,
-                    up: 0.3,
+                    up: 0.15,
                     straightness: 0.6,
                     exponent: 2.4,
                     prune: 0.5,
@@ -1342,7 +1356,7 @@ impl TreeRecipe {
                     fullness: 2.0,
                     lobes: 0.3,
                     buds: 1800,
-                    leader: 0.15,
+                    leader: 0.4,
                     up: 0.45,
                     straightness: 0.55,
                     droop: 0.6,
@@ -1430,8 +1444,8 @@ impl TreeRecipe {
                     crown_base: 0.15,
                     crown_width: 0.085,
                     widest: 0.45,
-                    fullness: 3.0,
-                    lobes: 0.2,
+                    fullness: 2.4,
+                    lobes: 0.6,
                     buds: 2600,
                     leader: 0.9,
                     up: 1.6,
@@ -1441,8 +1455,10 @@ impl TreeRecipe {
                     reach: 0.11,
                     kill: 0.03,
                     step: 0.014,
-                    lobe_size: 0.11,
+                    lobe_size: 0.07,
                     crooked: 0.15,
+                    gaps: 0.45,
+                    variety: 1.0,
                     ..Growth::default()
                 },
                 ..base
@@ -1506,6 +1522,7 @@ impl TreeRecipe {
                     limb_start: 0.3,
                     top_scale: 0.65,
                     top_lift: 0.7,
+                    soft_normals: 0.6,
                     ..LeafLook::named("Spruce needles").leaves()
                 },
                 growth: Growth {
@@ -1517,7 +1534,7 @@ impl TreeRecipe {
                     lobes: 0.3,
                     lobe_size: 0.12,
                     gaps: 0.1,
-                    tiers: 18,
+                    tiers: 13,
                     buds: 3800,
                     reach: 0.11,
                     kill: 0.03,
@@ -1532,6 +1549,7 @@ impl TreeRecipe {
                     twigs: 2.0,
                     twig_length: 1.2,
                     twig_droop: 0.9,
+                    variety: 0.5,
                     ..Growth::default()
                 },
                 mesh: MeshDetail {
@@ -1652,11 +1670,13 @@ impl TreeRecipe {
                     tip_radius: 0.35,
                     lean: 8.0,
                     wobble: 1.0,
-                    buttress: 0.4,
+                    buttress: 0.25,
                     buttress_count: 4,
                     relief: 0.06,
                     relief_ridges: 10,
                     broken: true,
+                    flare: 0.25,
+                    root_spread: 0.4,
                     ..Trunk::default()
                 },
                 levels: vec![
@@ -1714,6 +1734,7 @@ impl TreeRecipe {
                     step: 0.023,
                     lobe_size: 0.27,
                     crooked: 0.8,
+                    stubs: 4,
                     ..Growth::default()
                 },
                 ..base
