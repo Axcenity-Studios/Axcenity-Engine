@@ -502,6 +502,17 @@ impl Assets {
         )
     }
 
+    /// Uses `image` as the texture at `path` from now on, without reading
+    /// a file: for a picture the engine brings that the project doesn't
+    /// have (the built-in game menu's mark).
+    pub fn put_texture(&self, path: &str, image: Image) {
+        let mut shared = self.lock();
+        loading::replace_load(&mut shared, &LoadKey::new(Kind::Texture, path));
+        shared
+            .textures
+            .insert(path.to_owned(), Some(Arc::new(image)));
+    }
+
     /// The sky image at `path` (Lighting's `SkyImage`, such as
     /// `assets/sky/noon.exr`), decoded the first time. `None` if `path` is
     /// empty or it can't be read; the reason goes to
