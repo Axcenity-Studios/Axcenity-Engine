@@ -9,7 +9,9 @@
 //!   add up (the hands are a linear spring), so fast fire climbs.
 //! - `Cast(origin, direction, cartridge, params?)`: flies a bullet with
 //!   drag and real gravity through `workspace:Raycast` and returns the hit
-//!   with its time, speed and energy.
+//!   with its time, speed and energy. On the server, a bullet that hits a
+//!   breakable part (one with a generated Fracture) breaks it as a hit with
+//!   its energy would (destruction D3, [`break_hit`]).
 //! - `PlayShot(folder, position, own?)`: plays a gunshot from a folder of
 //!   layered Sounds (first person, near, mid, far) blended by the
 //!   listener's distance; the host delays it by the sound's travel time
@@ -27,7 +29,7 @@ use std::rc::Rc;
 use axcenity_core::sound::SoundAction;
 use axcenity_core::{ClassName, InstanceId, Value as CoreValue, Vector3};
 use axcenity_script::system::{self, GameSystem, LuaVector3, type_name};
-use axcenity_script::{LuaInstance, lent_world};
+use axcenity_script::{LuaInstance, Side, lent_world};
 use mlua::{
     AnyUserData, FromLua, IntoLua, Lua, MetaMethod, ObjectLike, Table, UserData, UserDataFields,
     UserDataMethods, Value,
@@ -462,16 +464,69 @@ fn cast(
             );
             hit.set("Time", time)?;
             hit.set("Speed", speed)?;
-            hit.set("Energy", 0.5 * c.bullet_mass * speed * speed)?;
+            let energy = 0.5 * c.bullet_mass * speed * speed;
+            hit.set("Energy", energy)?;
             hit.set("Velocity", LuaVector3(velocity))?;
             hit.set(
                 "Travelled",
                 before.distance + along * (flight.distance - before.distance),
             )?;
+            if system::side(lua) == Side::Server {
+                break_hit(lua, &hit, energy)?;
+            }
             return Ok(Value::Table(hit));
         }
     }
     Ok(Value::Nil)
+}
+
+/// Damage a bullet does to a Progressive Fracture per joule it carries,
+/// and the force a Shatter one's pieces fly with per joule: a 9 mm round
+/// (~500 J) chips a piece or two out of wood, a rifle's (~3,500 J) knocks
+/// a hole in brick, and either shatters glass.
+const DAMAGE_PER_JOULE: f64 = 0.5;
+const SHATTER_PER_JOULE: f64 = 0.05;
+
+/// Breaks the part a cast bullet hit if it's breakable: a Progressive
+/// Fracture takes `fracture:Damage` at the hit, a Shatter one shatters
+/// from it. Parts with no Fracture, or whose pieces aren't generated, are
+/// left alone.
+fn break_hit(lua: &Lua, hit: &Table, energy: f64) -> mlua::Result<()> {
+    let Ok(LuaInstance(part)) = hit.get::<LuaInstance>("Instance") else {
+        return Ok(());
+    };
+    let found = {
+        let world = lent_world(lua)?;
+        world.get(part).and_then(|part| {
+            part.children().iter().find_map(|&child| {
+                let fracture = world.get(child)?;
+                let generated = fracture
+                    .property("PiecesId")
+                    .and_then(CoreValue::as_str)
+                    .is_some_and(|id| !id.is_empty());
+                (fracture.class() == ClassName::Fracture && generated).then(|| {
+                    let progressive = matches!(
+                        fracture.property("DamageMode"),
+                        Some(CoreValue::EnumItem(item)) if item.item == "Progressive"
+                    );
+                    (child, progressive)
+                })
+            })
+        })
+    };
+    let Some((fracture, progressive)) = found else {
+        return Ok(());
+    };
+    let position: Value = hit.get("Position")?;
+    let fracture = LuaInstance(fracture).into_lua(lua)?;
+    let Value::UserData(fracture) = fracture else {
+        return Ok(());
+    };
+    if progressive {
+        fracture.call_method::<()>("Damage", (position, energy * DAMAGE_PER_JOULE))
+    } else {
+        fracture.call_method::<()>("Shatter", (position, energy * SHATTER_PER_JOULE))
+    }
 }
 
 /// A shot's layers by name: file prefix and short name.

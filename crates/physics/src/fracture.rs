@@ -130,6 +130,13 @@ pub(crate) struct Layout {
     pub(crate) transparency: f64,
     /// Each piece's object, its middle in the world and its size.
     pub(crate) placed: Vec<(String, Vec3, Vec3)>,
+    /// Each piece's middle in the part's own space: from the part's middle,
+    /// before turning.
+    pub(crate) local: Vec<Vec3>,
+    /// How the part is turned.
+    pub(crate) turn: rapier3d::glamx::Quat,
+    /// Mass per cubic unit of its pieces.
+    pub(crate) density: f32,
     /// From the file's units to the part's (before turning).
     pub(crate) scale: Vec3,
 }
@@ -195,13 +202,22 @@ impl Layout {
         let middle = Vec3::from(whole.center);
         let turn = orientation_to_quat(orientation);
         let position = to_vec3(position);
+        let local: Vec<Vec3> = pieces
+            .iter()
+            .map(|(_, model)| (Vec3::from(model.center) - middle) * scale)
+            .collect();
         let placed = pieces
             .iter()
-            .map(|(object, model)| {
-                let center = position + turn * ((Vec3::from(model.center) - middle) * scale);
+            .zip(&local)
+            .map(|((object, model), local)| {
+                let center = position + turn * *local;
                 (object.clone(), center, Vec3::from(model.size) * scale)
             })
             .collect();
+        let density = physical.map_or(
+            axcenity_core::PhysicalProperties::CLASSIC.density,
+            |physical| physical.density,
+        );
         Some(Self {
             part: part_id,
             file,
@@ -216,6 +232,9 @@ impl Layout {
                 .and_then(Value::as_number)
                 .unwrap_or(0.0),
             placed,
+            local,
+            turn,
+            density,
             scale,
         })
     }

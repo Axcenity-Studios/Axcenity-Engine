@@ -16,7 +16,7 @@ use axcenity_core::{ClassName, Color3, Instance, InstanceId, Material, PartType,
 use glam::Vec3;
 
 use crate::fracture_graph::graph_for_part;
-use crate::{GlbMaterial, Mesh, Pattern, fracture_cells, write_glb};
+use crate::{GlbMaterial, Mesh, Pattern, fracture_cells_near, write_glb};
 
 /// What a Fracture asks for, read from its properties.
 #[derive(Clone, Debug, PartialEq)]
@@ -32,6 +32,9 @@ pub struct Settings {
     /// The file made last time (`PiecesId`), overwritten when generating
     /// again; empty for none.
     pub pieces_id: String,
+    /// Weak spots (the Fracture's Attachments, destruction D2) in the
+    /// part's own space: more, smaller pieces are cut there.
+    pub focus: Vec<Vec3>,
 }
 
 impl Default for Settings {
@@ -42,6 +45,7 @@ impl Default for Settings {
             pattern: Pattern::Uniform,
             interior: Material::Plastic,
             pieces_id: String::new(),
+            focus: Vec::new(),
         }
     }
 }
@@ -73,6 +77,7 @@ impl Settings {
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_owned(),
+            focus: Vec::new(),
         }
     }
 }
@@ -92,7 +97,88 @@ pub fn generate(
         .get(fracture)
         .ok_or_else(|| "The Fracture isn't in the game any more".to_owned())?;
     let part = instance.parent().ok_or_else(not_in_a_part)?;
-    generate_for(world, assets, project, part, &Settings::of(instance))
+    let mut settings = Settings::of(instance);
+    settings.focus = weak_spots(world, fracture);
+    let path = generate_for(world, assets, project, part, &settings)?;
+    // What it was made for, so the editor can tell when the part or the
+    // Fracture has changed since and make its pieces again.
+    if let (Some(made_for), Some(connections)) =
+        (signature(world, fracture), fracture_graph_path(&path))
+    {
+        let full = project.join(&connections);
+        if let Some(mut graph) = std::fs::read_to_string(&full)
+            .ok()
+            .and_then(|text| axcenity_assets::FractureGraph::from_json(&text).ok())
+        {
+            graph.made_for = made_for;
+            std::fs::write(&full, graph.to_json())
+                .map_err(|err| format!("Could not write `{connections}`: {err}"))?;
+            assets.forget(&connections);
+        }
+    }
+    Ok(path)
+}
+
+/// The positions of the Attachments directly in `fracture`: its weak
+/// spots, in its part's own space.
+pub fn weak_spots(world: &World, fracture: InstanceId) -> Vec<Vec3> {
+    let Some(instance) = world.get(fracture) else {
+        return Vec::new();
+    };
+    instance
+        .children()
+        .iter()
+        .filter_map(|&child| {
+            let attachment = world.get(child)?;
+            (attachment.class() == ClassName::Attachment).then_some(())?;
+            let p = attachment.property("Position")?.as_vector3()?;
+            Some(Vec3::new(p.x, p.y, p.z)).filter(|p| p.is_finite())
+        })
+        .collect()
+}
+
+/// A fingerprint of everything `fracture`'s pieces depend on (16 hex
+/// digits of an FNV-1a hash): its part's shape, size, look and where it
+/// stands (for the supports), and the Fracture's cutting settings and weak
+/// spots. Two that differ mean the pieces are out of date. `None` if it
+/// isn't in a part.
+pub fn signature(world: &World, fracture: InstanceId) -> Option<String> {
+    let instance = world.get(fracture)?;
+    let part = world.get(instance.parent()?)?;
+    if !part.class().is_base_part() {
+        return None;
+    }
+    let mut text = format!("{:?}", part.class());
+    for name in [
+        "Size",
+        "Shape",
+        "MeshId",
+        "Material",
+        "Color",
+        "Transparency",
+        "Metalness",
+        "Roughness",
+        "TileSize",
+        "Position",
+        "Orientation",
+        "Anchored",
+    ] {
+        if let Some(value) = part.property(name) {
+            text.push_str(&format!(";{name}={value:?}"));
+        }
+    }
+    for name in ["Pieces", "Seed", "Pattern", "InteriorMaterial"] {
+        if let Some(value) = instance.property(name) {
+            text.push_str(&format!(";{name}={value:?}"));
+        }
+    }
+    for spot in weak_spots(world, fracture) {
+        text.push_str(&format!(";spot={spot:?}"));
+    }
+    let hash = text.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    });
+    Some(format!("{hash:016x}"))
 }
 
 /// Cuts `part` (a Part or MeshPart) by `settings`, writes the pieces, and
@@ -113,11 +199,19 @@ pub fn generate_for(
         return Err(not_in_a_part());
     };
 
-    let (pieces, seeds) = fracture_cells(
+    // Weak spots in the mesh's space: a MeshPart's model is in its file's
+    // units, stretched to the part's Size.
+    let focus: Vec<Vec3> = settings
+        .focus
+        .iter()
+        .map(|spot| source.in_mesh(instance, *spot))
+        .collect();
+    let (pieces, seeds) = fracture_cells_near(
         &source.mesh,
         settings.pieces,
         settings.seed,
         settings.pattern,
+        &focus,
     );
     if pieces.is_empty() {
         return Err(format!(
@@ -164,6 +258,24 @@ struct Source {
     folder: String,
     /// Units one copy of a built-in look's textures covers (`TileSize`).
     tile: f32,
+}
+
+impl Source {
+    /// A point in `part`'s own space in the mesh's: the same for a Part,
+    /// whose mesh is its shape at its size; a MeshPart's model is its
+    /// file's units stretched to the part's `Size`.
+    fn in_mesh(&self, part: &Instance, local: Vec3) -> Vec3 {
+        if part.class() != ClassName::MeshPart {
+            return local;
+        }
+        let (min, max) = self.mesh.bounds();
+        let size = part
+            .property("Size")
+            .and_then(Value::as_vector3)
+            .map_or(Vec3::ONE, |s| Vec3::new(s.x, s.y, s.z));
+        let scale = (max - min) / size.abs().max(Vec3::splat(1e-6));
+        (min + max) / 2.0 + local * scale
+    }
 }
 
 /// A Part's shape at its size, in its one look. A Part whose Material has

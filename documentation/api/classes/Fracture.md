@@ -110,6 +110,22 @@ Fracture.MaxActivePieces: number
 
 In Progressive DamageMode, the most pieces broken off that may be about at once; past it the oldest go early. 0: no limit.
 
+#### LoadStrength
+
+```luau
+Fracture.LoadStrength: number
+```
+
+How much load each unit of the faces between its pieces carries before they part: what rests on it, the wheels of cars and characters on it, and its own weight across a span. The load flows to the supports, so a plank snaps under a heavy crate, a bridge under a truck, and what is left above a hole in a wall falls. Faces pressed together hold ten times as much as ones pulled or bent. A Shatter part shatters where it gives; a Progressive one breaks there and drops only what no longer holds. 0: weight never breaks it. Needs the `.fracture.json` Generate writes.
+
+#### Variation
+
+```luau
+Fracture.Variation: number
+```
+
+0 to 1: how much each connection's strength (for ConnectionStrength and LoadStrength) varies at random, from Seed, so the part never breaks the same tidy way. Attachments in the Fracture are weak spots: connections near one hold as little as a fifth of their strength, and Generate cuts more, smaller pieces there.
+
 ### Events
 
 #### Shattered

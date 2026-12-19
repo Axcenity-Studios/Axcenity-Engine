@@ -534,7 +534,42 @@ pub fn workspace_methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str
         };
         part_list(lua, parts)
     })?;
+    let blast =
+        lua.create_function(
+            |lua,
+             (this, position, radius, force): (
+                LuaInstance,
+                mlua::Value,
+                mlua::Value,
+                mlua::Value,
+            )| {
+                check_workspace(lua, &this, "Blast")?;
+                let position = vector3(lua, position, "Blast", "position")?;
+                let radius = number(lua, radius, "Blast", "radius")?;
+                let force = number(lua, force, "Blast", "force")?;
+                let finite = [position.x, position.y, position.z, radius, force]
+                    .iter()
+                    .all(|c| c.is_finite());
+                if !finite || radius < 0.0 || force < 0.0 {
+                    return Err(mlua::Error::runtime(
+                        "Blast needs a finite position, and a radius and force of 0 or more",
+                    ));
+                }
+                let mut shatters = lua
+                    .app_data_mut::<crate::Shatters>()
+                    .ok_or_else(|| mlua::Error::runtime("physics isn't ready"))?;
+                shatters.0.push(crate::Shatter {
+                    fracture: this.0,
+                    point: Some(position),
+                    force,
+                    damage: false,
+                    blast: Some(radius),
+                });
+                Ok(())
+            },
+        )?;
     Ok(vec![
+        (ClassName::Workspace, "Blast", blast),
         (ClassName::Workspace, "Raycast", raycast),
         (ClassName::Workspace, "Spherecast", spherecast),
         (ClassName::Workspace, "Blockcast", blockcast),

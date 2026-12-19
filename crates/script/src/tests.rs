@@ -1434,14 +1434,46 @@ fn fractures_queue_shatters_and_damage_for_physics() {
                 point: Some(Vector3::new(1.0, 2.0, 3.0)),
                 force: 250.0,
                 damage: true,
+                blast: None,
             },
             Shatter {
                 fracture,
                 point: None,
                 force: 0.0,
                 damage: false,
+                blast: None,
             },
         ]
+    );
+}
+
+#[test]
+fn world_blast_queues_a_blast_for_physics() {
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    run(
+        &mut runtime,
+        &mut world,
+        "scripts/boom.server.lua",
+        "world:Blast(Vector3.new(1, 2, 3), 8, 5000)
+         print(pcall(world.Blast, world, Vector3.new(0, 0, 0), -1, 10))
+         print(pcall(world.Blast, world, Vector3.new(0, 0, 0), 4, 0/0))
+         print(pcall(world.Blast, world, nil, 4, 10))",
+    );
+    let output = lines(&mut runtime);
+    assert!(
+        output.iter().all(|line| line.starts_with("false")),
+        "{output:?}"
+    );
+    assert_eq!(
+        runtime.take_shatters(),
+        [Shatter {
+            fracture: world.workspace(),
+            point: Some(Vector3::new(1.0, 2.0, 3.0)),
+            force: 5000.0,
+            damage: false,
+            blast: Some(8.0),
+        }]
     );
 }
 

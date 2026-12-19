@@ -3581,6 +3581,16 @@ impl ClassName {
                 // Pieces broken off that may be about at once; past it the
                 // oldest go early. 0: no limit.
                 ("MaxActivePieces", Value::Number(128.0)),
+                // Load each unit of the faces between its pieces carries
+                // before they part (destruction D1): what rests on it, cars
+                // and characters on it, and its own weight across a span.
+                // Pressed faces hold ten times as much. 0: weight never
+                // breaks it.
+                ("LoadStrength", Value::Number(0.0)),
+                // 0 to 1: how much the strength of each connection varies
+                // at random (from Seed), so it never breaks the same tidy
+                // way. Attachments in the Fracture are weak spots.
+                ("Variation", Value::Number(0.0)),
             ],
             ClassName::Health => vec![
                 ("MaxHealth", Value::Number(100.0)),

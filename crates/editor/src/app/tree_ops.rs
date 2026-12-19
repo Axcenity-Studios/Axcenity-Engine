@@ -74,6 +74,15 @@ impl EditorApp {
             Action::GroupAsMesh(_) => self.solid_action(super::solid::SolidAction::GroupAsMesh),
             Action::UngroupMesh(_) => self.solid_action(super::solid::SolidAction::UngroupMesh),
             Action::MakeDrivable(id) => self.make_drivable(id),
+            Action::MakeBreakable(id) => {
+                // The whole selection, when the row is part of it.
+                let ids = if self.selection.contains(&id) {
+                    self.selection.clone()
+                } else {
+                    vec![id]
+                };
+                self.make_breakable(ids);
+            }
             Action::EditInCharacterStudio(id) => {
                 // A failure is said in the Output.
                 let _ = self.edit_in_character_studio(id);

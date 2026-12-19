@@ -533,6 +533,8 @@ impl Physics {
                 }
             }
         }
+        // Fractures with a LoadStrength, and the parts that carry them (D1).
+        self.sync_carriers(world);
     }
 
     /// True if the parts `members`, with this `root`, already make up one

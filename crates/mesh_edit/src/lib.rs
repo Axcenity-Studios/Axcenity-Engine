@@ -104,9 +104,12 @@ mod uv_tests;
 
 pub use bake::{BakeReport, BakeSettings, Overlap};
 pub use csg::{Operation, boolean};
-pub use fracture::{Pattern, fracture, fracture_cells, seed_points, voronoi_pieces};
+pub use fracture::{
+    Pattern, fracture, fracture_cells, fracture_cells_near, seed_points, seed_points_near,
+    voronoi_pieces,
+};
 pub use fracture_graph::{SUPPORT_REACH, fracture_graph};
-pub use generate::{Settings, generate, generate_for};
+pub use generate::{Settings, generate, generate_for, signature, weak_spots};
 pub use glb::{
     EmbeddedImage, EmbeddedMaps, GlbMaterial, MaterialMaps, write_glb, write_objects_glb,
 };

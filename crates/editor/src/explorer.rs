@@ -299,6 +299,9 @@ pub enum Action {
     /// into a vehicle a character can drive
     /// (`editor_tools::vehicle::make_drivable`).
     MakeDrivable(InstanceId),
+    /// Make the parts `id` is (or has in it), and the rest of the
+    /// selection with it, breakable (destruction D2, `app/breakable.rs`).
+    MakeBreakable(InstanceId),
     /// Open the character `id` is (or is part of) in Character Studio,
     /// and back (refinement R10, `character_workspace/game.rs`).
     EditInCharacterStudio(InstanceId),
@@ -1284,6 +1287,8 @@ enum RowCommand {
     UngroupMesh,
     /// Make Drivable, on a Model.
     MakeDrivable,
+    /// Make Breakable, on parts and Models.
+    MakeBreakable,
     /// Edit in Character Studio, on a character.
     EditCharacter,
     Rename,
@@ -1314,6 +1319,7 @@ impl RowCommand {
             RowCommand::GroupAsMesh => Some(Action::GroupAsMesh(id)),
             RowCommand::UngroupMesh => Some(Action::UngroupMesh(id)),
             RowCommand::MakeDrivable => Some(Action::MakeDrivable(id)),
+            RowCommand::MakeBreakable => Some(Action::MakeBreakable(id)),
             RowCommand::EditCharacter => Some(Action::EditInCharacterStudio(id)),
             RowCommand::MakeUnique => Some(Action::MakeUnique(id)),
             RowCommand::Prefab(action) => Some(Action::Prefab(action)),
@@ -1583,6 +1589,20 @@ fn row_menu(
             .clicked()
     {
         chosen = Some(RowCommand::MakeDrivable);
+    }
+    // Make Breakable: parts with no Fracture, or a Model holding some.
+    if crate::app::can_make_breakable(world, id)
+        && ui
+            .button(theme::menu_item(ui.ctx(), icons::HAMMER, "Make Breakable"))
+            .on_hover_text(
+                "Let it break: hits, weight resting on it and blasts break it, the way its \
+                 Material breaks (glass shatters, wood snaps, brick crumbles). Its pieces are \
+                 cut now and kept up to date, and welds between its parts break under load \
+                 too. One undo step.",
+            )
+            .clicked()
+    {
+        chosen = Some(RowCommand::MakeBreakable);
     }
     if crate::character_workspace::game::editable_character(world, id).is_some()
         && ui

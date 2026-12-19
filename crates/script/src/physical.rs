@@ -299,6 +299,7 @@ pub fn body_methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, mlu
                 point,
                 force: force as f32,
                 damage: false,
+                blast: None,
             });
             Ok(())
         },
@@ -321,6 +322,7 @@ pub fn body_methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, mlu
                 point: Some(point),
                 force: amount as f32,
                 damage: true,
+                blast: None,
             });
             Ok(())
         },

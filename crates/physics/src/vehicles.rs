@@ -49,7 +49,7 @@ use rapier3d::control::{DynamicRayCastVehicleController, WheelTuning};
 use rapier3d::glamx::{Quat, Vec3};
 use rapier3d::math::Pose;
 use rapier3d::pipeline::{PhysicsWorld, QueryFilter};
-use rapier3d::prelude::{RigidBodyHandle, RigidBodySet};
+use rapier3d::prelude::{ColliderHandle, RigidBodyHandle, RigidBodySet};
 
 use crate::joints::local_pose;
 use crate::{Body, Groups, STEP_SECONDS, quat_to_orientation, to_vector3};
@@ -646,6 +646,43 @@ pub(crate) fn drive(
             );
         }
     }
+}
+
+/// What a car's wheels press on: the ground's collider, where, and the
+/// push on it (the spring's force, into the ground).
+pub(crate) type GroundLoad = (ColliderHandle, Vec3, Vec3);
+
+/// What each car's wheels press on in the last step, by seat, with its
+/// chassis, for loads on what they drive over (destruction D1).
+pub(crate) fn ground_loads(
+    vehicles: &[Vehicle],
+) -> Vec<(InstanceId, RigidBodyHandle, Vec<GroundLoad>)> {
+    vehicles
+        .iter()
+        .map(|vehicle| {
+            let mut loads = Vec::new();
+            for state in vehicle.controller.wheels() {
+                let info = state.raycast_info();
+                let (Some(ground), true) = (info.ground_object, info.is_in_contact) else {
+                    continue;
+                };
+                let force = state.wheel_suspension_force;
+                if force.is_finite() && force > 0.0 {
+                    loads.push((
+                        ground,
+                        info.contact_point_ws,
+                        -info.contact_normal_ws * force,
+                    ));
+                }
+            }
+            (vehicle.seat, vehicle.chassis, loads)
+        })
+        .collect()
+}
+
+/// The chassis of every car, to wake them when what they stand on breaks.
+pub(crate) fn chassis(vehicles: &[Vehicle]) -> impl Iterator<Item = RigidBodyHandle> + '_ {
+    vehicles.iter().map(|vehicle| vehicle.chassis)
 }
 
 /// How much of a tyre's `Friction` ground of this friction leaves it.

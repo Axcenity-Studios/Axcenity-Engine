@@ -54,6 +54,7 @@ pub fn fracture_graph(pieces: &[Mesh], seeds: &[Vec3]) -> FractureGraph {
             .collect(),
         links,
         supports: Vec::new(),
+        made_for: String::new(),
     }
 }
 
