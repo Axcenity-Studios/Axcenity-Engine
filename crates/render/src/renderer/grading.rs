@@ -126,10 +126,17 @@ pub(super) struct GradingPass {
     without_lookup: wgpu::BindGroup,
     /// The table in use (by its key) and the bind group showing it.
     lookup: Option<(u64, u32, wgpu::BindGroup)>,
+    /// Local exposure's stops by place and brightness
+    /// (`auto_exposure::LOCAL_GRID`), written by automatic exposure's
+    /// metering where the device has compute shaders, read only while
+    /// `LocalExposure` is on.
+    local: wgpu::TextureView,
 }
 
 impl GradingPass {
-    pub(super) fn new(device: &wgpu::Device) -> Self {
+    /// `compute`: whether the device runs compute shaders (and so can
+    /// write local exposure's grid).
+    pub(super) fn new(device: &wgpu::Device, compute: bool) -> Self {
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("color grading"),
             entries: &[
@@ -155,6 +162,16 @@ impl GradingPass {
                     },
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D3,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
             ],
         });
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
@@ -163,13 +180,35 @@ impl GradingPass {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
+        let [x, y, z] = super::auto_exposure::LOCAL_GRID;
+        let mut usage = wgpu::TextureUsages::TEXTURE_BINDING;
+        if compute {
+            usage |= wgpu::TextureUsages::STORAGE_BINDING;
+        }
+        let local = device
+            .create_texture(&wgpu::TextureDescriptor {
+                label: Some("local exposure"),
+                size: wgpu::Extent3d {
+                    width: x,
+                    height: y,
+                    depth_or_array_layers: z,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D3,
+                format: super::auto_exposure::LOCAL_FORMAT,
+                usage,
+                view_formats: &[],
+            })
+            .create_view(&wgpu::TextureViewDescriptor::default());
         let placeholder = lookup_texture(device, 1);
-        let without_lookup = group(device, &layout, &uniform, &placeholder);
+        let without_lookup = group(device, &layout, &uniform, &placeholder, &local);
         Self {
             layout,
             uniform,
             without_lookup,
             lookup: None,
+            local,
         }
     }
 
@@ -210,7 +249,7 @@ impl GradingPass {
                     },
                     texture.size(),
                 );
-                let group = group(device, &self.layout, &self.uniform, &texture);
+                let group = group(device, &self.layout, &self.uniform, &texture, &self.local);
                 self.lookup = Some((table.key, table.size, group));
             }
         }
@@ -220,6 +259,11 @@ impl GradingPass {
             0,
             bytemuck::bytes_of(&grading_uniform(grading, size)),
         );
+    }
+
+    /// Local exposure's grid, for automatic exposure's metering to write.
+    pub(super) fn local_exposure(&self) -> &wgpu::TextureView {
+        &self.local
     }
 
     pub(super) fn group(&self) -> &wgpu::BindGroup {
@@ -265,6 +309,7 @@ fn group(
     layout: &wgpu::BindGroupLayout,
     uniform: &wgpu::Buffer,
     texture: &wgpu::Texture,
+    local: &wgpu::TextureView,
 ) -> wgpu::BindGroup {
     let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
     device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -278,6 +323,10 @@ fn group(
             wgpu::BindGroupEntry {
                 binding: 1,
                 resource: uniform.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: wgpu::BindingResource::TextureView(local),
             },
         ],
     })

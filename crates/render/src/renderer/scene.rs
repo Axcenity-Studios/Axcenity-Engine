@@ -262,7 +262,7 @@ impl ScenePipeline {
         let grid_pass = grid::GridPass::new(&device, samples);
         let decal_pass =
             decals::DecalPass::new(&device, &frame_layout, &white_texture.srgb, samples);
-        let post = PostPasses::new(&device, color_format);
+        let post = PostPasses::new(&device, color_format, capabilities.compute_shaders);
         let occlusion =
             OcclusionPasses::new(&device, [&frame_layout, &material_layout, &skinning.layout]);
         let edge_pipeline = create_edge_pipeline(&device, &occlusion.layout, samples);
@@ -1491,6 +1491,12 @@ impl ScenePipeline {
             }
             _ => false,
         };
+        // Local exposure: made by the metering, the second eye's too (its
+        // own picture), and read by the composite pass.
+        let local_exposure = match (&list.post.auto_exposure, &self.auto_exposure) {
+            (Some(settings), Some(_)) if post.enabled && settings.local > 0.0 => settings.local,
+            _ => 0.0,
+        };
         let exposure_drawn = if post.enabled { post.exposure } else { 1.0 };
         let exposure_adapting = metering
             && self
@@ -1498,6 +1504,9 @@ impl ScenePipeline {
                 .as_ref()
                 .is_some_and(|meter| meter.adapting());
         let mut post_settings = post_uniform(&post);
+        if local_exposure > 0.0 {
+            post_settings.flags[3] = 1.0;
+        }
         lens::add_lens(
             &mut post_settings,
             &list.lens,
@@ -2875,13 +2884,17 @@ impl ScenePipeline {
         {
             self.temporal.draw_taa(&mut encoder, temporal, &targets.hdr);
         }
-        if metering && let Some(meter) = &mut self.auto_exposure {
+        if (metering || local_exposure > 0.0)
+            && let Some(meter) = &mut self.auto_exposure
+        {
             meter.record(
                 &self.device,
                 &self.queue,
                 &mut encoder,
                 &self.frame_targets.hdr_view,
                 self.frame_targets.size,
+                (self.post.grading.local_exposure(), local_exposure),
+                metering,
             );
         }
         self.post.draw(

@@ -1398,6 +1398,9 @@ impl ClassName {
                 // The share of a dark scene's darkness it keeps, 0 to 1
                 // (0: every scene brought to the same brightness).
                 ("ExposureDarkKeep", Value::Number(0.0)),
+                // How much of the gap between the picture's bright and dark
+                // areas it evens out, 0 to 1 (0: none).
+                ("LocalExposure", Value::Number(0.0)),
                 // Classic for worlds saved without it; the editor's templates
                 // set Neutral.
                 ("ToneMapping", Value::ToneMapping(ToneMapping::Classic)),

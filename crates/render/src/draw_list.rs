@@ -2091,7 +2091,7 @@ impl Default for PostProcessing {
 
 /// How automatic exposure adapts (`Lighting`'s `ExposureCompensation`,
 /// `MinExposure`, `MaxExposure`, `ExposureAdaptationSpeed`,
-/// `ExposureBrightenSpeed` and `ExposureDarkKeep`).
+/// `ExposureBrightenSpeed`, `ExposureDarkKeep` and `LocalExposure`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AutoExposure {
     /// Stops added to the exposure it picks: 1 twice as bright, -1 half.
@@ -2112,6 +2112,13 @@ pub struct AutoExposure {
     /// scene two stops under the key by one. A room or a deep forest stays
     /// darker than the street, as it does to an eye.
     pub dark_keep: f32,
+    /// How much of the gap between the picture's bright and dark areas it
+    /// evens out, 0 to 1 (local exposure): 0 exposes the whole picture
+    /// alike (the default), 0.5 brings an area four stops brighter than the
+    /// picture's mean two stops down and one four stops darker two up, each
+    /// keeping its own detail. Bright snow beside a dark wood at night then
+    /// shows both.
+    pub local: f32,
 }
 
 impl Default for AutoExposure {
@@ -2123,6 +2130,7 @@ impl Default for AutoExposure {
             speed: 1.5,
             brighten_speed: 0.0,
             dark_keep: 0.0,
+            local: 0.0,
         }
     }
 }

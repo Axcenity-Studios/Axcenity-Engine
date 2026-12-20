@@ -99,6 +99,8 @@ pub(super) fn lighting_settings(
                 defaults.dark_keep,
             )
             .clamp(0.0, 1.0),
+            local: finite(number_of("LocalExposure", defaults.local), defaults.local)
+                .clamp(0.0, 1.0),
         }
     });
     if let Some(curve) = lighting

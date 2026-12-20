@@ -8,7 +8,7 @@ struct Post {
     // x: bloom threshold, y: bloom intensity, z: exposure.
     values: vec4<f32>,
     // x: 1 if bloom is on, y: 1 if tone mapping is on, z: the curve (0
-    // Classic, 1 Neutral, 2 Filmic, 3 AgX).
+    // Classic, 1 Neutral, 2 Filmic, 3 AgX), w: 1 if local exposure is on.
     flags: vec4<f32>,
     // Lens effects, 0 when off. x: chromatic aberration (how far red and
     // blue part, per unit from the middle), y: sharpening, z: film grain's
@@ -57,6 +57,27 @@ struct Grading {
 
 @group(1) @binding(0) var lookup: texture_3d<f32>;
 @group(1) @binding(1) var<uniform> grading: Grading;
+// Local exposure's stops by place and brightness (auto_exposure.wgsl's
+// `cs_grid`): x the stops times y how sure it is.
+@group(1) @binding(2) var local_exposure: texture_3d<f32>;
+// The brightness range its levels span: the metering's histogram's (must
+// match LOWEST_LOG2 and SPAN_STOPS in renderer/auto_exposure.rs).
+const LOCAL_LOWEST_LOG2: f32 = -12.0;
+const LOCAL_SPAN_STOPS: f32 = 20.0;
+
+// How much local exposure brightens or darkens `color` (the scene before
+// exposure) at `uv`: by the stops of its place at its own brightness,
+// blended from the grid's nearest cells, and fading out where the grid saw
+// little of that brightness there.
+fn local_exposure_at(uv: vec2<f32>, color: vec3<f32>) -> f32 {
+    let light = dot(color, vec3<f32>(0.2126, 0.7152, 0.0722));
+    if !(light > 0.0) {
+        return 1.0;
+    }
+    let level = clamp((log2(light) - LOCAL_LOWEST_LOG2) / LOCAL_SPAN_STOPS, 0.0, 1.0);
+    let found = textureSampleLevel(local_exposure, linear_sampler, vec3<f32>(uv, level), 0.0);
+    return exp2(found.x / max(found.y, 0.25));
+}
 
 struct VertexOut {
     @builtin(position) clip_position: vec4<f32>,
@@ -317,6 +338,9 @@ fn lens_finish(input: vec3<f32>, uv: vec2<f32>, pixel: vec2<f32>) -> vec3<f32> {
 @fragment
 fn fs_composite(in: VertexOut) -> @location(0) vec4<f32> {
     var color = through_lens(in.uv);
+    if post.flags.w > 0.5 {
+        color *= local_exposure_at(in.uv, color);
+    }
     if post.flags.x > 0.5 {
         let glow = finite_light(textureSampleLevel(bloom, linear_sampler, in.uv, 0.0).rgb, MOST_LIGHT)
             * BLOOM_KEPT;

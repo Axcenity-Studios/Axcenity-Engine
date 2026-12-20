@@ -20,7 +20,12 @@ use super::{
 };
 
 impl PostPasses {
-    pub(super) fn new(device: &wgpu::Device, color_format: wgpu::TextureFormat) -> Self {
+    /// `compute`: whether the device runs compute shaders.
+    pub(super) fn new(
+        device: &wgpu::Device,
+        color_format: wgpu::TextureFormat,
+        compute: bool,
+    ) -> Self {
         let texture_entry = |binding| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -79,7 +84,7 @@ impl PostPasses {
             entries: &[texture_entry(0)],
         });
 
-        let grading = GradingPass::new(device);
+        let grading = GradingPass::new(device, compute);
         let post_shader = device.create_shader_module(wgpu::include_wgsl!("../post.wgsl"));
         let upscale_shader = device.create_shader_module(wgpu::include_wgsl!("../upscale.wgsl"));
         let pipeline_of = |shader: &wgpu::ShaderModule,

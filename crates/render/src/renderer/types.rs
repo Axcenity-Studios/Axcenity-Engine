@@ -397,8 +397,9 @@ pub(super) const CLASSIC_CONTACT_SHADOW_LENGTH: f32 = 1.0;
 pub(super) struct PostUniform {
     /// Bloom threshold, bloom intensity and exposure.
     pub(super) values: [f32; 4],
-    /// 1 if bloom is on, 1 if tone mapping is on, and which curve
-    /// ([`crate::ToneMapping`]).
+    /// 1 if bloom is on, 1 if tone mapping is on, which curve
+    /// ([`crate::ToneMapping`]), and 1 if local exposure is on (its grid
+    /// made this frame, `renderer/auto_exposure.rs`).
     pub(super) flags: [f32; 4],
     /// Lens effects ([`super::lens::add_lens`]): chromatic aberration (how
     /// far red and blue part, per unit from the middle), sharpening, film
