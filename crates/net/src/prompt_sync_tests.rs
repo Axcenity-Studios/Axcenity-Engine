@@ -19,6 +19,10 @@ for _, booth in { world.Booth, world.FarBooth, world.ClosedBooth } do
     booth.Prompt.Triggered:Connect(function(player)
         print("used " .. booth.Name .. " " .. player.UserId)
     end)
+    -- A dedicated server shows no prompts: its players' devices do.
+    booth.Prompt.PromptShown:Connect(function()
+        booth:SetAttribute("ShownOnServer", true)
+    end)
 end
 "#;
 
@@ -225,6 +229,11 @@ fn asks_from_out_of_reach_for_a_closed_prompt_or_for_another_event_fire_nothing(
     forge(&mut players[0], booth, "Triggered");
     frames(&mut server, &mut players, 20, None, &mut said);
     assert!(said.is_empty(), "{said:?}");
+    let shown = server.world.get(booth).unwrap().attribute("ShownOnServer");
+    assert_eq!(
+        shown, None,
+        "the first player stands by it, but on their own device"
+    );
 
     // The same ask for the booth in reach is served.
     forge(&mut players[0], open, "Triggered");

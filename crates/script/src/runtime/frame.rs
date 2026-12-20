@@ -317,6 +317,11 @@ impl ScriptRuntime {
     pub fn step_prompts(&mut self, world: &mut World, seconds: f64) {
         self.fire_changes(world);
         self.serve_remote_prompt_events(world);
+        // No one plays on a dedicated server: its prompts are its players'
+        // devices' (it would show them to the first player's character).
+        if self.dedicated {
+            return;
+        }
         let input = self.client.prompt_input();
         // While the game menu is open, the game's prompts, clicks and
         // systems (Tools, dialogues) get no input.
