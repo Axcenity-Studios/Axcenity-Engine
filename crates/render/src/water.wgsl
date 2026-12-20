@@ -21,8 +21,12 @@ const WATER_F0: f32 = 0.02;
 // How many cells across the water grid is. Must match `WATER_GRID` in water.rs.
 const WATER_GRID_CELLS: f32 = 64.0;
 // The waves the corners move by, and those the pixels' normals add to them.
-const CORNER_WAVES: u32 = 4u;
-const ALL_WAVES: u32 = 7u;
+const CORNER_WAVES: u32 = 8u;
+const ALL_WAVES: u32 = 11u;
+// How many waves the corners' pinch is shared among: as many as there were
+// before the corners moved by eight (2026-12-20), so calm, even water
+// (WaveVariation 0, which the four new ones leave alone) is as it was.
+const PINCH_WAVES: f32 = 7.0;
 // The short-crested waves the fragment shader adds to the normal with
 // variation (`water_waves`).
 const SPECTRUM_WAVES: u32 = 22u;
@@ -161,30 +165,36 @@ fn water_gusted(wind: f32, p: f32, variation: f32) -> f32 {
 // lighting follows the shape.
 fn water_waves(rest: vec2<f32>, time: f32, look: WaterLook, count: u32, cell: f32) -> Waves {
     // Variation moves the waves from an even set (0: one wave rules, each
-    // next shorter and lower by about the golden ratio, every crest alike)
-    // to a spread one (1), in which no wave rules the others: the four the
-    // corners move by are of comparable height (the same overall roughness,
-    // root mean square), so no single crest runs across the water in
-    // parallel stripes; their lengths are in ratios far from any small
-    // fraction (no two meet again within many crests); they spread over
-    // about ±35° of the direction, and the fourth is a cross swell 75° off
-    // it. The three pixel-only waves are chop from wider still.
-    var even_turns = array<f32, 7>(0.0, 0.58, -0.87, 1.34, -1.93, 2.47, 0.94);
-    var even_lengths = array<f32, 7>(1.0, 0.618, 0.407, 0.263, 0.131, 0.082, 0.051);
-    var even_heights = array<f32, 7>(1.0, 0.54, 0.31, 0.19, 0.085, 0.052, 0.032);
-    var spread_turns = array<f32, 7>(0.0, 0.47, -0.61, 1.31, -1.07, 2.21, -2.63);
-    var spread_lengths = array<f32, 7>(1.0, 0.773, 0.587, 0.411, 0.229, 0.157, 0.089);
-    var spread_heights = array<f32, 7>(0.78, 0.66, 0.52, 0.36, 0.13, 0.075, 0.042);
-    var mixes = array<f32, 7>(0.0, 2.13, 4.07, 1.17, 5.23, 3.11, 0.67);
+    // next shorter and lower by about the golden ratio, every crest alike,
+    // only four of the corners' eight moving) to a spread one (1), in which
+    // no wave rules the others: the eight the corners move by are of
+    // comparable height (together as rough as the even four, root mean
+    // square), so no single crest runs across the water in parallel
+    // stripes; their lengths step down from the biggest to a third of it in
+    // ratios far from any small fraction (no two meet again within many
+    // crests); they fan out over about ±65° of the direction, and the
+    // fourth is a cross swell 75° off it. The three pixel-only waves are
+    // chop from wider still.
+    // Eight corner waves, then three pixel-only ones. The corners' last four
+    // are 0 high in the even set, so they come in only with variation.
+    var even_turns = array<f32, 11>(0.0, 0.58, -0.87, 1.34, -0.29, 0.83, -1.12, 0.21, -1.93, 2.47, 0.94);
+    var even_lengths = array<f32, 11>(1.0, 0.618, 0.407, 0.263, 0.527, 0.443, 0.377, 0.318, 0.131, 0.082, 0.051);
+    var even_heights = array<f32, 11>(1.0, 0.54, 0.31, 0.19, 0.0, 0.0, 0.0, 0.0, 0.085, 0.052, 0.032);
+    var spread_turns = array<f32, 11>(0.0, 0.47, -0.61, 1.31, -0.29, 0.83, -1.12, 0.21, -1.07, 2.21, -2.63);
+    var spread_lengths = array<f32, 11>(1.0, 0.853, 0.719, 0.613, 0.527, 0.443, 0.377, 0.318, 0.229, 0.157, 0.089);
+    var spread_heights = array<f32, 11>(0.62, 0.55, 0.48, 0.42, 0.36, 0.31, 0.27, 0.23, 0.13, 0.075, 0.042);
+    var mixes = array<f32, 11>(0.0, 2.13, 4.07, 1.17, 5.81, 2.71, 3.67, 1.93, 5.23, 3.11, 0.67);
+    // The angle each wave reads the wide regions at (`region_a`, `region_b`).
+    var regions = array<f32, 11>(0.0, 2.51, 4.4, 1.26, 5.65, 3.46, 0.63, 2.83, 1.88, 4.08, 5.03);
 
     if look.height <= 1e-6 {
         return Waves(vec3<f32>(0.0), vec3<f32>(0.0, 1.0, 0.0), 0.0, 1.0);
     }
 
     let variation = clamp(look.variation, 0.0, 1.0);
-    var turns: array<f32, 7>;
-    var lengths: array<f32, 7>;
-    var heights: array<f32, 7>;
+    var turns: array<f32, 11>;
+    var lengths: array<f32, 11>;
+    var heights: array<f32, 11>;
     for (var i = 0u; i < ALL_WAVES; i++) {
         turns[i] = mix(even_turns[i], spread_turns[i], variation);
         lengths[i] = mix(even_lengths[i], spread_lengths[i], variation);
@@ -211,6 +221,30 @@ fn water_waves(rest: vec2<f32>, time: f32, look: WaterLook, count: u32, cell: f3
     // Shared wind-gust envelope gathers waves into distinct rougher and calmer
     // patches while individual waves still vary independently inside them.
     let gust_env = clamp(1.0 + 1.25 * variation * (swell_a.x * 0.8 + swell_b.x * 0.2), 0.08, 2.0);
+    // Seen from high up, hundreds of crests at once (2026-12-20, Paul: "waves
+    // remain too uniform, particularly when viewed from elevated cameras"):
+    // the patches above are a few crests across, so far off they average
+    // out and every wave runs straight across the whole sea. Wider noise,
+    // about 27 of the biggest waves across, drifting slowly, does two
+    // things there. It bends every wave (`bend`, a shift along each wave of
+    // up to about four of the biggest waves, so a crest turns by about ten
+    // degrees and its spacing stretches and shrinks by a sixth over a few
+    // dozen crests, as a swell bends over a sea floor or a current), and it
+    // splits the sea into regions where each wave rises or calms on its own
+    // (`region_a`, `region_b`, read at each wave's own angle): one stretch
+    // is ruled by the swell from one way, the next by another.
+    let wide = scale / 9.0;
+    let drift_w = (main_dir * 0.006 + perp_dir * 0.004) * t;
+    let region_a = water_noise(rest * wide + drift_w + vec2<f32>(41.3, -17.6));
+    let region_b = water_noise(rest * (wide * 1.21) - drift_w + vec2<f32>(-23.8, 37.1));
+    let bend_a = water_noise(rest * (wide * 1.3) + drift_w * 0.5 + vec2<f32>(8.6, 52.4));
+    let bend_b = water_noise(rest * (wide * 1.3) + drift_w * 0.5 + vec2<f32>(-47.2, -11.9));
+    let bend_reach = 4.0 * look.length * variation;
+    let bend = vec2<f32>(bend_a.x, bend_b.x) * bend_reach;
+    // How the bend changes along x and z: rows are d(bend)/dx, d(bend)/dz.
+    let bend_dx = vec2<f32>(bend_a.y, bend_b.y) * (bend_reach * wide * 1.3);
+    let bend_dz = vec2<f32>(bend_a.z, bend_b.z) * (bend_reach * wide * 1.3);
+    let regional = 0.55 * variation;
     // The pixel-only waves and ripples ride on the water's current
     // (`look.current`, a WaterVolume's WaterCurrent): a river's ripples
     // run downstream. The corners' waves don't, so floats, which ride
@@ -224,7 +258,7 @@ fn water_waves(rest: vec2<f32>, time: f32, look: WaterLook, count: u32, cell: f3
     // it to a sixth), and how far the warp pushes, in units.
     let swing = 1.6 * variation;
     let lowest = 0.1;
-    let highest = (1.0 + swing) * 1.1;
+    let highest = (1.0 + swing + 0.78 * variation) * 1.1;
     let push = 0.9 * look.length * variation;
     let meander_push = 0.22 * look.length * variation;
 
@@ -260,18 +294,24 @@ fn water_waves(rest: vec2<f32>, time: f32, look: WaterLook, count: u32, cell: f3
         let pushed_slope = push * scale * 0.8 * warp.yz + meander_push * m_sign * scale * 1.93 * meander.yz;
         // Non-linear phase and amplitude coupling from primary swells to chop.
         let couple = select(0.0, 0.22 * variation * clamp(swell_lift, -1.0, 1.0), i >= 2u);
-        let phase = k * (dot(direction, rest) + pushed) - speed * time + f32(i) * 1.7 + couple * 0.6;
-        let along = k * (direction + pushed_slope);
+        let bent = dot(direction, bend);
+        let bent_slope = vec2<f32>(dot(direction, bend_dx), dot(direction, bend_dz));
+        let phase = k * (dot(direction, rest) + pushed + bent) - speed * time + f32(i) * 1.7 + couple * 0.6;
+        let along = k * (direction + pushed_slope + bent_slope);
+        // This wave's own region: how much it rises or calms there.
+        let r = vec2<f32>(cos(regions[i]), sin(regions[i]));
+        let region = regional * (region_a.x * r.x + region_b.x * r.y);
+        let region_slope = regional * (region_a.yz * (wide * r.x) + region_b.yz * (wide * 1.21 * r.y));
         // The swell, kept above `lowest` (flat there).
-        let raw = (1.0 + swing * swell.x * 0.7071) * gust_env * (1.0 + couple);
+        let raw = (1.0 + swing * swell.x * 0.7071 + region) * gust_env * (1.0 + couple);
         let amount = max(raw, lowest);
-        let amount_slope = select(vec2<f32>(0.0), swing * swell.yz * 0.7071 * scale * gust_env * (1.0 + couple), raw > lowest);
+        let amount_slope = select(vec2<f32>(0.0), (swing * swell.yz * 0.7071 * scale + region_slope) * gust_env * (1.0 + couple), raw > lowest);
         let height = base * amount;
         let kh = k * height;
         // How far the corners circle along the wave, as a share of its
         // height: sharp crests, but never so sharp, even with every wave
         // at its crest and highest swing, that the surface loops over itself.
-        let pinch = min(0.6 / max(k * base * highest * f32(ALL_WAVES), 1e-6), 1.0);
+        let pinch = min(0.6 / max(k * base * highest * PINCH_WAVES, 1e-6), 1.0);
         let c = cos(phase);
         let s = sin(phase);
         offset += vec3<f32>(direction.x * pinch * height * c, height * s, direction.y * pinch * height * c);
@@ -320,8 +360,13 @@ fn water_waves(rest: vec2<f32>, time: f32, look: WaterLook, count: u32, cell: f3
             let h_turn = water_hash(vec2<i32>(pair, 57));
             let h_phase = water_hash(vec2<i32>(i32(j), 83));
             let u = (f32(pair) + 0.5 + 0.45 * h_length) / f32(pairs);
-            let wave_length = look.length * 1.2 * exp2(-4.9 * u);
-            let side = select(-1.0, 1.0, j % 2u == 0u) * 0.35 * mix(0.7, 1.3, u);
+            // A pair's two waves differ in length by up to a sixth and
+            // cross a little unevenly: of one length and at mirrored angles
+            // their crests meet in a lattice of diamonds that repeats across
+            // the whole sea, which from high up reads as a woven pattern.
+            let h_own = water_hash(vec2<i32>(i32(j), 109));
+            let wave_length = look.length * 1.2 * exp2(-4.9 * u) * (1.0 + 0.08 * h_own * variation);
+            let side = select(-1.0, 1.0, j % 2u == 0u) * 0.35 * mix(0.7, 1.3, u) * (1.0 + 0.3 * h_own * variation);
             var turn = h_turn * (0.55 + 0.45 * h_turn * h_turn) * mix(0.9, 1.5, u) * mix(0.6, 1.0, variation) + side;
             if pair % 5 == 3 {
                 turn += select(-1.4, 1.4, h_turn >= 0.0);
@@ -346,9 +391,11 @@ fn water_waves(rest: vec2<f32>, time: f32, look: WaterLook, count: u32, cell: f3
             let omega = sqrt(WATER_GRAVITY * k) * look.speed;
             let warp = (warp_a * m.x - warp_b * m.y) * direction.x + (warp_a * m.y + warp_b * m.x) * direction.y;
             let pushed = push * 0.35 * warp.x;
-            let phase = k * (dot(direction, flowing) + pushed) - omega * time + 3.1415927 * h_phase;
+            let phase = k * (dot(direction, flowing) + pushed + dot(direction, bend)) - omega * time + 3.1415927 * h_phase;
             let slope = amount * fade * cos(phase);
-            normal -= vec3<f32>(direction.x * slope, 0.0, direction.y * slope);
+            // Bent with the corners' waves, its crests turn as theirs do.
+            let along = direction + vec2<f32>(dot(direction, bend_dx), dot(direction, bend_dz));
+            normal -= vec3<f32>(along.x * slope, 0.0, along.y * slope);
         }
     }
 
