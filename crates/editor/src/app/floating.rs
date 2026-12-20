@@ -9,6 +9,7 @@ use egui_dock::DockState;
 use super::{DockViewer, EditorApp};
 use crate::layout::floating::{self, DEFAULT_SIZE, Placement};
 use crate::layout::{self, Layout, Pane};
+use crate::shortcuts;
 use crate::theme;
 use crate::viewport::ViewportOutput;
 use crate::window_frame::{self, PanelAction};
@@ -181,6 +182,19 @@ impl EditorApp {
             if own_window {
                 window_frame::panel_title_area(ui);
             }
+            // Keys pressed here are this window's, not the main window's,
+            // so the editor's window-wide ones are taken here too (before
+            // the panels, as the main window takes them, so the S doesn't
+            // reach a text box). Character Studio keeps its own Ctrl+S.
+            let focused = ctx.input(|input| input.viewport().focused == Some(true));
+            let save = focused
+                && self.character_workspace.is_none()
+                && ctx.input_mut(|input| shortcuts::consume(input, shortcuts::Action::Save));
+            if focused
+                && ctx.input_mut(|input| shortcuts::consume(input, shortcuts::Action::Settings))
+            {
+                self.settings.open = !self.settings.open;
+            }
             let style = layout::style(&ctx.global_style(), palette, ctx.pixels_per_point());
             let mut placeholder = ViewportOutput::default();
             let visuals = ctx.global_style().visuals.clone();
@@ -204,8 +218,11 @@ impl EditorApp {
             if layout::dock_chrome::decorate(ui, &mut dock, &tab_rects) {
                 ctx.request_repaint();
             }
+            if save {
+                self.save();
+            }
             // Keyboard shortcuts go to the window with focus.
-            if ctx.input(|input| input.viewport().focused == Some(true)) {
+            if focused {
                 self.shortcuts(ctx);
             }
             let mut asked = None;

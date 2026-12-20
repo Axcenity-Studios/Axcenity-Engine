@@ -122,27 +122,41 @@ impl LuaInstance {
         // `part:GetPropertyChangedSignal("Position")`: an event for one
         // property, whose handlers get no arguments.
         methods.add_method("GetPropertyChangedSignal", |lua, this, property: String| {
-            let world = world(lua)?;
-            let instance = world.get(this.0).ok_or_else(destroyed)?;
-            // `&'static str`s, so the signal can keep the one that matches.
-            let names: Vec<&'static str> = ["Name", "Parent"]
-                .into_iter()
-                .chain(instance.properties().map(|(name, _)| name))
-                .collect();
-            // An old name (`renames::MEMBERS`) is the same property.
-            let property = axcenity_core::renames::member(instance.class(), &property)
-                .map_or(property, str::to_owned);
-            match names.iter().find(|name| **name == property) {
-                Some(&name) => Ok(LuaSignal {
+            let (class, property, names) = {
+                let world = world(lua)?;
+                let instance = world.get(this.0).ok_or_else(destroyed)?;
+                // `&'static str`s, so the signal can keep the one that matches.
+                let names: Vec<&'static str> = ["Name", "Parent"]
+                    .into_iter()
+                    .chain(instance.properties().map(|(name, _)| name))
+                    .collect();
+                // An old name (`renames::MEMBERS`) is the same property.
+                let property = axcenity_core::renames::member(instance.class(), &property)
+                    .map_or(property, str::to_owned);
+                (instance.class(), property, names)
+            };
+            if let Some(&name) = names.iter().find(|name| **name == property) {
+                return Ok(LuaSignal {
                     owner: Owner::Instance(this.0),
                     event: Event::PropertyChanged(name),
-                }),
-                None => Err(mlua::Error::runtime(format!(
-                    "{property} is not a property of {}; choose from {}",
-                    instance.class(),
-                    names.join(", ")
-                ))),
+                });
             }
+            // A property a system keeps elsewhere (a Humanoid's `Health` is
+            // its Health's) changes there, so its signal is that one's.
+            // The World is no longer borrowed: a system may make the piece.
+            for system in crate::system::routing(lua, &property).unwrap_or_default() {
+                if let Some(found) = system.field_signal(lua, this.0, class, &property) {
+                    let (owner, name) = found?;
+                    return Ok(LuaSignal {
+                        owner: Owner::Instance(owner),
+                        event: Event::PropertyChanged(name),
+                    });
+                }
+            }
+            Err(mlua::Error::runtime(format!(
+                "{property} is not a property of {class}; choose from {}",
+                names.join(", ")
+            )))
         });
 
         // `instance.Key`: a field, then a property, then a member only

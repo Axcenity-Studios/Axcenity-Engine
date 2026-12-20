@@ -763,3 +763,35 @@ fn bench_idle_debugger() {
         );
     }
 }
+
+/// Paused in an event handler (the round 5 shoot's Touched handler), its
+/// own locals and the script's locals it uses are listed with its
+/// argument, not the argument alone.
+#[test]
+fn a_handler_paused_lists_its_locals_and_the_scripts_it_uses() {
+    let mut world = World::new();
+    let mut runtime = debugging(&[6]);
+    start(
+        &mut runtime,
+        &mut world,
+        "scripts/test.server.lua",
+        "local landed = 0\nlocal event = Instance.new(\"ScriptEvent\")\nevent.Event:Connect(function(other)\n  landed += 1\n  local message = other .. \" landed \" .. landed\n  print(message)\nend)\nevent:Fire(\"Ball\")",
+    );
+    for _ in 0..3 {
+        if runtime.pause().is_some() {
+            break;
+        }
+        runtime.step(&mut world, 1.0 / 60.0);
+    }
+    let pause = runtime.pause().expect("paused in the handler");
+    assert_eq!(pause.line, 6);
+    assert_eq!(local(&pause, "other"), "\"Ball\"");
+    assert_eq!(local(&pause, "message"), "\"Ball landed 1\"");
+    let landed = pause.frames[0]
+        .upvalues
+        .iter()
+        .find(|local| local.name == "landed")
+        .unwrap_or_else(|| panic!("no upvalue `landed` in {pause:?}"));
+    assert_eq!(landed.value, "1");
+    runtime.continue_from_pause(&mut world);
+}

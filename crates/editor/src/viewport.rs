@@ -1649,6 +1649,13 @@ impl Viewport {
             &lights,
         );
         let modifiers = ui.input(|input| input.modifiers);
+        // A stroke ends with its brush: one left running (its tool put down
+        // or Play started before the button came up) would keep
+        // `is_dragging` true, and Insert, Delete and the rest would do
+        // nothing.
+        if brush.is_none() {
+            self.terrain_stroke = false;
+        }
         let terrain = brush.map(|brush| self.terrain_input(ui, &response, &screen, world, brush));
         let clicked = match drag.grabbed {
             Some(part) => Some(Clicked {

@@ -460,6 +460,9 @@ impl Layout {
                 let over_main =
                     source.is_some() && main.is_some_and(|main| main.contains(follow.pointer));
                 window.following = None;
+                // Let go where it is, it takes the keyboard, as a window the
+                // OS moved would: Ctrl+S and typing go to it at once.
+                window.focus = true;
                 match target {
                     Some(into) => joined.push((window.id, into)),
                     None if over_main => dropped.push(window.id),

@@ -37,7 +37,7 @@ Parallax depth (realism roadmap, 2026-12-06, `render/src/terrain.wgsl` `parallax
 | Module | What it does |
 |---|---|
 | Placement | World units and the sample grid |
-| `brush` | Raise, lower, smooth, flatten, sculpt, noise, stamps, holes, material paint, painted water, painted grass, and scatter (`brush/scatter.rs`: a palette's weighted mix of foliage), with undo records |
+| `brush` | Raise, lower, smooth, flatten, sculpt, noise, stamps, holes, material paint, painted water, painted grass, and scatter (`brush/scatter.rs`: a palette's weighted mix of foliage), with undo records. A Raise, Lower or Sculpt stamp moves the ground `strength × raise_per_stamp(radius)` (0.05 × √radius at full strength), so a big brush makes a broad hill instead of a plateau; a stroke stamps every `spacing` units along the way or, held still, every 0.05 s, and a timed stamp starts the spacing over, so a slow drag stamps no more often than holding still |
 | `convert` | A part turned into ground: samples under it raised to its top and painted (the editor's Combine ▸ To Terrain) |
 | `generate` | Landscapes from settings and a seed, including presets |
 | `erosion` | Water and gravity |

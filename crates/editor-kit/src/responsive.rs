@@ -58,6 +58,20 @@ pub fn form<R>(
     }
 }
 
+/// Adds `slider` as wide as the room left on its row (leaving room for its
+/// number), when that's wider than egui's 100 points: a long logarithmic
+/// range squeezed into 100 points jumps a lot with each pixel of drag.
+pub fn wide_slider(ui: &mut egui::Ui, slider: egui::Slider<'_>) -> egui::Response {
+    ui.scope(|ui| {
+        let room = ui.available_width() - SLIDER_NUMBER_ROOM;
+        if room > ui.spacing().slider_width {
+            ui.spacing_mut().slider_width = room;
+        }
+        ui.add(slider)
+    })
+    .inner
+}
+
 /// The width of a [`form`]'s name column in a panel `width` wide.
 pub fn name_width(width: f32) -> f32 {
     (width * 0.38).clamp(64.0, 150.0)

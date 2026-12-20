@@ -220,6 +220,56 @@ fn walk_speed_is_one_value_on_the_humanoid_and_the_controller() {
 }
 
 #[test]
+fn an_avatars_health_and_walk_speed_signals_fire_and_a_bar_can_bind_to_it() {
+    let mut world = World::new();
+    floor(&mut world);
+    let (model, _) = character(&mut world, "Hero", 0.0, 0.0);
+    make(&mut world, ClassName::Humanoid, "Avatar", model, Vec::new());
+    let workspace = world.workspace();
+    let screen = make(
+        &mut world,
+        ClassName::ScreenGui,
+        "Hud",
+        workspace,
+        Vec::new(),
+    );
+    make(
+        &mut world,
+        ClassName::ProgressBar,
+        "Bar",
+        screen,
+        Vec::new(),
+    );
+    let mut game = Game::new(world, Assets::default());
+    // The UI Designer's "Show health" code once bound to the Avatar, which
+    // failed: "Health is not a property of Avatar".
+    game.run(
+        r#"
+        local hero = workspace.Hero
+        local avatar = hero.Avatar
+        avatar:GetPropertyChangedSignal("Health"):Connect(function()
+            print("health", avatar.Health)
+        end)
+        avatar:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
+            print("speed", avatar.WalkSpeed)
+        end)
+        workspace.Hud.Bar:Bind(avatar, "Health", "MaxHealth")
+        hero.Health.Health = 40
+        avatar.WalkSpeed = 9
+        "#,
+    );
+    game.frames(2);
+    assert_eq!(game.count("health 40"), 1, "{:?}", game.printed);
+    assert_eq!(game.count("speed 9"), 1, "{:?}", game.printed);
+    // It follows the Health as it regenerates.
+    game.run(
+        r#"local bar = workspace.Hud.Bar
+        print("bar", bar.Value > 40 and bar.Value == workspace.Hero.Health.Health, bar.MaxValue)"#,
+    );
+    assert_eq!(game.count("bar true 100"), 1, "{:?}", game.printed);
+}
+
+#[test]
 fn an_npc_with_a_humanoid_walks_round_a_wall_to_a_move_to_point() {
     let mut world = World::new();
     floor(&mut world);

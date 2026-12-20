@@ -155,7 +155,7 @@ pub fn handler(path: &str, event: &str, body: Option<&str>) -> (String, usize) {
 /// the code's line the cursor goes on): **Track steps**, which fills it
 /// as named steps of loading run (and shows them on `label`, the first
 /// TextLabel beside it, if any), and **Show health**, which binds it to
-/// the player's Humanoid.
+/// the player character's Health.
 pub fn progress_snippets(
     world: &World,
     id: InstanceId,
@@ -195,7 +195,7 @@ pub fn progress_snippets(
             format!(
                 "\n-- Keeps the bar showing the player's health as it changes.\n\
                  local character = game.Players.LocalPlayer.Character or game.Players.LocalPlayer.CharacterAdded:Wait()\n\
-                 {path}:Bind(character:WaitForChild(\"Avatar\"), \"Health\", \"MaxHealth\")\n"
+                 {path}:Bind(character:WaitForChild(\"Health\"), \"Health\", \"MaxHealth\")\n"
             ),
             4,
         ),

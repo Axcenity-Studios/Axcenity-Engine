@@ -78,6 +78,19 @@ impl GameSystem for CharacterSystem {
             .then(|| humanoid::get(lua, id, key))
     }
 
+    /// A Humanoid's `Health`, `WalkSpeed` and the rest change on its
+    /// pieces, so their change signals are the pieces'.
+    fn field_signal(
+        &self,
+        lua: &Lua,
+        id: InstanceId,
+        class: ClassName,
+        key: &str,
+    ) -> Option<mlua::Result<(InstanceId, &'static str)>> {
+        (class == ClassName::Humanoid && humanoid::is_field(key))
+            .then(|| humanoid::field(lua, id, key))
+    }
+
     fn sets_field(&self, class: ClassName, key: &str) -> bool {
         match class {
             ClassName::Health => key == "Health",
