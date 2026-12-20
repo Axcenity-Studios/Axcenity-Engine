@@ -34,7 +34,7 @@ use axcenity_render::{
 
 use crate::orientation::rotation_from_orientation;
 use crate::particles::{
-    FLAKE_GRID, Random, Surfaces, global_wind, rain_splash, rain_streak, snow_flakes,
+    FLAKE_GRID, Random, SPLASH_GRID, Surfaces, global_wind, rain_splash, rain_streak, snow_flakes,
 };
 
 mod far;
@@ -117,13 +117,31 @@ const SKY_RAY_DEPTH: f32 = 64.0;
 /// How many raindrops a second splash on what's under them at Intensity 1,
 /// within [`SPLASH_REACH`] units in front of the camera, and the most that
 /// land in one update (each is a ray against the world's solid surfaces).
-const SPLASHES_A_SECOND: f32 = 900.0;
+/// 900 a second, each a crown as bright as the next, carpeted the ground
+/// in like sparks (Paul's showcase review, 2026-12-20): most drops are
+/// small and their splash is barely seen.
+const SPLASHES_A_SECOND: f32 = 600.0;
 const SPLASHES_AN_UPDATE: usize = 64;
 const SPLASH_REACH: f32 = 34.0;
 /// How long a splash lasts, in seconds, and how wide its crown of spray
-/// gets, in units (each ±30%).
+/// gets, in units, for a middling drop. Drops come in sizes from
+/// [`SPLASH_SIZES`]`.0` to `.1` times that, the small far more often
+/// (`splash_scale`); a bigger one's splash lasts a little longer.
 const SPLASH_LIFE: f32 = 0.16;
 const SPLASH_SIZE: f32 = 0.24;
+const SPLASH_SIZES: (f32, f32) = (0.45, 1.6);
+/// How solid a splash's spray is at most, for the biggest drop. The
+/// smallest show a third of it.
+const SPLASH_OPACITY: f32 = 0.36;
+/// How far a splash is turned about the line of sight at most, in degrees,
+/// either way, so no two stand alike.
+const SPLASH_TILT: f32 = 14.0;
+/// Rain throws up no crown off ground steeper than this (the height of its
+/// normal): it runs off in a film.
+const SPLASH_LEVEL: f32 = 0.55;
+/// A drop that lands in water splashes at its surface this much smaller,
+/// and as a low spatter ([`SplashKind::Spatter`]) more often than not.
+const SPLASH_ON_WATER: f32 = 0.6;
 /// Rain runs off the edges of roofs and ledges: where the ground under the
 /// sky drops by more than this many units from one field cell to the next,
 /// drips fall from the higher one's edge.
@@ -443,6 +461,67 @@ struct Splash {
     life: f32,
     /// How wide its crown gets, in units.
     size: f32,
+    /// How big the drop was against a middling one ([`SPLASH_SIZES`]).
+    scale: f32,
+    /// Which of the four splashes in [`rain_splash`]'s picture it shows.
+    picture: u32,
+    /// How far it's turned about the line of sight, in degrees.
+    tilt: f32,
+}
+
+/// The four splashes [`rain_splash`]'s picture holds, as its frames.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+enum SplashKind {
+    /// A wide crown of short jets.
+    Crown = 0,
+    /// A narrow crown with a column standing in its middle.
+    Column = 1,
+    /// A few beads thrown low, no crown: a small drop, or one into water.
+    Spatter = 2,
+    /// A small crown leaning one way.
+    Leaning = 3,
+}
+
+impl Splash {
+    /// A drop's splash at `position`, as big as `scale` says (from
+    /// `splash_scale`), its kind and turn from `random`.
+    fn new(position: Vec3, scale: f32, on_water: bool, random: &mut Random) -> Self {
+        let kind = if on_water || scale < 0.6 {
+            if random.next() < 0.7 {
+                SplashKind::Spatter
+            } else {
+                SplashKind::Leaning
+            }
+        } else {
+            match (random.next() * 3.0) as u32 {
+                0 => SplashKind::Crown,
+                1 => SplashKind::Column,
+                _ => SplashKind::Leaning,
+            }
+        };
+        let scale = if on_water {
+            scale * SPLASH_ON_WATER
+        } else {
+            scale
+        };
+        Splash {
+            position,
+            age: 0.0,
+            life: SPLASH_LIFE * (0.75 + 0.35 * scale) * (0.85 + 0.3 * random.next()),
+            size: SPLASH_SIZE * scale * (0.85 + 0.3 * random.next()),
+            scale,
+            picture: kind as u32,
+            tilt: (random.next() * 2.0 - 1.0) * SPLASH_TILT,
+        }
+    }
+}
+
+/// How big a drop is against a middling one: from [`SPLASH_SIZES`]`.0` to
+/// `.1`, most of them small, as raindrops are.
+fn splash_scale(random: &mut Random) -> f32 {
+    let (least, most) = SPLASH_SIZES;
+    least + (most - least) * random.next().powf(2.2)
 }
 
 /// A grain of powder snow thrown up by a foot ([`prints::Kick`]): flying
@@ -953,6 +1032,9 @@ pub(crate) struct WeatherState {
     splashes: Vec<Splash>,
     /// A fraction of a splash carried over from the last update.
     splash_debt: f32,
+    /// The world's water, so a drop that lands in it splashes on its
+    /// surface and not on the bed under it.
+    water: axcenity_core::water::WaterCache,
     /// Rainwater dripping from the edges of roofs and ledges.
     drips: Vec<Drip>,
     drip_debt: f32,
@@ -1114,7 +1196,7 @@ impl WeatherState {
         // And the WeatherVolumes, which say where drops fall before
         // anything else does.
         self.volumes = weather_volumes(world);
-        self.update_splashes(seconds, now.rain, random, surfaces);
+        self.update_splashes(world, seconds, now.rain, random, surfaces);
 
         // Update sky-visibility grid around the camera when occlusion is enabled.
         let origin = [
@@ -1212,6 +1294,7 @@ impl WeatherState {
     /// none land in one whose `Precipitation` is off.
     fn update_splashes(
         &mut self,
+        world: &World,
         seconds: f32,
         rain: f32,
         random: &mut Random,
@@ -1258,8 +1341,30 @@ impl WeatherState {
                 )
             })
             .collect();
+        // Rain soaks into lying snow, and throws up less of a crown the more
+        // of it there is.
+        let snowed = self.now.as_ref().map_or(0.0, lying_open);
+        self.water.update(world);
+        let water = self.water.bodies();
         for hit in surfaces(None, &paths).into_iter().flatten() {
-            let position = Vec3::new(hit.position.x, hit.position.y, hit.position.z);
+            // Into the leaves of a crown it patters unseen, and off a slope
+            // it runs.
+            if hit.plant.is_some() || hit.normal.y < SPLASH_LEVEL {
+                continue;
+            }
+            let mut position = Vec3::new(hit.position.x, hit.position.y, hit.position.z);
+            // Under water it splashes on the water's surface over it.
+            let above = Vector3::new(position.x, position.y + 0.01, position.z);
+            let on_water = match water.at(above) {
+                Some(found) if found.surface > position.y => {
+                    position.y = found.surface;
+                    true
+                }
+                _ => false,
+            };
+            if !on_water && snowed > 0.0 && random.next() < snowed {
+                continue;
+            }
             let cell = (position.x.floor() as i32, position.z.floor() as i32);
             let sheltered = match self.volume_precipitation(position) {
                 Some(falls) => !falls,
@@ -1271,12 +1376,9 @@ impl WeatherState {
             if sheltered {
                 continue;
             }
-            self.splashes.push(Splash {
-                position,
-                age: 0.0,
-                life: SPLASH_LIFE * (0.7 + 0.6 * random.next()),
-                size: SPLASH_SIZE * (0.7 + 0.6 * random.next()),
-            });
+            let scale = splash_scale(random);
+            self.splashes
+                .push(Splash::new(position, scale, on_water, random));
         }
     }
 
@@ -1340,13 +1442,11 @@ impl WeatherState {
             }
         }
         self.drips.retain(|drip| drip.position.y > drip.floor);
+        // A drip is a big drop, gathered on the edge.
         for position in landed {
-            self.splashes.push(Splash {
-                position,
-                age: 0.0,
-                life: SPLASH_LIFE * (0.7 + 0.6 * random.next()),
-                size: SPLASH_SIZE * (0.6 + 0.5 * random.next()),
-            });
+            let scale = 1.0 + 0.4 * random.next();
+            self.splashes
+                .push(Splash::new(position, scale, false, random));
         }
         let Some(grid) = self
             .sky_grid
@@ -1827,6 +1927,8 @@ impl WeatherState {
         }
         // Splashes: a crown of spray standing on where each drop landed,
         // widening and thinning as it's thrown up.
+        // Each shows one of the picture's four, turned its own way; a small
+        // drop's is fainter as well as smaller.
         let picture = rain_splash();
         for splash in &self.splashes {
             let age = (splash.age / splash.life).clamp(0.0, 1.0);
@@ -1835,17 +1937,21 @@ impl WeatherState {
             let distance = (position - eye).length();
             let far = 1.0 - (distance / SPLASH_REACH).clamp(0.0, 1.0).powi(2);
             let near = ((distance - RAIN_NEAR.0) / (RAIN_NEAR.1 - RAIN_NEAR.0)).clamp(0.0, 1.0);
+            let heft = (splash.scale / SPLASH_SIZES.1).clamp(0.0, 1.0);
             sprites.push(Sprite {
                 position,
                 size,
-                rotation_degrees: 0.0,
+                rotation_degrees: splash.tilt,
                 color: rain_color,
-                opacity: 0.42 * (1.0 - age).powf(1.5) * far * near,
+                opacity: SPLASH_OPACITY * (0.33 + 0.67 * heft) * (1.0 - age).powf(1.5) * far * near,
                 brightness: 1.0,
                 light_emission: 0.0,
                 light_influence: WEATHER_LIGHT,
                 texture: Some(picture.clone()),
-                frame: None,
+                frame: Some(FlipbookFrame {
+                    grid: SPLASH_GRID,
+                    frame: splash.picture,
+                }),
             });
         }
         sprites.extend(self.leaves.sprites(eye));
@@ -2381,6 +2487,147 @@ mod tests {
         assert!(state.splashes.is_empty(), "the splashes are over");
         state.update(&world, 0.03, &mut random, &mut floor);
         assert!(state.splashes.is_empty(), "no rain, no splashes");
+    }
+
+    /// Lands a second of Intensity 1 rain on what `surfaces` finds, from a
+    /// camera at (0, 5, 0) looking north, and gives the splashes.
+    fn splashes_on(world: &World, surfaces: &mut Surfaces) -> Vec<Splash> {
+        let mut random = Random::default();
+        let mut state = WeatherState::default();
+        state.note_camera(view(Vec3::new(0.0, 5.0, 0.0)));
+        state.update(world, 0.0, &mut random, surfaces);
+        let mut all = Vec::new();
+        for _ in 0..30 {
+            state.update(world, 1.0 / 30.0, &mut random, surfaces);
+            all.extend(state.splashes.iter().filter(|splash| splash.age == 0.0));
+        }
+        all
+    }
+
+    /// A floor at y = 2 under every path, facing `normal`, a plant's crown
+    /// if `plant`.
+    type Paths<'a> = &'a [(Vector3, Vector3)];
+    fn floor_of(
+        normal: Vector3,
+        plant: bool,
+    ) -> impl FnMut(Option<InstanceId>, Paths) -> Vec<Option<SurfaceHit>> {
+        move |_skip, paths| {
+            paths
+                .iter()
+                .map(|(from, _)| {
+                    Some(SurfaceHit {
+                        position: Vector3::new(from.x, 2.0, from.z),
+                        normal,
+                        plant: plant.then(|| Vector3::new(from.x, 0.0, from.z)),
+                    })
+                })
+                .collect()
+        }
+    }
+
+    #[test]
+    fn raindrops_splash_in_many_sizes_shapes_and_turns() {
+        let (mut world, weather) = world_with_weather();
+        set(&mut world, weather, "Intensity", Value::Number(1.0));
+        let splashes = splashes_on(&world, &mut floor_of(Vector3::new(0.0, 1.0, 0.0), false));
+        assert!(splashes.len() > 200, "{} splashes", splashes.len());
+        // All four of the picture's splashes show, none most of the time.
+        for kind in 0..SPLASH_GRID * SPLASH_GRID {
+            let share = splashes.iter().filter(|s| s.picture == kind).count() as f32
+                / splashes.len() as f32;
+            assert!((0.08..0.6).contains(&share), "splash {kind}: {share}");
+        }
+        // The drops are mostly small: a few big ones stand out.
+        let small =
+            splashes.iter().filter(|s| s.scale < 1.0).count() as f32 / splashes.len() as f32;
+        assert!(small > 0.6, "{small} of them small");
+        assert!(splashes.iter().any(|s| s.scale > 1.3), "some big drops");
+        // Turned this way and that.
+        assert!(splashes.iter().any(|s| s.tilt < -SPLASH_TILT * 0.5));
+        assert!(splashes.iter().any(|s| s.tilt > SPLASH_TILT * 0.5));
+        assert!(splashes.iter().all(|s| s.tilt.abs() <= SPLASH_TILT));
+        // Each sprite shows its own frame of the picture, turned its way.
+        let mut random = Random::default();
+        let mut state = WeatherState::default();
+        let camera = Vec3::new(0.0, 5.0, 0.0);
+        state.note_camera(view(camera));
+        let mut floor = floor_of(Vector3::new(0.0, 1.0, 0.0), false);
+        state.update(&world, 0.0, &mut random, &mut floor);
+        state.update(&world, 0.05, &mut random, &mut floor);
+        let landed = state.splashes.len();
+        let sprites = state.sprites(view(camera));
+        for (sprite, splash) in sprites[sprites.len() - landed..]
+            .iter()
+            .zip(&state.splashes)
+        {
+            assert_eq!(
+                sprite.frame,
+                Some(FlipbookFrame {
+                    grid: SPLASH_GRID,
+                    frame: splash.picture
+                })
+            );
+            assert_eq!(sprite.rotation_degrees, splash.tilt);
+            assert!(sprite.opacity <= SPLASH_OPACITY);
+        }
+    }
+
+    #[test]
+    fn rain_throws_up_no_crown_from_leaves_slopes_or_lying_snow() {
+        let (mut world, weather) = world_with_weather();
+        set(&mut world, weather, "Intensity", Value::Number(1.0));
+        let up = Vector3::new(0.0, 1.0, 0.0);
+        assert!(!splashes_on(&world, &mut floor_of(up, false)).is_empty());
+        assert!(
+            splashes_on(&world, &mut floor_of(up, true)).is_empty(),
+            "into a crown's leaves it patters unseen"
+        );
+        let steep = Vector3::new(0.8, 0.45, 0.0);
+        assert!(
+            splashes_on(&world, &mut floor_of(steep, false)).is_empty(),
+            "off a steep roof it runs"
+        );
+        // Lying snow, open to the sky, soaks it up.
+        set(&mut world, weather, "SnowCover", Value::Number(1.0));
+        assert!(splashes_on(&world, &mut floor_of(up, false)).is_empty());
+    }
+
+    #[test]
+    fn rain_into_a_pond_splashes_on_its_surface_small_and_low() {
+        let (mut world, weather) = world_with_weather();
+        set(&mut world, weather, "Intensity", Value::Number(1.0));
+        let water = world.create(ClassName::WaterVolume).unwrap();
+        world.set_parent(water, Some(world.workspace())).unwrap();
+        // Its surface at y = 3, a unit over the floor.
+        set(
+            &mut world,
+            water,
+            "Size",
+            Value::Vector3(Vector3::new(200.0, 4.0, 200.0)),
+        );
+        set(
+            &mut world,
+            water,
+            "Position",
+            Value::Vector3(Vector3::new(0.0, 1.0, 0.0)),
+        );
+        let splashes = splashes_on(&world, &mut floor_of(Vector3::new(0.0, 1.0, 0.0), false));
+        assert!(!splashes.is_empty());
+        assert!(
+            splashes.iter().all(|s| (s.position.y - 3.0).abs() < 0.05),
+            "on the water, not the bed under it"
+        );
+        let low = splashes
+            .iter()
+            .filter(|s| s.picture == SplashKind::Spatter as u32)
+            .count() as f32
+            / splashes.len() as f32;
+        assert!(low > 0.5, "{low} of them a low spatter");
+        assert!(
+            splashes
+                .iter()
+                .all(|s| s.scale <= SPLASH_SIZES.1 * SPLASH_ON_WATER)
+        );
     }
 
     #[test]

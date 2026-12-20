@@ -1157,32 +1157,74 @@ fn parent_transform(world: &World, emitter: &Instance) -> Option<Mat4> {
     })
 }
 
-/// The picture a raindrop's splash shows: a crown of spray thrown up and
-/// out from the middle of its foot, each jet ending in a bead.
+/// How many splashes along each side of [`rain_splash`]'s picture.
+pub(crate) const SPLASH_GRID: u32 = 2;
+
+/// The pictures a raindrop's splash shows, four in a grid of two by two (a
+/// sprite shows one, as a flipbook's frame), each standing on the middle
+/// of its cell's foot: a wide crown of short jets, a narrow crown with a
+/// column standing in it, a few beads thrown low, and a small crown leaning
+/// one way. One picture for every splash, all upright, repeated over the
+/// ground like a stamp (Paul's showcase review, 2026-12-20).
 pub(crate) fn rain_splash() -> Arc<dyn TextureSource> {
     static PICTURE_OF_SPLASH: OnceLock<Arc<BuiltIn>> = OnceLock::new();
     PICTURE_OF_SPLASH
         .get_or_init(|| {
-            let side = PICTURE;
-            // Jets: how far each leans from upright (radians), how long it
-            // is (a share of the picture's height) and how bright.
-            let jets = [
-                (-1.2, 0.42, 0.55),
-                (-0.6, 0.62, 0.8),
-                (0.1, 0.86, 1.0),
-                (0.7, 0.58, 0.8),
-                (1.25, 0.4, 0.55),
+            let cell = PICTURE;
+            let side = cell * SPLASH_GRID;
+            // Each splash's jets: how far each leans from upright
+            // (radians), how long it is (a share of the cell's height) and
+            // how bright; then its mist's width and height and how bright,
+            // and whether a column stands in the middle.
+            type Jets = (&'static [(f32, f32, f32)], (f32, f32, f32), bool);
+            let splashes: [Jets; 4] = [
+                (
+                    &[
+                        (-1.25, 0.36, 0.5),
+                        (-0.75, 0.5, 0.75),
+                        (-0.25, 0.62, 0.9),
+                        (0.3, 0.58, 0.85),
+                        (0.8, 0.46, 0.7),
+                        (1.3, 0.34, 0.5),
+                    ],
+                    (0.08, 0.02, 0.7),
+                    false,
+                ),
+                (
+                    &[(-0.55, 0.5, 0.7), (0.05, 0.4, 0.5), (0.6, 0.52, 0.7)],
+                    (0.05, 0.015, 0.6),
+                    true,
+                ),
+                (
+                    &[
+                        (-1.35, 0.22, 0.55),
+                        (-0.9, 0.3, 0.45),
+                        (-0.2, 0.18, 0.4),
+                        (0.45, 0.28, 0.5),
+                        (1.0, 0.24, 0.55),
+                        (1.4, 0.16, 0.4),
+                    ],
+                    (0.06, 0.012, 0.45),
+                    false,
+                ),
+                (
+                    &[(-0.15, 0.44, 0.7), (0.45, 0.66, 0.95), (1.05, 0.5, 0.75)],
+                    (0.05, 0.016, 0.6),
+                    false,
+                ),
             ];
             let mut rgba = Vec::with_capacity((side * side * 4) as usize);
             for row in 0..side {
                 for column in 0..side {
-                    // From the middle of the picture's foot: x across, y up.
-                    let x = (column as f32 + 0.5) / side as f32 - 0.5;
-                    let y = 1.0 - (row as f32 + 0.5) / side as f32;
+                    let (jets, (mist_x, mist_y, mist_bright), stands) =
+                        splashes[((row / cell) * SPLASH_GRID + column / cell) as usize];
+                    // From the middle of the cell's foot: x across, y up.
+                    let x = ((column % cell) as f32 + 0.5) / cell as f32 - 0.5;
+                    let y = 1.0 - ((row % cell) as f32 + 0.5) / cell as f32;
                     let reach = x.hypot(y);
                     let lean = x.atan2(y);
                     let mut alpha: f32 = 0.0;
-                    for (jet, length, bright) in jets {
+                    for &(jet, length, bright) in jets {
                         let along = reach / length;
                         if along > 1.15 {
                             continue;
@@ -1196,9 +1238,19 @@ pub(crate) fn rain_splash() -> Arc<dyn TextureSource> {
                         let bead = (-((x - tip_x).powi(2) + (y - tip_y).powi(2)) / 0.0016).exp();
                         alpha = alpha.max(bright * stem.max(bead));
                     }
+                    // The column: a thin upright jet with a drop on top.
+                    if stands {
+                        let column = (-(x * x) / 0.0009).exp() * (1.0 - y / 0.7).clamp(0.0, 1.0);
+                        let top = (-(x * x + (y - 0.74).powi(2)) / 0.0012).exp();
+                        alpha = alpha.max(0.7 * column.max(top));
+                    }
                     // A low mist round the foot.
-                    let mist = (-(x * x / 0.07 + y * y / 0.02)).exp() * 0.7;
-                    let alpha = alpha.max(mist).clamp(0.0, 1.0);
+                    let mist = (-(x * x / mist_x + y * y / mist_y)).exp() * mist_bright;
+                    // Nothing at the cell's edge, so no splash shows its
+                    // square.
+                    let edge = (1.0 - (x.abs() / 0.5).powi(6)).clamp(0.0, 1.0)
+                        * (1.0 - y.powi(6)).clamp(0.0, 1.0);
+                    let alpha = (alpha.max(mist) * edge).clamp(0.0, 1.0);
                     rgba.extend_from_slice(&[255, 255, 255, (alpha * 255.0).round() as u8]);
                 }
             }
