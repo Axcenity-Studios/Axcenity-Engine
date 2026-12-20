@@ -521,12 +521,13 @@ fn casts_shadow(instance: &Instance) -> bool {
 }
 
 /// Whether rain and snow reach a part's own surface: its `WeatherSurface`,
-/// Auto unless it's been painted Interior or Exterior.
+/// Auto unless it's been painted Interior, Exterior or SnowBank.
 fn weather_surface(instance: &Instance) -> WeatherSurface {
     match instance.property("WeatherSurface") {
         Some(Value::EnumItem(item)) => match item.item.as_str() {
             "Interior" => WeatherSurface::Interior,
             "Exterior" => WeatherSurface::Exterior,
+            "SnowBank" => WeatherSurface::SnowBank,
             _ => WeatherSurface::Auto,
         },
         _ => WeatherSurface::Auto,

@@ -18,7 +18,7 @@ use rustc_hash::FxHashMap;
 use super::culling::{Bounds, Reach, ReachIn, Sphere};
 use super::parallel::{map_each, map_parts, worth_sharing};
 use super::types::MeshKey;
-use crate::{Camera, DrawItem, DrawList, ItemChunk, MeshSource, Shape};
+use crate::{Camera, DrawItem, DrawList, ItemChunk, MeshSource, Shape, WeatherSurface};
 
 /// Below these sizes on screen (the fraction of the screen's height its
 /// bounding sphere covers), an item is drawn with its mesh's first, then
@@ -37,6 +37,19 @@ pub(super) const FADE_FRAMES: u64 = 30;
 
 /// The share of an item's cull distance it fades out over, at the far end.
 const CULL_FADE: f32 = 0.1;
+
+/// The world's snow ([`crate::Weather::snow`]) over which a `SnowBank`
+/// part fades in: not drawn below the first, whole from the second. Snow
+/// comes in over the first tenth of the cover (`SNOW_FIRST` in
+/// lighting.wgsl), so a bank waits until the ground round it is white.
+const SNOW_BANK_SHOWS: (f32, f32) = (0.2, 0.6);
+
+/// How much of a `SnowBank` part is drawn with the world's `snow`: 0
+/// (none) to [`OPAQUE`].
+pub(super) fn snow_bank_shown(snow: f32) -> f32 {
+    let (from, whole) = SNOW_BANK_SHOWS;
+    ((snow - from) / (whole - from)).clamp(0.0, OPAQUE)
+}
 
 /// The share of an item's cull distance it casts a shadow to. A pebble's or
 /// a grass tuft's shadow is lost among the others well before the plant is,
@@ -343,7 +356,11 @@ impl LodStates {
             ..list.camera
         };
         let states = &self.states;
-        let forced = (self.forced, self.shadows);
+        let forced = (
+            self.forced,
+            self.shadows,
+            snow_bank_shown(list.weather.snow),
+        );
         let min = self.min_screen_size;
         // Whether an item is too small to draw at all (never while it's
         // what the editor previews).
@@ -490,10 +507,18 @@ fn resolve_item<'a>(
     item: &'a DrawItem,
     camera: &Camera,
     frame: u64,
-    (forced, shadows): (Option<(u64, usize)>, ShadowReach),
+    (forced, shadows, banks): (Option<(u64, usize)>, ShadowReach, f32),
     part: &mut Part<'a>,
 ) {
     let mut draw = Draw::of(item);
+    // A bank of snow is only there while snow lies.
+    if item.weather == WeatherSurface::SnowBank {
+        if banks <= 0.0 {
+            part.culled += 1;
+            return;
+        }
+        draw.fade = draw.fade.min(banks);
+    }
     if item.cull_distance > 0.0 {
         let distance = item.transform.w_axis.truncate().distance(camera.position);
         // A NaN distance culls rather than draws.
@@ -502,7 +527,7 @@ fn resolve_item<'a>(
             return;
         }
         let fade = (item.cull_distance - distance) / (item.cull_distance * CULL_FADE);
-        draw.fade = fade.min(OPAQUE);
+        draw.fade = fade.min(draw.fade);
         draw.shadow = shadows.share(distance, item.cull_distance);
         draw.casts_shadow &= draw.shadow > 0.0;
     }
@@ -653,7 +678,7 @@ mod tests {
                 reach: 0.35,
                 fade: 0.0,
             };
-            let rules = (None, shadows);
+            let rules = (None, shadows, OPAQUE);
             resolve_item(
                 Slot::Shared(&FxHashMap::default()),
                 &item,
@@ -709,7 +734,7 @@ mod tests {
             weather: Default::default(),
         };
         let mut part = Part::default();
-        let rules = (None, shadows);
+        let rules = (None, shadows, OPAQUE);
         resolve_item(
             Slot::Shared(&FxHashMap::default()),
             &item,
@@ -720,6 +745,54 @@ mod tests {
         );
         assert!(part.draws[0].casts_shadow);
         assert!((part.draws[0].shadow - 0.5).abs() < 1e-5);
+    }
+
+    #[test]
+    fn a_snow_bank_is_drawn_only_while_snow_lies() {
+        let camera = Camera {
+            position: glam::Vec3::ZERO,
+            look_at: glam::Vec3::NEG_Z,
+            fov_y_degrees: 70.0,
+        };
+        let shadows = ShadowReach {
+            reach: 1.0,
+            fade: 0.0,
+        };
+        let drawn = |weather: WeatherSurface, snow: f32| {
+            let item = DrawItem {
+                lod_bias: 1.0,
+                shape: Shape::Block,
+                transform: glam::Mat4::from_translation(glam::Vec3::new(0.0, 0.0, -20.0)),
+                material: Default::default(),
+                uv_tile: 0.0,
+                casts_shadow: true,
+                id: 0,
+                cull_distance: 0.0,
+                skin: None,
+                sway: None,
+                decal_role: Default::default(),
+                weather,
+            };
+            let mut part = Part::default();
+            resolve_item(
+                Slot::Shared(&FxHashMap::default()),
+                &item,
+                &camera,
+                0,
+                (None, shadows, snow_bank_shown(snow)),
+                &mut part,
+            );
+            part.draws.first().map(|draw| draw.fade)
+        };
+        assert_eq!(drawn(WeatherSurface::SnowBank, 0.0), None, "a dry day");
+        assert_eq!(drawn(WeatherSurface::SnowBank, 0.15), None, "a dusting");
+        let half = drawn(WeatherSurface::SnowBank, 0.4).unwrap();
+        assert!((half - 0.5).abs() < 1e-5, "coming in: {half}");
+        assert_eq!(drawn(WeatherSurface::SnowBank, 0.6), Some(OPAQUE));
+        assert_eq!(drawn(WeatherSurface::SnowBank, 1.0), Some(OPAQUE));
+        // Anything else is drawn whatever the snow.
+        assert_eq!(drawn(WeatherSurface::Exterior, 0.0), Some(OPAQUE));
+        assert_eq!(drawn(WeatherSurface::Auto, 0.0), Some(OPAQUE));
     }
 
     #[test]
