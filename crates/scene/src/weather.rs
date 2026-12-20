@@ -2838,6 +2838,53 @@ mod tests {
         ((cell[3] / 256.0).floor() % 64.0) / 63.0 * HOLLOW_MOST
     }
 
+    /// The far field packs again only what changed (the showcase's session
+    /// D shoot, 2026-12-20: packing it whole on every change spiked a fly
+    /// through Midnight Avenue every second or so), and comes out the same
+    /// as packing it whole, while it fills, moves and is looked at again.
+    #[test]
+    fn the_far_field_packs_only_what_changed_and_the_same_as_packing_it_whole() {
+        let mut solids = vec![(
+            Vec3::new(-2000.0, -1.0, -2000.0),
+            Vec3::new(2000.0, 0.0, 2000.0),
+        )];
+        // Houses, walls and a hill's steps scattered about.
+        for i in 0..60 {
+            let x = ((i * 37) % 23) as f32 * 31.0 - 300.0;
+            let z = ((i * 53) % 19) as f32 * 29.0 - 250.0;
+            let w = 4.0 + (i % 5) as f32 * 3.0;
+            let h = 1.0 + (i % 7) as f32 * 2.5;
+            solids.push((Vec3::new(x, 0.0, z), Vec3::new(x + w, h, z + w * 0.7)));
+        }
+        let mut surfaces =
+            |_skip: Option<InstanceId>, paths: &[(Vector3, Vector3)]| box_hits(&solids, paths);
+        let mut camera = Vec3::new(0.0, 4.0, 0.0);
+        let mut far = far::FarGrid::new(far::far_origin(camera));
+        let mut packs = 0;
+        for frame in 0..260 {
+            // Flying along at 20 units a second, then turning back.
+            let way = if frame < 150 {
+                Vec3::X
+            } else {
+                Vec3::new(-0.6, 0.0, -0.8)
+            };
+            camera += way * 20.0 / 60.0;
+            far.recenter(far::far_origin(camera));
+            far.update(&mut surfaces, camera, &[]);
+            let field = far.field(&BTreeMap::new(), false);
+            if frame % 10 == 0 || frame > 250 {
+                packs += 1;
+                assert_eq!(
+                    *field.cells,
+                    far.packed_whole(),
+                    "frame {frame}: the cells packed bit by bit differ from packing them whole"
+                );
+            }
+        }
+        assert!(far.is_filled());
+        assert!(packs > 20);
+    }
+
     /// Paul (2026-12-06): drifts heaped up only once the player came near.
     /// A wall 90 units off, far outside the field round the camera, has its
     /// drift in the far field from the first few updates, nearest blocks
@@ -3580,53 +3627,6 @@ mod tests {
             0.0,
         );
         assert!((share - inward[0]).abs() < 1e-6, "{share}");
-    }
-
-    /// The far field packs again only what changed (the showcase's session
-    /// D shoot, 2026-12-20: packing it whole on every change spiked a fly
-    /// through Midnight Avenue every second or so), and comes out the same
-    /// as packing it whole, while it fills, moves and is looked at again.
-    #[test]
-    fn the_far_field_packs_only_what_changed_and_the_same_as_packing_it_whole() {
-        let mut solids = vec![(
-            Vec3::new(-2000.0, -1.0, -2000.0),
-            Vec3::new(2000.0, 0.0, 2000.0),
-        )];
-        // Houses, walls and a hill's steps scattered about.
-        for i in 0..60 {
-            let x = ((i * 37) % 23) as f32 * 31.0 - 300.0;
-            let z = ((i * 53) % 19) as f32 * 29.0 - 250.0;
-            let w = 4.0 + (i % 5) as f32 * 3.0;
-            let h = 1.0 + (i % 7) as f32 * 2.5;
-            solids.push((Vec3::new(x, 0.0, z), Vec3::new(x + w, h, z + w * 0.7)));
-        }
-        let mut surfaces =
-            |_skip: Option<InstanceId>, paths: &[(Vector3, Vector3)]| box_hits(&solids, paths);
-        let mut camera = Vec3::new(0.0, 4.0, 0.0);
-        let mut far = far::FarGrid::new(far::far_origin(camera));
-        let mut packs = 0;
-        for frame in 0..260 {
-            // Flying along at 20 units a second, then turning back.
-            let way = if frame < 150 {
-                Vec3::X
-            } else {
-                Vec3::new(-0.6, 0.0, -0.8)
-            };
-            camera += way * 20.0 / 60.0;
-            far.recenter(far::far_origin(camera));
-            far.update(&mut surfaces, camera, &[]);
-            let field = far.field(&BTreeMap::new(), false);
-            if frame % 10 == 0 || frame > 250 {
-                packs += 1;
-                assert_eq!(
-                    *field.cells,
-                    far.packed_whole(),
-                    "frame {frame}: the cells packed bit by bit differ from packing them whole"
-                );
-            }
-        }
-        assert!(far.is_filled());
-        assert!(packs > 20);
     }
 
     /// The wind blows snow in under a roof (Paul's showcase review,
