@@ -823,3 +823,59 @@ fn a_walking_humanoid_has_a_predicted_path_a_script_can_set() {
     let intent = game.world.animator(animator).unwrap().intent.unwrap();
     assert!(!intent.from_script);
 }
+
+/// The default character as Insert ▸ Character makes it (no Ragdoll of its
+/// own) on a floor, with `RagdollOnDeath` as given.
+fn default_dummy(ragdoll_on_death: bool) -> (Game, InstanceId) {
+    let assets =
+        Assets::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects/character"));
+    let mut world = World::new();
+    floor(&mut world);
+    let model = axcenity_project::default_character(&mut world, Vector3::new(0.0, 0.0, 0.0));
+    let workspace = world.workspace();
+    world.set_parent(model, Some(workspace)).unwrap();
+    let avatar = world.find_first_child(model, "Avatar").unwrap();
+    world
+        .set_property(avatar, "RagdollOnDeath", Value::Bool(ragdoll_on_death))
+        .unwrap();
+    (Game::new(world, assets), model)
+}
+
+/// Found in the showcase's session C shoot: the default character with
+/// `RagdollOnDeath` didn't ragdoll at Health 0, it vanished (its Body,
+/// colliding with nothing, was let go and fell through the floor).
+#[test]
+fn the_default_character_ragdolls_on_death_and_never_falls_through_the_floor() {
+    for ragdoll_on_death in [true, false] {
+        let (mut game, model) = default_dummy(ragdoll_on_death);
+        game.frames(10);
+        let body = game.world.find_first_child(model, "Body").unwrap();
+        let ragdoll = ragdoll::ragdoll_of(&game.world, body);
+        assert_eq!(
+            ragdoll.is_some(),
+            ragdoll_on_death,
+            "built for RagdollOnDeath only"
+        );
+        let head = ragdoll.map(|r| ragdoll::body_of(&game.world, r, "Head").unwrap());
+        let standing = head.map(|head| vector(&game.world, head, "Position").y);
+        game.run("workspace.Character.Avatar:TakeDamage(1000)");
+        game.frames(180);
+        let y = vector(&game.world, body, "Position").y;
+        assert!(
+            y > -1.0,
+            "RagdollOnDeath {ragdoll_on_death}: the body fell to {y}"
+        );
+        if let (Some(ragdoll), Some(head), Some(standing)) = (ragdoll, head, standing) {
+            assert_eq!(
+                game.world.get(ragdoll).unwrap().property("Enabled"),
+                Some(&Value::Bool(true))
+            );
+            let lying = vector(&game.world, head, "Position").y;
+            assert!(
+                lying < standing - 1.0,
+                "the head fell from {standing} to {lying}"
+            );
+            assert!(lying > -0.5, "and lies on the floor: {lying}");
+        }
+    }
+}

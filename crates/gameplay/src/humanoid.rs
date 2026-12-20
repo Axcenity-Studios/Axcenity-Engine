@@ -10,7 +10,7 @@
 //! it works out from the pieces every frame and fires `StateChanged` for.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -341,6 +341,78 @@ fn position(world: &World, id: InstanceId) -> Option<Vector3> {
 }
 
 /// Turns every Ragdoll in `holder` on or off.
+/// The skinned body a character is drawn by: a MeshPart in `holder` with
+/// an Animator in it (the default character's `Body`).
+fn skinned_body(world: &World, holder: InstanceId) -> Option<InstanceId> {
+    world.descendants_iter(holder).find(|&id| {
+        world.get(id).is_some_and(|instance| {
+            instance.class() == ClassName::MeshPart
+                && instance.children().iter().any(|&child| {
+                    world
+                        .get(child)
+                        .is_some_and(|child| child.class() == ClassName::Animator)
+                })
+        })
+    })
+}
+
+/// For `RagdollOnDeath` on a character that has no Ragdoll (the default
+/// character, inserted or spawned, has none): one built in its skinned
+/// body from its skeleton, off until it dies, so dying has a ragdoll to
+/// turn on. Found in the showcase's session C shoot, where the default
+/// character just vanished at Health 0.
+fn make_ragdoll(world: &mut World, assets: &Assets, holder: InstanceId) {
+    let has_one = world.descendants_iter(holder).any(|id| {
+        world
+            .get(id)
+            .is_some_and(|instance| instance.class() == ClassName::Ragdoll)
+    });
+    if has_one {
+        return;
+    }
+    let Some(body) = skinned_body(world, holder) else {
+        return;
+    };
+    let Ok(ragdoll) = world.create(ClassName::Ragdoll) else {
+        return;
+    };
+    let _ = world.set_name(ragdoll, "Ragdoll");
+    let _ = world.set_parent(ragdoll, Some(body));
+    // A body with no skeleton can't have one: it dies as it would without.
+    if axcenity_anim::ragdoll::build(world, assets, ragdoll).is_err() {
+        let _ = world.destroy(ragdoll);
+    }
+}
+
+/// Whether `joint` holds a skinned body (a MeshPart with an Animator or a
+/// Ragdoll in it) to the character. `BreakJointsOnDeath` keeps it: the
+/// body collides with nothing, so let go it fell through the floor and the
+/// character vanished.
+fn holds_skinned_body(world: &World, joint: InstanceId) -> bool {
+    let Some(instance) = world.get(joint) else {
+        return false;
+    };
+    let skinned = |part: InstanceId| {
+        world.get(part).is_some_and(|part| {
+            part.class() == ClassName::MeshPart
+                && part.children().iter().any(|&child| {
+                    world.get(child).is_some_and(|child| {
+                        matches!(child.class(), ClassName::Animator | ClassName::Ragdoll)
+                    })
+                })
+        })
+    };
+    ["Part0", "Part1"].into_iter().any(|end| {
+        instance
+            .property(end)
+            .and_then(|value| match value {
+                Value::Instance(part) => *part,
+                _ => None,
+            })
+            .is_some_and(skinned)
+    })
+}
+
 fn set_ragdolls(world: &mut World, holder: InstanceId, on: bool) -> bool {
     let ragdolls: Vec<InstanceId> = world
         .descendants_iter(holder)
@@ -567,6 +639,10 @@ pub struct Humanoids {
     /// How fast each walks across the ground, eased (units a second), for
     /// its Animator's `Speed` parameter.
     speeds: HashMap<InstanceId, f32>,
+    /// Characters whose Ragdoll was looked into for `RagdollOnDeath`: built
+    /// in its skinned body, or none could be (no skeleton), so each is
+    /// tried once.
+    ragdolls_made: HashSet<InstanceId>,
     /// The navigation mesh walks plan on: the game's one mesh once the
     /// host shares it ([`Self::share_nav_mesh`]), until then one of its
     /// own, whose clock this steps.
@@ -656,6 +732,7 @@ impl Humanoids {
         self.playing.retain(|id, _| humanoids.contains(id));
         self.feet.retain(|id, _| humanoids.contains(id));
         self.speeds.retain(|id, _| humanoids.contains(id));
+        self.ragdolls_made.retain(|id| humanoids.contains(id));
         let mut events = Vec::new();
         for &humanoid in &humanoids {
             let Some(pieces) = ensure_pieces(world, humanoid) else {
@@ -664,6 +741,9 @@ impl Humanoids {
             let Some(holder) = holder(world, humanoid) else {
                 continue;
             };
+            if flag(world, humanoid, "RagdollOnDeath") && self.ragdolls_made.insert(humanoid) {
+                make_ragdoll(world, assets, holder);
+            }
             self.walk(world, assets, humanoid, holder, pieces, dt, &mut events);
             let state = derive(
                 world,
@@ -1047,7 +1127,8 @@ fn derive(
 /// What dying does: the controller stops moving the character
 /// (`Movement` is [`axcenity_character::DEAD`]); with `RagdollOnDeath` its
 /// Ragdolls go on; with `BreakJointsOnDeath` its welds and joints (but its
-/// Ragdolls') turn off and its parts are let go, to fall.
+/// Ragdolls' and the one holding its skinned body) turn off and its parts
+/// are let go, to fall.
 fn die(world: &mut World, humanoid: InstanceId) {
     let Some(holder) = holder(world, humanoid) else {
         return;
@@ -1072,6 +1153,7 @@ fn die(world: &mut World, humanoid: InstanceId) {
                     let class = instance.class();
                     (class == ClassName::WeldConstraint || class.is_joint())
                         && !in_ragdoll(world, id)
+                        && !holds_skinned_body(world, id)
                 })
             })
             .collect();
