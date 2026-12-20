@@ -170,6 +170,12 @@ impl MoveInput {
 pub struct CharacterCamera {
     pub position: Vector3,
     pub orientation: Vector3,
+    /// Where the player hears from: the point a third-person camera looks
+    /// at (the character's head, `CameraHeight` above its feet), or the
+    /// camera itself at the eyes. A host puts the sound listener here,
+    /// turned as the camera is, so sounds pan and fade around the
+    /// character rather than around a camera several units behind it.
+    pub heard_at: Vector3,
 }
 
 /// Where a controller's camera is.
@@ -2328,11 +2334,28 @@ fn fly(
 /// script, a tween or a SplineFollower moves (Phase 73), or what physics
 /// moves (AP2a). Physics leaves out the contacts between a character and
 /// a part it rides ([`Controllers::riders`]), so the character, held still
-/// for physics, doesn't press into it or stop it rising.
+/// for physics, doesn't press into it or stop it rising. A part the feet
+/// are inside (another character pressed into this one) is passed by.
 fn standing_on(world: &World, assets: &Assets, body: &Body) -> Option<InstanceId> {
     let origin = Vector3::new(body.pivot_x, body.feet_y + SKIN, body.pivot_z);
     let direction = Vector3::new(0.0, -(4.0 * SKIN + 0.1), 0.0);
-    Some(solid_hit(world, assets, body, origin, direction)?.instance)
+    let mut params = QueryParams {
+        filter: body.parts.clone(),
+        collision_group: Some(body.group.clone()),
+        respect_can_collide: true,
+        ..QueryParams::default()
+    };
+    for _ in 0..4 {
+        let hit = raycast(world, assets, origin, direction, &params)?;
+        if hit.distance > 0.0 {
+            return Some(hit.instance);
+        }
+        // The feet are inside it (another player's character pressed
+        // into this one, as two made on a small SpawnLocation are): it
+        // isn't ground to ride, or each carries the other wherever it goes.
+        params.filter.push(hit.instance);
+    }
+    None
 }
 
 /// How far a part physics moves will go in `dt` at the speed it had at
@@ -2422,13 +2445,15 @@ fn pose_camera(
             .map_or(0.0, |o| o.y.to_radians());
         let (x, z) = turn_by(eyes.x, eyes.z, turn);
         let ahead = EYE_FORWARD + EYE_FORWARD_DOWN * (-sp).max(0.0);
+        let position = Vector3::new(
+            body.pivot_x + x - sy * ahead,
+            body.feet_y + eyes.y,
+            body.pivot_z + z - cy * ahead,
+        );
         return Some(CharacterCamera {
-            position: Vector3::new(
-                body.pivot_x + x - sy * ahead,
-                body.feet_y + eyes.y,
-                body.pivot_z + z - cy * ahead,
-            ),
+            position,
             orientation,
+            heard_at: position,
         });
     }
     let (height, distance) = match eye {
@@ -2449,6 +2474,7 @@ fn pose_camera(
             body.pivot_z - forward.2 * distance,
         ),
         orientation,
+        heard_at: Vector3::new(body.pivot_x, look_y, body.pivot_z),
     })
 }
 

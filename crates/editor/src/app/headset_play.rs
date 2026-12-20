@@ -446,6 +446,7 @@ impl EditorApp {
                 chat: Some((session.chat_lines(), self.chat_typing.clone())),
                 prompts: session.prompts(),
                 menu_open: session.menu_open(),
+                cutscene: session.cutscene(),
                 console,
                 poses: session.poses(),
                 blends: session.blends(),

@@ -38,6 +38,7 @@ pub struct HeadsetScene<'a> {
     pub chat: Option<ChatView>,
     pub prompts: Vec<axcenity_ui::PromptView>,
     pub menu_open: bool,
+    pub cutscene: bool,
     pub console: Vec<axcenity_render::UiDrawItem>,
     pub poses: &'a axcenity_scene::Poses,
     pub blends: axcenity_scene::Blends,
@@ -108,6 +109,7 @@ impl Viewport {
             chat,
             prompts,
             menu_open,
+            cutscene,
             console,
             poses,
             blends,
@@ -261,7 +263,8 @@ impl Viewport {
         self.particles.draw(&mut draw_list, world, assets);
         self.particles.add_weather(&mut draw_list);
         draw_list.ui = ui_layout.draw_items.clone();
-        draw_list.ui.extend(axcenity_ui::overlay_items(
+        axcenity_ui::add_overlays(
+            &mut draw_list.ui,
             world,
             &axcenity_ui::OverlayView {
                 inventory: hotbar,
@@ -274,12 +277,13 @@ impl Viewport {
                     .map(|(lines, typing)| (lines.as_slice(), typing.as_deref())),
                 prompts: &prompts,
                 menu_open,
+                cutscene,
             },
             stylesheets,
             &seen_from,
             width,
             height,
-        ));
+        );
         draw_list.ui.extend(console);
         axcenity_scene::attach_ui_textures(&mut draw_list.ui, assets);
         // The game's clock, so the drawn waves are the ones what floats

@@ -1385,6 +1385,42 @@ mod tests {
         });
     }
 
+    /// The showcase's session D shoot found menus ignoring a quick
+    /// move-and-click (XTEST moving and clicking at once). egui takes one:
+    /// the pointer moving onto an item and clicking it in the same frame
+    /// clicks it, as does opening the menu that way.
+    #[test]
+    fn a_menu_item_moved_onto_and_clicked_in_one_frame_is_clicked() {
+        use std::cell::Cell;
+        let ctx = crate::theme::test_context();
+        let move_and_click = |at: egui::Pos2| {
+            let button = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            };
+            vec![egui::Event::PointerMoved(at), button(true), button(false)]
+        };
+        let (menu, item) = (Cell::new(Rect::NOTHING), Cell::new(Rect::NOTHING));
+        let clicked = Cell::new(false);
+        let draw = |ui: &mut egui::Ui| {
+            let opener = menu_button(ui, None, "File", |ui| {
+                let _ = ui.button("Open");
+                let save = ui.button("Save");
+                item.set(save.rect);
+                clicked.set(clicked.get() || save.clicked());
+            });
+            menu.set(opener.response.rect);
+        };
+        frame(&ctx, Vec::new(), draw);
+        frame(&ctx, move_and_click(menu.get().center()), draw);
+        frame(&ctx, Vec::new(), draw);
+        assert!(item.get().is_positive(), "the menu opened");
+        frame(&ctx, move_and_click(item.get().center()), draw);
+        assert!(clicked.get());
+    }
+
     /// V26: hand-drawn rows and swatches reach screen readers with a role,
     /// a label and whether they're selected.
     #[test]

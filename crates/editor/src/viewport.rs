@@ -374,6 +374,9 @@ pub struct ViewportScene<'a> {
     /// The game menu is open during Play (`GuiService.MenuIsOpen`), so the
     /// hotbar, chat, leaderboard and prompts aren't drawn over it.
     pub menu_open: bool,
+    /// A Sequence with `LockPlayerInput` plays during Play: only the
+    /// dialogue box is drawn of the overlays.
+    pub cutscene: bool,
     /// The cursor over a ClickDetector during Play (a CSS cursor name).
     pub click_cursor: Option<String>,
     /// The Game Console and its `fps` readout during Play (Phase 71),
@@ -660,6 +663,14 @@ pub fn free_pose(world: &World, id: InstanceId) -> Option<Pose> {
         }),
         axcenity_scene::Mount::Part { .. } => None,
     }
+}
+
+/// Whether the Scene view draws the editor's icons for lights, cameras
+/// and emitters: while editing (`tool`), and not while it shows the game's
+/// camera or a Sequencer shot (`game_camera`), which must look as the game
+/// or the film will.
+fn shows_editor_icons(tool: bool, game_camera: bool) -> bool {
+    tool && !game_camera
 }
 
 /// Keeps a drag from resizing free-standing lights and emitters: they have
@@ -1349,6 +1360,7 @@ impl Viewport {
             chat,
             prompts,
             menu_open,
+            cutscene,
             click_cursor,
             console,
             light_cones,
@@ -1577,10 +1589,11 @@ impl Viewport {
         };
 
         // Lights only show as icons while editing (there's a tool), as in
-        // Unreal's editor; the game itself doesn't show them.
+        // Unreal's editor; the game itself doesn't show them, nor does a
+        // shot the Sequencer's preview looks through, which is the film.
         // The Camera looked through is where the eye is: its icon would
         // cover the view.
-        let markers = if tool.is_some() {
+        let markers = if shows_editor_icons(tool.is_some(), play_camera.is_some()) {
             let mut markers = axcenity_scene::light_markers(world);
             markers.retain(|marker| Some(marker.id) != self.looking_through());
             markers
@@ -1806,10 +1819,11 @@ impl Viewport {
         });
         move_overlay::ghost_moving(&mut draw_list, &moving_parts(self.drag.as_ref(), world));
         draw_list.ui = ui_layout.draw_items.clone();
-        // The hotbar, the ability bar, the quest tracker and dialogue box,
-        // the leaderboard, the chat window, then ProximityPrompts, drawn as
-        // the player draws them.
-        draw_list.ui.extend(axcenity_ui::overlay_items(
+        // ProximityPrompts beneath the game's Screens, then the hotbar, the
+        // ability bar, the quest tracker and dialogue box, the leaderboard
+        // and the chat window over them, drawn as the player draws them.
+        axcenity_ui::add_overlays(
+            &mut draw_list.ui,
             world,
             &axcenity_ui::OverlayView {
                 inventory: hotbar,
@@ -1822,12 +1836,13 @@ impl Viewport {
                     .map(|(lines, typing)| (lines.as_slice(), typing.as_deref())),
                 prompts: &prompts,
                 menu_open,
+                cutscene,
             },
             stylesheets,
             &camera,
             width,
             height,
-        ));
+        );
         draw_list.ui.extend(console);
         axcenity_scene::attach_ui_textures(&mut draw_list.ui, assets);
         let shown_time = shader_time(ui, &draw_list);

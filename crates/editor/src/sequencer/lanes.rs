@@ -57,6 +57,12 @@ pub enum LaneKind {
     Events,
 }
 
+/// Whether `lane` shows `section`.
+pub fn holds(lane: &Lane, section: Section) -> bool {
+    matches!(&lane.kind, LaneKind::Sections(row, indices)
+        if *row == section.row && indices.contains(&section.index))
+}
+
 /// One lane of the timeline.
 #[derive(Clone, Debug)]
 pub struct Lane {
@@ -616,7 +622,13 @@ pub fn show(
         .auto_shrink([false, true])
         .show(ui, |ui| {
             for lane in &lanes {
+                let top = ui.cursor().top();
                 let drop = lane_row(ui, doc, lane, map, range, free, reach, scene, actions);
+                if doc.reveal.is_some_and(|section| holds(lane, section)) {
+                    let x = ui.max_rect().x_range();
+                    ui.scroll_to_rect(egui::Rect::from_x_y_ranges(x, top..=top + LANE), None);
+                    doc.reveal = None;
+                }
                 if let Some((id, time)) = drop {
                     dropped(doc, scene, shown, id, time);
                 }

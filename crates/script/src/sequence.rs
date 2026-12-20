@@ -70,7 +70,7 @@ pub struct Sequences {
 #[derive(Clone, Default)]
 pub(crate) struct SharedSequences(pub Rc<RefCell<Sequences>>);
 
-fn shared(lua: &Lua) -> mlua::Result<Rc<RefCell<Sequences>>> {
+pub(crate) fn shared(lua: &Lua) -> mlua::Result<Rc<RefCell<Sequences>>> {
     lua.app_data_ref::<SharedSequences>()
         .map(|shared| shared.0.clone())
         .ok_or_else(|| mlua::Error::runtime("sequences aren't ready"))

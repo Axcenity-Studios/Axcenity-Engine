@@ -690,3 +690,14 @@ fn a_renderer_still_being_made_is_looked_for_but_never_waited_on() {
     assert!(!viewport.renderer_on_its_way());
     assert!(viewport.making.is_none());
 }
+
+/// Found in the showcase's session D shoot: previewing a sequence through
+/// a shot camera still drew the editor's light and camera icons over the
+/// film.
+#[test]
+fn editor_icons_show_while_editing_but_not_through_a_shot_or_the_game_camera() {
+    assert!(shows_editor_icons(true, false));
+    assert!(!shows_editor_icons(true, true), "a Sequencer shot");
+    assert!(!shows_editor_icons(false, true), "Play");
+    assert!(!shows_editor_icons(false, false), "no tool");
+}

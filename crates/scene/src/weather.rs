@@ -3629,6 +3629,69 @@ mod tests {
         assert!((share - inward[0]).abs() < 1e-6, "{share}");
     }
 
+    /// A porch under a high, shallow awning (the Desert Homestead's front
+    /// door, the showcase's round 5 shoot: 2.5 units deep, 6.4 over the
+    /// porch floor) facing the wind takes much less snow than the yard, its
+    /// door step least; before 2026-12-20 about 0.7 by the door and 0.9 at
+    /// the awning's edge, so it looked as snowed on as the open ground.
+    #[test]
+    fn a_porch_facing_the_wind_takes_less_snow_than_the_yard_and_least_by_the_door() {
+        let solids = [
+            // The ground, the house front, the porch floor and the awning.
+            (
+                Vec3::new(-200.0, -1.0, -200.0),
+                Vec3::new(200.0, 0.0, 200.0),
+            ),
+            (Vec3::new(-15.0, 0.0, 0.0), Vec3::new(15.0, 10.0, 11.5)),
+            (Vec3::new(-15.0, 0.0, 11.5), Vec3::new(15.0, 1.1, 14.0)),
+            (Vec3::new(-3.0, 7.5, 11.5), Vec3::new(3.0, 7.9, 14.0)),
+        ];
+        let porch = |wind: Vec3| -> [f32; 2] {
+            let (mut world, weather) = world_with_weather();
+            set(&mut world, weather, "Intensity", Value::Number(1.0));
+            world
+                .set_property(
+                    world.workspace(),
+                    "GlobalWind",
+                    Value::Vector3(Vector3::new(wind.x, wind.y, wind.z)),
+                )
+                .unwrap();
+            let mut surfaces =
+                |_skip: Option<InstanceId>, paths: &[(Vector3, Vector3)]| box_hits(&solids, paths);
+            let mut random = Random::default();
+            let mut state = WeatherState::default();
+            state.note_camera(view(Vec3::new(0.0, 2.0, 20.0)));
+            for _ in 0..300 {
+                state.update(&world, 0.016, &mut random, &mut surfaces);
+            }
+            let field = state.field().expect("weather field populated");
+            let drift = |x: f32, z: f32| {
+                let gx = (x - field.origin[0]).floor() as usize;
+                let gz = (z - field.origin[1]).floor() as usize;
+                roof_drift::drift_of(
+                    (field.cells[gz * field.size as usize + gx][3] / roof_drift::DRIFT_STEP).floor()
+                        as u8,
+                )
+            };
+            // By the door, and at the awning's edge.
+            [drift(0.5, 12.5), drift(0.5, 13.5)]
+        };
+        // A wind blowing at the house, and a storm's.
+        for wind in [Vec3::new(0.0, 0.0, -9.0), Vec3::new(0.0, 0.0, -25.0)] {
+            let [door, edge] = porch(wind);
+            eprintln!("wind {wind:?}: by the door {door}, at the edge {edge}");
+            assert!(door <= 0.55, "by the door: {door}");
+            assert!(
+                edge > door && edge < 0.7,
+                "at the edge: {edge}, door {door}"
+            );
+        }
+        let [door, edge] = porch(Vec3::ZERO);
+        eprintln!("still air: by the door {door}, at the edge {edge}");
+        assert!(door > 0.0 && door < 0.3, "{door}");
+        assert!(edge > door, "{edge}");
+    }
+
     /// The wind blows snow in under a roof (Paul's showcase review,
     /// 2026-12-14): deep under the side of a carport that faces the wind,
     /// and hardly at all under the side in its lee. In still air both sides
@@ -3686,9 +3749,12 @@ mod tests {
         // Blowing toward +X: the snow comes from the west.
         let (windward, lee) = drifts(Vec3::new(9.0, 0.0, 0.0));
         eprintln!("wind from the west: in from the west {windward:?}, in from the east {lee:?}");
-        assert!(windward[0] > 0.6, "{windward:?}");
+        // Under the roof the wind is calmer and a fifth is kept off
+        // (`roof_drift::UNDER_ROOF_CALM`, `UNDER_ROOF_KEEPS`, 2026-12-20):
+        // before, 0.6 and 0.2 more.
+        assert!(windward[0] > 0.45, "{windward:?}");
         assert!(
-            windward[4] > west[4] + 0.2,
+            windward[4] > west[4] + 0.1,
             "it blows in deeper: {windward:?} against {west:?}"
         );
         assert!(windward[9] > 0.0, "and reaches far in: {windward:?}");

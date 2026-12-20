@@ -32,6 +32,14 @@ GuiService.ReducedMotion: boolean
 
 If true, UI motion that's only for looks happens at once: CSS transitions, tweens of UI elements, and the Animations and AnimationTracks playing on them jump to where they end (a looping one holds its first frame). Events such as Completed and Stopped still fire.
 
+#### CutsceneIsPlaying
+
+```luau
+GuiService.CutsceneIsPlaying: boolean
+```
+
+Read only. True while a Sequence with LockPlayerInput plays or is paused (a cutscene): the engine draws none of its overlays but the dialogue box (no InteractPrompts, hotbar, quest tracker, chat or leaderboard), so a game's own HUD can hide too, as the templates' GameMenu hides its menu button. Both sides.
+
 #### MenuIsOpen
 
 ```luau

@@ -1475,6 +1475,41 @@ fn a_standing_character_rides_a_platform_that_moves_and_rises_under_it() {
     assert!(pos(&world, body).z < start.z - 1.0);
 }
 
+/// Found filming Lumen Pier (2026-12-20): two players made on a small
+/// SpawnLocation stood a unit apart, each one's feet inside the other's
+/// root part, so each took the other for the ground under it and was
+/// carried wherever the other went: on screen the two stayed one figure.
+/// A part the feet are inside isn't ground to ride.
+#[test]
+fn a_character_whose_feet_are_inside_another_body_is_not_carried_by_it() {
+    let (mut world, _, body) = standing();
+    // Another character's body pressed into this one, from the floor up.
+    let other = solid(
+        &mut world,
+        PartType::Block,
+        Vector3::new(2.0, 4.0, 2.0),
+        Vector3::new(0.7, 2.0, 0.7),
+    );
+    let mut controllers = Controllers::default();
+    run(&mut world, &mut controllers, MoveInput::default(), 5);
+    let start = pos(&world, body);
+    for frame in 1..=30 {
+        world
+            .set_property(
+                other,
+                "Position",
+                Value::Vector3(Vector3::new(0.7 + 0.1 * frame as f32, 2.0, 0.7)),
+            )
+            .unwrap();
+        run(&mut world, &mut controllers, MoveInput::default(), 1);
+    }
+    let here = pos(&world, body);
+    assert!(
+        (here.x - start.x).abs() < 0.05,
+        "carried from {start:?} to {here:?}"
+    );
+}
+
 #[test]
 fn a_platform_that_turns_carries_the_character_round_with_it() {
     let (mut world, _, body, platform) = on_a_platform();

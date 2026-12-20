@@ -578,3 +578,19 @@ WaterVolume:GetMass(): number
 
 Its density times its volume: a 1×1×1 Plastic block weighs 1. MeshParts weigh their collision shape.
 
+#### ApplyWaterPreset
+
+```luau
+WaterVolume:ApplyWaterPreset(name: string): ()
+```
+
+Gives this water one of the editor's water presets (see GetWaterPresetNames): its WaterColor, WaterClarity, WaveHeight, WaveLength, WaveSpeed and WaveVariation, and a WaterCurrent along its WaveDirection (a River flows; the rest are still). The name ignores case and spaces.
+
+#### GetWaterPresetNames
+
+```luau
+WaterVolume:GetWaterPresetNames(): { string }
+```
+
+The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Open Ocean and Stormy Ocean.
+

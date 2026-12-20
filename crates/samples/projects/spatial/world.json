@@ -31,7 +31,8 @@
               "Playing": true,
               "PlaybackSpeed": 1,
               "RollOffMaxDistance": 36,
-              "RollOffMinDistance": 6,
+              "RollOffMinDistance": 3,
+              "RollOffMode": "InverseTapered",
               "SoundId": "assets/audio/chime.wav",
               "Spatial": true,
               "Volume": 0.7
@@ -58,7 +59,8 @@
               "Playing": true,
               "PlaybackSpeed": 0.55,
               "RollOffMaxDistance": 36,
-              "RollOffMinDistance": 6,
+              "RollOffMinDistance": 3,
+              "RollOffMode": "InverseTapered",
               "SoundId": "assets/audio/chime.wav",
               "Spatial": true,
               "Volume": 0.7

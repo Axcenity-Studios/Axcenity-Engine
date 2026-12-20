@@ -2299,6 +2299,11 @@ pub enum WeatherSurface {
     Interior,
     /// Always: wet and snowed on, as in the open, even under a roof.
     Exterior,
+    /// As `Exterior`, and drawn only while snow lies: a bank of snow
+    /// heaped along a curb, round a tree or by a door, faded in (dithered,
+    /// as an item at its cull distance) as the world's snow
+    /// ([`Weather::snow`]) comes, and not drawn at all without it.
+    SnowBank,
 }
 
 /// How a plant bends in the wind. Its corners move by their height above

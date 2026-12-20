@@ -254,12 +254,18 @@ impl FogRaw {
 }
 
 /// The air's light toward the horizon, `light` under a clear sky, under
-/// `clouds`: its brightness kept, its color turned toward the clouds' own
-/// as far as they cover the sky low down. Looking along the ground a cloud
-/// layer covers more of the view than it does of the sky overhead, so the
-/// share grows faster than the cover (its square root), and thin clouds
-/// let the blue through. On the PC an overcast Overgrown Street hazed blue
-/// before this (RP6).
+/// `clouds`: its color turned toward the clouds' own as far as they cover
+/// the sky low down, and as dark as they are: white clouds keep its
+/// brightness, a storm's dark grey ones dim it about as far as they look
+/// darker than white (the square root of their brightness in linear light:
+/// a linear grey of 0.12, sRGB 0.38, keeps about a third). Looking along
+/// the ground a cloud layer covers more of the view than it does of the
+/// sky overhead, so the share grows faster than the cover (its square
+/// root), and thin clouds let the blue through. On the PC an overcast
+/// Overgrown Street hazed blue before this (RP6); and until 2026-12-20
+/// every cloud kept the clear sky's brightness, so under a dark storm the
+/// Desert Homestead's mountains were hazed to a pale flat cut-out brighter
+/// than the clouds over them (the showcase's round 5 shoot).
 fn air_under_clouds(light: Vec3, clouds: &crate::draw_list::Clouds) -> Vec3 {
     let share = cloud_share(clouds);
     if share <= 0.0 {
@@ -271,7 +277,8 @@ fn air_under_clouds(light: Vec3, clouds: &crate::draw_list::Clouds) -> Vec3 {
         return light;
     }
     let clouded = tint / tint_luma * light.dot(LUMA);
-    light.lerp(clouded, share)
+    let darker = 1.0 + (tint_luma.min(1.0).sqrt() - 1.0) * share;
+    light.lerp(clouded, share) * darker
 }
 
 /// Brightness weights of linear red, green and blue.
@@ -796,6 +803,35 @@ mod tests {
         };
         let grey = air_under_clouds(blue, &thin);
         assert!((grey.x - grey.z).abs() < 1e-4, "grey: {grey}");
+    }
+
+    /// Under a storm's dark clouds the distance haze is dark too (the
+    /// showcase's round 5 shoot: the Desert Homestead's mountains hazed to a
+    /// pale cut-out brighter than the storm over them).
+    #[test]
+    fn under_dark_storm_clouds_the_distance_haze_darkens_with_them() {
+        let horizon = Vec3::new(0.5, 0.6, 0.8);
+        let luma = |c: Vec3| c.dot(Vec3::new(0.2126, 0.7152, 0.0722));
+        let storm = Clouds {
+            cover: 1.0,
+            density: 1.0,
+            // sRGB 0.38: linear about 0.12.
+            color: [0.38; 3],
+            ..Clouds::default()
+        };
+        let dark = air_under_clouds(horizon, &storm);
+        let kept = luma(dark) / luma(horizon);
+        assert!(kept > 0.25 && kept < 0.45, "about a third: {kept}");
+        assert!((dark.x - dark.z).abs() < 1e-4, "grey: {dark}");
+        // Scattered storm cloud dims it less.
+        let scattered = air_under_clouds(
+            horizon,
+            &Clouds {
+                cover: 0.25,
+                ..storm
+            },
+        );
+        assert!(luma(scattered) > luma(dark) && luma(scattered) < luma(horizon));
     }
 
     #[test]

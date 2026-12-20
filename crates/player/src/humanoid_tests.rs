@@ -823,3 +823,102 @@ fn a_walking_humanoid_has_a_predicted_path_a_script_can_set() {
     let intent = game.world.animator(animator).unwrap().intent.unwrap();
     assert!(!intent.from_script);
 }
+
+/// The default character as Insert ▸ Character makes it (no Ragdoll of its
+/// own) on a floor, with `RagdollOnDeath` as given.
+fn default_dummy(ragdoll_on_death: bool) -> (Game, InstanceId) {
+    let assets =
+        Assets::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects/character"));
+    let mut world = World::new();
+    floor(&mut world);
+    let model = axcenity_project::default_character(&mut world, Vector3::new(0.0, 0.0, 0.0));
+    let workspace = world.workspace();
+    world.set_parent(model, Some(workspace)).unwrap();
+    let avatar = world.find_first_child(model, "Avatar").unwrap();
+    world
+        .set_property(avatar, "RagdollOnDeath", Value::Bool(ragdoll_on_death))
+        .unwrap();
+    (Game::new(world, assets), model)
+}
+
+/// Found in the showcase's session C shoot: the default character with
+/// `RagdollOnDeath` didn't ragdoll at Health 0, it vanished (its Body,
+/// colliding with nothing, was let go and fell through the floor).
+#[test]
+fn the_default_character_ragdolls_on_death_and_never_falls_through_the_floor() {
+    for ragdoll_on_death in [true, false] {
+        let (mut game, model) = default_dummy(ragdoll_on_death);
+        game.frames(10);
+        let body = game.world.find_first_child(model, "Body").unwrap();
+        let ragdoll = ragdoll::ragdoll_of(&game.world, body);
+        assert_eq!(
+            ragdoll.is_some(),
+            ragdoll_on_death,
+            "built for RagdollOnDeath only"
+        );
+        let head = ragdoll.map(|r| ragdoll::body_of(&game.world, r, "Head").unwrap());
+        let standing = head.map(|head| vector(&game.world, head, "Position").y);
+        game.run("workspace.Character.Avatar:TakeDamage(1000)");
+        game.frames(180);
+        let y = vector(&game.world, body, "Position").y;
+        assert!(
+            y > -1.0,
+            "RagdollOnDeath {ragdoll_on_death}: the body fell to {y}"
+        );
+        if let (Some(ragdoll), Some(head), Some(standing)) = (ragdoll, head, standing) {
+            assert_eq!(
+                game.world.get(ragdoll).unwrap().property("Enabled"),
+                Some(&Value::Bool(true))
+            );
+            let lying = vector(&game.world, head, "Position").y;
+            assert!(
+                lying < standing - 1.0,
+                "the head fell from {standing} to {lying}"
+            );
+            assert!(lying > -0.5, "and lies on the floor: {lying}");
+        }
+    }
+}
+
+/// Found in the showcase's session C shoot: Insert > Character's six
+/// welded parts with `RagdollOnDeath` stood stiff at Health 0 (its welds
+/// let go, the stacked torso and head stayed on the legs). Now its welds
+/// become ball sockets and it folds to the floor in one piece.
+#[test]
+fn a_character_of_welded_parts_ragdolls_on_death_in_one_piece() {
+    let mut world = World::new();
+    floor(&mut world);
+    let model = axcenity_character::rig::character(&mut world, Vector3::new(0.0, 0.0, 0.0), "");
+    let workspace = world.workspace();
+    world.set_parent(model, Some(workspace)).unwrap();
+    let avatar = world.find_first_child(model, "Avatar").unwrap();
+    world
+        .set_property(avatar, "RagdollOnDeath", Value::Bool(true))
+        .unwrap();
+    let mut game = Game::new(world, Assets::default());
+    game.frames(10);
+    let part = |game: &Game, name| game.world.find_first_child(model, name).unwrap();
+    let (head, torso) = (part(&game, "Head"), part(&game, "Torso"));
+    let standing = vector(&game.world, head, "Position").y;
+    game.run("workspace.Character.Avatar:TakeDamage(1000)");
+    // A push, as a hit would give it.
+    game.run("workspace.Character.Torso.AssemblyLinearVelocity = Vector3.new(0, 1, -6)");
+    game.frames(240);
+    let lying = vector(&game.world, head, "Position").y;
+    assert!(
+        lying < standing - 2.0,
+        "the head fell from {standing} to {lying}"
+    );
+    assert!(lying > -0.5, "and lies on the floor: {lying}");
+    // Still in one piece: each limb is a ball socket on the torso.
+    let at = |id| vector(&game.world, id, "Position");
+    let middle = at(torso);
+    for name in ["Head", "Left Arm", "Right Arm", "Left Leg", "Right Leg"] {
+        let limb = at(part(&game, name));
+        let apart = ((limb.x - middle.x).powi(2)
+            + (limb.y - middle.y).powi(2)
+            + (limb.z - middle.z).powi(2))
+        .sqrt();
+        assert!(apart < 3.0, "{name} is {apart} from the torso");
+    }
+}

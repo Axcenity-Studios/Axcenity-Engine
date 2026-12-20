@@ -161,7 +161,12 @@ impl DecalPass {
             self.normals_group = None;
             return (Vec::new(), list.decals.len() as u32);
         };
-        let kept = kept_decals(&list.decals, limits, list.camera.position, view);
+        let kept = kept_decals(
+            &list.decals,
+            limits,
+            (list.camera.position, list.weather.snow),
+            view,
+        );
         let left_out = (list.decals.len() - kept.len()) as u32;
         if kept.is_empty() {
             self.normals_group = None;
@@ -250,11 +255,14 @@ impl DecalPass {
 /// much of it shows by distance: the `limits.count` nearest `eye` (by their
 /// boxes' middles) within `limits.distance` that touch `view`, fading out
 /// over the last tenth of that distance. Decals that can't be drawn (no
-/// opacity, a flat box, a transform that isn't a number) are left out.
+/// opacity, a flat box, a transform that isn't a number) are left out, and
+/// so are `OnlyOnSnow` ones while no snow lies (the world's `snow`): they
+/// would show nothing, and took the nearest places from the rest (a street
+/// with hundreds of tyre ruts for its snow lost its grime in the rain).
 fn kept_decals(
     decals: &[Decal],
     limits: DecalLimits,
-    eye: Vec3,
+    (eye, snow): (Vec3, f32),
     view: &Frustum,
 ) -> Vec<(usize, f32)> {
     if limits.count == 0 || limits.distance <= 0.0 {
@@ -265,6 +273,7 @@ fn kept_decals(
         .enumerate()
         .filter(|(_, decal)| {
             decal.opacity > 0.0
+                && (!decal.only_on_snow || snow > 0.0)
                 && decal.transform.is_finite()
                 && decal.transform.determinant().abs() > 1e-12
         })
@@ -438,7 +447,7 @@ mod tests {
             distance: 100.0,
         };
         let eye = Vec3::ZERO;
-        let kept = kept_decals(&decals, limits, eye, &everywhere());
+        let kept = kept_decals(&decals, limits, (eye, 1.0), &everywhere());
         let indexes: Vec<usize> = kept.iter().map(|&(index, _)| index).collect();
         // 0, 5 and 10 units away, in the list's order.
         assert_eq!(indexes, [1, 2, 4]);
@@ -450,22 +459,42 @@ mod tests {
             distance: 20.0,
         };
         // A unit box reaches 1.5 units (half its sides' sum) from its middle.
-        let kept = kept_decals(&decals, limits, eye, &everywhere());
+        let kept = kept_decals(&decals, limits, (eye, 1.0), &everywhere());
         assert!(kept.iter().all(|&(index, _)| index != 0), "30 units away");
         let (_, fade) = kept.iter().find(|&&(index, _)| index == 3).unwrap();
         assert!((fade - 0.75).abs() < 1e-4, "18.5 of 20 units: {fade}");
-        let fades = kept_decals(&[decal_at(20.5)], limits, eye, &everywhere());
+        let fades = kept_decals(&[decal_at(20.5)], limits, (eye, 1.0), &everywhere());
         assert!((fades[0].1 - 0.5).abs() < 1e-4, "{fades:?}");
+    }
+
+    #[test]
+    fn decals_only_on_snow_give_up_their_places_while_no_snow_lies() {
+        // The two nearest show only on snow; three may be drawn.
+        let mut decals: Vec<Decal> = [0.0, 5.0, 10.0, 15.0].into_iter().map(decal_at).collect();
+        decals[0].only_on_snow = true;
+        decals[1].only_on_snow = true;
+        let limits = DecalLimits {
+            count: 3,
+            distance: 100.0,
+        };
+        let kept = |snow: f32| -> Vec<usize> {
+            kept_decals(&decals, limits, (Vec3::ZERO, snow), &everywhere())
+                .into_iter()
+                .map(|(index, _)| index)
+                .collect()
+        };
+        assert_eq!(kept(0.0), [2, 3], "a dry street keeps its grime");
+        assert_eq!(kept(0.5), [0, 1, 2], "in the snow, the nearest");
     }
 
     #[test]
     fn low_quality_keeps_no_decals() {
         let decals = vec![decal_at(0.0)];
         let low = crate::Quality::Low.decal_limits();
-        assert!(kept_decals(&decals, low, Vec3::ZERO, &everywhere()).is_empty());
+        assert!(kept_decals(&decals, low, (Vec3::ZERO, 1.0), &everywhere()).is_empty());
         let medium = crate::Quality::Medium.decal_limits();
         assert_eq!(
-            kept_decals(&decals, medium, Vec3::ZERO, &everywhere()).len(),
+            kept_decals(&decals, medium, (Vec3::ZERO, 1.0), &everywhere()).len(),
             1
         );
     }

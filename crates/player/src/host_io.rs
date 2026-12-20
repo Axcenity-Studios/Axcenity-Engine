@@ -116,7 +116,7 @@ impl HostIo for App {
     }
 
     fn audio(&mut self) {
-        let view = self.shown_view();
+        let view = self.heard_view();
         let heard = listener_of_view(view);
         let walls = self
             .sim
@@ -250,7 +250,7 @@ impl HostIo for App {
 
     fn streaming(&mut self, seconds: f64) {
         let render_camera = self.shown_camera();
-        let heard = listener_of_view(self.shown_view());
+        let heard = listener_of_view(self.heard_view());
         self.audio.set_listener(heard);
         self.step_streaming(render_camera.position, seconds);
     }
@@ -351,8 +351,9 @@ impl HostIo for App {
             self.cursor = cursor;
             window.set_cursor(cursor);
         }
-        // The hotbar, the ability bar, the quest tracker and dialogue box,
-        // the leaderboard, the chat window, then ProximityPrompts that show.
+        // ProximityPrompts that show, beneath the game's Screens; then the
+        // hotbar, the ability bar, the quest tracker and dialogue box, the
+        // leaderboard and the chat window over them.
         let inventory = axcenity_gameplay::player_inventory(&self.sim.world);
         let abilities = axcenity_gameplay::ability_bar(&self.sim.scripts, &self.sim.world);
         let quests = axcenity_gameplay::quest_tracker(&self.sim.scripts, &self.sim.world);
@@ -365,7 +366,8 @@ impl HostIo for App {
             .map(|line| (line.from, line.text))
             .collect();
         let prompts = prompt_views(self.sim.scripts.shown_prompts());
-        draw_list.ui.extend(axcenity_ui::overlay_items(
+        axcenity_ui::add_overlays(
+            &mut draw_list.ui,
             &self.sim.world,
             &axcenity_ui::OverlayView {
                 inventory,
@@ -376,12 +378,13 @@ impl HostIo for App {
                 chat: Some((&lines, self.chat_typing.as_deref())),
                 prompts: &prompts,
                 menu_open: self.sim.scripts.menu_open(),
+                cutscene: self.sim.scripts.input_locked(&self.sim.world),
             },
             &self.stylesheets,
             &render_camera,
             size.width,
             size.height,
-        ));
+        );
         self.particles
             .draw(&mut draw_list, &self.sim.world, &self.sim.assets);
         self.particles.add_weather(&mut draw_list);

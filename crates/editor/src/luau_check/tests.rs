@@ -180,3 +180,29 @@ project/scripts/VR.client.lua:4.12-4.18: TypeError: Unknown global 'Vector3'
         None
     );
 }
+
+/// Found in the showcase shoot: a big module made luau-lsp print a finding
+/// for the whole file, which read as luau-lsp failing (with the path of the
+/// luau-lsp in the user's VS Code extensions). It's the script's finding,
+/// on its first line, and only a warning.
+#[test]
+fn code_too_complex_to_typecheck_is_a_warning_on_the_script_not_a_failure() {
+    let printed = "\
+[INFO] Loading definitions file: @roblox - axcenity.d.luau
+scripts/game/Pier.module.lua: TypeError: Code is too complex to typecheck! Consider simplifying the code around this area
+";
+    let found = whole_script_finding(printed, "scripts/game/Pier.module.lua").unwrap();
+    assert_eq!((found.line, found.column), (1, 1));
+    assert_eq!(found.severity, Severity::Warning);
+    assert_eq!(found.code, "TypeError");
+    assert!(
+        found
+            .message
+            .starts_with("Code is too complex to typecheck!")
+    );
+    assert!(found.message.contains("it still runs"), "{}", found.message);
+    // Another script's, or the definitions', isn't this one's.
+    assert_eq!(whole_script_finding(printed, "scripts/Other.lua"), None);
+    let definitions = "/axcenity.d.luau: TypeError: Unknown type 'BasePart'\n";
+    assert_eq!(whole_script_finding(definitions, "scripts/Other.lua"), None);
+}

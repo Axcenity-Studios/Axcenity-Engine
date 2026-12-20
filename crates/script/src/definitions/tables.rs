@@ -2459,6 +2459,11 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 doc: "If true, UI motion that's only for looks happens at once: CSS transitions, tweens of UI elements, and the Animations and AnimationTracks playing on them jump to where they end (a looping one holds its first frame). Events such as Completed and Stopped still fire.",
             },
             Field {
+                name: "CutsceneIsPlaying",
+                ty: "boolean",
+                doc: "Read only. True while a Sequence with LockPlayerInput plays or is paused (a cutscene): the engine draws none of its overlays but the dialogue box (no InteractPrompts, hotbar, quest tracker, chat or leaderboard), so a game's own HUD can hide too, as the templates' GameMenu hides its menu button. Both sides.",
+            },
+            Field {
                 name: "MenuIsOpen",
                 ty: "boolean",
                 doc: "Set by a game menu's ClientScript while it's open (the templates' GameMenu does): the cursor is free and shown, the character stands still, InteractPrompts, the hotbar, chat and leaderboard hide, and input reaches the game's scripts with gameProcessedEvent true. This device only; ClientScripts only.",
@@ -5016,6 +5021,42 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
             doc: "How wet and snowy it is at `position`, where this Weather is heading, with the WeatherVolumes there blended in as surfaces show them: Wetness and Snow (0 to 1), SnowThickness (units), Rain and Snowfall (0 to 1, none where a WeatherVolume keeps them off) and Sheltered. Roofs and painted Interior cells aren't counted (they're found from what's drawn): mark a shelter with a WeatherVolume to know it here.",
             params: &[("position", "Vector3")],
             returns: "{ Wetness: number, Snow: number, SnowThickness: number, Rain: number, Snowfall: number, Sheltered: boolean }",
+        },
+    ),
+    (
+        ClassName::WaterVolume,
+        Function {
+            name: "ApplyWaterPreset",
+            doc: "Gives this water one of the editor's water presets (see GetWaterPresetNames): its WaterColor, WaterClarity, WaveHeight, WaveLength, WaveSpeed and WaveVariation, and a WaterCurrent along its WaveDirection (a River flows; the rest are still). The name ignores case and spaces.",
+            params: &[("name", "string")],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::WaterVolume,
+        Function {
+            name: "GetWaterPresetNames",
+            doc: "The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Open Ocean and Stormy Ocean.",
+            params: &[],
+            returns: "{ string }",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "ApplyWaterPreset",
+            doc: "Gives this Terrain's water (its flood and painted water) one of the editor's water presets (see GetWaterPresetNames): its WaterColor, WaterClarity, WaveHeight, WaveLength, WaveSpeed and WaveVariation, and a WaterCurrent along its WaveDirection (a River flows; the rest are still). The name ignores case and spaces.",
+            params: &[("name", "string")],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "GetWaterPresetNames",
+            doc: "The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Open Ocean and Stormy Ocean.",
+            params: &[],
+            returns: "{ string }",
         },
     ),
     (

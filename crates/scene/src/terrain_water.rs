@@ -70,6 +70,12 @@ pub(crate) fn water_look(instance: &Instance) -> Water {
         wave_speed: number("WaveSpeed", defaults.wave_speed).max(0.0),
         wave_direction: number("WaveDirection", defaults.wave_direction),
         wave_variation: number("WaveVariation", defaults.wave_variation).clamp(0.0, 1.0),
+        // Its flow carries its ripples.
+        current: instance
+            .property("WaterCurrent")
+            .and_then(Value::as_vector3)
+            .filter(|v| v.x.is_finite() && v.z.is_finite())
+            .map_or(defaults.current, |v| [v.x, v.z]),
         ..defaults
     }
 }

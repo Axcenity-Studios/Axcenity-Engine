@@ -78,6 +78,7 @@ mod texture_budget;
 mod ui;
 mod upscaling;
 mod water;
+mod water_sea;
 mod weather;
 mod wind;
 

@@ -316,7 +316,7 @@ Items: `Flat`, `Gable`
 
 The choices of `Enum.WeatherSurface`.
 
-Items: `Auto`, `Interior`, `Exterior`
+Items: `Auto`, `Interior`, `Exterior`, `SnowBank`
 
 ## Enum.EffectOperation
 

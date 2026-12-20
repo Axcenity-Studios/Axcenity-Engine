@@ -25,7 +25,7 @@ const CORNER_WAVES: u32 = 4u;
 const ALL_WAVES: u32 = 7u;
 // The short-crested waves the fragment shader adds to the normal with
 // variation (`water_waves`).
-const SPECTRUM_WAVES: u32 = 14u;
+const SPECTRUM_WAVES: u32 = 22u;
 // How many steps a screen-space reflection takes, each longer than the last.
 const REFLECTION_STEPS: u32 = 24u;
 // A depth that keeps the waves whole, for water whose depth isn't known.
@@ -46,14 +46,17 @@ struct WaterLook {
     refraction: f32,
     // 0 to 1: how much the waves differ from place to place.
     variation: f32,
+    // How fast the water flows along X and Z, units a second.
+    current: vec2<f32>,
 }
 
 fn water_look() -> WaterLook {
     let a = maps.params[0];
     let b = maps.params[1];
     let c = maps.params[2];
+    let d = maps.params[3];
     return WaterLook(a.xyz, max(a.w, 0.01), max(b.x, 0.0), max(b.y, 0.1), b.z, b.w, max(c.x, 0.0),
-        c.y, clamp(c.w, 0.0, 1.0));
+        c.y, clamp(c.w, 0.0, 1.0), d.xy);
 }
 
 // Where the waves move a point of the surface resting at `rest` (over the
@@ -61,6 +64,14 @@ fn water_look() -> WaterLook {
 struct Waves {
     offset: vec3<f32>,
     normal: vec3<f32>,
+    // The slopes of the waves too small to draw there (their variance,
+    // summed): they still spread the shine, as roughness
+    // (`water_roughness`), so water far off, where a pixel spans many
+    // ripples, turns from rippled to rough instead of flat.
+    unseen: f32,
+    // How hard the wind blows on the water there (`water_wind`): 1 on
+    // average, less in a calm slick, more in a gust.
+    wind: f32,
 }
 
 // A number from -1 to 1 for each corner of the noise lattice.
@@ -89,6 +100,49 @@ fn water_noise(p: vec2<f32>) -> vec3<f32> {
     let k4 = a - b - c + d;
     return vec3<f32>(a + k1 * u.x + k2 * u.y + k4 * u.x * u.y,
         du * vec2<f32>(k1 + k4 * u.y, k2 + k4 * u.x));
+}
+
+// The wind on the water at `rest`, `t` seconds of the waves' own time in
+// (time by speed): x how hard it blows there (1 on average), y how far it
+// turns from the waves' direction (radians). `swells`: the noise the
+// corners' waves rise and calm by there, which the wind follows partly, so
+// where the swell calms the chop on it calms too and the water lies
+// glassy, and where it rises the chop roughens with it. With variation it gathers
+// into wide patches eight of the biggest waves across, gusts in them three
+// across and cat's paws one across, each drifting downwind faster than the
+// last, and its direction wanders by up to about 35°. So one
+// stretch of water lies glassy while the next is ruffled and its chop
+// leans another way: the variety that open water has and a sum of waves
+// alone doesn't (2026-12-20, Paul on Lumen Pier: "a regularly displaced
+// surface ... waves similar in width, height and spacing").
+fn water_wind(rest: vec2<f32>, t: f32, look: WaterLook, swells: f32) -> vec2<f32> {
+    let variation = clamp(look.variation, 0.0, 1.0);
+    if variation <= 0.0 {
+        return vec2<f32>(1.0, 0.0);
+    }
+    let along = vec2<f32>(cos(look.direction), sin(look.direction));
+    let size = look.length;
+    // Read turned, so the patches line up with neither the world's axes
+    // nor the waves.
+    let turn = mat2x2<f32>(0.857, 0.515, -0.515, 0.857);
+    let wide = water_noise(turn * (rest - along * (0.3 * size * t)) / (size * 8.0) + vec2<f32>(3.7, -8.2));
+    let gusts = water_noise(turn * (rest - along * (0.45 * size * t)) / (size * 3.0) + vec2<f32>(-12.4, 5.1));
+    let paws = water_noise(turn * (rest - along * (0.7 * size * t)) / size + vec2<f32>(7.9, 19.6));
+    let veer = water_noise(turn * (rest - along * (0.2 * size * t)) / (size * 12.0) + vec2<f32>(-21.3, -4.4));
+    let gust = wide.x * 0.4 + gusts.x * 0.35 + paws.x * 0.25 + swells * 0.45;
+    // Exponential, so the slicks are as much calmer as the gusts are rougher.
+    let strength = clamp(exp(2.8 * variation * gust), 0.05, 2.5);
+    return vec2<f32>(strength, 0.6 * variation * veer.x);
+}
+
+// How much a wave that answers the wind's strength `wind` to the power
+// `p` rises there: that power, scaled so its square is 1 on average over
+// the water (the wind's strength is about log-normal and capped at 2.5, so
+// the root mean square of its power is about e^((0.2 p + 0.185 p²)
+// variation²), measured over a wide sea): gusts and slicks move the chop's
+// slopes about without making the sea as a whole rougher or calmer.
+fn water_gusted(wind: f32, p: f32, variation: f32) -> f32 {
+    return pow(wind, p) * exp(-(0.2 * p + 0.185 * p * p) * variation * variation);
 }
 
 // The first `count` waves at `rest`, `time` seconds in. Each smaller wave
@@ -124,7 +178,7 @@ fn water_waves(rest: vec2<f32>, time: f32, look: WaterLook, count: u32, cell: f3
     var mixes = array<f32, 7>(0.0, 2.13, 4.07, 1.17, 5.23, 3.11, 0.67);
 
     if look.height <= 1e-6 {
-        return Waves(vec3<f32>(0.0), vec3<f32>(0.0, 1.0, 0.0));
+        return Waves(vec3<f32>(0.0), vec3<f32>(0.0, 1.0, 0.0), 0.0, 1.0);
     }
 
     let variation = clamp(look.variation, 0.0, 1.0);
@@ -157,6 +211,15 @@ fn water_waves(rest: vec2<f32>, time: f32, look: WaterLook, count: u32, cell: f3
     // Shared wind-gust envelope gathers waves into distinct rougher and calmer
     // patches while individual waves still vary independently inside them.
     let gust_env = clamp(1.0 + 1.25 * variation * (swell_a.x * 0.8 + swell_b.x * 0.2), 0.08, 2.0);
+    // The pixel-only waves and ripples ride on the water's current
+    // (`look.current`, a WaterVolume's WaterCurrent): a river's ripples
+    // run downstream. The corners' waves don't, so floats, which ride
+    // those (`core::water::waves`), keep matching them.
+    let flowing = rest - look.current * time;
+    var wind = vec2<f32>(1.0, 0.0);
+    if count == ALL_WAVES {
+        wind = water_wind(flowing, t, look, swell_a.x * 0.8 + swell_b.x * 0.2);
+    }
     // How much each wave's height swings around itself (a patch can calm
     // it to a sixth), and how far the warp pushes, in units.
     let swing = 1.6 * variation;
@@ -164,6 +227,8 @@ fn water_waves(rest: vec2<f32>, time: f32, look: WaterLook, count: u32, cell: f3
     let highest = (1.0 + swing) * 1.1;
     let push = 0.9 * look.length * variation;
     let meander_push = 0.22 * look.length * variation;
+
+    var unseen = 0.0;
 
     var offset = vec3<f32>(0.0);
     var normal = vec3<f32>(0.0, 1.0, 0.0);
@@ -174,9 +239,14 @@ fn water_waves(rest: vec2<f32>, time: f32, look: WaterLook, count: u32, cell: f3
         let angle = look.direction + turns[i];
         let direction = vec2<f32>(cos(angle), sin(angle));
         let wave_length = look.length * lengths[i];
-        let base = look.height * heights[i]
-            * clamp((wave_length / max(cell, 1e-6) - 2.0) * 0.5, 0.0, 1.0);
+        // The pixel-only three are wind chop, so they rise and calm with
+        // the wind's patches (in step with it); the corners' four are
+        // swell, which came from far off and doesn't.
+        let gusted = select(1.0, water_gusted(wind.x, 1.0, variation), i >= CORNER_WAVES);
+        let fade = clamp((wave_length / max(cell, 1e-6) - 2.0) * 0.5, 0.0, 1.0);
+        let base = look.height * heights[i] * gusted * fade;
         let k = 6.2831853 / wave_length;
+        unseen += 0.5 * pow(k * look.height * heights[i] * gusted, 2.0) * (1.0 - fade);
         let speed = sqrt(WATER_GRAVITY * k) * look.speed;
         // Each wave mixes the noises at an angle of its own, so they rise,
         // calm and bend in different places.
@@ -214,57 +284,87 @@ fn water_waves(rest: vec2<f32>, time: f32, look: WaterLook, count: u32, cell: f3
     }
 
     // A sea of short crests (2026-12-19, Paul on Lumen Pier: "the water looks
-    // way too symmetrical, like an image"). Seven waves, however warped, add
-    // up to a few long straight crests, and seen across open water those read
-    // as one ruled pattern. Real water is a spectrum: many waves of every
-    // length, coming from a broad fan of directions, so no crest runs far
-    // before others cross it. In the fragment shader, with variation, add
-    // SPECTRUM_WAVES more to the normal only (the corners and the physics
-    // keep the first four): lengths stepping down by an irrational ratio
-    // from 1.15 of the biggest, directions spread by the golden angle over
-    // about ±110° of the wind (a few run against it), each bent by the same
-    // warp, rising and calming with the gust patches, every one about as
-    // steep as the next (a sea's slopes are spread evenly over its lengths).
-    // Each fades as it gets shorter than a few pixels, as the others do.
+    // way too symmetrical, like an image"; 2026-12-20: "waves similar in
+    // width, height and spacing ... repeating parallel patterns"). Seven
+    // waves, however warped, add up to a few long straight crests, and
+    // seen across open water those read as one ruled pattern. Real water is
+    // a spectrum: many waves of every length, from a broad fan of
+    // directions, so no crest runs far before others cross it. In the
+    // fragment shader, with variation, add SPECTRUM_WAVES more to the
+    // normal only (the corners and the physics keep the first four). They
+    // come in pairs: each pair has its own length, spread evenly on a log
+    // scale from 1.2 of the biggest down to a thirtieth and jittered in its
+    // step, so no two are in a simple ratio, and its own direction, most
+    // within about ±50° of the wind, shorter ones wider, one pair in five a
+    // cross sea; its two waves cross at about ±20° of that, each with its
+    // own phase, so their crests break up. Each is about as steep as
+    // the next (a sea's slopes spread evenly over its lengths), and its
+    // height follows the wind where it is: lower where it runs across or
+    // against the wind's local direction, so as the wind veers other waves
+    // lead; and with the wind's strength, the shorter it is the more (in
+    // step with it for the longest, as its square for the shortest), so a
+    // slick lies glassy and a gust is ruffled. Waves shorter than a few pixels
+    // fade, and their slopes go to `unseen`, so they spread the shine.
     if count == ALL_WAVES && variation > 0.0 {
-        let steep = min(look.height / max(look.length, 0.5), 0.12) * 6.2831853 * 0.65 * variation;
-        // Squared, so the calm patches stay glassy and the rough ones chop.
-        let gust = min(gust_env * gust_env, 2.2);
+        let steep = min(look.height / max(look.length, 0.5), 0.12) * 6.2831853 * 0.65 * variation
+            * sqrt(14.0 / f32(SPECTRUM_WAVES));
+        let pairs = SPECTRUM_WAVES / 2u;
         for (var j = 0u; j < SPECTRUM_WAVES; j++) {
             let fj = f32(j);
-            let wave_length = look.length * 1.15 * pow(0.8, fj) * (1.0 + 0.09 * sin(fj * 2.7));
-            let fade = clamp((wave_length / max(cell, 1e-6) - 2.0) * 0.5, 0.0, 1.0);
-            if fade <= 0.0 {
-                break;
+            // Two waves of each length, either side of the length's own
+            // direction: alone, each runs in straight crests as far as it
+            // goes, which a glitter path shows as stripes; crossed, they
+            // break each other's crests into short ones a length or two long.
+            let pair = i32(j / 2u);
+            let h_length = water_hash(vec2<i32>(pair, 31));
+            let h_turn = water_hash(vec2<i32>(pair, 57));
+            let h_phase = water_hash(vec2<i32>(i32(j), 83));
+            let u = (f32(pair) + 0.5 + 0.45 * h_length) / f32(pairs);
+            let wave_length = look.length * 1.2 * exp2(-4.9 * u);
+            let side = select(-1.0, 1.0, j % 2u == 0u) * 0.35 * mix(0.7, 1.3, u);
+            var turn = h_turn * (0.55 + 0.45 * h_turn * h_turn) * mix(0.9, 1.5, u) * mix(0.6, 1.0, variation) + side;
+            if pair % 5 == 3 {
+                turn += select(-1.4, 1.4, h_turn >= 0.0);
             }
-            let angle = look.direction + 1.9 * sin(fj * 2.3999632 + 0.6);
+            let aligned = max(cos(turn - wind.y), 0.0);
+            let across = 0.2 + 0.8 * aligned * aligned;
+            let gusted = water_gusted(wind.x, mix(1.0, 2.0, u), variation);
+            // A little of each wave's own rise and fall, from the slow
+            // patches mixed at its own angle.
+            let m = vec2<f32>(cos(fj * 1.13 + 0.4), sin(fj * 1.13 + 0.4));
+            let own = max(1.0 + 0.6 * variation * (swell_a.x * m.x + swell_b.x * m.y), 0.2);
+            // 1.6: the share the spread directions take back on average.
+            let amount = steep * 1.6 * across * gusted * own;
+            let fade = clamp((wave_length / max(cell, 1e-6) - 2.0) * 0.5, 0.0, 1.0);
+            unseen += 0.5 * amount * amount * (1.0 - fade);
+            if fade <= 0.0 {
+                continue;
+            }
+            let angle = look.direction + turn;
             let direction = vec2<f32>(cos(angle), sin(angle));
             let k = 6.2831853 / wave_length;
             let omega = sqrt(WATER_GRAVITY * k) * look.speed;
-            let m = vec2<f32>(cos(fj * 1.13 + 0.4), sin(fj * 1.13 + 0.4));
             let warp = (warp_a * m.x - warp_b * m.y) * direction.x + (warp_a * m.y + warp_b * m.x) * direction.y;
             let pushed = push * 0.35 * warp.x;
-            let phase = k * (dot(direction, rest) + pushed) - omega * time + fj * 2.71;
-            // Each wave's own patches, so they don't all swell together.
-            let own = water_noise(rest * (scale * (1.6 + 0.23 * fj)) + drift_b * (1.0 + 0.1 * fj)
-                + vec2<f32>(fj * 13.1, -fj * 7.7));
-            let amount = steep * gust * clamp(0.75 + 0.6 * own.x, 0.1, 1.4) * fade;
-            let slope = amount * cos(phase);
+            let phase = k * (dot(direction, flowing) + pushed) - omega * time + 3.1415927 * h_phase;
+            let slope = amount * fade * cos(phase);
             normal -= vec3<f32>(direction.x * slope, 0.0, direction.y * slope);
         }
     }
 
     // In the fragment shader, layer two counter-drifting domain-warped organic
     // capillary ripple fields (with analytic slopes, faded by pixel footprint)
-    // modulated by the local wind-gust patch so calm patches stay glassy while
-    // rougher patches carry rich, non-linear micro-ripples.
+    // that follow the wind's strength squared, so calm slicks stay glassy
+    // while gusts and cat's paws carry rich micro-ripples.
     if count == ALL_WAVES && variation > 0.0 {
         let cap_len_a = look.length * 0.115;
         let cap_len_b = look.length * 0.063;
         let fade_a = clamp((cap_len_a / max(cell, 1e-6) - 2.0) * 0.5, 0.0, 1.0);
         let fade_b = clamp((cap_len_b / max(cell, 1e-6) - 2.0) * 0.5, 0.0, 1.0);
-        let gust = smoothstep(-0.25, 0.65, swell_a.x * 0.7 + swell_b.x * 0.3);
-        let cap_strength = min(look.height / max(look.length, 0.5), 0.18) * variation * gust;
+        let cap_strength = min(look.height / max(look.length, 0.5), 0.18) * variation
+            * min(water_gusted(wind.x, 2.0, variation), 2.5);
+        unseen += 0.5 * pow(cap_strength * 0.55, 2.0) * (1.0 - fade_a)
+            + 0.5 * pow(cap_strength * 0.35, 2.0) * (1.0 - fade_b);
         // Each layer reads its noise turned (37° and -65° from the world's
         // axes), so neither lines up with the lattice, the waves or the
         // other; its slopes are turned back.
@@ -272,7 +372,7 @@ fn water_waves(rest: vec2<f32>, time: f32, look: WaterLook, count: u32, cell: f3
         let turn_b = mat2x2<f32>(0.423, -0.906, 0.906, 0.423);
         if fade_a > 0.0 && cap_strength > 0.0 {
             let freq_a = 1.0 / cap_len_a;
-            let uv_a = turn_a * (rest * freq_a) + (main_dir * 0.42 + perp_dir * 0.27) * t
+            let uv_a = turn_a * (flowing * freq_a) + (main_dir * 0.42 + perp_dir * 0.27) * t
                 + vec2<f32>(warp_a.x, warp_b.x) * 0.45;
             let r_a = water_noise(uv_a);
             let s_a = transpose(turn_a) * r_a.yz * (cap_strength * 0.55 * fade_a);
@@ -280,7 +380,7 @@ fn water_waves(rest: vec2<f32>, time: f32, look: WaterLook, count: u32, cell: f3
         }
         if fade_b > 0.0 && cap_strength > 0.0 {
             let freq_b = 1.0 / cap_len_b;
-            let uv_b = turn_b * (rest * freq_b) + (main_dir * 0.31 - perp_dir * 0.49) * t
+            let uv_b = turn_b * (flowing * freq_b) + (main_dir * 0.31 - perp_dir * 0.49) * t
                 + vec2<f32>(warp_b.x, -warp_a.x) * 0.35 + vec2<f32>(29.3, -14.7);
             let r_b = water_noise(uv_b);
             let s_b = transpose(turn_b) * r_b.yz * (cap_strength * 0.35 * fade_b);
@@ -288,7 +388,7 @@ fn water_waves(rest: vec2<f32>, time: f32, look: WaterLook, count: u32, cell: f3
         }
     }
 
-    return Waves(offset, normalize(normal));
+    return Waves(offset, normalize(normal), unseen, wind.x);
 }
 
 struct WaterOut {
@@ -475,6 +575,52 @@ fn water_ripples(rest: vec2<f32>, footprint: f32) -> vec3<f32> {
     return vec3<f32>(out.xy, min(out.z, 1.0));
 }
 
+// How rough the surface looks at a point with waves `sea`: a calm
+// surface's own (rougher as the wind there picks up, for the ripples
+// smaller than any wave drawn), spread by the slopes of the waves too
+// small to see there (`Waves::unseen`, half of it: the waves' slopes as
+// summed overstate what the fine ones spread, judged by eye on a sun's
+// glitter path): GGX's alpha squared is about twice a surface's slope
+// variance along each way, so adding it widens
+// the sun's glitter path and blurs the sky with distance and in rough
+// patches, while slicks stay a mirror. `calm`: how much of the waves the
+// shore leaves.
+fn water_roughness(sea: Waves, calm: f32) -> f32 {
+    let still = clamp(WATER_ROUGHNESS * sqrt(sea.wind), WATER_ROUGHNESS * 0.75, WATER_ROUGHNESS * 2.5);
+    let alpha = sqrt(pow(still, 4.0) + 0.5 * sea.unseen * calm);
+    return clamp(sqrt(alpha), WATER_ROUGHNESS * 0.75, 0.35);
+}
+
+// Two turned layers of smooth noise, 0 to 1 and about 0.5 on average: the
+// foam's breakup, round-edged at every angle (the clouds' value noise it
+// used before showed its square cells along the shore).
+fn water_foam_noise(p: vec2<f32>) -> f32 {
+    let a = water_noise(mat2x2<f32>(0.799, 0.602, -0.602, 0.799) * p).x;
+    let b = water_noise(mat2x2<f32>(0.423, -0.906, 0.906, 0.423) * p * 2.17 + vec2<f32>(5.3, -2.9)).x;
+    return clamp(0.5 + 0.65 * (0.7 * a + 0.3 * b), 0.0, 1.0);
+}
+
+// How much a whitecap covers the water at `rest`: a steep sea (high waves
+// for their length) breaks where its crests ride high in a gust, in
+// patches that drift downwind and are torn into streaks along it. Gentle
+// water never does, whatever its height, and none without foam.
+fn water_whitecaps(rest: vec2<f32>, time: f32, look: WaterLook, sea: Waves) -> f32 {
+    let steepness = look.height / max(look.length, 0.5);
+    let sea_state = smoothstep(0.028, 0.06, steepness) * min(look.foam * 2.0, 1.0);
+    if sea_state <= 0.0 {
+        return 0.0;
+    }
+    let crest = smoothstep(0.7, 1.5, sea.offset.y / max(look.height, 1e-3));
+    let gust = smoothstep(0.9, 1.6, sea.wind);
+    let along = vec2<f32>(cos(look.direction), sin(look.direction));
+    let across = vec2<f32>(-along.y, along.x);
+    // Streaked: stretched three times along the wind.
+    let at = rest - look.current * time - along * (look.length * 0.3 * time * look.speed);
+    let p = vec2<f32>(dot(at, along) * 0.33, dot(at, across)) * (2.5 / max(look.length, 0.5));
+    let broken = smoothstep(0.45, 0.75, water_foam_noise(p));
+    return clamp(sea_state * crest * gust * broken * 1.4, 0.0, 0.85);
+}
+
 @fragment
 fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
     let pixel = in.clip_position.xy;
@@ -488,37 +634,47 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
     let look = water_look();
     let time = frame.clock.x;
     let up = normalize(in.up);
-    let waves = water_waves(in.rest, time, look, ALL_WAVES, footprint).normal;
+    let sea = water_waves(in.rest, time, look, ALL_WAVES, footprint);
+    let waves = sea.normal;
     let eye = frame.camera_position.xyz;
     let dist = length(eye - in.world_position);
     // The surface's slopes calm with its corners at the shore (a little
-    // ripple stays), and far off, where a pixel spans many ripples, they
-    // average out toward the still surface.
+    // ripple stays). Far off, the ripples too small for a pixel already
+    // went into the roughness, so the waves left only ease a little.
     let calm = max(water_shore(water_depth_under(in.world_position, up), look), 0.25);
-    let far = 1.0 - 0.4 * smoothstep(look.length * 6.0, look.length * 40.0, dist);
+    let far = 1.0 - 0.15 * smoothstep(look.length * 6.0, look.length * 40.0, dist);
     // Rings spreading from what moves through the water ride on its waves.
     let rings = water_ripples(in.rest, footprint);
     let n = normalize(mix(up, waves, calm * far) - vec3<f32>(rings.x, 0.0, rings.y));
     let v = (eye - in.world_position) / max(dist, 1e-4);
     let f0 = vec3<f32>(WATER_F0);
-    let reflectance = ambient_specular(f0, WATER_ROUGHNESS, max(dot(n, v), 1e-4));
+    let roughness = water_roughness(sea, calm);
+    let reflectance = ambient_specular(f0, roughness, max(dot(n, v), 1e-4));
     let environment = frame.sky_top.w;
 
     // What the surface reflects: the sun's and lamps' glints, the sky and
     // the reflection probes, and at High what's on the screen, and with
     // ray tracing what rays find where the screen has nothing (LE5).
     var color = shade_surface(in.world_position, up, n, pixel, vec3<f32>(0.0), 0.0,
-        WATER_ROUGHNESS, 1.0, f0, false, false);
-    let r = reflect(-v, n);
-    // A reflection that dips under the surface would find what's under it.
-    if frame.reflection_probes.y != 0u && dot(r, up) > 0.0 {
+        roughness, 1.0, f0, false, false);
+    // Seen at a slant, a wave's far face turns many reflections down into
+    // the water, where they'd find what's under it (or the next wave). Real
+    // water there reflects what stands just over the horizon, so those are
+    // lifted to skim it: the pier, its posts and the wheel's lights stretch
+    // down the water in streaks instead of breaking off.
+    var r = reflect(-v, n);
+    let rise = dot(r, up);
+    if rise < 0.03 {
+        r = normalize(r + up * (0.03 - rise));
+    }
+    if frame.reflection_probes.y != 0u {
         let hit = screen_reflection(in.world_position, r);
         var traced = vec4<f32>(0.0);
         if hit.w < 0.999 {
             traced = traced_reflection(in.world_position + up * 0.05, r);
         }
         if hit.w > 0.0 || traced.w > 0.0 {
-            let sky = reflected(in.world_position, r, WATER_ROUGHNESS, environment);
+            let sky = reflected(in.world_position, r, roughness, environment);
             let found = mix(mix(sky, traced.rgb, traced.w), hit.rgb, hit.w);
             color += reflectance * (found - sky);
         }
@@ -534,6 +690,7 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
     let through = 1.0 - reflectance.x;
 
     let edge_fade = smoothstep(0.0, 1.0, clamp(in.edge_mask, 0.0, 1.0));
+    let whitecaps = water_whitecaps(in.rest, time, look, sea) * calm;
     var alpha = 1.0;
     if frame.reflection_probes.z != 0u {
         // What's under, bent by the waves (less where it's shallow or near
@@ -556,13 +713,14 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
             // Depth straight down, from depth along the view.
             let edge = 1.0 - smoothstep(0.0, look.foam, vertical_depth);
             let foam_contact = smoothstep(0.0, 0.05, vertical_depth);
-            let drift = vec2<f32>(0.15, 0.11) * time * look.speed;
-            let pattern = smoothstep(0.3, 0.7, cloud_noise2(in.rest * 0.9 + drift) + 0.6 * edge - 0.3);
+            let drift = vec2<f32>(0.15, 0.11) * time * look.speed + look.current * time;
+            let pattern = smoothstep(0.3, 0.7, water_foam_noise(in.rest * 0.9 - drift) + 0.6 * edge - 0.3);
             water = mix(water, vec3<f32>(0.9) * lit, edge * foam_contact * pattern);
         }
+        water = mix(water, vec3<f32>(0.9) * lit, whitecaps);
         if rings.z > 0.0 {
             // A wake's white, broken up as the shore's is.
-            let broken = smoothstep(0.2, 0.8, cloud_noise2(in.rest * 2.3 + vec2<f32>(0.0, time)) + rings.z - 0.4);
+            let broken = smoothstep(0.2, 0.8, water_foam_noise(in.rest * 2.3 + vec2<f32>(0.0, time)) + rings.z - 0.4);
             water = mix(water, vec3<f32>(0.9) * lit, rings.z * broken * 0.8);
         }
         // A see-through part's water, shallow shorelines, and painted water
@@ -570,7 +728,7 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
         color = mix(straight.rgb, water, clamp(in.tint.a * shore_fade * edge_fade, 0.0, 1.0));
     } else {
         // Low: no copy of the scene, so the water is blended over it.
-        color += through * scattered + rings.z * 0.5 * vec3<f32>(0.9) * lit;
+        color += through * scattered + (rings.z * 0.5 + whitecaps) * vec3<f32>(0.9) * lit;
         alpha = clamp(in.tint.a * edge_fade * mix(0.75, 1.0, reflectance.x), 0.0, 1.0);
     }
     // Premultiplied, as every see-through scene pipeline blends

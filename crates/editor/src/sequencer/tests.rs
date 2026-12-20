@@ -355,3 +355,24 @@ fn text_and_ui_clips_have_lanes_cut_in_two_and_are_written_only_when_used() {
     });
     assert!(!doc.current().to_json().contains("\"ui\""));
 }
+
+/// Found in the showcase's session D shoot: a new Environment key's lane
+/// was below the others, out of sight. A section just added is the one
+/// the timeline scrolls to, and exactly one lane shows it.
+#[test]
+fn a_section_just_added_is_revealed_in_its_lane() {
+    let mut doc = doc();
+    for n in 0..8 {
+        doc.keys.playhead = f64::from(n);
+        doc.add(Row::Subtitle, String::new(), "line");
+    }
+    doc.reveal = None;
+    let sky = doc.add(Row::Environment, String::new(), "Dusk");
+    assert_eq!(doc.reveal, Some(sky));
+    let lanes = lanes::lanes(&doc, &doc.folds.clone());
+    let holding: Vec<&lanes::Lane> = lanes
+        .iter()
+        .filter(|lane| lanes::holds(lane, sky))
+        .collect();
+    assert_eq!(holding.len(), 1, "{lanes:?}");
+}

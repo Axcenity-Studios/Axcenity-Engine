@@ -327,6 +327,10 @@ fn a_parts_weather_surface_goes_to_its_draw_items() {
         .set_property(block, "WeatherSurface", surface("Interior"))
         .unwrap();
     assert_eq!(only_item(&world).weather, WeatherSurface::Interior);
+    world
+        .set_property(block, "WeatherSurface", surface("SnowBank"))
+        .unwrap();
+    assert_eq!(only_item(&world).weather, WeatherSurface::SnowBank);
 
     let mut world = World::new();
     let mesh = mesh_part(&mut world, "assets/models/pyramid.gltf");

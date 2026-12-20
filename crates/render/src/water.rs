@@ -38,6 +38,10 @@ pub struct Water {
     pub foam: f32,
     /// How far the waves bend what's seen under them, in units.
     pub refraction: f32,
+    /// How fast the water flows along X and Z, in units a second (a
+    /// WaterVolume's `WaterCurrent`): the ripples, foam and the wind's
+    /// patches drift with it, as a river's do.
+    pub current: [f32; 2],
 }
 
 impl Default for Water {
@@ -52,6 +56,7 @@ impl Default for Water {
             wave_variation: DEFAULT_WAVE_VARIATION,
             foam: 0.5,
             refraction: 0.3,
+            current: [0.0, 0.0],
         }
     }
 }

@@ -129,6 +129,9 @@ pub(crate) struct Outcome {
     pub(crate) first_break: bool,
     /// Instances were made, let go or welded: physics must sync.
     pub(crate) changed: bool,
+    /// The mass of the pieces anchored ones let go, by their share of the
+    /// part's volume.
+    pub(crate) released_mass: f32,
 }
 
 impl Progressive {
@@ -178,6 +181,26 @@ impl Progressive {
         let mut supports = vec![false; graph.pieces.len()];
         for &piece in &graph.supports {
             supports[piece as usize] = true;
+        }
+        // A support touching anchored parts only from the side or above
+        // rests on nothing (`crate::held`).
+        if let Some(part) = world.get(layout.part)
+            && let (Some(at), Some(size)) = (
+                part.property("Position").and_then(Value::as_vector3),
+                part.property("Size").and_then(Value::as_vector3),
+            )
+        {
+            let holders = crate::held::Holders::near(world, to_vec3(at), to_vec3(size).length());
+            let own = [layout.part];
+            for (index, (_, center, size)) in layout.placed.iter().enumerate() {
+                let radius = size.length() * 0.5;
+                if supports[index]
+                    && holders.hold(*center, radius, &own)
+                    && !holders.hold_from_below(*center, radius, size.y.abs(), &own)
+                {
+                    supports[index] = false;
+                }
+            }
         }
         let anchored_part = world
             .get(layout.part)?
@@ -308,7 +331,7 @@ impl Progressive {
         // What a blast lets go is thrown from as far as it reaches.
         let own = self.radius;
         self.radius = own.max(within / 2.0);
-        self.settle(world, Some((point, force)));
+        outcome.released_mass = self.settle(world, Some((point, force)));
         self.radius = own;
         outcome.changed = true;
         outcome
@@ -359,7 +382,9 @@ impl Progressive {
                 self.settle(world, Some((point, force)));
                 self.radius = own;
             }
-            None => self.settle(world, None),
+            None => {
+                self.settle(world, None);
+            }
         }
         true
     }
@@ -388,6 +413,73 @@ impl Progressive {
                 .and_then(Value::as_vector3)
                 .map_or(Vec3::ZERO, to_vec3);
             if !self.break_part(world, velocity) {
+                return outcome;
+            }
+            outcome.first_break = true;
+        }
+        self.settle(world, None);
+        outcome.changed = true;
+        outcome
+    }
+
+    /// The supports still standing, each with its middle in the world and
+    /// the radius of a ball round it: what they rest on is looked for
+    /// within that ([`crate::held`]). Also the part and its pieces, which
+    /// don't hold themselves up.
+    pub(crate) fn support_balls(
+        &self,
+        world: &World,
+    ) -> (Vec<(usize, Vec3, f32)>, Vec<InstanceId>) {
+        let mut own = vec![self.layout.part];
+        let balls = match &self.split {
+            None => self
+                .layout
+                .placed
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| self.supports[*index])
+                .map(|(index, (_, center, size))| (index, *center, size.length() * 0.5))
+                .collect(),
+            Some(split) => {
+                own.push(split.model);
+                own.extend(split.pieces.iter().flatten());
+                split
+                    .pieces
+                    .iter()
+                    .enumerate()
+                    .filter(|(index, _)| self.supports[*index] && split.anchored[*index])
+                    .filter_map(|(index, piece)| {
+                        let instance = world.get((*piece)?)?;
+                        let vector = |name| instance.property(name).and_then(Value::as_vector3);
+                        let size = to_vec3(vector("Size")?);
+                        Some((index, to_vec3(vector("Position")?), size.length() * 0.5))
+                    })
+                    .collect()
+            }
+        };
+        (balls, own)
+    }
+
+    /// The supports `lost` rest on nothing any more (what they stood on
+    /// broke away or fell): they hold nothing up. The part breaks into its
+    /// pieces if it hadn't, and whatever no longer holds falls, as it was,
+    /// not thrown (within the step's budget).
+    pub(crate) fn lose_supports(&mut self, world: &mut World, lost: &[usize]) -> Outcome {
+        let mut outcome = Outcome::default();
+        let mut any = false;
+        for &piece in lost {
+            if let Some(support) = self.supports.get_mut(piece)
+                && *support
+            {
+                *support = false;
+                any = true;
+            }
+        }
+        if !any {
+            return outcome;
+        }
+        if self.split.is_none() {
+            if !self.break_part(world, Vec3::ZERO) {
                 return outcome;
             }
             outcome.first_break = true;
@@ -510,7 +602,9 @@ impl Progressive {
     /// other group let go (anchored ones within `budget`) and welded by a
     /// spanning tree of its links. `hit` is where and how hard, to throw
     /// what it lets go.
-    fn settle(&mut self, world: &mut World, hit: Option<(Vec3, f32)>) {
+    /// Lets go what no longer holds, and gives the mass it let go of
+    /// anchored pieces (by their share of the part's volume).
+    fn settle(&mut self, world: &mut World, hit: Option<(Vec3, f32)>) -> f32 {
         let groups = self.groups();
         let centers = self.centers(world);
         // A part that wasn't anchored keeps its largest group as the part.
@@ -527,8 +621,10 @@ impl Progressive {
                 .map(|(index, _)| index)
         });
         let Some(split) = self.split.as_mut() else {
-            return;
+            return 0.0;
         };
+        let whole_volume: f32 = self.volume.iter().sum();
+        let mut released_volume = 0.0;
         let mut waiting = false;
         let mut free = vec![false; split.pieces.len()];
         let full = self.settings.max_releases;
@@ -553,6 +649,10 @@ impl Progressive {
                     continue;
                 }
                 *remaining = remaining.saturating_sub(group.len());
+                released_volume += group
+                    .iter()
+                    .map(|&piece| self.volume[piece as usize])
+                    .sum::<f32>();
                 let throw = hit.map_or(Vec3::ZERO, |(point, force)| {
                     let middle = group
                         .iter()
@@ -696,6 +796,7 @@ impl Progressive {
             let _ = world.set_parent(weld, Some(a));
             split.welds.insert(pair, weld);
         }
+        self.layout.mass * released_volume / whole_volume.max(1e-9)
     }
 
     /// Ages the let-go groups by `seconds`: fading them over their last

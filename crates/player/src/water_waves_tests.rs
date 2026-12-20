@@ -42,7 +42,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {{
     }}
     let p = points[i];
     let look = WaterLook(vec3<f32>(0.0), 1.0, looks.height, looks.length, looks.speed,
-        looks.direction, 0.0, 0.0, looks.variation);
+        looks.direction, 0.0, 0.0, looks.variation, vec2<f32>(0.0));
     let waves = water_waves(p.xy, p.z, look, CORNER_WAVES, p.w);
     offsets[i] = vec4<f32>(waves.offset, 0.0);
 }}

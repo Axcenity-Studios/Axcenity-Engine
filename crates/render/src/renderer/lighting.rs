@@ -2630,7 +2630,7 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
     let mut params = item.material.surface_parameters;
     if let Some(water) = &item.material.water {
         params = [[0.0; 4]; SURFACE_PARAMETERS];
-        params[..3].copy_from_slice(&super::water::water_params(water));
+        params[..4].copy_from_slice(&super::water::water_params(water));
     }
     let (shading, mut toon) = shading_uniform(&item.material);
     let outline = outline_uniform(&item.material);
@@ -2850,7 +2850,7 @@ pub(super) fn instance_sway(item: &DrawItem) -> [f32; 4] {
         * match item.weather {
             WeatherSurface::Auto => 0.0,
             WeatherSurface::Interior => 1.0,
-            WeatherSurface::Exterior => 2.0,
+            WeatherSurface::Exterior | WeatherSurface::SnowBank => 2.0,
         };
     sway
 }
