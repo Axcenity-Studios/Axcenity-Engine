@@ -662,6 +662,14 @@ pub fn free_pose(world: &World, id: InstanceId) -> Option<Pose> {
     }
 }
 
+/// Whether the Scene view draws the editor's icons for lights, cameras
+/// and emitters: while editing (`tool`), and not while it shows the game's
+/// camera or a Sequencer shot (`game_camera`), which must look as the game
+/// or the film will.
+fn shows_editor_icons(tool: bool, game_camera: bool) -> bool {
+    tool && !game_camera
+}
+
 /// Keeps a drag from resizing free-standing lights and emitters: they have
 /// no Size. Those left with nothing to change are dropped.
 pub fn drop_free_sizes(world: &World, parts: &mut PartValues) {
@@ -1577,10 +1585,11 @@ impl Viewport {
         };
 
         // Lights only show as icons while editing (there's a tool), as in
-        // Unreal's editor; the game itself doesn't show them.
+        // Unreal's editor; the game itself doesn't show them, nor does a
+        // shot the Sequencer's preview looks through, which is the film.
         // The Camera looked through is where the eye is: its icon would
         // cover the view.
-        let markers = if tool.is_some() {
+        let markers = if shows_editor_icons(tool.is_some(), play_camera.is_some()) {
             let mut markers = axcenity_scene::light_markers(world);
             markers.retain(|marker| Some(marker.id) != self.looking_through());
             markers
