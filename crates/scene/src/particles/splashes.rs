@@ -5,11 +5,19 @@
 //! so it has none): parts moved by this device's physics, by its
 //! character controller and by the network's smoothing all splash the
 //! same. Cosmetic only: nothing here changes the world.
+//!
+//! What stands or floats in the water, through its surface, also sends
+//! rings across it as it moves (Paul's showcase review, 2026-12-20: object
+//! ripples, wakes, characters in water): one each time it has gone a
+//! share of its width along the surface (a wading leg's ripples, a boat's
+//! wake), or every half second while it bobs, and a bigger one where
+//! something falls in. Drawn by the water's shader
+//! (`render::WaterRipple`, water.wgsl's `water_ripples`).
 
 use axcenity_core::water::WaterCache;
 use axcenity_core::{ClassName, InstanceId, ParticleType, Value, Vector3, World};
-use axcenity_render::Sprite;
 use axcenity_render::glam::Vec3;
+use axcenity_render::{Sprite, WATER_RIPPLE_LIFE, WaterRipple};
 use rustc_hash::FxHashMap;
 
 use super::{Random, built_in};
@@ -27,12 +35,36 @@ const FORGET_AFTER: f64 = 2.0;
 const SPRAY: [f32; 3] = [0.86, 0.93, 1.0];
 
 /// Where a part was when last seen moving, and whether its bottom was in
-/// water then.
+/// water then; and where and when it last sent a ring across the water.
 #[derive(Clone, Copy, Debug)]
 struct Seen {
     position: Vector3,
     wet: bool,
     at: f64,
+    rippled: Option<(Vector3, f64)>,
+}
+
+/// The most rings out at once (the shader draws the
+/// `render::MAX_WATER_RIPPLES` nearest the camera).
+pub(crate) const MOST_RIPPLES: usize = 256;
+/// A ring each time something in the surface has moved this share of its
+/// width along it (at least [`RIPPLE_STEP`] units), or every
+/// [`BOB_SECONDS`] while it moves up and down faster than [`BOB_SPEED`].
+const RIPPLE_SPACING: f32 = 0.4;
+const RIPPLE_STEP: f32 = 0.25;
+const BOB_SECONDS: f64 = 0.5;
+const BOB_SPEED: f32 = 0.6;
+/// Slower than this into the water (units a second), nothing falling in
+/// sends a ring of its own.
+const DROP_IN_SPEED: f32 = 2.0;
+
+/// A ring spreading on the water.
+#[derive(Clone, Copy, Debug)]
+struct Ring {
+    center: Vec3,
+    born: f64,
+    height: f32,
+    size: f32,
 }
 
 /// One droplet or puff of foam.
@@ -59,6 +91,7 @@ pub(crate) struct Splashes {
     parts: FxHashMap<InstanceId, Seen>,
     clock: f64,
     drops: Vec<Drop>,
+    rings: Vec<Ring>,
     random: Random,
 }
 
@@ -71,6 +104,7 @@ impl Default for Splashes {
             parts: FxHashMap::default(),
             clock: 0.0,
             drops: Vec::new(),
+            rings: Vec::new(),
             random: Random(0x5EED_5A1A_D0D5_2D11),
         }
     }
@@ -86,6 +120,7 @@ impl Splashes {
 
     pub(crate) fn clear(&mut self) {
         self.drops.clear();
+        self.rings.clear();
         self.parts.clear();
         self.read_from = None;
     }
@@ -97,7 +132,7 @@ impl Splashes {
     /// Nothing out and no part followed.
     #[cfg(test)]
     pub(crate) fn is_idle(&self) -> bool {
-        self.drops.is_empty() && self.parts.is_empty()
+        self.drops.is_empty() && self.parts.is_empty() && self.rings.is_empty()
     }
 
     /// Moves the droplets on by `seconds`, and splashes where a part that
@@ -121,6 +156,9 @@ impl Splashes {
             drop.age < drop.life
         });
         self.clock += f64::from(seconds);
+        let clock = self.clock;
+        self.rings
+            .retain(|ring| clock - ring.born < f64::from(WATER_RIPPLE_LIFE));
         let (water, _) = self.water.update(world);
         let now = (world.identity(), world.revision_version());
         let since = match self.read_from {
@@ -142,6 +180,7 @@ impl Splashes {
             return;
         };
         let mut splashes = Vec::new();
+        let mut rings = Vec::new();
         for id in moved {
             let Some(instance) = world.get(id) else {
                 continue;
@@ -162,15 +201,16 @@ impl Splashes {
                 position,
                 wet,
                 at: self.clock,
+                rippled: None,
             };
             let Some(was) = self.parts.insert(id, seen) else {
                 continue;
             };
             // Listed again (it changed twice since): looked at already.
             if was.at == self.clock {
-                continue;
-            }
-            if was.wet == wet {
+                if let Some(seen) = self.parts.get_mut(&id) {
+                    *seen = was;
+                }
                 continue;
             }
             let elapsed = (self.clock - was.at) as f32;
@@ -182,7 +222,58 @@ impl Splashes {
             if elapsed <= 0.0 || (dx * dx + dy * dy + dz * dz).sqrt() > TELEPORT {
                 continue;
             }
+            // Through the surface: rings as it goes along or bobs.
+            let width = (size.x.abs() * size.z.abs()).sqrt().clamp(0.2, 8.0);
+            let mut rippled = was.rippled;
+            if let Some(found) =
+                found.filter(|found| position.y + size.y.abs() * 0.5 > found.surface)
+            {
+                // Counted from where it was first seen in the surface.
+                let (from, then) = was.rippled.unwrap_or((was.position, was.at));
+                let along = (position.x - from.x).hypot(position.z - from.z);
+                let since = self.clock - then;
+                let level = dx.hypot(dz) / elapsed;
+                let bob = dy.abs() / elapsed;
+                if along >= (width * RIPPLE_SPACING).max(RIPPLE_STEP)
+                    || (bob > BOB_SPEED && since >= BOB_SECONDS)
+                {
+                    let speed = level.max(bob);
+                    let height = (0.012 + 0.004 * speed).min(0.12) * width.sqrt();
+                    rings.push(Ring {
+                        center: Vec3::new(position.x, found.surface, position.z),
+                        born: self.clock,
+                        height: height.min(0.25),
+                        size: width,
+                    });
+                    rippled = Some((position, self.clock));
+                } else if rippled.is_none() {
+                    rippled = Some((was.position, was.at));
+                }
+            } else {
+                rippled = None;
+            }
+            if let Some(seen) = self.parts.get_mut(&id) {
+                seen.rippled = rippled;
+            }
+            if was.wet == wet {
+                continue;
+            }
             let speed = dy.abs() / elapsed;
+            // Falling in sends a ring of its own, splash or not.
+            if wet
+                && speed >= DROP_IN_SPEED
+                && let Some(found) = found
+            {
+                rings.push(Ring {
+                    center: Vec3::new(position.x, found.surface, position.z),
+                    born: self.clock,
+                    height: (0.006 * speed * width.sqrt()).clamp(0.03, 0.3),
+                    size: width,
+                });
+                if let Some(seen) = self.parts.get_mut(&id) {
+                    seen.rippled = Some((position, self.clock));
+                }
+            }
             if speed < SPLASH_SPEED {
                 continue;
             }
@@ -205,6 +296,11 @@ impl Splashes {
         }
         for (at, speed, width) in splashes {
             self.splash(at, speed, width);
+        }
+        self.rings.extend(rings);
+        if self.rings.len() > MOST_RIPPLES {
+            let over = self.rings.len() - MOST_RIPPLES;
+            self.rings.drain(..over);
         }
         if self.parts.len() > 4096 || self.clock.fract() < f64::from(seconds) {
             let clock = self.clock;
@@ -257,6 +353,21 @@ impl Splashes {
                 foam: true,
             });
         }
+    }
+
+    /// How many rings are spreading on the water.
+    pub(crate) fn ring_count(&self) -> usize {
+        self.rings.len()
+    }
+
+    /// The rings on the water now, for its shader.
+    pub(crate) fn ripples(&self) -> impl Iterator<Item = WaterRipple> + '_ {
+        self.rings.iter().map(|ring| WaterRipple {
+            center: ring.center,
+            age: (self.clock - ring.born) as f32,
+            height: ring.height,
+            size: ring.size,
+        })
     }
 
     /// The droplets and foam to draw now.

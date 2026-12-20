@@ -147,7 +147,17 @@ struct Frame {
     // over the near field's cells, two to an entry: x its first entry, y 1
     // while there is one (`wind_open`).
     wind_shelter: vec4<f32>,
+    // x: how many of `water_ripples` are drawn.
+    water_ripple_count: vec4<f32>,
+    // Rings spreading on water, two entries each: xyz where it started, w
+    // its age in seconds; then x its first crest's height, y its size
+    // (water.wgsl's `water_ripples`).
+    water_ripples: array<vec4<f32>, 96>,
 }
+
+// The most rings on water drawn at once (`Frame::water_ripples` holds two
+// entries each). Must match `MAX_WATER_RIPPLES` in draw_list.rs.
+const MAX_WATER_RIPPLES: u32 = 48u;
 
 // The most weather boxes drawn at once. Must match `MAX_WEATHER_BOXES` in
 // draw_list.rs.

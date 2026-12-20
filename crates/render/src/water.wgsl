@@ -427,6 +427,54 @@ fn screen_reflection(origin: vec3<f32>, dir: vec3<f32>) -> vec4<f32> {
     return vec4<f32>(0.0);
 }
 
+// How fast a ring on water spreads (units a second) for one made by
+// something of `size` units at the waterline: small rings crawl, a boat's
+// wake rolls out faster.
+fn ripple_speed(size: f32) -> f32 {
+    return 1.4 + 0.45 * size;
+}
+
+// The rings spreading on the water at `rest` (`Frame::water_ripples`,
+// from what moves through the surface: scene's particles/splashes.rs): xy
+// the slope they add to the surface along X and Z, z how much foam they
+// leave there. Each is a short packet of waves round a front that spreads
+// out at `ripple_speed`, widening and lowering as it goes (its height
+// shared over a longer ring) and dying out over `WATER_RIPPLE_LIFE`. Its
+// waves are longer for something wider, and fade where a pixel spans
+// several (`footprint`), as the waves' own do. A young, high ring foams
+// at its crest: the white of a wake.
+const WATER_RIPPLE_LIFE: f32 = 3.0;
+fn water_ripples(rest: vec2<f32>, footprint: f32) -> vec3<f32> {
+    var out = vec3<f32>(0.0);
+    let count = min(u32(frame.water_ripple_count.x), MAX_WATER_RIPPLES);
+    for (var i = 0u; i < count; i++) {
+        let at = frame.water_ripples[2u * i];
+        let look = frame.water_ripples[2u * i + 1u];
+        let age = at.w;
+        let size = max(look.y, 0.05);
+        let width = 0.3 + 0.25 * size + 0.3 * age;
+        let front = ripple_speed(size) * age;
+        let offset = rest - at.xz;
+        let d = length(offset);
+        let s = d - front;
+        if abs(s) > 3.0 * width || age >= WATER_RIPPLE_LIFE {
+            continue;
+        }
+        let wavelength = 0.45 + 0.35 * size;
+        let fine = smoothstep(1.5 * footprint, 4.0 * footprint, wavelength);
+        let k = 6.2831853 / wavelength;
+        // Its height spreads round a longer ring as it grows.
+        let height = look.x * exp(-1.2 * age) * (1.0 - age / WATER_RIPPLE_LIFE)
+            * inverseSqrt(1.0 + front / size);
+        let envelope = exp(-(s * s) / (width * width));
+        let wave = cos(k * s);
+        let slope = height * envelope * (-2.0 * s / (width * width) * wave - k * sin(k * s));
+        out += vec3<f32>(offset / max(d, 1e-3) * slope * fine, 0.0);
+        out.z += clamp(height * envelope * max(wave, 0.0) * 9.0 * exp(-2.5 * age), 0.0, 1.0);
+    }
+    return vec3<f32>(out.xy, min(out.z, 1.0));
+}
+
 @fragment
 fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
     let pixel = in.clip_position.xy;
@@ -448,7 +496,9 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
     // average out toward the still surface.
     let calm = max(water_shore(water_depth_under(in.world_position, up), look), 0.25);
     let far = 1.0 - 0.4 * smoothstep(look.length * 6.0, look.length * 40.0, dist);
-    let n = normalize(mix(up, waves, calm * far));
+    // Rings spreading from what moves through the water ride on its waves.
+    let rings = water_ripples(in.rest, footprint);
+    let n = normalize(mix(up, waves, calm * far) - vec3<f32>(rings.x, 0.0, rings.y));
     let v = (eye - in.world_position) / max(dist, 1e-4);
     let f0 = vec3<f32>(WATER_F0);
     let reflectance = ambient_specular(f0, WATER_ROUGHNESS, max(dot(n, v), 1e-4));
@@ -510,12 +560,17 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
             let pattern = smoothstep(0.3, 0.7, cloud_noise2(in.rest * 0.9 + drift) + 0.6 * edge - 0.3);
             water = mix(water, vec3<f32>(0.9) * lit, edge * foam_contact * pattern);
         }
+        if rings.z > 0.0 {
+            // A wake's white, broken up as the shore's is.
+            let broken = smoothstep(0.2, 0.8, cloud_noise2(in.rest * 2.3 + vec2<f32>(0.0, time)) + rings.z - 0.4);
+            water = mix(water, vec3<f32>(0.9) * lit, rings.z * broken * 0.8);
+        }
         // A see-through part's water, shallow shorelines, and painted water
         // borders fade smoothly over what's behind them.
         color = mix(straight.rgb, water, clamp(in.tint.a * shore_fade * edge_fade, 0.0, 1.0));
     } else {
         // Low: no copy of the scene, so the water is blended over it.
-        color += through * scattered;
+        color += through * scattered + rings.z * 0.5 * vec3<f32>(0.9) * lit;
         alpha = clamp(in.tint.a * edge_fade * mix(0.75, 1.0, reflectance.x), 0.0, 1.0);
     }
     // Premultiplied, as every see-through scene pipeline blends

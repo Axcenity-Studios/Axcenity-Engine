@@ -442,6 +442,7 @@ impl Particles {
     /// is easing. Hosts keep drawing frames then.
     pub fn is_active(&self, world: &World) -> bool {
         self.count() > 0
+            || self.splashes.ring_count() > 0
             || emitters(world).any(|(_, instance)| Settings::read(instance).enabled)
             || self.weather.is_active(world)
     }
@@ -737,6 +738,7 @@ impl Particles {
     /// [`DrawList::particle_emitters`].
     pub fn draw(&self, list: &mut DrawList, world: &World, assets: &Assets) {
         list.sprites.extend(self.sprites(world, assets));
+        list.water_ripples.extend(self.splashes.ripples());
         for (&id, state) in &self.emitters {
             let (Some(gpu), Some(instance)) = (&state.gpu, world.get(id)) else {
                 continue;
