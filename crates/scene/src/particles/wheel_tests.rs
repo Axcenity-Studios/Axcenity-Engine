@@ -1,0 +1,174 @@
+//! What cars' wheels throw up off the ground (Paul's showcase review,
+//! 2026-12-20).
+
+use axcenity_core::{ClassName, EnumItem, InstanceId, Material, Value, Vector3, World};
+
+use super::wheels::{Thrown, thrown_by};
+use super::{Particles, SurfaceHit};
+use axcenity_core::sound::footsteps::Surface;
+
+const FRAME: f32 = 1.0 / 60.0;
+
+fn set(world: &mut World, id: InstanceId, name: &str, value: Value) {
+    world.set_property(id, name, value).unwrap();
+}
+
+/// A world with a ground of `material` at y = 0, a wheel of radius 1 on it
+/// at x = 0, and a Weather `wetness` wet and with `snow` units lying.
+fn road(material: Material, wetness: f64, snow: f64) -> (World, InstanceId, InstanceId) {
+    let mut world = World::new();
+    let weather = world.create(ClassName::Weather).unwrap();
+    world.set_parent(weather, Some(world.lighting())).unwrap();
+    let none = Value::EnumItem(EnumItem {
+        enum_name: "Precipitation".to_owned(),
+        item: "None".to_owned(),
+    });
+    set(&mut world, weather, "Precipitation", none);
+    set(&mut world, weather, "Wetness", Value::Number(wetness));
+    set(
+        &mut world,
+        weather,
+        "SnowCover",
+        Value::Number(if snow > 0.0 { 1.0 } else { 0.0 }),
+    );
+    set(&mut world, weather, "SnowThickness", Value::Number(snow));
+    set(&mut world, weather, "TransitionTime", Value::Number(0.0));
+    let ground = world.create(ClassName::Part).unwrap();
+    world.set_parent(ground, Some(world.workspace())).unwrap();
+    set(
+        &mut world,
+        ground,
+        "Size",
+        Value::Vector3(Vector3::new(400.0, 1.0, 400.0)),
+    );
+    set(
+        &mut world,
+        ground,
+        "Position",
+        Value::Vector3(Vector3::new(0.0, -0.5, 0.0)),
+    );
+    set(&mut world, ground, "Material", Value::Material(material));
+    let chassis = world.create(ClassName::Part).unwrap();
+    world.set_parent(chassis, Some(world.workspace())).unwrap();
+    let wheel_part = world.create(ClassName::Part).unwrap();
+    world
+        .set_parent(wheel_part, Some(world.workspace()))
+        .unwrap();
+    set(
+        &mut world,
+        wheel_part,
+        "Position",
+        Value::Vector3(Vector3::new(0.0, 1.0, 0.0)),
+    );
+    set(&mut world, wheel_part, "CanCollide", Value::Bool(false));
+    let wheel = world.create(ClassName::VehicleWheel).unwrap();
+    world.set_parent(wheel, Some(chassis)).unwrap();
+    set(
+        &mut world,
+        wheel,
+        "WheelPart",
+        Value::Instance(Some(wheel_part)),
+    );
+    set(&mut world, wheel, "Radius", Value::Number(1.0));
+    (world, wheel_part, ground)
+}
+
+/// Rolls the wheel along X at `speed` for `frames` frames against level
+/// ground at y = 0 that is `ground`, and gives how many grains are out.
+fn roll(
+    world: &mut World,
+    wheel: InstanceId,
+    ground: InstanceId,
+    speed: f32,
+    frames: usize,
+) -> Particles {
+    let mut particles = Particles::new();
+    let mut surfaces = move |_: Option<InstanceId>, paths: &[(Vector3, Vector3)]| {
+        paths
+            .iter()
+            .map(|&(from, to)| {
+                (from.y >= 0.0 && to.y <= 0.0).then(|| SurfaceHit {
+                    position: Vector3::new(from.x, 0.0, from.z),
+                    normal: Vector3::new(0.0, 1.0, 0.0),
+                    plant: None,
+                    part: Some(ground),
+                })
+            })
+            .collect()
+    };
+    for frame in 0..frames {
+        let x = speed * FRAME * frame as f32;
+        set(
+            world,
+            wheel,
+            "Position",
+            Value::Vector3(Vector3::new(x, 1.0, 0.0)),
+        );
+        particles.update_against(world, FRAME, &mut surfaces);
+    }
+    particles
+}
+
+#[test]
+fn what_a_wheel_throws_up_goes_by_the_ground_and_the_weather() {
+    assert_eq!(thrown_by(Surface::Sand, 0.0, 0.0), Some(Thrown::Dust));
+    assert_eq!(thrown_by(Surface::Dirt, 0.0, 0.0), Some(Thrown::Dust));
+    assert_eq!(thrown_by(Surface::Grass, 0.0, 0.0), Some(Thrown::Bits));
+    assert_eq!(thrown_by(Surface::Concrete, 0.0, 0.0), None);
+    assert_eq!(thrown_by(Surface::Wood, 0.0, 0.0), None);
+    assert_eq!(thrown_by(Surface::Concrete, 0.8, 0.0), Some(Thrown::Spray));
+    assert_eq!(thrown_by(Surface::Dirt, 0.8, 0.0), Some(Thrown::Mud));
+    assert_eq!(thrown_by(Surface::Concrete, 0.0, 0.5), Some(Thrown::Powder));
+    assert_eq!(thrown_by(Surface::Snow, 0.0, 0.0), Some(Thrown::Powder));
+}
+
+#[test]
+fn a_wheel_rolling_fast_over_sand_raises_a_cloud_behind_it() {
+    let (mut world, wheel, ground) = road(Material::Sand, 0.0, 0.0);
+    let particles = roll(&mut world, wheel, ground, 25.0, 60);
+    let grains = particles.wheels.count();
+    assert!(grains > 8, "{grains}");
+    let sprites: Vec<_> = particles.wheels.sprites().collect();
+    let end = 25.0 * FRAME * 59.0;
+    for sprite in &sprites {
+        let p = sprite.position;
+        assert!(p.x < end + 1.0, "behind the wheel, not ahead of it: {p:?}");
+        assert!(p.y > -0.1 && p.y < 6.0, "near the ground: {p:?}");
+        // Sandy.
+        assert!(sprite.color[0] > sprite.color[2], "{:?}", sprite.color);
+    }
+}
+
+#[test]
+fn a_dry_road_and_a_slow_wheel_throw_up_nothing() {
+    let (mut world, wheel, ground) = road(Material::Concrete, 0.0, 0.0);
+    assert_eq!(roll(&mut world, wheel, ground, 25.0, 60).count(), 0);
+    let (mut world, wheel, ground) = road(Material::Sand, 0.0, 0.0);
+    assert_eq!(roll(&mut world, wheel, ground, 1.5, 60).count(), 0);
+}
+
+#[test]
+fn a_wet_road_throws_up_spray_and_lying_snow_throws_up_powder() {
+    let (mut world, wheel, ground) = road(Material::Concrete, 0.9, 0.0);
+    let wet = roll(&mut world, wheel, ground, 25.0, 60);
+    assert!(wet.count() > 8, "{}", wet.count());
+    let (mut world, wheel, ground) = road(Material::Concrete, 0.0, 0.4);
+    let snowy = roll(&mut world, wheel, ground, 25.0, 60);
+    assert!(snowy.count() > 8, "{}", snowy.count());
+    for sprite in snowy.wheels.sprites() {
+        assert!(
+            sprite.color.iter().all(|&c| c > 0.9),
+            "white: {:?}",
+            sprite.color
+        );
+    }
+}
+
+#[test]
+fn wheels_throw_nothing_while_a_world_is_edited() {
+    let (mut world, wheel, ground) = road(Material::Sand, 0.0, 0.0);
+    let mut particles = roll(&mut world, wheel, ground, 25.0, 30);
+    assert!(particles.count() > 0);
+    particles.set_splashes(false);
+    assert_eq!(particles.count(), 0);
+}

@@ -18,6 +18,7 @@ fn ground(_skip: Option<InstanceId>, paths: &[(Vector3, Vector3)]) -> Vec<Option
                 position: Vector3::new(from.x, 0.0, from.z),
                 normal: Vector3::new(0.0, 1.0, 0.0),
                 plant: None,
+                part: None,
             })
         })
         .collect()
@@ -246,6 +247,71 @@ fn a_dragged_part_leaves_an_unbroken_trail_of_its_width() {
     update(&mut state, &world, 0.016);
     assert!(state.prints.pressed_at(x, 20.3) > 0.98);
     assert_eq!(state.prints.pressed_at(x, 10.0), 0.0);
+}
+
+#[test]
+fn a_cars_wheel_leaves_a_rut_though_it_collides_with_nothing() {
+    let (mut world, _) = snowy_world(0.5);
+    // A wheel as Make Drivable leaves one: a cylinder rolling along X, its
+    // part colliding with nothing, moved by its VehicleWheel.
+    let wheel_part = part(
+        &mut world,
+        PartType::Cylinder,
+        [0.8, 1.6, 1.6],
+        [-5.0, 0.7, 0.0],
+    );
+    set(&mut world, wheel_part, "CanCollide", Value::Bool(false));
+    set(
+        &mut world,
+        wheel_part,
+        "Orientation",
+        vector(0.0, 90.0, 0.0),
+    );
+    let chassis = part(
+        &mut world,
+        PartType::Block,
+        [4.0, 1.0, 8.0],
+        [0.0, 3.0, 30.0],
+    );
+    let wheel = world.create(ClassName::VehicleWheel).unwrap();
+    world.set_parent(wheel, Some(chassis)).unwrap();
+    set(
+        &mut world,
+        wheel,
+        "WheelPart",
+        Value::Instance(Some(wheel_part)),
+    );
+    // And the same part with no wheel moving it: a ghost.
+    let ghost = part(
+        &mut world,
+        PartType::Cylinder,
+        [0.8, 1.6, 1.6],
+        [-5.0, 0.7, 8.0],
+    );
+    set(&mut world, ghost, "CanCollide", Value::Bool(false));
+    set(&mut world, ghost, "Orientation", vector(0.0, 90.0, 0.0));
+    let mut state = state_at(Vec3::new(0.0, 5.0, 0.0));
+    update(&mut state, &world, 0.016);
+    let mut x = -5.0;
+    while x < 5.0 {
+        x += 0.5;
+        set(&mut world, wheel_part, "Position", vector(x, 0.7, 0.0));
+        set(&mut world, ghost, "Position", vector(x, 0.7, 8.0));
+        update(&mut state, &world, 0.016);
+    }
+    for along in [-4.0, -1.0, 2.0, 4.5] {
+        assert!(
+            state.prints.pressed_at(along, 0.0) > 0.5,
+            "rut at x = {along}"
+        );
+        assert_eq!(
+            state.prints.pressed_at(along, 8.0),
+            0.0,
+            "ghost at x = {along}"
+        );
+    }
+    // As wide as the tyre, not the wheel's height.
+    assert_eq!(state.prints.pressed_at(0.0, 0.9), 0.0);
 }
 
 #[test]
@@ -680,6 +746,7 @@ fn what_stands_in_the_snow_is_no_roof_to_the_ground_under_it() {
                         position: Vector3::new(from.x, top, from.z),
                         normal: Vector3::new(0.0, 1.0, 0.0),
                         plant: None,
+                        part: None,
                     })
                 })
                 .collect()

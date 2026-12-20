@@ -1122,6 +1122,10 @@ struct Tracked {
     looked: bool,
     /// The ground last found under it.
     ground: Option<Found>,
+    /// A VehicleWheel's `WheelPart`: it presses the snow though it
+    /// collides with nothing (the car rides on its wheels' rays), so a
+    /// drivable car leaves ruts.
+    wheel: bool,
 }
 
 /// A thing that stands in the snow or walks over it, as the sky-visibility
@@ -1585,6 +1589,15 @@ impl Prints {
             self.parts.drain(..).map(|part| (part.id, part)).collect();
         let characters = characters(world);
         let workspace = world.workspace();
+        let wheels: HashSet<InstanceId> = world
+            .all_of(ClassName::VehicleWheel)
+            .filter_map(|wheel| {
+                world
+                    .get(wheel)?
+                    .property("WheelPart")
+                    .and_then(Value::as_instance)
+            })
+            .collect();
         for class in [ClassName::Part, ClassName::MeshPart] {
             for id in world.all_of(class) {
                 let Some(instance) = world.get(id) else {
@@ -1606,12 +1619,15 @@ impl Prints {
                 if !placed || axcenity_core::csg::out_of_world(world, id) {
                     continue;
                 }
-                self.parts.push(had.get(&id).copied().unwrap_or(Tracked {
+                let mut tracked = had.get(&id).copied().unwrap_or(Tracked {
                     id,
                     revision: instance.motion_revision(),
                     looked: false,
                     ground: None,
-                }));
+                    wheel: false,
+                });
+                tracked.wheel = wheels.contains(&id);
+                self.parts.push(tracked);
             }
         }
         self.cursor = 0;
@@ -1676,11 +1692,11 @@ impl Prints {
                 continue;
             };
             let flag = |name| instance.property(name).and_then(Value::as_bool);
-            // What nothing collides with presses nothing, and an anchored
-            // part only when something moves it: a house stands in the snow
-            // without a print under it.
-            let presses =
-                flag("CanCollide") != Some(false) && (moved || flag("Anchored") == Some(false));
+            // What nothing collides with presses nothing (but a car's
+            // wheels), and an anchored part only when something moves it:
+            // a house stands in the snow without a print under it.
+            let presses = (flag("CanCollide") != Some(false) || part.wheel)
+                && (moved || flag("Anchored") == Some(false));
             if !presses {
                 self.parts[index].revision = instance.motion_revision();
                 self.parts[index].looked = true;
