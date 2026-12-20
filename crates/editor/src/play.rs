@@ -802,6 +802,12 @@ impl Session {
         self.sim.scripts.menu_open()
     }
 
+    /// A Sequence with `LockPlayerInput` plays: the engine's overlays but
+    /// the dialogue box are left out of the shot.
+    pub fn cutscene(&self) -> bool {
+        self.sim.scripts.input_locked(&self.sim.world)
+    }
+
     /// Whether a LocalScript called `GuiService:LeaveGame()` since the
     /// last call (the editor then stops Play).
     pub fn take_leave_request(&mut self) -> bool {

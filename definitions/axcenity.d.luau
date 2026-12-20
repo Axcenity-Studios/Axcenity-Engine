@@ -877,6 +877,8 @@ declare extern type GuiService with
 	HighContrast: boolean
 	--- If true, UI motion that's only for looks happens at once: CSS transitions, tweens of UI elements, and the Animations and AnimationTracks playing on them jump to where they end (a looping one holds its first frame). Events such as Completed and Stopped still fire.
 	ReducedMotion: boolean
+	--- Read only. True while a Sequence with LockPlayerInput plays or is paused (a cutscene): the engine draws none of its overlays but the dialogue box (no InteractPrompts, hotbar, quest tracker, chat or leaderboard), so a game's own HUD can hide too, as the templates' GameMenu hides its menu button. Both sides.
+	CutsceneIsPlaying: boolean
 	--- Set by a game menu's ClientScript while it's open (the templates' GameMenu does): the cursor is free and shown, the character stands still, InteractPrompts, the hotbar, chat and leaderboard hide, and input reaches the game's scripts with gameProcessedEvent true. This device only; ClientScripts only. ClientScripts only.
 	MenuIsOpen: boolean
 	--- Ends the game on this device, as a menu's Leave or Quit button does: the player closes (a joined player leaves the server), and the editor stops Play. ClientScripts only. ClientScripts only.

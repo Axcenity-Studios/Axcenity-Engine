@@ -651,3 +651,52 @@ fn a_character_that_walks_off_the_edge_falls_without_being_moved_back() {
     );
     assert_eq!(players[0].network.corrections(), 0, "{:?}", players[0].log);
 }
+
+/// Found filming Lumen Pier (2026-12-20): a joined player whose character
+/// wears welded parts (hair, eyes, clothes) was "moved back" every half
+/// second standing still and almost every frame walking, which pulled it
+/// back where the server had it a moment before. The server's welds put a
+/// worn part where its weld says, a 1/128-unit step of the wire's rounding
+/// off where the device had it, and that read as a move of the server's
+/// own.
+#[test]
+fn a_step_of_rounding_on_a_worn_part_is_no_server_move_but_a_real_move_is() {
+    let (server, players) = game(1, Duration::ZERO);
+    let me = players[0].scripts.local_player().unwrap();
+    let mut world = server.world;
+    let character = world
+        .get(me)
+        .unwrap()
+        .property("Character")
+        .unwrap()
+        .as_instance()
+        .unwrap();
+    let part = crate::ownership::root_of(&world, character).unwrap();
+    let mut check = crate::ownership::CharacterCheck::default();
+    assert!(
+        check.correction(&world, me, 0.0).is_none(),
+        "nothing to tell yet"
+    );
+    let nudge = |world: &mut World, by: f32| {
+        let p = position(world, part).unwrap();
+        world
+            .set_property(
+                part,
+                "Position",
+                Value::Vector3(Vector3::new(p.x, p.y + by, p.z)),
+            )
+            .unwrap();
+    };
+    nudge(&mut world, 1.4 / 128.0);
+    assert!(
+        check.correction(&world, me, 0.1).is_none(),
+        "a step of rounding"
+    );
+    nudge(&mut world, 1.0);
+    assert!(
+        check.correction(&world, me, 0.2).is_some(),
+        "a server Script moved it"
+    );
+    nudge(&mut world, -1.4 / 128.0);
+    assert!(check.correction(&world, me, 0.3).is_none());
+}

@@ -1,7 +1,9 @@
-//! What every screen draws over the game's own UI: the hotbar, the ability
-//! bar, the quest tracker and dialogue box, the leaderboard, the chat window
-//! and the ProximityPrompts, in that order, so the player and editor Play
-//! always match.
+//! What every screen adds to the game's own UI, so the player and editor
+//! Play always match. The ProximityPrompts go beneath the game's Screens,
+//! because they belong to the 3D world (a shop window opened beside a
+//! prompt covers it). The hotbar, the ability bar, the quest tracker and
+//! dialogue box, the leaderboard and the chat window go over them, in that
+//! order. While a cutscene plays only the dialogue box is drawn.
 
 use axcenity_core::ability::AbilitySlot;
 use axcenity_core::dialogue::{DialogueView, QuestView};
@@ -32,21 +34,52 @@ pub struct OverlayView<'a> {
     /// The game menu is open (`GuiService.MenuIsOpen`): nothing is drawn,
     /// so the menu isn't covered.
     pub menu_open: bool,
+    /// A Sequence with `LockPlayerInput` plays (a cutscene,
+    /// `ScriptRuntime::input_locked`): only the dialogue box is drawn, so
+    /// no HUD widget or prompt is in the shot.
+    pub cutscene: bool,
 }
 
-/// The overlays' draw items, bottom first.
-pub fn overlay_items(
+/// Adds the overlays to `ui`, the game's own UI draw items (bottom first):
+/// the prompts beneath them, the rest over them.
+pub fn add_overlays(
+    ui: &mut Vec<UiDrawItem>,
     world: &World,
     view: &OverlayView,
     stylesheets: &[Stylesheet],
     camera: &Camera,
     width: u32,
     height: u32,
+) {
+    if view.menu_open {
+        return;
+    }
+    if view.cutscene {
+        if let Some(dialogue) = view.dialogue {
+            ui.extend(dialogue_box_items(
+                world,
+                dialogue,
+                stylesheets,
+                width,
+                height,
+            ));
+        }
+        return;
+    }
+    let prompts = prompt_items(world, view.prompts, stylesheets, camera, width, height);
+    ui.splice(0..0, prompts);
+    ui.extend(top_items(world, view, stylesheets, width, height));
+}
+
+/// The overlays drawn over the game's Screens, bottom first.
+fn top_items(
+    world: &World,
+    view: &OverlayView,
+    stylesheets: &[Stylesheet],
+    width: u32,
+    height: u32,
 ) -> Vec<UiDrawItem> {
     let mut items = Vec::new();
-    if view.menu_open {
-        return items;
-    }
     if let Some(inventory) = view.inventory {
         items.extend(hotbar_items(world, inventory, stylesheets, width, height));
     }
@@ -79,13 +112,5 @@ pub fn overlay_items(
     if let Some((lines, typing)) = view.chat {
         items.extend(chat_items(world, lines, typing, stylesheets, width, height));
     }
-    items.extend(prompt_items(
-        world,
-        view.prompts,
-        stylesheets,
-        camera,
-        width,
-        height,
-    ));
     items
 }

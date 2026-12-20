@@ -50,7 +50,7 @@ pub use interact::{
 pub use item_grid::GridCells;
 pub use leaderboard::{LEADERSTATS, SCOREBOARD, leaderboard_items};
 pub use loading::LoadingGui;
-pub use overlay::{OverlayView, overlay_items};
+pub use overlay::{OverlayView, add_overlays};
 use paint::*;
 pub use prompt::{PromptView, prompt_items, prompt_text};
 pub use rich::{RichSpan, RichStroke, RichStyle, parse_rich_text, rich_text_plain};

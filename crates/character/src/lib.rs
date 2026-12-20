@@ -2328,11 +2328,28 @@ fn fly(
 /// script, a tween or a SplineFollower moves (Phase 73), or what physics
 /// moves (AP2a). Physics leaves out the contacts between a character and
 /// a part it rides ([`Controllers::riders`]), so the character, held still
-/// for physics, doesn't press into it or stop it rising.
+/// for physics, doesn't press into it or stop it rising. A part the feet
+/// are inside (another character pressed into this one) is passed by.
 fn standing_on(world: &World, assets: &Assets, body: &Body) -> Option<InstanceId> {
     let origin = Vector3::new(body.pivot_x, body.feet_y + SKIN, body.pivot_z);
     let direction = Vector3::new(0.0, -(4.0 * SKIN + 0.1), 0.0);
-    Some(solid_hit(world, assets, body, origin, direction)?.instance)
+    let mut params = QueryParams {
+        filter: body.parts.clone(),
+        collision_group: Some(body.group.clone()),
+        respect_can_collide: true,
+        ..QueryParams::default()
+    };
+    for _ in 0..4 {
+        let hit = raycast(world, assets, origin, direction, &params)?;
+        if hit.distance > 0.0 {
+            return Some(hit.instance);
+        }
+        // The feet are inside it (another player's character pressed
+        // into this one, as two made on a small SpawnLocation are): it
+        // isn't ground to ride, or each carries the other wherever it goes.
+        params.filter.push(hit.instance);
+    }
+    None
 }
 
 /// How far a part physics moves will go in `dt` at the speed it had at

@@ -947,10 +947,12 @@ impl CharacterCheck {
         let parts = character_parts(world, player);
         let moved = parts.iter().any(|&id| {
             let now = PartState::of(world, id);
-            match self.applied.get(&id) {
-                Some(applied) => Some(*applied) != now,
+            match (self.applied.get(&id), now) {
+                (Some(applied), Some(now)) => server_moved(applied, &now),
+                // Gone from the world: not a move.
+                (Some(_), None) => false,
                 // First seen: the device got it with the character.
-                None => false,
+                (None, _) => false,
             }
         });
         for &id in &parts {
@@ -976,6 +978,28 @@ impl CharacterCheck {
             ..Update::default()
         })
     }
+}
+
+/// The most a part may differ from what the server last put in its world
+/// from the device, in steps of the wire's rounding, and not count as the
+/// server moving it: its welds put a worn part (hair, eyes) back where the
+/// weld says, which can round a step off where the device had it.
+const SAME_STEPS: i32 = 2;
+
+/// Whether a part the server holds at `now` was moved by the server's own
+/// doing since it was `applied`, not by the wire's rounding.
+fn server_moved(applied: &PartState, now: &PartState) -> bool {
+    let apart = |a: i32, b: i32| (a - b).abs() > SAME_STEPS;
+    // Angles wrap round: 65535 and 0 are a step apart.
+    let turned = |a: u16, b: u16| i32::from(a.wrapping_sub(b).min(b.wrapping_sub(a))) > SAME_STEPS;
+    (0..3).any(|axis| {
+        apart(applied.position[axis], now.position[axis])
+            || turned(applied.orientation[axis], now.orientation[axis])
+            || apart(
+                i32::from(applied.velocity[axis]),
+                i32::from(now.velocity[axis]),
+            )
+    })
 }
 
 pub(crate) fn place(world: &mut World, id: InstanceId, state: &PartState) {

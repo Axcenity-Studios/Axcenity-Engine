@@ -1550,6 +1550,7 @@ impl EditorApp {
                                 .map(|play| play.prompts())
                                 .unwrap_or_default(),
                             menu_open: self.play.as_ref().is_some_and(|play| play.menu_open()),
+                            cutscene: self.play.as_ref().is_some_and(|play| play.cutscene()),
                             click_cursor: self.play.as_ref().and_then(|play| play.click_cursor()),
                             console: std::mem::take(&mut console),
                             light_cones: self.light_cones,
