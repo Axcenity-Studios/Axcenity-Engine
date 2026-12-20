@@ -122,6 +122,10 @@ pub(crate) struct Progressive {
     remaining: usize,
 }
 
+/// A support piece by its index, its middle, the radius of a ball round
+/// it and its height (`Progressive::support_balls`).
+pub(crate) type SupportBall = (usize, Vec3, f32, f32);
+
 /// What one hit or step did.
 #[derive(Default)]
 pub(crate) struct Outcome {
@@ -192,6 +196,7 @@ impl Progressive {
         {
             let holders = crate::held::Holders::near(world, to_vec3(at), to_vec3(size).length());
             let own = [layout.part];
+            let mut beside = Vec::new();
             for (index, (_, center, size)) in layout.placed.iter().enumerate() {
                 let radius = size.length() * 0.5;
                 if supports[index]
@@ -199,6 +204,20 @@ impl Progressive {
                     && !holders.hold_from_below(*center, radius, size.y.abs(), &own)
                 {
                     supports[index] = false;
+                    if holders.hold_beside(*center, radius, size.y.abs(), &own) {
+                        beside.push(index);
+                    }
+                }
+            }
+            // A part with nothing under it is held by what it's fixed
+            // between: a lintel over a door by the wall on each side of it,
+            // a rail by its posts. Until 2026-12-20 such a part had no
+            // supports at all, so no blast took them away: a blast blew a
+            // plank shed's walls out and its lintel stayed in the air,
+            // holding up the roof (the showcase's re-shoot).
+            if !supports.contains(&true) {
+                for index in beside {
+                    supports[index] = true;
                 }
             }
         }
@@ -426,10 +445,7 @@ impl Progressive {
     /// the radius of a ball round it: what they rest on is looked for
     /// within that ([`crate::held`]). Also the part and its pieces, which
     /// don't hold themselves up.
-    pub(crate) fn support_balls(
-        &self,
-        world: &World,
-    ) -> (Vec<(usize, Vec3, f32)>, Vec<InstanceId>) {
+    pub(crate) fn support_balls(&self, world: &World) -> (Vec<SupportBall>, Vec<InstanceId>) {
         let mut own = vec![self.layout.part];
         let balls = match &self.split {
             None => self
@@ -438,7 +454,9 @@ impl Progressive {
                 .iter()
                 .enumerate()
                 .filter(|(index, _)| self.supports[*index])
-                .map(|(index, (_, center, size))| (index, *center, size.length() * 0.5))
+                .map(|(index, (_, center, size))| {
+                    (index, *center, size.length() * 0.5, size.y.abs())
+                })
                 .collect(),
             Some(split) => {
                 own.push(split.model);
@@ -452,7 +470,12 @@ impl Progressive {
                         let instance = world.get((*piece)?)?;
                         let vector = |name| instance.property(name).and_then(Value::as_vector3);
                         let size = to_vec3(vector("Size")?);
-                        Some((index, to_vec3(vector("Position")?), size.length() * 0.5))
+                        Some((
+                            index,
+                            to_vec3(vector("Position")?),
+                            size.length() * 0.5,
+                            size.y.abs(),
+                        ))
                     })
                     .collect()
             }

@@ -77,8 +77,8 @@ impl Physics {
             let (balls, own) = state.support_balls(world);
             let resting: Vec<usize> = balls
                 .into_iter()
-                .filter(|&(_, at, size)| holders.hold(at, size, &own))
-                .map(|(index, _, _)| index)
+                .filter(|&(_, at, size, height)| holders.hold_up(at, size, height, &own))
+                .map(|(index, ..)| index)
                 .collect();
             if !resting.is_empty() {
                 watched.push((fracture, resting));
@@ -167,10 +167,9 @@ impl Physics {
                     .iter()
                     .copied()
                     .filter(|index| {
-                        balls
-                            .iter()
-                            .find(|(at, _, _)| at == index)
-                            .is_none_or(|&(_, at, size)| !holders.hold(at, size, &own))
+                        balls.iter().find(|(at, ..)| at == index).is_none_or(
+                            |&(_, at, size, height)| !holders.hold_up(at, size, height, &own),
+                        )
                     })
                     .collect();
                 if lost.is_empty() {
