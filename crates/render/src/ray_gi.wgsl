@@ -161,6 +161,32 @@ fn gi_blocked(origin: vec3<f32>, direction: vec3<f32>, distance: f32) -> bool {
     return gi_trace(origin, direction, distance, GI_MASK_CASTERS, true).found;
 }
 
+// How much of what a ray hit at `position` (facing `n`) lies under snow,
+// 0 to 1 (2026-12-20, Paul's showcase review: snow's ambient light). The
+// surfaces' colours (`gi_surfaces`) are the items' own, so a snowed-over
+// yard bounced the dark ground's light and everything round the snow was
+// lit as if there were none: at night the snow was bright and the walls
+// and trunks by it black. As the scene lays snow (`snow_cap`'s slope, the
+// cover's easing, the Climate's open share and the weather boxes), on
+// what faces up and has open sky over it (one ray straight up, only when
+// there's snow to find). With hardware rays `n` is the way back along the
+// ray (they give no normals), so ground seen from above counts as facing
+// up; walls and ceilings don't.
+const GI_SNOW_UP: vec2<f32> = vec2<f32>(0.45, 0.8);
+fn gi_snow(position: vec3<f32>, n: vec3<f32>, lift: vec3<f32>) -> f32 {
+    let cover = frame.weather.y;
+    if cover <= 0.0 {
+        return 0.0;
+    }
+    let shares = weather_boxed(weather_open_shares(1.0, 0.0), position);
+    let snow = smoothstep(GI_SNOW_UP.x, GI_SNOW_UP.y, n.y) * smoothstep(0.2, 0.9, cover)
+        * clamp(shares.y, 0.0, 1.0);
+    if snow <= 0.001 || gi_blocked(position + lift, vec3<f32>(0.0, 1.0, 0.0), 1e6) {
+        return 0.0;
+    }
+    return snow;
+}
+
 // How much sunlight reaches `position` by the shadow maps (four filtered
 // comparisons in the nearest cascade covering it, as `soft_sun_visibility`
 // does), or -1 where they don't cover it (or fade out toward their reach).
@@ -330,6 +356,9 @@ fn gi_ray_light(origin: vec3<f32>, direction: vec3<f32>, kept: ptr<function, vec
     let n = select(hit.normal, -hit.normal, dot(hit.normal, direction) > 0.0);
     let position = origin + direction * hit.t;
     let lift = n * gi.settings.z;
+    // Lying snow is what the light bounces off there, not the ground under
+    // it (kept with the hit, so relit rays see it too).
+    let surface_color = mix(color.rgb, SNOW_COLOR, gi_snow(position, n, lift));
     // The sun, if it reaches: by the shadow maps where they cover the hit,
     // otherwise by a ray (tested only on the side it lights).
     let sun_n = gi_sun_side(n, through);
@@ -369,8 +398,8 @@ fn gi_ray_light(origin: vec3<f32>, direction: vec3<f32>, kept: ptr<function, vec
         lamps |= 1u << i;
         kept_lamps |= gi_lamp_bit(i);
     }
-    *kept = gi_keep(hit.t, n, color.rgb, glow, flags, kept_lamps);
-    let bounced = min(glow + gi_light_at(position, n, color.rgb, sun, lamps, through),
+    *kept = gi_keep(hit.t, n, surface_color, glow, flags, kept_lamps);
+    let bounced = min(glow + gi_light_at(position, n, surface_color, sun, lamps, through),
         vec3<f32>(GI_MAX_RADIANCE));
     return vec4<f32>(bounced, 0.0);
 }
