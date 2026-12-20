@@ -48,6 +48,9 @@ pub struct SurfaceHit {
     /// sky-visibility rays pass on through it), and snow drifts against its
     /// trunk.
     pub plant: Option<Vector3>,
+    /// The part or terrain hit, when the host knows it: what a wheel rolls
+    /// over throws up dust, mud or spray by its material.
+    pub part: Option<InstanceId>,
 }
 
 /// What colliding particles land on: given the part to pass by (the

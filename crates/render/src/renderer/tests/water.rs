@@ -696,3 +696,61 @@ fn a_rebuilt_water_mesh_draws_immediately_with_background_uploads() {
         "rebuilt painted water must draw on the very first frame (no flicker): dry {dry:?}, wet {wet:?}"
     );
 }
+
+/// Rings spreading from what moves through the water (2026-12-20) shape
+/// and foam the surface round them, and only there; a ring that's over is
+/// gone.
+#[test]
+fn rings_on_the_water_ripple_and_foam_its_surface_round_where_they_started() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    renderer.set_graphics(&graphics(Quality::Medium));
+    // Seen from above (at a glancing angle a pixel spans more than the
+    // rings' waves, and they fade as the waves' own do), with the sun
+    // where the still water mirrors it at the rings' middle.
+    let mut calm = open_water(true, false);
+    calm.camera = Camera {
+        position: Vec3::new(0.0, 8.0, 2.0),
+        look_at: Vec3::new(0.0, 0.0, -4.0),
+        fov_y_degrees: 60.0,
+    };
+    calm.sun.direction = Vec3::new(0.0, 0.8, -0.6);
+    calm.sun.intensity = 3.0;
+    let with = |age: f32| {
+        let mut list = calm.clone();
+        list.water_ripples.push(crate::WaterRipple {
+            center: Vec3::new(0.0, 0.0, -4.0),
+            age,
+            height: 0.1,
+            size: 3.0,
+        });
+        list
+    };
+    renderer.render(&calm).unwrap();
+    let still = renderer.read_pixels();
+    let all = 0..SIZE as usize;
+    for (age, least) in [(0.25, 300), (0.8, 200)] {
+        renderer.render(&with(age)).unwrap();
+        let rippled = renderer.read_pixels();
+        let changed = changed_pixels(&still, &rippled, all.clone());
+        assert!(changed > least, "{changed} pixels changed {age} s in");
+        // Far from it nothing does.
+        for far in [Vec3::new(0.0, 0.0, -11.0), Vec3::new(-4.5, 0.0, -10.0)] {
+            let far = on_screen(&calm, far);
+            assert!(far.x >= 0.0 && far.x < SIZE as f32 && far.y >= 0.0 && far.y < SIZE as f32);
+            assert_eq!(
+                pixel(&still, far),
+                pixel(&rippled, far),
+                "far from it at {far}"
+            );
+        }
+    }
+    // Past its life it's left out.
+    renderer
+        .render(&with(crate::WATER_RIPPLE_LIFE + 0.1))
+        .unwrap();
+    assert_eq!(renderer.read_pixels(), still);
+}

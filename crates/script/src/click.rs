@@ -72,12 +72,13 @@ impl Clicks {
         world: &World,
         assets: &Assets,
         input: &PromptInput,
+        holder: Option<InstanceId>,
         ray: Option<Ray>,
     ) -> Vec<Fired> {
         // With no detector the ray can't find one, so don't cast it.
         let hovered = ray
             .filter(|_| any_detector(world))
-            .and_then(|ray| self.pointed(world, assets, ray));
+            .and_then(|ray| self.pointed(world, assets, holder, ray));
         let mut fired = Vec::new();
         if hovered != self.hovered {
             if let Some(old) = self.hovered.filter(|&id| world.contains(id)) {
@@ -106,8 +107,14 @@ impl Clicks {
     }
 
     /// The detector `ray` points at within its reach, if any.
-    fn pointed(&self, world: &World, assets: &Assets, ray: Ray) -> Option<InstanceId> {
-        let viewer = Viewer::find(world, Some(to_vec3(ray.origin)))?;
+    fn pointed(
+        &self,
+        world: &World,
+        assets: &Assets,
+        holder: Option<InstanceId>,
+        ray: Ray,
+    ) -> Option<InstanceId> {
+        let viewer = Viewer::of(world, holder, Some(to_vec3(ray.origin)))?;
         let direction = to_vec3(ray.direction).normalize_or_zero() * REACH;
         let hit = axcenity_physics::cast_ray_excluding(
             world,

@@ -152,6 +152,8 @@ pub fn build_draw_list_posed(
         weather: crate::weather::settled(world),
         weather_field: None,
         weather_boxes: crate::weather::weather_boxes(world),
+        // A host's particles add the rings on water (`Particles::draw`).
+        water_ripples: Vec::new(),
         season: crate::season::season_of(world),
         wind: crate::particles::global_wind(world),
         camera,

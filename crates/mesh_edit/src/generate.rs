@@ -418,21 +418,50 @@ pub(crate) fn model_materials(model: &Model, folder: &Path) -> Vec<GlbMaterial> 
 }
 
 /// The inside of the cuts: `material`'s preset in the color of the first
-/// look (the part's color).
-fn interior_material(material: Material, looks: &[GlbMaterial]) -> GlbMaterial {
+/// look (the part's color), as a fresh break shows it (Paul's showcase
+/// review, 2026-12-20: fresher fracture interiors). Until then the inside
+/// was the outside's colour exactly, so a broken wall's insides read as
+/// more of its face.
+pub(crate) fn interior_material(material: Material, looks: &[GlbMaterial]) -> GlbMaterial {
     let preset = material.preset();
     let [r, g, b, _] = looks.first().map_or([1.0; 4], |look| look.base_color);
+    let (color, roughness) = fresh_break(material, [r, g, b], preset.roughness as f32);
+    let [r, g, b] = color;
     GlbMaterial {
         name: format!("Interior {}", material.as_str()),
         base_color: [r, g, b, preset.opacity],
         metallic: preset.metalness as f32,
-        roughness: preset.roughness as f32,
+        roughness,
         emissive: if preset.glows { [r, g, b] } else { [0.0; 3] },
         blend: preset.opacity < 1.0,
         base_color_texture: None,
         surface: crate::group::has_built_in_texture(material).then(|| material.as_str().to_owned()),
         uv_scale: 1.0,
     }
+}
+
+/// How a fresh break of `material` looks against its face of `color`
+/// (linear) and `roughness`: stone and concrete break paler and drier (the
+/// face is weathered and dirty, the inside isn't), brick a little brighter,
+/// wood pale and raw across the grain, metal brighter and shinier (bare
+/// metal under paint or rust). Glass, ice, neon and the rest break as they
+/// are.
+fn fresh_break(material: Material, color: [f32; 3], roughness: f32) -> ([f32; 3], f32) {
+    // Toward this colour (as people pick it, sRGB) by this much, and the
+    // roughness that far toward this.
+    let (toward, by, rough) = match material {
+        Material::Concrete | Material::Slate | Material::Granite => {
+            ([0.78, 0.77, 0.74], 0.35, 0.95)
+        }
+        Material::Marble => ([0.92, 0.91, 0.88], 0.3, 0.7),
+        Material::Brick => ([0.74, 0.42, 0.3], 0.3, 0.95),
+        Material::Wood | Material::WoodPlanks => ([0.86, 0.72, 0.5], 0.45, 0.85),
+        Material::Metal => ([0.78, 0.78, 0.8], 0.4, 0.3),
+        _ => return (color, roughness),
+    };
+    let toward = toward.map(srgb_to_linear);
+    let mixed = [0, 1, 2].map(|i| color[i] + (toward[i] - color[i]) * by);
+    (mixed, roughness + (rough - roughness) * by)
 }
 
 /// Where the pieces go: `pieces_id` again if it's a `.glb` in the project,

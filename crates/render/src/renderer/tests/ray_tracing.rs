@@ -2189,6 +2189,64 @@ mod global_illumination {
         renderer
     }
 
+    /// The volume's probes' light from below (band 0 less band 1's Y
+    /// coefficient), summed over them and the three colours, after 48
+    /// frames of software ray traced GI over `world` from dark.
+    fn light_from_below(device: &wgpu::Device, queue: &wgpu::Queue, world: &DrawList) -> f32 {
+        let mut renderer = TextureRenderer::new(device, queue, 64, 64);
+        renderer.set_graphics(&traced(RayTracedGlobalIllumination::Medium));
+        for _ in 0..48 {
+            renderer.render(world).unwrap();
+        }
+        probes_held(&renderer)
+            .iter()
+            .map(|[c0, c1, _, _]| (0..3).map(|i| c0[i] - c1[i]).sum::<f32>())
+            .sum()
+    }
+
+    /// Snow lying on a dark yard bounces the sun's light up as snow does,
+    /// not as the dark ground under it; under a roof it lies on nothing.
+    #[test]
+    fn traced_in_software_lying_snow_bounces_light_and_none_under_a_roof() {
+        let Some((device, queue)) = test_device() else {
+            return skipped();
+        };
+        // A dark floor and the sun from -X, not too high.
+        let mut bare = yard(Vec3::new(-1.0, 0.5, 0.1));
+        bare.items = vec![block(
+            Vec3::new(0.0, -0.25, 0.0),
+            Vec3::new(20.0, 0.5, 20.0),
+            [0.08, 0.08, 0.08],
+        )];
+        let bare = with_volume(&bare, vec![[[0.0; 3]; 4]; PROBES as usize]);
+        let mut snowed = bare.clone();
+        snowed.weather.snow = 1.0;
+        let (dark, white) = (
+            light_from_below(&device, &queue, &bare),
+            light_from_below(&device, &queue, &snowed),
+        );
+        assert!(white > dark * 3.0, "snow {white}, bare {dark}");
+        // A roof 4 units over the whole yard: the sun still reaches under
+        // it from the side (the floor's -X fifth), but nothing lies there.
+        let roofed = |list: &DrawList| {
+            let mut list = list.clone();
+            list.items.push(block(
+                Vec3::new(0.0, 4.1, 0.0),
+                Vec3::new(20.0, 0.2, 20.0),
+                [0.08, 0.08, 0.08],
+            ));
+            list
+        };
+        let (dark, white) = (
+            light_from_below(&device, &queue, &roofed(&bare)),
+            light_from_below(&device, &queue, &roofed(&snowed)),
+        );
+        assert!(
+            (white - dark).abs() < dark * 0.15 + 1e-3,
+            "roofed: snow {white}, bare {dark}"
+        );
+    }
+
     /// A grey floor under a roof of leaves (a green cut-out card with no
     /// holes, letting `through` of the light behind it through), the sun
     /// high over it, with the volume's probes under the roof starting dark.

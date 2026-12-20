@@ -239,6 +239,13 @@ pub(super) struct FrameUniform {
     /// to an entry: x its first entry, y 1 while there is one (lighting.wgsl's
     /// `wind_open`), then unused.
     pub(super) wind_shelter: [f32; 4],
+    /// x: how many of `water_ripples` are drawn, then unused.
+    pub(super) water_ripple_count: [f32; 4],
+    /// The rings spreading on water (`DrawList::water_ripples`), two
+    /// entries each: xyz where it started and w its age in seconds, then x
+    /// its first crest's height and y its size (water.wgsl's
+    /// `water_ripples`).
+    pub(super) water_ripples: [[f32; 4]; 2 * crate::MAX_WATER_RIPPLES],
 }
 
 /// One weather box. Must match `WeatherBox` in lighting.wgsl.

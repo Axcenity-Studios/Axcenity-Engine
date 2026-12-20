@@ -40,12 +40,18 @@ use crate::draw_list::image_texture;
 use crate::weather::WeatherState;
 
 #[cfg(test)]
+mod break_tests;
+mod breaks;
+#[cfg(test)]
 mod collision_tests;
 mod collisions;
 mod presets;
 #[cfg(test)]
 mod splash_tests;
 mod splashes;
+#[cfg(test)]
+mod wheel_tests;
+mod wheels;
 
 use collisions::{EmitOn, Event, Landing, Sub, events_on, is_sub, subs_of};
 pub use collisions::{MAX_SURFACE_RAYS, SurfaceHit, Surfaces};
@@ -373,6 +379,10 @@ pub struct Particles {
     next_key: u64,
     /// What drops into water, or leaps out, splashes (AP1e).
     splashes: splashes::Splashes,
+    /// What cars' wheels throw up off the ground: dust, powder, spray, mud.
+    wheels: wheels::WheelSpray,
+    /// Dust and chips from Fracture pieces as they come loose.
+    breaks: breaks::BreakDust,
 }
 
 impl Default for Particles {
@@ -390,14 +400,20 @@ impl Particles {
             gpu: false,
             next_key: 1,
             splashes: splashes::Splashes::default(),
+            wheels: wheels::WheelSpray::default(),
+            breaks: breaks::BreakDust::default(),
         }
     }
 
-    /// Whether what drops into water (or leaps out) splashes: on at first,
-    /// for a game; off for a world being edited, where a part dragged into
-    /// water isn't a dive.
+    /// Whether what drops into water (or leaps out) splashes, cars' wheels
+    /// throw up dust and spray, and breaking throws up dust and chips: on at
+    /// first, for a game; off for a
+    /// world being edited, where a part dragged into water isn't a dive and
+    /// a car dragged over sand isn't driven.
     pub fn set_splashes(&mut self, on: bool) {
         self.splashes.set_on(on);
+        self.wheels.set_on(on);
+        self.breaks.set_on(on);
     }
 
     /// Lets emitters with many particles move them on the GPU: true where
@@ -420,6 +436,8 @@ impl Particles {
         self.emitters.clear();
         self.weather.reset();
         self.splashes.clear();
+        self.wheels.clear();
+        self.breaks.clear();
     }
 
     /// How many particles are out. For those on the GPU, which aren't
@@ -430,6 +448,8 @@ impl Particles {
             .map(|e| e.particles.len() + e.gpu.as_ref().map_or(0, GpuEmitter::alive))
             .sum::<usize>()
             + self.splashes.count()
+            + self.wheels.count()
+            + self.breaks.count()
     }
 
     /// How many emitters move their particles on the GPU.
@@ -442,6 +462,7 @@ impl Particles {
     /// is easing. Hosts keep drawing frames then.
     pub fn is_active(&self, world: &World) -> bool {
         self.count() > 0
+            || self.splashes.ring_count() > 0
             || emitters(world).any(|(_, instance)| Settings::read(instance).enabled)
             || self.weather.is_active(world)
     }
@@ -565,6 +586,8 @@ impl Particles {
         self.weather
             .update(world, seconds, &mut self.random, surfaces);
         self.splashes.update(world, seconds);
+        self.wheels.update(world, seconds, surfaces);
+        self.breaks.update(world, seconds);
         let live: Vec<Live> = emitters(world)
             .map(|(id, instance)| {
                 let subs = subs_of(world, instance);
@@ -737,6 +760,7 @@ impl Particles {
     /// [`DrawList::particle_emitters`].
     pub fn draw(&self, list: &mut DrawList, world: &World, assets: &Assets) {
         list.sprites.extend(self.sprites(world, assets));
+        list.water_ripples.extend(self.splashes.ripples());
         for (&id, state) in &self.emitters {
             let (Some(gpu), Some(instance)) = (&state.gpu, world.get(id)) else {
                 continue;
@@ -766,6 +790,8 @@ impl Particles {
     pub fn sprites(&self, world: &World, assets: &Assets) -> Vec<Sprite> {
         let mut sprites = Vec::with_capacity(self.count());
         sprites.extend(self.splashes.sprites());
+        sprites.extend(self.wheels.sprites());
+        sprites.extend(self.breaks.sprites());
         for (&id, state) in &self.emitters {
             let Some(instance) = world.get(id) else {
                 continue;

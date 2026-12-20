@@ -36,6 +36,11 @@ pub struct DrawList {
     /// where two overlap the later one wins. At most [`MAX_WEATHER_BOXES`]
     /// are drawn: the nearest to the camera.
     pub weather_boxes: Vec<WeatherBox>,
+    /// Rings spreading on water from what moves through its surface (a
+    /// wading character's legs, a boat, a dropped crate): water surfaces
+    /// ripple and foam with them. At most [`MAX_WATER_RIPPLES`] are drawn:
+    /// the nearest to the camera.
+    pub water_ripples: Vec<WaterRipple>,
     /// The time of year (Lighting's `Season`): leaves turn and fall, and
     /// low plants and grass dry. The default is high summer, which changes
     /// nothing.
@@ -1864,6 +1869,29 @@ impl PartialEq for WeatherPrintCells {
         self.key == other.key && self.version == other.version
     }
 }
+
+/// The most [`WaterRipple`]s drawn at once. Must match `MAX_WATER_RIPPLES`
+/// in lighting.wgsl.
+pub const MAX_WATER_RIPPLES: usize = 48;
+
+/// A ring spreading on water from where something moved through its
+/// surface, `age` seconds ago (water.wgsl's `water_ripples`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WaterRipple {
+    /// Where it started, on the water's surface.
+    pub center: Vec3,
+    /// Seconds since it started; gone after [`WATER_RIPPLE_LIFE`].
+    pub age: f32,
+    /// How high its first crest is, in units (a few hundredths for a
+    /// wading leg, a tenth or more for a boat).
+    pub height: f32,
+    /// How wide what made it is at the waterline, in units: a wider thing
+    /// starts a wider ring with longer waves.
+    pub size: f32,
+}
+
+/// How long a [`WaterRipple`] lasts, in seconds.
+pub const WATER_RIPPLE_LIFE: f32 = 3.0;
 
 /// The most [`WeatherBox`]es drawn at once. Must match `MAX_WEATHER_BOXES`
 /// in lighting.wgsl.

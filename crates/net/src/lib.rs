@@ -157,6 +157,8 @@ mod object_script_tests;
 #[cfg(test)]
 mod predict_tests;
 #[cfg(test)]
+mod prompt_sync_tests;
+#[cfg(test)]
 mod pushing_tests;
 #[cfg(test)]
 mod rejoin_tests;

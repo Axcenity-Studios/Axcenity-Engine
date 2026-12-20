@@ -151,7 +151,7 @@ pub(crate) fn position(world: &World, id: InstanceId) -> Option<Vector3> {
     world.get(id)?.property("Position")?.as_vector3()
 }
 
-fn device(world: World, scripts: ScriptRuntime, network: Network) -> Device {
+pub(crate) fn device(world: World, scripts: ScriptRuntime, network: Network) -> Device {
     Device {
         world,
         scripts,

@@ -170,6 +170,7 @@ pub(super) fn frame_uniform(
 
     let [rain, snowfall, ..] = precipitation_uniform(&list.weather);
     let (weather_boxes, weather_box_count) = weather_boxes_uniform(list, camera.position);
+    let (water_ripples, water_ripple_count) = water_ripples_uniform(list, camera.position);
 
     FrameUniform {
         view_proj: view_proj.to_cols_array_2d(),
@@ -253,7 +254,45 @@ pub(super) fn frame_uniform(
         screen_gi: [0.0; 4],
         climate: climate_uniform(&list.weather, &list.season),
         wind_shelter: [0.0; 4],
+        water_ripple_count: [water_ripple_count as f32, 0.0, 0.0, 0.0],
+        water_ripples,
     }
+}
+
+/// The rings on water as `Frame::water_ripples` holds them, and how many:
+/// the [`crate::MAX_WATER_RIPPLES`] nearest `camera`, leaving out any that
+/// are over, too faint or not finite.
+fn water_ripples_uniform(
+    list: &DrawList,
+    camera: Vec3,
+) -> ([[f32; 4]; 2 * crate::MAX_WATER_RIPPLES], usize) {
+    let mut out = [[0.0; 4]; 2 * crate::MAX_WATER_RIPPLES];
+    let mut ripples: Vec<&crate::WaterRipple> = list
+        .water_ripples
+        .iter()
+        .filter(|r| {
+            r.center.is_finite()
+                && r.age.is_finite()
+                && (0.0..crate::WATER_RIPPLE_LIFE).contains(&r.age)
+                && r.height.is_finite()
+                && r.height > 0.0
+                && r.size.is_finite()
+                && r.size > 0.0
+        })
+        .collect();
+    if ripples.len() > crate::MAX_WATER_RIPPLES {
+        ripples.sort_by(|a, b| {
+            a.center
+                .distance_squared(camera)
+                .total_cmp(&b.center.distance_squared(camera))
+        });
+        ripples.truncate(crate::MAX_WATER_RIPPLES);
+    }
+    for (i, ripple) in ripples.iter().enumerate() {
+        out[2 * i] = ripple.center.extend(ripple.age).to_array();
+        out[2 * i + 1] = [ripple.height, ripple.size, 0.0, 0.0];
+    }
+    (out, ripples.len())
 }
 
 /// How much of the snow a crown in leaf keeps off the ground (the
