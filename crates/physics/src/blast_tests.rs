@@ -173,3 +173,77 @@ fn a_blast_with_no_reach_or_force_does_nothing() {
     assert!(physics.take_shattered().is_empty());
     assert!(!physics.progressive.contains_key(&fracture));
 }
+
+/// A 9 × 1 × 3 roof on two 1 × 6 × 1 brick posts, every part a
+/// Progressive Fracture (posts 12 pieces, roof 12), on the floor.
+fn shed(name: &str) -> (World, Physics, [InstanceId; 3]) {
+    let folder = project(name);
+    let mut world = World::new();
+    anchored_part(&mut world, "Floor", v(0.0, -0.5, 0.0), v(80.0, 1.0, 80.0));
+    let left = anchored_part(&mut world, "Left", v(-4.0, 3.0, 0.0), v(1.0, 6.0, 1.0));
+    let right = anchored_part(&mut world, "Right", v(4.0, 3.0, 0.0), v(1.0, 6.0, 1.0));
+    let roof = anchored_part(&mut world, "Roof", v(0.0, 6.5, 0.0), v(9.0, 1.0, 3.0));
+    let assets = Assets::new(&folder);
+    let mut fractures = [left, right, roof].map(|part| {
+        set(
+            &mut world,
+            part,
+            "Material",
+            Value::Material(Material::Brick),
+        );
+        part
+    });
+    for (slot, part) in fractures.iter_mut().zip([left, right, roof]) {
+        *slot = fracture(&mut world, &assets, &folder, part, 12.0, "Progressive", 0.0);
+        set(&mut world, *slot, "Strength", Value::Number(200.0));
+    }
+    let mut physics = Physics::with_assets(assets);
+    run(&mut physics, &mut world, 0.1);
+    (world, physics, fractures)
+}
+
+/// The middle height of what's left of a Fracture: its part, or its
+/// pieces still in the game.
+fn height_of(world: &World, physics: &Physics, fracture: InstanceId) -> f32 {
+    match physics.progressive.get(&fracture) {
+        Some(state) if state.is_split() => {
+            let ids: Vec<InstanceId> = state.piece_ids().into_iter().flatten().collect();
+            ids.iter().map(|&id| position(world, id).y).sum::<f32>() / ids.len().max(1) as f32
+        }
+        _ => {
+            let part = world.get(fracture).unwrap().parent().unwrap();
+            position(world, part).y
+        }
+    }
+}
+
+/// What rested on what a blast broke away falls: a blast low between a
+/// shed's posts, out of the roof's reach, takes the posts out, and the
+/// roof that rested on them comes down (it hung in the air before
+/// 2026-12-20). A blast that leaves the posts standing leaves the roof.
+#[test]
+fn a_roof_falls_when_a_blast_takes_out_the_posts_it_rests_on() {
+    let (mut world, mut physics, [left, right, roof]) = shed("blast-shed");
+    let low = Vec3::new(0.0, 1.0, -1.5);
+    // Out of the roof's reach: its nearest point is 5.2 units off.
+    assert!(physics.blast(&mut world, to_vector3(low), 4.8, 200_000.0) >= 2);
+    run(&mut physics, &mut world, 1.5);
+    for post in [left, right] {
+        assert_eq!(standing(&physics, post), 0, "a post still stands");
+    }
+    assert_eq!(standing(&physics, roof), 0, "the roof's pieces still hang");
+    let fallen = height_of(&world, &physics, roof);
+    assert!(fallen < 3.0, "the roof came down to {fallen}");
+
+    // A small blast far from the posts breaks nothing they hold.
+    let (mut world, mut physics, [_, _, roof]) = shed("blast-shed-small");
+    physics.blast(
+        &mut world,
+        to_vector3(Vec3::new(0.0, 1.0, -1.5)),
+        1.5,
+        2_000.0,
+    );
+    run(&mut physics, &mut world, 1.0);
+    let kept = height_of(&world, &physics, roof);
+    assert!((kept - 6.5).abs() < 0.05, "the roof stayed at {kept}");
+}

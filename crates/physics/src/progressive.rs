@@ -179,6 +179,26 @@ impl Progressive {
         for &piece in &graph.supports {
             supports[piece as usize] = true;
         }
+        // A support touching anchored parts only from the side or above
+        // rests on nothing (`crate::held`).
+        if let Some(part) = world.get(layout.part)
+            && let (Some(at), Some(size)) = (
+                part.property("Position").and_then(Value::as_vector3),
+                part.property("Size").and_then(Value::as_vector3),
+            )
+        {
+            let holders = crate::held::Holders::near(world, to_vec3(at), to_vec3(size).length());
+            let own = [layout.part];
+            for (index, (_, center, size)) in layout.placed.iter().enumerate() {
+                let radius = size.length() * 0.5;
+                if supports[index]
+                    && holders.hold(*center, radius, &own)
+                    && !holders.hold_from_below(*center, radius, size.y.abs(), &own)
+                {
+                    supports[index] = false;
+                }
+            }
+        }
         let anchored_part = world
             .get(layout.part)?
             .property("Anchored")
@@ -388,6 +408,73 @@ impl Progressive {
                 .and_then(Value::as_vector3)
                 .map_or(Vec3::ZERO, to_vec3);
             if !self.break_part(world, velocity) {
+                return outcome;
+            }
+            outcome.first_break = true;
+        }
+        self.settle(world, None);
+        outcome.changed = true;
+        outcome
+    }
+
+    /// The supports still standing, each with its middle in the world and
+    /// the radius of a ball round it: what they rest on is looked for
+    /// within that ([`crate::held`]). Also the part and its pieces, which
+    /// don't hold themselves up.
+    pub(crate) fn support_balls(
+        &self,
+        world: &World,
+    ) -> (Vec<(usize, Vec3, f32)>, Vec<InstanceId>) {
+        let mut own = vec![self.layout.part];
+        let balls = match &self.split {
+            None => self
+                .layout
+                .placed
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| self.supports[*index])
+                .map(|(index, (_, center, size))| (index, *center, size.length() * 0.5))
+                .collect(),
+            Some(split) => {
+                own.push(split.model);
+                own.extend(split.pieces.iter().flatten());
+                split
+                    .pieces
+                    .iter()
+                    .enumerate()
+                    .filter(|(index, _)| self.supports[*index] && split.anchored[*index])
+                    .filter_map(|(index, piece)| {
+                        let instance = world.get((*piece)?)?;
+                        let vector = |name| instance.property(name).and_then(Value::as_vector3);
+                        let size = to_vec3(vector("Size")?);
+                        Some((index, to_vec3(vector("Position")?), size.length() * 0.5))
+                    })
+                    .collect()
+            }
+        };
+        (balls, own)
+    }
+
+    /// The supports `lost` rest on nothing any more (what they stood on
+    /// broke away or fell): they hold nothing up. The part breaks into its
+    /// pieces if it hadn't, and whatever no longer holds falls, as it was,
+    /// not thrown (within the step's budget).
+    pub(crate) fn lose_supports(&mut self, world: &mut World, lost: &[usize]) -> Outcome {
+        let mut outcome = Outcome::default();
+        let mut any = false;
+        for &piece in lost {
+            if let Some(support) = self.supports.get_mut(piece)
+                && *support
+            {
+                *support = false;
+                any = true;
+            }
+        }
+        if !any {
+            return outcome;
+        }
+        if self.split.is_none() {
+            if !self.break_part(world, Vec3::ZERO) {
                 return outcome;
             }
             outcome.first_break = true;
