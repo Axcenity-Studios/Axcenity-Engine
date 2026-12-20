@@ -62,6 +62,16 @@ const GATHERED: f32 = 4.0;
 /// most [`MOST_TIPPED`] degrees.
 const SNOW_FALLS: f32 = 5.0;
 const MOST_TIPPED: f32 = 55.0;
+/// Under a roof the wind is calmer than in the open (the air in the room
+/// under it hardly moves, and a wall behind turns the wind aside): the
+/// snow that comes in under it is tipped this share of what it is in the
+/// open. And an overhang always keeps some of what would come in off
+/// (eddies at its edge carry it up and out): [`UNDER_ROOF_KEEPS`] of it.
+/// Until 2026-12-20 neither: a shallow porch under a high awning facing
+/// the wind took 70% to 90% of the open ground's snow, its door step
+/// looking as snowed on as the yard (the showcase's round 5 shoot).
+const UNDER_ROOF_CALM: f32 = 0.5;
+const UNDER_ROOF_KEEPS: f32 = 0.2;
 /// The wind has changed, for the drift, once the way the snow comes from
 /// has turned this far (its cosine): every cell is looked under again.
 const TURNED: f32 = 0.985;
@@ -183,7 +193,7 @@ impl RoofDrift {
         bottom_y: f32,
         wind: Vec3,
     ) {
-        let from = snow_comes_from(wind);
+        let from = snow_comes_from(wind, UNDER_ROOF_CALM);
         if from.dot(self.from) < TURNED {
             // The old drifts stay until each cell is looked under again.
             self.from = from;
@@ -291,21 +301,21 @@ impl RoofDrift {
                 .filter(|(hit, _)| hit.as_ref().is_none_or(|hit| hit.plant.is_some()))
                 .map(|(_, &(_, weight))| weight)
                 .sum();
-            self.code[index] = drift_code(share);
+            self.code[index] = drift_code(share * (1.0 - UNDER_ROOF_KEEPS));
         }
     }
 }
 
 /// The way the falling snow comes from in `wind` (a unit long, pointing
 /// up into it): straight up in still air, tipped toward where the wind blows
-/// from by its speed against the snow's fall.
-pub(super) fn snow_comes_from(wind: Vec3) -> Vec3 {
+/// from by its speed against the snow's fall, `calm` times as far.
+pub(super) fn snow_comes_from(wind: Vec3, calm: f32) -> Vec3 {
     let along = Vec3::new(wind.x, 0.0, wind.z);
     let speed = along.length();
     if speed < 1e-3 {
         return Vec3::Y;
     }
-    let tipped = (speed / SNOW_FALLS).atan().min(MOST_TIPPED.to_radians());
+    let tipped = (speed / SNOW_FALLS).atan().min(MOST_TIPPED.to_radians()) * calm;
     -along / speed * tipped.sin() + Vec3::Y * tipped.cos()
 }
 
