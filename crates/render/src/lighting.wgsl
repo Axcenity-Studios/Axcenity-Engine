@@ -1455,8 +1455,19 @@ fn shade(
     base_color: vec3<f32>, metalness: f32, roughness: f32, f0: vec3<f32>,
 ) -> vec3<f32> {
     let energy = specular_energy_at(f0, roughness, max(dot(n, v), 0.0001));
-    return shade_lobes(n, v, l, base_color, metalness, roughness, f0, energy);
+    let lit = shade_lobes(n, v, l, base_color, metalness, roughness, f0, energy);
+    if snow_sheen_share <= 0.0 {
+        return lit;
+    }
+    return lit + shade_specular(n, v, l, SNOW_SHEEN_ROUGHNESS, vec3<f32>(SNOW_SHEEN))
+        * snow_sheen_share;
 }
+
+// How much of the surface being lit is snow, for its broad second lobe
+// (`SNOW_SHEEN`), which `shade` adds to each light's: set by
+// `light_surface_low` and `light_ground` round their `shade_surface`, 0
+// everywhere else.
+var<private> snow_sheen_share: f32 = 0.0;
 
 // `shade` without its energy compensation, as the cloth model has it, so
 // garments draw as they were fitted.
@@ -1592,10 +1603,13 @@ fn light_surface_low(
     let weather = weathered_lying(world_position, geometric, pools, false, false, cavity, n,
         base_color, metalness, roughness);
     micro_open = filled_occlusion(micro_open, weather.filled);
-    return shade_surface(world_position, geometric, weather.normal, pixel, weather.base_color,
+    snow_sheen_share = weather.snow;
+    let lit = shade_surface(world_position, geometric, weather.normal, pixel, weather.base_color,
         weather.metalness, weather.roughness, filled_occlusion(occlusion, weather.filled),
         dielectric, solid, bumped)
         + snow_glow(weather.snow);
+    snow_sheen_share = 0.0;
+    return lit;
 }
 
 // Light goes into snow, is scattered about inside it and comes out again
@@ -1815,9 +1829,27 @@ const SNOW_GRAIN: f32 = 0.11;
 const SNOW_GRAIN_REACH: vec2<f32> = vec2<f32>(18.0, 55.0);
 // The share of the snow's grains that glint, how smooth a glinting grain
 // is, and the distances its glints fade out between.
-const SNOW_GLINTS: f32 = 0.035;
-const SNOW_GLINT_ROUGHNESS: f32 = 0.1;
-const SNOW_GLINT_REACH: vec2<f32> = vec2<f32>(30.0, 90.0);
+// Until 2026-12-20 a grain in 30 glinted, at 0.1, gone by 90 units: from
+// a street lamp the snow on Paul's night street sparkled hardly at all.
+const SNOW_GLINTS: f32 = 0.06;
+const SNOW_GLINT_ROUGHNESS: f32 = 0.16;
+const SNOW_GLINT_REACH: vec2<f32> = vec2<f32>(45.0, 140.0);
+// Snow's second, broad lobe: a soft sheen round each light's mirror
+// image, of this roughness and share of a lamp's or the sun's light
+// (`snow_sheen`). Light enters snow, scatters among the grains and comes
+// out mostly onward, so snow in a lamp's light shines softly toward it, a
+// glow the grains' matte lobe alone (`SNOW_ROUGHNESS`) doesn't give.
+const SNOW_SHEEN_ROUGHNESS: f32 = 0.42;
+const SNOW_SHEEN: f32 = 0.05;
+// The wind's broad swells in lying snow: their two sizes (units across),
+// how far they tip it (the tangent of the slope, at a thickness of 1),
+// and the distance (units) by which they've faded to `SNOW_SWELL_FAR` of
+// that. Unlike the grain they show however far off, so snow on a street
+// isn't a flat sheet past the grain's reach.
+const SNOW_SWELL_SIZE: vec2<f32> = vec2<f32>(9.0, 3.2);
+const SNOW_SWELL: f32 = 0.14;
+const SNOW_SWELL_REACH: f32 = 400.0;
+const SNOW_SWELL_FAR: f32 = 0.5;
 // How much darker the ground is under the thin, melting edge of snow.
 const SNOW_EDGE_DAMP: f32 = 0.6;
 // The cover over which the first snow comes in (`snow_lying`).
@@ -1828,6 +1860,26 @@ const SNOW_FIRST: f32 = 0.1;
 fn snow_grain(place: vec2<f32>) -> f32 {
     return 0.5 * cloud_noise2(place * 1.3) + 0.3 * cloud_noise2(place * 4.3 + 9.0)
         + 0.2 * cloud_noise2(place * 13.0 + 5.0);
+}
+
+// The height of the wind's swells in lying snow at `place`, about 0 to 1
+// (`SNOW_SWELL_SIZE`).
+fn snow_swell(place: vec2<f32>) -> f32 {
+    return 0.65 * cloud_noise2(place / SNOW_SWELL_SIZE.x + 17.0)
+        + 0.35 * cloud_noise2(place / SNOW_SWELL_SIZE.y + 29.0);
+}
+
+// How the swells tip lying snow at `place` `away` units from the camera:
+// the slope of their height, a tangent each way, at a thickness of 1.
+fn snow_swell_tilt(place: vec2<f32>, away: f32) -> vec2<f32> {
+    let apart = 0.4;
+    let here = snow_swell(place);
+    let slope = vec2<f32>(here - snow_swell(place + vec2<f32>(apart, 0.0)),
+        here - snow_swell(place + vec2<f32>(0.0, apart))) / apart;
+    // Height 1 over half the larger swell's size is a slope of about 0.2 at
+    // its steepest: scaled so the steepest tip is about `SNOW_SWELL`.
+    let shown = mix(1.0, SNOW_SWELL_FAR, smoothstep(0.0, SNOW_SWELL_REACH, away));
+    return slope * (SNOW_SWELL * SNOW_SWELL_SIZE.x * 0.5) * shown;
 }
 
 // How deep snow lies at `place` compared with its thickness: the wind
@@ -3227,10 +3279,13 @@ fn light_ground(
     let weather = weathered_lying(world_position, geometric, true, true, false, cavity, n,
         littered.rgb, metalness, littered.w);
     micro_open = filled_occlusion(micro_open, weather.filled);
-    return shade_surface(world_position, geometric, weather.normal, pixel, weather.base_color,
+    snow_sheen_share = weather.snow;
+    let lit = shade_surface(world_position, geometric, weather.normal, pixel, weather.base_color,
         weather.metalness, weather.roughness, filled_occlusion(occlusion, weather.filled), dielectric,
         true, false)
         + snow_glow(weather.snow);
+    snow_sheen_share = 0.0;
+    return lit;
 }
 
 // `weathered` for a surface on which rain and snow lie as on one facing
@@ -3379,6 +3434,8 @@ fn weathered_lying(
     var tilt = vec2<f32>(0.0);
     var hollow = 0.0;
     var snow_rough = mix(SNOW_ROUGHNESS, 0.45, footprint * 0.6);
+    // The wind's broad swells, at any distance (`snow_swell_tilt`).
+    tilt += snow_swell_tilt(place, away) * clamp(thickness, 0.3, 1.5);
     let grain_shown = 1.0 - smoothstep(SNOW_GRAIN_REACH.x, SNOW_GRAIN_REACH.y, away);
     if grain_shown > 0.0 {
         let here = snow_grain(place);
