@@ -240,11 +240,10 @@ impl HostIo for App {
             }
         }
         if let Some(change) = self.sim.scripts.take_graphics_change()
-            && self.fixed_graphics.is_none()
+            && let Some(capabilities) = self.renderer.as_ref().map(|r| *r.capabilities())
+            && let Some(settings) = self.script_graphics(change, &capabilities)
             && let Some(renderer) = &mut self.renderer
         {
-            let capabilities = *renderer.capabilities();
-            let settings = graphics::changed(self.data_folder.as_deref(), change, &capabilities);
             set_graphics(renderer, &settings);
         }
     }

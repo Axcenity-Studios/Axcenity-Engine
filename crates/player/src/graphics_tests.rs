@@ -334,3 +334,66 @@ fn a_gpu_that_cant_do_ultra_draws_hello_graphics_with_fallbacks_and_notes() {
         .collect();
     assert!(colors.len() > 8, "draws more than one color");
 }
+
+/// `--quality` or `--graphics` sets only where a run starts: a
+/// LocalScript's change is drawn but not saved over the machine's own
+/// `graphics.json`. A `--bench` run keeps its own settings, so its frames
+/// compare. Without either, the change is saved as before.
+#[test]
+fn a_scripts_graphics_change_is_drawn_under_quality_kept_out_of_a_bench_and_saved_otherwise() {
+    let data = std::env::temp_dir().join(format!(
+        "axcenity-player-script-graphics-{}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&data);
+    fs::create_dir_all(&data).unwrap();
+    let app = || {
+        let mut app = App::new(
+            World::new(),
+            axcenity_sim::script_runtime(),
+            Vec::new(),
+            Assets::new(&data),
+            Animators::new(),
+            FlyCamera::looking_at(START_CAMERA_POSITION, Vec3::ZERO),
+        );
+        app.data_folder = Some(data.clone());
+        app
+    };
+    let capabilities = Capabilities::default();
+    let change = GraphicsSettings {
+        shadow_quality: Some(ShadowQuality::Off),
+        ..GraphicsSettings::preset(Quality::High)
+    };
+
+    let mut fixed = app();
+    fixed.fixed_graphics = Some(GraphicsSettings::preset(Quality::Low));
+    let drawn = fixed
+        .script_graphics(change.clone(), &capabilities)
+        .unwrap();
+    assert_eq!(drawn.shadow_quality, Some(ShadowQuality::Off));
+    assert_eq!(drawn.quality, Quality::High);
+    assert!(
+        crate::graphics::load(&data).is_none(),
+        "saved under --quality"
+    );
+
+    let mut bench = app();
+    bench.fixed_graphics = Some(GraphicsSettings::preset(Quality::Ultra));
+    bench.bench = Some(BenchRun::new(BenchRun::DEFAULT_WARM_UP, 10));
+    assert!(
+        bench
+            .script_graphics(change.clone(), &capabilities)
+            .is_none()
+    );
+    assert!(
+        crate::graphics::load(&data).is_none(),
+        "saved under --bench"
+    );
+
+    let mut plain = app();
+    let drawn = plain.script_graphics(change, &capabilities).unwrap();
+    assert_eq!(drawn.shadow_quality, Some(ShadowQuality::Off));
+    let saved = crate::graphics::load(&data).unwrap();
+    assert_eq!(saved.shadow_quality, Some(ShadowQuality::Off));
+    fs::remove_dir_all(&data).unwrap();
+}

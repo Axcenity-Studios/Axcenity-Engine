@@ -268,7 +268,7 @@ pub fn run(launch: Launch) -> Result<()> {
         }
         None => None,
     };
-    // `--quality` or `--graphics` hold the run to their settings.
+    // `--quality` or `--graphics` set the settings the run starts with.
     let fixed_graphics = arguments.fixed_graphics()?;
     let watcher = arguments.watched_folder().map(watch::start);
     // A project folder is a development run; a `.axgame` file (or one
@@ -1132,9 +1132,13 @@ struct App {
     bench_counts: Option<String>,
     /// `--size`: the window's size in physical pixels.
     window_size: Option<(u32, u32)>,
-    /// `--quality` or `--graphics`: the settings drawn with for this run,
-    /// whatever `graphics.json` or a LocalScript says.
+    /// `--quality` or `--graphics`: the settings this run starts with,
+    /// whatever `graphics.json` says. A LocalScript can still change them
+    /// (not saved), except in a `--bench` run.
     fixed_graphics: Option<GraphicsSettings>,
+    /// The log has said once what became of a LocalScript's graphics
+    /// change under `--quality`, `--graphics` or `--bench`.
+    graphics_change_noted: bool,
     /// When the player started, for `--bench`'s launch times.
     launched: Instant,
     /// The Workspace's assets being read ahead; `None` when nothing was
@@ -1143,6 +1147,43 @@ struct App {
 }
 
 impl App {
+    /// What a LocalScript's graphics change (`UserGameSettings`) draws
+    /// with, or `None` when this run keeps its own. Normally it's fitted
+    /// to the machine and saved in `graphics.json`. With `--quality` or
+    /// `--graphics` the flag only set the start: the change is drawn but
+    /// not saved, so the machine's own settings stay as they were. A
+    /// `--bench` run keeps its settings, so its frames compare. Either way
+    /// the log says so once, so a change that seems to do nothing has a
+    /// reason (found filming the showcase with `--quality`).
+    fn script_graphics(
+        &mut self,
+        change: GraphicsSettings,
+        capabilities: &axcenity_render::Capabilities,
+    ) -> Option<GraphicsSettings> {
+        let note = !std::mem::replace(&mut self.graphics_change_noted, true);
+        if self.bench.is_some() {
+            if note {
+                log::warn!(
+                    "a script changed the graphics settings; --bench keeps this run's own, so its frames compare"
+                );
+            }
+            return None;
+        }
+        if self.fixed_graphics.is_some() {
+            if note {
+                log::info!(
+                    "a script changed the graphics settings; drawn for this run, not saved, since --quality or --graphics was given"
+                );
+            }
+            return Some(graphics::fit_machine(change, capabilities));
+        }
+        Some(graphics::changed(
+            self.data_folder.as_deref(),
+            change,
+            capabilities,
+        ))
+    }
+
     /// A player for `world`, whose scripts have started, before its window
     /// opens: no splash, loading screen, sound yet, save folder or watcher.
     fn new(
@@ -1235,6 +1276,7 @@ impl App {
             bench_counts: None,
             window_size: None,
             fixed_graphics: None,
+            graphics_change_noted: false,
             launched: Instant::now(),
             preload: None,
         }
