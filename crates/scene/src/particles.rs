@@ -40,6 +40,9 @@ use crate::draw_list::image_texture;
 use crate::weather::WeatherState;
 
 #[cfg(test)]
+mod break_tests;
+mod breaks;
+#[cfg(test)]
 mod collision_tests;
 mod collisions;
 mod presets;
@@ -378,6 +381,8 @@ pub struct Particles {
     splashes: splashes::Splashes,
     /// What cars' wheels throw up off the ground: dust, powder, spray, mud.
     wheels: wheels::WheelSpray,
+    /// Dust and chips from Fracture pieces as they come loose.
+    breaks: breaks::BreakDust,
 }
 
 impl Default for Particles {
@@ -396,16 +401,19 @@ impl Particles {
             next_key: 1,
             splashes: splashes::Splashes::default(),
             wheels: wheels::WheelSpray::default(),
+            breaks: breaks::BreakDust::default(),
         }
     }
 
-    /// Whether what drops into water (or leaps out) splashes, and cars'
-    /// wheels throw up dust and spray: on at first, for a game; off for a
+    /// Whether what drops into water (or leaps out) splashes, cars' wheels
+    /// throw up dust and spray, and breaking throws up dust and chips: on at
+    /// first, for a game; off for a
     /// world being edited, where a part dragged into water isn't a dive and
     /// a car dragged over sand isn't driven.
     pub fn set_splashes(&mut self, on: bool) {
         self.splashes.set_on(on);
         self.wheels.set_on(on);
+        self.breaks.set_on(on);
     }
 
     /// Lets emitters with many particles move them on the GPU: true where
@@ -429,6 +437,7 @@ impl Particles {
         self.weather.reset();
         self.splashes.clear();
         self.wheels.clear();
+        self.breaks.clear();
     }
 
     /// How many particles are out. For those on the GPU, which aren't
@@ -440,6 +449,7 @@ impl Particles {
             .sum::<usize>()
             + self.splashes.count()
             + self.wheels.count()
+            + self.breaks.count()
     }
 
     /// How many emitters move their particles on the GPU.
@@ -576,6 +586,7 @@ impl Particles {
             .update(world, seconds, &mut self.random, surfaces);
         self.splashes.update(world, seconds);
         self.wheels.update(world, seconds, surfaces);
+        self.breaks.update(world, seconds);
         let live: Vec<Live> = emitters(world)
             .map(|(id, instance)| {
                 let subs = subs_of(world, instance);
@@ -778,6 +789,7 @@ impl Particles {
         let mut sprites = Vec::with_capacity(self.count());
         sprites.extend(self.splashes.sprites());
         sprites.extend(self.wheels.sprites());
+        sprites.extend(self.breaks.sprites());
         for (&id, state) in &self.emitters {
             let Some(instance) = world.get(id) else {
                 continue;

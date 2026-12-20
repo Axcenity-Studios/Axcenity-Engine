@@ -15,7 +15,9 @@ use crate::{Mass, Physics, fracture, progressive, to_vec3, to_vector3};
 
 /// The fastest a blast throws a loose body (units a second): a light one
 /// next to a big blast would otherwise fly off at hundreds.
-const MAX_PUSH_SPEED: f32 = 60.0;
+/// What a broken-off group of a Progressive Fracture is thrown at is held
+/// to it too.
+pub(crate) const MAX_PUSH_SPEED: f32 = 60.0;
 
 impl Physics {
     /// A blast at `point` reaching `radius` units with `force` (mass times
