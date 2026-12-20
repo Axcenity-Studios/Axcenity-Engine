@@ -186,7 +186,17 @@ fn a_wheel_racing_over_sand_raises_a_thick_tall_cloud() {
         .iter()
         .map(|s| s.position.y + s.size / 2.0)
         .fold(0.0, f32::max);
-    // Before 2026-12-20: cover about 30, top about 3.4 units.
-    assert!(cover > 150.0, "a thick cloud: {cover}");
-    assert!(top > 5.0, "taller than the wheel throws it now: {top}");
+    // Where most of it is: the height of its middle, by how much each
+    // puff covers.
+    let middle = sprites
+        .iter()
+        .map(|s| s.position.y * s.size * s.size * s.opacity)
+        .sum::<f32>()
+        / cover.max(1e-6);
+    // Before 2026-12-20: cover about 30, top about 3.4 units; on that
+    // day's first fix (still "a light tan haze low behind the wheels" on
+    // the re-shoot) cover 350, top 6.8, its middle 2.1 units up.
+    assert!(cover > 700.0, "a thick cloud: {cover}");
+    assert!(top > 8.0, "taller than the truck: {top}");
+    assert!(middle > 3.0, "billowing up, not lying low: {middle}");
 }

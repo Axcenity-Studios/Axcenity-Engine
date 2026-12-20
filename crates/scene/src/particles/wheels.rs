@@ -93,21 +93,26 @@ impl Thrown {
             // Until 2026-12-20 a third as many puffs, smaller, fainter,
             // lower and paler: a truck racing over the desert (the
             // showcase's round 5 shoot) left only a thin pale haze, where
-            // a real one raises a thick cloud taller than itself.
+            // a real one raises a thick cloud taller than itself. The
+            // first fix was still "a light tan haze low behind the
+            // wheels" on the re-shoot, so the puffs are bigger and more
+            // solid again, last longer and keep rising (`fall` below 0:
+            // the stirred-up air lifts them) rather than settling at the
+            // height they were thrown to.
             Thrown::Dust => Look {
                 rate: match surface {
                     Surface::Sand => 70.0,
                     Surface::Gravel => 30.0,
                     _ => 50.0,
                 },
-                size: 1.2,
-                grow: 5.5,
-                life: 3.4,
-                opacity: 0.45,
-                rise: 5.5,
-                carry: 0.18,
-                drag: 1.4,
-                fall: 0.0,
+                size: 1.6,
+                grow: 6.5,
+                life: 4.5,
+                opacity: 0.65,
+                rise: 7.0,
+                carry: 0.12,
+                drag: 1.1,
+                fall: -0.06,
                 blown: 0.7,
                 // A shade deeper than the ground, so the sunlit cloud
                 // shows against it.

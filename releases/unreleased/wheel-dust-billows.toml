@@ -1,0 +1,12 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Wheels on sand and dry earth raise a billowing dust cloud"
+details = "A vehicle racing over sand, dry earth or gravel now throws up a thick dust cloud that keeps rising past the vehicle and hangs for a few seconds, instead of a thin haze low behind the wheels."
+features = ["renderer.particles"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
