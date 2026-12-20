@@ -129,6 +129,9 @@ pub(crate) struct Outcome {
     pub(crate) first_break: bool,
     /// Instances were made, let go or welded: physics must sync.
     pub(crate) changed: bool,
+    /// The mass of the pieces anchored ones let go, by their share of the
+    /// part's volume.
+    pub(crate) released_mass: f32,
 }
 
 impl Progressive {
@@ -308,7 +311,7 @@ impl Progressive {
         // What a blast lets go is thrown from as far as it reaches.
         let own = self.radius;
         self.radius = own.max(within / 2.0);
-        self.settle(world, Some((point, force)));
+        outcome.released_mass = self.settle(world, Some((point, force)));
         self.radius = own;
         outcome.changed = true;
         outcome
@@ -359,7 +362,9 @@ impl Progressive {
                 self.settle(world, Some((point, force)));
                 self.radius = own;
             }
-            None => self.settle(world, None),
+            None => {
+                self.settle(world, None);
+            }
         }
         true
     }
@@ -510,7 +515,9 @@ impl Progressive {
     /// other group let go (anchored ones within `budget`) and welded by a
     /// spanning tree of its links. `hit` is where and how hard, to throw
     /// what it lets go.
-    fn settle(&mut self, world: &mut World, hit: Option<(Vec3, f32)>) {
+    /// Lets go what no longer holds, and gives the mass it let go of
+    /// anchored pieces (by their share of the part's volume).
+    fn settle(&mut self, world: &mut World, hit: Option<(Vec3, f32)>) -> f32 {
         let groups = self.groups();
         let centers = self.centers(world);
         // A part that wasn't anchored keeps its largest group as the part.
@@ -527,8 +534,10 @@ impl Progressive {
                 .map(|(index, _)| index)
         });
         let Some(split) = self.split.as_mut() else {
-            return;
+            return 0.0;
         };
+        let whole_volume: f32 = self.volume.iter().sum();
+        let mut released_volume = 0.0;
         let mut waiting = false;
         let mut free = vec![false; split.pieces.len()];
         let full = self.settings.max_releases;
@@ -553,6 +562,10 @@ impl Progressive {
                     continue;
                 }
                 *remaining = remaining.saturating_sub(group.len());
+                released_volume += group
+                    .iter()
+                    .map(|&piece| self.volume[piece as usize])
+                    .sum::<f32>();
                 let throw = hit.map_or(Vec3::ZERO, |(point, force)| {
                     let middle = group
                         .iter()
@@ -696,6 +709,7 @@ impl Progressive {
             let _ = world.set_parent(weld, Some(a));
             split.welds.insert(pair, weld);
         }
+        self.layout.mass * released_volume / whole_volume.max(1e-9)
     }
 
     /// Ages the let-go groups by `seconds`: fading them over their last

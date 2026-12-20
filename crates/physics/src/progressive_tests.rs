@@ -452,3 +452,77 @@ fn bench_a_200_piece_wall_breaking() {
         "BENCH 200-piece wall: first step (reading the pieces) {prepare:.3} ms, first break step {first:.3} ms, worst step {worst:.3} ms, {free} pieces let go"
     );
 }
+
+/// A world with an anchored floor and a wooden picket, 0.4 × 8 × 0.4,
+/// standing at the origin: Progressive in 4 pieces, `Threshold` 45 (Make
+/// Breakable's for wood).
+fn picket(name: &str) -> (World, Physics, InstanceId) {
+    let folder = project(name);
+    let mut world = World::new();
+    let floor = part(&mut world, "Floor", v(0.0, -0.5, 0.0), v(80.0, 1.0, 80.0));
+    set(&mut world, floor, "Anchored", Value::Bool(true));
+    let picket = part(&mut world, "Picket", v(0.0, 4.0, 0.0), v(0.4, 8.0, 0.4));
+    set(&mut world, picket, "Anchored", Value::Bool(true));
+    let fracture = world.create(ClassName::Fracture).unwrap();
+    world.set_parent(fracture, Some(picket)).unwrap();
+    set(&mut world, fracture, "Pieces", Value::Number(4.0));
+    set(&mut world, fracture, "Threshold", Value::Number(45.0));
+    set(
+        &mut world,
+        fracture,
+        "DamageMode",
+        Value::EnumItem(EnumItem {
+            enum_name: "FractureDamageMode".to_owned(),
+            item: "Progressive".to_owned(),
+        }),
+    );
+    let assets = Assets::new(&folder);
+    let path = axcenity_mesh_edit::generate(&world, &assets, &folder, fracture).unwrap();
+    set(&mut world, fracture, "PiecesId", Value::String(path));
+    let physics = Physics::with_assets(assets);
+    (world, physics, fracture)
+}
+
+#[test]
+fn a_heavy_block_ploughs_through_a_picket_a_light_ball_at_its_speed_does_not() {
+    // A truck-sized block at 25 units a second, under the picket's
+    // Threshold, hits it at about its middle.
+    let (mut world, mut physics, fracture) = picket("heavy");
+    let block = part(&mut world, "Block", v(0.0, 5.0, 6.0), v(6.0, 3.0, 10.0));
+    set(
+        &mut world,
+        block,
+        "AssemblyLinearVelocity",
+        Value::Vector3(v(0.0, 0.0, -25.0)),
+    );
+    run(&mut physics, &mut world, 0.15);
+    assert_eq!(
+        physics.take_shattered(),
+        vec![fracture],
+        "the picket breaks"
+    );
+    let on = vector(&world, block, "AssemblyLinearVelocity").z;
+    assert!(on < -20.0, "the block goes on, not stopped dead: {on}");
+
+    // A ball at the same speed, about the picket's weight, bounces off.
+    let (mut world, mut physics, _) = picket("light");
+    let ball = part(&mut world, "Ball", v(0.0, 5.0, 1.2), v(1.4, 1.4, 1.4));
+    set(
+        &mut world,
+        ball,
+        "Shape",
+        Value::PartType(axcenity_core::PartType::Ball),
+    );
+    set(
+        &mut world,
+        ball,
+        "AssemblyLinearVelocity",
+        Value::Vector3(v(0.0, 0.0, -25.0)),
+    );
+    run(&mut physics, &mut world, 0.15);
+    assert!(physics.take_shattered().is_empty(), "the picket stands");
+    assert!(
+        vector(&world, ball, "AssemblyLinearVelocity").z > 0.0,
+        "the ball bounces back"
+    );
+}
