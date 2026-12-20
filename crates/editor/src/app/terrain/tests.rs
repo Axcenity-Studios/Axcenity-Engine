@@ -487,3 +487,54 @@ fn a_tool_picked_by_key_ribbon_or_search_shows_its_studio_tab() {
     assert_eq!(app.terrain.tool, Some(TerrainTool::Generate));
     std::fs::remove_dir_all(folder).unwrap();
 }
+
+#[test]
+fn a_new_terrain_takes_the_ground_plates_place_and_a_hill_over_the_spawn_point_is_stood_on() {
+    let (mut app, parent) = app_with_project("plate");
+    let workspace = app.world.workspace();
+    assert!(app.world.find_first_child(workspace, "Ground").is_some());
+    let terrain = create(&mut app);
+    // The plate's top was the terrain's flat ground: it would flicker.
+    assert!(app.world.find_first_child(workspace, "Ground").is_none());
+    assert!(
+        app.output
+            .lines()
+            .iter()
+            .any(|line| line.text.contains("takes the place of the Ground plate"))
+    );
+    // One undo takes the terrain away and puts the plate back.
+    app.undo();
+    assert!(app.world.find_first_child(workspace, "Ground").is_some());
+    assert!(app.world.get(terrain).and_then(|t| t.parent()).is_none());
+    app.redo();
+    assert!(app.world.find_first_child(workspace, "Ground").is_none());
+
+    // A hill 8 units high over the SpawnPoint (its top at Y 1).
+    let mut data = (**app.world.terrain(terrain).unwrap()).clone();
+    let rect = data.bounds();
+    let flat = data.height(0, 0);
+    for height in data.heights_mut_in(rect) {
+        *height = flat + 8.0 / 32.0;
+    }
+    app.world.set_terrain(terrain, Arc::new(data));
+    app.play();
+    // The character is made in the first frame.
+    crate::app::tests::play_for(&mut app, 0.05);
+    let game = app.play.as_ref().unwrap().world();
+    let root = game
+        .descendants_iter(game.workspace())
+        .find(|&id| game.get(id).is_some_and(|i| i.name() == "HumanoidRootPart"))
+        .expect("a character");
+    let y = game
+        .get(root)
+        .and_then(|part| part.property("Position"))
+        .and_then(Value::as_vector3)
+        .unwrap()
+        .y;
+    assert!(
+        y > 8.0,
+        "the character stands on the hill, not in it: root at Y {y}"
+    );
+    app.stop();
+    let _ = std::fs::remove_dir_all(parent);
+}

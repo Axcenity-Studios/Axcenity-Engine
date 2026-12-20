@@ -415,13 +415,41 @@ impl EditorApp {
                 let _ = self.world.set_parent(layer, Some(id));
             }
         }
+        // A ground plate whose top is the terrain's flat ground would
+        // flicker through it: the terrain takes its place, in the same step.
+        let mut moves = Vec::new();
+        for plate in ground_plates_under(&self.world, size) {
+            let before = history::place_of(&self.world, plate);
+            if history::put(&mut self.world, plate, None).is_ok() {
+                let plate_name = self.world.get(plate).map_or("", |p| p.name()).to_owned();
+                self.output.info(format!(
+                    "{name} takes the place of the {plate_name} plate, whose top was its flat \
+                     ground and would flicker through it. Undo puts the plate back."
+                ));
+                moves.push(history::Move {
+                    id: plate,
+                    before,
+                    after: None,
+                });
+            }
+        }
         let end = self.world.get(workspace).map_or(0, |w| w.children().len());
         let place = Place {
             parent: workspace,
             index: end,
         };
+        if let Err(err) = history::put(&mut self.world, id, Some(place)) {
+            self.output.error(format!("Could not do that: {err}"));
+            return None;
+        }
+        moves.push(history::Move {
+            id,
+            before: None,
+            after: Some(place),
+        });
         let label = label.unwrap_or_else(|| format!("Insert {name}"));
-        self.place(id, Some(place), label).then_some(id)
+        self.history.record_tree(&mut self.world, label, moves);
+        Some(id)
     }
 
     /// Play starts: strokes, previews and jobs belong to editing.
@@ -444,6 +472,37 @@ impl EditorApp {
         self.terrain.open_layer = None;
         self.viewport.terrain.clear();
     }
+}
+
+/// The Workspace's ground plates that a new terrain of `size`, its flat
+/// ground at Y = 0 and centred on the origin ([`EditorApp::insert_terrain`]),
+/// would cover: anchored, thin Parts straight in the Workspace whose top is
+/// at Y = 0 and which lie inside its edges, such as the Ground template's.
+fn ground_plates_under(world: &World, size: Vector3) -> Vec<InstanceId> {
+    let workspace = world.workspace();
+    let Some(children) = world.get(workspace).map(|w| w.children().to_vec()) else {
+        return Vec::new();
+    };
+    children
+        .into_iter()
+        .filter(|&child| {
+            let Some(part) = world.get(child) else {
+                return false;
+            };
+            let vector = |name| part.property(name).and_then(Value::as_vector3);
+            let (Some(position), Some(extent)) = (vector("Position"), vector("Size")) else {
+                return false;
+            };
+            let level = part.property("Orientation").and_then(Value::as_vector3);
+            part.class() == ClassName::Part
+                && part.property("Anchored") == Some(&Value::Bool(true))
+                && level.is_none_or(|turn| turn.x.abs() < 0.01 && turn.z.abs() < 0.01)
+                && extent.y <= 2.0
+                && (position.y + extent.y * 0.5).abs() < 0.01
+                && position.x.abs() + extent.x * 0.5 <= size.x * 0.5 + 0.01
+                && position.z.abs() + extent.z * 0.5 <= size.z * 0.5 + 0.01
+        })
+        .collect()
 }
 
 #[cfg(test)]

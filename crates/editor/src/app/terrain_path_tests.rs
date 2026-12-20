@@ -263,3 +263,111 @@ fn apply_paints_a_ragged_shoulder_and_clears_painted_foliage_as_one_step() {
             .any(|entry| entry.text.contains("Shoulder Layer Dust isn't one of")),
     );
 }
+
+/// Paul's showcase A5: a bumpy terrain from the Ground template, a road
+/// applied along a Spline, and the character holding W up it from the
+/// SpawnPoint at its start.
+#[test]
+fn a_character_holding_forward_walks_straight_up_an_applied_road() {
+    use axcenity_core::KeyCode;
+    use axcenity_core::input::{InputEvent, InputKind};
+    let parent = std::env::temp_dir().join(format!("axcenity-road-walk-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&parent);
+    std::fs::create_dir_all(&parent).unwrap();
+    let folder = axcenity_project::create_project(&parent, "Road Walk").unwrap();
+    let mut app = EditorApp::new(Some(&folder));
+    app.terrain_action(crate::terrain_studio::TerrainAction::Create {
+        width: 128.0,
+        length: 128.0,
+        height: 32.0,
+        samples: 129,
+    });
+    let terrain = app.terrain.target.unwrap();
+    let placement = axcenity_terrain::Placement::of(app.world.get(terrain).unwrap()).unwrap();
+    let mut data = (**app.world.terrain(terrain).unwrap()).clone();
+    let flat = data.height(0, 0);
+    let all = data.bounds();
+    let heights = data.heights_mut_in(all);
+    for z in 0..129 {
+        for x in 0..129 {
+            let (wx, wz) = (x as f32 - 64.0, z as f32 - 64.0);
+            // Small bumps, and a rise to the north (-Z).
+            let bump = (wx * 0.4).sin() * (wz * 0.3).cos() * 0.6 - wz * 0.08;
+            heights[z * 129 + x] = flat + bump / 32.0;
+        }
+    }
+    app.world.set_terrain(terrain, Arc::new(data));
+    let layers = axcenity_terrain::materials::layers(&app.world, terrain);
+    let layer = app.world.get(layers[1]).unwrap().name().to_owned();
+    let ground = |app: &EditorApp, x: f32, z: f32| {
+        placement
+            .ground_y(app.world.terrain(terrain).unwrap(), x, z)
+            .unwrap()
+    };
+    let spline = inserted(&mut app, Insertable::Spline, None);
+    let points = crate::splines::points(&app.world, spline);
+    for (point, z) in points.iter().zip([40.0, -50.0]) {
+        let y = ground(&app, 0.0, z);
+        let _ = app
+            .world
+            .set_property(*point, "Position", Value::Vector3(Vector3::new(0.0, y, z)));
+    }
+    let path = inserted(&mut app, Insertable::TerrainPath, Some(spline));
+    app.apply(path, Edit::Property("Layer", Value::String(layer)));
+    app.apply_terrain_path(path);
+    let workspace = app.world.workspace();
+    let spawn = app.world.find_first_child(workspace, "SpawnPoint").unwrap();
+    let y = ground(&app, 0.0, 36.0);
+    let _ = app.world.set_property(
+        spawn,
+        "Position",
+        Value::Vector3(Vector3::new(0.0, y - 0.4, 36.0)),
+    );
+    app.play();
+    super::tests::play_for(&mut app, 1.0);
+    let root = |app: &EditorApp| {
+        let game = app.play.as_ref().unwrap().world();
+        let id = game
+            .descendants_iter(game.workspace())
+            .find(|&id| game.get(id).is_some_and(|i| i.name() == "HumanoidRootPart"))
+            .unwrap();
+        game.get(id)
+            .and_then(|part| part.property("Position"))
+            .and_then(Value::as_vector3)
+            .unwrap()
+    };
+    let start = root(&app);
+    let w = |pressed| {
+        InputEvent::new(InputKind::Key {
+            key: KeyCode::W,
+            pressed,
+        })
+    };
+    app.play_frame(1.0 / 60.0, &[w(true)], None, None);
+    let mut track = Vec::new();
+    for _ in 0..8 {
+        super::tests::play_for(&mut app, 0.5);
+        track.push(root(&app));
+    }
+    app.play_frame(1.0 / 60.0, &[w(false)], None, None);
+    let first = track[0];
+    let heading = Vec2::new(first.x - start.x, first.z - start.z).normalize();
+    let side: Vec<f32> = track
+        .iter()
+        .map(|at| {
+            let d = Vec2::new(at.x - start.x, at.z - start.z);
+            d.perp_dot(heading)
+        })
+        .collect();
+    app.stop();
+    let _ = std::fs::remove_dir_all(parent);
+    assert!(
+        side.iter().all(|s| s.abs() < 0.5),
+        "it drifts sideways: {side:?} off {heading:?}, along {track:?}"
+    );
+    // And it went up the road the whole way.
+    assert!(
+        track[7].z < start.z - 50.0 && track[7].y > start.y + 4.0,
+        "{track:?}"
+    );
+}

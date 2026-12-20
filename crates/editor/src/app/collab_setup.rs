@@ -145,16 +145,13 @@ impl Step {
                 "Tailscale is connecting. This takes a few seconds.".to_owned(),
                 "",
             ),
-            Step::Connected(net) => (
+            // Not the machine's name or the account: people share their
+            // screens and stream while setting up.
+            Step::Connected(_) => (
                 "Tailscale is connected",
-                format!(
-                    "This computer is {} on Tailscale{}.",
-                    net.dns_name.as_deref().unwrap_or(&net.machine),
-                    net.login
-                        .as_deref()
-                        .map(|l| format!(", signed in as {l}"))
-                        .unwrap_or_default()
-                ),
+                "This computer is on Tailscale, so people you invite can reach it from \
+                 anywhere."
+                    .to_owned(),
                 "",
             ),
         }
@@ -886,9 +883,13 @@ impl EditorApp {
                 });
                 if setup.page == Some(Page::Tailscale) {
                     setup.state = None;
+                    self.team_panel.same_network_only = false;
                 }
             }
-            Pick::SkipTailscale => setup.page = Some(Page::Ready),
+            Pick::SkipTailscale => {
+                setup.page = Some(Page::Ready);
+                self.team_panel.same_network_only = true;
+            }
             Pick::Download => ctx.open_url(egui::OpenUrl::new_tab(download_page())),
             Pick::SignIn => {
                 if let Some(State::NeedsLogin {

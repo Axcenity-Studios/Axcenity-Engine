@@ -847,6 +847,7 @@ impl Session {
             bodies: self.sim.physics.body_count(),
             sounds_playing: self.audio.playing_count(),
             lua_bytes: self.sim.scripts.used_memory(),
+            loading: self.loading_screen().is_some(),
         }
     }
 

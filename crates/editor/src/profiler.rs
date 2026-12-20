@@ -45,6 +45,9 @@ mod usage;
 
 /// How many frames the readings average over: about two seconds at 60 fps.
 const WINDOW: usize = 120;
+/// How many frames the frame-time graph keeps: ten seconds at 60 fps, so a
+/// spike is still there to hover after Pause.
+const GRAPH_FRAMES: usize = 600;
 /// Asking the OS for the process's memory every frame would be wasted
 /// work; every this many frames is plenty.
 const MEMORY_EVERY: u64 = 15;
@@ -64,6 +67,9 @@ const COLUMN_MIN: f32 = 300.0;
 const MAX_COLUMNS: usize = 3;
 /// The frame-time graph's height.
 const GRAPH_HEIGHT: f32 = 72.0;
+/// How far either side of the pointer the graph looks for the frame to
+/// show, in points.
+const HOVER_REACH: f32 = 3.0;
 /// A frame at 60 fps, in milliseconds: the graph's reference line.
 const FRAME_BUDGET_MS: f32 = 1000.0 / 60.0;
 /// How many shader messages the Graphics tab keeps, newest last.
@@ -155,6 +161,9 @@ pub struct GameLoad {
     pub sounds_playing: usize,
     /// Both Lua heaps (server and client).
     pub lua_bytes: usize,
+    /// Whether the game's loading screen covers the view: those frames
+    /// draw the screen alone, so a recording leaves them out.
+    pub loading: bool,
 }
 
 /// What drawing the game in the viewport took.
@@ -173,6 +182,21 @@ struct Sample {
     render: RenderCost,
     /// Wall time since the frame before, for the frame rate.
     interval: Option<Duration>,
+    /// Whether the viewport drew this frame. Until it does, `render` holds
+    /// the last drawing's counts (with no CPU time), so the newest counts
+    /// are always there to show.
+    drawn: bool,
+    /// Whether `render`'s GPU time is a new reading, not one an earlier
+    /// frame already counted (the GPU's times come back a frame or two
+    /// late, and the newest stands until the next).
+    gpu_fresh: bool,
+}
+
+/// Whether `stats` brings a GPU reading that `last` (the readings counted
+/// so far) doesn't include. A renderer that doesn't count its readings
+/// (`gpu_readings` 0) gives a new one with each frame.
+fn fresh_gpu(stats: &RenderStats, last: u64) -> bool {
+    stats.gpu_time.is_some() && (stats.gpu_readings == 0 || stats.gpu_readings > last)
 }
 
 /// Whether the readings are of the game playing now.
@@ -213,6 +237,11 @@ pub struct Profiler {
     /// The Scripts tab: whether it's recording, and what it recorded.
     scripts: scripts::ScriptTab,
     samples: VecDeque<Sample>,
+    /// The frame-time graph's frames, oldest first: the last
+    /// [`GRAPH_FRAMES`].
+    graph: VecDeque<FrameTimes>,
+    /// The GPU readings counted so far ([`RenderStats::gpu_readings`]).
+    gpu_readings: u64,
     state: State,
     last_frame: Option<Instant>,
     frames: u64,
@@ -309,20 +338,34 @@ impl Profiler {
         }
         self.frames += 1;
         // The viewport draws after the game frame; until then, the last
-        // frame's drawing stands in.
-        let render = self.samples.back().map(|last| last.render);
+        // frame's counts stand in (not its CPU time: that frame has it).
+        let render = self.samples.back().map(|last| RenderCost {
+            cpu: Duration::ZERO,
+            ..last.render
+        });
         if self.samples.len() == WINDOW {
             self.samples.pop_front();
         }
-        self.samples.push_back(Sample {
+        let sample = Sample {
             game,
             load,
             render: render.unwrap_or_default(),
             interval,
-        });
+            drawn: false,
+            gpu_fresh: false,
+        };
+        if self.graph.len() == GRAPH_FRAMES {
+            self.graph.pop_front();
+        }
+        self.graph.push_back(FrameTimes::of(&sample));
+        self.samples.push_back(sample);
         if let Some(capture) = &mut self.capture {
-            capture.record_game(game, interval);
-            capture.record_memory(self.memory);
+            if load.loading {
+                capture.skip_loading();
+            } else {
+                capture.record_game(game, interval);
+                capture.record_memory(self.memory);
+            }
         }
     }
 
@@ -423,6 +466,12 @@ impl Profiler {
             && let Some(last) = self.samples.back_mut()
         {
             last.render = render;
+            last.drawn = true;
+            last.gpu_fresh = fresh_gpu(&render.stats, self.gpu_readings);
+            self.gpu_readings = self.gpu_readings.max(render.stats.gpu_readings);
+            if let Some(times) = self.graph.back_mut() {
+                *times = FrameTimes::of(last);
+            }
             if let Some(capture) = &mut self.capture {
                 capture.record_render(&render);
             }
@@ -440,11 +489,9 @@ impl Profiler {
             let mean = intervals.iter().sum::<Duration>() / intervals.len() as u32;
             1.0 / mean.as_secs_f64().max(1e-6)
         });
-        let gpu: Vec<Duration> = self
-            .samples
-            .iter()
-            .filter_map(|s| s.render.stats.gpu_time)
-            .collect();
+        // Each GPU reading once, as a recording's report counts them.
+        let fresh = || self.samples.iter().filter(|s| s.gpu_fresh);
+        let gpu: Vec<Duration> = fresh().filter_map(|s| s.render.stats.gpu_time).collect();
         let low_fps = FramePacing::of(&intervals).map(|pacing| pacing.low_1pct_fps);
         let cpu = average(|s| s.game.total + s.render.cpu);
         let bound = match (intervals.is_empty(), mean(&gpu)) {
@@ -470,17 +517,13 @@ impl Profiler {
             gpu: mean(&gpu),
             gpu_timing: newest.render.stats.gpu_timing,
             passes: FramePass::ALL.map(|pass| {
-                let times: Vec<Duration> = self
-                    .samples
-                    .iter()
+                let times: Vec<Duration> = fresh()
                     .filter_map(|s| s.render.stats.pass_time(pass))
                     .collect();
                 mean(&times)
             }),
             cascades: std::array::from_fn(|cascade| {
-                let times: Vec<Duration> = self
-                    .samples
-                    .iter()
+                let times: Vec<Duration> = fresh()
                     .filter_map(|s| s.render.stats.cascade_times[cascade])
                     .collect();
                 mean(&times)
@@ -511,7 +554,7 @@ impl Profiler {
             lights: newest.render.lights,
             audio: average(|s| s.game.audio),
             sounds_playing: newest.load.sounds_playing,
-            history: self.samples.iter().map(FrameTimes::of).collect(),
+            history: self.graph.iter().copied().collect(),
         })
     }
 
@@ -592,6 +635,15 @@ impl Profiler {
                 };
                 ui.add_space(4.0);
                 frame_graph(ui, &summary.history);
+                ui.label(
+                    RichText::new(
+                        "The graph keeps the last 10 seconds. Times below average the last 2 \
+                         seconds and counts are the newest frame's; a recording's report \
+                         covers all of it.",
+                    )
+                    .size(type_scale::CAPTION)
+                    .color(palette.text_weak),
+                );
                 match self.tab {
                     Tab::Game | Tab::Scripts | Tab::Reports | Tab::Usage => self.game(ui, summary),
                     Tab::Graphics => self.graphics(ui, summary),
@@ -991,7 +1043,11 @@ impl FrameTimes {
             animation: ms(game.animation),
             other: ms(game.total.saturating_sub(parts)),
             rendering: ms(sample.render.cpu),
-            gpu: sample.render.stats.gpu_time.map(ms),
+            gpu: sample
+                .drawn
+                .then_some(sample.render.stats.gpu_time)
+                .flatten()
+                .map(ms),
         }
     }
 
@@ -1127,13 +1183,19 @@ fn frame_graph(ui: &mut egui::Ui, frames: &[FrameTimes]) {
         .map(|frame| frame.cpu().max(frame.gpu.unwrap_or(0.0)))
         .fold(FRAME_BUDGET_MS * 1.25, f32::max);
     let y_of = |ms: f32| rect.bottom() - rect.height() * (ms / top).clamp(0.0, 1.0);
-    let bar = rect.width() / WINDOW as f32;
+    let bar = rect.width() / GRAPH_FRAMES as f32;
     let start = rect.right() - bar * frames.len() as f32;
-    let hovered = response
-        .hover_pos()
-        .map(|pointer| ((pointer.x - start) / bar).floor())
-        .filter(|&index| index >= 0.0 && (index as usize) < frames.len())
-        .map(|index| index as usize);
+    // Ten seconds of frames make bars under a pixel wide, so the pointer
+    // picks the slowest frame within a few pixels: the spike being aimed at.
+    let hovered = response.hover_pos().and_then(|pointer| {
+        if pointer.x + HOVER_REACH < start {
+            return None;
+        }
+        let index_at = |x: f32| ((x - start) / bar).floor().max(0.0) as usize;
+        let first = index_at(pointer.x - HOVER_REACH);
+        let last = index_at(pointer.x + HOVER_REACH).min(frames.len().checked_sub(1)?);
+        (first..=last).max_by(|&a, &b| frames[a].cpu().total_cmp(&frames[b].cpu()))
+    });
     let colors = series_colors(ui);
     let mut gpu_line = Vec::with_capacity(frames.len());
     for (index, frame) in frames.iter().enumerate() {
@@ -1864,6 +1926,50 @@ mod tests {
         let mut reopened = Profiler::default();
         reopened.set_project(Some(&project), "Bench");
         assert_eq!(reopened.reports.saved.len(), 2);
+        let _ = std::fs::remove_dir_all(&project);
+    }
+
+    #[test]
+    fn the_live_readings_and_a_recordings_report_agree_on_the_gpu_and_draws() {
+        let project = std::env::temp_dir().join(format!("axcenity-agree-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&project);
+        let mut profiler = Profiler::default();
+        profiler.set_project(Some(&project), "Bench");
+        profiler.start();
+        profiler.start_recording();
+        // Sixty frames (inside both windows): the GPU's readings come back
+        // every other frame and stand in between, alternating 4 and 10 ms,
+        // and every third frame isn't drawn at all.
+        let mut readings = 0;
+        for index in 0..60_u64 {
+            profiler.record_game(frame(1), GameLoad::default());
+            if index % 3 == 2 {
+                continue;
+            }
+            if index % 2 == 0 {
+                readings += 1;
+            }
+            let mut render = timed_render(if readings % 2 == 0 { 9 } else { 3 });
+            render.stats.gpu_readings = readings;
+            render.stats.draw_calls = 200;
+            profiler.record_render(render);
+        }
+        let live = profiler.summary().unwrap();
+        let report = profiler.stop_recording().unwrap().clone();
+        let live_gpu = live.gpu.unwrap().as_secs_f64() * 1000.0;
+        assert!(
+            (live_gpu - report.gpu_ms.unwrap()).abs() < 1e-6,
+            "live {live_gpu} ms, report {:?}",
+            report.gpu_ms
+        );
+        assert!((live_gpu - 7.0).abs() < 0.5, "{live_gpu}");
+        assert_eq!(report.counts[0].median, u64::from(live.stats.draw_calls));
+        // The graph keeps ten seconds, more than the readings' two.
+        for _ in 0..GRAPH_FRAMES + 10 {
+            profiler.record_game(frame(1), GameLoad::default());
+        }
+        assert_eq!(profiler.summary().unwrap().history.len(), GRAPH_FRAMES);
+        assert_eq!(profiler.samples.len(), WINDOW);
         let _ = std::fs::remove_dir_all(&project);
     }
 
