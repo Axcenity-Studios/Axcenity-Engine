@@ -154,6 +154,7 @@ impl EditorApp {
         let preset_names = self.environment_presets.names(&self.assets).to_vec();
         let mut camera_action = None;
         let mut climate_action = None;
+        let mut water_preset = None;
         let looking_through = self.looking_through();
         let edit = properties::show(ui, world, &self.assets, selected, !editing, &kept, |ui| {
             if nothing {
@@ -204,6 +205,9 @@ impl EditorApp {
                 climate_action = crate::climate_inspector::show(ui, world, climate)
                     .map(|action| (climate, action));
             }
+            if editing && let Some(water) = crate::water_inspector::water_for(world, selected) {
+                water_preset = crate::water_inspector::show(ui).map(|preset| (water, preset));
+            }
             if editing
                 && let Some(id) = selected
                 && world
@@ -232,6 +236,17 @@ impl EditorApp {
             if crate::climate_inspector::apply_action(&mut self.world, climate, action) {
                 self.history
                     .record_world(&mut self.world, "Change Climate".to_owned(), before);
+            }
+            ui.ctx().request_repaint();
+        }
+        if let Some((water, preset)) = water_preset {
+            let before = self.world.clone();
+            if preset.apply(&mut self.world, water).is_ok() {
+                self.history.record_world(
+                    &mut self.world,
+                    format!("Water Preset {}", preset.name),
+                    before,
+                );
             }
             ui.ctx().request_repaint();
         }
