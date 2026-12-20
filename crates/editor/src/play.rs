@@ -1688,6 +1688,7 @@ pub(crate) fn particle_surfaces(
                 position: hit.position,
                 normal: hit.normal,
                 plant: hit.plant,
+                part: Some(hit.instance),
             })
         })
         .collect()

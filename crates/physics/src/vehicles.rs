@@ -38,18 +38,22 @@
 //!
 //! Whatever the preset, each tyre's grip follows the ground under it: Ice
 //! slides, Concrete grips (the ground's friction over Plastic's, from 0.02
-//! to 1.4 times the wheel's `Friction`). Physics writes the seat's
+//! to 1.4 times the wheel's `Friction`). And the weather's: a soaked road
+//! leaves a tyre [`WET_GRIP`] of its grip and lying snow [`SNOW_GRIP`],
+//! read at the car from the Weather and the WeatherVolumes there, unless a
+//! roof is over it (a ray straight up from the chassis, [`ROOF_REACH`]). Physics writes the seat's
 //! `Speed`, `Gear` and `Rpm` once a frame for scripts (a speedometer, an
 //! engine sound).
 
 use std::collections::{BTreeMap, HashSet};
 
+use axcenity_core::weather::{WeatherTarget, weather_at};
 use axcenity_core::{ClassName, InstanceId, Value, World};
 use rapier3d::control::{DynamicRayCastVehicleController, WheelTuning};
 use rapier3d::glamx::{Quat, Vec3};
 use rapier3d::math::Pose;
 use rapier3d::pipeline::{PhysicsWorld, QueryFilter};
-use rapier3d::prelude::{ColliderHandle, RigidBodyHandle, RigidBodySet};
+use rapier3d::prelude::{ColliderHandle, Ray, RigidBodyHandle, RigidBodySet};
 
 use crate::joints::local_pose;
 use crate::{Body, Groups, STEP_SECONDS, quat_to_orientation, to_vector3};
@@ -84,6 +88,49 @@ const PLASTIC_FRICTION: f32 = 0.5;
 const LEAST_GRIP: f32 = 0.02;
 const MOST_GRIP: f32 = 1.4;
 
+/// The share of its grip a tyre keeps on a soaked road (Wetness 1), and
+/// in lying snow (cover 1, [`SNOW_DEEP`] units or more deep): wet asphalt
+/// grips about two thirds as well as dry (a friction of about 0.6 against
+/// 0.9), packed snow about a fifth (about 0.2). Between them by how wet or
+/// snowed it is; the worse of the two wins. A car's brakes and turns that
+/// stay well inside its dry grip feel little of the wet, as on a real road;
+/// hard braking and fast corners slide.
+pub(crate) const WET_GRIP: f32 = 0.65;
+pub(crate) const SNOW_GRIP: f32 = 0.22;
+const SNOW_DEEP: f32 = 0.1;
+/// How far up a ray from the chassis looks for a roof that keeps the
+/// weather off the road under it, in units.
+const ROOF_REACH: f32 = 64.0;
+
+/// What the weather leaves a car's tyres of their grip, 0 to 1, from how
+/// wet the road is and how much snow lies on it (`weather_at` at the car).
+pub(crate) fn weather_grip(wetness: f32, snow: f32) -> f32 {
+    let wet = 1.0 - (1.0 - WET_GRIP) * wetness.clamp(0.0, 1.0);
+    let snowed = 1.0 - (1.0 - SNOW_GRIP) * snow.clamp(0.0, 1.0);
+    wet.min(snowed)
+}
+
+/// The weather's grip at a car: [`weather_grip`] there, or 1 with no
+/// weather. `roofed` says, once asked, whether a roof is over it.
+#[derive(Clone, Copy, Debug)]
+struct WeatherGrip {
+    grip: f32,
+    roofed: Option<bool>,
+}
+
+impl WeatherGrip {
+    fn at(world: &World, target: Option<&WeatherTarget>, seat: &axcenity_core::Instance) -> Self {
+        let grip = target
+            .zip(seat.property("Position").and_then(Value::as_vector3))
+            .map_or(1.0, |(target, at)| {
+                let here = weather_at(world, target, at);
+                let deep = (here.snow_thickness / SNOW_DEEP).clamp(0.0, 1.0);
+                weather_grip(here.wetness, here.snow * deep)
+            });
+        Self { grip, roofed: None }
+    }
+}
+
 /// One VehicleSeat's car this frame.
 pub(crate) struct Vehicle {
     seat: InstanceId,
@@ -103,6 +150,8 @@ pub(crate) struct Vehicle {
     /// Pairs of wheels side by side (indices into `wheels`, left first),
     /// for the anti-roll bars.
     axles: Vec<(usize, usize)>,
+    /// What the weather leaves its tyres of their grip.
+    weather: WeatherGrip,
 }
 
 /// A VehicleSeat's settings, read once a frame.
@@ -191,6 +240,9 @@ pub(crate) fn read(
 ) -> Vec<Vehicle> {
     let wheels: Vec<InstanceId> =
         world.all_below(world.workspace(), |class| class == ClassName::VehicleWheel);
+    // Dry and bare roads need no look at the car.
+    let target = Some(WeatherTarget::of(world))
+        .filter(|target| target.wetness > 0.0 || target.cover > 0.0 || has_weather_volumes(world));
     let mut vehicles: Vec<Vehicle> = Vec::new();
     for seat in world.all_below(world.workspace(), |class| class == ClassName::VehicleSeat) {
         let Some(instance) = world.get(seat) else {
@@ -215,6 +267,7 @@ pub(crate) fn read(
             pivot: 0.0,
             wheelbase: 0.0,
             axles: Vec::new(),
+            weather: WeatherGrip::at(world, target.as_ref(), instance),
         };
         let mut found: Vec<Wheel> = wheels
             .iter()
@@ -583,7 +636,17 @@ pub(crate) fn drive(
                 mass * ROLLING_DECELERATION * dt / all as f32
             };
         }
-        // Each tyre grips as the ground it was last on lets it.
+        // Each tyre grips as the ground it was last on lets it, and the
+        // weather on it unless a roof keeps the weather off.
+        let weather = if vehicle.weather.grip < 1.0 {
+            let roofed = *vehicle
+                .weather
+                .roofed
+                .get_or_insert_with(|| roof_over(rapier, vehicle.chassis));
+            if roofed { 1.0 } else { vehicle.weather.grip }
+        } else {
+            1.0
+        };
         for (state, wheel) in vehicle
             .controller
             .wheels_mut()
@@ -591,7 +654,7 @@ pub(crate) fn drive(
             .zip(&vehicle.wheels)
         {
             let grip = rolling.get(&wheel.id).map_or(1.0, |r| r.grip);
-            state.friction_slip = wheel.friction * grip;
+            state.friction_slip = wheel.friction * grip * weather;
         }
         let wheel_bodies = &vehicle.wheel_bodies;
         let predicate = |_, collider: &rapier3d::prelude::Collider| {
@@ -683,6 +746,34 @@ pub(crate) fn ground_loads(
 /// The chassis of every car, to wake them when what they stand on breaks.
 pub(crate) fn chassis(vehicles: &[Vehicle]) -> impl Iterator<Item = RigidBodyHandle> + '_ {
     vehicles.iter().map(|vehicle| vehicle.chassis)
+}
+
+/// Whether something solid stands over `chassis`, within [`ROOF_REACH`]
+/// straight up from its middle: a garage, a bridge, a carport.
+fn roof_over(rapier: &PhysicsWorld, chassis: RigidBodyHandle) -> bool {
+    let Some(at) = rapier.bodies.get(chassis).map(|body| body.center_of_mass()) else {
+        return false;
+    };
+    // Only what's anchored is a roof: the driver, the car's wheels and
+    // anything it carries aren't.
+    let filter = QueryFilter::only_fixed().exclude_sensors();
+    let queries = rapier.broad_phase.as_query_pipeline(
+        rapier.narrow_phase.query_dispatcher(),
+        &rapier.bodies,
+        &rapier.colliders,
+        filter,
+    );
+    queries
+        .cast_ray(&Ray::new(at, Vec3::Y), ROOF_REACH, true)
+        .is_some()
+}
+
+/// Whether the world has a WeatherVolume, which can wet or snow a road
+/// under a Weather that's dry.
+fn has_weather_volumes(world: &World) -> bool {
+    !world
+        .all_below(world.workspace(), |class| class == ClassName::WeatherVolume)
+        .is_empty()
 }
 
 /// How much of a tyre's `Friction` ground of this friction leaves it.

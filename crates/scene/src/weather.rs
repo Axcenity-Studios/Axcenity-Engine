@@ -2449,6 +2449,7 @@ mod tests {
                         position: Vector3::new(from.x, 2.0, from.z),
                         normal: Vector3::new(0.0, 1.0, 0.0),
                         plant: None,
+                        part: None,
                     })
                 })
                 .collect()
@@ -2519,6 +2520,7 @@ mod tests {
                         position: Vector3::new(from.x, 2.0, from.z),
                         normal,
                         plant: plant.then(|| Vector3::new(from.x, 0.0, from.z)),
+                        part: None,
                     })
                 })
                 .collect()
@@ -2651,6 +2653,7 @@ mod tests {
                         ),
                         normal: Vector3::new(0.0, 1.0, 0.0),
                         plant: None,
+                        part: None,
                     })
                 })
                 .collect()
@@ -2717,6 +2720,7 @@ mod tests {
                         position: Vector3::new(from.x, 12.0, from.z),
                         normal: Vector3::new(0.0, 1.0, 0.0),
                         plant: None,
+                        part: None,
                     })
                 })
                 .collect()
@@ -2779,6 +2783,7 @@ mod tests {
                         position: Vector3::new(from.x, top, from.z),
                         normal: Vector3::new(0.0, 1.0, 0.0),
                         plant: None,
+                        part: None,
                     })
                 })
                 .collect()
@@ -2864,6 +2869,7 @@ mod tests {
                         ),
                         normal: Vector3::new(0.0, 1.0, 0.0),
                         plant: None,
+                        part: None,
                     })
                 })
                 .collect()
@@ -2914,6 +2920,7 @@ mod tests {
                             let x = if top == 14.0 { -5.3 } else { -15.3 };
                             Vector3::new(x, 0.0, 0.4)
                         }),
+                        part: None,
                     })
                 })
                 .collect()
@@ -3009,6 +3016,7 @@ mod tests {
                             position: Vector3::new(from.x, 0.0, from.z),
                             normal: Vector3::new(0.0, 1.0, 0.0),
                             plant: None,
+                            part: None,
                         })
                     } else {
                         wall
@@ -3060,6 +3068,7 @@ mod tests {
                         position: Vector3::new(from.x, 2.0, from.z),
                         normal: Vector3::new(0.0, 1.0, 0.0),
                         plant: None,
+                        part: None,
                     })
                 })
                 .collect()
@@ -3276,6 +3285,7 @@ mod tests {
                         position: Vector3::new(from.x, 12.0, from.z),
                         normal: Vector3::new(0.0, 1.0, 0.0),
                         plant: None,
+                        part: None,
                     })
                 })
                 .collect()
@@ -3333,6 +3343,7 @@ mod tests {
                         position: Vector3::new(from.x, 0.0, from.z),
                         normal: Vector3::new(0.0, 1.0, 0.0),
                         plant: None,
+                        part: None,
                     })
                 })
                 .collect()
@@ -3394,6 +3405,7 @@ mod tests {
                         position: Vector3::new(at.x, at.y, at.z),
                         normal: Vector3::new(0.0, 1.0, 0.0),
                         plant: None,
+                        part: None,
                     }
                 })
             })
