@@ -43,8 +43,13 @@ const BLOCKS_REFRESHED: usize = 1;
 /// its fade, so they come in over a few updates rather than all in the
 /// one after the move (8 blocks were 3 ms in the cloud, three updates
 /// running, each time the field moved). Moving faster than that keeps up
-/// with, more are unknown and they're cast 8 at a time again.
-const BLOCKS_CATCHING_UP: usize = 2;
+/// with, more are unknown and they're cast 8 at a time again. So too
+/// while the weather eases in from none (the field is made only once it
+/// falls or lies): all 576 blocks 8 at a time were 72 updates of 3 to 5
+/// ms in the cloud as a storm began (the showcase's B1 shot, 2026-12-20,
+/// a hitch about 1.2 s long), and while it's faint the far drifts can come
+/// over 5 seconds, nearest first.
+pub(super) const BLOCKS_CATCHING_UP: usize = 2;
 /// How far above and below the camera the far rays start and end (units):
 /// further than the near field's, for the hills and roofs further off.
 const RAY_HEIGHT: f32 = 256.0;
@@ -167,12 +172,14 @@ impl FarGrid {
     }
 
     /// Casts the next blocks: the unknown ones nearest `camera` first, or,
-    /// with all known, the next one in turn.
+    /// with all known, the next one in turn. While the weather is still
+    /// `easing_in` the unknown ones come [`BLOCKS_CATCHING_UP`] at a time.
     pub(super) fn update(
         &mut self,
         surfaces: &mut Surfaces,
         camera: Vec3,
         passers: &[prints::Passer],
+        easing_in: bool,
     ) {
         let block_units = SNAP as f32;
         let middle = |block: usize| {
@@ -198,7 +205,7 @@ impl FarGrid {
                 })
                 .collect()
         } else {
-            let most = if unknown.len() <= 2 * BLOCKS {
+            let most = if easing_in || unknown.len() <= 2 * BLOCKS {
                 BLOCKS_CATCHING_UP
             } else {
                 BLOCKS_FILLING
@@ -328,6 +335,12 @@ impl FarGrid {
     #[cfg(test)]
     pub(super) fn is_filled(&self) -> bool {
         self.sampled.iter().all(|&done| done)
+    }
+
+    /// How many blocks are known.
+    #[cfg(test)]
+    pub(super) fn known_blocks(&self) -> usize {
+        self.sampled.iter().filter(|&&done| done).count()
     }
 }
 
