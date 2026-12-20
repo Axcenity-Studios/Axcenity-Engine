@@ -471,3 +471,87 @@ fn current_values_belong_to_their_classes() {
     let length = joints::current(&world, rope, "CurrentLength").unwrap();
     assert!((length - 6.5).abs() < 1e-4, "{length}");
 }
+
+/// A bridge of 12 planks 1.5 long, joined edge to edge by two ball sockets
+/// in each gap and to an anchored post at each end, `span` between the
+/// posts' attachments. Returns the planks.
+fn plank_bridge(world: &mut World, span: f32) -> Vec<InstanceId> {
+    let post_x = span / 2.0 + 0.5;
+    let left = part(world, v(-post_x, 3.5, 0.0), v(1.0, 7.0, 4.0), true);
+    let right = part(world, v(post_x, 3.5, 0.0), v(1.0, 7.0, 4.0), true);
+    let level = v(0.0, 0.0, 0.0);
+    let ends = |world: &mut World, part, x| {
+        (
+            attachment(world, part, v(x, 0.0, 1.3), level),
+            attachment(world, part, v(x, 0.0, -1.3), level),
+        )
+    };
+    let mut held = (
+        attachment(world, left, v(0.5, 2.5, 1.3), level),
+        attachment(world, left, v(0.5, 2.5, -1.3), level),
+    );
+    let mut planks = Vec::new();
+    for i in 0..12 {
+        let x = -8.91 + i as f32 * 1.62;
+        let plank = part(world, v(x, 6.0, 0.0), v(1.5, 0.3, 3.2), false);
+        let near = ends(world, plank, -0.75);
+        constraint(world, ClassName::BallSocketConstraint, held.0, near.0);
+        constraint(world, ClassName::BallSocketConstraint, held.1, near.1);
+        held = ends(world, plank, 0.75);
+        planks.push(plank);
+    }
+    let far = (
+        attachment(world, right, v(-0.5, 2.5, 1.3), level),
+        attachment(world, right, v(-0.5, 2.5, -1.3), level),
+    );
+    constraint(world, ClassName::BallSocketConstraint, held.0, far.0);
+    constraint(world, ClassName::BallSocketConstraint, held.1, far.1);
+    planks
+}
+
+/// A bridge with slack (its 18 units of planks over 17 between the posts)
+/// sags, and a crate dropped onto it stays there. The showcase's bridge
+/// threw its crate off like a trampoline: its planks were 1.5 units short
+/// of the span, so the joints, which pull their attachments together, were
+/// stretched tight all the time.
+#[test]
+fn a_ball_socket_plank_bridge_with_slack_sags_and_catches_a_dropped_crate() {
+    let mut world = World::new();
+    part(&mut world, v(0.0, -0.5, 0.0), v(60.0, 1.0, 20.0), true);
+    let planks = plank_bridge(&mut world, 17.0);
+    let crate_box = part(&mut world, v(-2.0, 16.0, 0.0), v(2.4, 2.4, 2.4), true);
+    let mut physics = Physics::new();
+    run(&mut physics, &mut world, 4.0);
+    let middle = vector(&world, planks[5], "Position").y;
+    assert!(middle < 4.5, "the bridge sags: its middle is at {middle}");
+
+    set(&mut world, crate_box, "Anchored", Value::Bool(false));
+    // How far the crate's middle is above the planks under it: 1.35 resting
+    // on them.
+    let above = |world: &World| {
+        let under = vector(world, planks[4], "Position")
+            .y
+            .max(vector(world, planks[5], "Position").y);
+        vector(world, crate_box, "Position").y - under
+    };
+    let mut landed = false;
+    let mut highest = f32::MIN;
+    for _ in 0..6 * 60 {
+        physics.step(&mut world, 1.0 / 60.0);
+        landed |= above(&world) < 1.6;
+        if landed {
+            highest = highest.max(above(&world));
+        }
+    }
+    assert!(landed, "the crate fell onto the bridge");
+    assert!(
+        highest < 3.0,
+        "the bridge doesn't throw the crate off: it rose {highest} above the planks"
+    );
+    let at = vector(&world, crate_box, "Position");
+    let under = vector(&world, planks[5], "Position").y;
+    assert!(
+        at.z.abs() < 1.6 && at.y > under && at.y < under + 2.5,
+        "the crate is still on the bridge: {at:?}, planks at {under}"
+    );
+}

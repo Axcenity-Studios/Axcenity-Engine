@@ -554,7 +554,8 @@ fn a_file_plays_on_its_own_until_it_ends_or_is_stopped() {
 fn play_at(rig: &mut Rig, x: f32, volume: f64, group: Option<InstanceId>) {
     let action = SoundAction::PlayAt {
         sound_id: NOISE.to_owned(),
-        position: Vector3::new(x, 0.0, 0.0),
+        // Ahead, so both ears hear it alike (`play` returns the left).
+        position: Vector3::new(0.0, 0.0, -x),
         volume,
         speed: 1.0,
         min_distance: 5.0,
@@ -791,4 +792,49 @@ fn weather_plays_through_a_sound_group_named_weather() {
     let quiet = rms(&weather_heard(&mut rig, rain, 0.5));
     assert_eq!(rig.engine.weather_bed.as_ref().unwrap().group, Some(group));
     assert!(quiet < loud * 0.4, "{quiet} vs {loud}");
+}
+
+impl Rig {
+    /// Plays `seconds` and returns both channels.
+    fn play_stereo(&mut self, seconds: f64) -> (Vec<f32>, Vec<f32>) {
+        self.sync();
+        let frames = (seconds * f64::from(RATE)) as usize;
+        let renderer = self.engine.manager.backend_mut().renderer.as_mut().unwrap();
+        let (mut left, mut right) = (Vec::new(), Vec::new());
+        let mut buffer = vec![0.0; BLOCK * 2];
+        while left.len() < frames {
+            renderer.on_start_processing();
+            renderer.process(&mut buffer, 2);
+            for frame in buffer.chunks(2) {
+                left.push(frame[0]);
+                right.push(frame[1]);
+            }
+        }
+        (left, right)
+    }
+}
+
+/// A spatial Sound to one side is clearly in that ear: walking past the
+/// spatial sample's bells barely moved them at Kira's default strength
+/// (11 dB at the side, a few as they passed). Straight ahead it's even.
+#[test]
+fn a_sound_to_one_side_is_much_louder_in_that_ear() {
+    let right_over_left = |x: f32, z: f32| {
+        let mut rig = Rig::new();
+        rig.engine
+            .set_listener(Listener::from_view(Vector3::default(), Vector3::default()));
+        let sound = noise_ahead(&mut rig, "Inverse");
+        rig.set(sound, "Position", Value::Vector3(Vector3::new(x, 0.0, z)));
+        rig.play_stereo(0.2);
+        let (left, right) = rig.play_stereo(0.3);
+        20.0 * (rms(&right) / rms(&left)).log10()
+    };
+    let side = right_over_left(10.0, 0.0);
+    assert!(side > 15.0, "to the right: {side} dB");
+    let left = right_over_left(-10.0, 0.0);
+    assert!(left < -15.0, "to the left: {left} dB");
+    let half = right_over_left(7.07, -7.07);
+    assert!(half > 7.0 && half < side, "45 degrees right: {half} dB");
+    let ahead = right_over_left(0.0, -10.0);
+    assert!(ahead.abs() < 0.5, "ahead: {ahead} dB");
 }

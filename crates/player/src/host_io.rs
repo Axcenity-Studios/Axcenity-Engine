@@ -116,7 +116,7 @@ impl HostIo for App {
     }
 
     fn audio(&mut self) {
-        let view = self.shown_view();
+        let view = self.heard_view();
         let heard = listener_of_view(view);
         let walls = self
             .sim
@@ -250,7 +250,7 @@ impl HostIo for App {
 
     fn streaming(&mut self, seconds: f64) {
         let render_camera = self.shown_camera();
-        let heard = listener_of_view(self.shown_view());
+        let heard = listener_of_view(self.heard_view());
         self.audio.set_listener(heard);
         self.step_streaming(render_camera.position, seconds);
     }

@@ -391,7 +391,6 @@ pub struct Checked {
 pub struct Checker {
     jobs: Sender<Job>,
     done: Receiver<Checked>,
-    program: PathBuf,
 }
 
 impl Checker {
@@ -408,7 +407,6 @@ impl Checker {
         std::fs::write(folder.join("settings.json"), SETTINGS)?;
         let (jobs, inbox) = mpsc::channel::<Job>();
         let (outbox, done) = mpsc::channel();
-        let runner = program.clone();
         std::thread::Builder::new()
             .name("luau-lsp".to_owned())
             .spawn(move || {
@@ -424,7 +422,7 @@ impl Checker {
                         let result = mirror
                             .write(&job.project)
                             .map_err(|err| err.to_string())
-                            .and_then(|()| run(&runner, &folder, &mirror_path(&job.path)));
+                            .and_then(|()| run(&program, &folder, &mirror_path(&job.path)));
                         let checked = Checked {
                             path: job.path,
                             key: job.key,
@@ -437,15 +435,7 @@ impl Checker {
                 }
                 let _ = std::fs::remove_dir_all(&folder);
             })?;
-        Ok(Checker {
-            jobs,
-            done,
-            program,
-        })
-    }
-
-    pub fn program(&self) -> &Path {
-        &self.program
+        Ok(Checker { jobs, done })
     }
 
     /// Asks for the script at `path` to be checked as it is in `project`,
@@ -604,6 +594,14 @@ fn run(program: &Path, folder: &Path, file: &str) -> Result<Vec<Diagnostic>, Str
         return Err(reason);
     }
     let found = parse(&printed);
+    // A finding about the whole script, with no place in it (luau-lsp
+    // giving up on code too complex to typecheck), is the script's, not
+    // luau-lsp failing.
+    if found.is_empty()
+        && let Some(finding) = whole_script_finding(&printed, file)
+    {
+        return Ok(vec![finding]);
+    }
     // Exit code 1 with nothing read means luau-lsp itself failed (a bad
     // definitions file, an unknown option).
     if found.is_empty() && !output.status.success() {
@@ -615,6 +613,48 @@ fn run(program: &Path, folder: &Path, file: &str) -> Result<Vec<Diagnostic>, Str
         return Err(format!("luau-lsp failed: {reason}"));
     }
     Ok(found)
+}
+
+/// A finding luau-lsp printed for the whole of `file`, with no range
+/// (`scripts/Pier.module.lua: TypeError: Code is too complex to
+/// typecheck! …`), put on the script's first line. Code too complex to
+/// typecheck is a warning: the script is fine and runs, luau-lsp just
+/// can't check it.
+fn whole_script_finding(printed: &str, file: &str) -> Option<Diagnostic> {
+    let file = file.replace('\\', "/");
+    printed.lines().filter(|line| !is_log_line(line)).find_map(|line| {
+        let (head, rest) = line.split_once(": ")?;
+        let head = head.replace('\\', "/");
+        if !(head == file || head.ends_with(&format!("/{file}"))) {
+            return None;
+        }
+        let (code, message) = rest.split_once(": ")?;
+        if code.is_empty() || !code.chars().all(|c| c.is_ascii_alphanumeric()) {
+            return None;
+        }
+        let too_complex = message.contains("too complex");
+        let severity = if code.ends_with("Error") && !too_complex {
+            Severity::Error
+        } else {
+            Severity::Warning
+        };
+        let message = match too_complex {
+            true => format!(
+                "{} luau-lsp can't check this script, so its other problems aren't shown; it still runs.",
+                message.trim_end()
+            ),
+            false => message.trim_end().to_owned(),
+        };
+        Some(Diagnostic {
+            line: 1,
+            column: 1,
+            end_line: 1,
+            end_column: 1,
+            severity,
+            code: code.to_owned(),
+            message,
+        })
+    })
 }
 
 /// Why luau-lsp didn't load the engine's definitions, if it said it

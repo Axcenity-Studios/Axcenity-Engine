@@ -9,7 +9,8 @@
 //!
 //! A Sound with `Spatial` on is an emitter. Its place is the nearest ancestor
 //! `Part`, `MeshPart` or `Terrain`, or its own `Position` when it has none.
-//! The host's camera is the listener ([`Listener`]). Kira pans it in stereo;
+//! The host's camera is the listener ([`Listener`]), at the character it
+//! follows while that's shown (`CharacterCamera::heard_at`). Kira pans it in stereo;
 //! this crate turns it down with distance each frame, from full at
 //! `RollOffMinDistance` to silent at `RollOffMaxDistance`, along the
 //! Sound's `RollOffMode` curve ([`mix::RollOff`], roadmap G8), and muffles
@@ -69,8 +70,12 @@ const DEFAULT_MAX_DISTANCE: f64 = 150.0;
 const MAX_ROLLOFF: f64 = 100_000.0;
 /// Kira divides by the span between the two distances, so they can't be equal.
 const MIN_ROLLOFF_SPAN: f32 = 0.001;
-/// How strongly a spatial sound moves between the ears. Kira's own default.
-const SPATIALIZATION_STRENGTH: f32 = 0.75;
+/// How strongly a spatial sound moves between the ears: the far ear keeps
+/// a tenth of it. A sound straight to one side is about 17 dB louder in the
+/// near ear, at 45 degrees about 9. Kira's default, 0.75, gave 11 at the
+/// side, and walking past the spatial sample's bells barely moved them
+/// (found in the showcase's session C shoot).
+const SPATIALIZATION_STRENGTH: f32 = 0.9;
 /// How long a spatial Sound's distance and wall changes take to apply, so
 /// they never click.
 const ATTENUATION_GLIDE: Duration = Duration::from_millis(60);

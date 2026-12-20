@@ -1438,6 +1438,24 @@ impl App {
         self.shown_view().render_camera()
     }
 
+    /// Where sounds are heard from: the shown camera, but moved to the
+    /// character it follows (`CharacterCamera::heard_at`) while the
+    /// character's own camera is shown, so sounds pan and fade around the
+    /// character rather than around a camera several units behind it. The
+    /// way it faces stays the camera's. Not when scripts hold the camera or
+    /// a headset is it.
+    fn heard_view(&self) -> CameraView {
+        let mut view = self.shown_view();
+        if self.game_camera.scripted.is_some() || self.vr_head().is_some() {
+            return view;
+        }
+        if let Some(character) = self.sim.characters.view(&self.sim.world) {
+            let (at, by) = (character.heard_at, self.sim.camera_draw_offset());
+            view.position = axcenity_core::Vector3::new(at.x + by.x, at.y + by.y, at.z + by.z);
+        }
+        view
+    }
+
     /// Far from the camera and every other player, physics sleeps while
     /// streaming is on (Phase 80).
     fn set_far_physics_sleep(&mut self) {

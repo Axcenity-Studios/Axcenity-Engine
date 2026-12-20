@@ -171,10 +171,10 @@ impl EditorApp {
                     Err(reason) => {
                         if !checks.failed {
                             checks.failed = true;
-                            self.output.warning(format!(
-                                "Couldn't check scripts with luau-lsp ({}): {reason}",
-                                checker.program().display()
-                            ));
+                            // Not where luau-lsp is: that's often the
+                            // user's own folders (a VS Code extension).
+                            self.output
+                                .warning(format!("Couldn't check scripts with luau-lsp: {reason}"));
                         }
                         Vec::new()
                     }
