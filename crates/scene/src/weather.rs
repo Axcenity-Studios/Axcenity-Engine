@@ -1561,7 +1561,12 @@ impl WeatherState {
             && let Some(grid) = &self.sky_grid
             && grid.origin == origin
         {
-            cells = field_cells(&grid.roof_y, &grid.canopy, &grid.trunk, FIELD_SIZE);
+            cells = field_cells(
+                &grid.roof_y,
+                &grid.canopy,
+                &grid.trunk,
+                (FIELD_SIZE, FIELD_SIZE),
+            );
             for (cell, &code) in cells.iter_mut().zip(grid.roof_drift.codes()) {
                 cell[3] += roof_drift::DRIFT_STEP * f32::from(code);
             }
@@ -2013,13 +2018,19 @@ struct Look {
     streak: bool,
 }
 
-/// A grid's cells as the shaders read them (`side` a side, from its roof
-/// heights, crowns and trunks): the roof's height, the canopy (spread a
-/// little), and the snow's bank and the ground's hollows packed together
-/// ([`pack_ground`]). The near field and the far one are both made so.
-fn field_cells(roof_y: &[f32], canopy: &[f32], trunk: &[bool], side: usize) -> Vec<[f32; 4]> {
-    let mut cells = vec![[OPEN_SKY_Y, 0.0, 0.0, 0.0]; side * side];
-    for ((cell, &roof), canopy) in cells.iter_mut().zip(roof_y).zip(spread(canopy, side)) {
+/// A grid's cells as the shaders read them (`w` × `h` cells, in rows of
+/// `w`, from its roof heights, crowns and trunks): the roof's height, the
+/// canopy (spread a little), and the snow's bank and the ground's hollows
+/// packed together ([`pack_ground`]). The near field and the far one are
+/// both made so.
+fn field_cells(
+    roof_y: &[f32],
+    canopy: &[f32],
+    trunk: &[bool],
+    (w, h): (usize, usize),
+) -> Vec<[f32; 4]> {
+    let mut cells = vec![[OPEN_SKY_Y, 0.0, 0.0, 0.0]; w * h];
+    for ((cell, &roof), canopy) in cells.iter_mut().zip(roof_y).zip(spread(canopy, (w, h))) {
         cell[0] = roof;
         cell[1] = canopy * CANOPY_CODE;
     }
@@ -2038,30 +2049,75 @@ fn field_cells(roof_y: &[f32], canopy: &[f32], trunk: &[bool], side: usize) -> V
         .collect();
     for ((cell, bank), hollow) in cells
         .iter_mut()
-        .zip(bank_heights(&standing, side))
-        .zip(hollow_depths(roof_y, side))
+        .zip(bank_heights(&standing, (w, h)))
+        .zip(hollow_depths(roof_y, (w, h)))
     {
         cell[3] = pack_ground(bank, hollow);
     }
     cells
 }
 
+/// How many cells away a cell's roof, crown or trunk can change what
+/// [`field_cells`] packs: the hollows' ground within 2 cells, averaged over
+/// [`HOLLOW_REACH`] more (the farthest; banks reach [`BANK_REACH`] + 2,
+/// crowns [`CANOPY_SPREAD`]), and one to spare.
+pub(super) const FIELD_CELLS_REACH: usize = (HOLLOW_REACH as usize) + 3;
+
+/// [`field_cells`] of a square grid `side` a side, worked out again only
+/// within `rect` (cells `x0..x1` along and `z0..z1` down, clamped to the
+/// grid) and written into `cells`: what's further than
+/// [`FIELD_CELLS_REACH`] from it can't change what's in it, so the grid
+/// round it is cut that far out, packed, and its middle copied back. The
+/// cut's sides that are the grid's own sides are where the grid's are, so
+/// the cells come out the same as packing the whole grid.
+fn field_cells_within(
+    (roof_y, canopy, trunk): (&[f32], &[f32], &[bool]),
+    side: usize,
+    [x0, z0, x1, z1]: [usize; 4],
+    cells: &mut [[f32; 4]],
+) {
+    let (x1, z1) = (x1.min(side), z1.min(side));
+    if x0 >= x1 || z0 >= z1 {
+        return;
+    }
+    let reach = FIELD_CELLS_REACH;
+    let (cx0, cz0) = (x0.saturating_sub(reach), z0.saturating_sub(reach));
+    let (cx1, cz1) = ((x1 + reach).min(side), (z1 + reach).min(side));
+    let (w, h) = (cx1 - cx0, cz1 - cz0);
+    let cut = |values: &dyn Fn(usize) -> f32| -> Vec<f32> {
+        (0..w * h)
+            .map(|i| values((cz0 + i / w) * side + cx0 + i % w))
+            .collect()
+    };
+    let roofs = cut(&|i| roof_y[i]);
+    let crowns = cut(&|i| canopy[i]);
+    let trunks: Vec<bool> = (0..w * h)
+        .map(|i| trunk[(cz0 + i / w) * side + cx0 + i % w])
+        .collect();
+    let packed = field_cells(&roofs, &crowns, &trunks, (w, h));
+    for z in z0..z1 {
+        for x in x0..x1 {
+            cells[z * side + x] = packed[(z - cz0) * w + (x - cx0)];
+        }
+    }
+}
+
 /// A field's canopy (`FIELD_SIZE` a side) averaged over the cells within
 /// [`CANOPY_SPREAD`] of each, one axis then the other, edges held: the
 /// shade under a crown softens out past its rim.
-fn spread(canopy: &[f32], side: usize) -> Vec<f32> {
-    let side = side as i32;
+fn spread(canopy: &[f32], (w, h): (usize, usize)) -> Vec<f32> {
+    let (w, h) = (w as i32, h as i32);
     let blur = |from: &[f32], step: (i32, i32)| -> Vec<f32> {
         let mut out = vec![0.0; from.len()];
-        for z in 0..side {
-            for x in 0..side {
+        for z in 0..h {
+            for x in 0..w {
                 let mut sum = 0.0;
                 for k in -CANOPY_SPREAD..=CANOPY_SPREAD {
-                    let sx = (x + k * step.0).clamp(0, side - 1);
-                    let sz = (z + k * step.1).clamp(0, side - 1);
-                    sum += from[(sz * side + sx) as usize];
+                    let sx = (x + k * step.0).clamp(0, w - 1);
+                    let sz = (z + k * step.1).clamp(0, h - 1);
+                    sum += from[(sz * w + sx) as usize];
                 }
-                out[(z * side + x) as usize] = sum / (2 * CANOPY_SPREAD + 1) as f32;
+                out[(z * w + x) as usize] = sum / (2 * CANOPY_SPREAD + 1) as f32;
             }
         }
         out
@@ -2091,30 +2147,23 @@ fn pack_ground(bank: f32, hollow: f32) -> f32 {
 /// Only the ground counts, not the tops of what stands on it (a cell more
 /// than [`HOLLOW_GROUND_STEP`] over the lowest within two cells), so the
 /// ground beside a wall is no hollow.
-fn hollow_depths(roof_y: &[f32], side: usize) -> Vec<f32> {
-    let side = side as i32;
+fn hollow_depths(roof_y: &[f32], (w, h): (usize, usize)) -> Vec<f32> {
+    let (w, h) = (w as i32, h as i32);
     let known = |height: f32| height > OPEN_SKY_Y * 0.5;
-    let at = |x: i32, z: i32| roof_y[(z.clamp(0, side - 1) * side + x.clamp(0, side - 1)) as usize];
+    let at = |x: i32, z: i32| roof_y[(z.clamp(0, h - 1) * w + x.clamp(0, w - 1)) as usize];
     // Which cells are the ground, and their heights (weighted by that).
     let mut ground = vec![0.0f32; roof_y.len()];
     let mut heights = vec![0.0f32; roof_y.len()];
-    for z in 0..side {
-        for x in 0..side {
+    let lowest_near = lowest_known_within(roof_y, (w as usize, h as usize), 2);
+    for z in 0..h {
+        for x in 0..w {
             let here = at(x, z);
             if !known(here) {
                 continue;
             }
-            let mut lowest = here;
-            for dz in -2..=2 {
-                for dx in -2..=2 {
-                    let near = at(x + dx, z + dz);
-                    if known(near) {
-                        lowest = lowest.min(near);
-                    }
-                }
-            }
+            let lowest = lowest_near[(z * w + x) as usize];
             if here - lowest <= HOLLOW_GROUND_STEP {
-                let i = (z * side + x) as usize;
+                let i = (z * w + x) as usize;
                 ground[i] = 1.0;
                 heights[i] = here;
             }
@@ -2123,16 +2172,16 @@ fn hollow_depths(roof_y: &[f32], side: usize) -> Vec<f32> {
     // The ground's average round each cell: a box along x, then along z.
     let blur = |values: &[f32], step: (i32, i32)| -> Vec<f32> {
         let mut out = vec![0.0; values.len()];
-        for z in 0..side {
-            for x in 0..side {
+        for z in 0..h {
+            for x in 0..w {
                 let mut sum = 0.0;
                 for k in -HOLLOW_REACH..=HOLLOW_REACH {
                     let (nx, nz) = (x + k * step.0, z + k * step.1);
-                    if nx >= 0 && nz >= 0 && nx < side && nz < side {
-                        sum += values[(nz * side + nx) as usize];
+                    if nx >= 0 && nz >= 0 && nx < w && nz < h {
+                        sum += values[(nz * w + nx) as usize];
                     }
                 }
-                out[(z * side + x) as usize] = sum;
+                out[(z * w + x) as usize] = sum;
             }
         }
         out
@@ -2155,50 +2204,85 @@ fn hollow_depths(roof_y: &[f32], side: usize) -> Vec<f32> {
 /// ground's snow drifts against it (lighting.wgsl's `SNOW_BANK`). The ground
 /// round a cell is the lowest height within [`BANK_REACH`] cells of it, so
 /// the middle of a wide roof banks nothing, and its edge does.
-fn bank_heights(roof_y: &[f32], side: usize) -> Vec<f32> {
-    let side = side as i32;
-    let at = |x: i32, z: i32| roof_y[(z.clamp(0, side - 1) * side + x.clamp(0, side - 1)) as usize];
+fn bank_heights(roof_y: &[f32], (w, h): (usize, usize)) -> Vec<f32> {
+    let (w, h) = (w as i32, h as i32);
+    let at = |x: i32, z: i32| roof_y[(z.clamp(0, h - 1) * w + x.clamp(0, w - 1)) as usize];
     let known = |height: f32| height > OPEN_SKY_Y * 0.5;
+    let lowest_near = lowest_known_within(roof_y, (w as usize, h as usize), BANK_REACH);
     let mut rise = vec![0.0f32; roof_y.len()];
-    for z in 0..side {
-        for x in 0..side {
+    for z in 0..h {
+        for x in 0..w {
             let here = at(x, z);
             if !known(here) {
                 continue;
             }
-            let mut ground = here;
-            for dz in -BANK_REACH..=BANK_REACH {
-                for dx in -BANK_REACH..=BANK_REACH {
-                    let near = at(x + dx, z + dz);
-                    if known(near) {
-                        ground = ground.min(near);
-                    }
-                }
-            }
+            let i = (z * w + x) as usize;
+            let ground = lowest_near[i];
             // A step under a quarter of a unit is the ground's own slope.
-            rise[(z * side + x) as usize] = (here - ground - 0.25).clamp(0.0, BANK_MOST);
+            rise[i] = (here - ground - 0.25).clamp(0.0, BANK_MOST);
         }
     }
     // Spread: each cell takes its neighbours' rise, falling off with the
-    // distance, so the drift climbs over a couple of units.
+    // distance, so the drift climbs over a couple of units. Most cells
+    // rise nothing, so each one that does hands its rise out (the same as
+    // each cell gathering the most of its neighbours').
+    let falloff: Vec<(i32, i32, f32)> = (-2..=2i32)
+        .flat_map(|dz| (-2..=2i32).map(move |dx| (dx, dz)))
+        .map(|(dx, dz)| {
+            let away = ((dx * dx + dz * dz) as f32).sqrt();
+            (dx, dz, (1.0 - away / 3.0).max(0.0))
+        })
+        .collect();
     let mut bank = vec![0.0f32; roof_y.len()];
-    for z in 0..side {
-        for x in 0..side {
-            let mut most: f32 = 0.0;
-            for dz in -2..=2i32 {
-                for dx in -2..=2i32 {
-                    let (nx, nz) = (x + dx, z + dz);
-                    if nx < 0 || nz < 0 || nx >= side || nz >= side {
-                        continue;
-                    }
-                    let away = ((dx * dx + dz * dz) as f32).sqrt();
-                    most = most.max(rise[(nz * side + nx) as usize] * (1.0 - away / 3.0).max(0.0));
-                }
+    for z in 0..h {
+        for x in 0..w {
+            let here = rise[(z * w + x) as usize];
+            if here <= 0.0 {
+                continue;
             }
-            bank[(z * side + x) as usize] = most;
+            for &(dx, dz, share) in &falloff {
+                let (nx, nz) = (x + dx, z + dz);
+                if nx < 0 || nz < 0 || nx >= w || nz >= h {
+                    continue;
+                }
+                let cell = &mut bank[(nz * w + nx) as usize];
+                *cell = cell.max(here * share);
+            }
         }
     }
     bank
+}
+
+/// The lowest known height (not [`OPEN_SKY_Y`]) within `reach` cells of
+/// each cell of a grid of heights (`w` × `h`, rows of `w`), along and
+/// across, or infinity where none is: the lowest of each row's stretch,
+/// then the lowest of those down the column, which is the lowest of the
+/// whole square at a few lookups a cell rather than a square's worth.
+fn lowest_known_within(heights: &[f32], (w, h): (usize, usize), reach: i32) -> Vec<f32> {
+    let reach = reach.max(0) as usize;
+    let known = |height: f32| height > OPEN_SKY_Y * 0.5;
+    let mut along = vec![f32::INFINITY; heights.len()];
+    for z in 0..h {
+        let row = &heights[z * w..(z + 1) * w];
+        for x in 0..w {
+            let (from, to) = (x.saturating_sub(reach), (x + reach).min(w - 1));
+            along[z * w + x] = row[from..=to]
+                .iter()
+                .copied()
+                .filter(|&height| known(height))
+                .fold(f32::INFINITY, f32::min);
+        }
+    }
+    let mut lowest = vec![f32::INFINITY; heights.len()];
+    for z in 0..h {
+        let (from, to) = (z.saturating_sub(reach), (z + reach).min(h - 1));
+        for x in 0..w {
+            lowest[z * w + x] = (from..=to)
+                .map(|z| along[z * w + x])
+                .fold(f32::INFINITY, f32::min);
+        }
+    }
+    lowest
 }
 
 /// How a snowflake moves at `clock` seconds: down, slower the lighter it
@@ -2752,6 +2836,53 @@ mod tests {
     }
     fn hollow(cell: [f32; 4]) -> f32 {
         ((cell[3] / 256.0).floor() % 64.0) / 63.0 * HOLLOW_MOST
+    }
+
+    /// The far field packs again only what changed (the showcase's session
+    /// D shoot, 2026-12-20: packing it whole on every change spiked a fly
+    /// through Midnight Avenue every second or so), and comes out the same
+    /// as packing it whole, while it fills, moves and is looked at again.
+    #[test]
+    fn the_far_field_packs_only_what_changed_and_the_same_as_packing_it_whole() {
+        let mut solids = vec![(
+            Vec3::new(-2000.0, -1.0, -2000.0),
+            Vec3::new(2000.0, 0.0, 2000.0),
+        )];
+        // Houses, walls and a hill's steps scattered about.
+        for i in 0..60 {
+            let x = ((i * 37) % 23) as f32 * 31.0 - 300.0;
+            let z = ((i * 53) % 19) as f32 * 29.0 - 250.0;
+            let w = 4.0 + (i % 5) as f32 * 3.0;
+            let h = 1.0 + (i % 7) as f32 * 2.5;
+            solids.push((Vec3::new(x, 0.0, z), Vec3::new(x + w, h, z + w * 0.7)));
+        }
+        let mut surfaces =
+            |_skip: Option<InstanceId>, paths: &[(Vector3, Vector3)]| box_hits(&solids, paths);
+        let mut camera = Vec3::new(0.0, 4.0, 0.0);
+        let mut far = far::FarGrid::new(far::far_origin(camera));
+        let mut packs = 0;
+        for frame in 0..260 {
+            // Flying along at 20 units a second, then turning back.
+            let way = if frame < 150 {
+                Vec3::X
+            } else {
+                Vec3::new(-0.6, 0.0, -0.8)
+            };
+            camera += way * 20.0 / 60.0;
+            far.recenter(far::far_origin(camera));
+            far.update(&mut surfaces, camera, &[]);
+            let field = far.field(&BTreeMap::new(), false);
+            if frame % 10 == 0 || frame > 250 {
+                packs += 1;
+                assert_eq!(
+                    *field.cells,
+                    far.packed_whole(),
+                    "frame {frame}: the cells packed bit by bit differ from packing them whole"
+                );
+            }
+        }
+        assert!(far.is_filled());
+        assert!(packs > 20);
     }
 
     /// Paul (2026-12-06): drifts heaped up only once the player came near.
