@@ -169,6 +169,7 @@ pub(crate) fn projected_decal(instance: &Instance, assets: &Assets) -> Option<De
             .property("IgnoreCharacters")
             .and_then(Value::as_bool)
             != Some(false),
+        only_on_snow: instance.property("OnlyOnSnow").and_then(Value::as_bool) == Some(true),
     })
 }
 
@@ -347,7 +348,13 @@ mod tests {
         assert!((decal.transform.z_axis.truncate().length() - 2.0).abs() < 1e-5);
         assert_eq!(decal.fade_angle, 75.0);
         assert!(decal.ignore_characters);
+        assert!(!decal.only_on_snow);
         assert!(decal.texture.is_none());
+        world
+            .set_property(id, "OnlyOnSnow", Value::Bool(true))
+            .unwrap();
+        let decal = projected_decal(world.get(id).unwrap(), &Assets::default()).unwrap();
+        assert!(decal.only_on_snow);
     }
 
     #[test]

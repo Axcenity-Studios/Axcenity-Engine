@@ -11,6 +11,10 @@ tags: [history]
 
 Architecture-level changes, newest first. Not every commit: the ones that changed how the engine is built, how it performs, or a decision. Git history (`git log --first-parent origin/main`) and PR descriptions have the rest.
 
+## 2026-12-20
+
+- **Snow has broad swells at any distance, a soft second lobe and more glints; decals can lie only on snow as slush** (`render` `lighting.wgsl` `snow_swell_tilt`, `snow_sheen_share`, `SNOW_SHEEN`, `SNOW_GLINTS`; `decal.wgsl` `SLUSH_ROUGHNESS`; `ProjectedDecal.OnlyOnSnow`; Paul 2026-12-20 on Midnight Avenue's Snow Night: the road's snow "a flat matte gray-blue plane", asking for ruts, low-frequency normals, a dual-lobe sheen with glints that catch the lamps, and a slush band along the curbs). Past the grain's 55 units nothing tipped lying snow, so a street of it was one flat shade; now two octaves of swells 9 and 3.2 units across tip it at any distance. `shade` adds a 5% lobe at roughness 0.42 to each light where snow lies (set round `shade_surface`, no extra light loop), and one grain in 17 glints (was 28) as smooth as 0.16 out to 140 units. A projected decal with `OnlyOnSnow` shows by as much snow as lies under it, in its own color, wet (0.35) and on the snow's normal: ruts and slush without a new mesh.
+
 ## 2026-12-18
 
 - **Models naming the same texture file share one image** (`assets/src/model.rs` `referenced_key`; found building a new showcase location, a night city street of 27 buildings exported from one Poly Haven facade kit as `.gltf` files with one `textures/` folder): embedded textures were already decoded and uploaded once per project (`EMBEDDED_IMAGES`), but a texture file named by `uri` was decoded again by every model naming it, so loading the street ran past 13 GB. Such files now share the same weak cache, keyed by the file's path and its modified time, so a re-exported texture is read anew. [Memory architecture](../Architecture/Memory-Architecture.md).
