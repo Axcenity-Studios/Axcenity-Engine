@@ -23,15 +23,17 @@ use rustc_hash::FxHashMap;
 use super::{Random, Surfaces, built_in, global_wind};
 
 /// Slower than this along the ground (units a second), a wheel throws up
-/// nothing; from [`FULL_SPEED`] on, all it throws.
+/// nothing; at [`FULL_SPEED`], all it throws, and faster still, more, up
+/// to [`MOST_SHARE`] times that.
 const LEAST_SPEED: f32 = 3.0;
 const FULL_SPEED: f32 = 35.0;
+const MOST_SHARE: f32 = 1.4;
 /// Further than this between two looks is a teleport, not a roll.
 const TELEPORT: f32 = 12.0;
 /// The most wheels looked at in one update (a ray each), and the most
 /// grains out at once over every wheel.
 const WHEELS_AN_UPDATE: usize = 32;
-pub(crate) const MOST_GRAINS: usize = 1500;
+pub(crate) const MOST_GRAINS: usize = 2400;
 /// The ground counts as under a wheel when it's within this share of the
 /// wheel's radius below its middle (a tyre squashes, and a spring is
 /// longer in the air).
@@ -88,25 +90,31 @@ struct Look {
 impl Thrown {
     fn look(self, surface: Surface) -> Look {
         match self {
+            // Until 2026-12-20 a third as many puffs, smaller, fainter,
+            // lower and paler: a truck racing over the desert (the
+            // showcase's round 5 shoot) left only a thin pale haze, where
+            // a real one raises a thick cloud taller than itself.
             Thrown::Dust => Look {
                 rate: match surface {
-                    Surface::Sand => 28.0,
-                    Surface::Gravel => 12.0,
-                    _ => 20.0,
+                    Surface::Sand => 70.0,
+                    Surface::Gravel => 30.0,
+                    _ => 50.0,
                 },
-                size: 0.8,
-                grow: 4.5,
-                life: 2.6,
-                opacity: 0.3,
-                rise: 3.0,
-                carry: 0.12,
-                drag: 1.6,
+                size: 1.2,
+                grow: 5.5,
+                life: 3.4,
+                opacity: 0.45,
+                rise: 5.5,
+                carry: 0.18,
+                drag: 1.4,
                 fall: 0.0,
                 blown: 0.7,
+                // A shade deeper than the ground, so the sunlit cloud
+                // shows against it.
                 color: match surface {
-                    Surface::Sand => [0.80, 0.70, 0.54],
-                    Surface::Gravel => [0.62, 0.6, 0.57],
-                    _ => [0.58, 0.48, 0.37],
+                    Surface::Sand => [0.74, 0.62, 0.46],
+                    Surface::Gravel => [0.6, 0.58, 0.55],
+                    _ => [0.55, 0.45, 0.34],
                 },
                 smoke: true,
             },
@@ -395,7 +403,7 @@ impl WheelSpray {
                 continue;
             };
             let look = thrown.look(surface);
-            let fast = ((speed - LEAST_SPEED) / (FULL_SPEED - LEAST_SPEED)).clamp(0.0, 1.0);
+            let fast = ((speed - LEAST_SPEED) / (FULL_SPEED - LEAST_SPEED)).clamp(0.0, MOST_SHARE);
             // A soaked spray is a heavier one; a dusty wheel in the wet
             // throws up less.
             let much = match thrown {
