@@ -1469,8 +1469,9 @@ fn shade(
     if snow_sheen_share <= 0.0 {
         return lit;
     }
+    let slant = 1.0 - saturate(dot(n, v));
     return lit + shade_specular(n, v, l, SNOW_SHEEN_ROUGHNESS, vec3<f32>(SNOW_SHEEN))
-        * snow_sheen_share;
+        * (snow_sheen_share * slant * slant);
 }
 
 // How much of the surface being lit is snow, for its broad second lobe
@@ -1839,25 +1840,32 @@ const SNOW_GRAIN: f32 = 0.11;
 const SNOW_GRAIN_REACH: vec2<f32> = vec2<f32>(18.0, 55.0);
 // The share of the snow's grains that glint, how smooth a glinting grain
 // is, and the distances its glints fade out between.
-// Until 2026-12-20 a grain in 30 glinted, at 0.1, gone by 90 units: from
-// a street lamp the snow on Paul's night street sparkled hardly at all.
-const SNOW_GLINTS: f32 = 0.06;
+// Until 2026-12-20 a glinting grain was as smooth as 0.1 and gone by 90
+// units: from a street lamp the snow on Paul's night street sparkled
+// hardly at all. (More of them, one in 17, tipped some slabs' tops darker
+// than snow.)
+const SNOW_GLINTS: f32 = 0.035;
 const SNOW_GLINT_ROUGHNESS: f32 = 0.16;
 const SNOW_GLINT_REACH: vec2<f32> = vec2<f32>(45.0, 140.0);
 // Snow's second, broad lobe: a soft sheen round each light's mirror
 // image, of this roughness and share of a lamp's or the sun's light
-// (`snow_sheen`). Light enters snow, scatters among the grains and comes
-// out mostly onward, so snow in a lamp's light shines softly toward it, a
-// glow the grains' matte lobe alone (`SNOW_ROUGHNESS`) doesn't give.
+// (`shade`). Light enters snow, scatters among the grains and comes out
+// mostly onward, so snow seen at a slant shines softly toward a light
+// beyond it, a glow the grains' matte lobe alone (`SNOW_ROUGHNESS`)
+// doesn't give: all of it seen edge-on, none seen from straight above
+// (by the square of 1 - n·v), where snow doesn't shine back.
 const SNOW_SHEEN_ROUGHNESS: f32 = 0.42;
-const SNOW_SHEEN: f32 = 0.05;
+const SNOW_SHEEN: f32 = 0.07;
 // The wind's broad swells in lying snow: their two sizes (units across),
 // how far they tip it (the tangent of the slope, at a thickness of 1),
-// and the distance (units) by which they've faded to `SNOW_SWELL_FAR` of
-// that. Unlike the grain they show however far off, so snow on a street
-// isn't a flat sheet past the grain's reach.
+// the distances (units) they come in over, and the distance by which
+// they've faded to `SNOW_SWELL_FAR` of that. Unlike the grain they show
+// however far off, so snow on a street isn't a flat sheet past the
+// grain's reach; up close the grain and prints are the snow's shape (a
+// print's floor stays lumpier than the snow round it).
 const SNOW_SWELL_SIZE: vec2<f32> = vec2<f32>(9.0, 3.2);
 const SNOW_SWELL: f32 = 0.14;
+const SNOW_SWELL_NEAR: vec2<f32> = vec2<f32>(6.0, 20.0);
 const SNOW_SWELL_REACH: f32 = 400.0;
 const SNOW_SWELL_FAR: f32 = 0.5;
 // How much darker the ground is under the thin, melting edge of snow.
@@ -1888,7 +1896,8 @@ fn snow_swell_tilt(place: vec2<f32>, away: f32) -> vec2<f32> {
         here - snow_swell(place + vec2<f32>(0.0, apart))) / apart;
     // Height 1 over half the larger swell's size is a slope of about 0.2 at
     // its steepest: scaled so the steepest tip is about `SNOW_SWELL`.
-    let shown = mix(1.0, SNOW_SWELL_FAR, smoothstep(0.0, SNOW_SWELL_REACH, away));
+    let shown = mix(1.0, SNOW_SWELL_FAR, smoothstep(0.0, SNOW_SWELL_REACH, away))
+        * smoothstep(SNOW_SWELL_NEAR.x, SNOW_SWELL_NEAR.y, away);
     return slope * (SNOW_SWELL * SNOW_SWELL_SIZE.x * 0.5) * shown;
 }
 
@@ -3444,8 +3453,11 @@ fn weathered_lying(
     var tilt = vec2<f32>(0.0);
     var hollow = 0.0;
     var snow_rough = mix(SNOW_ROUGHNESS, 0.45, footprint * 0.6);
-    // The wind's broad swells, at any distance (`snow_swell_tilt`).
-    tilt += snow_swell_tilt(place, away) * clamp(thickness, 0.3, 1.5);
+    // The wind's broad swells, past the nearest few units (`snow_swell_tilt`);
+    // none on a slab capping a thing, too small to hold one.
+    if slab_snow <= 0.0 {
+        tilt += snow_swell_tilt(place, away) * clamp(thickness, 0.3, 1.5);
+    }
     let grain_shown = 1.0 - smoothstep(SNOW_GRAIN_REACH.x, SNOW_GRAIN_REACH.y, away);
     if grain_shown > 0.0 {
         let here = snow_grain(place);
