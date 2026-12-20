@@ -32,6 +32,8 @@ import platform
 import re
 import shutil
 import stat
+import subprocess
+import sys
 from pathlib import Path
 
 import fetch_luau_lsp
@@ -149,6 +151,15 @@ def stage_samples(out: Path, root: Path = SAMPLES) -> list[str]:
     return names
 
 
+def check_asset_credits() -> None:
+    """Fails unless NOTICE credits every third-party asset, as
+    `scripts/asset-credits.py` writes it: a package never ships an asset
+    whose author and licence aren't in its NOTICE."""
+    script = ROOT / "scripts" / "asset-credits.py"
+    if subprocess.run([sys.executable, str(script), "--check"], cwd=ROOT).returncode != 0:
+        raise SystemExit("NOTICE doesn't credit every asset: run python scripts/asset-credits.py")
+
+
 def stage(args: argparse.Namespace) -> None:
     out = Path(args.out)
     if out.exists():
@@ -191,6 +202,7 @@ def stage(args: argparse.Namespace) -> None:
     staged = stage_samples(out)
     print(f"staged {len(staged)} samples for Learn")
     shutil.copy2(ROOT / "LICENSE", out / "LICENSE")
+    check_asset_credits()
     shutil.copy2(ROOT / "NOTICE", out / "NOTICE")
     # The licenses of the Rust libraries in the programs (cargo-about,
     # docs/project/licensing.md).

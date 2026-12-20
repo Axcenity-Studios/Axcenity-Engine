@@ -1,4 +1,4 @@
-Bark001, Bark013, Bark014, LeafSet019 and LeafSet024
+Bark001, Bark003, Bark013, Bark014, Bark016, LeafSet024 and LeafSet030
 
 Created by Lennart Demes
 Distributed by ambientCG (https://ambientcg.com)
