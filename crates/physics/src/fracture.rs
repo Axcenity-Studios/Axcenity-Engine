@@ -26,6 +26,11 @@ use rapier3d::glamx::Vec3;
 use crate::shapes::{Fidelity, Form, collider};
 use crate::{Body, Mass, finite, orientation_to_quat, to_vec3, to_vector3};
 
+/// The attributes each piece keeps of its part's `Material` (its name) and
+/// `Color`.
+pub const BROKE_FROM_MATERIAL: &str = "BrokeFromMaterial";
+pub const BROKE_FROM_COLOR: &str = "BrokeFromColor";
+
 /// How long the pieces take to fade out at the end of their lifetime.
 pub(crate) const FADE_SECONDS: f64 = 1.0;
 
@@ -126,6 +131,11 @@ pub(crate) struct Layout {
     /// The part's, at least 1e-3.
     pub(crate) mass: f32,
     copied: Vec<(&'static str, Value)>,
+    /// What the part was made of and its colour, kept on each piece as
+    /// attributes ([`BROKE_FROM_MATERIAL`], [`BROKE_FROM_COLOR`]): a
+    /// MeshPart has no Material of its own, and the dust and chips the
+    /// pieces throw up as they come loose go by them.
+    broke_from: Vec<(&'static str, Value)>,
     physical: Option<axcenity_core::PhysicalProperties>,
     pub(crate) transparency: f64,
     /// Each piece's object, its middle in the world and its size.
@@ -181,6 +191,17 @@ impl Layout {
         .into_iter()
         .filter_map(|name| Some((name, part.property(name)?.clone())))
         .collect();
+        let broke_from = [
+            part.property("Material")
+                .and_then(Value::as_material)
+                .map(|material| (BROKE_FROM_MATERIAL, Value::String(material.as_str().into()))),
+            part.property("Color")
+                .and_then(Value::as_color3)
+                .map(|color| (BROKE_FROM_COLOR, Value::Color3(color))),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
         // MeshParts weigh what Plastic does unless told otherwise, so pieces
         // of a Metal part keep their weight this way.
         let physical = part
@@ -226,6 +247,7 @@ impl Layout {
             orientation,
             mass,
             copied,
+            broke_from,
             physical,
             transparency: part
                 .property("Transparency")
@@ -283,6 +305,9 @@ impl Layout {
         properties.extend(self.copied.iter().cloned());
         for (name, value) in properties {
             let _ = world.set_property(piece, name, value);
+        }
+        for (name, value) in &self.broke_from {
+            let _ = world.set_attribute(piece, name, Some(value.clone()));
         }
         let _ = world.set_parent(piece, Some(model));
         Some(piece)

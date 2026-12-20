@@ -687,3 +687,28 @@ fn generate_breaks_a_mesh_part_next_to_its_model() {
 
     let _ = std::fs::remove_dir_all(&project);
 }
+
+#[test]
+fn a_fresh_break_is_paler_and_rawer_than_the_face_it_came_from() {
+    use crate::generate::interior_material;
+    use axcenity_core::Material;
+    // A dark, weathered grey face.
+    let face = GlbMaterial {
+        base_color: [0.1, 0.1, 0.1, 1.0],
+        ..test_materials().0.remove(0)
+    };
+    let looks = [face];
+    let brightness = |m: &GlbMaterial| m.base_color[..3].iter().sum::<f32>();
+    let concrete = interior_material(Material::Concrete, &looks);
+    assert!(brightness(&concrete) > brightness(&looks[0]) * 1.5);
+    assert!(concrete.roughness > Material::Concrete.preset().roughness as f32 - 1e-6);
+    // Wood breaks pale and yellow, metal bright and shiny.
+    let wood = interior_material(Material::Wood, &looks);
+    assert!(wood.base_color[0] > wood.base_color[2] * 1.5);
+    let metal = interior_material(Material::Metal, &looks);
+    assert!(metal.roughness < Material::Metal.preset().roughness as f32 + 1e-6);
+    assert!(brightness(&metal) > brightness(&looks[0]) * 1.5);
+    // Glass breaks as it is.
+    let glass = interior_material(Material::Glass, &looks);
+    assert_eq!(glass.base_color[..3], looks[0].base_color[..3]);
+}

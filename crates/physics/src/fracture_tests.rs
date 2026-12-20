@@ -164,3 +164,36 @@ fn a_fracture_without_pieces_does_not_shatter() {
     assert!(physics.take_shattered().is_empty());
     assert_eq!(world.get(pane).unwrap().parent(), Some(world.workspace()));
 }
+
+#[test]
+fn pieces_keep_what_their_part_was_made_of_for_the_dust_they_throw_up() {
+    let (mut world, assets, slab, fracture) = slab("made-of", 6.0, v(0.0, 0.2, 0.0));
+    set(
+        &mut world,
+        slab,
+        "Material",
+        Value::Material(axcenity_core::Material::Brick),
+    );
+    let color = axcenity_core::Color3 {
+        r: 0.5,
+        g: 0.25,
+        b: 0.2,
+    };
+    set(&mut world, slab, "Color", Value::Color3(color));
+    let mut physics = Physics::with_assets(assets);
+    run(&mut physics, &mut world, 0.1);
+    assert!(physics.shatter(&mut world, fracture, None, 0.0));
+    let (_, pieces) = physics.debris().remove(0);
+    assert!(!pieces.is_empty());
+    for id in pieces {
+        let piece = world.get(id).unwrap();
+        assert_eq!(
+            piece.attribute(BROKE_FROM_MATERIAL),
+            Some(&Value::String("Brick".into()))
+        );
+        assert_eq!(
+            piece.attribute(BROKE_FROM_COLOR),
+            Some(&Value::Color3(color))
+        );
+    }
+}

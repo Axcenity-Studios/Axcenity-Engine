@@ -3,6 +3,7 @@
 use axcenity_core::{InstanceId, Material, Value, World};
 
 use super::*;
+use crate::blast::MAX_PUSH_SPEED;
 use crate::load_tests::{
     anchored_part, crate_on, fracture, part, project, run, set, standing, v, y,
 };
@@ -89,6 +90,34 @@ fn a_blast_breaks_the_wall_near_it_and_throws_the_pieces_away() {
     assert!(
         thrown > 0 && away * 2 > thrown,
         "{away} of {thrown} flew away"
+    );
+}
+
+#[test]
+fn a_blast_that_holes_a_wall_throws_the_bricks_it_lets_go() {
+    // The destruction sample's bomb, on the ground 2 units in front of the
+    // wall: a hole, not the whole wall.
+    let (mut world, mut physics, fracture) = wall("blast-hole");
+    let point = Vec3::new(0.0, 0.5, -2.5);
+    physics.blast(&mut world, to_vector3(point), 5.0, 8000.0);
+    let state = &physics.progressive[&fracture];
+    let mut speeds = Vec::new();
+    for (id, standing) in state.piece_ids().into_iter().zip(state.standing()) {
+        if let (Some(id), false) = (id, standing) {
+            speeds.push(velocity(&world, id).length());
+        }
+    }
+    assert!(!speeds.is_empty());
+    let mut sorted = speeds.clone();
+    sorted.sort_by(f32::total_cmp);
+    let middling = sorted[sorted.len() / 2];
+    // Thrown by what they weigh and the face they show, not by the whole
+    // wall's weight (before: half of them under 11 units a second, which
+    // read as a crack), and never faster than a loose body is pushed.
+    assert!(middling > 20.0, "{speeds:?}");
+    assert!(
+        speeds.iter().all(|&speed| speed <= MAX_PUSH_SPEED + 1e-3),
+        "{speeds:?}"
     );
 }
 

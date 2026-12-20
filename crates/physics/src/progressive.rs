@@ -559,11 +559,26 @@ impl Progressive {
                         .filter_map(|&piece| centers[piece as usize])
                         .fold(Vec3::ZERO, |sum, c| sum + c)
                         / group.len() as f32;
-                    // As shattering throws pieces: the force over the
-                    // whole part's mass, less farther from the hit.
+                    // A blast pushes on what faces it: the force on what
+                    // breaks off is the hit's, less farther from it, times
+                    // that group's share of the part's face (its share by
+                    // volume to the 2/3), over the group's own mass. Small
+                    // bits fly faster than big lumps. Until 2026-12-20 it
+                    // was the force over the whole part's mass for every
+                    // group, so the bricks a blast knocked out of a big
+                    // wall went at a walk and the wall looked only
+                    // cracked. At most MAX_PUSH_SPEED, as for loose bodies.
                     let away = (middle - point).normalize_or(Vec3::Y);
                     let near = (1.0 - middle.distance(point) / (2.0 * self.radius)).clamp(0.0, 1.0);
-                    away * (force.max(0.0) / self.layout.mass) * near
+                    let whole: f32 = self.volume.iter().sum();
+                    let share = (group
+                        .iter()
+                        .map(|&piece| self.volume[piece as usize])
+                        .sum::<f32>()
+                        / whole.max(1e-9))
+                    .clamp(1e-6, 1.0);
+                    let speed = force.max(0.0) * near / self.layout.mass / share.cbrt();
+                    away * speed.min(crate::blast::MAX_PUSH_SPEED)
                 });
                 for &piece in group {
                     let Some(id) = split.pieces[piece as usize] else {
