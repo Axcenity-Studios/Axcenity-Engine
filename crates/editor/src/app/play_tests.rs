@@ -181,6 +181,13 @@ fn play_saves_unsaved_changes_first_and_does_not_start_if_saving_fails() {
     assert!(!app.unsaved());
     assert!(part_exists_on_disk(&folder, "Launch Pad"));
     assert!(printed(&app).iter().any(|line| line.starts_with("Saved")));
+    assert!(
+        app.toasts
+            .texts()
+            .contains(&"Saved the project before Play, so a crash can't lose your changes"),
+        "{:?}",
+        app.toasts.texts()
+    );
     app.stop();
 
     // With the folder gone, saving fails, so the game doesn't start.
