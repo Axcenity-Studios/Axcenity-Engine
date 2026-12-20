@@ -308,3 +308,83 @@ fn a_world_that_loads_starts_at_its_own_exposure() {
     );
     assert!(!adapting, "still adapting once loaded");
 }
+
+/// A glowing slab `light` (linear grey) at `x`, `width` wide and tall
+/// enough to fill the view's height, its front at `front` units ahead.
+fn slab(x: f32, width: f32, front: f32, light: f32) -> DrawItem {
+    let mut item = big_block();
+    item.transform = Mat4::from_scale_rotation_translation(
+        Vec3::new(width, 8.0, 1.0),
+        glam::Quat::IDENTITY,
+        Vec3::new(x, 0.0, -front - 0.5),
+    );
+    item.material = Material {
+        base_color: [0.0; 3],
+        emissive: [srgb_of(light); 3],
+        ..Material::default()
+    };
+    item
+}
+
+/// Bright snow beside a dark wood: the left half of the view glows 2 with
+/// a thin stripe of 1, the right 0.02 with one of 0.01. Local exposure
+/// (`LocalExposure`) brings the bright half down and the dark half up, each
+/// keeping its stripe: each stripe shows at least as much as before (the
+/// bright one coming out of the tone curve's shoulder).
+#[test]
+fn local_exposure_brings_a_bright_half_down_and_a_dark_half_up_keeping_their_detail() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    const SIZE: u32 = 128;
+    // Row 64 at columns: the bright half, its stripe, the dark half, its
+    // stripe.
+    let columns = [44usize, 23, 84, 104];
+    let shot = |local: f32| {
+        let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+        let mut list = list_of(vec![
+            slab(-2.0, 4.0, 4.5, 2.0),
+            slab(2.0, 4.0, 4.5, 0.02),
+            slab(-2.0, 0.15, 4.4, 1.0),
+            slab(2.0, 0.15, 4.4, 0.01),
+        ]);
+        list.sun.intensity = 0.0;
+        list.ambient.intensity = 0.0;
+        list.post = PostProcessing {
+            auto_exposure: Some(AutoExposure { local, ..wide() }),
+            tone_mapping: crate::ToneMapping::AgX,
+            bloom_enabled: false,
+            ..PostProcessing::default()
+        };
+        run(&mut renderer, &device, &mut list, &mut 0.0, 12);
+        let pixels = renderer.read_pixels();
+        columns.map(|x| i32::from(pixels[(64 * SIZE as usize + x) * 4]))
+    };
+    let plain = shot(0.0);
+    let local = shot(0.5);
+    eprintln!("plain {plain:?}, local {local:?}");
+    let [bright, bright_stripe, dark, dark_stripe] = local;
+    assert!(
+        bright + 20 < plain[0],
+        "the bright half came down: {bright} against {}",
+        plain[0]
+    );
+    assert!(
+        dark > plain[2] + 20,
+        "the dark half came up: {dark} against {}",
+        plain[2]
+    );
+    assert!(
+        bright - bright_stripe > plain[0] - plain[1],
+        "the bright stripe shows more: {bright} - {bright_stripe} against {} - {}",
+        plain[0],
+        plain[1]
+    );
+    assert!(
+        dark - dark_stripe >= plain[2] - plain[3],
+        "the dark stripe shows as much: {dark} - {dark_stripe} against {} - {}",
+        plain[2],
+        plain[3]
+    );
+}

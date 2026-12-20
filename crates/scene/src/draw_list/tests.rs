@@ -92,6 +92,7 @@ fn lightings_automatic_exposure_is_handed_over_with_its_limits_kept_in_order() {
         ("ExposureAdaptationSpeed", -4.0),
         ("ExposureBrightenSpeed", -2.0),
         ("ExposureDarkKeep", 1.5),
+        ("LocalExposure", 2.0),
     ] {
         world
             .set_property(lighting, name, Value::Number(value))
@@ -107,6 +108,7 @@ fn lightings_automatic_exposure_is_handed_over_with_its_limits_kept_in_order() {
             speed: 0.0,
             brighten_speed: 0.0,
             dark_keep: 1.0,
+            local: 1.0,
         })
     );
 }
