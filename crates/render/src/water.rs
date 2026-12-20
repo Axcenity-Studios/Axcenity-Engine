@@ -85,7 +85,7 @@ pub fn water_surface() -> Arc<dyn MeshSource> {
 /// slide onto the next coarser tile's as it nears the end of its reach
 /// (`water.wgsl`, `vs_water`). One mesh per size, kept.
 pub fn water_tile(across: u32, along: u32) -> Arc<dyn MeshSource> {
-    static TILES: OnceLock<Mutex<HashMap<(u32, u32), Arc<WaterGrid>>>> = OnceLock::new();
+    static TILES: OnceLock<Mutex<Tiles>> = OnceLock::new();
     let (across, along) = (across.max(1), along.max(1));
     let mut tiles = TILES
         .get_or_init(Default::default)
@@ -96,6 +96,9 @@ pub fn water_tile(across: u32, along: u32) -> Arc<dyn MeshSource> {
         .or_insert_with(|| Arc::new(WaterGrid::tile(across, along)))
         .clone()
 }
+
+/// Each size of water tile made so far, by its cells across and along.
+type Tiles = HashMap<(u32, u32), Arc<WaterGrid>>;
 
 struct WaterGrid {
     key: u64,
