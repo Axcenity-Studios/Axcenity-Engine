@@ -2450,6 +2450,9 @@ impl ClassName {
                 ("FadeAngle", Value::Number(75.0)),
                 // On, characters walking through it stay bare.
                 ("IgnoreCharacters", Value::Bool(true)),
+                // On, it shows only where snow lies, pressed into it as
+                // slush: tyre ruts, trodden paths, the wet band along a curb.
+                ("OnlyOnSnow", Value::Bool(false)),
             ],
             ClassName::Ability => vec![
                 // Seconds after activating before it can activate again.

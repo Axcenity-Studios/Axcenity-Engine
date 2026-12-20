@@ -16,7 +16,7 @@ Face decals are drawn at every graphics quality.
 
 ## ProjectedDecal
 
-A box (`Position`, `Orientation`, `Size`) whose picture faces its front, -Z (a CFrame's `LookVector`), and is projected along Z through the box. `Size` is the picture's width and height, then the box's depth. The default `Orientation` (90, 0, 0) faces up, so a new one lies on the ground. `FadeAngle` (75 by default) is how far a surface may turn from the picture's facing before it's gone: fully drawn to half that angle, fading out over the rest. `IgnoreCharacters` (on by default) leaves characters' parts bare.
+A box (`Position`, `Orientation`, `Size`) whose picture faces its front, -Z (a CFrame's `LookVector`), and is projected along Z through the box. `Size` is the picture's width and height, then the box's depth. The default `Orientation` (90, 0, 0) faces up, so a new one lies on the ground. `FadeAngle` (75 by default) is how far a surface may turn from the picture's facing before it's gone: fully drawn to half that angle, fading out over the rest. `IgnoreCharacters` (on by default) leaves characters' parts bare. `OnlyOnSnow` (off by default) shows it only where snow lies, by as much as lies there (`weathered_lying`'s `snow`), as slush pressed into the snow: its picture's color in place of the snow's, at roughness 0.35 (`SLUSH_ROUGHNESS`), on the snow's own normal (its swells and prints), with no snow laid over it; with no snow it's gone. For tyre ruts, trodden paths and the slushy band along a curb or round a tree's foot (Midnight Avenue's Snow Night, 2026-12-20). It's packed in `DecalRaw::params.w`.
 
 `scene` hands each one to the renderer as a `render::Decal` in `DrawList::decals` (`projected_decal`). Parts inside anything that holds a character controller or a Humanoid get `DecalRole::Character` (`Characters`).
 
@@ -68,7 +68,7 @@ The Scatter pane's **Paint decals** brushes ProjectedDecals onto the ground from
 
 ## Tests
 
-- `render/src/renderer/tests/decals.rs`: a road marking on a ball's curved top covers every pixel of its strip and nothing clearly outside, from a camera moving between frames, at Medium and High; a picture faces its LookVector unmirrored with its alpha; `IgnoreCharacters`; none at Low (and no prepass kept); a face decal shows over its face at 6, 60 and 600 units at every quality; a decal with the camera inside its box.
+- `render/src/renderer/tests/decals.rs`: a road marking on a ball's curved top covers every pixel of its strip and nothing clearly outside, from a camera moving between frames, at Medium and High; a picture faces its LookVector unmirrored with its alpha; `IgnoreCharacters`; none at Low (and no prepass kept); a face decal shows over its face at 6, 60 and 600 units at every quality; a decal with the camera inside its box; an `OnlyOnSnow` decal is darker slush in the snow and gone without snow.
 - `scene/src/decals.rs`: a Decal covers each face facing out; color, transparency and tiling; a ProjectedDecal's box; which parts are a character's.
 - `script/src/decal_tests.rs`: SpawnDecal's placement, fade and end, the cap, and its errors. `blocks/src/tests.rs`: the block's Lua, its round trip and a run.
 - `procedural/src/decal_scatter_tests.rs` and `editor/src/app/scatter_pane_tests.rs`: the Scatter pane's decal brush (layout, spacing, the limit, one undo step a stroke).

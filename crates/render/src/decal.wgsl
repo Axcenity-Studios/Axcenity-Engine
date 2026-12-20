@@ -16,6 +16,9 @@
 
 // How rough a decal's surface is: paint and grime, matte.
 const DECAL_ROUGHNESS: f32 = 0.8;
+// How rough slush is, where a decal shows only on snow: wet, so the lamps
+// shine in it softly.
+const SLUSH_ROUGHNESS: f32 = 0.35;
 // The most of the picture one pixel may span when picking its mip level.
 // Where the surface behind a pixel jumps (an edge), the picture's
 // coordinates jump too, and would otherwise blur that pixel to its average.
@@ -35,7 +38,7 @@ struct DecalIn {
     @location(8) color: vec4<f32>,
     // x, y: the cosines of the turn away from the picture's facing at which
     // it's gone and at which it starts fading; z: 1 to leave characters
-    // bare.
+    // bare; w: 1 to show only where snow lies.
     @location(9) params: vec4<f32>,
 }
 
@@ -122,15 +125,30 @@ fn fs_decal(in: DecalOut) -> @location(0) vec4<f32> {
     let n = normalize(transpose(view) * stored.xyz);
     let fade = smoothstep(in.params.x, in.params.y, dot(n, in.facing));
     let picture = textureSampleGrad(decal_texture, decal_sampler, uv, ddx, ddy);
-    let alpha = picture.a * in.color.a * fade;
+    var alpha = picture.a * in.color.a * fade;
     if alpha <= 1.0 / 512.0 {
         discard;
     }
     let base_color = picture.rgb * in.color.rgb;
-    // Wet, a film of water only: no puddles or gathered water of its own
-    // (lying in them, its leaves and grime glittered pale).
-    let lit = light_surface_low(world, n, n, in.clip_position.xy, base_color, 0.0, DECAL_ROUGHNESS,
-        screen_occlusion(in.clip_position.xy), vec3<f32>(0.04), true, false, -1.0, false);
+    var lit: vec3<f32>;
+    if in.params.w > 0.5 {
+        // Only on snow (`OnlyOnSnow`): as much of it as snow lies here, as
+        // slush pressed into it, on the snow's own shape (its swells, its
+        // prints) but wet and smoother, with no snow's white over it.
+        let weather = weathered_lying(world, n, false, false, false, -1.0, n, base_color, 0.0,
+            SLUSH_ROUGHNESS);
+        alpha *= weather.snow;
+        if alpha <= 1.0 / 512.0 {
+            discard;
+        }
+        lit = shade_surface(world, n, weather.normal, in.clip_position.xy, base_color, 0.0,
+            SLUSH_ROUGHNESS, screen_occlusion(in.clip_position.xy), vec3<f32>(0.04), true, false);
+    } else {
+        // Wet, a film of water only: no puddles or gathered water of its own
+        // (lying in them, its leaves and grime glittered pale).
+        lit = light_surface_low(world, n, n, in.clip_position.xy, base_color, 0.0, DECAL_ROUGHNESS,
+            screen_occlusion(in.clip_position.xy), vec3<f32>(0.04), true, false, -1.0, false);
+    }
     let seen = fogged(frame.fog, frame.camera_position.xyz, world, lit);
     // Premultiplied, so the blend paints it over the surface by `alpha`.
     return vec4<f32>(seen * alpha, alpha);

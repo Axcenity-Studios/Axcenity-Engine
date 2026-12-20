@@ -299,7 +299,7 @@ fn decal_raw(decal: &Decal, fade: f32) -> DecalRaw {
             angle.cos(),
             (angle * 0.5).cos(),
             f32::from(u8::from(decal.ignore_characters)),
-            0.0,
+            f32::from(u8::from(decal.only_on_snow)),
         ],
     }
 }
@@ -416,6 +416,7 @@ mod tests {
             opacity: 1.0,
             fade_angle: 60.0,
             ignore_characters: false,
+            only_on_snow: false,
         }
     }
 

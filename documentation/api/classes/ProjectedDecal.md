@@ -78,3 +78,11 @@ ProjectedDecal.IgnoreCharacters: boolean
 
 On (the default), characters walking through the box stay bare: it paints only the world around them.
 
+#### OnlyOnSnow
+
+```luau
+ProjectedDecal.OnlyOnSnow: boolean
+```
+
+On, it shows only where snow lies, as much as lies there, pressed into the snow as slush: its picture's color in place of the snow's, wet and smoother, on the snow's own shape. For tyre ruts, trodden paths and the slushy band along a curb; off (the default), snow covers it like any surface.
+
