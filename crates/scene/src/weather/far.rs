@@ -21,7 +21,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use axcenity_render::WeatherFar;
 use axcenity_render::glam::Vec3;
 
-use super::{OPEN_SKY_Y, SurfaceMaskKind, Surfaces, cast_columns, field_cells, prints};
+use super::{
+    FIELD_CELLS_REACH, OPEN_SKY_Y, SurfaceMaskKind, Surfaces, cast_columns, field_cells,
+    field_cells_within, prints,
+};
 use std::collections::BTreeMap;
 
 /// Cells along each side of the far field, and units a cell.
@@ -35,6 +38,13 @@ const SNAP: i32 = BLOCK as i32 * FAR_CELL as i32;
 /// Blocks cast an update while some aren't known yet, and once they all are.
 const BLOCKS_FILLING: usize = 8;
 const BLOCKS_REFRESHED: usize = 1;
+/// Blocks cast an update when no more are unknown than a move brings in
+/// (a strip along one side or two): they're at the field's far edge, in
+/// its fade, so they come in over a few updates rather than all in the
+/// one after the move (8 blocks were 3 ms in the cloud, three updates
+/// running, each time the field moved). Moving faster than that keeps up
+/// with, more are unknown and they're cast 8 at a time again.
+const BLOCKS_CATCHING_UP: usize = 2;
 /// How far above and below the camera the far rays start and end (units):
 /// further than the near field's, for the hills and roofs further off.
 const RAY_HEIGHT: f32 = 256.0;
@@ -56,8 +66,19 @@ pub(super) struct FarGrid {
     cursor: usize,
     /// Whether anything changed since the cells were last packed.
     changed: bool,
+    /// What changed since then, as rectangles of cells (`[x0, z0, x1, z1]`)
+    /// to pack again: a block whose cast found something new, or the
+    /// strips a move brought in. Packing all 36,864 cells took 12 ms in
+    /// the cloud (about 4 on the PC), and it was done for every change: on
+    /// each move of the field (every 16 units the camera went) and for
+    /// each block cast after it, so a fly through Midnight Avenue spiked
+    /// every second or so (the showcase's session D shoot, 2026-12-20).
+    dirty: Vec<[usize; 4]>,
     key: u64,
     version: u64,
+    /// The cells as last packed (empty before the first time), and the
+    /// same shared with the renderer.
+    packed: Vec<[f32; 4]>,
     cells: Arc<Vec<[f32; 4]>>,
 }
 
@@ -80,8 +101,10 @@ impl FarGrid {
             sampled: vec![false; BLOCKS * BLOCKS],
             cursor: 0,
             changed: true,
+            dirty: Vec::new(),
             key: NEXT_KEY.fetch_add(1, Ordering::Relaxed),
             version: 0,
+            packed: Vec::new(),
             cells: Arc::new(Vec::new()),
         }
     }
@@ -113,6 +136,34 @@ impl FarGrid {
         self.sampled = sampled;
         self.origin = origin;
         self.changed = true;
+        // The packed cells move with the rest; what came in, and the cells
+        // its new neighbours reach, are packed again.
+        if !self.packed.is_empty() {
+            let mut packed = vec![[OPEN_SKY_Y, 0.0, 0.0, 0.0]; FAR_SIZE * FAR_SIZE];
+            shifted(FAR_SIZE, shift, |new, old| packed[new] = self.packed[old]);
+            self.packed = packed;
+            let reach = FIELD_CELLS_REACH as i32;
+            let side = FAR_SIZE as i32;
+            // The side it moved toward (what came in and what it reaches),
+            // and the far side, whose cells now stand at the field's edge.
+            let bands = |moved: i32| -> Vec<(usize, usize)> {
+                let edge = reach.min(side) as usize;
+                match moved {
+                    0 => Vec::new(),
+                    m if m > 0 => vec![((side - m - reach).max(0) as usize, FAR_SIZE), (0, edge)],
+                    m => vec![
+                        (0, (-m + reach).min(side) as usize),
+                        (FAR_SIZE - edge, FAR_SIZE),
+                    ],
+                }
+            };
+            for (x0, x1) in bands(shift[0]) {
+                self.dirty.push([x0, 0, x1, FAR_SIZE]);
+            }
+            for (z0, z1) in bands(shift[1]) {
+                self.dirty.push([0, z0, FAR_SIZE, z1]);
+            }
+        }
     }
 
     /// Casts the next blocks: the unknown ones nearest `camera` first, or,
@@ -147,10 +198,15 @@ impl FarGrid {
                 })
                 .collect()
         } else {
+            let most = if unknown.len() <= 2 * BLOCKS {
+                BLOCKS_CATCHING_UP
+            } else {
+                BLOCKS_FILLING
+            };
             unknown.sort_by(|a, b| a.0.total_cmp(&b.0));
             unknown
                 .into_iter()
-                .take(BLOCKS_FILLING)
+                .take(most)
                 .map(|(_, block)| block)
                 .collect()
         };
@@ -171,6 +227,7 @@ impl FarGrid {
                 })
                 .collect();
             let columns = cast_columns(surfaces, &places, FAR_CELL, heights, passers);
+            let mut block_changed = false;
             for (&cell, column) in cells.iter().zip(columns) {
                 // A roof that moved less than a few hundredths is the same.
                 if (self.roof_y[cell] - column.roof).abs() > 0.02
@@ -178,10 +235,22 @@ impl FarGrid {
                     || self.trunk[cell] != column.trunk
                 {
                     self.changed = true;
+                    block_changed = true;
                 }
                 self.roof_y[cell] = column.roof;
                 self.canopy[cell] = column.canopy;
                 self.trunk[cell] = column.trunk;
+            }
+            if block_changed {
+                // Packed again as far out as its cells reach.
+                let reach = FIELD_CELLS_REACH;
+                let (x, z) = (bx * BLOCK, bz * BLOCK);
+                self.dirty.push([
+                    x.saturating_sub(reach),
+                    z.saturating_sub(reach),
+                    x + BLOCK + reach,
+                    z + BLOCK + reach,
+                ]);
             }
             self.sampled[block] = true;
         }
@@ -196,15 +265,40 @@ impl FarGrid {
         mask_changed: bool,
     ) -> WeatherFar {
         if self.changed || mask_changed || self.cells.is_empty() {
-            let mut cells = field_cells(&self.roof_y, &self.canopy, &self.trunk, FAR_SIZE);
+            // All of it the first time and when the hand-painted cells
+            // change; otherwise only what changed.
+            let whole = [0, 0, FAR_SIZE, FAR_SIZE];
+            let rects = if mask_changed || self.packed.is_empty() {
+                vec![whole]
+            } else {
+                std::mem::take(&mut self.dirty)
+            };
+            self.dirty.clear();
+            if rects == [whole] {
+                self.packed = field_cells(
+                    &self.roof_y,
+                    &self.canopy,
+                    &self.trunk,
+                    (FAR_SIZE, FAR_SIZE),
+                );
+            } else {
+                for &rect in &rects {
+                    field_cells_within(
+                        (&self.roof_y, &self.canopy, &self.trunk),
+                        FAR_SIZE,
+                        rect,
+                        &mut self.packed,
+                    );
+                }
+            }
             for (&(wx, wz), &kind) in mask {
                 let gx = (wx - self.origin[0]).div_euclid(FAR_CELL as i32);
                 let gz = (wz - self.origin[1]).div_euclid(FAR_CELL as i32);
                 if (0..FAR_SIZE as i32).contains(&gx) && (0..FAR_SIZE as i32).contains(&gz) {
-                    cells[gz as usize * FAR_SIZE + gx as usize][1] = kind.as_shader_value();
+                    self.packed[gz as usize * FAR_SIZE + gx as usize][1] = kind.as_shader_value();
                 }
             }
-            self.cells = Arc::new(cells);
+            self.cells = Arc::new(self.packed.clone());
             self.version += 1;
             self.changed = false;
         }
@@ -216,6 +310,18 @@ impl FarGrid {
             key: self.key,
             version: self.version,
         }
+    }
+
+    /// The cells packed whole from what's known now, to check the packing
+    /// of only what changed against.
+    #[cfg(test)]
+    pub(super) fn packed_whole(&self) -> Vec<[f32; 4]> {
+        field_cells(
+            &self.roof_y,
+            &self.canopy,
+            &self.trunk,
+            (FAR_SIZE, FAR_SIZE),
+        )
     }
 
     /// Whether every block is known.
