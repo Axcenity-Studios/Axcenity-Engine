@@ -1,0 +1,650 @@
+#!/usr/bin/env python3
+"""Writes the asset credits in NOTICE, one asset at a time.
+
+NOTICE ships with every editor package and, inside LICENSES.txt, with every
+built game (docs/project/licensing.md). Its "Third-party assets" part names
+every model, texture, sound, animation and font that comes with the engine
+and wasn't made for it from scratch: its author, licence, source and the
+files it is. This script writes that part from the assets' own records, so
+a credit can't be left out or go stale:
+
+  * fonts: each family's `<Family>-OFL.txt` (its copyright lines), with the
+    OFL's full text once at the end;
+  * the default sky, the prototype textures and the tree textures: the
+    `LICENSE.txt` and README beside them, and `TREE_MAPS` below;
+  * footstep sounds: `assets/sounds/footsteps/sources.json`, file by file;
+  * the human character: the character library's catalogue, every item's
+    manifest `source` (author, licence, page) and the `CREDITS.md` tables
+    (pack), MakeHuman's skins and the body's parts;
+  * the starter animations: `assets/characters/human/mocap.py`'s `TAKES`;
+  * the sample projects: every texture set whose `.texture.json` names a
+    `source`, and `SAMPLE_MODELS` below.
+
+It also checks that every asset file under `assets/` is accounted for, either
+credited here or known to be the engine's own, and fails on one that isn't:
+a new third-party file needs its record (or a line here) before it ships.
+
+Usage (from the repository root):
+  python scripts/asset-credits.py           # rewrite NOTICE's asset part
+  python scripts/asset-credits.py --check   # fail if NOTICE is out of date
+
+Exit code 1 when NOTICE is out of date (with --check) or an asset file has
+no credit.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ast
+import json
+import re
+import subprocess
+import sys
+import textwrap
+from collections import defaultdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+NOTICE = ROOT / "NOTICE"
+ASSETS = ROOT / "assets"
+FONTS = ASSETS / "fonts"
+CHARACTERS = ASSETS / "characters"
+HUMAN = CHARACTERS / "human"
+FOOTSTEPS = ASSETS / "sounds" / "footsteps"
+TREES = ASSETS / "trees" / "textures"
+PROTOTYPE = ASSETS / "textures" / "prototype"
+SAMPLES = ROOT / "crates" / "samples" / "projects"
+
+START = "Third-party assets"
+END = "(End of the third-party assets.)"
+WIDTH = 76
+
+CC0 = "CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/)"
+LICENCES = {
+    "CC0-1.0": "CC0 1.0",
+    "CC0 1.0": "CC0 1.0",
+    "CC-BY-3.0": "CC BY 3.0",
+    "CC-BY-4.0": "CC BY 4.0",
+}
+LICENCE_URLS = {
+    "CC0 1.0": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "CC BY 3.0": "https://creativecommons.org/licenses/by/3.0/",
+    "CC BY 4.0": "https://creativecommons.org/licenses/by/4.0/",
+}
+
+# Font families: the name the font calls itself and where it comes from.
+FONT_FAMILIES = {
+    "Bangers": ("Bangers", "https://github.com/google/fonts/tree/main/ofl/bangers"),
+    "BebasNeue": ("Bebas Neue", "https://github.com/google/fonts/tree/main/ofl/bebasneue"),
+    "Inter": ("Inter", "https://github.com/rsms/inter"),
+    "JetBrainsMono": ("JetBrains Mono", "https://github.com/JetBrains/JetBrainsMono"),
+    "Lobster": ("Lobster", "https://github.com/google/fonts/tree/main/ofl/lobster"),
+    "Lora": ("Lora", "https://github.com/google/fonts/tree/main/ofl/lora"),
+    "Montserrat": ("Montserrat", "https://github.com/JulietaUla/Montserrat"),
+    "Nunito": ("Nunito", "https://github.com/google/fonts/tree/main/ofl/nunito"),
+    "Oswald": ("Oswald", "https://github.com/google/fonts/tree/main/ofl/oswald"),
+    "PlusJakartaSans": (
+        "Plus Jakarta Sans",
+        "https://github.com/google/fonts/tree/main/ofl/plusjakartasans",
+    ),
+    "Poppins": ("Poppins", "https://github.com/google/fonts/tree/main/ofl/poppins"),
+    "PressStart2P": ("Press Start 2P", "https://github.com/google/fonts/tree/main/ofl/pressstart2p"),
+    "Roboto": ("Roboto", "https://github.com/google/fonts/tree/main/ofl/roboto"),
+}
+
+# The tree textures (`assets/trees/textures/`, baked by `bake.py`): each
+# file's prefix, what it is and the ambientCG sets it is made from (none:
+# drawn for the engine).
+TREE_MAPS = {
+    "bark_oak": ("Oak bark", ["Bark001"]),
+    "bark_pine": ("Pine bark", ["Bark014"]),
+    "bark_birch": ("Birch bark (made pale and grey)", ["Bark013"]),
+    "bark_mossy": ("Mossy bark", ["Bark016"]),
+    "bark_smooth": ("Smooth bark", ["Bark003"]),
+    "leaves_broad_sprays": ("Broad leaf sprays", ["LeafSet024"]),
+    "leaves_small_sprays": ("Small leaf sprays", ["LeafSet024"]),
+    "leaves_willow_sprays": ("Willow leaf sprays (narrowed)", ["LeafSet024"]),
+    "leaves_autumn_sprays": ("Autumn oak leaf sprays", ["LeafSet030"]),
+    "needles_pine": ("Pine needles", []),
+    "needles_spruce": ("Spruce sprays", []),
+}
+
+# Where a sample texture set's `.texture.json` `source` comes from.
+TEXTURE_SOURCES = {
+    "ambientcg": ("ambientCG (https://ambientcg.com)", "Lennart Demes", "CC0 1.0"),
+}
+
+# Third-party models in the sample projects that have no record of their own.
+SAMPLE_MODELS = [
+    (
+        "crates/samples/projects/pbr/assets/models/DamagedHelmet/DamagedHelmet.glb",
+        '"Damaged Helmet" by theblueturtle_ (Cesare Ferronato), from the Khronos '
+        "glTF-Sample-Models repository "
+        "(https://github.com/KhronosGroup/glTF-Sample-Models/tree/master/2.0/DamagedHelmet), "
+        "licensed under Creative Commons Attribution 4.0 International (CC BY 4.0, "
+        "https://creativecommons.org/licenses/by/4.0/). Unchanged: the file is the "
+        "repository's glTF-Binary copy, byte for byte.",
+    ),
+]
+
+# The body's parts: MakeHuman system assets (assets/characters/human/build.py).
+BODY_PARTS = [
+    ("Body", "MakeHuman's base mesh (hm08) and its targets"),
+    ("Eyes", "eyes/high-poly"),
+    ("Teeth", "teeth/teeth_base"),
+    ("Tongue", "tongue/tongue01"),
+    ("Brows", "eyebrows/eyebrow008"),
+    ("Lashes", "eyelashes/eyelashes01"),
+]
+MAKEHUMAN_TEAM = "The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier)"
+
+# Files under assets/ that are the engine's own (made for it, generated by
+# its scripts, or not shipped), by path prefix.
+OWN = [
+    ("assets/branding/", "the engine's logo, supplied by its developer"),
+    ("assets/readme/", "the README's pictures (not shipped)"),
+    ("assets/characters/benchmarks/", "fit-gate records"),
+    ("assets/characters/human/presets/", "presets made for the engine"),
+]
+
+
+class Problems(list):
+    def need(self, ok: bool, message: str) -> None:
+        if not ok:
+            self.append(message)
+
+
+# Words a line shouldn't break between.
+UNBROKEN = ("CC0 1.0", "CC BY 3.0", "CC BY 4.0", "OFL 1.1")
+
+
+def wrap(text: str, first: str, rest: str) -> str:
+    for phrase in UNBROKEN:
+        text = text.replace(phrase, phrase.replace(" ", "\0"))
+    return textwrap.fill(
+        text,
+        WIDTH,
+        initial_indent=first,
+        subsequent_indent=rest,
+        break_long_words=False,
+        break_on_hyphens=False,
+    ).replace("\0", " ")
+
+
+def fill(text: str, indent: str = "") -> str:
+    return wrap(text, indent, indent)
+
+
+def item(text: str) -> str:
+    """One entry of a list: a dash, then the text, wrapped under it."""
+    return wrap(text, "- ", "  ")
+
+
+def heading(title: str) -> list[str]:
+    return [title, "-" * len(title)]
+
+
+def tracked(folder: Path) -> list[str]:
+    """The files git tracks under `folder`, relative to the repository."""
+    out = subprocess.run(
+        ["git", "ls-files", "-z", "--", str(folder.relative_to(ROOT))],
+        cwd=ROOT,
+        capture_output=True,
+        check=True,
+    ).stdout.decode("utf-8")
+    return sorted(path for path in out.split("\0") if path)
+
+
+def rel(path: Path) -> str:
+    return path.relative_to(ROOT).as_posix()
+
+
+# ------------------------------------------------------------------ fonts
+
+
+def ofl_copyright(path: Path) -> list[str]:
+    lines = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("This Font Software is licensed"):
+            break
+        if line.strip():
+            lines.append(line.strip())
+    return lines
+
+
+def copyright_sentence(path: Path) -> str:
+    """A font's copyright lines as one sentence: "A; B." """
+    return "; ".join(line.rstrip(".") for line in ofl_copyright(path)) + "."
+
+
+def ofl_text() -> str:
+    """The SIL Open Font License 1.1, from the first dashed line of Inter's
+    licence file to its end."""
+    text = (FONTS / "Inter-OFL.txt").read_text(encoding="utf-8")
+    start = text.index("-----------------------------------------------------------")
+    return text[start:].rstrip() + "\n"
+
+
+def fonts(credited: set[str], problems: Problems) -> list[str]:
+    out = heading("Fonts")
+    out.append(
+        fill(
+            "Built into the editor and the player (the editor's interface and "
+            "code fonts, and the fonts game UI can use; assets/fonts/README.md). "
+            "Each is licensed under the SIL Open Font License, Version 1.1, whose "
+            "full text is at the end of this list; each file also carries its "
+            "copyright and licence in its own metadata."
+        )
+    )
+    families: dict[str, list[str]] = defaultdict(list)
+    for path in tracked(FONTS):
+        name = Path(path).name
+        if path.startswith("assets/fonts/axcenity-sans/"):
+            families["axcenity-sans"].append(path)
+        elif name.endswith((".ttf", ".otf")):
+            families[name.split("-")[0]].append(path)
+    for key in sorted(families, key=str.lower):
+        files = families[key]
+        if key == "axcenity-sans":
+            licence = FONTS / "axcenity-sans" / "OFL.txt"
+            out.append("")
+            out.append(
+                item(
+                    "Axcenity Sans (assets/fonts/axcenity-sans/): the engine's own "
+                    "typeface, built from Inter by scripts/fonts/axcenity-sans/build.py. "
+                    + copyright_sentence(licence)
+                    + " Licence: assets/fonts/axcenity-sans/OFL.txt."
+                )
+            )
+            credited.update(files)
+            continue
+        licence = FONTS / f"{key}-OFL.txt"
+        problems.need(licence.is_file(), f"font family `{key}` has no `{rel(licence)}`")
+        problems.need(key in FONT_FAMILIES, f"font family `{key}` isn't in FONT_FAMILIES (scripts/asset-credits.py)")
+        if not licence.is_file() or key not in FONT_FAMILIES:
+            continue
+        label, source = FONT_FAMILIES[key]
+        names = ", ".join(Path(f).name for f in files)
+        out.append("")
+        out.append(
+            item(
+                f"{label} ({names} in assets/fonts/). "
+                + copyright_sentence(licence)
+                + f" Source: {source}. Licence: {rel(licence)}."
+            )
+        )
+        credited.update(files)
+        credited.add(rel(licence))
+    return out
+
+
+# --------------------------------------------------------- sky and textures
+
+
+def sky(credited: set[str], problems: Problems) -> list[str]:
+    hdr = ASSETS / "sky" / "partly-cloudy-sky.hdr"
+    problems.need(hdr.is_file(), f"`{rel(hdr)}` is gone: update scripts/asset-credits.py")
+    credited.add(rel(hdr))
+    return heading("Default sky") + [
+        item(
+            "assets/sky/partly-cloudy-sky.hdr (built into the editor and written "
+            'into new projects) is "Kloofendal 48d Partly Cloudy (Pure Sky)" by '
+            "Greg Zaal (original) and Jarod Guest (sky edits), from Poly Haven "
+            "(https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky), at "
+            f"2K and otherwise unchanged. Licence: {CC0}."
+        )
+    ]
+
+
+def prototype(credited: set[str]) -> list[str]:
+    palettes: dict[str, int] = defaultdict(int)
+    for path in tracked(PROTOTYPE):
+        if path.endswith(".png"):
+            palettes[Path(path).parent.name] += 1
+            credited.add(path)
+    counted = ", ".join(f"{name} ({count})" for name, count in sorted(palettes.items()))
+    return heading("Prototype textures") + [
+        item(
+            "assets/textures/prototype/ (built into the editor's Material tool): "
+            "Prototype Textures 1.0 by Kenney (https://www.kenney.nl), unchanged: "
+            f"the palettes {counted}, texture_NN.png in each. Licence: {CC0}."
+        )
+    ]
+
+
+def ambientcg(asset_id: str) -> str:
+    return f"{asset_id} (https://ambientcg.com/a/{asset_id})"
+
+
+def trees(credited: set[str], problems: Problems) -> list[str]:
+    out = heading("Tree textures")
+    out.append(
+        fill(
+            "assets/trees/textures/ (built into the editor's Tree Studio and "
+            "written into projects with their trees) are baked by bake.py from "
+            "ambientCG's 4K scans by Lennart Demes (https://ambientcg.com): "
+            "recoloured to measured albedo, cut into sprays, with ORM maps "
+            f"packed from them. Licence of every set: {CC0}."
+        )
+    )
+    used: dict[str, list[str]] = defaultdict(list)
+    for path in tracked(TREES):
+        name = Path(path).name
+        if not name.endswith((".png", ".jpg")):
+            continue
+        prefix = next((p for p in TREE_MAPS if name.startswith(p + "_") or name.startswith(p + ".")), None)
+        problems.need(prefix is not None, f"`{path}` has no credit: add its prefix to TREE_MAPS")
+        if prefix:
+            used[prefix].append(name)
+            credited.add(path)
+    for prefix, (what, sets) in TREE_MAPS.items():
+        if prefix not in used:
+            continue
+        made = "from " + ", ".join(ambientcg(s) for s in sets) if sets else "drawn for the engine"
+        out.append(item(f"{what}: {', '.join(sorted(used[prefix]))}, {made}."))
+    return out
+
+
+# --------------------------------------------------------------- footsteps
+
+
+def footsteps(credited: set[str], problems: Problems) -> list[str]:
+    sources = json.loads((FOOTSTEPS / "sources.json").read_text(encoding="utf-8"))
+    out = heading("Footstep sounds")
+    out.append(
+        fill(
+            "assets/sounds/footsteps/ (built into the editor and the player, "
+            "played as builtin:footsteps/...). Every file was trimmed of silence, "
+            "mixed to mono 44.1 kHz, matched in loudness, faded out over its "
+            "last 15 ms and encoded as Ogg Vorbis (build.sh); "
+            "assets/sounds/footsteps/sources.json has each one's mirror commit."
+        )
+    )
+    groups: dict[tuple, list[str]] = defaultdict(list)
+    for name, source in sorted(sources.items()):
+        key = (source["author"], source["pack"], source["page"], source["licence"])
+        groups[key].append(f"{name} ({source['original']})")
+    for path in tracked(FOOTSTEPS):
+        if path.endswith(".ogg"):
+            problems.need(Path(path).name in sources, f"`{path}` isn't in sources.json")
+            credited.add(path)
+    for (author, pack, page, licence), files in groups.items():
+        url = LICENCE_URLS.get(licence, "")
+        out.append("")
+        out.append(item(f"{author}, {pack} ({page}). Licence: {licence} ({url}). Files: {', '.join(files)}."))
+    return out
+
+
+# ------------------------------------------------------- human character
+
+
+def credit_tables() -> dict[str, str]:
+    """Item id -> its pack, from the CREDITS.md tables beside the items."""
+    packs = {}
+    for credits in sorted(HUMAN.glob("*/CREDITS.md")):
+        for line in credits.read_text(encoding="utf-8").splitlines():
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            found = re.search(r"\(`([^`]+)`\)", cells[0]) if cells else None
+            if found and len(cells) >= 4:
+                packs[found.group(1)] = cells[3]
+    return packs
+
+
+def character(credited: set[str], problems: Problems) -> list[str]:
+    catalogue = json.loads((CHARACTERS / "catalogue.json").read_text(encoding="utf-8"))
+    packs = credit_tables()
+    out = heading("Human character (Character Studio and the default humanoid)")
+    out.append(
+        fill(
+            "assets/characters/human/ is the engine's character: its body, the "
+            "default humanoid (Humanoid.glb, built into the editor and the "
+            "player), and the garments and hairstyles of Character Studio's "
+            "library, shipped in every editor package's assets/characters/. It "
+            "is made with MPFB (https://static.makehumancommunity.org/mpfb.html), "
+            "the MakeHuman Plugin For Blender by Joel Palmius and the MakeHuman "
+            "community, licensed GPL-3.0-or-later, used as a tool: no MPFB or "
+            "MakeHuman source code is in the engine or in anything built from it."
+        )
+    )
+    out.append("")
+    out.append(
+        fill(
+            "The body (HumanParts.glb, Humanoid.glb, HumanRegions.png) is made "
+            "from MakeHuman's (http://www.makehumancommunity.org) base mesh, "
+            "targets and system assets, by "
+            f"{MAKEHUMAN_TEAM}, released as {CC0}. Subdivided at the toes, "
+            "re-rigged to the Axcenity Humanoid skeleton and given a normal map "
+            "made by the engine's scripts. Its parts:"
+        )
+    )
+    for part, made_of in BODY_PARTS:
+        out.append(item(f"{part}: {made_of}."))
+    for name in ("HumanParts.glb", "Humanoid.glb", "HumanRegions.png"):
+        credited.add(rel(HUMAN / name))
+
+    skins = [Path(p).name for p in tracked(HUMAN / "skins") if p.endswith(".jpg")]
+    out.append("")
+    out.append(
+        item(
+            f"Skins (skins/): MakeHuman's photographed skin textures, from its "
+            f"system assets' skins/ folder, by {MAKEHUMAN_TEAM}, {CC0}; "
+            f"re-saved as JPEG at most 2048 pixels across by skins.py: {', '.join(skins)}."
+        )
+    )
+    credited.update(rel(HUMAN / "skins" / s) for s in skins)
+
+    out.append("")
+    out.append(
+        fill(
+            "Garments and hairstyles, one by one (the item's id, folder, author, "
+            "licence, MakeHuman pack and page). Each was converted for the "
+            "Axcenity human by the scripts beside it with MPFB: re-posed, "
+            "re-skinned to the Axcenity Humanoid skeleton and given the body's "
+            "shapes; its textures are as its author made them unless the entry "
+            "says otherwise. The packs: "
+            "https://static.makehumancommunity.org/assets/assetpacks.html."
+        )
+    )
+    by_licence: dict[str, int] = defaultdict(int)
+    folders = set()
+    for entry in catalogue["items"]:
+        manifest_path = CHARACTERS / entry["manifest"]
+        folder = manifest_path.parent
+        folders.add(rel(folder) + "/")
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        source = manifest.get("source") or {}
+        author = source.get("author")
+        licence = LICENCES.get(source.get("licence", ""))
+        problems.need(bool(author), f"`{rel(manifest_path)}` has no source.author")
+        problems.need(licence is not None, f"`{rel(manifest_path)}` has an unknown licence {source.get('licence')!r}")
+        if not author or licence is None:
+            continue
+        by_licence[licence] += 1
+        where = folder.relative_to(HUMAN).as_posix() + "/"
+        if entry["id"].startswith("axcenity/"):
+            text = (
+                f"{entry['label']} ({entry['id']}, {where}): cut from MakeHuman's "
+                f"base mesh for the engine by underwear.py. {licence}."
+            )
+        else:
+            pack = packs.get(entry["id"])
+            problems.need(pack is not None, f"`{entry['id']}` isn't in a CREDITS.md table")
+            text = f"{entry['label']} ({entry['id']}, {where}): by {author}. {licence}"
+            if licence != "CC0 1.0":
+                text += f" ({LICENCE_URLS[licence]})"
+            text += f". Pack {pack}. {source.get('url', 'http://www.makehumancommunity.org')}"
+            if entry["id"] in ("makehuman/sports-bra", "makehuman/sports-briefs"):
+                text += (
+                    ". Changed: converted as above by community_underwear.py, and "
+                    "the maker's printed name and logo painted out of its colour map"
+                )
+            text += "."
+        out.append(item(text))
+    licences = "; ".join(f"{count} {name}" for name, count in sorted(by_licence.items()))
+    out.append("")
+    out.append(
+        fill(
+            f"({licences}. A CC BY item may be shipped in a game as long as its "
+            "credit goes with it: a game that wears one should credit its author "
+            "as above.)"
+        )
+    )
+
+    for path in tracked(HUMAN):
+        if any(path.startswith(f) for f in folders):
+            credited.add(path)
+
+    out.append("")
+    out.extend(animations(credited))
+    return out
+
+
+def animations(credited: set[str]) -> list[str]:
+    tree = ast.parse((HUMAN / "mocap.py").read_text(encoding="utf-8"))
+    takes = None
+    for node in tree.body:
+        target = node.targets[0] if isinstance(node, ast.Assign) else getattr(node, "target", None)
+        if getattr(target, "id", None) == "TAKES":
+            takes = ast.literal_eval(node.value)
+    if takes is None:
+        raise SystemExit("assets/characters/human/mocap.py has no TAKES")
+    out = heading("Starter animations")
+    out.append(
+        fill(
+            f"assets/characters/human/HumanoidAnimations.glb (built into the "
+            f"editor and the player) holds {len(takes)} animations from the "
+            "Universal Animation Library and the Universal Animation Library 2 "
+            "(Standard) by Quaternius (https://quaternius.com), released as "
+            f"{CC0}. They were brought onto the Axcenity Humanoid skeleton by "
+            "mocap.py and renamed. Each is listed as its name here, then its "
+            "name in the library:"
+        )
+    )
+    for pack, library in ((1, "Universal Animation Library"), (2, "Universal Animation Library 2")):
+        names = [f"{name} ({theirs})" for name, of_pack, theirs, _ in takes if of_pack == pack]
+        if names:
+            out.append(item(f"{library}: {', '.join(names)}."))
+    credited.add(rel(HUMAN / "HumanoidAnimations.glb"))
+    return out
+
+
+# ----------------------------------------------------------------- samples
+
+
+def samples(problems: Problems) -> list[str]:
+    out = heading("Sample projects")
+    out.append(
+        fill(
+            "crates/samples/projects/ (the samples Learn and the Documentation "
+            "open are in every editor package's samples/). Everything in them "
+            "is made for the engine or generated by its tests and scripts, "
+            "except:"
+        )
+    )
+    for path, text in SAMPLE_MODELS:
+        problems.need((ROOT / path).is_file(), f"`{path}` (SAMPLE_MODELS) doesn't exist")
+        out.append(item(f"{path} is {text}"))
+    sets: dict[str, list[str]] = defaultdict(list)
+    for path in tracked(SAMPLES):
+        if not path.endswith(".texture.json"):
+            continue
+        record = json.loads((ROOT / path).read_text(encoding="utf-8"))
+        source = record.get("source")
+        if not source:
+            continue
+        problems.need(source in TEXTURE_SOURCES, f"`{path}`: unknown texture source {source!r}")
+        if source in TEXTURE_SOURCES:
+            sets[(source, record.get("assetId"), record.get("link"))].append(str(Path(path).parent.as_posix()) + "/")
+    for (source, asset_id, link), folders in sorted(sets.items()):
+        site, author, licence = TEXTURE_SOURCES[source]
+        out.append(
+            item(
+                f"{', '.join(sorted(folders))}: {asset_id} ({link}) by {author}, "
+                f"from {site}, its JPG maps unchanged. Licence: {licence} "
+                f"({LICENCE_URLS[licence]})."
+            )
+        )
+    return out
+
+
+# -------------------------------------------------------------------- check
+
+
+def unaccounted(credited: set[str]) -> list[str]:
+    """Asset files under assets/ that are neither credited nor the engine's
+    own (scripts, records, licences and docs aren't assets)."""
+    data = (".py", ".md", ".sh", ".txt", ".json")
+    missing = []
+    for path in tracked(ASSETS):
+        if path in credited or path.endswith(data):
+            continue
+        if any(path.startswith(prefix) for prefix, _ in OWN):
+            continue
+        missing.append(path)
+    return missing
+
+
+def generate() -> tuple[str, Problems]:
+    problems = Problems()
+    credited: set[str] = set()
+    blocks = [
+        fonts(credited, problems),
+        sky(credited, problems),
+        prototype(credited),
+        trees(credited, problems),
+        footsteps(credited, problems),
+        character(credited, problems),
+        samples(problems),
+    ]
+    for path in unaccounted(credited):
+        problems.append(f"`{path}` has no credit: give it a record or a line in scripts/asset-credits.py")
+    intro = [
+        START,
+        "=" * len(START),
+        fill(
+            "Every model, texture, sound, animation and font that comes with "
+            "Axcenity Engine (built into its programs, in the editor packages' "
+            "character library or in the sample projects) and wasn't made for "
+            "it from scratch: its author, licence, source and files. CC0 asks "
+            "for no credit; it is given all the same, with thanks. "
+            "scripts/asset-credits.py writes this part from the assets' own "
+            "records: don't edit it by hand."
+        ),
+    ]
+    parts = ["\n".join(intro)] + ["\n".join(block) for block in blocks]
+    parts.append("SIL Open Font License 1.1 (the fonts above)\n" + "-" * 43 + "\n" + ofl_text().rstrip())
+    return "\n\n".join(parts) + "\n\n" + END + "\n", problems
+
+
+def spliced(notice: str, credits: str) -> str:
+    start = notice.find("\n" + START + "\n")
+    end = notice.find(END)
+    if start < 0 or end < 0:
+        raise SystemExit(f"NOTICE has no `{START}` heading or `{END}` line to write between")
+    return notice[: start + 1] + credits + notice[end + len(END) + 1 :]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--check", action="store_true", help="fail if NOTICE is out of date; change nothing")
+    args = parser.parse_args()
+
+    credits, problems = generate()
+    for problem in problems:
+        print(f"error: {problem}", file=sys.stderr)
+    notice = NOTICE.read_text(encoding="utf-8")
+    wanted = spliced(notice, credits)
+    if args.check:
+        if wanted != notice:
+            print("error: NOTICE's asset credits are out of date: run python scripts/asset-credits.py", file=sys.stderr)
+            return 1
+    elif wanted != notice:
+        NOTICE.write_text(wanted, encoding="utf-8", newline="\n")
+        print("NOTICE: asset credits rewritten")
+    else:
+        print("NOTICE: asset credits are current")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
