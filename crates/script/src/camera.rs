@@ -304,7 +304,17 @@ impl Camera {
                     let offset = match self.hold {
                         Some((held, offset)) if held == subject => offset,
                         _ => {
-                            let offset = anchor.inverse() * self.state.cframe();
+                            // From where it was, unless that's inside the
+                            // subject: then from behind and above it.
+                            let from = match chase_view(world, subject, &anchor) {
+                                Some((reach, middle, chase))
+                                    if to_vec3(self.state.position).distance(middle) < reach =>
+                                {
+                                    chase
+                                }
+                                _ => self.state.cframe(),
+                            };
+                            let offset = anchor.inverse() * from;
                             self.hold = Some((subject, offset));
                             offset
                         }
@@ -481,6 +491,85 @@ fn subject_frame(world: &World, id: InstanceId) -> Option<LuaCFrame> {
         .and_then(LuaCFrame::of_instance)
         .map_or(Quat::IDENTITY, |part| part.rotation);
     Some(LuaCFrame::new(pivot.position, turned))
+}
+
+/// How far behind a subject's middle, and how far above it, a following
+/// camera that started inside it is put: in shares of its reach.
+const CHASE_BEHIND: f32 = 1.5;
+const CHASE_ABOVE: f32 = 0.45;
+
+/// Where a Follow or Track camera that would start inside `subject` goes
+/// instead, with what counts as inside: the subject's reach (the radius
+/// round its middle that holds its parts: a part's Model's, as a car's
+/// chassis is in the car, or a character's), that middle, and a view from
+/// [`CHASE_BEHIND`] reaches behind it and [`CHASE_ABOVE`] above, looking
+/// at it. Behind is against the way a VehicleSeat in it faces, or the
+/// anchor's. Until 2026-12-20 a following camera always kept where it
+/// was, so following a car's chassis from the driver's view (the showcase's
+/// round 5 shoot) watched from inside the truck.
+fn chase_view(
+    world: &World,
+    subject: InstanceId,
+    anchor: &LuaCFrame,
+) -> Option<(f32, Vec3, LuaCFrame)> {
+    let instance = world.get(subject)?;
+    let holder = if instance.class().is_character_controller()
+        || instance.class() == ClassName::NavigationAgent
+    {
+        instance.parent()?
+    } else {
+        subject
+    };
+    let held = world.get(holder)?;
+    // The whole of what it's part of: a part's Model, if it's in one.
+    let body = if held.class() == ClassName::Model {
+        holder
+    } else {
+        held.parent()
+            .filter(|&parent| {
+                world
+                    .get(parent)
+                    .is_some_and(|p| p.class() == ClassName::Model)
+            })
+            .unwrap_or(holder)
+    };
+    let mut parts = world.all_below(body, ClassName::is_base_part);
+    if world.get(body)?.class().is_base_part() {
+        parts.push(body);
+    }
+    let boxes: Vec<(Vec3, f32)> = parts
+        .iter()
+        .filter_map(|&part| {
+            let part = world.get(part)?;
+            let vector = |name| part.property(name).and_then(Value::as_vector3).map(to_vec3);
+            Some((vector("Position")?, vector("Size")?.length() / 2.0))
+        })
+        .filter(|(at, half)| at.is_finite() && half.is_finite())
+        .collect();
+    if boxes.is_empty() {
+        return None;
+    }
+    let (low, high) = boxes.iter().fold(
+        (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
+        |(low, high), &(at, half)| (low.min(at - half), high.max(at + half)),
+    );
+    let middle = (low + high) / 2.0;
+    let reach = boxes
+        .iter()
+        .map(|&(at, half)| at.distance(middle) + half)
+        .fold(0.0, f32::max);
+    if reach <= 0.0 {
+        return None;
+    }
+    let seat = world
+        .all_below(body, |class| class == ClassName::VehicleSeat)
+        .into_iter()
+        .chain((held.class() == ClassName::VehicleSeat).then_some(holder))
+        .find_map(|seat| world.get(seat).and_then(LuaCFrame::of_instance));
+    let facing = seat.map_or(anchor.rotation, |seat| seat.rotation) * Vec3::NEG_Z;
+    let ahead = Vec3::new(facing.x, 0.0, facing.z).normalize_or(Vec3::NEG_Z);
+    let at = middle - ahead * reach * CHASE_BEHIND + Vec3::Y * reach * CHASE_ABOVE;
+    Some((reach, middle, LuaCFrame::look_at(at, middle, Vec3::Y)))
 }
 
 /// The direction a camera with this orientation looks in, one unit long.

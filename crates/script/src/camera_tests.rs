@@ -4,6 +4,8 @@
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 
 use super::*;
+use crate::cframe::to_vec3;
+use glam::Vec3;
 
 const FRAME: f64 = 1.0 / 60.0;
 
@@ -470,4 +472,98 @@ fn current_camera_looks_through_a_placed_camera_as_it_tweens_until_set_back_to_n
         "print(world.CurrentCamera.Viewpoint, world.CurrentCamera.CameraType)",
     );
     assert_eq!(lines(&mut runtime), ["nil\tEnum.CameraType.Scriptable"]);
+}
+
+#[test]
+fn following_a_car_from_its_driver_seat_chases_it_from_behind() {
+    // Seen on the showcase's round 5 shoot: Follow on a truck's chassis,
+    // switched to from the seated driver's view, watched from inside the
+    // truck.
+    let mut world = World::new();
+    let truck = world.create(ClassName::Model).unwrap();
+    world.set_name(truck, "Truck").unwrap();
+    world.set_parent(truck, Some(world.workspace())).unwrap();
+    let chassis = add(
+        &mut world,
+        ClassName::Part,
+        "Chassis",
+        Vector3::new(0.0, 3.0, 0.0),
+    );
+    world
+        .set_property(
+            chassis,
+            "Size",
+            Value::Vector3(Vector3::new(10.0, 2.0, 20.0)),
+        )
+        .unwrap();
+    world.set_parent(chassis, Some(truck)).unwrap();
+    // The seat faces -X: the truck drives that way, whatever the chassis.
+    let seat = add(
+        &mut world,
+        ClassName::VehicleSeat,
+        "Seat",
+        Vector3::new(-2.0, 4.5, 0.0),
+    );
+    world
+        .set_property(
+            seat,
+            "Orientation",
+            Value::Vector3(Vector3::new(0.0, 90.0, 0.0)),
+        )
+        .unwrap();
+    world.set_parent(seat, Some(truck)).unwrap();
+    let mut runtime = ScriptRuntime::new();
+    // The driver's eyes, in the cab.
+    runtime.set_camera(CameraState {
+        position: Vector3::new(-2.0, 6.0, 0.0),
+        orientation: Vector3::new(0.0, 90.0, 0.0),
+    });
+    start(
+        &mut runtime,
+        &mut world,
+        r#"
+        local camera = world.CurrentCamera
+        camera.CameraSubject = world.Truck.Chassis
+        camera.CameraType = Enum.CameraType.Follow
+        "#,
+    );
+    let chased = runtime.step_camera(&world, FRAME).scripted.unwrap();
+    let at = chased.position;
+    let middle = Vec3::new(0.0, 3.0, 0.0);
+    let from = to_vec3(at) - middle;
+    assert!(from.length() > 15.0, "outside the truck: {at:?}");
+    assert!(from.x > 10.0, "behind it (it drives toward -X): {at:?}");
+    assert!(from.y > 2.0, "above it: {at:?}");
+    let looking = to_vec3(camera::look_vector(chased.orientation));
+    assert!(looking.dot(-from.normalize()) > 0.95, "at it: {looking:?}");
+
+    // Then it follows as Follow does: the truck turns, the camera with it.
+    world
+        .set_property(
+            chassis,
+            "Orientation",
+            Value::Vector3(Vector3::new(0.0, 90.0, 0.0)),
+        )
+        .unwrap();
+    let turned = runtime.step_camera(&world, FRAME).scripted.unwrap();
+    assert!(
+        to_vec3(turned.position).distance(middle) > 15.0,
+        "{turned:?}"
+    );
+
+    // A camera already outside its subject keeps its place.
+    start(
+        &mut runtime,
+        &mut world,
+        r#"
+        local camera = world.CurrentCamera
+        camera.CameraType = Enum.CameraType.Track
+        camera.CFrame = CFrame.lookAt(Vector3.new(0, 40, 40), Vector3.new(0, 3, 0))
+        "#,
+    );
+    let kept = runtime.step_camera(&world, FRAME).scripted.unwrap();
+    assert!(
+        near(kept.position, Vector3::new(0.0, 40.0, 40.0)),
+        "{kept:?}"
+    );
 }
