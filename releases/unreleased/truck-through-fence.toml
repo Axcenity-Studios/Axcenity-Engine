@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "physics"
+title = "A vehicle drives through a breakable fence instead of stopping dead"
+details = "Something much heavier than a breakable part, like a truck hitting a fence made with Make Breakable, now breaks everything it touches across its whole width and drives on through. Before, it broke only where it first touched, so the rest of the fence's rail stopped it dead. Lighter hits, like a brick hitting a wall, still chip the part where they strike."
+features = ["physics.destruction"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

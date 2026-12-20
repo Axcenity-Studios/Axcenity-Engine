@@ -273,10 +273,21 @@ impl Motion {
 /// its `Threshold` is checked against (see
 /// `Physics::shatter_hit_parts`): 4, for one 16 or more times heavier.
 const HEAVY_HIT_MOST: f32 = 4.0;
+/// How many times heavier than a Progressive part what hits it must be to
+/// push through it (`Physics::shatter_hit_parts`).
+const HEAVY_PUSH: f32 = 4.0;
+/// How near a contact point's two surfaces must be to count it in a hit's
+/// patch (units; negative is overlapping).
+const TOUCHING: f32 = 0.05;
 
 /// The hardest impact on a breakable part in a step.
 struct Impact {
     point: Vec3,
+    /// The box round every point where they touch (the hit's patch): a
+    /// truck's bumper meets a rail along its width, not at one point.
+    patch: (Vec3, Vec3),
+    /// What hit it weighs (a body that moves; 0 for anchored).
+    hitter_mass: f32,
     /// How hard: the closing speed, times more for a heavy hitter.
     speed: f32,
     /// The momentum it brought: its speed times the reduced mass of the two.
@@ -1096,6 +1107,15 @@ impl Physics {
                 continue;
             };
             let point = *collider.position() * contact.local_p1;
+            let patch = pair
+                .manifolds()
+                .iter()
+                .flat_map(|manifold| &manifold.points)
+                .filter(|touch| touch.dist <= TOUCHING)
+                .map(|touch| *collider.position() * touch.local_p1)
+                .fold((point, point), |(low, high), at| {
+                    (low.min(at), high.max(at))
+                });
             let motion = |part: InstanceId| {
                 let body = self.parts.get(&part)?.body;
                 let motion = before.get(&body)?;
@@ -1121,7 +1141,17 @@ impl Physics {
                 // How much heavier the hitter is than the part, when it
                 // could matter: the part's own mass, not its assembly's
                 // (an anchored part's body is the ground's).
-                let hitter_mass = other.map_or(0.0, |m| m.2);
+                // Only a body that moves: an anchored one's is the
+                // ground's, and a closing speed against it is what the
+                // Threshold means already.
+                let hitter_mass = other
+                    .filter(|(body, ..)| {
+                        self.rapier
+                            .bodies
+                            .get(*body)
+                            .is_some_and(|body| body.is_dynamic())
+                    })
+                    .map_or(0.0, |m| m.2);
                 let heavier = if speed * HEAVY_HIT_MOST > breakable.threshold && hitter_mass > 0.0 {
                     let own = *own_masses.entry(part).or_insert_with(|| {
                         mass::Mass::of(world, &self.assets, part).map_or(0.0, |m| m.mass)
@@ -1141,6 +1171,8 @@ impl Physics {
                 }
                 let impact = Impact {
                     point,
+                    patch,
+                    hitter_mass,
                     speed: hard,
                     force: speed * reduced,
                     hitter: other.map(|(body, motion, mass)| (body, motion.velocity, mass)),
@@ -1163,7 +1195,16 @@ impl Physics {
             if self.breakables[&part].progressive
                 && let Some(state) = self.progressive_state(world, fracture)
             {
-                let outcome = state.hit(world, impact.point, impact.force, impact.velocity);
+                // Something much heavier than the whole part (4 times or
+                // more: a truck at a fence) pushes through where it
+                // touches it, breaking all of that; something lighter (a
+                // brick at a wall) chips it where it struck.
+                let heavy = impact.hitter_mass >= HEAVY_PUSH * state.mass();
+                let outcome = if heavy {
+                    state.hit_over(world, impact.patch, impact.force, impact.velocity)
+                } else {
+                    state.hit(world, impact.point, impact.force, impact.velocity)
+                };
                 if outcome.first_break {
                     self.shattered.push(fracture);
                 }

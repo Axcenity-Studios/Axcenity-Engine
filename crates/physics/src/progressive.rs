@@ -292,11 +292,51 @@ impl Progressive {
         velocity: Vec3,
         within: f32,
     ) -> Outcome {
+        self.hit_box(world, (point, point), force, velocity, within, false)
+    }
+
+    /// [`hit`](Self::hit) over the box `patch` (`low`, `high`) where what
+    /// hit it touched: every piece within the pieces' reach of the box
+    /// takes the damage by how near its side is. Until 2026-12-20 only the
+    /// deepest touching point counted, by the pieces' middles, so a
+    /// truck's bumper broke a fence's rail where it first touched and the
+    /// rest of the rail across its width (a piece whose middle was past the
+    /// bumper's end) stopped it dead (the showcase's re-shoot).
+    pub(crate) fn hit_over(
+        &mut self,
+        world: &mut World,
+        patch: (Vec3, Vec3),
+        force: f32,
+        velocity: Vec3,
+    ) -> Outcome {
+        self.hit_box(world, patch, force, velocity, self.radius, true)
+    }
+
+    /// The damage by how near each piece is to the box (`low`, `high`):
+    /// to its middle, or with `from_side` to its side (a ball round it).
+    fn hit_box(
+        &mut self,
+        world: &mut World,
+        (low, high): (Vec3, Vec3),
+        force: f32,
+        velocity: Vec3,
+        within: f32,
+        from_side: bool,
+    ) -> Outcome {
         let within = within.max(1e-6);
+        let point = (low + high) * 0.5;
         let centers = self.centers(world);
         for (index, center) in centers.iter().enumerate() {
             if let Some(center) = center {
-                let reach = 1.0 - center.distance(point) / within;
+                // From the piece's side, not its middle: a bumper at the
+                // end of a long rail piece hits that piece.
+                let half = if from_side {
+                    self.layout.placed[index].2.length() * 0.5
+                } else {
+                    0.0
+                };
+                let away = (center.distance(center.clamp(low, high)) - half).max(0.0);
+                let reach = 1.0 - away / within;
                 if reach > 0.0 {
                     self.damage[index] += force.max(0.0) * reach;
                 }
@@ -362,6 +402,11 @@ impl Progressive {
         self.remaining = 0;
         outcome.changed = true;
         outcome
+    }
+
+    /// The whole part's mass, as it was before it broke.
+    pub(crate) fn mass(&self) -> f32 {
+        self.layout.mass
     }
 
     /// True if groups wait to be let go in a later step.
