@@ -5630,6 +5630,10 @@ declare extern type WaterVolume extends Instance with
 	function ApplyTorque(self, torque: Vector3, seconds: number?): ()
 	--- Its density times its volume: a 1×1×1 Plastic block weighs 1. MeshParts weigh their collision shape.
 	function GetMass(self): number
+	--- Gives this water one of the editor's water presets (see GetWaterPresetNames): its WaterColor, WaterClarity, WaveHeight, WaveLength, WaveSpeed and WaveVariation, and a WaterCurrent along its WaveDirection (a River flows; the rest are still). The name ignores case and spaces.
+	function ApplyWaterPreset(self, name: string): ()
+	--- The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Open Ocean and Stormy Ocean.
+	function GetWaterPresetNames(self): { string }
 	--- @deprecated Use `Transform`.
 	CFrame: Transform
 end
@@ -6106,6 +6110,10 @@ declare extern type Terrain extends Instance with
 	function GetWaterLevelAt(self, position: Vector3): number?
 	--- Whether `position` is below the water's surface at rest there (GetWaterLevelAt), such as for a swimming check.
 	function IsUnderwater(self, position: Vector3): boolean
+	--- Gives this Terrain's water (its flood and painted water) one of the editor's water presets (see GetWaterPresetNames): its WaterColor, WaterClarity, WaveHeight, WaveLength, WaveSpeed and WaveVariation, and a WaterCurrent along its WaveDirection (a River flows; the rest are still). The name ignores case and spaces.
+	function ApplyWaterPreset(self, name: string): ()
+	--- The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Open Ocean and Stormy Ocean.
+	function GetWaterPresetNames(self): { string }
 	--- Raises the ground round `position` (its X and Z) by `units` at the middle, fading out to `radius` units away: one stamp of the Terrain Studio's Raise brush. A negative `units` lowers it. Edits from server Scripts reach every player; a ClientScript's stay on its device.
 	function Raise(self, position: Vector3, radius: number, units: number): ()
 	--- Lowers the ground round `position` by `units` at the middle, fading out to `radius` units away (the Terrain Studio's Lower brush).

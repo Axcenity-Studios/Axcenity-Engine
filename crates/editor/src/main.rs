@@ -109,6 +109,7 @@ mod version_explorer;
 mod viewport;
 mod watcher;
 mod watches;
+mod water_inspector;
 mod weather_inspector;
 mod window_frame;
 

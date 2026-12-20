@@ -5019,6 +5019,42 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         },
     ),
     (
+        ClassName::WaterVolume,
+        Function {
+            name: "ApplyWaterPreset",
+            doc: "Gives this water one of the editor's water presets (see GetWaterPresetNames): its WaterColor, WaterClarity, WaveHeight, WaveLength, WaveSpeed and WaveVariation, and a WaterCurrent along its WaveDirection (a River flows; the rest are still). The name ignores case and spaces.",
+            params: &[("name", "string")],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::WaterVolume,
+        Function {
+            name: "GetWaterPresetNames",
+            doc: "The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Open Ocean and Stormy Ocean.",
+            params: &[],
+            returns: "{ string }",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "ApplyWaterPreset",
+            doc: "Gives this Terrain's water (its flood and painted water) one of the editor's water presets (see GetWaterPresetNames): its WaterColor, WaterClarity, WaveHeight, WaveLength, WaveSpeed and WaveVariation, and a WaterCurrent along its WaveDirection (a River flows; the rest are still). The name ignores case and spaces.",
+            params: &[("name", "string")],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "GetWaterPresetNames",
+            doc: "The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Open Ocean and Stormy Ocean.",
+            params: &[],
+            returns: "{ string }",
+        },
+    ),
+    (
         ClassName::Terrain,
         Function {
             name: "Raise",

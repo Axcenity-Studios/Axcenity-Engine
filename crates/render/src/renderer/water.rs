@@ -84,8 +84,8 @@ impl WaterMode {
 /// in the material's `params`: the deep color (linear) and clarity; the
 /// waves' height, length, speed and direction (radians); the foam and
 /// refraction, then 1, so a water material's key never matches a plain one,
-/// then the waves' variation.
-pub(super) fn water_params(water: &Water) -> [[f32; 4]; 3] {
+/// then the waves' variation; the current along X and Z.
+pub(super) fn water_params(water: &Water) -> [[f32; 4]; 4] {
     let deep = linear_color(water.deep_color);
     let finite = |value: f32, otherwise: f32| if value.is_finite() { value } else { otherwise };
     [
@@ -101,6 +101,12 @@ pub(super) fn water_params(water: &Water) -> [[f32; 4]; 3] {
             finite(water.refraction, 0.0),
             1.0,
             finite(water.wave_variation, 0.0).clamp(0.0, 1.0),
+        ],
+        [
+            finite(water.current[0], 0.0),
+            finite(water.current[1], 0.0),
+            0.0,
+            0.0,
         ],
     ]
 }
@@ -526,9 +532,11 @@ mod tests {
         let water = Water {
             deep_color: [1.0, 0.0, 0.0],
             wave_direction: 90.0,
+            current: [1.5, -2.0],
             ..Water::default()
         };
         let params = water_params(&water);
+        assert_eq!(params[3], [1.5, -2.0, 0.0, 0.0]);
         assert_eq!(params[0], [1.0, 0.0, 0.0, 4.0]);
         assert!((params[1][3] - std::f32::consts::FRAC_PI_2).abs() < 1e-6);
         assert_eq!(params[2][2], 1.0);

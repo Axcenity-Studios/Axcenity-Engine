@@ -28,6 +28,7 @@ use std::sync::Arc;
 
 use crate::{ClassName, Instance, InstanceId, TerrainData, Value, Vector3, World};
 
+pub mod presets;
 pub mod waves;
 
 pub use waves::WaveLook;

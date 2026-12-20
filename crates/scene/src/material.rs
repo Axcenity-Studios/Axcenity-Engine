@@ -125,6 +125,7 @@ pub(crate) fn variant_material(standard: &StandardMaterial, assets: &Assets) -> 
             wave_variation: water.wave_variation,
             foam: water.foam,
             refraction: water.refraction,
+            current: [0.0, 0.0],
         }),
         shading: match standard.shading {
             FileShading::Standard => Shading::Standard,

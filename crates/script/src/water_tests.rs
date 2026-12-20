@@ -66,3 +66,35 @@ fn a_script_finds_the_water_a_point_is_under() {
         "{printed:?}"
     );
 }
+
+#[test]
+fn a_script_gives_water_a_preset_by_name() {
+    let mut world = World::new();
+    let river = world.create(ClassName::WaterVolume).unwrap();
+    world.set_parent(river, Some(world.workspace())).unwrap();
+    world.set_name(river, "River").unwrap();
+    let terrain = world.create(ClassName::Terrain).unwrap();
+    world.set_parent(terrain, Some(world.workspace())).unwrap();
+    world.set_name(terrain, "Ground").unwrap();
+    let mut runtime = ScriptRuntime::new();
+    let printed = run(
+        &mut runtime,
+        &mut world,
+        r#"
+        local river = workspace.River
+        river:ApplyWaterPreset("river")
+        print(river.WaveHeight, river.WaterCurrent.X)
+        print(#river:GetWaterPresetNames(), river:GetWaterPresetNames()[5])
+        workspace.Ground:ApplyWaterPreset("Open Ocean")
+        print(workspace.Ground.WaveLength)
+        print(pcall(function() river:ApplyWaterPreset("Puddle") end))
+        "#,
+    );
+    assert_eq!(printed[0], "0.06 3", "{printed:?}");
+    assert_eq!(printed[1], "5 Stormy Ocean");
+    assert_eq!(printed[2], "22");
+    assert!(
+        printed[3].starts_with("false") && printed[3].contains("\"Calm Lake\""),
+        "{printed:?}"
+    );
+}
