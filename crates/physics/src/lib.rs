@@ -269,14 +269,21 @@ impl Motion {
     }
 }
 
-/// The fastest impact on a breakable part in a step.
+/// The most a hitter heavier than a breakable part multiplies the speed
+/// its `Threshold` is checked against (see
+/// `Physics::shatter_hit_parts`): 4, for one 16 or more times heavier.
+const HEAVY_HIT_MOST: f32 = 4.0;
+
+/// The hardest impact on a breakable part in a step.
 struct Impact {
     point: Vec3,
+    /// How hard: the closing speed, times more for a heavy hitter.
     speed: f32,
     /// The momentum it brought: its speed times the reduced mass of the two.
     force: f32,
-    /// The body that hit it and how it moved before, so it carries on.
-    hitter: Option<(RigidBodyHandle, Vec3)>,
+    /// The body that hit it, how it moved before and its mass, so it
+    /// carries on.
+    hitter: Option<(RigidBodyHandle, Vec3, f32)>,
     /// How the part moved before.
     velocity: Vec3,
 }
@@ -1055,11 +1062,20 @@ impl Physics {
     /// faster than its Fracture's `Threshold`, where it was hit hardest,
     /// and lets what hit it carry on as it was going. The speed is how
     /// fast the two points in contact were closing before the step.
+    ///
+    /// Something heavier than the part hits it as hard as it would at the
+    /// speed that brings the same energy for the part's own mass (the
+    /// speed times the square root of how much heavier it is, at most
+    /// [`HEAVY_HIT_MOST`] times): a truck at 25 units a second goes through
+    /// a wooden fence whose `Threshold` a thrown stone must pass. Until
+    /// 2026-12-20 only the speed counted, so a truck stopped dead against
+    /// a picket fence and nothing broke.
     fn shatter_hit_parts(&mut self, world: &mut World, before: &HashMap<RigidBodyHandle, Motion>) {
         if self.breakables.is_empty() {
             return;
         }
         let mut impacts: BTreeMap<InstanceId, Impact> = BTreeMap::new();
+        let mut own_masses: HashMap<InstanceId, f32> = HashMap::new();
         for pair in self.rapier.contact_pairs() {
             if !pair.has_any_active_contact() {
                 continue;
@@ -1102,15 +1118,32 @@ impl Physics {
                 let Some(breakable) = self.breakables.get(&part) else {
                     continue;
                 };
-                let faster = impacts.get(&part).is_none_or(|hit| speed > hit.speed);
-                if speed <= breakable.threshold || !faster {
+                // How much heavier the hitter is than the part, when it
+                // could matter: the part's own mass, not its assembly's
+                // (an anchored part's body is the ground's).
+                let hitter_mass = other.map_or(0.0, |m| m.2);
+                let heavier = if speed * HEAVY_HIT_MOST > breakable.threshold && hitter_mass > 0.0 {
+                    let own = *own_masses.entry(part).or_insert_with(|| {
+                        mass::Mass::of(world, &self.assets, part).map_or(0.0, |m| m.mass)
+                    });
+                    if own > 0.0 {
+                        (hitter_mass / own).sqrt().clamp(1.0, HEAVY_HIT_MOST)
+                    } else {
+                        1.0
+                    }
+                } else {
+                    1.0
+                };
+                let hard = speed * heavier;
+                let harder = impacts.get(&part).is_none_or(|hit| hard > hit.speed);
+                if hard <= breakable.threshold || !harder {
                     continue;
                 }
                 let impact = Impact {
                     point,
-                    speed,
+                    speed: hard,
                     force: speed * reduced,
-                    hitter: other.map(|(body, motion, _)| (body, motion.velocity)),
+                    hitter: other.map(|(body, motion, mass)| (body, motion.velocity, mass)),
                     velocity: own.map_or(Vec3::ZERO, |(_, motion, _)| motion.velocity),
                 };
                 impacts.insert(part, impact);
@@ -1135,6 +1168,24 @@ impl Physics {
                     self.shattered.push(fracture);
                 }
                 changed |= outcome.changed;
+                // What it let go gave way: what hit it goes on as if it
+                // had hit only those pieces and taken them along (its
+                // momentum shared with their mass). A heavy truck ploughs
+                // on through a fence; a stone breaking bricks out of a
+                // wall slows to a crawl.
+                if outcome.released_mass > 0.0
+                    && let Some((body, velocity, mass)) = impact.hitter
+                    && mass > 0.0
+                    && let Some(body) = self.rapier.bodies.get_mut(body)
+                {
+                    let kept = mass / (mass + outcome.released_mass);
+                    let now = body.linvel();
+                    let on = velocity * kept;
+                    // Only where the solver slowed it more than that.
+                    if on.dot(velocity) > now.dot(velocity) {
+                        body.set_linvel(on, true);
+                    }
+                }
                 continue;
             }
             changed = true;
@@ -1152,7 +1203,7 @@ impl Physics {
             self.shattered.push(fracture);
             self.debris.push(debris);
             // It goes through, as if the part had never been there.
-            if let Some((body, velocity)) = impact.hitter
+            if let Some((body, velocity, _)) = impact.hitter
                 && let Some(body) = self.rapier.bodies.get_mut(body)
             {
                 body.set_linvel(velocity, true);
