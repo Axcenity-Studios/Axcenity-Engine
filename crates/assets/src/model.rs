@@ -2577,13 +2577,20 @@ fn embedded_key(project: Option<&Path>, bytes: &[u8]) -> EmbeddedKey {
 /// tag. A file changed on disk since it was read keys anew by its modified
 /// time, so a re-exported texture isn't the old one.
 fn referenced_key(project: Option<&Path>, folder: &Path, name: &str) -> EmbeddedKey {
+    referenced_file_key(project, name, &folder.join(name))
+}
+
+/// [`referenced_key`] for the texture file at `file` that a model names
+/// `name`: the same key whether the model was imported from its `.gltf`
+/// or read back from the import cache (`cooked_model.rs`), so the two
+/// share one image too.
+fn referenced_file_key(project: Option<&Path>, name: &str, file: &Path) -> EmbeddedKey {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     project.hash(&mut hasher);
     "referenced file".hash(&mut hasher);
     name.hash(&mut hasher);
-    let file = folder.join(name);
-    let file = std::fs::canonicalize(&file).unwrap_or(file);
+    let file = std::fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
     file.hash(&mut hasher);
     std::fs::metadata(&file)
         .and_then(|meta| meta.modified())
