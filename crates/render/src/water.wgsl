@@ -157,6 +157,59 @@ fn water_gusted(wind: f32, p: f32, variation: f32) -> f32 {
     return pow(wind, p) * exp(-(0.2 * p + 0.185 * p * p) * variation * variation);
 }
 
+// The sea's wide shapes at `rest` (`water_waves`, below), seen from high
+// up: a bend and two regions. They change over hundreds of units, so the
+// vertex shader works them out and the pixel shader takes them as drawn
+// between its corners (`WaterOut`), four noise reads a pixel fewer.
+struct WaterWide {
+    // How far each wave is shifted along x and z, and how that changes
+    // along x (`bend_dx`) and along z (`bend_dz`).
+    bend: vec2<f32>,
+    bend_dx: vec2<f32>,
+    bend_dz: vec2<f32>,
+    // Two wide noises (value, then slopes along x and z).
+    region_a: vec3<f32>,
+    region_b: vec3<f32>,
+}
+
+// Seen from high up, hundreds of crests at once (2026-12-20, Paul: "waves
+// remain too uniform, particularly when viewed from elevated cameras"):
+// each wave's own patches (`water_waves_with`) are a few crests across, so far off they average
+// out and every wave runs straight across the whole sea. Wider noise,
+// about 27 of the biggest waves across, drifting slowly, does two
+// things there. It bends every wave (`bend`, a shift along each wave of
+// up to about four of the biggest waves, so a crest turns by about ten
+// degrees and its spacing stretches and shrinks by a sixth over a few
+// dozen crests, as a swell bends over a sea floor or a current), and it
+// splits the sea into regions where each wave rises or calms on its own
+// (`region_a`, `region_b`, read at each wave's own angle): one stretch
+// is ruled by the swell from one way, the next by another.
+fn water_wide(rest: vec2<f32>, time: f32, look: WaterLook) -> WaterWide {
+    let variation = clamp(look.variation, 0.0, 1.0);
+    let scale = 1.0 / (look.length * 3.0);
+    let main_dir = vec2<f32>(cos(look.direction), sin(look.direction));
+    let perp_dir = vec2<f32>(-main_dir.y, main_dir.x);
+    let t = time * look.speed;
+    let wide = scale / 9.0;
+    let drift_w = (main_dir * 0.006 + perp_dir * 0.004) * t;
+    let region_a = water_noise(rest * wide + drift_w + vec2<f32>(41.3, -17.6));
+    let region_b = water_noise(rest * (wide * 1.21) - drift_w + vec2<f32>(-23.8, 37.1));
+    let bend_a = water_noise(rest * (wide * 1.3) + drift_w * 0.5 + vec2<f32>(8.6, 52.4));
+    let bend_b = water_noise(rest * (wide * 1.3) + drift_w * 0.5 + vec2<f32>(-47.2, -11.9));
+    let bend_reach = 4.0 * look.length * variation;
+    let bend = vec2<f32>(bend_a.x, bend_b.x) * bend_reach;
+    // How the bend changes along x and z: rows are d(bend)/dx, d(bend)/dz.
+    let bend_dx = vec2<f32>(bend_a.y, bend_b.y) * (bend_reach * wide * 1.3);
+    let bend_dz = vec2<f32>(bend_a.z, bend_b.z) * (bend_reach * wide * 1.3);
+    return WaterWide(bend, bend_dx, bend_dz, region_a, region_b);
+}
+
+// The first `count` waves at `rest`, `time` seconds in, with the sea's
+// wide shapes there worked out here (`water_waves_with` takes them drawn).
+fn water_waves(rest: vec2<f32>, time: f32, look: WaterLook, count: u32, cell: f32) -> Waves {
+    return water_waves_with(rest, time, look, count, cell, water_wide(rest, time, look));
+}
+
 // The first `count` waves at `rest`, `time` seconds in. Each smaller wave
 // is shorter, lower and turned from the one before, so they don't line up.
 // Waves shorter than four `cell`s (the grid's spacing, or the span of a
@@ -171,7 +224,7 @@ fn water_gusted(wind: f32, p: f32, variation: f32) -> f32 {
 // straight and lining up into a lattice. The patches drift with the
 // waves. All of it is smooth and its slopes go into the normal, so the
 // lighting follows the shape.
-fn water_waves(rest: vec2<f32>, time: f32, look: WaterLook, count: u32, cell: f32) -> Waves {
+fn water_waves_with(rest: vec2<f32>, time: f32, look: WaterLook, count: u32, cell: f32, sea_wide: WaterWide) -> Waves {
     // Variation moves the waves from an even set (0: one wave rules, each
     // next shorter and lower by about the golden ratio, every crest alike,
     // only four of the corners' eight moving) to a spread one (1), in which
@@ -229,29 +282,12 @@ fn water_waves(rest: vec2<f32>, time: f32, look: WaterLook, count: u32, cell: f3
     // Shared wind-gust envelope gathers waves into distinct rougher and calmer
     // patches while individual waves still vary independently inside them.
     let gust_env = clamp(1.0 + 1.25 * variation * (swell_a.x * 0.8 + swell_b.x * 0.2), 0.08, 2.0);
-    // Seen from high up, hundreds of crests at once (2026-12-20, Paul: "waves
-    // remain too uniform, particularly when viewed from elevated cameras"):
-    // the patches above are a few crests across, so far off they average
-    // out and every wave runs straight across the whole sea. Wider noise,
-    // about 27 of the biggest waves across, drifting slowly, does two
-    // things there. It bends every wave (`bend`, a shift along each wave of
-    // up to about four of the biggest waves, so a crest turns by about ten
-    // degrees and its spacing stretches and shrinks by a sixth over a few
-    // dozen crests, as a swell bends over a sea floor or a current), and it
-    // splits the sea into regions where each wave rises or calms on its own
-    // (`region_a`, `region_b`, read at each wave's own angle): one stretch
-    // is ruled by the swell from one way, the next by another.
     let wide = scale / 9.0;
-    let drift_w = (main_dir * 0.006 + perp_dir * 0.004) * t;
-    let region_a = water_noise(rest * wide + drift_w + vec2<f32>(41.3, -17.6));
-    let region_b = water_noise(rest * (wide * 1.21) - drift_w + vec2<f32>(-23.8, 37.1));
-    let bend_a = water_noise(rest * (wide * 1.3) + drift_w * 0.5 + vec2<f32>(8.6, 52.4));
-    let bend_b = water_noise(rest * (wide * 1.3) + drift_w * 0.5 + vec2<f32>(-47.2, -11.9));
-    let bend_reach = 4.0 * look.length * variation;
-    let bend = vec2<f32>(bend_a.x, bend_b.x) * bend_reach;
-    // How the bend changes along x and z: rows are d(bend)/dx, d(bend)/dz.
-    let bend_dx = vec2<f32>(bend_a.y, bend_b.y) * (bend_reach * wide * 1.3);
-    let bend_dz = vec2<f32>(bend_a.z, bend_b.z) * (bend_reach * wide * 1.3);
+    let bend = sea_wide.bend;
+    let bend_dx = sea_wide.bend_dx;
+    let bend_dz = sea_wide.bend_dz;
+    let region_a = sea_wide.region_a;
+    let region_b = sea_wide.region_b;
     let regional = 0.55 * variation;
     // The pixel-only waves and ripples ride on the water's current
     // (`look.current`, a WaterVolume's WaterCurrent): a river's ripples
@@ -458,6 +494,11 @@ struct WaterOut {
     @location(4) @interpolate(flat) fade: f32,
     // Soft edge mask for painted water borders (1.0 for standard water meshes).
     @location(5) edge_mask: f32,
+    // The sea's wide shapes there (`WaterWide`): bend and bend_dx, then
+    // bend_dz and region_a.xy, then region_a.z and region_b.
+    @location(6) wide_0: vec4<f32>,
+    @location(7) wide_1: vec4<f32>,
+    @location(8) wide_2: vec4<f32>,
 }
 
 @vertex
@@ -490,7 +531,8 @@ fn vs_water(vertex: VertexIn, instance: InstanceIn) -> WaterOut {
         }
     }
     let look = water_look();
-    let waves = water_waves(rest.xz, frame.clock.x, look, CORNER_WAVES, cell);
+    let wide = water_wide(rest.xz, frame.clock.x, look);
+    let waves = water_waves_with(rest.xz, frame.clock.x, look, CORNER_WAVES, cell, wide);
     // Where it's shallow the waves calm to nothing at the shore, rather
     // than rising over the banks.
     let up = normalize(normal_matrix * vertex.normal);
@@ -504,6 +546,9 @@ fn vs_water(vertex: VertexIn, instance: InstanceIn) -> WaterOut {
     out.tint = instance.base_color;
     out.fade = instance.emissive_fade.w;
     out.edge_mask = edge_mask;
+    out.wide_0 = vec4<f32>(wide.bend, wide.bend_dx);
+    out.wide_1 = vec4<f32>(wide.bend_dz, wide.region_a.xy);
+    out.wide_2 = vec4<f32>(wide.region_a.z, wide.region_b);
     return out;
 }
 
@@ -708,7 +753,8 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
     let look = water_look();
     let time = frame.clock.x;
     let up = normalize(in.up);
-    let sea = water_waves(in.rest, time, look, ALL_WAVES, footprint);
+    let wide = WaterWide(in.wide_0.xy, in.wide_0.zw, in.wide_1.xy, vec3<f32>(in.wide_1.zw, in.wide_2.x), in.wide_2.yzw);
+    let sea = water_waves_with(in.rest, time, look, ALL_WAVES, footprint, wide);
     let waves = sea.normal;
     let eye = frame.camera_position.xyz;
     let dist = length(eye - in.world_position);
