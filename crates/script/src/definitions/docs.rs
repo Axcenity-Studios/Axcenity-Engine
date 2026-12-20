@@ -1874,6 +1874,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "On (the default), characters walking through the box stay bare: it paints only the world around them.",
     ),
     (
+        ClassName::ProjectedDecal,
+        "OnlyOnSnow",
+        "On, it shows only where snow lies, as much as lies there, pressed into the snow as slush: its picture's color in place of the snow's, wet and smoother, on the snow's own shape. For tyre ruts, trodden paths and the slushy band along a curb; off (the default), snow covers it like any surface.",
+    ),
+    (
         ClassName::Workspace,
         "GlobalWind",
         "The wind everywhere, in units a second. It carries particles from emitters with WindAffectsDrag, pushes unanchored parts with WindAffected, carries Lighting's Clouds along (its level part), and blows the Weather's rain and snow.",

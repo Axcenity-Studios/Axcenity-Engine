@@ -80,6 +80,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
             "UnitsPerTileV",
             "FadeAngle",
             "IgnoreCharacters",
+            "OnlyOnSnow",
         ],
     ),
     ("Box", &["Position", "Orientation", "Size"]),
