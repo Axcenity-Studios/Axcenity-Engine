@@ -91,6 +91,37 @@ pub fn shown(world: &World, selection: &[InstanceId]) -> Option<InstanceId> {
     })
 }
 
+/// At most this many Fractures are drawn for a selection at once (a big
+/// Model made breakable can have hundreds of parts).
+pub const MOST_SHOWN: usize = 64;
+
+/// Every Fracture to show for `selection`: [`shown`]'s, and for a selected
+/// Model or Folder each Fracture in the parts below it, so a Model just
+/// made breakable shows its pieces without picking a part. In selection
+/// order, each once, at most [`MOST_SHOWN`].
+pub fn all_shown(world: &World, selection: &[InstanceId]) -> Vec<InstanceId> {
+    let mut found = Vec::new();
+    for &id in selection {
+        let Some(instance) = world.get(id) else {
+            continue;
+        };
+        let more = if matches!(instance.class(), ClassName::Model | ClassName::Folder) {
+            world.all_below(id, |class| class == ClassName::Fracture)
+        } else {
+            shown(world, &[id]).into_iter().collect()
+        };
+        for fracture in more {
+            if found.len() == MOST_SHOWN {
+                return found;
+            }
+            if !found.contains(&fracture) {
+                found.push(fracture);
+            }
+        }
+    }
+    found
+}
+
 /// Draws `view`: links first, then the pieces over them.
 pub fn paint(painter: &egui::Painter, screen: &Screen, view: &FractureConnections) {
     let at = |piece: u32| {
@@ -156,6 +187,26 @@ mod tests {
         world.set_parent(fracture, Some(part)).unwrap();
         assert_eq!(shown(&world, &[other, part]), Some(fracture));
         assert_eq!(shown(&world, &[fracture]), Some(fracture));
+    }
+
+    #[test]
+    fn a_selected_model_shows_every_fracture_in_its_parts() {
+        let mut world = World::new();
+        let model = world.create(ClassName::Model).unwrap();
+        world.set_parent(model, Some(world.workspace())).unwrap();
+        let mut fractures = Vec::new();
+        for _ in 0..3 {
+            let part = world.create(ClassName::Part).unwrap();
+            world.set_parent(part, Some(model)).unwrap();
+            let fracture = world.create(ClassName::Fracture).unwrap();
+            world.set_parent(fracture, Some(part)).unwrap();
+            fractures.push(fracture);
+        }
+        assert_eq!(shown(&world, &[model]), None, "one part's, as before");
+        let mut all = all_shown(&world, &[model, fractures[1]]);
+        all.sort();
+        fractures.sort();
+        assert_eq!(all, fractures);
     }
 
     #[test]

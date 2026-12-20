@@ -163,6 +163,7 @@ impl EditorApp {
         let opens_at = window.opens_at.filter(|_| window.placed == window.opens_at);
         // Taken out while it's drawn, so the panels can borrow the app.
         let mut dock = std::mem::replace(&mut window.dock, DockState::new(Vec::new()));
+        window.drawing = dock.iter_all_tabs().map(|(_, pane)| *pane).collect();
         dock.translations.tab_context_menu.eject_button = "Float in New Window".to_owned();
 
         let viewport_builder = match opens_at {
@@ -273,6 +274,7 @@ impl EditorApp {
         };
         let window = &mut self.layout.windows[index];
         window.dock = dock;
+        window.drawing.clear();
         if placed.is_some() {
             window.placed = placed;
         }

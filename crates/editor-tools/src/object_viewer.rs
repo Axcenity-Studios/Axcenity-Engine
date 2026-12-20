@@ -106,6 +106,10 @@ struct Drawn {
     version: u64,
 }
 
+/// How much a model made again must change in size (as a share) before
+/// [`ObjectViewer::show_model_again`] frames it again.
+const REFIT_CHANGE: f32 = 0.05;
+
 /// One object on show (see the module docs).
 #[derive(Default)]
 pub struct ObjectViewer {
@@ -195,14 +199,19 @@ impl ObjectViewer {
     /// Shows the model file `mesh_id` as [`show_model`](Self::show_model)
     /// does, but keeps the camera where it is when something is already on
     /// show: for a model made again as it's edited (the Tree Studio's
-    /// preview), so the view doesn't jump at each change.
+    /// preview), so the view doesn't jump at each change. When the model
+    /// grew or shrank by more than a twentieth, it's framed again from the
+    /// same angle, so a tree made taller doesn't grow out of the picture.
     pub fn show_model_again(&mut self, mesh_id: &str, model: &Model) -> bool {
         if self.is_empty() {
             return self.show_model(mesh_id, model);
         }
-        let view = self.view;
+        let (view, reach) = (self.view, self.reach);
         let shown = self.show_model(mesh_id, model);
         self.view = view;
+        if shown && (self.reach / reach - 1.0).abs() > REFIT_CHANGE {
+            self.frame();
+        }
         shown
     }
 
@@ -511,6 +520,46 @@ mod tests {
         let folder = World::new().workspace();
         assert!(!viewer.show_instance(&World::new(), folder));
         assert_eq!(viewer.title(), "Tower", "the last object stays");
+    }
+
+    /// A model `height` units tall (the Tree Studio's tree, grown again).
+    fn a_model_this_tall(height: f32) -> Model {
+        let primitive = axcenity_assets::Primitive::new(
+            vec![
+                [0.0, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [0.0, height, 0.0],
+                [0.0, 0.0, 1.0],
+            ],
+            vec![[0.0, 1.0, 0.0]; 4],
+            Vec::new(),
+            vec![0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3],
+            axcenity_assets::ModelMaterial::default(),
+        );
+        let mut model = Model::from_primitives(vec![primitive]).unwrap();
+        model.size = [1.0, height, 1.0];
+        model
+    }
+
+    #[test]
+    fn a_model_made_again_keeps_the_view_unless_its_size_changed() {
+        let mut viewer = ObjectViewer::default();
+        viewer.show_model_again("tree.glb", &a_model_this_tall(10.0));
+        viewer.orbit(egui::vec2(40.0, 10.0));
+        let turned = viewer.camera();
+        // A change that keeps the size (a leaf colour) keeps the view.
+        viewer.show_model_again("tree.glb", &a_model_this_tall(10.0));
+        assert!(viewer.camera().position.distance(turned.position) < 1e-4);
+        // A tree made three times taller is framed again, from the same
+        // side, so it doesn't grow out of the picture.
+        viewer.show_model_again("tree.glb", &a_model_this_tall(30.0));
+        let refit = viewer.camera();
+        assert!(refit.look_at.y > turned.look_at.y + 5.0, "{refit:?}");
+        assert!(
+            refit.position.distance(refit.look_at) > 2.0 * turned.position.distance(turned.look_at)
+        );
+        let way = |camera: Camera| (camera.position - camera.look_at).normalize();
+        assert!(way(refit).dot(way(turned)) > 0.999, "the same angle");
     }
 
     #[test]

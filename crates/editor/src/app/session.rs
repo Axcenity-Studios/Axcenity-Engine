@@ -588,10 +588,23 @@ impl EditorApp {
         if let Some(project) = &self.project {
             let _ = self.animation.write_all(&project.folder, &mut self.output);
         }
-        if self.unsaved() && !self.save() {
+        let saving = self.unsaved();
+        if saving && !self.save() {
             self.output
                 .error("Play didn't start, because the project couldn't be saved first.");
             return;
+        }
+        // A toast says so: Output's "Saved …" line is easy to miss (found
+        // running a shoot's copy: Run wrote world.json unnoticed).
+        if saving {
+            self.toasts.success(format!(
+                "Saved the project before {}, so a crash can't lose your changes",
+                if self.play_settings.run {
+                    "Run"
+                } else {
+                    "Play"
+                }
+            ));
         }
         self.start_session(None);
         // Play in a window of its own, if the Play menu says so.

@@ -52,6 +52,10 @@ pub struct FloatingWindow {
     /// Where it is on the screen, in physical pixels, read each frame, for
     /// dropping a tab onto it.
     pub screen_rect: Option<egui::Rect>,
+    /// Its panels while its dock is taken out to draw them, so a panel
+    /// that opens itself (a material opened from the Material panel) is
+    /// found here and not opened again in the main window.
+    pub drawing: Vec<Pane>,
 }
 
 impl FloatingWindow {
@@ -61,7 +65,7 @@ impl FloatingWindow {
     }
 
     pub fn holds(&self, pane: Pane) -> bool {
-        self.dock.find_tab(&pane).is_some()
+        self.dock.find_tab(&pane).is_some() || self.drawing.contains(&pane)
     }
 
     /// The panel it's named after: the active tab of its first leaf.
@@ -125,6 +129,7 @@ impl Layout {
             following,
             focus: true,
             screen_rect: None,
+            drawing: Vec::new(),
         });
         self.next_window
     }
@@ -586,6 +591,28 @@ mod tests {
         layout.toggle(Pane::Console);
         assert!(!layout.is_open(Pane::Console));
         assert!(layout.windows.is_empty(), "its empty window closes");
+    }
+
+    #[test]
+    fn a_panel_that_opens_itself_while_its_window_draws_stays_in_that_window() {
+        let mut layout = Layout::default();
+        layout.open(Pane::Material);
+        layout.float(Pane::Material, None).unwrap();
+        // As the app draws the window: its dock taken out, its panels
+        // noted, and the Material panel opening a material (which shows
+        // the Material panel).
+        let window = &mut layout.windows[0];
+        let dock = std::mem::replace(&mut window.dock, DockState::new(Vec::new()));
+        window.drawing = dock.iter_all_tabs().map(|(_, pane)| *pane).collect();
+        layout.open(Pane::Material);
+        let window = &mut layout.windows[0];
+        window.dock = dock;
+        window.drawing.clear();
+        assert!(
+            layout.dock.find_tab(&Pane::Material).is_none(),
+            "a second Material tab in the main window"
+        );
+        assert!(windowed(&layout, Pane::Material));
     }
 
     #[test]

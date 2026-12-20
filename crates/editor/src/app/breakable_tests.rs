@@ -112,11 +112,22 @@ fn make_breakable_sets_up_each_part_by_its_material_and_strengthens_its_welds() 
     let force = property(&app, weld, "BreakForce").as_number().unwrap();
     assert!(force > 0.0);
     assert!(property(&app, weld, "BreakTorque").as_number().unwrap() > 0.0);
-    // Once is enough: it isn't offered again.
+    // Once is enough: it isn't offered again, but the Explorer keeps its
+    // place in the menu, greyed out, so the next item doesn't slide under
+    // the pointer.
     assert!(!can_make_breakable(&app.world, model));
+    assert!(already_breakable(&app.world, model));
+    assert!(already_breakable(&app.world, window));
+    // With the Model selected, the viewport draws both parts' pieces.
+    let mut shown = crate::fracture_view::all_shown(&app.world, &[model]);
+    shown.sort();
+    let mut both = vec![glass, wood];
+    both.sort();
+    assert_eq!(shown, both);
 
     app.undo();
     assert!(fracture_in(&app, window).is_none() && fracture_in(&app, beam).is_none());
+    assert!(!already_breakable(&app.world, model));
     assert_eq!(property(&app, weld, "BreakForce"), &Value::Number(0.0));
     let _ = std::fs::remove_dir_all(&folder);
 }
