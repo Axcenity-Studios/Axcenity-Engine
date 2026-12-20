@@ -762,10 +762,25 @@ impl Session {
     }
 
     /// Where sounds are heard from: the camera shown, given the fly camera.
+    /// Where sounds are heard from: the shown camera, but at the character
+    /// while its own camera is shown (`CharacterCamera::heard_at`, as in the
+    /// player), facing the way the camera does.
     fn listener(&self, fly: CameraState) -> CameraState {
         let shown = self.shown_camera(fly);
+        let mut position = shown.position;
+        let own_camera =
+            !self.observing && self.head.is_none() && self.game_camera.scripted.is_none();
+        if let Some(character) = self
+            .sim
+            .characters
+            .view(&self.sim.world)
+            .filter(|_| own_camera)
+        {
+            let (at, by) = (character.heard_at, self.sim.camera_draw_offset());
+            position = Vector3::new(at.x + by.x, at.y + by.y, at.z + by.z);
+        }
         CameraState {
-            position: shown.position,
+            position,
             orientation: shown.orientation,
         }
     }

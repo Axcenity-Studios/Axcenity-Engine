@@ -9,7 +9,8 @@
 //!
 //! A Sound with `Spatial` on is an emitter. Its place is the nearest ancestor
 //! `Part`, `MeshPart` or `Terrain`, or its own `Position` when it has none.
-//! The host's camera is the listener ([`Listener`]). Kira pans it in stereo;
+//! The host's camera is the listener ([`Listener`]), at the character it
+//! follows while that's shown (`CharacterCamera::heard_at`). Kira pans it in stereo;
 //! this crate turns it down with distance each frame, from full at
 //! `RollOffMinDistance` to silent at `RollOffMaxDistance`, along the
 //! Sound's `RollOffMode` curve ([`mix::RollOff`], roadmap G8), and muffles

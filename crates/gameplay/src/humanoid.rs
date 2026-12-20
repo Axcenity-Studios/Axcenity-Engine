@@ -1142,9 +1142,13 @@ fn die(world: &mut World, humanoid: InstanceId) {
             Value::String(axcenity_character::DEAD.to_owned()),
         );
     }
-    if flag(world, humanoid, "RagdollOnDeath") {
-        set_ragdolls(world, holder, true);
-    }
+    let ragdoll_on_death = flag(world, humanoid, "RagdollOnDeath");
+    // Welded limbs to turn into a ragdoll, found before BreakJointsOnDeath
+    // lets their welds go.
+    let limbs = match ragdoll_on_death && !set_ragdolls(world, holder, true) {
+        true => welded_limbs(world, holder),
+        false => Vec::new(),
+    };
     if flag(world, humanoid, "BreakJointsOnDeath") {
         let joints: Vec<InstanceId> = world
             .descendants_iter(holder)
@@ -1163,6 +1167,152 @@ fn die(world: &mut World, humanoid: InstanceId) {
         for part in axcenity_character::body_parts(world, holder) {
             let _ = world.set_property(part, "Anchored", Value::Bool(false));
         }
+    }
+    if !limbs.is_empty() {
+        for limb in limbs {
+            limb.join(world);
+        }
+        for part in axcenity_character::body_parts(world, holder) {
+            let _ = world.set_property(part, "Anchored", Value::Bool(false));
+        }
+    }
+}
+
+/// A weld between two of a character's parts that `RagdollOnDeath` turns
+/// into a ball socket, on a character of welded parts with no Ragdoll
+/// (Insert > Character's six parts, or a blocky rig of a game's own).
+struct WeldedLimb {
+    weld: InstanceId,
+    /// What the limb hangs from (the torso) and the limb.
+    from: InstanceId,
+    limb: InstanceId,
+}
+
+/// How far a ragdolled limb leans from where it hung, in degrees: arms
+/// and legs, and a head (a limb above what it's welded to).
+const LIMB_LEAN: f64 = 80.0;
+const HEAD_LEAN: f64 = 40.0;
+
+/// The welds between `holder`'s own parts, other than those holding its
+/// HumanoidRootPart or a skinned body.
+fn welded_limbs(world: &World, holder: InstanceId) -> Vec<WeldedLimb> {
+    let part_of = |weld: &axcenity_core::Instance, name| {
+        weld.property(name)
+            .and_then(Value::as_instance)
+            .filter(|&part| world.get(part).is_some_and(|p| p.class().is_base_part()))
+            .filter(|&part| world.is_descendant_of(part, holder))
+            .filter(|&part| {
+                world
+                    .get(part)
+                    .is_some_and(|p| p.name() != "HumanoidRootPart")
+            })
+    };
+    let mut limbs: Vec<WeldedLimb> = world
+        .descendants_iter(holder)
+        .filter_map(|id| {
+            let weld = world.get(id)?;
+            if weld.class() != ClassName::WeldConstraint
+                || weld.property("Enabled").and_then(Value::as_bool) == Some(false)
+                || holds_skinned_body(world, id)
+            {
+                return None;
+            }
+            Some(WeldedLimb {
+                weld: id,
+                from: part_of(weld, "Part0")?,
+                limb: part_of(weld, "Part1")?,
+            })
+        })
+        .collect();
+    // The part most welds hold (the torso) is what the others hang from,
+    // whichever way round each weld names them.
+    let welds_on = |part| {
+        limbs
+            .iter()
+            .filter(|limb| limb.from == part || limb.limb == part)
+            .count()
+    };
+    let swapped: Vec<bool> = limbs
+        .iter()
+        .map(|limb| welds_on(limb.limb) > welds_on(limb.from))
+        .collect();
+    for (limb, swap) in limbs.iter_mut().zip(swapped) {
+        if swap {
+            std::mem::swap(&mut limb.from, &mut limb.limb);
+        }
+    }
+    limbs
+}
+
+impl WeldedLimb {
+    /// Lets the weld go and joins the limb to what it hung from with a
+    /// ball socket where they meet: a limb above it (a head) turns at its
+    /// bottom, one beside or below it (arms, legs) at its top, leaning at
+    /// most [`HEAD_LEAN`] or [`LIMB_LEAN`].
+    fn join(self, world: &mut World) {
+        use glam::{EulerRot, Quat, Vec3};
+        let pose = |world: &World, part: InstanceId| {
+            let vector = |name| {
+                world
+                    .get(part)
+                    .and_then(|p| p.property(name))
+                    .and_then(Value::as_vector3)
+                    .map(|v| Vec3::new(v.x, v.y, v.z))
+            };
+            let o = vector("Orientation")?;
+            let [x, y, z] = [o.x, o.y, o.z].map(f32::to_radians);
+            Some((
+                vector("Position")?,
+                Quat::from_euler(EulerRot::YXZ, y, x, z),
+                vector("Size")?,
+            ))
+        };
+        let (Some((at0, turn0, size0)), Some((at1, turn1, size1))) =
+            (pose(world, self.from), pose(world, self.limb))
+        else {
+            return;
+        };
+        let above = (turn0.inverse() * (at1 - at0)).y > size0.y * 0.5;
+        let up = turn1 * Vec3::Y * (size1.y * 0.5);
+        // The joint, and the way from it along the limb.
+        let (pivot, along) = match above {
+            true => (at1 - up, up.normalize_or_zero()),
+            false => (at1 + up, -up.normalize_or_zero()),
+        };
+        let attach = |world: &mut World, part: InstanceId, at: Vec3, turn: Quat| {
+            let local = turn.inverse() * (pivot - at);
+            let axis = Quat::from_rotation_arc(Vec3::X, (turn.inverse() * along).normalize());
+            let (y, x, z) = axis.to_euler(EulerRot::YXZ);
+            let id = world.create(ClassName::Attachment).ok()?;
+            let _ = world.set_name(id, "RagdollJoint");
+            let vector = |v: Vec3| Value::Vector3(Vector3::new(v.x, v.y, v.z));
+            let _ = world.set_property(id, "Position", vector(local));
+            let degrees = Vec3::new(x, y, z) * (180.0 / std::f32::consts::PI);
+            let _ = world.set_property(id, "Orientation", vector(degrees));
+            world.set_parent(id, Some(part)).ok()?;
+            Some(id)
+        };
+        let (Some(a0), Some(a1)) = (
+            attach(world, self.from, at0, turn0),
+            attach(world, self.limb, at1, turn1),
+        ) else {
+            return;
+        };
+        let _ = world.set_property(self.weld, "Enabled", Value::Bool(false));
+        let Ok(socket) = world.create(ClassName::BallSocketConstraint) else {
+            return;
+        };
+        let lean = if above { HEAD_LEAN } else { LIMB_LEAN };
+        for (name, value) in [
+            ("Attachment0", Value::Instance(Some(a0))),
+            ("Attachment1", Value::Instance(Some(a1))),
+            ("LimitsEnabled", Value::Bool(true)),
+            ("UpperAngle", Value::Number(lean)),
+        ] {
+            let _ = world.set_property(socket, name, value);
+        }
+        let _ = world.set_name(socket, "RagdollSocket");
+        let _ = world.set_parent(socket, Some(self.limb));
     }
 }
 

@@ -169,6 +169,29 @@ fn a_scriptable_flyover_follows_its_cframe_path_and_custom_gives_the_character_t
 }
 
 #[test]
+fn sounds_are_heard_at_the_character_its_camera_follows_and_at_a_scripted_camera() {
+    let (mut app, folder) = open("camera", None);
+    let size = (960, 540);
+    // The flyover holds the camera: sounds are heard where it is.
+    app.camera_frame(size);
+    assert!(app.game_camera.scripted.is_some());
+    assert_eq!(app.heard_view(), app.shown_view());
+
+    // The character's own camera, several units behind it: sounds are
+    // heard at its head, facing the camera's way.
+    app.fly_over(size);
+    app.camera_frame(size);
+    let character = app.sim.characters.view(&app.sim.world).unwrap();
+    let (heard, shown) = (app.heard_view(), app.shown_view());
+    assert!(near(heard.position, character.heard_at, 1e-4), "{heard:?}");
+    let (a, b) = (heard.position, shown.position);
+    let behind = ((a.x - b.x).powi(2) + (a.y - b.y).powi(2) + (a.z - b.z).powi(2)).sqrt();
+    assert!(behind > 3.0, "the camera is {behind} from the head");
+    assert_eq!(heard.orientation, shown.orientation);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
 fn part_under_the_mouse_is_the_part_the_cursor_is_over_at_any_window_size() {
     let (mut app, folder) = open("camera", None);
     app.fly_over((960, 540));

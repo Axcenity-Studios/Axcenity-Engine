@@ -879,3 +879,46 @@ fn the_default_character_ragdolls_on_death_and_never_falls_through_the_floor() {
         }
     }
 }
+
+/// Found in the showcase's session C shoot: Insert > Character's six
+/// welded parts with `RagdollOnDeath` stood stiff at Health 0 (its welds
+/// let go, the stacked torso and head stayed on the legs). Now its welds
+/// become ball sockets and it folds to the floor in one piece.
+#[test]
+fn a_character_of_welded_parts_ragdolls_on_death_in_one_piece() {
+    let mut world = World::new();
+    floor(&mut world);
+    let model = axcenity_character::rig::character(&mut world, Vector3::new(0.0, 0.0, 0.0), "");
+    let workspace = world.workspace();
+    world.set_parent(model, Some(workspace)).unwrap();
+    let avatar = world.find_first_child(model, "Avatar").unwrap();
+    world
+        .set_property(avatar, "RagdollOnDeath", Value::Bool(true))
+        .unwrap();
+    let mut game = Game::new(world, Assets::default());
+    game.frames(10);
+    let part = |game: &Game, name| game.world.find_first_child(model, name).unwrap();
+    let (head, torso) = (part(&game, "Head"), part(&game, "Torso"));
+    let standing = vector(&game.world, head, "Position").y;
+    game.run("workspace.Character.Avatar:TakeDamage(1000)");
+    // A push, as a hit would give it.
+    game.run("workspace.Character.Torso.AssemblyLinearVelocity = Vector3.new(0, 1, -6)");
+    game.frames(240);
+    let lying = vector(&game.world, head, "Position").y;
+    assert!(
+        lying < standing - 2.0,
+        "the head fell from {standing} to {lying}"
+    );
+    assert!(lying > -0.5, "and lies on the floor: {lying}");
+    // Still in one piece: each limb is a ball socket on the torso.
+    let at = |id| vector(&game.world, id, "Position");
+    let middle = at(torso);
+    for name in ["Head", "Left Arm", "Right Arm", "Left Leg", "Right Leg"] {
+        let limb = at(part(&game, name));
+        let apart = ((limb.x - middle.x).powi(2)
+            + (limb.y - middle.y).powi(2)
+            + (limb.z - middle.z).powi(2))
+        .sqrt();
+        assert!(apart < 3.0, "{name} is {apart} from the torso");
+    }
+}

@@ -170,6 +170,12 @@ impl MoveInput {
 pub struct CharacterCamera {
     pub position: Vector3,
     pub orientation: Vector3,
+    /// Where the player hears from: the point a third-person camera looks
+    /// at (the character's head, `CameraHeight` above its feet), or the
+    /// camera itself at the eyes. A host puts the sound listener here,
+    /// turned as the camera is, so sounds pan and fade around the
+    /// character rather than around a camera several units behind it.
+    pub heard_at: Vector3,
 }
 
 /// Where a controller's camera is.
@@ -2422,13 +2428,15 @@ fn pose_camera(
             .map_or(0.0, |o| o.y.to_radians());
         let (x, z) = turn_by(eyes.x, eyes.z, turn);
         let ahead = EYE_FORWARD + EYE_FORWARD_DOWN * (-sp).max(0.0);
+        let position = Vector3::new(
+            body.pivot_x + x - sy * ahead,
+            body.feet_y + eyes.y,
+            body.pivot_z + z - cy * ahead,
+        );
         return Some(CharacterCamera {
-            position: Vector3::new(
-                body.pivot_x + x - sy * ahead,
-                body.feet_y + eyes.y,
-                body.pivot_z + z - cy * ahead,
-            ),
+            position,
             orientation,
+            heard_at: position,
         });
     }
     let (height, distance) = match eye {
@@ -2449,6 +2457,7 @@ fn pose_camera(
             body.pivot_z - forward.2 * distance,
         ),
         orientation,
+        heard_at: Vector3::new(body.pivot_x, look_y, body.pivot_z),
     })
 }
 
