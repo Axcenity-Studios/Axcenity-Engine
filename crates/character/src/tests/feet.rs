@@ -271,3 +271,145 @@ fn feet_stay_with_the_animation_with_foot_placement_off_and_in_the_air() {
     let at = joint(&world, &animators, &rig, part, foot);
     assert!((at - rest).length() < 1e-2, "air: {at} rests at {rest}");
 }
+
+/// Moves the character `part` by `by` along the ground and runs the
+/// Animators for `frames` frames.
+fn shift(
+    world: &mut World,
+    assets: &Assets,
+    animators: &mut Animators,
+    part: InstanceId,
+    by: Vector3,
+    frames: usize,
+) {
+    let at = world
+        .get(part)
+        .and_then(|part| part.property("Position"))
+        .and_then(Value::as_vector3)
+        .unwrap();
+    world
+        .set_property(
+            part,
+            "Position",
+            Value::Vector3(Vector3::new(at.x + by.x, at.y + by.y, at.z + by.z)),
+        )
+        .unwrap();
+    for _ in 0..frames {
+        animators.update(world, assets, f64::from(FRAME));
+    }
+}
+
+fn along_ground(a: Vec3, b: Vec3) -> f32 {
+    Vec3::new(a.x - b.x, 0.0, a.z - b.z).length()
+}
+
+/// Foot locking: a foot down stays where it was put while the body moves a
+/// little past it (a walk played slower than the character moves doesn't
+/// slide it), and once the body has gone more than a share of the leg it's
+/// let go and steps back under the character. With FootPlacement off it
+/// slides with the body.
+#[test]
+fn a_foot_put_down_stays_put_as_the_body_moves_a_little_and_steps_after_it_goes_far() {
+    let assets = assets();
+    let rig = rig_of(&assets);
+    let foot = bone(&rig, "LeftFoot");
+    for placement in [true, false] {
+        let mut world = World::new();
+        solid(
+            &mut world,
+            PartType::Block,
+            Vector3::new(20.0, 2.0, 20.0),
+            Vector3::new(0.0, -1.0, 0.0),
+        );
+        let part = character(&mut world, Vector3::new(0.0, 0.0, 0.0), placement);
+        let mut animators = Animators::with_ground(foot_ground);
+        settle(&mut world, &assets, &mut animators);
+        let put = joint(&world, &animators, &rig, part, foot);
+
+        shift(
+            &mut world,
+            &assets,
+            &mut animators,
+            part,
+            Vector3::new(0.2, 0.0, 0.0),
+            10,
+        );
+        let at = joint(&world, &animators, &rig, part, foot);
+        if placement {
+            assert!(along_ground(at, put) < 0.03, "held: put at {put}, now {at}");
+        } else {
+            assert!(
+                (along_ground(at, put) - 0.2).abs() < 0.01,
+                "off, it slides with the body: put at {put}, now {at}"
+            );
+            continue;
+        }
+
+        shift(
+            &mut world,
+            &assets,
+            &mut animators,
+            part,
+            Vector3::new(1.5, 0.0, 0.0),
+            30,
+        );
+        let at = joint(&world, &animators, &rig, part, foot);
+        let under = resting(&world, &rig, part, foot);
+        assert!(
+            along_ground(at, under) < 0.05,
+            "let go, it stepped under the body: {at}, rests at {under}"
+        );
+    }
+}
+
+/// A foot held on a part moves with that part: a character on a moving
+/// platform keeps its feet where they stand on it.
+#[test]
+fn a_held_foot_rides_the_part_it_stands_on() {
+    let assets = assets();
+    let rig = rig_of(&assets);
+    let foot = bone(&rig, "LeftFoot");
+    let mut world = World::new();
+    let platform = solid(
+        &mut world,
+        PartType::Block,
+        Vector3::new(20.0, 2.0, 20.0),
+        Vector3::new(0.0, -1.0, 0.0),
+    );
+    let part = character(&mut world, Vector3::new(0.0, 0.0, 0.0), true);
+    let mut animators = Animators::with_ground(foot_ground);
+    settle(&mut world, &assets, &mut animators);
+    let put = joint(&world, &animators, &rig, part, foot);
+    // Platform and character move on together, a little each frame, well
+    // past where a foot held in the world would be let go.
+    for _ in 0..40 {
+        world
+            .set_property(
+                platform,
+                "Position",
+                Value::Vector3(
+                    world
+                        .get(platform)
+                        .and_then(|p| p.property("Position"))
+                        .and_then(Value::as_vector3)
+                        .map(|at| Vector3::new(at.x + 0.05, at.y, at.z))
+                        .unwrap(),
+                ),
+            )
+            .unwrap();
+        shift(
+            &mut world,
+            &assets,
+            &mut animators,
+            part,
+            Vector3::new(0.05, 0.0, 0.0),
+            1,
+        );
+    }
+    let at = joint(&world, &animators, &rig, part, foot);
+    let carried = put + Vec3::new(2.0, 0.0, 0.0);
+    assert!(
+        along_ground(at, carried) < 0.03,
+        "rode the platform: put at {put}, now {at}, carried to {carried}"
+    );
+}
