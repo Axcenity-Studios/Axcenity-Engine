@@ -225,6 +225,12 @@ impl ScriptRuntime {
     /// in the next [`step`](Self::step), as this device's own do.
     pub fn receive_remote_messages(&mut self, messages: Vec<Message>) {
         for message in messages {
+            if prompt::is_prompt_request(&message.kind) {
+                if message.to == Side::Server && !self.client_only {
+                    self.remote_prompt_events.push(message);
+                }
+                continue;
+            }
             if message.kind.is_for_systems() {
                 if message.to == Side::Server && !self.client_only {
                     self.system_requested(&message);

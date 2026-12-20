@@ -253,11 +253,10 @@ fn input_events(ctx: &mut FrameCtx) {
     sim.scripts.input_events(&mut sim.world, &events);
 }
 
-/// ProximityPrompts and ClickDetectors, by that input.
+/// ProximityPrompts and ClickDetectors, by that input. A device following
+/// a server steps them too, for its own player: it fires their events for
+/// its LocalScripts and asks the server to fire them for its Scripts.
 fn prompts(ctx: &mut FrameCtx) {
-    if ctx.following {
-        return;
-    }
     let sim = ctx.io.sim();
     sim.scripts.step_prompts(&mut sim.world, ctx.seconds);
 }

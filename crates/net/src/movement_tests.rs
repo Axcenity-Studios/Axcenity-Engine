@@ -457,3 +457,82 @@ fn a_seat_someone_else_just_took_is_refused_without_a_flag() {
         assert!(flag.is_none(), "{n}");
     }
 }
+
+/// A ride's gate seats a player from a Script (`seat:Sit`) in a car across
+/// the platform that's `Disabled`, so nobody sits in it by walking into it.
+/// The server wrote the seat's `Occupant` itself, so the device's claim of
+/// it is the server's own choice coming back: taken, and never flagged, out
+/// of reach and `Disabled` though it is. A seat the server gave someone else
+/// is still refused.
+#[test]
+fn a_seat_the_server_sat_the_player_in_is_taken_even_disabled_and_out_of_reach() {
+    let (mut server, _players) = game_in(seats_arena, 1, Duration::ZERO);
+    let world = &mut server.world;
+    let player = world
+        .get(world.players())
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .find(|&id| world.get(id).unwrap().class() == ClassName::Player)
+        .unwrap();
+    let character = crate::ownership::character_of(world, player).unwrap();
+    let controller = crate::ownership::controller_of(world, character).unwrap();
+    let far = world.find_first_child(world.workspace(), "Far").unwrap();
+    let off = world.find_first_child(world.workspace(), "Off").unwrap();
+    world
+        .set_property(far, "Disabled", Value::Bool(true))
+        .unwrap();
+    let occupant = |world: &World, seat: InstanceId| {
+        world
+            .get(seat)
+            .unwrap()
+            .property("Occupant")
+            .and_then(Value::as_instance)
+    };
+    let assets = Assets::default();
+    let assemblies = BTreeSet::new();
+    let sender = Sender {
+        player,
+        assemblies: &assemblies,
+        characters: &[],
+        movement: &axcenity_shield::MovementPolicy::STANDARD,
+        allowance: axcenity_shield::MovementAllowance::NONE,
+        teleport: false,
+        flag_every: &|_| 1.0,
+        frame: 0.0,
+    };
+    let mut check = CharacterCheck::default();
+    let owned = |seat: Option<InstanceId>, time: f64| Owned {
+        motion: Motion {
+            time,
+            parts: Vec::new(),
+        },
+        seat: seat.map(InstanceId::to_bits),
+        ..Owned::default()
+    };
+    // What `seat:Sit(controller)` writes on the server.
+    world
+        .set_property(far, "Occupant", Value::Instance(Some(controller)))
+        .unwrap();
+    let received = check.receive(world, &assets, &sender, &owned(Some(far), 1.0), 1.0);
+    assert!(
+        received.flag.is_none(),
+        "{:?}",
+        received.flag.map(|r| r.reason)
+    );
+    assert!(received.refused.is_none());
+    assert_eq!(occupant(world, far), Some(controller));
+    // Getting off: the seat is free again.
+    let received = check.receive(world, &assets, &sender, &owned(None, 2.0), 2.0);
+    assert!(received.flag.is_none());
+    assert_eq!(occupant(world, far), None);
+    // A disabled seat the server gave nobody is still refused.
+    assert_eq!(
+        check
+            .receive(world, &assets, &sender, &owned(Some(off), 3.0), 3.0)
+            .flag
+            .map(|refusal| refusal.reason),
+        Some(crate::movement::SEAT_REFUSED)
+    );
+}

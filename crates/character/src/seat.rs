@@ -123,6 +123,48 @@ impl Controllers {
                 None => {}
             }
         }
+        self.follow_anchored_seats(world);
+    }
+
+    /// Keeps each character on an anchored seat where the seat is now. A
+    /// script, tween or SplineFollower moving an anchored seat (a Ferris
+    /// wheel's car, a carousel horse) moves only that part: physics holds
+    /// the welded body where it was, as it holds any part welded to one a
+    /// script moves. So the character is put back on the seat's sit point,
+    /// facing the way the seat does, on each step: it rides along a step
+    /// behind the script, as a character standing on a moved platform does.
+    /// An unanchored seat needs none of this: physics carries the welded
+    /// body with it.
+    fn follow_anchored_seats(&mut self, world: &mut World) {
+        let anchored: Vec<(InstanceId, InstanceId)> = self
+            .seated
+            .iter()
+            .filter(|(_, seated)| flag(world, seated.seat, "Anchored"))
+            .map(|(&id, seated)| (id, seated.seat))
+            .collect();
+        for (id, seat) in anchored {
+            let Some(body) = Body::read(world, id) else {
+                continue;
+            };
+            let body = match seat_heading(world, seat) {
+                Some(yaw) if self.turn(world, &body, id, yaw) => match Body::read(world, id) {
+                    Some(body) => body,
+                    None => continue,
+                },
+                _ => body,
+            };
+            let Some(point) = sit_point(world, seat) else {
+                continue;
+            };
+            let (dx, dy, dz) = (
+                point.x - body.pivot_x,
+                point.y - body.feet_y,
+                point.z - body.pivot_z,
+            );
+            if dx.abs().max(dy.abs()).max(dz.abs()) > 1e-4 {
+                translate(world, &body.parts, dx, dy, dz);
+            }
+        }
     }
 
     /// For the controller that receives input, sitting on a VehicleSeat:

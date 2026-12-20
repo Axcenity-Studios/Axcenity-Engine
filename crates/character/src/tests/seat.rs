@@ -558,3 +558,75 @@ fn a_character_sits_facing_the_way_the_seat_faces() {
     let off = (turned.y - 90.0 + 180.0).rem_euclid(360.0) - 180.0;
     assert!(off.abs() < 1.0, "{turned:?}");
 }
+
+#[test]
+fn a_character_rides_an_anchored_seat_a_script_moves_and_turns() {
+    // A Ferris wheel's car or a carousel horse: an anchored seat a script
+    // moves each frame. Physics holds the welded body where it was, so the
+    // controller keeps it on the seat, facing the way the seat does.
+    let (mut world, controller, body) = standing();
+    let car = seat(&mut world, Vector3::new(6.0, 1.0, 0.0), 0.0, true);
+    world
+        .set_property(car, "Disabled", Value::Bool(true))
+        .unwrap();
+    let mut controllers = Controllers::default();
+    run(&mut world, &mut controllers, MoveInput::default(), 2);
+    sit_from_script(&mut world, car, controller);
+    run(&mut world, &mut controllers, MoveInput::default(), 1);
+    assert!(controllers.is_seated(controller));
+    let set = |world: &mut World, name, value| world.set_property(car, name, value).unwrap();
+    for step in 1..=30 {
+        let t = step as f32;
+        set(
+            &mut world,
+            "Position",
+            Value::Vector3(Vector3::new(6.0 + t * 0.5, 1.0 + t, 0.0)),
+        );
+        set(
+            &mut world,
+            "Orientation",
+            Value::Vector3(Vector3::new(0.0, t * 3.0, 0.0)),
+        );
+        run(&mut world, &mut controllers, MoveInput::default(), 1);
+    }
+    assert!(controllers.is_seated(controller));
+    // Feet on the seat's top (y 31 + 1), over its middle.
+    let at = pos(&world, body);
+    assert!((at.x - 21.0).abs() < 0.01, "{at:?}");
+    assert!((at.y - (32.0 + 1.0)).abs() < 0.01, "{at:?}");
+    assert!(at.z.abs() < 0.01, "{at:?}");
+    let facing = world
+        .get(body)
+        .unwrap()
+        .property("Orientation")
+        .unwrap()
+        .as_vector3()
+        .unwrap();
+    assert!((facing.y - 90.0).abs() < 0.1, "{facing:?}");
+    // Standing up still puts it in front of the seat, where the seat is now.
+    run(&mut world, &mut controllers, jump(), 1);
+    assert!(!controllers.is_seated(controller));
+    assert!(pos(&world, body).y > 31.0);
+}
+
+#[test]
+fn an_unanchored_seat_is_left_to_physics() {
+    // A cart's seat: physics carries the welded body, and the controller
+    // doesn't move it after the seat.
+    let (mut world, controller, body) = standing();
+    let cart = seat(&mut world, Vector3::new(6.0, 1.0, 0.0), 0.0, false);
+    let mut controllers = Controllers::default();
+    run(&mut world, &mut controllers, MoveInput::default(), 2);
+    sit_from_script(&mut world, cart, controller);
+    run(&mut world, &mut controllers, MoveInput::default(), 1);
+    let sat = pos(&world, body);
+    world
+        .set_property(
+            cart,
+            "Position",
+            Value::Vector3(Vector3::new(16.0, 1.0, 0.0)),
+        )
+        .unwrap();
+    run(&mut world, &mut controllers, MoveInput::default(), 1);
+    assert_eq!(pos(&world, body), sat);
+}

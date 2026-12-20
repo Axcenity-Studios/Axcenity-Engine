@@ -152,16 +152,22 @@ pub fn character_parts(world: &World, player: InstanceId) -> Vec<InstanceId> {
 }
 
 /// Whether `controller`, whose character is `character`, may sit in
-/// `seat`: it's empty (or theirs already), not `Disabled`, and the
-/// character's root is within [`SEAT_REACH`] of the seat's box, taken as
-/// the sphere around it, so a turned seat reaches as far.
+/// `seat`: the server sat it there itself (`seat:Sit`, which writes the
+/// seat's `Occupant` before the device hears: a ride's gate seats a
+/// player in a `Disabled` car across the platform), or the seat is empty,
+/// not `Disabled`, and the character's root is within [`SEAT_REACH`] of
+/// the seat's box, taken as the sphere around it, so a turned seat
+/// reaches as far.
 fn may_sit(world: &World, seat: InstanceId, character: InstanceId, controller: InstanceId) -> bool {
-    let empty = world
+    let occupant = world
         .get(seat)
         .and_then(|instance| instance.property("Occupant"))
-        .and_then(Value::as_instance)
-        .is_none_or(|occupant| occupant == controller);
-    empty && could_sit(world, seat, character)
+        .and_then(Value::as_instance);
+    match occupant {
+        Some(occupant) if occupant == controller => true,
+        Some(_) => false,
+        None => could_sit(world, seat, character),
+    }
 }
 
 /// Whether the character could sit in `seat` if it were empty: it's not
@@ -187,6 +193,27 @@ fn could_sit(world: &World, seat: InstanceId, character: InstanceId) -> bool {
     };
     let half_diagonal = 0.5 * f64::from(size.x.hypot(size.y).hypot(size.z));
     crate::motion::distance(position, root) <= half_diagonal + SEAT_REACH
+}
+
+/// Whether `controller` holds `seat` (its `Occupant`) and a root at `at`
+/// is beside it: within [`SEAT_REACH`] of its box, taken as the sphere
+/// around it, twice over, as the seat may have moved on since the device
+/// drew it.
+fn rides_in(world: &World, seat: InstanceId, controller: InstanceId, at: Vector3) -> bool {
+    let Some(instance) = world.get(seat) else {
+        return false;
+    };
+    if instance.property("Occupant").and_then(Value::as_instance) != Some(controller) {
+        return false;
+    }
+    let (Some(position), Some(size)) = (
+        instance.property("Position").and_then(Value::as_vector3),
+        instance.property("Size").and_then(Value::as_vector3),
+    ) else {
+        return false;
+    };
+    let half_diagonal = 0.5 * f64::from(size.x.hypot(size.y).hypot(size.z));
+    crate::motion::distance(position, at) <= half_diagonal + 2.0 * SEAT_REACH
 }
 
 pub fn character_of(world: &World, player: InstanceId) -> Option<InstanceId> {
@@ -657,7 +684,19 @@ impl CharacterCheck {
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_owned();
+        // Sitting in the seat the device claimed and the server gave it,
+        // and still beside it: the server's copy of a joined player's
+        // controller never sits (its device moves it), so its Movement never
+        // reads "Seated" here, and a rider carried by a car or a ride faster
+        // than they walk was refused and flagged. Away from the seat (a
+        // device that claims one and then flies off) it walks as anyone.
+        let seated = self
+            .seat
+            .flatten()
+            .map(InstanceId::from_bits)
+            .is_some_and(|seat| rides_in(world, seat, controller, to));
         let speed = match mode.as_str() {
+            _ if seated => None,
             "Run" => number(world, controller, "RunSpeed"),
             "Crouch" => number(world, controller, "WalkSpeed"),
             "" | "Walk" if running => number(world, controller, "RunSpeed"),

@@ -316,6 +316,7 @@ impl ScriptRuntime {
     /// [`click_cursor`](Self::click_cursor) say what to draw.
     pub fn step_prompts(&mut self, world: &mut World, seconds: f64) {
         self.fire_changes(world);
+        self.serve_remote_prompt_events(world);
         let input = self.client.prompt_input();
         // While the game menu is open, the game's prompts, clicks and
         // systems (Tools, dialogues) get no input.
@@ -331,24 +332,103 @@ impl ScriptRuntime {
         let ray = self.client.mouse_ray(input.mouse);
         let camera = ray.map(|ray| cframe::to_vec3(ray.origin));
         let assets = self.server.assets();
-        let mut fired = self.prompts.step(world, &assets, &input, camera, seconds);
-        fired.extend(self.clicks.step(world, &assets, &input, ray));
+        let holder = self.local_character(world);
+        let mut fired = self
+            .prompts
+            .step(world, &assets, &input, holder, camera, seconds);
+        fired.extend(self.clicks.step(world, &assets, &input, holder, ray));
         self.step_systems_input(world, &input);
         if fired.is_empty() {
             return;
         }
         self.join(world);
         let player = self.local_player();
-        for side in [Side::Server, Side::Client] {
-            self.context(side).fire_prompt_events(world, &fired, player);
-            self.collect(side);
+        if self.client_only {
+            // A device that joined a game fires them for its LocalScripts
+            // and asks the server it follows to fire them for its Scripts.
+            self.ask_server_for_prompt_events(world, &fired, player);
+            self.client.fire_prompt_events(world, &fired, player);
+            self.collect(Side::Client);
             self.fire_changes(world);
+        } else {
+            for side in [Side::Server, Side::Client] {
+                self.context(side).fire_prompt_events(world, &fired, player);
+                self.collect(side);
+                self.fire_changes(world);
+            }
         }
         for fired in fired.iter().filter(|fired| fired.event == "Triggered") {
             self.sit_by_prompt(world, fired.instance);
             for system in self.systems.clone() {
                 system.prompt_triggered(self, world, fired.instance, &input);
             }
+        }
+    }
+
+    /// This device's player's character, if it has one.
+    fn local_character(&self, world: &World) -> Option<InstanceId> {
+        let player = self.local_player()?;
+        world
+            .get(player)?
+            .property("Character")
+            .and_then(Value::as_instance)
+            .filter(|&character| world.contains(character))
+    }
+
+    /// From a device that joined a game: a [`prompt::PROMPT_REQUEST`] to
+    /// the server for each event that passes the Player.
+    fn ask_server_for_prompt_events(
+        &mut self,
+        world: &mut World,
+        fired: &[prompt::Fired],
+        player: Option<InstanceId>,
+    ) {
+        let Some(player) = player else {
+            return;
+        };
+        let asks: Vec<_> = fired
+            .iter()
+            .filter(|fired| fired.with_player)
+            .copied()
+            .collect();
+        if asks.is_empty() {
+            return;
+        }
+        self.run_on(Side::Client, world, |lua| {
+            for fired in &asks {
+                crate::system::send_request(
+                    lua,
+                    prompt::PROMPT_REQUEST,
+                    fired.instance,
+                    player,
+                    vec![RemoteValue::String(fired.event.as_bytes().to_vec())],
+                );
+            }
+        });
+    }
+
+    /// On a server: fires the prompt and click detector events joined
+    /// players' devices asked for, on its Scripts, each with the player
+    /// who asked, once it checked them ([`prompt::remote_event`]). The
+    /// device fired them for its own LocalScripts and sat its character
+    /// in a seat's prompt itself.
+    fn serve_remote_prompt_events(&mut self, world: &mut World) {
+        if self.remote_prompt_events.is_empty() {
+            return;
+        }
+        for message in std::mem::take(&mut self.remote_prompt_events) {
+            let event = match message.args.first() {
+                Some(RemoteValue::String(bytes)) => String::from_utf8_lossy(bytes).into_owned(),
+                _ => continue,
+            };
+            let Some(fired) = prompt::remote_event(world, message.remote, &event, message.player)
+            else {
+                continue;
+            };
+            self.server
+                .fire_prompt_events(world, &[fired], Some(message.player));
+            self.collect(Side::Server);
+            self.fire_changes(world);
         }
     }
 
@@ -368,7 +448,15 @@ impl ScriptRuntime {
         if taken {
             return;
         }
-        let Some(controller) = axcenity_character::player_controller(world) else {
+        let controller = match self.local_character(world) {
+            Some(character) => world.descendants_iter(character).find(|&id| {
+                world
+                    .get(id)
+                    .is_some_and(|instance| instance.class().is_character_controller())
+            }),
+            None => axcenity_character::player_controller(world),
+        };
+        let Some(controller) = controller else {
             return;
         };
         crate::seat::sit(world, seat, controller);

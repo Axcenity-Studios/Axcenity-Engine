@@ -9,7 +9,7 @@ use axcenity_character::MoveInput;
 use axcenity_core::{ClassName, EnumItem, InstanceId, Value, Vector3, World};
 
 use super::*;
-use crate::character_tests::{Device, forward, frames, game_with, spawn_arena};
+use crate::character_tests::{Device, forward, frames, game_with, position, spawn_arena};
 
 /// The spawn arena with a 12×1×12 platform physics moves just past the
 /// spawn (the way characters face), its top level with the spawn's, on a
@@ -163,4 +163,171 @@ fn a_player_rides_a_platform_the_servers_physics_slides_with_either_authority() 
             players[0].log
         );
     }
+}
+
+/// The spawn arena with a `Disabled` 2×0.2×2 seat 15 units ahead, which a
+/// Script moves: a Ferris wheel's car, say.
+fn ride_car() -> World {
+    let mut world = spawn_arena();
+    let seat = world.create(ClassName::Seat).unwrap();
+    world.set_name(seat, "Car").unwrap();
+    world.set_parent(seat, Some(world.workspace())).unwrap();
+    for (name, value) in [
+        ("Position", Value::Vector3(Vector3::new(0.0, 1.0, -15.0))),
+        ("Size", Value::Vector3(Vector3::new(2.0, 0.2, 2.0))),
+        ("Anchored", Value::Bool(true)),
+        ("CanCollide", Value::Bool(false)),
+        ("Disabled", Value::Bool(true)),
+    ] {
+        world.set_property(seat, name, value).unwrap();
+    }
+    world
+}
+
+#[test]
+fn a_server_script_seats_a_joined_player_in_a_moving_ride_car_and_it_carries_them() {
+    let (mut server, mut players) = game_with(ride_car, 1, conditions());
+    let me = players[0].scripts.local_player().unwrap();
+    frames(&mut server, &mut players, 60, &[]);
+    let car = find(&server, "Car");
+    let character = server.character(me).unwrap();
+    let controller = server
+        .world
+        .descendants(character)
+        .into_iter()
+        .find(|&id| server.world.get(id).unwrap().class() == ClassName::ThirdPersonController)
+        .unwrap();
+    // What the ride's gate does: `seat:Sit(controller)`, from the server.
+    server
+        .world
+        .set_property(car, "Occupant", Value::Instance(Some(controller)))
+        .unwrap();
+    server
+        .world
+        .set_property(controller, "Sit", Value::Bool(true))
+        .unwrap();
+    frames(&mut server, &mut players, 30, &[]);
+    let seated = players[0].character_at(me).unwrap();
+    assert!(
+        (seated.z + 15.0).abs() < 1.5,
+        "seated on the device: {seated:?}"
+    );
+    // The script lifts the car 40 units in two seconds, turning it.
+    for frame in 1..=120 {
+        let t = frame as f32 / 60.0;
+        server
+            .world
+            .set_property(
+                car,
+                "Position",
+                Value::Vector3(Vector3::new(t * 3.0, 1.0 + t * 20.0, -15.0)),
+            )
+            .unwrap();
+        server
+            .world
+            .set_property(
+                car,
+                "Orientation",
+                Value::Vector3(Vector3::new(0.0, t * 45.0, 0.0)),
+            )
+            .unwrap();
+        frames(&mut server, &mut players, 1, &[]);
+    }
+    frames(&mut server, &mut players, 30, &[]);
+    let device = players[0].character_at(me).unwrap();
+    let held = server.character_at(me).unwrap();
+    assert!(device.y > 38.0, "carried up on the device: {device:?}");
+    assert!(
+        held.y > 38.0,
+        "and on the server: {held:?}, flags {}, log {:?}, device log {:?}",
+        server.network.flag_count(),
+        server.log,
+        players[0].log
+    );
+    let occupant = server
+        .world
+        .get(car)
+        .unwrap()
+        .property("Occupant")
+        .and_then(Value::as_instance);
+    assert_eq!(
+        occupant,
+        Some(controller),
+        "still in the car: {:?}",
+        server.log
+    );
+    assert_eq!(
+        server.network.flag_count(),
+        0,
+        "a ride isn't a cheat: {:?}",
+        server.log
+    );
+}
+
+#[test]
+fn a_device_that_sits_and_then_flies_off_at_speed_is_still_refused() {
+    // Sitting lets a rider go as fast as the seat does, only beside it.
+    let (mut server, mut players) = game_with(ride_car, 1, Conditions::default());
+    let me = players[0].scripts.local_player().unwrap();
+    frames(&mut server, &mut players, 60, &[]);
+    let car = find(&server, "Car");
+    let character = server.character(me).unwrap();
+    let controller = server
+        .world
+        .descendants(character)
+        .into_iter()
+        .find(|&id| server.world.get(id).unwrap().class() == ClassName::ThirdPersonController)
+        .unwrap();
+    server
+        .world
+        .set_property(car, "Occupant", Value::Instance(Some(controller)))
+        .unwrap();
+    server
+        .world
+        .set_property(controller, "Sit", Value::Bool(true))
+        .unwrap();
+    frames(&mut server, &mut players, 30, &[]);
+    assert_eq!(server.network.flag_count(), 0, "{:?}", server.log);
+    // A modified device drags its seated character 60 units a second
+    // sideways, away from the car that stays put. (Unanchoring its copy of
+    // the car keeps its controller from putting the character back on it.)
+    let device_car = find(&players[0], "Car");
+    players[0]
+        .world
+        .set_property(device_car, "Anchored", Value::Bool(false))
+        .unwrap();
+    let device_character = players[0].character(me).unwrap();
+    let parts: Vec<InstanceId> = players[0]
+        .world
+        .descendants(device_character)
+        .into_iter()
+        .filter(|&id| players[0].world.get(id).unwrap().class().is_base_part())
+        .collect();
+    for _ in 0..90 {
+        for &part in &parts {
+            let at = position(&players[0].world, part).unwrap();
+            players[0]
+                .world
+                .set_property(
+                    part,
+                    "Position",
+                    Value::Vector3(Vector3::new(at.x + 1.0, at.y, at.z)),
+                )
+                .unwrap();
+        }
+        frames(&mut server, &mut players, 1, &[]);
+    }
+    // The device has it 90 units off. The server let it leave the seat's
+    // reach (6 units round its box, twice over) and then walk on, no
+    // faster than WalkSpeed allows: refused and moved back from there.
+    let held = server.character_at(me).unwrap();
+    assert!(held.x < 50.0, "the server didn't follow it far: {held:?}");
+    assert!(
+        players[0]
+            .log
+            .iter()
+            .any(|line| line.contains("moved your character back")),
+        "{:?}",
+        players[0].log
+    );
 }

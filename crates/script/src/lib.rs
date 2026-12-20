@@ -304,6 +304,9 @@ pub struct ScriptRuntime {
     prompts: prompt::Prompts,
     /// What the mouse points at and presses, for ClickDetectors.
     clicks: click::Clicks,
+    /// Joined players' prompt and click detector events, for this
+    /// device's server to check and fire in the next prompt step.
+    remote_prompt_events: Vec<Message>,
     /// Respawns, spawn ForceFields and the leaderboard's Tab (Phase 47).
     players: players::Players,
     /// Player events waiting to fire on both sides.
@@ -506,6 +509,7 @@ impl ScriptRuntime {
             systems: Vec::new(),
             prompts: prompt::Prompts::default(),
             clicks: click::Clicks::default(),
+            remote_prompt_events: Vec::new(),
             players: players::Players::default(),
             player_events: Vec::new(),
             reported_change_loop: false,
