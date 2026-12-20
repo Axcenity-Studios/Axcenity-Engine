@@ -609,12 +609,35 @@ impl Input<'_> {
     }
 }
 
+/// The texture file at `path` (in the project) that a cooked model names
+/// `file`, read once for every model naming it: before 2026-12-20 each
+/// model read back from the import cache read its own copy, so a city
+/// kit's 171 shared textures (704 MB) loaded as 792 (3.9 GB) on every
+/// load after the first.
+fn referenced_texture(project: &Path, path: &str, file: Option<String>) -> Option<Arc<Image>> {
+    let name = file.as_deref().unwrap_or(path);
+    let key = super::referenced_file_key(Some(project), name, &project.join(path));
+    if let Some(shared) = super::shared_embedded(key) {
+        return Some(shared);
+    }
+    let mut image = crate::read_texture(project, path).ok()?;
+    image.file = file;
+    Some(super::share_embedded(key, Arc::new(image)))
+}
+
 fn decode(input: &mut Input<'_>, project: &Path, relative: &str) -> Option<Model> {
     let image_count = input.count(6)?;
     let mut images = Vec::with_capacity(image_count);
     for _ in 0..image_count {
         let mut image = match input.u8()? {
-            1 => crate::read_texture(project, &input.text()?).ok()?,
+            1 => {
+                // A texture file the model names: shared with every other
+                // model naming the same file, as when they were imported.
+                let path = input.text()?;
+                let file = input.optional_text()?;
+                images.push(referenced_texture(project, &path, file)?);
+                continue;
+            }
             2 => {
                 let path = input.text()?;
                 cooked::cooked_embedded_by_hash(project, &path, input.u64()?)?
@@ -1134,6 +1157,108 @@ mod tests {
             assert_eq!(describe(&again), describe(first), "{model}");
             assert_ne!(again.key(), first.key());
         }
+        let _ = fs::remove_dir_all(project);
+    }
+
+    /// A `.gltf` triangle at `project`/`model` whose colour map is the
+    /// file `texture` beside it.
+    fn triangle_naming(project: &Path, model: &str, texture: &str) {
+        let floats: [f32; 24] = [
+            0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, //
+            0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, //
+            0.0, 1.0, 1.0, 1.0, 0.0, 0.0,
+        ];
+        let bytes: Vec<u8> = floats.iter().flat_map(|f| f.to_le_bytes()).collect();
+        let file = project.join(model);
+        let stem = file.file_stem().unwrap().to_string_lossy().into_owned();
+        fs::write(file.with_extension("bin"), bytes).unwrap();
+        let gltf = format!(
+            r#"{{
+            "asset": {{ "version": "2.0" }},
+            "buffers": [ {{ "uri": "{stem}.bin", "byteLength": 96 }} ],
+            "bufferViews": [
+                {{ "buffer": 0, "byteOffset": 0, "byteLength": 36 }},
+                {{ "buffer": 0, "byteOffset": 36, "byteLength": 36 }},
+                {{ "buffer": 0, "byteOffset": 72, "byteLength": 24 }}
+            ],
+            "accessors": [
+                {{ "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3",
+                  "min": [0, 0, 0], "max": [1, 1, 0] }},
+                {{ "bufferView": 1, "componentType": 5126, "count": 3, "type": "VEC3" }},
+                {{ "bufferView": 2, "componentType": 5126, "count": 3, "type": "VEC2" }}
+            ],
+            "images": [ {{ "uri": "{texture}" }} ],
+            "textures": [ {{ "source": 0 }} ],
+            "materials": [ {{ "pbrMetallicRoughness": {{ "baseColorTexture": {{ "index": 0 }} }} }} ],
+            "meshes": [ {{ "name": "{stem}", "primitives": [ {{
+                "attributes": {{ "POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2 }},
+                "material": 0
+            }} ] }} ]
+        }}"#
+        );
+        fs::write(file, gltf).unwrap();
+    }
+
+    #[test]
+    fn models_read_back_from_the_cache_share_the_texture_files_they_name() {
+        // Midnight Avenue's kit models (Paul's PC, 2026-12-20): imported,
+        // they shared 171 textures (704 MB); read back from the cache on
+        // every later load, each model read its own copy, 792 (3.9 GB).
+        let project = std::env::temp_dir().join(format!(
+            "axcenity-cooked-model-shared-texture-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&project);
+        let kit = project.join("assets/models/kit");
+        fs::create_dir_all(kit.join("textures")).unwrap();
+        fs::write(kit.join("textures/brick.png"), super::super::checker_png()).unwrap();
+        fs::write(
+            kit.join("textures/plaster.png"),
+            super::super::checker_png(),
+        )
+        .unwrap();
+        triangle_naming(
+            &project,
+            "assets/models/kit/corner.gltf",
+            "textures/brick.png",
+        );
+        triangle_naming(
+            &project,
+            "assets/models/kit/hotel.gltf",
+            "textures/brick.png",
+        );
+        triangle_naming(
+            &project,
+            "assets/models/kit/shop.gltf",
+            "textures/plaster.png",
+        );
+        let models = [
+            "assets/models/kit/corner.gltf",
+            "assets/models/kit/hotel.gltf",
+            "assets/models/kit/shop.gltf",
+        ];
+        let texture = |model: &Model| {
+            model.primitives[0]
+                .material
+                .base_color_texture
+                .clone()
+                .expect("textured")
+        };
+        {
+            let fresh = Assets::new(&project);
+            for model in models {
+                fresh.model_blocking(model).unwrap();
+                assert!(!cooked_models(&project, model).is_empty(), "{model} kept");
+            }
+        }
+        // A later load, with nothing of the first left: every model comes
+        // from the cache.
+        let later = Assets::new(&project);
+        let [corner, hotel, shop] = models.map(|model| later.model_blocking(model).unwrap());
+        assert!(read(&project, models[0], "").is_some());
+        assert!(Arc::ptr_eq(&texture(&corner), &texture(&hotel)));
+        assert!(!Arc::ptr_eq(&texture(&corner), &texture(&shop)));
+        assert_eq!(texture(&corner).file.as_deref(), Some("textures/brick.png"));
         let _ = fs::remove_dir_all(project);
     }
 

@@ -33,7 +33,7 @@ flowchart LR
 | Cache | Owner | Bounded by |
 |---|---|---|
 | Models, textures, materials, sounds, fonts, data tables | `Assets` (`Arc<Mutex<Shared>>`, one per project; the lock is held only to look up and store, M5) | Kept for the project's life; `Assets::forget` drops a changed file; a reload keeps the last good version until the new one is in |
-| Shared embedded textures | `EMBEDDED_IMAGES` in `assets/src/model.rs` (also texture files a `.gltf` names, keyed by path and modified time); cooked in-place copies shared through `shared_cooked` (PR #65) | Held **weakly**, per project: freed when no model uses them |
+| Shared embedded textures | `EMBEDDED_IMAGES` in `assets/src/model.rs` (also texture files a `.gltf` names, keyed by path and modified time, whether the model is imported or read back from the import cache); cooked in-place copies shared through `shared_cooked` (PR #65) | Held **weakly**, per project: freed when no model uses them |
 | Cooked images | `Image` with BC7/BC5 levels | Decoded RGBA pixels only if something on the CPU asks (`Image::rgba`) |
 
 ## Scene and render caches
