@@ -96,9 +96,11 @@ pub const PROPERTY_ENUMS: &[PropertyEnum] = &[
     // Whether a part takes the weather on its own surface: as the sky over
     // it says (Auto), never (Interior: dry and bare), or always (Exterior:
     // rain and snow even under a roof). The Weather paint brush sets it.
+    // SnowBank is Exterior, and drawn only while snow lies (a bank heaped
+    // along a curb, round a tree, by a door).
     PropertyEnum {
         name: "WeatherSurface",
-        items: &["Auto", "Interior", "Exterior"],
+        items: &["Auto", "Interior", "Exterior", "SnowBank"],
     },
     // A Season's time of year (seasons S1).
     PropertyEnum {

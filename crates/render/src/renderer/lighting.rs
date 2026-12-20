@@ -2850,7 +2850,7 @@ pub(super) fn instance_sway(item: &DrawItem) -> [f32; 4] {
         * match item.weather {
             WeatherSurface::Auto => 0.0,
             WeatherSurface::Interior => 1.0,
-            WeatherSurface::Exterior => 2.0,
+            WeatherSurface::Exterior | WeatherSurface::SnowBank => 2.0,
         };
     sway
 }

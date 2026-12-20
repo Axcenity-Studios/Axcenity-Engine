@@ -19,6 +19,12 @@ const DECAL_ROUGHNESS: f32 = 0.8;
 // How rough slush is, where a decal shows only on snow: wet, so the lamps
 // shine in it softly.
 const SLUSH_ROUGHNESS: f32 = 0.35;
+// A light picture on snow is packed snow, not slush (a lane's trodden
+// middle, a path): dry and dull, from the darkest picture brightness
+// (linear, its brightest channel) that still reads as snow to the one
+// that's wholly packed, and its roughness.
+const PACKED_SNOW: vec2<f32> = vec2<f32>(0.32, 0.5);
+const PACKED_SNOW_ROUGHNESS: f32 = 0.62;
 // The most of the picture one pixel may span when picking its mip level.
 // Where the surface behind a pixel jumps (an edge), the picture's
 // coordinates jump too, and would otherwise blur that pixel to its average.
@@ -135,14 +141,18 @@ fn fs_decal(in: DecalOut) -> @location(0) vec4<f32> {
         // Only on snow (`OnlyOnSnow`): as much of it as snow lies here, as
         // slush pressed into it, on the snow's own shape (its swells, its
         // prints) but wet and smoother, with no snow's white over it.
+        // Packed snow where the picture is light, slush where it's dark.
+        let packed = smoothstep(PACKED_SNOW.x, PACKED_SNOW.y,
+            max(base_color.r, max(base_color.g, base_color.b)));
+        let rough = mix(SLUSH_ROUGHNESS, PACKED_SNOW_ROUGHNESS, packed);
         let weather = weathered_lying(world, n, false, false, false, -1.0, n, base_color, 0.0,
-            SLUSH_ROUGHNESS);
+            rough);
         alpha *= weather.snow;
         if alpha <= 1.0 / 512.0 {
             discard;
         }
         lit = shade_surface(world, n, weather.normal, in.clip_position.xy, base_color, 0.0,
-            SLUSH_ROUGHNESS, screen_occlusion(in.clip_position.xy), vec3<f32>(0.04), true, false);
+            rough, screen_occlusion(in.clip_position.xy), vec3<f32>(0.04), true, false);
     } else {
         // Wet, a film of water only: no puddles or gathered water of its own
         // (lying in them, its leaves and grime glittered pale).
