@@ -91,7 +91,21 @@ pub(crate) struct Viewer {
 
 impl Viewer {
     pub(crate) fn find(world: &World, camera: Option<Vec3>) -> Option<Self> {
-        if let Some(holder) = axcenity_character::player_character(world)
+        Self::of(world, None, camera)
+    }
+
+    /// The viewer for `holder`, this device's player's character, or for
+    /// the first player's character when it's `None` (a game with no
+    /// Players). On a device that joined a game, the first Player is the
+    /// host's, so the runtime passes its own player's character.
+    pub(crate) fn of(
+        world: &World,
+        holder: Option<InstanceId>,
+        camera: Option<Vec3>,
+    ) -> Option<Self> {
+        if let Some(holder) = holder
+            .filter(|&id| world.contains(id))
+            .or_else(|| axcenity_character::player_character(world))
             && let Some(middle) = body_middle(world, &axcenity_character::body_parts(world, holder))
         {
             return Some(Self {
@@ -306,18 +320,20 @@ impl Prompts {
     }
 
     /// One frame of `seconds`: which prompts show, and what the input did
-    /// to them. `camera` is where the view is, for a game with no
+    /// to them. `holder` is this device's player's character (see
+    /// [`Viewer::of`]); `camera` is where the view is, for a game with no
     /// character. Returns the events to fire, in order.
     pub fn step(
         &mut self,
         world: &World,
         assets: &Assets,
         input: &PromptInput,
+        holder: Option<InstanceId>,
         camera: Option<Vec3>,
         seconds: f64,
     ) -> Vec<Fired> {
         let map = &input.map;
-        let viewer = Viewer::find(world, camera);
+        let viewer = Viewer::of(world, holder, camera);
         let driving_now = viewer
             .as_ref()
             .is_some_and(|viewer| viewer.skip.iter().any(|&holder| driving(world, holder)));
@@ -416,4 +432,94 @@ fn label(map: &InputMap, action: &str, gamepad: bool) -> String {
         Some(action) => action.label(gamepad),
         None => action.to_owned(),
     }
+}
+
+/// The request a joined player's device sends its server for a prompt or
+/// click detector event: the target is the Instance, the one argument the
+/// event's name.
+pub(crate) const PROMPT_REQUEST: &str = "Prompt.Event";
+
+/// Whether `kind` is a [`PROMPT_REQUEST`], which the runtime serves
+/// itself rather than a game system.
+pub(crate) fn is_prompt_request(kind: &crate::MessageKind) -> bool {
+    matches!(kind, crate::MessageKind::Request { name } if name == PROMPT_REQUEST)
+}
+
+/// How much farther than its reach a joined player may be when their
+/// device's press reaches the server: they walked on while it travelled.
+pub(crate) const REMOTE_SLACK: f32 = 6.0;
+
+/// The prompt or click detector event a joined player's device asks the
+/// server to fire on `target` for `player`, if the server agrees. Only a
+/// prompt's or a detector's own events with the Player go; one that
+/// starts something (a trigger, a hold, a click, a hover) needs the
+/// target in the Workspace, a prompt `Enabled`, and the player's
+/// character within its `MaxActivationDistance` (plus
+/// [`REMOTE_SLACK`]), as the server sees it. Ends always go, so a hold
+/// that began also ends.
+pub(crate) fn remote_event(
+    world: &World,
+    target: InstanceId,
+    event: &str,
+    player: InstanceId,
+) -> Option<Fired> {
+    let class = world.get(target)?.class();
+    let (event, starts): (&'static str, bool) = match (class, event) {
+        (ClassName::ProximityPrompt, "Triggered") => ("Triggered", true),
+        (ClassName::ProximityPrompt, "PromptButtonHoldBegan") => ("PromptButtonHoldBegan", true),
+        (ClassName::ProximityPrompt, "PromptButtonHoldEnded") => ("PromptButtonHoldEnded", false),
+        (ClassName::ProximityPrompt, "TriggerEnded") => ("TriggerEnded", false),
+        (ClassName::ClickDetector, "MouseClick") => ("MouseClick", true),
+        (ClassName::ClickDetector, "RightMouseClick") => ("RightMouseClick", true),
+        (ClassName::ClickDetector, "MouseHoverEnter") => ("MouseHoverEnter", true),
+        (ClassName::ClickDetector, "MouseHoverLeave") => ("MouseHoverLeave", false),
+        _ => return None,
+    };
+    if starts && !in_remote_reach(world, target, class, player) {
+        return None;
+    }
+    Some(Fired::new(target, event))
+}
+
+/// Whether `player`'s character is close enough to `target` to use it.
+fn in_remote_reach(
+    world: &World,
+    target: InstanceId,
+    class: ClassName,
+    player: InstanceId,
+) -> bool {
+    if !world.is_descendant_of(target, world.workspace()) {
+        return false;
+    }
+    let Some(character) = world
+        .get(player)
+        .and_then(|player| player.property("Character"))
+        .and_then(Value::as_instance)
+    else {
+        return false;
+    };
+    let Some(middle) = body_middle(world, &axcenity_character::body_parts(world, character)) else {
+        return false;
+    };
+    let found = if class == ClassName::ProximityPrompt {
+        if !flag(world, target, "Enabled", true) {
+            return false;
+        }
+        let reach = number(world, target, "MaxActivationDistance", 10.0) as f32;
+        place(world, target).map(|(at, _)| (at, reach))
+    } else {
+        // A detector reaches from anywhere on its part.
+        let reach = number(world, target, "MaxActivationDistance", 32.0) as f32;
+        world
+            .get(target)
+            .and_then(|detector| detector.parent())
+            .and_then(|part| {
+                let part = world.get(part)?;
+                let at = to_vec3(part.property("Position")?.as_vector3()?);
+                let size = part.property("Size").and_then(Value::as_vector3);
+                let half = size.map_or(0.0, |size| to_vec3(size).abs().length() * 0.5);
+                Some((at, reach + half))
+            })
+    };
+    found.is_some_and(|(at, reach)| middle.distance(at) <= reach + REMOTE_SLACK)
 }
