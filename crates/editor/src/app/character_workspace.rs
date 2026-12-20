@@ -396,7 +396,7 @@ mod tests {
             .iter()
             .map(|worn| worn.id.as_str())
             .collect();
-        assert_eq!(worn, ["axcenity/human-briefs", "axcenity/human-bralette"]);
+        assert_eq!(worn, ["makehuman/sports-briefs", "makehuman/sports-bra"]);
         assert_eq!(app.title(), "New Character* - Character Studio");
         let drawn = frame(&mut app, &ctx);
         // The pages, and the Body page it opens on: "Athletic" is one of

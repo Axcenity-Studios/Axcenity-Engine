@@ -44,10 +44,13 @@ PARTS = "HumanParts.glb"
 BODY = "Body"
 #: The mark a refined file carries (the armature node's `extras`), and its
 #: version: raise it when what this does changes.
-MARK, VERSION = "axcenity_refine", 1
+MARK, VERSION = "axcenity_refine", 2
 #: The bones whose skin is divided: a triangle is divided when each of its
-#: corners is held most by one of them.
-PARTS_OF = ("Hand", "Thumb", "Index", "Middle", "Ring", "Little", "Foot", "Toes")
+#: corners is held most by one of them. Of a foot only the toes (since
+#: version 2, 2026-12-19): rounding the whole foot moved its top up to 4 mm,
+#: and at a shoe's opening the skin the shoe hides came out from under its
+#: cloth by up to 4 mm (the fit gate's "hidden skin showing").
+PARTS_OF = ("Hand", "Thumb", "Index", "Middle", "Ring", "Little", "Toes")
 SIDES = ("Left", "Right")
 #: A shape's change of a corner's normal at most this large is left out.
 #: Blender writes the float noise of every shape's normals (four fifths of

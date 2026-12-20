@@ -195,7 +195,11 @@ def vet(clothes, entry):
         return None, "it is in no pack's metadata"
     if listed not in LICENCE_ID:
         return None, f"its pack lists the licence `{entry.get('license', '')}`"
-    if header != "unknown" and header != listed:
+    if header == "CC0" and listed == "CC-BY":
+        # Its file gives it away, its pack asks for credit: it is taken
+        # under the stricter of the two, and credited.
+        pass
+    elif header != "unknown" and header != listed:
         return None, f"its file header says {header}, its pack {listed}"
     author = entry.get("author") or clothes.author() or "unknown"
     author = AUTHORS.get(author, author)

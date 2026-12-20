@@ -1126,8 +1126,9 @@ fn the_human_bases_hands_and_feet_are_finer_and_its_skin_has_a_normal_map() {
             .find(|p| p.material.name == "Skin")
             .unwrap_or_else(|| panic!("{file} has a Skin"));
         let triangles = skin.indices.len() / 3;
+        // 26,756 as MakeHuman made it; 54,516 with the hands and toes divided.
         assert!(
-            triangles > 55_000,
+            triangles > 50_000,
             "{file}: the body has {triangles} triangles"
         );
         let normal = skin

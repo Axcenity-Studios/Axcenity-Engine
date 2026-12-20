@@ -942,6 +942,42 @@
       "thumbnail": "human/wardrobe/sockslacefrill/Sockslacefrill.png"
     },
     {
+      "id": "makehuman/sports-bra",
+      "manifest": "human/items/sports-bra/SportsBra.item.json",
+      "label": "Sports bra",
+      "kind": "garment",
+      "slot": "underwear_top",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "female",
+        "feminine",
+        "makehuman",
+        "sport",
+        "underwear"
+      ]
+    },
+    {
+      "id": "makehuman/sports-briefs",
+      "manifest": "human/items/sports-briefs/SportsBriefs.item.json",
+      "label": "Sports briefs",
+      "kind": "garment",
+      "slot": "underwear_bottom",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "female",
+        "feminine",
+        "makehuman",
+        "sport",
+        "underwear"
+      ]
+    },
+    {
       "id": "makehuman/stockings-fishnet-large",
       "manifest": "human/wardrobe/stockings_fishnet_large/StockingsFishnetLarge.item.json",
       "label": "Fishnet stockings, large",
