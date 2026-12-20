@@ -318,6 +318,16 @@ buttons.Reset.Visible = on("ResetCharacter")
 pause.Leave.Visible = on("LeaveButton")
 
 menuButton.Visible = on("MenuButton")
+-- A cutscene (a Sequence that locks the player's input) keeps the button
+-- out of the shot, as the engine keeps its own overlays out.
+local hiddenForCutscene = false
+game:GetService("RunService").BeforeRender:Connect(function()
+	local cutscene = GuiService.CutsceneIsPlaying
+	if cutscene ~= hiddenForCutscene then
+		hiddenForCutscene = cutscene
+		menuButton.Visible = not cutscene and not isOpen() and on("MenuButton")
+	end
+end)
 menuButton.Activated:Connect(function()
 	setOpen(true)
 end)

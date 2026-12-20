@@ -142,3 +142,77 @@ fn css_styles_the_prompt_its_key_and_its_ring_which_fills_with_the_hold() {
     );
     assert_eq!(colour(&none, [1.0, 0.0, 1.0]), 0);
 }
+
+#[test]
+fn prompts_go_beneath_the_game_ui_and_the_dialogue_box_over_it() {
+    // A shop window the game opened beside a prompt covers the prompt
+    // (Lumen Pier's shoot: the 3D label drew over the shop window), and the
+    // engine's own HUD widgets still go over the game's Screens.
+    let mut world = World::new();
+    let prompt = door(&mut world);
+    let window = UiDrawItem::Text(UiText {
+        text: "Shop window".to_owned(),
+        ..UiText::default()
+    });
+    let mut ui = vec![window];
+    let dialogue = axcenity_core::dialogue::DialogueView {
+        speaker: "Host".to_owned(),
+        text: "Welcome to the pier".to_owned(),
+        choices: Vec::new(),
+        selected: 0,
+    };
+    let prompts = [view(prompt, 0.0, "E")];
+    let overlays = |menu_open, cutscene| crate::OverlayView {
+        inventory: None,
+        abilities: &[],
+        quests: &[],
+        dialogue: Some(&dialogue),
+        leaderboard: false,
+        chat: None,
+        prompts: &prompts,
+        menu_open,
+        cutscene,
+    };
+    add_overlays(
+        &mut ui,
+        &world,
+        &overlays(false, false),
+        &[],
+        &camera(),
+        800,
+        600,
+    );
+    let shown: Vec<&str> = texts(&ui).iter().map(|text| text.text.as_str()).collect();
+    let at = |text: &str| shown.iter().position(|shown| *shown == text).unwrap();
+    assert!(at("Open · Door") < at("Shop window"), "{shown:?}");
+    assert!(at("Shop window") < at("Welcome to the pier"), "{shown:?}");
+
+    // With the game menu open, nothing is added.
+    let mut ui = Vec::new();
+    add_overlays(
+        &mut ui,
+        &world,
+        &overlays(true, false),
+        &[],
+        &camera(),
+        800,
+        600,
+    );
+    assert!(ui.is_empty());
+
+    // In a cutscene (a Sequence that locks the player's input), only the
+    // dialogue box: no prompt in the shot (Lumen Pier's Showcase shots).
+    let mut ui = Vec::new();
+    add_overlays(
+        &mut ui,
+        &world,
+        &overlays(false, true),
+        &[],
+        &camera(),
+        800,
+        600,
+    );
+    let shown: Vec<&str> = texts(&ui).iter().map(|text| text.text.as_str()).collect();
+    assert!(shown.contains(&"Welcome to the pier"), "{shown:?}");
+    assert!(!shown.contains(&"Open · Door"), "{shown:?}");
+}

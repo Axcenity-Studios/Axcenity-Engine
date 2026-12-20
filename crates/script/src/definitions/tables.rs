@@ -2459,6 +2459,11 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 doc: "If true, UI motion that's only for looks happens at once: CSS transitions, tweens of UI elements, and the Animations and AnimationTracks playing on them jump to where they end (a looping one holds its first frame). Events such as Completed and Stopped still fire.",
             },
             Field {
+                name: "CutsceneIsPlaying",
+                ty: "boolean",
+                doc: "Read only. True while a Sequence with LockPlayerInput plays or is paused (a cutscene): the engine draws none of its overlays but the dialogue box (no InteractPrompts, hotbar, quest tracker, chat or leaderboard), so a game's own HUD can hide too, as the templates' GameMenu hides its menu button. Both sides.",
+            },
+            Field {
                 name: "MenuIsOpen",
                 ty: "boolean",
                 doc: "Set by a game menu's ClientScript while it's open (the templates' GameMenu does): the cursor is free and shown, the character stands still, InteractPrompts, the hotbar, chat and leaderboard hide, and input reaches the game's scripts with gameProcessedEvent true. This device only; ClientScripts only.",

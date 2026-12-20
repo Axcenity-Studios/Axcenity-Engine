@@ -319,6 +319,27 @@ fn input_is_locked_while_it_plays_and_comes_back_after() {
 }
 
 #[test]
+fn gui_service_says_while_a_cutscene_plays() {
+    let mut game = game("cutscene-is-playing", file());
+    let shown = "print(game:GetService('GuiService').CutsceneIsPlaying)";
+    game.command(shown);
+    assert_eq!(game.printed(), ["false"]);
+    game.command("world.Intro:Play()");
+    game.frames(1);
+    game.command(shown);
+    assert_eq!(game.printed(), ["true"]);
+    game.frames(25);
+    game.command(shown);
+    assert_eq!(game.printed(), ["false"], "it ended");
+    // A Sequence that leaves the player's input alone isn't a cutscene.
+    game.set("LockPlayerInput", false);
+    game.command("world.Intro:Play()");
+    game.frames(1);
+    game.command(shown);
+    assert_eq!(game.printed(), ["false"]);
+}
+
+#[test]
 fn pause_stop_and_time_position() {
     let mut game = game("pause", file());
     game.command("world.Intro:Play()");

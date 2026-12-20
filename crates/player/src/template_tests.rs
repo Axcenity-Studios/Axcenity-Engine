@@ -748,7 +748,8 @@ fn write_game_menu_shots() {
                 VIEW,
                 &app.stylesheets,
             );
-            draw_list.ui.extend(axcenity_ui::overlay_items(
+            axcenity_ui::add_overlays(
+                &mut draw_list.ui,
                 &app.sim.world,
                 &axcenity_ui::OverlayView {
                     inventory,
@@ -759,12 +760,13 @@ fn write_game_menu_shots() {
                     chat: Some((&lines, typing)),
                     prompts: &[],
                     menu_open: false,
+                    cutscene: false,
                 },
                 &app.stylesheets,
                 &camera,
                 VIEW.0,
                 VIEW.1,
-            ));
+            );
             renderer.render(&draw_list).unwrap();
         }
         super::tests::write_png(

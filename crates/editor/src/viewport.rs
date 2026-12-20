@@ -374,6 +374,9 @@ pub struct ViewportScene<'a> {
     /// The game menu is open during Play (`GuiService.MenuIsOpen`), so the
     /// hotbar, chat, leaderboard and prompts aren't drawn over it.
     pub menu_open: bool,
+    /// A Sequence with `LockPlayerInput` plays during Play: only the
+    /// dialogue box is drawn of the overlays.
+    pub cutscene: bool,
     /// The cursor over a ClickDetector during Play (a CSS cursor name).
     pub click_cursor: Option<String>,
     /// The Game Console and its `fps` readout during Play (Phase 71),
@@ -1349,6 +1352,7 @@ impl Viewport {
             chat,
             prompts,
             menu_open,
+            cutscene,
             click_cursor,
             console,
             light_cones,
@@ -1806,10 +1810,11 @@ impl Viewport {
         });
         move_overlay::ghost_moving(&mut draw_list, &moving_parts(self.drag.as_ref(), world));
         draw_list.ui = ui_layout.draw_items.clone();
-        // The hotbar, the ability bar, the quest tracker and dialogue box,
-        // the leaderboard, the chat window, then ProximityPrompts, drawn as
-        // the player draws them.
-        draw_list.ui.extend(axcenity_ui::overlay_items(
+        // ProximityPrompts beneath the game's Screens, then the hotbar, the
+        // ability bar, the quest tracker and dialogue box, the leaderboard
+        // and the chat window over them, drawn as the player draws them.
+        axcenity_ui::add_overlays(
+            &mut draw_list.ui,
             world,
             &axcenity_ui::OverlayView {
                 inventory: hotbar,
@@ -1822,12 +1827,13 @@ impl Viewport {
                     .map(|(lines, typing)| (lines.as_slice(), typing.as_deref())),
                 prompts: &prompts,
                 menu_open,
+                cutscene,
             },
             stylesheets,
             &camera,
             width,
             height,
-        ));
+        );
         draw_list.ui.extend(console);
         axcenity_scene::attach_ui_textures(&mut draw_list.ui, assets);
         let shown_time = shader_time(ui, &draw_list);

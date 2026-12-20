@@ -14,6 +14,11 @@
 //! (hotbar, chat, leaderboard) hide, and input reaches scripts as
 //! `gameProcessedEvent`. `LeaveGame` asks the host to end the game
 //! ([`ScriptRuntime::take_leave_request`](crate::ScriptRuntime::take_leave_request)).
+//!
+//! `CutsceneIsPlaying` (read only, either side) is true while a Sequence
+//! with `LockPlayerInput` plays or is paused, when hosts draw none of the
+//! engine's overlays but the dialogue box, so a game's own HUD can hide
+//! too (the game menu's button does).
 
 use axcenity_core::{TEXT_SCALE_RANGE, UI_SETTING_PREFIX, Value};
 use mlua::{MetaMethod, UserData, UserDataFields, UserDataMethods};
@@ -84,6 +89,11 @@ impl UserData for LuaGuiService {
                 set(lua, property, &value)
             });
         }
+        fields.add_field_method_get("CutsceneIsPlaying", |lua, _| {
+            let sequences = crate::sequence::shared(lua)?;
+            let world = world(lua)?;
+            Ok(sequences.borrow().input_locked(&world))
+        });
         fields.add_field_method_get("MenuIsOpen", |lua, _| {
             crate::sides::check(lua, "MenuIsOpen")?;
             Ok(lua
