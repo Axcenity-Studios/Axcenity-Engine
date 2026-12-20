@@ -1353,7 +1353,7 @@ impl App {
     /// which is then the game's camera (`vr-play`).
     fn vr_head(&self) -> Option<CameraState> {
         let vr = self.vr.as_ref()?;
-        vr.head_camera(self.sim.characters.standing(&self.sim.world))
+        vr.head_camera(self.sim.drawn_standing())
     }
 
     /// In a VR headset, in a game with a character: the camera whose
@@ -1364,7 +1364,7 @@ impl App {
         if self.game_camera.scripted.is_some() {
             return None;
         }
-        vr.ui_camera(self.sim.characters.standing(&self.sim.world))
+        vr.ui_camera(self.sim.drawn_standing())
     }
 
     /// The size the game's screen UI is laid out for: the window's, or in
@@ -1382,8 +1382,14 @@ impl App {
 
     /// The camera drawn: the host's (`script_camera`), or where scripts
     /// hold it, with their field of view and shake.
+    /// The camera drawn and heard from: moved by as much as what it
+    /// follows is drawn from where physics stepped it, so a car the player
+    /// drives stays put on screen while the world goes smoothly past.
     fn shown_view(&self) -> CameraView {
-        self.game_camera.view(self.script_camera())
+        let mut view = self.game_camera.view(self.script_camera());
+        let (at, by) = (view.position, self.sim.camera_draw_offset());
+        view.position = axcenity_core::Vector3::new(at.x + by.x, at.y + by.y, at.z + by.z);
+        view
     }
 
     fn shown_camera(&self) -> axcenity_render::Camera {
@@ -1893,7 +1899,7 @@ impl App {
             // doesn't see their own body.
             let world = &self.sim.world;
             let standing = if self.game_camera.scripted.is_none() {
-                self.sim.characters.standing(world)
+                self.sim.drawn_standing()
             } else {
                 None
             };

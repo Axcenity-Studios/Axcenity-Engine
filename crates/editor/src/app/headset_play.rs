@@ -462,7 +462,7 @@ impl EditorApp {
                     .graphics()
                     .or(self.play_graphics.as_ref())
                     .unwrap_or(&self.graphics),
-                standing: session.wearer_standing(),
+                standing: session.drawn_wearer_standing(),
                 own: &own,
                 input,
                 seconds,

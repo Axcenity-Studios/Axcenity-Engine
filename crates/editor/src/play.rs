@@ -639,7 +639,15 @@ impl Session {
             // The server view: the fly camera, as the scripts don't move it.
             return GameCamera::default().view(fly);
         }
-        self.game_camera.view(self.script_camera(fly))
+        // Moved by as much as what it follows is drawn from where physics
+        // stepped it, so a driven car stays put on screen while the world
+        // goes smoothly past (`Sim::camera_draw_offset`).
+        let mut view = self.game_camera.view(self.script_camera(fly));
+        if self.holds_camera() {
+            let (at, by) = (view.position, self.sim.camera_draw_offset());
+            view.position = Vector3::new(at.x + by.x, at.y + by.y, at.z + by.z);
+        }
+        view
     }
 
     /// The player's character while the camera the viewport draws is its

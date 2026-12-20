@@ -91,6 +91,22 @@ impl Physics {
             .collect()
     }
 
+    /// How far `part` is drawn from where the last step left it this frame
+    /// (drawn minus written, in units), if it's drawn between steps: the
+    /// offset a camera that follows it takes, so it stays put on screen
+    /// while the world goes smoothly past (`sim::Sim::camera_draw_offset`).
+    pub fn drawn_offset(&self, part: InstanceId) -> Option<Vector3> {
+        let list = self.blending.list.get_or_init(|| self.find_blends());
+        let at = list
+            .binary_search_by_key(&part, |(_, blend)| blend.part)
+            .ok()?;
+        let blend = &list[at].1;
+        let (from, to) = (to_vec3(blend.from_position), to_vec3(blend.to_position));
+        let drawn = from.lerp(to, self.blend_alpha());
+        let offset = drawn - to;
+        offset.is_finite().then(|| to_vector3(offset))
+    }
+
     /// Before the frame's last step: remembers where each moving body is,
     /// and where the steps before it this frame placed the wheels.
     pub(crate) fn remember_before_last_step(&mut self, wheels: &BTreeMap<InstanceId, Pose>) {
