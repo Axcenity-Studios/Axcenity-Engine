@@ -7,17 +7,26 @@
 //! its part's mass passes its `Threshold`, as a hit that fast would. Then
 //! every loose body within `radius` is pushed away from the point by the
 //! same falling-off force, at most [`MAX_PUSH_SPEED`].
+//!
+//! Last, what rested on what the blast broke away falls
+//! ([`crate::held`]): a roof on blown-out walls, and what stood on that.
 
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 use rapier3d::glamx::Vec3;
 
-use crate::{Mass, Physics, fracture, progressive, to_vec3, to_vector3};
+use crate::{Mass, Physics, fracture, held, progressive, to_vec3, to_vector3};
 
 /// The fastest a blast throws a loose body (units a second): a light one
 /// next to a big blast would otherwise fly off at hundreds.
 /// What a broken-off group of a Progressive Fracture is thrown at is held
 /// to it too.
 pub(crate) const MAX_PUSH_SPEED: f32 = 60.0;
+/// How far past a blast's radius the Fractures whose supports it may take
+/// away are looked at, in units (a shed's roof over walls it blew out).
+const WATCH_REACH: f32 = 24.0;
+/// How many times what fell is looked under again: a roof on the walls,
+/// a chimney on the roof.
+const FALL_PASSES: usize = 4;
 
 impl Physics {
     /// A blast at `point` reaching `radius` units with `force` (mass times
@@ -48,6 +57,33 @@ impl Physics {
                     .then_some((fracture, part))
             })
             .collect();
+        // What each support near the blast rests on, before it breaks
+        // anything.
+        let watch = radius + WATCH_REACH;
+        let holders = held::Holders::near(world, center, watch + WATCH_REACH);
+        let mut watched: Vec<(InstanceId, Vec<usize>)> = Vec::new();
+        for &(fracture, part) in &fractures {
+            let Some((closest, _)) = closest_point(world, part, center) else {
+                continue;
+            };
+            if closest.distance(center) > watch
+                || !world.get(fracture).is_some_and(progressive::is_progressive)
+            {
+                continue;
+            }
+            let Some(state) = self.progressive_state(world, fracture) else {
+                continue;
+            };
+            let (balls, own) = state.support_balls(world);
+            let resting: Vec<usize> = balls
+                .into_iter()
+                .filter(|&(_, at, size)| holders.hold(at, size, &own))
+                .map(|(index, _, _)| index)
+                .collect();
+            if !resting.is_empty() {
+                watched.push((fracture, resting));
+            }
+        }
         let mut hit = 0;
         for (fracture, part) in fractures {
             let Some((closest, velocity)) = closest_point(world, part, center) else {
@@ -104,8 +140,53 @@ impl Physics {
             let push = (force * reach).min(body.mass() * MAX_PUSH_SPEED);
             body.apply_impulse(away * push, true);
         }
+        self.fall_unheld(world, center, watch, &mut watched);
         self.sync_from_world(world);
         hit
+    }
+
+    /// Lets go the supports in `watched` that rested on something and now
+    /// rest on nothing, again while anything falls (at most
+    /// [`FALL_PASSES`] times).
+    fn fall_unheld(
+        &mut self,
+        world: &mut World,
+        center: Vec3,
+        watch: f32,
+        watched: &mut [(InstanceId, Vec<usize>)],
+    ) {
+        for _ in 0..FALL_PASSES {
+            let holders = held::Holders::near(world, center, watch + WATCH_REACH);
+            let mut fell = false;
+            for (fracture, resting) in watched.iter_mut() {
+                let Some(state) = self.progressive.get_mut(fracture) else {
+                    continue;
+                };
+                let (balls, own) = state.support_balls(world);
+                let lost: Vec<usize> = resting
+                    .iter()
+                    .copied()
+                    .filter(|index| {
+                        balls
+                            .iter()
+                            .find(|(at, _, _)| at == index)
+                            .is_none_or(|&(_, at, size)| !holders.hold(at, size, &own))
+                    })
+                    .collect();
+                if lost.is_empty() {
+                    continue;
+                }
+                resting.retain(|index| !lost.contains(index));
+                let outcome = state.lose_supports(world, &lost);
+                if outcome.first_break {
+                    self.shattered.push(*fracture);
+                }
+                fell |= outcome.changed;
+            }
+            if !fell {
+                break;
+            }
+        }
     }
 }
 
