@@ -27,6 +27,7 @@ pub mod materials;
 pub mod mesh;
 pub mod noise;
 pub mod raycast;
+pub mod surfaces;
 pub mod tiles;
 pub mod volume;
 

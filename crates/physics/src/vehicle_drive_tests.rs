@@ -5,6 +5,7 @@ use axcenity_core::{ClassName, Material, Value, Vector3, World};
 
 use super::vehicle_tests::{Car, car, floor, part, rotate, run, set, speed, vector};
 use super::*;
+use crate::vehicles::{SNOW_GRIP, WET_GRIP, weather_grip};
 
 fn number(world: &World, id: axcenity_core::InstanceId, name: &str) -> f64 {
     world
@@ -215,9 +216,28 @@ fn anti_roll_bars_keep_the_car_flatter_in_a_turn() {
 
 /// How far the Car brakes from full speed after 2 seconds on `material`.
 fn braking_distance(material: Material) -> f32 {
+    braking_distance_in(material, None, |_| {})
+}
+
+/// [`braking_distance`] with brakes of `strength` (the preset's when
+/// None), in a world `weather` sets up.
+fn braking_distance_in(
+    material: Material,
+    strength: Option<f64>,
+    weather: impl FnOnce(&mut World),
+) -> f32 {
     let mut world = World::new();
+    weather(&mut world);
     let mut physics = Physics::new();
     let car = driven_car(&mut world, &mut physics, "Car");
+    if let Some(strength) = strength {
+        set(
+            &mut world,
+            car.seat,
+            "BrakeStrength",
+            Value::Number(strength),
+        );
+    }
     let ground = part(
         &mut world,
         Vector3::new(0.0, -0.5, -300.0),
@@ -252,6 +272,76 @@ fn a_car_on_ice_brakes_at_least_three_times_further_than_on_concrete() {
     let ice = braking_distance(Material::Ice);
     assert!(concrete > 1.0, "{concrete}");
     assert!(ice > concrete * 3.0, "ice {ice}, concrete {concrete}");
+}
+
+/// A Weather with nothing falling and `name` (Wetness, SnowCover) at 1.
+fn weather(name: &'static str) -> impl FnOnce(&mut World) {
+    move |world: &mut World| {
+        let weather = world.create(ClassName::Weather).unwrap();
+        world.set_parent(weather, Some(world.lighting())).unwrap();
+        set(
+            world,
+            weather,
+            "Precipitation",
+            Value::EnumItem(axcenity_core::EnumItem {
+                enum_name: "Precipitation".into(),
+                item: "None".into(),
+            }),
+        );
+        set(world, weather, "TransitionTime", Value::Number(0.0));
+        set(world, weather, name, Value::Number(1.0));
+    }
+}
+
+#[test]
+fn a_wet_road_and_lying_snow_take_grip_away_but_not_under_a_roof() {
+    // Brakes that would stop the car well inside its dry grip...
+    let gentle = |weather: Box<dyn FnOnce(&mut World)>| {
+        braking_distance_in(Material::Concrete, None, weather)
+    };
+    let (dry, wet) = (
+        gentle(Box::new(|_: &mut World| {})),
+        gentle(Box::new(weather("Wetness"))),
+    );
+    assert!(
+        (wet - dry).abs() < dry * 0.1,
+        "gentle: wet {wet}, dry {dry}"
+    );
+    // ...and as hard as the tyres let them.
+    let hard = |weather: Box<dyn FnOnce(&mut World)>| {
+        braking_distance_in(Material::Concrete, Some(800.0), weather)
+    };
+    let dry = hard(Box::new(|_: &mut World| {}));
+    let wet = hard(Box::new(weather("Wetness")));
+    let snowed = hard(Box::new(weather("SnowCover")));
+    // About 1.2 and 2.4 times as far as dry (a real car with ABS: about
+    // 1.3 and 3).
+    assert!(wet > dry * 1.12, "wet {wet}, dry {dry}");
+    assert!(snowed > wet * 1.8, "snow {snowed}, wet {wet}");
+    // Under a long roof the road is dry.
+    let roofed = hard(Box::new(|world: &mut World| {
+        weather("SnowCover")(world);
+        part(
+            world,
+            Vector3::new(0.0, 20.0, -300.0),
+            Vector3::new(40.0, 1.0, 640.0),
+            true,
+        );
+    }));
+    assert!(
+        (roofed - dry).abs() < dry * 0.05,
+        "roofed {roofed}, dry {dry}"
+    );
+}
+
+#[test]
+fn the_weathers_grip_is_the_worse_of_wet_and_snow() {
+    assert_eq!(weather_grip(0.0, 0.0), 1.0);
+    assert!((weather_grip(1.0, 0.0) - WET_GRIP).abs() < 1e-6);
+    assert!((weather_grip(1.0, 1.0) - SNOW_GRIP).abs() < 1e-6);
+    assert!((weather_grip(0.5, 0.0) - (1.0 + WET_GRIP) / 2.0).abs() < 1e-6);
+    // Half a cover of snow on a soaked road: the snow's the worse.
+    assert!((weather_grip(1.0, 0.5) - (1.0 + SNOW_GRIP) / 2.0).abs() < 1e-6);
 }
 
 #[test]

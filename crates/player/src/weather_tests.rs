@@ -206,6 +206,7 @@ fn step_against_the_world(particles: &mut Particles, world: &World, assets: &Ass
                     position: hit.position,
                     normal: hit.normal,
                     plant: hit.plant,
+                    part: Some(hit.instance),
                 })
             })
             .collect()
