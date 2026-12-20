@@ -172,3 +172,21 @@ fn wheels_throw_nothing_while_a_world_is_edited() {
     particles.set_splashes(false);
     assert_eq!(particles.count(), 0);
 }
+
+#[test]
+fn a_wheel_racing_over_sand_raises_a_thick_tall_cloud() {
+    // Seen on the showcase's round 5 shoot: a truck at 35 to 40 units a
+    // second off the Desert road threw up only a thin pale haze.
+    let (mut world, wheel, ground) = road(Material::Sand, 0.0, 0.0);
+    let particles = roll(&mut world, wheel, ground, 38.0, 90);
+    let sprites: Vec<_> = particles.wheels.sprites().collect();
+    // How much of a view it fills: each puff's area times how solid it is.
+    let cover: f32 = sprites.iter().map(|s| s.size * s.size * s.opacity).sum();
+    let top = sprites
+        .iter()
+        .map(|s| s.position.y + s.size / 2.0)
+        .fold(0.0, f32::max);
+    // Before 2026-12-20: cover about 30, top about 3.4 units.
+    assert!(cover > 150.0, "a thick cloud: {cover}");
+    assert!(top > 5.0, "taller than the wheel throws it now: {top}");
+}
