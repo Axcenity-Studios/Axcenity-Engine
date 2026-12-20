@@ -64,7 +64,7 @@ Frame steps (from [Frame schedule](Frame-Schedule.md)): `physics.hold` (network-
 
 ## Interpolation (G3)
 
-Above 60 fps most frames run no step. Before a frame's last step, physics remembers each awake dynamic body's pose; `Physics::blends` then lists a `Blend` for every part that moved, worked out only when a host that draws asks (`physics/src/blend.rs`, PR #110). The draw list places those parts at `Physics::blend_alpha` between the two poses (`Sim::blends`); the World itself keeps the stepped values, so scripts and replication are unaffected.
+Above 60 fps most frames run no step. Before a frame's last step, physics remembers each awake dynamic body's pose; `Physics::blends` then lists a `Blend` for every part that moved, worked out only when a host that draws asks (`physics/src/blend.rs`, PR #110). The draw list places those parts at `Physics::blend_alpha` between the two poses (`Sim::blends`); the World itself keeps the stepped values, so scripts and replication are unaffected. Everything moving is blended, what the camera follows too: hosts move the following camera by the followed body's drawn offset (`Sim::camera_draw_offset`, 2026-12-20), where before the followed body was drawn stepped and the world went past a driver in 60 Hz jumps.
 
 ## Solver settings
 

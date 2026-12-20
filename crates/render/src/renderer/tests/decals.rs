@@ -73,6 +73,7 @@ fn facing_up(center: Vec3, size: Vec3) -> Decal {
         opacity: 1.0,
         fade_angle: 90.0,
         ignore_characters: true,
+        only_on_snow: false,
     }
 }
 
@@ -461,4 +462,54 @@ fn a_decal_shows_with_the_camera_inside_its_box() {
         let seen = pixel(&pixels, x, y);
         assert!(seen.iter().all(|&c| c > 150), "({x}, {y}): {seen:?}");
     }
+}
+
+/// A dark decal that shows only on snow is slush pressed into the snow:
+/// darker than the snow there without it while snow lies, and gone with no
+/// snow, where the floor is as bare as with no decal (`OnlyOnSnow`).
+#[test]
+fn a_decal_only_on_snow_is_slush_in_the_snow_and_gone_without_it() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let floor = DrawItem {
+        shape: Shape::Block,
+        transform: Mat4::from_scale_rotation_translation(
+            Vec3::new(40.0, 1.0, 40.0),
+            glam::Quat::IDENTITY,
+            Vec3::new(0.0, -0.5, 0.0),
+        ),
+        material: Material {
+            base_color: [0.3, 0.3, 0.3],
+            ..Material::default()
+        },
+        ..big_block()
+    };
+    let mut decal = facing_up(Vec3::ZERO, Vec3::new(8.0, 8.0, 2.0));
+    decal.color = [0.08, 0.08, 0.09];
+    decal.only_on_snow = true;
+    let mut renderer = renderer(&device, &queue, Quality::High);
+    let mut seen = |snow: f32, decals: Vec<Decal>| {
+        let mut list = lit_list(vec![floor.clone()], Vec3::new(0.0, 12.0, -0.01), Vec3::ZERO);
+        list.decals = decals;
+        list.weather = crate::Weather {
+            snow,
+            snow_thickness: 0.5,
+            ..crate::Weather::default()
+        };
+        renderer.render(&list).unwrap();
+        let middle = pixel(&renderer.read_pixels(), SIZE / 2, SIZE / 2);
+        middle.iter().map(|&c| u32::from(c)).sum::<u32>()
+    };
+    let (slush, snow) = (seen(1.0, vec![decal.clone()]), seen(1.0, Vec::new()));
+    assert!(
+        snow > slush + 120,
+        "slush darker than the snow without it: {slush} against {snow}"
+    );
+    let (with, bare) = (seen(0.0, vec![decal]), seen(0.0, Vec::new()));
+    assert!(
+        with.abs_diff(bare) <= 3,
+        "no snow, no slush: {with} with the decal, {bare} without"
+    );
 }

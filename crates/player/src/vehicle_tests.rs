@@ -91,7 +91,7 @@ fn hello_vehicle_drives_the_empty_auto_car_from_lua_and_the_red_car_waits() {
 }
 
 #[test]
-fn walking_into_the_red_cars_seat_drives_it_up_the_ramp_and_jump_gets_out_where_it_stopped() {
+fn walking_into_the_red_cars_seat_drives_it_up_the_ramp_and_interact_gets_out_where_it_stopped() {
     let mut game = Game::start();
     let controller = game.find(&["Character", "ThirdPersonController"]);
     game.frames(30, MoveInput::default());
@@ -152,13 +152,14 @@ fn walking_into_the_red_cars_seat_drives_it_up_the_ramp_and_jump_gets_out_where_
     let v = game.vector(&chassis, "AssemblyLinearVelocity");
     assert!(v.x.hypot(v.z) < 1.0, "{v:?}");
 
-    // Jump gets out; the car stays where it stopped, and the camera is
-    // the character's again.
-    let jump = MoveInput {
-        jump: true,
+    // Interact gets out (Jump is the hand brake in a VehicleSeat since
+    // 2026-12-15); the car stays where it stopped, and the camera is the
+    // character's again.
+    let get_out = MoveInput {
+        interact: true,
         ..MoveInput::default()
     };
-    game.frame(jump);
+    game.frame(get_out);
     assert!(!game.characters.is_seated(controller));
     let stopped = game.vector(&chassis, "Position");
     game.frames(120, MoveInput::default());

@@ -39,7 +39,7 @@ use axcenity_anim::Animators;
 use axcenity_assets::Assets;
 use axcenity_character::Controllers;
 use axcenity_core::memory::{MemoryBreakdown, MemoryUse};
-use axcenity_core::{ClassName, World};
+use axcenity_core::{ClassName, Vector3, World};
 use axcenity_nav::Agents;
 use axcenity_physics::Physics;
 use axcenity_script::ScriptRuntime;
@@ -164,32 +164,63 @@ impl Sim {
     }
 
     /// The moving parts to draw between physics steps this frame (roadmap
-    /// G3), as far along as [`Physics::blend_alpha`] says. What the camera
-    /// follows is left out, with all that's welded to it: the player's
-    /// character (and the car it sits in) and a Follow or Track camera's
-    /// subject. Drawn blended under a camera that follows the stepped
-    /// part, they would shake on screen.
+    /// G3), as far along as [`Physics::blend_alpha`] says: all of them,
+    /// what the camera follows too. Hosts move the camera that follows
+    /// something by as much as it's drawn from where it's stepped
+    /// ([`camera_draw_offset`](Self::camera_draw_offset)), so it stays put
+    /// on screen and the world moves past it smoothly. (Until 2026-12-20
+    /// the followed body, and the car the player sat in, were drawn at
+    /// their stepped poses under a camera on the stepped values, so the
+    /// world went past in 60 Hz jumps: a frame that ran two steps or none
+    /// showed as a stutter, which Paul saw driving the Desert truck.)
     pub fn blends(&self) -> Vec<axcenity_physics::Blend> {
+        self.physics.blends(&[])
+    }
+
+    /// How far the camera's subject is drawn from where physics left it
+    /// this frame (drawn minus stepped, in units): the player's character
+    /// (and the car it sits in) under the host's own camera, or a Follow or
+    /// Track camera's subject. Zero when it isn't moving between steps,
+    /// or nothing is followed (a Scriptable camera, the fly camera). Add it
+    /// to the camera that follows it before drawing.
+    pub fn camera_draw_offset(&self) -> Vector3 {
         let world = &self.world;
-        let mut followed = Vec::new();
-        if let Some(character) = self.characters.stepped_character(world) {
-            followed.extend(axcenity_character::body_parts(world, character));
-        }
-        if let Some(subject) = self.scripts.camera_followed()
-            && let Some(instance) = world.get(subject)
-        {
-            // A controller or agent moves its parent's body.
-            let class = instance.class();
-            let holder = if class.is_character_controller() || class == ClassName::NavigationAgent {
-                instance.parent()
-            } else {
-                Some(subject)
-            };
-            if let Some(holder) = holder {
-                followed.extend(axcenity_character::body_parts(world, holder));
-            }
-        }
-        self.physics.blends(&followed)
+        let followed = if self.scripts.camera_scripted() {
+            // Only a Follow or Track camera follows; a Scriptable one is
+            // wherever its script put it.
+            self.scripts.camera_followed().and_then(|subject| {
+                let instance = world.get(subject)?;
+                // A controller or agent moves its parent's body.
+                let class = instance.class();
+                if class.is_character_controller() || class == ClassName::NavigationAgent {
+                    instance.parent()
+                } else {
+                    Some(subject)
+                }
+            })
+        } else {
+            self.characters.stepped_character(world)
+        };
+        followed
+            .map(|holder| axcenity_character::body_parts(world, holder))
+            .and_then(|parts| {
+                parts
+                    .iter()
+                    .find_map(|&part| self.physics.drawn_offset(part))
+            })
+            .unwrap_or_default()
+    }
+
+    /// Where the player's character stands as it's drawn this frame: its
+    /// [`Standing`](axcenity_character::Standing) moved by
+    /// [`camera_draw_offset`](Self::camera_draw_offset), for a headset's
+    /// eyes, so a wearer driving a car sees it hold still around them.
+    pub fn drawn_standing(&self) -> Option<axcenity_character::Standing> {
+        let mut standing = self.characters.standing(&self.world)?;
+        let by = self.camera_draw_offset();
+        let feet = standing.feet;
+        standing.feet = Vector3::new(feet.x + by.x, feet.y + by.y, feet.z + by.z);
+        Some(standing)
     }
 
     /// True while a script is stopped at a breakpoint (editor Play only).

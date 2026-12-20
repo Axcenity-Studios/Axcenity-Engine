@@ -43,6 +43,13 @@ impl Session {
         self.sim.characters.standing(&self.sim.world)
     }
 
+    /// [`wearer_standing`](Self::wearer_standing) where it's drawn this
+    /// frame (`Sim::drawn_standing`), for the headset's eyes.
+    pub fn drawn_wearer_standing(&self) -> Option<Standing> {
+        self.wearer_standing()?;
+        self.sim.drawn_standing()
+    }
+
     /// The draw ids of the wearer's own body, which they don't see.
     pub fn wearer_parts(&self) -> HashSet<u64> {
         let world = &self.sim.world;

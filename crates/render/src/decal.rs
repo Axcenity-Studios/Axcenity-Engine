@@ -33,6 +33,10 @@ pub struct Decal {
     pub fade_angle: f32,
     /// Leaves characters' items ([`DecalRole::Character`]) bare.
     pub ignore_characters: bool,
+    /// Shows only where snow lies, by how much lies there, as slush pressed
+    /// into it: its picture's color in place of the snow's, wet and
+    /// smoother, on the snow's own shape (tyre ruts, a trodden path).
+    pub only_on_snow: bool,
 }
 
 impl Decal {
@@ -134,6 +138,7 @@ mod tests {
             opacity: 1.0,
             fade_angle: 60.0,
             ignore_characters: true,
+            only_on_snow: false,
         };
         let (center, radius) = decal.sphere();
         assert_eq!(center, Vec3::new(5.0, 0.0, -3.0));
