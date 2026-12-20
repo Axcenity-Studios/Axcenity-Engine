@@ -149,6 +149,21 @@ pub trait GameSystem: Any {
         Ok(())
     }
 
+    /// Where `class.key` on `id` is kept, when the system keeps it: the
+    /// Instance and property whose changes fire
+    /// `id:GetPropertyChangedSignal(key)` (a Humanoid's `Health` is its
+    /// Health's `Health`). `None` when it isn't the system's. The World is
+    /// lent.
+    fn field_signal(
+        &self,
+        _lua: &Lua,
+        _id: InstanceId,
+        _class: ClassName,
+        _key: &str,
+    ) -> Option<mlua::Result<(InstanceId, &'static str)>> {
+        None
+    }
+
     /// A player asked to activate `target` (`MessageKind::Activate`, from
     /// this device or another), for the server to serve.
     fn activation_requested(&self, _target: InstanceId, _player: InstanceId) {}

@@ -19,6 +19,12 @@
 //! is the first one of the loaded scene, so the picture doesn't start too
 //! dark and ease into the light for seconds.
 //!
+//! Local exposure (`Lighting.LocalExposure`) evens out the picture's bright
+//! and dark areas on top: the same samples go into a coarse bilateral grid
+//! (`auto_exposure.wgsl`'s `cs_grid`), made, blurred and turned into stops
+//! on the GPU in the same frame, and the composite pass moves each pixel by
+//! its place's and brightness's stops ([`LOCAL_GRID`]).
+//!
 //! A device without compute shaders (WebGL 2) keeps the manual exposure.
 
 use std::borrow::Cow;
@@ -28,6 +34,10 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use bytemuck::{Pod, Zeroable};
 
 use crate::AutoExposure as Settings;
+
+/// Local exposure's stops, as the composite pass reads them
+/// (`GradingPass`'s grid).
+pub(super) const LOCAL_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
 /// The scene brightness (its mean log2, as metered) that automatic
 /// exposure makes neither brighter nor darker: what the Ground and
@@ -45,6 +55,11 @@ const DARKEST: f32 = 0.10;
 const BRIGHTEST: f32 = 0.05;
 /// Pixels between samples: about 57,000 samples at 2560 × 1440.
 const STEP: u32 = 8;
+/// Local exposure's grid (`auto_exposure.wgsl`): places across and down
+/// the picture, and brightness levels over the histogram's range.
+pub(super) const LOCAL_GRID: [u32; 3] = [32, 18, 10];
+/// The most stops local exposure moves a pixel either way.
+const LOCAL_MOST_STOPS: f32 = 4.0;
 /// A change of exposure smaller than this, in stops, is done adapting.
 const SETTLED_STOPS: f32 = 0.02;
 /// The longest step of time one frame eases by, in seconds, so a hitch
@@ -57,6 +72,7 @@ const LONGEST_STEP: f32 = 0.25;
 struct MeterUniform {
     size: [u32; 4],
     range: [f32; 4],
+    local: [f32; 4],
 }
 
 const IDLE: u8 = 0;
@@ -78,6 +94,9 @@ pub(super) struct AutoExposureMeter {
     uniform: wgpu::Buffer,
     histogram: wgpu::Buffer,
     result: wgpu::Buffer,
+    grid_pipeline: wgpu::ComputePipeline,
+    /// Local exposure's grid of sums and counts.
+    grid: wgpu::Buffer,
     readbacks: Vec<Readback>,
     /// The readback the frame being recorded copies into, if one was free.
     copying: Option<usize>,
@@ -161,6 +180,17 @@ impl AutoExposureMeter {
                 },
                 storage(2),
                 storage(3),
+                storage(4),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 5,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::StorageTexture {
+                        access: wgpu::StorageTextureAccess::WriteOnly,
+                        format: LOCAL_FORMAT,
+                        view_dimension: wgpu::TextureViewDimension::D3,
+                    },
+                    count: None,
+                },
             ],
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -200,6 +230,12 @@ impl AutoExposureMeter {
         Self {
             histogram_pipeline: pipeline("cs_histogram"),
             reduce_pipeline: pipeline("cs_reduce"),
+            grid_pipeline: pipeline("cs_grid"),
+            grid: buffer(
+                "local exposure grid",
+                u64::from(LOCAL_GRID[0] * LOCAL_GRID[1] * LOCAL_GRID[2]) * 8,
+                wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+            ),
             layout,
             uniform: buffer(
                 "automatic exposure",
@@ -322,7 +358,10 @@ impl AutoExposureMeter {
     }
 
     /// Records the metering of `scene` (the drawn scene before exposure,
-    /// `size` pixels) and its copy to a free readback.
+    /// `size` pixels) and, if `read_back`, its copy to a free readback.
+    /// With `local` above 0 (`LocalExposure`) it also writes local
+    /// exposure's stops into `grid` for this frame's composite pass.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn record(
         &mut self,
         device: &wgpu::Device,
@@ -330,20 +369,37 @@ impl AutoExposureMeter {
         encoder: &mut wgpu::CommandEncoder,
         scene: &wgpu::TextureView,
         size: (u32, u32),
+        (grid, local): (&wgpu::TextureView, f32),
+        read_back: bool,
     ) {
         let frame = self.frame;
-        self.frame += 1;
-        self.copying = self
-            .readbacks
-            .iter()
-            .position(|readback| readback.state.load(Ordering::Acquire) == IDLE);
-        let Some(index) = self.copying else {
-            // Every readback is still on its way: this frame isn't metered.
-            return;
+        if read_back {
+            self.frame += 1;
+            self.copying = self
+                .readbacks
+                .iter()
+                .position(|readback| readback.state.load(Ordering::Acquire) == IDLE);
+        }
+        let index = self.copying.filter(|_| read_back);
+        let local = if local.is_finite() {
+            local.clamp(0.0, 1.0)
+        } else {
+            0.0
         };
+        if index.is_none() && local <= 0.0 {
+            // Every readback is still on its way (or none is wanted), and
+            // nothing else needs the metering: this frame isn't metered.
+            return;
+        }
         let uniform = MeterUniform {
             size: [size.0, size.1, STEP, 0],
             range: [LOWEST_LOG2, BINS as f32 / SPAN_STOPS, DARKEST, BRIGHTEST],
+            local: [
+                local,
+                if local > 0.0 { 1.0 } else { 0.0 },
+                LOCAL_MOST_STOPS,
+                0.0,
+            ],
         };
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -366,8 +422,19 @@ impl AutoExposureMeter {
                     binding: 3,
                     resource: self.result.as_entire_binding(),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: self.grid.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::TextureView(grid),
+                },
             ],
         });
+        if local > 0.0 {
+            encoder.clear_buffer(&self.grid, 0, None);
+        }
         {
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some("automatic exposure"),
@@ -379,9 +446,19 @@ impl AutoExposureMeter {
             pass.dispatch_workgroups(samples.0.div_ceil(16), samples.1.div_ceil(16), 1);
             pass.set_pipeline(&self.reduce_pipeline);
             pass.dispatch_workgroups(1, 1, 1);
+            if local > 0.0 {
+                pass.set_pipeline(&self.grid_pipeline);
+                pass.dispatch_workgroups(
+                    LOCAL_GRID[0].div_ceil(8),
+                    LOCAL_GRID[1].div_ceil(8),
+                    LOCAL_GRID[2].div_ceil(4),
+                );
+            }
         }
-        encoder.copy_buffer_to_buffer(&self.result, 0, &self.readbacks[index].buffer, 0, 16);
-        self.readbacks[index].frame = frame;
+        if let Some(index) = index {
+            encoder.copy_buffer_to_buffer(&self.result, 0, &self.readbacks[index].buffer, 0, 16);
+            self.readbacks[index].frame = frame;
+        }
     }
 
     /// Asks to read the metering of the frame just submitted, once the GPU

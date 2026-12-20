@@ -211,6 +211,63 @@ fn paint_blends_toward_a_layer_keeps_locked_ones_and_erases_back_to_auto() {
     }
 }
 
+/// The highest ground after a `seconds` stroke of `brush` at 60 frames a
+/// second, from x = -20 to 20 across a 512 × 512 terrain 128 units tall
+/// whose ground starts a quarter of the way up (as Create terrain makes
+/// it), stamping again every 0.05 s held still (as the editor does).
+fn top_after_a_stroke(brush: &Brush, seconds: f32) -> f32 {
+    let mut data = TerrainData::flat(257, 257, 0.25).unwrap();
+    let placement = Placement {
+        position: Vec3::ZERO,
+        size: Vec3::new(512.0, 128.0, 512.0),
+    };
+    let mut stroke = Stroke::new();
+    let frames = (seconds * 60.0) as usize;
+    for frame in 0..=frames {
+        let x = -20.0 + 40.0 * frame as f32 / frames as f32;
+        let at = Vec3::new(x, 0.0, 0.0);
+        for center in stroke.advance(at, brush.spacing_studs(), 1.0 / 60.0, Some(0.05)) {
+            apply(&mut data, &placement, brush, &Operation::Raise, center);
+        }
+    }
+    (-20..=20)
+        .map(|x| height_at(&data, &placement, x as f32, 0.0))
+        .fold(f32::MIN, f32::max)
+}
+
+#[test]
+fn a_two_second_stroke_of_a_big_brush_makes_a_hill_not_a_plateau_at_the_top() {
+    // The round 5 shoot: Size 90 at the default strength went from the
+    // ground (32) to the top (128) in one slow 2 s drag.
+    let big = Brush {
+        radius: 90.0,
+        ..Brush::default()
+    };
+    let rise = top_after_a_stroke(&big, 2.0) - 32.0;
+    assert!((3.0..20.0).contains(&rise), "{rise}");
+    // A small brush still raises the ground, more gently.
+    let small = top_after_a_stroke(&Brush::default(), 2.0) - 32.0;
+    assert!((1.0..rise).contains(&small), "{small}");
+}
+
+#[test]
+fn a_slow_drag_stamps_as_often_as_holding_still_not_more() {
+    let count = |step: f32| {
+        let mut stroke = Stroke::new();
+        (0..60)
+            .map(|frame| {
+                let at = Vec3::new(frame as f32 * step, 0.0, 0.0);
+                stroke.advance(at, 3.0, 1.0 / 60.0, Some(0.05)).len()
+            })
+            .sum::<usize>()
+    };
+    let held = count(0.0);
+    // 0.1 units a frame: a stamp every 3 units would be 2 in the second.
+    let slow = count(0.1);
+    assert!((14..=21).contains(&held), "{held}");
+    assert!(slow <= held, "{slow} > {held}");
+}
+
 #[test]
 fn stamps_are_spaced_evenly_however_fast_the_mouse_moves() {
     let mut stroke = Stroke::new();

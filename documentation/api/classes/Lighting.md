@@ -182,6 +182,14 @@ Lighting.ExposureDarkKeep: number
 
 With AutoExposure on: the share of a dark scene's darkness it keeps, 0 to 1. 0 (the default) brightens every dark scene to the same level; 0.5 brightens a scene two stops too dark by one, so rooms and deep forest stay darker than the open street.
 
+#### LocalExposure
+
+```luau
+Lighting.LocalExposure: number
+```
+
+With AutoExposure on: how much of the gap between the picture's bright and dark areas it evens out, 0 to 1, as an eye or a camera's local tone mapping does. 0 (the default) exposes the whole picture alike; 0.5 brings an area four stops brighter than the picture's mean two stops down and one four stops darker two stops up, each keeping its own detail, so bright snow beside a dark wood at night shows both.
+
 #### ToneMapping
 
 ```luau

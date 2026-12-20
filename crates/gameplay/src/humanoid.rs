@@ -247,8 +247,13 @@ fn humanoid_in(world: &World, holder: InstanceId) -> Option<InstanceId> {
     child_where(world, holder, |class| class == ClassName::Humanoid)
 }
 
-/// The piece and its property that the Humanoid property `key` is.
-fn field(lua: &Lua, humanoid: InstanceId, key: &str) -> mlua::Result<(InstanceId, &'static str)> {
+/// The piece and its property that the Humanoid property `key` is (made
+/// in the character if it has none).
+pub(crate) fn field(
+    lua: &Lua,
+    humanoid: InstanceId,
+    key: &str,
+) -> mlua::Result<(InstanceId, &'static str)> {
     let mut world = world_mut(lua)?;
     world.get(humanoid).ok_or_else(destroyed)?;
     let pieces = ensure_pieces(&mut world, humanoid).ok_or_else(|| {

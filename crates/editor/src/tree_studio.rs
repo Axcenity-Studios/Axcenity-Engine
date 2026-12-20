@@ -94,6 +94,12 @@ impl TreeDocument {
         }
     }
 
+    /// Its recipe's file name without `.axtree`, such as "Oak".
+    pub fn name(&self) -> String {
+        let file = self.path.rsplit('/').next().unwrap_or(&self.path);
+        file.strip_suffix(".axtree").unwrap_or(file).to_owned()
+    }
+
     pub fn unsaved(&self) -> bool {
         self.forced_unsaved || self.recipe != self.saved
     }
@@ -1211,6 +1217,12 @@ fn group<T>(
             .color(palette.text_weak),
     );
     ui.add_space(2.0);
+    // Sliders as wide as the panel lets them (Height's 1 to 120 units in
+    // 100 points was a unit or more a pixel).
+    let wide = responsive::form_slider_width(ui.available_width());
+    if wide > ui.spacing().slider_width {
+        ui.spacing_mut().slider_width = wide;
+    }
     responsive::form(ui, ("tree group", about), |ui| main(ui, data));
     egui::CollapsingHeader::new(
         egui::RichText::new("More")

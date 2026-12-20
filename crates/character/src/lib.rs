@@ -1372,6 +1372,7 @@ pub fn foot_ground(
         position: hit.position,
         normal: hit.normal,
         distance: hit.distance,
+        part: Some(hit.instance),
     })
 }
 

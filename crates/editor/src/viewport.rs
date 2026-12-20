@@ -818,7 +818,7 @@ pub struct Viewport {
     terrain_stroke: bool,
     /// The selected Fracture's pieces and connections (AP3d), kept while
     /// its part doesn't change.
-    fracture_view: crate::fracture_view::FractureView,
+    fracture_view: std::collections::BTreeMap<InstanceId, crate::fracture_view::FractureView>,
     /// The left button went down over the viewport for a plugin and is held.
     plugin_press: bool,
     /// Terrains' chunk meshes and weights, kept between frames, and the
@@ -1649,6 +1649,13 @@ impl Viewport {
             &lights,
         );
         let modifiers = ui.input(|input| input.modifiers);
+        // A stroke ends with its brush: one left running (its tool put down
+        // or Play started before the button came up) would keep
+        // `is_dragging` true, and Insert, Delete and the rest would do
+        // nothing.
+        if brush.is_none() {
+            self.terrain_stroke = false;
+        }
         let terrain = brush.map(|brush| self.terrain_input(ui, &response, &screen, world, brush));
         let clicked = match drag.grabbed {
             Some(part) => Some(Clicked {
@@ -1917,11 +1924,21 @@ impl Viewport {
             selection,
             overlays.constraints,
         );
-        if !game_playing
-            && let Some(fracture) = crate::fracture_view::shown(world, selection)
-            && let Some(view) = self.fracture_view.connections(world, assets, fracture)
-        {
-            crate::fracture_view::paint(&ui.painter_at(rect), &screen, view);
+        if !game_playing {
+            // Every Fracture in the selection, so a Model just made
+            // breakable shows its pieces without picking a part.
+            let fractures = crate::fracture_view::all_shown(world, selection);
+            self.fracture_view.retain(|id, _| fractures.contains(id));
+            for fracture in fractures {
+                if let Some(view) = self
+                    .fracture_view
+                    .entry(fracture)
+                    .or_default()
+                    .connections(world, assets, fracture)
+                {
+                    crate::fracture_view::paint(&ui.painter_at(rect), &screen, view);
+                }
+            }
         }
         if tool.is_some() {
             let adding = self

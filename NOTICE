@@ -14,13 +14,683 @@ Apache-2.0) are copies of those crates.io releases with small changes. Each
 change is marked AXCENITY PATCH in the code and described in
 vendor/README.md; each copy keeps its own license.
 
-Third-party sample assets
--------------------------
-crates/samples/projects/pbr/assets/models/DamagedHelmet/DamagedHelmet.glb is
-"Damaged Helmet" by theblueturtle_ (Cesare Ferronato), from the Khronos
-glTF-Sample-Models repository, licensed under Creative Commons
-Attribution 4.0 International (CC BY 4.0).
-https://creativecommons.org/licenses/by/4.0/
+Third-party assets
+==================
+Every model, texture, sound, animation and font that comes with Axcenity
+Engine (built into its programs, in the editor packages' character library
+or in the sample projects) and wasn't made for it from scratch: its author,
+licence, source and files. CC0 asks for no credit; it is given all the same,
+with thanks. scripts/asset-credits.py writes this part from the assets' own
+records: don't edit it by hand.
+
+Fonts
+-----
+Built into the editor and the player (the editor's interface and code fonts,
+and the fonts game UI can use; assets/fonts/README.md). Each is licensed
+under the SIL Open Font License, Version 1.1, whose full text is at the end
+of this list; each file also carries its copyright and licence in its own
+metadata.
+
+- Axcenity Sans (assets/fonts/axcenity-sans/): the engine's own typeface,
+  built from Inter by scripts/fonts/axcenity-sans/build.py. Copyright 2016
+  The Inter Project Authors (https://github.com/rsms/inter); Copyright 2026
+  The Axcenity Sans Project Authors
+  (https://github.com/Axcenity-Studios/Axcenity-Engine). Licence:
+  assets/fonts/axcenity-sans/OFL.txt.
+
+- Bangers (Bangers-Regular.ttf in assets/fonts/). Copyright 2010 The Bangers
+  Project Authors (https://github.com/googlefonts/bangers). Source:
+  https://github.com/google/fonts/tree/main/ofl/bangers. Licence:
+  assets/fonts/Bangers-OFL.txt.
+
+- Bebas Neue (BebasNeue-Regular.ttf in assets/fonts/). Copyright © 2010 by
+  Dharma Type. Source:
+  https://github.com/google/fonts/tree/main/ofl/bebasneue. Licence:
+  assets/fonts/BebasNeue-OFL.txt.
+
+- Inter (Inter-Bold.ttf, Inter-BoldItalic.ttf, Inter-Italic.ttf,
+  Inter-Medium.ttf, Inter-Regular.ttf, Inter-SemiBold.ttf in assets/fonts/).
+  Copyright (c) 2016 The Inter Project Authors
+  (https://github.com/rsms/inter). Source: https://github.com/rsms/inter.
+  Licence: assets/fonts/Inter-OFL.txt.
+
+- JetBrains Mono (JetBrainsMono-Bold.ttf, JetBrainsMono-BoldItalic.ttf,
+  JetBrainsMono-Italic.ttf, JetBrainsMono-Regular.ttf in assets/fonts/).
+  Copyright 2020 The JetBrains Mono Project Authors
+  (https://github.com/JetBrains/JetBrainsMono). Source:
+  https://github.com/JetBrains/JetBrainsMono. Licence:
+  assets/fonts/JetBrainsMono-OFL.txt.
+
+- Lobster (Lobster-Regular.ttf in assets/fonts/). Copyright 2010 The Lobster
+  Project Authors (https://github.com/impallari/The-Lobster-Font), with
+  Reserved Font Name "Lobster". Source:
+  https://github.com/google/fonts/tree/main/ofl/lobster. Licence:
+  assets/fonts/Lobster-OFL.txt.
+
+- Lora (Lora-Italic-Variable.ttf, Lora-Variable.ttf in assets/fonts/).
+  Copyright 2011 The Lora Project Authors
+  (https://github.com/cyrealtype/Lora-Cyrillic), with Reserved Font Name
+  "Lora". Source: https://github.com/google/fonts/tree/main/ofl/lora.
+  Licence: assets/fonts/Lora-OFL.txt.
+
+- Montserrat (Montserrat-Bold.ttf, Montserrat-BoldItalic.ttf,
+  Montserrat-Italic.ttf, Montserrat-Regular.ttf, Montserrat-SemiBold.ttf in
+  assets/fonts/). Copyright 2024 The Montserrat.Git Project Authors
+  (https://github.com/JulietaUla/Montserrat.git). Source:
+  https://github.com/JulietaUla/Montserrat. Licence:
+  assets/fonts/Montserrat-OFL.txt.
+
+- Nunito (Nunito-Italic-Variable.ttf, Nunito-Variable.ttf in assets/fonts/).
+  Copyright 2014 The Nunito Project Authors
+  (https://github.com/googlefonts/nunito). Source:
+  https://github.com/google/fonts/tree/main/ofl/nunito. Licence:
+  assets/fonts/Nunito-OFL.txt.
+
+- Oswald (Oswald-Variable.ttf in assets/fonts/). Copyright 2016 The Oswald
+  Project Authors (https://github.com/googlefonts/OswaldFont). Source:
+  https://github.com/google/fonts/tree/main/ofl/oswald. Licence:
+  assets/fonts/Oswald-OFL.txt.
+
+- Plus Jakarta Sans (PlusJakartaSans-Bold.ttf in assets/fonts/). Copyright
+  2020 The Plus Jakarta Sans Project Authors
+  (https://github.com/tokotype/PlusJakartaSans). Source:
+  https://github.com/google/fonts/tree/main/ofl/plusjakartasans. Licence:
+  assets/fonts/PlusJakartaSans-OFL.txt.
+
+- Poppins (Poppins-Bold.ttf, Poppins-BoldItalic.ttf, Poppins-Italic.ttf,
+  Poppins-Regular.ttf in assets/fonts/). Copyright 2020 The Poppins Project
+  Authors (https://github.com/itfoundry/Poppins). Source:
+  https://github.com/google/fonts/tree/main/ofl/poppins. Licence:
+  assets/fonts/Poppins-OFL.txt.
+
+- Press Start 2P (PressStart2P-Regular.ttf in assets/fonts/). Copyright 2012
+  The Press Start 2P Project Authors (cody@zone38.net), with Reserved Font
+  Name "Press Start 2P". Source:
+  https://github.com/google/fonts/tree/main/ofl/pressstart2p. Licence:
+  assets/fonts/PressStart2P-OFL.txt.
+
+- Roboto (Roboto-Italic-Variable.ttf, Roboto-Variable.ttf in assets/fonts/).
+  Copyright 2011 The Roboto Project Authors
+  (https://github.com/googlefonts/roboto-classic). Source:
+  https://github.com/google/fonts/tree/main/ofl/roboto. Licence:
+  assets/fonts/Roboto-OFL.txt.
+
+Default sky
+-----------
+- assets/sky/partly-cloudy-sky.hdr (built into the editor and written into
+  new projects) is "Kloofendal 48d Partly Cloudy (Pure Sky)" by Greg Zaal
+  (original) and Jarod Guest (sky edits), from Poly Haven
+  (https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky), at 2K and
+  otherwise unchanged. Licence: CC0 1.0 Universal
+  (https://creativecommons.org/publicdomain/zero/1.0/).
+
+Prototype textures
+------------------
+- assets/textures/prototype/ (built into the editor's Material tool):
+  Prototype Textures 1.0 by Kenney (https://www.kenney.nl), unchanged: the
+  palettes Dark (13), Green (13), Light (13), Orange (13), Purple (13), Red
+  (13), texture_NN.png in each. Licence: CC0 1.0 Universal
+  (https://creativecommons.org/publicdomain/zero/1.0/).
+
+Tree textures
+-------------
+assets/trees/textures/ (built into the editor's Tree Studio and written into
+projects with their trees) are baked by bake.py from ambientCG's 4K scans by
+Lennart Demes (https://ambientcg.com): recoloured to measured albedo, cut
+into sprays, with ORM maps packed from them. Licence of every set: CC0 1.0
+Universal (https://creativecommons.org/publicdomain/zero/1.0/).
+- Oak bark: bark_oak_color.jpg, bark_oak_normal.jpg, bark_oak_orm.jpg, from
+  Bark001 (https://ambientcg.com/a/Bark001).
+- Pine bark: bark_pine_color.jpg, bark_pine_normal.jpg, bark_pine_orm.jpg,
+  from Bark014 (https://ambientcg.com/a/Bark014).
+- Birch bark (made pale and grey): bark_birch_color.jpg,
+  bark_birch_normal.jpg, bark_birch_orm.jpg, from Bark013
+  (https://ambientcg.com/a/Bark013).
+- Mossy bark: bark_mossy_color.jpg, bark_mossy_normal.jpg,
+  bark_mossy_orm.jpg, from Bark016 (https://ambientcg.com/a/Bark016).
+- Smooth bark: bark_smooth_color.jpg, bark_smooth_normal.jpg,
+  bark_smooth_orm.jpg, from Bark003 (https://ambientcg.com/a/Bark003).
+- Broad leaf sprays: leaves_broad_sprays.png,
+  leaves_broad_sprays_normal.jpg, leaves_broad_sprays_orm.jpg,
+  leaves_broad_sprays_paint.png, from LeafSet024
+  (https://ambientcg.com/a/LeafSet024).
+- Small leaf sprays: leaves_small_sprays.png,
+  leaves_small_sprays_normal.jpg, leaves_small_sprays_orm.jpg,
+  leaves_small_sprays_paint.png, from LeafSet024
+  (https://ambientcg.com/a/LeafSet024).
+- Willow leaf sprays (narrowed): leaves_willow_sprays.png,
+  leaves_willow_sprays_normal.jpg, leaves_willow_sprays_orm.jpg, from
+  LeafSet024 (https://ambientcg.com/a/LeafSet024).
+- Autumn oak leaf sprays: leaves_autumn_sprays.png,
+  leaves_autumn_sprays_normal.jpg, leaves_autumn_sprays_orm.jpg, from
+  LeafSet030 (https://ambientcg.com/a/LeafSet030).
+- Pine needles: needles_pine.png, needles_pine_normal.jpg,
+  needles_pine_orm.jpg, drawn for the engine.
+- Spruce sprays: needles_spruce.png, needles_spruce_normal.jpg,
+  needles_spruce_orm.jpg, needles_spruce_paint.png, drawn for the engine.
+
+Footstep sounds
+---------------
+assets/sounds/footsteps/ (built into the editor and the player, played as
+builtin:footsteps/...). Every file was trimmed of silence, mixed to mono
+44.1 kHz, matched in loudness, faded out over its last 15 ms and encoded as
+Ogg Vorbis (build.sh); assets/sounds/footsteps/sources.json has each one's
+mirror commit.
+
+- Kenney (kenney.nl), Impact Sounds 1.0
+  (https://kenney.nl/assets/impact-sounds). Licence: CC0 1.0
+  (https://creativecommons.org/publicdomain/zero/1.0/). Files:
+  concrete_01.ogg (Audio/footstep_concrete_000.ogg), concrete_02.ogg
+  (Audio/footstep_concrete_001.ogg), concrete_03.ogg
+  (Audio/footstep_concrete_002.ogg), concrete_04.ogg
+  (Audio/footstep_concrete_003.ogg), concrete_05.ogg
+  (Audio/footstep_concrete_004.ogg), fabric_01.ogg
+  (Audio/footstep_carpet_000.ogg), fabric_02.ogg
+  (Audio/footstep_carpet_001.ogg), fabric_03.ogg
+  (Audio/footstep_carpet_002.ogg), fabric_04.ogg
+  (Audio/footstep_carpet_003.ogg), fabric_05.ogg
+  (Audio/footstep_carpet_004.ogg), grass_01.ogg
+  (Audio/footstep_grass_000.ogg), grass_02.ogg
+  (Audio/footstep_grass_001.ogg), grass_03.ogg
+  (Audio/footstep_grass_002.ogg), grass_04.ogg
+  (Audio/footstep_grass_003.ogg), grass_05.ogg
+  (Audio/footstep_grass_004.ogg), snow_01.ogg (Audio/footstep_snow_000.ogg),
+  snow_02.ogg (Audio/footstep_snow_001.ogg), snow_03.ogg
+  (Audio/footstep_snow_002.ogg), snow_04.ogg (Audio/footstep_snow_003.ogg),
+  snow_05.ogg (Audio/footstep_snow_004.ogg), wood_01.ogg
+  (Audio/footstep_wood_000.ogg), wood_02.ogg (Audio/footstep_wood_001.ogg),
+  wood_03.ogg (Audio/footstep_wood_002.ogg), wood_04.ogg
+  (Audio/footstep_wood_003.ogg), wood_05.ogg (Audio/footstep_wood_004.ogg).
+
+- Kenney (kenney.nl), RPG Audio (https://kenney.nl/assets/rpg-audio).
+  Licence: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
+  Files: dirt_01.ogg (Audio/footstep00.ogg), dirt_02.ogg
+  (Audio/footstep01.ogg), dirt_03.ogg (Audio/footstep02.ogg), dirt_04.ogg
+  (Audio/footstep03.ogg), dirt_05.ogg (Audio/footstep04.ogg), dirt_06.ogg
+  (Audio/footstep05.ogg), dirt_07.ogg (Audio/footstep06.ogg), dirt_08.ogg
+  (Audio/footstep07.ogg), dirt_09.ogg (Audio/footstep08.ogg), dirt_10.ogg
+  (Audio/footstep09.ogg).
+
+- lolamadeus (Freesound), Freesound recording, as cut for Luanti's
+  minetest_game (https://freesound.org/people/lolamadeus/sounds/179341/).
+  Licence: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
+  Files: gravel_01.ogg (mods/default/sounds/default_gravel_dug.1.ogg),
+  gravel_02.ogg (mods/default/sounds/default_gravel_dug.2.ogg),
+  gravel_03.ogg (mods/default/sounds/default_gravel_dug.3.ogg),
+  gravel_04.ogg (mods/default/sounds/default_gravel_dig.1.ogg),
+  gravel_05.ogg (mods/default/sounds/default_gravel_dig.2.ogg).
+
+- mypantsfelldown (Freesound), Freesound recording, as cut for Luanti's
+  minetest_game
+  (https://freesound.org/people/mypantsfelldown/sounds/398937/). Licence:
+  CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). Files:
+  metal_01.ogg (mods/default/sounds/default_metal_footstep.1.ogg),
+  metal_02.ogg (mods/default/sounds/default_metal_footstep.2.ogg),
+  metal_03.ogg (mods/default/sounds/default_metal_footstep.3.ogg).
+
+- rubberduck (OpenGameArt), 25 CC0 mud SFX
+  (https://opengameart.org/content/cc0-audio-uploader-rubberduck). Licence:
+  CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). Files:
+  mud_01.ogg (mud_01.ogg), mud_02.ogg (mud_05.ogg), mud_03.ogg (mud_06.ogg),
+  mud_04.ogg (mud_08.ogg), mud_05.ogg (mud_09.ogg).
+
+- worthahep88 (Freesound), Freesound recording, as cut for Luanti's
+  minetest_game (https://freesound.org/people/worthahep88/sounds/319224/).
+  Licence: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
+  Files: sand_01.ogg (mods/default/sounds/default_sand_footstep.1.ogg),
+  sand_02.ogg (mods/default/sounds/default_sand_footstep.2.ogg), sand_03.ogg
+  (mods/default/sounds/default_sand_footstep.3.ogg).
+
+- Ryding (Freesound), Freesound recording, as cut for Luanti's minetest_game
+  (https://freesound.org/people/Ryding/sounds/94337/). Licence: CC0 1.0
+  (https://creativecommons.org/publicdomain/zero/1.0/). Files: snow_06.ogg
+  (mods/default/sounds/default_snow_footstep.1.ogg), snow_07.ogg
+  (mods/default/sounds/default_snow_footstep.2.ogg), snow_08.ogg
+  (mods/default/sounds/default_snow_footstep.3.ogg), snow_09.ogg
+  (mods/default/sounds/default_snow_footstep.4.ogg), snow_10.ogg
+  (mods/default/sounds/default_snow_footstep.5.ogg).
+
+- rubberduck (OpenGameArt), 40 CC0 water / splash / slime SFX
+  (https://opengameart.org/content/cc0-audio-uploader-rubberduck). Licence:
+  CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). Files:
+  splash_01.ogg (splash_06.ogg), splash_02.ogg (splash_09.ogg),
+  splash_03.ogg (splash_10.ogg), splash_04.ogg (splash_14.ogg),
+  splash_05.ogg (splash_15.ogg).
+
+- rubberduck (OpenGameArt), 100 CC0 SFX #2
+  (https://opengameart.org/content/100-cc0-sfx-2). Licence: CC0 1.0
+  (https://creativecommons.org/publicdomain/zero/1.0/). Files: wet_01.ogg
+  (sfx100v2_footstep_wet_01.ogg), wet_02.ogg (sfx100v2_footstep_wet_02.ogg),
+  wet_03.ogg (sfx100v2_footstep_wet_03.ogg), wood_06.ogg
+  (sfx100v2_footstep_wood_01.ogg), wood_07.ogg
+  (sfx100v2_footstep_wood_02.ogg), wood_08.ogg
+  (sfx100v2_footstep_wood_03.ogg), wood_09.ogg
+  (sfx100v2_footstep_wood_04.ogg).
+
+Human character (Character Studio and the default humanoid)
+-----------------------------------------------------------
+assets/characters/human/ is the engine's character: its body, the default
+humanoid (Humanoid.glb, built into the editor and the player), and the
+garments and hairstyles of Character Studio's library, shipped in every
+editor package's assets/characters/. It is made with MPFB
+(https://static.makehumancommunity.org/mpfb.html), the MakeHuman Plugin For
+Blender by Joel Palmius and the MakeHuman community, licensed
+GPL-3.0-or-later, used as a tool: no MPFB or MakeHuman source code is in the
+engine or in anything built from it.
+
+The body (HumanParts.glb, Humanoid.glb, HumanRegions.png) is made from
+MakeHuman's (http://www.makehumancommunity.org) base mesh, targets and
+system assets, by The MakeHuman team (Data Collection AB, Joel Palmius,
+Jonas Hauquier), released as CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/). Subdivided at the
+toes, re-rigged to the Axcenity Humanoid skeleton and given a normal map
+made by the engine's scripts. Its parts:
+- Body: MakeHuman's base mesh (hm08) and its targets.
+- Eyes: eyes/high-poly.
+- Teeth: teeth/teeth_base.
+- Tongue: tongue/tongue01.
+- Brows: eyebrows/eyebrow008.
+- Lashes: eyelashes/eyelashes01.
+
+- Skins (skins/): MakeHuman's photographed skin textures, from its system
+  assets' skins/ folder, by The MakeHuman team (Data Collection AB, Joel
+  Palmius, Jonas Hauquier), CC0 1.0 Universal
+  (https://creativecommons.org/publicdomain/zero/1.0/); re-saved as JPEG at
+  most 2048 pixels across by skins.py: middleage_african_female.jpg,
+  middleage_african_male.jpg, middleage_asian_female.jpg,
+  middleage_asian_male.jpg, middleage_caucasian_female.jpg,
+  middleage_caucasian_male.jpg, old_african_female.jpg,
+  old_african_male.jpg, old_asian_female.jpg, old_asian_male.jpg,
+  old_caucasian_female.jpg, old_caucasian_male.jpg,
+  young_african_female.jpg, young_african_male.jpg, young_asian_female.jpg,
+  young_asian_male.jpg, young_caucasian_female.jpg,
+  young_caucasian_female2.jpg, young_caucasian_female_special_suit.jpg,
+  young_caucasian_male.jpg, young_caucasian_male2.jpg,
+  young_caucasian_male_special_suit.jpg.
+
+Garments and hairstyles, one by one (the item's id, folder, author, licence,
+MakeHuman pack and page). Each was converted for the Axcenity human by the
+scripts beside it with MPFB: re-posed, re-skinned to the Axcenity Humanoid
+skeleton and given the body's shapes; its textures are as its author made
+them unless the entry says otherwise. The packs:
+https://static.makehumancommunity.org/assets/assetpacks.html.
+- Bandeau top (axcenity/human-bandeau, items/bandeau/): cut from MakeHuman's
+  base mesh for the engine by underwear.py. CC0 1.0.
+- Boxer briefs (axcenity/human-boxer-briefs, items/boxer-briefs/): cut from
+  MakeHuman's base mesh for the engine by underwear.py. CC0 1.0.
+- Bralette (axcenity/human-bralette, items/bralette/): cut from MakeHuman's
+  base mesh for the engine by underwear.py. CC0 1.0.
+- Briefs (axcenity/human-briefs, items/briefs/): cut from MakeHuman's base
+  mesh for the engine by underwear.py. CC0 1.0.
+- Fishnet sleeves, large (makehuman/armsleeve-fishnet-large,
+  wardrobe/armsleeve_fishnet_large/): by V0rT3X. CC0 1.0. Pack underwear01.
+  http://www.makehumancommunity.org/node/305.
+- Fishnet sleeves, medium (makehuman/armsleeve-fishnet-medium,
+  wardrobe/armsleeve_fishnet_medium/): by V0rT3X. CC0 1.0. Pack underwear01.
+  http://www.makehumancommunity.org/node/304.
+- Fishnet sleeves, small (makehuman/armsleeve-fishnet-small,
+  wardrobe/armsleeve_fishnet_small/): by V0rT3X. CC0 1.0. Pack underwear01.
+  http://www.makehumancommunity.org/node/303.
+- White net sleeves, large (makehuman/armsleeve-white-l,
+  wardrobe/armsleeve_white_l/): by V0rT3X. CC0 1.0. Pack underwear01.
+  http://www.makehumancommunity.org/node/302.
+- White net sleeves, medium (makehuman/armsleeve-white-m,
+  wardrobe/armsleeve_white_m/): by V0rT3X. CC0 1.0. Pack underwear01.
+  http://www.makehumancommunity.org/node/301.
+- White net sleeves, small (makehuman/armsleeve-white-s,
+  wardrobe/armsleeve_white_s/): by V0rT3X. CC0 1.0. Pack underwear01.
+  http://www.makehumancommunity.org/node/300.
+- Bodice top (makehuman/bodice-style-top, wardrobe/bodice_style_top/): by
+  MargaretToigo. CC0 1.0. Pack shirts01.
+  http://www.makehumancommunity.org/node/1667.
+- Camisole top (makehuman/camisole-top, wardrobe/camisole_top/): by
+  MargaretToigo. CC0 1.0. Pack shirts01.
+  http://www.makehumancommunity.org/node/1726.
+- Cargo pants (makehuman/cargo-pants, wardrobe/cargo_pants/): by Cortu.
+  CC0 1.0. Pack pants01. http://www.makehumancommunity.org/node/2798.
+- White T-shirt (makehuman/crude-male-shirt, wardrobe/crude_male_shirt/): by
+  Elvaerwyn. CC0 1.0. Pack shirts01.
+  http://www.makehumancommunity.org/node/1416.
+- White T-shirt (makehuman/crudefemaletshirt, wardrobe/crudefemaletshirt/):
+  by Joel Palmius. CC0 1.0. Pack shirts01.
+  http://www.makehumancommunity.org/node/894.
+- High socks (makehuman/crudehighsocks, wardrobe/crudehighsocks/): by Joel
+  Palmius. CC0 1.0. Pack underwear04.
+  http://www.makehumancommunity.org/node/25.
+- Low socks (makehuman/crudelowsocks, wardrobe/crudelowsocks/): by Joel
+  Palmius. CC0 1.0. Pack underwear04.
+  http://www.makehumancommunity.org/node/32.
+- Fedora (makehuman/fedora, wardrobe/fedora/): by The MakeHuman team (Data
+  Collection AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack
+  makehuman_system_assets. http://www.makehumancommunity.org.
+- Fedora, tilted (makehuman/fedora-cocked, wardrobe/fedora_cocked/): by The
+  MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier).
+  CC0 1.0. Pack makehuman_system_assets. http://www.makehumancommunity.org.
+- T-shirt and jeans (makehuman/female-casualsuit01,
+  wardrobe/female_casualsuit01/): by The MakeHuman team (Data Collection AB,
+  Joel Palmius, Jonas Hauquier). CC0 1.0. Pack makehuman_system_assets.
+  http://www.makehumancommunity.org.
+- T-shirt and jean shorts (makehuman/female-casualsuit02,
+  wardrobe/female_casualsuit02/): by The MakeHuman team (Data Collection AB,
+  Joel Palmius, Jonas Hauquier). CC0 1.0. Pack makehuman_system_assets.
+  http://www.makehumancommunity.org.
+- Blouse and skirt (makehuman/female-elegantsuit01,
+  wardrobe/female_elegantsuit01/): by The MakeHuman team (Data Collection
+  AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack makehuman_system_assets.
+  http://www.makehumancommunity.org.
+- Panties (makehuman/female-panties-01, wardrobe/female_panties_01/): by
+  wolgade. CC0 1.0. Pack underwear01.
+  http://www.makehumancommunity.org/node/338.
+- Crop top and leggings (makehuman/female-sportsuit01,
+  wardrobe/female_sportsuit01/): by The MakeHuman team (Data Collection AB,
+  Joel Palmius, Jonas Hauquier). CC0 1.0. Pack makehuman_system_assets.
+  http://www.makehumancommunity.org.
+- Bra top (makehuman/female-top-01, wardrobe/female_top_01/): by wolgade.
+  CC0 1.0. Pack underwear01. http://www.makehumancommunity.org/node/339.
+- Afro (makehuman/hair-afro01, hair/afro01/): by The MakeHuman team (Data
+  Collection AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack
+  makehuman_system_assets. http://www.makehumancommunity.org.
+- Bob (makehuman/hair-bob01, hair/bob01/): by The MakeHuman team (Data
+  Collection AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack
+  makehuman_system_assets. http://www.makehumancommunity.org.
+- Blunt bob with a fringe (makehuman/hair-bob02, hair/bob02/): by The
+  MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier).
+  CC0 1.0. Pack makehuman_system_assets. http://www.makehumancommunity.org.
+- Long braid (makehuman/hair-braid01, hair/braid01/): by The MakeHuman team
+  (Data Collection AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack
+  makehuman_system_assets. http://www.makehumancommunity.org.
+- Long and straight (makehuman/hair-long01, hair/long01/): by The MakeHuman
+  team (Data Collection AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack
+  makehuman_system_assets. http://www.makehumancommunity.org.
+- Ponytail (makehuman/hair-ponytail01, hair/ponytail01/): by The MakeHuman
+  team (Data Collection AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack
+  makehuman_system_assets. http://www.makehumancommunity.org.
+- Short crop (makehuman/hair-short01, hair/short01/): by The MakeHuman team
+  (Data Collection AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack
+  makehuman_system_assets. http://www.makehumancommunity.org.
+- Short and tousled (makehuman/hair-short02, hair/short02/): by The
+  MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier).
+  CC0 1.0. Pack makehuman_system_assets. http://www.makehumancommunity.org.
+- Short, swept to the side (makehuman/hair-short03, hair/short03/): by The
+  MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier).
+  CC0 1.0. Pack makehuman_system_assets. http://www.makehumancommunity.org.
+- Short, brushed forward (makehuman/hair-short04, hair/short04/): by The
+  MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier).
+  CC0 1.0. Pack makehuman_system_assets. http://www.makehumancommunity.org.
+- Jean shorts (makehuman/jean-shorts, wardrobe/jean_shorts/): by Cortu.
+  CC0 1.0. Pack pants01. http://www.makehumancommunity.org/node/2800.
+- Leg warmers (makehuman/leg-warmer-socks, wardrobe/leg_warmer_socks/): by
+  MargaretToigo. CC0 1.0. Pack underwear04.
+  http://www.makehumancommunity.org/node/1092.
+- Shirt and jeans (makehuman/male-casualsuit01,
+  wardrobe/male_casualsuit01/): by The MakeHuman team (Data Collection AB,
+  Joel Palmius, Jonas Hauquier). CC0 1.0. Pack makehuman_system_assets.
+  http://www.makehumancommunity.org.
+- Long-sleeved top and jeans (makehuman/male-casualsuit02,
+  wardrobe/male_casualsuit02/): by The MakeHuman team (Data Collection AB,
+  Joel Palmius, Jonas Hauquier). CC0 1.0. Pack makehuman_system_assets.
+  http://www.makehumancommunity.org.
+- Striped shirt and jeans (makehuman/male-casualsuit03,
+  wardrobe/male_casualsuit03/): by The MakeHuman team (Data Collection AB,
+  Joel Palmius, Jonas Hauquier). CC0 1.0. Pack makehuman_system_assets.
+  http://www.makehumancommunity.org.
+- Layered T-shirt and jeans (makehuman/male-casualsuit04,
+  wardrobe/male_casualsuit04/): by The MakeHuman team (Data Collection AB,
+  Joel Palmius, Jonas Hauquier). CC0 1.0. Pack makehuman_system_assets.
+  http://www.makehumancommunity.org.
+- Jacket and jeans (makehuman/male-casualsuit05,
+  wardrobe/male_casualsuit05/): by The MakeHuman team (Data Collection AB,
+  Joel Palmius, Jonas Hauquier). CC0 1.0. Pack makehuman_system_assets.
+  http://www.makehumancommunity.org.
+- Grey T-shirt and jeans (makehuman/male-casualsuit06,
+  wardrobe/male_casualsuit06/): by The MakeHuman team (Data Collection AB,
+  Joel Palmius, Jonas Hauquier). CC0 1.0. Pack makehuman_system_assets.
+  http://www.makehumancommunity.org.
+- Suit and tie (makehuman/male-elegantsuit01, wardrobe/male_elegantsuit01/):
+  by The MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier).
+  CC0 1.0. Pack makehuman_system_assets. http://www.makehumancommunity.org.
+- Overalls (makehuman/male-worksuit01, wardrobe/male_worksuit01/): by The
+  MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier).
+  CC0 1.0. Pack makehuman_system_assets. http://www.makehumancommunity.org.
+- Harem pants (makehuman/pants-harem, wardrobe/pants_harem/): by
+  MargaretToigo. CC0 1.0. Pack pants01.
+  http://www.makehumancommunity.org/node/1728.
+- Wool trousers (makehuman/pants-wool, wardrobe/pants_wool/): by
+  MargaretToigo. CC0 1.0. Pack pants01.
+  http://www.makehumancommunity.org/node/1194.
+- Polo shirt (makehuman/polo-t-shirt, wardrobe/polo-t-shirt/): by namuhekam.
+  CC0 1.0. Pack shirts01. http://www.makehumancommunity.org/node/2909.
+- Brown leather shoes (makehuman/shoes01, wardrobe/shoes01/): by The
+  MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier).
+  CC0 1.0. Pack makehuman_system_assets. http://www.makehumancommunity.org.
+- Olive shoes (makehuman/shoes02, wardrobe/shoes02/): by The MakeHuman team
+  (Data Collection AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack
+  makehuman_system_assets. http://www.makehumancommunity.org.
+- Black shoes, black socks (makehuman/shoes03, wardrobe/shoes03/): by The
+  MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier).
+  CC0 1.0. Pack makehuman_system_assets. http://www.makehumancommunity.org.
+- Black shoes (makehuman/shoes04, wardrobe/shoes04/): by The MakeHuman team
+  (Data Collection AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack
+  makehuman_system_assets. http://www.makehumancommunity.org.
+- Light grey shoes (makehuman/shoes05, wardrobe/shoes05/): by The MakeHuman
+  team (Data Collection AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack
+  makehuman_system_assets. http://www.makehumancommunity.org.
+- Navy shoes (makehuman/shoes06, wardrobe/shoes06/): by The MakeHuman team
+  (Data Collection AB, Joel Palmius, Jonas Hauquier). CC0 1.0. Pack
+  makehuman_system_assets. http://www.makehumancommunity.org.
+- Lace frill socks (makehuman/sockslacefrill, wardrobe/sockslacefrill/): by
+  MargaretToigo. CC0 1.0. Pack underwear04.
+  http://www.makehumancommunity.org/node/1078.
+- Sports bra (makehuman/sports-bra, items/sports-bra/): by punkduck.
+  CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Pack
+  underwear02. http://www.makehumancommunity.org/node/1225. Changed:
+  converted as above by community_underwear.py, and the maker's printed name
+  and logo painted out of its colour map.
+- Sports briefs (makehuman/sports-briefs, items/sports-briefs/): by
+  punkduck. CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Pack
+  underwear02. http://www.makehumancommunity.org/node/749. Changed:
+  converted as above by community_underwear.py, and the maker's printed name
+  and logo painted out of its colour map.
+- Fishnet stockings, large (makehuman/stockings-fishnet-large,
+  wardrobe/stockings_fishnet_large/): by V0rT3X. CC0 1.0. Pack underwear01.
+  http://www.makehumancommunity.org/node/296.
+- Fishnet stockings, medium (makehuman/stockings-fishnet-medium,
+  wardrobe/stockings_fishnet_medium/): by V0rT3X. CC0 1.0. Pack underwear01.
+  http://www.makehumancommunity.org/node/295.
+- Fishnet stockings, small (makehuman/stockings-fishnet-small,
+  wardrobe/stockings_fishnet_small/): by V0rT3X. CC0 1.0. Pack underwear01.
+  http://www.makehumancommunity.org/node/294.
+- White net stockings, large (makehuman/stockings-white-l,
+  wardrobe/stockings_white_l/): by V0rT3X. CC0 1.0. Pack underwear01.
+  http://www.makehumancommunity.org/node/299.
+- White net stockings, medium (makehuman/stockings-white-m,
+  wardrobe/stockings_white_m/): by V0rT3X. CC0 1.0. Pack underwear01.
+  http://www.makehumancommunity.org/node/298.
+- White net stockings, small (makehuman/stockings-white-s,
+  wardrobe/stockings_white_s/): by V0rT3X. CC0 1.0. Pack underwear01.
+  http://www.makehumancommunity.org/node/297.
+- Fisherman sweater (makehuman/sweater-fisherman,
+  wardrobe/sweater_fisherman/): by MargaretToigo. CC0 1.0. Pack shirts01.
+  http://www.makehumancommunity.org/node/1187.
+- Tucked T-shirt (makehuman/t-shirt-basic-tucked,
+  wardrobe/t-shirt_basic_tucked/): by MargaretToigo. CC0 1.0. Pack shirts01.
+  http://www.makehumancommunity.org/node/1203.
+- Keyhole tank top (makehuman/tank-keyhole-neck,
+  wardrobe/tank_keyhole_neck/): by MargaretToigo. CC0 1.0. Pack shirts01.
+  http://www.makehumancommunity.org/node/1606.
+- Halter turtleneck (makehuman/turtleneck-halter,
+  wardrobe/turtleneck_halter/): by MargaretToigo. CC0 1.0. Pack shirts01.
+  http://www.makehumancommunity.org/node/1642.
+
+(2 CC BY 3.0; 65 CC0 1.0. A CC BY item may be shipped in a game as long as
+its credit goes with it: a game that wears one should credit its author as
+above.)
+
+Starter animations
+------------------
+assets/characters/human/HumanoidAnimations.glb (built into the editor and
+the player) holds 84 animations from the Universal Animation Library and the
+Universal Animation Library 2 (Standard) by Quaternius
+(https://quaternius.com), released as CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/). They were brought onto
+the Axcenity Humanoid skeleton by mocap.py and renamed. Each is listed as
+its name here, then its name in the library:
+- Universal Animation Library: Idle (Idle_Loop), Walk (Walk_Loop), Run
+  (Jog_Fwd_Loop), Sprint (Sprint_Loop), Jump (Jump_Start), Fall (Jump_Loop),
+  Land (Jump_Land), Crouch (Crouch_Idle_Loop), CrouchWalk (Crouch_Fwd_Loop),
+  PickUp (PickUp_Table), Push (Push_Loop), Interact (Interact), Swim
+  (Swim_Fwd_Loop), Sit (Sitting_Idle_Loop), Dance (Dance_Loop), HitReact
+  (Hit_Chest), WalkFormal (Walk_Formal_Loop), IdleTalking
+  (Idle_Talking_Loop), IdleTorch (Idle_Torch_Loop), SwimIdle
+  (Swim_Idle_Loop), SitDown (Sitting_Enter), StandUp (Sitting_Exit),
+  SitTalking (Sitting_Talking_Loop), Drive (Driving_Loop), Roll (Roll),
+  Death (Death01), HitHead (Hit_Head), Fix (Fixing_Kneeling), PunchJab
+  (Punch_Jab), PunchCross (Punch_Cross), SwordIdle (Sword_Idle), SwordAttack
+  (Sword_Attack), PistolIdle (Pistol_Idle_Loop), PistolAim
+  (Pistol_Aim_Neutral), PistolAimUp (Pistol_Aim_Up), PistolAimDown
+  (Pistol_Aim_Down), PistolShoot (Pistol_Shoot), PistolReload
+  (Pistol_Reload), SpellStart (Spell_Simple_Enter), SpellIdle
+  (Spell_Simple_Idle_Loop), SpellCast (Spell_Simple_Shoot), SpellEnd
+  (Spell_Simple_Exit).
+- Universal Animation Library 2: WalkCarry (Walk_Carry_Loop), IdleFoldArms
+  (Idle_FoldArms_Loop), IdlePhone (Idle_TalkingPhone_Loop), IdleLantern
+  (Idle_Lantern_Loop), IdleRail (Idle_Rail_Loop), IdleRailCall
+  (Idle_Rail_Call), Yes (Yes), No (Idle_No_Loop), GetUp (LayToIdle),
+  SlideStart (Slide_Start), Slide (Slide_Loop), SlideEnd (Slide_Exit),
+  ClimbUp (ClimbUp_1m), HighJump (NinjaJump_Start), HighJumpFall
+  (NinjaJump_Idle_Loop), HighJumpLand (NinjaJump_Land), Knockback
+  (Hit_Knockback), OpenChest (Chest_Open), Consume (Consume), Harvest
+  (Farm_Harvest), PlantSeed (Farm_PlantSeed), Water (Farm_Watering),
+  ChopTree (TreeChopping_Loop), Throw (OverhandThrow), Hook (Melee_Hook),
+  HookRecover (Melee_Hook_Rec), SwordBlock (Sword_Block), SwordDash
+  (Sword_Dash), SwordSlashA (Sword_Regular_A), SwordSlashARecover
+  (Sword_Regular_A_Rec), SwordSlashB (Sword_Regular_B), SwordSlashBRecover
+  (Sword_Regular_B_Rec), SwordSlashC (Sword_Regular_C), SwordCombo
+  (Sword_Regular_Combo), SwordHeavyCombo (Sword_Heavy_Combo), ShieldIdle
+  (Idle_Shield_Loop), ShieldBreak (Idle_Shield_Break), ShieldDash
+  (Shield_Dash), ShieldBash (Shield_OneShot), ZombieIdle (Zombie_Idle_Loop),
+  ZombieWalk (Zombie_Walk_Fwd_Loop), ZombieScratch (Zombie_Scratch).
+
+Sample projects
+---------------
+crates/samples/projects/ (the samples Learn and the Documentation open are
+in every editor package's samples/). Everything in them is made for the
+engine or generated by its tests and scripts, except:
+- crates/samples/projects/pbr/assets/models/DamagedHelmet/DamagedHelmet.glb
+  is "Damaged Helmet" by theblueturtle_ (Cesare Ferronato), from the Khronos
+  glTF-Sample-Models repository
+  (https://github.com/KhronosGroup/glTF-Sample-Models/tree/master/2.0/DamagedHelmet),
+  licensed under Creative Commons Attribution 4.0 International (CC BY 4.0,
+  https://creativecommons.org/licenses/by/4.0/). Unchanged: the file is the
+  repository's glTF-Binary copy, byte for byte.
+- crates/samples/projects/roads/assets/textures/Grass001/: Grass001
+  (https://ambientcg.com/a/Grass001) by Lennart Demes, from ambientCG
+  (https://ambientcg.com), its JPG maps unchanged. Licence: CC0 1.0
+  (https://creativecommons.org/publicdomain/zero/1.0/).
+- crates/samples/projects/roads/assets/textures/Ground037/: Ground037
+  (https://ambientcg.com/a/Ground037) by Lennart Demes, from ambientCG
+  (https://ambientcg.com), its JPG maps unchanged. Licence: CC0 1.0
+  (https://creativecommons.org/publicdomain/zero/1.0/).
+- crates/samples/projects/character/assets/textures/Ground108/,
+  crates/samples/projects/roads/assets/textures/Ground108/: Ground108
+  (https://ambientcg.com/a/Ground108) by Lennart Demes, from ambientCG
+  (https://ambientcg.com), its JPG maps unchanged. Licence: CC0 1.0
+  (https://creativecommons.org/publicdomain/zero/1.0/).
+- crates/samples/projects/roads/assets/textures/PavingStones152/:
+  PavingStones152 (https://ambientcg.com/a/PavingStones152) by Lennart
+  Demes, from ambientCG (https://ambientcg.com), its JPG maps unchanged.
+  Licence: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
+
+SIL Open Font License 1.1 (the fonts above)
+-------------------------------------------
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION AND CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+
+(End of the third-party assets.)
 
 Bundled programs
 ----------------
@@ -312,42 +982,3 @@ TOMORROW OPEN SOURCE TECHNOLOGY LICENSE 1.0
       defend, and hold each Contributor harmless for any liability
       incurred by, or claims asserted against, such Contributor by reason
       of your accepting any such warranty or additional liability.
-
-MakeHuman
----------
-assets/characters/human/ (the human base body, its eyes, teeth, tongue,
-brows and lashes, the default humanoid's model Humanoid.glb made from
-them, the skin textures in its skins/ folder, the hairstyles in its hair/
-folder and the garments in its wardrobe/ folder) is made from MakeHuman's
-base mesh, targets and system assets
-(http://www.makehumancommunity.org), released under CC0 1.0 Universal by
-their copyright holders: Data Collection AB, Joel Palmius and Jonas
-Hauquier. CC0 asks for no attribution; the MakeHuman project and its
-community are credited here with thanks.
-
-The garments and hairstyles shipped here were converted from MakeHuman's
-system assets and the MakeHuman community's asset packs
-(https://static.makehumancommunity.org/assets/assetpacks.html). Every one
-shipped in this repository is released under CC0 1.0 Universal by its
-author (only items whose own file and whose pack both say CC0 are taken:
-assets/characters/human/take_library.py); each keeps its author in its
-manifest's "source" and in the CREDITS.md beside the items
-(assets/characters/human/wardrobe/CREDITS.md and hair/CREDITS.md). They
-were re-posed, re-skinned to the Axcenity Humanoid skeleton and given the
-body's shapes; their textures are unchanged.
-
-These assets were made with MPFB (https://static.makehumancommunity.org/mpfb.html),
-the MakeHuman Plugin For Blender by Joel Palmius and the MakeHuman
-community, licensed GPL-3.0-or-later. MPFB is used as a tool: no MPFB or
-MakeHuman source code is included in this repository or in anything built
-from it (assets/characters/human/README.md, "Sources and credit").
-
-Quaternius
-----------
-assets/characters/human/HumanoidAnimations.glb holds 84 animations from
-the Universal Animation Library and the Universal Animation Library 2 by
-Quaternius (https://quaternius.com), released under CC0 1.0 Universal.
-They were brought onto the human base's skeleton
-(assets/characters/human/mocap.py) and renamed; the table of names is
-in that file. CC0 asks for no attribution; Quaternius is credited here
-with thanks.

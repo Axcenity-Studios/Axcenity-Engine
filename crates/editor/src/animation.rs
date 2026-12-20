@@ -846,6 +846,13 @@ impl AnimationStudio {
         self.clip.auto_key.0
     }
 
+    /// Pops the state machine's 3D preview out into its floating window, as
+    /// its pop-out button does.
+    #[cfg(test)]
+    pub fn undock_machine_preview(&mut self) {
+        self.machine.preview_undocked = true;
+    }
+
     /// Shows the state machine, as clicking it in the outline does.
     #[cfg(test)]
     pub fn go_to_state_machine(&mut self) {

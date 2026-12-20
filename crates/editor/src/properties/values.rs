@@ -82,7 +82,7 @@ pub(super) fn value_edit(ui: &mut egui::Ui, name: &str, value: Value) -> Option<
             .add(egui::Slider::new(&mut number, 0.0..=10.0).clamping(egui::SliderClamping::Edits))
             .changed()
             .then_some(Value::Number(number)),
-        Value::Number(mut number) if name == "ExposureDarkKeep" => ui
+        Value::Number(mut number) if name == "ExposureDarkKeep" || name == "LocalExposure" => ui
             .add(egui::Slider::new(&mut number, 0.0..=1.0).clamping(egui::SliderClamping::Edits))
             .changed()
             .then_some(Value::Number(number)),

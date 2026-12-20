@@ -496,3 +496,81 @@ fn then_play_adds_the_first_clip_matching_the_search_on_enter() {
         "the search is cleared: {texts:?}"
     );
 }
+
+/// The round 5 shoot: with the 3D preview popped out into its floating
+/// window, a state's Clip box in the inspector wouldn't open.
+#[test]
+fn a_states_clip_box_opens_while_the_preview_floats() {
+    let folder = copy_of_example("animation", "floating-preview-combo");
+    let machine = StateMachineFile {
+        default_state: "Idle".into(),
+        states: vec![StateDef::new(
+            "Idle",
+            Motion::Clip("assets/animations/noodle/Idle.anim.json".into()),
+            [0.0, 0.0],
+        )],
+        ..StateMachineFile::default()
+    };
+    fs::write(folder.join(STEPS), machine.to_json()).unwrap();
+    let mut app = EditorApp::new(Some(&folder));
+    app.animation.open_controller(
+        &folder,
+        &app.assets,
+        STEPS,
+        Some(NOODLE.into()),
+        &mut app.output,
+    );
+    app.animation.show_graph();
+    app.animation.machine_doc().selected = crate::animation::Selected::Node(Node::State(0));
+    let ctx = theme::test_context();
+    ctx.enable_accesskit();
+    let frame = |app: &mut EditorApp, events: Vec<egui::Event>| {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, SIZE)),
+            events,
+            ..Default::default()
+        };
+        crate::theme::run(&ctx, input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| app.animation_pane(ui, None));
+        })
+    };
+    // Where the Clip box is: the combo box showing the state's clip.
+    let clip_box = |output: &egui::FullOutput| {
+        let update = output.platform_output.accesskit_update.as_ref()?;
+        update.nodes.iter().find_map(|(_, node)| {
+            (node.role() == egui::accesskit::Role::ComboBox
+                && node.value().or(node.label()) == Some("Idle"))
+            .then(|| node.bounds())
+            .flatten()
+            .map(|b| egui::pos2(((b.x0 + b.x1) / 2.0) as f32, ((b.y0 + b.y1) / 2.0) as f32))
+        })
+    };
+    let opens = |app: &mut EditorApp| {
+        let mut at = None;
+        for _ in 0..3 {
+            at = clip_box(&frame(app, Vec::new())).or(at);
+        }
+        let at = at.expect("the inspector shows the state's Clip box");
+        for events in click_frames(at) {
+            frame(app, events);
+        }
+        egui::Popup::is_any_open(&ctx)
+    };
+    assert!(opens(&mut app), "docked preview");
+    // Closed again with Escape.
+    frame(
+        &mut app,
+        vec![egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Default::default(),
+        }],
+    );
+    frame(&mut app, Vec::new());
+    assert!(!egui::Popup::is_any_open(&ctx));
+    app.animation.undock_machine_preview();
+    assert!(opens(&mut app), "floating preview");
+    let _ = fs::remove_dir_all(folder);
+}

@@ -32,8 +32,17 @@ pub use scatter_mask::{
 };
 
 /// How much Raise, Lower and Sculpt move the ground in one stamp at full
-/// strength, as a fraction of the brush's radius.
-pub const RAISE_PER_STAMP: f32 = 0.05;
+/// strength, for a brush of radius 1; see [`raise_per_stamp`].
+const RAISE_PER_STAMP: f32 = 0.05;
+
+/// Units Raise, Lower and Sculpt move the ground in one stamp at full
+/// strength with a brush of `radius`. It grows with the square root of the
+/// radius, not the radius, so a big brush shapes a broad hill without
+/// shooting to the terrain's top: a 90-unit brush at the default strength
+/// once lifted about 45 units a second held still.
+pub fn raise_per_stamp(radius: f32) -> f32 {
+    RAISE_PER_STAMP * radius.max(0.01).sqrt()
+}
 /// How far Flatten and Smooth go in one stamp at full strength.
 pub const BLEND_PER_STAMP: f32 = 0.5;
 /// The most stamps one call to [`Stroke::advance`] makes, so a huge jump
@@ -694,7 +703,7 @@ fn apply_one(
     }
 
     let to_height = 1.0 / placement.size.y;
-    let raise = brush.strength * brush.radius * RAISE_PER_STAMP * to_height;
+    let raise = brush.strength * raise_per_stamp(brush.radius) * to_height;
     let blend = (brush.strength * BLEND_PER_STAMP).clamp(0.0, 1.0);
     let limits = brush
         .height_limits
@@ -1037,7 +1046,10 @@ impl Stroke {
             if let Some(repeat) = repeat
                 && self.waited >= repeat
             {
+                // It counts as a stamp along the way too, so a slow drag
+                // stamps as often as holding still, not that and more.
                 self.waited = 0.0;
+                self.travelled = 0.0;
                 stamps.push(to);
             }
         } else {

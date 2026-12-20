@@ -947,8 +947,20 @@ impl EditorApp {
             self.layout.open(Pane::TreeStudio);
             return;
         }
+        // The open recipe's edits are kept by saving them (Paul's choice,
+        // 2026-12-14: no question each time); a toast says so, as nothing
+        // else on screen does.
+        let kept = self
+            .tree_studio
+            .unsaved()
+            .then(|| self.tree_studio.document.as_ref().map(TreeDocument::name))
+            .flatten();
         if self.tree_studio.unsaved() && !self.save_open_tree() {
             return;
+        }
+        if let Some(name) = kept {
+            self.toasts
+                .success(format!("Saved your changes to {name} before switching"));
         }
         let recipe = std::fs::read_to_string(project.join(path))
             .map_err(|e| e.to_string())
@@ -1385,6 +1397,30 @@ mod tests {
         )
         .unwrap();
         assert_eq!(oak, TreeRecipe::preset(Preset::Oak));
+    }
+
+    #[test]
+    fn switching_species_saves_the_open_recipes_edits_and_says_so() {
+        let folder = copy_of_example("touched", "tree-studio-switch");
+        let mut app = EditorApp::new(Some(&folder));
+        app.open_tree_species(Preset::Oak);
+        // Nothing changed: nothing saved, nothing said.
+        app.open_tree_species(Preset::Willow);
+        assert!(app.toasts.texts().is_empty(), "{:?}", app.toasts.texts());
+        app.tree_studio.edit(|recipe| recipe.trunk.lean = 12.0);
+        app.open_tree_species(Preset::Oak);
+        assert!(
+            app.toasts
+                .texts()
+                .contains(&"Saved your changes to Willow before switching"),
+            "{:?}",
+            app.toasts.texts()
+        );
+        let willow = TreeRecipe::from_json(
+            &std::fs::read_to_string(folder.join("assets/trees/Willow.axtree")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(willow.trunk.lean, 12.0);
     }
 
     #[test]

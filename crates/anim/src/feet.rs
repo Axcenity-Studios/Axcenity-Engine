@@ -9,6 +9,15 @@
 //! bottom of the MeshPart: a walk's lifted foot stays lifted, and on flat
 //! ground nothing changes. So a character in the air, with no ground near
 //! its feet, plays its plain animation.
+//!
+//! A foot the animation puts down stays where it was put (foot locking,
+//! 2026-12-20, Paul's showcase review: foot placement and weight): while
+//! its ankle is down, a walk or a turn played at a speed that doesn't match
+//! the character's doesn't slide it along the ground. It's held in the
+//! space of the part it stands on, so it rides a moving platform or a
+//! turning carousel, and let go, easing back to the animation in a short
+//! step, once the animation lifts it or would carry it more than a share
+//! of the leg away.
 
 use axcenity_assets::{Assets, Pose, Rig};
 use axcenity_core::{InstanceId, Value, Vector3, World};
@@ -27,6 +36,16 @@ const REACH_SHARE: f32 = 0.5;
 /// A foot this far above its resting height, as a share of the leg's
 /// length, has left the ground and isn't laid flat on it.
 const LIFTED_SHARE: f32 = 0.25;
+/// An animated ankle within this share of the leg above its resting height
+/// is down: the foot is held where it was put.
+const DOWN_SHARE: f32 = 0.06;
+/// A held foot the animation would carry farther than this share of the
+/// leg from where it was put (along the ground) is let go: the step the
+/// animation would have taken.
+const DRIFT_SHARE: f32 = 0.3;
+/// A foot is held in this many seconds, and let go in this many.
+const HOLD_IN: f32 = 0.03;
+const LET_GO: f32 = 0.12;
 
 /// What a ray found (see [`GroundProbe`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -35,6 +54,9 @@ pub struct GroundHit {
     pub normal: Vector3,
     /// How far along the ray; 0 if the ray started inside something.
     pub distance: f32,
+    /// The part it hit, if it was a part (a planted foot is held in its
+    /// space, so it moves with it).
+    pub part: Option<InstanceId>,
 }
 
 /// Casts a ray at solid ground from a point along a direction (its length
@@ -108,6 +130,9 @@ pub(crate) fn rig_forward(rig: &Rig) -> Option<Vec3> {
 struct Planted {
     lift: f32,
     normal: Vec3,
+    /// Whether there's ground under it to stand on, and the part that is
+    /// (`None` for ground that isn't a part, such as terrain).
+    ground: Option<Option<InstanceId>>,
 }
 
 impl Default for Planted {
@@ -115,8 +140,41 @@ impl Default for Planted {
         Self {
             lift: 0.0,
             normal: Vec3::Y,
+            ground: None,
         }
     }
+}
+
+/// A foot held where it was put down.
+#[derive(Clone, Copy, Debug, Default)]
+struct Hold {
+    /// Where it was put, in the space of the part it stands on (the world's
+    /// for other ground), while it's held.
+    put: Option<(Option<InstanceId>, Vec3)>,
+    /// Where it was last held in the world, eased away from once let go.
+    at: Vec3,
+    /// How much of the way it's held there, 0 to 1.
+    weight: f32,
+}
+
+/// Where a part is in the world, unscaled: what a foot standing on it is
+/// held in. Ground that isn't a part is the world; `None` once the part is
+/// gone.
+fn ground_space(world: &World, ground: Option<InstanceId>) -> Option<glam::Mat4> {
+    let Some(part) = ground else {
+        return Some(glam::Mat4::IDENTITY);
+    };
+    let instance = world.get(part)?;
+    let vector = |name| instance.property(name).and_then(Value::as_vector3);
+    // Ground with no place of its own (a Terrain) is the world's.
+    let (Some(orientation), Some(position)) = (vector("Orientation"), vector("Position")) else {
+        return Some(glam::Mat4::IDENTITY);
+    };
+    let space = glam::Mat4::from_rotation_translation(
+        ragdoll::rotation_of(orientation),
+        ragdoll::to_vec3(position),
+    );
+    space.is_finite().then_some(space)
 }
 
 /// Where a character's foot placement has got to.
@@ -125,6 +183,7 @@ pub(crate) struct Run {
     /// `false` until it first runs: the feet start planted.
     started: bool,
     feet: [Planted; 2],
+    holds: [Hold; 2],
 }
 
 impl Run {
@@ -133,6 +192,7 @@ impl Run {
         self.feet
             .iter()
             .any(|foot| foot.lift.abs() > 1e-4 || foot.normal.y < 1.0 - 1e-5)
+            || self.holds.iter().any(|hold| hold.weight > 1e-4)
     }
 }
 
@@ -215,6 +275,48 @@ pub(crate) fn plant(
             .lerp(goal.normal, follow)
             .try_normalize()
             .unwrap_or(Vec3::Y);
+        foot.ground = goal.ground;
+    }
+
+    // A foot the animation has down stays where it was put, along the
+    // ground, until the animation lifts it or would carry it too far.
+    let seconds = (dt as f32).max(0.0);
+    let mut targets = [0, 1].map(|side| ankles[side] + Vec3::Y * run.feet[side].lift);
+    for side in 0..2 {
+        let hold = &mut run.holds[side];
+        let target = targets[side];
+        let down = ankles[side].y - rest_ankles[side].y <= reach * DOWN_SHARE;
+        let ground = goals[side].ground;
+        let put = hold
+            .put
+            .and_then(|(part, local)| Some(ground_space(world, part)?.transform_point3(local)));
+        hold.put = match (down, ground, put) {
+            (true, Some(part), None) => ground_space(world, part).map(|space| {
+                hold.at = target;
+                (part, space.inverse().transform_point3(target))
+            }),
+            (true, Some(_), Some(put))
+                if Vec3::new(put.x - target.x, 0.0, put.z - target.z).length()
+                    <= reach * DRIFT_SHARE =>
+            {
+                hold.at = put;
+                hold.put
+            }
+            _ => None,
+        };
+        let (wanted, time) = if hold.put.is_some() {
+            (1.0, HOLD_IN)
+        } else {
+            (0.0, LET_GO)
+        };
+        hold.weight += (wanted - hold.weight) * (1.0 - (-seconds / time).exp());
+        if hold.weight > 1e-4 {
+            let held = hold.at;
+            targets[side].x += (held.x - target.x) * hold.weight;
+            targets[side].z += (held.z - target.z) * hold.weight;
+        } else {
+            hold.weight = 0.0;
+        }
     }
 
     // The hips go down as far as the lowest foot needs, so it can reach.
@@ -232,10 +334,14 @@ pub(crate) fn plant(
     let (_, turned, _) = place.to_scale_rotation_translation();
     for (side, leg) in legs.legs.iter().enumerate() {
         let planted = run.feet[side];
-        if drop == 0.0 && planted.lift.abs() <= 1e-4 && planted.normal.y >= 1.0 - 1e-5 {
+        if drop == 0.0
+            && planted.lift.abs() <= 1e-4
+            && planted.normal.y >= 1.0 - 1e-5
+            && run.holds[side].weight == 0.0
+        {
             continue;
         }
-        let target = ankles[side] + Vec3::Y * planted.lift;
+        let target = targets[side];
         let pole = leg.toe.and_then(|toe| {
             let toes = (joints[toe] - joints[leg.foot]).try_normalize()?;
             Some(joints[leg.calf] + toes * joints[leg.thigh].distance(joints[leg.calf]))
@@ -310,6 +416,7 @@ fn goals(
         hit.map_or_else(Planted::default, |hit| Planted {
             lift: hit.position.y - bottom,
             normal: Vec3::new(hit.normal.x, hit.normal.y, hit.normal.z),
+            ground: Some(hit.part),
         })
     })
 }
