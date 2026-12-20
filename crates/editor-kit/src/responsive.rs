@@ -72,6 +72,13 @@ pub fn wide_slider(ui: &mut egui::Ui, slider: egui::Slider<'_>) -> egui::Respons
     .inner
 }
 
+/// How wide a slider in a two-column [`form`] `width` wide can be: the
+/// value column, less room for its number. A long range (a height from 1
+/// to 120) squeezed into egui's 100 points jumps with each pixel of drag.
+pub fn form_slider_width(width: f32) -> f32 {
+    (width - name_width(width) - 10.0 - SLIDER_NUMBER_ROOM).max(60.0)
+}
+
 /// The width of a [`form`]'s name column in a panel `width` wide.
 pub fn name_width(width: f32) -> f32 {
     (width * 0.38).clamp(64.0, 150.0)

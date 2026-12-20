@@ -133,7 +133,7 @@ mod ui_selection;
 mod update_install;
 mod updates;
 mod version_history;
-pub(crate) use breakable::can_make_breakable;
+pub(crate) use breakable::{already_breakable, can_make_breakable};
 pub(crate) use version_history::local_when;
 mod viewport_bar;
 mod wake_log;

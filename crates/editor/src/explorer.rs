@@ -1604,6 +1604,16 @@ fn row_menu(
     {
         chosen = Some(RowCommand::MakeBreakable);
     }
+    if crate::app::already_breakable(world, id) {
+        ui.add_enabled(
+            false,
+            egui::Button::new(theme::menu_item(ui.ctx(), icons::HAMMER, "Make Breakable")),
+        )
+        .on_disabled_hover_text(
+            "Already breakable: its pieces are cut again by themselves when it changes. Delete \
+             a part's Fracture to make it whole.",
+        );
+    }
     if crate::character_workspace::game::editable_character(world, id).is_some()
         && ui
             .button(theme::menu_item(

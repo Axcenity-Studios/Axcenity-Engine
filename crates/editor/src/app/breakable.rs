@@ -39,6 +39,22 @@ pub(crate) fn can_make_breakable(world: &World, id: InstanceId) -> bool {
     !breakable_parts(world, &[id]).is_empty()
 }
 
+/// Whether `id` is breakable already, with nothing left for Make Breakable
+/// to set up: a part with a Fracture, or a Model or Folder whose parts all
+/// have theirs. The Explorer then shows Make Breakable greyed out, so the
+/// menu keeps its shape (an item missing moved the next one, Report a Bug,
+/// under the pointer).
+pub(crate) fn already_breakable(world: &World, id: InstanceId) -> bool {
+    !can_make_breakable(world, id)
+        && world.get(id).is_some_and(|instance| {
+            let class = instance.class();
+            (class.is_base_part() || matches!(class, ClassName::Model | ClassName::Folder))
+                && !world
+                    .all_below(id, |class| class == ClassName::Fracture)
+                    .is_empty()
+        })
+}
+
 /// The parts Make Breakable would set up for `ids`: each one that's a Part
 /// or MeshPart, and the ones below each Model or Folder, without a
 /// Fracture of their own yet. In order, each once.

@@ -945,10 +945,10 @@ impl App {
         let capabilities = *renderer.capabilities();
         // A LocalScript that changed them while the renderer was made.
         let settings = match self.sim.scripts.take_graphics_change() {
-            Some(change) if self.fixed_graphics.is_none() => {
-                graphics::changed(self.data_folder.as_deref(), change, &capabilities)
-            }
-            _ => settings,
+            Some(change) => self
+                .script_graphics(change, &capabilities)
+                .unwrap_or(settings),
+            None => settings,
         };
         if self.bench.is_some() {
             // Frames as fast as they're drawn, each timed on the GPU.
