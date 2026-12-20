@@ -142,6 +142,8 @@ pub fn build_draw_list_posed(
         decals,
     } = other;
 
+    // Big water in tiles, finer near the camera.
+    crate::water_lod::tile_water(camera.position, &mut items);
     terrain.draw_all(world, assets, &camera, &mut items, &mut chunks);
     let grass = terrain.grass_all(world);
 
