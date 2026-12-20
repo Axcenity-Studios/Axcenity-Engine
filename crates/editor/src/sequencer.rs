@@ -274,6 +274,10 @@ pub struct SequenceDoc {
     /// Explorer: what was selected when picking began, so the next Camera
     /// selected is the pick.
     pub picking: Option<(String, Option<InstanceId>)>,
+    /// A section just added, whose lane the timeline scrolls into view the
+    /// next time it's drawn (a new Environment key's lane was below the
+    /// others, out of sight).
+    pub reveal: Option<Section>,
 }
 
 impl SequenceDoc {
@@ -296,6 +300,7 @@ impl SequenceDoc {
             view: None,
             folds: Default::default(),
             picking: None,
+            reveal: None,
         }
     }
 
@@ -693,6 +698,7 @@ impl SequenceDoc {
         };
         let section = Section { row, index };
         self.selected = Some(section);
+        self.reveal = Some(section);
         section
     }
 
