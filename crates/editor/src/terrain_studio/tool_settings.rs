@@ -12,17 +12,19 @@ impl TerrainStudio {
         section(ui, "Brush", |ui| {
             responsive::form(ui, "brush", |ui| {
                 field(ui, "Size").on_hover_text("The brush's radius. [ and ] change it.");
-                ui.add(
+                responsive::wide_slider(
+                    ui,
                     egui::Slider::new(&mut brush.radius, 0.5..=256.0)
                         .logarithmic(true)
+                        .max_decimals(1)
                         .suffix(" units"),
                 );
                 ui.end_row();
                 field(ui, "Strength");
-                ui.add(egui::Slider::new(&mut brush.strength, 0.01..=1.0));
+                responsive::wide_slider(ui, egui::Slider::new(&mut brush.strength, 0.01..=1.0));
                 ui.end_row();
                 field(ui, "Falloff").on_hover_text("How much of the brush fades toward its rim.");
-                ui.add(egui::Slider::new(&mut brush.falloff, 0.0..=1.0));
+                responsive::wide_slider(ui, egui::Slider::new(&mut brush.falloff, 0.0..=1.0));
                 ui.end_row();
                 if let Some(extra) = extra {
                     extra(ui);

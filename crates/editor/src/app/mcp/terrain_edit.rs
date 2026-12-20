@@ -91,9 +91,6 @@ const TOOLS: &[&str] = &[
 
 /// The most stamps one call makes.
 const MAX_STAMPS: usize = 2_000;
-/// Units a Raise stamp lifts per unit of radius at full strength
-/// (`brush::RAISE_PER_STAMP`).
-const RAISE_PER_STAMP: f32 = 0.05;
 
 pub fn call(host: &mut Host, args: &Args) -> Outcome {
     let Some(folder) = host
@@ -375,7 +372,7 @@ fn stroke(
                     // Strength and stamps that lift the middle `amount` units
                     // (`amount` over the overlap of a line's stamps).
                     let wanted = amount.unwrap_or(4.0) / overlap(&brush, to.is_some());
-                    let per_full = radius * RAISE_PER_STAMP;
+                    let per_full = axcenity_terrain::brush::raise_per_stamp(radius);
                     repeat = ((wanted / per_full).ceil() as usize).max(1);
                     brush.strength = (wanted / (repeat as f32 * per_full)).min(1.0);
                     if tool == "raise" {

@@ -19,7 +19,7 @@ use crate::output::OutputKind;
 fn new_project(template: Template, test: &str) -> PathBuf {
     let parent = std::env::temp_dir().join(format!(
         "axcenity-editor-{test}-{}-{}",
-        template.folder().unwrap(),
+        template.folder().unwrap_or(template.name()),
         std::process::id()
     ));
     let _ = std::fs::remove_dir_all(&parent);
@@ -168,4 +168,42 @@ fn every_genre_templates_tests_pass_in_the_tests_panel_as_on_the_command_line() 
         assert!(panel.len() >= 8, "{}: {panel:?}", template.name());
         let _ = std::fs::remove_dir_all(folder.parent().unwrap());
     }
+}
+
+/// The round 5 shoot: on a new Ground project, a Screen with a health bar
+/// was cleared with three Ctrl+Z and Delete, and the template's GameMenu
+/// went too. Neither undoing nor deleting another Screen may touch it.
+#[test]
+fn undoing_and_deleting_a_screen_of_ones_own_keeps_the_game_menu() {
+    let folder = new_project(Template::Ground, "game-menu-kept");
+    let mut app = EditorApp::new(Some(&folder));
+    let game_menu = |app: &EditorApp| {
+        app.world
+            .find_first_child(app.world.workspace(), "GameMenu")
+    };
+    assert!(game_menu(&app).is_some(), "the template places it");
+    assert_eq!(
+        app.history.undo_labels(),
+        Vec::<&str>::new(),
+        "opening is no step"
+    );
+    let screen = super::tests::inserted(&mut app, Insertable::ScreenGui, None);
+    app.history.seal();
+    super::tests::inserted(&mut app, Insertable::ProgressBar, Some(screen));
+    app.history.seal();
+    for _ in 0..3 {
+        app.undo();
+    }
+    assert!(
+        game_menu(&app).is_some(),
+        "undo: {:?}",
+        app.history.undo_labels()
+    );
+    let screen = super::tests::inserted(&mut app, Insertable::ScreenGui, None);
+    app.history.seal();
+    app.select_from_viewport(Some(screen));
+    app.delete_selected();
+    assert!(app.world.get(screen).is_none_or(|i| i.parent().is_none()));
+    assert!(game_menu(&app).is_some(), "delete");
+    let _ = std::fs::remove_dir_all(folder.parent().unwrap());
 }

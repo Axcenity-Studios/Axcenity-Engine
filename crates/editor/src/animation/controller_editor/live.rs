@@ -70,6 +70,7 @@ impl ControllerDoc {
                     }
                 }
             }
+            let others = self.other_layers(assets, &rig, &mut problems);
             self.preview = Some(PreviewRun {
                 made_from,
                 compiled,
@@ -77,6 +78,7 @@ impl ControllerDoc {
                 parameters,
                 problems,
                 held: 0.0,
+                others,
             });
         }
         let run = self.preview.as_mut().expect("made above");
@@ -97,6 +99,9 @@ impl ControllerDoc {
                 .advance(&run.compiled, Some(&rig), &run.parameters, dt);
             run.machine
                 .evaluate(&run.compiled, Some(&rig), &mut run.parameters);
+            if let Some(others) = &mut run.others {
+                others.step(&rig, &mut run.parameters, dt);
+            }
             // At the end of a clip no rule leaves (the chain's last, set to
             // stay), the preview plays it all again from Start after a
             // moment, instead of standing still until it's restarted.
@@ -116,6 +121,9 @@ impl ControllerDoc {
                     .map(|def| (def.name().to_owned(), def.initial()))
                     .collect();
                 run.held = 0.0;
+                if let Some(others) = &mut run.others {
+                    others.restart();
+                }
             }
         }
         // Scrubbing a selected transition shows its two poses mixed.
@@ -148,11 +156,19 @@ impl ControllerDoc {
                     _ => run.machine.pose(&run.compiled, &rig, &run.parameters),
                 }
             }
+            // The layers together, as Play shows them.
+            _ if run.others.is_some() => {
+                let others = run.others.as_ref().expect("checked");
+                others.pose(&run.compiled, &run.machine, &rig, &run.parameters)
+            }
             _ => run.machine.pose(&run.compiled, &rig, &run.parameters),
         };
-        // A layer shows what it moves: the bones its mask picks.
+        // A layer's transition being scrubbed shows what the layer moves:
+        // the bones its mask picks.
         let mut pose = pose;
-        if let Some(layer) = self.open_layer()
+        let scrubbing = matches!(self.selected, Selected::Transition(_)) && self.scrub < 1.0;
+        if scrubbing
+            && let Some(layer) = self.open_layer()
             && !layer.mask.is_empty()
         {
             let (mask, _) = axcenity_anim::bone_mask(&rig, &layer.mask);
@@ -167,6 +183,39 @@ impl ControllerDoc {
             .pose(&pose)
             .map(Arc::new)
             .ok_or_else(|| "the model can't be posed".to_owned())
+    }
+
+    /// The file's other layers for the preview, when it has layers.
+    fn other_layers(
+        &self,
+        assets: &Assets,
+        rig: &axcenity_assets::Rig,
+        problems: &mut Vec<String>,
+    ) -> Option<OtherLayers> {
+        let full = self.merged();
+        if full.layers.is_empty() {
+            return None;
+        }
+        let (compiled, found) = Compiled::new(behaviour(&full), Some(rig), |path| {
+            axcenity_anim::load_clip(assets, path)
+        });
+        for problem in found {
+            if !problems.contains(&problem) {
+                problems.push(problem);
+            }
+        }
+        let base = Machine::new(&compiled);
+        let layers = compiled
+            .layers()
+            .iter()
+            .map(|layer| Machine::new(&layer.machine))
+            .collect();
+        Some(OtherLayers {
+            compiled: Arc::new(compiled),
+            base,
+            layers,
+            open: self.open_layer_index(),
+        })
     }
 
     /// What the graph shows of the preview: the state playing and the blend.
@@ -237,5 +286,70 @@ impl ControllerDoc {
     pub fn live_state_name(&self) -> Option<&str> {
         let run = self.preview.as_ref()?;
         Some(run.compiled.state_name(run.machine.current.state))
+    }
+}
+
+impl OtherLayers {
+    /// Moves every layer but the open one on by `dt`, as the open one
+    /// moves (without root motion, as Play's layers do).
+    fn step(
+        &mut self,
+        rig: &axcenity_assets::Rig,
+        parameters: &mut BTreeMap<String, Parameter>,
+        dt: f64,
+    ) {
+        if self.open.is_some() {
+            self.base.advance(&self.compiled, Some(rig), parameters, dt);
+            self.base.evaluate(&self.compiled, Some(rig), parameters);
+        }
+        for (index, (layer, machine)) in self
+            .compiled
+            .layers()
+            .iter()
+            .zip(&mut self.layers)
+            .enumerate()
+        {
+            if self.open != Some(index) {
+                machine.advance(&layer.machine, None, parameters, dt);
+                machine.evaluate(&layer.machine, None, parameters);
+            }
+        }
+    }
+
+    /// Every layer starts over, as the open one does.
+    fn restart(&mut self) {
+        self.base = Machine::new(&self.compiled);
+        for (layer, machine) in self.compiled.layers().iter().zip(&mut self.layers) {
+            *machine = Machine::new(&layer.machine);
+        }
+    }
+
+    /// The pose of all the layers, the open one being `open` running
+    /// `open_compiled`: the base layer, then each layer over it by its
+    /// starting weight and mask. The open layer shows at full weight, so a
+    /// layer that starts at 0 still shows while it's edited.
+    fn pose(
+        &self,
+        open_compiled: &Compiled,
+        open: &Machine,
+        rig: &axcenity_assets::Rig,
+        parameters: &BTreeMap<String, Parameter>,
+    ) -> axcenity_assets::Pose {
+        let mut pose = match self.open {
+            None => open.pose(open_compiled, rig, parameters),
+            Some(_) => self.base.pose(&self.compiled, rig, parameters),
+        };
+        for (index, (layer, machine)) in self.compiled.layers().iter().zip(&self.layers).enumerate()
+        {
+            let (over, cover, weight) = if self.open == Some(index) {
+                let (over, cover) = open.layer_pose(open_compiled, rig, parameters);
+                (over, cover, 1.0)
+            } else {
+                let (over, cover) = machine.layer_pose(&layer.machine, rig, parameters);
+                (over, cover, layer.weight as f32)
+            };
+            layer.mix(&mut pose, &over, &cover, weight, rig);
+        }
+        pose
     }
 }

@@ -28,7 +28,7 @@ use axcenity_core::{
 use axcenity_terrain::Placement;
 use axcenity_terrain::biomes::biomes;
 use axcenity_terrain::brush::{
-    BLEND_PER_STAMP, Brush, FlattenMode, Operation, PaintMode, RAISE_PER_STAMP, apply,
+    BLEND_PER_STAMP, Brush, FlattenMode, Operation, PaintMode, apply, raise_per_stamp,
 };
 use axcenity_terrain::materials::{MaterialRules, biome_weights, layers, sample_weights};
 use glam::{Vec2, Vec3};
@@ -261,7 +261,7 @@ fn edit_methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Functio
                 } else {
                     (Operation::Raise, units.abs())
                 };
-                let strength = units / (radius * RAISE_PER_STAMP);
+                let strength = units / raise_per_stamp(radius);
                 edit_terrain(lua, this.0, method, |data, placement| {
                     apply(data, placement, &brush(radius, strength), &operation, at);
                 })

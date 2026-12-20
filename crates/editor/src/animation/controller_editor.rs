@@ -75,6 +75,23 @@ struct PreviewRun {
     /// How long it has held the end of a clip with no rule out of it: the
     /// preview starts again from Start after `END_HOLD`.
     held: f64,
+    /// The file's other layers, when it has layers, so the preview shows
+    /// them all together as Play does.
+    others: Option<OtherLayers>,
+}
+
+/// Every layer of the file but the one open in the graph, each running on
+/// the open one's clock and parameters. The open one runs in
+/// [`PreviewRun::machine`], so the graph shows its state.
+struct OtherLayers {
+    /// The whole file.
+    compiled: Arc<Compiled>,
+    /// The base layer's machine (idle while the base layer is open).
+    base: Machine,
+    /// Each layer's, in the file's order (idle for the open one).
+    layers: Vec<Machine>,
+    /// The layer open in the graph, by index; `None` for the base layer.
+    open: Option<usize>,
 }
 
 /// How long the preview shows the end of the last clip before it plays the
