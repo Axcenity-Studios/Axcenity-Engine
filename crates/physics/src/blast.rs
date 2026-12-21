@@ -141,8 +141,38 @@ impl Physics {
             body.apply_impulse(away * push, true);
         }
         self.fall_unheld(world, center, watch, &mut watched);
+        // Pieces past a Fracture's `MaxReleasesPerStep` go in the steps
+        // after, and what rests on them only falls once they have.
+        if !watched.is_empty() && self.progressive.values().any(|p| p.is_waiting()) {
+            self.blast_watches.push(Watch {
+                center,
+                reach: watch,
+                watched,
+            });
+        }
         self.sync_from_world(world);
         hit
+    }
+
+    /// After a step let go pieces that waited for the budget: what rested
+    /// on them is looked under again, for every blast not yet over. One
+    /// is over once nothing waits. Until 2026-12-21 it was looked under
+    /// only at the blast, while most of a big wall's pieces still waited
+    /// anchored, so the roof on them hung once they went (the showcase's
+    /// re-shoot of the Desert shed, made breakable in the editor).
+    pub(crate) fn watch_blasts(&mut self, world: &mut World) {
+        if self.blast_watches.is_empty() {
+            return;
+        }
+        let mut watches = std::mem::take(&mut self.blast_watches);
+        for watch in &mut watches {
+            self.fall_unheld(world, watch.center, watch.reach, &mut watch.watched);
+        }
+        if self.progressive.values().any(|p| p.is_waiting()) {
+            watches.retain(|watch| !watch.watched.is_empty());
+            watches.append(&mut self.blast_watches);
+            self.blast_watches = watches;
+        }
     }
 
     /// Lets go the supports in `watched` that rested on something and now
@@ -187,6 +217,14 @@ impl Physics {
             }
         }
     }
+}
+
+/// A blast whose breaking isn't over: the supports near it that rested on
+/// something, by Fracture, still to be looked under as pieces go.
+pub(crate) struct Watch {
+    center: Vec3,
+    reach: f32,
+    watched: Vec<(InstanceId, Vec<usize>)>,
 }
 
 /// The point of `part`'s box nearest `to`, and how the part moves.

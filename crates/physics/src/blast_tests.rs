@@ -342,6 +342,59 @@ fn plank_shed(name: &str) -> (World, Physics, Vec<(&'static str, InstanceId, Ins
 /// under it, so it had no supports for the blast to take away, and it and
 /// the roof lying on it held each other up. A small blast at one wall's
 /// foot leaves the roof on the rest.
+/// The showcase's re-shoot of the shed fix (2026-12-21): the roof still
+/// hung after the blast. Its walls' pieces past `MaxReleasesPerStep` went
+/// in the steps after the blast, still anchored when the roof was looked
+/// under, and it wasn't looked under again. With a small budget, most of
+/// the walls go late, and the roof comes down after them all the same.
+#[test]
+fn a_roof_falls_on_walls_whose_pieces_go_after_the_blast() {
+    for budget in [4.0, 1.0] {
+        let (mut world, mut physics, parts) = plank_shed(&format!("blast-shed-budget-{budget}"));
+        for (name, _, fracture) in &parts {
+            if *name != "Roof" {
+                set(
+                    &mut world,
+                    *fracture,
+                    "MaxReleasesPerStep",
+                    Value::Number(budget),
+                );
+            }
+        }
+        let roof = parts.iter().find(|p| p.0 == "Roof").unwrap().2;
+        physics.blast(
+            &mut world,
+            to_vector3(Vec3::new(0.0, 1.5, 0.0)),
+            4.0,
+            8_000.0,
+        );
+        assert!(
+            physics.progressive.values().any(|p| p.is_waiting()),
+            "pieces wait for the budget"
+        );
+        run(&mut physics, &mut world, 3.0);
+        let state = physics.progressive.get(&roof).expect("the roof broke");
+        assert!(
+            state.standing().iter().all(|&s| !s),
+            "budget {budget}: the roof hangs"
+        );
+        // Where most of the roof lies (the middle piece: one may slip
+        // through the ground).
+        let mut heights: Vec<f32> = state
+            .piece_ids()
+            .into_iter()
+            .flatten()
+            .map(|id| position(&world, id).y)
+            .collect();
+        heights.sort_by(f32::total_cmp);
+        let middle = heights[heights.len() / 2];
+        assert!(
+            middle < 2.0,
+            "budget {budget}: the roof came down to {middle}"
+        );
+    }
+}
+
 #[test]
 fn a_blast_in_a_plank_shed_brings_its_roof_and_lintel_down() {
     let standing_of = |physics: &Physics, fracture: InstanceId| {
