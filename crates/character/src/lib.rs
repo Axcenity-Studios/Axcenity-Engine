@@ -1252,14 +1252,19 @@ impl Controllers {
     /// (`scene::TerrainCache::set_unseen`), so the inside of its head isn't
     /// what the player sees. `None` at the eyes (first person, or zoomed
     /// all the way in): the camera sits in front of the face there, and
-    /// the body and what it holds are seen.
+    /// the body and what it holds are seen. In a seat at the eyes it's the
+    /// character again: the seat holds the body still while the camera
+    /// looks round, so looking aside the camera was inside the head (found
+    /// riding Lumen Pier's Ferris wheel in first person).
     pub fn too_close_to_draw(&self, world: &World) -> Option<InstanceId> {
         let id = match self.active {
             Some(id) if is_driver(world, id) => id,
             _ => self.active_of(world)?,
         };
-        if Eye::seen(world, id)? != Eye::Follow {
-            return None;
+        match Eye::seen(world, id)? {
+            Eye::Follow => {}
+            Eye::Eyes if self.seated.contains_key(&id) => return world.get(id)?.parent(),
+            Eye::Eyes => return None,
         }
         let wanted = camera_distance(world, id);
         let reach = self
