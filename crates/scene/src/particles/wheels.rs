@@ -107,20 +107,23 @@ impl Thrown {
             // 0.12 of its speed, so they were left behind at nearly all of
             // it and went past the camera before they had swelled. The
             // wake drags them along at half its speed now, and they swell
-            // early (`swell` 4).
+            // early (`swell` 4). The next re-shoot still saw only a light
+            // haze from the seated camera, about 12 units behind the
+            // wheels: bigger, more puffs, swelling sooner and kept along at
+            // 0.65 of its speed fill five times as much of its view.
             Thrown::Dust => Look {
                 rate: match surface {
-                    Surface::Sand => 70.0,
-                    Surface::Gravel => 30.0,
-                    _ => 50.0,
+                    Surface::Sand => 90.0,
+                    Surface::Gravel => 38.0,
+                    _ => 65.0,
                 },
-                size: 1.6,
+                size: 2.0,
                 grow: 6.5,
-                swell: 4,
+                swell: 5,
                 life: 4.5,
                 opacity: 0.65,
                 rise: 7.0,
-                carry: 0.5,
+                carry: 0.65,
                 drag: 1.1,
                 fall: -0.06,
                 blown: 0.7,
