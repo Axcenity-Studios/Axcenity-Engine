@@ -101,17 +101,35 @@ impl Riders {
     }
 }
 
-/// rapier's hooks for a step: the riders' contacts left out, and materials'
-/// weights ([`Weighted`]).
+/// rapier's hooks for a step: the riders' contacts left out, heavy hits
+/// going through what they break ([`Ploughs`](crate::ploughs::Ploughs)),
+/// and materials' weights ([`Weighted`]).
 pub(crate) struct Hooks<'a> {
     pub(crate) riders: &'a Riders,
+    pub(crate) ploughs: &'a crate::ploughs::Ploughs,
 }
 
 impl PhysicsHooks for Hooks<'_> {
     fn filter_contact_pair(&self, context: &PairFilterContext) -> Option<SolverFlags> {
         let skipped = self.riders.skips(context.collider1, context.rigid_body2)
             || self.riders.skips(context.collider2, context.rigid_body1);
-        (!skipped).then(SolverFlags::default)
+        if skipped {
+            return None;
+        }
+        // Something heavy going through a standing part it breaks keeps
+        // its contacts, for the hit, but isn't pushed back by them.
+        let (one, two) = (context.rigid_body1, context.rigid_body2);
+        let through = self
+            .ploughs
+            .goes_through(context, context.collider1, one, two)
+            || self
+                .ploughs
+                .goes_through(context, context.collider2, two, one);
+        Some(if through {
+            SolverFlags::empty()
+        } else {
+            SolverFlags::default()
+        })
     }
 
     fn filter_intersection_pair(&self, _: &PairFilterContext) -> bool {
