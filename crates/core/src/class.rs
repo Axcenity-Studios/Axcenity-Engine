@@ -3178,6 +3178,9 @@ impl ClassName {
                 // 0 to 1: gathers it into clumps ClumpSize units across.
                 ("Clumping", Value::Number(0.0)),
                 ("ClumpSize", Value::Number(48.0)),
+                // 0 to 1: how far each spot strays from an even grid, as a
+                // share of Spacing. 1 leaves no rows to see.
+                ("Randomness", Value::Number(0.8)),
                 // Units it keeps from what the rules before it placed.
                 ("AvoidRadius", Value::Number(0.0)),
                 // Whether it may stand under the terrain's water.

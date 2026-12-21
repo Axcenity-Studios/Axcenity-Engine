@@ -24,6 +24,8 @@ pub struct RulePreset {
     pub avoid: f64,
     pub clumping: f64,
     pub clump_size: f64,
+    /// 0 to 1: how far each spot strays from an even grid (`Randomness`).
+    pub randomness: f64,
     pub scale: (f32, f32),
     pub collide: bool,
     pub seed: f64,
@@ -46,6 +48,7 @@ impl RulePreset {
             ("AvoidRadius", Value::Number(self.avoid)),
             ("Clumping", Value::Number(self.clumping)),
             ("ClumpSize", Value::Number(self.clump_size)),
+            ("Randomness", Value::Number(self.randomness)),
             (
                 "ScaleRange",
                 Value::Vector2(Vector2::new(self.scale.0, self.scale.1)),
@@ -67,7 +70,9 @@ impl RulePreset {
 
 /// Tree Studio's broadleaves, mixed: an oak, a maple or a birch at each
 /// spot, at their own size (25 to 30 units across), spaced for their
-/// crowns to meet rather than pass through each other. A species' recipe
+/// crowns to meet rather than pass through each other. Filling nearly
+/// every spot, so each strays anywhere in its cell (Randomness 1), or the
+/// grid shows as rows of trunks (showcase shoot, 2026-12-21). A species' recipe
 /// and model are grown into the project's `assets/trees/` when a rule
 /// names them and they aren't there (`EditorApp::write_built_in_files`).
 pub const FOREST_TREES: RulePreset = RulePreset {
@@ -81,6 +86,7 @@ pub const FOREST_TREES: RulePreset = RulePreset {
     avoid: 0.0,
     clumping: 0.5,
     clump_size: 80.0,
+    randomness: 1.0,
     scale: (0.7, 1.15),
     collide: true,
     seed: 11.0,
@@ -109,6 +115,7 @@ pub const UNDERGROWTH: RulePreset = RulePreset {
     avoid: 6.0,
     clumping: 0.4,
     clump_size: 48.0,
+    randomness: 1.0,
     scale: (0.35, 0.75),
     collide: false,
     seed: 23.0,
@@ -129,6 +136,7 @@ pub const CLIFF_ROCKS: RulePreset = RulePreset {
     avoid: 0.0,
     clumping: 0.0,
     clump_size: 48.0,
+    randomness: 0.8,
     scale: (0.8, 1.5),
     collide: true,
     seed: 61.0,
@@ -147,6 +155,7 @@ pub const BOULDERS: RulePreset = RulePreset {
     avoid: 3.0,
     clumping: 0.6,
     clump_size: 40.0,
+    randomness: 1.0,
     scale: (0.6, 1.6),
     collide: true,
     seed: 67.0,
@@ -165,6 +174,7 @@ pub const YOUR_MODELS: RulePreset = RulePreset {
     avoid: 0.0,
     clumping: 0.0,
     clump_size: 48.0,
+    randomness: 0.8,
     scale: (0.85, 1.15),
     collide: false,
     seed: 1.0,
@@ -441,6 +451,14 @@ fn rule_settings(
                 0.0..=1.0,
                 "",
                 "0 spreads it evenly; 1 gathers it into clumps.",
+            ),
+            (
+                "Randomness",
+                "Randomness",
+                0.8,
+                0.0..=1.0,
+                "",
+                "How far each one strays from an even grid: 1 leaves no rows to see.",
             ),
         ] {
             field(ui, label);

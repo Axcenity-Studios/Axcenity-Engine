@@ -44,6 +44,7 @@ const DESERT_SCRUB: RulePreset = RulePreset {
     avoid: 0.0,
     clumping: 0.6,
     clump_size: 60.0,
+    randomness: 1.0,
     scale: (0.25, 0.5),
     collide: false,
     seed: 53.0,

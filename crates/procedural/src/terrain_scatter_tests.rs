@@ -547,3 +547,40 @@ fn bench_forest_on_a_2048_stud_terrain() {
         "{count} placed in {chunks} chunks: {full:?} at first, {idle:?} unchanged, {stroke:?} for {remade} chunks after a stroke"
     );
 }
+
+/// A rule using every cell shows its grid as rows at the default
+/// Randomness (0.8): the spots line up at the grid's own frequency. At 1
+/// (a spot anywhere in its cell) the rows are gone, as a forest wants
+/// (showcase shoot, 2026-12-21). Without the property a rule lays out as
+/// at 0.8, so every saved world keeps its layout.
+#[test]
+fn randomness_one_leaves_no_rows_and_the_default_keeps_the_old_layout() {
+    // How strongly the spots line up along X at the grid's frequency.
+    fn rows(world: &World, land: InstanceId, spacing: f32) -> f32 {
+        let spots: Vec<glam::Vec2> = generated(world, land)
+            .iter()
+            .map(|i| xz(world, land, i))
+            .collect();
+        let (mut cos, mut sin) = (0.0f32, 0.0f32);
+        for spot in &spots {
+            let phase = std::f32::consts::TAU * spot.x / spacing;
+            cos += phase.cos();
+            sin += phase.sin();
+        }
+        (cos * cos + sin * sin).sqrt() / spots.len() as f32
+    }
+    let mut world = World::new();
+    let land = terrain(&mut world, |_, _| 0.2);
+    let trees = rule(&mut world, land, "plant:Tree", 8.0);
+    let mut scatter = TerrainScatter::default();
+    scatter.update(&mut world);
+    let before = generated(&world, land);
+    let even = rows(&world, land, 8.0);
+    set(&mut world, trees, "Randomness", Value::Number(0.8));
+    scatter.update(&mut world);
+    assert_eq!(generated(&world, land), before, "0.8 is the old layout");
+    set(&mut world, trees, "Randomness", Value::Number(1.0));
+    scatter.update(&mut world);
+    let loose = rows(&world, land, 8.0);
+    assert!(even > 0.15 && loose < 0.08, "rows {even} -> {loose}");
+}

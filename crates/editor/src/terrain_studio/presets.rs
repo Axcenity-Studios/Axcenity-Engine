@@ -89,6 +89,11 @@ pub const DIRT: LayerPreset = LayerPreset {
     textures: Some("dirt"),
     tint: WHITE,
 };
+/// The Rock texture is a pale, dry limestone (sRGB about 168, 155, 140 on
+/// average, brighter than the Snow texture), read almost white on a slope
+/// in the sun (showcase shoot, 2026-12-21); tinted, it's a weathered grey
+/// stone (about 114, 105, 98).
+pub const ROCK_TINT: [f32; 3] = [0.68, 0.68, 0.7];
 pub const ROCK: LayerPreset = LayerPreset {
     name: "Rock",
     color: [0.47, 0.46, 0.44],
@@ -97,7 +102,7 @@ pub const ROCK: LayerPreset = LayerPreset {
     triplanar: true,
     rule: Rule::SlopeAbove(34.0),
     textures: Some("rock"),
-    tint: WHITE,
+    tint: ROCK_TINT,
 };
 pub const SAND: LayerPreset = LayerPreset {
     name: "Sand",

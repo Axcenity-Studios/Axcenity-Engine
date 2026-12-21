@@ -60,6 +60,8 @@ impl Params {
             respect_can_collide: self.respect_can_collide,
             respect_can_query: true,
             max_parts: self.max_parts,
+            // A tree's crown is no surface: a script's ray meets its trunk.
+            crowns: false,
         }
     }
 }

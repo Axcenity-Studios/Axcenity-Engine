@@ -718,3 +718,172 @@ fn particle_paths_meet_solid_surfaces_but_not_their_own_part_or_sensors() {
     assert_eq!(hits[0].unwrap().instance, own);
     assert!(surface_hits(&world, &assets, None, &[]).is_empty());
 }
+
+/// A box from `low` to `high` of `material`.
+fn box_primitive(
+    low: [f32; 3],
+    high: [f32; 3],
+    material: axcenity_assets::ModelMaterial,
+) -> axcenity_assets::Primitive {
+    let corners: Vec<[f32; 3]> = (0..8)
+        .map(|i| {
+            [
+                if i & 1 == 0 { low[0] } else { high[0] },
+                if i & 2 == 0 { low[1] } else { high[1] },
+                if i & 4 == 0 { low[2] } else { high[2] },
+            ]
+        })
+        .collect();
+    axcenity_assets::Primitive::new(
+        corners,
+        vec![[0.0, 1.0, 0.0]; 8],
+        Vec::new(),
+        vec![
+            0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4,
+            6, 1, 3, 5, 3, 7, 5,
+        ],
+        material,
+    )
+}
+
+/// A tree scattered on a Terrain collides as its bare trunk: a ray or a
+/// follow camera's ball passes under its crown to the ground, and meets
+/// the trunk. Only the weather's rays (and queries asking for crowns)
+/// still find the crown, so rain and snow are partly sheltered under it.
+/// Its whole hull stopped the camera in the air round the leaves and
+/// pushed it into the trunk (showcase shoot, 2026-12-21).
+#[test]
+fn a_scattered_tree_collides_as_its_trunk_and_shelters_with_its_crown() {
+    let leaves = axcenity_assets::ModelMaterial {
+        flutter: 0.1,
+        translucency: 0.4,
+        ..axcenity_assets::ModelMaterial::default()
+    };
+    // A trunk 1 unit across and 6 tall, and a crown 8 across from 4 up.
+    let tree = axcenity_assets::Model::from_primitives(vec![
+        box_primitive(
+            [-0.5, 0.0, -0.5],
+            [0.5, 6.0, 0.5],
+            axcenity_assets::ModelMaterial::default(),
+        ),
+        box_primitive([-4.0, 4.0, -4.0], [4.0, 10.0, 4.0], leaves),
+    ])
+    .unwrap();
+    let trunk = shapes::trunk_of(&tree).expect("a bare trunk");
+    assert!((trunk.height - 4.0).abs() < 1e-3, "{trunk:?}");
+    assert!(trunk.radius > 0.5 && trunk.radius < 0.75, "{trunk:?}");
+    let assets = Assets::default();
+    assets.insert("tree.glb", tree);
+
+    let mut world = World::new();
+    let terrain = world.create(ClassName::Terrain).unwrap();
+    world.set_parent(terrain, Some(world.workspace())).unwrap();
+    set(
+        &mut world,
+        terrain,
+        "Position",
+        Value::Vector3(v(0.0, 0.0, 0.0)),
+    );
+    set(
+        &mut world,
+        terrain,
+        "Size",
+        Value::Vector3(v(32.0, 16.0, 32.0)),
+    );
+    let mut data = axcenity_core::TerrainData::flat(9, 9, 0.0).unwrap();
+    data.foliage_mut().push(axcenity_core::FoliageInstance {
+        source: axcenity_core::FoliageSource::Model("tree.glb".to_owned()),
+        x: 4.0,
+        z: 4.0,
+        yaw: 0.0,
+        scale: 1.0,
+        collide: true,
+        shadow: true,
+        lean: 0.0,
+        sink: 0.0,
+    });
+    world.set_terrain(terrain, std::sync::Arc::new(data));
+    let ground_y = raycast(
+        &world,
+        &assets,
+        v(12.0, 30.0, 0.0),
+        v(0.0, -40.0, 0.0),
+        &QueryParams::default(),
+    )
+    .expect("the ground")
+    .position
+    .y;
+
+    // Under the crown, beside the trunk: the ground.
+    let under = raycast(
+        &world,
+        &assets,
+        v(3.0, 30.0, 0.0),
+        v(0.0, -40.0, 0.0),
+        &QueryParams::default(),
+    )
+    .unwrap();
+    assert!((under.position.y - ground_y).abs() < 1e-3, "{under:?}");
+    // The trunk stops a ray down on it where the leaves start.
+    let top = raycast(
+        &world,
+        &assets,
+        v(0.0, 30.0, 0.0),
+        v(0.0, -40.0, 0.0),
+        &QueryParams::default(),
+    )
+    .unwrap();
+    assert!(
+        (top.position.y - (ground_y + 4.0)).abs() < 0.05 && top.plant.is_some(),
+        "{top:?}"
+    );
+    // A camera's ball swept toward the trunk under the crown meets it.
+    let ball = CastShape::Ball {
+        center: v(-3.0, ground_y + 2.0, 0.0),
+        radius: 0.25,
+    };
+    let met = shapecast(
+        &world,
+        &assets,
+        ball,
+        v(6.0, 0.0, 0.0),
+        &QueryParams::default(),
+    )
+    .expect("the trunk");
+    assert!(
+        (met.distance - (3.0 - 0.25 - trunk.radius)).abs() < 0.1,
+        "{met:?}"
+    );
+    // The weather's rays and a query asking for crowns find the crown.
+    let rain = surface_hits(
+        &world,
+        &assets,
+        None,
+        &[(v(3.0, 30.0, 0.0), v(3.0, -10.0, 0.0))],
+    );
+    let crown = rain[0].unwrap();
+    assert!(
+        (crown.position.y - (ground_y + 10.0)).abs() < 0.05 && crown.plant.is_some(),
+        "{crown:?}"
+    );
+    let with_crowns = QueryParams {
+        crowns: true,
+        ..QueryParams::default()
+    };
+    let roof = raycast(
+        &world,
+        &assets,
+        v(3.0, 1.0, 0.0),
+        v(0.0, 40.0, 0.0),
+        &with_crowns,
+    );
+    assert!(roof.is_some_and(|hit| hit.plant.is_some()), "{roof:?}");
+    let open = raycast(
+        &world,
+        &assets,
+        v(3.0, 1.0, 0.0),
+        v(0.0, 40.0, 0.0),
+        &QueryParams::default(),
+    );
+    assert!(open.is_none(), "{open:?}");
+}

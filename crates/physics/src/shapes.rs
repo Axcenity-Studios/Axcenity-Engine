@@ -759,14 +759,43 @@ pub fn foliage_colliders(data: &TerrainData, size: Vec3, assets: &Assets) -> Vec
         .into_iter()
         .map(|(pose, form, form_size)| {
             let mut collider = collider(&form, form_size);
-            collider.set_position(pose);
+            collider.set_position(pose * *collider.position());
             collider
         })
         .collect()
 }
 
-/// Local pose, form, and size of each colliding foliage instance.
+/// Local pose, form, and size of each colliding foliage instance: a tree
+/// with a bare trunk ([`trunk_of`]) collides as its trunk alone, so
+/// characters walk under its crown and a follow camera isn't stopped by
+/// the air round its leaves; anything else as its convex hull.
 pub fn foliage_forms(data: &TerrainData, size: Vec3, assets: &Assets) -> Vec<(Pose, Form, Vec3)> {
+    foliage_pieces(data, size, assets, false)
+        .into_iter()
+        .map(|(pose, form, form_size, _)| (pose, form, form_size))
+        .collect()
+}
+
+/// Which part of a colliding plant a [`foliage_pieces`] form is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FoliagePiece {
+    /// The whole plant (a bush, a prop, a tree with no bare trunk).
+    Whole,
+    /// A tree's trunk, up to where its leaves start.
+    Trunk,
+    /// A tree's crown: its whole hull, for queries only (rain and snow
+    /// partly sheltered under it), never simulated.
+    Crown,
+}
+
+/// [`foliage_forms`], each marked with what it is; with `crowns`, each
+/// tree's whole hull too ([`FoliagePiece::Crown`]).
+pub fn foliage_pieces(
+    data: &TerrainData,
+    size: Vec3,
+    assets: &Assets,
+    crowns: bool,
+) -> Vec<(Pose, Form, Vec3, FoliagePiece)> {
     let mut forms = Vec::new();
     for instance in data.all_foliage() {
         if !instance.collide {
@@ -790,11 +819,34 @@ pub fn foliage_forms(data: &TerrainData, size: Vec3, assets: &Assets) -> Vec<(Po
                     .map(|model| Vec3::from(model.size))
                     .unwrap_or(Vec3::ONE);
                 let form_size = (native * scale).abs().max(Vec3::splat(MIN_SIZE));
-                (
-                    Form::Mesh(model, Fidelity::Hull),
-                    form_size,
-                    Vec3::new(0.0, form_size.y * 0.5, 0.0),
-                )
+                let center = Vec3::new(0.0, form_size.y * 0.5, 0.0);
+                if let Some(trunk) = model.as_deref().and_then(trunk_of) {
+                    // A cylinder runs along X: stood up along the tree's up.
+                    let stand = Quat::from_rotation_z(FRAC_PI_2);
+                    let height = (trunk.height * scale).max(MIN_SIZE);
+                    let across = (trunk.radius * 2.0 * scale).max(MIN_SIZE);
+                    let middle = Vec3::new(
+                        trunk.center[0] * scale,
+                        height * 0.5,
+                        trunk.center[1] * scale,
+                    );
+                    forms.push((
+                        Pose::from_parts(ground + yaw * middle, yaw * stand),
+                        Form::Primitive(PartType::Cylinder),
+                        Vec3::new(height, across, across),
+                        FoliagePiece::Trunk,
+                    ));
+                    if crowns {
+                        forms.push((
+                            Pose::from_parts(ground + yaw * center, yaw),
+                            Form::Mesh(model, Fidelity::Hull),
+                            form_size,
+                            FoliagePiece::Crown,
+                        ));
+                    }
+                    continue;
+                }
+                (Form::Mesh(model, Fidelity::Hull), form_size, center)
             }
             other => {
                 let Some((bounds, center)) = other.bounds() else {
@@ -809,9 +861,109 @@ pub fn foliage_forms(data: &TerrainData, size: Vec3, assets: &Assets) -> Vec<(Po
             }
         };
         let pose = Pose::from_parts(ground + yaw * center, yaw);
-        forms.push((pose, form, form_size));
+        forms.push((pose, form, form_size, FoliagePiece::Whole));
     }
     forms
+}
+
+/// A tree's bare trunk, in its model's own units: the middle of the trunk
+/// across (X, Z from the middle of the model's box), its radius and how
+/// high it stands from the bottom of the box before the leaves start.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Trunk {
+    pub center: [f32; 2],
+    pub radius: f32,
+    pub height: f32,
+}
+
+/// Leaves starting lower than this (units) make a bush, which collides
+/// whole: there's no trunk to walk round.
+const BARE_TRUNK: f32 = 2.5;
+
+/// How far up a trunk its thickness is measured (units): above a root
+/// flare.
+const TRUNK_LEVEL: f32 = 2.5;
+
+/// The bare trunk of `model`, if it has leaves starting at least
+/// [`BARE_TRUNK`] above its bottom: its bark's outline [`TRUNK_LEVEL`] up
+/// (or half way to the leaves), the radius holding nine tenths of it.
+/// Worked out once a model ([`Model::key`]).
+pub fn trunk_of(model: &Model) -> Option<Trunk> {
+    static TRUNKS: LazyLock<Mutex<HashMap<u64, Option<Trunk>>>> = LazyLock::new(Mutex::default);
+    if !model.has_leaves() {
+        return None;
+    }
+    let key = model.key();
+    if let Some(found) = TRUNKS.lock().ok().and_then(|kept| kept.get(&key).copied()) {
+        return found;
+    }
+    let found = measure_trunk(model);
+    if let Ok(mut kept) = TRUNKS.lock() {
+        if kept.len() >= KEPT_HULLS {
+            kept.clear();
+        }
+        kept.insert(key, found);
+    }
+    found
+}
+
+fn measure_trunk(model: &Model) -> Option<Trunk> {
+    let size = Vec3::from(model.size);
+    // The model's corners are fitted into the 1×1×1 cube round its middle.
+    let native = |p: &[f32; 3]| Vec3::new(p[0] * size.x, (p[1] + 0.5) * size.y, p[2] * size.z);
+    // Leaf cards are cut out or let light through; bark sways in the wind
+    // as leaves do ([`ModelMaterial::is_leaf`]) but is neither.
+    let (leaves, bark): (Vec<_>, Vec<_>) = model.primitives.iter().partition(|primitive| {
+        let material = &primitive.material;
+        material.is_leaf()
+            && (material.translucency > 0.0
+                || matches!(material.alpha_mode, axcenity_assets::AlphaMode::Mask { .. }))
+    });
+    let crown_starts = leaves
+        .iter()
+        .flat_map(|primitive| &primitive.positions)
+        .map(|p| native(p).y)
+        .fold(f32::INFINITY, f32::min);
+    if !crown_starts.is_finite() || crown_starts < BARE_TRUNK {
+        return None;
+    }
+    // Where the bark's edges cross a level a little up the trunk: its
+    // outline there.
+    let level = (crown_starts * 0.5).min(TRUNK_LEVEL);
+    let mut band: Vec<Vec3> = Vec::new();
+    for primitive in &bark {
+        for triangle in primitive.indices.as_chunks::<3>().0 {
+            let corners = triangle.map(|i| primitive.positions.get(i as usize).map(native));
+            let [Some(a), Some(b), Some(c)] = corners else {
+                continue;
+            };
+            for (from, to) in [(a, b), (b, c), (c, a)] {
+                if (from.y - level) * (to.y - level) <= 0.0 && from.y != to.y {
+                    band.push(from.lerp(to, (level - from.y) / (to.y - from.y)));
+                }
+            }
+        }
+    }
+    if band.len() < 3 {
+        return None;
+    }
+    let (low, high) = band
+        .iter()
+        .fold((Vec3::INFINITY, Vec3::NEG_INFINITY), |(low, high), p| {
+            (low.min(*p), high.max(*p))
+        });
+    let middle = (low + high) / 2.0;
+    let mut out: Vec<f32> = band
+        .iter()
+        .map(|p| Vec3::new(p.x - middle.x, 0.0, p.z - middle.z).length())
+        .collect();
+    out.sort_by(f32::total_cmp);
+    let radius = out[(out.len() * 9 / 10).min(out.len() - 1)];
+    (radius > 0.0).then_some(Trunk {
+        center: [middle.x, middle.z],
+        radius,
+        height: crown_starts,
+    })
 }
 
 fn foliage_ground(data: &TerrainData, size: Vec3, x: f32, z: f32) -> Option<Vec3> {
