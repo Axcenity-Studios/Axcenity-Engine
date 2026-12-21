@@ -202,6 +202,10 @@ pub struct Physics {
     debris: Vec<fracture::Debris>,
     /// Progressive Fractures hit at least once (AP3b), by Fracture.
     progressive: BTreeMap<InstanceId, progressive::Progressive>,
+    /// Blasts whose breaking isn't over (pieces still wait for the
+    /// release budget): what rested on what they broke is looked under
+    /// again as those pieces go ([`blast::Watch`]).
+    blast_watches: Vec<blast::Watch>,
     /// Fractures' pieces files, read when they first sync (AP3c).
     piece_files: fracture::PieceFiles,
     /// Fractures with a `LoadStrength` (destruction D1), by Fracture, and
@@ -628,6 +632,7 @@ impl Physics {
             breakables: BTreeMap::new(),
             debris: Vec::new(),
             progressive: BTreeMap::new(),
+            blast_watches: Vec::new(),
             piece_files: fracture::PieceFiles::default(),
             carriers: BTreeMap::new(),
             load_targets: HashMap::new(),
@@ -1022,6 +1027,7 @@ impl Physics {
             for fracture in self.progressive.values_mut() {
                 fracture.release_waiting(world);
             }
+            self.watch_blasts(world);
         }
         for fracture in self.progressive.values_mut() {
             fracture.age(world, STEP_SECONDS);
