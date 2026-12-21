@@ -639,6 +639,10 @@ pub struct Humanoids {
     /// How fast each walks across the ground, eased (units a second), for
     /// its Animator's `Speed` parameter.
     speeds: HashMap<InstanceId, f32>,
+    /// World-space displacement velocity per Humanoid, eased (units a second),
+    /// used to synthesize `TrajectoryIntent` for remote characters whose
+    /// controllers are not stepped on this device.
+    velocities: HashMap<InstanceId, Vector3>,
     /// Characters whose Ragdoll was looked into for `RagdollOnDeath`: built
     /// in its skinned body, or none could be (no skeleton), so each is
     /// tried once.
@@ -732,6 +736,7 @@ impl Humanoids {
         self.playing.retain(|id, _| humanoids.contains(id));
         self.feet.retain(|id, _| humanoids.contains(id));
         self.speeds.retain(|id, _| humanoids.contains(id));
+        self.velocities.retain(|id, _| humanoids.contains(id));
         self.ragdolls_made.retain(|id| humanoids.contains(id));
         let mut events = Vec::new();
         for &humanoid in &humanoids {
@@ -767,8 +772,9 @@ impl Humanoids {
     /// joined device stood in Idle and slid where it went. Only states and
     /// animation: `MoveTo`, dying, ragdolls and events stay the server's,
     /// and nothing is made in the replica. Characters this device doesn't
-    /// move have controllers it doesn't step, so they walk, stand or sit
-    /// here (never jump, fall, swim or climb).
+    /// move have controllers it doesn't step, so their airborne Jump/Fall/Land
+    /// states and locomotion `TrajectoryIntent` are inferred from their
+    /// replicated feet motion.
     pub fn animate_following(
         &mut self,
         world: &mut World,
@@ -792,17 +798,27 @@ impl Humanoids {
         self.playing.retain(|id, _| humanoids.contains(id));
         self.feet.retain(|id, _| humanoids.contains(id));
         self.speeds.retain(|id, _| humanoids.contains(id));
+        self.velocities.retain(|id, _| humanoids.contains(id));
         for &humanoid in &humanoids {
             let Some(holder) = holder(world, humanoid) else {
                 continue;
             };
             let pieces = Pieces::of(world, holder);
-            let state = derive(
+            let motion = match (feet_of(world, holder), self.feet.get(&humanoid).copied()) {
+                (Some(now), Some(last)) if dt > 0.0 => Some(Vector3::new(
+                    (now.x - last.x) / dt,
+                    (now.y - last.y) / dt,
+                    (now.z - last.z) / dt,
+                )),
+                _ => None,
+            };
+            let state = derive_following(
                 world,
                 controllers,
                 holder,
                 pieces,
                 self.states.0.borrow().get(&humanoid),
+                motion,
             );
             self.states.0.borrow_mut().insert(humanoid, state);
             self.animate(world, assets, controllers, humanoid, holder, pieces, dt);
@@ -954,18 +970,35 @@ impl Humanoids {
             Some(feet) => self.feet.insert(humanoid, feet),
             None => self.feet.remove(&humanoid),
         };
-        let speed = match (feet, last) {
-            (Some(now), Some(last)) if dt > 0.0 => across(last, now) / dt,
-            _ => 0.0,
+        let raw_vel = match (feet, last) {
+            (Some(now), Some(last)) if dt > 0.0 => Vector3::new(
+                (now.x - last.x) / dt,
+                (now.y - last.y) / dt,
+                (now.z - last.z) / dt,
+            ),
+            _ => Vector3::new(0.0, 0.0, 0.0),
         };
+        let speed = raw_vel.x.hypot(raw_vel.z);
         // The Animator's Number parameter `Speed`, where it has one: how
         // fast the feet go, eased over SPEED_EASE so a blend tree by it
         // (walk into run) moves between its clips smoothly.
         let eased = self.speeds.entry(humanoid).or_insert(speed);
+        let alpha = if dt > 0.0 {
+            1.0 - (-dt / SPEED_EASE).exp()
+        } else {
+            0.0
+        };
         if dt > 0.0 && speed.is_finite() {
-            *eased += (speed - *eased) * (1.0 - (-dt / SPEED_EASE).exp());
+            *eased += (speed - *eased) * alpha;
         }
         let eased = *eased;
+        let eased_vel = self.velocities.entry(humanoid).or_insert(raw_vel);
+        if dt > 0.0 && raw_vel.x.is_finite() && raw_vel.y.is_finite() && raw_vel.z.is_finite() {
+            eased_vel.x += (raw_vel.x - eased_vel.x) * alpha;
+            eased_vel.y += (raw_vel.y - eased_vel.y) * alpha;
+            eased_vel.z += (raw_vel.z - eased_vel.z) * alpha;
+        }
+        let eased_vel = *eased_vel;
         if let Some(live) = pieces.animator.and_then(|id| world.animator_mut(id))
             && let Some(axcenity_core::Parameter::Number(value)) =
                 live.parameters.get_mut(SPEED_PARAMETER)
@@ -977,6 +1010,10 @@ impl Humanoids {
         // path (MM2), unless a script set its own.
         // The controller says how far the body still turns; the Animator's
         // part (which may face another way in its model) turns as far.
+        // For remote characters whose controllers are not stepped on this
+        // device, synthesize the intent from their eased world motion so
+        // motion matching and blend trees stay in sync instead of receiving
+        // a zero velocity.
         let part_yaw = pieces
             .animator
             .and_then(|id| world.get(id))
@@ -985,17 +1022,25 @@ impl Humanoids {
             .and_then(|part| part.property("Orientation"))
             .and_then(Value::as_vector3)
             .map_or(0.0, |orientation| orientation.y.to_radians());
-        if let (Some(controller), Some(live)) = (
+        let local_intent = pieces
+            .controller
+            .and_then(|controller| controllers.intent(controller));
+        if let (Some(_controller), Some(live)) = (
             pieces.controller,
             pieces.animator.and_then(|id| world.animator_mut(id)),
         ) && !live.intent.is_some_and(|intent| intent.from_script)
         {
-            let intent = controllers.intent(controller);
+            let (velocity, facing) = match local_intent {
+                Some(intent) => (intent.velocity, intent.turn.map(|turn| part_yaw + turn)),
+                None => {
+                    let horiz = Vector3::new(eased_vel.x, 0.0, eased_vel.z);
+                    let moving = horiz.x.hypot(horiz.z) > 0.5;
+                    (horiz, moving.then_some(part_yaw))
+                }
+            };
             live.intent = Some(axcenity_core::TrajectoryIntent {
-                velocity: intent.map_or(Vector3::new(0.0, 0.0, 0.0), |intent| intent.velocity),
-                facing: intent
-                    .and_then(|intent| intent.turn)
-                    .map(|turn| part_yaw + turn),
+                velocity,
+                facing,
                 from_script: false,
             });
         }
@@ -1063,7 +1108,14 @@ impl Humanoids {
                 let walk = number(world, controller, "WalkSpeed") as f32;
                 let run = number(world, controller, "RunSpeed") as f32;
                 let crouched = controllers.crouched(controller);
-                if speed < 0.5 {
+                // Remote characters (no locally-stepped controller intent) use
+                // eased speed so a 1-frame packet stall never flickers Walk -> Idle.
+                let (locomotion_speed, idle_cutoff) = if local_intent.is_some() {
+                    (speed, 0.5)
+                } else {
+                    (eased, REMOTE_IDLE_SPEED)
+                };
+                if locomotion_speed < idle_cutoff {
                     Some(if crouched && has("Crouch") {
                         "Crouch"
                     } else if landing || (state == Some(State::Landed) && !crouched && lands()) {
@@ -1073,7 +1125,7 @@ impl Humanoids {
                     })
                 } else if crouched && has("CrouchWalk") {
                     Some("CrouchWalk")
-                } else if run > walk && speed > (walk + run) * 0.5 && !walk_blends() {
+                } else if run > walk && locomotion_speed > (walk + run) * 0.5 && !walk_blends() {
                     Some("Run")
                 } else {
                     Some("Walk")
@@ -1137,6 +1189,59 @@ pub const SPEED_PARAMETER: &str = "Speed";
 const SPEED_EASE: f32 = 0.1;
 /// How long the fall blends into the landing, in seconds.
 const LAND_BLEND: f64 = 0.1;
+/// Eased speed below which a remote character returns to Idle (prevents
+/// single-frame network stalls from flickering Walk -> Idle while still
+/// settling to Idle smoothly after stopping).
+const REMOTE_IDLE_SPEED: f32 = 0.8;
+/// Vertical velocity thresholds for inferring Jump / Fall / Land on remote
+/// characters whose controllers aren't stepped locally.
+const REMOTE_JUMP_RISE: f32 = 3.5;
+const REMOTE_FALL_DROP: f32 = -4.5;
+const REMOTE_LAND_VY: f32 = 1.5;
+/// Minimum |vy| / horiz_speed ratio to distinguish a jump/fall from walking
+/// up or down a steep slope.
+const REMOTE_AIR_SLOPE: f32 = 0.85;
+
+/// [`derive`] on a following device: when a character's controller is not
+/// stepped locally (another player's replica), infer airborne Jump / Fall /
+/// Land transitions from its replicated feet motion.
+fn derive_following(
+    world: &World,
+    controllers: &Controllers,
+    holder: InstanceId,
+    pieces: Pieces,
+    last: Option<&State>,
+    motion: Option<Vector3>,
+) -> State {
+    let base = derive(world, controllers, holder, pieces, last);
+    let Some(controller) = pieces.controller else {
+        return base;
+    };
+    if controllers.intent(controller).is_some() || !matches!(base, State::Running | State::Landed) {
+        return base;
+    }
+    let Some(vel) = motion else {
+        return base;
+    };
+    let horiz = vel.x.hypot(vel.z);
+    let vy = vel.y;
+    let was_air = matches!(last, Some(State::Jumping | State::Freefall));
+    if was_air {
+        if vy.abs() < REMOTE_LAND_VY {
+            State::Landed
+        } else if vy > 0.0 && matches!(last, Some(State::Jumping)) {
+            State::Jumping
+        } else {
+            State::Freefall
+        }
+    } else if vy > REMOTE_JUMP_RISE && vy > horiz * REMOTE_AIR_SLOPE {
+        State::Jumping
+    } else if vy < REMOTE_FALL_DROP && -vy > horiz * REMOTE_AIR_SLOPE {
+        State::Freefall
+    } else {
+        base
+    }
+}
 
 /// The state the pieces say the character is in.
 fn derive(
