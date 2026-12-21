@@ -292,6 +292,8 @@ struct Impact {
     patch: (Vec3, Vec3),
     /// What hit it weighs (a body that moves; 0 for anchored).
     hitter_mass: f32,
+    /// It is heavy enough to push through ([`HEAVY_PUSH`]).
+    pushes: bool,
     /// How hard: the closing speed, times more for a heavy hitter.
     speed: f32,
     /// The momentum it brought: its speed times the reduced mass of the two.
@@ -1087,6 +1089,13 @@ impl Physics {
     /// a wooden fence whose `Threshold` a thrown stone must pass. Until
     /// 2026-12-20 only the speed counted, so a truck stopped dead against
     /// a picket fence and nothing broke.
+    ///
+    /// Something heavy enough to push through a Progressive part
+    /// ([`HEAVY_PUSH`] times its mass or more) hits it at the whole speed
+    /// they close at, not only the share along where they touch: a post
+    /// can't turn a truck aside, it snaps. Until 2026-12-21 a truck's
+    /// rounded wing glancing off a fence post was turned aside and held
+    /// back by it unbroken, and stopped (the showcase's PC re-shoot).
     fn shatter_hit_parts(&mut self, world: &mut World, before: &HashMap<RigidBodyHandle, Motion>) {
         if self.breakables.is_empty() {
             return;
@@ -1132,7 +1141,8 @@ impl Physics {
             let speed_of = |m: Option<(RigidBodyHandle, Motion, f32)>| {
                 m.map_or(Vec3::ZERO, |(_, motion, _)| motion.at(point))
             };
-            let speed = (speed_of(a) - speed_of(b)).dot(manifold.data.normal).abs();
+            let closing = speed_of(a) - speed_of(b);
+            let along = closing.dot(manifold.data.normal).abs();
             // Momentum passed between them: the reduced mass, or the moving
             // one's own mass against something anchored.
             let reduced = match (a.map(|m| m.2), b.map(|m| m.2)) {
@@ -1158,20 +1168,40 @@ impl Physics {
                             .is_some_and(|body| body.is_dynamic())
                     })
                     .map_or(0.0, |m| m.2);
-                let heavier = if speed * HEAVY_HIT_MOST > breakable.threshold && hitter_mass > 0.0 {
-                    let own = *own_masses.entry(part).or_insert_with(|| {
+                let own_mass = if hitter_mass > 0.0
+                    && closing.length() * HEAVY_HIT_MOST > breakable.threshold
+                {
+                    *own_masses.entry(part).or_insert_with(|| {
                         mass::Mass::of(world, &self.assets, part).map_or(0.0, |m| m.mass)
-                    });
-                    if own > 0.0 {
-                        (hitter_mass / own).sqrt().clamp(1.0, HEAVY_HIT_MOST)
-                    } else {
-                        1.0
-                    }
+                    })
+                } else {
+                    0.0
+                };
+                // Only into a part that stands (anchored): a loose piece
+                // tumbling ahead of the truck is pushed along as it is.
+                let stands = own.is_none_or(|(body, ..)| {
+                    self.rapier
+                        .bodies
+                        .get(body)
+                        .is_none_or(|body| !body.is_dynamic())
+                });
+                let pushes = breakable.progressive
+                    && stands
+                    && own_mass > 0.0
+                    && hitter_mass >= HEAVY_PUSH * own_mass;
+                let speed = if pushes { closing.length() } else { along };
+                let heavier = if own_mass > 0.0 && speed * HEAVY_HIT_MOST > breakable.threshold {
+                    (hitter_mass / own_mass).sqrt().clamp(1.0, HEAVY_HIT_MOST)
                 } else {
                     1.0
                 };
                 let hard = speed * heavier;
-                let harder = impacts.get(&part).is_none_or(|hit| hard > hit.speed);
+                // Something pushing through comes before anything harder
+                // that doesn't (a splinter spinning off it): else the
+                // truck's push was dropped for a chip, and the rail held.
+                let harder = impacts
+                    .get(&part)
+                    .is_none_or(|hit| (pushes, hard) > (hit.pushes, hit.speed));
                 if hard <= breakable.threshold || !harder {
                     continue;
                 }
@@ -1179,6 +1209,7 @@ impl Physics {
                     point,
                     patch,
                     hitter_mass,
+                    pushes,
                     speed: hard,
                     force: speed * reduced,
                     hitter: other.map(|(body, motion, mass)| (body, motion.velocity, mass)),
