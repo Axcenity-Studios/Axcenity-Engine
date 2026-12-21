@@ -289,6 +289,45 @@ fn a_frame_with_aspect_ratio_one_stays_square_whatever_the_screen() {
 }
 
 #[test]
+fn max_width_and_min_width_bound_a_frames_size_whatever_the_screen() {
+    let mut world = World::new();
+    let gui = screen_gui(&mut world);
+    let panel = element(&mut world, gui, ClassName::Frame, "Panel", [0.0; 4]);
+    world
+        .set_property(panel, "Size", Value::UDim2(UDim2::new(0.5, 0.0, 0.25, 0.0)))
+        .unwrap();
+    world
+        .set_property(panel, "Id", Value::String("Panel".into()))
+        .unwrap();
+    let sheets =
+        css("#Panel { max-width: 900px; min-width: 300px; max-height: 40%; min-height: 120px }");
+    let rect = |width, height| {
+        layout_ui(&world, width, height, &sheets)
+            .element(panel)
+            .unwrap()
+            .rect
+    };
+    assert_eq!(
+        rect(2560, 1440).width,
+        900.0,
+        "half of 2560 is past max-width"
+    );
+    assert_eq!(rect(1280, 720).width, 640.0, "half of 1280 is between");
+    assert_eq!(
+        rect(400, 300).width,
+        300.0,
+        "half of 400 is under min-width"
+    );
+    assert_eq!(
+        rect(1280, 360).height,
+        120.0,
+        "a quarter of 360 is under min-height"
+    );
+    let (_, warnings) = parse_stylesheet("ui.css", "#Panel { max-width: 50%; min-height: 2px }");
+    assert!(warnings.is_empty(), "{warnings:?}");
+}
+
+#[test]
 fn a_top_bar_sits_below_a_phones_notch_with_device_safe_insets() {
     let mut world = World::new();
     let gui = screen_gui(&mut world);
