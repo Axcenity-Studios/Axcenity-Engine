@@ -176,7 +176,7 @@ impl WaterBody {
         );
         let rest = self.rest_over(lowered).or_else(|| self.rest_over(point))?;
         let (cell, depth) = self.drawn_at(point.x, point.z, rest);
-        let surface = rest + look.height_over(point.x, point.z, time, cell, look.shore(depth));
+        let surface = rest + look.height_over_depth(point.x, point.z, time, cell, depth);
         (point.y <= surface).then_some(surface)
     }
 
@@ -394,7 +394,7 @@ fn waves_of(instance: &Instance, physics: &WaterPhysics) -> Option<WaveLook> {
     physics
         .waves
         .then(|| WaveLook::of(instance))
-        .filter(|look| look.height > 1e-6)
+        .filter(|look| look.height > 1e-6 || look.swell_height > 1e-6)
 }
 
 fn priority_of(instance: &Instance) -> f64 {

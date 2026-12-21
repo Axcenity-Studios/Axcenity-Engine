@@ -4407,7 +4407,7 @@ fn collision_fidelity(item: &str) -> Value {
 /// are found by (Phase 38).
 /// How water looks: a Terrain's flood and painted water, and a WaterVolume
 /// (`docs/rendering/water.md`).
-fn water_look_properties() -> [(&'static str, Value); 7] {
+fn water_look_properties() -> [(&'static str, Value); 10] {
     [
         ("WaterColor", Value::Color3(Color3::new(0.02, 0.16, 0.22))),
         ("WaterClarity", Value::Number(4.0)),
@@ -4416,6 +4416,11 @@ fn water_look_properties() -> [(&'static str, Value); 7] {
         ("WaveSpeed", Value::Number(1.0)),
         ("WaveDirection", Value::Number(0.0)),
         ("WaveVariation", Value::Number(0.6)),
+        // The long swell under the waves (`core::water::waves`): none by
+        // default, so water made before it is as it was.
+        ("SwellHeight", Value::Number(0.0)),
+        ("SwellLength", Value::Number(160.0)),
+        ("SwellDirection", Value::Number(0.0)),
     ]
 }
 

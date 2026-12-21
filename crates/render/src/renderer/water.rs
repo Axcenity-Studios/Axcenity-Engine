@@ -111,6 +111,19 @@ pub(super) fn water_params(water: &Water) -> [[f32; 4]; 4] {
     ]
 }
 
+/// A water material's swell as `water.wgsl`'s `water_look` reads it, in
+/// `params[6]` (after the ground map's): its height, length and direction
+/// (radians).
+pub(super) fn swell_params(water: &Water) -> [f32; 4] {
+    let finite = |value: f32, otherwise: f32| if value.is_finite() { value } else { otherwise };
+    [
+        finite(water.swell_height, 0.0).max(0.0),
+        finite(water.swell_length, 160.0).max(1.0),
+        finite(water.swell_direction, 0.0).to_radians(),
+        0.0,
+    ]
+}
+
 /// Where a water surface's ground map lies, as `water.wgsl`'s
 /// `water_ground_depth` reads it after [`water_params`]: its first
 /// corner's world X and Z and one over its size; then 1, so a map is

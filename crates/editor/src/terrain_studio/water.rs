@@ -93,6 +93,9 @@ impl TerrainStudio {
                         ("WaveSpeed", "Wave speed", 1.0, 0.0..=3.0, "×", "1 rolls like real waves of that length; 0 stills them."),
                         ("WaveDirection", "Wave direction", 0.0, -180.0..=180.0, "°", "0 rolls toward +X, 90 toward +Z."),
                         ("WaveVariation", "Wave variety", 0.6, 0.0..=1.0, "", "How much the waves differ from place to place. 0 makes every crest alike; more gathers them into drifting patches of rougher and calmer water, with bent crests."),
+                        ("SwellHeight", "Swell height", 0.0, 0.0..=4.0, " units", "A long, low swell under the waves, sent by a storm far off: it comes in sets. 0 for none (a pond, a lake, a river); 0.5 to 2 for a sea."),
+                        ("SwellLength", "Swell length", 160.0, 20.0..=600.0, " units", "From one crest of the swell to the next: far longer than the waves."),
+                        ("SwellDirection", "Swell direction", 0.0, -180.0..=180.0, "°", "Which way the swell rolls; it needn't be the wind's way."),
                     ] {
                         field(ui, label);
                         let mut value = number(name, otherwise);

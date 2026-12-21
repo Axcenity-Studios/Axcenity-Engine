@@ -43,6 +43,14 @@ pub struct Water {
     /// WaterVolume's `WaterCurrent`): the ripples, foam and the wind's
     /// patches drift with it, as a river's do.
     pub current: [f32; 2],
+    /// How high the long swell under the waves rises, in units (a
+    /// WaterVolume's `SwellHeight`): three long waves from nearly one way
+    /// that beat into sets (`water.wgsl`, `water_swell`). 0 is none.
+    pub swell_height: f32,
+    /// How long the swell's biggest wave is, crest to crest, in units.
+    pub swell_length: f32,
+    /// Which way the swell rolls, in degrees: 0 toward +X, 90 toward +Z.
+    pub swell_direction: f32,
 }
 
 /// How deep the water is under a water surface, from a map of the ground
@@ -73,6 +81,9 @@ impl Default for Water {
             foam: 0.5,
             refraction: 0.3,
             current: [0.0, 0.0],
+            swell_height: 0.0,
+            swell_length: 160.0,
+            swell_direction: 0.0,
         }
     }
 }
