@@ -536,7 +536,7 @@ fn vs_water(vertex: VertexIn, instance: InstanceIn) -> WaterOut {
     // Where it's shallow the waves calm to nothing at the shore, rather
     // than rising over the banks.
     let up = normalize(normal_matrix * vertex.normal);
-    let calm = water_shore(water_depth_under(rest, up), look);
+    let calm = water_shore(water_depth_at(rest.xz, rest, up), look);
     let world = rest + waves.offset * edge_mask * calm;
     var out: WaterOut;
     out.clip_position = frame.view_proj * vec4<f32>(world, 1.0);
@@ -593,6 +593,46 @@ fn water_depth_under(point: vec3<f32>, up: vec3<f32>) -> f32 {
     }
     let v = (eye - point) / max(dist, 1e-4);
     return (behind - dist) * max(abs(dot(v, up)), 0.05);
+}
+
+// Ground maps keep depth as 1 - e^(-depth / WATER_GROUND_SCALE) (the
+// shallows get most of the steps), and a texel past WATER_GROUND_UNKNOWN
+// found no ground (`core::water::ground`).
+const WATER_GROUND_SCALE: f32 = 4.0;
+const WATER_GROUND_UNKNOWN: f32 = 254.5 / 255.0;
+
+// How deep the water is over world `xz` by the item's ground map
+// (`render::WaterGround`, in the roughness map's place, placed by
+// `maps.params[4]`), or -1 where it doesn't know: no map, off it, or no
+// ground found there. The texels are blended before they're decoded, as
+// the CPU reads them (`GroundMap::depth_at`), so the waves calm in the
+// same place for what floats, and wherever the camera is.
+fn water_ground_depth(xz: vec2<f32>) -> f32 {
+    let place = maps.params[4];
+    if maps.params[5].x < 0.5 {
+        return -1.0;
+    }
+    let uv = (xz - place.xy) * place.zw;
+    if any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0)) {
+        return -1.0;
+    }
+    let half = 0.5 / vec2<f32>(textureDimensions(roughness_texture, 0));
+    let kept = textureSampleLevel(roughness_texture, material_sampler, clamp(uv, half, 1.0 - half), 0.0).r;
+    if kept > WATER_GROUND_UNKNOWN {
+        return -1.0;
+    }
+    return -WATER_GROUND_SCALE * log(1.0 - kept);
+}
+
+// How deep the water is under `point` on its surface (resting over
+// `rest`, `up` its still normal): the ground map's depth where it knows,
+// else what's on the screen says (`water_depth_under`).
+fn water_depth_at(rest: vec2<f32>, point: vec3<f32>, up: vec3<f32>) -> f32 {
+    let mapped = water_ground_depth(rest);
+    if mapped >= 0.0 {
+        return mapped;
+    }
+    return water_depth_under(point, up);
 }
 
 // How much of the waves' height water `depth` units deep keeps: none at the
@@ -761,7 +801,7 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
     // The surface's slopes calm with its corners at the shore (a little
     // ripple stays). Far off, the ripples too small for a pixel already
     // went into the roughness, so the waves left only ease a little.
-    let calm = max(water_shore(water_depth_under(in.world_position, up), look), 0.25);
+    let calm = max(water_shore(water_depth_at(in.rest, in.world_position, up), look), 0.25);
     let far = 1.0 - 0.15 * smoothstep(look.length * 6.0, look.length * 40.0, dist);
     // Rings spreading from what moves through the water ride on its waves.
     let rings = water_ripples(in.rest, footprint);

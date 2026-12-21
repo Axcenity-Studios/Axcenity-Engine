@@ -87,10 +87,12 @@ impl ScenePipeline {
         if self.texture_bytes.total() <= budget && !self.textures.values().any(shrunk) {
             return HashSet::new();
         }
+        // Exact textures (data, not pictures) are never shrunk: their
+        // bytes are fixed.
         let keys: Vec<u64> = self
             .textures
             .iter()
-            .filter(|(_, cached)| cached.gpu.is_some())
+            .filter(|(key, cached)| cached.gpu.is_some() && !self.exact_textures.contains(key))
             .map(|(key, _)| *key)
             .collect();
         let gpu = |key: &u64| self.textures[key].gpu.as_ref().expect("filtered");

@@ -111,6 +111,23 @@ pub(super) fn water_params(water: &Water) -> [[f32; 4]; 4] {
     ]
 }
 
+/// Where a water surface's ground map lies, as `water.wgsl`'s
+/// `water_ground_depth` reads it after [`water_params`]: its first
+/// corner's world X and Z and one over its size; then 1, so a map is
+/// there (0 without one).
+pub(super) fn ground_params(ground: &crate::WaterGround) -> [[f32; 4]; 2] {
+    let over = |size: f32| if size > 1e-6 { 1.0 / size } else { 0.0 };
+    [
+        [
+            ground.min[0],
+            ground.min[1],
+            over(ground.size[0]),
+            over(ground.size[1]),
+        ],
+        [1.0, 0.0, 0.0, 0.0],
+    ]
+}
+
 /// What the copy pass needs to turn depth into distance. Must match
 /// `CopyView` in water_copy.wgsl.
 #[repr(C)]

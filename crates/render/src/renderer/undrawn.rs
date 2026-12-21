@@ -90,6 +90,8 @@ impl ScenePipeline {
             .collect();
         let freed: HashSet<u64> = to_free(undrawn, held, budget).into_iter().collect();
         self.textures.retain(|key, _| !freed.contains(key));
+        let textures = &self.textures;
+        self.exact_textures.retain(|key| textures.contains_key(key));
         self.freed_for_budget += freed.len() as u64;
         freed
     }

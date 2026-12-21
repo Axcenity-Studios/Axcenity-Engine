@@ -127,6 +127,7 @@ pub(crate) fn variant_material(standard: &StandardMaterial, assets: &Assets) -> 
             refraction: water.refraction,
             current: [0.0, 0.0],
         }),
+        water_ground: None,
         shading: match standard.shading {
             FileShading::Standard => Shading::Standard,
             FileShading::Unlit => Shading::Unlit,

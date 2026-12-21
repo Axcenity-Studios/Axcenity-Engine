@@ -2330,11 +2330,17 @@ pub(super) fn material_textures(
             hair.flow.as_ref(),
         ];
     }
+    // Water's ground map takes the roughness map's place (water reads
+    // none), in its vertex stage too (`water_ground_depth`).
+    let ground = material
+        .water
+        .and(material.water_ground.as_ref())
+        .map(|ground| &ground.texture);
     [
         material.base_color_texture.as_ref(),
         maps.normal.as_ref().map(|map| &map.texture),
         maps.metalness.as_ref().map(|map| &map.texture),
-        maps.roughness.as_ref().map(|map| &map.texture),
+        ground.or(maps.roughness.as_ref().map(|map| &map.texture)),
         // A skin's second colour map takes the occlusion map's place.
         skin_second_colour(material)
             .map(|(map, _)| map)
@@ -2631,6 +2637,9 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
     if let Some(water) = &item.material.water {
         params = [[0.0; 4]; SURFACE_PARAMETERS];
         params[..4].copy_from_slice(&super::water::water_params(water));
+        if let Some(ground) = &item.material.water_ground {
+            params[4..6].copy_from_slice(&super::water::ground_params(ground));
+        }
     }
     let (shading, mut toon) = shading_uniform(&item.material);
     let outline = outline_uniform(&item.material);
