@@ -66,9 +66,12 @@ pub(crate) enum Thrown {
 struct Look {
     /// Grains a second from one wheel at [`FULL_SPEED`].
     rate: f32,
-    /// Units across when thrown, and how many times that it grows to.
+    /// Units across when thrown, how many times that it grows to, and how
+    /// soon (the power of `1 - age` its growth still has to come: higher
+    /// swells sooner).
     size: f32,
     grow: f32,
+    swell: i32,
     /// Seconds it lasts (±30%).
     life: f32,
     /// How solid it is when thrown.
@@ -98,7 +101,13 @@ impl Thrown {
             // wheels" on the re-shoot, so the puffs are bigger and more
             // solid again, last longer and keep rising (`fall` below 0:
             // the stirred-up air lifts them) rather than settling at the
-            // height they were thrown to.
+            // height they were thrown to. On the next re-shoot (2026-12-21)
+            // the cloud was still thin from the seated camera while the
+            // truck drove, and thick only once it stopped: the puffs kept
+            // 0.12 of its speed, so they were left behind at nearly all of
+            // it and went past the camera before they had swelled. The
+            // wake drags them along at half its speed now, and they swell
+            // early (`swell` 4).
             Thrown::Dust => Look {
                 rate: match surface {
                     Surface::Sand => 70.0,
@@ -107,10 +116,11 @@ impl Thrown {
                 },
                 size: 1.6,
                 grow: 6.5,
+                swell: 4,
                 life: 4.5,
                 opacity: 0.65,
                 rise: 7.0,
-                carry: 0.12,
+                carry: 0.5,
                 drag: 1.1,
                 fall: -0.06,
                 blown: 0.7,
@@ -127,6 +137,7 @@ impl Thrown {
                 rate: 10.0,
                 size: 0.12,
                 grow: 1.0,
+                swell: 2,
                 life: 0.7,
                 opacity: 0.9,
                 rise: 5.0,
@@ -141,6 +152,7 @@ impl Thrown {
                 rate: 34.0,
                 size: 0.5,
                 grow: 3.0,
+                swell: 2,
                 life: 1.3,
                 opacity: 0.42,
                 rise: 5.0,
@@ -155,6 +167,7 @@ impl Thrown {
                 rate: 30.0,
                 size: 0.4,
                 grow: 3.5,
+                swell: 2,
                 life: 0.7,
                 opacity: 0.2,
                 rise: 2.5,
@@ -169,6 +182,7 @@ impl Thrown {
                 rate: 8.0,
                 size: 0.18,
                 grow: 1.0,
+                swell: 2,
                 life: 0.9,
                 opacity: 0.95,
                 rise: 6.0,
@@ -459,7 +473,7 @@ impl WheelSpray {
             let look = &g.look;
             // Clouds swell, thin out and fade; clods hold until they land.
             let (size, opacity) = if look.smoke {
-                let swell = 1.0 + (look.grow - 1.0) * (1.0 - (1.0 - t).powi(2));
+                let swell = 1.0 + (look.grow - 1.0) * (1.0 - (1.0 - t).powi(look.swell));
                 // In over the first tenth, so a cloud doesn't pop in.
                 let fade_in = (t / 0.1).min(1.0);
                 (g.size * swell, look.opacity * fade_in * (1.0 - t).powf(1.4))

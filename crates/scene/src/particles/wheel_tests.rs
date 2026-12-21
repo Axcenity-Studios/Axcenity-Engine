@@ -200,3 +200,33 @@ fn a_wheel_racing_over_sand_raises_a_thick_tall_cloud() {
     assert!(top > 8.0, "taller than the truck: {top}");
     assert!(middle > 3.0, "billowing up, not lying low: {middle}");
 }
+
+/// How much of a view the puffs within 25 units behind `at_x` (the wheel)
+/// fill: what a camera chasing the car sees of its cloud.
+fn near_cover(particles: &Particles, at_x: f32) -> f32 {
+    particles
+        .wheels
+        .sprites()
+        .filter(|s| s.position.x > at_x - 25.0 && s.position.x < at_x + 2.0)
+        .map(|s| s.size * s.size * s.opacity)
+        .sum()
+}
+
+/// The showcase's round 5 re-shoot (2026-12-21): at 35 to 49 units a
+/// second, from the seated camera, the cloud was thin while the truck drove
+/// and thick only once it stopped. The puffs were left behind at nearly
+/// the truck's speed (they kept 0.12 of it) and swelled late, so they went
+/// past a chasing camera while still small. Now the wake drags them along
+/// and they swell at once.
+#[test]
+fn the_cloud_close_behind_a_racing_wheel_is_thick() {
+    for (speed, before) in [(35.0f32, 288.0), (49.0, 192.0)] {
+        let (mut world, wheel, ground) = road(Material::Sand, 0.0, 0.0);
+        let particles = roll(&mut world, wheel, ground, speed, 180);
+        let cover = near_cover(&particles, speed * FRAME * 179.0);
+        assert!(
+            cover > 600.0,
+            "at {speed} units a second: {cover} (before: {before})"
+        );
+    }
+}

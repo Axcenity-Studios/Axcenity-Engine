@@ -1,7 +1,7 @@
 category = "improvement"
 subsystem = "renderer"
 title = "Wheels on sand and dry earth raise a billowing dust cloud"
-details = "A vehicle racing over sand, dry earth or gravel now throws up a thick dust cloud that keeps rising past the vehicle and hangs for a few seconds, instead of a thin haze low behind the wheels."
+details = "A vehicle racing over sand, dry earth or gravel now throws up a thick dust cloud that keeps rising past the vehicle and hangs for a few seconds, instead of a thin haze low behind the wheels. The cloud stays close behind the vehicle as it drives, so a camera following it sees it billow, not only once the vehicle stops."
 features = ["renderer.particles"]
 fixes = []
 introduces_issues = []
