@@ -236,6 +236,21 @@ impl Grid {
     }
 }
 
+/// The most a root flare or its buttresses take to fade (half their
+/// height, [`foot_fade`]), in the trunk's radii: a real trunk's foot
+/// swells within about its own thickness of the ground.
+pub(super) const FOOT_RADII: f32 = 1.6;
+
+/// How much of a root flare (or buttress) is left at height `h` over the
+/// ground: all of it at the ground, a quarter at `height` and none from
+/// twice that up, so the foot swells out of a column instead of the whole
+/// bare trunk tapering like a cone (an exponential's long tail did).
+pub(super) fn foot_fade(h: f32, height: f32) -> f32 {
+    let t = (h.max(0.0) / (2.0 * height.max(0.05))).min(1.0);
+    let left = 1.0 - t * t * (3.0 - 2.0 * t);
+    left * left
+}
+
 /// `recipe` as tree number `variant` is built ([`Growth::variety`]): its
 /// trunk a little longer or shorter against its crown, the crown starting
 /// higher or lower and a little wider or narrower, the trunk leaning more
@@ -355,14 +370,19 @@ fn trunk(
     let n = ((top - from) / step).ceil().max(1.0) as usize;
     heights.extend((0..=n).map(|k| from + (top - from) * k as f32 / n as f32));
     // The root flare is over within the bare trunk's lower third, however
-    // low the crown starts, so a short trunk isn't a cone.
-    let flare_height = trunk.flare_height.max(0.1).min((crown * 0.3).max(0.3));
+    // low the crown starts, and within a few of the trunk's own radii, so
+    // a short trunk isn't a cone (a recipe saved with a tall flare too).
+    let flare_height = trunk
+        .flare_height
+        .max(0.1)
+        .min((crown * 0.3).max(0.3))
+        .min(trunk.radius.max(0.05) * FOOT_RADII);
     let scaffolds = scaffold_heights(growth, crown, top, step, seed);
     let nodes = heights
         .iter()
         .enumerate()
         .map(|(k, &h)| {
-            let flare = 1.0 + trunk.flare * (-h.max(0.0) / flare_height).exp();
+            let flare = 1.0 + trunk.flare * foot_fade(h, flare_height);
             let under = if sink > 0.0 {
                 (-h / sink).clamp(0.0, 1.0)
             } else {
