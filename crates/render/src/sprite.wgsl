@@ -16,6 +16,11 @@ struct Sprites {
 
 @group(0) @binding(0) var<uniform> sprites: Sprites;
 
+// A sprite fades out from this many of its sizes away from the camera
+// (NEAR_FADE_TO) to none left at NEAR_FADE_FROM.
+const NEAR_FADE_FROM: f32 = 0.5;
+const NEAR_FADE_TO: f32 = 1.5;
+
 // Box `i` of the sprites' copy of the dust, for fog.wgsl.
 fn fog_dust(i: u32) -> DustBox {
     return sprites.fog.dust[i];
@@ -79,7 +84,14 @@ fn vs_main(@builtin(vertex_index) index: u32, sprite: SpriteIn) -> VertexOut {
     // The light influence: how far the scene's light shows on it.
     let steps = floor(sprite.params.y * 0.5);
     let lit = mix(vec3<f32>(1.0), sprites.light.rgb, clamp(steps / 127.0, 0.0, 1.0));
-    out.color = vec4<f32>(sprite.color.rgb * lit, sprite.color.a);
+    // Fades as the camera comes within its size of it: a puff of smoke
+    // round the camera would cover the whole view (a truck stopped in its
+    // own dust cloud saw nothing for 3 seconds on the showcase's PC
+    // re-shoot, 2026-12-21).
+    let away = distance(sprite.center_size.xyz, sprites.eye.xyz)
+        / max(sprite.center_size.w, 1e-4);
+    let near = smoothstep(NEAR_FADE_FROM, NEAR_FADE_TO, away);
+    out.color = vec4<f32>(sprite.color.rgb * lit, sprite.color.a) * near;
     out.emission = sprite.params.y - 2.0 * steps;
     out.world = world;
     return out;
