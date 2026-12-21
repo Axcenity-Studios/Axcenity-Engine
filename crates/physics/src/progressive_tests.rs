@@ -527,6 +527,46 @@ fn a_heavy_block_ploughs_through_a_picket_a_light_ball_at_its_speed_does_not() {
     );
 }
 
+/// The showcase's PC re-shoot (2026-12-21): the truck stopped at the
+/// fence with the posts at its wings and the pickets in front of it whole.
+/// A truck's rounded wing meets a post at a slant, and only the speed
+/// along where they touched counted, so the post turned it aside and held
+/// it back unbroken. A boulder 37 times the picket's weight that clips
+/// its edge at 25 units a second, where they touch at about 70° off its
+/// path, snaps it and goes on, as when it hits it square.
+#[test]
+fn a_heavy_boulder_glancing_off_a_picket_snaps_it() {
+    for offset in [1.6f32, 2.08, 2.15] {
+        let (mut world, mut physics, fracture) = picket(&format!("glance-{offset}"));
+        let workspace = world.workspace();
+        set(&mut world, workspace, "Gravity", Value::Number(0.0));
+        let boulder = part(&mut world, "Boulder", v(offset, 5.0, 4.0), v(4.0, 4.0, 4.0));
+        set(
+            &mut world,
+            boulder,
+            "Shape",
+            Value::PartType(axcenity_core::PartType::Ball),
+        );
+        set(
+            &mut world,
+            boulder,
+            "AssemblyLinearVelocity",
+            Value::Vector3(v(0.0, 0.0, -25.0)),
+        );
+        run(&mut physics, &mut world, 0.4);
+        assert_eq!(
+            physics.take_shattered(),
+            vec![fracture],
+            "{offset} to the side: the picket breaks"
+        );
+        let on = vector(&world, boulder, "AssemblyLinearVelocity");
+        assert!(
+            on.z < -20.0 && on.x.abs() < 3.0,
+            "{offset} to the side: the boulder goes on: {on:?}"
+        );
+    }
+}
+
 /// A picket fence as Make Breakable leaves it (every part Wood, its
 /// Fracture by `core::breakable::properties`): two posts 12 units apart,
 /// two rails between them and 9 pickets on the rails.
@@ -606,3 +646,4 @@ fn a_truck_goes_through_a_breakable_picket_fence() {
         assert!(on < -0.5 * speed, "at {speed} it goes on: {on}");
     }
 }
+
