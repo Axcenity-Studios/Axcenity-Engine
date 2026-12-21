@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use crate::MeshSource;
+use crate::{MeshSource, TextureSource};
 
 /// How a water surface looks and moves. Colors are sRGB, 0 to 1. Shallow
 /// water shows what's under it, tinted by the material's `base_color`;
@@ -43,6 +43,21 @@ pub struct Water {
     /// WaterVolume's `WaterCurrent`): the ripples, foam and the wind's
     /// patches drift with it, as a river's do.
     pub current: [f32; 2],
+}
+
+/// How deep the water is under a water surface, from a map of the ground
+/// under it baked by its owner (`core::water::ground`): one texel a
+/// square, its red the depth as `1 - e^(-depth / 4)` (0 dry, 255 nothing
+/// found). The waves calm by it in the same place whatever the camera
+/// sees, and as what floats on the water feels them.
+#[derive(Clone, Debug)]
+pub struct WaterGround {
+    /// Plain values (not sRGB), its rows from the map's lowest world Z.
+    pub texture: Arc<dyn TextureSource>,
+    /// The world X and Z of the map's first corner, and its size in
+    /// units.
+    pub min: [f32; 2],
+    pub size: [f32; 2],
 }
 
 impl Default for Water {

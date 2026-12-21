@@ -167,9 +167,15 @@ impl ScenePipeline {
         let shadow_pipeline = create_shadow_pipeline(&device, &shadow_layout, &skinning, None);
 
         // Bindings 0 and 3–9 are the textures (see `material_bindings`).
+        // Water's vertex stage reads its ground map in the roughness
+        // map's place (5), with the material's sampler.
         let texture_entry = |binding| wgpu::BindGroupLayoutEntry {
             binding,
-            visibility: wgpu::ShaderStages::FRAGMENT,
+            visibility: if binding == 5 {
+                wgpu::ShaderStages::VERTEX_FRAGMENT
+            } else {
+                wgpu::ShaderStages::FRAGMENT
+            },
             ty: wgpu::BindingType::Texture {
                 sample_type: wgpu::TextureSampleType::Float { filterable: true },
                 view_dimension: wgpu::TextureViewDimension::D2,
@@ -181,7 +187,7 @@ impl ScenePipeline {
             texture_entry(0),
             wgpu::BindGroupLayoutEntry {
                 binding: 1,
-                visibility: wgpu::ShaderStages::FRAGMENT,
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                 ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                 count: None,
             },
@@ -432,6 +438,7 @@ impl ScenePipeline {
             custom_meshes: FxHashMap::default(),
             textures: FxHashMap::default(),
             full_textures: FxHashMap::default(),
+            exact_textures: Default::default(),
             materials: FxHashMap::default(),
             terrain,
             frame: 0,
@@ -4211,8 +4218,14 @@ impl ScenePipeline {
     /// `full` texture (a UI image or terrain weights) keeps its full size;
     /// others are sized by the texture quality.
     pub(super) fn note_texture(&mut self, source: &Arc<dyn TextureSource>, frame: u64, full: bool) {
+        let exact = !full && source.exact();
+        if exact {
+            self.exact_textures.insert(source.key());
+        }
         let (cache, skipped_levels) = if full {
             (&mut self.full_textures, 0)
+        } else if exact {
+            (&mut self.textures, 0)
         } else {
             (
                 &mut self.textures,
@@ -4236,8 +4249,8 @@ impl ScenePipeline {
                         source.as_ref(),
                         sizing,
                         0,
-                        // UI images and terrain weights stay exact.
-                        !full,
+                        // UI images, terrain weights and data stay exact.
+                        !full && !exact,
                     ),
                     last_drawn: frame,
                 });

@@ -1502,6 +1502,9 @@ pub(super) struct ScenePipeline {
     /// Textures that keep their full size whatever the texture quality: UI
     /// images, and terrain weights (which say where each layer is painted).
     pub(super) full_textures: FxHashMap<u64, Cached<GpuTexture>>,
+    /// The keys of `textures` that are [`TextureSource::exact`]: sized as
+    /// they are, and left out of the texture budget.
+    pub(super) exact_textures: rustc_hash::FxHashSet<u64>,
     pub(super) materials: FxHashMap<MaterialKey, Cached<GpuMaterial>>,
     /// Terrain chunks' pipeline, layer textures and bindings.
     pub(super) terrain: terrain::TerrainPass,
