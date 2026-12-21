@@ -1460,6 +1460,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::WaterVolume,
+        "SwellHeight",
+        "How high the long swell under the waves rises, in units (0 by default, none). Swell is what a storm far off sends: long, low, rounded waves from nearly one way that come in sets, a few big ones and then a lull. The waves ride on it, shallows calm it, and what floats with WavePhysics rides it too. About 0.5 to 2 for a coastal or open sea; none for a pond, a lake or a river.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "SwellLength",
+        "How long the swell's biggest wave is, crest to crest, in units (160 by default; 1 or more). Real swell is far longer than the wind's waves: 100 to 400 units.",
+    ),
+    (
+        ClassName::WaterVolume,
+        "SwellDirection",
+        "Which way the swell rolls, in degrees: 0 toward +X, 90 toward +Z. It needn't be the wind's way (WaveDirection): swell comes from where the storm was.",
+    ),
+    (
+        ClassName::WaterVolume,
         "FluidDensity",
         "The water's density, in the same units as parts' Density (1 by default, fresh water's; 0.01 to 100). A part less dense than it floats, a denser one sinks: Wood (0.35) floats high, Plastic (1.0) hovers, Metal (7.85) sinks. Salt water is about 1.03.",
     ),
@@ -3326,6 +3341,21 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::Terrain,
         "WaveVariation",
         "How much the waves differ from place to place, 0 to 1: 0 makes every crest alike and straight; more gathers them into drifting patches of higher and calmer water with bent crests.",
+    ),
+    (
+        ClassName::Terrain,
+        "SwellHeight",
+        "How high the long swell under the waves rises, in units (0 by default, none). Swell is what a storm far off sends: long, low, rounded waves from nearly one way that come in sets, a few big ones and then a lull. The waves ride on it, shallows calm it, and what floats with WavePhysics rides it too. About 0.5 to 2 for a coastal or open sea; none for a pond, a lake or a river.",
+    ),
+    (
+        ClassName::Terrain,
+        "SwellLength",
+        "How long the swell's biggest wave is, crest to crest, in units (160 by default; 1 or more). Real swell is far longer than the wind's waves: 100 to 400 units.",
+    ),
+    (
+        ClassName::Terrain,
+        "SwellDirection",
+        "Which way the swell rolls, in degrees: 0 toward +X, 90 toward +Z. It needn't be the wind's way (WaveDirection): swell comes from where the storm was.",
     ),
     (
         ClassName::Terrain,
