@@ -74,7 +74,8 @@ mod tool_tests;
 
 pub use ability_system::{AbilitySystem, ability_bar, ability_requests, step_abilities};
 pub use character_system::{
-    CharacterSystem, fire_landed, share_nav_mesh, step_health, step_humanoids,
+    CharacterSystem, animate_humanoids_following, fire_landed, share_nav_mesh, step_health,
+    step_humanoids,
 };
 pub use debris::Debris;
 pub use description_system::DescriptionSystem;

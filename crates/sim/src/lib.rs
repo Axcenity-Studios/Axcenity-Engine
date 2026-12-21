@@ -21,6 +21,8 @@ mod blend_tests;
 #[cfg(test)]
 mod clock_tests;
 #[cfg(test)]
+mod following_tests;
+#[cfg(test)]
 mod footsteps_tests;
 #[cfg(test)]
 mod golden;
