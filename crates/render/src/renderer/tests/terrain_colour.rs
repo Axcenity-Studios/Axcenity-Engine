@@ -93,6 +93,111 @@ fn macro_variation_breaks_up_a_field_of_one_layer() {
     );
 }
 
+struct SpottedTile {
+    key: u64,
+    pixels: Vec<u8>,
+}
+
+impl SpottedTile {
+    fn new(key: u64) -> Self {
+        // High-contrast dot in one corner of the tile so periodic repetition
+        // produces identical rows/columns unless anti-tiling breaks the grid.
+        let mut pixels = vec![180u8; 32 * 32 * 4];
+        for y in 0..32 {
+            for x in 0..32 {
+                let i = (y * 32 + x) * 4;
+                if x < 10 && y < 10 {
+                    pixels[i] = 30;
+                    pixels[i + 1] = 30;
+                    pixels[i + 2] = 30;
+                }
+                pixels[i + 3] = 255;
+            }
+        }
+        Self { key, pixels }
+    }
+}
+
+impl crate::TextureSource for SpottedTile {
+    fn key(&self) -> u64 {
+        self.key
+    }
+    fn size(&self) -> (u32, u32) {
+        (32, 32)
+    }
+    fn rgba(&self) -> &[u8] {
+        &self.pixels
+    }
+}
+
+#[test]
+fn stochastic_anti_tiling_breaks_periodic_grid_repeats() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let render_field = |key: u64, anti_tiling: f32| -> Vec<u8> {
+        let layers = Arc::new(crate::TerrainLayers {
+            id: key,
+            key,
+            layers: vec![crate::TerrainLayer {
+                color: [1.0; 3],
+                base_color_texture: Some(Arc::new(SpottedTile::new(key + 100))),
+                tile_size: 4.0,
+                roughness: 1.0,
+                anti_tiling,
+                macro_variation: 0.0,
+                ..terrain::tests::layer()
+            }],
+            view: crate::TerrainView::Shaded,
+            height_range: [0.0, 1.0],
+            grid_origin: [-200.0, -200.0],
+            grid_cell: [400.0, 400.0],
+        });
+        let mut list = list_of(vec![DrawItem {
+            lod_bias: 1.0,
+            shape: Shape::Mesh(Arc::new(Ground)),
+            transform: Mat4::from_scale(Vec3::new(20.0, 1.0, 20.0)),
+            material: Material {
+                terrain: Some(crate::TerrainSurface {
+                    layers,
+                    weights: [
+                        Arc::new(Weights(key * 2, [255, 0, 0, 0])),
+                        Arc::new(Weights(key * 2 + 1, [0; 4])),
+                    ],
+                }),
+                ..Material::default()
+            },
+            uv_tile: 0.0,
+            casts_shadow: false,
+            id: 0,
+            cull_distance: 0.0,
+            skin: None,
+            sway: None,
+            decal_role: Default::default(),
+            weather: Default::default(),
+        }]);
+        list.camera.position = Vec3::new(0.0, 32.0, 0.0);
+        list.camera.look_at = Vec3::new(0.0, 0.0, -0.001);
+        list.ambient.intensity = 0.6;
+        let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+        renderer.render(&list).unwrap();
+        renderer.read_pixels()
+    };
+
+    let tiled = render_field(901, 0.0);
+    let broken = render_field(902, 0.8);
+    let diff: u64 = tiled
+        .chunks_exact(4)
+        .zip(broken.chunks_exact(4))
+        .map(|(a, b)| a[0].abs_diff(b[0]) as u64)
+        .sum();
+    assert!(
+        diff > 20_000,
+        "stochastic anti-tiling should visibly break up the periodic grid (diff={diff})"
+    );
+}
+
 /// The middle 32 × 32 pixels' mean linear colour of a 64 × 64 picture of
 /// a field of one layer of `color`, seen from straight above at time of
 /// year `season`.

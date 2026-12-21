@@ -179,29 +179,89 @@ struct Taps {
     surface: vec4<f32>,
 }
 
+// Stochastic patch parameters for cell `id`, scaled by `anti_tiling` (0..1):
+// random angle, UV offset, and gentle scale drift so neighboring patches break
+// Cartesian texture grids in both albedo and normals without blurring detail.
+fn patch_angle(id: f32, anti_tiling: f32) -> f32 {
+    return hash(vec2<f32>(id, 3.7)) * 6.2831853 * anti_tiling;
+}
+
+fn patch_offset(id: f32, anti_tiling: f32) -> vec2<f32> {
+    return vec2<f32>(hash(vec2<f32>(id, 1.3)), hash(vec2<f32>(id, 7.1))) * anti_tiling;
+}
+
+fn patch_scale(id: f32, anti_tiling: f32) -> f32 {
+    return 1.0 + (hash(vec2<f32>(id, 5.1)) - 0.5) * 0.24 * anti_tiling;
+}
+
+fn sample_patch(
+    index: u32,
+    uv: vec2<f32>,
+    ddx: vec2<f32>,
+    ddy: vec2<f32>,
+    id: f32,
+    anti_tiling: f32,
+) -> Taps {
+    let layer = terrain.layers[index];
+    let slice = i32(index);
+    let ang = patch_angle(id, anti_tiling);
+    let sc = patch_scale(id, anti_tiling);
+    let p_uv = turn(uv, ang) * sc + patch_offset(id, anti_tiling);
+    let p_ddx = turn(ddx, ang) * sc;
+    let p_ddy = turn(ddy, ang) * sc;
+
+    var out: Taps;
+    out.albedo = textureSampleGrad(albedo_layers, layer_sampler, p_uv, slice, p_ddx, p_ddy).rgb;
+    let packed = textureSampleGrad(normal_layers, layer_sampler, p_uv, slice, p_ddx, p_ddy).xyz * 2.0 - 1.0;
+    let strength = layer.surface.z;
+    // Rotate the tangent-space normal back by `-ang` so lighting matches the turned patch.
+    let n_xy = turn(vec2<f32>(packed.x, packed.y * layer.surface.w), -ang) * strength;
+    out.normal = vec3<f32>(n_xy, max(packed.z, 0.001));
+    out.surface = textureSampleGrad(surface_layers, layer_sampler, p_uv, slice, p_ddx, p_ddy);
+    return out;
+}
+
 // Samples layer `index` at `uv`. Sampled with explicit derivatives (the
 // rate `uv` changes across the screen), so it can be inside branches.
 fn taps(index: u32, uv: vec2<f32>, ddx: vec2<f32>, ddy: vec2<f32>, anti_tiling: f32) -> Taps {
     let layer = terrain.layers[index];
     let slice = i32(index);
-    var out: Taps;
-    var albedo = textureSampleGrad(albedo_layers, layer_sampler, uv, slice, ddx, ddy).rgb;
-    if anti_tiling > 0.0 {
-        // A second, larger and turned copy mixed in patches, so the
-        // repeats don't line up. Only its colour: also tapping its height,
-        // roughness and occlusion (RP4's first build) cost 0.26 ms in
-        // Desert Homestead's crane view, a field of sand, on an RX 9070 XT.
-        let far_uv = turn(uv, 1.7) * 0.31 + vec2<f32>(0.37, 0.71);
-        let far = textureSampleGrad(albedo_layers, layer_sampler, far_uv, slice,
-            turn(ddx, 1.7) * 0.31, turn(ddy, 1.7) * 0.31).rgb;
-        albedo = mix(albedo, far, anti_tiling);
+    if anti_tiling <= 0.0 {
+        var out: Taps;
+        out.albedo = textureSampleGrad(albedo_layers, layer_sampler, uv, slice, ddx, ddy).rgb;
+        let packed = textureSampleGrad(normal_layers, layer_sampler, uv, slice, ddx, ddy).xyz * 2.0 - 1.0;
+        let strength = layer.surface.z;
+        out.normal = normalize(vec3<f32>(
+            packed.x * strength, packed.y * layer.surface.w * strength, max(packed.z, 0.001)));
+        out.surface = textureSampleGrad(surface_layers, layer_sampler, uv, slice, ddx, ddy);
+        return out;
     }
-    out.albedo = albedo;
-    let packed = textureSampleGrad(normal_layers, layer_sampler, uv, slice, ddx, ddy).xyz * 2.0 - 1.0;
-    let strength = layer.surface.z;
-    out.normal = normalize(vec3<f32>(
-        packed.x * strength, packed.y * layer.surface.w * strength, max(packed.z, 0.001)));
-    out.surface = textureSampleGrad(surface_layers, layer_sampler, uv, slice, ddx, ddy);
+
+    // Two-patch stochastic anti-tiling: smooth low-frequency noise selects
+    // consecutive tile variations `ia` and `ib` so transitions are C1-continuous
+    // with zero seams, and ~40% of pixels fast-path with a single patch tap.
+    let patch_k = value_noise(uv * 0.42 + vec2<f32>(f32(index) * 13.7, 7.3));
+    let l = patch_k * 8.0;
+    let ia = floor(l);
+    let ib = ia + 1.0;
+    let w = smoothstep(0.2, 0.8, fract(l));
+
+    if w <= 0.0 {
+        var a = sample_patch(index, uv, ddx, ddy, ia, anti_tiling);
+        a.normal = normalize(a.normal);
+        return a;
+    }
+    if w >= 1.0 {
+        var b = sample_patch(index, uv, ddx, ddy, ib, anti_tiling);
+        b.normal = normalize(b.normal);
+        return b;
+    }
+    let a = sample_patch(index, uv, ddx, ddy, ia, anti_tiling);
+    let b = sample_patch(index, uv, ddx, ddy, ib, anti_tiling);
+    var out: Taps;
+    out.albedo = mix(a.albedo, b.albedo, w);
+    out.normal = normalize(mix(a.normal, b.normal, w));
+    out.surface = mix(a.surface, b.surface, w);
     return out;
 }
 
