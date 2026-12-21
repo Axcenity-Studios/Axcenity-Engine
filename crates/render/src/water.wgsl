@@ -60,6 +60,12 @@ struct WaterLook {
     variation: f32,
     // How fast the water flows along X and Z, units a second.
     current: vec2<f32>,
+    // The long swell under the waves (`water_swell`): how high its biggest
+    // rises, how long it is, and which way it rolls (radians, from +X
+    // toward +Z). 0 high is none.
+    swell_height: f32,
+    swell_length: f32,
+    swell_direction: f32,
 }
 
 fn water_look() -> WaterLook {
@@ -67,8 +73,10 @@ fn water_look() -> WaterLook {
     let b = maps.params[1];
     let c = maps.params[2];
     let d = maps.params[3];
+    // params[4] and [5] are the ground map's (`water_ground_depth`).
+    let e = maps.params[6];
     return WaterLook(a.xyz, max(a.w, 0.01), max(b.x, 0.0), max(b.y, 0.1), b.z, b.w, max(c.x, 0.0),
-        c.y, clamp(c.w, 0.0, 1.0), d.xy);
+        c.y, clamp(c.w, 0.0, 1.0), d.xy, max(e.x, 0.0), max(e.y, 1.0), e.z);
 }
 
 // Where the waves move a point of the surface resting at `rest` (over the
@@ -206,6 +214,69 @@ fn water_wide(rest: vec2<f32>, time: f32, look: WaterLook) -> WaterWide {
 
 // The first `count` waves at `rest`, `time` seconds in, with the sea's
 // wide shapes there worked out here (`water_waves_with` takes them drawn).
+// How much of a wave `wave_length` long is drawn where the grid's spacing,
+// or a pixel's span, is `cell` (0 for none). The corners (`pixels` false)
+// keep waves to two cells and more, fading them out between four and two,
+// as the CPU's waves do (`core::water::waves`). A pixel shows a wave's
+// slope cleanly only over several pixels: until 2026-12-21 the pixel-only
+// waves faded between four and two pixels too, and far off a pixel-wide
+// ripple's slope flipped from one pixel to the next and one frame to the
+// next, so the sea there sparkled like noise (Paul, draft 6: "they look
+// like a noise filter and pixelated"). In the fragment shader they fade
+// out between eight pixels and three, and their slopes go to `unseen`.
+fn water_fade(wave_length: f32, cell: f32, pixels: bool) -> f32 {
+    let across = wave_length / max(cell, 1e-6);
+    if pixels {
+        return smoothstep(3.0, 8.0, across);
+    }
+    return clamp((across - 2.0) * 0.5, 0.0, 1.0);
+}
+
+// The long swell under the waves: three Gerstner waves of nearly one
+// length, from nearly one way, which a storm far off sent (a WaterVolume's
+// or Terrain's SwellHeight, SwellLength and SwellDirection). Real swell
+// comes in sets: the three are about a fifth and two fifths shorter than
+// the biggest and turned a little from it, so they beat, rising together
+// into a few big crests and then lying low for a while, and their crests
+// run long but not ruler-straight. They're gentle (rounded, barely
+// pinched) and long enough for the coarsest tile the camera sees, so
+// from the Aerial the sea has a shape under its chop, as real open water
+// does (Paul, draft 6, Lumen Pier: "waves still do not look realistic").
+// Their offset and the slopes of their height (x and z): the corners move
+// by them and the normal follows them, and `core::water::waves` mirrors
+// them so floats ride them.
+struct Swell {
+    offset: vec3<f32>,
+    slope: vec3<f32>,
+}
+
+fn water_swell(rest: vec2<f32>, time: f32, look: WaterLook, cell: f32) -> Swell {
+    var out = Swell(vec3<f32>(0.0), vec3<f32>(0.0));
+    if look.swell_height <= 1e-6 {
+        return out;
+    }
+    var lengths = array<f32, 3>(1.0, 0.79, 0.61);
+    var heights = array<f32, 3>(0.62, 0.48, 0.34);
+    var turns = array<f32, 3>(0.0, 0.21, -0.33);
+    var phases = array<f32, 3>(0.0, 2.3, 4.1);
+    for (var i = 0u; i < 3u; i++) {
+        let angle = look.swell_direction + turns[i];
+        let direction = vec2<f32>(cos(angle), sin(angle));
+        let wave_length = look.swell_length * lengths[i];
+        let height = look.swell_height * heights[i] * water_fade(wave_length, cell, false);
+        let k = 6.2831853 / wave_length;
+        let speed = sqrt(WATER_GRAVITY * k) * look.speed;
+        let phase = k * dot(direction, rest) - speed * time + phases[i];
+        // Rounded: a quarter of the pinch that would make the crest a cusp.
+        let pinch = 0.25 / max(k * look.swell_height * 1.44, 1.0);
+        let c = cos(phase);
+        let s = sin(phase);
+        out.offset += vec3<f32>(direction.x * pinch * height * c, height * s, direction.y * pinch * height * c);
+        out.slope += vec3<f32>(height * c * k * direction.x, pinch * k * height * s, height * c * k * direction.y);
+    }
+    return out;
+}
+
 fn water_waves(rest: vec2<f32>, time: f32, look: WaterLook, count: u32, cell: f32) -> Waves {
     return water_waves_with(rest, time, look, count, cell, water_wide(rest, time, look));
 }
@@ -248,9 +319,11 @@ fn water_waves_with(rest: vec2<f32>, time: f32, look: WaterLook, count: u32, cel
     // The angle each wave reads the wide regions at (`region_a`, `region_b`).
     var regions = array<f32, 11>(0.0, 2.51, 4.4, 1.26, 5.65, 3.46, 0.63, 2.83, 1.88, 4.08, 5.03);
 
+    let long_swell = water_swell(rest, time, look, cell);
     if look.height <= 1e-6 {
-        return Waves(vec3<f32>(0.0), vec3<f32>(0.0, 1.0, 0.0), 0.0, 1.0);
+        return Waves(long_swell.offset, normalize(vec3<f32>(-long_swell.slope.x, 1.0 - long_swell.slope.y, -long_swell.slope.z)), 0.0, 1.0);
     }
+    let pixels = count == ALL_WAVES;
 
     let variation = clamp(look.variation, 0.0, 1.0);
     var turns: array<f32, 11>;
@@ -321,7 +394,7 @@ fn water_waves_with(rest: vec2<f32>, time: f32, look: WaterLook, count: u32, cel
         // the wind's patches (in step with it); the corners' four are
         // swell, which came from far off and doesn't.
         let gusted = select(1.0, water_gusted(wind.x, 1.0, variation), i >= CORNER_WAVES);
-        let fade = clamp((wave_length / max(cell, 1e-6) - 2.0) * 0.5, 0.0, 1.0);
+        let fade = water_fade(wave_length, cell, pixels);
         let base = look.height * heights[i] * gusted * fade;
         let k = 6.2831853 / wave_length;
         unseen += 0.5 * pow(k * look.height * heights[i] * gusted, 2.0) * (1.0 - fade);
@@ -424,7 +497,7 @@ fn water_waves_with(rest: vec2<f32>, time: f32, look: WaterLook, count: u32, cel
             let own = max(1.0 + 0.6 * variation * (swell_a.x * m.x + swell_b.x * m.y), 0.2);
             // 1.6: the share the spread directions take back on average.
             let amount = steep * 1.6 * across * gusted * own;
-            let fade = clamp((wave_length / max(cell, 1e-6) - 2.0) * 0.5, 0.0, 1.0);
+            let fade = water_fade(wave_length, cell, true);
             unseen += 0.5 * amount * amount * (1.0 - fade);
             if fade <= 0.0 {
                 continue;
@@ -450,8 +523,8 @@ fn water_waves_with(rest: vec2<f32>, time: f32, look: WaterLook, count: u32, cel
     if count == ALL_WAVES && variation > 0.0 {
         let cap_len_a = look.length * 0.115;
         let cap_len_b = look.length * 0.063;
-        let fade_a = clamp((cap_len_a / max(cell, 1e-6) - 2.0) * 0.5, 0.0, 1.0);
-        let fade_b = clamp((cap_len_b / max(cell, 1e-6) - 2.0) * 0.5, 0.0, 1.0);
+        let fade_a = water_fade(cap_len_a, cell, true);
+        let fade_b = water_fade(cap_len_b, cell, true);
         let cap_strength = min(look.height / max(look.length, 0.5), 0.18) * variation
             * min(water_gusted(wind.x, 2.0, variation), 2.5);
         unseen += 0.5 * pow(cap_strength * 0.55, 2.0) * (1.0 - fade_a)
@@ -479,6 +552,8 @@ fn water_waves_with(rest: vec2<f32>, time: f32, look: WaterLook, count: u32, cel
         }
     }
 
+    offset += long_swell.offset;
+    normal -= long_swell.slope;
     return Waves(offset, normalize(normal), unseen, wind.x);
 }
 
@@ -639,7 +714,7 @@ fn water_depth_at(rest: vec2<f32>, point: vec3<f32>, up: vec3<f32>) -> f32 {
 // shore, all from about four times the waves' height down (waves feel the
 // bottom and flatten as they reach the shallows).
 fn water_shore(depth: f32, look: WaterLook) -> f32 {
-    return smoothstep(0.0, max(look.height * 4.0, 0.2), depth);
+    return smoothstep(0.0, max((look.height + look.swell_height) * 4.0, 0.2), depth);
 }
 
 // What's seen reflected from `origin` along `dir` among what's on the

@@ -29,7 +29,8 @@ fn between(from: &str, to: &str) -> &'static str {
 fn compute_shader() -> String {
     format!(
         "{}{}{}
-struct Looks {{ height: f32, length: f32, speed: f32, direction: f32, variation: f32 }}
+struct Looks {{ height: f32, length: f32, speed: f32, direction: f32, variation: f32,
+    swell_height: f32, swell_length: f32, swell_direction: f32 }}
 @group(0) @binding(0) var<storage, read> points: array<vec4<f32>>;
 @group(0) @binding(1) var<storage, read_write> offsets: array<vec4<f32>>;
 @group(0) @binding(2) var<storage, read> looks: Looks;
@@ -42,7 +43,8 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {{
     }}
     let p = points[i];
     let look = WaterLook(vec3<f32>(0.0), 1.0, looks.height, looks.length, looks.speed,
-        looks.direction, 0.0, 0.0, looks.variation, vec2<f32>(0.0));
+        looks.direction, 0.0, 0.0, looks.variation, vec2<f32>(0.0), looks.swell_height,
+        looks.swell_length, looks.swell_direction);
     let waves = water_waves(p.xy, p.z, look, CORNER_WAVES, p.w);
     offsets[i] = vec4<f32>(waves.offset, 0.0);
 }}
@@ -95,9 +97,9 @@ fn on_gpu(
         look.speed,
         look.direction,
         look.variation,
-        0.0,
-        0.0,
-        0.0,
+        look.swell_height,
+        look.swell_length,
+        look.swell_direction,
     ];
     let looks = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: None,
@@ -169,6 +171,7 @@ fn the_cpus_waves_are_the_drawn_waves() {
             speed: 1.3,
             direction: 1.1,
             variation: 1.0,
+            ..WaveLook::default()
         },
         WaveLook {
             height: 0.6,
@@ -176,6 +179,26 @@ fn the_cpus_waves_are_the_drawn_waves() {
             speed: 0.7,
             direction: -2.0,
             variation: 0.0,
+            ..WaveLook::default()
+        },
+        // A coastal sea: chop on a long swell from off to one side.
+        WaveLook {
+            height: 0.3,
+            length: 22.0,
+            speed: 1.0,
+            direction: 0.3,
+            variation: 0.8,
+            swell_height: 1.1,
+            swell_length: 170.0,
+            swell_direction: -0.6,
+        },
+        // Swell alone, on otherwise still water.
+        WaveLook {
+            height: 0.0,
+            swell_height: 0.8,
+            swell_length: 90.0,
+            swell_direction: 2.0,
+            ..WaveLook::default()
         },
     ];
     // 1,000 points over a few hundred units, at times up to an hour in,
