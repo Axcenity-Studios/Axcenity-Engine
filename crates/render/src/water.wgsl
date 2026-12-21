@@ -226,11 +226,12 @@ fn water_wide(rest: vec2<f32>, time: f32, look: WaterLook) -> WaterWide {
 // ripple's slope flipped from one pixel to the next and one frame to the
 // next, so the sea there sparkled like noise (Paul, draft 6: "they look
 // like a noise filter and pixelated"). In the fragment shader they fade
-// out between eight pixels and three, and their slopes go to `unseen`.
+// out between ten pixels and four (`cell` there is the geometric mean of
+// a pixel's two spans, `fs_water`), and their slopes go to `unseen`.
 fn water_fade(wave_length: f32, cell: f32, pixels: bool) -> f32 {
     let across = wave_length / max(cell, 1e-6);
     if pixels {
-        return smoothstep(3.0, 8.0, across);
+        return smoothstep(4.0, 10.0, across);
     }
     return clamp((across - 2.0) * 0.5, 0.0, 1.0);
 }
@@ -872,6 +873,11 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
     // How much of the surface one pixel spans, before anything branches:
     // ripples shorter than a few pixels would only sparkle, so they fade.
     let footprint = length(fwidth(in.rest));
+    // The waves' measure of it: the geometric mean of the pixel's two
+    // spans. Seen at a slant a pixel is long toward the horizon and narrow
+    // across, and the longer span alone (or both summed) faded the chop
+    // a few units off a beach as if it were far away.
+    let wave_footprint = sqrt(length(dpdx(in.rest)) * length(dpdy(in.rest)));
     let straight = scene_copy(pixel * frame.ambient_occlusion.zw);
     if dithered_out(in.fade, pixel) {
         discard;
@@ -880,7 +886,7 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
     let time = frame.clock.x;
     let up = normalize(in.up);
     let wide = WaterWide(in.wide_0.xy, in.wide_0.zw, in.wide_1.xy, vec3<f32>(in.wide_1.zw, in.wide_2.x), in.wide_2.yzw);
-    let sea = water_waves_with(in.rest, time, look, ALL_WAVES, footprint, wide);
+    let sea = water_waves_with(in.rest, time, look, ALL_WAVES, wave_footprint, wide);
     let waves = sea.normal;
     let eye = frame.camera_position.xyz;
     let dist = length(eye - in.world_position);
