@@ -54,6 +54,13 @@ pub(crate) struct TeamPanel {
     /// Host on every network instead of only the one others reach this
     /// computer by (CW7.3).
     pub(crate) listen_everywhere: bool,
+    /// Setup's "Same network only" was chosen: sessions are hosted on
+    /// this network only, and Tailscale isn't asked about at all.
+    pub(crate) same_network_only: bool,
+    /// The host's address is shown in the panel. Off at first while it's
+    /// a Tailscale name, which names the computer (people share their
+    /// screens and stream).
+    pub(crate) show_address: bool,
     /// The name being typed for a new checkpoint (C9).
     pub(crate) checkpoint_label: String,
     /// The checkpoint the Owner pressed Restore on, asking once more.
@@ -129,7 +136,12 @@ impl TeamPanel {
         } else {
             ""
         };
-        format!("{role} {lifetime}{ready}{offer}{trust}{listen}")
+        let lan = if self.same_network_only {
+            " lan-only"
+        } else {
+            ""
+        };
+        format!("{role} {lifetime}{ready}{offer}{trust}{listen}{lan}")
     }
 
     /// Reads what [`TeamPanel::to_text`] wrote; unknown words keep the
@@ -147,6 +159,7 @@ impl TeamPanel {
                 "ask-new" => self.trust = axcenity_collab::handshake::Trust::AskNewMembers,
                 "ask-all" => self.trust = axcenity_collab::handshake::Trust::AskEveryone,
                 "listen-all" => self.listen_everywhere = true,
+                "lan-only" => self.same_network_only = true,
                 _ => {}
             }
         }
@@ -427,12 +440,28 @@ impl EditorApp {
                 .circle_filled(dot.center(), 4.5, status_color(&status, &palette));
             ui.label(egui::RichText::new(status_text(&status)).family(theme::medium_family()));
         });
-        let place = if hosting {
-            format!("Hosted by this editor on {}", team.address())
-        } else {
-            format!("Host: {}", team.address())
+        // A Tailscale name names the computer: shown only when asked.
+        let over_tailscale = axcenity_collab::tailscale::is_tailscale_host(team.address());
+        let hidden = over_tailscale && !self.team_panel.show_address;
+        let place = match (hosting, hidden) {
+            (true, true) => "Hosted by this editor over Tailscale".to_owned(),
+            (true, false) => format!("Hosted by this editor on {}", team.address()),
+            (false, true) => "Host: over Tailscale".to_owned(),
+            (false, false) => format!("Host: {}", team.address()),
         };
-        ui.label(egui::RichText::new(place).color(palette.text_weak));
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new(place).color(palette.text_weak));
+            if over_tailscale {
+                let label = if hidden { "Show address" } else { "Hide" };
+                if ui
+                    .small_button(label)
+                    .on_hover_text("The Tailscale address names the computer")
+                    .clicked()
+                {
+                    self.team_panel.show_address = hidden;
+                }
+            }
+        });
         // How others reach the host (C3): over Tailscale from anywhere, or
         // only on this network.
         let reach = match (&team.tailscale, hosting) {

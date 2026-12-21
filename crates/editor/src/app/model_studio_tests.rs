@@ -697,3 +697,36 @@ fn edit_in_blender_saves_first_and_names_the_setting_when_blender_is_missing() {
     assert!(last.contains("opens .glb files"), "{last}");
     let _ = std::fs::remove_dir_all(folder);
 }
+
+/// Found in the showcase's session D shoot: saving a model whose textures
+/// are embedded in it named them as `textures/…` files beside it without
+/// writing them, so the saved model reloaded without its textures. Saving
+/// writes them.
+#[test]
+fn saving_a_model_with_embedded_textures_writes_the_texture_files_it_names() {
+    let folder = copy_of_example("touched", "studio-embedded-textures");
+    let models = folder.join("assets/models/embedded");
+    std::fs::create_dir_all(&models).unwrap();
+    let pyramid = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../samples/projects/mesh/assets/models/pyramid.gltf");
+    std::fs::copy(&pyramid, models.join("pyramid.gltf")).unwrap();
+    let mut app = EditorApp::new(Some(&folder));
+    app.open_in_model_studio("assets/models/embedded/pyramid.gltf");
+    assert!(app.model_studio.doc.is_some());
+
+    let path = app.save_model_studio().unwrap();
+    assert_eq!(path, "assets/models/embedded/pyramid.glb");
+    let bytes = std::fs::read(folder.join(&path)).unwrap();
+    let model =
+        axcenity_assets::load_model(&bytes, &models, axcenity_assets::ModelFormat::Gltf).unwrap();
+    let texture = model.primitives[0]
+        .material
+        .base_color_texture
+        .as_ref()
+        .expect("still textured");
+    let file = texture.file.clone().expect("named as a file");
+    assert!(file.starts_with("textures/"), "{file}");
+    assert!(models.join(&file).is_file(), "{file} was written");
+    assert!(!texture.rgba().is_empty());
+    let _ = std::fs::remove_dir_all(&folder);
+}

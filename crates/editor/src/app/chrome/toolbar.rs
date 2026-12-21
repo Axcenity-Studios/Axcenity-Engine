@@ -285,14 +285,14 @@ impl EditorApp {
         let playing = self.playing();
         let paused = self.paused();
         let can_play = self.project.is_some();
-        // Paused at a breakpoint, Play is Continue, as in Studio; while the
+        // Paused (at a breakpoint or between frames), Play is Continue; while the
         // game runs, it's Pause (roadmap G6).
         let pausing = self.pausing();
         let (icon, label, hover) = if paused {
             (
                 filled_icons::PLAY,
                 "Continue",
-                "Continue the game from the breakpoint",
+                "Continue the game from where it paused",
             )
         } else if pausing {
             (

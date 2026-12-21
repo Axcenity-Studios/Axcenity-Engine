@@ -526,3 +526,124 @@ fn a_heavy_block_ploughs_through_a_picket_a_light_ball_at_its_speed_does_not() {
         "the ball bounces back"
     );
 }
+
+/// The showcase's PC re-shoot (2026-12-21): the truck stopped at the
+/// fence with the posts at its wings and the pickets in front of it whole.
+/// A truck's rounded wing meets a post at a slant, and only the speed
+/// along where they touched counted, so the post turned it aside and held
+/// it back unbroken. A boulder 37 times the picket's weight that clips
+/// its edge at 25 units a second, where they touch at about 70° off its
+/// path, snaps it and goes on, as when it hits it square.
+#[test]
+fn a_heavy_boulder_glancing_off_a_picket_snaps_it() {
+    for offset in [1.6f32, 2.08, 2.15] {
+        let (mut world, mut physics, fracture) = picket(&format!("glance-{offset}"));
+        let workspace = world.workspace();
+        set(&mut world, workspace, "Gravity", Value::Number(0.0));
+        let boulder = part(&mut world, "Boulder", v(offset, 5.0, 4.0), v(4.0, 4.0, 4.0));
+        set(
+            &mut world,
+            boulder,
+            "Shape",
+            Value::PartType(axcenity_core::PartType::Ball),
+        );
+        set(
+            &mut world,
+            boulder,
+            "AssemblyLinearVelocity",
+            Value::Vector3(v(0.0, 0.0, -25.0)),
+        );
+        run(&mut physics, &mut world, 0.4);
+        assert_eq!(
+            physics.take_shattered(),
+            vec![fracture],
+            "{offset} to the side: the picket breaks"
+        );
+        let on = vector(&world, boulder, "AssemblyLinearVelocity");
+        assert!(
+            on.z < -20.0 && on.x.abs() < 3.0,
+            "{offset} to the side: the boulder goes on: {on:?}"
+        );
+    }
+}
+
+/// A picket fence as Make Breakable leaves it (every part Wood, its
+/// Fracture by `core::breakable::properties`): two posts 12 units apart,
+/// two rails between them and 9 pickets on the rails.
+fn fence(name: &str) -> (World, Physics, Vec<InstanceId>) {
+    let folder = project(name);
+    let mut world = World::new();
+    let floor = part(&mut world, "Floor", v(0.0, -0.5, 0.0), v(120.0, 1.0, 120.0));
+    set(&mut world, floor, "Anchored", Value::Bool(true));
+    let mut parts = vec![
+        part(&mut world, "PostL", v(-6.25, 2.5, 0.0), v(0.5, 5.0, 0.5)),
+        part(&mut world, "PostR", v(6.25, 2.5, 0.0), v(0.5, 5.0, 0.5)),
+        part(&mut world, "RailLow", v(0.0, 1.2, 0.35), v(12.0, 0.3, 0.2)),
+        part(&mut world, "RailHigh", v(0.0, 3.6, 0.35), v(12.0, 0.3, 0.2)),
+    ];
+    for k in -4..=4 {
+        let x = k as f32 * 1.2;
+        parts.push(part(
+            &mut world,
+            "Picket",
+            v(x, 2.25, 0.525),
+            v(0.4, 4.5, 0.15),
+        ));
+    }
+    let assets = Assets::new(&folder);
+    let mut fractures = Vec::new();
+    for (seed, &id) in parts.iter().enumerate() {
+        set(&mut world, id, "Anchored", Value::Bool(true));
+        set(
+            &mut world,
+            id,
+            "Material",
+            Value::Material(axcenity_core::Material::Wood),
+        );
+        let size = vector(&world, id, "Size");
+        let fracture = world.create(ClassName::Fracture).unwrap();
+        for (property, value) in axcenity_core::breakable::properties(
+            axcenity_core::Material::Wood,
+            v(size.x, size.y, size.z),
+            None,
+            seed as u32,
+        ) {
+            set(&mut world, fracture, property, value);
+        }
+        world.set_parent(fracture, Some(id)).unwrap();
+        let path = axcenity_mesh_edit::generate(&world, &assets, &folder, fracture).unwrap();
+        set(&mut world, fracture, "PiecesId", Value::String(path));
+        fractures.push(fracture);
+    }
+    let physics = Physics::with_assets(assets);
+    (world, physics, fractures)
+}
+
+/// The showcase's re-shoot (2026-12-20): the truck stopped dead at a
+/// picket fence Make Breakable had made, at 35 and 46 units a second, one
+/// or two pickets coming loose and the fence standing (only the rail's
+/// pieces by the bumper's deepest point broke). A truck-sized block at
+/// 35 and at 46 goes through it and on.
+#[test]
+fn a_truck_goes_through_a_breakable_picket_fence() {
+    for speed in [35.0, 46.0] {
+        let (mut world, mut physics, _) = fence(&format!("fence-{speed}"));
+        // Its wheels roll: no ground under it to drag, so no gravity.
+        let workspace = world.workspace();
+        set(&mut world, workspace, "Gravity", Value::Number(0.0));
+        let truck = part(&mut world, "Truck", v(0.0, 1.6, 7.5), v(6.0, 3.0, 10.0));
+        set(
+            &mut world,
+            truck,
+            "AssemblyLinearVelocity",
+            Value::Vector3(v(0.0, 0.0, -speed)),
+        );
+        run(&mut physics, &mut world, 0.6);
+        let at = vector(&world, truck, "Position").z;
+        let on = vector(&world, truck, "AssemblyLinearVelocity").z;
+        eprintln!("at {speed}: the truck is at z {at}, going {on}");
+        assert!(at < -3.0, "at {speed} the truck got through: at z {at}");
+        assert!(on < -0.5 * speed, "at {speed} it goes on: {on}");
+    }
+}
+

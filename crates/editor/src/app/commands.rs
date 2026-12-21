@@ -184,7 +184,7 @@ impl EditorApp {
     /// Runs Lua against the game during Play, or against the world being
     /// edited, where whatever it changed is one undo step.
     fn run_lua(&mut self, source: &str) {
-        if self.paused() {
+        if self.tabs.paused.is_some() {
             self.output
                 .info("Play is paused at a breakpoint, so this runs when you press Continue (F5).");
         }

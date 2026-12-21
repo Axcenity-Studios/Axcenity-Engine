@@ -1237,6 +1237,16 @@ pub(crate) fn layout_children(
                                 .unwrap_or_else(|| udim_length(size.y, container.height))
                         },
                     },
+                    // `min-width` and so on bound the size however it's
+                    // set (CSS, `Size` or the flex line).
+                    min_size: Size {
+                        width: css_dimension(styles, "min-width").unwrap_or(Dimension::Auto),
+                        height: css_dimension(styles, "min-height").unwrap_or(Dimension::Auto),
+                    },
+                    max_size: Size {
+                        width: css_dimension(styles, "max-width").unwrap_or(Dimension::Auto),
+                        height: css_dimension(styles, "max-height").unwrap_or(Dimension::Auto),
+                    },
                     flex_grow: css_number(styles, "flex-grow").unwrap_or(0.0).max(0.0),
                     // 0 keeps its size when the line is too short, so a
                     // long list in a ScrollingFrame grows the canvas.

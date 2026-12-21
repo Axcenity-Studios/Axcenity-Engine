@@ -487,3 +487,106 @@ fn a_tool_picked_by_key_ribbon_or_search_shows_its_studio_tab() {
     assert_eq!(app.terrain.tool, Some(TerrainTool::Generate));
     std::fs::remove_dir_all(folder).unwrap();
 }
+
+#[test]
+fn a_new_terrain_takes_the_ground_plates_place_and_a_hill_over_the_spawn_point_is_stood_on() {
+    let (mut app, parent) = app_with_project("plate");
+    let workspace = app.world.workspace();
+    assert!(app.world.find_first_child(workspace, "Ground").is_some());
+    let terrain = create(&mut app);
+    // The plate's top was the terrain's flat ground: it would flicker.
+    assert!(app.world.find_first_child(workspace, "Ground").is_none());
+    assert!(
+        app.output
+            .lines()
+            .iter()
+            .any(|line| line.text.contains("takes the place of the Ground plate"))
+    );
+    // The template's spawn pad is hidden in the ground, still a spawn.
+    let spawn = app.world.find_first_child(workspace, "SpawnPoint").unwrap();
+    let shown = |app: &EditorApp| {
+        app.world
+            .get(spawn)
+            .and_then(|pad| pad.property("Transparency"))
+            .and_then(Value::as_number)
+            .unwrap()
+            < 1.0
+    };
+    assert!(!shown(&app));
+    assert_eq!(
+        app.world.get(spawn).unwrap().property("CanCollide"),
+        Some(&Value::Bool(false))
+    );
+    // One undo takes the terrain away and puts the plate and pad back.
+    app.undo();
+    assert!(app.world.find_first_child(workspace, "Ground").is_some());
+    assert!(shown(&app));
+    assert!(app.world.get(terrain).and_then(|t| t.parent()).is_none());
+    app.redo();
+    assert!(app.world.find_first_child(workspace, "Ground").is_none());
+
+    // A hill 8 units high over the SpawnPoint (its top at Y 1).
+    let mut data = (**app.world.terrain(terrain).unwrap()).clone();
+    let rect = data.bounds();
+    let flat = data.height(0, 0);
+    for height in data.heights_mut_in(rect) {
+        *height = flat + 8.0 / 32.0;
+    }
+    app.world.set_terrain(terrain, Arc::new(data));
+    app.play();
+    // The character is made in the first frame.
+    crate::app::tests::play_for(&mut app, 0.05);
+    let game = app.play.as_ref().unwrap().world();
+    let root = game
+        .descendants_iter(game.workspace())
+        .find(|&id| game.get(id).is_some_and(|i| i.name() == "HumanoidRootPart"))
+        .expect("a character");
+    let y = game
+        .get(root)
+        .and_then(|part| part.property("Position"))
+        .and_then(Value::as_vector3)
+        .unwrap()
+        .y;
+    assert!(
+        y > 8.0,
+        "the character stands on the hill, not in it: root at Y {y}"
+    );
+    app.stop();
+    let _ = std::fs::remove_dir_all(parent);
+}
+
+#[test]
+fn a_new_terrains_layers_are_drawn_with_the_built_in_ground_textures() {
+    let (mut app, parent) = app_with_project("ground-textures");
+    let terrain = create(&mut app);
+    let folder = app.project.as_ref().unwrap().folder.clone();
+    let layers = materials::layers(&app.world, terrain);
+    assert_eq!(layers.len(), 3);
+    for layer in layers {
+        let instance = app.world.get(layer).unwrap();
+        let map = |name: &str| {
+            instance
+                .property(name)
+                .and_then(Value::as_str)
+                .unwrap()
+                .to_owned()
+        };
+        let color = map("ColorMap");
+        assert!(
+            color.starts_with("assets/terrain/textures/"),
+            "{}: {color}",
+            instance.name()
+        );
+        for file in [
+            color,
+            map("NormalMap"),
+            map("RoughnessMap"),
+            map("HeightMap"),
+        ] {
+            let bytes = std::fs::read(folder.join(&file)).unwrap();
+            let image = axcenity_assets::decode_texture(&bytes, &file).unwrap();
+            assert_eq!((image.width, image.height), (1024, 1024), "{file}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(parent);
+}

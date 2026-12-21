@@ -2933,3 +2933,58 @@ fn logic_without_a_state_machine_offers_one_instead_of_doing_nothing() {
     );
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn pause_holds_a_world_with_no_scripts_between_frames_and_step_runs_one() {
+    let folder = copy_of_example("primitives", "frame-pause");
+    let mut app = EditorApp::new(Some(&folder));
+    app.play();
+    play_for(&mut app, 0.1);
+    app.pause_play();
+    assert!(app.pausing());
+    // No script runs a line, so the frame ends paused.
+    app.play_frame(1.0 / 60.0, &[], None, None);
+    assert!(app.paused() && !app.pausing());
+    assert!(
+        printed(&app)
+            .iter()
+            .any(|line| line.starts_with("Paused between frames")),
+        "{:?}",
+        printed(&app)
+    );
+    // Step Over runs one frame, then it's paused again.
+    app.resume_play(axcenity_script::Resume::StepOver);
+    assert!(!app.paused());
+    app.play_frame(1.0 / 60.0, &[], None, None);
+    assert!(app.paused());
+    app.continue_play();
+    play_for(&mut app, 0.1);
+    assert!(!app.paused());
+    // Stop clears it.
+    app.pause_play();
+    app.play_frame(1.0 / 60.0, &[], None, None);
+    assert!(app.paused());
+    app.stop();
+    assert!(!app.paused());
+}
+
+#[test]
+fn every_sample_project_loads_without_problems() {
+    let mut broken = Vec::new();
+    for name in axcenity_samples::names() {
+        match axcenity_project::load(&axcenity_samples::project(&name)) {
+            Ok(project) if project.problems.is_empty() => {}
+            Ok(project) => broken.push(format!(
+                "{name}: {}",
+                project
+                    .problems
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            )),
+            Err(err) => broken.push(format!("{name}: {err}")),
+        }
+    }
+    assert!(broken.is_empty(), "{broken:#?}");
+}

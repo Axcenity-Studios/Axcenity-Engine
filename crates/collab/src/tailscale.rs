@@ -69,10 +69,9 @@ impl State {
                 "Tailscale is switched off. Turn it on in the Tailscale app.".to_owned()
             }
             State::Starting => "Tailscale is connecting…".to_owned(),
-            State::Running(net) => match &net.login {
-                Some(login) => format!("Connected to Tailscale as {login} ({}).", net.machine),
-                None => format!("Connected to Tailscale ({}).", net.machine),
-            },
+            // Never the account's e-mail or the machine's name: this is
+            // shown on screens people share and stream.
+            State::Running(_) => "Connected to Tailscale.".to_owned(),
             State::Other(state) => format!("Tailscale says \"{state}\"."),
         }
     }

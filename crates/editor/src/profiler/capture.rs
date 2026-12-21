@@ -30,6 +30,8 @@ struct Frame {
     passes: [Option<Duration>; FramePass::COUNT],
     draw_calls: u32,
     triangles: u64,
+    /// Whether the viewport drew it: only drawn frames have counts.
+    drawn: bool,
 }
 
 /// A recording in progress.
@@ -44,11 +46,21 @@ pub struct Capture {
     setup: Option<(GraphicsSettings, (u32, u32))>,
     /// Whether they changed while recording.
     setup_changed: bool,
+    /// The GPU readings counted so far, so each is counted once, as the
+    /// live tabs and `--bench` count them.
+    gpu_readings: u64,
+    /// Frames under the game's loading screen, left out: it draws the
+    /// screen alone, quickly, and would stand for the world in the report.
+    loading: usize,
+    /// Whether the newest frame was one of them, so its drawing is left
+    /// out too.
+    skipping: bool,
 }
 
 impl Capture {
     /// A game frame, `interval` after the one before.
     pub fn record_game(&mut self, game: FrameCost, interval: Option<Duration>) {
+        self.skipping = false;
         if self.frames.len() == MAX_FRAMES {
             self.dropped += 1;
             return;
@@ -60,17 +72,27 @@ impl Capture {
         });
     }
 
+    /// A game frame under the loading screen: not kept.
+    pub fn skip_loading(&mut self) {
+        self.loading += 1;
+        self.skipping = true;
+    }
+
     /// The viewport drew the frame last recorded.
     pub fn record_render(&mut self, render: &RenderCost) {
-        if self.dropped > 0 {
+        if self.dropped > 0 || self.skipping {
             return;
         }
         if let Some(frame) = self.frames.last_mut() {
             frame.render_cpu = render.cpu;
-            frame.gpu = render.stats.gpu_time;
-            frame.passes = pass_times(&render.stats);
+            if super::fresh_gpu(&render.stats, self.gpu_readings) {
+                frame.gpu = render.stats.gpu_time;
+                frame.passes = pass_times(&render.stats);
+            }
+            self.gpu_readings = self.gpu_readings.max(render.stats.gpu_readings);
             frame.draw_calls = render.stats.draw_calls;
             frame.triangles = render.stats.triangles;
+            frame.drawn = true;
         }
     }
 
@@ -134,12 +156,10 @@ impl Capture {
             values.sort_unstable();
             values.get(values.len() / 2).copied().unwrap_or(0)
         };
-        let mut draws: Vec<u64> = self
-            .frames
-            .iter()
-            .map(|f| u64::from(f.draw_calls))
-            .collect();
-        let mut triangles: Vec<u64> = self.frames.iter().map(|f| f.triangles).collect();
+        // Counts from the frames the viewport drew: one it didn't has none.
+        let drawn = || self.frames.iter().filter(|f| f.drawn);
+        let mut draws: Vec<u64> = drawn().map(|f| u64::from(f.draw_calls)).collect();
+        let mut triangles: Vec<u64> = drawn().map(|f| f.triangles).collect();
         if let Some((graphics, (width, height))) = &self.setup {
             let render_scale = f64::from(graphics.render_scale());
             context.resolution = Some(Resolution {
@@ -158,6 +178,12 @@ impl Capture {
             context
                 .notes
                 .push("Memory is the process's largest reading while recording".to_owned());
+        }
+        if self.loading > 0 {
+            context.notes.push(format!(
+                "{} frames under the game's loading screen are left out",
+                self.loading
+            ));
         }
         if self.setup_changed {
             context.notes.push(
@@ -290,6 +316,44 @@ mod tests {
         let report = long.report(context()).unwrap();
         assert_eq!((report.frames, report.frames_not_kept), (MAX_FRAMES + 5, 5));
         assert!(report.markdown(None).contains("past the recording's limit"));
+    }
+
+    #[test]
+    fn frames_under_the_loading_screen_are_left_out_and_noted() {
+        let mut recording = Capture::default();
+        // Many quick loading frames drawing a dozen quads...
+        for _ in 0..300 {
+            recording.skip_loading();
+            recording.record_render(&RenderCost {
+                stats: RenderStats {
+                    draw_calls: 12,
+                    ..RenderStats::default()
+                },
+                ..RenderCost::default()
+            });
+        }
+        // ...then the world.
+        let world = capture(100, 16, 0, 0);
+        for frame in &world.frames {
+            recording.record_game(frame.game, frame.interval);
+            recording.record_render(&RenderCost {
+                stats: RenderStats {
+                    draw_calls: frame.draw_calls,
+                    ..RenderStats::default()
+                },
+                ..RenderCost::default()
+            });
+        }
+        let report = recording.report(context()).unwrap();
+        assert_eq!((report.frames, report.counts[0].median), (100, 100));
+        assert!(
+            report
+                .notes
+                .iter()
+                .any(|note| note.starts_with("300 frames under")),
+            "{:?}",
+            report.notes
+        );
     }
 
     #[test]

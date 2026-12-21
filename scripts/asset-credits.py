@@ -52,6 +52,7 @@ CHARACTERS = ASSETS / "characters"
 HUMAN = CHARACTERS / "human"
 FOOTSTEPS = ASSETS / "sounds" / "footsteps"
 TREES = ASSETS / "trees" / "textures"
+GROUND = ASSETS / "terrain" / "textures"
 PROTOTYPE = ASSETS / "textures" / "prototype"
 SAMPLES = ROOT / "crates" / "samples" / "projects"
 
@@ -107,6 +108,19 @@ TREE_MAPS = {
     "leaves_autumn_sprays": ("Autumn oak leaf sprays", ["LeafSet030"]),
     "needles_pine": ("Pine needles", []),
     "needles_spruce": ("Spruce sprays", []),
+}
+
+# The terrain ground textures (`assets/terrain/textures/`, baked by
+# `bake.py`): each file's prefix, the Poly Haven set it is made from and its
+# authors.
+GROUND_MAPS = {
+    "grass": ("Leafy Grass", "leafy_grass", "Charlotte Baglioni"),
+    "dirt": ("Forest Ground 04", "forest_ground_04", "Rob Tuytel, Rico Cilliers"),
+    "rock": ("Rock Boulder Dry", "rock_boulder_dry", "Dimitrios Savva, Rico Cilliers"),
+    "sand": ("Coast Sand 01", "coast_sand_01", "Rob Tuytel"),
+    "snow": ("Snow 02", "snow_02", "Rob Tuytel"),
+    "mud": ("Brown Mud 02", "brown_mud_02", "Rob Tuytel"),
+    "gravel": ("Gravel Ground 01", "gravel_ground_01", "Rob Tuytel"),
 }
 
 # Where a sample texture set's `.texture.json` `source` comes from.
@@ -346,6 +360,39 @@ def trees(credited: set[str], problems: Problems) -> list[str]:
 
 
 # --------------------------------------------------------------- footsteps
+
+
+def ground(credited: set[str], problems: Problems) -> list[str]:
+    out = heading("Terrain ground textures")
+    out.append(
+        fill(
+            "assets/terrain/textures/ (built into the editor's Terrain Studio and "
+            "written into projects with the layers that use them) are baked by "
+            "bake.py from Poly Haven's 1K maps (https://polyhaven.com): the "
+            "colour and OpenGL normal maps, and height, roughness and ambient "
+            f"occlusion packed into one. Licence of every set: {CC0}."
+        )
+    )
+    used: dict[str, list[str]] = defaultdict(list)
+    for path in tracked(GROUND):
+        name = Path(path).name
+        if not name.endswith((".png", ".jpg")):
+            continue
+        prefix = next((p for p in GROUND_MAPS if name.startswith(p + "_")), None)
+        problems.need(prefix is not None, f"`{path}` has no credit: add its prefix to GROUND_MAPS")
+        if prefix:
+            used[prefix].append(name)
+            credited.add(path)
+    for prefix, (title, set_id, authors) in GROUND_MAPS.items():
+        if prefix not in used:
+            continue
+        out.append(
+            item(
+                f"{title} by {authors} (https://polyhaven.com/a/{set_id}): "
+                f"{', '.join(sorted(used[prefix]))}."
+            )
+        )
+    return out
 
 
 def footsteps(credited: set[str], problems: Problems) -> list[str]:
@@ -592,6 +639,7 @@ def generate() -> tuple[str, Problems]:
         sky(credited, problems),
         prototype(credited),
         trees(credited, problems),
+        ground(credited, problems),
         footsteps(credited, problems),
         character(credited, problems),
         samples(problems),

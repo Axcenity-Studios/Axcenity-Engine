@@ -247,3 +247,276 @@ fn a_roof_falls_when_a_blast_takes_out_the_posts_it_rests_on() {
     let kept = height_of(&world, &physics, roof);
     assert!((kept - 6.5).abs() < 0.05, "the roof stayed at {kept}");
 }
+
+/// The showcase's Desert shed (round 5 shoot `desert_c.py --shed`): a 7 ×
+/// 6 plank shed on its floor, walls 6.5 high and 0.35 thick, a door shut
+/// in a gap with a lintel over it and a metal roof laid 0.1 over the
+/// walls, every part made breakable by its Material as Make Breakable
+/// does. The parts by name.
+fn plank_shed(name: &str) -> (World, Physics, Vec<(&'static str, InstanceId, InstanceId)>) {
+    plank_shed_cut(name, 0)
+}
+
+/// [`plank_shed`] with its parts cut from seeds `seeds` on.
+fn plank_shed_cut(
+    name: &str,
+    seeds: u32,
+) -> (World, Physics, Vec<(&'static str, InstanceId, InstanceId)>) {
+    let folder = project(name);
+    let mut world = World::new();
+    anchored_part(
+        &mut world,
+        "Ground",
+        v(0.0, -0.5, 0.0),
+        v(120.0, 1.0, 120.0),
+    );
+    let (w, d, h, t) = (7.0f32, 6.0f32, 6.5f32, 0.35f32);
+    let door = 2.6f32;
+    let side = (w - door) / 2.0;
+    let wall_y = h / 2.0 + 0.4;
+    let parts: Vec<(&'static str, Vector3, Vector3, Material)> = vec![
+        (
+            "Floor",
+            v(0.0, 0.2, 0.0),
+            v(w, 0.4, d),
+            Material::WoodPlanks,
+        ),
+        (
+            "Back",
+            v(0.0, wall_y, -d / 2.0 + t / 2.0),
+            v(w, h, t),
+            Material::WoodPlanks,
+        ),
+        (
+            "Left",
+            v(-w / 2.0 + t / 2.0, wall_y, 0.0),
+            v(t, h, d - 2.0 * t),
+            Material::WoodPlanks,
+        ),
+        (
+            "Right",
+            v(w / 2.0 - t / 2.0, wall_y, 0.0),
+            v(t, h, d - 2.0 * t),
+            Material::WoodPlanks,
+        ),
+        (
+            "FrontLeft",
+            v(-w / 2.0 + side / 2.0, wall_y, d / 2.0 - t / 2.0),
+            v(side, h, t),
+            Material::WoodPlanks,
+        ),
+        (
+            "FrontRight",
+            v(w / 2.0 - side / 2.0, wall_y, d / 2.0 - t / 2.0),
+            v(side, h, t),
+            Material::WoodPlanks,
+        ),
+        (
+            "Lintel",
+            v(0.0, h - 0.5 + 0.4, d / 2.0 - t / 2.0),
+            v(door, 1.0, t),
+            Material::WoodPlanks,
+        ),
+        // As the showcase's shoot script lays it: 0.1 over the walls.
+        (
+            "Roof",
+            v(0.0, h + 0.4 + 0.25, 0.2),
+            v(w + 0.8, 0.3, d + 1.0),
+            Material::Metal,
+        ),
+        // Shut, a hair under the lintel; made breakable with the rest, as
+        // Make Breakable on the shed's Model does.
+        (
+            "Door",
+            v(0.0, (h - 1.0) / 2.0 + 0.4, d / 2.0 - t / 2.0),
+            v(door - 0.1, h - 1.05, t * 0.8),
+            Material::WoodPlanks,
+        ),
+    ];
+    let assets = Assets::new(&folder);
+    let mut made = Vec::new();
+    for (seed, (name, at, size, material)) in parts.into_iter().enumerate() {
+        let id = anchored_part(&mut world, name, at, size);
+        set(&mut world, id, "Material", Value::Material(material));
+        let fracture = world.create(axcenity_core::ClassName::Fracture).unwrap();
+        for (property, value) in
+            axcenity_core::breakable::properties(material, size, None, seeds + seed as u32)
+        {
+            set(&mut world, fracture, property, value);
+        }
+        world.set_parent(fracture, Some(id)).unwrap();
+        let path = axcenity_mesh_edit::generate(&world, &assets, &folder, fracture).unwrap();
+        set(&mut world, fracture, "PiecesId", Value::String(path));
+        made.push((name, id, fracture));
+    }
+    let mut physics = Physics::with_assets(assets);
+    run(&mut physics, &mut world, 0.1);
+    (world, physics, made)
+}
+
+/// The showcase's re-shoot of the shed fix (2026-12-21): the roof still
+/// hung after the blast. Its walls' pieces past `MaxReleasesPerStep` went
+/// in the steps after the blast, still anchored when the roof was looked
+/// under, and it wasn't looked under again. With a small budget, most of
+/// the walls go late, and the roof comes down after them all the same.
+#[test]
+fn a_roof_falls_on_walls_whose_pieces_go_after_the_blast() {
+    for budget in [4.0, 1.0] {
+        let (mut world, mut physics, parts) = plank_shed(&format!("blast-shed-budget-{budget}"));
+        for (name, _, fracture) in &parts {
+            if *name != "Roof" {
+                set(
+                    &mut world,
+                    *fracture,
+                    "MaxReleasesPerStep",
+                    Value::Number(budget),
+                );
+            }
+        }
+        let roof = parts.iter().find(|p| p.0 == "Roof").unwrap().2;
+        physics.blast(
+            &mut world,
+            to_vector3(Vec3::new(0.0, 1.5, 0.0)),
+            4.0,
+            8_000.0,
+        );
+        assert!(
+            physics.progressive.values().any(|p| p.is_waiting()),
+            "pieces wait for the budget"
+        );
+        run(&mut physics, &mut world, 3.0);
+        let state = physics.progressive.get(&roof).expect("the roof broke");
+        assert!(
+            state.standing().iter().all(|&s| !s),
+            "budget {budget}: the roof hangs"
+        );
+        // Where most of the roof lies (the middle piece: one may slip
+        // through the ground).
+        let mut heights: Vec<f32> = state
+            .piece_ids()
+            .into_iter()
+            .flatten()
+            .map(|id| position(&world, id).y)
+            .collect();
+        heights.sort_by(f32::total_cmp);
+        let middle = heights[heights.len() / 2];
+        assert!(
+            middle < 2.0,
+            "budget {budget}: the roof came down to {middle}"
+        );
+    }
+}
+
+/// The showcase's re-shoot (2026-12-20, after the posts-and-roof fix): a
+/// blast in the Desert shed blew its walls out, and its roof and the
+/// lintel over the door still hung over the gap. The lintel had nothing
+/// under it, so it had no supports for the blast to take away, and it and
+/// the roof lying on it held each other up. A small blast at one wall's
+/// foot leaves the roof on the rest.
+#[test]
+fn a_blast_in_a_plank_shed_brings_its_roof_and_lintel_down() {
+    let standing_of = |physics: &Physics, fracture: InstanceId| {
+        physics
+            .progressive
+            .get(&fracture)
+            .map_or(usize::MAX, |s| s.standing().iter().filter(|&&s| s).count())
+    };
+    let find = |parts: &[(&str, InstanceId, InstanceId)], name: &str| {
+        parts
+            .iter()
+            .find(|(n, ..)| *n == name)
+            .map(|p| p.2)
+            .unwrap()
+    };
+    let (mut world, mut physics, parts) = plank_shed("blast-plank-shed");
+    physics.blast(
+        &mut world,
+        to_vector3(Vec3::new(0.0, 1.5, 0.0)),
+        4.0,
+        8_000.0,
+    );
+    run(&mut physics, &mut world, 2.0);
+    for wall in ["Back", "Left", "Right", "FrontLeft", "FrontRight"] {
+        assert_eq!(
+            standing_of(&physics, find(&parts, wall)),
+            0,
+            "{wall} stands"
+        );
+    }
+    assert_eq!(
+        standing_of(&physics, find(&parts, "Lintel")),
+        0,
+        "the lintel hangs"
+    );
+    assert_eq!(
+        standing_of(&physics, find(&parts, "Roof")),
+        0,
+        "the roof hangs"
+    );
+    let fallen = height_of(&world, &physics, find(&parts, "Roof"));
+    assert!(fallen < 4.0, "the roof came down to {fallen}");
+
+    let (mut world, mut physics, parts) = plank_shed("blast-plank-shed-small");
+    physics.blast(
+        &mut world,
+        to_vector3(Vec3::new(0.0, 0.8, -2.4)),
+        1.5,
+        3_000.0,
+    );
+    run(&mut physics, &mut world, 2.0);
+    let roof = find(&parts, "Roof");
+    let all = physics
+        .progressive
+        .get(&roof)
+        .map_or(9, |s| s.standing().len());
+    assert_eq!(
+        standing_of(&physics, roof),
+        all,
+        "the roof stays on the walls"
+    );
+    let kept = height_of(&world, &physics, roof);
+    assert!((kept - 7.15).abs() < 0.05, "the roof stayed at {kept}");
+}
+
+/// The showcase's re-shoot of the shed fix (2026-12-21, on the PC): the
+/// roof still hung whole after the blast. The shoot lays it 0.1 over the
+/// walls, past where the pieces' maker counts a touch, so it rested on
+/// its lowest pieces, in the air, and the blast only took away the ones
+/// a ball round each reached the walls from (how far depended on the
+/// cut). And with the door under the lintel blown away, the lintel and
+/// the wall's top beside it held each other up. However the shed is cut,
+/// once its walls are gone the roof comes down.
+#[test]
+fn a_roof_laid_over_its_walls_falls_however_the_shed_is_cut() {
+    let standing = |physics: &Physics, fracture: InstanceId| {
+        physics
+            .progressive
+            .get(&fracture)
+            .map_or(0, |s| s.standing().iter().filter(|&&s| s).count())
+    };
+    let mut checked = 0;
+    for cut in 0..12u32 {
+        let (mut world, mut physics, parts) =
+            plank_shed_cut(&format!("blast-shed-cut-{cut}"), cut * 10);
+        physics.blast(
+            &mut world,
+            to_vector3(Vec3::new(0.0, 1.5, 0.0)),
+            4.0,
+            8_000.0,
+        );
+        run(&mut physics, &mut world, 2.0);
+        let walls: usize = parts
+            .iter()
+            .filter(|(name, ..)| !matches!(*name, "Roof" | "Floor"))
+            .map(|(_, _, fracture)| standing(&physics, *fracture))
+            .sum();
+        // A corner of wall left on the floor holds up what's on it.
+        if walls > 0 {
+            continue;
+        }
+        checked += 1;
+        let roof = parts.iter().find(|p| p.0 == "Roof").unwrap().2;
+        assert_eq!(standing(&physics, roof), 0, "cut {cut}: the roof hangs");
+    }
+    assert!(checked >= 10, "only {checked} cuts blew every wall out");
+}

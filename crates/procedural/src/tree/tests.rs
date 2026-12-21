@@ -875,6 +875,41 @@ fn the_roots_spread_under_the_ground() {
 }
 
 #[test]
+fn a_broadleafs_foot_swells_out_of_a_column_not_a_cone() {
+    // Paul's Maple forest (showcase draft 6): seen from above, every bare
+    // trunk tapered from its foot to its crown like a stump. The flare is
+    // over near the ground; above it the trunk is a column.
+    for (preset, saved) in [Preset::Oak, Preset::Maple]
+        .into_iter()
+        .flat_map(|preset| [(preset, false), (preset, true)])
+    {
+        let mut recipe = TreeRecipe::preset(preset);
+        if saved {
+            // As a recipe saved before 2026-12-21 has it.
+            recipe.trunk.flare_height = 2.5;
+            recipe.trunk.buttress_height = 3.0;
+        }
+        let tree = generate(&recipe, 0);
+        let trunk = &tree.skeleton.stems[0];
+        let crown = recipe.growth.crown_base * recipe.trunk.length;
+        let radius_at = |h: f32| trunk.at((h + recipe.trunk.sink) / trunk.length()).2;
+        let foot = radius_at(0.05);
+        let middle = radius_at(crown * 0.5);
+        let top = radius_at(crown * 0.95);
+        assert!(
+            foot > middle * 1.2,
+            "{}: no flare ({foot} vs {middle})",
+            recipe.name
+        );
+        assert!(
+            middle < top * 1.05,
+            "{}: the bare trunk tapers like a cone ({middle} halfway vs {top} under the crown)",
+            recipe.name
+        );
+    }
+}
+
+#[test]
 fn a_dead_tree_ends_in_weathered_splinters_and_snags() {
     let recipe = TreeRecipe::preset(Preset::Dead);
     let tree = generate(&recipe, 0);

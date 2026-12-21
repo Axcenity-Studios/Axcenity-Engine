@@ -634,13 +634,17 @@ impl EditorApp {
         port: u16,
         name: Option<String>,
     ) -> Result<Invite, String> {
+        let tailscale = !self.team_panel.same_network_only;
         let invite = self
-            .host_session_on(folder, port, true, name, true)?
+            .host_session_on(folder, port, tailscale, name, true)?
             .invite
             .ok_or("no invite was made")?;
         let reach = self.team.as_ref().and_then(|team| team.tailscale.clone());
         match reach {
             Some(note) => self.output.info(format!("Collaborate: {note}")),
+            None if !tailscale => self
+                .output
+                .info("Collaborate: hosting on this network only, as setup chose"),
             None => self.output.info(
                 "Collaborate: Tailscale isn't connected, so the invite works on this network only",
             ),
@@ -768,12 +772,12 @@ impl EditorApp {
         session.set_name(name);
         session.set_trust(self.team_panel.trust);
         let reach = if tailscale {
+            // Never the account or the machine's name: people share their
+            // screens and stream (the invite link carries the address).
             match axcenity_collab::tailscale::advertise(&mut session) {
-                axcenity_collab::tailscale::State::Running(net) => Some(format!(
-                    "reachable over Tailscale as {} ({})",
-                    session.address(),
-                    net.login.as_deref().unwrap_or("signed in")
-                )),
+                axcenity_collab::tailscale::State::Running(_) => {
+                    Some("reachable over Tailscale from anywhere".to_owned())
+                }
                 _ => None,
             }
         } else {

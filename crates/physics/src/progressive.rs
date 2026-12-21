@@ -29,7 +29,12 @@ use axcenity_core::{ClassName, Instance, InstanceId, Value, World};
 use rapier3d::glamx::Vec3;
 
 use crate::fracture::{FADE_SECONDS, Layout, PieceFiles, debris_lifetime};
+use crate::held::PieceBox;
 use crate::{to_vec3, to_vector3};
+
+/// How near an anchored part a piece is when the pieces' maker counts it
+/// resting there (`axcenity_mesh_edit::SUPPORT_REACH`).
+const MAKER_REACH: f32 = 0.05;
 
 /// True if `fracture`'s `DamageMode` is Progressive.
 pub(crate) fn is_progressive(fracture: &Instance) -> bool {
@@ -115,12 +120,18 @@ pub(crate) struct Progressive {
     damage: Vec<f32>,
     alive: Vec<bool>,
     supports: Vec<bool>,
+    /// Its supports are held from the side, not from below
+    /// ([`Self::held_beside`]).
+    beside: bool,
     /// The part's `Anchored` at the first hit.
     anchored_part: bool,
     split: Option<Split>,
     /// Anchored pieces it may still let go in this step.
     remaining: usize,
 }
+
+/// A support piece by its index and its box (`Progressive::support_boxes`).
+pub(crate) type SupportBox = (usize, PieceBox);
 
 /// What one hit or step did.
 #[derive(Default)]
@@ -179,6 +190,7 @@ impl Progressive {
         let radius = 2.0 * average.max(1e-9).cbrt();
         let factor = crate::load::link_factors(world, fracture, &graph, &layout.local, radius);
         let mut supports = vec![false; graph.pieces.len()];
+        let mut held_beside = false;
         for &piece in &graph.supports {
             supports[piece as usize] = true;
         }
@@ -190,16 +202,57 @@ impl Progressive {
                 part.property("Size").and_then(Value::as_vector3),
             )
         {
-            let holders = crate::held::Holders::near(world, to_vec3(at), to_vec3(size).length());
+            use crate::held::{Holders, TOUCH};
+            let holders = Holders::near(world, to_vec3(at), to_vec3(size).length());
             let own = [layout.part];
-            for (index, (_, center, size)) in layout.placed.iter().enumerate() {
-                let radius = size.length() * 0.5;
+            let boxes: Vec<PieceBox> = layout
+                .placed
+                .iter()
+                .map(|(_, center, size)| PieceBox::new(*center, layout.turn, *size))
+                .collect();
+            // A part the pieces' maker found resting on nothing (it rests
+            // on its lowest pieces) that has anchored parts a touch under
+            // it ([`TOUCH`]) rests on those: a roof laid a little over its
+            // walls. Until 2026-12-21 it rested on its lowest pieces, in
+            // the air, and no blast took them away: the showcase's Desert
+            // shed, roof 0.1 over its walls, kept its roof after its
+            // walls were blown out.
+            let on_nothing = boxes
+                .iter()
+                .zip(&supports)
+                .all(|(piece, &support)| !support || !holders.hold(piece, MAKER_REACH, &own));
+            if on_nothing {
+                let resting: Vec<bool> = boxes
+                    .iter()
+                    .map(|piece| holders.hold_from_below(piece, TOUCH, &own))
+                    .collect();
+                if resting.contains(&true) {
+                    supports = resting;
+                }
+            }
+            let mut beside = Vec::new();
+            for (index, piece) in boxes.iter().enumerate() {
                 if supports[index]
-                    && holders.hold(*center, radius, &own)
-                    && !holders.hold_from_below(*center, radius, size.y.abs(), &own)
+                    && holders.hold(piece, TOUCH, &own)
+                    && !holders.hold_from_below(piece, TOUCH, &own)
                 {
                     supports[index] = false;
+                    if holders.hold_beside(piece, &own) {
+                        beside.push(index);
+                    }
                 }
+            }
+            // A part with nothing under it is held by what it's fixed
+            // between: a lintel over a door by the wall on each side of it,
+            // a rail by its posts. Until 2026-12-20 such a part had no
+            // supports at all, so no blast took them away: a blast blew a
+            // plank shed's walls out and its lintel stayed in the air,
+            // holding up the roof (the showcase's re-shoot).
+            if !supports.contains(&true) && !beside.is_empty() {
+                for index in beside {
+                    supports[index] = true;
+                }
+                held_beside = true;
             }
         }
         let anchored_part = world
@@ -217,6 +270,7 @@ impl Progressive {
             factor,
             volume,
             supports,
+            beside: held_beside,
             anchored_part,
             remaining: Settings::of(world, fracture).max_releases,
             graph,
@@ -292,11 +346,51 @@ impl Progressive {
         velocity: Vec3,
         within: f32,
     ) -> Outcome {
+        self.hit_box(world, (point, point), force, velocity, within, false)
+    }
+
+    /// [`hit`](Self::hit) over the box `patch` (`low`, `high`) where what
+    /// hit it touched: every piece within the pieces' reach of the box
+    /// takes the damage by how near its side is. Until 2026-12-20 only the
+    /// deepest touching point counted, by the pieces' middles, so a
+    /// truck's bumper broke a fence's rail where it first touched and the
+    /// rest of the rail across its width (a piece whose middle was past the
+    /// bumper's end) stopped it dead (the showcase's re-shoot).
+    pub(crate) fn hit_over(
+        &mut self,
+        world: &mut World,
+        patch: (Vec3, Vec3),
+        force: f32,
+        velocity: Vec3,
+    ) -> Outcome {
+        self.hit_box(world, patch, force, velocity, self.radius, true)
+    }
+
+    /// The damage by how near each piece is to the box (`low`, `high`):
+    /// to its middle, or with `from_side` to its side (a ball round it).
+    fn hit_box(
+        &mut self,
+        world: &mut World,
+        (low, high): (Vec3, Vec3),
+        force: f32,
+        velocity: Vec3,
+        within: f32,
+        from_side: bool,
+    ) -> Outcome {
         let within = within.max(1e-6);
+        let point = (low + high) * 0.5;
         let centers = self.centers(world);
         for (index, center) in centers.iter().enumerate() {
             if let Some(center) = center {
-                let reach = 1.0 - center.distance(point) / within;
+                // From the piece's side, not its middle: a bumper at the
+                // end of a long rail piece hits that piece.
+                let half = if from_side {
+                    self.layout.placed[index].2.length() * 0.5
+                } else {
+                    0.0
+                };
+                let away = (center.distance(center.clamp(low, high)) - half).max(0.0);
+                let reach = 1.0 - away / within;
                 if reach > 0.0 {
                     self.damage[index] += force.max(0.0) * reach;
                 }
@@ -364,6 +458,11 @@ impl Progressive {
         outcome
     }
 
+    /// The whole part's mass, as it was before it broke.
+    pub(crate) fn mass(&self) -> f32 {
+        self.layout.mass
+    }
+
     /// True if groups wait to be let go in a later step.
     pub(crate) fn is_waiting(&self) -> bool {
         self.split.as_ref().is_some_and(|split| split.waiting)
@@ -422,23 +521,21 @@ impl Progressive {
         outcome
     }
 
-    /// The supports still standing, each with its middle in the world and
-    /// the radius of a ball round it: what they rest on is looked for
-    /// within that ([`crate::held`]). Also the part and its pieces, which
-    /// don't hold themselves up.
-    pub(crate) fn support_balls(
-        &self,
-        world: &World,
-    ) -> (Vec<(usize, Vec3, f32)>, Vec<InstanceId>) {
+    /// The supports still standing, each with its box in the world: what
+    /// they rest on is looked for round that ([`crate::held`]). Also the
+    /// part and its pieces, which don't hold themselves up.
+    pub(crate) fn support_boxes(&self, world: &World) -> (Vec<SupportBox>, Vec<InstanceId>) {
         let mut own = vec![self.layout.part];
-        let balls = match &self.split {
+        let boxes = match &self.split {
             None => self
                 .layout
                 .placed
                 .iter()
                 .enumerate()
                 .filter(|(index, _)| self.supports[*index])
-                .map(|(index, (_, center, size))| (index, *center, size.length() * 0.5))
+                .map(|(index, (_, center, size))| {
+                    (index, PieceBox::new(*center, self.layout.turn, *size))
+                })
                 .collect(),
             Some(split) => {
                 own.push(split.model);
@@ -451,13 +548,31 @@ impl Progressive {
                     .filter_map(|(index, piece)| {
                         let instance = world.get((*piece)?)?;
                         let vector = |name| instance.property(name).and_then(Value::as_vector3);
-                        let size = to_vec3(vector("Size")?);
-                        Some((index, to_vec3(vector("Position")?), size.length() * 0.5))
+                        let turn =
+                            crate::orientation_to_quat(vector("Orientation").unwrap_or_default());
+                        Some((
+                            index,
+                            PieceBox::new(
+                                to_vec3(vector("Position")?),
+                                turn,
+                                to_vec3(vector("Size")?),
+                            ),
+                        ))
                     })
                     .collect()
             }
         };
-        (balls, own)
+        (boxes, own)
+    }
+
+    /// Whether its supports are held by what they're fixed between, from
+    /// the side (a lintel, a rail), not by what's under them. Only those
+    /// stay held by what's beside them once a blast took away what was
+    /// under: counted for every part, a wall's top and the lintel beside
+    /// it held each other up once the door under the lintel was blown
+    /// away (the showcase's Desert shed, 2026-12-21).
+    pub(crate) fn held_beside(&self) -> bool {
+        self.beside
     }
 
     /// The supports `lost` rest on nothing any more (what they stood on

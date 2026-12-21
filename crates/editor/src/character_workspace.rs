@@ -143,10 +143,10 @@ pub fn default_folder() -> Option<PathBuf> {
 pub const CHARACTERS_FOLDER: &str = "characters";
 
 /// The character library the engine ships (`assets/characters/`, with its
-/// `catalogue.json`): looked for in the folder the editor was started
-/// from, then in each folder above the editor's program (an installed
-/// editor has it beside itself; a build from source under the engine's
-/// folder), then in the source tree a debug build came from.
+/// `catalogue.json`): looked for in the engine source the editor was
+/// built from, the folder it was started from, then in each folder above
+/// the editor's program (an installed editor has it beside itself), then
+/// in the source tree a debug build came from.
 pub fn find_character_library() -> Option<PathBuf> {
     axcenity_project::shipped_character_library().or_else(|| {
         crate::rebuild::EngineSource::find()

@@ -222,6 +222,9 @@ impl EditorApp {
             ));
         }
         let mut doc = StudioDoc::new(glb.clone(), model, same_file);
+        // A model's own images are named as files beside it (where Import
+        // copies them out to), which a model opened from elsewhere hasn't.
+        doc.embedded_textures = embedded_textures_for(&glb, &bytes, format);
         // The picked object, by the last name in its path.
         if let Some(first) = pick.split(',').next().filter(|first| !first.is_empty()) {
             let name = first.rsplit('/').next().unwrap_or(first);
@@ -259,6 +262,15 @@ impl EditorApp {
             (sidecar.clone(), sidecar_bytes),
         ];
         files.extend(textures.into_iter().map(|(file, png)| (file, Some(png))));
+        // The images embedded in the file it came from, as the files the
+        // saved model names, where they aren't there yet (found in the
+        // showcase shoot: a reloaded model's textures were missing).
+        for (file, content) in &doc.embedded_textures {
+            let there = axcenity_assets::safe_path(file).is_some_and(|p| folder.join(p).exists());
+            if !there && !files.iter().any(|(written, _)| written == file) {
+                files.push((file.clone(), Some(content.clone())));
+            }
+        }
         // The paint layers, in place of the ones there (a deleted layer's
         // file goes).
         let layers = paint_folder(&path);
@@ -471,4 +483,26 @@ pub(in crate::app) fn studio_path_of(mesh_id: &str) -> String {
         "{}.glb",
         file.rsplit_once('.').map_or(file, |(stem, _)| stem)
     )
+}
+
+/// The images embedded in a model file's `bytes`, as the project files a
+/// `.glb` saved at `glb` names for them (`textures/…` in its folder,
+/// [`axcenity_assets::Image::file`]) and their bytes.
+pub(in crate::app) fn embedded_textures_for(
+    glb: &str,
+    bytes: &[u8],
+    format: ModelFormat,
+) -> Vec<(String, Vec<u8>)> {
+    let folder = glb.rsplit_once('/').map_or("", |(folder, _)| folder);
+    axcenity_assets::embedded_files(bytes, format)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(name, content)| {
+            let file = match folder {
+                "" => format!("{}/{name}", axcenity_assets::TEXTURES_FOLDER),
+                folder => format!("{folder}/{}/{name}", axcenity_assets::TEXTURES_FOLDER),
+            };
+            (file, content)
+        })
+        .collect()
 }

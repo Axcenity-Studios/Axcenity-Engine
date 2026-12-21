@@ -27,11 +27,14 @@ pub const WORLD_PRESETS_FOLDER: &str = "presets";
 /// The newest preset format this reads, and the one it writes.
 pub const WORLD_PRESET_FORMAT: u32 = 1;
 
-/// The classes a preset holds, as children of the terrain.
-const PRESET_CLASSES: [ClassName; 3] = [
+/// The classes a preset holds, as children of the terrain (a GrassLayer
+/// only when it grows by its rules, not where the Grass brush painted it:
+/// painted grass belongs to its terrain).
+const PRESET_CLASSES: [ClassName; 4] = [
     ClassName::TerrainLayer,
     ClassName::Biome,
     ClassName::ScatterRule,
+    ClassName::GrassLayer,
 ];
 
 /// Properties in units of height, scaled to the terrain a preset is applied
@@ -81,9 +84,13 @@ pub fn preset_objects(world: &World, terrain: InstanceId) -> Vec<InstanceId> {
         .unwrap_or_default()
         .into_iter()
         .filter(|&child| {
-            world
-                .get(child)
-                .is_some_and(|i| PRESET_CLASSES.contains(&i.class()))
+            world.get(child).is_some_and(|i| {
+                PRESET_CLASSES.contains(&i.class())
+                    && !(i.class() == ClassName::GrassLayer
+                        && i.property("PaintSlot")
+                            .and_then(Value::as_number)
+                            .is_some_and(|slot| slot >= 1.0))
+            })
         })
         .collect()
 }

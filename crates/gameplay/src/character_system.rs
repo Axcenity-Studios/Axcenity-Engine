@@ -259,6 +259,25 @@ pub fn step_humanoids(
     runtime.fire_changes(world);
 }
 
+/// Frame step 1 on a device following a server: its Humanoids play the
+/// Animator states that fit how they move here, and nothing else
+/// (`Humanoids::animate_following`).
+pub fn animate_humanoids_following(
+    runtime: &mut ScriptRuntime,
+    world: &mut World,
+    controllers: &Controllers,
+    seconds: f64,
+) {
+    let assets = runtime.assets();
+    let Some(system) = runtime.system::<CharacterSystem>() else {
+        return;
+    };
+    system
+        .humanoids
+        .borrow_mut()
+        .animate_following(world, &assets, controllers, seconds);
+}
+
 /// Has Humanoids' `MoveTo` plan on `nav`, the game's one navigation mesh,
 /// which its NavigationAgents walk on too (`axcenity_nav::Agents::nav_mesh`),
 /// instead of building a second one (roadmap item M13). Scripts' paths

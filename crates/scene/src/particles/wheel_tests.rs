@@ -186,7 +186,84 @@ fn a_wheel_racing_over_sand_raises_a_thick_tall_cloud() {
         .iter()
         .map(|s| s.position.y + s.size / 2.0)
         .fold(0.0, f32::max);
-    // Before 2026-12-20: cover about 30, top about 3.4 units.
-    assert!(cover > 150.0, "a thick cloud: {cover}");
-    assert!(top > 5.0, "taller than the wheel throws it now: {top}");
+    // Where most of it is: the height of its middle, by how much each
+    // puff covers.
+    let middle = sprites
+        .iter()
+        .map(|s| s.position.y * s.size * s.size * s.opacity)
+        .sum::<f32>()
+        / cover.max(1e-6);
+    // Before 2026-12-20: cover about 30, top about 3.4 units; on that
+    // day's first fix (still "a light tan haze low behind the wheels" on
+    // the re-shoot) cover 350, top 6.8, its middle 2.1 units up.
+    assert!(cover > 700.0, "a thick cloud: {cover}");
+    assert!(top > 8.0, "taller than the truck: {top}");
+    assert!(middle > 3.0, "billowing up, not lying low: {middle}");
+}
+
+/// How much of a view the puffs within 25 units behind `at_x` (the wheel)
+/// fill: what a camera chasing the car sees of its cloud.
+fn near_cover(particles: &Particles, at_x: f32) -> f32 {
+    particles
+        .wheels
+        .sprites()
+        .filter(|s| s.position.x > at_x - 25.0 && s.position.x < at_x + 2.0)
+        .map(|s| s.size * s.size * s.opacity)
+        .sum()
+}
+
+/// The showcase's round 5 re-shoot (2026-12-21): at 35 to 49 units a
+/// second, from the seated camera, the cloud was thin while the truck drove
+/// and thick only once it stopped. The puffs were left behind at nearly
+/// the truck's speed (they kept 0.12 of it) and swelled late, so they went
+/// past a chasing camera while still small. Now the wake drags them along
+/// and they swell at once.
+#[test]
+fn the_cloud_close_behind_a_racing_wheel_is_thick() {
+    for (speed, before) in [(35.0f32, 288.0), (49.0, 192.0)] {
+        let (mut world, wheel, ground) = road(Material::Sand, 0.0, 0.0);
+        let particles = roll(&mut world, wheel, ground, speed, 180);
+        let cover = near_cover(&particles, speed * FRAME * 179.0);
+        assert!(
+            cover > 600.0,
+            "at {speed} units a second: {cover} (before: {before})"
+        );
+    }
+}
+
+/// How much of a chasing camera's view (12 units behind the wheel and 5
+/// up, looking ahead, 35° round its middle) the puffs fill: each one's
+/// size over its distance, squared, times how solid it is. About 1 is a
+/// thin haze over the view; several is a cloud the car is seen through.
+fn chase_view(particles: &Particles, at_x: f32) -> f32 {
+    let eye = axcenity_render::glam::Vec3::new(at_x - 12.0, 5.0, 0.0);
+    particles
+        .wheels
+        .sprites()
+        .filter_map(|s| {
+            let to = s.position - eye;
+            let off = (to.y * to.y + to.z * to.z).sqrt() / to.x;
+            (to.x > 0.5 && off <= 0.7).then(|| (s.size / to.length()).powi(2) * s.opacity)
+        })
+        .sum()
+}
+
+/// The PC re-shoot of the dust fix (2026-12-21, C2c_r9): from the seated
+/// camera there was still only a light tan haze by the rear wheels. The
+/// camera chases about 12 units behind them, and the puffs passed it in
+/// half a second, still small. A chasing camera's view of one wheel's
+/// cloud was about 0.8 to 1.1 at 35 and 49 units a second; now it is 5 to
+/// 6: thicker puffs, more of them, swelling sooner and dragged along
+/// longer by the wake.
+#[test]
+fn a_camera_chasing_a_racing_wheel_sees_a_cloud() {
+    for (speed, before) in [(35.0f32, 0.81), (49.0, 1.06)] {
+        let (mut world, wheel, ground) = road(Material::Sand, 0.0, 0.0);
+        let particles = roll(&mut world, wheel, ground, speed, 180);
+        let view = chase_view(&particles, speed * FRAME * 179.0);
+        assert!(
+            view > 3.5,
+            "at {speed} units a second: {view} (before: {before})"
+        );
+    }
 }

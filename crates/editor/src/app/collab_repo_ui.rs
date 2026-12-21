@@ -440,6 +440,10 @@ impl EditorApp {
                 // Who hosts.
                 let host = match &self.team {
                     Some(team) if team.hosting().is_some() => "Hosted by this editor".to_owned(),
+                    // A Tailscale name names the computer.
+                    Some(team) if axcenity_collab::tailscale::is_tailscale_host(team.address()) => {
+                        "Hosted over Tailscale".to_owned()
+                    }
                     Some(team) => format!("Hosted at {}", team.address()),
                     None => match record.as_ref().and_then(|r| r.last_host.clone()) {
                         Some(who) => format!("No one is hosting here now (last: {who})"),

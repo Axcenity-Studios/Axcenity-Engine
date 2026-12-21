@@ -270,7 +270,24 @@ pub(crate) fn free_spot(world: &World, spawn: InstanceId, player: InstanceId) ->
     let size = vector(world, spawn, "Size").unwrap_or_default();
     // Rings fit inside the top however the SpawnLocation is turned.
     let reach = (size.x.min(size.z) * 0.5 - 1.0).max(0.0);
-    free_spot_around(world, top_of(world, spawn), reach, player)
+    on_ground(
+        world,
+        free_spot_around(world, top_of(world, spawn), reach, player),
+    )
+}
+
+/// `spot`, moved up onto the ground of any Terrain that has risen over it:
+/// a SpawnPoint buried by sculpting a hill over it still puts the
+/// character on the hill, not inside it.
+pub(crate) fn on_ground(world: &World, spot: Vector3) -> Vector3 {
+    let ground = world
+        .descendants_iter(world.workspace())
+        .filter_map(|id| {
+            let placement = axcenity_terrain::Placement::of(world.get(id)?)?;
+            placement.ground_y(world.terrain(id)?, spot.x, spot.z)
+        })
+        .fold(spot.y, f32::max);
+    Vector3::new(spot.x, ground, spot.z)
 }
 
 /// How far from the origin characters with no SpawnLocation may stand,

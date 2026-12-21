@@ -3,6 +3,7 @@
 //! it as it's sculpted. Rules are added from presets, edited here or in
 //! Properties, and baked into painted foliage (`docs/terrain.md`).
 
+use super::grass::FOREST_GRASS;
 use super::*;
 use axcenity_core::Vector2;
 
@@ -64,10 +65,15 @@ impl RulePreset {
     }
 }
 
+/// Tree Studio's broadleaves, mixed: an oak, a maple or a birch at each
+/// spot, at their own size (25 to 30 units across), spaced for their
+/// crowns to meet rather than pass through each other. A species' recipe
+/// and model are grown into the project's `assets/trees/` when a rule
+/// names them and they aren't there (`EditorApp::write_built_in_files`).
 pub const FOREST_TREES: RulePreset = RulePreset {
     name: "Forest Trees",
-    models: "plant:Tree",
-    spacing: 9.0,
+    models: "assets/trees/Oak.glb; assets/trees/Maple.glb; assets/trees/Birch.glb",
+    spacing: 16.0,
     density: 0.8,
     min_slope: 0.0,
     max_slope: 30.0,
@@ -75,62 +81,39 @@ pub const FOREST_TREES: RulePreset = RulePreset {
     avoid: 0.0,
     clumping: 0.5,
     clump_size: 80.0,
-    scale: (0.8, 1.3),
+    scale: (0.7, 1.15),
     collide: true,
     seed: 11.0,
     lean: 0.0,
-    sink: 0.4,
+    sink: 0.6,
 };
+/// Tree Studio's conifers, a pine or a spruce at each spot (35 to 40 units
+/// tall, about 20 across), for mountains and the north.
+pub const CONIFERS: RulePreset = RulePreset {
+    name: "Conifers",
+    models: "assets/trees/Pine.glb; assets/trees/Spruce.glb",
+    spacing: 13.0,
+    seed: 17.0,
+    ..FOREST_TREES
+};
+/// Tree Studio's Bush (about 6.5 units across), small and in drifts,
+/// keeping clear of the trees.
 pub const UNDERGROWTH: RulePreset = RulePreset {
     name: "Undergrowth",
-    models: "plant:Bush",
-    spacing: 4.0,
-    density: 1.5,
+    models: "assets/trees/Bush.glb",
+    spacing: 7.0,
+    density: 1.0,
     min_slope: 0.0,
     max_slope: 35.0,
     below: Some(0.65),
-    avoid: 4.0,
-    clumping: 0.3,
+    avoid: 6.0,
+    clumping: 0.4,
     clump_size: 48.0,
-    scale: (0.7, 1.2),
+    scale: (0.35, 0.75),
     collide: false,
     seed: 23.0,
     lean: 0.3,
-    sink: 0.1,
-};
-pub const MEADOW_FLOWERS: RulePreset = RulePreset {
-    name: "Meadow Flowers",
-    models: "plant:Flower",
-    spacing: 2.5,
-    density: 4.0,
-    min_slope: 0.0,
-    max_slope: 25.0,
-    below: Some(0.5),
-    avoid: 2.0,
-    clumping: 0.7,
-    clump_size: 24.0,
-    scale: (0.8, 1.2),
-    collide: false,
-    seed: 37.0,
-    lean: 0.5,
-    sink: 0.0,
-};
-pub const GRASS_TUFTS: RulePreset = RulePreset {
-    name: "Grass Tufts",
-    models: "plant:Grass",
-    spacing: 2.0,
-    density: 10.0,
-    min_slope: 0.0,
-    max_slope: 30.0,
-    below: Some(0.6),
-    avoid: 1.5,
-    clumping: 0.2,
-    clump_size: 32.0,
-    scale: (0.8, 1.3),
-    collide: false,
-    seed: 41.0,
-    lean: 0.7,
-    sink: 0.0,
+    sink: 0.2,
 };
 /// Rock faces on steep ground (PW7): upright slabs leaning a little with
 /// the slope and sunk into it, so slopes too steep for plants read as
@@ -190,19 +173,19 @@ pub const YOUR_MODELS: RulePreset = RulePreset {
 };
 
 /// The single rules the Add menu offers.
-pub const RULE_PRESETS: [RulePreset; 7] = [
+pub const RULE_PRESETS: [RulePreset; 6] = [
     FOREST_TREES,
+    CONIFERS,
     UNDERGROWTH,
-    MEADOW_FLOWERS,
-    GRASS_TUFTS,
     CLIFF_ROCKS,
     BOULDERS,
     YOUR_MODELS,
 ];
 
-/// A forest floor in one click: trees, then bushes and grass keeping clear
-/// of them.
-pub const FOREST_SET: [RulePreset; 3] = [FOREST_TREES, UNDERGROWTH, GRASS_TUFTS];
+/// A forest in one click: trees, then bushes keeping clear of them (and
+/// [`FOREST_GRASS`] on the ground: grass is a GrassLayer, drawn on the
+/// graphics card, not a rule).
+pub const FOREST_SET: [RulePreset; 2] = [FOREST_TREES, UNDERGROWTH];
 
 /// The ScatterRules of `terrain`, in order (switched off ones too): its
 /// own, and those inside its Biomes where each Biome stands.
@@ -352,12 +335,14 @@ impl TerrainStudio {
                             "Forest (trees, undergrowth, grass)",
                         ))
                         .on_hover_text(
-                            "Three rules: trees first, then bushes and grass keeping clear of them",
+                            "Oaks, maples and birches from Tree Studio, bushes keeping clear of \
+                             them, and Forest Grass on the ground",
                         )
                         .clicked()
                     {
                         actions.push(TerrainAction::AddScatterRules(
                             FOREST_SET.to_vec(),
+                            Some(FOREST_GRASS),
                             "Add Forest Rules".to_owned(),
                         ));
                         ui.close();
@@ -367,6 +352,7 @@ impl TerrainStudio {
                         if ui.button(preset.name).clicked() {
                             actions.push(TerrainAction::AddScatterRules(
                                 vec![preset],
+                                None,
                                 format!("Add {}", preset.name),
                             ));
                             ui.close();

@@ -42,12 +42,31 @@ pub const DEFAULT_GAME_OUTFIT: [&str; 3] = [
 pub const KEPT_DESCRIPTION: &str = "AvatarLook";
 
 /// The character library the engine ships (`assets/characters/` with a
-/// `catalogue.json`): looked for in the working folder, then beside the
-/// program and in each folder above it (an installed engine keeps it
-/// next to the program; a build in the repository finds the
-/// repository's).
+/// `catalogue.json`): looked for in the engine source the program was
+/// built from, then in the working folder, then beside the program and in
+/// each folder above it (an installed engine keeps it next to the
+/// program, where no source tree is).
 pub fn shipped_character_library() -> Option<PathBuf> {
+    library_roots()
+        .into_iter()
+        .map(|root| root.join(LIBRARY_FOLDER))
+        .find(|folder| folder.join("catalogue.json").is_file())
+}
+
+/// Where [`shipped_character_library`] looks, first to last. The source
+/// tree comes first: a build from source whose program lands in another
+/// checkout's `target/` (a git worktree built into the main checkout's
+/// target folder) found that checkout's library above the program, an
+/// older one, and Character Studio showed underwear that main had
+/// already replaced (the round 5 showcase shoot, 2026-12-20).
+fn library_roots() -> Vec<PathBuf> {
     let mut roots = Vec::new();
+    // `CARGO_MANIFEST_DIR` is `<workspace>/crates/project` at build time.
+    if let Some(workspace) = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2)
+        && workspace.join("crates/project/Cargo.toml").is_file()
+    {
+        roots.push(workspace.to_path_buf());
+    }
     if let Ok(folder) = std::env::current_dir() {
         roots.push(folder);
     }
@@ -55,9 +74,6 @@ pub fn shipped_character_library() -> Option<PathBuf> {
         roots.extend(program.ancestors().skip(1).map(Path::to_path_buf));
     }
     roots
-        .into_iter()
-        .map(|root| root.join(LIBRARY_FOLDER))
-        .find(|folder| folder.join("catalogue.json").is_file())
 }
 
 /// Gives `project` the default game character's family from the library
@@ -203,6 +219,21 @@ mod tests {
             .property("Base")
             .and_then(Value::as_str)
             .map(str::to_owned)
+    }
+
+    /// A build from source reads the library of the source it was built
+    /// from, before the working folder's or one above the program's.
+    #[test]
+    fn the_library_is_the_one_of_the_source_the_program_was_built_from() {
+        let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .nth(2)
+            .unwrap();
+        assert_eq!(library_roots().first().map(PathBuf::as_path), Some(source));
+        assert_eq!(
+            shipped_character_library(),
+            Some(source.join(LIBRARY_FOLDER))
+        );
     }
 
     #[test]

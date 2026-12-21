@@ -16,24 +16,64 @@
 //! post's top under the roof) isn't one ([`Holders::hold_from_below`],
 //! when a Progressive Fracture's state starts). Otherwise the posts held
 //! the roof and the roof held the posts' tops, and both hung.
+//!
+//! What touches a piece is looked for round its box (2026-12-21). It was
+//! a ball as wide as the piece's diagonal: round a flat roof piece that
+//! reached nearly two units down, past the gap under it.
 
 use axcenity_core::{InstanceId, Value, World};
 use rapier3d::glamx::{Quat, Vec3};
 
 use crate::{orientation_to_quat, to_vec3};
 
-/// How far from a support's ball what it rests on may be, in units: as
+/// How far from a support's box what it rests on may be, in units: as
 /// far as the pieces' maker counts a touch (`SUPPORT_REACH`), and a little
-/// more for a piece's ball being rounder than its box.
-const TOUCH: f32 = 0.15;
+/// more for pieces being cut a little rough.
+pub(crate) const TOUCH: f32 = 0.15;
 /// What a support rests on touches it this share of its height under its
 /// middle, or lower.
 const BELOW_SHARE: f32 = 0.25;
+/// How many times the nearest points of two boxes are worked towards
+/// each other: from one box to the other and back.
+const NEAREST_PASSES: usize = 6;
+
+/// A piece's box in the world: its middle, how it's turned and half its
+/// size.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PieceBox {
+    pub(crate) center: Vec3,
+    pub(crate) turn: Quat,
+    pub(crate) half: Vec3,
+}
+
+impl PieceBox {
+    /// The box of size `size` at `center`, turned by `turn`.
+    pub(crate) fn new(center: Vec3, turn: Quat, size: Vec3) -> Self {
+        Self {
+            center,
+            turn,
+            half: size.abs() * 0.5,
+        }
+    }
+
+    /// Its height, up and down.
+    pub(crate) fn height(&self) -> f32 {
+        (self.turn * Vec3::X * self.half.x).y.abs() * 2.0
+            + (self.turn * Vec3::Y * self.half.y).y.abs() * 2.0
+            + (self.turn * Vec3::Z * self.half.z).y.abs() * 2.0
+    }
+
+    /// The point of this box nearest `point`.
+    fn nearest(&self, point: Vec3) -> Vec3 {
+        self.center
+            + self.turn * (self.turn.inverse() * (point - self.center)).clamp(-self.half, self.half)
+    }
+}
 
 /// The anchored, colliding parts round a place: what a support can rest
 /// on.
 pub(crate) struct Holders {
-    boxes: Vec<(InstanceId, Vec3, Quat, Vec3)>,
+    boxes: Vec<(InstanceId, PieceBox)>,
 }
 
 impl Holders {
@@ -53,54 +93,91 @@ impl Holders {
                 }
                 let vector = |name| instance.property(name).and_then(Value::as_vector3);
                 let position = to_vec3(vector("Position")?);
-                let half = to_vec3(vector("Size")?).abs() * 0.5;
-                if position.distance(center) > reach + half.length() {
+                let size = to_vec3(vector("Size")?);
+                if position.distance(center) > reach + size.abs().length() * 0.5 {
                     return None;
                 }
                 let turn = orientation_to_quat(vector("Orientation").unwrap_or_default());
-                Some((id, position, turn, half))
+                Some((id, PieceBox::new(position, turn, size)))
             })
             .collect();
         Self { boxes }
     }
 
-    /// Whether something other than `own` is within a ball at `center` of
-    /// `radius` (and a touch).
-    pub(crate) fn hold(&self, center: Vec3, radius: f32, own: &[InstanceId]) -> bool {
-        self.touching(center, radius, own).next().is_some()
+    /// Whether something other than `own` is within `reach` of `piece`.
+    pub(crate) fn hold(&self, piece: &PieceBox, reach: f32, own: &[InstanceId]) -> bool {
+        self.touching(piece, reach, own).next().is_some()
     }
 
-    /// Whether something other than `own` within that ball is under it:
-    /// what a support rests on. What touches it only from the side or
-    /// above (the roof on a post's top, the next wall at a corner) holds
-    /// nothing up: counted, two walls and a roof held each other up in
-    /// the air once what they stood on was gone.
-    /// `height` is the support's own, up and down.
-    pub(crate) fn hold_from_below(
-        &self,
-        center: Vec3,
-        radius: f32,
-        height: f32,
-        own: &[InstanceId],
-    ) -> bool {
-        self.touching(center, radius, own)
-            .any(|nearest| nearest.y < center.y - height * BELOW_SHARE)
+    /// Whether something other than `own` within `reach` of `piece` is
+    /// under it: what a support rests on. What touches it only from the
+    /// side or above (the roof on a post's top, the next wall at a corner)
+    /// holds nothing up: counted, two walls and a roof held each other up
+    /// in the air once what they stood on was gone.
+    pub(crate) fn hold_from_below(&self, piece: &PieceBox, reach: f32, own: &[InstanceId]) -> bool {
+        let low = piece.center.y - piece.height() * BELOW_SHARE;
+        self.touching(piece, reach, own)
+            .any(|nearest| nearest.y < low)
     }
 
-    /// The nearest point of each box other than `own` within the ball.
+    /// Whether something other than `own` touching `piece` is beside it:
+    /// not under it ([`hold_from_below`](Self::hold_from_below)) and not
+    /// over it either (the roof on a wall's top).
+    pub(crate) fn hold_beside(&self, piece: &PieceBox, own: &[InstanceId]) -> bool {
+        let share = piece.height() * BELOW_SHARE;
+        self.touching(piece, TOUCH, own)
+            .any(|nearest| (nearest.y - piece.center.y).abs() <= share)
+    }
+
+    /// Whether something other than `own` touching `piece` holds it up:
+    /// under it or beside it, not only over it (a piece held from the
+    /// side, [`crate::progressive::Progressive::held_beside`]). What lies on a support
+    /// holds nothing up: counted, a shed's roof and the lintel under it
+    /// held each other in the air once the walls were blown out (the
+    /// showcase's re-shoot, 2026-12-20).
+    pub(crate) fn hold_up(&self, piece: &PieceBox, own: &[InstanceId]) -> bool {
+        let high = piece.center.y + piece.height() * BELOW_SHARE;
+        self.touching(piece, TOUCH, own)
+            .any(|nearest| nearest.y <= high)
+    }
+
+    /// Whether a support's `piece` is still held: from below, or for one
+    /// held `beside`, from below or the side ([`hold_up`](Self::hold_up)).
+    pub(crate) fn hold_support(&self, piece: &PieceBox, beside: bool, own: &[InstanceId]) -> bool {
+        if beside {
+            self.hold_up(piece, own)
+        } else {
+            self.hold_from_below(piece, TOUCH, own)
+        }
+    }
+
+    /// For each box other than `own` within `reach` of `piece`, its point
+    /// nearest the piece's middle: whether that is under, beside or over
+    /// the piece says how it holds it.
     fn touching<'a>(
         &'a self,
-        center: Vec3,
-        radius: f32,
+        piece: &'a PieceBox,
+        reach: f32,
         own: &'a [InstanceId],
     ) -> impl Iterator<Item = Vec3> + 'a {
         self.boxes
             .iter()
             .filter(move |(id, ..)| !own.contains(id))
-            .filter_map(move |&(_, position, turn, half)| {
-                let local = turn.inverse() * (center - position);
-                let nearest = local.clamp(-half, half);
-                (local.distance(nearest) <= radius + TOUCH).then(|| position + turn * nearest)
+            .filter_map(move |(_, holder)| {
+                let far = holder.half.length() + piece.half.length() + reach;
+                if holder.center.distance(piece.center) > far {
+                    return None;
+                }
+                // Each box is convex, so going from one to the other's
+                // nearest point and back closes in on the two nearest
+                // points.
+                let mut on_holder = holder.nearest(piece.center);
+                let mut on_piece = piece.nearest(on_holder);
+                for _ in 0..NEAREST_PASSES {
+                    on_holder = holder.nearest(on_piece);
+                    on_piece = piece.nearest(on_holder);
+                }
+                (on_holder.distance(on_piece) <= reach).then(|| holder.nearest(piece.center))
             })
     }
 }

@@ -89,6 +89,7 @@ impl EditorApp {
             ));
             return true;
         }
+        self.write_built_in_files(terrain);
         self.history
             .record_world(&mut self.world, format!("Generate {}", preset.name), before);
         self.generate_frame();
@@ -104,6 +105,7 @@ impl EditorApp {
         let before = self.world.clone();
         match preset.apply_objects(&mut self.world, terrain) {
             Ok(_) => {
+                self.write_built_in_files(terrain);
                 self.history.record_world(
                     &mut self.world,
                     format!("Use {} Materials and Rules", preset.name),

@@ -758,6 +758,57 @@ impl Humanoids {
         events
     }
 
+    /// [`step`](Self::step) on a device following a server (Phase 64):
+    /// every Humanoid it sees (its own character, other players' and NPCs)
+    /// plays the Animator state that fits how it moves here, since
+    /// animation belongs to players' devices. The server's Humanoids ask
+    /// their Animators for states too, but only scripts' requests are sent
+    /// (`WireAnimator::play`), so until 2026-12-21 every character on a
+    /// joined device stood in Idle and slid where it went. Only states and
+    /// animation: `MoveTo`, dying, ragdolls and events stay the server's,
+    /// and nothing is made in the replica. Characters this device doesn't
+    /// move have controllers it doesn't step, so they walk, stand or sit
+    /// here (never jump, fall, swim or climb).
+    pub fn animate_following(
+        &mut self,
+        world: &mut World,
+        assets: &Assets,
+        controllers: &Controllers,
+        seconds: f64,
+    ) {
+        let dt = if seconds.is_finite() {
+            seconds.max(0.0) as f32
+        } else {
+            0.0
+        };
+        // MoveTo and Move calls a LocalScript made are the server's to walk.
+        self.requests.0.borrow_mut().clear();
+        let humanoids: Vec<InstanceId> =
+            world.all_below(world.workspace(), |class| class == ClassName::Humanoid);
+        self.states
+            .0
+            .borrow_mut()
+            .retain(|id, _| humanoids.contains(id));
+        self.playing.retain(|id, _| humanoids.contains(id));
+        self.feet.retain(|id, _| humanoids.contains(id));
+        self.speeds.retain(|id, _| humanoids.contains(id));
+        for &humanoid in &humanoids {
+            let Some(holder) = holder(world, humanoid) else {
+                continue;
+            };
+            let pieces = Pieces::of(world, holder);
+            let state = derive(
+                world,
+                controllers,
+                holder,
+                pieces,
+                self.states.0.borrow().get(&humanoid),
+            );
+            self.states.0.borrow_mut().insert(humanoid, state);
+            self.animate(world, assets, controllers, humanoid, holder, pieces, dt);
+        }
+    }
+
     /// Records `state` for `humanoid`: `StateChanged` if it changed (not
     /// the first time it's seen), and, entering Dead, `Died` and what
     /// dying does ([`die`]).

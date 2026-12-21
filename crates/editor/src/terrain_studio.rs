@@ -55,7 +55,7 @@ use crate::widgets::{self, Role};
 pub use axcenity_editor_tools::terrain_tool::TerrainTool;
 pub use biomes::{BiomePreset, biome_of};
 pub use grass::GrassPreset;
-pub use presets::{LayerPreset, layers_for};
+pub use presets::{LayerPreset, ground_texture_files, layers_for};
 pub use scatter::{RulePreset, scatter_rules};
 pub use tabs::StudioTab;
 pub use world_presets::built_in_world_presets;
@@ -168,9 +168,9 @@ pub enum TerrainAction {
     CancelJob,
     /// Take away all hand-painted materials.
     ClearPaint,
-    /// Add ScatterRules from these presets to the end, as one undo step
-    /// with this label.
-    AddScatterRules(Vec<RulePreset>, String),
+    /// Add ScatterRules from these presets to the end, with a GrassLayer
+    /// from this preset if there's one, as one undo step with this label.
+    AddScatterRules(Vec<RulePreset>, Option<GrassPreset>, String),
     /// Add a GrassLayer from this preset to the end, as an undo step.
     AddGrass(GrassPreset),
     /// Paint with this preset's grass type: the terrain's painted layer of

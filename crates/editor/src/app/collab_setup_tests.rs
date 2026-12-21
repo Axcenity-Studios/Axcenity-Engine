@@ -48,8 +48,17 @@ fn each_tailscale_state_asks_for_one_plain_step() {
             assert!(!text.contains(word), "{title}: {text}");
         }
     }
-    let (_, text, _) = Step::of(&State::Running(tailnet(Some("pauls-pc.tail1.ts.net")))).guidance();
-    assert!(text.contains("pauls-pc.tail1.ts.net"));
+    // Found in the showcase's session D shoot: setup showed the computer's
+    // Tailscale name and the account's e-mail, on screens people share and
+    // stream. Neither is shown now.
+    let mut net = tailnet(Some("pauls-pc.tail1.ts.net"));
+    net.login = Some("paul@example.com".into());
+    let (_, text, _) = Step::of(&State::Running(net.clone())).guidance();
+    let said = State::Running(net).describe();
+    for private in ["pauls-pc", "paul@example.com"] {
+        assert!(!text.contains(private), "{text}");
+        assert!(!said.contains(private), "{said}");
+    }
 }
 
 #[test]
@@ -101,6 +110,12 @@ fn finished_setup_is_kept_between_runs() {
     let mut read = super::team_panel::TeamPanel::default();
     read.read_text(&panel.to_text());
     assert!(read.setup.done);
+    // "Same network only" is kept too, so Tailscale stays out of it.
+    panel.same_network_only = true;
+    assert_eq!(panel.to_text(), "editor week ready lan-only");
+    let mut read = super::team_panel::TeamPanel::default();
+    read.read_text(&panel.to_text());
+    assert!(read.same_network_only);
 }
 
 /// Draws the setup windows over an empty editor, and saves them as `name`

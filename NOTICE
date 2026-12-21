@@ -169,6 +169,31 @@ Universal (https://creativecommons.org/publicdomain/zero/1.0/).
 - Spruce sprays: needles_spruce.png, needles_spruce_normal.jpg,
   needles_spruce_orm.jpg, needles_spruce_paint.png, drawn for the engine.
 
+Terrain ground textures
+-----------------------
+assets/terrain/textures/ (built into the editor's Terrain Studio and written
+into projects with the layers that use them) are baked by bake.py from Poly
+Haven's 1K maps (https://polyhaven.com): the colour and OpenGL normal maps,
+and height, roughness and ambient occlusion packed into one. Licence of
+every set: CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/).
+- Leafy Grass by Charlotte Baglioni (https://polyhaven.com/a/leafy_grass):
+  grass_color.jpg, grass_height_rough_ao.jpg, grass_normal.jpg.
+- Forest Ground 04 by Rob Tuytel, Rico Cilliers
+  (https://polyhaven.com/a/forest_ground_04): dirt_color.jpg,
+  dirt_height_rough_ao.jpg, dirt_normal.jpg.
+- Rock Boulder Dry by Dimitrios Savva, Rico Cilliers
+  (https://polyhaven.com/a/rock_boulder_dry): rock_color.jpg,
+  rock_height_rough_ao.jpg, rock_normal.jpg.
+- Coast Sand 01 by Rob Tuytel (https://polyhaven.com/a/coast_sand_01):
+  sand_color.jpg, sand_height_rough_ao.jpg, sand_normal.jpg.
+- Snow 02 by Rob Tuytel (https://polyhaven.com/a/snow_02): snow_color.jpg,
+  snow_height_rough_ao.jpg, snow_normal.jpg.
+- Brown Mud 02 by Rob Tuytel (https://polyhaven.com/a/brown_mud_02):
+  mud_color.jpg, mud_height_rough_ao.jpg, mud_normal.jpg.
+- Gravel Ground 01 by Rob Tuytel (https://polyhaven.com/a/gravel_ground_01):
+  gravel_color.jpg, gravel_height_rough_ao.jpg, gravel_normal.jpg.
+
 Footstep sounds
 ---------------
 assets/sounds/footsteps/ (built into the editor and the player, played as
