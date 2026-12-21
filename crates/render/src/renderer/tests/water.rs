@@ -652,3 +652,82 @@ fn rings_on_the_water_ripple_and_foam_its_surface_round_where_they_started() {
         .unwrap();
     assert_eq!(renderer.read_pixels(), still);
 }
+
+/// A ground map two texels wide over the pool's water (X -20 to 20):
+/// dry on its left, nothing found on its right.
+struct HalfDry;
+
+impl TextureSource for HalfDry {
+    fn key(&self) -> u64 {
+        0x0064_7279_6861_6c66
+    }
+    fn size(&self) -> (u32, u32) {
+        (2, 1)
+    }
+    fn rgba(&self) -> &[u8] {
+        &[0, 0, 0, 255, 255, 255, 255, 255]
+    }
+    fn exact(&self) -> bool {
+        true
+    }
+}
+
+/// The ground map calms the waves where it says the water is shallow,
+/// and where it found nothing the water is as without one, from Low (no
+/// copy of the scene, and pictures drawn a level smaller: the map stays
+/// whole) up.
+#[test]
+fn a_ground_map_calms_the_waves_where_the_water_is_shallow_and_nowhere_else() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    let rough = pool(Some(0.8));
+    let mut mapped = rough.clone();
+    for item in &mut mapped.items {
+        if item.material.water.is_some() {
+            item.material.water_ground = Some(crate::WaterGround {
+                texture: Arc::new(HalfDry),
+                min: [-20.0, -20.0],
+                size: [40.0, 40.0],
+            });
+        }
+    }
+    // Points of the water's surface on its left (the dry texel's middle
+    // and a little past) and right (where nothing was found).
+    let on = |point: Vec3| {
+        let at = on_screen(&rough, point);
+        at.x >= 0.0 && at.y >= 0.0 && at.x < SIZE as f32 && at.y < SIZE as f32
+    };
+    for corner in [[-10.0, -12.0], [-10.0, -5.0], [12.0, -12.0], [12.0, -5.0]] {
+        assert!(
+            on(Vec3::new(corner[0], 0.0, corner[1])),
+            "{corner:?} is seen"
+        );
+    }
+    let points =
+        |x: f32| (0..24).map(move |i| Vec3::new(x + (i % 3) as f32, 0.0, -12.0 + (i / 3) as f32));
+    for quality in [Quality::Low, Quality::Medium] {
+        renderer.set_graphics(&graphics(quality));
+        renderer.render(&rough).unwrap();
+        let before = renderer.read_pixels();
+        renderer.render(&mapped).unwrap();
+        let after = renderer.read_pixels();
+        let changed = |x: f32| {
+            points(x)
+                .filter(|&point| {
+                    let at = on_screen(&rough, point);
+                    let (a, b) = (pixel(&before, at), pixel(&after, at));
+                    a.iter().zip(b).any(|(a, b)| a.abs_diff(b) > 4)
+                })
+                .count()
+        };
+        let calmed = changed(-10.0);
+        assert!(
+            calmed >= 8,
+            "{quality:?}: the dry side calmed at {calmed} of 24 points"
+        );
+        assert_eq!(changed(10.0), 0, "{quality:?}: nothing known on the right");
+    }
+}

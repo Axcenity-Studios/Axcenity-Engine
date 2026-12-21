@@ -5,13 +5,14 @@
 //! speaker's name, the line (wrapped), and the choices under it, the one
 //! the keyboard or controller is on highlighted. `DialogueBox` rules style
 //! the box (`background-color`, `color`, `font-*`, `padding`, `border`,
-//! `border-radius`, `width`, `margin-bottom`, `opacity`),
+//! `border-radius`, `width` and `max-width` (px, or a % of the screen's
+//! width), `margin-bottom`, `opacity`),
 //! `DialogueBox::key` the speaker's name, `DialogueBox::option` each choice
 //! and `DialogueBox::option:focus` the chosen one.
 //!
 //! **The quest tracker** lists the active quests at the top left: each
 //! title, then its objectives as "Apples 3/5". `QuestTracker` rules style
-//! the panel (and `width`, `margin-left`, `margin-top`),
+//! the panel (and `width`, `max-width`, `margin-left`, `margin-top`),
 //! `QuestTracker::key` the titles and `QuestTracker::check` the objectives
 //! that are done. What the CSS leaves out comes from defaults written as
 //! CSS.
@@ -27,6 +28,15 @@ fn pixels(styles: &ResolvedStyles, name: &str, default: f32) -> f32 {
     css_length_property(styles, name)
         .unwrap_or(default)
         .max(0.0)
+}
+
+/// A panel's `width` (px, or a % of the screen's width), no more than its
+/// `max-width` (the same) and the screen less `room` on each side.
+fn panel_width(styles: &ResolvedStyles, default: f32, screen: u32, room: f32) -> f32 {
+    let screen = screen as f32;
+    let wanted = css_pixels_of(styles, "width", screen).unwrap_or(default);
+    let most = css_pixels_of(styles, "max-width", screen).unwrap_or(f32::INFINITY);
+    wanted.min(most).min(screen - room * 2.0).max(1.0)
 }
 
 /// About how many lines `text` wraps to in `width` at `font_size`.
@@ -107,9 +117,7 @@ pub fn dialogue_box_items(
     let name_size = pixels(&name_styles, "font-size", 15.0).max(1.0) * scale;
     let option_size = pixels(&option_styles(false), "font-size", 17.0).max(1.0) * scale;
     let bottom = margin_pixels(&box_styles, "margin-bottom", 24.0, width);
-    let box_width = pixels(&box_styles, "width", 720.0)
-        .min(width as f32 - 32.0)
-        .max(1.0);
+    let box_width = panel_width(&box_styles, 720.0, width, 16.0);
     let inner_width = (box_width - pad[1] - pad[3]).max(1.0);
     let line_height = font_size * 1.4;
     let name_height = if view.speaker.is_empty() {
@@ -259,9 +267,7 @@ pub fn quest_tracker_items(
     let title_size = pixels(&title_styles, "font-size", 15.0).max(1.0) * scale;
     let left = margin_pixels(&panel_styles, "margin-left", 16.0, width);
     let top = margin_pixels(&panel_styles, "margin-top", 16.0, width);
-    let panel_width = pixels(&panel_styles, "width", 280.0)
-        .min(width as f32 - left * 2.0)
-        .max(1.0);
+    let panel_width = panel_width(&panel_styles, 280.0, width, left);
     let line = font_size * 1.5;
     let title_line = title_size * 1.6;
     let inner_height: f32 = quests

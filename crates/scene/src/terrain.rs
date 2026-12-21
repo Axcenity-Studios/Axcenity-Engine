@@ -83,6 +83,8 @@ pub struct TerrainCache {
     pub(crate) unseen: rustc_hash::FxHashSet<InstanceId>,
     /// Terrains' GrassLayers' grids, kept between frames (foliage plan G1).
     grass: crate::grass::GrassCache,
+    /// The ground under WaterVolumes' water, baked when it changes.
+    pub(crate) water_ground: crate::water_ground::WaterGrounds,
 }
 
 impl Default for TerrainCache {
@@ -100,6 +102,7 @@ impl Default for TerrainCache {
             blends: crate::blend::Blends::default(),
             unseen: Default::default(),
             grass: Default::default(),
+            water_ground: Default::default(),
         }
     }
 }

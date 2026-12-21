@@ -182,12 +182,21 @@ fn characters_landed(ctx: &mut FrameCtx) {
     }
 }
 
-/// Humanoids: MoveTo, states and dying (Phase 46).
+/// Humanoids: MoveTo, states and dying (Phase 46). A device following a
+/// server only animates them: the server walks them, and their dying is
+/// its.
 fn humanoids(ctx: &mut FrameCtx) {
-    if ctx.following {
+    let following = ctx.following;
+    let sim = ctx.io.sim();
+    if following {
+        axcenity_gameplay::animate_humanoids_following(
+            &mut sim.scripts,
+            &mut sim.world,
+            &sim.characters,
+            ctx.seconds,
+        );
         return;
     }
-    let sim = ctx.io.sim();
     axcenity_gameplay::step_humanoids(
         &mut sim.scripts,
         &mut sim.world,

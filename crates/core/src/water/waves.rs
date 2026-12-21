@@ -1,6 +1,6 @@
 //! The drawn water's waves on the CPU (advanced physics AP1c): the same
 //! Gerstner waves `render/src/water.wgsl`'s vertex shader moves the
-//! surface's corners by (`water_waves` with its four corner waves), so
+//! surface's corners by (`water_waves` with its eight corner waves), so
 //! what floats on water with `WavePhysics` on rides the waves that are
 //! drawn. Keep the two matching: a test in `player` (`water_waves_tests`)
 //! runs the shader's function on the GPU and compares.
@@ -14,13 +14,40 @@ use crate::{Instance, Value};
 /// Gravity for how fast waves of a length roll (`WATER_GRAVITY`).
 const WATER_GRAVITY: f32 = 35.0;
 /// How many waves the drawn surface's corners move by (`CORNER_WAVES`).
-pub const CORNER_WAVES: usize = 4;
-/// How many waves the shader knows of in all (`ALL_WAVES`): the corners'
-/// pinch is shared among them all.
-const ALL_WAVES: usize = 7;
+pub const CORNER_WAVES: usize = 8;
+/// How many waves the corners' pinch is shared among (`PINCH_WAVES`).
+const PINCH_WAVES: f32 = 7.0;
 /// How many cells across the drawn water grid is (`WATER_GRID`): waves
 /// shorter than four cells fade, as the grid can't show them.
 pub const WATER_GRID: f32 = 64.0;
+
+/// How many cells across a water tile is at most
+/// (`render::water_tile`): a big body of water is drawn as tiles that are
+/// finer near the camera (`scene`'s `water_lod`).
+pub const TILE_CELLS: u32 = 32;
+
+/// The finest grid spacing big water is drawn with (`scene`'s
+/// `water_lod`, near the camera), for waves whose biggest is `length`
+/// long: 0.08 of it, down to a whole power of two units from 1/8 to 4, so
+/// the shortest wave the corners move by (about a third of the biggest)
+/// spans at least four cells and isn't faded.
+pub fn tile_cell(length: f32) -> f32 {
+    let cell = (length * 0.08).clamp(0.125, 4.0);
+    2f32.powf(cell.log2().floor())
+}
+
+/// The grid spacing water stretched over a surface `stretched` cells
+/// wide (its width over [`WATER_GRID`]) is drawn with where it's finest:
+/// stretched, while that's no more than twice [`tile_cell`]; else it's
+/// drawn in tiles, finest near the camera.
+pub fn drawn_cell(stretched: f32, length: f32) -> f32 {
+    let finest = tile_cell(length);
+    if stretched > 2.0 * finest {
+        finest
+    } else {
+        stretched
+    }
+}
 
 /// How a body of water's waves move: its `WaveHeight`, `WaveLength`,
 /// `WaveSpeed`, `WaveDirection` and `WaveVariation`, kept to what the
@@ -80,10 +107,11 @@ impl WaveLook {
         if self.height <= 1e-6 {
             return 0.0;
         }
-        // The four corner waves' heights sum to under 2.4 of the biggest;
-        // each swings up to 1 + 1.6 × 0.71 × variation, times a gust of
-        // at most 2 and a coupling of at most 1.22.
-        self.height * 2.4 * (1.0 + 1.14 * self.variation) * 2.0 * 1.22
+        // The eight corner waves' heights sum to under 3.3 of the biggest;
+        // each swings up to 1 + (1.14 + 0.78) × variation (its patches and
+        // its region), times a gust of at most 2 and a coupling of at most
+        // 1.22.
+        self.height * 3.3 * (1.0 + 1.92 * self.variation) * 2.0 * 1.22
     }
 
     /// The wave's height over world (`x`, `z`) at `time` seconds, above
@@ -121,18 +149,35 @@ pub struct WaveOffset {
 }
 
 /// The first `count` waves at `rest`, `time` seconds in: `water_waves`
-/// without the pixel-only ripples (`count` below 7).
+/// without the pixel-only ripples (`count` up to [`CORNER_WAVES`]).
 // The shader's own literals (6.2831853, 0.7071), not the exact constants,
 // so the two round alike.
 #[allow(clippy::approx_constant)]
 pub fn waves(rest: [f32; 2], time: f32, look: &WaveLook, count: usize, cell: f32) -> WaveOffset {
-    const EVEN_TURNS: [f32; 7] = [0.0, 0.58, -0.87, 1.34, -1.93, 2.47, 0.94];
-    const EVEN_LENGTHS: [f32; 7] = [1.0, 0.618, 0.407, 0.263, 0.131, 0.082, 0.051];
-    const EVEN_HEIGHTS: [f32; 7] = [1.0, 0.54, 0.31, 0.19, 0.085, 0.052, 0.032];
-    const SPREAD_TURNS: [f32; 7] = [0.0, 0.47, -0.61, 1.31, -1.07, 2.21, -2.63];
-    const SPREAD_LENGTHS: [f32; 7] = [1.0, 0.773, 0.587, 0.411, 0.229, 0.157, 0.089];
-    const SPREAD_HEIGHTS: [f32; 7] = [0.78, 0.66, 0.52, 0.36, 0.13, 0.075, 0.042];
-    const MIXES: [f32; 7] = [0.0, 2.13, 4.07, 1.17, 5.23, 3.11, 0.67];
+    const EVEN_TURNS: [f32; 11] = [
+        0.0, 0.58, -0.87, 1.34, -0.29, 0.83, -1.12, 0.21, -1.93, 2.47, 0.94,
+    ];
+    const EVEN_LENGTHS: [f32; 11] = [
+        1.0, 0.618, 0.407, 0.263, 0.527, 0.443, 0.377, 0.318, 0.131, 0.082, 0.051,
+    ];
+    const EVEN_HEIGHTS: [f32; 11] = [
+        1.0, 0.54, 0.31, 0.19, 0.0, 0.0, 0.0, 0.0, 0.085, 0.052, 0.032,
+    ];
+    const SPREAD_TURNS: [f32; 11] = [
+        0.0, 0.47, -0.61, 1.31, -0.29, 0.83, -1.12, 0.21, -1.07, 2.21, -2.63,
+    ];
+    const SPREAD_LENGTHS: [f32; 11] = [
+        1.0, 0.853, 0.719, 0.613, 0.527, 0.443, 0.377, 0.318, 0.229, 0.157, 0.089,
+    ];
+    const SPREAD_HEIGHTS: [f32; 11] = [
+        0.62, 0.55, 0.48, 0.42, 0.36, 0.31, 0.27, 0.23, 0.13, 0.075, 0.042,
+    ];
+    const MIXES: [f32; 11] = [
+        0.0, 2.13, 4.07, 1.17, 5.81, 2.71, 3.67, 1.93, 5.23, 3.11, 0.67,
+    ];
+    const REGIONS: [f32; 11] = [
+        0.0, 2.51, 4.4, 1.26, 5.65, 3.46, 0.63, 2.83, 1.88, 4.08, 5.03,
+    ];
 
     if look.height <= 1e-6 {
         return WaveOffset {
@@ -142,10 +187,10 @@ pub fn waves(rest: [f32; 2], time: f32, look: &WaveLook, count: usize, cell: f32
     }
     let count = count.min(CORNER_WAVES);
     let variation = look.variation.clamp(0.0, 1.0);
-    let turns: [f32; 7] = std::array::from_fn(|i| mix(EVEN_TURNS[i], SPREAD_TURNS[i], variation));
-    let lengths: [f32; 7] =
+    let turns: [f32; 11] = std::array::from_fn(|i| mix(EVEN_TURNS[i], SPREAD_TURNS[i], variation));
+    let lengths: [f32; 11] =
         std::array::from_fn(|i| mix(EVEN_LENGTHS[i], SPREAD_LENGTHS[i], variation));
-    let heights: [f32; 7] =
+    let heights: [f32; 11] =
         std::array::from_fn(|i| mix(EVEN_HEIGHTS[i], SPREAD_HEIGHTS[i], variation));
 
     let scale = 1.0 / (look.length * 3.0);
@@ -173,9 +218,36 @@ pub fn waves(rest: [f32; 2], time: f32, look: &WaveLook, count: usize, cell: f32
     ));
     let gust_env =
         (1.0 + 1.25 * variation * (swell_a[0] * 0.8 + swell_b[0] * 0.2)).clamp(0.08, 2.0);
+    // The wide regions and bend, seen from high up (`water_waves`).
+    let wide = scale / 9.0;
+    let drift_w = scale2(add2(scale2(main, 0.006), scale2(perp, 0.004)), t);
+    let region_a = noise(add2(add2(scale2(rest, wide), drift_w), [41.3, -17.6]));
+    let region_b = noise(add2(
+        sub2(scale2(rest, wide * 1.21), drift_w),
+        [-23.8, 37.1],
+    ));
+    let bend_a = noise(add2(
+        add2(scale2(rest, wide * 1.3), scale2(drift_w, 0.5)),
+        [8.6, 52.4],
+    ));
+    let bend_b = noise(add2(
+        add2(scale2(rest, wide * 1.3), scale2(drift_w, 0.5)),
+        [-47.2, -11.9],
+    ));
+    let bend_reach = 4.0 * look.length * variation;
+    let bend = [bend_a[0] * bend_reach, bend_b[0] * bend_reach];
+    let bend_dx = [
+        bend_a[1] * (bend_reach * wide * 1.3),
+        bend_b[1] * (bend_reach * wide * 1.3),
+    ];
+    let bend_dz = [
+        bend_a[2] * (bend_reach * wide * 1.3),
+        bend_b[2] * (bend_reach * wide * 1.3),
+    ];
+    let regional = 0.55 * variation;
     let swing = 1.6 * variation;
     let lowest = 0.1;
-    let highest = (1.0 + swing) * 1.1;
+    let highest = (1.0 + swing + 0.78 * variation) * 1.1;
     let push = 0.9 * look.length * variation;
     let meander_push = 0.22 * look.length * variation;
 
@@ -211,24 +283,39 @@ pub fn waves(rest: [f32; 2], time: f32, look: &WaveLook, count: usize, cell: f32
         } else {
             0.0
         };
-        let phase = k * (direction[0] * rest[0] + direction[1] * rest[1] + pushed) - speed * time
+        let bent = direction[0] * bend[0] + direction[1] * bend[1];
+        let bent_slope = [
+            direction[0] * bend_dx[0] + direction[1] * bend_dx[1],
+            direction[0] * bend_dz[0] + direction[1] * bend_dz[1],
+        ];
+        let phase = k * (direction[0] * rest[0] + direction[1] * rest[1] + pushed + bent)
+            - speed * time
             + i as f32 * 1.7
             + couple * 0.6;
         let along = [
-            k * (direction[0] + pushed_slope[0]),
-            k * (direction[1] + pushed_slope[1]),
+            k * (direction[0] + pushed_slope[0] + bent_slope[0]),
+            k * (direction[1] + pushed_slope[1] + bent_slope[1]),
         ];
-        let raw = (1.0 + swing * swell[0] * 0.7071) * gust_env * (1.0 + couple);
+        let r = [REGIONS[i].cos(), REGIONS[i].sin()];
+        let region = regional * (region_a[0] * r[0] + region_b[0] * r[1]);
+        let region_slope = [
+            regional * (region_a[1] * (wide * r[0]) + region_b[1] * (wide * 1.21 * r[1])),
+            regional * (region_a[2] * (wide * r[0]) + region_b[2] * (wide * 1.21 * r[1])),
+        ];
+        let raw = (1.0 + swing * swell[0] * 0.7071 + region) * gust_env * (1.0 + couple);
         let amount = raw.max(lowest);
         let amount_slope = if raw > lowest {
-            let f = swing * 0.7071 * scale * gust_env * (1.0 + couple);
-            [swell[1] * f, swell[2] * f]
+            let f = gust_env * (1.0 + couple);
+            [
+                (swing * swell[1] * 0.7071 * scale + region_slope[0]) * f,
+                (swing * swell[2] * 0.7071 * scale + region_slope[1]) * f,
+            ]
         } else {
             [0.0, 0.0]
         };
         let height = base * amount;
         let kh = k * height;
-        let pinch = (0.6 / (k * base * highest * ALL_WAVES as f32).max(1e-6)).min(1.0);
+        let pinch = (0.6 / (k * base * highest * PINCH_WAVES).max(1e-6)).min(1.0);
         let (s, c) = phase.sin_cos();
         offset[0] += direction[0] * pinch * height * c;
         offset[1] += height * s;

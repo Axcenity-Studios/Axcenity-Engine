@@ -85,17 +85,7 @@ pub(crate) fn water_look(instance: &Instance) -> Water {
 /// as a part with a water material is drawn. `core::water` fills the same
 /// box to the same top.
 pub(crate) fn volume_item(volume: &Instance) -> Option<DrawItem> {
-    let vector = |name| {
-        let v = volume.property(name).and_then(Value::as_vector3)?;
-        Some(Vec3::new(v.x, v.y, v.z))
-    };
-    let transform = Mat4::from_scale_rotation_translation(
-        vector("Size")?.abs(),
-        crate::orientation::rotation_from_orientation(
-            volume.property("Orientation").and_then(Value::as_vector3)?,
-        ),
-        vector("Position")?,
-    );
+    let transform = volume_transform(volume)?;
     let color = volume
         .property("Color")
         .and_then(Value::as_color3)
@@ -123,6 +113,22 @@ pub(crate) fn volume_item(volume: &Instance) -> Option<DrawItem> {
         decal_role: Default::default(),
         weather: Default::default(),
     })
+}
+
+/// Where a WaterVolume's water surface is drawn: its box (the water grid
+/// lies on its top).
+pub(crate) fn volume_transform(volume: &Instance) -> Option<Mat4> {
+    let vector = |name| {
+        let v = volume.property(name).and_then(Value::as_vector3)?;
+        Some(Vec3::new(v.x, v.y, v.z))
+    };
+    Some(Mat4::from_scale_rotation_translation(
+        vector("Size")?.abs(),
+        crate::orientation::rotation_from_orientation(
+            volume.property("Orientation").and_then(Value::as_vector3)?,
+        ),
+        vector("Position")?,
+    ))
 }
 
 /// What a terrain's water keeps between frames: each chunk's lowest ground

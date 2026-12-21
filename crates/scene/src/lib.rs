@@ -56,6 +56,8 @@ mod terrain_water;
 mod time_of_day;
 #[cfg(test)]
 mod unseen_tests;
+mod water_ground;
+mod water_lod;
 mod weather;
 
 pub use blend::Blends;

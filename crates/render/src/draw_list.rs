@@ -2622,6 +2622,13 @@ pub trait TextureSource: Send + Sync {
     fn bc5_levels(&self) -> &[Vec<u8>] {
         &[]
     }
+    /// Whether its texels are values to read exactly rather than a picture
+    /// (a water surface's ground map, [`crate::WaterGround`]): then it's
+    /// drawn at its own size whatever the texture quality, and the texture
+    /// budget never shrinks it.
+    fn exact(&self) -> bool {
+        false
+    }
 }
 
 // So `Shape` and `Material` can derive `Debug`, which needs every field to
@@ -2692,6 +2699,10 @@ pub struct Material {
     /// what's seen through it. Draw it on [`crate::water_surface`] so the
     /// waves have corners to move.
     pub water: Option<crate::Water>,
+    /// What lies under its water, which calms its waves where it's
+    /// shallow (a WaterVolume's ground map). Without one, the depth is
+    /// read from what's on the screen.
+    pub water_ground: Option<crate::WaterGround>,
     /// How it's lit. Water and terrain ignore it.
     pub shading: Shading,
     /// How much light from behind passes through it, from 0 (none) to 1,
@@ -3052,6 +3063,7 @@ impl Default for Material {
             surface_shader: None,
             surface_parameters: [[0.0; 4]; SURFACE_PARAMETERS],
             water: None,
+            water_ground: None,
             shading: Shading::Standard,
             translucency: 0.0,
             glossy_leaf: false,

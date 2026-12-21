@@ -216,3 +216,26 @@ fn prompts_go_beneath_the_game_ui_and_the_dialogue_box_over_it() {
     assert!(shown.contains(&"Welcome to the pier"), "{shown:?}");
     assert!(!shown.contains(&"Open · Door"), "{shown:?}");
 }
+
+/// Found filming Lumen Pier host and join in half-width windows
+/// (2026-12-21): a 980-pixel dialogue box covered the HUD in a 1280-pixel
+/// window. `width` and `max-width` take a % of the screen's width.
+#[test]
+fn the_dialogue_box_is_as_wide_as_its_width_but_no_wider_than_its_max_width() {
+    let world = World::new();
+    let view = axcenity_core::dialogue::DialogueView {
+        speaker: "Host".to_owned(),
+        text: "Welcome to the pier".to_owned(),
+        choices: Vec::new(),
+        selected: 0,
+    };
+    let wide = |sheets: &[Stylesheet], screen: u32| {
+        rectangles(&dialogue_box_items(&world, &view, sheets, screen, 720))[0].size[0]
+    };
+    assert_eq!(wide(&[], 2560), 720.0, "the default");
+    let sheets = css("DialogueBox { width: 980px; max-width: 60%; }");
+    assert_eq!(wide(&sheets, 2560), 980.0);
+    assert_eq!(wide(&sheets, 1280), 768.0);
+    let sheets = css("DialogueBox { width: 50%; }");
+    assert_eq!(wide(&sheets, 1000), 500.0);
+}

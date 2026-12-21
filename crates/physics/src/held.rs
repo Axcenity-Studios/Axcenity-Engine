@@ -87,6 +87,36 @@ impl Holders {
             .any(|nearest| nearest.y < center.y - height * BELOW_SHARE)
     }
 
+    /// Whether something other than `own` within that ball is beside it:
+    /// not under it ([`hold_from_below`](Self::hold_from_below)) and not
+    /// over it either (the roof on a wall's top).
+    pub(crate) fn hold_beside(
+        &self,
+        center: Vec3,
+        radius: f32,
+        height: f32,
+        own: &[InstanceId],
+    ) -> bool {
+        self.touching(center, radius, own)
+            .any(|nearest| (nearest.y - center.y).abs() <= height * BELOW_SHARE)
+    }
+
+    /// Whether something other than `own` within that ball holds it up:
+    /// under it or beside it, not only over it. What lies on a support
+    /// holds nothing up: counted, a shed's roof and the lintel under it
+    /// held each other in the air once the walls were blown out (the
+    /// showcase's re-shoot, 2026-12-20).
+    pub(crate) fn hold_up(
+        &self,
+        center: Vec3,
+        radius: f32,
+        height: f32,
+        own: &[InstanceId],
+    ) -> bool {
+        self.touching(center, radius, own)
+            .any(|nearest| nearest.y <= center.y + height * BELOW_SHARE)
+    }
+
     /// The nearest point of each box other than `own` within the ball.
     fn touching<'a>(
         &'a self,

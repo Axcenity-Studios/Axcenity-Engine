@@ -1131,6 +1131,8 @@ impl WeatherState {
             }
         };
         self.now = Some(now);
+        // Still on its way to what the world asks for.
+        let easing_in = now != Eased::settled(&target);
         self.occlusion_enabled = target.occlusion;
 
         if self.manual_mask_raw != target.surface_mask {
@@ -1225,7 +1227,7 @@ impl WeatherState {
                     .far_grid
                     .get_or_insert_with(|| far::FarGrid::new(far_origin));
                 far.recenter(far_origin);
-                far.update(surfaces, camera, &passers);
+                far.update(surfaces, camera, &passers, easing_in);
             }
         } else {
             self.far_grid = None;
@@ -2870,7 +2872,7 @@ mod tests {
             };
             camera += way * 20.0 / 60.0;
             far.recenter(far::far_origin(camera));
-            far.update(&mut surfaces, camera, &[]);
+            far.update(&mut surfaces, camera, &[], false);
             let field = far.field(&BTreeMap::new(), false);
             if frame % 10 == 0 || frame > 250 {
                 packs += 1;
@@ -2883,6 +2885,54 @@ mod tests {
         }
         assert!(far.is_filled());
         assert!(packs > 20);
+    }
+
+    /// A storm easing in from clear (the showcase's B1 shot, 2026-12-20:
+    /// a hitch about 1.2 s long as it began) fills the far field a couple
+    /// of blocks an update, where weather that's there from the start
+    /// fills it 8 at a time.
+    #[test]
+    fn a_storm_easing_in_fills_the_far_field_a_little_an_update() {
+        let mut ground = |_skip: Option<InstanceId>, paths: &[(Vector3, Vector3)]| {
+            paths
+                .iter()
+                .map(|(from, _)| {
+                    Some(SurfaceHit {
+                        position: Vector3::new(from.x, 0.0, from.z),
+                        normal: Vector3::new(0.0, 1.0, 0.0),
+                        plant: None,
+                        part: None,
+                    })
+                })
+                .collect()
+        };
+        let mut random = Random::default();
+        let known_after = |state: &mut WeatherState,
+                           world: &World,
+                           random: &mut Random,
+                           ground: &mut Surfaces| {
+            for _ in 0..20 {
+                state.update(world, 0.016, random, ground);
+            }
+            state.far_grid.as_ref().map_or(0, |far| far.known_blocks())
+        };
+        // Clear, then a storm that takes 10 seconds to come in.
+        let mut world = World::new();
+        let mut state = WeatherState::default();
+        state.note_camera(view(Vec3::new(0.0, 5.0, 0.0)));
+        state.update(&world, 0.016, &mut random, &mut ground);
+        assert!(state.far_grid.is_none(), "no far field in clear weather");
+        let weather = world.create(ClassName::Weather).unwrap();
+        world.set_parent(weather, Some(world.lighting())).unwrap();
+        set(&mut world, weather, "Intensity", Value::Number(1.0));
+        set(&mut world, weather, "TransitionTime", Value::Number(10.0));
+        let easing = known_after(&mut state, &world, &mut random, &mut ground);
+        assert_eq!(easing, 20 * far::BLOCKS_CATCHING_UP, "while it eases in");
+        // The same weather there from the start.
+        let mut state = WeatherState::default();
+        state.note_camera(view(Vec3::new(0.0, 5.0, 0.0)));
+        let settled = known_after(&mut state, &world, &mut random, &mut ground);
+        assert_eq!(settled, 20 * 8, "settled from the start");
     }
 
     /// Paul (2026-12-06): drifts heaped up only once the player came near.

@@ -28,9 +28,11 @@ use std::sync::Arc;
 
 use crate::{ClassName, Instance, InstanceId, TerrainData, Value, Vector3, World};
 
+pub mod ground;
 pub mod presets;
 pub mod waves;
 
+pub use ground::{GroundCache, GroundMap};
 pub use waves::WaveLook;
 
 /// Water's density when nothing says otherwise: fresh water's, the unit
@@ -147,6 +149,10 @@ pub struct WaterBody {
     /// Its waves, when they move what floats (`WavePhysics` on and some
     /// `WaveHeight`).
     pub waves: Option<WaveLook>,
+    /// A WaterVolume's ground under it ([`ground`]), where its waves calm
+    /// at the shore, as the renderer draws them. Only a [`WaterCache`]
+    /// bakes it: without, a volume's water is deep everywhere.
+    pub ground: Option<Arc<GroundMap>>,
     form: Form,
 }
 
@@ -178,8 +184,18 @@ impl WaterBody {
     /// the water resting at `rest` is there (for the shore's calm).
     fn drawn_at(&self, x: f32, z: f32, rest: f32) -> (f32, f32) {
         match &self.form {
-            // What's under a volume's water isn't known: deep.
-            Form::Volume(volume) => (volume.cell(), f32::INFINITY),
+            // What's under a volume's water is its ground map's (deep
+            // where it found nothing). A big volume is drawn in tiles
+            // finest near the camera, and floats ride the waves those show.
+            Form::Volume(volume) => (
+                self.waves.map_or(volume.cell(), |look| {
+                    waves::drawn_cell(volume.cell(), look.length)
+                }),
+                self.ground
+                    .as_ref()
+                    .and_then(|ground| ground.depth_at(x, z))
+                    .unwrap_or(f32::INFINITY),
+            ),
             Form::Terrain {
                 data, placement, ..
             } => placement.drawn_at(data, x, z, rest),
@@ -293,6 +309,8 @@ pub struct WaterCache {
     /// (and its terrain data's), with or without water.
     read_from: Option<(u64, u64)>,
     tracked: Vec<(InstanceId, u64, u64)>,
+    /// The WaterVolumes' ground maps, attached to `bodies`.
+    ground: GroundCache,
 }
 
 impl WaterCache {
@@ -301,6 +319,20 @@ impl WaterCache {
     /// is another), so the water may have changed since the last call.
     /// Other changes to the Workspace only cost a look through it.
     pub fn update(&mut self, world: &World) -> (&WaterBodies, bool) {
+        let read = self.read_bodies(world);
+        let ground = self.ground.update(world);
+        if read || ground {
+            for body in &mut self.bodies.bodies {
+                if matches!(body.form, Form::Volume(_)) {
+                    body.ground = self.ground.map(body.source).cloned();
+                }
+            }
+        }
+        (&self.bodies, read || ground)
+    }
+
+    /// Reads the water again if it may have changed; `true` if it did.
+    fn read_bodies(&mut self, world: &World) -> bool {
         let key = (
             world.identity(),
             world.structure_version_of(world.workspace()),
@@ -312,7 +344,7 @@ impl WaterCache {
                 .all(|&(id, revision, data)| tracked_state(world, id) == Some((revision, data)));
         self.bodies.time = world.game_clock() as f32;
         if same {
-            return (&self.bodies, false);
+            return false;
         }
         let identity_changed = self.read_from.map(|(identity, _)| identity) != Some(key.0);
         self.read_from = Some(key);
@@ -325,11 +357,11 @@ impl WaterCache {
             .collect();
         // Something else was added or removed: the water is as it was.
         if tracked == self.tracked && !identity_changed {
-            return (&self.bodies, false);
+            return false;
         }
         self.tracked = tracked;
         self.bodies = WaterBodies::of(world);
-        (&self.bodies, true)
+        true
     }
 
     /// Moves the waves to `seconds` on the game's clock, for a step
@@ -399,6 +431,7 @@ fn volume_body(id: InstanceId, volume: &Instance) -> Option<WaterBody> {
         min,
         max,
         waves,
+        ground: None,
         form: Form::Volume(turned),
     })
 }
@@ -440,6 +473,7 @@ fn terrain_body(world: &World, id: InstanceId, terrain: &Instance) -> Option<Wat
         min: Vector3::new(min_x, f32::NEG_INFINITY, min_z),
         max: Vector3::new(max_x, top + waves.map_or(0.0, |look| look.reach()), max_z),
         waves,
+        ground: None,
         form: Form::Terrain {
             data,
             placement,
