@@ -260,6 +260,7 @@ impl Footsteps {
             origin,
             Vec3::NEG_Y * (reach + 0.2 * step.height),
             &skip,
+            false,
         ) else {
             return;
         };
@@ -358,7 +359,7 @@ impl Footsteps {
         if weather.wetness > 0.0 || weather.snow > 0.0 {
             // A roof over the step keeps it dry; a crown, only partly.
             let above = vec3(at) + Vec3::Y * (1.1 * step.height);
-            if let Some(roof) = cast(world, assets, above, Vec3::Y * 256.0, skip) {
+            if let Some(roof) = cast(world, assets, above, Vec3::Y * 256.0, skip, true) {
                 if roof.plant.is_some() {
                     weather.wetness *= 0.6;
                     weather.snow *= 0.35;
@@ -538,17 +539,20 @@ fn find_feet(world: &World, model: InstanceId) -> Option<Feet> {
     Some(Feet { root, sockets })
 }
 
-/// The first solid thing along a ray, passing by `skip` and what's inside it.
+/// The first solid thing along a ray, passing by `skip` and what's inside it;
+/// with `crowns`, a Terrain's trees' crowns too (a roof of leaves).
 fn cast(
     world: &World,
     assets: &Assets,
     origin: Vec3,
     direction: Vec3,
     skip: &[InstanceId],
+    crowns: bool,
 ) -> Option<RayHit> {
     let params = QueryParams {
         filter: skip.to_vec(),
         respect_can_collide: true,
+        crowns,
         ..QueryParams::default()
     };
     raycast(

@@ -3629,6 +3629,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::ScatterRule,
+        "Randomness",
+        "0 to 1: how far each spot strays from an even grid, as a share of Spacing. 0.8 by default keeps any two spots at least a fifth of Spacing apart; 1 leaves no rows to see where it fills most of its spots, as a forest does.",
+    ),
+    (
+        ClassName::ScatterRule,
         "AvoidRadius",
         "Units it keeps from anything the ScatterRules before it (above it in the terrain) placed, such as bushes keeping clear of trees. 0 by default.",
     ),

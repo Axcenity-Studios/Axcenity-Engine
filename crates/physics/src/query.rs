@@ -40,6 +40,14 @@ pub struct RayHit {
 /// kept in [`TerrainColliders`] (their `user_data`, which nothing else
 /// reads there: a simulated collider's weights are set in another copy).
 const LEAVES_MARK: u128 = 1 << 127;
+/// A Terrain's tree's trunk ([`shapes::FoliagePiece::Trunk`]): solid, and
+/// a plant to rain, snow and sound.
+const TRUNK_MARK: u128 = (1 << 127) | 1;
+/// A Terrain's tree's crown, its whole hull ([`shapes::FoliagePiece::Crown`]):
+/// found only by queries asking for crowns ([`QueryParams::crowns`], the
+/// weather's [`surface_hits`]), so it shelters what's under it from rain and
+/// snow but stops no one walking under it and no camera.
+const CROWN_MARK: u128 = (1 << 127) | 2;
 
 /// Where `collider`, found for `state`, stands if it's a plant's crown (a
 /// MeshPart's model with leaves, or a Terrain's plant marked
@@ -47,7 +55,7 @@ const LEAVES_MARK: u128 = 1 << 127;
 fn leafy(state: &PartState, collider: &Collider) -> Option<Vector3> {
     let plant = match &state.shape {
         Form::Mesh(Some(model), _) => model.has_leaves(),
-        Form::Terrain(_) => collider.user_data == LEAVES_MARK,
+        Form::Terrain(_) => [LEAVES_MARK, TRUNK_MARK, CROWN_MARK].contains(&collider.user_data),
         _ => false,
     };
     plant.then(|| {
@@ -76,6 +84,9 @@ pub struct QueryParams {
     pub respect_can_query: bool,
     /// The most parts an overlap query lists; 0 lists them all.
     pub max_parts: usize,
+    /// Also finds a Terrain's trees' crowns, which only shelter (weather,
+    /// a character's footsteps under a roof); their trunks are always found.
+    pub crowns: bool,
 }
 
 /// [`QueryParams`] made ready to test parts against.
@@ -238,14 +249,21 @@ fn terrain_colliders(
     });
     // As `shapes::foliage_colliders` builds them, each plant with leaves
     // marked.
-    let foliage = shapes::foliage_forms(data, size, assets)
+    let foliage = shapes::foliage_pieces(data, size, assets, true)
         .into_iter()
-        .map(|(pose, form, form_size)| {
+        .map(|(pose, form, form_size, piece)| {
             let mut collider = shapes::collider(&form, form_size);
-            collider.set_position(pose);
-            if matches!(&form, Form::Mesh(Some(model), _) if model.has_leaves()) {
-                collider.user_data = LEAVES_MARK;
-            }
+            collider.set_position(pose * *collider.position());
+            collider.user_data = match piece {
+                shapes::FoliagePiece::Trunk => TRUNK_MARK,
+                shapes::FoliagePiece::Crown => CROWN_MARK,
+                shapes::FoliagePiece::Whole
+                    if matches!(&form, Form::Mesh(Some(model), _) if model.has_leaves()) =>
+                {
+                    LEAVES_MARK
+                }
+                shapes::FoliagePiece::Whole => 0,
+            };
             let aabb = collider.compute_aabb();
             (aabb.center(), aabb.half_extents().length(), collider)
         })
@@ -665,6 +683,9 @@ fn terrain_candidates(
     }
     if filter.admits(id, &state, true) {
         for (center, radius, collider) in &colliders.foliage {
+            if collider.user_data == CROWN_MARK && !filter.params.crowns {
+                continue;
+            }
             if reach.touches(pose * *center, *radius) {
                 let mut extra = collider.clone();
                 extra.set_position(pose * *extra.position());
@@ -810,6 +831,7 @@ pub fn surface_hits(
     let params = QueryParams {
         filter: skip.into_iter().collect(),
         respect_can_collide: true,
+        crowns: true,
         ..QueryParams::default()
     };
     let filter = Filter::new(world, &params);
@@ -1343,7 +1365,7 @@ pub fn part_solids(world: &World, assets: &Assets, id: InstanceId) -> Vec<Solid>
             shapes::foliage_forms(&terrain.data, to_vec3(state.size), assets)
         {
             let mut collider = shapes::collider(&form, form_size);
-            collider.set_position(pose * local);
+            collider.set_position(pose * local * *collider.position());
             add(collider, false);
         }
     }

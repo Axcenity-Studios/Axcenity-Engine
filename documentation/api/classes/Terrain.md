@@ -126,6 +126,30 @@ Terrain.WaveVariation: number
 
 How much the waves differ from place to place, 0 to 1: 0 makes every crest alike and straight; more gathers them into drifting patches of higher and calmer water with bent crests.
 
+#### SwellHeight
+
+```luau
+Terrain.SwellHeight: number
+```
+
+How high the long swell under the waves rises, in units (0 by default, none). Swell is what a storm far off sends: long, low, rounded waves from nearly one way that come in sets, a few big ones and then a lull. The waves ride on it, shallows calm it, and what floats with WavePhysics rides it too. About 0.5 to 2 for a coastal or open sea; none for a pond, a lake or a river.
+
+#### SwellLength
+
+```luau
+Terrain.SwellLength: number
+```
+
+How long the swell's biggest wave is, crest to crest, in units (160 by default; 1 or more). Real swell is far longer than the wind's waves: 100 to 400 units.
+
+#### SwellDirection
+
+```luau
+Terrain.SwellDirection: number
+```
+
+Which way the swell rolls, in degrees: 0 toward +X, 90 toward +Z. It needn't be the wind's way (WaveDirection): swell comes from where the storm was.
+
 #### FluidDensity
 
 ```luau
@@ -289,7 +313,7 @@ end
 Terrain:ApplyWaterPreset(name: string): ()
 ```
 
-Gives this Terrain's water (its flood and painted water) one of the editor's water presets (see GetWaterPresetNames): its WaterColor, WaterClarity, WaveHeight, WaveLength, WaveSpeed and WaveVariation, and a WaterCurrent along its WaveDirection (a River flows; the rest are still). The name ignores case and spaces.
+Gives this Terrain's water (its flood and painted water) one of the editor's water presets (see GetWaterPresetNames): its WaterColor, WaterClarity, WaveHeight, WaveLength, WaveSpeed and WaveVariation, its SwellHeight and SwellLength with a SwellDirection turned from its WaveDirection (the seas have a swell; a lake and a river none), and a WaterCurrent along its WaveDirection (a River flows; the rest are still). The name ignores case and spaces.
 
 #### GetWaterPresetNames
 
@@ -297,7 +321,7 @@ Gives this Terrain's water (its flood and painted water) one of the editor's wat
 Terrain:GetWaterPresetNames(): { string }
 ```
 
-The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Open Ocean and Stormy Ocean.
+The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Coastal Sea, Open Ocean and Stormy Ocean.
 
 #### Raise
 

@@ -48,9 +48,12 @@ pub const MAX_SINK: f32 = 50.0;
 /// What one chunk can hold, at most, over all its rules.
 pub const MAX_PER_CHUNK: usize = 4096;
 /// How far a candidate moves from its cell's middle, as a share of the
-/// cell: below 1, so two spots are always at least a fifth of `Spacing`
-/// apart and the layout looks even rather than clustered.
-const JITTER: f32 = 0.8;
+/// cell, by default (`Randomness`): below 1, so two spots are always at
+/// least a fifth of `Spacing` apart and the layout looks even rather than
+/// clustered. A rule filling most of its cells shows the grid as rows
+/// through it, though; at 1 (a spot anywhere in its cell) there's none, as
+/// a forest wants (showcase shoot, 2026-12-21).
+pub const JITTER: f32 = 0.8;
 
 /// One ScatterRule's settings.
 #[derive(Clone, Debug, PartialEq)]
@@ -68,6 +71,9 @@ pub struct Rule {
     pub layer_threshold: f32,
     pub clumping: f32,
     pub clump_size: f32,
+    /// How far each spot strays from its cell's middle, as a share of the
+    /// cell (`Randomness`): [`JITTER`] by default.
+    pub jitter: f32,
     pub avoid_radius: f32,
     pub underwater: bool,
     pub rotation: Vec2,
@@ -155,6 +161,7 @@ impl Rule {
             layer_threshold: number("LayerThreshold", 0.5).clamp(0.0, 1.0),
             clumping: number("Clumping", 0.0).clamp(0.0, 1.0),
             clump_size: number("ClumpSize", 48.0).max(1.0),
+            jitter: number("Randomness", JITTER).clamp(0.0, 1.0),
             avoid_radius: number("AvoidRadius", 0.0).clamp(0.0, MAX_AVOID_RADIUS),
             underwater: instance.property("Underwater") == Some(&Value::Bool(true)),
             rotation: pair("RotationRange", Vec2::new(0.0, 360.0)),
@@ -399,8 +406,8 @@ impl Spots {
             for i in first.0..=last.0 {
                 let mut rng = Rng::new(rule.seed, cell_index(i, j));
                 let at = Vec2::new(
-                    (i as f32 + 0.5 + (rng.unit() - 0.5) * JITTER) * s,
-                    (j as f32 + 0.5 + (rng.unit() - 0.5) * JITTER) * s,
+                    (i as f32 + 0.5 + (rng.unit() - 0.5) * rule.jitter) * s,
+                    (j as f32 + 0.5 + (rng.unit() - 0.5) * rule.jitter) * s,
                 );
                 let roll = rng.unit();
                 if at.x < min.x || at.y < min.y || at.x >= max.x || at.y >= max.y {

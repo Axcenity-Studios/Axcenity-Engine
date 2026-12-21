@@ -140,6 +140,14 @@ ScatterRule.ClumpSize: number
 
 Units across its clumps. 48 by default.
 
+#### Randomness
+
+```luau
+ScatterRule.Randomness: number
+```
+
+0 to 1: how far each spot strays from an even grid, as a share of Spacing. 0.8 by default keeps any two spots at least a fifth of Spacing apart; 1 leaves no rows to see where it fills most of its spots, as a forest does.
+
 #### AvoidRadius
 
 ```luau
