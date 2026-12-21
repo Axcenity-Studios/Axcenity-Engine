@@ -188,8 +188,9 @@ fn corners(recipe: &TreeRecipe, radius: f32, share: f32) -> u32 {
 
 /// The bark of every limb in `skeleton`, most detailed first, then each
 /// simpler copy, each within its triangle budget (thinner limbs are left
-/// out until it fits). Their leaves are left empty for [`super::leaves`].
-pub fn bark_levels(recipe: &TreeRecipe, skeleton: &Skeleton) -> Vec<TreeLevel> {
+/// out until it fits), at most `share` of the budget. Their leaves are left
+/// empty for [`super::leaves`].
+pub fn bark_levels(recipe: &TreeRecipe, skeleton: &Skeleton, share: f32) -> Vec<TreeLevel> {
     let frames: Vec<Vec<Vec3>> = skeleton.stems.iter().map(sides).collect();
     let details = std::iter::once(Detail::full(recipe)).chain(
         recipe
@@ -200,7 +201,8 @@ pub fn bark_levels(recipe: &TreeRecipe, skeleton: &Skeleton) -> Vec<TreeLevel> {
             .map(|lod| Detail::lod(recipe, lod)),
     );
     let mut levels: Vec<TreeLevel> = Vec::new();
-    for detail in details {
+    for mut detail in details {
+        detail.triangles = (detail.triangles as f32 * share.clamp(0.0, 1.0)) as usize;
         let level = fitted_level(recipe, skeleton, &frames, detail);
         // A copy no simpler than the one before it isn't worth keeping.
         if let Some(before) = levels.last()

@@ -73,6 +73,7 @@ mod material;
 mod memory;
 mod movers;
 mod owners;
+mod ploughs;
 mod progressive;
 mod query;
 mod rest;
@@ -256,6 +257,8 @@ pub struct Physics {
     rolling_parts: BTreeSet<InstanceId>,
     /// Characters standing on parts physics moves (AP2a).
     riders: riders::Riders,
+    /// The standing Progressive parts something heavy goes through.
+    ploughs: ploughs::Ploughs,
 }
 
 /// How a body moved before a step: its velocities and center of mass.
@@ -656,6 +659,7 @@ impl Physics {
             blending: blend::Blending::default(),
             rolling_parts: BTreeSet::new(),
             riders: riders::Riders::default(),
+            ploughs: ploughs::Ploughs::default(),
         }
     }
 
@@ -857,12 +861,14 @@ impl Physics {
 
     /// rapier's step, on physics' own threads (see [`threads`]). The hooks
     /// only run for colliders with friction or elasticity weights (see
-    /// `material`) and for riding characters' colliders (see `riders`).
+    /// `material`), for riding characters' colliders (see `riders`) and
+    /// for standing Progressive parts (see `ploughs`).
     fn substep(&mut self) {
         profiling::scope!("Physics::substep");
         let rapier = &mut self.rapier;
         let hooks = riders::Hooks {
             riders: &self.riders,
+            ploughs: &self.ploughs,
         };
         let mut step = || rapier.step_with_events(&hooks, &());
         #[cfg(feature = "parallel")]

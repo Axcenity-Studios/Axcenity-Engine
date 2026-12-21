@@ -276,8 +276,8 @@ pub(crate) fn tree_files_named(
 /// there (`assets/trees/<name>.axtree`), and `<name>=<species>[,seed=<n>]
 /// [,height=<units>][,detail=<share>][,bark=<share>][,girth=<share>]
 /// [,spread=<share>]` writes `<name>`'s recipe as that species with another
-/// seed, its trunk made that long (`TreeRecipe::set_height`: leaves keep
-/// their size), with every level's triangle budget scaled by `detail`, its
+/// seed, its trunk made that long (`TreeRecipe::set_height`: leaves grow
+/// by its square root), with every level's triangle budget scaled by `detail`, its
 /// bark's corners and rings by `bark`, its trunk's and limbs' thickness by
 /// `girth` and the length of the limbs off its trunk by `spread`, unless the
 /// recipe there is that already. With no names, every recipe there.
@@ -820,12 +820,20 @@ impl EditorApp {
             return;
         };
         let mesh_id = document.mesh_id();
+        // A model grown before, or written: asking for one that's neither
+        // would only report a missing file (a recipe never grown, as a
+        // species just opened is).
+        let had_model = document.grown.is_some()
+            || self
+                .project
+                .as_ref()
+                .is_some_and(|project| project.folder.join(&mesh_id).is_file());
         document.grown = Some((grown.recipe.clone(), grown.glb));
         self.tree_studio.error = None;
         self.tree_studio.stats = Some(grown.stats);
         let new_size = grown.model.size;
-        let old_size = match self.assets.model_slot(&mesh_id) {
-            axcenity_assets::Slot::Ready(model) => Some(model.size),
+        let old_size = match had_model.then(|| self.assets.model_slot(&mesh_id)) {
+            Some(axcenity_assets::Slot::Ready(model)) => Some(model.size),
             _ => None,
         };
         let model = self.assets.insert(&mesh_id, grown.model);
@@ -1112,6 +1120,8 @@ impl EditorApp {
             return;
         }
         let old_mesh = old.mesh_id();
+        let old_grown = old.grown.is_some();
+        let old_written = project.join(&old_mesh).is_file();
         let mut recipe = old.recipe.clone();
         // Keeps its species' name, so Reset still knows what it started as.
         if species_named(&recipe.name).is_none() {
@@ -1123,8 +1133,8 @@ impl EditorApp {
             return;
         }
         // The edited model the old kind's trees are drawn with now.
-        let edited = match self.assets.model_slot(&old_mesh) {
-            axcenity_assets::Slot::Ready(model) => Some(model.size),
+        let edited = match (old_grown || old_written).then(|| self.assets.model_slot(&old_mesh)) {
+            Some(axcenity_assets::Slot::Ready(model)) => Some(model.size),
             _ => None,
         };
         let mut document = TreeDocument::new(path.clone(), recipe);
@@ -1159,11 +1169,15 @@ impl EditorApp {
             self.change_many(Field::Property("MeshId"), format!("Use tree {stem}"), edits);
             self.history.seal();
         }
-        // The other trees of the old kind go back to what it last saved.
-        self.assets.forget(&old_mesh);
-        if let (Some(edited), Some(saved)) = (edited, self.assets.model_blocking(&old_mesh)) {
-            self.resize_trees(&old_mesh, edited, saved.size);
-            self.history.seal();
+        // The other trees of the old kind go back to what it last saved. A
+        // kind whose model was never written keeps the edited one, rather
+        // than its trees turning to boxes and an error for a missing file.
+        if old_written {
+            self.assets.forget(&old_mesh);
+            if let (Some(edited), Some(saved)) = (edited, self.assets.model_blocking(&old_mesh)) {
+                self.resize_trees(&old_mesh, edited, saved.size);
+                self.history.seal();
+            }
         }
         self.output.info(format!(
             "Saved the new kind of tree `{path}`. Insert or select trees to use it."
@@ -1397,6 +1411,31 @@ mod tests {
         )
         .unwrap();
         assert_eq!(oak, TreeRecipe::preset(Preset::Oak));
+    }
+
+    #[test]
+    fn save_as_new_from_a_kind_never_grown_into_a_file_says_nothing_is_missing() {
+        // The showcase shoot's project had a Maple recipe but no Maple.glb.
+        let folder = copy_of_example("touched", "tree-save-as-unwritten");
+        let mut app = EditorApp::new(Some(&folder));
+        app.open_tree_species(Preset::Maple);
+        grow_now(&mut app);
+        let _ = std::fs::remove_file(folder.join("assets/trees/Maple.glb"));
+        app.tree_studio
+            .edit(|recipe| recipe.set_height(recipe.height() * 2.0));
+        grow_now(&mut app);
+        app.tree_action(TreeAction::SaveAs("Maple 2".to_owned()));
+        assert!(folder.join("assets/trees/Maple2.glb").exists());
+        let errors = app.assets.take_errors();
+        assert!(
+            !errors.iter().any(|error| error.contains("Maple.glb")),
+            "{errors:?}"
+        );
+        let said: Vec<&str> = app.output.lines().iter().map(|l| l.text.as_str()).collect();
+        assert!(
+            said.iter().any(|line| line.contains("Saved the new kind")),
+            "{said:?}"
+        );
     }
 
     #[test]

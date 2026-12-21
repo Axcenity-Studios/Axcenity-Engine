@@ -126,6 +126,9 @@ pub(crate) fn variant_material(standard: &StandardMaterial, assets: &Assets) -> 
             foam: water.foam,
             refraction: water.refraction,
             current: [0.0, 0.0],
+            // A material's water has no swell: that's a WaterVolume's or a
+            // Terrain's.
+            ..Water::default()
         }),
         water_ground: None,
         shading: match standard.shading {

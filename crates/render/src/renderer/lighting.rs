@@ -2637,6 +2637,7 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
     if let Some(water) = &item.material.water {
         params = [[0.0; 4]; SURFACE_PARAMETERS];
         params[..4].copy_from_slice(&super::water::water_params(water));
+        params[6] = super::water::swell_params(water);
         if let Some(ground) = &item.material.water_ground {
             params[4..6].copy_from_slice(&super::water::ground_params(ground));
         }

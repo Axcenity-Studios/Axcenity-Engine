@@ -95,15 +95,23 @@ pub struct LeafAnchor {
     pub sway: f32,
 }
 
+/// The most of a leafy copy's triangle budget its bark may take (thinner
+/// limbs, hidden in the crown anyway, are left out first): the rest is
+/// its leaves'.
+pub const BARK_SHARE: f32 = 0.5;
+
 /// Tree number `variant` of `recipe`.
 pub fn generate(recipe: &TreeRecipe, variant: u32) -> Tree {
     // This seed's own build of the recipe ([`Growth::variety`]).
     let recipe = &*grow::varied(recipe, variant);
     let skeleton = skeleton::grow(recipe, variant);
-    let mut levels = mesher::bark_levels(recipe, &skeleton);
     let sway = paint::Sway::new(&skeleton);
     let leaf_anchors = leaf_anchors(&skeleton, &recipe.leaves, &sway);
     let (clusters, crown) = leaves::clusters(recipe, &leaf_anchors);
+    // A leafy tree's bark keeps room for its leaves: a big tree's many
+    // limbs would otherwise take the whole budget and leave it bare.
+    let bark_share = if clusters.is_empty() { 1.0 } else { BARK_SHARE };
+    let mut levels = mesher::bark_levels(recipe, &skeleton, bark_share);
     // The stand-in: its bark, and a few big cards on the crown's shell.
     let mut proxy = mesher::proxy_level(recipe, &skeleton);
     if let (Some(level), Some(detail)) = (&mut proxy, &recipe.mesh.proxy) {

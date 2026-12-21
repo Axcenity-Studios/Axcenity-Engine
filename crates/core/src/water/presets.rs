@@ -1,5 +1,6 @@
 //! One-click looks for water (2026-12-20): a calm lake, a sheltered
-//! harbor, a river, the open ocean and a stormy one, each a set of a
+//! harbor, a river, a coastal sea (2026-12-21), the open ocean and a
+//! stormy one, each a set of a
 //! Terrain's or WaterVolume's water properties (`docs/rendering/water.md`).
 //! The editor's Water section and scripts (`ApplyWaterPreset`) apply the
 //! same ones.
@@ -28,10 +29,17 @@ pub struct WaterPreset {
     /// How fast the water flows along its `WaveDirection`, units a second
     /// (`WaterCurrent`).
     pub current: f64,
+    /// `SwellHeight` and `SwellLength`: the long swell under the waves
+    /// (none on a lake or a river).
+    pub swell_height: f64,
+    pub swell_length: f64,
+    /// How far the swell's way is turned from the wind's (`WaveDirection`),
+    /// degrees: swell comes from a storm elsewhere.
+    pub swell_turn: f64,
 }
 
 /// The presets, in the order the editor shows them.
-pub const WATER_PRESETS: [WaterPreset; 5] = [
+pub const WATER_PRESETS: [WaterPreset; 6] = [
     WaterPreset {
         name: "Calm Lake",
         about: "Still, clear water: low ripples, glassy slicks between the wind's cat's paws",
@@ -42,6 +50,9 @@ pub const WATER_PRESETS: [WaterPreset; 5] = [
         wave_speed: 0.8,
         wave_variation: 0.9,
         current: 0.0,
+        swell_height: 0.0,
+        swell_length: 160.0,
+        swell_turn: 0.0,
     },
     WaterPreset {
         name: "Sheltered Harbor",
@@ -53,6 +64,10 @@ pub const WATER_PRESETS: [WaterPreset; 5] = [
         wave_speed: 0.9,
         wave_variation: 0.85,
         current: 0.0,
+        // What swell gets round the breakwater, low and slow.
+        swell_height: 0.15,
+        swell_length: 120.0,
+        swell_turn: 30.0,
     },
     WaterPreset {
         name: "River",
@@ -64,6 +79,23 @@ pub const WATER_PRESETS: [WaterPreset; 5] = [
         wave_speed: 1.1,
         wave_variation: 0.8,
         current: 3.0,
+        swell_height: 0.0,
+        swell_length: 160.0,
+        swell_turn: 0.0,
+    },
+    WaterPreset {
+        name: "Coastal Sea",
+        about: "Green-blue water near a shore: a long swell rolling in under short wind chop",
+        color: [0.02, 0.1, 0.12],
+        clarity: 5.0,
+        wave_height: 0.3,
+        wave_length: 18.0,
+        wave_speed: 1.0,
+        wave_variation: 0.8,
+        current: 0.0,
+        swell_height: 0.9,
+        swell_length: 150.0,
+        swell_turn: -25.0,
     },
     WaterPreset {
         name: "Open Ocean",
@@ -75,6 +107,9 @@ pub const WATER_PRESETS: [WaterPreset; 5] = [
         wave_speed: 1.0,
         wave_variation: 0.75,
         current: 0.0,
+        swell_height: 1.4,
+        swell_length: 240.0,
+        swell_turn: 20.0,
     },
     WaterPreset {
         name: "Stormy Ocean",
@@ -86,6 +121,9 @@ pub const WATER_PRESETS: [WaterPreset; 5] = [
         wave_speed: 1.1,
         wave_variation: 0.9,
         current: 0.0,
+        swell_height: 2.2,
+        swell_length: 280.0,
+        swell_turn: 15.0,
     },
 ];
 
@@ -117,9 +155,24 @@ impl WaterPreset {
             ("WaveLength", self.wave_length),
             ("WaveSpeed", self.wave_speed),
             ("WaveVariation", self.wave_variation),
+            ("SwellHeight", self.swell_height),
+            ("SwellLength", self.swell_length),
         ] {
             world.set_property(water, name, Value::Number(value))?;
         }
+        let Some(instance) = world.get(water) else {
+            return Ok(());
+        };
+        let wind = instance
+            .property("WaveDirection")
+            .and_then(Value::as_number)
+            .filter(|value| value.is_finite())
+            .unwrap_or(0.0);
+        world.set_property(
+            water,
+            "SwellDirection",
+            Value::Number(wind + self.swell_turn),
+        )?;
         let Some(instance) = world.get(water) else {
             return Ok(());
         };
@@ -167,6 +220,9 @@ mod tests {
             assert_eq!(number("WaveHeight"), Some(preset.wave_height));
             assert_eq!(number("WaveLength"), Some(preset.wave_length));
             assert_eq!(number("WaveVariation"), Some(preset.wave_variation));
+            assert_eq!(number("SwellHeight"), Some(preset.swell_height));
+            // Turned from the wind's way (90°).
+            assert_eq!(number("SwellDirection"), Some(90.0 + preset.swell_turn));
             let current = world
                 .get(volume)
                 .unwrap()

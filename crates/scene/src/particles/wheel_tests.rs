@@ -2,6 +2,7 @@
 //! 2026-12-20).
 
 use axcenity_core::{ClassName, EnumItem, InstanceId, Material, Value, Vector3, World};
+use axcenity_render::glam::Vec3;
 
 use super::wheels::{Thrown, thrown_by};
 use super::{Particles, SurfaceHit};
@@ -264,6 +265,220 @@ fn a_camera_chasing_a_racing_wheel_sees_a_cloud() {
         assert!(
             view > 3.5,
             "at {speed} units a second: {view} (before: {before})"
+        );
+    }
+}
+
+/// A truck's four wheels (radius 1.05, 4.6 apart across, 9.3 along) in
+/// two cars' parts at x = z = 0 on ground of `material` at y = 0, as
+/// [`road`] makes it.
+fn truck_wheels(material: Material) -> (World, Vec<InstanceId>, InstanceId) {
+    let (mut world, first, ground) = road(material, 0.0, 0.0);
+    let chassis = world.create(ClassName::Part).unwrap();
+    world.set_parent(chassis, Some(world.workspace())).unwrap();
+    let mut wheels = vec![first];
+    for _ in 0..3 {
+        let part = world.create(ClassName::Part).unwrap();
+        world.set_parent(part, Some(world.workspace())).unwrap();
+        set(&mut world, part, "CanCollide", Value::Bool(false));
+        let wheel = world.create(ClassName::VehicleWheel).unwrap();
+        world.set_parent(wheel, Some(chassis)).unwrap();
+        set(&mut world, wheel, "WheelPart", Value::Instance(Some(part)));
+        set(&mut world, wheel, "Radius", Value::Number(1.05));
+        wheels.push(part);
+    }
+    (world, wheels, ground)
+}
+
+/// The truck's seated camera on the showcase's PC (C2c_r10): 6.2 units
+/// behind the rear axle's middle, 1 to the right, 8.9 above the ground,
+/// looking 18° down, its view 70° tall and 16:9.
+struct Seat {
+    eye: Vec3,
+    forward: Vec3,
+    right: Vec3,
+    up: Vec3,
+    tan_y: f32,
+    tan_x: f32,
+}
+
+impl Seat {
+    /// Behind a truck driving along +X with its rear axle at `rear_x`.
+    fn behind(rear_x: f32) -> Self {
+        let pitch = -18f32.to_radians();
+        let forward = Vec3::new(pitch.cos(), pitch.sin(), 0.0);
+        let right = Vec3::Z;
+        let tan_y = 35f32.to_radians().tan();
+        Self {
+            eye: Vec3::new(rear_x - 6.2, 8.9, 1.0),
+            forward,
+            right,
+            up: right.cross(forward).normalize(),
+            tan_y,
+            tan_x: tan_y * 16.0 / 9.0,
+        }
+    }
+
+    /// Where `p` is on the screen (-1 to 1 each way), and how far ahead.
+    fn project(&self, p: Vec3) -> Option<(f32, f32, f32)> {
+        let to = p - self.eye;
+        let depth = to.dot(self.forward);
+        (depth > 0.3).then(|| {
+            (
+                to.dot(self.right) / (depth * self.tan_x),
+                to.dot(self.up) / (depth * self.tan_y),
+                depth,
+            )
+        })
+    }
+
+    /// The truck's box (6.9 wide, 4.5 tall, 14.6 long from 2.7 behind
+    /// its rear axle) on the screen, and how far its nearest corner is.
+    fn truck(&self, rear_x: f32) -> ((f32, f32, f32, f32), f32) {
+        let mut rect = (1f32, 1f32, -1f32, -1f32);
+        let mut nearest = f32::MAX;
+        for x in [rear_x - 2.7, rear_x + 11.9] {
+            for y in [0.3, 4.8] {
+                for z in [-3.45, 3.45] {
+                    if let Some((sx, sy, depth)) = self.project(Vec3::new(x, y, z)) {
+                        rect = (
+                            rect.0.min(sx),
+                            rect.1.min(sy),
+                            rect.2.max(sx),
+                            rect.3.max(sy),
+                        );
+                        nearest = nearest.min(depth);
+                    }
+                }
+            }
+        }
+        let rect = (
+            rect.0.max(-1.0),
+            rect.1.max(-1.0),
+            rect.2.min(1.0),
+            rect.3.min(1.0),
+        );
+        (rect, nearest)
+    }
+
+    /// How thick the puffs nearer than `nearer` are over the box
+    /// (`x0`, `y0`, `x1`, `y1`) of the screen: each puff's share of it
+    /// times how solid it is (the smoke picture covers about 0.137 of its
+    /// square), faded near the camera as `sprite.wgsl` does it.
+    fn haze(&self, particles: &Particles, rect: (f32, f32, f32, f32), nearer: f32) -> f32 {
+        let (x0, y0, x1, y1) = rect;
+        let area = ((x1 - x0) * (y1 - y0)).max(1e-6);
+        particles
+            .wheels
+            .sprites()
+            .filter_map(|s| {
+                let (sx, sy, depth) = self.project(s.position)?;
+                if depth > nearer {
+                    return None;
+                }
+                let hy = s.size * 0.5 / (depth * self.tan_y);
+                let hx = s.size * 0.5 / (depth * self.tan_x);
+                let w = ((sx + hx).min(x1) - (sx - hx).max(x0)).max(0.0);
+                let h = ((sy + hy).min(y1) - (sy - hy).max(y0)).max(0.0);
+                let away = (s.position - self.eye).length() / s.size.max(1e-4);
+                let t = ((away - 0.5) / (1.5 - 0.5)).clamp(0.0, 1.0);
+                let near = t * t * (3.0 - 2.0 * t);
+                Some(near * s.opacity * 0.137 * w * h / area)
+            })
+            .sum()
+    }
+}
+
+/// What the seated camera saw of the truck's cloud: every quarter of a
+/// second, whether it was still driving, how thick the cloud beside the
+/// truck was, and how much of the truck showed through.
+fn seated_view(top: f32) -> Vec<(bool, f32, f32)> {
+    let (mut world, wheels, ground) = truck_wheels(Material::Sand);
+    let mut particles = Particles::new();
+    let mut surfaces = move |_: Option<InstanceId>, paths: &[(Vector3, Vector3)]| {
+        paths
+            .iter()
+            .map(|&(from, to)| {
+                (from.y >= 0.0 && to.y <= 0.0).then(|| SurfaceHit {
+                    position: Vector3::new(from.x, 0.0, from.z),
+                    normal: Vector3::new(0.0, 1.0, 0.0),
+                    plant: None,
+                    part: Some(ground),
+                })
+            })
+            .collect()
+    };
+    // 3 s at `top`, braking to a stop in 1 s, 4 s stopped.
+    let (drive, stop, hold) = (3.0f32, 1.0f32, 4.0f32);
+    let mut x = 0.0f32;
+    let mut seen = Vec::new();
+    for frame in 0..((drive + stop + hold) / FRAME) as usize {
+        let t = frame as f32 * FRAME;
+        let speed = if t < drive {
+            top
+        } else {
+            (top * (1.0 - (t - drive) / stop)).max(0.0)
+        };
+        x += speed * FRAME;
+        for (k, &part) in wheels.iter().enumerate() {
+            let along = if k < 2 { 0.0 } else { 9.28 };
+            let side = if k % 2 == 0 { -2.29 } else { 2.29 };
+            let at = Vector3::new(x + along, 1.05, side);
+            set(&mut world, part, "Position", Value::Vector3(at));
+        }
+        particles.update_against(&world, FRAME, &mut surfaces);
+        if frame % 15 == 14 && t > 1.5 {
+            let seat = Seat::behind(x);
+            let (truck, nearest) = seat.truck(x);
+            let share = (truck.2 - truck.0) * (truck.3 - truck.1) / 4.0;
+            let all = seat.haze(&particles, (-1.0, -1.0, 1.0, 1.0), f32::MAX);
+            let on_truck = seat.haze(&particles, truck, f32::MAX);
+            let beside = (all - on_truck * share) / (1.0 - share).max(0.05);
+            let over = seat.haze(&particles, truck, nearest + 3.0);
+            seen.push((t < drive, beside, (-over).exp()));
+        }
+    }
+    seen
+}
+
+/// The PC re-shoot of the dust fix (2026-12-21, C2c_r10): from the seated
+/// camera the cloud was thin while the truck drove, and once it stopped a
+/// solid cloud hid it and the shed for about 3 seconds. That camera is 6
+/// units behind the rear axle and 9 up: the cloud behind the wheels was
+/// under its view while the truck drove, partly over the truck, and all
+/// round it once the truck stopped in it (the truck hidden, under a fifth
+/// of it showing, 3.25 s at 35 and at 49 units a second). Now the cloud is
+/// thrown out wide of the truck, the wake stops with the truck, and puffs
+/// near the camera fade: more cloud beside the truck while it drives, the
+/// truck seen through it, and never hidden once it stops.
+#[test]
+fn the_seated_camera_sees_the_cloud_beside_the_truck_and_the_truck_through_it() {
+    // Before: beside 0.33 and 0.27 on average, the truck at worst 0.19
+    // and 0.23 seen while driving and 0.0 once stopped.
+    for top in [35.0f32, 49.0] {
+        let seen = seated_view(top);
+        let driving: Vec<_> = seen.iter().filter(|s| s.0).collect();
+        let beside = driving.iter().map(|s| s.1).sum::<f32>() / driving.len() as f32;
+        let while_driving = driving.iter().map(|s| s.2).fold(1.0f32, f32::min);
+        let once_stopped = seen
+            .iter()
+            .filter(|s| !s.0)
+            .map(|s| s.2)
+            .fold(1.0f32, f32::min);
+        eprintln!(
+            "at {top}: beside {beside}, the truck seen {while_driving} driving, {once_stopped} stopped"
+        );
+        assert!(
+            beside > 0.4,
+            "at {top} the cloud beside the truck: {beside}"
+        );
+        assert!(
+            while_driving > 0.45,
+            "at {top} the truck seen while driving: {while_driving}"
+        );
+        assert!(
+            once_stopped > 0.4,
+            "at {top} the truck seen once stopped: {once_stopped}"
         );
     }
 }

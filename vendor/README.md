@@ -16,7 +16,7 @@ and `NOTICE` names the three copies.
 ## rapier3d 0.36.1
 
 The release as published on crates.io (`.cargo_vcs_info.json` names its
-upstream commit), with two changes:
+upstream commit), with three changes:
 
 - `src/geometry/narrow_phase/pair_update.rs`: contact recycling (reusing a
   pair's contact points while the pair has barely moved) skipped every pair
@@ -32,6 +32,14 @@ upstream commit), with two changes:
   public (upstream has it private with a "make this public?" note), so a
   VehicleSeat's `BodyRoll` can say how far the car leans in a turn
   (`physics/src/vehicles.rs`).
+- `src/dynamics/ccd/sweeps.rs`: continuous collision stopped a fast body
+  at any pair the contact hook kept, even one whose solver flags have no
+  `COMPUTE_RIGID_IMPULSES` (contacts the solver doesn't push apart). Such a
+  pair is now a pseudo pair, as one with mismatched solver groups is
+  (`pair_hook_pushes`). Axcenity's hook answers that for a truck going
+  through a standing breakable part it breaks (`physics/src/ploughs.rs`);
+  without this, the truck still stopped at each part of a fence for a step
+  (`physics` test `a_truck_goes_through_the_showcase_fence_without_slowing`).
 
 ### Upgrading rapier
 

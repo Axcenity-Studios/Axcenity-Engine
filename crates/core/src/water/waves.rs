@@ -50,7 +50,8 @@ pub fn drawn_cell(stretched: f32, length: f32) -> f32 {
 }
 
 /// How a body of water's waves move: its `WaveHeight`, `WaveLength`,
-/// `WaveSpeed`, `WaveDirection` and `WaveVariation`, kept to what the
+/// `WaveSpeed`, `WaveDirection` and `WaveVariation`, and its swell's
+/// `SwellHeight`, `SwellLength` and `SwellDirection`, kept to what the
 /// renderer draws.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WaveLook {
@@ -64,6 +65,12 @@ pub struct WaveLook {
     pub direction: f32,
     /// 0 to 1: how much they differ from place to place.
     pub variation: f32,
+    /// How high the long swell under them rises, units (0 for none).
+    pub swell_height: f32,
+    /// How long the swell's biggest wave is, units (1 or more).
+    pub swell_length: f32,
+    /// Which way the swell rolls, radians from +X toward +Z.
+    pub swell_direction: f32,
 }
 
 impl Default for WaveLook {
@@ -76,6 +83,9 @@ impl Default for WaveLook {
             speed: 1.0,
             direction: 0.0,
             variation: 0.6,
+            swell_height: 0.0,
+            swell_length: 160.0,
+            swell_direction: 0.0,
         }
     }
 }
@@ -98,38 +108,64 @@ impl WaveLook {
             speed: number("WaveSpeed", defaults.speed).max(0.0),
             direction: number("WaveDirection", 0.0).to_radians(),
             variation: number("WaveVariation", defaults.variation).clamp(0.0, 1.0),
+            swell_height: number("SwellHeight", defaults.swell_height).max(0.0),
+            swell_length: number("SwellLength", defaults.swell_length).max(1.0),
+            swell_direction: number("SwellDirection", 0.0).to_radians(),
         }
     }
 
     /// The most the waves can raise the surface above its rest, with room
     /// to spare: for bounds, so a point under a crest is looked at.
     pub fn reach(&self) -> f32 {
+        // The swell's three heights sum to 1.44 of its biggest.
+        let swell = self.swell_height * 1.44;
         if self.height <= 1e-6 {
-            return 0.0;
+            return swell;
         }
         // The eight corner waves' heights sum to under 3.3 of the biggest;
         // each swings up to 1 + (1.14 + 0.78) × variation (its patches and
         // its region), times a gust of at most 2 and a coupling of at most
         // 1.22.
-        self.height * 3.3 * (1.0 + 1.92 * self.variation) * 2.0 * 1.22
+        self.height * 3.3 * (1.0 + 1.92 * self.variation) * 2.0 * 1.22 + swell
     }
 
     /// The wave's height over world (`x`, `z`) at `time` seconds, above
     /// where the surface rests: the corner whose rest point the waves move
     /// to (`x`, `z`) is found by walking back along their sideways push.
     /// `cell` is the drawn grid's spacing there (0 for none), `calm` how
-    /// much of the waves' height is kept (shallows calm them).
+    /// much of the waves' and swell's height is kept.
     pub fn height_over(&self, x: f32, z: f32, time: f32, cell: f32, calm: f32) -> f32 {
-        if self.height <= 1e-6 || calm <= 0.0 {
+        self.height_calmed(x, z, time, cell, [calm, calm])
+    }
+
+    /// [`height_over`](Self::height_over) over water `depth` units deep,
+    /// which calms the waves ([`shore`](Self::shore)) and the swell
+    /// ([`swell_shore`](Self::swell_shore)) each by its own height, as the
+    /// vertex shader does.
+    pub fn height_over_depth(&self, x: f32, z: f32, time: f32, cell: f32, depth: f32) -> f32 {
+        self.height_calmed(
+            x,
+            z,
+            time,
+            cell,
+            [self.shore(depth), self.swell_shore(depth)],
+        )
+    }
+
+    fn height_calmed(&self, x: f32, z: f32, time: f32, cell: f32, calm: [f32; 2]) -> f32 {
+        if (self.height <= 1e-6 && self.swell_height <= 1e-6) || calm[0].max(calm[1]) <= 0.0 {
             return 0.0;
         }
         let mut rest = [x, z];
         let mut offset = [0.0; 3];
         for _ in 0..6 {
-            offset = waves(rest, time, self, CORNER_WAVES, cell).offset;
-            rest = [x - offset[0] * calm, z - offset[2] * calm];
+            let at = waves(rest, time, self, CORNER_WAVES, cell);
+            offset = std::array::from_fn(|a| {
+                (at.offset[a] - at.swell[a]) * calm[0] + at.swell[a] * calm[1]
+            });
+            rest = [x - offset[0], z - offset[2]];
         }
-        offset[1] * calm
+        offset[1]
     }
 
     /// How much of the waves' height water `depth` units deep keeps
@@ -137,6 +173,14 @@ impl WaveLook {
     /// waves' height down.
     pub fn shore(&self, depth: f32) -> f32 {
         smoothstep(0.0, (self.height * 4.0).max(0.2), depth)
+    }
+
+    /// How much of the swell water `depth` units deep keeps
+    /// (`water_swell_shore`): none at the shore, all from about four times
+    /// its height down. The waves keep their own calm ([`shore`](Self::shore)),
+    /// so a swell doesn't flatten the chop over the shallows.
+    pub fn swell_shore(&self, depth: f32) -> f32 {
+        smoothstep(0.0, (self.swell_height * 4.0).max(0.2), depth)
     }
 }
 
@@ -146,6 +190,8 @@ impl WaveLook {
 pub struct WaveOffset {
     pub offset: [f32; 3],
     pub normal: [f32; 3],
+    /// The swell's share of `offset`: the shore calms it on its own.
+    pub swell: [f32; 3],
 }
 
 /// The first `count` waves at `rest`, `time` seconds in: `water_waves`
@@ -179,10 +225,13 @@ pub fn waves(rest: [f32; 2], time: f32, look: &WaveLook, count: usize, cell: f32
         0.0, 2.51, 4.4, 1.26, 5.65, 3.46, 0.63, 2.83, 1.88, 4.08, 5.03,
     ];
 
+    let (swell_offset, swell_slope) = swell(rest, time, look, cell);
     if look.height <= 1e-6 {
+        let normal = [-swell_slope[0], 1.0 - swell_slope[1], -swell_slope[2]];
         return WaveOffset {
-            offset: [0.0; 3],
-            normal: [0.0, 1.0, 0.0],
+            offset: swell_offset,
+            normal: normalized(normal),
+            swell: swell_offset,
         };
     }
     let count = count.min(CORNER_WAVES);
@@ -258,8 +307,7 @@ pub fn waves(rest: [f32; 2], time: f32, look: &WaveLook, count: usize, cell: f32
         let angle = look.direction + turns[i];
         let direction = [angle.cos(), angle.sin()];
         let wave_length = look.length * lengths[i];
-        let base =
-            look.height * heights[i] * ((wave_length / cell.max(1e-6) - 2.0) * 0.5).clamp(0.0, 1.0);
+        let base = look.height * heights[i] * fade(wave_length, cell);
         let k = 6.283_185_3 / wave_length;
         let speed = (WATER_GRAVITY * k).sqrt() * look.speed;
         let m = [MIXES[i].cos(), MIXES[i].sin()];
@@ -331,11 +379,61 @@ pub fn waves(rest: [f32; 2], time: f32, look: &WaveLook, count: usize, cell: f32
         normal[1] -= pinch * kh * s;
         normal[2] -= slope[1];
     }
-    let length = (normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]).sqrt();
+    for axis in 0..3 {
+        offset[axis] += swell_offset[axis];
+        normal[axis] -= swell_slope[axis];
+    }
     WaveOffset {
         offset,
-        normal: normal.map(|n| n / length.max(1e-12)),
+        normal: normalized(normal),
+        swell: swell_offset,
     }
+}
+
+/// How much of a wave `wave_length` long the corners of a grid `cell`
+/// apart show (`water_fade`, not for pixels): all from four cells, none
+/// from two.
+fn fade(wave_length: f32, cell: f32) -> f32 {
+    ((wave_length / cell.max(1e-6) - 2.0) * 0.5).clamp(0.0, 1.0)
+}
+
+/// The long swell under the waves at `rest` (`water_swell`): its offset,
+/// and the slopes of its height along x and z with its pinch's (y).
+#[allow(clippy::approx_constant)]
+fn swell(rest: [f32; 2], time: f32, look: &WaveLook, cell: f32) -> ([f32; 3], [f32; 3]) {
+    const LENGTHS: [f32; 3] = [1.0, 0.79, 0.61];
+    const HEIGHTS: [f32; 3] = [0.62, 0.48, 0.34];
+    const TURNS: [f32; 3] = [0.0, 0.21, -0.33];
+    const PHASES: [f32; 3] = [0.0, 2.3, 4.1];
+    let mut offset = [0.0f32; 3];
+    let mut slope = [0.0f32; 3];
+    if look.swell_height <= 1e-6 {
+        return (offset, slope);
+    }
+    for i in 0..3 {
+        let angle = look.swell_direction + TURNS[i];
+        let direction = [angle.cos(), angle.sin()];
+        let wave_length = look.swell_length * LENGTHS[i];
+        let height = look.swell_height * HEIGHTS[i] * fade(wave_length, cell);
+        let k = 6.283_185_3 / wave_length;
+        let speed = (WATER_GRAVITY * k).sqrt() * look.speed;
+        let phase =
+            k * (direction[0] * rest[0] + direction[1] * rest[1]) - speed * time + PHASES[i];
+        let pinch = 0.25 / (k * look.swell_height * 1.44).max(1.0);
+        let (s, c) = phase.sin_cos();
+        offset[0] += direction[0] * pinch * height * c;
+        offset[1] += height * s;
+        offset[2] += direction[1] * pinch * height * c;
+        slope[0] += height * c * k * direction[0];
+        slope[1] += pinch * k * height * s;
+        slope[2] += height * c * k * direction[1];
+    }
+    (offset, slope)
+}
+
+fn normalized(v: [f32; 3]) -> [f32; 3] {
+    let length = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+    v.map(|n| n / length.max(1e-12))
 }
 
 /// A number from -1 to 1 for each corner of the noise lattice

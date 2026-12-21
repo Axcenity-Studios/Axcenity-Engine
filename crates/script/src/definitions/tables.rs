@@ -5027,7 +5027,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::WaterVolume,
         Function {
             name: "ApplyWaterPreset",
-            doc: "Gives this water one of the editor's water presets (see GetWaterPresetNames): its WaterColor, WaterClarity, WaveHeight, WaveLength, WaveSpeed and WaveVariation, and a WaterCurrent along its WaveDirection (a River flows; the rest are still). The name ignores case and spaces.",
+            doc: "Gives this water one of the editor's water presets (see GetWaterPresetNames): its WaterColor, WaterClarity, WaveHeight, WaveLength, WaveSpeed and WaveVariation, its SwellHeight and SwellLength with a SwellDirection turned from its WaveDirection (the seas have a swell; a lake and a river none), and a WaterCurrent along its WaveDirection (a River flows; the rest are still). The name ignores case and spaces.",
             params: &[("name", "string")],
             returns: "()",
         },
@@ -5036,7 +5036,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::WaterVolume,
         Function {
             name: "GetWaterPresetNames",
-            doc: "The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Open Ocean and Stormy Ocean.",
+            doc: "The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Coastal Sea, Open Ocean and Stormy Ocean.",
             params: &[],
             returns: "{ string }",
         },
@@ -5045,7 +5045,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Terrain,
         Function {
             name: "ApplyWaterPreset",
-            doc: "Gives this Terrain's water (its flood and painted water) one of the editor's water presets (see GetWaterPresetNames): its WaterColor, WaterClarity, WaveHeight, WaveLength, WaveSpeed and WaveVariation, and a WaterCurrent along its WaveDirection (a River flows; the rest are still). The name ignores case and spaces.",
+            doc: "Gives this Terrain's water (its flood and painted water) one of the editor's water presets (see GetWaterPresetNames): its WaterColor, WaterClarity, WaveHeight, WaveLength, WaveSpeed and WaveVariation, its SwellHeight and SwellLength with a SwellDirection turned from its WaveDirection (the seas have a swell; a lake and a river none), and a WaterCurrent along its WaveDirection (a River flows; the rest are still). The name ignores case and spaces.",
             params: &[("name", "string")],
             returns: "()",
         },
@@ -5054,7 +5054,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Terrain,
         Function {
             name: "GetWaterPresetNames",
-            doc: "The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Open Ocean and Stormy Ocean.",
+            doc: "The names ApplyWaterPreset takes: Calm Lake, Sheltered Harbor, River, Coastal Sea, Open Ocean and Stormy Ocean.",
             params: &[],
             returns: "{ string }",
         },

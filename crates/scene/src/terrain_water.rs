@@ -70,6 +70,9 @@ pub(crate) fn water_look(instance: &Instance) -> Water {
         wave_speed: number("WaveSpeed", defaults.wave_speed).max(0.0),
         wave_direction: number("WaveDirection", defaults.wave_direction),
         wave_variation: number("WaveVariation", defaults.wave_variation).clamp(0.0, 1.0),
+        swell_height: number("SwellHeight", defaults.swell_height).max(0.0),
+        swell_length: number("SwellLength", defaults.swell_length).max(1.0),
+        swell_direction: number("SwellDirection", defaults.swell_direction),
         // Its flow carries its ripples.
         current: instance
             .property("WaterCurrent")

@@ -368,7 +368,9 @@ impl TreeRecipe {
     /// Makes the whole tree `height` units tall, keeping its shape: the
     /// trunk's length, thickness, flare, buttresses and wander all scale
     /// together, and so do the limbs, as they're shares of the trunk.
-    /// Leaves keep their size, as a big tree's leaves are a small one's.
+    /// Leaves grow only by the square root of it: a real big tree has many
+    /// more leaves of the same size, more than its triangles allow, so a
+    /// little bigger ones keep its crown about as full.
     pub fn set_height(&mut self, height: f32) {
         let height = height.clamp(HEIGHT_RANGE.0, HEIGHT_RANGE.1);
         let scale = height / self.trunk.length.max(0.01);
@@ -398,6 +400,7 @@ impl TreeRecipe {
         // with it, as many along each limb.
         self.growth.twig_length *= scale;
         self.growth.twigs /= scale;
+        self.leaves.size *= scale.sqrt();
         self.bark.uv_tile = self.bark.uv_tile.map(|tile| tile * scale.sqrt());
     }
 }
