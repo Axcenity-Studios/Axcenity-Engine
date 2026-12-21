@@ -394,7 +394,7 @@ fn waves_of(instance: &Instance, physics: &WaterPhysics) -> Option<WaveLook> {
     physics
         .waves
         .then(|| WaveLook::of(instance))
-        .filter(|look| look.height > 1e-6)
+        .filter(|look| look.height > 1e-6 || look.swell_height > 1e-6)
 }
 
 fn priority_of(instance: &Instance) -> f64 {
