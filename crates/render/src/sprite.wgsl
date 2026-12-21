@@ -20,6 +20,8 @@ struct Sprites {
 // (NEAR_FADE_TO) to none left at NEAR_FADE_FROM.
 const NEAR_FADE_FROM: f32 = 0.5;
 const NEAR_FADE_TO: f32 = 1.5;
+// A texel less solid than this is left out (under half a step of 8 bits).
+const EMPTY_TEXEL: f32 = 0.002;
 
 // Box `i` of the sprites' copy of the dust, for fog.wgsl.
 fn fog_dust(i: u32) -> DustBox {
@@ -51,6 +53,10 @@ struct VertexOut {
     @location(1) color: vec4<f32>,
     @location(2) emission: f32,
     @location(3) world: vec3<f32>,
+    // The fog on the way to it, as `fogged` gives it: what it keeps of
+    // the sprite's light, and the fog's own light added.
+    @location(4) fog_keep: vec3<f32>,
+    @location(5) fog_light: vec3<f32>,
 };
 
 @vertex
@@ -94,19 +100,34 @@ fn vs_main(@builtin(vertex_index) index: u32, sprite: SpriteIn) -> VertexOut {
     out.color = vec4<f32>(sprite.color.rgb * lit, sprite.color.a) * near;
     out.emission = sprite.params.y - 2.0 * steps;
     out.world = world;
+    // The fog is a light kept and a light added (`fogged` is
+    // `color * keep + light` for each color), worked out at the corners:
+    // across one sprite it hardly changes. Until 2026-12-21 it was worked
+    // out twice for every pixel of every sprite, and a truck's dust cloud
+    // (2,400 puffs, a hundred screens of them over each other once it
+    // stopped in it) took the showcase's frame rate from 60 to 31.
+    out.fog_light = fogged(sprites.fog, sprites.eye.xyz, world, vec3<f32>(0.0));
+    out.fog_keep = fogged(sprites.fog, sprites.eye.xyz, world, vec3<f32>(1.0)) - out.fog_light;
+    // One faded away (or with no opacity) draws nothing: no pixels at all.
+    if out.color.a <= 0.0 {
+        out.clip = vec4<f32>(2.0, 2.0, 2.0, 1.0);
+    }
     return out;
 }
 
 @fragment
 fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     let texel = textureSample(sprite_texture, sprite_sampler, in.uv);
+    // Where the picture is empty (most of a puff of smoke's square) it
+    // adds nothing and hides nothing.
+    if texel.a < EMPTY_TEXEL {
+        discard;
+    }
     // Premultiplied: the color already carries the sprite's opacity.
     let rgb = texel.rgb * in.color.rgb * texel.a;
     let alpha = texel.a * in.color.a;
     let covers = alpha * (1.0 - in.emission);
     // Fogged like a surface, premultiplied: the fog's light goes only where
     // the sprite hides what's behind it, which had its own.
-    let fogged_rgb = fogged(sprites.fog, sprites.eye.xyz, in.world, rgb);
-    let through = fogged(sprites.fog, sprites.eye.xyz, in.world, vec3<f32>(0.0));
-    return vec4<f32>(fogged_rgb - through * (1.0 - covers), covers);
+    return vec4<f32>(rgb * in.fog_keep + in.fog_light * covers, covers);
 }
