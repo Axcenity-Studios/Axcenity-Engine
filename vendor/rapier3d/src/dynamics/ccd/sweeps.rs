@@ -49,12 +49,15 @@ fn tier_allows(rb1: &RigidBody, rb2: Option<&RigidBody>, co2: &Collider) -> bool
     }
 }
 
-/// Returns `true` if the user's `filter_contact_pair` hook rejected this pair. Mirrors the
-/// narrow-phase filter in `NarrowPhase::compute_contacts` so CCD respects the same user-level
-/// filtering (issue #754).
+/// Returns `None` if the user's `filter_contact_pair` hook rejected this pair, else whether
+/// its contacts push (the hook's flags have `COMPUTE_RIGID_IMPULSES`; `true` with no hook).
+/// Mirrors the narrow-phase filter in `NarrowPhase::compute_contacts` so CCD respects the
+/// same user-level filtering (issue #754).
+///
+/// AXCENITY PATCH (vendor/README.md): upstream returns only whether the pair was rejected.
 #[inline]
 #[allow(clippy::too_many_arguments)]
-fn pair_filtered_out_by_hooks(
+fn pair_hook_pushes(
     hooks: &dyn PhysicsHooks,
     bodies: &RigidBodySet,
     colliders: &ColliderSet,
@@ -64,10 +67,10 @@ fn pair_filtered_out_by_hooks(
     ch2: ColliderHandle,
     bh1: RigidBodyHandle,
     bh2: Option<RigidBodyHandle>,
-) -> bool {
+) -> Option<bool> {
     let active_hooks = co1.flags.active_hooks | co2.flags.active_hooks;
     if !active_hooks.contains(ActiveHooks::FILTER_CONTACT_PAIRS) {
-        return false;
+        return Some(true);
     }
     let context = PairFilterContext {
         bodies,
@@ -77,7 +80,9 @@ fn pair_filtered_out_by_hooks(
         collider1: ch1,
         collider2: ch2,
     };
-    hooks.filter_contact_pair(&context).is_none()
+    hooks
+        .filter_contact_pair(&context)
+        .map(|flags| flags.contains(crate::geometry::SolverFlags::COMPUTE_RIGID_IMPULSES))
 }
 
 /// Is this shape one of the composite shapes handled by
@@ -601,9 +606,17 @@ pub(super) fn sweep_fast_body(
             if is_pseudo && pseudo_mode == PseudoHitMode::Ignore {
                 return;
             }
-            if pair_filtered_out_by_hooks(
+            let Some(pushes) = pair_hook_pushes(
                 hooks, bodies, colliders, co1, co2, *ch1, ch2, handle, bh2,
-            ) {
+            ) else {
+                return;
+            };
+            // AXCENITY PATCH (vendor/README.md): a pair the hook keeps but
+            // gives no impulses (no `COMPUTE_RIGID_IMPULSES`) doesn't push
+            // in the solver, so it doesn't stop the body here either: it
+            // is a pseudo pair, like mismatched solver groups.
+            let is_pseudo = is_pseudo || !pushes;
+            if is_pseudo && pseudo_mode == PseudoHitMode::Ignore {
                 return;
             }
             if let Some(hit_fraction) = cast_collider_pair(

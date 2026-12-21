@@ -647,3 +647,173 @@ fn a_truck_goes_through_a_breakable_picket_fence() {
     }
 }
 
+/// The showcase's PC re-shoot (2026-12-21): a support struck past
+/// `Strength` holds nothing up, but that was only looked at when a link
+/// broke, so one whose links had gone already stayed put however hard it
+/// was hit (the end of a fence's bottom rail, alone after the truck's
+/// first hit, stopped the truck dead). A picket's foot, left alone by a
+/// light hit above it, is knocked loose by a hard one.
+#[test]
+fn a_support_left_alone_is_knocked_loose_by_a_hard_hit() {
+    let (mut world, mut physics, fracture) = picket("lone-support");
+    run(&mut physics, &mut world, 0.1);
+    // Light: breaks the links above the foot, under `Strength`.
+    assert!(physics.damage(&mut world, fracture, v(0.0, 2.0, 0.0), 60.0));
+    run(&mut physics, &mut world, 0.1);
+    let state = &physics.progressive[&fracture];
+    let foot = state
+        .supports()
+        .iter()
+        .position(|&support| support)
+        .expect("the picket stands on its foot");
+    assert!(
+        state.damage()[foot] < 200.0,
+        "the light hit left the foot under Strength: {}",
+        state.damage()[foot]
+    );
+    let foot = pieces(&physics, fracture)[foot].unwrap();
+    assert!(
+        anchored(&world, foot),
+        "the foot stands after the light hit"
+    );
+    let low = vector(&world, foot, "Position");
+    // Hard: past `Strength` at the foot.
+    assert!(physics.damage(&mut world, fracture, to_vector3(low), 400.0));
+    assert!(
+        !anchored(&world, foot),
+        "the hard hit knocks the foot loose"
+    );
+}
+
+/// The fence of the showcase's Desert Homestead shoot (the video's shoot
+/// script lays it out on the terrain like this): four posts 3 units
+/// apart, two rails and 13 pickets, every part WoodPlanks in 4 pieces as
+/// Make Breakable leaves it, on an anchored floor whose top is at -0.6.
+fn shoot_fence(name: &str) -> (World, Physics, Vec<InstanceId>) {
+    let folder = project(name);
+    let mut world = World::new();
+    let floor = part(
+        &mut world,
+        "Floor",
+        v(24.0, -1.1, 30.0),
+        v(120.0, 1.0, 120.0),
+    );
+    set(&mut world, floor, "Anchored", Value::Bool(true));
+    let mut rows = vec![
+        ("Post", v(18.0, 0.934, 37.0), v(0.4, 3.2, 0.4)),
+        ("Post", v(21.0, 0.813, 37.0), v(0.4, 3.2, 0.4)),
+        ("Post", v(24.0, 0.999, 37.0), v(0.4, 3.2, 0.4)),
+        ("Post", v(27.0, 0.95, 37.0), v(0.4, 3.2, 0.4)),
+        ("Rail", v(22.5, 0.549, 37.0), v(9.4, 0.3, 0.15)),
+        ("Rail", v(22.5, 1.849, 37.0), v(9.4, 0.3, 0.15)),
+    ];
+    let heights = [
+        0.834, 0.824, 0.747, 0.717, 0.728, 0.795, 0.849, 0.886, 0.899, 0.882, 0.851, 0.814, 0.84,
+    ];
+    for (k, y) in heights.into_iter().enumerate() {
+        let x = 18.35 + 0.7 * k as f32;
+        rows.push(("Picket", v(x, y, 37.12), v(0.45, 2.9, 0.1)));
+    }
+    let assets = Assets::new(&folder);
+    let mut fractures = Vec::new();
+    for (seed, (name, at, size)) in rows.into_iter().enumerate() {
+        let id = part(&mut world, name, at, size);
+        set(&mut world, id, "Anchored", Value::Bool(true));
+        let material = axcenity_core::Material::WoodPlanks;
+        set(&mut world, id, "Material", Value::Material(material));
+        let fracture = world.create(ClassName::Fracture).unwrap();
+        for (property, value) in axcenity_core::breakable::properties(
+            material,
+            v(size.x, size.y, size.z),
+            None,
+            seed as u32 + 1,
+        ) {
+            set(&mut world, fracture, property, value);
+        }
+        set(&mut world, fracture, "Pieces", Value::Number(4.0));
+        world.set_parent(fracture, Some(id)).unwrap();
+        let path = axcenity_mesh_edit::generate(&world, &assets, &folder, fracture).unwrap();
+        set(&mut world, fracture, "PiecesId", Value::String(path));
+        fractures.push(fracture);
+    }
+    (world, Physics::with_assets(assets), fractures)
+}
+
+/// The showcase's PC re-shoot (2026-12-21): the truck still stopped at
+/// that fence, at 49 and at 35 units a second. Two faults:
+/// - A support struck past `Strength` holds nothing up, but that was only
+///   looked at when a link broke: one whose links had all gone already
+///   stayed put however hard it was hit, and the end of the bottom rail,
+///   alone after the first hit, stopped the truck dead.
+/// - Each standing part the truck broke stopped it in the step it hit it,
+///   before the hit after the step let it go, and its speed was given back
+///   but not the way it would have gone: it crept through the fence's
+///   parts one a step, a quarter of a second at 49 units a second.
+///
+/// A block the truck's size and weight goes through it at both speeds as
+/// if it were hardly there.
+#[test]
+fn a_truck_goes_through_the_showcase_fence_without_slowing() {
+    for speed in [49.0f32, 35.0] {
+        let (mut world, mut physics, fractures) = shoot_fence(&format!("shoot-fence-{speed}"));
+        // Its wheels roll: nothing under it to drag, so no gravity.
+        let workspace = world.workspace();
+        set(&mut world, workspace, "Gravity", Value::Number(0.0));
+        let start = 20.0;
+        let truck = part(&mut world, "Truck", v(24.17, 2.5, start), v(6.9, 4.5, 14.6));
+        set(
+            &mut world,
+            truck,
+            "AssemblyLinearVelocity",
+            Value::Vector3(v(0.0, 0.0, speed)),
+        );
+        let seconds = 0.8;
+        run(&mut physics, &mut world, seconds);
+        let at = vector(&world, truck, "Position");
+        let on = vector(&world, truck, "AssemblyLinearVelocity");
+        let travelled = at.z - start;
+        let broken = physics.take_shattered().len();
+        eprintln!(
+            "at {speed}: travelled {travelled} in {seconds} s, going {on:?}, {broken} parts broken"
+        );
+        assert!(
+            broken >= fractures.len() / 2,
+            "at {speed} it broke through: {broken} of {} parts",
+            fractures.len()
+        );
+        assert!(
+            travelled > 0.97 * speed * seconds as f32,
+            "at {speed} it went on without stopping: {travelled} units in {seconds} s"
+        );
+        assert!(on.z > 0.9 * speed, "at {speed} it keeps its speed: {on:?}");
+        assert!(on.x.abs() < 2.0, "at {speed} it keeps its way: {on:?}");
+        // Nothing it went through still stands in its way: it broke
+        // through, it didn't pass through.
+        let in_the_way = |id: InstanceId| {
+            let middle = vector(&world, id, "Position");
+            anchored(&world, id)
+                && (middle.x - 24.17).abs() < 3.2
+                && middle.y > 0.35
+                && middle.y < 4.6
+        };
+        let standing: Vec<InstanceId> = fractures
+            .iter()
+            .flat_map(|&fracture| match physics.progressive.get(&fracture) {
+                Some(state) if state.is_split() => {
+                    state.piece_ids().into_iter().flatten().collect()
+                }
+                _ => world
+                    .get(fracture)
+                    .and_then(|f| f.parent())
+                    .into_iter()
+                    .collect::<Vec<_>>(),
+            })
+            .filter(|&id| world.contains(id) && in_the_way(id))
+            .collect();
+        assert!(
+            standing.is_empty(),
+            "at {speed} nothing it went through stands: {} still in its way",
+            standing.len()
+        );
+    }
+}

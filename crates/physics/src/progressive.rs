@@ -58,6 +58,12 @@ struct Settings {
     load: f32,
 }
 
+/// A Progressive Fracture's `Strength`: the damage that knocks a piece
+/// loose.
+pub(crate) fn strength_of(world: &World, fracture: InstanceId) -> f32 {
+    Settings::of(world, fracture).strength
+}
+
 impl Settings {
     fn of(world: &World, fracture: InstanceId) -> Self {
         let number = |name, default: f64| {
@@ -397,6 +403,19 @@ impl Progressive {
             }
         }
         let mut broke = false;
+        // A support struck past `Strength` holds nothing up (`settle`).
+        // Until 2026-12-21 that was only looked at when a link broke, so a
+        // support whose links had gone already stayed put however hard it
+        // was hit: the end of a fence's bottom rail, alone after the
+        // truck's first hit, stopped it dead at 49 units a second (the
+        // showcase's PC re-shoot).
+        for (index, support) in self.supports.iter_mut().enumerate() {
+            if *support && centers[index].is_some() && self.damage[index] >= self.settings.strength
+            {
+                *support = false;
+                broke = true;
+            }
+        }
         for (index, link) in self.graph.links.iter().enumerate() {
             if !self.alive[index] {
                 continue;

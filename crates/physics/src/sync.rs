@@ -533,6 +533,8 @@ impl Physics {
                 }
             }
         }
+        // What a truck goes through rather than stops at.
+        self.sync_ploughs(world);
         // Fractures with a LoadStrength, and the parts that carry them (D1).
         self.sync_carriers(world);
     }
