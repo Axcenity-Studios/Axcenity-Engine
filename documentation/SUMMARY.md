@@ -27,6 +27,7 @@
 ## Learn: Bringing it to life
 
 * [Physics and collisions](learn/physics.md)
+* [Vehicles](learn/vehicles.md)
 * [Animation](learn/animation.md)
 * [Audio and spatial sound](learn/audio.md)
 * [UI for your game](learn/ui.md)

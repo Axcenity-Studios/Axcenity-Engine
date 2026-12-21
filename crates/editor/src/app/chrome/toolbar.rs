@@ -87,6 +87,9 @@ impl EditorApp {
         if clicks.weld {
             self.weld_selected();
         }
+        if let Some(id) = clicks.make_drivable {
+            self.make_drivable(id);
+        }
         if let Some(action) = clicks.solid {
             self.solid_action(action);
         }
@@ -847,15 +850,43 @@ impl EditorApp {
                         playing,
                         &mut clicks.insert,
                     );
-                    insert_menu(
-                        ui,
-                        (icons::CAR, "Vehicle"),
-                        "Insert a ready-to-drive car, a Vehicle Seat and Wheels to build one, or a \
-                     Spline and a Spline Follower that carries a part along it.",
-                        &[&Insertable::VEHICLES, &Insertable::SPLINES],
-                        playing,
-                        &mut clicks.insert,
-                    );
+                    let vehicle_btn = ui
+                        .add_enabled(!playing, RibbonButton::new(icons::CAR, "Vehicle").dropdown())
+                        .on_hover_text(
+                            "Insert a ready-to-drive car, turn a selected car Model into a drivable \
+                             vehicle, add a Vehicle Seat and Wheels, or insert a Spline.",
+                        )
+                        .on_disabled_hover_text("Press Stop to edit.");
+                    let drivable_target = self
+                        .selected
+                        .filter(|&id| crate::explorer::can_make_drivable(&self.world, id));
+                    egui::Popup::menu(&vehicle_btn).show(|ui| {
+                        let make_btn = ui
+                            .add_enabled(
+                                drivable_target.is_some(),
+                                egui::Button::new("Make Selected Model Drivable"),
+                            )
+                            .on_hover_text(
+                                "Turns the selected car or truck Model (with separate Wheel parts \
+                                 such as Wheel_FL, Wheel_FR, Wheel_RL, Wheel_RR) into a ready-to-drive \
+                                 vehicle in one undo step.",
+                            )
+                            .on_disabled_hover_text(
+                                "Select a Model (without a VehicleSeat yet) in the Explorer first.",
+                            );
+                        if make_btn.clicked()
+                            && let Some(id) = drivable_target
+                        {
+                            clicks.make_drivable = Some(id);
+                            ui.close();
+                        }
+                        ui.separator();
+                        insert_items(
+                            ui,
+                            &[&Insertable::VEHICLES, &Insertable::SPLINES],
+                            &mut clicks.insert,
+                        );
+                    });
                     self.nature_menu(ui, playing, &mut clicks.insert);
                     let studios_open = [Pane::Animation, Pane::Sequencer, Pane::CharacterStudio]
                         .into_iter()
