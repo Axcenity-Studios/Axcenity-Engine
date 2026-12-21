@@ -440,3 +440,22 @@ fn loose_texture_maps_offer_organize_and_each_set_is_one_tile_after() {
     draw(&mut browser, "assets-panel-organized.png");
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn scattering_takes_models_and_props_but_not_the_block_tree() {
+    let entry = |kind, path: &str| AssetEntry {
+        kind,
+        path: path.into(),
+        name: path.into(),
+    };
+    let tree = entry(AssetKind::Prop, "Tree");
+    let crate_prop = entry(AssetKind::Prop, "Crate");
+    let grown = entry(AssetKind::Model, "assets/trees/Oak.glb");
+    for picking in [
+        Picking::Scatter(Vec::new()),
+        Picking::ScatterModels(Vec::new()),
+    ] {
+        assert!(!picking.takes(&tree), "the ball-on-a-stick tree");
+        assert!(picking.takes(&crate_prop) && picking.takes(&grown));
+    }
+}

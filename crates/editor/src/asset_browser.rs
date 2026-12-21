@@ -158,9 +158,8 @@ impl Picking {
     /// Whether a click on `entry` picks it.
     fn takes(&self, entry: &AssetEntry) -> bool {
         match self {
-            Picking::Scatter(_) => matches!(entry.kind, AssetKind::Prop | AssetKind::Model),
+            Picking::Scatter(_) | Picking::ScatterModels(_) => scatters(entry),
             Picking::SplineModels(_) => entry.kind == AssetKind::Model,
-            Picking::ScatterModels(_) => matches!(entry.kind, AssetKind::Prop | AssetKind::Model),
             Picking::ScatterDecals(_) => {
                 matches!(entry.kind, AssetKind::Image | AssetKind::Texture)
             }
@@ -197,6 +196,19 @@ impl Picking {
                 "Click to add this picture to the scatter palette's decals."
             }
         }
+    }
+}
+
+/// Whether the Scatter pane and scatter rules take `entry`: a model or a
+/// prop, but not the built-in block Tree prop (a ball on a stick next to
+/// Tree Studio's grown trees, which are models in `assets/trees/`).
+fn scatters(entry: &AssetEntry) -> bool {
+    match entry.kind {
+        AssetKind::Model => true,
+        AssetKind::Prop => {
+            entry.foliage_source() != Some(FoliageSource::Prop(axcenity_core::FoliageProp::Tree))
+        }
+        _ => false,
     }
 }
 

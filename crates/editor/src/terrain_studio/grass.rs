@@ -136,6 +136,64 @@ pub const GRASS_PRESETS: [GrassPreset; 7] = [
     },
 ];
 
+/// The flowering meadow, for the Meadow biome.
+pub const WILDFLOWERS: GrassPreset = GRASS_PRESETS[5];
+
+/// The grass a forest's floor gets with its trees and bushes (the Forest
+/// rules and the Lowland Forest biome): thinner, patchier and drier than a
+/// meadow, with weeds and dead brush.
+pub const FOREST_GRASS: GrassPreset = GrassPreset {
+    name: "Forest Grass",
+    hint: "Patchy, half-shaded grass with weeds, ferny docks and dead brush between the trees",
+    numbers: &[
+        ("BladeHeight", 1.1),
+        ("Density", 7.0),
+        ("Clumping", 0.65),
+        ("ClumpSize", 5.0),
+        ("Dryness", 0.25),
+        ("ColorVariation", 0.6),
+        ("Weeds", 0.14),
+        ("Flowers", 0.02),
+        ("SeedHeads", 0.03),
+        ("DeadBrush", 0.12),
+    ],
+    colors: &[],
+};
+
+/// Short, wiry turf above the trees (the Alpine biome).
+pub const ALPINE_GRASS: GrassPreset = GrassPreset {
+    name: "Alpine Grass",
+    hint: "Short, wiry turf with a few mountain flowers",
+    numbers: &[
+        ("BladeHeight", 0.6),
+        ("Density", 14.0),
+        ("Clumping", 0.5),
+        ("Dryness", 0.3),
+        ("Flowers", 0.05),
+        ("SeedHeads", 0.02),
+        ("Weeds", 0.04),
+        ("DeadBrush", 0.02),
+        ("MaxSlope", 45.0),
+    ],
+    colors: &[("FlowerColor", [0.42, 0.42, 0.78])],
+};
+
+/// Low, sparse, frost-browned tussocks (the Tundra world).
+pub const TUNDRA_GRASS: GrassPreset = GrassPreset {
+    name: "Tundra Grass",
+    hint: "Low, sparse tussocks, browned by frost",
+    numbers: &[
+        ("BladeHeight", 0.45),
+        ("Density", 6.0),
+        ("Clumping", 0.7),
+        ("Dryness", 0.55),
+        ("DeadBrush", 0.08),
+        ("Weeds", 0.02),
+        ("Flowers", 0.0),
+    ],
+    colors: &[("TipColor", [0.5, 0.48, 0.3])],
+};
+
 /// The terrain's painted grass types: each GrassLayer with a `PaintSlot`,
 /// in order, with its slot (0-based).
 pub fn painted_grass(world: &World, terrain: InstanceId) -> Vec<(InstanceId, usize)> {

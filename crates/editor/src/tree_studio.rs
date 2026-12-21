@@ -185,6 +185,9 @@ pub struct TreeStudio {
     pub error: Option<String>,
     /// The recipe before the edit going on now (a drag), for its undo step.
     edit_start: Option<TreeRecipe>,
+    /// Whether a setting is being dragged: the tree is grown when it's let
+    /// go ([`needs_growing`](Self::needs_growing)).
+    dragging: bool,
     /// Which branch level's settings are shown.
     level: usize,
     /// The name typed for Save As, while it's open.
@@ -258,11 +261,27 @@ impl TreeStudio {
     }
 
     /// Whether the open recipe should be grown again: it differs from
-    /// what's shown and isn't being grown.
+    /// what's shown, isn't being grown, and no setting is being dragged.
+    ///
+    /// Not while a slider is dragged: a grown tree is grown afresh from its
+    /// buds, so each small step of a drag is a different tree, and growing
+    /// one every few frames made the preview flicker from tree to tree
+    /// (showcase draft 6, the Oak's Crown width). Let go, it grows once.
     pub fn needs_growing(&self) -> Option<&TreeRecipe> {
         let recipe = &self.document.as_ref()?.recipe;
         let growing = self.job.as_ref().map(|(recipe, _)| recipe);
-        (self.shown.as_ref() != Some(recipe) && growing.is_none()).then_some(recipe)
+        (self.shown.as_ref() != Some(recipe) && growing.is_none() && !self.dragging)
+            .then_some(recipe)
+    }
+
+    /// Whether the open recipe was changed by a drag that's still going on,
+    /// so the tree shown is the one from before it.
+    pub fn waiting_for_drag(&self) -> bool {
+        self.dragging
+            && self
+                .document
+                .as_ref()
+                .is_some_and(|document| self.shown.as_ref() != Some(&document.recipe))
     }
 
     /// Starts growing `recipe`, the work done by `grow` on another thread.
@@ -378,8 +397,14 @@ impl TreeStudio {
             self.edit_start = Some(before);
             document.redo.clear();
         }
-        let busy = ui.input(|input| input.pointer.any_down())
-            || ui.ctx().memory(|memory| memory.focused().is_some());
+        let held = ui.input(|input| input.pointer.any_down());
+        let was_dragging = self.dragging;
+        self.dragging = held && self.edit_start.is_some();
+        if was_dragging && !self.dragging {
+            // Another frame, for the app to start growing it.
+            ui.ctx().request_repaint();
+        }
+        let busy = held || ui.ctx().memory(|memory| memory.focused().is_some());
         if !busy
             && let Some(start) = self.edit_start.take()
             && start != document.recipe
@@ -552,7 +577,9 @@ impl TreeStudio {
                     text.push_str(&format!(" (farther: {})", copies.join(", ")));
                 }
                 text.push_str(&format!(" · grown in {} ms", stats.millis));
-                if self.growing() {
+                if self.waiting_for_drag() {
+                    text.push_str(" · let go to grow it");
+                } else if self.growing() {
                     text.push_str(" · growing…");
                 }
                 egui::RichText::new(text).color(palette.text_weak)
@@ -1937,5 +1964,64 @@ mod tests {
         assert!(!studio.unsaved());
         assert!(studio.redo() && studio.redo() && !studio.redo());
         assert!(!studio.document.as_ref().unwrap().recipe.leaves.enabled);
+    }
+
+    #[test]
+    fn a_dragged_setting_grows_the_tree_once_when_its_let_go() {
+        let mut studio = TreeStudio::default();
+        let recipe = TreeRecipe::preset(Preset::Oak);
+        studio.open(TreeDocument::new(
+            "assets/trees/Oak.axtree".to_owned(),
+            recipe.clone(),
+        ));
+        studio.shown = Some(recipe);
+        assert!(
+            studio.needs_growing().is_none(),
+            "the tree shown is the recipe's"
+        );
+        let ctx = theme::test_context();
+        let at = egui::pos2(40.0, 40.0);
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let frame = |studio: &mut TreeStudio, events: Vec<egui::Event>, widen: f32| {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            theme::run(&ctx, input, |ui| {
+                let before = studio.document.as_ref().map(|d| d.recipe.clone());
+                if let Some(document) = &mut studio.document {
+                    document.recipe.growth.crown_width += widen;
+                }
+                studio.note_edit(ui, before);
+            });
+        };
+        // Pressed, and dragged over a few frames: the crown widens, but no
+        // tree is grown for each step of the drag.
+        frame(
+            &mut studio,
+            vec![egui::Event::PointerMoved(at), button(true)],
+            0.02,
+        );
+        for _ in 0..3 {
+            frame(&mut studio, Vec::new(), 0.02);
+            assert!(studio.waiting_for_drag());
+            assert!(studio.needs_growing().is_none(), "grown mid-drag");
+        }
+        // Let go: grown once, from where the drag ended, one undo step.
+        frame(&mut studio, vec![button(false)], 0.0);
+        frame(&mut studio, Vec::new(), 0.0);
+        assert!(!studio.waiting_for_drag());
+        let grow = studio.needs_growing().expect("grown when let go").clone();
+        assert!(
+            (grow.growth.crown_width - TreeRecipe::preset(Preset::Oak).growth.crown_width - 0.08)
+                .abs()
+                < 1e-4
+        );
+        assert!(studio.undo() && !studio.undo());
     }
 }

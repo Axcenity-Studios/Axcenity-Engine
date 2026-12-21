@@ -45,7 +45,7 @@ fn a_biome_preset_brings_its_ground_layer_and_rules_as_one_step() {
     assert_eq!(app.selected, Some(biome));
     assert!(layer_names(&app, terrain).contains(&"Forest Floor".to_owned()));
     let rules = scatter_rules(&app.world, terrain);
-    assert_eq!(rules.len(), 3);
+    assert_eq!(rules.len(), 2);
     for &rule in &rules {
         let rule = app.world.get(rule).unwrap();
         assert_eq!(rule.parent(), Some(biome), "inside the biome");
@@ -53,13 +53,26 @@ fn a_biome_preset_brings_its_ground_layer_and_rules_as_one_step() {
         assert_eq!(rule.property("MaxHeight"), Some(&Value::Number(10000.0)));
         assert_eq!(terrain_of(&app.world, rules[0]), Some(terrain));
     }
+    // Its grass grows on its ground, in the terrain (grass is a
+    // GrassLayer, not cards a rule places).
+    let grass = crate::terrain_studio::grass::grass_layers(&app.world, terrain);
+    assert_eq!(grass.len(), 1);
+    assert_eq!(
+        app.world.get(grass[0]).unwrap().property("Layer"),
+        Some(&Value::String("Forest Floor".into()))
+    );
     assert_eq!(app.history.undo_label(), Some("Add Lowland Forest Biome"));
 
-    // Lowland and meadow split the flat ground by moisture: rules place.
+    // Lowland and meadow split the flat ground by moisture: the forest's
+    // rules place, the meadow is grass and flowers only.
     app.terrain_action(TerrainAction::AddBiome(MEADOW));
     app.generate_frame();
     let placed = app.world.terrain(terrain).unwrap().generated_count();
-    assert!(placed > 100, "{placed} placed");
+    assert!(placed > 10, "{placed} placed");
+    assert_eq!(
+        crate::terrain_studio::grass::grass_layers(&app.world, terrain).len(),
+        2
+    );
 
     // A second forest reuses the Forest Floor layer.
     let layers = layer_names(&app, terrain).len();
@@ -83,17 +96,19 @@ fn a_rule_added_with_a_biome_selected_goes_inside_it() {
         crate::terrain_studio::biomes::EMPTY_BIOME,
     ));
     let biome = biomes(&app.world, terrain)[0];
-    let flowers = vec![crate::terrain_studio::scatter::MEADOW_FLOWERS];
+    let flowers = vec![crate::terrain_studio::scatter::BOULDERS];
     app.terrain_action(TerrainAction::AddScatterRules(
         flowers.clone(),
-        "Add Meadow Flowers".into(),
+        None,
+        "Add Boulders".into(),
     ));
     let inside = app.selected.unwrap();
     assert_eq!(app.world.get(inside).unwrap().parent(), Some(biome));
     // With the rule inside it selected, the next one goes in too.
     app.terrain_action(TerrainAction::AddScatterRules(
         flowers.clone(),
-        "Add Meadow Flowers".into(),
+        None,
+        "Add Boulders".into(),
     ));
     assert_eq!(
         app.world.get(app.selected.unwrap()).unwrap().parent(),
@@ -103,7 +118,8 @@ fn a_rule_added_with_a_biome_selected_goes_inside_it() {
     app.select_from_viewport(Some(terrain));
     app.terrain_action(TerrainAction::AddScatterRules(
         flowers,
-        "Add Meadow Flowers".into(),
+        None,
+        "Add Boulders".into(),
     ));
     let outside = app.world.get(app.selected.unwrap()).unwrap();
     assert_eq!(outside.parent(), Some(terrain));

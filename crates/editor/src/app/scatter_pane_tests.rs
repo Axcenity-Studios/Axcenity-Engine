@@ -181,12 +181,13 @@ fn clicking_assets_while_adding_fills_the_palette_and_it_saves_with_the_project(
     );
     assert!(app.scatter.picking);
     assert!(app.scatter_picking());
-    // A prop tile in the Assets panel, on the right.
+    // Prop tiles in the Assets panel, on the right. The block Tree isn't
+    // taken (Tree Studio's grown trees are what to scatter).
     texts = click_text(&mut app, &ctx, &mut clock, &texts, "Tree", 340.0..1400.0);
-    let sources = app.scatter.sources();
-    assert_eq!(sources, [FoliageSource::Prop(FoliageProp::Tree)]);
+    assert!(app.scatter.sources().is_empty());
     click_text(&mut app, &ctx, &mut clock, &texts, "Crate", 340.0..1400.0);
-    assert_eq!(app.scatter.sources().len(), 2);
+    let sources = app.scatter.sources();
+    assert_eq!(sources, [FoliageSource::Prop(FoliageProp::Crate)]);
     // Saved once the mouse is let go.
     panes_frame(&mut app, &ctx, &mut clock, Vec::new());
     assert!(!app.scatter.dirty);
@@ -195,7 +196,7 @@ fn clicking_assets_while_adding_fills_the_palette_and_it_saves_with_the_project(
         &std::fs::read_to_string(&file).expect("the palette is saved"),
     )
     .unwrap();
-    assert_eq!(saved.items.len(), 2);
+    assert_eq!(saved.items.len(), 1);
 
     // Opened again, the project has it.
     let mut again = EditorApp::new(Some(&folder));

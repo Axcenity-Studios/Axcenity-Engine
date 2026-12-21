@@ -502,9 +502,25 @@ fn a_new_terrain_takes_the_ground_plates_place_and_a_hill_over_the_spawn_point_i
             .iter()
             .any(|line| line.text.contains("takes the place of the Ground plate"))
     );
-    // One undo takes the terrain away and puts the plate back.
+    // The template's spawn pad is hidden in the ground, still a spawn.
+    let spawn = app.world.find_first_child(workspace, "SpawnPoint").unwrap();
+    let shown = |app: &EditorApp| {
+        app.world
+            .get(spawn)
+            .and_then(|pad| pad.property("Transparency"))
+            .and_then(Value::as_number)
+            .unwrap()
+            < 1.0
+    };
+    assert!(!shown(&app));
+    assert_eq!(
+        app.world.get(spawn).unwrap().property("CanCollide"),
+        Some(&Value::Bool(false))
+    );
+    // One undo takes the terrain away and puts the plate and pad back.
     app.undo();
     assert!(app.world.find_first_child(workspace, "Ground").is_some());
+    assert!(shown(&app));
     assert!(app.world.get(terrain).and_then(|t| t.parent()).is_none());
     app.redo();
     assert!(app.world.find_first_child(workspace, "Ground").is_none());
@@ -536,5 +552,41 @@ fn a_new_terrain_takes_the_ground_plates_place_and_a_hill_over_the_spawn_point_i
         "the character stands on the hill, not in it: root at Y {y}"
     );
     app.stop();
+    let _ = std::fs::remove_dir_all(parent);
+}
+
+#[test]
+fn a_new_terrains_layers_are_drawn_with_the_built_in_ground_textures() {
+    let (mut app, parent) = app_with_project("ground-textures");
+    let terrain = create(&mut app);
+    let folder = app.project.as_ref().unwrap().folder.clone();
+    let layers = materials::layers(&app.world, terrain);
+    assert_eq!(layers.len(), 3);
+    for layer in layers {
+        let instance = app.world.get(layer).unwrap();
+        let map = |name: &str| {
+            instance
+                .property(name)
+                .and_then(Value::as_str)
+                .unwrap()
+                .to_owned()
+        };
+        let color = map("ColorMap");
+        assert!(
+            color.starts_with("assets/terrain/textures/"),
+            "{}: {color}",
+            instance.name()
+        );
+        for file in [
+            color,
+            map("NormalMap"),
+            map("RoughnessMap"),
+            map("HeightMap"),
+        ] {
+            let bytes = std::fs::read(folder.join(&file)).unwrap();
+            let image = axcenity_assets::decode_texture(&bytes, &file).unwrap();
+            assert_eq!((image.width, image.height), (1024, 1024), "{file}");
+        }
+    }
     let _ = std::fs::remove_dir_all(parent);
 }

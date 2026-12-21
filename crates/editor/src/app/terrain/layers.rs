@@ -1,13 +1,78 @@
 use super::*;
 
+/// The built-in ground textures (`assets/terrain/textures/README.md`), by
+/// their path in a project.
+macro_rules! ground_textures {
+    ($($name:literal),*) => {
+        [$(
+            (concat!("assets/terrain/textures/", $name, "_color.jpg"),
+             include_bytes!(concat!("../../../../../assets/terrain/textures/", $name, "_color.jpg")).as_slice()),
+            (concat!("assets/terrain/textures/", $name, "_normal.jpg"),
+             include_bytes!(concat!("../../../../../assets/terrain/textures/", $name, "_normal.jpg")).as_slice()),
+            (concat!("assets/terrain/textures/", $name, "_height_rough_ao.jpg"),
+             include_bytes!(concat!("../../../../../assets/terrain/textures/", $name, "_height_rough_ao.jpg")).as_slice()),
+        )*]
+    };
+}
+const GROUND_TEXTURE_BYTES: [(&str, &[u8]); 21] =
+    ground_textures!("grass", "dirt", "rock", "sand", "snow", "mud", "gravel");
+
+/// Writes the built-in ground textures `name` into the project in
+/// `folder`, where they aren't there already (a project's own edit of one
+/// is kept).
+fn write_ground_textures(folder: &Path, name: &str) -> std::io::Result<()> {
+    for file in crate::terrain_studio::ground_texture_files(name) {
+        if !write_ground_texture(folder, &file)? {
+            return Err(std::io::Error::other(format!("no built-in texture {file}")));
+        }
+    }
+    Ok(())
+}
+
+/// Writes the built-in ground texture at `file` (a path in a project) into
+/// the project in `folder` if it isn't there. False when `file` isn't one
+/// of the built-in textures.
+pub(super) fn write_ground_texture(folder: &Path, file: &str) -> std::io::Result<bool> {
+    let Some((_, bytes)) = GROUND_TEXTURE_BYTES
+        .iter()
+        .find(|(known, _)| *known == file)
+    else {
+        return Ok(false);
+    };
+    let path = folder.join(file);
+    if !path.exists() {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(&path, bytes)?;
+    }
+    Ok(true)
+}
+
 /// A new TerrainLayer like `preset`, outside the tree, named so no child
-/// of `terrain` has its name.
+/// of `terrain` has its name. Its built-in textures are written into the
+/// project in `folder` first; without a project, or if they can't be
+/// written, it's the preset's plain colour.
 pub(super) fn new_layer(
     world: &mut World,
+    folder: Option<&Path>,
     terrain: InstanceId,
     preset: &LayerPreset,
     height: f32,
 ) -> Option<InstanceId> {
+    let textured = preset.textures.is_some_and(|name| {
+        folder.is_some_and(|folder| write_ground_textures(folder, name).is_ok())
+    });
+    let plain;
+    let preset = if textured || preset.textures.is_none() {
+        preset
+    } else {
+        plain = LayerPreset {
+            textures: None,
+            ..*preset
+        };
+        &plain
+    };
     let layer = world.create(ClassName::TerrainLayer).ok()?;
     for (property, value) in preset.properties(height) {
         world
@@ -94,8 +159,11 @@ impl EditorApp {
             ));
         }
         let mut moves = Vec::new();
+        let folder = self.project.as_ref().map(|project| project.folder.clone());
         for preset in presets.iter().take(room) {
-            let Some(layer) = new_layer(&mut self.world, terrain, preset, height) else {
+            let Some(layer) =
+                new_layer(&mut self.world, folder.as_deref(), terrain, preset, height)
+            else {
                 continue;
             };
             let index = self.world.get(terrain).map_or(0, |t| t.children().len());
