@@ -630,3 +630,38 @@ fn an_unanchored_seat_is_left_to_physics() {
     run(&mut world, &mut controllers, MoveInput::default(), 1);
     assert_eq!(pos(&world, body), sat);
 }
+
+/// Found riding Lumen Pier's Ferris wheel zoomed in to the eyes
+/// (2026-12-21): the seat held the body facing its way while the camera
+/// looked another, so the camera was inside the rider's head the whole
+/// ride. Seated at the eyes, the character is left out of the frame, as
+/// one whose camera a wall pushed too close is.
+#[test]
+fn seated_with_the_camera_at_the_eyes_the_character_is_left_out_of_the_frame() {
+    let (mut world, controller, _) = standing();
+    let model = world.get(controller).unwrap().parent();
+    let chair = seat(&mut world, Vector3::new(0.0, 1.0, -6.0), 90.0, true);
+    set(&mut world, controller, "CameraMinZoomDistance", 0.0);
+    let mut controllers = Controllers::default();
+    run(&mut world, &mut controllers, wheel(100.0), 1);
+    assert!(controllers.zoomed_to_eyes(&world));
+    assert_eq!(
+        controllers.too_close_to_draw(&world),
+        None,
+        "standing at the eyes"
+    );
+
+    sit_from_script(&mut world, chair, controller);
+    run(&mut world, &mut controllers, MoveInput::default(), 5);
+    assert_eq!(occupant(&world, chair), Some(controller));
+    assert!(controllers.zoomed_to_eyes(&world));
+    assert_eq!(
+        controllers.too_close_to_draw(&world),
+        model,
+        "seated at the eyes"
+    );
+
+    // Zoomed out again in the seat, it's drawn.
+    run(&mut world, &mut controllers, wheel(-3.0), 1);
+    assert_eq!(controllers.too_close_to_draw(&world), None);
+}

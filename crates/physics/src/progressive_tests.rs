@@ -646,4 +646,3 @@ fn a_truck_goes_through_a_breakable_picket_fence() {
         assert!(on < -0.5 * speed, "at {speed} it goes on: {on}");
     }
 }
-

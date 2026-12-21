@@ -13,6 +13,7 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 
 ## 2026-12-21
 
+- **A seated character with the camera at its eyes is left out of the frame** (`character` `Controllers::too_close_to_draw`; found riding Lumen Pier's Ferris wheel zoomed in to first person, where the seat held the body facing its way and the camera, looking another, sat inside the rider's head the whole ride). Test: `seated_with_the_camera_at_the_eyes_the_character_is_left_out_of_the_frame`.
 - **CSS `min-width`, `max-width`, `min-height` and `max-height`; HUD panel widths in %** (`ui` `style.rs` `SUPPORTED_PROPERTIES`, `lib.rs` taffy `min_size`/`max_size`, `dialogue_box.rs` `panel_width`; found filming Lumen Pier host and join in half-width windows, where a 980-pixel dialogue box covered the game's tickets counter): any element's size is bounded by them, and the dialogue box and quest tracker take `width` as a % of the screen and a `max-width`. Tests: `ui` `max_width_and_min_width_bound_a_frames_size_whatever_the_screen`, `the_dialogue_box_is_as_wide_as_its_width_but_no_wider_than_its_max_width`.
 
 ## 2026-12-20
