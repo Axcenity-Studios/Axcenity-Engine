@@ -80,6 +80,9 @@ struct Look {
     /// own speed it keeps.
     rise: f32,
     carry: f32,
+    /// How much faster than `rise`, at most, it's thrown out away from its
+    /// car's middle (a dust cloud spreads out wide of the car).
+    out: f32,
     /// How fast the air slows it (per second), and how much of gravity it
     /// feels (dust hardly any).
     drag: f32,
@@ -110,12 +113,25 @@ impl Thrown {
             // early (`swell` 4). The next re-shoot still saw only a light
             // haze from the seated camera, about 12 units behind the
             // wheels: bigger, more puffs, swelling sooner and kept along at
-            // 0.65 of its speed fill five times as much of its view.
+            // 0.65 of its speed fill five times as much of its view. The
+            // next PC re-shoot (2026-12-21, C2c_r10) saw it thin while the
+            // truck drove and a solid cloud hiding it for 3 s once it
+            // stopped. The seated camera is closer than that (6 units
+            // behind the rear axle, 9 up): the cloud behind the wheels is
+            // under its view while the truck drives, and all round it once
+            // the truck stops in it. Now the cloud is thrown out wide of
+            // the truck (`out`), where the camera sees it, twice as many
+            // puffs come (the oldest go past `MOST_GRAINS`), the wake
+            // stops with the truck, and puffs close to a camera fade
+            // (`sprite.wgsl`): beside the truck about twice as much cloud
+            // while it drives, the truck seen through it about three
+            // times as well, and never hidden once it stops (test
+            // `the_seated_camera_sees_the_cloud_beside_the_truck_and_the_truck_through_it`).
             Thrown::Dust => Look {
                 rate: match surface {
-                    Surface::Sand => 90.0,
-                    Surface::Gravel => 38.0,
-                    _ => 65.0,
+                    Surface::Sand => 200.0,
+                    Surface::Gravel => 85.0,
+                    _ => 145.0,
                 },
                 size: 2.0,
                 grow: 6.5,
@@ -124,6 +140,7 @@ impl Thrown {
                 opacity: 0.65,
                 rise: 7.0,
                 carry: 0.65,
+                out: 3.0,
                 drag: 1.1,
                 fall: -0.06,
                 blown: 0.7,
@@ -145,6 +162,7 @@ impl Thrown {
                 opacity: 0.9,
                 rise: 5.0,
                 carry: 0.2,
+                out: 0.0,
                 drag: 1.0,
                 fall: 1.0,
                 blown: 0.2,
@@ -160,6 +178,7 @@ impl Thrown {
                 opacity: 0.42,
                 rise: 5.0,
                 carry: 0.15,
+                out: 0.0,
                 drag: 2.2,
                 fall: 0.15,
                 blown: 0.5,
@@ -175,6 +194,7 @@ impl Thrown {
                 opacity: 0.2,
                 rise: 2.5,
                 carry: 0.3,
+                out: 0.0,
                 drag: 2.5,
                 fall: 0.1,
                 blown: 0.4,
@@ -190,6 +210,7 @@ impl Thrown {
                 opacity: 0.95,
                 rise: 6.0,
                 carry: 0.25,
+                out: 0.0,
                 drag: 0.5,
                 fall: 1.0,
                 blown: 0.0,
@@ -229,6 +250,9 @@ pub(crate) fn thrown_by(surface: Surface, wetness: f32, snow: f32) -> Option<Thr
 struct Seen {
     position: Vec3,
     at: f64,
+    /// How fast it went then, along the ground: what its wake carries
+    /// the grains it threw up at.
+    velocity: Vec3,
     /// A share of a grain carried over to the next update.
     owed: f32,
 }
@@ -237,7 +261,10 @@ struct Seen {
 #[derive(Clone, Copy, Debug)]
 struct Grain {
     position: Vec3,
+    /// Its own velocity, from how it was thrown, and the wheel whose wake
+    /// carries it (`Look::carry` of that wheel's speed now).
     velocity: Vec3,
+    wheel: InstanceId,
     age: f32,
     life: f32,
     size: f32,
@@ -251,7 +278,7 @@ pub(crate) struct WheelSpray {
     on: bool,
     /// The wheels' parts and radii, and what the list was read from (the
     /// world's identity and the Workspace's structure version).
-    wheels: Vec<(InstanceId, f32)>,
+    wheels: Vec<(InstanceId, f32, Option<InstanceId>)>,
     read_from: Option<(u64, u64)>,
     seen: FxHashMap<InstanceId, Seen>,
     /// Which wheels the next update looks at first, when there are more
@@ -309,12 +336,22 @@ impl WheelSpray {
             .map_or(196.2, |g| g as f32)
             // A grain is small against a unit: gravity on a 0.28 m unit.
             * 0.15;
+        let seen = &self.seen;
         self.grains.retain_mut(|grain| {
             grain.age += seconds;
             let look = &grain.look;
             grain.velocity *= (-look.drag * seconds).exp();
             grain.velocity.y -= gravity * look.fall * seconds;
-            grain.position += (grain.velocity + wind * look.blown) * seconds;
+            // The wake goes as fast as the wheel goes now, and lets go of
+            // the grain as the air slows it: a truck stopping leaves its
+            // cloud behind it. Until 2026-12-21 a grain kept the share of
+            // the wheel's speed it was thrown with, so a stopping truck's
+            // cloud rolled on over it and hid it for 3 seconds (the
+            // showcase's PC re-shoot).
+            let wake = seen.get(&grain.wheel).map_or(Vec3::ZERO, |wheel| {
+                wheel.velocity * look.carry * (-look.drag * grain.age).exp()
+            });
+            grain.position += (grain.velocity + wake + wind * look.blown) * seconds;
             grain.age < grain.life
         });
         self.clock += f64::from(seconds);
@@ -329,7 +366,7 @@ impl WheelSpray {
             self.read_from = Some(key);
             self.wheels = wheel_parts(world);
             self.seen
-                .retain(|id, _| self.wheels.iter().any(|(w, _)| w == id));
+                .retain(|id, _| self.wheels.iter().any(|(w, ..)| w == id));
         }
         if self.wheels.is_empty() {
             return;
@@ -338,7 +375,7 @@ impl WheelSpray {
         let count = self.wheels.len().min(WHEELS_AN_UPDATE);
         let mut rolling = Vec::with_capacity(count);
         for step in 0..count {
-            let (part, radius) = self.wheels[(self.cursor + step) % self.wheels.len()];
+            let (part, radius, holder) = self.wheels[(self.cursor + step) % self.wheels.len()];
             let Some(position) = world
                 .get(part)
                 .and_then(|instance| instance.property("Position"))
@@ -351,6 +388,7 @@ impl WheelSpray {
             let now = Seen {
                 position,
                 at: self.clock,
+                velocity: Vec3::ZERO,
                 owed: 0.0,
             };
             let Some(was) = self.seen.insert(part, now) else {
@@ -362,14 +400,24 @@ impl WheelSpray {
                 continue;
             }
             let velocity = moved / elapsed;
-            let speed = Vec3::new(velocity.x, 0.0, velocity.z).length();
+            let along = Vec3::new(velocity.x, 0.0, velocity.z);
+            let speed = along.length();
+            if let Some(seen) = self.seen.get_mut(&part) {
+                seen.velocity = along;
+                seen.owed = was.owed;
+            }
             if speed < LEAST_SPEED {
                 continue;
             }
-            if let Some(seen) = self.seen.get_mut(&part) {
-                seen.owed = was.owed;
-            }
-            rolling.push((part, radius, position, velocity, speed, elapsed));
+            // Which side of its car it's on, for throwing out that way.
+            let middle = holder.and_then(|holder| {
+                world
+                    .get(holder)?
+                    .property("Position")
+                    .and_then(Value::as_vector3)
+                    .map(|p| Vec3::new(p.x, p.y, p.z))
+            });
+            rolling.push((part, radius, position, velocity, speed, elapsed, middle));
         }
         self.cursor = (self.cursor + count) % self.wheels.len();
         if rolling.is_empty() {
@@ -396,7 +444,8 @@ impl WheelSpray {
         }
         let target = WeatherTarget::of(world);
         let boxed = !weather_volumes(world).is_empty();
-        for (&(part, radius, _, velocity, speed, elapsed), hit) in rolling.iter().zip(hits) {
+        for (&(part, radius, _, velocity, speed, elapsed, middle), hit) in rolling.iter().zip(hits)
+        {
             let Some(hit) = hit else {
                 continue;
             };
@@ -442,21 +491,23 @@ impl WheelSpray {
             let at = Vec3::new(hit.position.x, hit.position.y, hit.position.z);
             let back = -Vec3::new(velocity.x, 0.0, velocity.z) / speed;
             let side = Vec3::new(-back.z, 0.0, back.x);
+            // Out from the car's middle: +1 on this side, -1 on the other,
+            // 0 if it isn't known.
+            let outward = middle.map_or(0.0, |middle| (at - middle).dot(side).signum());
             for _ in 0..grains as usize {
-                if self.grains.len() >= MOST_GRAINS {
-                    return;
-                }
                 let r = &mut self.random;
                 let spread = (r.next() - 0.5) * radius;
                 let behind = r.next() * radius * 0.6;
                 let thrown_up = look.rise * fast.max(0.3) * (0.4 + 0.6 * r.next());
-                let out = (r.next() - 0.5) * 2.0 * look.rise * 0.4;
+                let out = (r.next() - 0.5) * 2.0 * look.rise * 0.4
+                    + outward * look.out * look.rise * r.next();
                 let life = look.life * (0.7 + 0.6 * r.next());
                 let size = look.size * radius.sqrt() * (0.7 + 0.6 * r.next());
                 let turn = r.next() * 360.0;
                 self.grains.push(Grain {
                     position: at + side * spread + back * behind + Vec3::Y * 0.05,
-                    velocity: velocity * look.carry + side * out + Vec3::Y * thrown_up,
+                    velocity: side * out + Vec3::Y * thrown_up,
+                    wheel: part,
                     age: 0.0,
                     life,
                     size,
@@ -465,6 +516,11 @@ impl WheelSpray {
                 });
             }
         }
+        // Past the most, the oldest go: until 2026-12-21 new grains were
+        // refused, so a big cloud lost its newest puffs, the ones by the
+        // wheels and in a chasing camera's view.
+        let over = self.grains.len().saturating_sub(MOST_GRAINS);
+        self.grains.drain(..over);
     }
 
     /// The dust, powder, spray and mud to draw now.
@@ -504,8 +560,8 @@ impl WheelSpray {
 }
 
 /// Each VehicleWheel's `WheelPart` in the Workspace, with the wheel's
-/// `Radius`.
-fn wheel_parts(world: &World) -> Vec<(InstanceId, f32)> {
+/// `Radius` and what it's in (its car's chassis, usually).
+fn wheel_parts(world: &World) -> Vec<(InstanceId, f32, Option<InstanceId>)> {
     world
         .all_below(world.workspace(), |class| class == ClassName::VehicleWheel)
         .into_iter()
@@ -521,7 +577,7 @@ fn wheel_parts(world: &World) -> Vec<(InstanceId, f32)> {
                 .map(|r| r as f32)
                 .filter(|r| r.is_finite() && *r > 0.0)
                 .unwrap_or(1.0);
-            Some((part, radius))
+            Some((part, radius, instance.parent()))
         })
         .collect()
 }
