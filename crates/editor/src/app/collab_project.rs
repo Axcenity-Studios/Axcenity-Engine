@@ -282,7 +282,8 @@ impl EditorApp {
         data: Option<&Path>,
         port: u16,
     ) -> Result<String, String> {
-        self.host_session_on(data, port, true, None, false)
+        let tailscale = !self.team_panel.same_network_only;
+        self.host_session_on(data, port, tailscale, None, false)
             .map(|hosted| hosted.address)
     }
 }
@@ -342,10 +343,18 @@ impl EditorApp {
             return;
         }
         match self.host_for_members(None, axcenity_collab::socket::DEFAULT_PORT) {
-            Ok(address) => self.output.info(format!(
-                "Collaborate: hosting on {address} for the project's members; they rejoin \
-                 without an invite"
-            )),
+            Ok(address) => {
+                // A Tailscale name names the computer: not in the Output.
+                let on = if axcenity_collab::tailscale::is_tailscale_host(&address) {
+                    "over Tailscale".to_owned()
+                } else {
+                    format!("on {address}")
+                };
+                self.output.info(format!(
+                    "Collaborate: hosting {on} for the project's members; they rejoin \
+                     without an invite"
+                ))
+            }
             Err(error) => self.output.error(format!("Collaborate: {error}")),
         }
     }

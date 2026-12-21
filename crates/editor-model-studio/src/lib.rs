@@ -214,6 +214,11 @@ pub struct StudioDoc {
     pub show_collision: bool,
     /// How many pieces Generate Convex Pieces may make.
     pub collision_pieces: u32,
+    /// The images embedded in the file it was opened from, as the files
+    /// the saved `.glb` names (`textures/…` beside it, relative to the
+    /// project) and their bytes. Saving writes those not there yet, or the
+    /// saved model would name textures that don't exist.
+    pub embedded_textures: Vec<(String, Vec<u8>)>,
 }
 
 impl StudioDoc {
@@ -246,6 +251,7 @@ impl StudioDoc {
             lod_rows: None,
             show_collision: true,
             collision_pieces: collision::DEFAULT_PIECES,
+            embedded_textures: Vec::new(),
         }
     }
 

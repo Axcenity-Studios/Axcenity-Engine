@@ -421,6 +421,13 @@ pub struct EditorApp {
     /// Pause was pressed and Play hasn't paused since, so the pause it
     /// makes says so in Output.
     pause_pressed: bool,
+    /// Play is paused between frames: Pause was pressed and a whole frame
+    /// went by without a script running a line (a world with no scripts,
+    /// or with all of them waiting), so the game holds still there.
+    frame_paused: bool,
+    /// Step Over from a pause between frames: one frame runs, then Play
+    /// pauses again.
+    frame_step: bool,
     /// Turns keyboard events into key presses for LocalScripts during Play.
     game_keys: GameKeys,
     /// What Play's frames cost, for the Profiler panel.
@@ -1241,6 +1248,8 @@ impl EditorApp {
             ui_warnings: Vec::new(),
             last_frame: None,
             pause_pressed: false,
+            frame_paused: false,
+            frame_step: false,
             profiler: Profiler::default(),
             last_drawn: None,
             mixer: crate::mixer::Mixer::default(),

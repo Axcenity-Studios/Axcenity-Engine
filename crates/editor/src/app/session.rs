@@ -800,12 +800,13 @@ impl EditorApp {
         };
         (levels, from_start)
     }
-    /// Whether Play is paused at a breakpoint.
+    /// Whether Play is paused, at a breakpoint or between frames.
     pub(super) fn paused(&self) -> bool {
-        self.tabs.paused.is_some()
+        self.tabs.paused.is_some() || self.frame_paused
     }
     /// Pauses at the next script line the game runs (the Pause button). A
-    /// game whose scripts are all waiting pauses when one wakes.
+    /// frame that runs no script line (a world with no scripts, or with all
+    /// of them waiting) pauses the game after it, between frames.
     pub(super) fn pause_play(&mut self) {
         if self.paused() {
             return;
@@ -814,11 +815,33 @@ impl EditorApp {
             session.request_pause(true);
             self.pause_pressed = true;
             self.output.info(
-                "Pausing at the next line a script runs. If every script is waiting, Play \
-                 pauses when one wakes."
+                "Pausing at the next line a script runs, or after this frame if no script \
+                 runs one."
                     .to_owned(),
             );
         }
+    }
+    /// After a game frame: Pause was pressed and the whole frame ran without
+    /// a script running a line, so the game pauses here, between frames.
+    /// Step Over's one frame pauses here again too.
+    fn pause_between_frames(&mut self) {
+        let step = std::mem::take(&mut self.frame_step);
+        if !step && !(self.pause_pressed && self.pausing()) {
+            return;
+        }
+        if let Some(session) = &mut self.play {
+            session.request_pause(false);
+        }
+        self.frame_paused = true;
+        if self.pause_pressed {
+            self.output.info(
+                "Paused between frames: no script ran a line this frame. The game holds \
+                 still, and the Profiler's graph keeps its last 10 seconds. Press Continue \
+                 (F5) to carry on, Step Over (F10) to run one frame, or Stop (Shift+F5)."
+                    .to_owned(),
+            );
+        }
+        self.pause_pressed = false;
     }
     /// Whether Pause was pressed and no script has run a line since.
     pub(super) fn pausing(&self) -> bool {
@@ -887,6 +910,14 @@ impl EditorApp {
     /// Continues, or steps the paused script a line (roadmap G6).
     pub(super) fn resume_play(&mut self, how: axcenity_script::Resume) {
         if !self.paused() {
+            return;
+        }
+        // Paused between frames there's no line to step: a step runs one
+        // frame and pauses again.
+        if self.frame_paused {
+            self.frame_paused = false;
+            self.frame_step = how != axcenity_script::Resume::Continue;
+            self.last_frame = Some(Instant::now());
             return;
         }
         let Some(session) = &mut self.play else {
@@ -967,6 +998,8 @@ impl EditorApp {
         self.game_window = None;
         self.game_window_keys = None;
         self.pause_pressed = false;
+        self.frame_paused = false;
+        self.frame_step = false;
         if let Some(session) = self.play.take() {
             // The Scripts tab keeps everything recorded up to Stop.
             if self.profiler.scripts_recording() {
@@ -1291,6 +1324,7 @@ impl EditorApp {
             return;
         }
         self.follow_pause();
+        self.pause_between_frames();
     }
 
     /// The game's chat during Play (Phase 67): `/` over the viewport opens
@@ -1413,6 +1447,8 @@ impl EditorApp {
         self.play = None;
         self.close_headset();
         self.tabs.paused = None;
+        self.frame_paused = false;
+        self.frame_step = false;
         self.output.error(format!(
             "The engine crashed during Play: {}. Play stopped, and the world is back \
              as it was before Play. This is a bug in Axcenity; if you started the \

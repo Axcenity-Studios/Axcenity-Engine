@@ -119,7 +119,7 @@ impl StudioDoc {
     }
 }
 
-/// The fold, under Levels of detail.
+/// The fold, on the Object / Physics tab under the Modifiers panel.
 pub(super) fn panel(
     ui: &mut egui::Ui,
     doc: &mut StudioDoc,
