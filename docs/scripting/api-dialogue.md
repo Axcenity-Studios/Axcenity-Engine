@@ -42,7 +42,7 @@ Hosts draw `ui::dialogue_box_items(world, &axcenity_gameplay::dialogue_view(&scr
 
 | Rule | Styles |
 |---|---|
-| `DialogueBox` | The box: `background-color`, `color`, `font-*`, `padding`, `border`, `border-radius`, `opacity`, `width` (720px) and `margin-bottom` (24px). |
+| `DialogueBox` | The box: `background-color`, `color`, `font-*`, `padding`, `border`, `border-radius`, `opacity`, `width` (720px, or a % of the screen's width), `max-width` (px or %; 2026-12-21, so a wide box stays clear of the HUD in a small window) and `margin-bottom` (24px). |
 | `DialogueBox::key` | The speaker's name. |
 | `DialogueBox::option` | Each choice. |
 | `DialogueBox::option:focus` | The highlighted choice. |
@@ -66,7 +66,7 @@ A quest whose objectives are all done completes. `Start(quest)` (false if it's a
 
 **Saving**: a quest's state is player data in `save::Saves`: `Quest/<key>` is `"Active"` or `"Completed"` and `Quest/<key>/<objective>` its progress. So save slots and checkpoints keep it, `LoadSlot` puts it back, and on a server it would be the game's (not per player) data. `SaveService:GetPlayerData("Quest/apples")` reads it too.
 
-**The quest tracker**: hosts draw `ui::quest_tracker_items(world, &axcenity_gameplay::quest_tracker(&scripts, world), …)` at the top left: each active quest's title, then its objectives (`Apples 3/5`, `… (done)`). `QuestTracker` rules style the panel (`width` 280px, `margin-left`, `margin-top`, and the rest), `QuestTracker::key` the titles and `QuestTracker::check` the objectives that are done.
+**The quest tracker**: hosts draw `ui::quest_tracker_items(world, &axcenity_gameplay::quest_tracker(&scripts, world), …)` at the top left: each active quest's title, then its objectives (`Apples 3/5`, `… (done)`). `QuestTracker` rules style the panel (`width` 280px or a %, `max-width`, `margin-left`, `margin-top`, and the rest), `QuestTracker::key` the titles and `QuestTracker::check` the objectives that are done.
 
 ## In the editor
 
