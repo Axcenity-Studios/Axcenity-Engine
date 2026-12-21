@@ -121,6 +121,19 @@ fn a_swell_rolls_long_crests_under_the_waves_and_floats_ride_it() {
         ..rough()
     };
     assert!(both.reach() > rough().reach() && both.reach() > swell.reach());
-    // Shallows calm it as they calm the waves, over more depth.
-    assert!(both.shore(4.0) < rough().shore(4.0));
+    // Shallows calm it over more depth than the waves, and leave the
+    // waves' own calm as it was.
+    let coast = WaveLook {
+        height: 0.3,
+        ..both
+    };
+    let no_swell = WaveLook {
+        swell_height: 0.0,
+        ..coast
+    };
+    assert!(coast.swell_shore(2.0) < coast.shore(2.0));
+    assert_eq!(coast.shore(2.0), no_swell.shore(2.0));
+    assert_eq!(both.height_over_depth(10.0, 3.0, 2.0, 0.0, 0.0), 0.0);
+    let deep = both.height_over_depth(10.0, 3.0, 2.0, 0.0, 100.0);
+    assert!((deep - both.height_over(10.0, 3.0, 2.0, 0.0, 1.0)).abs() < 1e-6);
 }

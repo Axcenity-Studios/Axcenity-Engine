@@ -133,29 +133,54 @@ impl WaveLook {
     /// where the surface rests: the corner whose rest point the waves move
     /// to (`x`, `z`) is found by walking back along their sideways push.
     /// `cell` is the drawn grid's spacing there (0 for none), `calm` how
-    /// much of the waves' height is kept (shallows calm them).
+    /// much of the waves' and swell's height is kept.
     pub fn height_over(&self, x: f32, z: f32, time: f32, cell: f32, calm: f32) -> f32 {
-        if (self.height <= 1e-6 && self.swell_height <= 1e-6) || calm <= 0.0 {
+        self.height_calmed(x, z, time, cell, [calm, calm])
+    }
+
+    /// [`height_over`](Self::height_over) over water `depth` units deep,
+    /// which calms the waves ([`shore`](Self::shore)) and the swell
+    /// ([`swell_shore`](Self::swell_shore)) each by its own height, as the
+    /// vertex shader does.
+    pub fn height_over_depth(&self, x: f32, z: f32, time: f32, cell: f32, depth: f32) -> f32 {
+        self.height_calmed(
+            x,
+            z,
+            time,
+            cell,
+            [self.shore(depth), self.swell_shore(depth)],
+        )
+    }
+
+    fn height_calmed(&self, x: f32, z: f32, time: f32, cell: f32, calm: [f32; 2]) -> f32 {
+        if (self.height <= 1e-6 && self.swell_height <= 1e-6) || calm[0].max(calm[1]) <= 0.0 {
             return 0.0;
         }
         let mut rest = [x, z];
         let mut offset = [0.0; 3];
         for _ in 0..6 {
-            offset = waves(rest, time, self, CORNER_WAVES, cell).offset;
-            rest = [x - offset[0] * calm, z - offset[2] * calm];
+            let at = waves(rest, time, self, CORNER_WAVES, cell);
+            offset = std::array::from_fn(|a| {
+                (at.offset[a] - at.swell[a]) * calm[0] + at.swell[a] * calm[1]
+            });
+            rest = [x - offset[0], z - offset[2]];
         }
-        offset[1] * calm
+        offset[1]
     }
 
     /// How much of the waves' height water `depth` units deep keeps
     /// (`water_shore`): none at the shore, all from about four times the
-    /// waves' and swell's height down.
+    /// waves' height down.
     pub fn shore(&self, depth: f32) -> f32 {
-        smoothstep(
-            0.0,
-            ((self.height + self.swell_height) * 4.0).max(0.2),
-            depth,
-        )
+        smoothstep(0.0, (self.height * 4.0).max(0.2), depth)
+    }
+
+    /// How much of the swell water `depth` units deep keeps
+    /// (`water_swell_shore`): none at the shore, all from about four times
+    /// its height down. The waves keep their own calm ([`shore`](Self::shore)),
+    /// so a swell doesn't flatten the chop over the shallows.
+    pub fn swell_shore(&self, depth: f32) -> f32 {
+        smoothstep(0.0, (self.swell_height * 4.0).max(0.2), depth)
     }
 }
 
@@ -165,6 +190,8 @@ impl WaveLook {
 pub struct WaveOffset {
     pub offset: [f32; 3],
     pub normal: [f32; 3],
+    /// The swell's share of `offset`: the shore calms it on its own.
+    pub swell: [f32; 3],
 }
 
 /// The first `count` waves at `rest`, `time` seconds in: `water_waves`
@@ -204,6 +231,7 @@ pub fn waves(rest: [f32; 2], time: f32, look: &WaveLook, count: usize, cell: f32
         return WaveOffset {
             offset: swell_offset,
             normal: normalized(normal),
+            swell: swell_offset,
         };
     }
     let count = count.min(CORNER_WAVES);
@@ -358,6 +386,7 @@ pub fn waves(rest: [f32; 2], time: f32, look: &WaveLook, count: usize, cell: f32
     WaveOffset {
         offset,
         normal: normalized(normal),
+        swell: swell_offset,
     }
 }
 

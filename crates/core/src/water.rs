@@ -176,7 +176,7 @@ impl WaterBody {
         );
         let rest = self.rest_over(lowered).or_else(|| self.rest_over(point))?;
         let (cell, depth) = self.drawn_at(point.x, point.z, rest);
-        let surface = rest + look.height_over(point.x, point.z, time, cell, look.shore(depth));
+        let surface = rest + look.height_over_depth(point.x, point.z, time, cell, depth);
         (point.y <= surface).then_some(surface)
     }
 

@@ -92,6 +92,9 @@ struct Waves {
     // How hard the wind blows on the water there (`water_wind`): 1 on
     // average, less in a calm slick, more in a gust.
     wind: f32,
+    // The swell's share of `offset` (`water_swell`): the shore calms it on
+    // its own (`water_swell_shore`).
+    swell: vec3<f32>,
 }
 
 // A number from -1 to 1 for each corner of the noise lattice.
@@ -321,7 +324,7 @@ fn water_waves_with(rest: vec2<f32>, time: f32, look: WaterLook, count: u32, cel
 
     let long_swell = water_swell(rest, time, look, cell);
     if look.height <= 1e-6 {
-        return Waves(long_swell.offset, normalize(vec3<f32>(-long_swell.slope.x, 1.0 - long_swell.slope.y, -long_swell.slope.z)), 0.0, 1.0);
+        return Waves(long_swell.offset, normalize(vec3<f32>(-long_swell.slope.x, 1.0 - long_swell.slope.y, -long_swell.slope.z)), 0.0, 1.0, long_swell.offset);
     }
     let pixels = count == ALL_WAVES;
 
@@ -554,7 +557,7 @@ fn water_waves_with(rest: vec2<f32>, time: f32, look: WaterLook, count: u32, cel
 
     offset += long_swell.offset;
     normal -= long_swell.slope;
-    return Waves(offset, normalize(normal), unseen, wind.x);
+    return Waves(offset, normalize(normal), unseen, wind.x, long_swell.offset);
 }
 
 struct WaterOut {
@@ -611,8 +614,9 @@ fn vs_water(vertex: VertexIn, instance: InstanceIn) -> WaterOut {
     // Where it's shallow the waves calm to nothing at the shore, rather
     // than rising over the banks.
     let up = normalize(normal_matrix * vertex.normal);
-    let calm = water_shore(water_depth_at(rest.xz, rest, up), look);
-    let world = rest + waves.offset * edge_mask * calm;
+    let depth = water_depth_at(rest.xz, rest, up);
+    let calm = water_shore(depth, look);
+    let world = rest + ((waves.offset - waves.swell) * calm + waves.swell * water_swell_shore(depth, look)) * edge_mask;
     var out: WaterOut;
     out.clip_position = frame.view_proj * vec4<f32>(world, 1.0);
     out.world_position = world;
@@ -714,7 +718,14 @@ fn water_depth_at(rest: vec2<f32>, point: vec3<f32>, up: vec3<f32>) -> f32 {
 // shore, all from about four times the waves' height down (waves feel the
 // bottom and flatten as they reach the shallows).
 fn water_shore(depth: f32, look: WaterLook) -> f32 {
-    return smoothstep(0.0, max((look.height + look.swell_height) * 4.0, 0.2), depth);
+    return smoothstep(0.0, max(look.height * 4.0, 0.2), depth);
+}
+
+// How much of the swell water `depth` deep keeps: none at the shore, all
+// from about four times its height down. The waves keep their own calm
+// (`water_shore`), so a swell doesn't flatten the chop over the shallows.
+fn water_swell_shore(depth: f32, look: WaterLook) -> f32 {
+    return smoothstep(0.0, max(look.swell_height * 4.0, 0.2), depth);
 }
 
 // What's seen reflected from `origin` along `dir` among what's on the
