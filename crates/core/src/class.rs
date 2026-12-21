@@ -3449,6 +3449,10 @@ impl ClassName {
                     "WheelPartOrientation",
                     Value::Vector3(Vector3::new(0.0, 0.0, 0.0)),
                 ),
+                // Multiplier for how much dust, powder, spray or mud this
+                // wheel kicks up (0 disables it, 1 is natural, up to 3 for
+                // heavy rally plumes).
+                ("DustIntensity", Value::Number(1.0)),
             ],
             ClassName::Ragdoll => vec![
                 // On, physics moves the capsules and they pose the bones;

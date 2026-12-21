@@ -1,0 +1,2 @@
+category = "Improved"
+summary = "Tuned default vehicle wheel dust to look lighter and more natural instead of thick smoke, and added a `VehicleWheel.DustIntensity` property (0 disables dust, 1 is natural, up to 3 for heavy off-road plumes)."
