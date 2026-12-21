@@ -20,6 +20,14 @@ const WATER_ROUGHNESS: f32 = 0.04;
 const WATER_F0: f32 = 0.02;
 // How many cells across the water grid is. Must match `WATER_GRID` in water.rs.
 const WATER_GRID_CELLS: f32 = 64.0;
+// A water tile's tangent.w is 2 + its cells across (`render::water_tile`);
+// anything above this marks one.
+const WATER_TILE_MARK: f32 = 2.5;
+// How far a water tile reaches from the camera, in its own cells
+// (`scene` `water_lod::TILE_REACH`), and where in that reach it starts to
+// slide into the next coarser tile's grid.
+const WATER_TILE_REACH: f32 = 96.0;
+const WATER_TILE_MORPH: f32 = 0.85;
 // The waves the corners move by, and those the pixels' normals add to them.
 const CORNER_WAVES: u32 = 8u;
 const ALL_WAVES: u32 = 11u;
@@ -497,12 +505,31 @@ struct WaterOut {
 fn vs_water(vertex: VertexIn, instance: InstanceIn) -> WaterOut {
     let model = mat4x4<f32>(instance.model_0, instance.model_1, instance.model_2, instance.model_3);
     let normal_matrix = mat3x3<f32>(instance.normal_0, instance.normal_1, instance.normal_2);
-    let rest = (model * vec4<f32>(vertex.position, 1.0)).xyz;
+    var rest = (model * vec4<f32>(vertex.position, 1.0)).xyz;
     // Painted terrain water encodes an edge mask in tangent.w in [-2, -1];
-    // standard meshes (tangent.w = ±1 or 0) clamp to 1.0.
+    // standard meshes (tangent.w = ±1 or 0) clamp to 1.0, and so do tiles.
     let edge_mask = clamp(2.0 + vertex.tangent.w, 0.0, 1.0);
     // The grid's spacing in units, the coarser way.
-    let cell = max(length(model[0].xyz), length(model[2].xyz)) / WATER_GRID_CELLS;
+    var cell = max(length(model[0].xyz), length(model[2].xyz)) / WATER_GRID_CELLS;
+    if vertex.tangent.w > WATER_TILE_MARK {
+        // A tile of big water (`render::water_tile`, scene's `water_lod`):
+        // tangent.w is 2 + its cells across, its UV each corner's cell.
+        // A tile reaches WATER_TILE_REACH of its cells from the camera,
+        // beyond which the next tile is twice as coarse. Over the last
+        // part of that reach its odd corners slide onto their even
+        // neighbours and its waves fade as the coarser tile's do, so where
+        // the two meet they are the same surface: no crack, no pop.
+        cell = length(model[0].xyz) / (vertex.tangent.w - 2.0);
+        let reach = WATER_TILE_REACH * cell;
+        let morph = smoothstep(WATER_TILE_MORPH * reach, reach, distance(rest, frame.camera_position.xyz));
+        if morph > 0.0 {
+            let odd = fract(vertex.uv * 0.5) * 2.0;
+            let across = vertex.tangent.w - 2.0;
+            let slid = vertex.position.xz - odd * morph * vec2<f32>(1.0 / across, length(model[0].xyz) / max(length(model[2].xyz), 1e-6) / across);
+            rest = (model * vec4<f32>(slid.x, vertex.position.y, slid.y, 1.0)).xyz;
+            cell *= 1.0 + morph;
+        }
+    }
     let look = water_look();
     let wide = water_wide(rest.xz, frame.clock.x, look);
     let waves = water_waves_with(rest.xz, frame.clock.x, look, CORNER_WAVES, cell, wide);

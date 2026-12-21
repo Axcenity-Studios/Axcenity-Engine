@@ -178,8 +178,15 @@ impl WaterBody {
     /// the water resting at `rest` is there (for the shore's calm).
     fn drawn_at(&self, x: f32, z: f32, rest: f32) -> (f32, f32) {
         match &self.form {
-            // What's under a volume's water isn't known: deep.
-            Form::Volume(volume) => (volume.cell(), f32::INFINITY),
+            // What's under a volume's water isn't known: deep. A big
+            // volume is drawn in tiles finest near the camera, and floats
+            // ride the waves those show.
+            Form::Volume(volume) => (
+                self.waves.map_or(volume.cell(), |look| {
+                    waves::drawn_cell(volume.cell(), look.length)
+                }),
+                f32::INFINITY,
+            ),
             Form::Terrain {
                 data, placement, ..
             } => placement.drawn_at(data, x, z, rest),

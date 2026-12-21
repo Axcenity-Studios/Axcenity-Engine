@@ -76,7 +76,7 @@ pub use renderer::{
     TargetBytes, TextureRenderer, WindowSurface, part_label,
 };
 pub use tone_mapping::ToneMapping;
-pub use water::{DEFAULT_WAVE_VARIATION, WATER_GRID, Water, water_surface};
+pub use water::{DEFAULT_WAVE_VARIATION, WATER_GRID, Water, water_surface, water_tile};
 
 /// Re-exported so callers build transforms with the same `glam` version.
 pub use glam;

@@ -21,6 +21,34 @@ const PINCH_WAVES: f32 = 7.0;
 /// shorter than four cells fade, as the grid can't show them.
 pub const WATER_GRID: f32 = 64.0;
 
+/// How many cells across a water tile is at most
+/// (`render::water_tile`): a big body of water is drawn as tiles that are
+/// finer near the camera (`scene`'s `water_lod`).
+pub const TILE_CELLS: u32 = 32;
+
+/// The finest grid spacing big water is drawn with (`scene`'s
+/// `water_lod`, near the camera), for waves whose biggest is `length`
+/// long: 0.08 of it, down to a whole power of two units from 1/8 to 4, so
+/// the shortest wave the corners move by (about a third of the biggest)
+/// spans at least four cells and isn't faded.
+pub fn tile_cell(length: f32) -> f32 {
+    let cell = (length * 0.08).clamp(0.125, 4.0);
+    2f32.powf(cell.log2().floor())
+}
+
+/// The grid spacing water stretched over a surface `stretched` cells
+/// wide (its width over [`WATER_GRID`]) is drawn with where it's finest:
+/// stretched, while that's no more than twice [`tile_cell`]; else it's
+/// drawn in tiles, finest near the camera.
+pub fn drawn_cell(stretched: f32, length: f32) -> f32 {
+    let finest = tile_cell(length);
+    if stretched > 2.0 * finest {
+        finest
+    } else {
+        stretched
+    }
+}
+
 /// How a body of water's waves move: its `WaveHeight`, `WaveLength`,
 /// `WaveSpeed`, `WaveDirection` and `WaveVariation`, kept to what the
 /// renderer draws.

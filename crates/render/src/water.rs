@@ -3,7 +3,8 @@
 //! waves are drawn on ([`water_surface`]). Drawing: `renderer/water.rs`
 //! and `water.wgsl`; `docs/rendering/water.md`.
 
-use std::sync::{Arc, OnceLock};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::MeshSource;
 
@@ -76,7 +77,31 @@ pub fn water_surface() -> Arc<dyn MeshSource> {
     GRID.get_or_init(|| Arc::new(WaterGrid::new())).clone()
 }
 
+/// A tile of big water (`scene`'s `water_lod`): the top of the unit box
+/// cut into `across` × `along` square cells, drawn stretched over a part
+/// of the water `across` cells of that tile's own spacing wide. Its UVs are
+/// each corner's whole cell numbers and its tangents' w is 2 + `across`,
+/// so the vertex shader knows a tile, its spacing and which corners to
+/// slide onto the next coarser tile's as it nears the end of its reach
+/// (`water.wgsl`, `vs_water`). One mesh per size, kept.
+pub fn water_tile(across: u32, along: u32) -> Arc<dyn MeshSource> {
+    static TILES: OnceLock<Mutex<Tiles>> = OnceLock::new();
+    let (across, along) = (across.max(1), along.max(1));
+    let mut tiles = TILES
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    tiles
+        .entry((across, along))
+        .or_insert_with(|| Arc::new(WaterGrid::tile(across, along)))
+        .clone()
+}
+
+/// Each size of water tile made so far, by its cells across and along.
+type Tiles = HashMap<(u32, u32), Arc<WaterGrid>>;
+
 struct WaterGrid {
+    key: u64,
     positions: Vec<[f32; 3]>,
     normals: Vec<[f32; 3]>,
     uvs: Vec<[f32; 2]>,
@@ -89,6 +114,8 @@ impl WaterGrid {
         let cells = WATER_GRID;
         let corners = cells + 1;
         let mut grid = WaterGrid {
+            // "WATERGRD", and the grid's size, so a different grid is a new mesh.
+            key: 0x5741_5445_5247_5244 ^ u64::from(WATER_GRID),
             positions: Vec::new(),
             normals: Vec::new(),
             uvs: Vec::new(),
@@ -115,12 +142,42 @@ impl WaterGrid {
         }
         grid
     }
+
+    /// A tile `across` × `along` cells ([`water_tile`]).
+    fn tile(across: u32, along: u32) -> Self {
+        let mut grid = WaterGrid {
+            // "WATRTILE", and its size.
+            key: 0x5741_5452_5449_4c45 ^ (u64::from(across) << 32 | u64::from(along)),
+            positions: Vec::new(),
+            normals: Vec::new(),
+            uvs: Vec::new(),
+            tangents: Vec::new(),
+            indices: Vec::new(),
+        };
+        let row = across + 1;
+        for j in 0..=along {
+            for i in 0..=across {
+                let (u, v) = (i as f32 / across as f32, j as f32 / along as f32);
+                grid.positions.push([u - 0.5, 0.5, v - 0.5]);
+                grid.normals.push([0.0, 1.0, 0.0]);
+                grid.uvs.push([i as f32, j as f32]);
+                grid.tangents.push([1.0, 0.0, 0.0, 2.0 + across as f32]);
+            }
+        }
+        for j in 0..along {
+            for i in 0..across {
+                let at = |i: u32, j: u32| j * row + i;
+                let (a, b, c, d) = (at(i, j), at(i, j + 1), at(i + 1, j), at(i + 1, j + 1));
+                grid.indices.extend([a, b, c, c, b, d]);
+            }
+        }
+        grid
+    }
 }
 
 impl MeshSource for WaterGrid {
     fn key(&self) -> u64 {
-        // "WATERGRD", and the grid's size, so a different grid is a new mesh.
-        0x5741_5445_5247_5244 ^ u64::from(WATER_GRID)
+        self.key
     }
     fn positions(&self) -> &[[f32; 3]] {
         &self.positions
@@ -164,5 +221,18 @@ mod tests {
             assert!(normal.y > 0.0, "{triangle:?}");
         }
         assert_eq!(grid.key(), water_surface().key(), "one grid, one key");
+    }
+
+    #[test]
+    fn a_water_tile_counts_its_cells_and_tells_the_shader_its_size() {
+        let tile = water_tile(32, 12);
+        assert_eq!(tile.positions().len(), 33 * 13);
+        assert_eq!(tile.indices().len(), 32 * 12 * 6);
+        assert!(tile.tangents().iter().all(|t| t[3] == 34.0));
+        assert_eq!(tile.uvs()[33 * 13 - 1], [32.0, 12.0]);
+        assert_eq!(tile.positions()[33 * 13 - 1], [0.5, 0.5, 0.5]);
+        assert!(Arc::ptr_eq(&tile, &water_tile(32, 12)), "one mesh a size");
+        assert_ne!(tile.key(), water_tile(12, 32).key());
+        assert_ne!(tile.key(), water_surface().key());
     }
 }

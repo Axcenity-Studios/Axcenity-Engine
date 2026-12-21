@@ -338,7 +338,10 @@ fn with_wave_physics_the_surface_is_the_drawn_waves_on_the_game_clock() {
     set(&mut world, pool, "WavePhysics", Value::Bool(true));
     world.set_game_clock(12.5);
     let look = WaveLook::of(world.get(pool).unwrap());
-    let cell = 200.0 / waves::WATER_GRID;
+    // 200 wide is drawn in tiles, finest near the camera: 1 unit for waves
+    // 20 long.
+    let cell = waves::drawn_cell(200.0 / waves::WATER_GRID, look.length);
+    assert_eq!(cell, 1.0);
     let mut above_rest = 0;
     for i in 0..100 {
         let (x, z) = (i as f32 * 1.7 - 80.0, i as f32 * -1.1 + 50.0);
