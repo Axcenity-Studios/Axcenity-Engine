@@ -100,14 +100,14 @@ impl Default for Trunk {
             radius: 1.1,
             tip_radius: 0.15,
             flare: 0.5,
-            flare_height: 2.5,
+            flare_height: 1.5,
             lean: 3.0,
             wobble: 0.6,
             wobble_length: 14.0,
             sink: 0.5,
             buttress: 0.4,
             buttress_count: 5,
-            buttress_height: 3.0,
+            buttress_height: 1.6,
             relief: 0.035,
             relief_ridges: 14,
             root_spread: 0.4,
@@ -1175,7 +1175,10 @@ impl TreeRecipe {
                     tip_radius: 0.2,
                     lean: 3.0,
                     wobble: 0.5,
-                    buttress: 0.3,
+                    // A maple's foot flares only a little: a column, not
+                    // a stump.
+                    flare: 0.3,
+                    buttress: 0.2,
                     ..Trunk::default()
                 },
                 levels: vec![

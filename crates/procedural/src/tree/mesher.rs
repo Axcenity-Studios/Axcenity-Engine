@@ -929,6 +929,10 @@ struct Ring {
     along: Vec<f32>,
 }
 
+/// The average of a buttress lobe's swell round the trunk,
+/// `(0.5 + 0.5 cos a)^3`: 5/16.
+const LOBE_AVERAGE: f32 = 5.0 / 16.0;
+
 /// The trunk's base through the points `picks` (ending where the rest of
 /// the trunk, `above`, begins): `detail.base_radial` times the trunk's
 /// corners, swollen into root buttresses and cut by bark ridges that fade
@@ -946,11 +950,13 @@ fn base(trunk: &Tube<'_>, picks: &[usize], above: &[usize], detail: &Detail, mes
     let repeats = trunk.repeats_around();
     let sink = shape.sink.max(0.0);
     let top = stem.along[*picks.last().unwrap()] - sink;
-    // Buttresses need corners to show; on a coarse copy the base is plain.
-    let buttress = if times >= 2 {
-        shape.buttress.max(0.0)
+    // Buttresses need corners to show; a coarse copy's base is round but
+    // swollen by the lobes' average, so its foot is as big as the detailed
+    // copy's and a forest's trees don't change foot as they change copy.
+    let (buttress, round) = if times >= 2 {
+        (shape.buttress.max(0.0), 0.0)
     } else {
-        0.0
+        (0.0, shape.buttress.max(0.0) * LOBE_AVERAGE)
     };
     let relief = if detail.relief {
         shape.relief.max(0.0)
@@ -958,6 +964,10 @@ fn base(trunk: &Tube<'_>, picks: &[usize], above: &[usize], detail: &Detail, mes
         0.0
     };
     let lobes = shape.buttress_count.max(1) as f32;
+    let buttress_height = shape
+        .buttress_height
+        .max(0.1)
+        .min(shape.radius.max(0.05) * super::grow::FOOT_RADII);
     // The grain's spiral, as the rest of the trunk has it.
     let twist = recipe.bark.twist / 360.0;
     let ridges = shape.relief_ridges.max(1);
@@ -978,7 +988,7 @@ fn base(trunk: &Tube<'_>, picks: &[usize], above: &[usize], detail: &Detail, mes
             0.0
         };
         let lobe = (0.5 + 0.5 * (lobes * (a - lobe_phase)).cos()).powf(3.0 + 5.0 * under);
-        let rise = (-h.max(0.0) / shape.buttress_height.max(0.1)).exp() * (1.0 + under);
+        let rise = super::grow::foot_fade(h, buttress_height) * (1.0 + under);
         let mut ridge = 0.0;
         for (octave, weight) in [(1u32, 0.6f32), (2, 0.3), (5, 0.1)] {
             let n = (ridges * octave) as f32;
@@ -988,7 +998,7 @@ fn base(trunk: &Tube<'_>, picks: &[usize], above: &[usize], detail: &Detail, mes
             // furrows between broad ridges, about 0 on average.
             ridge += weight * ((0.5 * n * a + ridge_phases[i] + wander).sin().abs() - 0.637);
         }
-        fade * (buttress * lobe * rise + relief * ridge)
+        fade * ((buttress * lobe + round) * rise + relief * ridge)
     };
     let first = mesh.positions.len() as u32;
     let rings = picks.len();
