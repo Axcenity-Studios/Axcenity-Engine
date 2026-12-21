@@ -179,43 +179,45 @@ struct Taps {
     surface: vec4<f32>,
 }
 
-// Stochastic patch parameters for cell `id`, scaled by `anti_tiling` (0..1):
-// random angle, UV offset, and gentle scale drift so neighboring patches break
-// Cartesian texture grids in both albedo and normals without blurring detail.
-fn patch_angle(id: f32, anti_tiling: f32) -> f32 {
-    return hash(vec2<f32>(id, 3.7)) * 6.2831853 * anti_tiling;
+// Discrete 90-degree rotation (q in 0..3): preserves unit scale (1.0) and
+// pixel-sharp texel alignment with zero stretching, warping, or trig cost.
+fn turn_q(p: vec2<f32>, q: u32) -> vec2<f32> {
+    if q == 1u {
+        return vec2<f32>(p.y, -p.x);
+    }
+    if q == 2u {
+        return vec2<f32>(-p.x, -p.y);
+    }
+    if q == 3u {
+        return vec2<f32>(-p.y, p.x);
+    }
+    return p;
 }
 
-fn patch_offset(id: f32, anti_tiling: f32) -> vec2<f32> {
-    return vec2<f32>(hash(vec2<f32>(id, 1.3)), hash(vec2<f32>(id, 7.1))) * anti_tiling;
-}
-
-fn patch_scale(id: f32, anti_tiling: f32) -> f32 {
-    return 1.0 + (hash(vec2<f32>(id, 5.1)) - 0.5) * 0.24 * anti_tiling;
-}
-
-fn sample_patch(
+fn sample_hex_cell(
     index: u32,
     uv: vec2<f32>,
     ddx: vec2<f32>,
     ddy: vec2<f32>,
-    id: f32,
+    cell: vec2<f32>,
     anti_tiling: f32,
 ) -> Taps {
     let layer = terrain.layers[index];
     let slice = i32(index);
-    let ang = patch_angle(id, anti_tiling);
-    let sc = patch_scale(id, anti_tiling);
-    let p_uv = turn(uv, ang) * sc + patch_offset(id, anti_tiling);
-    let p_ddx = turn(ddx, ang) * sc;
-    let p_ddy = turn(ddy, ang) * sc;
+    let seed = cell + vec2<f32>(f32(index) * 19.3, f32(index) * 7.1);
+    let off = vec2<f32>(hash(seed + vec2<f32>(1.3, 7.1)), hash(seed + vec2<f32>(5.9, 2.7))) * anti_tiling;
+    let q = select(0u, u32(floor(hash(seed + vec2<f32>(9.1, 3.7)) * 4.0)) & 3u, anti_tiling >= 0.25);
+    let inv_q = (4u - q) & 3u;
+    let p_uv = turn_q(uv, q) + off;
+    let p_ddx = turn_q(ddx, q);
+    let p_ddy = turn_q(ddy, q);
 
     var out: Taps;
     out.albedo = textureSampleGrad(albedo_layers, layer_sampler, p_uv, slice, p_ddx, p_ddy).rgb;
     let packed = textureSampleGrad(normal_layers, layer_sampler, p_uv, slice, p_ddx, p_ddy).xyz * 2.0 - 1.0;
     let strength = layer.surface.z;
-    // Rotate the tangent-space normal back by `-ang` so lighting matches the turned patch.
-    let n_xy = turn(vec2<f32>(packed.x, packed.y * layer.surface.w), -ang) * strength;
+    // Un-rotate the tangent-space normal by the exact inverse 90-degree turn.
+    let n_xy = turn_q(vec2<f32>(packed.x, packed.y * layer.surface.w), inv_q) * strength;
     out.normal = vec3<f32>(n_xy, max(packed.z, 0.001));
     out.surface = textureSampleGrad(surface_layers, layer_sampler, p_uv, slice, p_ddx, p_ddy);
     return out;
@@ -237,31 +239,63 @@ fn taps(index: u32, uv: vec2<f32>, ddx: vec2<f32>, ddy: vec2<f32>, anti_tiling: 
         return out;
     }
 
-    // Two-patch stochastic anti-tiling: smooth low-frequency noise selects
-    // consecutive tile variations `ia` and `ib` so transitions are C1-continuous
-    // with zero seams, and ~40% of pixels fast-path with a single patch tap.
-    let patch_k = value_noise(uv * 0.42 + vec2<f32>(f32(index) * 13.7, 7.3));
-    let l = patch_k * 8.0;
-    let ia = floor(l);
-    let ib = ia + 1.0;
-    let w = smoothstep(0.2, 0.8, fract(l));
+    // Unit-scale Hex-Tiling (Mikkelsen): skew UV into an equilateral triangle
+    // lattice so each broad, equal-sized hexagon gets its own random UV offset
+    // and discrete 90-degree orientation at exact 1.0x scale (zero stretching,
+    // zero contour-ring warping). Contrast-sharpened barycentric weights keep
+    // hex cores crisp and skip negligible taps.
+    let p = uv * 0.55;
+    let sp = vec2<f32>(p.x - p.y * 0.57735027, p.y * 1.15470054);
+    let pi = floor(sp);
+    let pf = fract(sp);
+    var v1: vec2<f32>;
+    var v2: vec2<f32>;
+    var v3: vec2<f32>;
+    var w: vec3<f32>;
+    if pf.x + pf.y < 1.0 {
+        v1 = pi;
+        v2 = pi + vec2<f32>(1.0, 0.0);
+        v3 = pi + vec2<f32>(0.0, 1.0);
+        w = vec3<f32>(1.0 - pf.x - pf.y, pf.x, pf.y);
+    } else {
+        v1 = pi + vec2<f32>(1.0, 1.0);
+        v2 = pi + vec2<f32>(0.0, 1.0);
+        v3 = pi + vec2<f32>(1.0, 0.0);
+        w = vec3<f32>(pf.x + pf.y - 1.0, 1.0 - pf.x, 1.0 - pf.y);
+    }
+    // Sharpen weights (pow 7) so hex interiors stay pure single-tap crisp while
+    // edges blend cleanly without ghosting or seams.
+    let w2 = w * w;
+    let w4 = w2 * w2;
+    let ws = w4 * w2 * w;
+    let inv_sum = 1.0 / max(ws.x + ws.y + ws.z, 1e-6);
+    let nw = ws * inv_sum;
 
-    if w <= 0.0 {
-        var a = sample_patch(index, uv, ddx, ddy, ia, anti_tiling);
-        a.normal = normalize(a.normal);
-        return a;
+    var albedo = vec3<f32>(0.0);
+    var normal = vec3<f32>(0.0);
+    var surface = vec4<f32>(0.0);
+    if nw.x > 0.005 {
+        let t1 = sample_hex_cell(index, uv, ddx, ddy, v1, anti_tiling);
+        albedo += t1.albedo * nw.x;
+        normal += t1.normal * nw.x;
+        surface += t1.surface * nw.x;
     }
-    if w >= 1.0 {
-        var b = sample_patch(index, uv, ddx, ddy, ib, anti_tiling);
-        b.normal = normalize(b.normal);
-        return b;
+    if nw.y > 0.005 {
+        let t2 = sample_hex_cell(index, uv, ddx, ddy, v2, anti_tiling);
+        albedo += t2.albedo * nw.y;
+        normal += t2.normal * nw.y;
+        surface += t2.surface * nw.y;
     }
-    let a = sample_patch(index, uv, ddx, ddy, ia, anti_tiling);
-    let b = sample_patch(index, uv, ddx, ddy, ib, anti_tiling);
+    if nw.z > 0.005 {
+        let t3 = sample_hex_cell(index, uv, ddx, ddy, v3, anti_tiling);
+        albedo += t3.albedo * nw.z;
+        normal += t3.normal * nw.z;
+        surface += t3.surface * nw.z;
+    }
     var out: Taps;
-    out.albedo = mix(a.albedo, b.albedo, w);
-    out.normal = normalize(mix(a.normal, b.normal, w));
-    out.surface = mix(a.surface, b.surface, w);
+    out.albedo = albedo;
+    out.normal = normalize(normal);
+    out.surface = surface;
     return out;
 }
 
