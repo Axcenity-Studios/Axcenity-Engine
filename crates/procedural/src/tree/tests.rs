@@ -1302,8 +1302,9 @@ fn a_tree_made_taller_keeps_its_shape() {
         let shape = |size: [f32; 3]| size[0].max(size[2]) / size[1];
         let (a, b) = (shape(model.size), shape(tall.size));
         assert!((a - b).abs() < a * 0.25, "{preset:?}: {a} {b}");
-        // Leaves keep their size.
-        assert_eq!(taller.leaves.size, recipe.leaves.size);
+        // Leaves grow by the square root, so the crown stays full.
+        let grown = taller.leaves.size / recipe.leaves.size;
+        assert!((grown - 1.5f32.sqrt()).abs() < 1e-3, "{preset:?}: {grown}");
     }
     let mut tiny = TreeRecipe::preset(Preset::Oak);
     tiny.set_height(0.0);
@@ -1725,4 +1726,32 @@ fn soft_needle_shading_follows_the_crown() {
     recipe.leaves.soft_normals = 0.0;
     let hard = outward(&recipe);
     assert!(soft > hard + 0.1, "{soft} {hard}");
+}
+
+/// A tree made three times as tall and broader (the showcase shoot's
+/// maple: 73 units, crown width 0.8) keeps a crown about as full as its
+/// species' own: its bark used to take 44,000 of its 60,000 triangles,
+/// leaving room for a tenth of its leaves.
+#[test]
+fn a_tree_made_big_keeps_a_full_crown() {
+    let cover = |recipe: &TreeRecipe| {
+        let tree = generate(recipe, 6);
+        let full = &tree.levels[0];
+        let wood = full.base.triangles() + full.bark.triangles();
+        assert!(
+            wood as f32 <= recipe.mesh.triangles as f32 * super::BARK_SHARE + 1.0,
+            "{}: bark {wood}",
+            recipe.name
+        );
+        leaf_layers(&full.leaves, leaf_frame(&full.leaves)).0
+    };
+    for preset in [Preset::Maple, Preset::Oak] {
+        let recipe = TreeRecipe::preset(preset);
+        let mut big = recipe.clone();
+        big.set_height(recipe.height() * 3.0);
+        big.growth.crown_width = 0.8;
+        let (own, made_big) = (cover(&recipe), cover(&big));
+        println!("{preset:?}: {own:.2} -> {made_big:.2}");
+        assert!(made_big > own * 0.8, "{preset:?}: {own} -> {made_big}");
+    }
 }

@@ -796,7 +796,7 @@ fn size_and_trunk(ui: &mut egui::Ui, recipe: &mut TreeRecipe, reach: f32) {
                 "Height",
                 ("Short", "Tall"),
                 "How tall the whole tree stands. It scales as one, keeping its shape; leaves \
-                 keep their size.",
+                 grow a little with it, so a big tree's crown stays full.",
             );
             height.name(ui);
             let mut tall = recipe.height() * reach;
