@@ -35,6 +35,7 @@ use crate::terrain_studio::{
 use crate::viewport::{TerrainBrush, TerrainPointer};
 
 mod biomes;
+mod built_in;
 mod disk;
 mod grass;
 mod jobs;
@@ -304,9 +305,9 @@ impl EditorApp {
                     None,
                 );
             }
-            TerrainAction::AddScatterRules(presets, label) => {
+            TerrainAction::AddScatterRules(presets, grass, label) => {
                 if let Some(terrain) = target {
-                    self.add_scatter_rules(terrain, &presets, label);
+                    self.add_scatter_rules(terrain, &presets, grass.as_ref(), label);
                 }
             }
             TerrainAction::AddGrass(preset) => {
@@ -411,7 +412,7 @@ impl EditorApp {
         self.world.set_terrain(id, Arc::new(data));
         // Its layers go inside it before it's placed, so one step adds all.
         for preset in layers_for(preset) {
-            if let Some(layer) = new_layer(&mut self.world, id, &preset, size.y) {
+            if let Some(layer) = new_layer(&mut self.world, Some(&folder), id, &preset, size.y) {
                 let _ = self.world.set_parent(layer, Some(id));
             }
         }
@@ -433,6 +434,51 @@ impl EditorApp {
                 });
             }
         }
+        // A spawn pad standing on that ground (the template's) is hidden in
+        // it: still where players spawn, on the terrain over it, but not a
+        // grey slab poking through the grass.
+        let mut properties = Vec::new();
+        for pad in spawn_pads_on(&self.world, size) {
+            let Some(position) = self
+                .world
+                .get(pad)
+                .and_then(|p| p.property("Position"))
+                .and_then(Value::as_vector3)
+            else {
+                continue;
+            };
+            let height = self
+                .world
+                .get(pad)
+                .and_then(|p| p.property("Size"))
+                .and_then(Value::as_vector3)
+                .map_or(1.0, |size| size.y);
+            let sunk = Vector3::new(position.x, -0.5 * height, position.z);
+            for (field, after) in [
+                ("Transparency", Value::Number(1.0)),
+                ("CanCollide", Value::Bool(false)),
+                ("CastShadow", Value::Bool(false)),
+                ("Position", Value::Vector3(sunk)),
+            ] {
+                let Some(before) = self.world.get(pad).and_then(|p| p.property(field).cloned())
+                else {
+                    continue;
+                };
+                if self.world.set_property(pad, field, after.clone()).is_ok() {
+                    properties.push(history::PropertyEdit {
+                        id: pad,
+                        field: history::Field::Property(field),
+                        before,
+                        after,
+                    });
+                }
+            }
+            let pad_name = self.world.get(pad).map_or("", |p| p.name()).to_owned();
+            self.output.info(format!(
+                "{pad_name} is hidden in {name}'s ground: players still spawn there, on the \
+                 terrain over it. Undo shows it again."
+            ));
+        }
         let end = self.world.get(workspace).map_or(0, |w| w.children().len());
         let place = Place {
             parent: workspace,
@@ -448,7 +494,8 @@ impl EditorApp {
             after: Some(place),
         });
         let label = label.unwrap_or_else(|| format!("Insert {name}"));
-        self.history.record_tree(&mut self.world, label, moves);
+        self.history
+            .record_tree_and_properties(&mut self.world, label, moves, properties);
         Some(id)
     }
 
@@ -501,6 +548,36 @@ fn ground_plates_under(world: &World, size: Vector3) -> Vec<InstanceId> {
                 && (position.y + extent.y * 0.5).abs() < 0.01
                 && position.x.abs() + extent.x * 0.5 <= size.x * 0.5 + 0.01
                 && position.z.abs() + extent.z * 0.5 <= size.z * 0.5 + 0.01
+        })
+        .collect()
+}
+
+/// The Workspace's visible SpawnPoints standing on a new terrain's flat
+/// ground (their bottom at Y = 0, inside its edges), such as the Ground
+/// template's pad.
+fn spawn_pads_on(world: &World, size: Vector3) -> Vec<InstanceId> {
+    let Some(children) = world.get(world.workspace()).map(|w| w.children().to_vec()) else {
+        return Vec::new();
+    };
+    children
+        .into_iter()
+        .filter(|&child| {
+            let Some(pad) = world.get(child) else {
+                return false;
+            };
+            let vector = |name| pad.property(name).and_then(Value::as_vector3);
+            let (Some(position), Some(extent)) = (vector("Position"), vector("Size")) else {
+                return false;
+            };
+            let shown = pad
+                .property("Transparency")
+                .and_then(Value::as_number)
+                .is_none_or(|t| t < 1.0);
+            pad.class() == ClassName::SpawnLocation
+                && shown
+                && (position.y - extent.y * 0.5).abs() < 0.01
+                && position.x.abs() <= size.x * 0.5
+                && position.z.abs() <= size.z * 0.5
         })
         .collect()
 }

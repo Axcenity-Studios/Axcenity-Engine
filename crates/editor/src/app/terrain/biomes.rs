@@ -1,5 +1,5 @@
 //! Biomes in the editor (procedural worlds PW2): adding one from a preset,
-//! with its ground layer and scatter rules, as one undo step. Painting a
+//! with its ground layer, scatter rules and grass, as one undo step. Painting a
 //! biome is the Paint tool on its ground layer, so it needs nothing here.
 
 use super::layers::new_layer;
@@ -47,7 +47,8 @@ impl EditorApp {
                 ));
                 return None;
             }
-            let layer = new_layer(&mut self.world, terrain, &ground, height)?;
+            let folder = self.project.as_ref().map(|project| project.folder.clone());
+            let layer = new_layer(&mut self.world, folder.as_deref(), terrain, &ground, height)?;
             put(&mut self.world, layer, terrain);
             self.world.get(layer).map(|l| l.name().to_owned())
         });
@@ -59,7 +60,7 @@ impl EditorApp {
                 .set_property(biome, property, value)
                 .expect("presets set Biome properties");
         }
-        if let Some(ground) = ground {
+        if let Some(ground) = ground.clone() {
             self.world
                 .set_property(biome, "GroundLayer", Value::String(ground))
                 .expect("a Biome has a GroundLayer");
@@ -68,9 +69,15 @@ impl EditorApp {
         self.world.set_name(biome, name).expect("just made");
         put(&mut self.world, biome, terrain);
         self.make_scatter_rules(terrain, biome, preset.rules, &mut moves);
+        // Grass grows on the biome's ground; with none it would cover the
+        // whole terrain, so it's left out.
+        if let (Some(grass), Some(ground)) = (&preset.grass, &ground) {
+            self.make_grass(terrain, grass, Some(ground), &mut moves);
+        }
         if moves.is_empty() {
             return;
         }
+        self.write_built_in_files(terrain);
         self.history
             .record_tree(&mut self.world, format!("Add {} Biome", preset.name), moves);
         self.select_from_viewport(Some(biome));

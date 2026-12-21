@@ -49,7 +49,27 @@ fn six_worlds_are_built_in_and_each_sets_up_a_terrain() {
     for (index, preset) in presets.iter().enumerate() {
         app.terrain_action(TerrainAction::ApplyWorldPreset(index));
         let rules = scatter_rules(&app.world, terrain);
-        assert!(!rules.is_empty(), "{} has rules", preset.name);
+        let grass = crate::terrain_studio::grass::grass_layers(&app.world, terrain);
+        assert!(
+            !rules.is_empty() || !grass.is_empty(),
+            "{} has rules or grass",
+            preset.name
+        );
+        // Tree Studio's trees (grown into the project) and GrassLayers,
+        // never the built-in block plants or grass cards.
+        let project = app.project.as_ref().unwrap().folder.clone();
+        for rule in rules {
+            let models = app.world.get(rule).unwrap().property("Models");
+            let models = models.and_then(Value::as_str).unwrap();
+            assert!(!models.contains("plant:"), "{}: {models}", preset.name);
+            for model in models
+                .split(';')
+                .map(str::trim)
+                .filter(|m| m.ends_with(".glb"))
+            {
+                assert!(project.join(model).is_file(), "{}: {model}", preset.name);
+            }
+        }
         assert!(
             materials::layers(&app.world, terrain).len() >= 2,
             "{} has layers",
@@ -81,7 +101,9 @@ fn materials_and_rules_only_keeps_the_shape_as_one_undo_step() {
             "Forest Floor",
             "Lowland Forest",
             "Meadow Grass",
-            "Meadow"
+            "Meadow",
+            "Forest Grass",
+            "Wildflowers"
         ]
     );
     assert_eq!(

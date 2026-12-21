@@ -2,10 +2,13 @@
 //! preset starts with, so a beginner's first terrain already looks like
 //! ground: grass on the flats, rock on the slopes, snow on the peaks.
 //!
-//! A layer preset is just values for a TerrainLayer's properties; textures
-//! can be added afterwards (Import texture set…).
+//! A layer preset is values for a TerrainLayer's properties and, for the
+//! built-in grounds, the engine's own CC0 ground textures
+//! (`assets/terrain/textures/README.md`), which the editor writes into the
+//! project's `assets/terrain/textures/` the first time a layer uses them.
+//! Other textures can be put in afterwards (Import texture set…).
 
-use axcenity_core::{Color3, Value};
+use axcenity_core::{Color3, TextureChannel, Value};
 use axcenity_terrain::generate::Preset;
 
 /// Where a preset layer lays itself down. Heights are fractions of the
@@ -35,8 +38,37 @@ pub struct LayerPreset {
     pub tile: f64,
     pub triplanar: bool,
     pub rule: Rule,
+    /// The built-in ground textures it's drawn with (`grass`, `rock`…, as
+    /// in [`GROUND_TEXTURES`]), or `None` for plain `color`.
+    pub textures: Option<&'static str>,
+    /// Multiplies the textures' colour (`color` is the layer's colour
+    /// without them).
+    pub tint: [f32; 3],
 }
 
+/// Where the built-in ground textures go in a project.
+pub const GROUND_TEXTURES_FOLDER: &str = "assets/terrain/textures";
+
+/// The built-in ground textures, by name: each has `<name>_color.jpg`,
+/// `<name>_normal.jpg` and `<name>_height_rough_ao.jpg` (height in red,
+/// roughness in green, occlusion in blue).
+#[cfg_attr(not(test), allow(dead_code))]
+pub const GROUND_TEXTURES: [&str; 7] = ["grass", "dirt", "rock", "sand", "snow", "mud", "gravel"];
+
+/// The files of the built-in ground textures `name`, relative to the
+/// project: colour, normal and the packed height, roughness and occlusion.
+pub fn ground_texture_files(name: &str) -> [String; 3] {
+    ["color", "normal", "height_rough_ao"]
+        .map(|map| format!("{GROUND_TEXTURES_FOLDER}/{name}_{map}.jpg"))
+}
+
+const WHITE: [f32; 3] = [1.0, 1.0, 1.0];
+
+/// The Grass texture is a lawn gone half to leaf litter (sRGB about 151,
+/// 131, 89 on average); tinted, it's a living olive green (about 106, 105,
+/// 53), far from the old flat lime (Paul's draft 6 review) and from a
+/// straw-yellow field in full sun.
+pub const GRASS_TINT: [f32; 3] = [0.7, 0.8, 0.6];
 pub const GRASS: LayerPreset = LayerPreset {
     name: "Grass",
     color: [0.34, 0.52, 0.22],
@@ -44,6 +76,8 @@ pub const GRASS: LayerPreset = LayerPreset {
     tile: 6.0,
     triplanar: false,
     rule: Rule::None,
+    textures: Some("grass"),
+    tint: GRASS_TINT,
 };
 pub const DIRT: LayerPreset = LayerPreset {
     name: "Dirt",
@@ -52,6 +86,8 @@ pub const DIRT: LayerPreset = LayerPreset {
     tile: 6.0,
     triplanar: false,
     rule: Rule::SlopeAbove(24.0),
+    textures: Some("dirt"),
+    tint: WHITE,
 };
 pub const ROCK: LayerPreset = LayerPreset {
     name: "Rock",
@@ -60,6 +96,8 @@ pub const ROCK: LayerPreset = LayerPreset {
     tile: 10.0,
     triplanar: true,
     rule: Rule::SlopeAbove(34.0),
+    textures: Some("rock"),
+    tint: WHITE,
 };
 pub const SAND: LayerPreset = LayerPreset {
     name: "Sand",
@@ -68,6 +106,8 @@ pub const SAND: LayerPreset = LayerPreset {
     tile: 5.0,
     triplanar: false,
     rule: Rule::HeightBelow(0.18),
+    textures: Some("sand"),
+    tint: WHITE,
 };
 pub const SNOW: LayerPreset = LayerPreset {
     name: "Snow",
@@ -79,6 +119,8 @@ pub const SNOW: LayerPreset = LayerPreset {
         height: 0.6,
         max_slope: 42.0,
     },
+    textures: Some("snow"),
+    tint: WHITE,
 };
 pub const MUD: LayerPreset = LayerPreset {
     name: "Mud",
@@ -90,6 +132,8 @@ pub const MUD: LayerPreset = LayerPreset {
         slope: 10.0,
         height: 0.2,
     },
+    textures: Some("mud"),
+    tint: WHITE,
 };
 pub const GRAVEL: LayerPreset = LayerPreset {
     name: "Gravel",
@@ -98,6 +142,8 @@ pub const GRAVEL: LayerPreset = LayerPreset {
     tile: 4.0,
     triplanar: false,
     rule: Rule::Patches(0.4),
+    textures: Some("gravel"),
+    tint: WHITE,
 };
 
 /// Every built-in layer, for the Add layer menu.
@@ -129,6 +175,7 @@ pub fn layers_for(preset: Preset) -> Vec<LayerPreset> {
             LayerPreset {
                 name: "Dune Crest",
                 color: [0.76, 0.62, 0.42],
+                tint: [0.95, 0.86, 0.76],
                 rule: Rule::SlopeAbove(22.0),
                 ..SAND
             },
@@ -185,6 +232,28 @@ impl LayerPreset {
             ("TileSize", Value::Number(self.tile)),
             ("Triplanar", Value::Bool(self.triplanar)),
         ];
+        if let Some(name) = self.textures {
+            let [color, normal, packed] = ground_texture_files(name);
+            let [r, g, b] = self.tint;
+            let channel = |channel| Value::TextureChannel(channel);
+            values[0] = ("Color", Value::Color3(Color3::new(r, g, b)));
+            values.extend([
+                ("ColorMap", Value::String(color)),
+                ("NormalMap", Value::String(normal)),
+                ("NormalMapDirectX", Value::Bool(false)),
+                ("RoughnessMap", Value::String(packed.clone())),
+                ("RoughnessChannel", channel(TextureChannel::Green)),
+                ("AmbientOcclusionMap", Value::String(packed.clone())),
+                ("AmbientOcclusionChannel", channel(TextureChannel::Blue)),
+                // Height (red) lets stones and clumps show through where
+                // layers meet.
+                ("HeightMap", Value::String(packed)),
+                // A photographed ground repeats visibly at a few units:
+                // more of the larger turned copy, and patches of colour.
+                ("AntiTiling", Value::Number(0.55)),
+                ("MacroVariation", Value::Number(0.45)),
+            ]);
+        }
         let mut rule = |pairs: &[(&'static str, f64)]| {
             values.push(("AutoEnabled", Value::Bool(true)));
             for &(name, value) in pairs {
@@ -229,6 +298,26 @@ impl LayerPreset {
 mod tests {
     use super::*;
     use axcenity_core::{ClassName, World};
+
+    #[test]
+    fn every_built_in_layer_uses_one_of_the_ground_textures() {
+        for preset in ALL.iter().chain(
+            Preset::ALL
+                .iter()
+                .flat_map(|p| layers_for(*p).leak().iter()),
+        ) {
+            let name = preset.textures.expect("built-in layers are textured");
+            assert!(GROUND_TEXTURES.contains(&name), "{}: {name}", preset.name);
+        }
+        for name in GROUND_TEXTURES {
+            for file in ground_texture_files(name) {
+                let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../..")
+                    .join(&file);
+                assert!(source.is_file(), "{file} is in the engine's assets");
+            }
+        }
+    }
 
     #[test]
     fn every_preset_layer_sets_real_properties() {

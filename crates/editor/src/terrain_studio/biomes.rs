@@ -4,8 +4,9 @@
 //! layer and rules), edited here or in Properties, painted with the Paint
 //! tool on their ground layer (`docs/terrain.md`).
 
+use super::grass::{ALPINE_GRASS, FOREST_GRASS, GrassPreset, WILDFLOWERS};
 use super::presets::{LayerPreset, Rule as LayerRule, SAND};
-use super::scatter::{FOREST_SET, GRASS_TUFTS, MEADOW_FLOWERS, RulePreset};
+use super::scatter::{FOREST_SET, RulePreset};
 use super::*;
 
 /// A Biome to start from. Heights are fractions of the terrain's height
@@ -23,6 +24,9 @@ pub struct BiomePreset {
     pub moisture: (f64, f64),
     /// The ScatterRules made inside it.
     pub rules: &'static [RulePreset],
+    /// A GrassLayer made in the terrain growing on its ground layer (grass
+    /// is drawn on the graphics card, never placed by a rule).
+    pub grass: Option<GrassPreset>,
 }
 
 impl BiomePreset {
@@ -48,7 +52,15 @@ impl BiomePreset {
     }
 }
 
-const fn ground(name: &'static str, color: [f32; 3], roughness: f64) -> LayerPreset {
+/// A biome's ground: the built-in `textures` tinted by `tint`, or `color`
+/// without them.
+const fn ground(
+    name: &'static str,
+    color: [f32; 3],
+    roughness: f64,
+    textures: &'static str,
+    tint: [f32; 3],
+) -> LayerPreset {
     LayerPreset {
         name,
         color,
@@ -56,35 +68,58 @@ const fn ground(name: &'static str, color: [f32; 3], roughness: f64) -> LayerPre
         tile: 6.0,
         triplanar: false,
         rule: LayerRule::None,
+        textures: Some(textures),
+        tint,
     }
 }
 
 pub const LOWLAND_FOREST: BiomePreset = BiomePreset {
     name: "Lowland Forest",
-    ground: Some(ground("Forest Floor", [0.27, 0.33, 0.17], 0.95)),
+    ground: Some(ground(
+        "Forest Floor",
+        [0.27, 0.33, 0.17],
+        0.95,
+        "dirt",
+        [0.82, 0.8, 0.7],
+    )),
     low: 0.1,
     high: 0.55,
     max_slope: 40.0,
     moisture: (0.45, 1.0),
     rules: &FOREST_SET,
+    grass: Some(FOREST_GRASS),
 };
 pub const MEADOW: BiomePreset = BiomePreset {
     name: "Meadow",
-    ground: Some(ground("Meadow Grass", [0.45, 0.6, 0.26], 0.95)),
+    ground: Some(ground(
+        "Meadow Grass",
+        [0.45, 0.6, 0.26],
+        0.95,
+        "grass",
+        [0.7, 0.86, 0.58],
+    )),
     low: 0.1,
     high: 0.55,
     max_slope: 30.0,
     moisture: (0.0, 0.55),
-    rules: &[MEADOW_FLOWERS, GRASS_TUFTS],
+    rules: &[],
+    grass: Some(WILDFLOWERS),
 };
 pub const ALPINE: BiomePreset = BiomePreset {
     name: "Alpine",
-    ground: Some(ground("Alpine Turf", [0.42, 0.47, 0.33], 0.9)),
+    ground: Some(ground(
+        "Alpine Turf",
+        [0.42, 0.47, 0.33],
+        0.9,
+        "grass",
+        [0.66, 0.74, 0.58],
+    )),
     low: 0.55,
     high: 0.8,
     max_slope: 40.0,
     moisture: (0.0, 1.0),
-    rules: &[GRASS_TUFTS],
+    rules: &[],
+    grass: Some(ALPINE_GRASS),
 };
 pub const BEACH: BiomePreset = BiomePreset {
     name: "Beach",
@@ -97,6 +132,7 @@ pub const BEACH: BiomePreset = BiomePreset {
     max_slope: 25.0,
     moisture: (0.0, 1.0),
     rules: &[],
+    grass: None,
 };
 /// Covers nothing by itself until its settings are changed or its ground
 /// is painted; no rules yet.
@@ -108,6 +144,7 @@ pub const EMPTY_BIOME: BiomePreset = BiomePreset {
     max_slope: 90.0,
     moisture: (0.0, 1.0),
     rules: &[],
+    grass: None,
 };
 
 /// The biomes the Add menu offers.

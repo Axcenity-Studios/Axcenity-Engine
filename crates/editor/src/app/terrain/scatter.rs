@@ -7,15 +7,18 @@ use axcenity_core::{FoliageSource, MAX_FOLIAGE_INSTANCES};
 use axcenity_procedural::terrain_scatter;
 
 use super::*;
-use crate::terrain_studio::RulePreset;
+use crate::terrain_studio::{GrassPreset, RulePreset};
 
 impl EditorApp {
     /// Adds ScatterRules from `presets` to the end of `terrain`'s children,
-    /// or of the selected Biome's (PW2), as one undo step.
+    /// or of the selected Biome's (PW2), and a GrassLayer from `grass` (on
+    /// the Biome's ground, or the terrain's Grass layer), as one undo step.
+    /// The trees and textures they name are written into the project first.
     pub(super) fn add_scatter_rules(
         &mut self,
         terrain: InstanceId,
         presets: &[RulePreset],
+        grass: Option<&GrassPreset>,
         label: String,
     ) {
         let parent = self
@@ -25,7 +28,25 @@ impl EditorApp {
             .unwrap_or(terrain);
         let mut moves = Vec::new();
         let last = self.make_scatter_rules(terrain, parent, presets, &mut moves);
+        if let Some(grass) = grass {
+            let ground = if parent == terrain {
+                materials::layers(&self.world, terrain)
+                    .into_iter()
+                    .filter_map(|layer| self.world.get(layer))
+                    .find(|layer| layer.name() == "Grass")
+                    .map(|layer| layer.name().to_owned())
+            } else {
+                self.world
+                    .get(parent)
+                    .and_then(|biome| biome.property("GroundLayer"))
+                    .and_then(Value::as_str)
+                    .filter(|name| !name.is_empty())
+                    .map(str::to_owned)
+            };
+            self.make_grass(terrain, grass, ground.as_deref(), &mut moves);
+        }
         if !moves.is_empty() {
+            self.write_built_in_files(terrain);
             self.history.record_tree(&mut self.world, label, moves);
             // Selected, so models clicked in Assets go into it.
             self.select_from_viewport(last);

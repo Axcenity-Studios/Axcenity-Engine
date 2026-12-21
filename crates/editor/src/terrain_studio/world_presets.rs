@@ -7,8 +7,9 @@
 use axcenity_project::WorldPreset;
 
 use super::biomes::{ALPINE, BEACH, BiomePreset, LOWLAND_FOREST, MEADOW};
+use super::grass::{GrassPreset, TUNDRA_GRASS};
 use super::presets::{GRASS, GRAVEL, ROCK, Rule as LayerRule, SNOW};
-use super::scatter::{GRASS_TUFTS, RulePreset};
+use super::scatter::{CONIFERS, RulePreset, UNDERGROWTH};
 use super::*;
 
 /// The height range built-in presets are made on (their heights are scaled
@@ -24,13 +25,17 @@ struct BuiltInWorld {
     layers: Option<Vec<LayerPreset>>,
     biomes: &'static [BiomePreset],
     rules: &'static [RulePreset],
+    /// A GrassLayer over the whole terrain, growing on the layer named.
+    grass: Option<(GrassPreset, &'static str)>,
     /// Water, as a share of the height range.
     water: Option<f32>,
 }
 
+/// Dry shrubs and small dead snags (Tree Studio's Bush and Dead Tree,
+/// kept small), far apart.
 const DESERT_SCRUB: RulePreset = RulePreset {
     name: "Desert Scrub",
-    models: "plant:Bush",
+    models: "assets/trees/Bush.glb; assets/trees/DeadTree.glb",
     spacing: 14.0,
     density: 0.25,
     min_slope: 0.0,
@@ -39,18 +44,17 @@ const DESERT_SCRUB: RulePreset = RulePreset {
     avoid: 0.0,
     clumping: 0.6,
     clump_size: 60.0,
-    scale: (0.5, 0.9),
+    scale: (0.25, 0.5),
     collide: false,
     seed: 53.0,
     lean: 0.3,
     sink: 0.1,
 };
-const TUNDRA_TUFTS: RulePreset = RulePreset {
-    name: "Tundra Tufts",
-    density: 2.0,
-    clumping: 0.7,
-    scale: (0.5, 0.9),
-    ..GRASS_TUFTS
+/// The valley's forest: pines and spruces, with their undergrowth and grass.
+const MOUNTAIN_FOREST: BiomePreset = BiomePreset {
+    name: "Mountain Forest",
+    rules: &[CONIFERS, UNDERGROWTH],
+    ..LOWLAND_FOREST
 };
 const JUNGLE: BiomePreset = BiomePreset {
     name: "Jungle",
@@ -69,6 +73,7 @@ fn built_in_worlds() -> Vec<BuiltInWorld> {
             layers: None,
             biomes: &[LOWLAND_FOREST, MEADOW],
             rules: &[],
+            grass: None,
             water: None,
         },
         BuiltInWorld {
@@ -76,8 +81,9 @@ fn built_in_worlds() -> Vec<BuiltInWorld> {
             description: "A valley with forest low down, alpine turf above it, rock faces on the steep sides and snowy peaks",
             landscape: Preset::AlpineValley,
             layers: None,
-            biomes: &[LOWLAND_FOREST, ALPINE],
+            biomes: &[MOUNTAIN_FOREST, ALPINE],
             rules: &[super::scatter::CLIFF_ROCKS],
+            grass: None,
             water: None,
         },
         BuiltInWorld {
@@ -87,6 +93,7 @@ fn built_in_worlds() -> Vec<BuiltInWorld> {
             layers: None,
             biomes: &[],
             rules: &[DESERT_SCRUB],
+            grass: None,
             water: None,
         },
         BuiltInWorld {
@@ -96,6 +103,7 @@ fn built_in_worlds() -> Vec<BuiltInWorld> {
             layers: None,
             biomes: &[JUNGLE, BEACH],
             rules: &[],
+            grass: None,
             water: Some(0.18),
         },
         BuiltInWorld {
@@ -106,6 +114,7 @@ fn built_in_worlds() -> Vec<BuiltInWorld> {
                 LayerPreset {
                     name: "Tundra Moss",
                     color: [0.44, 0.47, 0.36],
+                    tint: [0.7, 0.72, 0.6],
                     ..GRASS
                 },
                 LayerPreset {
@@ -122,7 +131,8 @@ fn built_in_worlds() -> Vec<BuiltInWorld> {
                 ROCK,
             ]),
             biomes: &[],
-            rules: &[TUNDRA_TUFTS],
+            rules: &[],
+            grass: Some((TUNDRA_GRASS, "Tundra Moss")),
             water: None,
         },
         BuiltInWorld {
@@ -132,13 +142,15 @@ fn built_in_worlds() -> Vec<BuiltInWorld> {
             layers: None,
             biomes: &[MEADOW],
             rules: &[],
+            grass: None,
             water: None,
         },
     ]
 }
 
 /// Puts `layers`, then each of `biomes` (its ground layer made if no layer
-/// has its name, its rules inside it), then `rules` into `terrain`, as a
+/// has its name, its rules inside it), then `rules`, then the biomes' grass
+/// and `grass` (a preset and the layer it grows on) into `terrain`, as a
 /// preset makes them. Nothing here is an undo step.
 pub(crate) fn fill(
     world: &mut World,
@@ -147,6 +159,7 @@ pub(crate) fn fill(
     layers: &[LayerPreset],
     biomes: &[BiomePreset],
     rules: &[RulePreset],
+    grass: Option<(GrassPreset, &str)>,
 ) {
     let add = |world: &mut World, class, name: &str, parent, properties: Vec<(&str, Value)>| {
         let id = world.create(class).expect("a preset class");
@@ -215,6 +228,31 @@ pub(crate) fn fill(
             rule_properties(rule, false),
         );
     }
+    let grass_on = |preset: &GrassPreset, ground: &str| {
+        let mut properties = preset.properties();
+        properties.push(("Layer", Value::String(ground.to_owned())));
+        properties
+    };
+    for biome in biomes {
+        if let (Some(grass), Some(ground)) = (&biome.grass, &biome.ground) {
+            add(
+                world,
+                ClassName::GrassLayer,
+                grass.name,
+                terrain,
+                grass_on(grass, ground.name),
+            );
+        }
+    }
+    if let Some((grass, ground)) = grass {
+        add(
+            world,
+            ClassName::GrassLayer,
+            grass.name,
+            terrain,
+            grass_on(&grass, ground),
+        );
+    }
 }
 
 /// The six built-in world presets.
@@ -238,6 +276,7 @@ pub fn built_in_world_presets() -> Vec<WorldPreset> {
                 &layers,
                 built.biomes,
                 built.rules,
+                built.grass,
             );
             let mut preset = WorldPreset::capture(
                 &world,

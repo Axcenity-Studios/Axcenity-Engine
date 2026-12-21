@@ -1,0 +1,25 @@
+# Terrain ground textures
+
+The maps the Terrain Studio's built-in layers are drawn with (Grass, Dirt, Rock, Sand, Snow, Mud, Gravel, and the biome and world preset layers made from them: `crates/editor/src/terrain_studio/presets.rs`). The editor embeds them and writes a set into a project's `assets/terrain/textures/` when a layer that uses it is added (`crates/editor/src/app/terrain/built_in.rs`). A project's own copy is never overwritten, so a project can repaint one.
+
+Every set is from Poly Haven, CC0 1.0 Universal (see `LICENSE.txt`; credit isn't required, but appreciated). `bake.py` makes the files from Poly Haven's 1K JPEG maps:
+
+```
+python3 assets/terrain/textures/bake.py --fetch <empty download folder>
+```
+
+Each set has three 1024 × 1024 JPEG maps:
+
+- `<name>_color.jpg`: the colour (sRGB), Poly Haven's `diff` map.
+- `<name>_normal.jpg`: the OpenGL normal map (`nor_gl`), so a layer's `NormalMapDirectX` is off.
+- `<name>_height_rough_ao.jpg`: one packed map, height (`disp`) in red, roughness (`rough`) in green, ambient occlusion (`ao`) in blue. A layer reads it as its `HeightMap` (red), `RoughnessMap` (`RoughnessChannel` Green) and `AmbientOcclusionMap` (`AmbientOcclusionChannel` Blue).
+
+| Files | Poly Haven set | Authors |
+|---|---|---|
+| `grass_*` | Leafy Grass (https://polyhaven.com/a/leafy_grass) | Charlotte Baglioni |
+| `dirt_*` | Forest Ground 04 (https://polyhaven.com/a/forest_ground_04) | Rob Tuytel, Rico Cilliers |
+| `rock_*` | Rock Boulder Dry (https://polyhaven.com/a/rock_boulder_dry) | Dimitrios Savva, Rico Cilliers |
+| `sand_*` | Coast Sand 01 (https://polyhaven.com/a/coast_sand_01) | Rob Tuytel |
+| `snow_*` | Snow 02 (https://polyhaven.com/a/snow_02) | Rob Tuytel |
+| `mud_*` | Brown Mud 02 (https://polyhaven.com/a/brown_mud_02) | Rob Tuytel |
+| `gravel_*` | Gravel Ground 01 (https://polyhaven.com/a/gravel_ground_01) | Rob Tuytel |

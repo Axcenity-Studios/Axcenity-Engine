@@ -170,6 +170,31 @@ impl EditorApp {
         Some(layer)
     }
 
+    /// A GrassLayer from `preset` at the end of `terrain`'s children,
+    /// growing only on its `ground` layer when that's named, its move added
+    /// to `moves` (not an undo step by itself).
+    pub(super) fn make_grass(
+        &mut self,
+        terrain: InstanceId,
+        preset: &GrassPreset,
+        ground: Option<&str>,
+        moves: &mut Vec<Move>,
+    ) -> Option<InstanceId> {
+        let layer = self.new_grass_layer(terrain, preset)?;
+        if let Some(ground) = ground {
+            self.world
+                .set_property(layer, "Layer", Value::String(ground.to_owned()))
+                .expect("GrassLayers have a Layer");
+        }
+        let place = self.put_layer(terrain, layer)?;
+        moves.push(Move {
+            id: layer,
+            before: None,
+            after: Some(place),
+        });
+        Some(layer)
+    }
+
     /// Puts `layer` at the end of `terrain`'s children.
     fn put_layer(&mut self, terrain: InstanceId, layer: InstanceId) -> Option<Place> {
         let index = self.world.get(terrain).map_or(0, |t| t.children().len());

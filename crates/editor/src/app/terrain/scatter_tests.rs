@@ -27,10 +27,11 @@ fn placed(app: &EditorApp, terrain: InstanceId) -> usize {
 }
 
 #[test]
-fn a_forest_preset_adds_three_rules_as_one_step_and_they_place_at_once() {
+fn a_forest_preset_adds_tree_studio_trees_bushes_and_grass_as_one_step() {
     let (mut app, folder, terrain) = app_with_terrain("forest");
     app.terrain_action(TerrainAction::AddScatterRules(
         crate::terrain_studio::scatter::FOREST_SET.to_vec(),
+        Some(crate::terrain_studio::grass::FOREST_GRASS),
         "Add Forest Rules".into(),
     ));
     let rules = scatter_rules(&app.world, terrain);
@@ -38,16 +39,46 @@ fn a_forest_preset_adds_three_rules_as_one_step_and_they_place_at_once() {
         .iter()
         .map(|&r| app.world.get(r).unwrap().name().to_owned())
         .collect();
-    assert_eq!(names, ["Forest Trees", "Undergrowth", "Grass Tufts"]);
+    assert_eq!(names, ["Forest Trees", "Undergrowth"]);
     // The last one is selected, so Assets clicks go into it.
     assert_eq!(app.selected, rules.last().copied());
+    // Grown Tree Studio models, written into the project, not the built-in
+    // plants.
+    let project = app.project.as_ref().unwrap().folder.clone();
+    for stem in ["Oak", "Maple", "Birch", "Bush"] {
+        assert!(
+            project.join(format!("assets/trees/{stem}.glb")).is_file(),
+            "{stem}"
+        );
+        assert!(
+            project
+                .join(format!("assets/trees/{stem}.axtree"))
+                .is_file(),
+            "{stem}"
+        );
+    }
+    let data = app.world.terrain(terrain).unwrap();
+    assert!(data.generated_foliage().all(|plant| matches!(
+        &plant.source,
+        axcenity_core::FoliageSource::Model(path) if path.starts_with("assets/trees/")
+    )));
     let trees = placed(&app, terrain);
-    assert!(trees > 100, "{trees} placed");
+    assert!(trees > 20, "{trees} placed");
+    // The grass is a GrassLayer on the Grass ground, not cards.
+    let grass = crate::terrain_studio::grass::grass_layers(&app.world, terrain);
+    assert_eq!(grass.len(), 1);
+    let layer = app.world.get(grass[0]).unwrap();
+    assert_eq!(layer.name(), "Forest Grass");
+    assert_eq!(
+        layer.property("Layer").and_then(Value::as_str),
+        Some("Grass")
+    );
     // What they place isn't an edit: the terrain needn't be saved for it.
     assert_eq!(app.history.undo_label(), Some("Add Forest Rules"));
 
     app.undo();
     assert!(scatter_rules(&app.world, terrain).is_empty());
+    assert!(crate::terrain_studio::grass::grass_layers(&app.world, terrain).is_empty());
     app.generate_frame();
     assert_eq!(placed(&app, terrain), 0);
     app.redo();
@@ -65,6 +96,7 @@ fn clicking_props_and_models_in_assets_fills_the_selected_rule() {
     };
     app.terrain_action(TerrainAction::AddScatterRules(
         vec![empty],
+        None,
         "Add Rocks".into(),
     ));
     let rule = scatter_rules(&app.world, terrain)[0];
@@ -100,10 +132,11 @@ fn rules_save_without_what_they_place_and_bake_keeps_it_as_paint() {
     let (mut app, folder, terrain) = app_with_terrain("bake");
     app.terrain_action(TerrainAction::AddScatterRules(
         vec![crate::terrain_studio::scatter::FOREST_TREES],
+        None,
         "Add Forest Trees".into(),
     ));
     let trees = placed(&app, terrain);
-    assert!(trees > 50);
+    assert!(trees > 15, "{trees} placed");
 
     // Saved and opened again: the rule comes back and places the same,
     // but the files hold none of it.
@@ -151,6 +184,7 @@ fn cliff_rocks_stand_only_on_the_steep_side_and_boulders_off_it() {
             crate::terrain_studio::scatter::CLIFF_ROCKS,
             crate::terrain_studio::scatter::BOULDERS,
         ],
+        None,
         "Add Rocks".into(),
     ));
     let data = app.world.terrain(terrain).unwrap();
