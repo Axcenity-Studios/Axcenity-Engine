@@ -74,10 +74,11 @@ impl Physics {
             let Some(state) = self.progressive_state(world, fracture) else {
                 continue;
             };
-            let (balls, own) = state.support_balls(world);
-            let resting: Vec<usize> = balls
+            let (boxes, own) = state.support_boxes(world);
+            let beside = state.held_beside();
+            let resting: Vec<usize> = boxes
                 .into_iter()
-                .filter(|&(_, at, size, height)| holders.hold_up(at, size, height, &own))
+                .filter(|(_, piece)| holders.hold_support(piece, beside, &own))
                 .map(|(index, ..)| index)
                 .collect();
             if !resting.is_empty() {
@@ -192,14 +193,16 @@ impl Physics {
                 let Some(state) = self.progressive.get_mut(fracture) else {
                     continue;
                 };
-                let (balls, own) = state.support_balls(world);
+                let (boxes, own) = state.support_boxes(world);
+                let beside = state.held_beside();
                 let lost: Vec<usize> = resting
                     .iter()
                     .copied()
                     .filter(|index| {
-                        balls.iter().find(|(at, ..)| at == index).is_none_or(
-                            |&(_, at, size, height)| !holders.hold_up(at, size, height, &own),
-                        )
+                        boxes
+                            .iter()
+                            .find(|(at, _)| at == index)
+                            .is_none_or(|(_, piece)| !holders.hold_support(piece, beside, &own))
                     })
                     .collect();
                 if lost.is_empty() {
