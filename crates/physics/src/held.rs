@@ -120,6 +120,16 @@ impl Holders {
             .any(|nearest| nearest.y < low)
     }
 
+    /// The boxes other than `own` within `reach` of `piece` and under it
+    /// ([`hold_from_below`](Self::hold_from_below)).
+    pub(crate) fn under(&self, piece: &PieceBox, reach: f32, own: &[InstanceId]) -> Vec<PieceBox> {
+        let low = piece.center.y - piece.height() * BELOW_SHARE;
+        self.touching_boxes(piece, reach, own)
+            .filter(|(_, nearest)| nearest.y < low)
+            .map(|(holder, _)| *holder)
+            .collect()
+    }
+
     /// Whether something other than `own` touching `piece` is beside it:
     /// not under it ([`hold_from_below`](Self::hold_from_below)) and not
     /// over it either (the roof on a wall's top).
@@ -160,6 +170,17 @@ impl Holders {
         reach: f32,
         own: &'a [InstanceId],
     ) -> impl Iterator<Item = Vec3> + 'a {
+        self.touching_boxes(piece, reach, own)
+            .map(|(_, nearest)| nearest)
+    }
+
+    /// [`touching`](Self::touching), with each box.
+    fn touching_boxes<'a>(
+        &'a self,
+        piece: &'a PieceBox,
+        reach: f32,
+        own: &'a [InstanceId],
+    ) -> impl Iterator<Item = (&'a PieceBox, Vec3)> + 'a {
         self.boxes
             .iter()
             .filter(move |(id, ..)| !own.contains(id))
@@ -177,7 +198,8 @@ impl Holders {
                     on_holder = holder.nearest(on_piece);
                     on_piece = piece.nearest(on_holder);
                 }
-                (on_holder.distance(on_piece) <= reach).then(|| holder.nearest(piece.center))
+                (on_holder.distance(on_piece) <= reach)
+                    .then(|| (holder, holder.nearest(piece.center)))
             })
     }
 }

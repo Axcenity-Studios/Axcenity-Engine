@@ -4,13 +4,14 @@
 //! another or clear it.
 
 use super::*;
+use axcenity_locale::tr;
 
 /// The name of the file `reference` names, with its project path on hover.
 /// A reference by asset ID shows the file with that ID, or says no file has
 /// it (its sidecar may be gone; Asset Check lists it).
 pub(super) fn file_label(ui: &mut egui::Ui, assets: &Assets, reference: &str) {
     let Some(path) = assets.asset_path(reference) else {
-        ui.weak("No file has this ID").on_hover_text(format!(
+        ui.weak(tr("No file has this ID")).on_hover_text(format!(
             "No file in the project has the asset ID {reference}: its .import.json \
              sidecar may be gone. Asset Check lists it."
         ));
@@ -38,18 +39,18 @@ pub(super) fn map_control(
     ui.horizontal(|ui| {
         if ui
             .small_button(icons::FOLDER_OPEN)
-            .on_hover_text("Choose a texture file (PNG, JPEG, TGA or BMP)")
+            .on_hover_text(tr("Choose a texture file (PNG, JPEG, TGA or BMP)"))
             .clicked()
         {
             edit = Some(Edit::PickTexture(name));
         }
         if path.is_empty() {
-            ui.weak("None");
+            ui.weak(tr("None"));
             return;
         }
         if ui
             .small_button(icons::X)
-            .on_hover_text("Use no map")
+            .on_hover_text(tr("Use no map"))
             .clicked()
         {
             edit = Some(Edit::Property(name, Value::String(String::new())));
@@ -67,7 +68,9 @@ pub(super) fn image_control(ui: &mut egui::Ui, path: &str) -> Option<Edit> {
     let row = ui.horizontal(|ui| {
         if ui
             .small_button(icons::UPLOAD_SIMPLE)
-            .on_hover_text("Upload an image from this computer (copied into assets/images)")
+            .on_hover_text(tr(
+                "Upload an image from this computer (copied into assets/images)",
+            ))
             .clicked()
         {
             edit = Some(Edit::PickTexture("Image"));
@@ -128,12 +131,12 @@ pub(super) fn grading_control(
             edit = Some(Edit::PickGradingFile(name));
         }
         if path.is_empty() {
-            ui.weak("None");
+            ui.weak(tr("None"));
             return;
         }
         if ui
             .small_button(icons::X)
-            .on_hover_text("Use none")
+            .on_hover_text(tr("Use none"))
             .clicked()
         {
             edit = Some(Edit::Property(name, Value::String(String::new())));
@@ -155,10 +158,10 @@ pub(super) fn sky_control(ui: &mut egui::Ui, path: &str, assets: &Assets) -> Opt
         ui.horizontal(|ui| {
             if ui
                 .small_button(icons::FOLDER_OPEN)
-                .on_hover_text(
+                .on_hover_text(tr(
                     "Choose a sky image from this computer: a 2:1 panorama, best as an HDR \
                      (.exr or .hdr), or a PNG or JPEG",
-                )
+                ))
                 .clicked()
             {
                 edit = Some(Edit::PickSkyImage);
@@ -166,21 +169,21 @@ pub(super) fn sky_control(ui: &mut egui::Ui, path: &str, assets: &Assets) -> Opt
             if path != axcenity_project::DEFAULT_SKY_PATH
                 && ui
                     .small_button(icons::SUN_HORIZON)
-                    .on_hover_text(
+                    .on_hover_text(tr(
                         "Use the default sky: a partly cloudy midday HDR (CC0, Poly Haven), \
                          with the sun moved to match it",
-                    )
+                    ))
                     .clicked()
             {
                 edit = Some(Edit::UseDefaultSky);
             }
             if path.is_empty() {
-                ui.weak("Sky colors");
+                ui.weak(tr("Sky colors"));
                 return;
             }
             if ui
                 .small_button(icons::X)
-                .on_hover_text("Go back to the sky colors")
+                .on_hover_text(tr("Go back to the sky colors"))
                 .clicked()
             {
                 edit = Some(Edit::Property("SkyImage", Value::String(String::new())));
@@ -193,21 +196,21 @@ pub(super) fn sky_control(ui: &mut egui::Ui, path: &str, assets: &Assets) -> Opt
             // that does.
             ui.add(
                 egui::Label::new(
-                    egui::RichText::new(
+                    egui::RichText::new(tr(
                         "A sky picture keeps its colors: ClockTime moves the sun and dims \
                          it toward night.",
-                    )
+                    ))
                     .small()
                     .weak(),
                 )
                 .wrap(),
             );
             if ui
-                .small_button("Follow time of day")
-                .on_hover_text(
+                .small_button(tr("Follow time of day"))
+                .on_hover_text(tr(
                     "Go back to a drawn sky that follows ClockTime, with an Atmosphere so \
                      it turns orange at sunrise and sunset and dark at night",
-                )
+                ))
                 .clicked()
             {
                 edit = Some(Edit::UseTimeOfDaySky);
@@ -239,25 +242,27 @@ pub(super) fn clip_control(ui: &mut egui::Ui, path: &str, assets: &Assets) -> Op
     ui.horizontal(|ui| {
         if ui
             .small_button(icons::FOLDER_OPEN)
-            .on_hover_text("Choose a property clip (.anim.json with kind property) in the project")
+            .on_hover_text(tr(
+                "Choose a property clip (.anim.json with kind property) in the project",
+            ))
             .clicked()
         {
             edit = Some(Edit::PickClip);
         }
         if path.is_empty() {
-            ui.weak("None");
+            ui.weak(tr("None"));
             return;
         }
         if ui
             .small_button(icons::FILM_SLATE)
-            .on_hover_text("Open it in the Animation tab")
+            .on_hover_text(tr("Open it in the Animation tab"))
             .clicked()
         {
             edit = Some(Edit::OpenClip);
         }
         if ui
             .small_button(icons::X)
-            .on_hover_text("Play no clip")
+            .on_hover_text(tr("Play no clip"))
             .clicked()
         {
             edit = Some(Edit::Property("Clip", Value::String(String::new())));
@@ -273,25 +278,29 @@ pub(super) fn controller_control(ui: &mut egui::Ui, path: &str, assets: &Assets)
     ui.horizontal(|ui| {
         if ui
             .small_button(icons::FOLDER_OPEN)
-            .on_hover_text("Choose a state machine (.statemachine.json) in the project")
+            .on_hover_text(tr(
+                "Choose a state machine (.statemachine.json) in the project",
+            ))
             .clicked()
         {
             edit = Some(Edit::PickController);
         }
         if path.is_empty() {
-            ui.weak("None");
+            ui.weak(tr("None"));
             return;
         }
         if ui
             .small_button(icons::FLOW_ARROW)
-            .on_hover_text("Open it in the Animation tab: its states, transitions and parameters")
+            .on_hover_text(tr(
+                "Open it in the Animation tab: its states, transitions and parameters",
+            ))
             .clicked()
         {
             edit = Some(Edit::OpenController);
         }
         if ui
             .small_button(icons::X)
-            .on_hover_text("Play no state machine")
+            .on_hover_text(tr("Play no state machine"))
             .clicked()
         {
             edit = Some(Edit::Property("StateMachine", Value::String(String::new())));
@@ -308,25 +317,27 @@ pub(super) fn behavior_tree_control(ui: &mut egui::Ui, path: &str) -> Option<Edi
     ui.horizontal(|ui| {
         if ui
             .small_button(icons::FOLDER_OPEN)
-            .on_hover_text("Choose a behavior tree (.behaviortree.json) in the project")
+            .on_hover_text(tr(
+                "Choose a behavior tree (.behaviortree.json) in the project",
+            ))
             .clicked()
         {
             edit = Some(Edit::PickBehaviorTree);
         }
         if path.is_empty() {
-            ui.weak("None");
+            ui.weak(tr("None"));
             return;
         }
         if ui
             .small_button(icons::BRAIN)
-            .on_hover_text("Open it in the Behavior Tree tab")
+            .on_hover_text(tr("Open it in the Behavior Tree tab"))
             .clicked()
         {
             edit = Some(Edit::OpenBehaviorTree);
         }
         if ui
             .small_button(icons::X)
-            .on_hover_text("Run no tree: scripts set where it walks")
+            .on_hover_text(tr("Run no tree: scripts set where it walks"))
             .clicked()
         {
             edit = Some(Edit::Property("BehaviorTree", Value::String(String::new())));
@@ -342,32 +353,32 @@ pub(super) fn behavior_tree_control(ui: &mut egui::Ui, path: &str) -> Option<Edi
 /// it. Empty for a script from the `scripts` folder, which is its file.
 pub(super) fn source_file_control(ui: &mut egui::Ui, path: &str) -> Option<Edit> {
     if path.is_empty() {
-        ui.weak("Its own file in scripts/");
+        ui.weak(tr("Its own file in scripts/"));
         return None;
     }
     let mut edit = None;
     ui.horizontal(|ui| {
         if ui
             .small_button(icons::FOLDER_OPEN)
-            .on_hover_text(
+            .on_hover_text(tr(
                 "Choose the file this script runs. Copies of its object keep using theirs.",
-            )
+            ))
             .clicked()
         {
             edit = Some(Edit::PickSourceFile);
         }
         if ui
             .small_button(icons::ARROW_SQUARE_OUT)
-            .on_hover_text("Open it in a tab")
+            .on_hover_text(tr("Open it in a tab"))
             .clicked()
         {
             edit = Some(Edit::OpenSourceFile);
         }
         if ui
             .small_button(icons::PENCIL_SIMPLE)
-            .on_hover_text(
+            .on_hover_text(tr(
                 "Rename or move the file. Every script that uses it is changed to match.",
-            )
+            ))
             .clicked()
         {
             edit = Some(Edit::MoveSourceFile);
@@ -384,25 +395,25 @@ pub(super) fn sound_control(ui: &mut egui::Ui, path: &str, assets: &Assets) -> O
     ui.horizontal(|ui| {
         if ui
             .small_button(icons::FOLDER_OPEN)
-            .on_hover_text("Choose a sound file (WAV, OGG, MP3 or FLAC)")
+            .on_hover_text(tr("Choose a sound file (WAV, OGG, MP3 or FLAC)"))
             .clicked()
         {
             edit = Some(Edit::PickAudio);
         }
         if path.is_empty() {
-            ui.weak("None");
+            ui.weak(tr("None"));
             return;
         }
         if ui
             .small_button(icons::PLAY)
-            .on_hover_text("Listen to it here, without pressing Play")
+            .on_hover_text(tr("Listen to it here, without pressing Play"))
             .clicked()
         {
             edit = Some(Edit::PreviewSound(true));
         }
         if ui
             .small_button(icons::STOP)
-            .on_hover_text("Stop listening")
+            .on_hover_text(tr("Stop listening"))
             .clicked()
         {
             edit = Some(Edit::PreviewSound(false));

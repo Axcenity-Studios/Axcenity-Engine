@@ -45,6 +45,19 @@ pub struct Package {
 }
 
 impl Package {
+    /// The folder it stands for, as the Assets panel's favorites and hidden
+    /// folders name it: `assets/models/Walking`, or a character family's
+    /// `assets/characters/Human`.
+    pub fn folder(&self) -> String {
+        if self.character {
+            let mut parts = self.model.path.splitn(4, '/');
+            if let (Some(a), Some(b), Some(family)) = (parts.next(), parts.next(), parts.next()) {
+                return format!("{a}/{b}/{family}");
+            }
+        }
+        format!("{MODELS}{}", self.name)
+    }
+
     /// What's in it, such as "1 model, 1 clip, 1 state machine, 25 textures".
     pub fn summary(&self) -> String {
         let count = |kinds: &[AssetKind]| {
@@ -407,7 +420,7 @@ fn follow_parents(items: &mut Vec<Shown>, origins: &Origins) {
 impl AssetBrowser {
     /// The row above an open folder's files: back to every asset, then the
     /// folder's name and what's in it. True when back is clicked.
-    pub(super) fn folder_header(&self, ui: &mut egui::Ui, package: &Package) -> bool {
+    pub(super) fn folder_header(&mut self, ui: &mut egui::Ui, package: &Package) -> bool {
         let palette = theme::palette(ui.ctx());
         let back = ui
             .horizontal(|ui| {
@@ -434,6 +447,7 @@ impl AssetBrowser {
                         .size(theme::type_scale::SMALL)
                         .color(palette.text_weak),
                 );
+                self.favorite_star(ui, &package.folder());
                 back
             })
             .inner;
@@ -487,7 +501,12 @@ impl AssetBrowser {
             .filter(|member| self.is_local(&member.path))
             .map(|member| member.path.clone())
             .collect();
+        let folder = package.folder();
+        let hidden = self.folder_view.is_hidden(&folder);
         response.context_menu(|ui| {
+            // Favorites and hiding (`folder_view.rs`).
+            self.folder_menu(ui, &folder);
+            ui.separator();
             if !package.character {
                 menu = self.global_checkbox(ui, &package.model.path);
             }
@@ -569,6 +588,16 @@ impl AssetBrowser {
         );
         if global {
             global_badge(ui, picture);
+        }
+        if hidden {
+            // Shown only by Show hidden: say so on the picture.
+            painter.text(
+                picture.left_top() + egui::vec2(5.0, 4.0),
+                egui::Align2::LEFT_TOP,
+                icons::EYE_SLASH,
+                egui::FontId::proportional((side * 0.22).max(11.0)),
+                palette.text_weak,
+            );
         }
         if !list {
             // How many files, in a badge at the bottom right.
