@@ -6,6 +6,7 @@
 //! Switching tabs with a tool held picks that tab's last-used tool.
 
 use super::*;
+use axcenity_locale::tr;
 
 /// One of the Terrain Studio's tabs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -47,9 +48,9 @@ impl StudioTab {
 
     pub fn label(self) -> &'static str {
         match self {
-            StudioTab::Sculpt => "Sculpt",
-            StudioTab::Materials => "Materials",
-            StudioTab::Terrain => "Terrain",
+            StudioTab::Sculpt => tr("Sculpt"),
+            StudioTab::Materials => tr("Materials"),
+            StudioTab::Terrain => tr("Terrain"),
         }
     }
 
@@ -63,18 +64,18 @@ impl StudioTab {
 
     fn tip(self) -> &'static str {
         match self {
-            StudioTab::Sculpt => "Brushes that shape the ground",
-            StudioTab::Materials => "Paint, layers, biomes and scatter rules",
-            StudioTab::Terrain => "Generate and erode the landscape, its water and its data",
+            StudioTab::Sculpt => tr("Brushes that shape the ground"),
+            StudioTab::Materials => tr("Paint, layers, biomes and scatter rules"),
+            StudioTab::Terrain => tr("Generate and erode the landscape, its water and its data"),
         }
     }
 
     /// What to do while none of its tools is picked.
     pub(super) fn pick_hint(self) -> &'static str {
         match self {
-            StudioTab::Sculpt => "Pick a brush to start shaping the terrain.",
-            StudioTab::Materials => "Pick a tool to paint the ground.",
-            StudioTab::Terrain => "Pick a tool to generate or erode the whole landscape.",
+            StudioTab::Sculpt => tr("Pick a brush to start shaping the terrain."),
+            StudioTab::Materials => tr("Pick a tool to paint the ground."),
+            StudioTab::Terrain => tr("Pick a tool to generate or erode the whole landscape."),
         }
     }
 

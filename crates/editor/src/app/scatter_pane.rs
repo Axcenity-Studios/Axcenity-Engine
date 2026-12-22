@@ -14,6 +14,7 @@
 //! ProjectedDecals instead: `decal_scatter.rs`.
 
 use axcenity_core::FoliageSource;
+use axcenity_locale::tr_args;
 use axcenity_project::{
     ScatterPalette, WORLD_PRESETS_FOLDER, list_scatter_palettes, save_scatter_palette,
 };
@@ -232,9 +233,9 @@ impl EditorApp {
             });
         }
         self.scatter.current = current.min(self.scatter.palettes.len() - 1);
-        self.output.info(format!(
-            "Deleted the scatter palette {}.",
-            entry.palette.name
+        self.output.info(tr_args(
+            "Deleted the scatter palette {name}.",
+            &[("name", &entry.palette.name)],
         ));
     }
 
@@ -242,8 +243,10 @@ impl EditorApp {
     pub(in crate::app) fn add_scatter_item(&mut self, source: FoliageSource) {
         self.refresh_scatter_palettes();
         if !self.scatter.add(source.clone()) {
-            self.output
-                .info(format!("{} is already in this palette.", source.name()));
+            self.output.info(tr_args(
+                "{name} is already in this palette.",
+                &[("name", &source.name())],
+            ));
         }
     }
 

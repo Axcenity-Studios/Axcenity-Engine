@@ -1,6 +1,7 @@
 //! The Tiles section: grow the landscape with more Terrains of the same
 //! size, edge to edge (`axcenity_terrain::tiles`, `docs/terrain.md`).
 
+use axcenity_locale::{tr, tr_args};
 use axcenity_terrain::tiles::{self, Side};
 
 use super::*;
@@ -18,22 +19,22 @@ impl TerrainStudio {
         let palette = theme::palette(ui.ctx());
         let count = tiles::connected(world, terrain).len();
         let free = tiles::free_sides(world, terrain);
-        section(ui, "Tiles", |ui| {
+        section(ui, tr("Tiles"), |ui| {
             hint(
                 ui,
                 &match count {
-                    1 => "One tile. Add another beside it to grow the landscape: same size, edge to edge.".to_owned(),
-                    n => format!("This landscape has {n} tiles."),
+                    1 => tr("One tile. Add another beside it to grow the landscape: same size, edge to edge.").to_owned(),
+                    n => tr_args("This landscape has {n} tiles.", &[("n", &n)]),
                 },
             );
             responsive::form(ui, "terrain tile fill", |ui| {
-                field(ui, "New ground");
+                field(ui, tr("New ground"));
                 widgets::segmented(
                     ui,
                     &mut self.tile_fill,
                     &[
-                        (TileFill::Continue, None, "Continues it"),
-                        (TileFill::Flat, None, "Flat"),
+                        (TileFill::Continue, None, tr("Continues it")),
+                        (TileFill::Flat, None, tr("Flat")),
                     ],
                 );
                 ui.end_row();
@@ -42,11 +43,17 @@ impl TerrainStudio {
             let mut button = |ui: &mut egui::Ui, side: Side| {
                 let open = free.contains(&side) && !busy;
                 let tip = if busy {
-                    "Wait for the job to finish.".to_owned()
+                    tr("Wait for the job to finish.").to_owned()
                 } else if open {
-                    format!("Add a tile on this tile's {} side.", side.label())
+                    tr_args(
+                        "Add a tile on this tile's {side} side.",
+                        &[("side", &side.label())],
+                    )
                 } else {
-                    format!("There's already a terrain on the {} side.", side.label())
+                    tr_args(
+                        "There's already a terrain on the {side} side.",
+                        &[("side", &side.label())],
+                    )
                 };
                 let clicked = ui
                     .add_enabled(
@@ -55,9 +62,9 @@ impl TerrainStudio {
                     )
                     .on_hover_text(tip)
                     .on_disabled_hover_text(if busy {
-                        "Wait for the job to finish."
+                        tr("Wait for the job to finish.")
                     } else {
-                        "That side already has a terrain."
+                        tr("That side already has a terrain.")
                     })
                     .clicked();
                 if clicked {
@@ -75,7 +82,7 @@ impl TerrainStudio {
                     ui.end_row();
                     button(ui, Side::NegX);
                     ui.label(
-                        egui::RichText::new("This tile")
+                        egui::RichText::new(tr("This tile"))
                             .size(theme::type_scale::SMALL)
                             .color(palette.text_weak),
                     );
