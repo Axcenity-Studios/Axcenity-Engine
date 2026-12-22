@@ -215,6 +215,8 @@ pub enum Action {
     PutToolDown,
     /// Enter: the Anchor tool flips Anchored, the Angular tool extends.
     UseTool,
+    /// Ctrl held while moving a part: no snapping (`Snap::free`).
+    MoveFreely,
 
     // Explorer.
     ExplorerMove,
@@ -398,6 +400,7 @@ impl Action {
         all.extend([
             PutToolDown,
             UseTool,
+            MoveFreely,
             ExplorerMove,
             ExplorerExtend,
             ExplorerClose,
@@ -611,6 +614,7 @@ impl Action {
             Tool(tool) => tool_keys(tool),
             PutToolDown => keys![NONE Escape],
             UseTool => keys![NONE Enter],
+            MoveFreely => &[],
 
             ExplorerMove => keys![NONE ArrowUp, NONE ArrowDown],
             ExplorerExtend => keys![
@@ -751,6 +755,7 @@ impl Action {
             Action::FlySlower => "Shift while flying",
             Action::Pan => "Middle-drag",
             Action::Orbit => "Alt + left-drag",
+            Action::MoveFreely => "Ctrl while moving a part",
             Action::FlySpeed => "Shift + wheel",
             Action::AddToSelection => "Shift or Ctrl + click",
             Action::BoxSelect => "Drag on empty artboard",
@@ -764,7 +769,8 @@ impl Action {
         match self {
             Save | Settings | Search | Palette | QuickOpen | FindInScripts | Play | Run | Stop
             | StepOver | StepInto | StepOut | DevConsole => Context::Everywhere,
-            Undo | Redo | Duplicate | Rename | Delete | Tool(_) | PutToolDown | UseTool => {
+            Undo | Redo | Duplicate | Rename | Delete | Tool(_) | PutToolDown | UseTool
+            | MoveFreely => {
                 Context::Scene
             }
             ExplorerMove | ExplorerExtend | ExplorerClose | ExplorerOpen | ExplorerEnds
@@ -827,6 +833,7 @@ impl Action {
             Tool(tool) => return format!("{} tool", tool.label()),
             PutToolDown => "Back to Select, or put the Constraint tool down",
             UseTool => "Anchor tool: flip Anchored. Angular tool: extend",
+            MoveFreely => "Move without snapping",
             ExplorerMove => "Move the selection",
             ExplorerExtend => "Extend the selection",
             ExplorerClose => "Close, or go to the parent",

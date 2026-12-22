@@ -684,6 +684,15 @@ impl EditorApp {
                                     .suffix("°"),
                             );
                             ui.checkbox(
+                                &mut snap.edges,
+                                theme::menu_item(ui.ctx(), icons::ALIGN_LEFT, tr("Edges")),
+                            )
+                            .tip(tr(
+                                "Moved parts line their edges and middles up with the parts \
+                             beside them, shown with pink lines. Hold Ctrl while moving to \
+                             place freely.",
+                            ));
+                            ui.checkbox(
                                 &mut snap.collisions,
                                 theme::menu_item(ui.ctx(), icons::CUBE, tr("Collisions")),
                             )
