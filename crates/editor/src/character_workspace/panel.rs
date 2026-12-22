@@ -22,6 +22,7 @@ pub(super) use browser::none_picture;
 pub(super) use parameters::{Shown, hidden_changes, rows, side_choices};
 
 use axcenity_avatar::{BaseManifest, Library, PresetKind, matches_preset};
+use axcenity_locale::tr;
 use eframe::egui::{self, Sense, vec2};
 
 use super::intent::Intent;
@@ -181,7 +182,7 @@ fn header(
                 let tip = "Symmetry: move a left and right pair together";
                 // Its word where the title leaves room for it.
                 let changed = if natural + 250.0 <= row.width() {
-                    ui.checkbox(&mut symmetry, "Symmetry")
+                    ui.checkbox(&mut symmetry, tr("Symmetry"))
                         .on_hover_text(tip)
                         .changed()
                 } else {
@@ -219,7 +220,7 @@ fn header(
                 .max_rect(after)
                 .layout(egui::Layout::left_to_right(egui::Align::Center)),
         );
-        if widgets::icon_button(&mut ui, icons::X, "Show the whole category", false).clicked() {
+        if widgets::icon_button(&mut ui, icons::X, tr("Show the whole category"), false).clicked() {
             intents.push(Intent::PickFeature(None));
         }
     }
@@ -255,17 +256,17 @@ pub(super) fn show(
     };
     intents.extend(header(ui, workspace, base, &title, feature.is_some()));
     let Some(base) = base else {
-        ui.label("This body isn't in the library.");
+        ui.label(tr("This body isn't in the library."));
         return intents;
     };
     // The page's sliders by name (label, ID, what they do): editor state.
     let search = if has_search(category) {
         let mut text = workspace.control_search.clone();
         let width = ui.available_width();
-        widgets::search_field(ui, &mut text, "Search controls", width).on_hover_text(
+        widgets::search_field(ui, &mut text, "Search controls", width).on_hover_text(tr(
             "Find a control of this page by its name or what it does, in every feature and at \
              every level",
-        );
+        ));
         if text != workspace.control_search {
             intents.push(Intent::SearchControls(text));
         }
@@ -453,7 +454,7 @@ fn preset_chips(
             }
         }
         // Not a button: it says the character is its own.
-        widgets::chip(ui, "Custom", !any)
+        widgets::chip(ui, tr("Custom"), !any)
             .on_hover_text(format!("Lit when the {what} is none of these presets"));
     });
     ui.add_space(2.0);
@@ -477,7 +478,7 @@ fn base_picker(
     }
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
-        widgets::section_label(ui, "Family");
+        widgets::section_label(ui, tr("Family"));
         for base in families {
             let on = base.id == *current;
             let response = widgets::chip(ui, &base.label, on);
@@ -517,7 +518,7 @@ fn slots_page(
         .any(|slot| Some(slot.category) == data && chosen.contains(&slot.id))
     {
         ui.label(
-            egui::RichText::new("Underwear comes with the body type (Male or Female).")
+            egui::RichText::new(tr("Underwear comes with the body type (Male or Female)."))
                 .color(palette.text_weak),
         );
         ui.add_space(8.0);
@@ -627,11 +628,11 @@ fn presets_page(
             widgets::section_label(ui, presets::kind_label(kind));
             if !matched {
                 ui.label(
-                    egui::RichText::new("Custom")
+                    egui::RichText::new(tr("Custom"))
                         .small()
                         .color(palette.text_weak),
                 )
-                .on_hover_text("The character is none of these");
+                .on_hover_text(tr("The character is none of these"));
             }
         });
         let gap = 6.0;
@@ -795,7 +796,7 @@ fn save_as_preset(
     let Some(base) = library.base(&workspace.description().base) else {
         return intents;
     };
-    widgets::section_label(ui, "Save as preset");
+    widgets::section_label(ui, tr("Save as preset"));
     let id = egui::Id::new("character studio save preset");
     let (mut name, mut kind) = ui
         .data(|data| data.get_temp::<(String, PresetKind)>(id))
@@ -813,7 +814,7 @@ fn save_as_preset(
         ui.add(
             egui::TextEdit::singleline(&mut name)
                 .desired_width(ui.available_width() - 90.0)
-                .hint_text("Preset name"),
+                .hint_text(tr("Preset name")),
         );
         if ui
             .add_enabled(
