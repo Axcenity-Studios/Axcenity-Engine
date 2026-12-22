@@ -1735,7 +1735,7 @@
   "Off draws no bloom or tone mapping, whatever the world's Lighting asks for.": "Kapalıyken dünyanın Lighting'i ne isterse istesin bloom veya ton eşleme çizilmez.",
   "Off, decals lie on the terrain under the brush, even under a vehicle or a porch. On, each drops from 20 units up onto the first terrain or colliding part below: porches, rocks, roofs.": "Kapalıyken çıkartmalar, bir aracın ya da sundurmanın altında bile fırçanın altındaki arazide durur. Açıkken her biri 20 birim yukarıdan alttaki ilk araziye veya çarpışan parçaya düşer: sundurmalar, kayalar, çatılar.",
   "Off, it casts no shadow (shadow maps and ray traced): for ground cover too small for its shadow to show, which contact shadows still ground.": "Kapalıyken gölge düşürmez (gölge haritaları ve ışın izleme): gölgesi görünmeyecek kadar küçük ve temas gölgelerinin yine de zemine oturttuğu bitki örtüsü için.",
-  "Off, it starts with one clip (an idle one if there is) and you add the next ones with Then play…": "Kapalı: bir klip ile başlar (varsa Idle olanı) ve sonrakileri Sonra oynat… ile eklersin",
+  "Off, it starts with one clip (an idle one if there is) and you add the next ones with Then play…": "Kapalı: bir klip ile başlar (varsa Idle olanı); sonrakileri eklemek için: Sonra oynat…",
   "Off, only the selected light (or the part it's in) shows where it shines.": "Kapalıyken yalnızca seçili ışık (veya içinde bulunduğu parça) nereyi aydınlattığını gösterir.",
   "Off, strokes don't lay it.": "Kapalıyken fırça darbeleri onu yerleştirmez.",
   "Off, strokes don't place it (or erase it).": "Kapalıyken fırça darbeleri onu yerleştirmez (veya silmez).",
