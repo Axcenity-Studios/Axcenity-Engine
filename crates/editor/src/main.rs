@@ -77,6 +77,7 @@ mod mixer;
 mod movie;
 mod output;
 mod people_history;
+mod physics_drop;
 mod placing;
 mod play;
 mod plugins;

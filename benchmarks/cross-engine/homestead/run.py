@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Times Desert Homestead in Axcenity and in its Unity HDRP and Unreal
-Engine 5 ports: the same views, window size, frame count and CPU cores,
-one run at a time.
+"""Times Desert Homestead in Axcenity and in its Unity HDRP, Unreal
+Engine 5 and Godot 4 ports: the same views, window size, frame count and
+CPU cores, one run at a time.
 
-    run.py [--engine axcenity|unity|unreal|both|all] [--what stills|tour|all]
+    run.py [--engine axcenity|unity|unreal|godot|both|all|three] [--what stills|tour|all]
            [--size 1920x1080] [--runs 3] [--frames 1800] [--only hero,truck]
            [--graphics benchmarks/features/owner-ultra.json] [--label ultra]
            [--shots]   (Unity also saves a picture of each still view)
@@ -13,12 +13,17 @@ one run at a time.
            [--unity-player windows]     (the DirectX 12 player with HDRP's ray tracing,
                                          through Proton: README.md, "Ray tracing")
            [--unreal-set fog=0,...]     (one feature off in Unreal: AHomesteadBench::Set)
+           [--godot-set volfog=0,...]   (one feature off in Godot: bench.gd's set_look)
+           [--mutter]                   (each run on its own headless mutter with a virtual
+                                         monitor sized so the picture is exactly --size:
+                                         README.md, "How it is timed")
            [--rt shadows|shadows-ao|reflections|full|software-gi|raster]
                                         (a matched ray traced configuration: Axcenity's
                                          --graphics file and the Unreal RT build's settings,
                                          RT_CONFIGS; results.md "Ray tracing against Unreal")
 
-`both` is Axcenity and Unity, as before the Unreal port; `all` is the three;
+`both` is Axcenity and Unity, as before the Unreal port; `three` is
+Axcenity, Unity and Unreal, as before the Godot port; `all` is the four;
 `pair` is Axcenity and Unreal (the ray traced comparison: Unity traces no
 rays under Linux).
 
@@ -46,6 +51,8 @@ ENGINE = HERE.parents[2]
 WORK = ENGINE / "target/cross-engine/homestead"
 UNITY_PROJECT = Path(os.environ.get("HOMESTEAD_UNITY", Path.home() / "Projects/Unity Projects/Desert Homestead HDRP"))
 UNITY_PLAYER = UNITY_PROJECT / "Build/DesertHomesteadHDRP.x86_64"
+# The engine's dump the ports were made from (its tour.csv is the tour's camera).
+DUMP = Path(os.environ.get("HOMESTEAD_DUMP", UNITY_PROJECT / "Dump"))
 UNITY_WINDOWS_PLAYER = UNITY_PROJECT / "Build-Windows/DesertHomesteadHDRP.exe"
 # GE-Proton (Wine with vkd3d-proton, which turns DirectX 12's ray tracing
 # into Vulkan's) and the prefix the Windows player runs in.
@@ -98,6 +105,10 @@ RT_CONFIGS = {
     # in both.
     "software-gi": ("owner-sw-gi.json", "gi=1,refl=1", "r.Lumen.HardwareRayTracing=0;r.DistanceFieldShadowing=0"),
 }
+# The Godot port's exported release build (godot/setup.sh export).
+GODOT_PROJECT = Path(os.environ.get("HOMESTEAD_GODOT", Path.home() / "Projects/Godot Projects/Desert Homestead Godot"))
+GODOT_PLAYER = GODOT_PROJECT / "Build/DesertHomesteadGodot.x86_64"
+GODOT_WARMUP = 240
 AXCENITY_PLAYER = ENGINE / "target/release/axcenity-player"
 # Cooks a project copy as opening it in the editor would (`--cook`): its
 # models and textures in the formats the GPU is given, in `.axcenity`.
@@ -119,7 +130,7 @@ AXCENITY_WARMUP = 60
 
 def track():
     """The tour's camera, a row a frame (the engine's own, from the dump)."""
-    with open(UNITY_PROJECT / "Dump/tour.csv") as file:
+    with open(DUMP / "tour.csv") as file:
         return [{key: float(value) for key, value in row.items()} for row in csv.DictReader(file)]
 
 
@@ -225,18 +236,45 @@ class Sensors(threading.Thread):
         return out
 
 
-def launch(command, env, log, find=None):
-    """Runs one benchmark pinned to CORES with the sensors read beside it."""
+# --mutter: each run gets its own headless mutter (nothing else on that
+# desktop) with a virtual monitor of the window's size, plus the title bar
+# Axcenity's and Unity's windows have; mutter runs on the other cores.
+MUTTER = False
+MUTTER_CORES = os.environ.get("HOMESTEAD_MUTTER_CORES", "8-15,24-31")
+TITLE_BAR = 35
+
+
+def launch(command, env, log, find=None, monitor=None):
+    """Runs one benchmark pinned to CORES with the sensors read beside it.
+
+    With --mutter, `monitor` (width, height, title bar) is the virtual
+    monitor the run gets, and the sensors follow the player by name."""
     full_env = dict(os.environ, **env)
+    command = [str(part) for part in command]
+    if MUTTER and monitor:
+        width, height, bar = monitor
+        socket = f"axc-run-{os.getpid()}-{time.monotonic_ns()}"
+        runtime = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
+        inner = (
+            f"taskset -c {MUTTER_CORES} mutter --headless --wayland --no-x11 --wayland-display {socket} "
+            f"--virtual-monitor {width}x{height + bar} >/dev/null 2>&1 & M=$!; "
+            f"for i in $(seq 150); do [ -S '{runtime}/{socket}' ] && break; sleep 0.1; done; "
+            f"WAYLAND_DISPLAY={socket} DISPLAY= taskset -c {CORES} \"$@\"; RC=$?; kill $M; wait $M 2>/dev/null; exit $RC"
+        )
+        find = find or Path(command[0]).name
+        command = ["dbus-run-session", "--", "sh", "-c", inner, "sh", *command]
+    else:
+        command = ["taskset", "-c", CORES, *command]
     with open(log, "w") as out:
         started = time.time()
-        process = subprocess.Popen(["taskset", "-c", CORES, *map(str, command)], stdout=out, stderr=subprocess.STDOUT, env=full_env)
+        process = subprocess.Popen(command, stdout=out, stderr=subprocess.STDOUT, env=full_env, start_new_session=True)
         sensors = Sensors(process.pid, find)
         sensors.start()
         try:
             process.wait(timeout=900)
         except subprocess.TimeoutExpired:
-            process.kill()
+            os.killpg(process.pid, 9)
+            process.wait()
             raise RuntimeError(f"timed out: see {log}")
         finally:
             sensors.stop.set()
@@ -297,6 +335,7 @@ def axcenity_run(name, project, frames, size, graphics, out):
         [AXCENITY_PLAYER, project, "--bench", frames, "--size", size, "--graphics", graphics],
         {"AXCENITY_BENCH_TIMELINE": str(timeline)},
         log,
+        monitor=(*map(int, size.split("x")), TITLE_BAR),
     )
     # The player's report is the line starting {"host"; other lines (the GPU
     # allocator's summary) may come after it, so don't take the last line.
@@ -363,7 +402,8 @@ def unity_run(name, view_args, frames, size, out, shot=None, settings="", player
         _, sensors = launch([PROTON, "run", UNITY_WINDOWS_PLAYER, *command], env, log, find=UNITY_WINDOWS_PLAYER.name)
     else:
         # A Wayland window like the engine's own; Unity opens an X11 one otherwise.
-        _, sensors = launch([UNITY_PLAYER, *command], {"SDL_VIDEODRIVER": "wayland"}, log)
+        _, sensors = launch([UNITY_PLAYER, *command], {"SDL_VIDEODRIVER": "wayland"}, log,
+                            monitor=(*map(int, size.split("x")), TITLE_BAR))
     result = json.loads(result_file.read_text())
     times = result.pop("frame_ms")
     start = result["measure_start_unix"]
@@ -404,7 +444,9 @@ def unreal_run(name, view_args, frames, size, out, shot=None, settings="", cvars
     if cvars:
         command.append(f"-hs-cvars={cvars}")
     # A Wayland window like the engine's own (Unreal's SDL opens an X11 one otherwise).
-    _, sensors = launch(command, {"SDL_VIDEODRIVER": "wayland"}, log)
+    # Unreal's window and Godot's have no title bar here, and a window as
+    # large as its monitor is made the monitor's size.
+    _, sensors = launch(command, {"SDL_VIDEODRIVER": "wayland"}, log, monitor=(int(width), int(height), 0))
     result = json.loads(result_file.read_text())
     times = result.pop("frame_ms")
     start = result["measure_start_unix"]
@@ -434,6 +476,42 @@ def unreal_run(name, view_args, frames, size, out, shot=None, settings="", cvars
     return record, [{"ms": ms} for ms in times]
 
 
+def godot_run(name, view_args, frames, size, out, shot=None, settings=""):
+    """One run of the Godot port's exported release build (godot/project/homestead/bench.gd)."""
+    result_file = out / f"{name}.godot.json"
+    log = out / f"{name}.log"
+    # --fixed-fps 60: a sixtieth of a second of game time a frame. The
+    # port's own arguments come after `--`.
+    command = [GODOT_PLAYER, "--fixed-fps", "60", "--resolution", size, "--",
+               "--hs-out", result_file, "--hs-size", size, "--hs-frames", frames, "--hs-warmup", GODOT_WARMUP, *view_args]
+    if shot:
+        command += ["--hs-shot", shot]
+    if settings:
+        command += ["--hs-set", settings]
+    _, sensors = launch(command, {}, log, monitor=(*map(int, size.split("x")), 0))
+    result = json.loads(result_file.read_text())
+    times = result.pop("frame_ms")
+    start = result["measure_start_unix"]
+    record = {
+        "engine": "Godot",
+        "version": result["version"],
+        "renderer": result.get("renderer"),
+        "graphics_api": result["graphics_api"],
+        "ray_tracing_supported": result["ray_tracing_supported"],
+        "drawn_at": result["drawn_at"],
+        "fixed_timestep": result.get("fixed_timestep"),
+        **frame_stats(times),
+        "cpu_render_thread_ms": result.get("cpu_render_thread_ms"),
+        "gpu_ms": result.get("gpu_ms"),
+        "counts": {"draw_calls": result.get("draw_calls"), "objects": result.get("objects")},
+        "triangles": result.get("triangles"),
+        "load_ms": result.get("load_ms"),
+        "nodes": result.get("nodes"),
+        "sensors": sensors.summary(start, start + result["seconds"]),
+    }
+    return record, [{"ms": ms} for ms in times]
+
+
 def still_project(name, row):
     """A copy of the standing-still project with its camera set by a script."""
     folder = WORK / "projects" / (name if "HOMESTEAD_STILL" not in os.environ else f"{STILL_PROJECT.name}-{name}")
@@ -456,7 +534,7 @@ def still_project(name, row):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--engine", default="both", choices=["axcenity", "unity", "unreal", "both", "all", "pair"])
+    parser.add_argument("--engine", default="both", choices=["axcenity", "unity", "unreal", "godot", "both", "three", "all", "pair"])
     parser.add_argument("--what", default="all", choices=["stills", "tour", "all"])
     parser.add_argument("--size", default="1920x1080")
     parser.add_argument("--runs", type=int, default=3)
@@ -470,10 +548,14 @@ def main():
     parser.add_argument("--unity-player", default="linux", choices=["linux", "windows"],
                         help="windows: the DirectX 12 player (HDRP's ray tracing) through Proton")
     parser.add_argument("--unreal-set", default="", help="look changes for Unreal's runs (AHomesteadBench::Set)")
+    parser.add_argument("--mutter", action="store_true", help="each run on its own headless mutter, sized to --size")
+    parser.add_argument("--godot-set", default="", help="look changes for Godot's runs (bench.gd's set_look)")
     parser.add_argument("--unreal-cvars", default="", help="console variables for Unreal's runs, name=value;name=value")
     parser.add_argument("--rt", default="", choices=["", *RT_CONFIGS],
                         help="a matched ray traced configuration (RT_CONFIGS): Unreal runs its ray traced build")
     args = parser.parse_args()
+    global MUTTER
+    MUTTER = args.mutter
     unreal_player = None
     if args.rt:
         graphics, unreal_set, unreal_cvars = RT_CONFIGS[args.rt]
@@ -488,7 +570,8 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     rows = track()
     only = set(filter(None, args.only.split(",")))
-    engines = {"both": ["axcenity", "unity"], "all": ["axcenity", "unity", "unreal"], "pair": ["axcenity", "unreal"]}.get(args.engine, [args.engine])
+    engines = {"both": ["axcenity", "unity"], "three": ["axcenity", "unity", "unreal"],
+               "all": ["axcenity", "unity", "unreal", "godot"], "pair": ["axcenity", "unreal"]}.get(args.engine, [args.engine])
     jobs = []
     if args.what in ("stills", "all"):
         jobs += [(name, rows[round(seconds * 60)]) for name, seconds in VIEWS if not only or name in only]
@@ -510,6 +593,16 @@ def main():
                         record, per_frame = axcenity_run(label, TOUR_PROJECT, frames, args.size, args.graphics, out)
                     else:
                         record, per_frame = axcenity_run(label, still_project(name, row), args.frames, args.size, args.graphics, out)
+                elif engine == "godot":
+                    # Godot's window is the size asked for, as Unreal's (--unity-size is passed to both).
+                    if row is None:
+                        record, per_frame = godot_run(label, ["--hs-tour", TOUR_SECONDS], 0, args.unity_size or args.size, out,
+                                                      settings=args.godot_set)
+                    else:
+                        view = ",".join(str(row[key]) for key in ("x", "y", "z", "pitch", "yaw", "fov"))
+                        shot = out / f"{name}-godot.png" if args.shots and run == 1 else None
+                        record, per_frame = godot_run(label, ["--hs-view", view], args.frames, args.unity_size or args.size, out, shot,
+                                                      args.godot_set)
                 elif engine == "unreal":
                     if row is None:
                         record, per_frame = unreal_run(label, [f"-hs-tour={TOUR_SECONDS}"], 0, args.unity_size or args.size, out,

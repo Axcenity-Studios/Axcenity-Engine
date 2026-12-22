@@ -108,6 +108,7 @@ mod collab_repo_ui;
 mod collab_setup;
 mod group_mesh;
 mod inventory;
+mod physics_drop;
 mod sky;
 mod solid;
 mod spline_content;
@@ -242,6 +243,8 @@ pub struct EditorApp {
     generators: axcenity_procedural::Generators,
     /// Fractures whose pieces are out of date (destruction D2).
     fracture_refresh: breakable::FractureRefresh,
+    /// A Physics Drop of the selection, while one runs (`app/physics_drop.rs`).
+    physics_drop: physics_drop::PhysicsDrop,
     /// The Instance shown in Properties and given handles. The last of [`selection`](Self::selection).
     selected: Option<InstanceId>,
     /// Every selected Instance, in the order they were added. The viewport and
@@ -1182,6 +1185,7 @@ impl EditorApp {
             assets: Assets::default(),
             generators: Default::default(),
             fracture_refresh: Default::default(),
+            physics_drop: Default::default(),
             selected: None,
             selection: Vec::new(),
             status_busy: None,
@@ -2172,6 +2176,8 @@ impl EditorApp {
         }
         self.generate_frame();
         self.refresh_fractures();
+        // Before the editor's keys: a drop takes Enter and Escape.
+        self.physics_drop_frame(ctx);
         self.palette_frame(ctx);
         self.css_shortcut(ctx);
         if !studio {
@@ -2548,6 +2554,7 @@ impl EditorApp {
         }
         if let Some(rect) = self.viewport_rect {
             self.tool_panel(ctx, rect);
+            self.physics_drop_panel(ctx, rect);
         }
 
         // A drag or a typed value is one undo step: it ends when the mouse

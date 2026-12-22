@@ -1411,6 +1411,11 @@ impl EditorApp {
     /// Undoes the last step, unless a handle is being dragged or the game
     /// is playing (undo would change a world that isn't on screen).
     pub(super) fn undo(&mut self) {
+        // Undo or redo while a Physics Drop runs ends the drop instead.
+        if self.physics_drop.active() {
+            self.discard_physics_drop();
+            return;
+        }
         // Over a block script, Ctrl+Z undoes in its blocks.
         if self.step_block_script(true) {
             return;
@@ -1461,6 +1466,11 @@ impl EditorApp {
     }
 
     pub(super) fn redo(&mut self) {
+        // Undo or redo while a Physics Drop runs ends the drop instead.
+        if self.physics_drop.active() {
+            self.discard_physics_drop();
+            return;
+        }
         if self.step_block_script(false) {
             return;
         }

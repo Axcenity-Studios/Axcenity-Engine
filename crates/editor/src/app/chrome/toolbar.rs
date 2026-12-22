@@ -623,6 +623,24 @@ impl EditorApp {
             }),
             RibbonGroup::Build => ribbon::group_tinted(ui, tr("Build"), Some(group.hue()), |ui| {
                 self.tool_buttons(ui, &Tool::BUILD);
+                let drop = RibbonButton::new(icons::ARROW_LINE_DOWN, tr("Physics Drop"))
+                    .selected(self.physics_drop.active());
+                if ui
+                    .add_enabled(self.can_physics_drop(), drop)
+                    .tip(tr(
+                        "Drop the selected parts with physics: they fall, tumble and settle on \
+                         what's below, without pressing Play. Then Apply keeps where they \
+                         landed, or Discard puts them back.",
+                    ))
+                    .on_disabled_hover_text(if playing {
+                        tr("Press Stop to edit.")
+                    } else {
+                        tr("Select parts or a Model to drop.")
+                    })
+                    .clicked()
+                {
+                    self.start_physics_drop();
+                }
             }),
             RibbonGroup::Snapping => {
                 ribbon::group_tinted(ui, tr("Snapping"), Some(group.hue()), |ui| {
