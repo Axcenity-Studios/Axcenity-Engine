@@ -2131,7 +2131,7 @@
   "Off draws no bloom or tone mapping, whatever the world's Lighting asks for.": "关闭时不绘制泛光或色调映射，无论世界的 Lighting 要求什么。",
   "Off, decals lie on the terrain under the brush, even under a vehicle or a porch. On, each drops from 20 units up onto the first terrain or colliding part below: porches, rocks, roofs.": "关闭时，贴花铺在笔刷下的地形上，即使在车辆或门廊下面。开启时，每个贴花从 20 单位高处落到下方第一个地形或有碰撞的部件上：门廊、岩石、屋顶。",
   "Off, it casts no shadow (shadow maps and ray traced): for ground cover too small for its shadow to show, which contact shadows still ground.": "关闭时不投射阴影（阴影贴图和光线追踪）：适用于小到看不见阴影的地被，接触阴影仍会让它贴地。",
-  "Off, it starts with one clip (an idle one if there is) and you add the next ones with Then play…": "关：从一个片段开始（有 Idle 片段时用它），之后的片段用“然后播放…”添加",
+  "Off, it starts with one clip (an idle one if there is) and you add the next ones with Then play…": "关：从一个片段开始（有 Idle 片段时用它），之后的片段通过此按钮添加：然后播放…",
   "Off, only the selected light (or the part it's in) shows where it shines.": "关闭时，只有所选灯光（或其所在的部件）显示其照亮的范围。",
   "Off, strokes don't lay it.": "关闭时，笔划不会铺设它。",
   "Off, strokes don't place it (or erase it).": "关闭时，笔划不会放置它（也不会擦除它）。",
