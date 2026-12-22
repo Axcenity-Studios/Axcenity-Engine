@@ -157,6 +157,10 @@ pub(super) fn value_edit(ui: &mut egui::Ui, name: &str, value: Value) -> Option<
         Value::Number(number) if is_ui_transparency(name) => {
             transparency_slider(ui, number).map(Value::Number)
         }
+        // A texture's turn: typed, or one of the common angles.
+        Value::Number(mut number) if name == "TextureRotation" => {
+            crate::texture_turn::turn_control(ui, &mut number).then_some(Value::Number(number))
+        }
         // A UI element's or a particle's turn, in degrees clockwise.
         Value::Number(mut number) if name == "Rotation" => ui
             .add(

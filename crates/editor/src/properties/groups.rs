@@ -557,10 +557,13 @@ pub fn sections(instance: &Instance) -> Vec<Section> {
                 ClassName::Decal | ClassName::ProjectedDecal
             ),
             "Box" => instance.class() == ClassName::ProjectedDecal,
-            "Tiling" => matches!(
-                instance.class(),
-                ClassName::Part | ClassName::TerrainLayer | ClassName::SurfaceAppearance
-            ),
+            "Tiling" => {
+                instance.class().is_base_part()
+                    || matches!(
+                        instance.class(),
+                        ClassName::TerrainLayer | ClassName::SurfaceAppearance
+                    )
+            }
             "Auto Material" => instance.class() == ClassName::TerrainLayer,
             "UI" => crate::style_panel::is_styled(instance.class()),
             "Audio" => instance.class() == ClassName::Sound,
