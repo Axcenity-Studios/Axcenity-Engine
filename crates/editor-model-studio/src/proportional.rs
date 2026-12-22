@@ -3,6 +3,7 @@
 //! what's picked move part of the way, by a falloff curve over a radius;
 //! the pivot is the point turns and scales go round.
 
+use axcenity_locale::tr;
 use std::collections::{BTreeSet, HashMap};
 
 use axcenity_mesh_edit::{EditMesh, SelectMode, Selection};
@@ -35,13 +36,13 @@ impl Falloff {
 
     pub fn label(self) -> &'static str {
         match self {
-            Falloff::Smooth => "Smooth",
-            Falloff::Sphere => "Sphere",
-            Falloff::Root => "Root",
-            Falloff::InverseSquare => "Inverse Square",
-            Falloff::Sharp => "Sharp",
-            Falloff::Linear => "Linear",
-            Falloff::Constant => "Constant",
+            Falloff::Smooth => tr("Smooth"),
+            Falloff::Sphere => tr("Sphere"),
+            Falloff::Root => tr("Root"),
+            Falloff::InverseSquare => tr("Inverse Square"),
+            Falloff::Sharp => tr("Sharp"),
+            Falloff::Linear => tr("Linear"),
+            Falloff::Constant => tr("Constant"),
         }
     }
 
@@ -111,10 +112,10 @@ impl Pivot {
 
     pub fn label(self) -> &'static str {
         match self {
-            Pivot::Median => "Median Point",
-            Pivot::BoundingBox => "Bounding Box Center",
-            Pivot::Cursor => "3D Cursor",
-            Pivot::Individual => "Individual Origins",
+            Pivot::Median => tr("Median Point"),
+            Pivot::BoundingBox => tr("Bounding Box Center"),
+            Pivot::Cursor => tr("3D Cursor"),
+            Pivot::Individual => tr("Individual Origins"),
         }
     }
 }

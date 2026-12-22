@@ -7,6 +7,7 @@
 //! whose `CollisionFidelity` is Default collides as them (decision D2 in
 //! `docs/research/model-studio-r15.md`).
 
+use axcenity_locale::{tr, tr_key};
 use axcenity_mesh_edit::{PieceMesh, box_piece, capsule_piece};
 use axcenity_render::glam::Vec3;
 use eframe::egui;
@@ -16,7 +17,7 @@ use crate::theme::{self, icons};
 use crate::widgets::{self, Role};
 
 /// The fold's header.
-pub const COLLISION_HEADER: &str = "Collision";
+pub const COLLISION_HEADER: &str = tr_key("Collision");
 
 /// How many pieces Generate Convex Pieces asks for at first.
 pub const DEFAULT_PIECES: u32 = 8;
@@ -37,10 +38,10 @@ pub enum CollisionShape {
 impl CollisionShape {
     fn label(self) -> &'static str {
         match self {
-            CollisionShape::Box => "Generate Box Collision",
-            CollisionShape::Capsule => "Generate Capsule Collision",
-            CollisionShape::Hull => "Generate Hull Collision",
-            CollisionShape::Pieces(_) => "Generate Convex Pieces",
+            CollisionShape::Box => tr("Generate Box Collision"),
+            CollisionShape::Capsule => tr("Generate Capsule Collision"),
+            CollisionShape::Hull => tr("Generate Hull Collision"),
+            CollisionShape::Pieces(_) => tr("Generate Convex Pieces"),
         }
     }
 }
@@ -49,8 +50,9 @@ impl StudioDoc {
     /// Gives the active object `shape` as its collision, in place of
     /// pieces it had, as one undo step.
     pub fn generate_collision(&mut self, shape: CollisionShape) -> Result<(), String> {
-        let refused =
-            "Collision is made for a full object with a mesh, not a group, a LOD copy or a piece";
+        let refused = tr(
+            "Collision is made for a full object with a mesh, not a group, a LOD copy or a piece",
+        );
         if self.model.is_lod_copy(self.active) || self.model.is_collision_piece(self.active) {
             return Err(refused.to_owned());
         }
@@ -75,7 +77,7 @@ impl StudioDoc {
         };
         if pieces.is_empty() {
             return Err(
-                "It's flat, so it has no volume to collide as: try Generate Box".to_owned(),
+                tr("It's flat, so it has no volume to collide as: try Generate Box").to_owned(),
             );
         }
         let before = self.snapshot();
@@ -91,7 +93,7 @@ impl StudioDoc {
         self.show_collision = true;
         self.record(
             if had {
-                "Regenerate Collision"
+                tr("Regenerate Collision")
             } else {
                 shape.label()
             },
@@ -104,17 +106,17 @@ impl StudioDoc {
     /// as its hull again. Nothing happens without pieces.
     pub fn remove_collision(&mut self) -> Result<(), String> {
         if self.model.collision_pieces(self.active).is_empty() {
-            return Err("It has no collision pieces to remove".to_owned());
+            return Err(tr("It has no collision pieces to remove").to_owned());
         }
         let before = self.snapshot();
         let index = self
             .model
             .remove_collision(self.active)
-            .ok_or("Remove Collision needs a full object with a mesh")?;
+            .ok_or(tr("Remove Collision needs a full object with a mesh"))?;
         self.active = index;
         self.objects = [index].into();
         self.selection.clear();
-        self.record("Remove Collision", before);
+        self.record(tr("Remove Collision"), before);
         Ok(())
     }
 }
@@ -134,22 +136,29 @@ pub(super) fn panel(
     }
     ui.add_space(8.0);
     if doc.model.is_collision_piece(doc.active) {
-        ui.weak("A collision piece: games collide with it and don't draw it. Edit mode edits it.");
+        ui.weak(tr(
+            "A collision piece: games collide with it and don't draw it. Edit mode edits it.",
+        ));
         return;
     }
-    egui::CollapsingHeader::new(COLLISION_HEADER)
+    egui::CollapsingHeader::new(tr(COLLISION_HEADER))
+        .id_salt(COLLISION_HEADER)
         .id_salt("studio collision")
         .default_open(false)
         .show(ui, |ui| sections(ui, doc, editable, notices))
         .header_response
-        .on_hover_text("What it collides as in a game: a box, a hull or convex pieces");
+        .on_hover_text(tr(
+            "What it collides as in a game: a box, a hull or convex pieces",
+        ));
 }
 
 fn sections(ui: &mut egui::Ui, doc: &mut StudioDoc, editable: bool, notices: &mut Vec<String>) {
     let palette = theme::palette(ui.ctx());
     let pieces = doc.model.collision_pieces(doc.active).len();
     if pieces == 0 {
-        ui.weak("No pieces: a MeshPart collides as its convex hull, with hollows filled in.");
+        ui.weak(tr(
+            "No pieces: a MeshPart collides as its convex hull, with hollows filled in.",
+        ));
     } else {
         ui.label(format!(
             "{pieces} convex piece{}: a MeshPart collides as {}",
@@ -165,10 +174,10 @@ fn sections(ui: &mut egui::Ui, doc: &mut StudioDoc, editable: bool, notices: &mu
                 .add(widgets::button(
                     Role::Secondary,
                     Some(icons::CUBE),
-                    "Box",
+                    tr("Box"),
                     &palette,
                 ))
-                .on_hover_text("One box around it: the cheapest to collide with")
+                .on_hover_text(tr("One box around it: the cheapest to collide with"))
                 .clicked()
             {
                 generate = Some(CollisionShape::Box);
@@ -177,12 +186,12 @@ fn sections(ui: &mut egui::Ui, doc: &mut StudioDoc, editable: bool, notices: &mu
                 .add(widgets::button(
                     Role::Secondary,
                     Some(icons::CIRCLE),
-                    "Capsule",
+                    tr("Capsule"),
                     &palette,
                 ))
-                .on_hover_text(
+                .on_hover_text(tr(
                     "One capsule aligned to its longest axis: smooth for characters and cylinders",
-                )
+                ))
                 .clicked()
             {
                 generate = Some(CollisionShape::Capsule);
@@ -191,10 +200,10 @@ fn sections(ui: &mut egui::Ui, doc: &mut StudioDoc, editable: bool, notices: &mu
                 .add(widgets::button(
                     Role::Secondary,
                     Some(icons::POLYGON),
-                    "Hull",
+                    tr("Hull"),
                     &palette,
                 ))
-                .on_hover_text("One convex hull of its corners, hollows filled in")
+                .on_hover_text(tr("One convex hull of its corners, hollows filled in"))
                 .clicked()
             {
                 generate = Some(CollisionShape::Hull);
@@ -205,13 +214,13 @@ fn sections(ui: &mut egui::Ui, doc: &mut StudioDoc, editable: bool, notices: &mu
                 .add(widgets::button(
                     Role::Secondary,
                     Some(icons::SQUARES_FOUR),
-                    "Convex Pieces",
+                    tr("Convex Pieces"),
                     &palette,
                 ))
-                .on_hover_text(
+                .on_hover_text(tr(
                     "Convex pieces following its hollows, so a doorway or the space under a \
                      table stays open. More pieces follow it closer and cost more",
-                )
+                ))
                 .clicked()
             {
                 generate = Some(CollisionShape::Pieces(doc.collision_pieces));
@@ -219,9 +228,9 @@ fn sections(ui: &mut egui::Ui, doc: &mut StudioDoc, editable: bool, notices: &mu
             ui.add(
                 egui::DragValue::new(&mut doc.collision_pieces)
                     .range(2..=axcenity_physics::MAX_PIECES)
-                    .suffix(" at most"),
+                    .suffix(tr(" at most")),
             )
-            .on_hover_text("How many pieces Convex Pieces may make");
+            .on_hover_text(tr("How many pieces Convex Pieces may make"));
         });
         if let Some(shape) = generate
             && let Err(why) = doc.generate_collision(shape)
@@ -231,15 +240,15 @@ fn sections(ui: &mut egui::Ui, doc: &mut StudioDoc, editable: bool, notices: &mu
         if ui
             .add_enabled(
                 pieces > 0,
-                widgets::button(Role::Secondary, Some(icons::TRASH), "Remove", &palette),
+                widgets::button(Role::Secondary, Some(icons::TRASH), tr("Remove"), &palette),
             )
-            .on_hover_text("Take the pieces out; it collides as its hull again")
+            .on_hover_text(tr("Take the pieces out; it collides as its hull again"))
             .clicked()
             && let Err(why) = doc.remove_collision()
         {
             notices.push(why);
         }
     });
-    ui.checkbox(&mut doc.show_collision, "Show Collision")
-        .on_hover_text("Outline every collision piece in green");
+    ui.checkbox(&mut doc.show_collision, tr("Show Collision"))
+        .on_hover_text(tr("Outline every collision piece in green"));
 }
