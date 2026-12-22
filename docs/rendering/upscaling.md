@@ -42,6 +42,17 @@ Before, a texture drawn into a 50% scene picked the mips the scene's pixels call
 
 ## Measurements
 
+**Light against FSR 1 on a phone** (2026-12-22, Pixel 10 Pro XL, PowerVR D-Series GPU, GrapheneOS Android 17; the Hello Part sample, `--bench 600`, Medium, FXAA, render scale 0.5, drawn at 2404 × 1080; runs alternated Light, FSR 1, Light, FSR 1):
+
+| Upscaler | As shown (fps) | 1% low | GPU frame median | Post-processing (mean / median) |
+| --- | --- | --- | --- | --- |
+| Light, run 1 | 37.9 | 23.1 | 18.51 ms | 1.62 / 1.52 ms |
+| FSR 1, run 1 | 37.5 | 23.2 | 19.58 ms | 3.08 / 2.93 ms |
+| Light, run 2 | 36.4 | 22.6 | 19.24 ms | 1.65 / 1.53 ms |
+| FSR 1, run 2 | 34.8 | 20.7 | 20.41 ms | 3.17 / 2.96 ms |
+
+Light's post-processing is about 1.4 ms cheaper than FSR 1's (the two passes count there), and the GPU frame about 1.1 ms shorter. FSR 1 also keeps a 10.2 MB output-sized picture that Light doesn't make. The frame rates are close because that phone is CPU-bound in this sample (about 11.5 ms encoding and 6.5 ms submitting a frame), so the saving shows in the GPU's time, not yet in frames.
+
 To come from a real GPU (the cloud machines have none, and the render tests run out of memory on the software one): picture error against a full-size frame and GPU time per mode, FSR 1 against Temporal, with and without the mip bias (`AXCENITY_NO_MIP_BIAS`).
 
 ## Tests

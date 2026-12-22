@@ -319,8 +319,10 @@ fn flat_colors_come_through_fsr3_upscaling_unchanged() {
 /// each scale twice: upscaled to the output, and at the smaller size
 /// itself. The upscaled frame less the small one is what the upscale
 /// costs; the full-size frame less the upscaled one is what the scale saves.
-/// It runs once with FXAA (EASU and RCAS) and once with TAA (TAA's own
-/// upscale at the output's size, then RCAS).
+/// It runs for each upscaler: FSR 1 and Light with FXAA (EASU and RCAS, or
+/// Light's one pass), Temporal and FSR 3 with TAA (TAA's own upscale at the
+/// output's size, or FSR 3's passes in its place, then RCAS). The native
+/// frames are drawn with the same anti-aliasing.
 #[test]
 #[ignore]
 fn bench_upscaling() {
@@ -357,9 +359,17 @@ fn bench_upscaling() {
     list.post.enabled = true;
     list.ambient.intensity = 0.3;
     // Median GPU frame and post-processing (which includes the upscale).
-    let measure = |size: (u32, u32), scale: f32, anti_aliasing: crate::AntiAliasing| {
+    let measure = |size: (u32, u32), scale: f32, upscaler: crate::Upscaler| {
+        let anti_aliasing = if upscaler.temporal(false) {
+            crate::AntiAliasing::Taa
+        } else {
+            crate::AntiAliasing::Fxaa
+        };
         let mut renderer = TextureRenderer::new(&device, &queue, size.0, size.1);
-        renderer.set_graphics(&scaled(scale, anti_aliasing));
+        renderer.set_graphics(&GraphicsSettings {
+            upscaler: Some(upscaler),
+            ..scaled(scale, anti_aliasing)
+        });
         let (mut frames, mut posts) = (Vec::new(), Vec::new());
         for frame in 0..230 {
             renderer.render(&list).unwrap();
@@ -380,24 +390,29 @@ fn bench_upscaling() {
         (median(&mut frames), median(&mut posts))
     };
     println!("{}", adapter.get_info().name);
-    // FXAA upscales with EASU; TAA upscales inside its own pass (stage 2).
-    for anti_aliasing in [crate::AntiAliasing::Fxaa, crate::AntiAliasing::Taa] {
+    for upscaler in [
+        crate::Upscaler::Fsr1,
+        crate::Upscaler::Light,
+        crate::Upscaler::Temporal,
+        crate::Upscaler::Fsr3,
+    ] {
         println!(
-            "{anti_aliasing:?}: output     scale  frame ms  post ms  | same size native: frame  post | upscale cost  saved vs 1.0"
+            "{}: output     scale  frame ms  post ms  | same size native: frame  post | upscale cost  saved vs 1.0",
+            upscaler.label()
         );
         for size in [(1920, 1080), (2560, 1440), (3840, 2160)] {
-            let (full, full_post) = measure(size, 1.0, anti_aliasing);
+            let (full, full_post) = measure(size, 1.0, upscaler);
             println!(
                 "{:>4}x{:<4}  1.00  {full:>8.3}  {full_post:>7.3}  |",
                 size.0, size.1
             );
             for scale in [0.67_f32, 0.5] {
-                let (frame, post) = measure(size, scale, anti_aliasing);
+                let (frame, post) = measure(size, scale, upscaler);
                 let small = (
                     (size.0 as f32 * scale).round() as u32,
                     (size.1 as f32 * scale).round() as u32,
                 );
-                let (native, native_post) = measure(small, 1.0, anti_aliasing);
+                let (native, native_post) = measure(small, 1.0, upscaler);
                 println!(
                     "{:>4}x{:<4}  {scale:.2}  {frame:>8.3}  {post:>7.3}  | {:>4}x{:<4} {native:>6.3} {native_post:>6.3} | {:>11.3}  {:>11.3}",
                     size.0,
