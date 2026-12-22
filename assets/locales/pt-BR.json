@@ -139,6 +139,7 @@
   "Dismiss": "Dispensar",
   "Display": "Tela",
   "Downloaded / Imported Assets": "Assets baixados / importados",
+  "Drag, or type a value or math such as 10+2.5. Type +=, -=, *= or /= (such as +=5) to change each selected object's own value.": "Arraste ou digite um valor ou uma conta como 10+2.5. Digite +=, -=, *= ou /= (por exemplo +=5) para mudar o valor próprio de cada objeto selecionado.",
   "Drawn in the post-processing pass: nothing measurable.": "Desenhado no passo de pós-processamento: nada mensurável.",
   "Dry run: record what Shield would do, and do nothing": "Simulação: registrar o que o Shield faria, e não fazer nada",
   "Duplicate": "Duplicar",

@@ -19,8 +19,8 @@ use eframe::egui;
 use crate::theme::{self, icons};
 use crate::widgets::Tip;
 pub use axcenity_editor_kit::widgets::transparency_slider;
-pub use axcenity_editor_tools::edit::Edit;
 use axcenity_editor_tools::edit::Field;
+pub use axcenity_editor_tools::edit::{Edit, adjusted};
 
 pub use crate::gizmo::MIN_SIZE;
 /// Numbers show at most this many decimals, so a typed 0.3 doesn't show up

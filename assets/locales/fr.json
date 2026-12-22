@@ -139,6 +139,7 @@
   "Dismiss": "Ignorer",
   "Display": "Affichage",
   "Downloaded / Imported Assets": "Assets téléchargés / importés",
+  "Drag, or type a value or math such as 10+2.5. Type +=, -=, *= or /= (such as +=5) to change each selected object's own value.": "Faites glisser, ou tapez une valeur ou un calcul comme 10+2.5. Tapez +=, -=, *= ou /= (par exemple +=5) pour modifier la valeur propre de chaque objet sélectionné.",
   "Drawn in the post-processing pass: nothing measurable.": "Dessiné dans la passe de post-traitement : rien de mesurable.",
   "Dry run: record what Shield would do, and do nothing": "Simulation : enregistrer ce que Shield ferait, et ne rien faire",
   "Duplicate": "Dupliquer",

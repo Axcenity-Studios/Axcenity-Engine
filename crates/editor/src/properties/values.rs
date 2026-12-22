@@ -2,6 +2,38 @@
 //! CFrames, enums, physical properties and the rest.
 
 use super::*;
+use axcenity_editor_kit::number_math::{self, Change};
+
+/// Where [`math_box`] notes what was typed into each axis this frame, for
+/// [`show_many`] to apply to each selected object's own value.
+fn typed_id() -> egui::Id {
+    egui::Id::new("properties typed math")
+}
+
+/// What was typed into each axis's box (X, Y, Z; a number's is X) since
+/// the last call, forgetting it.
+pub(super) fn take_typed(ui: &egui::Ui) -> [Option<Change>; 3] {
+    ui.data_mut(|d| d.remove_temp(typed_id()))
+        .unwrap_or_default()
+}
+
+/// Adds a number box over `current` that takes typed math (`number_math`)
+/// and notes a typed change for `axis`. True if its value changed.
+fn math_box(ui: &mut egui::Ui, axis: usize, drag: egui::DragValue<'_>, current: f64) -> bool {
+    let (response, typed) = number_math::add(ui, drag, current);
+    if let Some(change) = typed {
+        ui.data_mut(|d| {
+            let noted: &mut [Option<Change>; 3] = d.get_temp_mut_or_default(typed_id());
+            noted[axis] = Some(change);
+        });
+    }
+    response
+        .on_hover_text(axcenity_locale::tr(
+            "Drag, or type a value or math such as 10+2.5. Type +=, -=, *= or /= (such as \
+             +=5) to change each selected object's own value.",
+        ))
+        .changed()
+}
 
 /// Whether `name` is one of a UI element's transparencies, each from 0
 /// (solid) to 1 (invisible).
@@ -158,16 +190,16 @@ pub(super) fn value_edit(ui: &mut egui::Ui, name: &str, value: Value) -> Option<
             transparency_slider(ui, number).map(Value::Number)
         }
         // A UI element's or a particle's turn, in degrees clockwise.
-        Value::Number(mut number) if name == "Rotation" => ui
-            .add(
-                egui::DragValue::new(&mut number)
-                    .speed(1.0)
-                    .suffix("°")
-                    .max_decimals(1),
-            )
-            .changed()
-            .then_some(Value::Number(number)),
+        Value::Number(mut number) if name == "Rotation" => {
+            let current = number;
+            let drag = egui::DragValue::new(&mut number)
+                .speed(1.0)
+                .suffix("°")
+                .max_decimals(1);
+            math_box(ui, 0, drag, current).then_some(Value::Number(number))
+        }
         Value::Number(mut number) => {
+            let current = number;
             let mut drag = egui::DragValue::new(&mut number).max_decimals(MAX_DECIMALS);
             drag = match number_limits(name) {
                 Some((speed, range)) => drag.speed(speed).range(range),
@@ -177,7 +209,7 @@ pub(super) fn value_edit(ui: &mut egui::Ui, name: &str, value: Value) -> Option<
             // types or drags, never a value that was already there, so just
             // selecting a part can't change it.
             let drag = drag.clamp_existing_to_range(false);
-            ui.add(drag).changed().then_some(Value::Number(number))
+            math_box(ui, 0, drag, current).then_some(Value::Number(number))
         }
         // Shown but not typed into: each half-typed path would be loaded
         // (and fail). Importing a model sets it.
@@ -314,11 +346,15 @@ pub(super) fn value_edit(ui: &mut egui::Ui, name: &str, value: Value) -> Option<
             let mut changed = false;
             // Wraps when the value column is too narrow for all three.
             ui.horizontal_wrapped(|ui| {
-                for (axis, number) in [
+                for (index, (axis, number)) in [
                     ("X ", &mut vector.x),
                     ("Y ", &mut vector.y),
                     ("Z ", &mut vector.z),
-                ] {
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let current = f64::from(*number);
                     let drag = egui::DragValue::new(number)
                         .prefix(axis)
                         .speed(speed)
@@ -326,7 +362,7 @@ pub(super) fn value_edit(ui: &mut egui::Ui, name: &str, value: Value) -> Option<
                         .clamp_existing_to_range(false)
                         .max_decimals(MAX_DECIMALS);
                     // `|=` keeps `changed` true once any axis changes.
-                    changed |= ui.add(drag).changed();
+                    changed |= math_box(ui, index, drag, current);
                 }
             });
             changed.then_some(Value::Vector3(vector))
@@ -340,12 +376,16 @@ pub(super) fn value_edit(ui: &mut egui::Ui, name: &str, value: Value) -> Option<
                 1.0
             };
             ui.horizontal_wrapped(|ui| {
-                for (axis, number) in [("X ", &mut vector.x), ("Y ", &mut vector.y)] {
+                for (index, (axis, number)) in [("X ", &mut vector.x), ("Y ", &mut vector.y)]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let current = f64::from(*number);
                     let drag = egui::DragValue::new(number)
                         .prefix(axis)
                         .speed(speed)
                         .max_decimals(MAX_DECIMALS);
-                    changed |= ui.add(drag).changed();
+                    changed |= math_box(ui, index, drag, current);
                 }
             });
             changed.then_some(Value::Vector2(vector))
