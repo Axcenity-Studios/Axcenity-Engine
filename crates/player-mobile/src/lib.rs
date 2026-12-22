@@ -53,9 +53,17 @@ pub const ARGUMENTS_PROPERTY: &str = "debug.axcenity.args";
 /// The system property a development build reads environment variables
 /// from, for the switches the desktop player takes from its environment
 /// (`RUST_LOG`, `AXCENITY_*`): `adb shell setprop debug.axcenity.env
-/// "RUST_LOG=info,wgpu_core=info"`. Read like [`ARGUMENTS_PROPERTY`]; a
-/// property holds at most 91 bytes.
+/// "RUST_LOG=info,wgpu_core=info"`. Read like [`ARGUMENTS_PROPERTY`]. A
+/// property holds at most 91 bytes, so more go in
+/// [`MORE_ENVIRONMENT_PROPERTIES`].
 pub const ENVIRONMENT_PROPERTY: &str = "debug.axcenity.env";
+
+/// Further properties read like [`ENVIRONMENT_PROPERTY`], after it.
+pub const MORE_ENVIRONMENT_PROPERTIES: [&str; 3] = [
+    "debug.axcenity.env.1",
+    "debug.axcenity.env.2",
+    "debug.axcenity.env.3",
+];
 
 /// The `NAME=value` pairs in an [`ENVIRONMENT_PROPERTY`] line, split like
 /// [`split_arguments`]. A word without `=`, or with nothing before it, is

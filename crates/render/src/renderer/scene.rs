@@ -4763,7 +4763,13 @@ fn scene_pipelines(
     PrefillPipelines,
 ) {
     let frame_layout = layouts[0];
-    let shader = shader_module(device, "scene", gpu::SCENE_SHADER);
+    let shader = match scene_shader_override() {
+        Some(source) => device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("scene"),
+            source: wgpu::ShaderSource::Wgsl(source.into()),
+        }),
+        None => shader_module(device, "scene", gpu::SCENE_SHADER),
+    };
     let pipeline = |transparent, double_sided| {
         create_pipeline(
             device,
@@ -5185,4 +5191,32 @@ fn motion_beside_rays() -> bool {
     *BESIDE.get_or_init(|| {
         std::env::var("AXCENITY_MOTION_BESIDE_RAYS").map_or(true, |value| value.trim() != "0")
     })
+}
+
+/// The variable naming a file whose WGSL replaces the scene shader in the
+/// scene's item pipelines (development only): for finding which part of
+/// the shader a GPU's driver fails on, with cut-down copies of it, without
+/// rebuilding the game (a phone's comes through `debug.axcenity.env`).
+pub const SCENE_SHADER_VARIABLE: &str = "AXCENITY_SCENE_SHADER";
+
+/// The file [`SCENE_SHADER_VARIABLE`] names, read; `None` when it's unset
+/// or can't be read (said in the log).
+fn scene_shader_override() -> Option<String> {
+    let path = std::env::var_os(SCENE_SHADER_VARIABLE)?;
+    match std::fs::read_to_string(&path) {
+        Ok(source) => {
+            log::warn!(
+                "the scene's items use the shader in {} ({SCENE_SHADER_VARIABLE})",
+                std::path::Path::new(&path).display()
+            );
+            Some(source)
+        }
+        Err(err) => {
+            log::warn!(
+                "{SCENE_SHADER_VARIABLE}: could not read {}: {err}",
+                std::path::Path::new(&path).display()
+            );
+            None
+        }
+    }
 }
