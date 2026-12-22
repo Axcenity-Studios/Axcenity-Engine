@@ -192,6 +192,7 @@ pub(super) fn values(
             changes,
             |file, value| file.offset = value,
         );
+        rotation_row(ui, file.rotation, base.rotation, changes);
     });
 
     shading_rows(ui, scene, file, &base, changes);
@@ -289,6 +290,26 @@ pub(super) fn number_row(
         }
         reset_button(ui, own.is_some(), field, changes, move |file| {
             set(file, None)
+        });
+    });
+    ui.end_row();
+}
+
+/// The maps' turn (`rotation`, degrees): typed, or one of the common
+/// angles, as a part's `TextureRotation` is.
+fn rotation_row(ui: &mut egui::Ui, own: Option<f32>, base: f32, changes: &mut Vec<Change>) {
+    value_label(ui, "Rotation", own.is_some());
+    ui.horizontal(|ui| {
+        let mut degrees = f64::from(own.unwrap_or(base));
+        if crate::texture_turn::turn_control(ui, &mut degrees) {
+            let degrees = degrees as f32;
+            changes.push((
+                "rotation",
+                Box::new(move |file| file.rotation = Some(degrees)),
+            ));
+        }
+        reset_button(ui, own.is_some(), "rotation", changes, |file| {
+            file.rotation = None;
         });
     });
     ui.end_row();

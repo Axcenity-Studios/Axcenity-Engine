@@ -2787,6 +2787,10 @@ impl ClassName {
                     // Units one copy of a SurfaceAppearance's textures covers.
                     // 0 leaves the shape's own texture coordinates unscaled.
                     ("TileSize", Value::Number(8.0)),
+                    // Degrees its textures are turned (whichever it shows:
+                    // its material's, a MaterialVariant's or a
+                    // SurfaceAppearance's), on top of their own turn.
+                    ("TextureRotation", Value::Number(0.0)),
                 ];
                 properties.extend(collision_properties());
                 properties.extend(body_properties());
@@ -3043,6 +3047,11 @@ impl ClassName {
                     // A material file drawn in place of the model's materials.
                     // Empty for none.
                     ("MaterialVariant", Value::String(String::new())),
+                    // Degrees its textures are turned, on top of their own
+                    // turn: for tiling ones (a MaterialVariant's, a
+                    // SurfaceAppearance's), as a model's own unwrapped
+                    // texture only fits it unturned.
+                    ("TextureRotation", Value::Number(0.0)),
                     ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
                     ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
                     // The model is stretched so its bounding box is this size.
@@ -4126,9 +4135,11 @@ impl ClassName {
                     ("DetailStrength", Value::Number(1.0)),
                     // Where the maps sit: `Tiling` repeats them that many
                     // times as often, then `Offset` shifts them, in copies
-                    // of the texture.
+                    // of the texture, then `TextureRotation` turns them
+                    // that many degrees about a copy's middle.
                     ("Tiling", Value::Vector2(Vector2::new(1.0, 1.0))),
                     ("Offset", Value::Vector2(Vector2::new(0.0, 0.0))),
+                    ("TextureRotation", Value::Number(0.0)),
                 ]
             }
         }
