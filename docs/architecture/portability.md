@@ -14,7 +14,13 @@ What the workspace sets per target:
 - **iOS** has **no Luau code generator**: `crates/script` turns on mlua's `luau-jit` for every target but iOS, where the App Store forbids generating machine code at run time. `--!native` scripts run in the interpreter there, with the same results (`script::chunks::set_native`).
 - `.config/hakari.toml` lists the five triples, so the workspace-hack's feature sets match what those builds resolve.
 
-Passing the gate proves the code compiles for the target, not that it runs there; nothing runs on a phone or headset yet.
+Passing the gate proves the code compiles for the target, not that it runs there.
+
+## Android
+
+AXP2 (started 2026-12-22) hosts the player in an Android app. `crates/player-mobile` is the host: NativeActivity loads its library (`libaxcenity_player_mobile.so`, no Java code) and calls `android_main`, which sets the app's folders (data in the activity's files folder, cache in the app's cache folder beside it, temp in `cache/tmp`; `player_mobile::android_folders`), reads the packed game from `assets/game.axgame` in the APK through the asset manager, builds winit's event loop from the activity and calls `axcenity_player::run` with `Game::Bytes`. When the game ends it ends the process, since winit makes one event loop per process. The process's standard output and error are piped to the system log, tag `Axcenity` (`adb logcat -s Axcenity`), so the player's log and a panic's message show there. A phone has no command line: a development run reads the player's flags from the `debug.axcenity.args` system property (`adb shell setprop debug.axcenity.args "--dev"`), which only a computer over USB can set.
+
+`scripts/android/build-apk.sh <project | game.axgame>` makes the app with the Android SDK and NDK, without Gradle: it packs the project (`axcenity-pack-game`, the same `game.axgame` Build Game writes), builds the library per ABI (`arm64`, and `x86_64` for the emulator) with the NDK's clang for API 29 and 16 KB page alignment, adds `libc++_shared.so` when Luau links it, links the manifest (`crates/player-mobile/android/AndroidManifest.xml`: Vulkan 1.1 required, landscape by default, the activity kept alive across rotation and folding) with `aapt2`, stores the game and libraries uncompressed, aligns with `zipalign` and signs with `apksigner` (Android's debug key at `~/.android/debug.keystore`, made if missing, or `ANDROID_KEYSTORE`, `ANDROID_KEY_ALIAS`, `ANDROID_KEYSTORE_PASS`). `--install` installs it over USB, and `--run` also starts it and follows its log (`--args` sets the player's flags). `--help` lists the rest. Touches arrive as winit touch events through the player's usual path; background and foreground handling beyond the surface (pausing, autosave, the on-screen keyboard) is AXP2's next stage.
 
 ## Folders
 

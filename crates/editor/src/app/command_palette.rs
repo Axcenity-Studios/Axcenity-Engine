@@ -103,16 +103,18 @@ pub(super) enum SnapSwitch {
     Collisions,
     Join,
     Points,
+    Edges,
 }
 
 impl SnapSwitch {
-    const ALL: [SnapSwitch; 6] = [
+    const ALL: [SnapSwitch; 7] = [
         SnapSwitch::Move,
         SnapSwitch::Rotate,
         SnapSwitch::Surfaces,
         SnapSwitch::Collisions,
         SnapSwitch::Join,
         SnapSwitch::Points,
+        SnapSwitch::Edges,
     ];
 
     fn label(self) -> &'static str {
@@ -123,6 +125,7 @@ impl SnapSwitch {
             SnapSwitch::Collisions => "Collisions",
             SnapSwitch::Join => "Join Surfaces",
             SnapSwitch::Points => "Snap Points",
+            SnapSwitch::Edges => "Edges",
         }
     }
 
@@ -134,6 +137,7 @@ impl SnapSwitch {
             SnapSwitch::Collisions => &mut snap.collisions,
             SnapSwitch::Join => &mut snap.join,
             SnapSwitch::Points => &mut snap.points,
+            SnapSwitch::Edges => &mut snap.edges,
         }
     }
 }

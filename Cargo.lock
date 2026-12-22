@@ -1200,6 +1200,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "axcenity-player-mobile"
+version = "0.3.0-alpha.1"
+dependencies = [
+ "anyhow",
+ "axcenity-platform",
+ "axcenity-player",
+ "axcenity-project",
+ "axcenity-workspace-hack",
+ "libc",
+ "log",
+ "winit",
+]
+
+[[package]]
 name = "axcenity-plugins"
 version = "0.3.0-alpha.1"
 dependencies = [
