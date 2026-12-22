@@ -320,9 +320,7 @@ fn make_plan_item(
         let plan = floor_plan::Plan::of(world, floor_plan::plan_of(world, item)?)?;
         let layout = layout?;
         let blocks = match world.get(item)?.class() {
-            ClassName::PlanWall => {
-                floor_plan::wall_blocks(&plan, layout, plan.wall_index(item)?)
-            }
+            ClassName::PlanWall => floor_plan::wall_blocks(&plan, layout, plan.wall_index(item)?),
             ClassName::PlanOpening => {
                 let opening = plan.openings.iter().find(|o| o.id == item)?;
                 floor_plan::opening_blocks(&plan, opening)

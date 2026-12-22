@@ -98,13 +98,13 @@ mod update_scripts;
 
 mod breakable;
 mod buildings;
-mod floor_plans;
 mod collab_conflicts;
 mod collab_handoff;
 mod collab_project;
 mod collab_repo;
 mod collab_repo_ui;
 mod collab_setup;
+mod floor_plans;
 mod group_mesh;
 mod inventory;
 mod sky;
@@ -2675,8 +2675,6 @@ mod block_undo_tests;
 #[cfg(test)]
 mod building_tests;
 #[cfg(test)]
-mod floor_plan_tests;
-#[cfg(test)]
 mod camera_tests;
 #[cfg(test)]
 mod character_posing_tests;
@@ -2696,6 +2694,8 @@ mod explorer_keys_tests;
 mod feedback_tests;
 #[cfg(test)]
 mod find_tests;
+#[cfg(test)]
+mod floor_plan_tests;
 #[cfg(test)]
 mod fracture_tests;
 #[cfg(test)]

@@ -779,7 +779,13 @@ fn is_rectangle(corners: &[Vec2]) -> bool {
 
 /// A box on wall `index` from `from` to `to` along it and `bottom` to
 /// `top` up, as thick as the wall.
-fn wall_box(plan: &Plan, index: usize, span: (f32, f32), height: (f32, f32), look: &Look) -> Option<Block> {
+fn wall_box(
+    plan: &Plan,
+    index: usize,
+    span: (f32, f32),
+    height: (f32, f32),
+    look: &Look,
+) -> Option<Block> {
     let (from, to) = span;
     let (bottom, top) = height;
     if to - from < 0.01 || top - bottom < 0.01 {
@@ -868,7 +874,12 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
             } else {
                 face(core, -1.0)
             };
-            out.extend(prism("Wall", [face(a, 1.0), face(b, -1.0), short], height, &look));
+            out.extend(prism(
+                "Wall",
+                [face(a, 1.0), face(b, -1.0), short],
+                height,
+                &look,
+            ));
         }
         // The straight middle, cut round its holes.
         let mut cursor = core_from;
@@ -882,7 +893,13 @@ pub fn wall_blocks(plan: &Plan, layout: &Layout, index: usize) -> Vec<Block> {
             out.extend(wall_box(plan, index, (from, to), (hole.top, height), &look));
             cursor = to;
         }
-        out.extend(wall_box(plan, index, (cursor, core_to), (0.0, height), &look));
+        out.extend(wall_box(
+            plan,
+            index,
+            (cursor, core_to),
+            (0.0, height),
+            &look,
+        ));
     }
     for hub in layout.hubs.iter().filter(|hub| hub.wall == index) {
         for triangle in triangulate(&hub.corners) {
@@ -909,30 +926,43 @@ pub fn opening_blocks(plan: &Plan, opening: &Opening) -> Vec<Block> {
     let depth = plan.walls[index].thickness + FRAME_PROUD * 2.0;
     let frame = FRAME.min((hole.to - hole.from) / 4.0);
     let mut out = Vec::new();
-    let mut piece = |name: &'static str, span: (f32, f32), height: (f32, f32), depth: f32, look: &Look| {
-        let ((from, to), (bottom, top)) = (span, height);
-        if to - from < 0.01 || top - bottom < 0.01 {
-            return;
-        }
-        let (center, rotation) = plan.on_wall(index, (from + to) / 2.0, (bottom + top) / 2.0);
-        out.push(Block {
-            name,
-            center,
-            rotation,
-            size: Vec3::new(to - from, top - bottom, depth),
-            look: look.clone(),
-        });
-    };
+    let mut piece =
+        |name: &'static str, span: (f32, f32), height: (f32, f32), depth: f32, look: &Look| {
+            let ((from, to), (bottom, top)) = (span, height);
+            if to - from < 0.01 || top - bottom < 0.01 {
+                return;
+            }
+            let (center, rotation) = plan.on_wall(index, (from + to) / 2.0, (bottom + top) / 2.0);
+            out.push(Block {
+                name,
+                center,
+                rotation,
+                size: Vec3::new(to - from, top - bottom, depth),
+                look: look.clone(),
+            });
+        };
     let (from, to) = (hole.from, hole.to);
     let head = (hole.top - frame).max(hole.sill);
-    piece("Frame", (from, from + frame), (hole.sill, head), depth, &trim);
+    piece(
+        "Frame",
+        (from, from + frame),
+        (hole.sill, head),
+        depth,
+        &trim,
+    );
     piece("Frame", (to - frame, to), (hole.sill, head), depth, &trim);
     piece("Frame", (from, to), (head, hole.top), depth, &trim);
     if opening.kind == OpeningKind::Window {
         let bottom = (hole.sill + frame).min(head);
         piece("Frame", (from, to), (hole.sill, bottom), depth, &trim);
         let glass = part(Material::Glass, Color3::new(0.62, 0.76, 0.86), 0.6);
-        piece("Glass", (from + frame, to - frame), (bottom, head), GLASS, &glass);
+        piece(
+            "Glass",
+            (from + frame, to - frame),
+            (bottom, head),
+            GLASS,
+            &glass,
+        );
     }
     out
 }
@@ -952,7 +982,9 @@ pub fn room_blocks(plan: &Plan, layout: &Layout, room: &Room) -> Vec<Block> {
     let rectangle = is_rectangle(&outline);
     if room.floor {
         let look = part(room.floor_material, room.floor_color, 0.0);
-        out.extend(slab_blocks("Floor", &outline, -thickness, thickness, rectangle, &look));
+        out.extend(slab_blocks(
+            "Floor", &outline, -thickness, thickness, rectangle, &look,
+        ));
     }
     if room.ceiling {
         let half = plan.settings.wall_thickness / 2.0;

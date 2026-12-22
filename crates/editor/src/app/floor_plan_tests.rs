@@ -127,7 +127,10 @@ fn a_door_is_cut_selected_and_the_plan_stays_edited() {
     assert_eq!(instance.class(), ClassName::PlanOpening);
     assert_eq!(instance.name(), "Door");
     assert_eq!(instance.property("Sill"), Some(&Value::Number(0.0)));
-    assert_eq!(instance.property("Wall"), Some(&Value::Instance(Some(walls[0]))));
+    assert_eq!(
+        instance.property("Wall"),
+        Some(&Value::Instance(Some(walls[0])))
+    );
     // Its frame: two sides and a head.
     assert_eq!(instance.children().len(), 3);
     assert_eq!(app.floor_plan_editing(), Some(plan));

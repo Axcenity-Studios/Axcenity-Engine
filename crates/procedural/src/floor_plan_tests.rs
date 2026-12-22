@@ -75,7 +75,12 @@ fn parts(world: &World, ids: &[InstanceId]) -> Vec<(String, Vec3, Vec3, bool)> {
                 part.property("Shape"),
                 Some(Value::PartType(axcenity_core::PartType::Wedge))
             );
-            (part.name().to_owned(), vector("Position"), vector("Size"), wedge)
+            (
+                part.name().to_owned(),
+                vector("Position"),
+                vector("Size"),
+                wedge,
+            )
         })
         .collect()
 }
@@ -191,7 +196,11 @@ fn a_window_cuts_its_hole_and_fills_it_with_a_frame_and_glass() {
     assert_eq!(frame.iter().filter(|(name, ..)| name == "Frame").count(), 4);
     // The glass sits in the hole: 8 along the first wall, 3 + 2 up.
     let glass = frame.iter().find(|(name, ..)| name == "Glass").unwrap();
-    assert!(glass.1.distance(Vec3::new(8.0, 5.0, 0.0)) < 1e-3, "{}", glass.1);
+    assert!(
+        glass.1.distance(Vec3::new(8.0, 5.0, 0.0)) < 1e-3,
+        "{}",
+        glass.1
+    );
 }
 
 #[test]
@@ -201,13 +210,19 @@ fn a_door_reaches_the_floor_and_a_plain_opening_makes_no_frame() {
     let walls = square(&mut world, plan);
     let door = opening(&mut world, plan, walls[0], "Door");
     for (name, value) in [("Sill", 0.0), ("Height", 7.0), ("Offset", 10.0)] {
-        world.set_property(door, name, Value::Number(value)).unwrap();
+        world
+            .set_property(door, name, Value::Number(value))
+            .unwrap();
     }
     let hole = opening(&mut world, plan, walls[2], "Opening");
     make(&mut world);
     // The door's 4 x 7 and the opening's 4 x 4 go through walls 1 thick.
     let made = parts(&world, &walls);
-    assert!((volume(&made) - (800.0 - 28.0 - 16.0)).abs() < 0.5, "{}", volume(&made));
+    assert!(
+        (volume(&made) - (800.0 - 28.0 - 16.0)).abs() < 0.5,
+        "{}",
+        volume(&made)
+    );
     assert!(parts(&world, &[hole]).is_empty());
     let frame = parts(&world, &[door]);
     assert_eq!(frame.len(), 3, "{frame:?}");
@@ -238,14 +253,27 @@ fn an_l_shaped_room_gets_a_floor_of_its_own_shape_and_a_ceiling() {
         (0.0, 20.0),
     ];
     for i in 0..corners.len() {
-        wall(&mut world, plan, corners[i], corners[(i + 1) % corners.len()]);
+        wall(
+            &mut world,
+            plan,
+            corners[i],
+            corners[(i + 1) % corners.len()],
+        );
     }
     let l = room(&mut world, plan, (5.0, 15.0));
     world.set_property(l, "Ceiling", Value::Bool(true)).unwrap();
     make(&mut world);
     let made = parts(&world, &[l]);
-    let floors: Vec<_> = made.iter().filter(|(n, ..)| n == "Floor").cloned().collect();
-    let ceilings: Vec<_> = made.iter().filter(|(n, ..)| n == "Ceiling").cloned().collect();
+    let floors: Vec<_> = made
+        .iter()
+        .filter(|(n, ..)| n == "Floor")
+        .cloned()
+        .collect();
+    let ceilings: Vec<_> = made
+        .iter()
+        .filter(|(n, ..)| n == "Ceiling")
+        .cloned()
+        .collect();
     // Wedge pairs 1 thick over its 300 square units.
     assert!((volume(&floors) - 300.0).abs() < 0.5, "{}", volume(&floors));
     // The ceiling stops at the walls' faces, under their tops.
@@ -260,17 +288,29 @@ fn the_plan_stands_where_its_position_and_turn_put_it() {
     let mut world = World::new();
     let plan = floor_plan(&mut world);
     world
-        .set_property(plan, "Position", Value::Vector3(Vector3::new(100.0, 5.0, 0.0)))
+        .set_property(
+            plan,
+            "Position",
+            Value::Vector3(Vector3::new(100.0, 5.0, 0.0)),
+        )
         .unwrap();
     world
-        .set_property(plan, "Orientation", Value::Vector3(Vector3::new(0.0, 90.0, 0.0)))
+        .set_property(
+            plan,
+            "Orientation",
+            Value::Vector3(Vector3::new(0.0, 90.0, 0.0)),
+        )
         .unwrap();
     let only = wall(&mut world, plan, (0.0, 0.0), (10.0, 0.0));
     make(&mut world);
     let made = parts(&world, &[only]);
     assert_eq!(made.len(), 1);
     // Turned a quarter round Y: +X on the plan is -Z in the world.
-    assert!(made[0].1.distance(Vec3::new(100.0, 10.0, -5.0)) < 1e-3, "{}", made[0].1);
+    assert!(
+        made[0].1.distance(Vec3::new(100.0, 10.0, -5.0)) < 1e-3,
+        "{}",
+        made[0].1
+    );
 }
 
 #[test]
@@ -317,13 +357,20 @@ fn holding(world: &World, ids: &[InstanceId], point: Vec3) -> usize {
         .count()
 }
 
+/// A wall as its two end points.
+type Line = ((f32, f32), (f32, f32));
+
 #[test]
 fn no_point_of_a_wall_is_inside_two_parts() {
-    let plans: Vec<Vec<((f32, f32), (f32, f32))>> = vec![
+    let plans: Vec<Vec<Line>> = vec![
         // A T, a cross, and corners at awkward angles.
         vec![((0.0, 0.0), (20.0, 0.0)), ((10.0, 0.0), (10.0, 12.0))],
         vec![((-10.0, 0.0), (10.0, 0.0)), ((-7.0, -7.0), (7.0, 7.0))],
-        vec![((0.0, 0.0), (12.0, 0.0)), ((0.0, 0.0), (6.0, 9.0)), ((0.0, 0.0), (-8.0, 3.0))],
+        vec![
+            ((0.0, 0.0), (12.0, 0.0)),
+            ((0.0, 0.0), (6.0, 9.0)),
+            ((0.0, 0.0), (-8.0, 3.0)),
+        ],
         vec![((10.0, 0.0), (0.0, 0.0)), ((0.0, 0.0), (8.66, 5.0))],
     ];
     for walls in plans {

@@ -391,7 +391,10 @@ impl PlanInput {
             }
         };
         let along = (at - wall.start).dot(wall.direction());
-        Some((wall.id, round_to(along, self.grid / 2.0).clamp(0.0, wall.length())))
+        Some((
+            wall.id,
+            round_to(along, self.grid / 2.0).clamp(0.0, wall.length()),
+        ))
     }
 
     /// What the mouse does to the FloorPlan `editing` this frame, and
@@ -417,11 +420,10 @@ impl PlanInput {
         if self.chain.is_some_and(|(id, _)| id != plan_id) {
             self.chain = None;
         }
-        let (pressed, down, released, pointer, origin, modifiers) = ui.input(|input| {
+        let (pressed, down, pointer, origin, modifiers) = ui.input(|input| {
             (
                 input.pointer.primary_pressed(),
                 input.pointer.primary_down(),
-                input.pointer.primary_released(),
                 input.pointer.latest_pos(),
                 input.pointer.press_origin(),
                 input.modifiers,
@@ -446,6 +448,7 @@ impl PlanInput {
             self.pressed = true;
         }
         let was_pressed = self.pressed;
+        let clicked = response.clicked_by(egui::PointerButton::Primary);
         if !down {
             self.pressed = false;
         }
@@ -454,15 +457,18 @@ impl PlanInput {
             return (None, false);
         }
         match self.tool {
-            PlanTool::Select => self.select_input(screen, &plan, over, pressed, down, moved, modifiers),
+            PlanTool::Select => {
+                self.select_input(screen, &plan, over, pressed, down, moved, modifiers)
+            }
             PlanTool::Wall => {
                 let from = self.chain.map(|(_, at)| at);
-                self.hover = over.and_then(|p| self.snap(screen, &plan, p, from, &[], modifiers.shift));
+                self.hover =
+                    over.and_then(|p| self.snap(screen, &plan, p, from, &[], modifiers.shift));
                 if response.double_clicked() {
                     self.stop();
                     return (None, true);
                 }
-                if !(was_pressed && released && !moved) {
+                if !clicked {
                     return (None, over.is_some() || was_pressed);
                 }
                 let Some(hover) = self.hover else {
@@ -489,7 +495,8 @@ impl PlanInput {
                 }
             }
             PlanTool::Room => {
-                self.hover = over.and_then(|p| self.snap(screen, &plan, p, None, &[], modifiers.shift));
+                self.hover =
+                    over.and_then(|p| self.snap(screen, &plan, p, None, &[], modifiers.shift));
                 if pressed && over.is_some() {
                     self.room_from = self.hover.map(|h| h.at);
                     return (None, true);
@@ -506,12 +513,7 @@ impl PlanInput {
                 if size.x < 0.5 || size.y < 0.5 {
                     return (None, true);
                 }
-                let corners = vec![
-                    from,
-                    Vec2::new(to.x, from.y),
-                    to,
-                    Vec2::new(from.x, to.y),
-                ];
+                let corners = vec![from, Vec2::new(to.x, from.y), to, Vec2::new(from.x, to.y)];
                 (
                     Some(PlanAction::AddWalls {
                         plan: plan_id,
@@ -524,7 +526,7 @@ impl PlanInput {
             PlanTool::Door | PlanTool::Window | PlanTool::Opening => {
                 let kind = self.tool.opening().unwrap_or(OpeningKind::Window);
                 self.hover_opening = over.and_then(|p| self.opening_spot(screen, world, &plan, p));
-                if !(was_pressed && released && !moved) {
+                if !clicked {
                     return (None, over.is_some() || was_pressed);
                 }
                 match self.hover_opening {
@@ -610,7 +612,9 @@ impl PlanInput {
                 let Some(item) = plan.openings.iter().find(|o| o.id == opening) else {
                     return (None, true);
                 };
-                let Some(wall) = item.wall.and_then(|id| plan.walls.iter().find(|w| w.id == id))
+                let Some(wall) = item
+                    .wall
+                    .and_then(|id| plan.walls.iter().find(|w| w.id == id))
                 else {
                     return (None, true);
                 };
@@ -689,7 +693,11 @@ fn label(painter: &egui::Painter, at: egui::Pos2, text: String) {
         galley.size() + egui::vec2(8.0, 4.0),
     );
     painter.rect_filled(rect, 3.0, egui::Color32::from_black_alpha(170));
-    painter.galley(rect.min + egui::vec2(4.0, 2.0), galley, egui::Color32::WHITE);
+    painter.galley(
+        rect.min + egui::vec2(4.0, 2.0),
+        galley,
+        egui::Color32::WHITE,
+    );
 }
 
 fn length_text(length: f32) -> String {
@@ -721,8 +729,12 @@ pub fn paint(
         };
         if let Some(segment) = line(wall.start, wall.end) {
             painter.line_segment(segment, egui::Stroke::new(width, color));
-            if selected || input.tool == PlanTool::Select && selection.len() == 1 && selected {
-                label(painter, segment[0].lerp(segment[1], 0.5), length_text(wall.length()));
+            if selected {
+                label(
+                    painter,
+                    segment[0].lerp(segment[1], 0.5),
+                    length_text(wall.length()),
+                );
             }
         }
     }
@@ -758,12 +770,19 @@ pub fn paint(
     let mut corners: Vec<Vec2> = Vec::new();
     for wall in &plan.walls {
         for at in [wall.start, wall.end] {
-            if !corners.iter().any(|c| c.distance(at) <= axcenity_procedural::floor_plan::JOIN) {
+            if !corners
+                .iter()
+                .any(|c| c.distance(at) <= axcenity_procedural::floor_plan::JOIN)
+            {
                 corners.push(at);
             }
         }
     }
-    let radius = if input.tool == PlanTool::Select { 5.0 } else { 3.5 };
+    let radius = if input.tool == PlanTool::Select {
+        5.0
+    } else {
+        3.5
+    };
     for corner in corners {
         if let Some(at) = screen.point(plan.to_world(corner, lift)) {
             painter.circle_filled(at, radius, CORNER_COLOR);
@@ -829,5 +848,206 @@ pub fn paint(
                 painter.line_segment(segment, egui::Stroke::new(2.5, GHOST_COLOR));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axcenity_core::{Value, Vector2};
+    use axcenity_render::Camera;
+
+    const SIZE: egui::Vec2 = egui::vec2(800.0, 600.0);
+
+    fn screen() -> Screen {
+        // Straight down at the plan, so the plan's X is across the screen.
+        let camera = Camera {
+            position: Vec3::new(0.0, 100.0, 0.01),
+            look_at: Vec3::ZERO,
+            fov_y_degrees: 60.0,
+        };
+        Screen::new(camera, egui::Rect::from_min_size(egui::Pos2::ZERO, SIZE))
+    }
+
+    /// Where the plan's point `at` is on the screen.
+    fn spot(at: (f32, f32)) -> egui::Pos2 {
+        screen().point(Vec3::new(at.0, 0.0, at.1)).unwrap()
+    }
+
+    fn frame(
+        ctx: &egui::Context,
+        input: &mut PlanInput,
+        world: &World,
+        plan: InstanceId,
+        events: Vec<egui::Event>,
+    ) -> (Option<PlanAction>, bool) {
+        let raw = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, SIZE)),
+            events,
+            ..Default::default()
+        };
+        let mut out = (None, false);
+        let mut output = ctx.run_ui(raw, |ui| {
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE)
+                .show(ui, |ui| {
+                    let response = ui.allocate_rect(ui.max_rect(), egui::Sense::click_and_drag());
+                    out = input.input(ui, &response, &screen(), world, Some(plan));
+                });
+        });
+        output.textures_delta.clear();
+        out
+    }
+
+    fn button(at: egui::Pos2, pressed: bool) -> egui::Event {
+        egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    /// A click at the plan's point `at`: the actions of its frames.
+    fn click(
+        ctx: &egui::Context,
+        input: &mut PlanInput,
+        world: &World,
+        plan: InstanceId,
+        at: (f32, f32),
+    ) -> Vec<PlanAction> {
+        let p = spot(at);
+        [
+            vec![egui::Event::PointerMoved(p)],
+            vec![button(p, true)],
+            vec![button(p, false)],
+            vec![],
+        ]
+        .into_iter()
+        .filter_map(|events| frame(ctx, input, world, plan, events).0)
+        .collect()
+    }
+
+    fn setup() -> (egui::Context, World, InstanceId) {
+        let mut world = World::new();
+        let plan = world.create(ClassName::FloorPlan).unwrap();
+        world.set_parent(plan, Some(world.workspace())).unwrap();
+        (egui::Context::default(), world, plan)
+    }
+
+    fn add_wall(world: &mut World, plan: InstanceId, a: Vec2, b: Vec2) {
+        let wall = world.create(ClassName::PlanWall).unwrap();
+        world
+            .set_property(wall, "Start", Value::Vector2(Vector2::new(a.x, a.y)))
+            .unwrap();
+        world
+            .set_property(wall, "End", Value::Vector2(Vector2::new(b.x, b.y)))
+            .unwrap();
+        world.set_parent(wall, Some(plan)).unwrap();
+    }
+
+    #[test]
+    fn clicks_with_the_wall_tool_draw_a_run_of_walls_that_ends_on_a_corner() {
+        let (ctx, mut world, plan) = setup();
+        let mut input = PlanInput {
+            tool: PlanTool::Wall,
+            ..PlanInput::default()
+        };
+        assert!(click(&ctx, &mut input, &world, plan, (0.0, 0.0)).is_empty());
+        // Near enough to the grid and to a straight line: snapped.
+        let made = click(&ctx, &mut input, &world, plan, (10.2, 0.3));
+        let [
+            PlanAction::AddWalls {
+                corners, closed, ..
+            },
+        ] = made.as_slice()
+        else {
+            panic!("{made:?}");
+        };
+        assert!(!closed);
+        assert_eq!(corners, &vec![Vec2::ZERO, Vec2::new(10.0, 0.0)]);
+        add_wall(&mut world, plan, corners[0], corners[1]);
+        let made = click(&ctx, &mut input, &world, plan, (10.0, 8.0));
+        let [PlanAction::AddWalls { corners, .. }] = made.as_slice() else {
+            panic!("{made:?}");
+        };
+        assert_eq!(corners[0], Vec2::new(10.0, 0.0));
+        add_wall(&mut world, plan, corners[0], corners[1]);
+        // Back on the first corner: it joins there and the run ends.
+        let made = click(&ctx, &mut input, &world, plan, (0.1, 0.1));
+        let [PlanAction::AddWalls { corners, .. }] = made.as_slice() else {
+            panic!("{made:?}");
+        };
+        assert_eq!(corners[1], Vec2::ZERO);
+        assert!(!input.drawing());
+    }
+
+    #[test]
+    fn dragging_with_the_room_tool_makes_four_walls_round_a_rectangle() {
+        let (ctx, world, plan) = setup();
+        let mut input = PlanInput {
+            tool: PlanTool::Room,
+            ..PlanInput::default()
+        };
+        let (from, to) = (spot((-4.0, -3.0)), spot((8.0, 6.0)));
+        let mut actions = Vec::new();
+        for events in [
+            vec![egui::Event::PointerMoved(from)],
+            vec![button(from, true)],
+            vec![egui::Event::PointerMoved(from.lerp(to, 0.5))],
+            vec![egui::Event::PointerMoved(to)],
+            vec![button(to, false)],
+        ] {
+            actions.extend(frame(&ctx, &mut input, &world, plan, events).0);
+        }
+        let [
+            PlanAction::AddWalls {
+                corners, closed, ..
+            },
+        ] = actions.as_slice()
+        else {
+            panic!("{actions:?}");
+        };
+        assert!(closed);
+        assert_eq!(corners[0], Vec2::new(-4.0, -3.0));
+        assert_eq!(corners[2], Vec2::new(8.0, 6.0));
+    }
+
+    #[test]
+    fn dragging_a_corner_moves_both_wall_ends_there() {
+        let (ctx, mut world, plan) = setup();
+        add_wall(&mut world, plan, Vec2::ZERO, Vec2::new(10.0, 0.0));
+        add_wall(
+            &mut world,
+            plan,
+            Vec2::new(10.0, 0.0),
+            Vec2::new(10.0, 10.0),
+        );
+        let mut input = PlanInput::default();
+        let (from, to) = (spot((10.0, 0.0)), spot((14.0, 2.0)));
+        frame(
+            &ctx,
+            &mut input,
+            &world,
+            plan,
+            vec![egui::Event::PointerMoved(from)],
+        );
+        let mut last = None;
+        for events in [
+            vec![button(from, true)],
+            vec![egui::Event::PointerMoved(from.lerp(to, 0.5))],
+            vec![egui::Event::PointerMoved(to)],
+        ] {
+            let (action, taken) = frame(&ctx, &mut input, &world, plan, events);
+            assert!(taken);
+            last = action.or(last);
+        }
+        let Some(PlanAction::SetEnds(moves)) = last else {
+            panic!("{last:?}");
+        };
+        assert_eq!(moves.len(), 2);
+        assert!(moves.iter().all(|(_, at)| *at == Vec2::new(14.0, 2.0)));
+        frame(&ctx, &mut input, &world, plan, vec![button(to, false)]);
+        assert!(input.take_released());
     }
 }

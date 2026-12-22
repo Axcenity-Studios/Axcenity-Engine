@@ -6,10 +6,10 @@
 
 use super::*;
 use crate::viewport::floor_plan::{PlanAction, PlanTool};
-use axcenity_procedural::floor_plan::{Layout, OpeningKind, Plan, inner_point, smallest_round};
-use axcenity_core::Vector2;
-use axcenity_render::glam::Vec2;
 use crate::widgets::Tip;
+use axcenity_core::Vector2;
+use axcenity_procedural::floor_plan::{Layout, OpeningKind, Plan, inner_point, smallest_round};
+use axcenity_render::glam::Vec2;
 
 impl EditorApp {
     /// The FloorPlan the selection edits, outside Play.
@@ -81,7 +81,10 @@ impl EditorApp {
                     opening,
                     Field::Property("Offset"),
                     format!("Move {name}"),
-                    vec![Edit::Property("Offset", Value::Number(f64::from(tidy(offset))))],
+                    vec![Edit::Property(
+                        "Offset",
+                        Value::Number(f64::from(tidy(offset))),
+                    )],
                 );
                 self.generate_frame();
             }

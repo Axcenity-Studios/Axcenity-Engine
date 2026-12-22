@@ -4092,11 +4092,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "WallMaterial",
         "What its walls are made of.",
     ),
-    (
-        ClassName::FloorPlan,
-        "WallColor",
-        "Its walls' color.",
-    ),
+    (ClassName::FloorPlan, "WallColor", "Its walls' color."),
     (
         ClassName::FloorPlan,
         "TrimColor",
@@ -4177,21 +4173,13 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "FloorMaterial",
         "What its floor is made of.",
     ),
-    (
-        ClassName::PlanRoom,
-        "FloorColor",
-        "Its floor's color.",
-    ),
+    (ClassName::PlanRoom, "FloorColor", "Its floor's color."),
     (
         ClassName::PlanRoom,
         "Ceiling",
         "If true, it lays a ceiling under the top of its walls.",
     ),
-    (
-        ClassName::PlanRoom,
-        "CeilingColor",
-        "Its ceiling's color.",
-    ),
+    (ClassName::PlanRoom, "CeilingColor", "Its ceiling's color."),
     (
         ClassName::ThirdPersonController,
         "Movement",
