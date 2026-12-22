@@ -10,6 +10,7 @@
 //! too narrow for that narrows the panel first, down to [`PANEL_FLOOR`],
 //! so the viewport keeps [`VIEW_MIN`] ([`panel_width`]).
 
+use axcenity_locale::tr;
 use std::time::Instant;
 
 use eframe::egui::{self, Rect, Sense, vec2};
@@ -383,9 +384,9 @@ impl CharacterWorkspace {
                 items: Vec::new(),
             },
             &[
-                dialog::Button::new(icons::X, "Cancel", dialog::Kind::Plain),
-                dialog::Button::new(icons::TRASH, "Don't Save", dialog::Kind::Plain),
-                dialog::Button::new(icons::FLOPPY_DISK, "Save", dialog::Kind::Main),
+                dialog::Button::new(icons::X, tr("Cancel"), dialog::Kind::Plain),
+                dialog::Button::new(icons::TRASH, tr("Don't Save"), dialog::Kind::Plain),
+                dialog::Button::new(icons::FLOPPY_DISK, tr("Save"), dialog::Kind::Main),
             ],
         );
         match outcome {
@@ -418,10 +419,10 @@ impl CharacterWorkspace {
                 items: Vec::new(),
             },
             &[
-                dialog::Button::new(icons::TRASH, "Discard", dialog::Kind::Plain),
+                dialog::Button::new(icons::TRASH, tr("Discard"), dialog::Kind::Plain),
                 dialog::Button::new(
                     icons::ARROW_COUNTER_CLOCKWISE,
-                    "Recover",
+                    tr("Recover"),
                     dialog::Kind::Main,
                 ),
             ],

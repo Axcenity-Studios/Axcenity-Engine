@@ -4,6 +4,7 @@
 //! Everything here is a preview: no intent it returns changes the
 //! description or undo.
 
+use axcenity_locale::tr;
 use eframe::egui::{self, Sense, vec2};
 
 use super::super::CharacterWorkspace;
@@ -36,18 +37,20 @@ pub(in super::super) fn page(ui: &mut egui::Ui, workspace: &CharacterWorkspace) 
     // Said first, in one line: the page changes nothing of the character.
     ui.add(
         egui::Label::new(
-            egui::RichText::new("A preview only: nothing here is saved with the character.")
-                .small()
-                .color(palette.text_weak),
+            egui::RichText::new(tr(
+                "A preview only: nothing here is saved with the character.",
+            ))
+            .small()
+            .color(palette.text_weak),
         )
         .truncate(),
     );
-    widgets::section_label(ui, "Pose and motion");
+    widgets::section_label(ui, tr("Pose and motion"));
     intents.extend(super::motion_chips(ui, workspace));
     ui.label(
-        egui::RichText::new(
+        egui::RichText::new(tr(
             "Walk and Run play at their own pace, in place. The camera follows the head.",
-        )
+        ))
         .small()
         .color(palette.text_weak),
     );
@@ -59,9 +62,11 @@ pub(in super::super) fn page(ui: &mut egui::Ui, workspace: &CharacterWorkspace) 
     intents.extend(controls(ui, workspace));
     ui.add_space(8.0);
     ui.label(
-        egui::RichText::new("Expressions are made and edited in the Game Editor's Face Rig tab.")
-            .small()
-            .color(palette.text_weak),
+        egui::RichText::new(tr(
+            "Expressions are made and edited in the Game Editor's Face Rig tab.",
+        ))
+        .small()
+        .color(palette.text_weak),
     );
     intents
 }
@@ -77,12 +82,12 @@ fn face_preview(ui: &mut egui::Ui, workspace: &CharacterWorkspace) -> Vec<Intent
         if ui
             .toggle_value(
                 &mut shown,
-                theme::with_icon(icons::USER_FOCUS, "Face preview"),
+                theme::with_icon(icons::USER_FOCUS, tr("Face preview")),
             )
-            .on_hover_text(
+            .on_hover_text(tr(
                 "Close on the face, the body still, no blinking: the expression is held to be \
                  looked at. Off puts the view back.",
-            )
+            ))
             .changed()
         {
             intents.push(Intent::FacePreview(shown));
@@ -92,21 +97,23 @@ fn face_preview(ui: &mut egui::Ui, workspace: &CharacterWorkspace) -> Vec<Intent
         ui.horizontal_wrapped(|ui| {
             let (mut blink, mut idle) = (view.blink, view.idle);
             let blink_changed = ui
-                .checkbox(&mut blink, "Blink")
-                .on_hover_text("Let the eyes blink now and then")
+                .checkbox(&mut blink, tr("Blink"))
+                .on_hover_text(tr("Let the eyes blink now and then"))
                 .changed();
             let idle_changed = ui
-                .checkbox(&mut idle, "Idle motion")
-                .on_hover_text("Let the face and the body move a little, as when standing")
+                .checkbox(&mut idle, tr("Idle motion"))
+                .on_hover_text(tr(
+                    "Let the face and the body move a little, as when standing",
+                ))
                 .changed();
             if blink_changed || idle_changed {
                 intents.push(Intent::FacePreviewMotion { blink, idle });
             }
             let neutral = workspace.lighting == Lighting::Neutral;
-            if widgets::chip(ui, "Neutral light", neutral)
-                .on_hover_text(
+            if widgets::chip(ui, tr("Neutral light"), neutral)
+                .on_hover_text(tr(
                     "Soft, even, white light for judging a face (the bottom bar has the others)",
-                )
+                ))
                 .clicked()
                 && !neutral
             {
@@ -115,7 +122,7 @@ fn face_preview(ui: &mut egui::Ui, workspace: &CharacterWorkspace) -> Vec<Intent
         });
     } else {
         ui.label(
-            egui::RichText::new("Frames the face and holds it still to look at.")
+            egui::RichText::new(tr("Frames the face and holds it still to look at."))
                 .small()
                 .color(palette.text_weak),
         );
@@ -129,7 +136,7 @@ fn face_preview(ui: &mut egui::Ui, workspace: &CharacterWorkspace) -> Vec<Intent
 fn tiles(ui: &mut egui::Ui, workspace: &CharacterWorkspace) -> Vec<Intent> {
     let palette = theme::palette(ui.ctx());
     let mut intents = Vec::new();
-    widgets::section_label(ui, "Expressions");
+    widgets::section_label(ui, tr("Expressions"));
     let columns = 3;
     let gap = 6.0;
     let width = ((ui.available_width() - gap * (columns as f32 - 1.0)) / columns as f32).floor();
@@ -247,9 +254,9 @@ fn controls(ui: &mut egui::Ui, workspace: &CharacterWorkspace) -> Vec<Intent> {
                     let default = workspace.row_value(face_row.controls, true);
                     let row = Row {
                         id: &id,
-                        label: face_row.label,
+                        label: tr(face_row.label),
                         note: None,
-                        about: face_row.about,
+                        about: tr(face_row.about),
                         value,
                         range: face_row.controls.range(),
                         default,
