@@ -14,7 +14,7 @@ Functions bound to inputs, from `game:GetService("ActionService")`. When a bound
 ActionService:BindAction(name: string, handler: (string, EnumUserInputState, InputObject) -> (), createTouchButton: boolean, ...: EnumItem): ()
 ```
 
-Calls `handler(actionName, inputState, inputObject)` for `inputs` (`Enum.KeyCode` or `Enum.UserInputType` items), at the default priority (2000). Binding a name again replaces it. `createTouchButton` is kept, but no touch button is drawn yet.
+Calls `handler(actionName, inputState, inputObject)` for `inputs` (`Enum.KeyCode` or `Enum.UserInputType` items), at the default priority (2000). Binding a name again replaces it. With `createTouchButton` true, players on a touch screen also get a button for it among the touch controls (labelled with its name, or `SetTitle`'s text), which calls the handler with a Touch InputObject, Begin and End; players can move and size it like the rest.
 
 ```lua
 local ActionService = game:GetService("ActionService")
@@ -33,6 +33,14 @@ ActionService:BindActionAtPriority(name: string, handler: (string, EnumUserInput
 ```
 
 BindAction at `priority`: a higher number hides the same inputs from lower ones.
+
+#### SetTitle
+
+```luau
+ActionService:SetTitle(name: string, title: string?): ()
+```
+
+The text on action `name`'s touch button (its name until set; nil goes back to it).
 
 #### UnbindAction
 

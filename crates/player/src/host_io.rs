@@ -385,6 +385,9 @@ impl HostIo for App {
             size.width,
             size.height,
         );
+        // The touch controls over the game's UI and overlays (none unless
+        // the screen is touched).
+        draw_list.ui.extend(self.input.touch.items());
         self.particles
             .draw(&mut draw_list, &self.sim.world, &self.sim.assets);
         self.particles.add_weather(&mut draw_list);

@@ -13,6 +13,7 @@
 //!   *.css           project stylesheets, also found in subfolders
 //!   strings.json    the string table: UI text in each language (optional)
 //!   input.json      the input map: actions and their bindings (optional)
+//!   touch_controls.json  the on-screen touch controls for phones (optional)
 //!   shield.json     the game's Axcenity Shield security policy (optional)
 //!   collision-groups.json  the collision groups (optional)
 //!   levels/         `<name>.world.json`: the levels other than the start
@@ -72,6 +73,7 @@ mod strings;
 mod stylesheets;
 pub mod table_kinds;
 mod templates;
+mod touch_controls;
 mod ui_graphs;
 mod update_scripts;
 mod user_templates;
@@ -109,6 +111,7 @@ pub use scripts::*;
 pub use strings::{STRINGS_FILE, parse_strings, save_strings, write_strings};
 pub use stylesheets::*;
 pub use templates::*;
+pub use touch_controls::{TOUCH_CONTROLS_FILE, load_touch_controls, parse_touch_controls};
 pub use ui_graphs::*;
 pub use update_scripts::{
     ScriptUpdate, ScriptUpdatePlan, plan_script_update, plan_script_update_of, update_block_script,
@@ -459,6 +462,9 @@ pub struct Project {
     /// The actions and their bindings, from `input.json` (the defaults
     /// without one).
     pub input_map: axcenity_core::input::InputMap,
+    /// The on-screen touch controls, from `touch_controls.json` on top of
+    /// the defaults for the input map.
+    pub touch_controls: axcenity_core::touch::TouchLayout,
     /// The files that couldn't be loaded. Each was left out, and the rest
     /// of the project loaded without it.
     pub problems: Vec<LoadError>,
@@ -671,6 +677,8 @@ pub enum LoadError {
     CollisionGroups { path: PathBuf, message: String },
     #[error("`{}` is not a valid input map, so the default actions are used: {message}", path.display())]
     InputMap { path: PathBuf, message: String },
+    #[error("`{}` is not a valid touch controls file, so the default touch controls are used: {message}", path.display())]
+    TouchControls { path: PathBuf, message: String },
     #[error("the terrain in `{}` couldn't be loaded, so it's flat: {message}", path.display())]
     Terrain { path: PathBuf, message: String },
     /// A script inside an object (G2) that can't run; the Instance stays.
@@ -913,6 +921,7 @@ pub(crate) fn load_project_with(
     progress(LoadStep::Stylesheets);
     let stylesheets = load_stylesheets(folder, &mut problems);
     let input_map = load_input_map(folder, &mut problems);
+    let touch_controls = load_touch_controls(folder, &input_map, &mut problems);
 
     Ok(Project {
         folder: folder.to_owned(),
@@ -923,6 +932,7 @@ pub(crate) fn load_project_with(
         ui_graphs,
         stylesheets,
         input_map,
+        touch_controls,
         problems,
         world_loaded,
         damaged_terrains,

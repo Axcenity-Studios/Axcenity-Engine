@@ -528,6 +528,11 @@ impl ApplicationHandler for App {
                     pointer[1] *= screen.1 as f32 / window.height.max(1) as f32;
                 }
                 self.pointer = Some(pointer);
+                // `--touch`: a held left button is a finger moving.
+                if self.mouse_as_touch && self.touch_mouse_down {
+                    self.touches
+                        .push((0, axcenity_core::UserInputState::Change, pointer));
+                }
             }
             WindowEvent::CursorLeft { .. } => self.pointer = None,
             WindowEvent::KeyboardInput { event, .. } => {
@@ -579,6 +584,24 @@ impl ApplicationHandler for App {
                     }
                 }
             }
+            // `--touch`: the left button is finger 0.
+            WindowEvent::MouseInput {
+                state,
+                button: MouseButton::Left,
+                ..
+            } if self.mouse_as_touch => {
+                let pressed = state == ElementState::Pressed;
+                if pressed != self.touch_mouse_down {
+                    self.touch_mouse_down = pressed;
+                    let phase = if pressed {
+                        axcenity_core::UserInputState::Begin
+                    } else {
+                        axcenity_core::UserInputState::End
+                    };
+                    self.touches
+                        .push((0, phase, self.pointer.unwrap_or_default()));
+                }
+            }
             WindowEvent::MouseInput {
                 state,
                 button: MouseButton::Left,
@@ -625,7 +648,20 @@ impl ApplicationHandler for App {
                     processed: scrolled,
                 });
             }
-            WindowEvent::Touch(touch) => self.input.push(InputEvent::new(input::touch(&touch))),
+            // Fingers wait for the frame, which gives each to the game's
+            // GUI or the touch controls (`process_touches`). A touch on a
+            // computer's screen brings the touch controls out.
+            WindowEvent::Touch(touch) => {
+                self.touch_screen = true;
+                if let InputKind::Touch {
+                    id,
+                    state,
+                    position,
+                } = input::touch(&touch)
+                {
+                    self.touches.push((id, state, position));
+                }
+            }
             WindowEvent::Focused(true) => {
                 self.focused = true;
                 // Locked again, if a script asked for it.
@@ -640,6 +676,11 @@ impl ApplicationHandler for App {
                     capture_mouse(window, false);
                 }
                 self.ui_mouse_events.push(false);
+                if std::mem::take(&mut self.touch_mouse_down) {
+                    let at = self.pointer.unwrap_or_default();
+                    self.touches
+                        .push((0, axcenity_core::UserInputState::End, at));
+                }
             }
             // One frame: the host's input first, then the shared schedule
             // (`axcenity_sim`, docs/architecture/frame-loop.md), then render.
