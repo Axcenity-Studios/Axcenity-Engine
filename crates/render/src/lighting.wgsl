@@ -1109,11 +1109,27 @@ fn probe_visibility(probe: vec3<f32>, local: vec3<f32>, n: vec3<f32>, spacing: f
 }
 
 fn surrounding_parts(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>) -> ProbeLight {
+    return surrounding_parts_seen(position, n, d, true);
+}
+
+// `surrounding_diffuse` without the probes' visibility (`probe_visibility`),
+// where it costs more than it gives: the light reaching a thin leaf from
+// behind (its front's already weighed which probes see it; leaves are most
+// of a forest's pixels, and that second weighing cost about half a
+// millisecond a frame at 1440p in Overgrown Street) and the air's.
+fn surrounding_diffuse_unseen(position: vec3<f32>, n: vec3<f32>, environment: f32) -> vec3<f32> {
+    let parts = surrounding_parts_seen(position, n, n, false);
+    return parts.facing + parts.left * environment * sky_diffuse(n);
+}
+
+// `surrounding_parts`, weighing each probe by its visibility only if
+// `seen` (and ray traced GI keeps it).
+fn surrounding_parts_seen(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>, seen: bool) -> ProbeLight {
     var color = vec3<f32>(0.0);
     var toward = vec3<f32>(0.0);
     var left = 1.0;
     let count = min(frame.light_probes.x, MAX_VOLUMES);
-    let visibility = frame.light_probes.z;
+    let visibility = select(0u, frame.light_probes.z, seen);
     for (var i = 0u; i < count; i++) {
         let volume = frame.volumes[i];
         let p = vec4<f32>(position, 1.0);
