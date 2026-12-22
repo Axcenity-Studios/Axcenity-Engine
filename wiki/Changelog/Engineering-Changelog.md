@@ -14,6 +14,7 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 ## 2026-12-22
 
 - **The editor speaks eleven more languages** ([ADR-0064](../Architecture/Architecture-Decisions/ADR-0064-Editor-Translations-Keyed-By-English-With-System-CJK-Fonts.md); new `locale` crate, `assets/locales/`, `editor-kit` `theme::interface_language`, `system_font`; Paul 2026-12-22: translations for worldwide users). Settings › Appearance › Language (default: the computer's) picks Simplified Chinese, Russian, Spanish, Brazilian Portuguese, German, Japanese, French, Korean, Polish, Turkish or Italian. First pass: the menus, ribbon, toolbar, start screen, Welcome page, panel names and Settings, 763 strings; the rest stays English. Chinese, Japanese and Korean draw in a font found on the computer with `fontdb`. `scripts/i18n/strings.py check` keeps the catalogs in step. `docs/editor/translations.md`.
+- **Explorer, Properties and Output are translated** (second pass of [ADR-0064](../Architecture/Architecture-Decisions/ADR-0064-Editor-Translations-Keyed-By-English-With-System-CJK-Fonts.md), 131 more strings, 905 in all). Properties section titles stay English keys (`tr_key` in `properties/groups.rs`) and only the header is translated in `section_titled`, because the English title picks the section's icon and is its egui id; translating the key would drop the icons and reset which sections are open when the language changes. Property names stay English (API names). `docs/editor/translations.md`.
 
 ## 2026-12-21
 
