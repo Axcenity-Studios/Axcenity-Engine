@@ -199,7 +199,9 @@ pub(super) struct FrameUniform {
     /// x: which of 64 frames this is while TAA is on (0 otherwise), so
     /// the shadow filters' per-pixel turn changes every frame and TAA
     /// averages it away (lighting.wgsl's `shading_noise`); y: 1 while TAA
-    /// is on, so hair cards' alpha is hashed (hair.wgsl).
+    /// is on, so hair cards' alpha is hashed (hair.wgsl); z: the surface
+    /// textures' mip bias while the scene is upscaled (shader.wgsl's
+    /// `mip_bias`, `upscaling::mip_bias`), 0 otherwise.
     pub(super) noise: [f32; 4],
     /// How the sun's light comes through a leaf (realism pass RP8,
     /// `lighting::leaf_light`; shader.wgsl's `through_thin`): the share
@@ -1018,8 +1020,13 @@ pub(super) struct PostPasses {
     pub(super) fxaa: wgpu::RenderPipeline,
     /// FXAA into [`UpscaleTarget::view`] rather than the output.
     pub(super) fxaa_for_upscale: wgpu::RenderPipeline,
-    /// One texture, for the upscaling passes (`upscale.wgsl`).
+    /// One texture and [`PostPasses::upscale_settings`], for the
+    /// upscaling passes (`upscale.wgsl`).
     pub(super) upscale_layout: wgpu::BindGroupLayout,
+    /// The upscale's settings (`upscale.wgsl`'s `Upscale`): x how far below
+    /// its strongest RCAS sharpens, in stops (the upscale sharpness
+    /// setting). Written each frame (`PostPasses::write_upscale`).
+    pub(super) upscale_settings: wgpu::Buffer,
     /// The scene-sized picture to the output's size ([`UPSCALE_FORMAT`]).
     pub(super) easu: wgpu::RenderPipeline,
     /// The upscaled picture, sharpened, into the output.

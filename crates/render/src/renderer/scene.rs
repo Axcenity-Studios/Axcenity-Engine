@@ -1009,6 +1009,12 @@ impl ScenePipeline {
         frame_uniform.noise[0] = self.shading_noise_step();
         // Hair cards' hashed alpha (hair.wgsl) only while TAA averages it.
         frame_uniform.noise[1] = f32::from(u8::from(self.taa_on()));
+        // Below 100% render scale, surface textures take the output's mips.
+        frame_uniform.noise[2] = super::upscaling::mip_bias(
+            self.frame_targets.size,
+            self.frame_targets.output,
+            taa_upscales,
+        );
         (frame_uniform.environment, frame_uniform.sky_light) = self.environment.uniform();
         let sky_colors = [
             &mut frame_uniform.sky_top,
@@ -1526,6 +1532,8 @@ impl ScenePipeline {
         }
         self.queue
             .write_buffer(&self.post.settings, 0, bytemuck::bytes_of(&post_settings));
+        self.post
+            .write_upscale(&self.queue, self.graphics.sharpness_stops());
         if self.frame_targets.depth_of_field.is_some() {
             // TAA reads depth of field's result only while it upscales;
             // otherwise it comes first, and a turning pattern would shimmer.

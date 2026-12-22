@@ -39,13 +39,13 @@ MSAA 4× was closer to the reference in every shot: TAA's error was 5 to 65% hig
 
 ### Upscaling inside TAA
 
-Below 100% render scale with TAA on (roadmap G9 stage 2), TAA upscales the picture itself instead of the spatial upscale ([post.md](post.md)). It's automatic: no setting of its own.
+Below 100% render scale with TAA on (roadmap G9 stage 2), TAA upscales the picture itself instead of the spatial upscale ([post.md](post.md)), unless the upscaler setting picks FSR 1; the Temporal choice turns TAA on to upscale ([upscaling.md](upscaling.md), which also covers the texture mip bias that keeps surfaces as sharp as the output's pixels).
 
 - **History at the output's size.** `TaaTargets`' two history textures, and an output-sized HDR target (`TaaTargets::upscaled`) the result is copied into, are at the output's size while the scene is drawn smaller. Bloom and the composite pass read that target in the scene's place (`TemporalTargets::upscaled_view`), so they run at the output's size, and the post pass skips EASU: only the RCAS sharpen runs after it.
 - **More jitter places.** Each output pixel gets fewer of the scene's, so the jitter steps through more places of the Halton sequence before it repeats (`jitter_phases`): 8 × the area ratio, as FSR 2 does, held to 8 to 64 (`MAX_JITTER_PHASES`). 18 at 67%, 32 at 50%.
 - **Gathering samples.** `fs_taau` takes the 3×3 of the scene's pixels nearest each output pixel, each weighted by how far its jittered center is from the output pixel's (a Gaussian, `sample_weight`). The same samples make the YCoCg box that holds the history, the nearest surface gives the motion, and disocclusion works as at full size. Last frame's color is read with a 5-tap Catmull-Rom filter (`history_at`), so the history stays sharp over many frames. This frame's share is larger where a scene sample falls close to the pixel and smaller where none does.
 - **Order.** At full size, TAA runs before motion blur and depth of field. When TAA upscales, motion blur and depth of field run first on the scene at its size, and TAA reads depth of field's result when it's on (`SceneViews::taa_source`), because their passes and the prepass they read are at the scene's size.
-- **Limits.** Textures aren't sampled with a mip bias at lower scales, so fine textures look as soft as the scene's size, not the output's. Thin shapes can shimmer more than at full size, for the reason above. The first frames after a change of size or scale start from the frame as drawn, upscaled with no history.
+- **Limits.** Thin shapes can shimmer more than at full size, for the reason above. The first frames after a change of size or scale start from the frame as drawn, upscaled with no history.
 
 ## Motion blur
 

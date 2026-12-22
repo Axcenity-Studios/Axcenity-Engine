@@ -130,6 +130,8 @@ fn graphics_settings_survive_a_restart() {
             target_fps: 75.0,
             ..Default::default()
         }),
+        upscaler: Some(axcenity_render::Upscaler::Temporal),
+        upscale_sharpness: Some(0.5),
         texture_quality: Some(TextureQuality::Half),
         texture_budget: Some(128),
         anti_aliasing: Some(AntiAliasing::Taa),

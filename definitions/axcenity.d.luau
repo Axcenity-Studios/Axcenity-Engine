@@ -929,13 +929,13 @@ declare extern type UserGameSettings with
 	ShadowDistance: number
 	--- False turns bloom and tone mapping off, whatever Lighting asks for.
 	PostProcessing: boolean
-	--- The scene's size as a fraction of the window's, from 0.5 to 2 (kept within that). The UI is always drawn at the window's size.
+	--- The scene's size as a fraction of the window's, from 0.33 to 2 (kept within that; UpscalingMode names the usual ones). The UI is always drawn at the window's size.
 	RenderScale: number
 	--- Dynamic resolution: a frame rate (20 to 360) the render scale moves to hold, between 50% and 100% unless the player's settings say otherwise, while the GPU is what holds frames back. nil turns it off (the default). Needs a GPU that can time its frames.
 	DynamicResolutionFrameRate: number?
-	--- The lowest render scale dynamic resolution may drop to, from 0.5 to 2 in steps of 0.05 (0.5 unless set). Can only be set while dynamic resolution is on (DynamicResolutionFrameRate isn't nil); nil goes back to 0.5. It's never above DynamicResolutionMaxScale.
+	--- The lowest render scale dynamic resolution may drop to, from 0.35 to 2 in steps of 0.05 (0.5 unless set). Can only be set while dynamic resolution is on (DynamicResolutionFrameRate isn't nil); nil goes back to 0.5. It's never above DynamicResolutionMaxScale.
 	DynamicResolutionMinScale: number
-	--- The highest render scale dynamic resolution may rise to, from 0.5 to 2 in steps of 0.05 (1 unless set). Can only be set while dynamic resolution is on (DynamicResolutionFrameRate isn't nil); nil goes back to 1.
+	--- The highest render scale dynamic resolution may rise to, from 0.35 to 2 in steps of 0.05 (1 unless set). Can only be set while dynamic resolution is on (DynamicResolutionFrameRate isn't nil); nil goes back to 1.
 	DynamicResolutionMaxScale: number
 	--- How sharp surface textures are: Full, Half or Quarter of their width and height. Full also keeps them sharp where a surface is seen at a glancing angle (4× anisotropic filtering).
 	TextureQuality: EnumTextureQuality
@@ -991,6 +991,12 @@ declare extern type UserGameSettings with
 	LensFlare: boolean
 	--- How a MotionBlurEffect streaks what moves: Off, Low (8 samples per pixel) or High (16). Off at Low, Low at Medium, High above.
 	MotionBlur: EnumMotionBlur
+	--- How the scene is taken to the screen's size below 100% render scale: Automatic (Temporal with TAA, FSR1 otherwise), FSR1 (an edge-adaptive upscale and sharpen of the finished picture, the cheapest) or Temporal (TAA drawn at the screen's size, sharper; it makes anti-aliasing TAA). Automatic at every preset.
+	Upscaler: EnumUpscaler
+	--- The render scale by name: Native (100%), Quality (67%), Balanced (59%), Performance (50%) or UltraPerformance (33%). Setting one sets RenderScale; any other scale reads as Custom, and setting Custom leaves the scale as it is. Nil goes back to the preset's scale.
+	UpscalingMode: EnumUpscalingMode
+	--- How much the upscale sharpens, 0 to 1 (1 the most). 0.9, FSR's default, at every preset. Nil goes back to it.
+	UpscaleSharpness: number
 	--- How the game's window shows: Windowed (a window with a title bar), Fullscreen (the whole screen, in the display's own mode where the system allows it) or Borderless (a borderless window filling the screen, so switching away is instant). The player applies a change at once and keeps it for this computer. Nil goes back to Windowed. Only where DisplayModeSupported.
 	DisplayMode: EnumDisplayMode
 	--- Read only. Whether DisplayMode does anything here: true in a built game's player, false in the editor's Play, whose window the editor's Play button chooses.
@@ -1487,6 +1493,33 @@ declare extern type EnumMotionBlurItems with
 	Low: EnumMotionBlur
 	High: EnumMotionBlur
 	function GetEnumItems(self): { EnumMotionBlur }
+end
+
+--- One choice of `Enum.Upscaler`.
+declare extern type EnumUpscaler extends EnumItem with
+end
+
+--- The choices of `Enum.Upscaler`.
+declare extern type EnumUpscalerItems with
+	Automatic: EnumUpscaler
+	FSR1: EnumUpscaler
+	Temporal: EnumUpscaler
+	function GetEnumItems(self): { EnumUpscaler }
+end
+
+--- One choice of `Enum.UpscalingMode`.
+declare extern type EnumUpscalingMode extends EnumItem with
+end
+
+--- The choices of `Enum.UpscalingMode`.
+declare extern type EnumUpscalingModeItems with
+	Native: EnumUpscalingMode
+	Quality: EnumUpscalingMode
+	Balanced: EnumUpscalingMode
+	Performance: EnumUpscalingMode
+	UltraPerformance: EnumUpscalingMode
+	Custom: EnumUpscalingMode
+	function GetEnumItems(self): { EnumUpscalingMode }
 end
 
 --- One choice of `Enum.DisplayMode`.
@@ -2125,6 +2158,8 @@ declare extern type EnumLibrary with
 	GrassDetail: EnumGrassDetailItems
 	DepthOfField: EnumDepthOfFieldItems
 	MotionBlur: EnumMotionBlurItems
+	Upscaler: EnumUpscalerItems
+	UpscalingMode: EnumUpscalingModeItems
 	DisplayMode: EnumDisplayModeItems
 	XRMoveMode: EnumXRMoveModeItems
 	XRTeleportStyle: EnumXRTeleportStyleItems

@@ -108,7 +108,8 @@ struct Frame {
     ray_reflections: vec4<f32>,
     // x: which of 64 frames this is while TAA is on, 0 otherwise
     // (`shading_noise`); y: 1 while TAA is on (hair cards' hashed alpha,
-    // hair.wgsl).
+    // hair.wgsl); z: the surface textures' mip bias while the scene is
+    // upscaled (shader.wgsl's `mip_bias`), 0 otherwise.
     noise: vec4<f32>,
     // How the sun's light comes through a leaf (realism pass RP8,
     // `through_thin`): x the share of it scattered forward, the rest spread

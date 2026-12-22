@@ -19,6 +19,7 @@ use axcenity_render::{
     Quality, RAY_TRACING_DISTANCE_RANGE, RENDER_SCALE_RANGE, RayShadowResolution,
     RayTracedAmbientOcclusion, RayTracedGlobalIllumination, RayTracedReflections, RayTracedShadows,
     ReflectionQuality, ShadowQuality, TARGET_FPS_RANGE, TEXTURE_BUDGET_RANGE, TextureQuality,
+    UPSCALE_SHARPNESS_RANGE, Upscaler, UpscalingMode,
 };
 
 /// The file beside eframe's saved settings that says whether the GPU is

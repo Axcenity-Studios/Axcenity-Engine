@@ -504,8 +504,33 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Graphics,
+            tr_key("Upscaling"),
+            &[
+                "Upscaler",
+                "FSR",
+                "FidelityFX",
+                "Super resolution",
+                "TAAU",
+                "Temporal upscaling",
+            ],
+            "How the scene is taken to the window's size below 100% render scale. Low cost.",
+        ),
+        setting(
+            Graphics,
+            tr_key("Upscaling mode"),
+            &["Quality", "Balanced", "Performance", "Ultra Performance"],
+            "Named render scales: Quality 67%, Balanced 59%, Performance 50%. High cost.",
+        ),
+        setting(
+            Graphics,
+            tr_key("Upscale sharpness"),
+            &["RCAS", "Sharpening", "Sharpness"],
+            "How much the upscale sharpens. Free.",
+        ),
+        setting(
+            Graphics,
             tr_key("Render scale"),
-            &["Resolution", "Upscaling", "Supersampling"],
+            &["Resolution", "Supersampling"],
             "How many pixels are drawn, before scaling to the window. High cost.",
         ),
         setting(

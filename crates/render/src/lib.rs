@@ -59,6 +59,9 @@ pub use graphics::{
     ReflectionQuality, ShadowMapSize, ShadowQuality, SpotShadowMapSize, TEXTURE_BUDGET_RANGE,
     TextureQuality, read_capabilities,
 };
+pub use graphics::{
+    DEFAULT_UPSCALE_SHARPNESS, UPSCALE_SHARPNESS_RANGE, Upscaler, UpscalingMode, texture_mip_bias,
+};
 pub use graphics::{DynamicResolution, ResolutionSteer, SCALE_STEP, Steering, TARGET_FPS_RANGE};
 pub use graphics::{MESH_BUDGET_SHARE, texture_budget_for, whole_gib};
 pub use hardware::gpu_report;

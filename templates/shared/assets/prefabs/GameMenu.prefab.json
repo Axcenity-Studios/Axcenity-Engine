@@ -924,6 +924,176 @@
                         },
                         {
                           "class": "Panel",
+                          "name": "UpscalingMode",
+                          "properties": {
+                            "Position": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "Size": [
+                              1,
+                              0,
+                              0,
+                              64
+                            ],
+                            "BackgroundTransparency": 0,
+                            "Class": "gm-row"
+                          },
+                          "children": [
+                            {
+                              "class": "Label",
+                              "name": "Label",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  12
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  22
+                                ],
+                                "Text": "Upscaling mode",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-label"
+                              }
+                            },
+                            {
+                              "class": "Label",
+                              "name": "Hint",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  34
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  18
+                                ],
+                                "Text": "Draws fewer pixels and upscales them.",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-hint"
+                              }
+                            },
+                            {
+                              "class": "Dropdown",
+                              "name": "Control",
+                              "properties": {
+                                "Position": [
+                                  1,
+                                  -236,
+                                  0.5,
+                                  -18
+                                ],
+                                "Size": [
+                                  0,
+                                  220,
+                                  0,
+                                  36
+                                ],
+                                "Options": "",
+                                "Placeholder": "",
+                                "Class": "gm-dropdown"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "class": "Panel",
+                          "name": "Upscaler",
+                          "properties": {
+                            "Position": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "Size": [
+                              1,
+                              0,
+                              0,
+                              64
+                            ],
+                            "BackgroundTransparency": 0,
+                            "Class": "gm-row"
+                          },
+                          "children": [
+                            {
+                              "class": "Label",
+                              "name": "Label",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  12
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  22
+                                ],
+                                "Text": "Upscaler",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-label"
+                              }
+                            },
+                            {
+                              "class": "Label",
+                              "name": "Hint",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  34
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  18
+                                ],
+                                "Text": "How the picture is upscaled.",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-hint"
+                              }
+                            },
+                            {
+                              "class": "Dropdown",
+                              "name": "Control",
+                              "properties": {
+                                "Position": [
+                                  1,
+                                  -236,
+                                  0.5,
+                                  -18
+                                ],
+                                "Size": [
+                                  0,
+                                  220,
+                                  0,
+                                  36
+                                ],
+                                "Options": "",
+                                "Placeholder": "",
+                                "Class": "gm-dropdown"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "class": "Panel",
                           "name": "ShadowQuality",
                           "properties": {
                             "Position": [

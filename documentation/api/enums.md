@@ -120,6 +120,18 @@ The choices of `Enum.MotionBlur`.
 
 Items: `Off`, `Low`, `High`
 
+## Enum.Upscaler
+
+The choices of `Enum.Upscaler`.
+
+Items: `Automatic`, `FSR1`, `Temporal`
+
+## Enum.UpscalingMode
+
+The choices of `Enum.UpscalingMode`.
+
+Items: `Native`, `Quality`, `Balanced`, `Performance`, `UltraPerformance`, `Custom`
+
 ## Enum.DisplayMode
 
 The choices of `Enum.DisplayMode`.

@@ -182,5 +182,5 @@ fn settings_are_kept_within_their_ranges() {
         ..DynamicResolution::default()
     }
     .checked();
-    assert_eq!((wide.min_scale, wide.max_scale), (0.5, 2.0));
+    assert_eq!((wide.min_scale, wide.max_scale), (0.35, 2.0));
 }
