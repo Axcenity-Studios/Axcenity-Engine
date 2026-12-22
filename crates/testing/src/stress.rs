@@ -13,6 +13,7 @@
 //! | `characters`: animation's Noodle with an Animator | 100 | 400 | 1,000 |
 //! | `grass`: a Wild Meadow GrassLayer over 1,024 units of rolling terrain, drawn this far (units) | 80 | 150 | 300 |
 //! | `terrain`: the same terrain bare, the grass scenes' baseline (units across) | 1,024 | 1,024 | 1,024 |
+//! | `rocks`: copies of one 250,000-triangle rock on a grid, for virtualized geometry | 100 | 400 | 1,600 |
 //!
 //! High is the brief's number. Particles reach their count only where
 //! they move on the GPU (each emitter keeps at most
@@ -35,10 +36,11 @@ pub enum Workload {
     Characters,
     Grass,
     Terrain,
+    Rocks,
 }
 
 impl Workload {
-    pub const ALL: [Workload; 7] = [
+    pub const ALL: [Workload; 8] = [
         Workload::Parts,
         Workload::Lights,
         Workload::Bodies,
@@ -46,6 +48,7 @@ impl Workload {
         Workload::Characters,
         Workload::Grass,
         Workload::Terrain,
+        Workload::Rocks,
     ];
 
     pub fn name(self) -> &'static str {
@@ -57,6 +60,7 @@ impl Workload {
             Workload::Characters => "characters",
             Workload::Grass => "grass",
             Workload::Terrain => "terrain",
+            Workload::Rocks => "rocks",
         }
     }
 
@@ -76,6 +80,7 @@ impl Workload {
             Workload::Characters => [100, 400, 1_000],
             Workload::Grass => [80, 150, 300],
             Workload::Terrain => [GROUND_SIDE as usize; 3],
+            Workload::Rocks => [100, 400, 1_600],
         };
         match level {
             Level::Low => low,
@@ -93,6 +98,7 @@ impl Workload {
             Workload::Characters => "animated characters",
             Workload::Grass => "units of Wild Meadow grass reach over rolling terrain",
             Workload::Terrain => "units square of bare rolling terrain",
+            Workload::Rocks => "copies of a 250,000-triangle rock",
         }
     }
 }
@@ -137,6 +143,11 @@ const GROUND_FOLDER: &str = "assets/terrain/Meadow";
 /// Units from its lowest to its highest possible ground.
 const GROUND_RANGE: f32 = 16.0;
 
+/// Units between the `rocks` workload's rocks, and where its rock is
+/// saved.
+const ROCK_SPACING: f32 = 8.0;
+const ROCK_FILE: &str = "assets/models/rock.glb";
+
 /// The scene's project name.
 pub fn name(workload: Workload, level: Level) -> String {
     format!("Stress {} {}", workload.name(), level.name())
@@ -166,6 +177,11 @@ pub fn write(folder: &Path, workload: Workload, level: Level) -> io::Result<()> 
             axcenity_project::FORMAT_VERSION
         ),
     )?;
+    if workload == Workload::Rocks {
+        let path = folder.join(ROCK_FILE);
+        fs::create_dir_all(path.parent().expect("in a folder"))?;
+        fs::write(path, crate::rock::glb())?;
+    }
     if workload == Workload::Characters {
         for (path, bytes) in crate::s10k::NOODLE_ASSETS {
             let path = folder.join(path);
@@ -226,6 +242,7 @@ pub fn world(workload: Workload, level: Level) -> World {
         Workload::Bodies => side(count / 10) as f32 * 3.0 + 16.0,
         Workload::Particles => 200.0,
         Workload::Characters => side(count) as f32 * 8.0 + 8.0,
+        Workload::Rocks => side(count) as f32 * ROCK_SPACING + 8.0,
         Workload::Grass | Workload::Terrain => GROUND_SIDE,
     };
     let on_ground = matches!(workload, Workload::Grass | Workload::Terrain);
@@ -419,6 +436,30 @@ pub fn world(workload: Workload, level: Level) -> World {
                         "StateMachine",
                         Value::String("assets/animations/noodle/noodle.statemachine.json".into()),
                     )],
+                );
+            }
+        }
+        Workload::Rocks => {
+            let folder = add(&mut world, ClassName::Folder, workspace, "Rocks", &[]);
+            let side = side(count);
+            for index in 0..count {
+                let (x, z) = place(index, side, ROCK_SPACING);
+                // Turned and sized a little differently each, the same
+                // every time.
+                let turn = (index * 137 % 360) as f32;
+                let size = 4.0 + (index * 7 % 5) as f32 * 0.25;
+                add(
+                    &mut world,
+                    ClassName::MeshPart,
+                    folder,
+                    &format!("Rock{index}"),
+                    &[
+                        ("Anchored", Value::Bool(true)),
+                        ("MeshId", Value::String(ROCK_FILE.into())),
+                        ("Position", vector(x, size * 0.4, z)),
+                        ("Orientation", vector(0.0, turn, 0.0)),
+                        ("Size", vector(size, size * 0.8, size)),
+                    ],
                 );
             }
         }
@@ -625,6 +666,15 @@ mod tests {
             let world = &project.world;
             assert!(world.find_first_child(world.workspace(), "Floor").is_some());
         }
+        write(&folder, Workload::Rocks, Level::Low).unwrap();
+        let project = axcenity_project::load(&folder).unwrap();
+        let world = &project.world;
+        let rocks = world.find_first_child(world.workspace(), "Rocks").unwrap();
+        assert_eq!(
+            world.get(rocks).unwrap().children().len(),
+            Workload::Rocks.count(Level::Low)
+        );
+        assert!(folder.join(ROCK_FILE).exists());
         // Each write replaces the scripts: the bodies' lifter went.
         assert!(!folder.join("scripts/lift.server.lua").exists());
         let _ = fs::remove_dir_all(&folder);

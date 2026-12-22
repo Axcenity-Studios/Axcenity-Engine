@@ -20,6 +20,8 @@
 #   --args "FLAGS"       with --run: the player's flags for this start
 #                        (--dev, --bench, --quality low...), through the
 #                        debug.axcenity.args system property
+#   --env "NAME=value"   with --run: environment variables for this start
+#                        (RUST_LOG=info...), through debug.axcenity.env
 #
 # Needs, on the computer that builds:
 #   - rustup target add aarch64-linux-android (and x86_64-linux-android)
@@ -41,7 +43,7 @@ repo="$(cd "$(dirname "$0")/../.." && pwd)"
 fail() { echo "build-apk: $*" >&2; exit 1; }
 
 input="" out="" app_id="" label="" abis="arm64" orientation="landscape"
-version_code=1 version_name="1.0" profile="release" install=0 run=0 run_args=""
+version_code=1 version_name="1.0" profile="release" install=0 run=0 run_args="" run_env=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --out) out="$2"; shift 2 ;;
@@ -55,6 +57,7 @@ while [ $# -gt 0 ]; do
         --install) install=1; shift ;;
         --run) install=1; run=1; shift ;;
         --args) run_args="$2"; shift 2 ;;
+        --env) run_env="$2"; shift 2 ;;
         -h|--help) sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*) fail "unknown option $1 (--help lists them)" ;;
         *) [ -z "$input" ] || fail "one project or game at a time"; input="$1"; shift ;;
@@ -233,6 +236,7 @@ echo "== installing on $("$adb" get-serialno 2>/dev/null || echo 'the phone')"
 "$adb" install -r "$apk"
 [ "$run" -eq 1 ] || exit 0
 "$adb" shell setprop debug.axcenity.args "'${run_args//\'/}'"
+"$adb" shell setprop debug.axcenity.env "'${run_env//\'/}'"
 "$adb" shell am force-stop "$app_id"
 "$adb" logcat -c
 "$adb" shell am start -n "$app_id/android.app.NativeActivity" >/dev/null

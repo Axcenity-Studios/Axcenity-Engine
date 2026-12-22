@@ -266,14 +266,28 @@ const MESH_READ: wgpu::BufferUsages = wgpu::BufferUsages::STORAGE;
 #[cfg(not(feature = "debug-views"))]
 const MESH_READ: wgpu::BufferUsages = wgpu::BufferUsages::empty();
 
+/// Whether [`in_parallel`] runs its jobs one at a time: on Android and iOS.
+/// The scene's pipelines are eight builds of one big shader (each took
+/// about 65 s on lavapipe), and a phone's driver building them all at once
+/// grew a Pixel 10 Pro XL's game by 2.3 GB in 3 s and then lost the device
+/// (PowerVR D-Series, 2026-12-22). One at a time keeps one compile's
+/// memory; the first start is slower, and the pipeline cache makes the
+/// next ones fast.
+pub(super) const ONE_AT_A_TIME: bool = cfg!(any(target_os = "android", target_os = "ios"));
+
 /// Runs each of `jobs` on a thread of its own and gives back their results
 /// in the same order. For GPU objects that take long to make, such as
 /// pipelines (wgpu's `Device` can be used from any thread). A panic in a
 /// job carries on in the caller.
 ///
+/// On a phone ([`ONE_AT_A_TIME`]) the jobs run one after another instead.
+///
 /// `std::thread::scope` lets the jobs borrow from the caller, since every
 /// thread it starts has finished before it returns.
 pub(super) fn in_parallel<T: Send, const N: usize>(jobs: [&(dyn Fn() -> T + Sync); N]) -> [T; N] {
+    if ONE_AT_A_TIME {
+        return jobs.map(|job| job());
+    }
     std::thread::scope(|scope| {
         jobs.map(|job| scope.spawn(job)).map(|thread| {
             thread

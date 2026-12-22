@@ -68,3 +68,16 @@ fn an_ios_app_keeps_data_and_caches_in_its_library() {
     assert_eq!(folders.cache, Some(home.join("Library/Caches/Axcenity")));
     assert_eq!(folders.temp, Some(home.join("tmp")));
 }
+
+#[test]
+fn a_debug_environment_line_gives_name_and_value_pairs() {
+    assert_eq!(
+        environment_settings(r#"RUST_LOG=info,wgpu_core=info AXCENITY_X="a b" stray =lost EMPTY="#),
+        [
+            ("RUST_LOG".to_owned(), "info,wgpu_core=info".to_owned()),
+            ("AXCENITY_X".to_owned(), "a b".to_owned()),
+            ("EMPTY".to_owned(), String::new()),
+        ]
+    );
+    assert!(environment_settings("").is_empty());
+}

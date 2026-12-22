@@ -13,9 +13,17 @@
 //! stays, and the batch's size follows what it costs instead: each frame's
 //! trace and relight are timed apart (two timestamps around each of their
 //! compute passes, read back a frame or two later without waiting), each
-//! one's cost a probe is kept as a moving average, and the next batch is
-//! scaled to what fits [`budget`]: never below an eighth of the setting's,
-//! so the light still keeps up, only slower.
+//! one's cost is kept as moving averages, and the next batch is scaled to
+//! what fits [`budget`]: never below an eighth of the setting's, so the
+//! light still keeps up, only slower.
+//!
+//! A pass's time isn't always its probes' (PC, 2026-12-22): software GI in
+//! Overgrown Street took about 7 ms with an eighth of its probes as with
+//! all of them (a trace waits on its slowest rays), so scaling by the time
+//! a probe took shrank the batch to an eighth for 2 ms of 9.6. Each pass's
+//! times are fitted against its batches' sizes too (`Cost::parts`), and a
+//! part that doesn't follow them comes off the budget first, the probes
+//! keeping at least half of it.
 //!
 //! Only on a device with timestamps (`Features::TIMESTAMP_QUERY`, which the
 //! renderer asks for where the GPU has it); otherwise every batch is the
@@ -73,39 +81,110 @@ pub(super) fn budget(setting: RayTracedGlobalIllumination) -> Option<f32> {
     (ms > 0.0 && setting != RayTracedGlobalIllumination::Off).then_some(ms)
 }
 
-/// What a batch costs a probe, traced and relit, as last measured.
+/// How much of each new measure the fits of cost against count take:
+/// slower than [`BLEND`], since one fit needs batches of a few sizes.
+const FIT_BLEND: f32 = 0.1;
+
+/// The least spread of the batch sizes a fit has seen (as a share of
+/// their mean) for it to tell a pass's fixed part from its probes'.
+const LEAST_SPREAD: f32 = 0.1;
+
+/// How much of the budget a batch's probes may still take where the
+/// pass's fixed part alone takes most of it: shrinking the batch further
+/// would only update the probes less often, for little time.
+const LEAST_SHARE: f32 = 0.5;
+
+/// What one pass (trace or relight) has cost: as a cost a probe, and as a
+/// part that doesn't follow how many probes it has plus a cost a probe, by
+/// moving averages of its batches' sizes and times (a least-squares line).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct Cost {
+    /// Milliseconds a probe, the time over the count.
+    pub(super) each: Option<f32>,
+    /// The fit's averages: count, time, count², count × time.
+    count: f32,
+    ms: f32,
+    count_squared: f32,
+    count_ms: f32,
+}
+
+impl Cost {
+    fn add(&mut self, count: u32, ms: f32) {
+        if count == 0 || !ms.is_finite() || ms < 0.0 {
+            return;
+        }
+        let n = count as f32;
+        let each = ms / n;
+        match self.each {
+            None => {
+                self.each = Some(each);
+                (self.count, self.ms, self.count_squared, self.count_ms) = (n, ms, n * n, n * ms);
+            }
+            Some(old) => {
+                self.each = Some(old + (each - old) * BLEND);
+                let blend =
+                    |average: &mut f32, value: f32| *average += (value - *average) * FIT_BLEND;
+                blend(&mut self.count, n);
+                blend(&mut self.ms, ms);
+                blend(&mut self.count_squared, n * n);
+                blend(&mut self.count_ms, n * ms);
+            }
+        }
+    }
+
+    /// Its fixed part and its cost a probe, in milliseconds: from the fit
+    /// once it has seen batches of different sizes (neither below 0),
+    /// otherwise none and `each`.
+    pub(super) fn parts(&self) -> (f32, f32) {
+        let Some(each) = self.each else {
+            return (0.0, 0.0);
+        };
+        let spread = self.count_squared - self.count * self.count;
+        if spread <= (LEAST_SPREAD * self.count).powi(2) {
+            return (0.0, each);
+        }
+        let slope = ((self.count_ms - self.count * self.ms) / spread).max(0.0);
+        let fixed = (self.ms - slope * self.count).clamp(0.0, self.ms.max(0.0));
+        // What's left over the line's fixed part, a probe of the mean batch.
+        let slope = if self.count > 0.0 {
+            (self.ms - fixed) / self.count
+        } else {
+            slope
+        };
+        (fixed, slope)
+    }
+}
+
+/// What a batch's two passes cost, traced and relit.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) struct Costs {
-    /// Milliseconds a traced probe, and a relit one.
-    pub(super) traced: Option<f32>,
-    pub(super) relit: Option<f32>,
+    pub(super) traced: Cost,
+    pub(super) relit: Cost,
 }
 
 impl Costs {
     /// Takes in a batch of `traced` and `relit` probes measured at
     /// `traced_ms` and `relit_ms`.
     fn add(&mut self, (traced, traced_ms): (u32, f32), (relit, relit_ms): (u32, f32)) {
-        let blend = |cost: &mut Option<f32>, count: u32, ms: f32| {
-            if count == 0 || !ms.is_finite() || ms < 0.0 {
-                return;
-            }
-            let each = ms / count as f32;
-            *cost = Some(cost.map_or(each, |cost| cost + (each - cost) * BLEND));
-        };
-        blend(&mut self.traced, traced, traced_ms);
-        blend(&mut self.relit, relit, relit_ms);
+        self.traced.add(traced, traced_ms);
+        self.relit.add(relit, relit_ms);
     }
 
     /// How much of a batch of `traced` and `relit` probes fits `budget`
     /// milliseconds: 1 while it all does (or nothing's measured yet), and
-    /// never below [`LEAST_SCALE`].
+    /// never below [`LEAST_SCALE`]. The passes' fixed parts (a software
+    /// trace waits on its slowest rays however few probes it has) come off
+    /// the budget first, but the probes keep at least [`LEAST_SHARE`] of it.
     pub(super) fn scale(&self, budget: f32, traced: u32, relit: u32) -> f32 {
-        let expected =
-            self.traced.unwrap_or(0.0) * traced as f32 + self.relit.unwrap_or(0.0) * relit as f32;
-        if expected <= budget {
+        let (traced_fixed, traced_each) = self.traced.parts();
+        let (relit_fixed, relit_each) = self.relit.parts();
+        let fixed = traced_fixed + relit_fixed;
+        let probes = traced_each * traced as f32 + relit_each * relit as f32;
+        if fixed + probes <= budget || probes <= 0.0 {
             return 1.0;
         }
-        (budget / expected).clamp(LEAST_SCALE, 1.0)
+        let left = (budget - fixed).max(LEAST_SHARE * budget);
+        (left / probes).clamp(LEAST_SCALE, 1.0)
     }
 }
 
@@ -286,13 +365,53 @@ mod tests {
     fn a_cost_follows_its_measures_smoothly_and_skips_empty_ones() {
         let mut costs = Costs::default();
         costs.add((10, 1.0), (0, 5.0));
-        assert_eq!(costs.traced, Some(0.1));
-        assert_eq!(costs.relit, None, "no probes relit: nothing learnt");
+        assert_eq!(costs.traced.each, Some(0.1));
+        assert_eq!(costs.relit.each, None, "no probes relit: nothing learnt");
         costs.add((10, 2.0), (0, 0.0));
-        let traced = costs.traced.unwrap();
+        let traced = costs.traced.each.unwrap();
         assert!((traced - (0.1 + 0.1 * BLEND)).abs() < 1e-6, "{traced}");
         costs.add((10, -1.0), (0, 0.0));
-        assert_eq!(costs.traced, Some(traced), "a broken measure is left out");
+        assert_eq!(
+            costs.traced.each,
+            Some(traced),
+            "a broken measure is left out"
+        );
+        // Batches all the same size: no fixed part can be told apart.
+        assert_eq!(costs.traced.parts().0, 0.0);
+    }
+
+    /// Software GI in Overgrown Street (PC, 2026-12-22): the pass took
+    /// about 7 ms however few probes it had, so scaling by the time a probe
+    /// took the batch down to an eighth for 2 ms of 9.6. Once batches of a
+    /// few sizes show it, the fixed part comes off and the probes keep half
+    /// the budget.
+    #[test]
+    fn a_pass_whose_time_doesnt_follow_its_probes_isnt_shrunk_to_nothing() {
+        let mut costs = Costs::default();
+        for _ in 0..200 {
+            for traced in [64, 32, 16, 8] {
+                // 7 ms, plus 0.04 ms a probe.
+                costs.add((traced, 7.0 + 0.04 * traced as f32), (0, 0.0));
+            }
+        }
+        let (fixed, each) = costs.traced.parts();
+        assert!(
+            (fixed - 7.0).abs() < 0.05 && (each - 0.04).abs() < 0.002,
+            "{fixed} {each}"
+        );
+        // Half the 1 ms budget over 64 probes at 0.04: about 0.2.
+        let scale = costs.scale(1.0, 64, 0);
+        assert!((scale - 0.5 / 2.56).abs() < 0.01, "{scale}");
+        // A pass with no fixed part is still scaled by its probes' time.
+        let mut plain = Costs::default();
+        for _ in 0..200 {
+            for traced in [64, 32] {
+                plain.add((traced, 0.1 * traced as f32), (0, 0.0));
+            }
+        }
+        assert!(plain.traced.parts().0 < 0.01);
+        let scale = plain.scale(1.0, 64, 0);
+        assert!((scale - 1.0 / 6.4).abs() < 0.01, "{scale}");
     }
 
     #[test]
