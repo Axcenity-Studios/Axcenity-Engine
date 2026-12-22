@@ -46,7 +46,8 @@ use super::light_probes::{CACHED_PROBES, LightProbes};
 const MOST_PROBES: u32 = 512;
 
 /// The most rays a probe has: High's. Must match `GI_MOST_RAYS` in
-/// ray_gi.wgsl.
+/// ray_gi.wgsl (checked by a test).
+#[cfg(test)]
 const MOST_RAYS: u32 = 256;
 
 /// What's kept of each probe of a batch before it's written over its
