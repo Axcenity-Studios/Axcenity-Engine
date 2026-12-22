@@ -9,7 +9,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::DynamicResolution;
+use crate::{DynamicResolution, Upscaler, sharpness_stops};
 
 /// A quality preset. Each sets every graphics setting that has no override.
 #[derive(
@@ -744,7 +744,8 @@ impl MotionBlurQuality {
 
 /// The smallest and largest render scale: the scene is drawn at this
 /// fraction of the output's width and height.
-pub const RENDER_SCALE_RANGE: std::ops::RangeInclusive<f32> = 0.5..=2.0;
+/// 33% is the Ultra Performance mode's (`UpscalingMode`).
+pub const RENDER_SCALE_RANGE: std::ops::RangeInclusive<f32> = 0.33..=2.0;
 
 /// The smallest and largest texture memory budget an override can set, in
 /// megabytes (MiB).
@@ -867,7 +868,7 @@ pub struct GraphicsSettings {
     /// Off turns bloom and tone mapping off whatever the world asks for.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub post_processing: Option<bool>,
-    /// The scene's size as a fraction of the output's (0.5 to 2). The UI is
+    /// The scene's size as a fraction of the output's (0.33 to 2). The UI is
     /// always drawn at the output's size.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub render_scale: Option<f32>,
@@ -876,6 +877,15 @@ pub struct GraphicsSettings {
     /// is what holds frames back. In place of `render_scale` while on.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dynamic_resolution: Option<DynamicResolution>,
+    /// Which upscaler takes the scene to the output's size below 100%
+    /// render scale (`docs/rendering/upscaling.md`). Automatic at every
+    /// preset.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub upscaler: Option<Upscaler>,
+    /// How much the upscale sharpens, 0 to 1 (`UPSCALE_SHARPNESS_RANGE`):
+    /// 0.9 at every preset, FSR's default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub upscale_sharpness: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub texture_quality: Option<TextureQuality>,
     /// The most GPU memory textures may take, in megabytes (MiB). Over it,
@@ -1087,6 +1097,23 @@ impl GraphicsSettings {
             .filter(|scale| scale.is_finite())
             .map_or(preset, |scale| {
                 scale.clamp(*RENDER_SCALE_RANGE.start(), *RENDER_SCALE_RANGE.end())
+            })
+    }
+
+    /// The upscaler: the override, or Automatic.
+    pub fn upscaler(&self) -> Upscaler {
+        self.upscaler.unwrap_or_default()
+    }
+
+    /// The upscale's sharpness: the override, kept within
+    /// `UPSCALE_SHARPNESS_RANGE`, or FSR's default. An override that
+    /// isn't a number is ignored.
+    pub fn upscale_sharpness(&self) -> f32 {
+        let range = crate::UPSCALE_SHARPNESS_RANGE;
+        self.upscale_sharpness
+            .filter(|sharpness| sharpness.is_finite())
+            .map_or(crate::DEFAULT_UPSCALE_SHARPNESS, |sharpness| {
+                sharpness.clamp(*range.start(), *range.end())
             })
     }
 
@@ -1426,6 +1453,19 @@ impl GraphicsSettings {
                 wanted.samples(),
             ));
         }
+        // The temporal upscaler is TAA drawn at the output's size: it
+        // smooths edges itself, so it takes anti-aliasing's place.
+        let upscaler = self.upscaler();
+        let anti_aliasing = if upscaler == Upscaler::Temporal && anti_aliasing != AntiAliasing::Taa
+        {
+            notes.push(format!(
+                "Anti-aliasing is TAA in place of {}: the temporal upscaler smooths edges itself.",
+                anti_aliasing.label(),
+            ));
+            AntiAliasing::Taa
+        } else {
+            anti_aliasing
+        };
         let wanted = self.reflection_quality();
         // The best quality at or below the one asked for whose cubemap fits.
         let reflection_quality = ReflectionQuality::ALL
@@ -1576,6 +1616,8 @@ impl GraphicsSettings {
             render_scale: dynamic_resolution
                 .map_or(self.render_scale(), |dynamic| dynamic.max_scale),
             dynamic_resolution,
+            upscaler,
+            upscale_sharpness: self.upscale_sharpness(),
             texture_quality: self.texture_quality(),
             texture_budget,
             mesh_budget: texture_budget / MESH_BUDGET_SHARE,
@@ -1728,6 +1770,11 @@ pub struct EffectiveGraphics {
     /// Dynamic resolution's setting, checked (`DynamicResolution::checked`),
     /// or `None` while it's off or the GPU can't time its frames.
     pub dynamic_resolution: Option<DynamicResolution>,
+    /// The upscaler chosen; the renderer uses it only below 100% render
+    /// scale. Temporal makes `anti_aliasing` TAA.
+    pub upscaler: Upscaler,
+    /// The upscale's sharpness, 0 to 1 (see [`EffectiveGraphics::sharpness_stops`]).
+    pub upscale_sharpness: f32,
     pub texture_quality: TextureQuality,
     /// The most bytes textures may take on the GPU.
     pub texture_budget: u64,
@@ -1804,6 +1851,19 @@ pub struct EffectiveGraphics {
 }
 
 impl EffectiveGraphics {
+    /// Whether TAA upscales while the scene is drawn smaller than the
+    /// output (FSR 1's upscale otherwise).
+    pub fn temporal_upscaling(&self) -> bool {
+        self.upscaler
+            .temporal(self.anti_aliasing == AntiAliasing::Taa)
+    }
+
+    /// How much RCAS sharpens the upscaled picture, in stops below its
+    /// strongest.
+    pub fn sharpness_stops(&self) -> f32 {
+        sharpness_stops(self.upscale_sharpness)
+    }
+
     /// These settings while the world is wet: with the reflections wet
     /// weather turns on.
     pub fn when_wet(&self) -> Self {
@@ -2116,7 +2176,7 @@ mod tests {
             }
             .render_scale()
         };
-        assert_eq!((scale(0.1), scale(9.0)), (0.5, 2.0), "kept within 50–200%");
+        assert_eq!((scale(0.1), scale(9.0)), (0.33, 2.0), "kept within 33–200%");
         let budget = |budget| {
             GraphicsSettings {
                 texture_budget: Some(budget),
@@ -2297,6 +2357,8 @@ mod tests {
                 min_scale: 0.6,
                 max_scale: 1.2,
             }),
+            upscaler: Some(Upscaler::Fsr1),
+            upscale_sharpness: Some(0.4),
             texture_quality: Some(TextureQuality::Quarter),
             texture_budget: Some(300),
             anti_aliasing: Some(AntiAliasing::Fxaa),
@@ -3104,6 +3166,8 @@ mod tests {
                         post_processing: post,
                         render_scale: Some(0.5),
                         dynamic_resolution: None,
+                        upscaler: None,
+                        upscale_sharpness: None,
                         texture_quality: Some(TextureQuality::Half),
                         texture_budget: Some(200),
                         anti_aliasing,
@@ -3234,6 +3298,66 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_temporal_upscaler_makes_anti_aliasing_taa_and_says_so() {
+        let gpu = Capabilities::default();
+        let msaa = GraphicsSettings {
+            anti_aliasing: Some(AntiAliasing::Msaa4),
+            render_scale: Some(0.5),
+            ..GraphicsSettings::preset(Quality::High)
+        };
+        let effective = msaa.effective(&gpu);
+        assert_eq!(effective.upscaler, Upscaler::Automatic);
+        assert_eq!(effective.anti_aliasing, AntiAliasing::Msaa4);
+        assert!(!effective.temporal_upscaling());
+        assert!(effective.notes.is_empty());
+        let temporal = GraphicsSettings {
+            upscaler: Some(Upscaler::Temporal),
+            ..msaa.clone()
+        };
+        let effective = temporal.effective(&gpu);
+        assert_eq!(effective.anti_aliasing, AntiAliasing::Taa);
+        assert!(effective.temporal_upscaling());
+        assert_eq!(
+            effective.notes,
+            [
+                "Anti-aliasing is TAA in place of MSAA 4×: the temporal upscaler smooths edges \
+              itself."
+            ]
+        );
+        // FSR 1 keeps TAA but upscales spatially; Automatic with TAA is
+        // temporal, as before there was a choice.
+        let fsr1 = GraphicsSettings {
+            upscaler: Some(Upscaler::Fsr1),
+            anti_aliasing: Some(AntiAliasing::Taa),
+            ..msaa.clone()
+        };
+        let effective = fsr1.effective(&gpu);
+        assert_eq!(effective.anti_aliasing, AntiAliasing::Taa);
+        assert!(!effective.temporal_upscaling());
+        let automatic = GraphicsSettings {
+            upscaler: None,
+            ..fsr1
+        };
+        assert!(automatic.effective(&gpu).temporal_upscaling());
+        // Sharpness: FSR's default, a kept override, and junk ignored.
+        assert_eq!(
+            effective.upscale_sharpness,
+            crate::DEFAULT_UPSCALE_SHARPNESS
+        );
+        let sharp = GraphicsSettings {
+            upscale_sharpness: Some(2.0),
+            ..msaa.clone()
+        };
+        assert_eq!(sharp.effective(&gpu).upscale_sharpness, 1.0);
+        assert_eq!(sharp.effective(&gpu).sharpness_stops(), 0.0);
+        let junk = GraphicsSettings {
+            upscale_sharpness: Some(f32::NAN),
+            ..msaa
+        };
+        assert_eq!(junk.upscale_sharpness(), crate::DEFAULT_UPSCALE_SHARPNESS);
     }
 
     #[test]

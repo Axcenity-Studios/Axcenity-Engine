@@ -140,6 +140,8 @@ pub(super) struct TemporalTargets {
     blur: Option<BlurTargets>,
     /// Bytes of every texture here.
     pub(super) bytes: u64,
+    /// What these targets were made for (`used`).
+    made_for: TemporalUse,
     /// A clone of [`super::TargetsAlive::motion`].
     _alive: Arc<()>,
 }
@@ -492,15 +494,21 @@ fn motion_group(
 pub(super) struct TemporalUse {
     pub(super) taa: bool,
     pub(super) motion_blur: bool,
+    /// Whether TAA upscales when the scene is smaller than the output
+    /// (the upscaler setting, `EffectiveGraphics::temporal_upscaling`).
+    pub(super) upscale: bool,
 }
 
 impl TemporalUse {
     /// What `graphics` and a draw list that wants motion blur (or doesn't)
     /// use.
     pub(super) fn of(graphics: &EffectiveGraphics, wants_motion_blur: bool) -> Self {
+        let taa = graphics.anti_aliasing == crate::AntiAliasing::Taa;
         Self {
-            taa: graphics.anti_aliasing == crate::AntiAliasing::Taa,
+            taa,
             motion_blur: wants_motion_blur && graphics.motion_blur != MotionBlurQuality::Off,
+            // Only with TAA, so targets made without it compare equal.
+            upscale: taa && graphics.temporal_upscaling(),
         }
     }
 
@@ -686,6 +694,7 @@ impl TemporalTargets {
             taa,
             blur,
             bytes,
+            made_for: used,
             _alive: alive.motion.clone(),
         }
     }
@@ -714,10 +723,7 @@ impl TemporalTargets {
 
     /// What these targets were made for.
     pub(super) fn used(&self) -> TemporalUse {
-        TemporalUse {
-            taa: self.taa.is_some(),
-            motion_blur: self.blur.is_some(),
-        }
+        self.made_for
     }
 }
 

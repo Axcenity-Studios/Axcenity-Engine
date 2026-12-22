@@ -21,6 +21,7 @@
 //! ([`EditorApp::repo_task`]); the frame only polls. The words are the
 //! brief's: checkpoint, upload, history, changes from others.
 
+use axcenity_locale::{tr, tr_args};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
@@ -151,7 +152,7 @@ impl EditorApp {
                 Ok(done) => Some(done),
                 Err(std::sync::mpsc::TryRecvError::Empty) => None,
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    Some(Done::Settled(Err("the task stopped".into())))
+                    Some(Done::Settled(Err(tr("the task stopped").into())))
                 }
             },
             None => None,
@@ -166,7 +167,7 @@ impl EditorApp {
             && let Some(client) = github::client_id()
         {
             let code = code.clone();
-            self.repo_task("Waiting for GitHub", move |manager| {
+            self.repo_task(tr("Waiting for GitHub"), move |manager| {
                 Done::SignIn(
                     manager
                         .poll_sign_in(&client, &code)
@@ -206,17 +207,20 @@ impl EditorApp {
             Done::SignIn(Ok(SignIn::Done { user, .. })) => {
                 self.repo.ui.device = None;
                 self.repo.ui.token.clear();
-                self.repo.ui.note = Some(format!("Signed in to GitHub as {}.", user.login));
+                self.repo.ui.note = Some(tr_args(
+                    "Signed in to GitHub as {login}.",
+                    &[("login", &user.login)],
+                ));
                 self.repo.ui.account = Some(Ok(Some(user)));
             }
             Done::SignIn(Ok(SignIn::Denied)) => {
                 self.repo.ui.device = None;
-                self.repo.ui.problem = Some("GitHub sign-in was turned down.".into());
+                self.repo.ui.problem = Some(tr("GitHub sign-in was turned down.").into());
             }
             Done::SignIn(Ok(SignIn::Expired)) => {
                 self.repo.ui.device = None;
                 self.repo.ui.problem =
-                    Some("The sign-in code expired: start again to get a new one.".into());
+                    Some(tr("The sign-in code expired: start again to get a new one.").into());
             }
             Done::SignIn(Err(why)) => {
                 self.repo.ui.device = None;
@@ -240,7 +244,7 @@ impl EditorApp {
             Done::Disconnected(Ok(())) => {
                 self.write_repository_link(None);
                 self.repo.ui.note = Some(
-                    "Disconnected. The project's files and its history stay on this computer."
+                    tr("Disconnected. The project's files and its history stay on this computer.")
                         .into(),
                 );
             }
@@ -280,7 +284,7 @@ impl EditorApp {
             Done::History(Err(why)) | Done::Restored(Err(why)) => self.repo.ui.problem = Some(why),
             Done::Restored(Ok(_)) => {
                 self.repo.ui.history = None;
-                self.repo.ui.note = Some("Restored. Uploading it…".into());
+                self.repo.ui.note = Some(tr("Restored. Uploading it…").into());
                 if let Some(folder) = self.project.as_ref().map(|p| p.folder.clone()) {
                     self.open(&folder);
                 }
@@ -304,7 +308,7 @@ impl EditorApp {
         let folder = folder.to_owned();
         let author = self.repo_author(&folder);
         self.repo.mark_mirror_checked(&folder);
-        self.repo_task("Getting the project's history", move |manager| {
+        self.repo_task(tr("Getting the project's history"), move |manager| {
             let git = manager.git_with_token();
             let spec = repository::RemoteSpec {
                 url: link.url.clone(),
@@ -336,9 +340,12 @@ impl EditorApp {
             url: connected.url.clone(),
             branch: connected.branch.clone(),
         }));
-        self.repo.ui.note = Some(format!(
-            "Connected to {} ({}). Checkpoints upload there from now on.",
-            connected.url, connected.branch
+        self.repo.ui.note = Some(tr_args(
+            "Connected to {repository} ({branch}). Checkpoints upload there from now on.",
+            &[
+                ("repository", &connected.url),
+                ("branch", &connected.branch),
+            ],
         ));
     }
 
@@ -349,7 +356,10 @@ impl EditorApp {
         let mut file = project::load_collaborate_file(&folder).unwrap_or_default();
         file.repository = link;
         if let Err(error) = project::save_collaborate_file(&folder, &file) {
-            self.repo.ui.problem = Some(format!("Couldn't write collaborate.json: {error}"));
+            self.repo.ui.problem = Some(tr_args(
+                "Couldn't write collaborate.json: {error}",
+                &[("error", &error)],
+            ));
             return;
         }
         // Read again on the next frame.
@@ -391,7 +401,10 @@ impl EditorApp {
                 egui::Label::new(widgets::micro(&format!("{icon} {}", state.word()), color))
                     .sense(egui::Sense::click()),
             )
-            .on_hover_text(format!("Project repository: {}", state.explain()));
+            .on_hover_text(tr_args(
+                "Project repository: {state}",
+                &[("state", &state.explain())],
+            ));
         if response.clicked() {
             self.layout.open(Pane::TeamCreate);
         }
@@ -422,7 +435,7 @@ impl EditorApp {
                     .unwrap_or_default()
             });
         let mut action = None;
-        widgets::section(icons::FOLDER_SIMPLE, "Project")
+        widgets::section(icons::FOLDER_SIMPLE, tr("Project"))
             .id_salt("collaborate project")
             .show(ui, |ui| {
                 ui.label(egui::RichText::new(&name).family(theme::medium_family()));
@@ -435,19 +448,27 @@ impl EditorApp {
                     .and_then(|list| list.owner())
                     .map(|m| m.name.clone());
                 if let Some(owner) = owner {
-                    weak(ui, &palette, &format!("Owner: {owner}"));
+                    weak(
+                        ui,
+                        &palette,
+                        &tr_args("Owner: {owner}", &[("owner", &owner)]),
+                    );
                 }
                 // Who hosts.
                 let host = match &self.team {
-                    Some(team) if team.hosting().is_some() => "Hosted by this editor".to_owned(),
+                    Some(team) if team.hosting().is_some() => {
+                        tr("Hosted by this editor").to_owned()
+                    }
                     // A Tailscale name names the computer.
                     Some(team) if axcenity_collab::tailscale::is_tailscale_host(team.address()) => {
-                        "Hosted over Tailscale".to_owned()
+                        tr("Hosted over Tailscale").to_owned()
                     }
-                    Some(team) => format!("Hosted at {}", team.address()),
+                    Some(team) => tr_args("Hosted at {address}", &[("address", &team.address())]),
                     None => match record.as_ref().and_then(|r| r.last_host.clone()) {
-                        Some(who) => format!("No one is hosting here now (last: {who})"),
-                        None => "No one is hosting".to_owned(),
+                        Some(who) => {
+                            tr_args("No one is hosting here now (last: {who})", &[("who", &who)])
+                        }
+                        None => tr("No one is hosting").to_owned(),
                     },
                 };
                 weak(ui, &palette, &host);
@@ -457,15 +478,15 @@ impl EditorApp {
                     let rejoin = widgets::button(
                         widgets::Role::Secondary,
                         Some(icons::SIGN_IN),
-                        "Rejoin",
+                        tr("Rejoin"),
                         &palette,
                     );
                     if ui
                         .add_enabled(!self.playing(), rejoin)
-                        .on_hover_text(
+                        .on_hover_text(tr(
                             "Joins the project's session where it was last hosted, without an \
                              invite: the host knows this computer's key.",
-                        )
+                        ))
                         .clicked()
                     {
                         action = Some(SectionAction::Rejoin(Box::new(record.clone())));
@@ -475,7 +496,7 @@ impl EditorApp {
                     action = Some(team_action);
                 }
             });
-        widgets::section(icons::GIT_BRANCH, "Repository")
+        widgets::section(icons::GIT_BRANCH, tr("Repository"))
             .id_salt("collaborate repository")
             .show(ui, |ui| {
                 if let Some(a) = self.repository_line_ui(ui, &palette) {
@@ -509,10 +530,15 @@ impl EditorApp {
                 ui,
                 palette,
                 &match &next {
-                    Some(name) => format!("If this editor leaves, {name} hosts next."),
-                    None => "If this editor leaves, the session ends: nobody else can host \
-                             right now."
-                        .to_owned(),
+                    Some(name) => tr_args(
+                        "If this editor leaves, {name} hosts next.",
+                        &[("name", &name)],
+                    ),
+                    None => tr(
+                        "If this editor leaves, the session ends: nobody else can host \
+                             right now.",
+                    )
+                    .to_owned(),
                 },
             );
             if role == Some(axcenity_collab::Role::Owner) {
@@ -525,23 +551,23 @@ impl EditorApp {
                     .collect();
                 let shown = backup
                     .and_then(|b| candidates.iter().find(|(m, _)| *m == b))
-                    .map_or("Usual order".to_owned(), |(_, n)| n.clone());
+                    .map_or(tr("Usual order").to_owned(), |(_, n)| n.clone());
                 let mut chosen = backup;
                 ui.horizontal(|ui| {
-                    ui.label("Backup host");
+                    ui.label(tr("Backup host"));
                     egui::ComboBox::from_id_salt("collaborate backup host")
                         .selected_text(shown)
                         .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut chosen, None, "Usual order");
+                            ui.selectable_value(&mut chosen, None, tr("Usual order"));
                             for (member, name) in &candidates {
                                 ui.selectable_value(&mut chosen, Some(*member), name);
                             }
                         })
                         .response
-                        .on_hover_text(
+                        .on_hover_text(tr(
                             "Who takes the session on first if this editor leaves or is lost. \
                              The usual order is whoever has been here longest.",
-                        );
+                        ));
                 });
                 if chosen != backup {
                     action = Some(SectionAction::Backup(chosen));
@@ -550,17 +576,21 @@ impl EditorApp {
         } else if role.is_some_and(|r| r.may_host()) {
             let mut offer = !self.team_panel.no_host_offer;
             if ui
-                .checkbox(&mut offer, "Let others host from my computer")
-                .on_hover_text(
+                .checkbox(&mut offer, tr("Let others host from my computer"))
+                .on_hover_text(tr(
                     "If the host leaves or is lost, the session can go on from this computer. \
                      Turn it off to never be picked.",
-                )
+                ))
                 .changed()
             {
                 action = Some(SectionAction::Offer(offer));
             }
             if let Some(next) = &next {
-                weak(ui, palette, &format!("Next host if the host goes: {next}"));
+                weak(
+                    ui,
+                    palette,
+                    &tr_args("Next host if the host goes: {next}", &[("next", &next)]),
+                );
             }
         }
         action
@@ -577,13 +607,15 @@ impl EditorApp {
             weak(
                 ui,
                 palette,
-                "No repository: the project lives on this computer (and in sessions). Connect \
+                tr(
+                    "No repository: the project lives on this computer (and in sessions). Connect \
                  one to keep checkpoints online and pick the project up anywhere.",
+                ),
             );
             let connect = widgets::button(
                 widgets::Role::Secondary,
                 Some(icons::GIT_BRANCH),
-                "Connect a repository…",
+                tr("Connect a repository…"),
                 palette,
             );
             if ui.add(connect).clicked() {
@@ -602,26 +634,30 @@ impl EditorApp {
             egui::Label::new(egui::RichText::new(state.explain()).color(palette.text_weak)).wrap(),
         );
         if let Some(at) = self.repo.schedule.last_synced {
-            weak(ui, palette, &format!("Last uploaded {}", ago(at)));
+            weak(
+                ui,
+                palette,
+                &tr_args("Last uploaded {when}", &[("when", &ago(at))]),
+            );
         }
         let here = self.repo_commits_here();
         if !here {
             weak(
                 ui,
                 palette,
-                "In a session the host makes the checkpoints and uploads them.",
+                tr("In a session the host makes the checkpoints and uploads them."),
             );
         }
         ui.horizontal_wrapped(|ui| {
             let sync = widgets::button(
                 widgets::Role::Secondary,
                 Some(icons::CLOUD_ARROW_UP),
-                "Sync now",
+                tr("Sync now"),
                 palette,
             );
             if ui
                 .add_enabled(here && !self.repo.schedule.is_running(), sync)
-                .on_hover_text("Makes a checkpoint of what changed and uploads it now.")
+                .on_hover_text(tr("Makes a checkpoint of what changed and uploads it now."))
                 .clicked()
             {
                 action = Some(SectionAction::SyncNow);
@@ -630,7 +666,7 @@ impl EditorApp {
                 .add(widgets::button(
                     widgets::Role::Secondary,
                     Some(icons::CLOCK_COUNTER_CLOCKWISE),
-                    "History…",
+                    tr("History…"),
                     palette,
                 ))
                 .clicked()
@@ -641,7 +677,7 @@ impl EditorApp {
                 let resolve = widgets::button(
                     widgets::Role::Primary,
                     Some(icons::GIT_MERGE),
-                    "Resolve…",
+                    tr("Resolve…"),
                     palette,
                 );
                 if ui.add_enabled(here, resolve).clicked() {
@@ -652,10 +688,10 @@ impl EditorApp {
                 .add(widgets::button(
                     widgets::Role::Secondary,
                     Some(icons::GEAR_SIX),
-                    "Manage…",
+                    tr("Manage…"),
                     palette,
                 ))
-                .on_hover_text("Sign in, connect another repository, or disconnect.")
+                .on_hover_text(tr("Sign in, connect another repository, or disconnect."))
                 .clicked()
             {
                 action = Some(SectionAction::Manage);
@@ -707,7 +743,7 @@ impl EditorApp {
         let Some(folder) = self.project.as_ref().map(|p| p.folder.clone()) else {
             return;
         };
-        self.repo_task("Reading the history", move |manager| {
+        self.repo_task(tr("Reading the history"), move |manager| {
             Done::History(
                 checkpoint::history(&manager.git, &folder, 100).map_err(|e| e.to_string()),
             )
@@ -729,7 +765,7 @@ impl EditorApp {
             ui.private = true;
         }
         if self.repo.ui.account.is_none() {
-            self.repo_task("Checking your GitHub sign-in", |manager| {
+            self.repo_task(tr("Checking your GitHub sign-in"), |manager| {
                 Done::Account(manager.signed_in().map_err(|e| e.to_string()))
             });
         }
@@ -738,7 +774,7 @@ impl EditorApp {
     fn manage_repository_window(&mut self, ctx: &egui::Context) {
         let mut open = self.repo.ui.manage_open;
         let mut pick = None;
-        widgets::tool_window(icons::GIT_BRANCH, "Project Repository")
+        widgets::tool_window(icons::GIT_BRANCH, tr("Project Repository"))
             .fit(440.0)
             .show(ctx, &mut open, |ui| pick = self.manage_repository_ui(ui));
         self.repo.ui.manage_open = open;
@@ -753,25 +789,28 @@ impl EditorApp {
         let busy = self.repo.ui.busy.as_ref().map(|(what, _)| what.clone());
         let folder = self.project.as_ref().map(|p| p.folder.clone());
         // GitHub account.
-        widgets::section_label(ui, "GitHub");
+        widgets::section_label(ui, tr("GitHub"));
         match &self.repo.ui.account {
-            None => weak(ui, &palette, "Checking…"),
+            None => weak(ui, &palette, tr("Checking…")),
             Some(Err(why)) => weak(ui, &palette, why),
             Some(Ok(Some(user))) => {
                 ui.horizontal(|ui| {
-                    ui.label(format!(
-                        "{} Signed in as {}",
-                        icons::GITHUB_LOGO,
-                        user.login
+                    ui.label(tr_args(
+                        "{icon} Signed in as {login}",
+                        &[("icon", &(icons::GITHUB_LOGO)), ("login", &user.login)],
                     ));
-                    if ui.small_button("Sign out").clicked() {
+                    if ui.small_button(tr("Sign out")).clicked() {
                         pick = Some(ManagePick::SignOut);
                     }
                 });
             }
             Some(Ok(None)) => {
                 if let Some((code, _)) = &self.repo.ui.device {
-                    weak(ui, &palette, "On github.com/login/device, type this code:");
+                    weak(
+                        ui,
+                        &palette,
+                        tr("On github.com/login/device, type this code:"),
+                    );
                     ui.add(
                         egui::Label::new(
                             egui::RichText::new(&code.user_code)
@@ -780,15 +819,17 @@ impl EditorApp {
                         )
                         .selectable(true),
                     );
-                    ui.hyperlink_to("Open github.com/login/device", &code.verification_uri);
-                    weak(ui, &palette, "Axcenity is waiting for GitHub…");
+                    ui.hyperlink_to(tr("Open github.com/login/device"), &code.verification_uri);
+                    weak(ui, &palette, tr("Axcenity is waiting for GitHub…"));
                 } else {
                     weak(
                         ui,
                         &palette,
-                        "Not signed in. GitHub is needed only to connect or create a GitHub \
+                        tr(
+                            "Not signed in. GitHub is needed only to connect or create a GitHub \
                          repository; the token goes to Git's own credential store, never into \
                          the project.",
+                        ),
                     );
                     ui.horizontal_wrapped(|ui| {
                         if github::client_id().is_some()
@@ -796,7 +837,7 @@ impl EditorApp {
                                 .add(widgets::button(
                                     widgets::Role::Primary,
                                     Some(icons::GITHUB_LOGO),
-                                    "Sign in with GitHub",
+                                    tr("Sign in with GitHub"),
                                     &palette,
                                 ))
                                 .clicked()
@@ -804,10 +845,10 @@ impl EditorApp {
                             pick = Some(ManagePick::SignIn);
                         }
                         if ui
-                            .button("Use the GitHub CLI's sign-in")
-                            .on_hover_text(
+                            .button(tr("Use the GitHub CLI's sign-in"))
+                            .on_hover_text(tr(
                                 "Takes the token `gh auth login` keeps, if gh is installed.",
-                            )
+                            ))
                             .clicked()
                         {
                             pick = Some(ManagePick::GhToken);
@@ -817,13 +858,13 @@ impl EditorApp {
                         ui.add(
                             egui::TextEdit::singleline(&mut self.repo.ui.token)
                                 .password(true)
-                                .hint_text("or paste a token")
+                                .hint_text(tr("or paste a token"))
                                 .desired_width(220.0),
                         );
                         if ui
                             .add_enabled(
                                 !self.repo.ui.token.trim().is_empty(),
-                                egui::Button::new("Use"),
+                                egui::Button::new(tr("Use")),
                             )
                             .clicked()
                         {
@@ -835,16 +876,18 @@ impl EditorApp {
         }
         ui.add_space(theme::space::M);
         // The project's link.
-        widgets::section_label(ui, "This project");
+        widgets::section_label(ui, tr("This project"));
         if let Some((connected, differences)) = &self.repo.ui.adopted {
             weak(
                 ui,
                 &palette,
-                &format!(
-                    "{} already has files, and {} of this project's differ from them. Nothing \
+                &tr_args(
+                    "{repository} already has files, and {count} of this project's differ from them. Nothing \
                      is uploaded until you choose:",
-                    connected.url,
-                    differences.len()
+                    &[
+                        ("repository", &connected.url),
+                        ("count", &differences.len()),
+                    ],
                 ),
             );
             for path in differences.iter().take(8) {
@@ -854,7 +897,7 @@ impl EditorApp {
                 weak(
                     ui,
                     &palette,
-                    &format!("  and {} more", differences.len() - 8),
+                    &tr_args("  and {n} more", &[("n", &(differences.len() - 8))]),
                 );
             }
             ui.horizontal_wrapped(|ui| {
@@ -862,10 +905,12 @@ impl EditorApp {
                     .add(widgets::button(
                         widgets::Role::Primary,
                         Some(icons::CLOUD_ARROW_UP),
-                        "Upload my version",
+                        tr("Upload my version"),
                         &palette,
                     ))
-                    .on_hover_text("A checkpoint of this project on top of the repository's.")
+                    .on_hover_text(tr(
+                        "A checkpoint of this project on top of the repository's.",
+                    ))
                     .clicked()
                 {
                     pick = Some(ManagePick::UploadMine);
@@ -874,13 +919,13 @@ impl EditorApp {
                     .add(widgets::button(
                         widgets::Role::Secondary,
                         Some(icons::CLOUD_ARROW_DOWN),
-                        "Use the repository's version",
+                        tr("Use the repository's version"),
                         &palette,
                     ))
-                    .on_hover_text(
+                    .on_hover_text(tr(
                         "This project's files become the repository's. Yours are kept in Git's \
                          stash first, so nothing is lost.",
-                    )
+                    ))
                     .clicked()
                 {
                     pick = Some(ManagePick::TakeTheirs);
@@ -892,27 +937,32 @@ impl EditorApp {
                 weak(
                     ui,
                     &palette,
-                    "Disconnect? Checkpoints stop uploading. The files, the history on this \
+                    tr(
+                        "Disconnect? Checkpoints stop uploading. The files, the history on this \
                      computer and the repository online all stay as they are.",
+                    ),
                 );
                 ui.horizontal(|ui| {
                     if ui
                         .add(widgets::button(
                             widgets::Role::Danger,
                             None,
-                            "Disconnect",
+                            tr("Disconnect"),
                             &palette,
                         ))
                         .clicked()
                     {
                         pick = Some(ManagePick::Disconnect);
                     }
-                    if ui.button("Cancel").clicked() {
+                    if ui.button(tr("Cancel")).clicked() {
                         self.repo.ui.confirm_disconnect = false;
                     }
                 });
             } else if ui
-                .add_enabled(self.repo_commits_here(), egui::Button::new("Disconnect…"))
+                .add_enabled(
+                    self.repo_commits_here(),
+                    egui::Button::new(tr("Disconnect…")),
+                )
                 .clicked()
             {
                 self.repo.ui.confirm_disconnect = true;
@@ -921,25 +971,25 @@ impl EditorApp {
             let signed_in = matches!(self.repo.ui.account, Some(Ok(Some(_))));
             let mode = &mut self.repo.ui.mode;
             ui.horizontal_wrapped(|ui| {
-                ui.selectable_value(mode, ConnectMode::Existing, "Existing on GitHub");
-                ui.selectable_value(mode, ConnectMode::New, "New on GitHub");
-                ui.selectable_value(mode, ConnectMode::Url, "Other Git host");
+                ui.selectable_value(mode, ConnectMode::Existing, tr("Existing on GitHub"));
+                ui.selectable_value(mode, ConnectMode::New, tr("New on GitHub"));
+                ui.selectable_value(mode, ConnectMode::Url, tr("Other Git host"));
             });
             let ready = folder.is_some() && busy.is_none() && self.repo_commits_here();
             match self.repo.ui.mode {
                 ConnectMode::Existing => {
                     ui.add(
                         egui::TextEdit::singleline(&mut self.repo.ui.reference)
-                            .hint_text("owner/name or its github.com address")
+                            .hint_text(tr("owner/name or its github.com address"))
                             .desired_width(f32::INFINITY),
                     );
                     let go = !self.repo.ui.reference.trim().is_empty() && signed_in && ready;
                     if ui
                         .add_enabled(
                             go,
-                            widgets::button(widgets::Role::Primary, None, "Connect", &palette),
+                            widgets::button(widgets::Role::Primary, None, tr("Connect"), &palette),
                         )
-                        .on_disabled_hover_text("Sign in to GitHub and name the repository.")
+                        .on_disabled_hover_text(tr("Sign in to GitHub and name the repository."))
                         .clicked()
                     {
                         pick = Some(ManagePick::ConnectExisting);
@@ -948,12 +998,12 @@ impl EditorApp {
                 ConnectMode::New => {
                     ui.add(
                         egui::TextEdit::singleline(&mut self.repo.ui.new_name)
-                            .hint_text("Repository name")
+                            .hint_text(tr("Repository name"))
                             .desired_width(f32::INFINITY),
                     );
                     ui.checkbox(
                         &mut self.repo.ui.private,
-                        "Private (only people you add see it)",
+                        tr("Private (only people you add see it)"),
                     );
                     let go = !self.repo.ui.new_name.trim().is_empty() && signed_in && ready;
                     if ui
@@ -962,11 +1012,11 @@ impl EditorApp {
                             widgets::button(
                                 widgets::Role::Primary,
                                 None,
-                                "Create and connect",
+                                tr("Create and connect"),
                                 &palette,
                             ),
                         )
-                        .on_disabled_hover_text("Sign in to GitHub and name the repository.")
+                        .on_disabled_hover_text(tr("Sign in to GitHub and name the repository."))
                         .clicked()
                     {
                         pick = Some(ManagePick::Create);
@@ -975,24 +1025,24 @@ impl EditorApp {
                 ConnectMode::Url => {
                     ui.add(
                         egui::TextEdit::singleline(&mut self.repo.ui.url)
-                            .hint_text("https://… or git@…")
+                            .hint_text(tr("https://… or git@…"))
                             .desired_width(f32::INFINITY),
                     );
                     ui.add(
                         egui::TextEdit::singleline(&mut self.repo.ui.branch)
-                            .hint_text("Branch (empty: the repository's default)")
+                            .hint_text(tr("Branch (empty: the repository's default)"))
                             .desired_width(f32::INFINITY),
                     );
                     weak(
                         ui,
                         &palette,
-                        "Sign-in for other hosts comes from your own Git setup.",
+                        tr("Sign-in for other hosts comes from your own Git setup."),
                     );
                     let go = !self.repo.ui.url.trim().is_empty() && ready;
                     if ui
                         .add_enabled(
                             go,
-                            widgets::button(widgets::Role::Primary, None, "Connect", &palette),
+                            widgets::button(widgets::Role::Primary, None, tr("Connect"), &palette),
                         )
                         .clicked()
                     {
@@ -1027,26 +1077,28 @@ impl EditorApp {
                 let Some(client) = github::client_id() else {
                     return;
                 };
-                self.repo_task("Asking GitHub for a code", move |manager| {
+                self.repo_task(tr("Asking GitHub for a code"), move |manager| {
                     Done::Device(manager.start_sign_in(&client).map_err(|e| e.to_string()))
                 });
             }
-            ManagePick::GhToken => self.repo_task("Checking the GitHub CLI's sign-in", |manager| {
-                match axcenity_repo::credentials::github_cli_token() {
-                    Some(token) => {
-                        Done::SignIn(manager.keep_token(token).map_err(|e| e.to_string()))
+            ManagePick::GhToken => {
+                self.repo_task(tr("Checking the GitHub CLI's sign-in"), |manager| {
+                    match axcenity_repo::credentials::github_cli_token() {
+                        Some(token) => {
+                            Done::SignIn(manager.keep_token(token).map_err(|e| e.to_string()))
+                        }
+                        None => Done::SignIn(Err(tr(
+                            "The GitHub CLI isn't signed in here (run `gh auth login`), or isn't \
+                         installed.",
+                        )
+                        .into())),
                     }
-                    None => Done::SignIn(Err(
-                        "The GitHub CLI isn't signed in here (run `gh auth login`), or isn't \
-                         installed."
-                            .into(),
-                    )),
-                }
-            }),
+                })
+            }
             ManagePick::PastedToken => {
                 let token = Secret::new(self.repo.ui.token.trim());
                 self.repo.ui.token.clear();
-                self.repo_task("Checking the token", move |manager| {
+                self.repo_task(tr("Checking the token"), move |manager| {
                     Done::SignIn(manager.keep_token(token).map_err(|e| e.to_string()))
                 });
             }
@@ -1056,7 +1108,7 @@ impl EditorApp {
             }
             ManagePick::ConnectExisting => {
                 let reference = self.repo.ui.reference.trim().to_owned();
-                self.repo_task("Connecting", move |manager| {
+                self.repo_task(tr("Connecting"), move |manager| {
                     Done::Connected(
                         manager
                             .connect_github(&folder, &reference, &author, false)
@@ -1067,7 +1119,7 @@ impl EditorApp {
             ManagePick::Create => {
                 let name = self.repo.ui.new_name.trim().to_owned();
                 let private = self.repo.ui.private;
-                self.repo_task("Creating the repository", move |manager| {
+                self.repo_task(tr("Creating the repository"), move |manager| {
                     Done::Connected(
                         manager
                             .create_github(&folder, &name, private, &author)
@@ -1078,7 +1130,7 @@ impl EditorApp {
             ManagePick::ConnectUrl => {
                 let url = self.repo.ui.url.trim().to_owned();
                 let branch = Some(self.repo.ui.branch.trim().to_owned()).filter(|b| !b.is_empty());
-                self.repo_task("Connecting", move |manager| {
+                self.repo_task(tr("Connecting"), move |manager| {
                     Done::Connected(
                         manager
                             .connect_url(&folder, &url, branch.as_deref(), &author, false)
@@ -1092,7 +1144,7 @@ impl EditorApp {
                 };
                 let branch = connected.branch.clone();
                 let mine = matches!(pick, ManagePick::UploadMine);
-                self.repo_task("Settling the two versions", move |manager| {
+                self.repo_task(tr("Settling the two versions"), move |manager| {
                     let git = manager.git_with_token();
                     let result = if mine {
                         repository::upload_my_version(&git, &folder, &branch, &author).map(|_| ())
@@ -1104,7 +1156,7 @@ impl EditorApp {
             }
             ManagePick::Disconnect => {
                 self.repo.ui.confirm_disconnect = false;
-                self.repo_task("Disconnecting", move |manager| {
+                self.repo_task(tr("Disconnecting"), move |manager| {
                     Done::Disconnected(manager.disconnect(&folder).map_err(|e| e.to_string()))
                 });
             }
@@ -1114,7 +1166,7 @@ impl EditorApp {
     fn repo_history_window(&mut self, ctx: &egui::Context) {
         let mut open = self.repo.ui.history_open;
         let mut restore = None;
-        widgets::tool_window(icons::CLOCK_COUNTER_CLOCKWISE, "Project History")
+        widgets::tool_window(icons::CLOCK_COUNTER_CLOCKWISE, tr("Project History"))
             .size(egui::vec2(460.0, 420.0))
             .show(ctx, &mut open, |ui| restore = self.repo_history_ui(ui));
         self.repo.ui.history_open = open;
@@ -1131,29 +1183,34 @@ impl EditorApp {
             ui,
             &palette,
             if self.team.is_some() {
-                "In a session, use the session's own History (in this panel) to go back."
+                tr("In a session, use the session's own History (in this panel) to go back.")
             } else if self.unsaved() {
-                "Save first to restore a checkpoint."
+                tr("Save first to restore a checkpoint.")
             } else {
-                "Restoring puts the project back as it was and keeps that as a new checkpoint, \
-                 so a restore can be undone the same way."
+                tr(
+                    "Restoring puts the project back as it was and keeps that as a new checkpoint, \
+                 so a restore can be undone the same way.",
+                )
             },
         );
         if let Some(entry) = self.repo.ui.confirm_restore.clone() {
             ui.horizontal_wrapped(|ui| {
-                ui.label(format!("Restore “{}”?", entry.title()));
+                ui.label(tr_args(
+                    "Restore “{checkpoint}”?",
+                    &[("checkpoint", &entry.title())],
+                ));
                 if ui
                     .add(widgets::button(
                         widgets::Role::Primary,
                         None,
-                        "Restore",
+                        tr("Restore"),
                         &palette,
                     ))
                     .clicked()
                 {
                     restore = Some(entry.clone());
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.button(tr("Cancel")).clicked() {
                     self.repo.ui.confirm_restore = None;
                 }
             });
@@ -1163,7 +1220,7 @@ impl EditorApp {
             return restore;
         };
         if entries.is_empty() {
-            weak(ui, &palette, "No checkpoints yet.");
+            weak(ui, &palette, tr("No checkpoints yet."));
         }
         egui::ScrollArea::vertical().show(ui, |ui| {
             for entry in &entries {
@@ -1184,7 +1241,7 @@ impl EditorApp {
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
-                            .add_enabled(may_restore, egui::Button::new("Restore…"))
+                            .add_enabled(may_restore, egui::Button::new(tr("Restore…")))
                             .clicked()
                         {
                             self.repo.ui.confirm_restore = Some(entry.clone());
@@ -1207,13 +1264,13 @@ impl EditorApp {
         };
         if self.team.is_some() || self.unsaved() || self.repo.schedule.is_running() {
             self.repo.ui.problem = Some(
-                "Restore outside a session, with everything saved and no sync running.".into(),
+                tr("Restore outside a session, with everything saved and no sync running.").into(),
             );
             return;
         }
         let author = self.repo_author(&folder);
         let commit = entry.commit.sha.clone();
-        self.repo_task("Restoring", move |manager| {
+        self.repo_task(tr("Restoring"), move |manager| {
             Done::Restored(
                 checkpoint::restore(&manager.git, &folder, &commit, &author)
                     .map_err(|e| e.to_string()),
@@ -1241,7 +1298,7 @@ impl EditorApp {
     fn repo_conflicts_window(&mut self, ctx: &egui::Context) {
         let mut open = self.repo.ui.conflicts_open;
         let mut resolve = false;
-        widgets::tool_window(icons::GIT_MERGE, "Resolve Conflicts")
+        widgets::tool_window(icons::GIT_MERGE, tr("Resolve Conflicts"))
             .size(egui::vec2(620.0, 480.0))
             .show(ctx, &mut open, |ui| resolve = self.repo_conflicts_ui(ui));
         self.repo.ui.conflicts_open = open;
@@ -1263,16 +1320,18 @@ impl EditorApp {
             weak(
                 ui,
                 &palette,
-                "No conflicts: the project and its repository agree.",
+                tr("No conflicts: the project and its repository agree."),
             );
             return false;
         }
         weak(
             ui,
             &palette,
-            "These files changed both here and in the repository. Nothing was overwritten: the \
+            tr(
+                "These files changed both here and in the repository. Nothing was overwritten: the \
              repository's version is beside each one. Choose what to keep of each; yours stays \
              in the history whatever you choose.",
+            ),
         );
         let folder = self
             .project
@@ -1288,23 +1347,25 @@ impl EditorApp {
                     weak(
                         ui,
                         &palette,
-                        &format!(
-                            "Here: {} · In the repository: {}",
-                            side_words(&conflict.mine),
-                            side_words(&conflict.theirs)
+                        &tr_args(
+                            "Here: {here} · In the repository: {there}",
+                            &[
+                                ("here", &side_words(&conflict.mine)),
+                                ("there", &side_words(&conflict.theirs)),
+                            ],
                         ),
                     );
                     let mut choice = self.repo.ui.choices.get(&conflict.path).copied();
                     ui.horizontal_wrapped(|ui| {
-                        ui.selectable_value(&mut choice, Some(Choice::Mine), "Keep mine");
-                        ui.selectable_value(&mut choice, Some(Choice::Theirs), "Keep theirs");
-                        ui.selectable_value(&mut choice, Some(Choice::Both), "Keep both")
-                            .on_hover_text(
+                        ui.selectable_value(&mut choice, Some(Choice::Mine), tr("Keep mine"));
+                        ui.selectable_value(&mut choice, Some(Choice::Theirs), tr("Keep theirs"));
+                        ui.selectable_value(&mut choice, Some(Choice::Both), tr("Keep both"))
+                            .on_hover_text(tr(
                                 "Mine stays at this path; theirs is kept beside it as the copy.",
-                            );
+                            ));
                         if conflict.text
                             && let Some(copy) = &conflict.copy
-                            && ui.small_button("Compare").clicked()
+                            && ui.small_button(tr("Compare")).clicked()
                         {
                             let mine = read_some(&folder.join(&conflict.path));
                             let theirs = read_some(&folder.join(copy));
@@ -1319,8 +1380,11 @@ impl EditorApp {
             });
         if let Some((path, mine, theirs)) = &self.repo.ui.compare {
             ui.label(
-                egui::RichText::new(format!("{path}: here | in the repository"))
-                    .color(palette.text_weak),
+                egui::RichText::new(tr_args(
+                    "{path}: here | in the repository",
+                    &[("path", &path)],
+                ))
+                .color(palette.text_weak),
             );
             egui::ScrollArea::both()
                 .max_height(180.0)
@@ -1340,7 +1404,7 @@ impl EditorApp {
             let button = widgets::button(
                 widgets::Role::Primary,
                 Some(icons::GIT_MERGE),
-                "Resolve and upload",
+                tr("Resolve and upload"),
                 &palette,
             );
             if ui
@@ -1348,12 +1412,19 @@ impl EditorApp {
                     chosen == found.len() && !self.repo.schedule.is_running(),
                     button,
                 )
-                .on_disabled_hover_text("Choose for every file first.")
+                .on_disabled_hover_text(tr("Choose for every file first."))
                 .clicked()
             {
                 resolve = true;
             }
-            weak(ui, &palette, &format!("{chosen} of {} chosen", found.len()));
+            weak(
+                ui,
+                &palette,
+                &tr_args(
+                    "{chosen} of {total} chosen",
+                    &[("chosen", &chosen), ("total", &found.len())],
+                ),
+            );
         });
         if let Some(problem) = &self.repo.ui.problem {
             ui.add(egui::Label::new(egui::RichText::new(problem).color(palette.error)).wrap());
@@ -1370,7 +1441,7 @@ impl EditorApp {
             .iter()
             .map(|(p, c)| (p.clone(), *c))
             .collect();
-        let mut result = Err("nothing chosen".to_owned());
+        let mut result = Err(tr("nothing chosen").to_owned());
         for (path, choice) in choices {
             result = self.choose_resolution(choice, Some(&path));
             if result.is_err() {
@@ -1444,27 +1515,30 @@ fn ago(at: SystemTime) -> String {
         .unwrap_or_default()
         .as_secs();
     match secs {
-        0..60 => "just now".to_owned(),
-        60..120 => "a minute ago".to_owned(),
-        120..3600 => format!("{} minutes ago", secs / 60),
-        3600..7200 => "an hour ago".to_owned(),
-        7200..86400 => format!("{} hours ago", secs / 3600),
+        0..60 => tr("just now").to_owned(),
+        60..120 => tr("a minute ago").to_owned(),
+        120..3600 => tr_args("{n} minutes ago", &[("n", &(secs / 60))]),
+        3600..7200 => tr("an hour ago").to_owned(),
+        7200..86400 => tr_args("{n} hours ago", &[("n", &(secs / 3600))]),
         86400..172800 => "yesterday".to_owned(),
-        _ => format!("{} days ago", secs / 86400),
+        _ => tr_args("{n} days ago", &[("n", &(secs / 86400))]),
     }
 }
 
 fn side_words(version: &axcenity_repo::conflicts::Version) -> String {
     let who = version.author.as_deref().unwrap_or("someone");
     if version.deleted {
-        return format!("deleted by {who}");
+        return tr_args("deleted by {who}", &[("who", &who)]);
     }
     let when = version
         .time
         .map(|t| ago(SystemTime::UNIX_EPOCH + Duration::from_secs(t.max(0) as u64)))
         .unwrap_or_default();
     match version.size {
-        Some(size) => format!("{who}, {when}, {size} bytes"),
+        Some(size) => tr_args(
+            "{who}, {when}, {size} bytes",
+            &[("who", &who), ("when", &when), ("size", &size)],
+        ),
         None => format!("{who}, {when}"),
     }
 }

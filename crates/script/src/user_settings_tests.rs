@@ -659,3 +659,47 @@ fn a_local_script_reads_and_changes_how_someone_moves_in_a_headset() {
     );
     assert_eq!(runtime.take_xr_change(), None);
 }
+
+#[test]
+fn upscaling_is_a_setting_for_local_scripts_with_named_render_scales() {
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    runtime.set_graphics(
+        &GraphicsSettings::preset(Quality::High),
+        &Capabilities::default(),
+    );
+    let printed = run(
+        &mut runtime,
+        &mut world,
+        "scripts/upscaling.client.lua",
+        "local s = game:GetService('UserGameSettings')
+        print(s.Upscaler, s.UpscalingMode, s.UpscaleSharpness)
+        s.Upscaler = Enum.Upscaler.FSR1
+        s.UpscalingMode = Enum.UpscalingMode.Performance
+        s.UpscaleSharpness = 4
+        print(s.Upscaler, s.UpscalingMode, s.RenderScale, s.UpscaleSharpness)
+        s.RenderScale = 0.8
+        print(s.UpscalingMode)
+        s.UpscalingMode = Enum.UpscalingMode.Custom
+        print(s.RenderScale)
+        s.UpscalingMode = Enum.UpscalingMode.UltraPerformance
+        print(s.UpscalingMode, math.floor(s.RenderScale * 100 + 0.5))
+        print(pcall(function() s.Upscaler = Enum.MotionBlur.Low end))",
+    );
+    assert_eq!(
+        printed[0],
+        "Enum.Upscaler.Automatic\tEnum.UpscalingMode.Native\t0.8999999761581421"
+    );
+    assert_eq!(
+        printed[1],
+        "Enum.Upscaler.FSR1\tEnum.UpscalingMode.Performance\t0.5\t1"
+    );
+    assert_eq!(printed[2], "Enum.UpscalingMode.Custom");
+    assert_eq!(printed[3], "0.800000011920929");
+    assert_eq!(printed[4], "Enum.UpscalingMode.UltraPerformance\t33");
+    assert!(printed[5].starts_with("false\t"), "{printed:?}");
+    let change = runtime.take_graphics_change().unwrap();
+    assert_eq!(change.upscaler, Some(axcenity_render_types::Upscaler::Fsr1));
+    assert_eq!(change.upscale_sharpness, Some(1.0));
+    assert!((change.render_scale.unwrap() - 1.0 / 3.0).abs() < 1e-6);
+}

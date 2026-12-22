@@ -521,6 +521,8 @@ pub enum EnumType {
     GrassDetail,
     DepthOfField,
     MotionBlur,
+    Upscaler,
+    UpscalingMode,
     DisplayMode,
     XrMoveMode,
     XrTeleportStyle,
@@ -607,6 +609,8 @@ impl EnumType {
         EnumType::GrassDetail,
         EnumType::DepthOfField,
         EnumType::MotionBlur,
+        EnumType::Upscaler,
+        EnumType::UpscalingMode,
         EnumType::DisplayMode,
         EnumType::XrMoveMode,
         EnumType::XrTeleportStyle,
@@ -679,6 +683,8 @@ impl EnumType {
             EnumType::GrassDetail => "GrassDetail",
             EnumType::DepthOfField => "DepthOfField",
             EnumType::MotionBlur => "MotionBlur",
+            EnumType::Upscaler => "Upscaler",
+            EnumType::UpscalingMode => "UpscalingMode",
             EnumType::DisplayMode => "DisplayMode",
             EnumType::XrMoveMode => "XRMoveMode",
             EnumType::XrTeleportStyle => "XRTeleportStyle",
@@ -753,6 +759,8 @@ impl EnumType {
             EnumType::GrassDetail => user_settings::grass_detail_names(),
             EnumType::DepthOfField => user_settings::depth_of_field_quality_names(),
             EnumType::MotionBlur => user_settings::motion_blur_quality_names(),
+            EnumType::Upscaler => user_settings::upscaler_names(),
+            EnumType::UpscalingMode => user_settings::upscaling_mode_names(),
             EnumType::DisplayMode => user_settings::display_mode_names(),
             EnumType::XrMoveMode => crate::xr_settings::XrMoveMode::names(),
             EnumType::XrTeleportStyle => crate::xr_settings::XrTeleportStyle::names(),
@@ -929,6 +937,8 @@ impl LuaEnumItem {
             | EnumType::GrassDetail
             | EnumType::DepthOfField
             | EnumType::MotionBlur
+            | EnumType::Upscaler
+            | EnumType::UpscalingMode
             | EnumType::DisplayMode
             | EnumType::XrMoveMode
             | EnumType::XrTeleportStyle

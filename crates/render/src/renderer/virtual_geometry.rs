@@ -7,26 +7,37 @@
 //! passes, the camera's reflection probe and motion vectors draw them, as
 //! does every pass on a GPU without indirect draws that start at an
 //! instance (`Features::INDIRECT_FIRST_INSTANCE`), or while the variable
-//! [`OFF_VARIABLE`] is set.
+//! [`OFF_VARIABLE`] is set. The camera's reflection probe still draws the
+//! copies.
+//!
+//! Each shadow view casts a whole caster with clusters as its own cut of
+//! them for that view (VG4, [`VirtualGeometry::plan_shadows`]): by its size
+//! in the view's map, from the sun's box or the lamp's eye.
+//!
+//! A clustered mesh keeps only its page on the GPU while nothing needs
+//! more (VG5, [`ClusterPage`]): the clusters from its
+//! [`ClusterMesh::resident_depth`] on, with the corners they use. Its full
+//! mesh goes up once a cut wants finer clusters than the page has, and
+//! is freed with the other undrawn meshes; until it's there, cuts are held
+//! at the page's finest level, which still meets without cracks.
 //!
 //! A clustered item switches its level of detail with no cross-fade
-//! (`LodStates::without_fades`), so it is drawn once: its shadow, drawn
-//! with the copies, switches at once.
+//! (`LodStates::without_fades`), so it is drawn once.
 
 use std::ops::Range;
 use std::sync::Arc;
 
 use glam::{Mat4, Vec3};
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use wgpu::util::DrawIndexedIndirectArgs;
 
 use super::cluster_culling::ClusterCulling;
-use super::culling::Frustum;
-use super::lighting::FrameUses;
+use super::culling::{Frustum, ShadowView, Sphere};
+use super::lighting::{CasterGroup, FrameUses, ViewCasters};
 use super::lod::Draw;
 use super::temporal::Moved;
 use super::types::{Batch, Counted, GpuBytes, GpuMesh, InstanceRaw, MeshKey};
-use crate::clusters::{ClusterMesh, CutView};
+use crate::clusters::{ClusterMesh, CutProjection, CutView, DEFAULT_MAX_ERROR_PIXELS};
 use crate::{MeshSource, Shape};
 
 /// Set (to anything) to draw every mesh with its simpler copies.
@@ -78,24 +89,102 @@ pub(super) fn upload(
     })
 }
 
-/// Adds the full meshes of the clustered items `draws` draws at a simpler
-/// copy to `uses`, so they're on the GPU with their clusters.
-pub(super) fn add_full_meshes<'a>(uses: &mut FrameUses<'a>, draws: &'a [Draw<'_>]) {
-    let mut last = None;
-    for draw in draws {
-        if draw.lod.is_none() {
-            continue;
+/// A clustered mesh's page (VG5): the clusters of its groups from its
+/// [`ClusterMesh::resident_depth`] on, as a mesh of their own over only the
+/// corners they use ([`ClusterMesh::page`]). Its indices are its clusters'
+/// (drawn only as clusters, never whole: its levels overlap).
+pub(super) struct ClusterPage {
+    key: u64,
+    positions: Vec<[f32; 3]>,
+    normals: Vec<[f32; 3]>,
+    uvs: Vec<[f32; 2]>,
+    tangents: Vec<[f32; 4]>,
+    foliage: Vec<[f32; 4]>,
+    clusters: Arc<ClusterMesh>,
+}
+
+impl ClusterPage {
+    /// `source`'s page and the depth its clusters start at, or `None` for
+    /// a mesh without clusters, or whose levels are too few to keep fewer.
+    fn of(source: &dyn MeshSource) -> Option<(Self, u32)> {
+        let mesh = source.clusters()?;
+        let depth = mesh.resident_depth()?;
+        let (page, corners) = mesh.page(depth);
+        let positions = source.positions();
+        if corners
+            .iter()
+            .any(|&corner| corner as usize >= positions.len())
+        {
+            return None;
         }
-        let Shape::Mesh(source) = &draw.item.shape else {
-            continue;
+        fn pick<T: Copy>(all: &[T], corners: &[u32]) -> Vec<T> {
+            if all.is_empty() {
+                return Vec::new();
+            }
+            corners.iter().map(|&corner| all[corner as usize]).collect()
+        }
+        let page = Self {
+            key: page_key(source.key()),
+            positions: pick(positions, &corners),
+            normals: pick(source.normals(), &corners),
+            uvs: pick(source.uvs(), &corners),
+            tangents: pick(source.tangents(), &corners),
+            foliage: pick(source.foliage(), &corners),
+            clusters: Arc::new(page),
         };
-        let key = source.key();
-        if last != Some(key) && source.clusters().is_some() {
-            last = Some(key);
-            uses.meshes.push(source);
-        }
+        Some((page, depth))
     }
 }
+
+impl MeshSource for ClusterPage {
+    fn key(&self) -> u64 {
+        self.key
+    }
+    fn positions(&self) -> &[[f32; 3]] {
+        &self.positions
+    }
+    fn normals(&self) -> &[[f32; 3]] {
+        &self.normals
+    }
+    fn uvs(&self) -> &[[f32; 2]] {
+        &self.uvs
+    }
+    fn tangents(&self) -> &[[f32; 4]] {
+        &self.tangents
+    }
+    fn indices(&self) -> &[u32] {
+        &self.clusters.indices
+    }
+    fn foliage(&self) -> &[[f32; 4]] {
+        &self.foliage
+    }
+    fn clusters(&self) -> Option<&Arc<ClusterMesh>> {
+        Some(&self.clusters)
+    }
+}
+
+/// The key of the page of the mesh with key `key`.
+fn page_key(key: u64) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = rustc_hash::FxHasher::default();
+    (key, "cluster page").hash(&mut hasher);
+    hasher.finish()
+}
+
+/// A mesh's page, kept while its items are drawn.
+struct Page {
+    /// `None` for a mesh with no page: its full mesh is always wanted.
+    source: Option<Arc<dyn MeshSource>>,
+    depth: u32,
+    used: u64,
+}
+
+/// How many pages are made a frame, at most: each reads its mesh's
+/// clusters once, which for a million triangles takes a few milliseconds.
+const PAGES_A_FRAME: usize = 2;
+
+/// Frames a page no item drew is kept for before it's forgotten.
+const PAGE_KEPT_FRAMES: u64 = 600;
 
 /// Whether `device` can draw clusters, and they aren't turned off.
 pub(super) fn available(device: &wgpu::Device) -> bool {
@@ -124,6 +213,53 @@ pub(super) struct VirtualCounts {
     /// The indirect draws those came to: a run of clusters one after
     /// another in the index buffer is one draw.
     pub(super) draws: u32,
+    /// Clusters the shadow views drew, every view's.
+    pub(super) shadow_clusters: u32,
+    /// Items the camera drew from their mesh's page, its full mesh not on
+    /// the GPU.
+    pub(super) page_items: u32,
+}
+
+/// A shadow view's casters, as the frame draws them: each group of
+/// casters, as [`ViewCasters::groups`] has it but counted among all the
+/// frame's instances, how many were left out, and how many groups are
+/// still.
+pub(super) type CastersByView = (Vec<(CasterGroup, Range<u32>)>, u32, usize);
+
+/// How a shadow view sees meshes, for their cuts, from its view and
+/// projection `matrix` and its map's `size` in texels: an orthographic box
+/// (the sun's cascades) by the height it covers, a perspective view (a
+/// lamp's) from its eye.
+pub(super) fn shadow_cut_view(matrix: Mat4, size: u32) -> CutView {
+    // Clip space's y is the view's y scaled: by `2 / height` in a box, by
+    // the field of view's cotangent in a perspective view (its rotation's
+    // rows are unit long).
+    let across = matrix.row(1).truncate().length().max(1e-12);
+    let perspective = matrix.row(3).truncate().length_squared() > 1e-12;
+    let projection = if perspective {
+        CutProjection::Perspective {
+            cot_half_fov: across,
+            near: super::types::NEAR_PLANE,
+        }
+    } else {
+        CutProjection::Orthographic {
+            height: 2.0 / across,
+        }
+    };
+    // A perspective view's eye is the point it takes to w = 0 at the
+    // centre: what its inverse takes (0, 0, 1, 0) to.
+    let eye = matrix.inverse() * glam::Vec4::Z;
+    let eye = if eye.w.abs() > 1e-12 {
+        eye.truncate() / eye.w
+    } else {
+        Vec3::ZERO
+    };
+    CutView {
+        eye,
+        projection,
+        height_pixels: size as f32,
+        max_error_pixels: DEFAULT_MAX_ERROR_PIXELS,
+    }
 }
 
 /// The frame's indirect draws, kept between frames for their buffer.
@@ -141,6 +277,17 @@ pub(super) struct VirtualGeometry {
     /// The moving items' runs drawn as clusters in the motion pass, by
     /// their first motion instance: their draws and their full mesh.
     motion: Vec<(u32, Range<u32>, MeshKey)>,
+    /// Each shadow view's groups of casters drawn as clusters, by their
+    /// first instance (every view's instances are the frame's own).
+    shadows: FxHashMap<u32, VirtualDraws>,
+    /// Each clustered mesh's page, by its full mesh's key, and each page's
+    /// full mesh by the page's key.
+    pages: FxHashMap<u64, Page>,
+    full_of_page: FxHashMap<u64, u64>,
+    /// The meshes whose cuts wanted finer clusters than their pages have,
+    /// this frame and the last (whose full meshes go up this frame).
+    wanted: FxHashSet<u64>,
+    wanted_before: FxHashSet<u64>,
     pub(super) counts: VirtualCounts,
     /// Occlusion culling on the GPU (VG3), where the device can.
     pub(super) culling: Option<ClusterCulling>,
@@ -185,6 +332,120 @@ impl VirtualGeometry {
         }
     }
 
+    /// Makes the pages of the clustered meshes `draws` draw that have none
+    /// yet ([`PAGES_A_FRAME`] at most), and returns every page drawn, to go
+    /// up to the GPU; adds to `uses` the full meshes of those drawn at a
+    /// simpler copy whose cuts wanted finer clusters than their pages have
+    /// last frame (or that have no page). A mesh drawn at its own level is
+    /// in `uses` already.
+    pub(super) fn add_meshes<'a>(
+        &mut self,
+        uses: &mut FrameUses<'a>,
+        draws: &'a [Draw<'_>],
+        frame: u64,
+    ) -> Vec<Arc<dyn MeshSource>> {
+        self.wanted_before = std::mem::take(&mut self.wanted);
+        let mut made = 0;
+        let mut seen: FxHashSet<u64> = FxHashSet::default();
+        let mut pages = Vec::new();
+        for draw in draws {
+            let Shape::Mesh(source) = &draw.item.shape else {
+                continue;
+            };
+            if source.clusters().is_none() || !seen.insert(source.key()) {
+                continue;
+            }
+            let key = source.key();
+            if !self.pages.contains_key(&key) && made < PAGES_A_FRAME {
+                made += 1;
+                let (page, depth) = match ClusterPage::of(source.as_ref()) {
+                    Some((page, depth)) => (Some(page), depth),
+                    None => (None, 0),
+                };
+                let page = page.map(|page| {
+                    self.full_of_page.insert(page.key, key);
+                    Arc::new(page) as Arc<dyn MeshSource>
+                });
+                self.pages.insert(
+                    key,
+                    Page {
+                        source: page,
+                        depth,
+                        used: frame,
+                    },
+                );
+            }
+            let page = self.pages.get_mut(&key);
+            let has_page = page.as_ref().is_some_and(|page| page.source.is_some());
+            if let Some(page) = page {
+                page.used = frame;
+                pages.extend(page.source.clone());
+            }
+            if draw.lod.is_some() && (!has_page || self.wanted_before.contains(&key)) {
+                uses.meshes.push(source);
+            }
+        }
+        let full_of_page = &mut self.full_of_page;
+        self.pages.retain(|_, page| {
+            let kept = page.used + PAGE_KEPT_FRAMES >= frame;
+            if !kept && let Some(source) = &page.source {
+                full_of_page.remove(&source.key());
+            }
+            kept
+        });
+        pages
+    }
+
+    /// Where an item of the clustered mesh with key `full` draws its
+    /// clusters from: its full mesh, while that's on the GPU with them,
+    /// else its page, and the depth the clusters there start at.
+    fn resident<'m>(
+        &self,
+        full: u64,
+        gpu_mesh: &impl Fn(MeshKey) -> Option<&'m GpuMesh>,
+    ) -> Option<(MeshKey, &'m GpuClusters, u32)> {
+        let key = MeshKey::Custom(full);
+        if let Some(clusters) = gpu_mesh(key).and_then(|mesh| mesh.clusters.as_ref()) {
+            return Some((key, clusters, 0));
+        }
+        let page = self.pages.get(&full)?;
+        let key = MeshKey::Custom(page.source.as_ref()?.key());
+        let clusters = gpu_mesh(key)?.clusters.as_ref()?;
+        Some((key, clusters, page.depth))
+    }
+
+    /// The mesh an item of the clustered mesh with key `full` is cast with
+    /// in the shadow views ([`Self::resident`]).
+    pub(super) fn resident_mesh<'m>(
+        &self,
+        full: MeshKey,
+        gpu_mesh: impl Fn(MeshKey) -> Option<&'m GpuMesh>,
+    ) -> Option<MeshKey> {
+        let MeshKey::Custom(full) = full else {
+            return None;
+        };
+        self.resident(full, &gpu_mesh).map(|(key, ..)| key)
+    }
+
+    /// The full mesh of `key` (its own key if it's no page), the depth
+    /// its clusters start at (0 for a full mesh) and its page's depth.
+    fn levels_of(&self, key: MeshKey) -> (u64, u32, Option<u32>) {
+        let MeshKey::Custom(key) = key else {
+            return (0, 0, None);
+        };
+        let (full, own_page) = match self.full_of_page.get(&key) {
+            Some(&full) => (full, true),
+            None => (key, false),
+        };
+        let page = self
+            .pages
+            .get(&full)
+            .filter(|page| page.source.is_some())
+            .map(|page| page.depth);
+        let finest = if own_page { page.unwrap_or(0) } else { 0 };
+        (full, finest, page)
+    }
+
     /// Turns the camera's solid batches of clustered meshes `draws` draw
     /// into indirect draws of the clusters `view` needs of each item, the
     /// items whose clusters `frustum` sees, and gives each batch its
@@ -204,7 +465,7 @@ impl VirtualGeometry {
         // Culled clusters each keep their own draw.
         self.culled = culled.filter(|_| self.culling.is_some());
         // The full mesh of each mesh a clustered item is drawn with.
-        let mut full: FxHashMap<MeshKey, MeshKey> = FxHashMap::default();
+        let mut full: FxHashMap<MeshKey, u64> = FxHashMap::default();
         let mut last = None;
         for draw in draws {
             let Shape::Mesh(source) = &draw.item.shape else {
@@ -215,7 +476,7 @@ impl VirtualGeometry {
                 continue;
             }
             last = Some(drawn);
-            full.insert(drawn, MeshKey::Custom(source.key()));
+            full.insert(drawn, source.key());
         }
         if full.is_empty() {
             return;
@@ -226,12 +487,13 @@ impl VirtualGeometry {
             if batch.transparent || batch.prefilled || batch.shader.is_some() {
                 continue;
             }
-            let Some(&key) = full.get(&batch.mesh) else {
+            let Some(&source) = full.get(&batch.mesh) else {
                 continue;
             };
-            let Some(clusters) = gpu_mesh(key).and_then(|mesh| mesh.clusters.as_ref()) else {
+            let Some((key, clusters, _)) = self.resident(source, &gpu_mesh) else {
                 continue;
             };
+            let levels = self.levels_of(key);
             let first = self.args.len() as u32;
             let mut triangles = 0;
             for index in batch.instances.clone() {
@@ -239,12 +501,15 @@ impl VirtualGeometry {
                     continue;
                 };
                 self.counts.items += 1;
+                if levels.1 > 0 {
+                    self.counts.page_items += 1;
+                }
                 let mut spheres = std::mem::take(&mut self.spheres);
                 let culled = self.culled.is_some().then_some(&mut spheres);
                 triangles += self.add_item(
-                    clusters,
+                    (clusters, levels),
                     (&instance.model, instance.sway),
-                    (view, frustum),
+                    (view, &|sphere| frustum.touches(sphere)),
                     (index, culled),
                 );
                 self.spheres = spheres;
@@ -267,6 +532,7 @@ impl VirtualGeometry {
         self.args.clear();
         self.adopted.clear();
         self.motion.clear();
+        self.shadows.clear();
         self.counts = VirtualCounts::default();
     }
 
@@ -275,11 +541,15 @@ impl VirtualGeometry {
     /// `instance`, and returns their triangles.
     /// With `spheres`, each cluster is a draw of its own, and its sphere
     /// goes there.
+    ///
+    /// `levels` are [`Self::levels_of`] `clusters`' mesh: a page's cut is
+    /// held at its finest depth, and a cut that wants finer clusters than
+    /// the page has asks for the full mesh ([`Self::add_meshes`]).
     fn add_item(
         &mut self,
-        clusters: &GpuClusters,
+        (clusters, (full, finest, page)): (&GpuClusters, (u64, u32, Option<u32>)),
         (model, sway): (&[[f32; 4]; 4], [f32; 4]),
-        (view, frustum): (&CutView, &Frustum),
+        (view, visible): (&CutView, &dyn Fn(Sphere) -> bool),
         (instance, spheres): (u32, Option<&mut Vec<[f32; 4]>>),
     ) -> u64 {
         let transform = Mat4::from_cols_array_2d(model);
@@ -287,13 +557,22 @@ impl VirtualGeometry {
         // them are in view if it is.
         let swaying = sway[2] != 0.0;
         self.cut.clear();
-        clusters.mesh.cut_in_view(
+        let held_back = clusters.mesh.cut_in_view_down_to(
             &clusters.ranges,
-            view,
-            &transform,
-            |center: Vec3, radius| swaying || frustum.touches((center, radius)),
+            (view, &transform),
+            |center: Vec3, radius| swaying || visible((center, radius)),
+            finest,
             &mut self.cut,
         );
+        let mesh = &clusters.mesh;
+        let finer_than_page = |page: u32| {
+            self.cut.iter().any(|&index| {
+                mesh.groups[mesh.clusters[index as usize].group as usize].depth < page
+            })
+        };
+        if held_back || page.is_some_and(|page| finest == 0 && finer_than_page(page)) {
+            self.wanted.insert(full);
+        }
         self.counts.clusters += self.cut.len() as u32;
         if let Some(spheres) = spheres {
             // One draw a cluster, each with its sphere for the culling.
@@ -349,12 +628,13 @@ impl VirtualGeometry {
                 Some((key, clusters))
             }) {
                 let (first, counted) = (self.args.len() as u32, self.counts.clusters);
+                let levels = self.levels_of(key);
                 for (at, (_, instance)) in moved.instances[start..end].iter().enumerate() {
                     let index = (start + at) as u32;
                     self.add_item(
-                        clusters,
+                        (clusters, levels),
                         (&instance.model, instance.sway),
-                        (view, frustum),
+                        (view, &|sphere| frustum.touches(sphere)),
                         (index, None),
                     );
                 }
@@ -365,6 +645,59 @@ impl VirtualGeometry {
             }
             start = end;
         }
+    }
+
+    /// Plans each shadow view's draws of its whole casters whose mesh is
+    /// on the GPU with clusters (`casters_in_views` gave them their full
+    /// mesh): each caster's own cut for `views`' [`CutView`], the clusters
+    /// the view sees. `casters` are the views' casters and their groups as
+    /// the frame draws them, in the same order as `views`.
+    pub(super) fn plan_shadows<'m>(
+        &mut self,
+        views: &[(&ShadowView, CutView)],
+        (casters, by_view): (&[ViewCasters], &[CastersByView]),
+        gpu_mesh: impl Fn(MeshKey) -> Option<&'m GpuMesh>,
+    ) {
+        self.shadows.clear();
+        let counted = self.counts.clusters;
+        for (((view, cut), casters), (groups, _, _)) in views.iter().zip(casters).zip(by_view) {
+            let starts = piece_starts(&casters.instances);
+            for ((own, relative), ((mesh, cut_out), drawn)) in casters.groups.iter().zip(groups) {
+                let Some(clusters) = cut_out
+                    .is_none()
+                    .then(|| gpu_mesh(*mesh)?.clusters.as_ref())
+                    .flatten()
+                else {
+                    continue;
+                };
+                debug_assert_eq!(own.0, *mesh);
+                let levels = self.levels_of(*mesh);
+                let first = self.args.len() as u32;
+                let mut triangles = 0;
+                for (at, index) in relative.clone().enumerate() {
+                    let Some(instance) = instance_at(&casters.instances, &starts, index) else {
+                        continue;
+                    };
+                    triangles += self.add_item(
+                        (clusters, levels),
+                        (&instance.model, instance.sway),
+                        (cut, &|sphere| view.touches(sphere)),
+                        (drawn.start + at as u32, None),
+                    );
+                }
+                let args = first..self.args.len() as u32;
+                self.shadows
+                    .insert(drawn.start, VirtualDraws { args, triangles });
+            }
+        }
+        self.counts.shadow_clusters = self.counts.clusters - counted;
+        self.counts.clusters = counted;
+    }
+
+    /// The draws of a shadow view's group of casters drawn as clusters,
+    /// by its first instance ([`Self::plan_shadows`]).
+    pub(super) fn shadow_draws(&self, first: u32) -> Option<&VirtualDraws> {
+        self.shadows.get(&first)
     }
 
     /// The mesh to bind for the motion pass's run of `mesh` from motion
@@ -632,5 +965,34 @@ mod tests {
         for index in 0..5 {
             assert!(instance_at(&instances, &starts, index).is_some(), "{index}");
         }
+    }
+
+    #[test]
+    fn a_shadow_view_is_seen_as_its_box_or_from_its_eye() {
+        let eye = Vec3::new(1.0, 2.0, 3.0);
+        let view = glam::camera::rh::view::look_at_mat4(eye, Vec3::new(1.0, 0.0, -4.0), Vec3::Y);
+        // The sun's cascade: a box 10 high.
+        let cascade =
+            glam::camera::rh::proj::directx::orthographic(-10.0, 10.0, -5.0, 5.0, 0.0, 100.0)
+                * view;
+        let cut = shadow_cut_view(cascade, 2048);
+        let CutProjection::Orthographic { height } = cut.projection else {
+            panic!("a box: {:?}", cut.projection);
+        };
+        assert!((height - 10.0).abs() < 1e-4, "{height}");
+        assert_eq!(cut.height_pixels, 2048.0);
+        // A point light's face: 90 degrees from its eye.
+        let face = glam::camera::rh::proj::directx::perspective(
+            std::f32::consts::FRAC_PI_2,
+            1.0,
+            0.1,
+            50.0,
+        ) * view;
+        let cut = shadow_cut_view(face, 512);
+        let CutProjection::Perspective { cot_half_fov, .. } = cut.projection else {
+            panic!("a perspective view: {:?}", cut.projection);
+        };
+        assert!((cot_half_fov - 1.0).abs() < 1e-4, "{cot_half_fov}");
+        assert!(cut.eye.distance(eye) < 1e-3, "{}", cut.eye);
     }
 }

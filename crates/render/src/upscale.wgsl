@@ -13,6 +13,14 @@
 
 @group(0) @binding(0) var source: texture_2d<f32>;
 
+// Must match `PostPasses::write_upscale` in renderer/post.rs.
+struct Upscale {
+    // x: how far below its strongest RCAS sharpens, in stops (the upscale
+    // sharpness setting; 0.2 by default, FSR's).
+    settings: vec4<f32>,
+}
+@group(0) @binding(2) var<uniform> upscale: Upscale;
+
 struct VertexOut {
     @builtin(position) clip_position: vec4<f32>,
     @location(0) uv: vec2<f32>,
@@ -145,8 +153,6 @@ fn fs_easu(in: VertexOut) -> @location(0) vec4<f32> {
     return vec4<f32>(color, 1.0);
 }
 
-// How much RCAS sharpens, in stops below its strongest (FSR's default).
-const SHARPNESS_STOPS: f32 = 0.2;
 // RCAS's limit, which keeps it from going past where it would ring.
 const RCAS_LIMIT: f32 = 0.25 - 1.0 / 16.0;
 
@@ -189,7 +195,7 @@ fn fs_rcas(in: VertexOut) -> @location(0) vec4<f32> {
     let lobe_r = lobe_of(e.r, low.r, high.r);
     let lobe_g = lobe_of(e.g, low.g, high.g);
     let lobe_b = lobe_of(e.b, low.b, high.b);
-    var lobe = max(-RCAS_LIMIT, min(max(max(lobe_r, lobe_g), lobe_b), 0.0)) * exp2(-SHARPNESS_STOPS);
+    var lobe = max(-RCAS_LIMIT, min(max(max(lobe_r, lobe_g), lobe_b), 0.0)) * exp2(-upscale.settings.x);
     lobe *= noise;
     let color = (lobe * (b + d + f + h) + e) / (4.0 * lobe + 1.0);
     return vec4<f32>(to_linear(saturate(color)), 1.0);

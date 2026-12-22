@@ -3,6 +3,7 @@
 //! project. Worked out from the dialog's choices as they are, so the list
 //! beside the tabs, and the summary above the buttons, change as they do.
 
+use axcenity_locale::{tr, tr_args};
 use std::collections::HashSet;
 
 use axcenity_core::ClassName;
@@ -163,8 +164,8 @@ impl ImportDialog {
             let materials = self.objects[i].materials.len();
             let mut note = match materials {
                 0 => String::new(),
-                1 => "1 material".to_owned(),
-                n => format!("{n} materials"),
+                1 => tr("1 material").to_owned(),
+                n => tr_args("{n} materials", &[("n", &n)]),
             };
             if animator.is_some() {
                 if !note.is_empty() {
@@ -186,9 +187,9 @@ impl ImportDialog {
                     };
                     let count = maps.files.iter().flatten().count();
                     let note = match count {
-                        0 => "colors only".to_owned(),
-                        1 => "1 map".to_owned(),
-                        n => format!("{n} maps"),
+                        0 => tr("colors only").to_owned(),
+                        1 => tr("1 map").to_owned(),
+                        n => tr_args("{n} maps", &[("n", &n)]),
                     };
                     rows.push(row(1, ClassName::SurfaceAppearance, material, note));
                 }
@@ -257,7 +258,7 @@ impl ImportDialog {
             rows.push(Made {
                 depth: 0,
                 class: None,
-                name: format!("… and {more} more"),
+                name: tr_args("… and {more} more", &[("more", &more)]),
                 note: String::new(),
             });
         }
@@ -326,12 +327,12 @@ impl ImportDialog {
     /// them, and the files.
     pub(super) fn outcome(&self, ui: &mut egui::Ui) {
         let palette = theme::palette(ui.ctx());
-        widgets::section_label(ui, "What you'll get");
+        widgets::section_label(ui, tr("What you'll get"));
         ui.add_space(2.0);
         let made = self.made();
         if made.is_empty() {
             ui.label(
-                egui::RichText::new("Nothing in the world: only clips, for another model.")
+                egui::RichText::new(tr("Nothing in the world: only clips, for another model."))
                     .size(theme::type_scale::SMALL)
                     .color(palette.text_weak),
             );
@@ -364,8 +365,8 @@ impl ImportDialog {
         }
         if !self.animation_only {
             let at = match self.placement {
-                Placement::Separate => "Each at the camera's focus point.",
-                _ => "At the camera's focus point, inside the selected Model or Folder.",
+                Placement::Separate => tr("Each at the camera's focus point."),
+                _ => tr("At the camera's focus point, inside the selected Model or Folder."),
             };
             ui.label(
                 egui::RichText::new(at)
@@ -374,7 +375,7 @@ impl ImportDialog {
             );
         }
         ui.add_space(8.0);
-        widgets::section_label(ui, "Files in the project");
+        widgets::section_label(ui, tr("Files in the project"));
         ui.add_space(2.0);
         for (path, what) in self.files_made() {
             ui.horizontal_wrapped(|ui| {
@@ -399,7 +400,7 @@ impl ImportDialog {
         }
         ui.label(
             egui::RichText::new(
-                "A number is added to a name that's taken. In the Assets panel, they're one folder.",
+                tr("A number is added to a name that's taken. In the Assets panel, they're one folder."),
             )
             .size(theme::type_scale::SMALL)
             .color(palette.text_weak),

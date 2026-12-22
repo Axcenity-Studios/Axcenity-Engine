@@ -3,6 +3,7 @@
 //! in the project with other contents, one choice for all of them (see
 //! `project::plan_import`).
 
+use axcenity_locale::{tr, tr_args};
 use std::path::{Path, PathBuf};
 
 use axcenity_project::{self as project, Clashes, ImportPlan, Package};
@@ -84,9 +85,9 @@ impl PackageImport {
     pub fn problem(&self) -> Option<String> {
         self.plan.writes.is_empty().then(|| {
             if self.plan.clashes.is_empty() {
-                "The project already has everything in this package.".to_owned()
+                tr("The project already has everything in this package.").to_owned()
             } else {
-                "Nothing new to add: every file is already in the project.".to_owned()
+                tr("Nothing new to add: every file is already in the project.").to_owned()
             }
         })
     }
@@ -96,7 +97,7 @@ impl PackageImport {
     /// Walk. Keep both puts the package's in `assets/animations/noodle2/`."
     pub fn sentence(&self) -> String {
         let mut text = if self.plan.writes.is_empty() {
-            "Adds nothing.".to_owned()
+            tr("Adds nothing.").to_owned()
         } else {
             let paths: Vec<&str> = self.plan.writes.iter().map(|(p, _)| p.as_str()).collect();
             format!(
@@ -134,10 +135,13 @@ impl PackageImport {
                         .iter()
                         .map(|(_, new)| format!("`{}`", shown_place(new)))
                         .collect();
-                    format!(" Keep both puts the package's in {}.", places.join(", "))
+                    tr_args(
+                        " Keep both puts the package's in {places}.",
+                        &[("places", &(places.join(", ")))],
+                    )
                 }
-                Clashes::Replace => " Replace writes the package's over them.".to_owned(),
-                Clashes::SkipExisting => " Skip existing leaves them as they are.".to_owned(),
+                Clashes::Replace => tr(" Replace writes the package's over them.").to_owned(),
+                Clashes::SkipExisting => tr(" Skip existing leaves them as they are.").to_owned(),
             });
         }
         text
@@ -160,13 +164,13 @@ impl PackageImport {
                 .size(theme::type_scale::SMALL)
                 .color(palette.text_weak)
         };
-        ui.label(quiet(
+        ui.label(quiet(tr(
             "An asset package holds assets from another project, at the paths they had there, \
              with everything they need. Files the project already has, exactly, are left alone.",
-        ));
+        )));
         if !self.plan.clashes.is_empty() {
             ui.add_space(8.0);
-            widgets::section_label(ui, "Files that already exist");
+            widgets::section_label(ui, tr("Files that already exist"));
             ui.label(format!(
                 "{} the package has {} in the project already, with other contents.",
                 plural(self.plan.clashes.len(), "file"),
@@ -181,26 +185,26 @@ impl PackageImport {
                 ui,
                 &mut clashes,
                 &[
-                    (Clashes::KeepBoth, None, "Keep both"),
-                    (Clashes::Replace, None, "Replace"),
-                    (Clashes::SkipExisting, None, "Skip existing"),
+                    (Clashes::KeepBoth, None, tr("Keep both")),
+                    (Clashes::Replace, None, tr("Replace")),
+                    (Clashes::SkipExisting, None, tr("Skip existing")),
                 ],
             );
             self.set_clashes(clashes);
             ui.label(quiet(match self.clashes {
-                Clashes::KeepBoth => {
+                Clashes::KeepBoth => tr(
                     "The package's go in a numbered folder beside the project's, and its own \
-                     files name them there."
-                }
-                Clashes::Replace => "The package's files take the place of the project's.",
+                     files name them there.",
+                ),
+                Clashes::Replace => tr("The package's files take the place of the project's."),
                 Clashes::SkipExisting => {
-                    "The project's files stay as they are; only new files are added."
+                    tr("The project's files stay as they are; only new files are added.")
                 }
             }));
         }
         if !self.scripts.is_empty() {
             ui.add_space(8.0);
-            widgets::section_label(ui, "Scripts");
+            widgets::section_label(ui, tr("Scripts"));
             ui.label(format!(
                 "{} inside the package's objects {} code from another project, which runs in \
                  your game.",
@@ -215,17 +219,17 @@ impl PackageImport {
                 );
             }
             let mut keep = self.keep_scripts;
-            ui.checkbox(&mut keep, "Keep its scripts")
-                .on_hover_text("Only if you trust where the package came from.");
+            ui.checkbox(&mut keep, tr("Keep its scripts"))
+                .on_hover_text(tr("Only if you trust where the package came from."));
             self.set_keep_scripts(keep);
             ui.label(quiet(if self.keep_scripts {
-                "The scripts come in with their objects. Read them before you press Play."
+                tr("The scripts come in with their objects. Read them before you press Play.")
             } else {
-                "The objects come in without these scripts."
+                tr("The objects come in without these scripts.")
             }));
         }
         ui.add_space(8.0);
-        widgets::section_label(ui, "In the package");
+        widgets::section_label(ui, tr("In the package"));
         let written: Vec<&str> = self.plan.writes.iter().map(|(p, _)| p.as_str()).collect();
         for path in self.package.files.keys() {
             if !self.keep_scripts && self.scripts.contains(path) {
@@ -237,7 +241,7 @@ impl PackageImport {
                             .monospace()
                             .size(theme::type_scale::SMALL),
                     );
-                    ui.label(quiet("left out: a script"));
+                    ui.label(quiet(tr("left out: a script")));
                 });
                 continue;
             }
@@ -245,17 +249,17 @@ impl PackageImport {
             let (icon, note) = if self.plan.clashes.contains(path) {
                 let note = match self.clashes {
                     Clashes::KeepBoth => moved.unwrap_or_default(),
-                    Clashes::Replace => "replaces the project's".to_owned(),
-                    Clashes::SkipExisting => "skipped: the project's stays".to_owned(),
+                    Clashes::Replace => tr("replaces the project's").to_owned(),
+                    Clashes::SkipExisting => tr("skipped: the project's stays").to_owned(),
                 };
                 (icons::WARNING, note)
             } else if written.contains(&path.as_str()) || moved.is_some() {
                 (icons::PLUS, moved.unwrap_or_else(|| "new".to_owned()))
             } else if self.plan.identical.contains(path) {
-                (icons::CHECK, "already in the project".to_owned())
+                (icons::CHECK, tr("already in the project").to_owned())
             } else {
                 // Skip existing leaves out only clashes, so this is rare.
-                (icons::MINUS, "not added".to_owned())
+                (icons::MINUS, tr("not added").to_owned())
             };
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 5.0;

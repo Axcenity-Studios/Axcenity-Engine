@@ -341,7 +341,7 @@ fn spot_shadows_skip_casters_outside_the_beams_bounds() {
         &[ShadowView::Lamp(beam, everywhere)],
         0,
         false,
-        None,
+        (None, None),
     );
     // Only the near solid block: the far one is out of reach, the glass is
     // see-through and the sphere casts no shadow.
@@ -381,7 +381,7 @@ fn a_shadow_view_draws_each_mesh_once_whatever_distance_its_casters_are_at() {
     );
     let everywhere = Frustum::of(Mat4::ZERO);
     let sun = ShadowView::Sun(everywhere);
-    let views = lighting::casters_in_views(&casters, &[sun, sun], 1, false, None);
+    let views = lighting::casters_in_views(&casters, &[sun, sun], 1, false, (None, None));
     let material = casters
         .iter()
         .flatten()
@@ -443,7 +443,7 @@ fn the_farthest_cascade_draws_casters_at_the_level_their_size_in_its_map_calls_f
             extent,
             uploaded,
         };
-        let views = lighting::casters_in_views(&casters, &[sun, sun], 0, false, Some(lods));
+        let views = lighting::casters_in_views(&casters, &[sun, sun], 0, false, (Some(lods), None));
         let near: Vec<MeshKey> = views[0].groups.iter().map(|((mesh, _), _)| *mesh).collect();
         let far: Vec<MeshKey> = views[1].groups.iter().map(|((mesh, _), _)| *mesh).collect();
         (near, far)
@@ -557,7 +557,7 @@ fn the_farthest_cascade_casts_a_far_items_stand_in_and_leaves_out_what_it_covers
             extent,
             uploaded,
         };
-        let views = lighting::casters_in_views(&casters, &[sun, sun], 1, false, Some(lods));
+        let views = lighting::casters_in_views(&casters, &[sun, sun], 1, false, (Some(lods), None));
         let groups = |at: usize| -> Vec<(MeshKey, bool)> {
             views[at]
                 .groups

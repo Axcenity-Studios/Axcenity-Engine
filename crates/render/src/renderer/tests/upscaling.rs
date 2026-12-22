@@ -456,3 +456,170 @@ fn dynamic_resolution_lowers_the_scene_and_keeps_the_output_size() {
     assert!(renderer.resolution_steering().is_none());
     assert_eq!(renderer.steer_resolution(None), None);
 }
+
+/// The upscaler setting (docs/rendering/upscaling.md): FSR 1 chosen with
+/// TAA keeps TAA at the scene's size and upscales spatially; Temporal
+/// chosen with FXAA turns TAA on and upscales with it.
+#[test]
+fn the_upscaler_setting_picks_the_spatial_or_temporal_upscale() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let list = tilted_block();
+    let mut renderer = TextureRenderer::new(&device, &queue, 96, 64);
+    for (upscaler, anti_aliasing, temporal) in [
+        (crate::Upscaler::Fsr1, crate::AntiAliasing::Taa, false),
+        (crate::Upscaler::Temporal, crate::AntiAliasing::Fxaa, true),
+        (crate::Upscaler::Automatic, crate::AntiAliasing::Taa, true),
+        (crate::Upscaler::Automatic, crate::AntiAliasing::Fxaa, false),
+    ] {
+        renderer.set_graphics(&GraphicsSettings {
+            upscaler: Some(upscaler),
+            ..scaled(0.5, anti_aliasing)
+        });
+        renderer.render(&list).unwrap();
+        let targets = &renderer.scene.frame_targets;
+        let upscale = targets.upscale.as_ref().expect("an upscale target");
+        let taa = targets.temporal.as_ref().is_some_and(|t| t.has_taa());
+        assert_eq!(
+            taa,
+            anti_aliasing == crate::AntiAliasing::Taa || temporal,
+            "{upscaler:?}"
+        );
+        assert_eq!(
+            targets.temporal.as_ref().is_some_and(|t| t.upscales()),
+            temporal,
+            "{upscaler:?} with {anti_aliasing:?}"
+        );
+        // FSR 1's EASU target only where TAA didn't upscale.
+        assert_eq!(upscale.upscaled.is_none(), temporal, "{upscaler:?}");
+        let pixels = renderer.read_pixels();
+        let block = pixels.chunks(4).filter(|pixel| pixel[0] > 245).count();
+        assert!(block > 200, "{upscaler:?}: the block is drawn ({block})");
+    }
+}
+
+/// The upscale sharpness reaches RCAS: at 1 the block's edges are steeper
+/// than at 0, and FSR's default 0.9 is between.
+#[test]
+fn the_upscale_sharpness_changes_how_much_rcas_sharpens() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let list = tilted_block();
+    let draw = |sharpness: Option<f32>| {
+        let mut renderer = TextureRenderer::new(&device, &queue, 160, 96);
+        renderer.set_graphics(&GraphicsSettings {
+            upscale_sharpness: sharpness,
+            ..scaled(0.5, crate::AntiAliasing::Off)
+        });
+        renderer.render(&list).unwrap();
+        reds(&renderer.read_pixels())
+    };
+    // How steep the picture is: the sum of each pixel's step to the next.
+    let steepness = |reds: &[u8]| -> u64 {
+        reds.windows(2)
+            .map(|pair| u64::from(pair[0].abs_diff(pair[1])))
+            .sum()
+    };
+    let soft = steepness(&draw(Some(0.0)));
+    let default = steepness(&draw(None));
+    let sharp = steepness(&draw(Some(1.0)));
+    assert!(
+        soft < default && default < sharp,
+        "steepness at 0 {soft}, default {default}, 1 {sharp}"
+    );
+}
+
+/// A 256² texture of fixed noise, fine enough that a half-size scene
+/// picks a smaller mip of it than the output would.
+struct Noise(Vec<u8>);
+
+impl Noise {
+    fn new() -> Self {
+        let rgba = (0..256u32 * 256)
+            .flat_map(|i| {
+                let mut x = i.wrapping_mul(0x9E37_79B9) ^ 0x5bd1_e995;
+                x ^= x >> 15;
+                x = x.wrapping_mul(0x2c1b_3c6d);
+                x ^= x >> 12;
+                let v = (x & 0xff) as u8;
+                [v, v, v, 255]
+            })
+            .collect();
+        Noise(rgba)
+    }
+}
+
+impl TextureSource for Noise {
+    fn key(&self) -> u64 {
+        77_501
+    }
+    fn size(&self) -> (u32, u32) {
+        (256, 256)
+    }
+    fn rgba(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+/// The mip bias (docs/rendering/upscaling.md): a fine texture drawn at
+/// half scale keeps detail closer to the full-size frame's with it than
+/// without, and a full-size frame is the same either way.
+#[test]
+fn the_mip_bias_keeps_fine_texture_detail_when_upscaling() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut list = list_of(vec![DrawItem {
+        lod_bias: 1.0,
+        shape: Shape::Mesh(Arc::new(Ground)),
+        transform: Mat4::IDENTITY,
+        material: Material {
+            base_color: [1.0; 3],
+            roughness: 1.0,
+            base_color_texture: Some(Arc::new(Noise::new())),
+            ..Material::default()
+        },
+        uv_tile: 0.0,
+        casts_shadow: false,
+        id: 0,
+        cull_distance: 0.0,
+        skin: None,
+        sway: None,
+        decal_role: Default::default(),
+        weather: Default::default(),
+    }]);
+    list.camera.position = Vec3::new(0.0, 7.0, 0.0);
+    list.camera.look_at = Vec3::new(0.0, 0.0, -0.01);
+    list.ambient.intensity = 1.0;
+    let draw = |scale: f32, biased: bool| {
+        crate::renderer::upscaling::NO_MIP_BIAS.with(|off| off.set(!biased));
+        let mut renderer = TextureRenderer::new(&device, &queue, 128, 128);
+        renderer.set_graphics(&scaled(scale, crate::AntiAliasing::Off));
+        renderer.render(&list).unwrap();
+        let pixels = renderer.read_pixels();
+        crate::renderer::upscaling::NO_MIP_BIAS.with(|off| off.set(false));
+        pixels
+    };
+    // The spread of the middle's brightness: how much detail it shows.
+    let spread = |pixels: &[u8]| {
+        let values: Vec<f32> = (32..96)
+            .flat_map(|y| (32..96).map(move |x| (y * 128 + x) * 4))
+            .map(|at| f32::from(pixels[at + 1]))
+            .collect();
+        let mean = values.iter().sum::<f32>() / values.len() as f32;
+        (values.iter().map(|v| (v - mean) * (v - mean)).sum::<f32>() / values.len() as f32).sqrt()
+    };
+    assert_eq!(draw(1.0, true), draw(1.0, false), "full size is unchanged");
+    let full = spread(&draw(1.0, true));
+    let biased = spread(&draw(0.5, true));
+    let unbiased = spread(&draw(0.5, false));
+    assert!(
+        (full - biased).abs() < (full - unbiased).abs(),
+        "detail at full size {full}, half scale with the bias {biased}, without {unbiased}"
+    );
+}

@@ -1636,9 +1636,11 @@ pub const TERRAIN_AREA_EDITS: [&str; 5] = [
 /// `Enum.GraphicsQuality`'s items, which the graphics quality block offers.
 pub const GRAPHICS_QUALITIES: [&str; 5] = ["Automatic", "Low", "Medium", "High", "Ultra"];
 /// The `UserGameSettings` overrides the graphics option block sets.
-pub const GRAPHICS_OPTIONS: [&str; 28] = [
+pub const GRAPHICS_OPTIONS: [&str; 30] = [
     "ShadowQuality",
     "AntiAliasing",
+    "Upscaler",
+    "UpscalingMode",
     "TextureQuality",
     "AmbientOcclusion",
     "ReflectionQuality",
@@ -1685,17 +1687,20 @@ pub const GRAPHICS_SWITCHES: [&str; 15] = [
     "LensFlare",
 ];
 /// The `UserGameSettings` overrides the graphics number block sets.
-pub const GRAPHICS_NUMBERS: [&str; 4] = [
+pub const GRAPHICS_NUMBERS: [&str; 5] = [
     "ShadowDistance",
     "RenderScale",
+    "UpscaleSharpness",
     "TextureBudget",
     "RayTracingDistance",
 ];
 /// Every graphics setting offered by the unified `SetGraphicsOption` block
 /// (choice/switch settings plus numeric settings).
-pub const ALL_GRAPHICS_SETTINGS: [&str; 32] = [
+pub const ALL_GRAPHICS_SETTINGS: [&str; 35] = [
     "ShadowQuality",
     "AntiAliasing",
+    "Upscaler",
+    "UpscalingMode",
     "TextureQuality",
     "AmbientOcclusion",
     "ReflectionQuality",
@@ -1724,6 +1729,7 @@ pub const ALL_GRAPHICS_SETTINGS: [&str; 32] = [
     "LensFlare",
     "ShadowDistance",
     "RenderScale",
+    "UpscaleSharpness",
     "TextureBudget",
     "RayTracingDistance",
 ];
@@ -1830,6 +1836,15 @@ pub fn graphics_choices(setting: &str) -> &'static [&'static str] {
     match setting {
         "ShadowQuality" => &["Off", "Low", "Medium", "High", "Ultra", PRESET],
         "AntiAliasing" => &["Off", "FXAA", "MSAA2", "MSAA4", "TAA", PRESET],
+        "Upscaler" => &["Automatic", "FSR1", "Temporal", PRESET],
+        "UpscalingMode" => &[
+            "Native",
+            "Quality",
+            "Balanced",
+            "Performance",
+            "UltraPerformance",
+            PRESET,
+        ],
         "TextureQuality" => &["Quarter", "Half", "Full", PRESET],
         "AmbientOcclusion" | "DepthOfField" | "MotionBlur" => &["Off", "Low", "High", PRESET],
         "ReflectionQuality" | "CloudQuality" => &["Low", "Medium", "High", "Ultra", PRESET],
