@@ -215,6 +215,11 @@ pub enum Action {
     PutToolDown,
     /// Enter: the Anchor tool flips Anchored, the Angular tool extends.
     UseTool,
+    /// Ctrl+1 to 9: jump the Scene view to that teleport bookmark.
+    JumpToBookmark,
+    /// Ctrl+Shift+1 to 9: save the view as that bookmark. The editor reads
+    /// these by the key's place, as Shift changes the digit's character.
+    SaveBookmark,
 
     // Explorer.
     ExplorerMove,
@@ -398,6 +403,8 @@ impl Action {
         all.extend([
             PutToolDown,
             UseTool,
+            JumpToBookmark,
+            SaveBookmark,
             ExplorerMove,
             ExplorerExtend,
             ExplorerClose,
@@ -556,6 +563,8 @@ impl Action {
                 | Nudge
                 | NudgeTen
                 | SelectMode
+                | JumpToBookmark
+                | SaveBookmark
                 | LockAxis
                 | LockUvAxis
                 | ProportionalRadius
@@ -611,6 +620,21 @@ impl Action {
             Tool(tool) => tool_keys(tool),
             PutToolDown => keys![NONE Escape],
             UseTool => keys![NONE Enter],
+            JumpToBookmark => keys![
+                CMD Num1, CMD Num2, CMD Num3, CMD Num4, CMD Num5, CMD Num6, CMD Num7, CMD Num8,
+                CMD Num9,
+            ],
+            SaveBookmark => keys![
+                CMD_SHIFT Num1,
+                CMD_SHIFT Num2,
+                CMD_SHIFT Num3,
+                CMD_SHIFT Num4,
+                CMD_SHIFT Num5,
+                CMD_SHIFT Num6,
+                CMD_SHIFT Num7,
+                CMD_SHIFT Num8,
+                CMD_SHIFT Num9,
+            ],
 
             ExplorerMove => keys![NONE ArrowUp, NONE ArrowDown],
             ExplorerExtend => keys![
@@ -764,9 +788,8 @@ impl Action {
         match self {
             Save | Settings | Search | Palette | QuickOpen | FindInScripts | Play | Run | Stop
             | StepOver | StepInto | StepOut | DevConsole => Context::Everywhere,
-            Undo | Redo | Duplicate | Rename | Delete | Tool(_) | PutToolDown | UseTool => {
-                Context::Scene
-            }
+            Undo | Redo | Duplicate | Rename | Delete | Tool(_) | PutToolDown | UseTool
+            | JumpToBookmark | SaveBookmark => Context::Scene,
             ExplorerMove | ExplorerExtend | ExplorerClose | ExplorerOpen | ExplorerEnds
             | ExplorerRename => Context::Explorer,
             LookAround | Fly | FlySlower | Pan | Orbit | FlySpeed => Context::Camera,
@@ -827,6 +850,8 @@ impl Action {
             Tool(tool) => return format!("{} tool", tool.label()),
             PutToolDown => "Back to Select, or put the Constraint tool down",
             UseTool => "Anchor tool: flip Anchored. Angular tool: extend",
+            JumpToBookmark => "Jump the view to bookmark 1 to 9",
+            SaveBookmark => "Save the view as bookmark 1 to 9",
             ExplorerMove => "Move the selection",
             ExplorerExtend => "Extend the selection",
             ExplorerClose => "Close, or go to the parent",

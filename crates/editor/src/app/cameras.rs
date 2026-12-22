@@ -1,5 +1,6 @@
 //! Camera viewpoints in the editor: Look through (the Scene view becomes
-//! the Camera, and flying it moves the Camera, as Unreal's piloting does)
+//! the Camera, and flying it moves the Camera, as Unreal's piloting does,
+//! then Confirm keeps the new placement and Cancel puts the Camera back)
 //! and Move to view (the Camera jumps to where the Scene view looks from).
 //! The viewport draws Cameras as icons with their frustum
 //! (`viewport/overlays.rs`), and they move and turn with the usual handles
@@ -17,6 +18,12 @@ pub(crate) struct LookThrough {
     shot: Shot,
     /// Where the Scene view was then, as `Viewport::camera_view` says.
     view: (Vector3, Vector3),
+    /// The Camera's shot when looking through it began, which Cancel puts
+    /// back.
+    start: Shot,
+    /// Where the Scene view was before it looked through the Camera, where
+    /// Cancel takes it back to.
+    before: (Vector3, Vector3),
     /// The view moved last frame, so the Camera's move is one undo step
     /// until it stops.
     moving: bool,
@@ -119,6 +126,16 @@ impl EditorApp {
         let Some(shot) = Shot::of(&self.world, id) else {
             return;
         };
+        // From another Camera: that one keeps where it was put, and Cancel
+        // still takes the view back to where it was before either.
+        let before = match &self.look_through {
+            Some(look) if look.id == id => return,
+            Some(look) => look.before,
+            None => self.viewport.camera_view(),
+        };
+        if self.look_through.is_some() {
+            self.stop_looking_through();
+        }
         self.viewport
             .set_camera_view(shot.position, shot.orientation);
         self.viewport
@@ -127,8 +144,97 @@ impl EditorApp {
             id,
             shot,
             view: self.viewport.camera_view(),
+            start: shot,
+            before,
             moving: false,
         });
+    }
+
+    /// Confirm: the Camera keeps where it was put while looking through
+    /// it, and the Scene view stays there with its own lens.
+    pub(crate) fn confirm_look_through(&mut self) {
+        self.stop_looking_through();
+    }
+
+    /// Cancel: the Camera goes back to where it was (and its field of
+    /// view) when looking through it began, as one undo step if it moved,
+    /// and the Scene view back to where it was before.
+    pub(crate) fn cancel_look_through(&mut self) {
+        let Some(look) = self.look_through.clone() else {
+            return;
+        };
+        self.stop_looking_through();
+        if let Some(now) = Shot::of(&self.world, look.id).filter(|now| *now != look.start) {
+            let name = self
+                .world
+                .get(look.id)
+                .map_or("Camera", |i| i.name())
+                .to_owned();
+            let start = look.start;
+            let mut edits = vec![
+                Edit::Property("Position", Value::Vector3(start.position)),
+                Edit::Property("Orientation", Value::Vector3(start.orientation)),
+            ];
+            // Only a lens that changed is put back, so an untouched
+            // FieldOfView keeps its exact number.
+            if now.field_of_view != start.field_of_view {
+                edits.push(Edit::Property(
+                    "FieldOfView",
+                    Value::Number(f64::from(start.field_of_view)),
+                ));
+            }
+            self.history.seal();
+            self.change(
+                look.id,
+                Field::Property("Position"),
+                format!("Put {name} back"),
+                edits,
+            );
+            self.history.seal();
+        }
+        let (position, orientation) = look.before;
+        self.viewport.set_camera_view(position, orientation);
+    }
+
+    /// Sets the field of view of the Camera looked through, from the bar
+    /// over the Scene view; a drag is one undo step.
+    pub(in crate::app) fn set_looked_through_field_of_view(
+        &mut self,
+        id: InstanceId,
+        degrees: f32,
+    ) {
+        let name = self.world.get(id).map_or("Camera", |i| i.name()).to_owned();
+        self.change(
+            id,
+            Field::Property("FieldOfView"),
+            format!("Change {name}'s field of view"),
+            vec![Edit::Property(
+                "FieldOfView",
+                Value::Number(f64::from(degrees.clamp(1.0, 120.0))),
+            )],
+        );
+    }
+
+    /// Enter confirms and Escape cancels while the Scene view looks
+    /// through a Camera, as in a dialog, unless text is being typed or a
+    /// menu is open (Escape closes it first). Run before the scene's
+    /// shortcuts, so the Anchor tool and the Explorer don't take Enter.
+    pub(in crate::app) fn look_through_keys(&mut self, ctx: &egui::Context, typing: bool) {
+        if self.look_through.is_none() || typing || self.playing() || egui::Popup::is_any_open(ctx)
+        {
+            return;
+        }
+        let (confirm, cancel) = ctx.input_mut(|input| {
+            (
+                input.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
+                input.consume_key(egui::Modifiers::NONE, egui::Key::Escape),
+            )
+        });
+        if confirm {
+            self.confirm_look_through();
+        } else if cancel {
+            self.cancel_look_through();
+        }
     }
 
     /// Stops looking through a Camera. The Scene view stays where it is,
@@ -229,36 +335,123 @@ impl EditorApp {
         }
     }
 
-    /// The strip over the Scene view while it looks through a Camera: its
-    /// name and a Stop button.
+    /// The bar over the Scene view while it looks through a Camera: its
+    /// name, how to adjust it, its field of view, Confirm and Cancel. With
+    /// one Camera selected and none looked through, a smaller bar offers
+    /// Look through and Move to view, so they're found where the Camera is.
     pub(in crate::app) fn look_through_banner(&mut self, ctx: &egui::Context, rect: egui::Rect) {
+        let top =
+            rect.top() + super::viewport_bar::top_inset(self.viewport_bar, rect.width()) + 6.0;
+        let area = |ctx: &egui::Context, add: &mut dyn FnMut(&mut egui::Ui)| {
+            egui::Area::new(egui::Id::new("look through banner"))
+                .order(egui::Order::Foreground)
+                .pivot(egui::Align2::CENTER_TOP)
+                .fixed_pos(egui::pos2(rect.center().x, top))
+                .constrain_to(rect)
+                .show(ctx, |ui| {
+                    egui::Frame::popup(ui.style()).show(ui, |ui| {
+                        ui.horizontal(|ui| add(ui));
+                    });
+                });
+        };
         let Some(id) = self.looking_through() else {
+            let Some(id) = self.selected_camera() else {
+                return;
+            };
+            let name = self.world.get(id).map_or("Camera", |i| i.name()).to_owned();
+            let mut action = None;
+            area(ctx, &mut |ui| {
+                ui.label(theme::with_icon(icons::VIDEO_CAMERA, &name));
+                if ui
+                    .small_button(theme::with_icon(icons::EYE, "Look through"))
+                    .on_hover_text(
+                        "See the Scene view through this Camera and adjust it from there; \
+                         Confirm keeps the new placement, Cancel puts it back",
+                    )
+                    .clicked()
+                {
+                    action = Some(CameraAction::LookThrough);
+                }
+                if ui
+                    .small_button(theme::with_icon(icons::CROSSHAIR, "Move to view"))
+                    .on_hover_text("Put the Camera where the Scene view is, looking the same way")
+                    .clicked()
+                {
+                    action = Some(CameraAction::MoveToView);
+                }
+            });
+            if let Some(action) = action {
+                self.camera_action(id, action);
+            }
             return;
         };
         let name = self.world.get(id).map_or("Camera", |i| i.name()).to_owned();
-        let top =
-            rect.top() + super::viewport_bar::top_inset(self.viewport_bar, rect.width()) + 6.0;
-        let mut stop = false;
-        egui::Area::new(egui::Id::new("look through banner"))
-            .order(egui::Order::Foreground)
-            .pivot(egui::Align2::CENTER_TOP)
-            .fixed_pos(egui::pos2(rect.center().x, top))
-            .show(ctx, |ui| {
-                egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(theme::with_icon(
-                            icons::VIDEO_CAMERA,
-                            &format!("Looking through {name}"),
-                        ));
-                        stop = ui
-                            .small_button(theme::with_icon(icons::X, "Stop"))
-                            .on_hover_text("Stop looking through it (the view stays here)")
-                            .clicked();
-                    });
-                });
+        let palette = theme::palette(ctx);
+        let mut field_of_view = Shot::of(&self.world, id)
+            .map_or(axcenity_script::DEFAULT_FIELD_OF_VIEW, |shot| {
+                shot.field_of_view
             });
-        if stop {
-            self.stop_looking_through();
+        let (mut confirm, mut cancel, mut lens, mut seal) = (false, false, None, false);
+        area(ctx, &mut |ui| {
+            ui.label(theme::with_icon(
+                icons::VIDEO_CAMERA,
+                &format!("Looking through {name}"),
+            ));
+            ui.label(
+                egui::RichText::new("Right-drag to look, WASD to move")
+                    .size(theme::type_scale::SMALL)
+                    .color(palette.text_secondary),
+            );
+            let drag = ui
+                .add(
+                    egui::DragValue::new(&mut field_of_view)
+                        .range(1.0..=120.0)
+                        .speed(0.25)
+                        .max_decimals(1)
+                        .prefix("FOV ")
+                        .suffix("°"),
+                )
+                .on_hover_text("The Camera's field of view, in degrees from top to bottom");
+            if drag.changed() {
+                lens = Some(field_of_view);
+            }
+            seal = drag.drag_stopped() || drag.lost_focus();
+            confirm = ui
+                .small_button(theme::with_icon(icons::CHECK, "Confirm"))
+                .on_hover_text("Keep the Camera where it is now (Enter)")
+                .clicked();
+            cancel = ui
+                .small_button(theme::with_icon(icons::ARROW_COUNTER_CLOCKWISE, "Cancel"))
+                .on_hover_text(
+                    "Put the Camera back where it was before you looked through it, and the \
+                     view back where you were (Escape)",
+                )
+                .clicked();
+        });
+        if let Some(degrees) = lens
+            && Shot::of(&self.world, id).is_some_and(|shot| shot.field_of_view != degrees)
+        {
+            self.set_looked_through_field_of_view(id, degrees);
         }
+        if seal {
+            self.history.seal();
+        }
+        if confirm {
+            self.confirm_look_through();
+        } else if cancel {
+            self.cancel_look_through();
+        }
+    }
+
+    /// The selected Camera, when it's the only thing selected, outside Play.
+    fn selected_camera(&self) -> Option<InstanceId> {
+        if self.playing() || self.selection.len() > 1 {
+            return None;
+        }
+        self.selected.filter(|&id| {
+            self.world
+                .get(id)
+                .is_some_and(|i| i.class() == ClassName::Camera)
+        })
     }
 }

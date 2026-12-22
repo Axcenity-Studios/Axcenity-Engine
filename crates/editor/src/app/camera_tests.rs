@@ -381,3 +381,84 @@ fn move_to_view_puts_a_camera_where_the_scene_view_is_in_one_undo_step() {
     assert_eq!(vector(&app, camera, "Position"), before);
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// Flies the Scene view, looking through a Camera, to `position` for one
+/// frame, as `chrome/panes.rs` runs it.
+fn fly(app: &mut EditorApp, position: Vector3, orientation: Vector3) {
+    app.look_through_before_drawing();
+    app.viewport.set_camera_view(position, orientation);
+    app.look_through_after_drawing();
+    app.look_through_before_drawing();
+    app.look_through_after_drawing();
+}
+
+#[test]
+fn looking_through_a_camera_can_be_confirmed_or_cancelled_with_enter_and_escape() {
+    use super::tests::press;
+    use eframe::egui::{Key, Modifiers};
+
+    let folder = copy_of_example("camera", "camera-confirm-cancel");
+    let mut app = EditorApp::new(Some(&folder));
+    let start = Vector3::new(4.0, 6.0, 8.0);
+    app.viewport
+        .look_at(Vec3::new(4.0, 6.0, 8.0), Vec3::new(4.0, 6.0, 0.0));
+    let camera = inserted(&mut app, Insertable::Camera, None);
+    app.history.seal();
+    let turned = vector(&app, camera, "Orientation");
+    let editing_from = Vector3::new(40.0, 40.0, 40.0);
+    app.viewport
+        .set_camera_view(editing_from, Vector3::new(-30.0, 45.0, 0.0));
+
+    // Cancel (Escape) puts the Camera back, lens too, as one undo step,
+    // and the view back where it was before looking through.
+    app.look_through(camera);
+    fly(
+        &mut app,
+        Vector3::new(9.0, 6.0, 8.0),
+        Vector3::new(-5.0, 10.0, 0.0),
+    );
+    app.set_looked_through_field_of_view(camera, 35.0);
+    app.history.seal();
+    assert_eq!(
+        vector(&app, camera, "Position"),
+        Vector3::new(9.0, 6.0, 8.0)
+    );
+    let steps = app.history.undo_labels().len();
+    press(&mut app, Modifiers::NONE, Key::Escape);
+    assert_eq!(app.looking_through(), None);
+    assert_eq!(vector(&app, camera, "Position"), start);
+    assert_eq!(vector(&app, camera, "Orientation"), turned);
+    assert_eq!(
+        property(&app, camera, "FieldOfView"),
+        Value::Number(f64::from(axcenity_script::DEFAULT_FIELD_OF_VIEW))
+    );
+    assert_eq!(app.history.undo_labels().len(), steps + 1);
+    assert_eq!(app.history.undo_label(), Some("Put Camera back"));
+    assert_eq!(app.viewport.camera_view().0, editing_from);
+    // The Escape didn't also go on to other uses.
+    assert_eq!(app.tool, crate::gizmo::Tool::Select);
+
+    // Confirm (Enter) keeps the new placement; the view stays there.
+    app.look_through(camera);
+    fly(
+        &mut app,
+        Vector3::new(2.0, 6.0, 8.0),
+        Vector3::new(0.0, 30.0, 0.0),
+    );
+    press(&mut app, Modifiers::NONE, Key::Enter);
+    assert_eq!(app.looking_through(), None);
+    assert_eq!(
+        vector(&app, camera, "Position"),
+        Vector3::new(2.0, 6.0, 8.0)
+    );
+    assert_eq!(app.viewport.camera_view().0, Vector3::new(2.0, 6.0, 8.0));
+    assert_eq!(app.history.undo_label(), Some("Move Camera"));
+
+    // Cancelling with nothing moved adds no undo step.
+    let steps = app.history.undo_labels().len();
+    app.look_through(camera);
+    app.cancel_look_through();
+    assert_eq!(app.history.undo_labels().len(), steps);
+    assert_eq!(app.viewport.camera_view().0, Vector3::new(2.0, 6.0, 8.0));
+    let _ = std::fs::remove_dir_all(&folder);
+}
