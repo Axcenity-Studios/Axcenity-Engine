@@ -56,6 +56,7 @@ pub mod files;
 pub mod ik;
 mod ik_control;
 pub mod inertialize;
+mod measure;
 mod lip_sync;
 mod live_identity;
 pub mod motion_db;
@@ -77,6 +78,9 @@ pub use animators::{
 };
 pub use blend_space::{blend_space_weights, triangulate};
 pub use body_shape::{BODY_SLIDERS, BodyShape};
+pub use measure::{
+    Measures, centimetres, feet_and_inches, height_for, measure as measure_body, parse_length,
+};
 pub use bones::{
     bone_from_numbers, bone_numbers, bone_paths, convert_to_keys, convert_to_keys_with, find_bone,
     pose_bones, take_bones,
