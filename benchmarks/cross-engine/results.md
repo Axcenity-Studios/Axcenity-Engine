@@ -1,5 +1,34 @@
 # XB10k results
 
+## Four engines on Linux, 2026-12-22
+
+[`run-all.sh`](run-all.sh) with `MUTTER=1` on the owner's desktop under Fedora 45 (Ryzen 9 9950X3D with the CPU governor `performance`, Radeon RX 9070 XT on RADV with Mesa 26.3.2, kernel 7.3.9): three runs per engine, the engines one after another, each pinned to CPUs 0-7 and 16-23 (the V-cache cores) on its own headless mutter whose virtual monitor made the picture exactly 1920 × 1080, vsync off, nothing else running. Every run printed `XB10K_CHECK count=10000 sum=98894.50` and ran at a fixed sixtieth of a second a frame. s&box and Roblox have no Linux build and aren't in it.
+
+| Engine | Renderer | Runs | Median frame (ms) | FPS | p95 (ms) | Worst (ms) | Fixed step |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Unity 6000.6.10f1 (URP, Mono) | UniversalRenderPipelineAsset Vulkan | 3 | 3.48 | 287 | 3.90 | 6.7 | yes |
+| Axcenity main fad0bd3a4 | wgpu (player), Vulkan | 3 | 3.96 | 252 | 4.42 | 6.3 | yes |
+| Unreal 5.9.0 preview 2, Shipping, "simple" (no Lumen, shadow maps, TAA) | Vulkan gi=0 vsm=0 aa=2 | 3 | 6.01 | 166 | 6.72 | 8.2 | yes |
+| Unreal 5.9.0 preview 2, Shipping, defaults (Lumen, virtual shadow maps, TSR) | Vulkan gi=1 vsm=1 aa=4 | 3 | 6.13 | 163 | 6.66 | 7.6 | yes |
+| Godot 4.8-stable (official), release export | forward_plus, Vulkan | 3 | 9.65 | 104 | 10.74 | 11.6 | yes |
+
+Each run's median frame (ms), then the scene build and the first frame after it:
+
+| Engine | Run 1 | Run 2 | Run 3 | Build (ms) | First frame (ms) |
+| --- | --- | --- | --- | --- | --- |
+| Unity | 3.50 | 3.48 | 3.48 | 81-82 | 506-507 |
+| Axcenity | 3.97 | 4.00 | 3.94 | (in launch: 0.49-0.52 s to the first frame) | 62-75 |
+| Unreal simple | 6.01 | 6.01 | 5.99 | 192-195 | 23 |
+| Unreal defaults | 6.14 | 6.10 | 6.13 | 189-191 | 23 |
+| Godot | 9.67 | 9.65 | 9.65 | 61-63 | 6 |
+
+- Unity is 1.14 times faster than Axcenity here (Windows, 2026-11-11: 2.15 times, before the physics and planning work); Axcenity is 1.52 times faster than Unreal's simple profile and 2.44 times faster than Godot.
+- Unreal's Shipping build ignores `-benchmark -fps=60` and `-dpcvars`, so the game sets fixed game time and the simple profile's variables itself (`-xb10k-cvars`); both profiles came out within 2% of each other in this small, physics-heavy scene.
+- Godot's window is in mailbox mode (uncapped): its Wayland window here has no vsync-off mode ([godot/README.md](godot/README.md)).
+- Logs: `logs/linux/` beside this file (not in git); `python3 collect.py logs/linux/*.log` prints the table.
+
+## Earlier: Windows, 2026-11-11
+
 Measured 2026-11-11 (01:50 UTC) with [`run-all.ps1`](run-all.ps1): three runs per engine, each pinned to CPUs 0-15 (`start "" /affinity FFFF`), nothing else building or benchmarking. Each run's log is in [`logs/`](logs); `python collect.py logs/*.log` makes the table. Lower is better.
 
 | Engine | Renderer | Runs | Median frame (ms) | FPS | p95 (ms) | Worst (ms) | Fixed step |
