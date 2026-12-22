@@ -1831,15 +1831,21 @@ impl ScenePipeline {
         let ui = self.prepare_ui(&list.ui, &list.fonts, viewport_size)?;
         let (sprite_draws, sprites_culled, emitter_textures) = {
             let textures = &self.textures;
+            let scene_depth = self
+                .frame_targets
+                .occlusion
+                .as_ref()
+                .map(|targets| &targets.depth_view);
             self.sprites.prepare(
-                &self.device,
-                &self.queue,
+                (&self.device, &self.queue),
                 list,
                 (
                     drawn_view_proj,
+                    glam::Mat4::from_cols_array_2d(&frame_uniform.inv_view_proj),
                     frame_uniform.fog,
                     super::sprites::scene_light(list, self.environment.light_from_above()),
                 ),
+                (self.frame_targets.size, scene_depth),
                 &camera_view,
                 |key| {
                     textures
