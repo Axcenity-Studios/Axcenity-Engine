@@ -2470,6 +2470,10 @@ impl EditorApp {
             // show the new selection there.
             ctx.request_repaint();
         }
+        if let Some(boxed) = output.boxed.take() {
+            self.select_boxed(boxed);
+            ctx.request_repaint();
+        }
         if let Some(pointer) = output.terrain.take() {
             if self.scatter_brushing() {
                 self.scatter_pointer(pointer);
