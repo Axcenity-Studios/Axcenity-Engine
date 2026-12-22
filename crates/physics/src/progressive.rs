@@ -227,7 +227,23 @@ impl Progressive {
                 .iter()
                 .zip(&supports)
                 .all(|(piece, &support)| !support || !holders.hold(piece, MAKER_REACH, &own));
-            if on_nothing {
+            // And so is one whose maker's supports are partly over
+            // nothing while others touch anchored parts: its pieces were
+            // cut where it rested on nothing, and it was laid on them
+            // after. Until 2026-12-22 its supports over nothing held for
+            // good: the showcase's Desert shed roof, cut while 0.1 over
+            // its walls and then laid flush on them, hung in nine pieces
+            // after its walls were blown out, held by the two in its
+            // middle.
+            let laid_after = boxes
+                .iter()
+                .zip(&supports)
+                .any(|(piece, &support)| support && !holders.hold(piece, TOUCH, &own))
+                && boxes
+                    .iter()
+                    .zip(&supports)
+                    .any(|(piece, &support)| support && holders.hold(piece, TOUCH, &own));
+            if on_nothing || laid_after {
                 let resting: Vec<bool> = boxes
                     .iter()
                     .map(|piece| holders.hold_from_below(piece, TOUCH, &own))

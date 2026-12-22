@@ -13,6 +13,7 @@
 //! what a server would change under it or why it would refuse it, and a
 //! server's export opens like an evidence file, with its bans.
 
+use axcenity_locale::{tr, tr_key};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -297,8 +298,10 @@ impl EditorApp {
         page_title(
             ui,
             SettingsPage::Security.label(),
-            "Axcenity Shield: how the game's server checks players and what it does about \
+            tr(
+                "Axcenity Shield: how the game's server checks players and what it does about \
              cheating. Saved in shield.json; a host reads it when the game starts.",
+            ),
         );
         let editing = !self.playing();
         let session = self.play.as_ref().map(|play| {
@@ -319,7 +322,7 @@ impl EditorApp {
             }
         });
         let Some(project) = &mut self.project else {
-            ui.weak("Open a project to change its security.");
+            ui.weak(tr("Open a project to change its security."));
             return;
         };
         let palette = theme::palette(ui.ctx());
@@ -328,7 +331,7 @@ impl EditorApp {
         if !editing {
             ui.colored_label(
                 palette.warning,
-                "Play is running with the policy it started with: stop Play to change it.",
+                tr("Play is running with the policy it started with: stop Play to change it."),
             );
             ui.add_space(space::S);
         }
@@ -340,17 +343,17 @@ impl EditorApp {
                 .stroke(egui::Stroke::new(1.0, palette.warning))
                 .show(ui, |ui| {
                     ui.label(
-                        egui::RichText::new("This change weakens the game's protection:")
+                        egui::RichText::new(tr("This change weakens the game's protection:"))
                             .color(palette.warning),
                     );
                     for line in &pending.lost {
                         ui.label(format!("• {line}"));
                     }
                     ui.horizontal_wrapped(|ui| {
-                        if ui.button("Save anyway").clicked() {
+                        if ui.button(tr("Save anyway")).clicked() {
                             decided = Some(true);
                         }
-                        if ui.button("Cancel").clicked() {
+                        if ui.button(tr("Cancel")).clicked() {
                             decided = Some(false);
                         }
                     });
@@ -371,10 +374,12 @@ impl EditorApp {
                 ui.colored_label(palette.error, error);
                 small(
                     ui,
-                    "Hosts refuse to start with a policy that doesn't read. Fix the file, and \
+                    tr(
+                        "Hosts refuse to start with a policy that doesn't read. Fix the file, and \
                      this page reads it again.",
+                    ),
                 );
-                if ui.button("Show shield.json").clicked()
+                if ui.button(tr("Show shield.json")).clicked()
                     && let Err(error) = crate::asset_inventory::open_folder(&state.folder)
                 {
                     state.problem = Some(format!("couldn't open the folder: {error}"));
@@ -394,16 +399,16 @@ impl EditorApp {
             state.propose(change);
         }
         ui.add_space(space::S);
-        section(ui, "Signed builds");
+        section(ui, tr_key("Signed builds"));
         let folder = state.folder.clone();
         ui.add_enabled_ui(editing, |ui| self.signed_builds(ui, &folder));
         ui.add_space(space::S);
-        section(ui, "Rule bundles");
+        section(ui, tr_key("Rule bundles"));
         if let Some(project) = &mut self.project {
             bundle_view(ui, &mut project.security);
         }
         ui.add_space(space::S);
-        section(ui, "Evidence and bans");
+        section(ui, tr_key("Evidence and bans"));
         let Some(project) = &mut self.project else {
             return;
         };
@@ -414,10 +419,12 @@ impl EditorApp {
     fn signed_builds(&mut self, ui: &mut egui::Ui, folder: &Path) {
         small(
             ui,
-            "A signed build carries this computer's developer key's signature of its scripts \
+            tr(
+                "A signed build carries this computer's developer key's signature of its scripts \
              and data. A server started with --require-signed-by serves only games your key \
              signed, and players are told when a signed game's files were changed. The key \
              stays in your saves folder, never in the project.",
+            ),
         );
         let profiles = match axcenity_project::BuildProfiles::read(folder) {
             Ok(profiles) => profiles,
@@ -460,7 +467,7 @@ fn policy_sections(
 ) -> Option<Change> {
     let policy = draft.policy();
     let mut change = None;
-    section(ui, "Profile");
+    section(ui, tr_key("Profile"));
     let mut profile = policy.profile;
     let combo = egui::ComboBox::from_id_salt("shield profile")
         .selected_text(profile.name())
@@ -471,7 +478,9 @@ fn policy_sections(
             }
         })
         .response
-        .tip("Where the policy starts. Your own settings below win over the profile's.");
+        .tip(tr(
+            "Where the policy starts. Your own settings below win over the profile's.",
+        ));
     found(ui, &combo, "Profile");
     if profile != policy.profile {
         change = Some(Change::Profile(profile));
@@ -487,8 +496,10 @@ fn policy_sections(
             ),
         );
         if ui
-            .button("Use the profile's settings")
-            .tip("Forget your own settings, so the profile's apply. Asks first if that's weaker.")
+            .button(tr("Use the profile's settings"))
+            .tip(tr(
+                "Forget your own settings, so the profile's apply. Asks first if that's weaker.",
+            ))
             .clicked()
         {
             *use_profile = true;
@@ -496,7 +507,7 @@ fn policy_sections(
     }
 
     ui.add_space(space::S);
-    section(ui, "Joining");
+    section(ui, tr_key("Joining"));
     let requirements = policy.requirements;
     let toggle = |ui: &mut egui::Ui, on: bool, label: &str, tip: &str| {
         let mut on = on;
@@ -506,31 +517,33 @@ fn policy_sections(
     if let Some(on) = toggle(
         ui,
         requirements.secure_connections,
-        "Refuse unsecured joins from outside the local network",
-        "Players from the internet must join through Steam or the secured token port.",
+        tr("Refuse unsecured joins from outside the local network"),
+        tr("Players from the internet must join through Steam or the secured token port."),
     ) {
         change = Some(Change::SecureConnections(on));
     }
     if let Some(on) = toggle(
         ui,
         requirements.verified_identity,
-        "Refuse players whose identity nothing proved",
-        "Only players Steam or a join key proved get in: bans then hold.",
+        tr("Refuse players whose identity nothing proved"),
+        tr("Only players Steam or a join key proved get in: bans then hold."),
     ) {
         change = Some(Change::VerifiedIdentity(on));
     }
     if let Some(on) = toggle(
         ui,
         requirements.server_moved_characters,
-        "Move characters on the server",
-        "The game must set Players.CharacterAuthority to \"Server\"; a host refuses to start \
+        tr("Move characters on the server"),
+        tr(
+            "The game must set Players.CharacterAuthority to \"Server\"; a host refuses to start \
          otherwise.",
+        ),
     ) {
         change = Some(Change::ServerMovedCharacters(on));
     }
     // The combo on a line of its own: a label and a combo side by side
     // don't fit a narrow column.
-    let label = ui.label("Players whose game content differs:");
+    let label = ui.label(tr("Players whose game content differs:"));
     found(ui, &label, "Game content");
     {
         let mut check = requirements.matching_content;
@@ -546,31 +559,33 @@ fn policy_sections(
                 }
             })
             .response
-            .tip(
+            .tip(tr(
                 "Each player's device sends a hash of the game's scripts and data. Noted, it's \
                  kept as evidence; refused, the player is told why.",
-            );
+            ));
         if check != requirements.matching_content {
             change = Some(Change::MatchingContent(check));
         }
     }
 
     ui.add_space(space::S);
-    section(ui, "Enforcement");
+    section(ui, tr_key("Enforcement"));
     let enforcement = &policy.enforcement;
     let mut dry_run = enforcement.dry_run;
     if ui
         .checkbox(
             &mut dry_run,
-            "Dry run: record what Shield would do, and do nothing",
+            tr("Dry run: record what Shield would do, and do nothing"),
         )
-        .tip("For trying a new ladder on real players: every action is kept as evidence only.")
+        .tip(tr(
+            "For trying a new ladder on real players: every action is kept as evidence only.",
+        ))
         .changed()
     {
         change = Some(Change::DryRun(dry_run));
     }
     ui.horizontal_wrapped(|ui| {
-        ui.label("Kick after");
+        ui.label(tr("Kick after"));
         let (_, flags) = held_number(
             ui,
             &mut state.held,
@@ -582,7 +597,7 @@ fn policy_sections(
         if let Some(flags) = flags {
             change = Some(Change::KickAfterFlags(flags as u32));
         }
-        ui.label("flags in");
+        ui.label(tr("flags in"));
         let (_, window) = held_number(
             ui,
             &mut state.held,
@@ -596,9 +611,9 @@ fn policy_sections(
         }
     })
     .response
-    .tip("0 flags never kicks; Scripts still hear every flag.");
+    .tip(tr("0 flags never kicks; Scripts still hear every flag."));
     ui.horizontal_wrapped(|ui| {
-        ui.label("Most actions a minute");
+        ui.label(tr("Most actions a minute"));
         let (response, most) = held_number(
             ui,
             &mut state.held,
@@ -607,23 +622,27 @@ fn policy_sections(
             0.0..=10_000.0,
             "",
         );
-        response.tip(
+        response.tip(tr(
             "For every player together: past it, Shield stops acting and says so, so a \
              broken rule can't empty a server. 0 has no cap.",
-        );
+        ));
         if let Some(most) = most {
             change = Some(Change::MostActionsPerMinute(most as u32));
         }
     });
-    let ladder = ui.label("Steps, each taken once a window when reached:");
+    let ladder = ui.label(tr("Steps, each taken once a window when reached:"));
     found(ui, &ladder, "Enforcement steps");
     if enforcement.steps.is_empty() {
-        small(ui, "None: only the kick above.");
+        small(ui, tr("None: only the kick above."));
     }
     let mut remove = None;
     for (i, step) in enforcement.steps.iter().enumerate() {
         ui.horizontal_wrapped(|ui| {
-            if ui.small_button(icons::X).tip("Remove this step").clicked() {
+            if ui
+                .small_button(icons::X)
+                .tip(tr("Remove this step"))
+                .clicked()
+            {
                 remove = Some(i);
             }
             ui.label(shield::step_in_words(step));
@@ -641,13 +660,15 @@ fn policy_sections(
     }
 
     ui.add_space(space::S);
-    section(ui, "Network events");
+    section(ui, tr_key("Network events"));
     small(
         ui,
-        "What the game's own client sends with each NetworkEvent and NetworkFunction, by its \
+        tr(
+            "What the game's own client sends with each NetworkEvent and NetworkFunction, by its \
          full name, and how often. Kinds: any, boolean, number, string, vector3, instance, \
          table, enumitem; ? lets one be nil. Limits such as a number's range stay in \
          shield.json. An event not listed is accepted as before Shield.",
+        ),
     );
     for (name, schema) in &policy.events {
         if let Some(next) = event_row(ui, state, name, schema) {
@@ -667,7 +688,7 @@ fn policy_sections(
         );
         let name = state.new_event.trim().to_owned();
         if ui
-            .add_enabled(!name.is_empty(), egui::Button::new("Add event"))
+            .add_enabled(!name.is_empty(), egui::Button::new(tr("Add event")))
             .clicked()
         {
             match shield::args_from_words(&state.new_event_args, &[]) {
@@ -688,12 +709,14 @@ fn policy_sections(
     });
 
     ui.add_space(space::S);
-    section(ui, "Currencies");
+    section(ui, tr_key("Currencies"));
     small(
         ui,
-        "A Player attribute, or a Value in the Player's scoreboard folder, by name: how fast \
+        tr(
+            "A Player attribute, or a Value in the Player's scoreboard folder, by name: how fast \
          it may grow a minute and the most it may be. Scripts give more with \
          ShieldService:AllowGain.",
+        ),
     );
     for (name, limits) in &policy.ledger.currencies {
         if let Some(next) = currency_row(ui, &mut state.held, name, limits) {
@@ -706,13 +729,13 @@ fn policy_sections(
                 .desired_width(110.0)
                 .hint_text("Gold"),
         );
-        ui.label("a minute");
+        ui.label(tr("a minute"));
         let mut rate = state.new_currency_limits.max_gain_per_minute.unwrap_or(0.0);
         ui.add(egui::DragValue::new(&mut rate).range(0.0..=1e12));
         state.new_currency_limits.max_gain_per_minute = (rate > 0.0).then_some(rate);
         let name = state.new_currency.trim().to_owned();
         if ui
-            .add_enabled(!name.is_empty(), egui::Button::new("Add currency"))
+            .add_enabled(!name.is_empty(), egui::Button::new(tr("Add currency")))
             .clicked()
         {
             change = Some(Change::Currency {
@@ -723,18 +746,18 @@ fn policy_sections(
         }
     });
     ui.horizontal_wrapped(|ui| {
-        let label = ui.label("Item ID attribute");
+        let label = ui.label(tr("Item ID attribute"));
         found(ui, &label, "Item ID attribute");
         let field = ui
             .add(
                 egui::TextEdit::singleline(&mut state.item_id)
                     .desired_width(110.0)
-                    .hint_text("None"),
+                    .hint_text(tr("None")),
             )
-            .tip(
+            .tip(tr(
                 "The attribute that gives each item its own serial number: two items players \
                  hold with the same one are a copy.",
-            );
+            ));
         let typed = state.item_id.trim();
         let typed = (!typed.is_empty()).then(|| typed.to_owned());
         if field.lost_focus() && typed != policy.ledger.item_id_attribute {
@@ -763,7 +786,7 @@ fn step_form(ui: &mut egui::Ui, step: &mut Step) -> Option<Step> {
             });
         if step.action == Penalty::Ban {
             let mut for_good = step.days.is_none();
-            ui.checkbox(&mut for_good, "for good");
+            ui.checkbox(&mut for_good, tr("for good"));
             if for_good {
                 step.days = None;
             } else {
@@ -784,10 +807,10 @@ fn step_form(ui: &mut egui::Ui, step: &mut Step) -> Option<Step> {
             egui::ComboBox::from_id_salt("shield new step category")
                 .selected_text(format!("{category:?}").to_lowercase())
                 .show_ui(ui, |ui| {
-                    ui.selectable_value(category, Category::Movement, "movement");
-                    ui.selectable_value(category, Category::Network, "network");
+                    ui.selectable_value(category, Category::Movement, tr("movement"));
+                    ui.selectable_value(category, Category::Network, tr("network"));
                 });
-            ui.label("for");
+            ui.label(tr("for"));
             let seconds = step.seconds.get_or_insert(30.0);
             ui.add(
                 egui::DragValue::new(seconds)
@@ -799,17 +822,19 @@ fn step_form(ui: &mut egui::Ui, step: &mut Step) -> Option<Step> {
         step.seconds = None;
     }
     ui.horizontal_wrapped(|ui| {
-        ui.label("at");
+        ui.label(tr("at"));
         let mut flags = step.flags.unwrap_or(0);
         ui.add(egui::DragValue::new(&mut flags).range(0..=10_000))
-            .tip("Flags in the window; 0 doesn't count flags.");
+            .tip(tr("Flags in the window; 0 doesn't count flags."));
         step.flags = (flags > 0).then_some(flags);
-        ui.label("flags, score");
+        ui.label(tr("flags, score"));
         let mut score = step.score.unwrap_or(0.0);
         ui.add(egui::DragValue::new(&mut score).range(0.0..=1_000_000.0))
-            .tip("The risk score; 0 doesn't count it. With flags, both must be reached.");
+            .tip(tr(
+                "The risk score; 0 doesn't count it. With flags, both must be reached.",
+            ));
         step.score = (score > 0.0).then_some(score);
-        if ui.button("Add step").clicked() {
+        if ui.button(tr("Add step")).clicked() {
             added = Some(step.clone());
         }
     });
@@ -826,7 +851,7 @@ fn event_row(
     ui.horizontal_wrapped(|ui| {
         if ui
             .small_button(icons::X)
-            .tip("Stop checking this event")
+            .tip(tr("Stop checking this event"))
             .clicked()
         {
             change = Some(Change::Event {
@@ -843,9 +868,9 @@ fn event_row(
             .add(
                 egui::TextEdit::singleline(typed)
                     .desired_width(120.0)
-                    .hint_text("no arguments"),
+                    .hint_text(tr("no arguments")),
             )
-            .tip("Its arguments in order; more than these are refused.");
+            .tip(tr("Its arguments in order; more than these are refused."));
         if field.lost_focus() {
             match shield::args_from_words(typed, &schema.args) {
                 Ok(args) if args != schema.args => {
@@ -864,8 +889,8 @@ fn event_row(
         }
         let mut limited = schema.cooldown_seconds.is_some();
         let toggled = ui
-            .checkbox(&mut limited, "every")
-            .tip("At most once this often, on average.")
+            .checkbox(&mut limited, tr("every"))
+            .tip(tr("At most once this often, on average."))
             .changed();
         let saved = schema.cooldown_seconds.unwrap_or(1.0);
         let seconds = ui
@@ -909,7 +934,7 @@ fn currency_row(
     ui.horizontal_wrapped(|ui| {
         if ui
             .small_button(icons::X)
-            .tip("Stop checking this currency")
+            .tip(tr("Stop checking this currency"))
             .clicked()
         {
             change = Some(Change::Currency {
@@ -971,11 +996,13 @@ fn bundle_view(ui: &mut egui::Ui, state: &mut SecurityState) {
     let palette = theme::palette(ui.ctx());
     small(
         ui,
-        "A server can run under a signed rule bundle over this policy \
+        tr(
+            "A server can run under a signed rule bundle over this policy \
          (--shield-rules with --shield-rules-key). It may only tighten it: turn rules on, \
          flag sooner, refuse known-bad builds, revoke developer keys and bring bans.",
+        ),
     );
-    ui.label("Public key (minisign)");
+    ui.label(tr("Public key (minisign)"));
     ui.add(
         // Wrapped, so a key fits a narrow column.
         egui::TextEdit::multiline(&mut state.bundle_key)
@@ -983,9 +1010,9 @@ fn bundle_view(ui: &mut egui::Ui, state: &mut SecurityState) {
             .hint_text("RW…")
             .desired_width(ui.available_width()),
     );
-    let check = ui
-        .button("Check rule bundle…")
-        .tip("Reads a .shield-rules.json and its .minisig beside it. Nothing here is changed.");
+    let check = ui.button(tr("Check rule bundle…")).tip(tr(
+        "Reads a .shield-rules.json and its .minisig beside it. Nothing here is changed.",
+    ));
     if check.clicked()
         && let Some(path) = rfd::FileDialog::new()
             .set_title("Check a Shield rule bundle")
@@ -1003,7 +1030,10 @@ fn bundle_view(ui: &mut egui::Ui, state: &mut SecurityState) {
         (Err(error), _) => {
             ui.colored_label(palette.error, error);
         }
-        (Ok(_), None) => small(ui, "Fix shield.json first, to see what it would change."),
+        (Ok(_), None) => small(
+            ui,
+            tr("Fix shield.json first, to see what it would change."),
+        ),
         (Ok(bundle), Some(policy)) => {
             ui.label(format!(
                 "{} version {}, signed by this key.",
@@ -1011,14 +1041,14 @@ fn bundle_view(ui: &mut egui::Ui, state: &mut SecurityState) {
             ));
             let (changes, verdict) = bundle_words(bundle, policy);
             if changes.is_empty() {
-                small(ui, "It changes nothing here.");
+                small(ui, tr("It changes nothing here."));
             }
             for change in changes {
                 ui.label(format!("• It {change}"));
             }
             match verdict {
                 Ok(()) => {
-                    ui.colored_label(palette.success, "A server would take it.");
+                    ui.colored_label(palette.success, tr("A server would take it."));
                 }
                 Err(why) => {
                     ui.colored_label(
@@ -1046,7 +1076,7 @@ fn evidence_view(ui: &mut egui::Ui, state: &mut SecurityState, session: Option<&
             );
             event_list(ui, "play evidence", &session.events);
             if session.bans.is_empty() {
-                small(ui, "No bans in this session.");
+                small(ui, tr("No bans in this session."));
             }
             for ban in &session.bans {
                 ui.label(egui::RichText::new(ban).color(palette.warning));
@@ -1054,15 +1084,17 @@ fn evidence_view(ui: &mut egui::Ui, state: &mut SecurityState, session: Option<&
         }
         None => small(
             ui,
-            "During Play, this lists what Shield recorded about the clients. A server keeps \
+            tr(
+                "During Play, this lists what Shield recorded about the clients. A server keeps \
              each session's evidence as a shield-*.jsonl file in its saves folder's \
              shield-evidence.",
+            ),
         ),
     }
-    let open = ui.button("Open evidence file…").tip(
+    let open = ui.button(tr("Open evidence file…")).tip(tr(
         "Read a session's shield-*.jsonl, or a server's .shield-export.json, newest events \
          last. Nothing in it is changed.",
-    );
+    ));
     if open.clicked()
         && let Some(path) = rfd::FileDialog::new()
             .set_title("Open a Shield evidence file or export")
@@ -1084,7 +1116,7 @@ fn evidence_view(ui: &mut egui::Ui, state: &mut SecurityState, session: Option<&
                 }
                 event_list(ui, "export evidence", events);
                 if bans.is_empty() {
-                    small(ui, "No bans in it.");
+                    small(ui, tr("No bans in it."));
                 }
                 for ban in bans {
                     ui.label(egui::RichText::new(ban).color(palette.warning));
@@ -1120,7 +1152,7 @@ fn evidence_view(ui: &mut egui::Ui, state: &mut SecurityState, session: Option<&
 
 fn event_list(ui: &mut egui::Ui, id: &str, events: &[SecurityEvent]) {
     if events.is_empty() {
-        small(ui, "Nothing recorded.");
+        small(ui, tr("Nothing recorded."));
         return;
     }
     egui::ScrollArea::vertical()

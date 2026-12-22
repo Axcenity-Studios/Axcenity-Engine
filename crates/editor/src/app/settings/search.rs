@@ -2,6 +2,7 @@
 //! found row is scrolled to and outlined.
 
 use super::*;
+use axcenity_locale::{tr, tr_key};
 
 /// A row of the Settings window that universal search lists
 /// (`app/search.rs`): picking it opens its page, scrolls to the row and
@@ -36,7 +37,18 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
     &[
         setting(
             Appearance,
-            "Theme",
+            tr_key("Language"),
+            &[
+                "Translation",
+                "Interface language",
+                "Locale",
+                "Display language",
+            ],
+            "The language the editor is shown in, or your computer's.",
+        ),
+        setting(
+            Appearance,
+            tr_key("Theme"),
             &[
                 "Dark mode",
                 "Light mode",
@@ -55,19 +67,19 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Appearance,
-            "Accent",
+            tr_key("Accent"),
             &["Accent colour", "Highlight colour", "Selection colour"],
             "The colour of selections, focus rings and primary buttons.",
         ),
         setting(
             Appearance,
-            "Interface scale",
+            tr_key("Interface scale"),
             &["Zoom", "UI size", "DPI", "Bigger text"],
             "How big the whole editor is drawn, 90% to 150%.",
         ),
         setting(
             Appearance,
-            "Ribbon",
+            tr_key("Ribbon"),
             &[
                 "Center ribbon",
                 "Ribbon alignment",
@@ -78,13 +90,13 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Typography,
-            "Density",
+            tr_key("Density"),
             &["Compact", "Comfortable", "Spacing", "Row height"],
             "How much room rows and controls get.",
         ),
         setting(
             Typography,
-            "Code and Output",
+            tr_key("Code and Output"),
             &[
                 "Code font",
                 "Code font size",
@@ -97,13 +109,13 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Typography,
-            "Interface font",
+            tr_key("Interface font"),
             &["Font", "Typeface", "Import font", "Custom font", "UI font"],
             "Pick a built-in interface font or import your own .ttf/.otf file.",
         ),
         setting(
             Layout,
-            "Layouts",
+            tr_key("Layouts"),
             &[
                 "Layout presets",
                 "Workspaces",
@@ -119,7 +131,7 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Layout,
-            "Show the status bar",
+            tr_key("Show the status bar"),
             &[
                 "Status bar",
                 "Status strip",
@@ -132,7 +144,7 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Layout,
-            "Start screen navigation",
+            tr_key("Start screen navigation"),
             &[
                 "Sidebar",
                 "Top bar",
@@ -144,13 +156,13 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Layout,
-            "Fold the sidebar to its icons",
+            tr_key("Fold the sidebar to its icons"),
             &["Collapse sidebar", "Compact sidebar", "Icons only"],
             "The start screen's sidebar shows only its icons, each with a tooltip.",
         ),
         setting(
             Saving,
-            "Keep a copy of unsaved work",
+            tr_key("Keep a copy of unsaved work"),
             &[
                 "AutoRecover",
                 "Autosave",
@@ -162,7 +174,7 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Tools,
-            "Blender",
+            tr_key("Blender"),
             &[
                 "Edit in Blender",
                 "Blender path",
@@ -173,13 +185,13 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Tools,
-            "Steamworks SDK",
+            tr_key("Steamworks SDK"),
             &["Steam", "steam_api", "Steam library", "Steamworks"],
             "Your Steamworks SDK folder: Build Game copies Valve's Steam library from it.",
         ),
         setting(
             Tools,
-            "Luau language server",
+            tr_key("Luau language server"),
             &[
                 "luau-lsp",
                 "Type checking",
@@ -191,31 +203,31 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Viewport,
-            "Show every light's cone",
+            tr_key("Show every light's cone"),
             &["Light cones", "Spotlight"],
             "Off, only the selected light shows where it shines.",
         ),
         setting(
             Viewport,
-            "Show the measuring grid",
+            tr_key("Show the measuring grid"),
             &["Grid", "Ruler", "Units"],
             "Lines and distances in units on the ground plate, while editing.",
         ),
         setting(
             Viewport,
-            "Grid strength",
+            tr_key("Grid strength"),
             &["Grid opacity", "Grid lines"],
             "How solid the grid's lines are.",
         ),
         setting(
             Viewport,
-            "Show the view cube",
+            tr_key("Show the view cube"),
             &["View cube", "Navigation cube", "Gizmo"],
             "The cube in the viewport's corner that turns the camera to a face.",
         ),
         setting(
             Viewport,
-            "Show the viewport bar",
+            tr_key("Show the viewport bar"),
             &[
                 "Viewport bar",
                 "Camera speed",
@@ -227,13 +239,13 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Viewport,
-            "Show the ray tracing badge",
+            tr_key("Show the ray tracing badge"),
             &["Ray tracing badge", "RTX", "Hide ray tracing"],
             "The badge that says which ray traced effects are drawing.",
         ),
         setting(
             Viewport,
-            "Show the movement guide",
+            tr_key("Show the movement guide"),
             &[
                 "Movement guide",
                 "Move guide",
@@ -245,73 +257,73 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Viewport,
-            "Show colliders",
+            tr_key("Show colliders"),
             &["Collision shapes", "Physics", "Hitboxes"],
             "The shape each part collides with.",
         ),
         setting(
             Viewport,
-            "Show raycasts",
+            tr_key("Show raycasts"),
             &["Rays", "Physics debug"],
             "Recent workspace:Raycast calls during Play.",
         ),
         setting(
             Viewport,
-            "Show bounds",
+            tr_key("Show bounds"),
             &["Bounding boxes", "Size box"],
             "Each part's Size box.",
         ),
         setting(
             Viewport,
-            "Show audio emitters",
+            tr_key("Show audio emitters"),
             &["Sound", "Audio debug"],
             "Where each spatial Sound is heard from.",
         ),
         setting(
             Viewport,
-            "Show navigation mesh",
+            tr_key("Show navigation mesh"),
             &["Nav mesh", "Pathfinding", "Walkable"],
             "Where characters can walk.",
         ),
         setting(
             Viewport,
-            "Show agent paths",
+            tr_key("Show agent paths"),
             &["Pathfinding", "AI paths"],
             "The path each NavigationAgent is walking, during Play.",
         ),
         setting(
             Viewport,
-            "Show constraints",
+            tr_key("Show constraints"),
             &["Welds", "Attachments", "Joints"],
             "Welds as lines between their parts, and every Attachment.",
         ),
         setting(
             Viewport,
-            "Show contacts",
+            tr_key("Show contacts"),
             &["Physics debug", "Collisions", "Contact points"],
             "Where parts touch and how hard they push, during Play.",
         ),
         setting(
             Viewport,
-            "Show bodies",
+            tr_key("Show bodies"),
             &["Physics debug", "Center of mass", "Sleeping"],
             "Each moving body's center of mass, awake or asleep, during Play.",
         ),
         setting(
             Viewport,
-            "Show water",
+            tr_key("Show water"),
             &["Physics debug", "Buoyancy", "Floating"],
             "Where water holds up moving parts, and how hard, during Play.",
         ),
         setting(
             Viewport,
-            "Show streaming",
+            tr_key("Show streaming"),
             &["Streaming diagnostics", "Streaming radius", "Large worlds"],
             "What streams around the camera, with World streaming on.",
         ),
         setting(
             Viewport,
-            "Stream while editing",
+            tr_key("Stream while editing"),
             &[
                 "Streaming",
                 "Large worlds",
@@ -322,7 +334,7 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Viewport,
-            "Show light probes",
+            tr_key("Show light probes"),
             &[
                 "Global illumination",
                 "Probe volumes",
@@ -333,13 +345,13 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Viewport,
-            "Show culling",
+            tr_key("Show culling"),
             &["Frustum", "Occlusion", "Culled objects"],
             "What's drawn and what's culled for the current view.",
         ),
         setting(
             Layout,
-            "Ribbon tabs",
+            tr_key("Ribbon tabs"),
             &[
                 "Custom ribbon tab",
                 "Tab icon",
@@ -350,19 +362,19 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Project,
-            "Input…",
+            tr_key("Input…"),
             &["Key bindings", "Controls", "Actions", "Project settings"],
             "The game's actions and the keys bound to them, saved in the project.",
         ),
         setting(
             Project,
-            "Collision Groups…",
+            tr_key("Collision Groups…"),
             &["Collision", "Physics groups", "Project settings"],
             "Which groups of parts pass through each other, saved in the project.",
         ),
         setting(
             Project,
-            "Multiplayer and Steam",
+            tr_key("Multiplayer and Steam"),
             &[
                 "Steam App ID",
                 "Relay",
@@ -375,7 +387,7 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Security,
-            "Profile",
+            tr_key("Profile"),
             &[
                 "Shield",
                 "Anti-cheat",
@@ -388,7 +400,7 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Security,
-            "Joining",
+            tr_key("Joining"),
             &[
                 "Secure connections",
                 "Verified identity",
@@ -398,13 +410,13 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Security,
-            "Game content",
+            tr_key("Game content"),
             &["Matching content", "Modified files", "Content hash"],
             "Whether players whose scripts and data aren't the server's are noted or refused.",
         ),
         setting(
             Security,
-            "Enforcement",
+            tr_key("Enforcement"),
             &[
                 "Kick after flags",
                 "Dry run",
@@ -415,31 +427,31 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Security,
-            "Enforcement steps",
+            tr_key("Enforcement steps"),
             &["Ladder", "Warn", "Restrict", "Ban"],
             "The enforcement ladder: warnings, restrictions, kicks and bans.",
         ),
         setting(
             Security,
-            "Network events",
+            tr_key("Network events"),
             &["NetworkEvent schema", "Cooldown", "Remote arguments"],
             "What each NetworkEvent and NetworkFunction may carry, and how often.",
         ),
         setting(
             Security,
-            "Currencies",
+            tr_key("Currencies"),
             &["Ledger", "Economy", "Money", "Gold"],
             "How fast each currency may grow and the most it may be.",
         ),
         setting(
             Security,
-            "Item ID attribute",
+            tr_key("Item ID attribute"),
             &["Duplicated items", "Dupes", "Serial number"],
             "The attribute that finds copied items.",
         ),
         setting(
             Security,
-            "Signed builds",
+            tr_key("Signed builds"),
             &[
                 "Sign builds",
                 "Developer key",
@@ -450,7 +462,7 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Security,
-            "Rule bundles",
+            tr_key("Rule bundles"),
             &[
                 "Signed rules",
                 "shield-rules",
@@ -462,7 +474,7 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Security,
-            "Evidence and bans",
+            tr_key("Evidence and bans"),
             &[
                 "Evidence file",
                 "Security events",
@@ -475,7 +487,7 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Project,
-            "Memory budget",
+            tr_key("Memory budget"),
             &[
                 "Memory limit",
                 "RAM budget",
@@ -486,37 +498,37 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Graphics,
-            "Quality",
+            tr_key("Quality"),
             &["Graphics preset", "Ultra", "High", "Medium", "Low"],
             "This computer's quality preset for the viewport and Play.",
         ),
         setting(
             Graphics,
-            "Render scale",
+            tr_key("Render scale"),
             &["Resolution", "Upscaling", "Supersampling"],
             "How many pixels are drawn, before scaling to the window. High cost.",
         ),
         setting(
             Graphics,
-            "Anti-aliasing",
+            tr_key("Anti-aliasing"),
             &["AA", "MSAA", "TAA", "FXAA", "Jaggies"],
             "Smoothing jagged edges. Medium cost.",
         ),
         setting(
             Graphics,
-            "Shadow quality",
+            tr_key("Shadow quality"),
             &["Shadow resolution", "Shadow map"],
             "How sharp and far-reaching shadows are. High cost.",
         ),
         setting(
             Graphics,
-            "Ambient occlusion",
+            tr_key("Ambient occlusion"),
             &["AO", "SSAO", "GTAO"],
             "Soft shadows in corners and creases. Low cost.",
         ),
         setting(
             Graphics,
-            "Global illumination",
+            tr_key("Global illumination"),
             &[
                 "GI",
                 "Ray traced GI",
@@ -528,7 +540,7 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Graphics,
-            "Sky and probe reflections",
+            tr_key("Sky and probe reflections"),
             &[
                 "Reflection quality",
                 "Reflections",
@@ -539,80 +551,80 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Graphics,
-            "Screen-space reflections",
+            tr_key("Screen-space reflections"),
             &["SSR", "Reflections", "Wet", "Puddles"],
             "Smooth and wet surfaces reflect what's on the screen. Medium cost.",
         ),
         setting(
             Graphics,
-            "Camera reflection probe",
+            tr_key("Camera reflection probe"),
             &["Reflections", "Reflection probe", "Real-time reflections"],
             "A reflection probe that follows the camera, so canopies and eaves hide the sky \
              in reflections. Low cost.",
         ),
         setting(
             Graphics,
-            "Clouds",
+            tr_key("Clouds"),
             &["Cloud quality", "Sky", "Volumetric clouds"],
             "How detailed volumetric clouds are. Low cost.",
         ),
         setting(
             Graphics,
-            "Volumetric fog",
+            tr_key("Volumetric fog"),
             &["Fog", "God rays", "Light shafts"],
             "Fog that lights and shadows shine through. Low cost.",
         ),
         setting(
             Graphics,
-            "Ray tracing",
+            tr_key("Ray tracing"),
             &["RT", "RTX", "Ray tracing status"],
             "Whether this graphics card can ray trace, and each ray traced effect.",
         ),
         setting(
             Graphics,
-            "Hardware ray tracing",
+            tr_key("Hardware ray tracing"),
             &["RT", "RTX", "Ray queries", "Enable ray tracing"],
             "Opens the graphics card with ray tracing at the next start.",
         ),
         setting(
             Graphics,
-            "Ray traced shadows",
+            tr_key("Ray traced shadows"),
             &["RT shadows", "Soft shadows", "Traced shadows"],
             "The sun's and lamps' shadows traced as rays. High cost.",
         ),
         setting(
             Graphics,
-            "Ray traced ambient occlusion",
+            tr_key("Ray traced ambient occlusion"),
             &["RT AO", "RTAO", "Traced ambient occlusion"],
             "Corners darkened by short rays, off-screen occluders too. High cost.",
         ),
         setting(
             Graphics,
-            "Ray traced reflections",
+            tr_key("Ray traced reflections"),
             &["RT reflections", "Mirror", "Traced reflections"],
             "Glossy surfaces mirror off-screen geometry. Low cost in the worlds measured.",
         ),
         setting(
             Graphics,
-            "Bloom and tone mapping",
+            tr_key("Bloom and tone mapping"),
             &["Post-processing", "Bloom", "Tone mapping", "Effects"],
             "Bloom and tone mapping, when the world's Lighting asks for them. Low cost.",
         ),
         setting(
             Graphics,
-            "Depth of field",
+            tr_key("Depth of field"),
             &["DOF", "Blur", "Focus"],
             "Blurring what's out of focus. Low cost.",
         ),
         setting(
             Graphics,
-            "Motion blur",
+            tr_key("Motion blur"),
             &["Blur"],
             "Blurring fast movement. Low cost.",
         ),
         setting(
             Graphics,
-            "Lens effects",
+            tr_key("Lens effects"),
             &[
                 "Vignette",
                 "Film grain",
@@ -624,43 +636,43 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Graphics,
-            "Shadow distance",
+            tr_key("Shadow distance"),
             &["Shadow range", "Cascades"],
             "How far from the camera shadows are drawn (Advanced). Shorter isn't cheaper.",
         ),
         setting(
             Graphics,
-            "Contact shadows",
+            tr_key("Contact shadows"),
             &["Small shadows"],
             "Short screen-space shadows where things touch (Advanced). Low cost.",
         ),
         setting(
             Graphics,
-            "Texture quality",
+            tr_key("Texture quality"),
             &["Texture resolution", "Mipmaps"],
             "How detailed textures are (Advanced). Video memory only.",
         ),
         setting(
             Graphics,
-            "Texture memory",
+            tr_key("Texture memory"),
             &["VRAM", "Texture budget", "GPU memory"],
             "How much graphics memory textures may use (Advanced).",
         ),
         setting(
             Graphics,
-            "Ray tracing distance",
+            tr_key("Ray tracing distance"),
             &["RT distance", "Ray reach", "Ray traced scene"],
             "How far rays see from the camera (Advanced). High CPU cost when far.",
         ),
         setting(
             Graphics,
-            "Ray traced shadow resolution",
+            tr_key("Ray traced shadow resolution"),
             &["Half resolution shadows", "RT shadow resolution"],
             "Traced shadows from every pixel or one in four (Advanced). Half saves about 55%.",
         ),
         setting(
             Graphics,
-            "Real-time GI (raster)",
+            tr_key("Real-time GI (raster)"),
             &[
                 "Real-time GI",
                 "Realtime GI",
@@ -671,49 +683,49 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Graphics,
-            "Vignette",
+            tr_key("Vignette"),
             &["Dark corners", "Lens effect"],
             "Darkening the screen's corners (Advanced).",
         ),
         setting(
             Graphics,
-            "Film grain",
+            tr_key("Film grain"),
             &["Noise", "Grain", "Lens effect"],
             "A film-like noise over the picture (Advanced).",
         ),
         setting(
             Graphics,
-            "Chromatic aberration",
+            tr_key("Chromatic aberration"),
             &["Colour fringing", "Lens effect"],
             "Colour fringes towards the screen's edges (Advanced).",
         ),
         setting(
             Graphics,
-            "Sharpen",
+            tr_key("Sharpen"),
             &["Sharpness", "Sharpening", "Lens effect"],
             "Crisper edges after scaling (Advanced).",
         ),
         setting(
             Graphics,
-            "Sun rays",
+            tr_key("Sun rays"),
             &["God rays", "Light shafts", "Sun shafts", "Lens effect"],
             "Beams of sunlight through gaps, from a SunRaysEffect (Advanced).",
         ),
         setting(
             Graphics,
-            "Lens flare",
+            tr_key("Lens flare"),
             &["Flare", "Ghosts", "Lens dirt", "Lens effect"],
             "Ghosts and lens dirt around bright lights, from a LensFlareEffect (Advanced).",
         ),
         setting(
             Graphics,
-            "In use",
+            tr_key("In use"),
             &["Effective settings", "GPU limits"],
             "What's in use once the graphics card's limits are applied, and why.",
         ),
         setting(
             Shortcuts,
-            "Shortcuts",
+            tr_key("Shortcuts"),
             &[
                 "Keyboard shortcuts",
                 "Hotkeys",
@@ -726,19 +738,19 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Accessibility,
-            "Reduce motion",
+            tr_key("Reduce motion"),
             &["Animations", "Fades", "Motion sickness"],
             "Turns off hover fades, popup fades and smooth scrolling.",
         ),
         setting(
             Accessibility,
-            "Increase contrast",
+            tr_key("Increase contrast"),
             &["High contrast", "Contrast", "Low vision", "Outlines"],
             "Stronger outlines, borders, faint text and focus rings.",
         ),
         setting(
             Accessibility,
-            "Frame rate limit",
+            tr_key("Frame rate limit"),
             &[
                 "Steady frame rate",
                 "FPS cap",
@@ -755,37 +767,37 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Accessibility,
-            "Hold the refresh rate steady",
+            tr_key("Hold the refresh rate steady"),
             &["Flicker", "OLED", "Idle"],
             "Keeps drawing while the editor has focus, for displays that flicker as the rate drops.",
         ),
         setting(
             Accessibility,
-            "Readability",
+            tr_key("Readability"),
             &["Contrast", "Text size"],
             "Contrast in both themes, and how to make text larger.",
         ),
         setting(
             Accessibility,
-            "Keyboard",
+            tr_key("Keyboard"),
             &["Tab navigation", "Focus ring"],
             "Moving between controls with Tab.",
         ),
         setting(
             Updates,
-            "Update channel",
+            tr_key("Update channel"),
             &["Stable", "Beta", "Development", "Alpha", "Pre-release"],
             "Which releases the editor tells you about.",
         ),
         setting(
             Updates,
-            "Automatic checks",
+            tr_key("Automatic checks"),
             &["Check for updates", "Update check", "New version"],
             "How often the editor looks for a new release, and Check now.",
         ),
         setting(
             Ai,
-            "Allow AI connections",
+            tr_key("Allow AI connections"),
             &[
                 "MCP",
                 "Claude Code",
@@ -800,7 +812,7 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Ai,
-            "The most a client may do",
+            tr_key("The most a client may do"),
             &[
                 "AI mode",
                 "Read only",
@@ -812,13 +824,13 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Ai,
-            "Let clients import from the folders they name",
+            tr_key("Let clients import from the folders they name"),
             &["--allow-import", "Import folders", "AI import"],
             "Whether an AI client may copy files from outside the project.",
         ),
         setting(
             TeamCreate,
-            "Your name and colour",
+            tr_key("Your name and colour"),
             &[
                 "Your name in Collaborate",
                 "Collaborator colour",
@@ -829,7 +841,7 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             TeamCreate,
-            "New invites",
+            tr_key("New invites"),
             &["Invite link", "Invite expiry", "Default invite role"],
             "The role new Collaborate invites give, and how long they work.",
         ),
@@ -871,13 +883,13 @@ pub(in crate::app) fn find_setting(ctx: &egui::Context, name: &'static str) {
 /// A section label that search can find.
 pub(in crate::app) fn section(ui: &mut egui::Ui, name: &str) {
     let palette = theme::palette(ui.ctx());
-    let row = ui.label(widgets::micro(name, palette.text_weak));
+    let row = ui.label(widgets::micro(tr(name), palette.text_weak));
     found(ui, &row, name);
 }
 
 /// A row's label that search can find.
 pub(super) fn found_label(ui: &mut egui::Ui, name: &str) {
-    let row = ui.label(name);
+    let row = ui.label(tr(name));
     found(ui, &row, name);
 }
 

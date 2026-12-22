@@ -6,6 +6,7 @@
 //! folder, which Build Game copies Valve's library from.
 
 use super::*;
+use axcenity_locale::{tr, tr_key};
 
 use axcenity_project::{Multiplayer, SteamApp};
 
@@ -82,10 +83,10 @@ impl EditorApp {
         let draft = &mut project.multiplayer;
         let palette = theme::palette(ui.ctx());
         let about = ui.label(
-            egui::RichText::new(
+            egui::RichText::new(tr(
                 "Games are hosted on a player's computer. Players join by address, link or \
                  relay code; on Steam, through Steam, with lobbies and invites.",
-            )
+            ))
             .size(type_scale::SMALL)
             .color(palette.text_secondary),
         );
@@ -98,51 +99,51 @@ impl EditorApp {
                 .num_columns(2)
                 .spacing([12.0, 8.0])
                 .show(ui, |ui| {
-                    ui.label("Relay");
+                    ui.label(tr("Relay"));
                     let relay = ui
                         .add(
                             egui::TextEdit::singleline(&mut draft.relay)
                                 .desired_width(180.0)
-                                .hint_text("None"),
+                                .hint_text(tr("None")),
                         )
-                        .tip(
+                        .tip(tr(
                             "An axcenity-relay (\"address:port\") the game's hosts get a join \
                              code from, so players behind routers can join. Axcenity runs no \
                              public one; --relay still overrides it.",
-                        );
+                        ));
                     save_relay = relay.lost_focus();
                     ui.end_row();
-                    ui.label("HTTP allowlist");
+                    ui.label(tr("HTTP allowlist"));
                     let allow = ui
                         .add(
                             egui::TextEdit::multiline(&mut draft.http_allow)
                                 .desired_width(220.0)
                                 .desired_rows(2)
-                                .hint_text("None: no HTTP requests"),
+                                .hint_text(tr("None: no HTTP requests")),
                         )
-                        .tip(
+                        .tip(tr(
                             "The hosts the game's server Scripts may send HTTP requests to \
                              (HttpService:Request), one a line: api.example.com, \
                              *.example.com for its subdomains, :8443 for another port, \
                              http:// in front to allow plain HTTP. A name never reaches a \
                              private address; for a server on your own network, list its IP \
                              address.",
-                        );
+                        ));
                     save_relay |= allow.lost_focus();
                     ui.end_row();
-                    ui.label("Steam App ID");
+                    ui.label(tr("Steam App ID"));
                     let app_id = ui
                         .add(
                             egui::TextEdit::singleline(&mut draft.app_id)
                                 .desired_width(100.0)
-                                .hint_text("Not on Steam"),
+                                .hint_text(tr("Not on Steam")),
                         )
-                        .tip(
+                        .tip(tr(
                             "The game's App ID from Steamworks (480 is Valve's test game, \
                              Spacewar). With it the game hosts and joins through Steam when \
                              Steam runs. An App ID isn't a secret; nothing else from Steam \
                              goes in the project.",
-                        );
+                        ));
                     save_steam = app_id.lost_focus();
                     ui.end_row();
                     ui.label("");
@@ -150,13 +151,13 @@ impl EditorApp {
                     save_steam |= ui
                         .add_enabled(
                             on_steam,
-                            egui::Checkbox::new(&mut draft.also_direct, "Also host by address"),
+                            egui::Checkbox::new(&mut draft.also_direct, tr("Also host by address")),
                         )
-                        .tip(
+                        .tip(tr(
                             "A game hosted under Steam also opens its UDP port, for a LAN party \
                              or players without Steam. Off, it listens on Steam only: no port \
                              to forward and no firewall prompt.",
-                        )
+                        ))
                         .changed();
                     ui.end_row();
                 });
@@ -197,7 +198,7 @@ impl EditorApp {
 
     /// Settings > External tools > Steamworks SDK.
     pub(super) fn steam_sdk_section(&mut self, ui: &mut egui::Ui) {
-        section(ui, "Steamworks SDK");
+        section(ui, tr_key("Steamworks SDK"));
         let row = ui
             .horizontal(|ui| {
                 ui.label(theme::with_icon(icons::GAME_CONTROLLER, "Steamworks SDK"));
@@ -205,9 +206,9 @@ impl EditorApp {
                 ui.add(
                     egui::TextEdit::singleline(&mut self.steam_sdk)
                         .desired_width(width)
-                        .hint_text("Not set"),
+                        .hint_text(tr("Not set")),
                 );
-                if ui.button("Browse…").clicked()
+                if ui.button(tr("Browse…")).clicked()
                     && let Some(folder) = rfd::FileDialog::new()
                         .set_title("Where is your Steamworks SDK?")
                         .pick_folder()
@@ -216,11 +217,11 @@ impl EditorApp {
                 }
             })
             .response
-            .tip(
+            .tip(tr(
                 "The Steamworks SDK you downloaded from partner.steamgames.com (its folder, or \
                  its sdk folder). Build Game copies Valve's Steam library from it into games \
                  that have a Steam App ID.",
-            );
+            ));
         found(ui, &row, "Steamworks SDK");
         ui.add_space(space::S);
         let palette = theme::palette(ui.ctx());
@@ -242,7 +243,7 @@ impl EditorApp {
             if has.is_empty() {
                 ui.colored_label(
                     palette.warning,
-                    "No Steam library there: pick the SDK's folder (it has sdk/redistributable_bin).",
+                    tr("No Steam library there: pick the SDK's folder (it has sdk/redistributable_bin)."),
                 );
             } else {
                 ui.label(
@@ -252,11 +253,11 @@ impl EditorApp {
             }
         }
         ui.label(
-            egui::RichText::new(
+            egui::RichText::new(tr(
                 "Yours, for every project, and never copied into one: Valve's files stay with \
                  you. Playing a project on Steam in the editor's player uses \
                  AXCENITY_STEAM_SDK instead.",
-            )
+            ))
             .color(palette.text_weak),
         );
     }

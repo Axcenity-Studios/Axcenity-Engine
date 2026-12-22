@@ -110,3 +110,11 @@ VehicleWheel.WheelPartOrientation: Vector3
 
 How the WheelPart is turned on the wheel, in degrees like an Orientation, so a model's wheel keeps the way it was made (its hubcap facing out) while it spins and steers. Make Drivable sets it.
 
+#### DustIntensity
+
+```luau
+VehicleWheel.DustIntensity: number
+```
+
+Multiplier for how much dust, snow powder, water spray, or mud this wheel kicks up while rolling. Set to 0 to disable wheel particles, 1 for light natural dust, or up to 3 for thick off-road plumes.
+

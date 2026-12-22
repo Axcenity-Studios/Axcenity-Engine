@@ -7,6 +7,8 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
+# Interface translations (`tr`).
+axcenity-locale.workspace = true
 axcenity-anim.workspace = true
 axcenity-core.workspace = true
 axcenity-render.workspace = true
@@ -14,6 +16,8 @@ axcenity-scene.workspace = true
 # CSS colours in stylesheet tabs (`css_syntax`).
 axcenity-ui.workspace = true
 eframe.workspace = true
+# A system font for Chinese, Japanese and Korean text (`theme::cjk_font`).
+fontdb.workspace = true
 egui-phosphor.workspace = true
 serde.workspace = true
 serde_json.workspace = true

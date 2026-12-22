@@ -726,6 +726,8 @@ struct RibbonClicks {
     import: bool,
     /// Shape ▸ Constraints ▸ Weld.
     weld: bool,
+    /// World ▸ Vehicle ▸ Make Selected Model Drivable.
+    make_drivable: Option<InstanceId>,
     /// Shape ▸ Combine: Union, Negate, Intersect or Separate.
     solid: Option<crate::app::solid::SolidAction>,
     /// Shape ▸ Constraints ▸ Constraint: the joint picked, or `Some(None)`

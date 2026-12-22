@@ -179,29 +179,123 @@ struct Taps {
     surface: vec4<f32>,
 }
 
+// Discrete 90-degree rotation (q in 0..3): preserves unit scale (1.0) and
+// pixel-sharp texel alignment with zero stretching, warping, or trig cost.
+fn turn_q(p: vec2<f32>, q: u32) -> vec2<f32> {
+    if q == 1u {
+        return vec2<f32>(p.y, -p.x);
+    }
+    if q == 2u {
+        return vec2<f32>(-p.x, -p.y);
+    }
+    if q == 3u {
+        return vec2<f32>(-p.y, p.x);
+    }
+    return p;
+}
+
+fn sample_hex_cell(
+    index: u32,
+    uv: vec2<f32>,
+    ddx: vec2<f32>,
+    ddy: vec2<f32>,
+    cell: vec2<f32>,
+    anti_tiling: f32,
+) -> Taps {
+    let layer = terrain.layers[index];
+    let slice = i32(index);
+    let seed = cell + vec2<f32>(f32(index) * 19.3, f32(index) * 7.1);
+    let off = vec2<f32>(hash(seed + vec2<f32>(1.3, 7.1)), hash(seed + vec2<f32>(5.9, 2.7))) * anti_tiling;
+    let q = select(0u, u32(floor(hash(seed + vec2<f32>(9.1, 3.7)) * 4.0)) & 3u, anti_tiling >= 0.25);
+    let inv_q = (4u - q) & 3u;
+    let p_uv = turn_q(uv, q) + off;
+    let p_ddx = turn_q(ddx, q);
+    let p_ddy = turn_q(ddy, q);
+
+    var out: Taps;
+    out.albedo = textureSampleGrad(albedo_layers, layer_sampler, p_uv, slice, p_ddx, p_ddy).rgb;
+    let packed = textureSampleGrad(normal_layers, layer_sampler, p_uv, slice, p_ddx, p_ddy).xyz * 2.0 - 1.0;
+    let strength = layer.surface.z;
+    // Un-rotate the tangent-space normal by the exact inverse 90-degree turn.
+    let n_xy = turn_q(vec2<f32>(packed.x, packed.y * layer.surface.w), inv_q) * strength;
+    out.normal = vec3<f32>(n_xy, max(packed.z, 0.001));
+    out.surface = textureSampleGrad(surface_layers, layer_sampler, p_uv, slice, p_ddx, p_ddy);
+    return out;
+}
+
 // Samples layer `index` at `uv`. Sampled with explicit derivatives (the
 // rate `uv` changes across the screen), so it can be inside branches.
 fn taps(index: u32, uv: vec2<f32>, ddx: vec2<f32>, ddy: vec2<f32>, anti_tiling: f32) -> Taps {
     let layer = terrain.layers[index];
     let slice = i32(index);
-    var out: Taps;
-    var albedo = textureSampleGrad(albedo_layers, layer_sampler, uv, slice, ddx, ddy).rgb;
-    if anti_tiling > 0.0 {
-        // A second, larger and turned copy mixed in patches, so the
-        // repeats don't line up. Only its colour: also tapping its height,
-        // roughness and occlusion (RP4's first build) cost 0.26 ms in
-        // Desert Homestead's crane view, a field of sand, on an RX 9070 XT.
-        let far_uv = turn(uv, 1.7) * 0.31 + vec2<f32>(0.37, 0.71);
-        let far = textureSampleGrad(albedo_layers, layer_sampler, far_uv, slice,
-            turn(ddx, 1.7) * 0.31, turn(ddy, 1.7) * 0.31).rgb;
-        albedo = mix(albedo, far, anti_tiling);
+    if anti_tiling <= 0.0 {
+        var out: Taps;
+        out.albedo = textureSampleGrad(albedo_layers, layer_sampler, uv, slice, ddx, ddy).rgb;
+        let packed = textureSampleGrad(normal_layers, layer_sampler, uv, slice, ddx, ddy).xyz * 2.0 - 1.0;
+        let strength = layer.surface.z;
+        out.normal = normalize(vec3<f32>(
+            packed.x * strength, packed.y * layer.surface.w * strength, max(packed.z, 0.001)));
+        out.surface = textureSampleGrad(surface_layers, layer_sampler, uv, slice, ddx, ddy);
+        return out;
     }
+
+    // Unit-scale Hex-Tiling (Mikkelsen): skew UV into an equilateral triangle
+    // lattice so each broad, equal-sized hexagon gets its own random UV offset
+    // and discrete 90-degree orientation at exact 1.0x scale (zero stretching,
+    // zero contour-ring warping). Contrast-sharpened barycentric weights keep
+    // hex cores crisp and skip negligible taps.
+    let p = uv * 0.55;
+    let sp = vec2<f32>(p.x - p.y * 0.57735027, p.y * 1.15470054);
+    let pi = floor(sp);
+    let pf = fract(sp);
+    var v1: vec2<f32>;
+    var v2: vec2<f32>;
+    var v3: vec2<f32>;
+    var w: vec3<f32>;
+    if pf.x + pf.y < 1.0 {
+        v1 = pi;
+        v2 = pi + vec2<f32>(1.0, 0.0);
+        v3 = pi + vec2<f32>(0.0, 1.0);
+        w = vec3<f32>(1.0 - pf.x - pf.y, pf.x, pf.y);
+    } else {
+        v1 = pi + vec2<f32>(1.0, 1.0);
+        v2 = pi + vec2<f32>(0.0, 1.0);
+        v3 = pi + vec2<f32>(1.0, 0.0);
+        w = vec3<f32>(pf.x + pf.y - 1.0, 1.0 - pf.x, 1.0 - pf.y);
+    }
+    // Sharpen weights (pow 7) so hex interiors stay pure single-tap crisp while
+    // edges blend cleanly without ghosting or seams.
+    let w2 = w * w;
+    let w4 = w2 * w2;
+    let ws = w4 * w2 * w;
+    let inv_sum = 1.0 / max(ws.x + ws.y + ws.z, 1e-6);
+    let nw = ws * inv_sum;
+
+    var albedo = vec3<f32>(0.0);
+    var normal = vec3<f32>(0.0);
+    var surface = vec4<f32>(0.0);
+    if nw.x > 0.005 {
+        let t1 = sample_hex_cell(index, uv, ddx, ddy, v1, anti_tiling);
+        albedo += t1.albedo * nw.x;
+        normal += t1.normal * nw.x;
+        surface += t1.surface * nw.x;
+    }
+    if nw.y > 0.005 {
+        let t2 = sample_hex_cell(index, uv, ddx, ddy, v2, anti_tiling);
+        albedo += t2.albedo * nw.y;
+        normal += t2.normal * nw.y;
+        surface += t2.surface * nw.y;
+    }
+    if nw.z > 0.005 {
+        let t3 = sample_hex_cell(index, uv, ddx, ddy, v3, anti_tiling);
+        albedo += t3.albedo * nw.z;
+        normal += t3.normal * nw.z;
+        surface += t3.surface * nw.z;
+    }
+    var out: Taps;
     out.albedo = albedo;
-    let packed = textureSampleGrad(normal_layers, layer_sampler, uv, slice, ddx, ddy).xyz * 2.0 - 1.0;
-    let strength = layer.surface.z;
-    out.normal = normalize(vec3<f32>(
-        packed.x * strength, packed.y * layer.surface.w * strength, max(packed.z, 0.001)));
-    out.surface = textureSampleGrad(surface_layers, layer_sampler, uv, slice, ddx, ddy);
+    out.normal = normalize(normal);
+    out.surface = surface;
     return out;
 }
 

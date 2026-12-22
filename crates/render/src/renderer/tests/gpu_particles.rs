@@ -706,3 +706,45 @@ fn colliding_gpu_particles_land_on_the_wall_in_front_of_them() {
         renderer.render(&list_of(Vec::new())).unwrap();
     }
 }
+
+/// Soft particles: a large dust or smoke sprite right in front of a solid
+/// surface fades down smoothly instead of slicing hard through the mesh.
+#[test]
+fn sprites_fade_softly_where_they_meet_solid_surfaces() {
+    let Some(mut renderer) = renderer() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    // Keep the prepass alive so soft depth fade reads scene depth.
+    let settings = crate::GraphicsSettings::preset(crate::Quality::High);
+    renderer.set_graphics(&settings);
+
+    let wall = big_block_at(Vec3::new(0.0, 0.0, -12.0)); // front face at z = -10
+    let make_sprite = |z| crate::Sprite {
+        position: Vec3::new(0.0, 0.0, z),
+        size: 6.0,
+        rotation_degrees: 0.0,
+        color: [1.0, 0.15, 0.15],
+        opacity: 0.9,
+        brightness: 1.0,
+        light_emission: 0.0,
+        light_influence: 0.0,
+        texture: None,
+        frame: None,
+    };
+
+    // Far in front of the wall (z = -6, 4 units clear): full sprite red.
+    let mut clear = list_of(vec![wall.clone()]);
+    clear.sprites = vec![make_sprite(-6.0)];
+    let px_clear = pixel_at(&mut renderer, &clear, Vec3::new(0.0, 0.0, -6.0));
+
+    // Almost touching the wall face (z = -9.85, 0.15 units clear): softly faded.
+    let mut near = list_of(vec![wall]);
+    near.sprites = vec![make_sprite(-9.85)];
+    let px_near = pixel_at(&mut renderer, &near, Vec3::new(0.0, 0.0, -9.85));
+
+    assert!(
+        px_clear[0] > px_near[0].saturating_add(40),
+        "sprite near solid surface should fade softly: clear={px_clear:?}, near={px_near:?}"
+    );
+}

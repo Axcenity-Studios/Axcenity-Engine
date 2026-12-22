@@ -3,9 +3,9 @@ title: Editor architecture
 type: system
 status: current
 implementation: implemented
-crates: [editor, editor-kit, editor-tools, editor-model-studio, editor-node-graph, editor-ui-designer, plugins]
+crates: [editor, editor-kit, locale, editor-tools, editor-model-studio, editor-node-graph, editor-ui-designer, plugins]
 source: [crates/editor/src/main.rs, crates/editor/src/script_completion.rs, crates/editor/src/scripts/assist.rs, crates/editor/src/luau_check.rs, crates/editor/src/app/luau_checks.rs, crates/editor/src/app.rs, crates/editor/src/play.rs, crates/editor/src/play/multi.rs, crates/editor/src/viewport.rs, crates/editor/src/layout.rs, crates/editor/src/theme.rs, crates/editor-kit/src/lib.rs, crates/editor-kit/src/theme.rs, crates/editor-kit/src/widgets.rs, crates/editor-kit/src/responsive.rs, crates/editor/src/history.rs, crates/editor/src/cooking.rs, crates/editor/src/profiler.rs, crates/editor/src/start/nav.rs, crates/plugins/src/lib.rs, crates/plugins/src/api.rs, crates/plugins/src/actions.rs, crates/plugins/src/bundle.rs]
-docs: [docs/architecture.md, docs/editor/shell.md, docs/architecture/play-mode.md, docs/editor/selection.md, docs/editor/transforms.md, docs/editor/tree.md, docs/editor/scripts.md, docs/editor/plugins.md, crates/editor/CLAUDE.md]
+docs: [docs/architecture.md, docs/editor/shell.md, docs/editor/translations.md, docs/architecture/play-mode.md, docs/editor/selection.md, docs/editor/transforms.md, docs/editor/tree.md, docs/editor/scripts.md, docs/editor/plugins.md, crates/editor/CLAUDE.md]
 verified: 2026-11-11
 verified_commit: 19c7179d
 tags: [system/editor]
@@ -94,12 +94,14 @@ Lua plugins (`plugins` crate, Phase 54): `plugin.json` manifests found in plugin
 - One giant crate (now ~168k lines; about 50k more are in its sub-crates); `EditorApp` has ~118 fields. G11 (L6) splits it one step at a time: first the shared UI base into `editor-kit` (4.8k), then one panel family per crate: the Depot tab (`editor-toolbox`, 4k), Graphics Benchmark (`editor-benchmark`, 3k), the Performance Advisor (`editor-advisor`, 2.1k), the Model Studio (`editor-model-studio`, 13k), the generic node-graph editor (`editor-node-graph`, 2.6k) and the UI Designer with its style panel and UI handles (`editor-ui-designer`, 13.5k). What those panels share with the editor moved under them into `editor-tools` (9k): gizmo, snapping, the shortcut table, Animation's posing and preview, and small types and rules (`Edit`, `Field`, the Assets panel's tiles, the Instance-tree rules). Each keeps its old path in the editor through a re-export, so moves stay pure.
 - egui repaints the whole editor every Play frame; panics while *drawing* the Play world aren't caught yet.
 - Editor Play can't host or join a real network game (loopback only).
+- Only the window chrome, start screen, Settings, Explorer, Properties and Output are translated so far ([ADR-0064](../Architecture/Architecture-Decisions/ADR-0064-Editor-Translations-Keyed-By-English-With-System-CJK-Fonts.md)); the studios and `format!`-built text stay English, and right-to-left or joined scripts can't be drawn.
 
 ## Development guidance
 
 - Don't hardcode chrome colours; route color buttons through `color_palette::edit_srgb`; every new menu item or ribbon button needs a `Command` (a test checks the palette can run them all).
 - Don't call egui `Context`/`Response` methods inside an `input` closure.
 - Keep eframe, egui and render on compatible wgpu majors.
+- Wrap new interface text in `axcenity_locale::tr` (`tr_key` for stored keys) and add its translations; `python scripts/i18n/strings.py check` fails otherwise (`docs/editor/translations.md`).
 
 ## Related documentation
 

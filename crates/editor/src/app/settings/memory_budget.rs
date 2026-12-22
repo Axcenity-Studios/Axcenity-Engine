@@ -4,6 +4,7 @@
 //! (`project::memory_budget`); each limit is optional.
 
 use super::*;
+use axcenity_locale::tr;
 
 use axcenity_project::memory_budget;
 
@@ -15,10 +16,10 @@ impl EditorApp {
         let folder = project.folder.clone();
         let palette = theme::palette(ui.ctx());
         let about = ui.label(
-            egui::RichText::new(
+            egui::RichText::new(tr(
                 "Limits for what the playing game holds. The Profiler's Memory tab shows \
                  the game against them, and Output warns the first time a Play goes over one.",
-            )
+            ))
             .size(type_scale::SMALL)
             .color(palette.text_secondary),
         );
@@ -41,7 +42,7 @@ impl EditorApp {
                         let mut limited = slot.is_some();
                         if ui
                             .checkbox(&mut limited, "")
-                            .on_hover_text("Off, there's no limit.")
+                            .on_hover_text(tr("Off, there's no limit."))
                             .changed()
                         {
                             *slot = limited.then_some(start);
@@ -61,7 +62,8 @@ impl EditorApp {
                             }
                             None => {
                                 ui.label(
-                                    egui::RichText::new("No limit").color(palette.text_secondary),
+                                    egui::RichText::new(tr("No limit"))
+                                        .color(palette.text_secondary),
                                 );
                             }
                         }
