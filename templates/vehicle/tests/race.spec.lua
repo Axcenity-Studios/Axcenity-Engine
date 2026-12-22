@@ -40,9 +40,11 @@ describe("Race", function()
 		expect((car.Chassis.Position - start).Magnitude).toBeGreaterThan(3)
 	end)
 
-	it("lets you out on Jump and shows the prompt again", function()
+	-- In a VehicleSeat, Jump is the hand brake and a new press of Interact
+	-- gets out (character/src/seat.rs).
+	it("lets you out on Interact and shows the prompt again", function()
 		getIn()
-		Test.press("Jump")
+		Test.press("Interact")
 		Test.step(0.2)
 		expect(seat.Occupant).toBe(nil)
 		expect(seat.DrivePrompt.Enabled).toBe(true)
