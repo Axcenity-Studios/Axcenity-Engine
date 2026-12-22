@@ -245,7 +245,7 @@ pub fn show(
             if !playing
                 && instance.class() == ClassName::Ragdoll
                 && ui
-                    .button(theme::with_icon(icons::PERSON_SIMPLE, "Build"))
+                    .button(theme::with_icon(icons::PERSON_SIMPLE, tr("Build")))
                     .tip(
                         tr("Make a capsule for each main bone of the MeshPart's skeleton and a joint between them, with a humanoid's limits. Replaces what's in the Ragdoll."),
                     )
@@ -256,7 +256,7 @@ pub fn show(
             if !playing
                 && instance.class() == ClassName::Fracture
                 && ui
-                    .button(theme::with_icon(icons::HAMMER, "Generate"))
+                    .button(theme::with_icon(icons::HAMMER, tr("Generate")))
                     .tip(
                         tr("Cut the part into Pieces convex pieces by Seed and Pattern, and save them as <name>.fracture.glb. Generate again after changing the part or these settings."),
                     )
@@ -291,7 +291,7 @@ pub fn show(
             if !playing
                 && generator
                 && ui
-                    .button(theme::with_icon(icons::PACKAGE, "Bake"))
+                    .button(theme::with_icon(icons::PACKAGE, tr("Bake")))
                     .tip(
                         tr("Keep what it made as ordinary Instances, in a Model beside the Spline (or where a building stands), and remove it. A SplineMesh's bent pieces are saved as <name>.spline.glb."),
                     )
@@ -303,7 +303,7 @@ pub fn show(
                 && ((generator && instance.class() != ClassName::BuildingGenerator && !plan)
                     || instance.class() == ClassName::Spline)
                 && ui
-                    .button(theme::with_icon(icons::MOUNTAINS, "Flatten Terrain Along"))
+                    .button(theme::with_icon(icons::MOUNTAINS, tr("Flatten Terrain Along")))
                     .tip(
                         tr("Flatten a strip of the Terrain under the spline to the curve's height, as wide as its Spline Mesh's road and a unit more each side (8 units without one). One undo step."),
                     )
@@ -314,7 +314,7 @@ pub fn show(
             if !playing && instance.class() == ClassName::TerrainPath {
                 ui.horizontal_wrapped(|ui| {
                     if ui
-                        .button(theme::with_icon(icons::MOUNTAINS, "Apply to Terrain"))
+                        .button(theme::with_icon(icons::MOUNTAINS, tr("Apply to Terrain")))
                         .tip(
                             tr("Flatten the ground under its Spline to the curve (with Flatten), paint its Layer Width wide and its Shoulder Layer out over Falloff with an edge Edge Noise breaks up, and take painted foliage off it, thinning over Clear Falloff (with Clear Scatter). One undo step."),
                         )
@@ -323,7 +323,7 @@ pub fn show(
                         edit = Some(Edit::ApplyTerrainPath);
                     }
                     if ui
-                        .button(theme::with_icon(icons::PATH, "Route"))
+                        .button(theme::with_icon(icons::PATH, tr("Route")))
                         .tip(
                             tr("Lay the Spline's points over the terrain from its first point to its last, climbing no steeper than Max Grade: round a hill or up it in bends. One undo step."),
                         )
@@ -345,7 +345,7 @@ pub fn show(
                 && instance.class() == ClassName::MeshPart
                 && grown_tree
                 && ui
-                    .button(theme::with_icon(icons::TREE, "Edit in Tree Studio"))
+                    .button(theme::with_icon(icons::TREE, tr("Edit in Tree Studio")))
                     .tip(
                         tr("Shape this kind of tree in the Tree Studio tab: its species, size, branches, bark, leaves and their colour, with a live preview. Every tree of this kind changes with it."),
                     )
@@ -357,7 +357,7 @@ pub fn show(
                 && instance.class() == ClassName::MeshPart
                 && has_mesh
                 && ui
-                    .button(theme::with_icon(icons::POLYGON, "Edit in Model Studio"))
+                    .button(theme::with_icon(icons::POLYGON, tr("Edit in Model Studio")))
                     .tip(tr("Edit its model's meshes in the Model Studio tab. Saving writes a .glb."))
                     .clicked()
             {
@@ -367,7 +367,7 @@ pub fn show(
                 && instance.class() == ClassName::MeshPart
                 && has_mesh
                 && ui
-                    .button(theme::with_icon(icons::ARROW_SQUARE_OUT, "Edit in Blender"))
+                    .button(theme::with_icon(icons::ARROW_SQUARE_OUT, tr("Edit in Blender")))
                     .tip(
                         tr("Open its model's .glb in Blender. Save there (Ctrl+S) to send it back."),
                     )
@@ -397,7 +397,7 @@ pub fn show(
             if locked {
                 ui.weak(theme::with_icon(
                     icons::LOCK,
-                    "Locked. Turn Locked off to change it.",
+                    tr("Locked. Turn Locked off to change it."),
                 ));
             }
             // Widgets remember things such as half-typed numbers by ID. Mixing in
@@ -962,7 +962,10 @@ fn override_name(ui: &mut egui::Ui, name: &str) -> Option<Edit> {
             ));
         label.context_menu(|ui| {
             if ui
-                .button(theme::with_icon(icons::UPLOAD_SIMPLE, "Apply to prefab"))
+                .button(theme::with_icon(
+                    icons::UPLOAD_SIMPLE,
+                    tr("Apply to prefab"),
+                ))
                 .clicked()
             {
                 edit = Some(Edit::ApplyOverride(name.to_owned()));

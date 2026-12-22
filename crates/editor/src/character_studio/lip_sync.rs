@@ -5,6 +5,7 @@
 //! timings (as the Console's `lipsync` does), and Save writes it as one
 //! undo step.
 
+use axcenity_locale::tr;
 use std::path::Path;
 
 use axcenity_anim::{
@@ -227,7 +228,7 @@ impl LipSyncEditor {
                 .width(200.0)
                 .show_ui(ui, |ui| {
                     if lip_syncs.is_empty() {
-                        ui.label("No .lipsync.json files in the project yet.");
+                        ui.label(tr("No .lipsync.json files in the project yet."));
                     }
                     for path in &lip_syncs {
                         if ui
@@ -238,9 +239,9 @@ impl LipSyncEditor {
                         }
                     }
                 });
-            widgets::menu_button(ui, Some(icons::MAGIC_WAND), "Make from", |ui| {
+            widgets::menu_button(ui, Some(icons::MAGIC_WAND), tr("Make from"), |ui| {
                 if sources.is_empty() {
-                    ui.label("No sounds or phoneme timings in the project.");
+                    ui.label(tr("No sounds or phoneme timings in the project."));
                 }
                 for source in &sources {
                     if ui.button(source).clicked() {
@@ -252,24 +253,24 @@ impl LipSyncEditor {
                 }
             })
             .response
-            .on_hover_text(
+            .on_hover_text(tr(
                 "Make a lip sync beside a sound (from how it sounds) or a phoneme timings file \
                  (start end phoneme per line)",
-            );
+            ));
             if widgets::icon_button(
                 ui,
                 icons::ARROWS_CLOCKWISE,
-                "List the project's files again",
+                tr("List the project's files again"),
                 false,
             )
             .clicked()
             {
                 self.files = None;
             }
-            let save = egui::Button::new(theme::with_icon(icons::FLOPPY_DISK, "Save"));
+            let save = egui::Button::new(theme::with_icon(icons::FLOPPY_DISK, tr("Save")));
             if ui
                 .add_enabled(self.dirty && self.path.is_some(), save)
-                .on_hover_text("Save the lip sync (one undo step)")
+                .on_hover_text(tr("Save the lip sync (one undo step)"))
                 .clicked()
                 && let Some(path) = &self.path
             {
@@ -291,11 +292,11 @@ impl LipSyncEditor {
         }
         if self.path.is_none() {
             ui.label(
-                egui::RichText::new(
+                egui::RichText::new(tr(
                     "Open a lip sync, or make one from a line's sound. It plays on the face \
                      here; in a game, face:PlayLipSync(path, sound) or a voiced Dialogue line \
                      plays it.",
-                )
+                ))
                 .color(palette.text_weak),
             );
             return action;
@@ -317,11 +318,12 @@ impl LipSyncEditor {
                 }
                 self.playing = !self.playing;
             }
-            if widgets::icon_button(ui, icons::SKIP_BACK, "Back to the start", false).clicked() {
+            if widgets::icon_button(ui, icons::SKIP_BACK, tr("Back to the start"), false).clicked()
+            {
                 self.time = 0.0;
             }
             ui.label(format!("{:.2} / {:.2} s", self.time, self.lip.duration));
-            ui.label("Length");
+            ui.label(tr("Length"));
             let mut duration = self.lip.duration;
             if ui
                 .add(
@@ -336,7 +338,7 @@ impl LipSyncEditor {
                 self.dirty = true;
             }
             if self.dirty {
-                ui.label(egui::RichText::new("Not saved").color(palette.warning));
+                ui.label(egui::RichText::new(tr("Not saved")).color(palette.warning));
             }
         });
         if !self.lip.sound.is_empty() {
@@ -496,17 +498,17 @@ impl LipSyncEditor {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
             }
         }
-        response.on_hover_text(
+        response.on_hover_text(tr(
             "Click the waveform to move the play head · click a viseme to pick it, drag it to \
              retime it · double-click to add one",
-        );
+        ));
     }
 
     /// The picked viseme's row: which, how wide, when; add and delete.
     fn key_detail(&mut self, ui: &mut egui::Ui) {
         crate::responsive::toolbar(ui, |ui| {
             if ui
-                .button(theme::with_icon(icons::PLUS, "Add at play head"))
+                .button(theme::with_icon(icons::PLUS, tr("Add at play head")))
                 .clicked()
             {
                 let viseme = self
@@ -530,8 +532,8 @@ impl LipSyncEditor {
                     }
                 });
             let mut weight = key.weight;
-            ui.add(egui::Slider::new(&mut weight, 0.0..=1.0).text("Width"))
-                .on_hover_text("How wide it's said");
+            ui.add(egui::Slider::new(&mut weight, 0.0..=1.0).text(tr("Width")))
+                .on_hover_text(tr("How wide it's said"));
             let mut time = key.time;
             ui.add(
                 egui::DragValue::new(&mut time)
@@ -549,7 +551,7 @@ impl LipSyncEditor {
                 retime(&mut self.lip, index, time);
                 self.dirty = true;
             }
-            if widgets::icon_button(ui, icons::TRASH, "Delete this viseme", false).clicked() {
+            if widgets::icon_button(ui, icons::TRASH, tr("Delete this viseme"), false).clicked() {
                 self.lip.visemes.remove(index);
                 self.selected = None;
                 self.dirty = true;
