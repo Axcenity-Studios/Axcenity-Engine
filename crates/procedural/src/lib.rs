@@ -28,6 +28,8 @@ pub mod decal_scatter;
 mod flatten;
 pub mod floor_plan;
 #[cfg(test)]
+mod floor_plan_finish_tests;
+#[cfg(test)]
 mod floor_plan_opening_tests;
 #[cfg(test)]
 mod floor_plan_roof_tests;
