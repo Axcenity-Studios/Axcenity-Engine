@@ -24,6 +24,7 @@
 //! - `menu.rs` — the node menu
 //! - this file — measuring, drawing and the pointer
 
+use axcenity_locale::{tr, tr_key};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use axcenity_blocks::{Graph, LooseValue};
@@ -641,9 +642,9 @@ fn show_graph_toolbar(
     );
     let palette = theme::palette(ui.ctx());
     let (icon, side, color) = if context.client {
-        (icons::USER, "Client graph", palette.success)
+        (icons::USER, tr("Client graph"), palette.success)
     } else {
-        (icons::CLOUD, "Server graph", palette.accent)
+        (icons::CLOUD, tr("Server graph"), palette.accent)
     };
     egui::Frame::new()
         .fill(color.gamma_multiply(0.18))
@@ -659,8 +660,8 @@ fn show_graph_toolbar(
         });
     let mut add = false;
     if bar
-        .button(theme::with_icon(icons::PLUS, "Add node"))
-        .on_hover_text("Or right-click the graph, or drop a wire on it")
+        .button(theme::with_icon(icons::PLUS, tr("Add node")))
+        .on_hover_text(tr("Or right-click the graph, or drop a wire on it"))
         .clicked()
     {
         add = true;
@@ -674,10 +675,13 @@ fn show_graph_toolbar(
         }
     };
     bar.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        let lua = egui::Button::new(worded(icons::CODE, "View as Lua")).selected(state.show_lua);
+        let lua =
+            egui::Button::new(worded(icons::CODE, tr("View as Lua"))).selected(state.show_lua);
         if ui
             .add(lua)
-            .on_hover_text("Shows the Lua this graph becomes. It runs exactly like a typed script.")
+            .on_hover_text(tr(
+                "Shows the Lua this graph becomes. It runs exactly like a typed script.",
+            ))
             .clicked()
         {
             state.show_lua = !state.show_lua;
@@ -688,8 +692,8 @@ fn show_graph_toolbar(
             state.frame_next = true;
         }
         if ui
-            .button(worded(icons::BROOM, "Clean up"))
-            .on_hover_text("Lays every node out again, left to right")
+            .button(worded(icons::BROOM, tr("Clean up")))
+            .on_hover_text(tr("Lays every node out again, left to right"))
             .clicked()
         {
             script.graph.nodes.clear();
@@ -699,8 +703,10 @@ fn show_graph_toolbar(
             ui.available_size(),
             egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
-                ui.add(egui::Label::new(egui::RichText::new(GRAPH_TOOLBAR_HINT).weak()).truncate())
-                    .on_hover_text(GRAPH_TOOLBAR_HINT);
+                ui.add(
+                    egui::Label::new(egui::RichText::new(tr(GRAPH_TOOLBAR_HINT)).weak()).truncate(),
+                )
+                .on_hover_text(tr(GRAPH_TOOLBAR_HINT));
             },
         );
     });
@@ -708,7 +714,7 @@ fn show_graph_toolbar(
 }
 
 /// What the Graph toolbar says between Add node and its buttons.
-const GRAPH_TOOLBAR_HINT: &str = "Drag from a pin to wire it. Right-drag to pan.";
+const GRAPH_TOOLBAR_HINT: &str = tr_key("Drag from a pin to wire it. Right-drag to pan.");
 
 /// Stores every node's place, so nothing moves when an edit rewires them.
 fn freeze(graph: &mut Graph, places: &HashMap<NodeRef, Pos2>) {
@@ -787,7 +793,7 @@ fn show_graph_canvas(
         graph_canvas::empty_hint(
             &canvas,
             rect,
-            "Right-click to add a node, such as \"When Game Starts\".",
+            tr("Right-click to add a node, such as \"When Game Starts\"."),
         );
     }
 
@@ -1371,7 +1377,7 @@ fn join(script: &mut BlockScript, from: &Pin, to: &Pin) -> Result<(), Refusal> {
         | (Pin::Input(slot), Pin::BlockOutput(block, output)) => {
             connect_block_output(script, *block, *output, slot)
         }
-        _ => Err("Wire an output to an input."),
+        _ => Err(tr("Wire an output to an input.")),
     }
 }
 
@@ -1380,39 +1386,51 @@ fn join_new(script: &mut BlockScript, from: &Pin, node: &NodeRef) -> Result<(), 
     match (from, node) {
         (Pin::ExecOut(..), NodeRef::Block(id)) => join(script, from, &Pin::ExecIn(*id)),
         (Pin::ExecIn(_), NodeRef::Block(id)) => {
-            let kind = &find_block(script, *id).ok_or("That node is gone.")?.kind;
-            let (out, _) = *exec_outs(kind).first().ok_or("It has no exec output.")?;
+            let kind = &find_block(script, *id)
+                .ok_or(tr("That node is gone."))?
+                .kind;
+            let (out, _) = *exec_outs(kind)
+                .first()
+                .ok_or(tr("It has no exec output."))?;
             join(script, from, &Pin::ExecOut(*id, out))
         }
         (Pin::Input(_), NodeRef::Value(at)) => join(script, from, &Pin::Output(at.clone())),
         (Pin::Output(at), node) => {
-            let shape = value(script, at).ok_or("That node is gone.")?.shape();
+            let shape = value(script, at).ok_or(tr("That node is gone."))?.shape();
             let slots = match node {
-                NodeRef::Block(id) => {
-                    block_slots(&find_block(script, *id).ok_or("That node is gone.")?.kind)
+                NodeRef::Block(id) => block_slots(
+                    &find_block(script, *id)
+                        .ok_or(tr("That node is gone."))?
+                        .kind,
+                ),
+                NodeRef::Value(at) => {
+                    value_slots(value(script, at).ok_or(tr("That node is gone."))?)
                 }
-                NodeRef::Value(at) => value_slots(value(script, at).ok_or("That node is gone.")?),
             };
             let slot = slots
                 .iter()
                 .position(|kind| kind.accepts(shape))
-                .ok_or("It has no input this value fits.")?;
+                .ok_or(tr("It has no input this value fits."))?;
             join(script, from, &Pin::Input(node.slots().child(slot)))
         }
         (Pin::BlockOutput(..), node) => {
             let slots = match node {
-                NodeRef::Block(id) => {
-                    block_slots(&find_block(script, *id).ok_or("That node is gone.")?.kind)
+                NodeRef::Block(id) => block_slots(
+                    &find_block(script, *id)
+                        .ok_or(tr("That node is gone."))?
+                        .kind,
+                ),
+                NodeRef::Value(at) => {
+                    value_slots(value(script, at).ok_or(tr("That node is gone."))?)
                 }
-                NodeRef::Value(at) => value_slots(value(script, at).ok_or("That node is gone.")?),
             };
             let slot = slots
                 .iter()
                 .position(|kind| kind.accepts(BlockShape::Value))
-                .ok_or("It has no input this value fits.")?;
+                .ok_or(tr("It has no input this value fits."))?;
             join(script, from, &Pin::Input(node.slots().child(slot)))
         }
-        _ => Err("That node can't be wired there."),
+        _ => Err(tr("That node can't be wired there.")),
     }
 }
 
@@ -1514,7 +1532,7 @@ fn draw_node(
                 crate::node_graph::node_card(ui, &info, "");
             })
         } else {
-            response.on_hover_text("Not wired to an event, so it doesn't run.")
+            response.on_hover_text(tr("Not wired to an event, so it doesn't run."))
         };
         if response.clicked() {
             let add = ui.input(|i| i.modifiers.shift || i.modifiers.command);
@@ -1534,33 +1552,33 @@ fn draw_node(
             ) => vec![(
                 "cooldown",
                 if cooldown.is_some() {
-                    "Hide Cooldown (s)"
+                    tr("Hide Cooldown (s)")
                 } else {
-                    "Show Cooldown (s)"
+                    tr("Show Cooldown (s)")
                 },
             )],
             Body::Block(BlockKind::WhenCommandRun { admin_only, .. }) => vec![(
                 "admin_only",
                 if admin_only.is_some() {
-                    "Hide Admin Only"
+                    tr("Hide Admin Only")
                 } else {
-                    "Show Admin Only"
+                    tr("Show Admin Only")
                 },
             )],
             Body::Block(BlockKind::FireEvent { data, .. }) => vec![(
                 "data",
                 if data.is_some() {
-                    "Hide Payload / Data"
+                    tr("Hide Payload / Data")
                 } else {
-                    "Show Payload / Data"
+                    tr("Show Payload / Data")
                 },
             )],
             Body::Block(BlockKind::WaitForChild { timeout, .. }) => vec![(
                 "timeout",
                 if timeout.is_some() {
-                    "Hide Timeout (s)"
+                    tr("Hide Timeout (s)")
                 } else {
-                    "Show Timeout (s)"
+                    tr("Show Timeout (s)")
                 },
             )],
             Body::Block(
@@ -1597,9 +1615,9 @@ fn draw_node(
             ) => vec![(
                 "wait_until_done",
                 if *wait_until_done {
-                    "Don't Wait Until Done"
+                    tr("Don't Wait Until Done")
                 } else {
-                    "Wait Until Done"
+                    tr("Wait Until Done")
                 },
             )],
             Body::Block(BlockKind::Tween {
@@ -1611,25 +1629,25 @@ fn draw_node(
                 (
                     "repeat_count",
                     if repeat_count.is_some() {
-                        "Hide Repeat Count"
+                        tr("Hide Repeat Count")
                     } else {
-                        "Show Repeat Count"
+                        tr("Show Repeat Count")
                     },
                 ),
                 (
                     "reverses",
                     if *reverses {
-                        "Disable Reverses"
+                        tr("Disable Reverses")
                     } else {
-                        "Enable Reverses"
+                        tr("Enable Reverses")
                     },
                 ),
                 (
                     "wait_until_done",
                     if *wait_until_done {
-                        "Don't Wait Until Done"
+                        tr("Don't Wait Until Done")
                     } else {
-                        "Wait Until Done"
+                        tr("Wait Until Done")
                     },
                 ),
             ],
@@ -1643,33 +1661,33 @@ fn draw_node(
                 (
                     "fade_time",
                     if fade_time.is_some() {
-                        "Hide Fade Time"
+                        tr("Hide Fade Time")
                     } else {
-                        "Show Fade Time"
+                        tr("Show Fade Time")
                     },
                 ),
                 (
                     "speed",
                     if speed.is_some() {
-                        "Hide Speed"
+                        tr("Hide Speed")
                     } else {
-                        "Show Speed"
+                        tr("Show Speed")
                     },
                 ),
                 (
                     "weight",
                     if weight.is_some() {
-                        "Hide Weight"
+                        tr("Hide Weight")
                     } else {
-                        "Show Weight"
+                        tr("Show Weight")
                     },
                 ),
                 (
                     "wait_until_done",
                     if *wait_until_done {
-                        "Don't Wait Until Done"
+                        tr("Don't Wait Until Done")
                     } else {
-                        "Wait Until Done"
+                        tr("Wait Until Done")
                     },
                 ),
             ],
@@ -1681,26 +1699,26 @@ fn draw_node(
                 (
                     "animation",
                     if animation.is_some() {
-                        "Stop All Animations"
+                        tr("Stop All Animations")
                     } else {
-                        "Stop Specific Animation"
+                        tr("Stop Specific Animation")
                     },
                 ),
                 (
                     "fade_time",
                     if fade_time.is_some() {
-                        "Hide Fade Time"
+                        tr("Hide Fade Time")
                     } else {
-                        "Show Fade Time"
+                        tr("Show Fade Time")
                     },
                 ),
             ],
             Body::Block(BlockKind::SetIkTarget { weight, .. }) => vec![(
                 "weight",
                 if weight.is_some() {
-                    "Hide Weight"
+                    tr("Hide Weight")
                 } else {
-                    "Show Weight"
+                    tr("Show Weight")
                 },
             )],
             Body::Block(
@@ -1711,9 +1729,9 @@ fn draw_node(
             ) => vec![(
                 "duration",
                 if duration.is_some() {
-                    "Hide Duration (s)"
+                    tr("Hide Duration (s)")
                 } else {
-                    "Show Duration (s)"
+                    tr("Show Duration (s)")
                 },
             )],
             Body::Block(BlockKind::PlaySound {
@@ -1724,17 +1742,17 @@ fn draw_node(
                 (
                     "pitch",
                     if pitch.is_some() {
-                        "Hide Pitch"
+                        tr("Hide Pitch")
                     } else {
-                        "Show Pitch"
+                        tr("Show Pitch")
                     },
                 ),
                 (
                     "wait_until_done",
                     if *wait_until_done {
-                        "Don't Wait Until Done"
+                        tr("Don't Wait Until Done")
                     } else {
-                        "Wait Until Done"
+                        tr("Wait Until Done")
                     },
                 ),
             ],
@@ -1742,17 +1760,17 @@ fn draw_node(
                 (
                     "volume",
                     if volume.is_some() {
-                        "Hide Volume"
+                        tr("Hide Volume")
                     } else {
-                        "Show Volume"
+                        tr("Show Volume")
                     },
                 ),
                 (
                     "pitch",
                     if pitch.is_some() {
-                        "Hide Pitch"
+                        tr("Hide Pitch")
                     } else {
-                        "Show Pitch"
+                        tr("Show Pitch")
                     },
                 ),
             ],
@@ -1771,17 +1789,17 @@ fn draw_node(
                 (
                     "players_only",
                     if *players_only {
-                        "Filter: Any Part (currently Players Only)"
+                        tr("Filter: Any Part (currently Players Only)")
                     } else {
-                        "Filter: Players Only"
+                        tr("Filter: Players Only")
                     },
                 ),
                 (
                     "ignore",
                     if ignore.is_some() {
-                        "Hide Ignore Input"
+                        tr("Hide Ignore Input")
                     } else {
-                        "Show Ignore Input"
+                        tr("Show Ignore Input")
                     },
                 ),
             ],
@@ -1798,18 +1816,18 @@ fn draw_node(
         response.context_menu(|ui| {
             if is_clone && let NodeRef::Block(block_id) = which {
                 let pos_label = if clone_has_pos {
-                    "Hide Position Input"
+                    tr("Hide Position Input")
                 } else {
-                    "Show Position Input"
+                    tr("Show Position Input")
                 };
                 if ui.button(pos_label).clicked() {
                     events.push(Event::ToggleClonePosition(*block_id));
                     ui.close();
                 }
                 let adv_label = if clone_has_adv {
-                    "Hide Advanced Clone Settings"
+                    tr("Hide Advanced Clone Settings")
                 } else {
-                    "Show Advanced Clone Settings"
+                    tr("Show Advanced Clone Settings")
                 };
                 if ui.button(adv_label).clicked() {
                     events.push(Event::ToggleCloneAdvanced(*block_id));
@@ -1830,9 +1848,9 @@ fn draw_node(
             }
             if let Some(has_ignore) = raycast_has_ignore {
                 let label = if has_ignore {
-                    "Hide Ignore Input"
+                    tr("Hide Ignore Input")
                 } else {
-                    "Show Ignore Input"
+                    tr("Show Ignore Input")
                 };
                 if ui.button(label).clicked() {
                     events.push(Event::ToggleRaycastIgnore(which.clone()));
@@ -1843,35 +1861,35 @@ fn draw_node(
             if let Some(branch_count) = sequence_branches
                 && let NodeRef::Block(block_id) = which
             {
-                if branch_count < 12 && ui.button("Add Sequence Branch").clicked() {
+                if branch_count < 12 && ui.button(tr("Add Sequence Branch")).clicked() {
                     events.push(Event::ResizeSequence(*block_id, true));
                     ui.close();
                 }
-                if branch_count > 2 && ui.button("Remove Last Branch").clicked() {
+                if branch_count > 2 && ui.button(tr("Remove Last Branch")).clicked() {
                     events.push(Event::ResizeSequence(*block_id, false));
                     ui.close();
                 }
                 ui.separator();
             }
             if grows {
-                if ui.button("Add Input").clicked() {
+                if ui.button(tr("Add Input")).clicked() {
                     events.push(Event::Resize(which.clone(), true));
                     ui.close();
                 }
-                if ui.button("Remove Last Input").clicked() {
+                if ui.button(tr("Remove Last Input")).clicked() {
                     events.push(Event::Resize(which.clone(), false));
                     ui.close();
                 }
             }
             if ui
-                .button(theme::with_icon(icons::COPY, "Duplicate"))
+                .button(theme::with_icon(icons::COPY, tr("Duplicate")))
                 .clicked()
             {
                 events.push(Event::Duplicate(which.clone()));
                 ui.close();
             }
             if ui
-                .button(theme::with_icon(icons::TRASH, "Delete"))
+                .button(theme::with_icon(icons::TRASH, tr("Delete")))
                 .clicked()
             {
                 events.push(Event::Delete(which.clone()));

@@ -31,6 +31,7 @@
 //! - `BlockPainter` — convex fills and the outline path
 //! - `palette`, `show`, `show_canvas` and `finish_drag` — dragging, snapping and the toolbar
 
+use axcenity_locale::{tr, tr_args, tr_ctx, tr_key};
 use std::collections::BTreeSet;
 
 use axcenity_blocks::{
@@ -126,18 +127,18 @@ impl NameKind {
 
     fn what(self) -> &'static str {
         match self {
-            NameKind::Bool => "Bool parameter",
-            NameKind::Number => "Number parameter",
-            NameKind::Trigger => "Trigger",
-            NameKind::State => "state",
-            NameKind::Event => "animation event",
-            NameKind::Layer => "layer",
-            NameKind::Child => "child",
+            NameKind::Bool => tr("Bool parameter"),
+            NameKind::Number => tr("Number parameter"),
+            NameKind::Trigger => tr("Trigger"),
+            NameKind::State => tr("state"),
+            NameKind::Event => tr("animation event"),
+            NameKind::Layer => tr("layer"),
+            NameKind::Child => tr("child"),
             NameKind::Bindable => "BindableEvent",
-            NameKind::DataTable => "data table",
-            NameKind::Column => "column",
-            NameKind::Attribute => "attribute",
-            NameKind::Signal => "event",
+            NameKind::DataTable => tr("data table"),
+            NameKind::Column => tr("column"),
+            NameKind::Attribute => tr("attribute"),
+            NameKind::Signal => tr("event"),
         }
     }
 }
@@ -237,19 +238,19 @@ impl Category {
 
     fn name(self) -> &'static str {
         match self {
-            Category::Events => "Events",
-            Category::Control => "Control",
-            Category::Motion => "Motion",
-            Category::Looks => "Looks",
-            Category::Sound => "Sound",
-            Category::Operators => "Operators",
-            Category::Variables => "Variables",
-            Category::Sensing => "Sensing",
-            Category::Animation => "Animation",
-            Category::Tweens => "Tweens",
-            Category::DataAndSaves => "Data & Saves",
-            Category::WorldAndLevels => "World & Levels",
-            Category::MultiplayerAndChat => "Multiplayer & Chat",
+            Category::Events => tr("Events"),
+            Category::Control => tr("Control"),
+            Category::Motion => tr("Motion"),
+            Category::Looks => tr("Looks"),
+            Category::Sound => tr("Sound"),
+            Category::Operators => tr("Operators"),
+            Category::Variables => tr("Variables"),
+            Category::Sensing => tr("Sensing"),
+            Category::Animation => tr("Animation"),
+            Category::Tweens => tr("Tweens"),
+            Category::DataAndSaves => tr("Data & Saves"),
+            Category::WorldAndLevels => tr("World & Levels"),
+            Category::MultiplayerAndChat => tr("Multiplayer & Chat"),
             Category::Lua => "Lua",
         }
     }
@@ -257,9 +258,9 @@ impl Category {
     /// Short label for the narrow category rail on the left.
     fn short_name(self) -> &'static str {
         match self {
-            Category::DataAndSaves => "Data",
-            Category::WorldAndLevels => "World",
-            Category::MultiplayerAndChat => "Network",
+            Category::DataAndSaves => tr("Data"),
+            Category::WorldAndLevels => tr("World"),
+            Category::MultiplayerAndChat => tr("Network"),
             other => other.name(),
         }
     }
@@ -1184,17 +1185,17 @@ fn luau_sections(kind: &mut BlockKind) -> Vec<Section<'_>> {
     let mut parts = Vec::new();
     let mut mouths = Vec::new();
     match kind {
-        BlockKind::RunScript { .. } => vec![Row(vec![label("when script runs")])],
+        BlockKind::RunScript { .. } => vec![Row(vec![label(tr("when script runs"))])],
         BlockKind::OnSignal {
             signal,
             method,
             params,
             ..
         } => vec![Row(vec![
-            label("when"),
+            label(tr_ctx("block", "when")),
             Slot(signal, SlotKind::Any),
             Part::Choice(method, &axcenity_blocks::SIGNAL_METHODS),
-            label("gives"),
+            label(tr("gives")),
             Text(params),
         ])],
         BlockKind::Connect {
@@ -1204,10 +1205,10 @@ fn luau_sections(kind: &mut BlockKind) -> Vec<Section<'_>> {
             body,
         } => vec![
             Row(vec![
-                label("when"),
+                label(tr_ctx("block", "when")),
                 Slot(signal, SlotKind::Any),
                 Part::Choice(method, &axcenity_blocks::SIGNAL_METHODS),
-                label("gives"),
+                label(tr("gives")),
                 Text(params),
             ]),
             Mouth(body),
@@ -1354,7 +1355,7 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
     use Section::{Mouth, Row};
     match kind {
         BlockKind::WhenStarted { .. } => {
-            vec![Row(vec![label("when script starts")])]
+            vec![Row(vec![label(tr("when script starts"))])]
         }
         BlockKind::WhenTouched {
             part,
@@ -1374,16 +1375,16 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
                 *filter_value = None;
             }
             let mut row = vec![
-                label("when"),
+                label(tr_ctx("block", "when")),
                 object(part, Filter::Parts),
-                label("is touched"),
+                label(tr("is touched")),
                 Part::Choice(filter, &axcenity_blocks::TOUCH_FILTERS),
             ];
             if let Some(fv) = filter_value {
                 row.push(Slot(fv, SlotKind::Text));
             }
             if let Some(cd) = cooldown {
-                row.push(label("cooldown"));
+                row.push(label(tr("cooldown")));
                 row.push(Slot(cd, SlotKind::Number));
                 row.push(label("s"));
             }
@@ -1406,9 +1407,9 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
                 *filter_value = None;
             }
             let mut row = vec![
-                label("when"),
+                label(tr_ctx("block", "when")),
                 object(part, Filter::Parts),
-                label("touch ends"),
+                label(tr("touch ends")),
                 Part::Choice(filter, &axcenity_blocks::TOUCH_FILTERS),
             ];
             if let Some(fv) = filter_value {
@@ -1417,112 +1418,126 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             vec![Row(row)]
         }
         BlockKind::WhenKeyPressed { key, .. } => {
-            vec![Row(vec![label("when"), Key(key), label("key pressed")])]
+            vec![Row(vec![
+                label(tr_ctx("block", "when")),
+                Key(key),
+                label(tr("key pressed")),
+            ])]
         }
         BlockKind::WhenKeyReleased { key, .. } => {
-            vec![Row(vec![label("when"), Key(key), label("key released")])]
+            vec![Row(vec![
+                label(tr_ctx("block", "when")),
+                Key(key),
+                label(tr("key released")),
+            ])]
         }
-        BlockKind::WhenPlayerJoins { .. } => vec![Row(vec![label("when player joins")])],
-        BlockKind::WhenPlayerLeaves { .. } => vec![Row(vec![label("when player leaves")])],
-        BlockKind::WhenCharacterSpawns { .. } => vec![Row(vec![label("when character spawns")])],
-        BlockKind::WhenPlayerDies { .. } => vec![Row(vec![label("when player dies")])],
+        BlockKind::WhenPlayerJoins { .. } => vec![Row(vec![label(tr("when player joins"))])],
+        BlockKind::WhenPlayerLeaves { .. } => vec![Row(vec![label(tr("when player leaves"))])],
+        BlockKind::WhenCharacterSpawns { .. } => {
+            vec![Row(vec![label(tr("when character spawns"))])]
+        }
+        BlockKind::WhenPlayerDies { .. } => vec![Row(vec![label(tr("when player dies"))])],
         BlockKind::WhenChildAdded { target, .. } => vec![Row(vec![
-            label("when child added to"),
+            label(tr("when child added to")),
             object(target, Filter::Places),
         ])],
         BlockKind::WhenChildRemoved { target, .. } => vec![Row(vec![
-            label("when child removed from"),
+            label(tr("when child removed from")),
             object(target, Filter::Places),
         ])],
         BlockKind::WhenTagAdded { tag, .. } => vec![Row(vec![
-            label("when tag"),
+            label(tr("when tag")),
             Slot(tag, SlotKind::Text),
-            label("added"),
+            label(tr("added")),
         ])],
         BlockKind::WhenTagRemoved { tag, .. } => vec![Row(vec![
-            label("when tag"),
+            label(tr("when tag")),
             Slot(tag, SlotKind::Text),
-            label("removed"),
+            label(tr("removed")),
         ])],
         BlockKind::WhenRemoteFires { remote, side, .. } => {
             if side.is_empty() {
                 *side = "Server (OnServerEvent)".to_owned();
             }
             vec![Row(vec![
-                label("when remote"),
+                label(tr("when remote")),
                 object(remote, Filter::Any),
-                label("fires on"),
+                label(tr("fires on")),
                 Part::Choice(side, &axcenity_blocks::REMOTE_SIDES),
             ])]
         }
         BlockKind::Disconnect { connection } => vec![Row(vec![
-            label("disconnect"),
+            label(tr("disconnect")),
             Slot(connection, SlotKind::Any),
         ])],
         BlockKind::WhenClicked { button, .. } => vec![Row(vec![
-            label("when"),
+            label(tr_ctx("block", "when")),
             object(button, Filter::Buttons),
-            label("is clicked"),
+            label(tr("is clicked")),
         ])],
         BlockKind::WhenMouseEnters { element, .. } => vec![Row(vec![
-            label("when mouse enters"),
+            label(tr("when mouse enters")),
             object(element, Filter::Gui),
         ])],
         BlockKind::WhenMouseLeaves { element, .. } => vec![Row(vec![
-            label("when mouse leaves"),
+            label(tr("when mouse leaves")),
             object(element, Filter::Gui),
         ])],
         BlockKind::WhenValueChanged { widget, .. } => vec![Row(vec![
-            label("when"),
+            label(tr_ctx("block", "when")),
             object(widget, Filter::Widgets),
-            label("value changes"),
+            label(tr("value changes")),
         ])],
-        BlockKind::EveryFrame { .. } => vec![Row(vec![label("every frame")])],
-        BlockKind::BeforePhysics { .. } => vec![Row(vec![label("every frame, before physics")])],
-        BlockKind::BeforeRender { .. } => vec![Row(vec![label("every frame, before drawing")])],
+        BlockKind::EveryFrame { .. } => vec![Row(vec![label(tr("every frame"))])],
+        BlockKind::BeforePhysics { .. } => {
+            vec![Row(vec![label(tr("every frame, before physics"))])]
+        }
+        BlockKind::BeforeRender { .. } => vec![Row(vec![label(tr("every frame, before drawing"))])],
         BlockKind::WhenEventFired { event, .. } => vec![Row(vec![
-            label("when event"),
+            label(tr("when event")),
             Part::Name(event, NameKind::Bindable, STORAGE_PATH.to_owned()),
-            label("fires"),
+            label(tr("fires")),
         ])],
         BlockKind::FireEvent { event, data } => {
             let mut row = vec![
-                label("fire event"),
+                label(tr("fire event")),
                 Part::Name(event, NameKind::Bindable, STORAGE_PATH.to_owned()),
             ];
             if let Some(payload) = data {
-                row.push(label("with"));
+                row.push(label(tr("with")));
                 row.push(Slot(payload, SlotKind::Any));
             }
             vec![Row(row)]
         }
         BlockKind::WhenSoundEnded { sound, .. } => vec![Row(vec![
-            label("when"),
+            label(tr_ctx("block", "when")),
             object(sound, Filter::Sounds),
-            label("ends"),
+            label(tr("ends")),
         ])],
         BlockKind::WhenCutsceneFinished { sequence, .. } => vec![Row(vec![
-            label("when cutscene"),
+            label(tr("when cutscene")),
             object(sequence, Filter::Sequences),
-            label("finishes"),
+            label(tr("finishes")),
         ])],
-        BlockKind::WhenConnectionFails { .. } => vec![Row(vec![label("when connection fails")])],
+        BlockKind::WhenConnectionFails { .. } => {
+            vec![Row(vec![label(tr("when connection fails"))])]
+        }
         BlockKind::WhenChatMessageReceived { .. } => {
-            vec![Row(vec![label("when chat message received")])]
+            vec![Row(vec![label(tr("when chat message received"))])]
         }
         BlockKind::WhenStateChanged { animator, .. } => vec![Row(vec![
-            label("when"),
+            label(tr_ctx("block", "when")),
             object(animator, Filter::Animators),
-            label("changes state"),
+            label(tr("changes state")),
         ])],
         BlockKind::WhenAnimationEvent {
             animator, event, ..
         } => {
             let path = animator.as_path().unwrap_or("").to_owned();
             vec![Row(vec![
-                label("when"),
+                label(tr_ctx("block", "when")),
                 object(animator, Filter::Animators),
-                label("reaches event"),
+                label(tr("reaches event")),
                 Part::Name(event, NameKind::Event, path),
             ])]
         }
@@ -1531,9 +1546,9 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             animation,
             ..
         } => vec![Row(vec![
-            label("when animation"),
+            label(tr("when animation")),
             object(animation, Filter::Animations),
-            label("finishes on"),
+            label(tr("finishes on")),
             object(animator, Filter::Animators),
         ])],
         BlockKind::SetAnimatorBool {
@@ -1543,11 +1558,11 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
         } => {
             let path = animator.as_path().unwrap_or("").to_owned();
             vec![Row(vec![
-                label("set"),
+                label(tr("set")),
                 Part::Name(parameter, NameKind::Bool, path),
-                label("of"),
+                label(tr_ctx("block", "of")),
                 object(animator, Filter::Animators),
-                label("to"),
+                label(tr_ctx("block", "to")),
                 Slot(value, SlotKind::Truth),
             ])]
         }
@@ -1558,11 +1573,11 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
         } => {
             let path = animator.as_path().unwrap_or("").to_owned();
             vec![Row(vec![
-                label("set"),
+                label(tr("set")),
                 Part::Name(parameter, NameKind::Number, path),
-                label("of"),
+                label(tr_ctx("block", "of")),
                 object(animator, Filter::Animators),
-                label("to"),
+                label(tr_ctx("block", "to")),
                 Slot(value, SlotKind::Number),
             ])]
         }
@@ -1574,15 +1589,15 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
         } => {
             let path = animator.as_path().unwrap_or("").to_owned();
             vec![Row(vec![
-                label("set layer"),
+                label(tr("set layer")),
                 Part::Name(layer, NameKind::Layer, path),
-                label("of"),
+                label(tr_ctx("block", "of")),
                 object(animator, Filter::Animators),
-                label("to"),
+                label(tr_ctx("block", "to")),
                 Slot(weight, SlotKind::Number),
-                label("over"),
+                label(tr("over")),
                 Slot(seconds, SlotKind::Number),
-                label("seconds"),
+                label(tr("seconds")),
             ])]
         }
         BlockKind::SetAnimatorTrigger {
@@ -1591,9 +1606,9 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
         } => {
             let path = animator.as_path().unwrap_or("").to_owned();
             vec![Row(vec![
-                label("set trigger"),
+                label(tr("set trigger")),
                 Part::Name(parameter, NameKind::Trigger, path),
-                label("of"),
+                label(tr_ctx("block", "of")),
                 object(animator, Filter::Animators),
             ])]
         }
@@ -1603,18 +1618,18 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
         } => {
             let path = animator.as_path().unwrap_or("").to_owned();
             vec![Row(vec![
-                label("reset trigger"),
+                label(tr("reset trigger")),
                 Part::Name(parameter, NameKind::Trigger, path),
-                label("of"),
+                label(tr_ctx("block", "of")),
                 object(animator, Filter::Animators),
             ])]
         }
         BlockKind::PlayAnimatorState { animator, state } => {
             let path = animator.as_path().unwrap_or("").to_owned();
             vec![Row(vec![
-                label("play state"),
+                label(tr("play state")),
                 Part::Name(state, NameKind::State, path),
-                label("of"),
+                label(tr_ctx("block", "of")),
                 object(animator, Filter::Animators),
             ])]
         }
@@ -1627,25 +1642,25 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             wait_until_done,
         } => {
             let mut row = vec![
-                label("play animation"),
+                label(tr("play animation")),
                 object(animation, Filter::Animations),
-                label("on"),
+                label(tr("on")),
                 object(animator, Filter::Animators),
             ];
             if let Some(f) = fade_time {
-                row.push(label("fade"));
+                row.push(label(tr("fade")));
                 row.push(Slot(f, SlotKind::Number));
             }
             if let Some(s) = speed {
-                row.push(label("speed"));
+                row.push(label(tr("speed")));
                 row.push(Slot(s, SlotKind::Number));
             }
             if let Some(w) = weight {
-                row.push(label("weight"));
+                row.push(label(tr("weight")));
                 row.push(Slot(w, SlotKind::Number));
             }
             if *wait_until_done {
-                row.push(label("and wait"));
+                row.push(label(tr("and wait")));
             }
             vec![Row(row)]
         }
@@ -1654,24 +1669,24 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             animation,
             fade_time,
         } => {
-            let mut row = vec![label("stop")];
+            let mut row = vec![label(tr("stop"))];
             if let Some(anim) = animation {
                 row.push(object(anim, Filter::Animations));
             } else {
-                row.push(label("all animations"));
+                row.push(label(tr("all animations")));
             }
-            row.push(label("on"));
+            row.push(label(tr("on")));
             row.push(object(animator, Filter::Animators));
             if let Some(f) = fade_time {
-                row.push(label("fade"));
+                row.push(label(tr("fade")));
                 row.push(Slot(f, SlotKind::Number));
             }
             vec![Row(row)]
         }
         BlockKind::SetAnimatorSpeed { animator, speed } => vec![Row(vec![
-            label("set speed of"),
+            label(tr("set speed of")),
             object(animator, Filter::Animators),
-            label("to"),
+            label(tr_ctx("block", "to")),
             Slot(speed, SlotKind::Number),
         ])],
         BlockKind::SetIkTarget {
@@ -1680,21 +1695,21 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             weight,
         } => {
             let mut row = vec![
-                label("set IK"),
+                label(tr("set IK")),
                 object(ik_control, Filter::IkControls),
-                label("target to"),
+                label(tr("target to")),
                 object(target, Filter::Any),
             ];
             if let Some(w) = weight {
-                row.push(label("weight"));
+                row.push(label(tr("weight")));
                 row.push(Slot(w, SlotKind::Number));
             }
             vec![Row(row)]
         }
         BlockKind::SetRagdollEnabled { ragdoll, enabled } => vec![Row(vec![
-            label("set ragdoll"),
+            label(tr("set ragdoll")),
             object(ragdoll, Filter::Ragdolls),
-            label("enabled"),
+            label(tr("enabled")),
             Slot(enabled, SlotKind::Truth),
         ])],
         BlockKind::Tween {
@@ -1711,35 +1726,35 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
         } => {
             let class = class_of(objects, target);
             let mut row2 = vec![
-                label("over"),
+                label(tr("over")),
                 Slot(seconds, SlotKind::Number),
-                label("seconds"),
+                label(tr("seconds")),
                 Part::Choice(style, &axcenity_blocks::EASING_STYLES),
                 Part::Choice(direction, &axcenity_blocks::EASING_DIRECTIONS),
             ];
             if let Some(rep) = repeat_count {
-                row2.push(label("repeat"));
+                row2.push(label(tr("repeat")));
                 row2.push(Slot(rep, SlotKind::Number));
             }
             if *reverses {
-                row2.push(label("reverses"));
+                row2.push(label(tr("reverses")));
             }
             if *wait_until_done {
-                row2.push(label("and wait"));
+                row2.push(label(tr("and wait")));
             }
             let mut out = vec![
                 Row(vec![
-                    label("tween"),
+                    label(tr("tween")),
                     Property(property, class),
-                    label("of"),
+                    label(tr_ctx("block", "of")),
                     object(target, Filter::Any),
-                    label("to"),
+                    label(tr_ctx("block", "to")),
                     Slot(value, SlotKind::Any),
                 ]),
                 Row(row2),
             ];
             if !completed.is_empty() {
-                out.push(Row(vec![label("when done")]));
+                out.push(Row(vec![label(tr("when done"))]));
                 out.push(Mouth(completed));
             }
             out
@@ -1752,21 +1767,25 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             completed,
         } => {
             let mut row = vec![
-                label("slide"),
+                label(tr("slide")),
                 object(target, Filter::Gui),
-                label("in from"),
+                label(tr("in from")),
                 Part::Choice(from, &axcenity_blocks::SLIDE_EDGES),
-                label("over"),
+                label(tr("over")),
                 Slot(seconds, SlotKind::Number),
-                label("seconds"),
+                label(tr("seconds")),
             ];
             if *wait_until_done {
-                row.push(label("and wait"));
+                row.push(label(tr("and wait")));
             }
             if completed.is_empty() {
                 vec![Row(row)]
             } else {
-                vec![Row(row), Row(vec![label("when done")]), Mouth(completed)]
+                vec![
+                    Row(row),
+                    Row(vec![label(tr("when done"))]),
+                    Mouth(completed),
+                ]
             }
         }
         BlockKind::SlideOut {
@@ -1777,21 +1796,25 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             completed,
         } => {
             let mut row = vec![
-                label("slide"),
+                label(tr("slide")),
                 object(target, Filter::Gui),
-                label("out to"),
+                label(tr("out to")),
                 Part::Choice(to, &axcenity_blocks::SLIDE_EDGES),
-                label("over"),
+                label(tr("over")),
                 Slot(seconds, SlotKind::Number),
-                label("seconds"),
+                label(tr("seconds")),
             ];
             if *wait_until_done {
-                row.push(label("and wait"));
+                row.push(label(tr("and wait")));
             }
             if completed.is_empty() {
                 vec![Row(row)]
             } else {
-                vec![Row(row), Row(vec![label("when done")]), Mouth(completed)]
+                vec![
+                    Row(row),
+                    Row(vec![label(tr("when done"))]),
+                    Mouth(completed),
+                ]
             }
         }
         BlockKind::FadeIn {
@@ -1801,19 +1824,23 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             completed,
         } => {
             let mut row = vec![
-                label("fade"),
+                label(tr("fade")),
                 object(target, Filter::Any),
-                label("in over"),
+                label(tr("in over")),
                 Slot(seconds, SlotKind::Number),
-                label("seconds"),
+                label(tr("seconds")),
             ];
             if *wait_until_done {
-                row.push(label("and wait"));
+                row.push(label(tr("and wait")));
             }
             if completed.is_empty() {
                 vec![Row(row)]
             } else {
-                vec![Row(row), Row(vec![label("when done")]), Mouth(completed)]
+                vec![
+                    Row(row),
+                    Row(vec![label(tr("when done"))]),
+                    Mouth(completed),
+                ]
             }
         }
         BlockKind::FadeOut {
@@ -1823,19 +1850,23 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             completed,
         } => {
             let mut row = vec![
-                label("fade"),
+                label(tr("fade")),
                 object(target, Filter::Any),
-                label("out over"),
+                label(tr("out over")),
                 Slot(seconds, SlotKind::Number),
-                label("seconds"),
+                label(tr("seconds")),
             ];
             if *wait_until_done {
-                row.push(label("and wait"));
+                row.push(label(tr("and wait")));
             }
             if completed.is_empty() {
                 vec![Row(row)]
             } else {
-                vec![Row(row), Row(vec![label("when done")]), Mouth(completed)]
+                vec![
+                    Row(row),
+                    Row(vec![label(tr("when done"))]),
+                    Mouth(completed),
+                ]
             }
         }
         BlockKind::TweenPivot {
@@ -1848,23 +1879,27 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             completed,
         } => {
             let mut row = vec![
-                label("tween pivot of"),
+                label(tr("tween pivot of")),
                 object(target, Filter::Any),
-                label("to"),
+                label(tr_ctx("block", "to")),
                 Slot(position, SlotKind::Vector),
-                label("over"),
+                label(tr("over")),
                 Slot(duration, SlotKind::Number),
                 label("s"),
                 Part::Choice(easing, &axcenity_blocks::EASING_STYLES),
                 Part::Choice(direction, &axcenity_blocks::EASING_DIRECTIONS),
             ];
             if *wait_until_done {
-                row.push(label("and wait"));
+                row.push(label(tr("and wait")));
             }
             if completed.is_empty() {
                 vec![Row(row)]
             } else {
-                vec![Row(row), Row(vec![label("when done")]), Mouth(completed)]
+                vec![
+                    Row(row),
+                    Row(vec![label(tr("when done"))]),
+                    Mouth(completed),
+                ]
             }
         }
         BlockKind::PulseScale {
@@ -1874,50 +1909,53 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             wait_until_done,
         } => {
             let mut row = vec![
-                label("pulse scale of"),
+                label(tr("pulse scale of")),
                 object(target, Filter::Any),
-                label("by"),
+                label(tr("by")),
                 Slot(scale, SlotKind::Number),
-                label("over"),
+                label(tr("over")),
                 Slot(duration, SlotKind::Number),
                 label("s"),
             ];
             if *wait_until_done {
-                row.push(label("and wait"));
+                row.push(label(tr("and wait")));
             }
             vec![Row(row)]
         }
         BlockKind::CancelTween { tween } => {
-            vec![Row(vec![label("cancel tween"), object(tween, Filter::Any)])]
+            vec![Row(vec![
+                label(tr("cancel tween")),
+                object(tween, Filter::Any),
+            ])]
         }
         BlockKind::Unattached { .. } => Vec::new(),
         BlockKind::Wait { seconds } => vec![Row(vec![
-            label("wait"),
+            label(tr("wait")),
             Slot(seconds, SlotKind::Number),
-            label("seconds"),
+            label(tr("seconds")),
         ])],
         BlockKind::WaitUntil { condition } => vec![Row(vec![
-            label("wait until"),
+            label(tr("wait until")),
             Slot(condition, SlotKind::Condition),
         ])],
         BlockKind::Repeat { count, body } => vec![
             Row(vec![
-                label("repeat"),
+                label(tr("repeat")),
                 Slot(count, SlotKind::Number),
-                label("times"),
+                label(tr("times")),
             ]),
             Mouth(body),
         ],
-        BlockKind::Forever { body } => vec![Row(vec![label("forever")]), Mouth(body)],
+        BlockKind::Forever { body } => vec![Row(vec![label(tr("forever"))]), Mouth(body)],
         BlockKind::ForEachChild {
             target,
             variable,
             body,
         } => vec![
             Row(vec![
-                label("for each"),
+                label(tr("for each")),
                 Variable(variable),
-                label("in"),
+                label(tr("in")),
                 object(target, Filter::Places),
             ]),
             Mouth(body),
@@ -1931,15 +1969,15 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             ..
         } => {
             let mut row = vec![
-                label("for each part"),
+                label(tr("for each part")),
                 Variable(variable),
-                label("within"),
+                label(tr("within")),
                 Slot(radius, SlotKind::Number),
-                label("units of"),
+                label(tr("units of")),
                 Slot(center, SlotKind::Vector),
             ];
             if let Some(ign) = ignore {
-                row.push(label("ignoring"));
+                row.push(label(tr("ignoring")));
                 row.push(Slot(ign, SlotKind::Any));
             }
             vec![Row(row), Mouth(body)]
@@ -1952,31 +1990,31 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             ..
         } => {
             let mut row = vec![
-                label("for each part"),
+                label(tr("for each part")),
                 Variable(variable),
-                label("touching"),
+                label(tr("touching")),
                 object(target, Filter::Parts),
             ];
             if let Some(ign) = ignore {
-                row.push(label("ignoring"));
+                row.push(label(tr("ignoring")));
                 row.push(Slot(ign, SlotKind::Any));
             }
             vec![Row(row), Mouth(body)]
         }
         BlockKind::DestroyAfter { target, seconds } => vec![Row(vec![
-            label("destroy"),
+            label(tr("destroy")),
             object(target, Filter::Any),
-            label("after"),
+            label(tr("after")),
             Slot(seconds, SlotKind::Number),
-            label("seconds"),
+            label(tr("seconds")),
         ])],
         BlockKind::WaitForEvent { target, event } => {
             let path = target.as_path().unwrap_or("").to_owned();
             vec![Row(vec![
-                label("wait until"),
+                label(tr("wait until")),
                 object(target, Filter::Any),
                 Part::Name(event, NameKind::Signal, path),
-                label("fires"),
+                label(tr("fires")),
             ])]
         }
         BlockKind::WaitForChild {
@@ -1986,13 +2024,13 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
         } => {
             let path = target.as_path().unwrap_or("").to_owned();
             let mut row = vec![
-                label("wait for child"),
+                label(tr("wait for child")),
                 Part::Name(name, NameKind::Child, path),
-                label("in"),
+                label(tr("in")),
                 object(target, Filter::Places),
             ];
             if let Some(secs) = timeout {
-                row.push(label("timeout"));
+                row.push(label(tr("timeout")));
                 row.push(Slot(secs, SlotKind::Number));
                 row.push(label("s"));
             }
@@ -2005,28 +2043,37 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             body,
         } => vec![
             Row(vec![
-                label("for i from"),
+                label(tr("for i from")),
                 Slot(start, SlotKind::Number),
-                label("to"),
+                label(tr_ctx("block", "to")),
                 Slot(end, SlotKind::Number),
-                label("step"),
+                label(tr("step")),
                 Slot(step, SlotKind::Number),
             ]),
             Mouth(body),
         ],
         BlockKind::ForEachInList { list, body } => vec![
-            Row(vec![label("for each item in"), Slot(list, SlotKind::Any)]),
+            Row(vec![
+                label(tr("for each item in")),
+                Slot(list, SlotKind::Any),
+            ]),
             Mouth(body),
         ],
         BlockKind::ForEachTagged { tag, body } => vec![
-            Row(vec![label("for each tagged"), Slot(tag, SlotKind::Text)]),
+            Row(vec![
+                label(tr("for each tagged")),
+                Slot(tag, SlotKind::Text),
+            ]),
             Mouth(body),
         ],
         BlockKind::Sequence { branches } => {
-            let mut out = vec![Row(vec![label("sequence")])];
+            let mut out = vec![Row(vec![label(tr("sequence"))])];
             for (index, branch) in branches.iter_mut().enumerate() {
                 if index > 0 {
-                    out.push(Row(vec![Part::Label(format!("then {index}"))]));
+                    out.push(Row(vec![Part::Label(tr_args(
+                        "then {index}",
+                        &[("index", &index)],
+                    ))]));
                 }
                 out.push(Mouth(branch));
             }
@@ -2034,7 +2081,7 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
         }
         BlockKind::CooldownGate { cooldown, body } => vec![
             Row(vec![
-                label("do once / cooldown"),
+                label(tr("do once / cooldown")),
                 Slot(cooldown, SlotKind::Number),
                 label("s"),
             ]),
@@ -2042,7 +2089,7 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
         ],
         BlockKind::SpawnAsync { delay, body } => vec![
             Row(vec![
-                label("spawn async after"),
+                label(tr("spawn async after")),
                 Slot(delay, SlotKind::Number),
                 label("s"),
             ]),
@@ -2050,16 +2097,16 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
         ],
         BlockKind::RepeatUntil { condition, body } => vec![
             Row(vec![
-                label("repeat until"),
+                label(tr("repeat until")),
                 Slot(condition, SlotKind::Condition),
             ]),
             Mouth(body),
         ],
         BlockKind::If { condition, body } => vec![
             Row(vec![
-                label("if"),
+                label(tr("if")),
                 Slot(condition, SlotKind::Condition),
-                label("then"),
+                label(tr("then")),
             ]),
             Mouth(body),
         ],
@@ -2069,62 +2116,62 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             else_body,
         } => vec![
             Row(vec![
-                label("if"),
+                label(tr("if")),
                 Slot(condition, SlotKind::Condition),
-                label("then"),
+                label(tr("then")),
             ]),
             Mouth(then_body),
-            Row(vec![label("else")]),
+            Row(vec![label(tr("else"))]),
             Mouth(else_body),
         ],
-        BlockKind::StopScript => vec![Row(vec![label("stop this script")])],
-        BlockKind::DestroyScript => vec![Row(vec![label("destroy / stop script")])],
+        BlockKind::StopScript => vec![Row(vec![label(tr("stop this script"))])],
+        BlockKind::DestroyScript => vec![Row(vec![label(tr("destroy / stop script"))])],
         BlockKind::MoveTo { target, position } => vec![Row(vec![
-            label("move"),
+            label(tr("move")),
             object(target, Filter::Parts),
-            label("to"),
+            label(tr_ctx("block", "to")),
             Slot(position, SlotKind::Vector),
         ])],
         BlockKind::MoveBy { target, offset } => vec![Row(vec![
-            label("move"),
+            label(tr("move")),
             object(target, Filter::Parts),
-            label("by"),
+            label(tr("by")),
             Slot(offset, SlotKind::Vector),
         ])],
         BlockKind::LookAt { target, position } => vec![Row(vec![
-            label("turn"),
+            label(tr("turn")),
             object(target, Filter::Parts),
-            label("to look at"),
+            label(tr("to look at")),
             Slot(position, SlotKind::Vector),
         ])],
         BlockKind::MoveForward { target, distance } => vec![Row(vec![
-            label("move"),
+            label(tr("move")),
             object(target, Filter::Parts),
-            label("forward by"),
+            label(tr("forward by")),
             Slot(distance, SlotKind::Number),
         ])],
         BlockKind::TurnTo {
             target,
             orientation,
         } => vec![Row(vec![
-            label("turn"),
+            label(tr("turn")),
             object(target, Filter::Parts),
-            label("to"),
+            label(tr_ctx("block", "to")),
             Slot(orientation, SlotKind::Vector),
-            label("degrees"),
+            label(tr("degrees")),
         ])],
         BlockKind::TurnBy {
             target,
             rotation,
             space,
         } => vec![Row(vec![
-            label("turn"),
+            label(tr("turn")),
             object(target, Filter::Parts),
-            label("by"),
+            label(tr("by")),
             Slot(rotation, SlotKind::Vector),
-            label("degrees in"),
+            label(tr("degrees in")),
             Part::Choice(space, &axcenity_blocks::SPACE_MODES),
-            label("space"),
+            label(tr("space")),
         ])],
         BlockKind::SlideTo {
             target,
@@ -2135,17 +2182,17 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             completed,
         } => {
             let mut row = vec![
-                label("slide"),
+                label(tr("slide")),
                 object(target, Filter::Parts),
-                label("to"),
+                label(tr_ctx("block", "to")),
                 Slot(position, SlotKind::Vector),
-                label("over"),
+                label(tr("over")),
                 Slot(duration, SlotKind::Number),
                 label("s"),
                 Part::Choice(easing, &axcenity_blocks::EASING_STYLES),
             ];
             if *wait_until_done {
-                row.push(label("(wait)"));
+                row.push(label(tr("(wait)")));
             }
             vec![Row(row), Mouth(completed)]
         }
@@ -2158,31 +2205,31 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             completed,
         } => {
             let mut row = vec![
-                label("rotate"),
+                label(tr("rotate")),
                 object(target, Filter::Parts),
-                label("to"),
+                label(tr_ctx("block", "to")),
                 Slot(rotation, SlotKind::Vector),
-                label("over"),
+                label(tr("over")),
                 Slot(duration, SlotKind::Number),
                 label("s"),
                 Part::Choice(easing, &axcenity_blocks::EASING_STYLES),
             ];
             if *wait_until_done {
-                row.push(label("(wait)"));
+                row.push(label(tr("(wait)")));
             }
             vec![Row(row), Mouth(completed)]
         }
         BlockKind::SetGravity { target, multiplier } => vec![Row(vec![
-            label("set gravity of"),
+            label(tr("set gravity of")),
             object(target, Filter::Parts),
-            label("to"),
+            label(tr_ctx("block", "to")),
             Slot(multiplier, SlotKind::Number),
             label("×"),
         ])],
         BlockKind::SetAngularVelocity { target, velocity } => vec![Row(vec![
-            label("set angular velocity of"),
+            label(tr("set angular velocity of")),
             object(target, Filter::Parts),
-            label("to"),
+            label(tr_ctx("block", "to")),
             Slot(velocity, SlotKind::Vector),
         ])],
         BlockKind::LaunchPart {
@@ -2190,53 +2237,53 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             direction,
             speed,
         } => vec![Row(vec![
-            label("launch"),
+            label(tr("launch")),
             object(target, Filter::Parts),
-            label("along"),
+            label(tr("along")),
             Slot(direction, SlotKind::Vector),
-            label("at speed"),
+            label(tr("at speed")),
             Slot(speed, SlotKind::Number),
         ])],
         BlockKind::WhenAgentSenses { agent, sense, .. } => vec![Row(vec![
-            label("when"),
+            label(tr_ctx("block", "when")),
             object(agent, Filter::Agents),
-            label("senses the player by"),
+            label(tr("senses the player by")),
             Part::Choice(sense, &axcenity_blocks::SENSES),
         ])],
         BlockKind::WhenAgentLosesPlayer { agent, sense, .. } => vec![Row(vec![
-            label("when"),
+            label(tr_ctx("block", "when")),
             object(agent, Filter::Agents),
-            label("loses the player by"),
+            label(tr("loses the player by")),
             Part::Choice(sense, &axcenity_blocks::SENSES),
         ])],
         BlockKind::WhenAgentArrives { agent, .. } => vec![Row(vec![
-            label("when"),
+            label(tr_ctx("block", "when")),
             object(agent, Filter::Agents),
-            label("arrives"),
+            label(tr("arrives")),
         ])],
         BlockKind::WhenSplineReached {
             follower, which, ..
         } => vec![Row(vec![
-            label("when"),
+            label(tr_ctx("block", "when")),
             object(follower, Filter::SplineFollowers),
-            label("reaches the"),
+            label(tr("reaches the")),
             Part::Choice(which, &axcenity_blocks::SPLINE_ENDS),
         ])],
         BlockKind::ControlSpline { follower, action } => vec![Row(vec![
             Part::Choice(action, &axcenity_blocks::SPLINE_ACTIONS),
-            label("spline"),
+            label(tr("spline")),
             object(follower, Filter::SplineFollowers),
         ])],
         BlockKind::SetSplineSpeed { follower, speed } => vec![Row(vec![
-            label("set spline speed of"),
+            label(tr("set spline speed of")),
             object(follower, Filter::SplineFollowers),
-            label("to"),
+            label(tr_ctx("block", "to")),
             Slot(speed, SlotKind::Number),
         ])],
         BlockKind::Patrol { agent, spline } => vec![Row(vec![
-            label("patrol"),
+            label(tr("patrol")),
             object(agent, Filter::Agents),
-            label("along"),
+            label(tr("along")),
             object(spline, Filter::Splines),
         ])],
         BlockKind::PlaceOnSpline {
@@ -2244,24 +2291,24 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             spline,
             distance,
         } => vec![Row(vec![
-            label("put"),
+            label(tr("put")),
             object(target, Filter::Any),
-            label("on"),
+            label(tr("on")),
             object(spline, Filter::Splines),
-            label("at"),
+            label(tr_ctx("block", "at")),
             Slot(distance, SlotKind::Number),
-            label("units"),
+            label(tr("units")),
         ])],
         BlockKind::WhenPromptTriggered {
             prompt, cooldown, ..
         } => {
             let mut row = vec![
-                label("when prompt"),
+                label(tr("when prompt")),
                 object(prompt, Filter::Prompts),
-                label("is triggered"),
+                label(tr("is triggered")),
             ];
             if let Some(cd) = cooldown {
-                row.push(label("cooldown"));
+                row.push(label(tr("cooldown")));
                 row.push(Slot(cd, SlotKind::Number));
                 row.push(label("s"));
             }
@@ -2271,12 +2318,12 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             detector, cooldown, ..
         } => {
             let mut row = vec![
-                label("when"),
+                label(tr_ctx("block", "when")),
                 object(detector, Filter::ClickDetectors),
-                label("is clicked"),
+                label(tr("is clicked")),
             ];
             if let Some(cd) = cooldown {
-                row.push(label("cooldown"));
+                row.push(label(tr("cooldown")));
                 row.push(Slot(cd, SlotKind::Number));
                 row.push(label("s"));
             }
@@ -2289,13 +2336,13 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             ..
         } => {
             let mut row = vec![
-                label("when console command"),
+                label(tr("when console command")),
                 Slot(command, SlotKind::Text),
-                label("is run, help"),
+                label(tr("is run, help")),
                 Slot(help, SlotKind::Text),
             ];
             if let Some(admin) = admin_only {
-                row.push(label("admin only"));
+                row.push(label(tr("admin only")));
                 row.push(Slot(admin, SlotKind::Truth));
             }
             vec![Row(row)]
@@ -2305,11 +2352,11 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
         } => {
             let class = class_of(objects, target);
             vec![Row(vec![
-                label("when"),
+                label(tr_ctx("block", "when")),
                 Property(property, class),
-                label("of"),
+                label(tr_ctx("block", "of")),
                 object(target, Filter::Any),
-                label("changes"),
+                label(tr("changes")),
             ])]
         }
         BlockKind::WhenAttributeChanged {
@@ -2317,102 +2364,106 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
         } => {
             let path = target.as_path().unwrap_or("").to_owned();
             vec![Row(vec![
-                label("when attribute"),
+                label(tr("when attribute")),
                 Part::Name(attribute, NameKind::Attribute, path),
-                label("of"),
+                label(tr_ctx("block", "of")),
                 object(target, Filter::Any),
-                label("changes"),
+                label(tr("changes")),
             ])]
         }
         BlockKind::WhenSeatOccupied { seat, .. } => vec![Row(vec![
-            label("when someone sits on"),
+            label(tr("when someone sits on")),
             object(seat, Filter::Seats),
         ])],
         BlockKind::WhenSeatVacated { seat, .. } => vec![Row(vec![
-            label("when someone leaves"),
+            label(tr("when someone leaves")),
             object(seat, Filter::Seats),
         ])],
         BlockKind::SitInSeat { seat, controller } => vec![Row(vec![
-            label("sit in"),
+            label(tr("sit in")),
             object(seat, Filter::Seats),
-            label("controller"),
+            label(tr("controller")),
             object(controller, Filter::Controllers),
         ])],
         BlockKind::LeaveSeat { controller } => vec![Row(vec![
-            label("make"),
+            label(tr("make")),
             object(controller, Filter::Controllers),
-            label("leave the seat"),
+            label(tr("leave the seat")),
         ])],
         BlockKind::SetDestination { agent, position } => vec![Row(vec![
-            label("walk"),
+            label(tr("walk")),
             object(agent, Filter::Agents),
-            label("to"),
+            label(tr_ctx("block", "to")),
             Slot(position, SlotKind::Vector),
         ])],
         BlockKind::FollowTarget { agent, target } => vec![Row(vec![
-            label("have"),
+            label(tr("have")),
             object(agent, Filter::Agents),
-            label("follow"),
+            label(tr("follow")),
             object(target, Filter::Any),
         ])],
         BlockKind::StopAgent { agent } => vec![Row(vec![
-            label("stop agent"),
+            label(tr("stop agent")),
             object(agent, Filter::Agents),
         ])],
         BlockKind::SetVelocity { agent, velocity } => vec![Row(vec![
-            label("set agent velocity of"),
+            label(tr("set agent velocity of")),
             object(agent, Filter::Agents),
-            label("to"),
+            label(tr_ctx("block", "to")),
             Slot(velocity, SlotKind::Vector),
         ])],
         BlockKind::SetAnchored { target, anchored } => vec![Row(vec![
-            label("set"),
+            label(tr("set")),
             object(target, Filter::Parts),
-            label("anchored to"),
+            label(tr("anchored to")),
             Slot(anchored, SlotKind::Truth),
         ])],
         BlockKind::PushWithForce { target, force } => vec![Row(vec![
-            label("push"),
+            label(tr("push")),
             object(target, Filter::Parts),
-            label("with force"),
+            label(tr("with force")),
             Slot(force, SlotKind::Vector),
         ])],
         BlockKind::SetPartVelocity { target, velocity } => vec![Row(vec![
-            label("set velocity of"),
+            label(tr("set velocity of")),
             object(target, Filter::Parts),
-            label("to"),
+            label(tr_ctx("block", "to")),
             Slot(velocity, SlotKind::Vector),
         ])],
         BlockKind::SetFriction { target, friction } => vec![Row(vec![
-            label("set friction of"),
+            label(tr("set friction of")),
             object(target, Filter::Parts),
-            label("to"),
+            label(tr_ctx("block", "to")),
             Slot(friction, SlotKind::Number),
         ])],
         BlockKind::SetColor { target, color } => vec![Row(vec![
-            label("set color of"),
+            label(tr("set color of")),
             object(target, Filter::Parts),
-            label("to"),
+            label(tr_ctx("block", "to")),
             Slot(color, SlotKind::Color),
         ])],
         BlockKind::SetText { target, text } => vec![Row(vec![
-            label("set text of"),
+            label(tr("set text of")),
             object(target, Filter::Texts),
-            label("to"),
+            label(tr_ctx("block", "to")),
             Slot(text, SlotKind::Text),
         ])],
-        BlockKind::Show { target } => vec![Row(vec![label("show"), object(target, Filter::Gui)])],
-        BlockKind::Hide { target } => vec![Row(vec![label("hide"), object(target, Filter::Gui)])],
+        BlockKind::Show { target } => {
+            vec![Row(vec![label(tr("show")), object(target, Filter::Gui)])]
+        }
+        BlockKind::Hide { target } => {
+            vec![Row(vec![label(tr("hide")), object(target, Filter::Gui)])]
+        }
         BlockKind::ShowPage { layout, page } => vec![Row(vec![
-            label("show page"),
+            label(tr("show page")),
             Slot(page, SlotKind::Text),
-            label("of"),
+            label(tr_ctx("block", "of")),
             object(layout, Filter::PageLayouts),
         ])],
         BlockKind::ScrollTo { target, x, y } => vec![Row(vec![
-            label("scroll"),
+            label(tr("scroll")),
             object(target, Filter::ScrollingFrames),
-            label("to x"),
+            label(tr("to x")),
             Slot(x, SlotKind::Number),
             label("y"),
             Slot(y, SlotKind::Number),
@@ -2427,9 +2478,9 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
                 _ => SlotKind::Any,
             };
             vec![Row(vec![
-                label("set value of"),
+                label(tr("set value of")),
                 object(target, Filter::Widgets),
-                label("to"),
+                label(tr_ctx("block", "to")),
                 Slot(value, kind),
             ])]
         }
@@ -2440,11 +2491,11 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
         } => {
             let class = class_of(objects, target);
             vec![Row(vec![
-                label("set"),
+                label(tr("set")),
                 Property(property, class),
-                label("of"),
+                label(tr_ctx("block", "of")),
                 object(target, Filter::Any),
-                label("to"),
+                label(tr_ctx("block", "to")),
                 Slot(value, SlotKind::Any),
             ])]
         }
@@ -2455,11 +2506,11 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
         } => {
             let path = target.as_path().unwrap_or("").to_owned();
             vec![Row(vec![
-                label("set attribute"),
+                label(tr("set attribute")),
                 Part::Name(attribute, NameKind::Attribute, path),
-                label("of"),
+                label(tr_ctx("block", "of")),
                 object(target, Filter::Any),
-                label("to"),
+                label(tr_ctx("block", "to")),
                 Slot(value, SlotKind::Any),
             ])]
         }
@@ -2468,13 +2519,13 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             pitch,
             wait_until_done,
         } => {
-            let mut row = vec![label("play sound"), object(target, Filter::Sounds)];
+            let mut row = vec![label(tr("play sound")), object(target, Filter::Sounds)];
             if let Some(p) = pitch {
-                row.push(label("pitch"));
+                row.push(label(tr("pitch")));
                 row.push(Slot(p, SlotKind::Number));
             }
             if *wait_until_done {
-                row.push(label("and wait"));
+                row.push(label(tr("and wait")));
             }
             vec![Row(row)]
         }
@@ -2485,67 +2536,67 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             pitch,
         } => {
             let mut row = vec![
-                label("play sound"),
+                label(tr("play sound")),
                 object(target, Filter::Sounds),
-                label("at"),
+                label(tr_ctx("block", "at")),
                 Slot(position, SlotKind::Vector),
             ];
             if let Some(v) = volume {
-                row.push(label("vol"));
+                row.push(label(tr("vol")));
                 row.push(Slot(v, SlotKind::Number));
             }
             if let Some(p) = pitch {
-                row.push(label("pitch"));
+                row.push(label(tr("pitch")));
                 row.push(Slot(p, SlotKind::Number));
             }
             vec![Row(row)]
         }
         BlockKind::PlayCutscene { sequence } => {
             vec![Row(vec![
-                label("play cutscene"),
+                label(tr("play cutscene")),
                 object(sequence, Filter::Sequences),
             ])]
         }
         BlockKind::PauseCutscene { sequence } => {
             vec![Row(vec![
-                label("pause cutscene"),
+                label(tr("pause cutscene")),
                 object(sequence, Filter::Sequences),
             ])]
         }
         BlockKind::ResumeCutscene { sequence } => {
             vec![Row(vec![
-                label("resume cutscene"),
+                label(tr("resume cutscene")),
                 object(sequence, Filter::Sequences),
             ])]
         }
         BlockKind::StopCutscene { sequence } => {
             vec![Row(vec![
-                label("stop cutscene"),
+                label(tr("stop cutscene")),
                 object(sequence, Filter::Sequences),
             ])]
         }
         BlockKind::StopSound { target } => {
             vec![Row(vec![
-                label("stop sound"),
+                label(tr("stop sound")),
                 object(target, Filter::Sounds),
             ])]
         }
         BlockKind::PauseSound { target } => {
             vec![Row(vec![
-                label("pause sound"),
+                label(tr("pause sound")),
                 object(target, Filter::Sounds),
             ])]
         }
         BlockKind::ResumeSound { target } => {
             vec![Row(vec![
-                label("resume sound"),
+                label(tr("resume sound")),
                 object(target, Filter::Sounds),
             ])]
         }
         BlockKind::SetVolume { target, volume } => vec![Row(vec![
-            label("set volume of"),
+            label(tr("set volume of")),
             object(target, Filter::Sounds),
-            label("to"),
+            label(tr_ctx("block", "to")),
             Slot(volume, SlotKind::Number),
         ])],
         BlockKind::FadeVolume {
@@ -2555,54 +2606,54 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             wait_until_done,
         } => {
             let mut row = vec![
-                label("fade volume of"),
+                label(tr("fade volume of")),
                 object(target, Filter::Sounds),
-                label("to"),
+                label(tr_ctx("block", "to")),
                 Slot(volume, SlotKind::Number),
-                label("over"),
+                label(tr("over")),
                 Slot(duration, SlotKind::Number),
                 label("s"),
             ];
             if *wait_until_done {
-                row.push(label("and wait"));
+                row.push(label(tr("and wait")));
             }
             vec![Row(row)]
         }
         BlockKind::SetSoundPitch { target, pitch } => vec![Row(vec![
-            label("set pitch of"),
+            label(tr("set pitch of")),
             object(target, Filter::Sounds),
-            label("to"),
+            label(tr_ctx("block", "to")),
             Slot(pitch, SlotKind::Number),
         ])],
         BlockKind::SetSoundLooping { target, looped } => vec![Row(vec![
-            label("set looping of"),
+            label(tr("set looping of")),
             object(target, Filter::Sounds),
-            label("to"),
+            label(tr_ctx("block", "to")),
             Slot(looped, SlotKind::Truth),
         ])],
         BlockKind::SetSoundTime { target, time } => vec![Row(vec![
-            label("seek"),
+            label(tr("seek")),
             object(target, Filter::Sounds),
-            label("to"),
+            label(tr_ctx("block", "to")),
             Slot(time, SlotKind::Number),
             label("s"),
         ])],
         BlockKind::SetVariable { name, value } => vec![Row(vec![
-            label("set"),
+            label(tr("set")),
             Variable(name),
-            label("to"),
+            label(tr_ctx("block", "to")),
             Slot(value, SlotKind::Any),
         ])],
         BlockKind::ChangeVariable { name, by } => vec![Row(vec![
-            label("change"),
+            label(tr("change")),
             Variable(name),
-            label("by"),
+            label(tr("by")),
             Slot(by, SlotKind::Number),
         ])],
         BlockKind::ListCreate { name, items } => {
-            let mut row = vec![label("create list"), Variable(name)];
+            let mut row = vec![label(tr("create list")), Variable(name)];
             if !items.is_empty() {
-                row.push(label("with"));
+                row.push(label(tr("with")));
                 for (index, item) in items.iter_mut().enumerate() {
                     if index > 0 {
                         row.push(label(","));
@@ -2613,37 +2664,42 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             vec![Row(row)]
         }
         BlockKind::ListAdd { list, value } => vec![Row(vec![
-            label("add"),
+            label(tr("add")),
             Slot(value, SlotKind::Any),
-            label("to list"),
+            label(tr("to list")),
             Slot(list, SlotKind::Any),
         ])],
         BlockKind::ListInsert { list, index, value } => vec![Row(vec![
-            label("insert"),
+            label(tr("insert")),
             Slot(value, SlotKind::Any),
-            label("at"),
+            label(tr_ctx("block", "at")),
             Slot(index, SlotKind::Number),
-            label("of list"),
+            label(tr("of list")),
             Slot(list, SlotKind::Any),
         ])],
         BlockKind::ListRemoveIndex { list, index } => vec![Row(vec![
-            label("remove item"),
+            label(tr("remove item")),
             Slot(index, SlotKind::Number),
-            label("of list"),
+            label(tr("of list")),
             Slot(list, SlotKind::Any),
         ])],
         BlockKind::ListRemoveValue { list, value } => vec![Row(vec![
-            label("remove"),
+            label(tr("remove")),
             Slot(value, SlotKind::Any),
-            label("from list"),
+            label(tr("from list")),
             Slot(list, SlotKind::Any),
         ])],
         BlockKind::ListClear { list } => {
-            vec![Row(vec![label("clear list"), Slot(list, SlotKind::Any)])]
+            vec![Row(vec![
+                label(tr("clear list")),
+                Slot(list, SlotKind::Any),
+            ])]
         }
-        BlockKind::Print { value } => vec![Row(vec![label("print"), Slot(value, SlotKind::Any)])],
+        BlockKind::Print { value } => {
+            vec![Row(vec![label(tr("print")), Slot(value, SlotKind::Any)])]
+        }
         BlockKind::Destroy { target } => {
-            vec![Row(vec![label("destroy"), object(target, Filter::Any)])]
+            vec![Row(vec![label(tr("destroy")), object(target, Filter::Any)])]
         }
         BlockKind::CloneInto {
             target,
@@ -2654,18 +2710,18 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             per_clone_positions,
         } => {
             let mut rows = vec![Row(vec![
-                label("clone"),
+                label(tr("clone")),
                 object(target, Filter::Any),
-                label("into"),
+                label(tr_ctx("block", "into")),
                 object(parent, Filter::Places),
             ])];
             let mut row2 = Vec::new();
             if let Some(count) = count {
-                row2.push(label("count"));
+                row2.push(label(tr("count")));
                 row2.push(Slot(count, SlotKind::Number));
             }
             if let Some(position) = position {
-                row2.push(label("at"));
+                row2.push(label(tr_ctx("block", "at")));
                 row2.push(Slot(position, SlotKind::Vector));
             }
             if !row2.is_empty() {
@@ -2673,11 +2729,11 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             }
             let mut row3 = Vec::new();
             if let Some(offset) = offset_per_clone {
-                row3.push(label("offset"));
+                row3.push(label(tr("offset")));
                 row3.push(Slot(offset, SlotKind::Vector));
             }
             if let Some(positions) = per_clone_positions {
-                row3.push(label("positions"));
+                row3.push(label(tr("positions")));
                 row3.push(Slot(positions, SlotKind::Any));
             }
             if !row3.is_empty() {
@@ -2686,121 +2742,124 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             rows
         }
         BlockKind::SaveSlot { slot } => vec![Row(vec![
-            label("save game to slot"),
+            label(tr("save game to slot")),
             Slot(slot, SlotKind::Number),
         ])],
         BlockKind::LoadSlot { slot } => vec![Row(vec![
-            label("load game from slot"),
+            label(tr("load game from slot")),
             Slot(slot, SlotKind::Number),
         ])],
         BlockKind::DeleteSlot { slot } => vec![Row(vec![
-            label("delete save slot"),
+            label(tr("delete save slot")),
             Slot(slot, SlotKind::Number),
         ])],
         BlockKind::ForEachRow { table, body } => vec![
             Row(vec![
-                label("for each row in"),
+                label(tr("for each row in")),
                 Part::Name(table, NameKind::DataTable, STORAGE_PATH.to_owned()),
             ]),
             Mouth(body),
         ],
         BlockKind::SetCheckpoint { checkpoint } => vec![Row(vec![
-            label("set checkpoint to"),
+            label(tr("set checkpoint to")),
             object(checkpoint, Filter::Checkpoints),
         ])],
-        BlockKind::RestoreCheckpoint => vec![Row(vec![label("go back to checkpoint")])],
+        BlockKind::RestoreCheckpoint => vec![Row(vec![label(tr("go back to checkpoint"))])],
         BlockKind::LoadLevel { level, spawn } => vec![Row(vec![
-            label("load level"),
+            label(tr("load level")),
             Slot(level, SlotKind::Text),
-            label("at"),
+            label(tr_ctx("block", "at")),
             Slot(spawn, SlotKind::Text),
         ])],
         BlockKind::AddLevel { level } => {
-            vec![Row(vec![label("add level"), Slot(level, SlotKind::Text)])]
+            vec![Row(vec![
+                label(tr("add level")),
+                Slot(level, SlotKind::Text),
+            ])]
         }
         BlockKind::RemoveLevel { level } => vec![Row(vec![
-            label("remove level"),
+            label(tr("remove level")),
             Slot(level, SlotKind::Text),
         ])],
         BlockKind::HostGame { port } => vec![Row(vec![
-            label("host game on port"),
+            label(tr("host game on port")),
             Slot(port, SlotKind::Number),
         ])],
         BlockKind::JoinGame { address } => vec![Row(vec![
-            label("join game at"),
+            label(tr("join game at")),
             Slot(address, SlotKind::Text),
         ])],
-        BlockKind::LeaveGame => vec![Row(vec![label("leave game")])],
-        BlockKind::InviteSteamFriends => vec![Row(vec![label("invite Steam friends")])],
+        BlockKind::LeaveGame => vec![Row(vec![label(tr("leave game"))])],
+        BlockKind::InviteSteamFriends => vec![Row(vec![label(tr("invite Steam friends"))])],
         BlockKind::SetNetworkOwner { target, owner } => vec![Row(vec![
-            label("let"),
+            label(tr("let")),
             Slot(owner, SlotKind::Any),
-            label("simulate"),
+            label(tr("simulate")),
             object(target, Filter::Parts),
         ])],
         BlockKind::SetNetworkOwnershipAuto { target } => vec![Row(vec![
-            label("let the nearest player simulate"),
+            label(tr("let the nearest player simulate")),
             object(target, Filter::Parts),
         ])],
         BlockKind::SendChatMessage { text } => vec![Row(vec![
-            label("send chat message"),
+            label(tr("send chat message")),
             Slot(text, SlotKind::Text),
         ])],
         BlockKind::ShowSystemMessage { text } => vec![Row(vec![
-            label("show system message"),
+            label(tr("show system message")),
             Slot(text, SlotKind::Text),
         ])],
         BlockKind::WhenLayerChanged { data_layer, .. } => vec![Row(vec![
-            label("when layer"),
+            label(tr("when layer")),
             Part::Text(data_layer),
-            label("changes"),
+            label(tr("changes")),
         ])],
         BlockKind::SetLayerActive { data_layer, active } => vec![Row(vec![
-            label("set layer"),
+            label(tr("set layer")),
             Part::Text(data_layer),
-            label("active"),
+            label(tr("active")),
             Slot(active, SlotKind::Truth),
         ])],
         BlockKind::RequestStreamAround { player, position } => vec![Row(vec![
-            label("load for"),
+            label(tr("load for")),
             Slot(player, SlotKind::Any),
-            label("around"),
+            label(tr("around")),
             Slot(position, SlotKind::Vector),
         ])],
         BlockKind::WhenStreamedIn { target, .. } => vec![Row(vec![
-            label("when"),
+            label(tr_ctx("block", "when")),
             object(target, Filter::Parts),
-            label("streams in"),
+            label(tr("streams in")),
         ])],
         BlockKind::WhenStreamedOut { target, .. } => vec![Row(vec![
-            label("when"),
+            label(tr_ctx("block", "when")),
             object(target, Filter::Parts),
-            label("streams out"),
+            label(tr("streams out")),
         ])],
         BlockKind::KickPlayer { player, reason } => vec![Row(vec![
-            label("kick"),
+            label(tr("kick")),
             Slot(player, SlotKind::Any),
-            label("because"),
+            label(tr("because")),
             Slot(reason, SlotKind::Text),
         ])],
         BlockKind::SetLanguage { language } => vec![Row(vec![
-            label("set language to"),
+            label(tr("set language to")),
             Slot(language, SlotKind::Text),
         ])],
         BlockKind::SetCameraType { camera_type } => vec![Row(vec![
-            label("set camera to"),
+            label(tr("set camera to")),
             Part::Choice(camera_type, &axcenity_blocks::CAMERA_TYPES),
         ])],
         BlockKind::PointCameraAt { position } => vec![Row(vec![
-            label("point camera at"),
+            label(tr("point camera at")),
             Slot(position, SlotKind::Vector),
         ])],
         BlockKind::ShakeCamera { intensity, seconds } => vec![Row(vec![
-            label("shake camera by"),
+            label(tr("shake camera by")),
             Slot(intensity, SlotKind::Number),
-            label("for"),
+            label(tr_ctx("block", "for")),
             Slot(seconds, SlotKind::Number),
-            label("seconds"),
+            label(tr("seconds")),
         ])],
         BlockKind::SpawnDecal {
             texture,
@@ -2810,33 +2869,33 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             seconds,
         } => vec![
             Row(vec![
-                label("spawn decal"),
+                label(tr("spawn decal")),
                 Slot(texture, SlotKind::Text),
-                label("at"),
+                label(tr_ctx("block", "at")),
                 Slot(position, SlotKind::Vector),
-                label("facing"),
+                label(tr("facing")),
                 Slot(facing, SlotKind::Vector),
             ]),
             Row(vec![
-                label("size"),
+                label(tr("size")),
                 Slot(size, SlotKind::Number),
-                label("fading after"),
+                label(tr("fading after")),
                 Slot(seconds, SlotKind::Number),
-                label("seconds"),
+                label(tr("seconds")),
             ]),
         ],
         BlockKind::SetToneMapping { curve } => vec![Row(vec![
-            label("set tone mapping to"),
+            label(tr("set tone mapping to")),
             Part::Choice(curve, &axcenity_blocks::TONE_MAPPINGS),
         ])],
         BlockKind::SetClockTime { time, duration } => {
             let mut row = vec![
-                label("set time of day to"),
+                label(tr("set time of day to")),
                 Part::Slot(time, SlotKind::Number),
-                label("hours"),
+                label(tr("hours")),
             ];
             if let Some(dur) = duration {
-                row.push(label("over"));
+                row.push(label(tr("over")));
                 row.push(Part::Slot(dur, SlotKind::Number));
                 row.push(label("s"));
             }
@@ -2848,13 +2907,13 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             duration,
         } => {
             let mut row = vec![
-                label("set atmosphere"),
+                label(tr("set atmosphere")),
                 Part::Choice(property, &axcenity_blocks::ATMOSPHERE_NUMBERS),
-                label("to"),
+                label(tr_ctx("block", "to")),
                 Part::Slot(value, SlotKind::Number),
             ];
             if let Some(dur) = duration {
-                row.push(label("over"));
+                row.push(label(tr("over")));
                 row.push(Part::Slot(dur, SlotKind::Number));
                 row.push(label("s"));
             }
@@ -2862,11 +2921,11 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
         }
         BlockKind::ApplyWeatherPreset { preset, duration } => {
             let mut row = vec![
-                label("set weather to"),
+                label(tr("set weather to")),
                 Part::Choice(preset, &axcenity_blocks::WEATHER_PRESETS),
             ];
             if let Some(dur) = duration {
-                row.push(label("over"));
+                row.push(label(tr("over")));
                 row.push(Part::Slot(dur, SlotKind::Number));
                 row.push(label("s"));
             }
@@ -2874,11 +2933,11 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
         }
         BlockKind::TransitionEnvironment { preset, duration } => {
             let mut row = vec![
-                label("change environment to"),
+                label(tr("change environment to")),
                 Part::Slot(preset, SlotKind::Text),
             ];
             if let Some(dur) = duration {
-                row.push(label("over"));
+                row.push(label(tr("over")));
                 row.push(Part::Slot(dur, SlotKind::Number));
                 row.push(label("s"));
             }
@@ -2892,13 +2951,13 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
         } => vec![
             Row(vec![
                 Part::Choice(operation, &axcenity_blocks::TERRAIN_SHAPES),
-                label("terrain at"),
+                label(tr("terrain at")),
                 Part::Slot(position, SlotKind::Vector),
             ]),
             Row(vec![
-                label("radius"),
+                label(tr("radius")),
                 Part::Slot(radius, SlotKind::Number),
-                label("by"),
+                label(tr("by")),
                 Part::Slot(amount, SlotKind::Number),
             ]),
         ],
@@ -2909,46 +2968,49 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
         } => vec![
             Row(vec![
                 Part::Choice(operation, &axcenity_blocks::TERRAIN_AREA_EDITS),
-                label("at"),
+                label(tr_ctx("block", "at")),
                 Part::Slot(position, SlotKind::Vector),
             ]),
-            Row(vec![label("radius"), Part::Slot(radius, SlotKind::Number)]),
+            Row(vec![
+                label(tr("radius")),
+                Part::Slot(radius, SlotKind::Number),
+            ]),
         ],
         BlockKind::ToggleVisibility { target } => vec![Row(vec![
-            label("toggle visibility of"),
+            label(tr("toggle visibility of")),
             object(target, Filter::Any),
         ])],
         BlockKind::SetTransparency {
             target,
             transparency,
         } => vec![Row(vec![
-            label("set transparency of"),
+            label(tr("set transparency of")),
             object(target, Filter::Any),
-            label("to"),
+            label(tr_ctx("block", "to")),
             Part::Slot(transparency, SlotKind::Number),
         ])],
         BlockKind::SetMaterial { target, material } => vec![Row(vec![
-            label("set material of"),
+            label(tr("set material of")),
             object(target, Filter::Parts),
-            label("to"),
+            label(tr_ctx("block", "to")),
             Part::Choice(material, &axcenity_blocks::MATERIALS),
         ])],
         BlockKind::EmitParticles { target, count } => vec![Row(vec![
-            label("emit particles from"),
+            label(tr("emit particles from")),
             object(target, Filter::Any),
-            label("count"),
+            label(tr("count")),
             Part::Slot(count, SlotKind::Number),
         ])],
         BlockKind::SetEffectEnabled { target, enabled } => vec![Row(vec![
-            label("set effect"),
+            label(tr("set effect")),
             object(target, Filter::Any),
-            label("enabled"),
+            label(tr("enabled")),
             Part::Slot(enabled, SlotKind::Truth),
         ])],
         BlockKind::SetLightingProperty { property, value } => vec![Row(vec![
-            label("set lighting"),
+            label(tr("set lighting")),
             Part::Choice(property, &axcenity_blocks::LIGHTING_PROPERTIES),
-            label("to"),
+            label(tr_ctx("block", "to")),
             Part::Slot(value, SlotKind::Any),
         ])],
         BlockKind::SetPostProcessing {
@@ -2963,10 +3025,10 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
                 *property = (*first).to_owned();
             }
             vec![Row(vec![
-                label("set"),
+                label(tr("set")),
                 Part::Choice(effect, &axcenity_blocks::POST_PROCESSING_EFFECTS),
                 Part::Choice(property, props),
-                label("to"),
+                label(tr_ctx("block", "to")),
                 Part::Slot(value, SlotKind::Any),
             ])]
         }
@@ -2980,38 +3042,38 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             completed,
         } => {
             let mut row = vec![
-                label("tween"),
+                label(tr("tween")),
                 Part::Property(property, class_of(objects, target)),
-                label("of"),
+                label(tr_ctx("block", "of")),
                 object(target, Filter::Any),
-                label("to"),
+                label(tr_ctx("block", "to")),
                 Part::Slot(value, SlotKind::Any),
-                label("over"),
+                label(tr("over")),
                 Part::Slot(duration, SlotKind::Number),
                 label("s"),
                 Part::Choice(easing, &axcenity_blocks::EASING_STYLES),
             ];
             if *wait_until_done {
-                row.push(label("and wait"));
+                row.push(label(tr("and wait")));
             }
             if completed.is_empty() {
                 vec![Row(row)]
             } else {
                 vec![
                     Row(row),
-                    Row(vec![label("when done")]),
+                    Row(vec![label(tr("when done"))]),
                     Section::Mouth(completed),
                 ]
             }
         }
         BlockKind::SetImage { target, image } => vec![Row(vec![
-            label("set image of"),
+            label(tr("set image of")),
             object(target, Filter::Any),
-            label("to"),
+            label(tr_ctx("block", "to")),
             Part::Slot(image, SlotKind::Text),
         ])],
         BlockKind::SetGraphicsQuality { quality } => vec![Row(vec![
-            label("set graphics quality to"),
+            label(tr("set graphics quality to")),
             Part::Choice(quality, &axcenity_blocks::GRAPHICS_QUALITIES),
         ])],
         BlockKind::SetGraphicsOption {
@@ -3022,9 +3084,9 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             if axcenity_blocks::GRAPHICS_NUMBERS.contains(&setting.as_str()) {
                 let v = value.get_or_insert_with(|| Expression::Number { value: 1.0 });
                 vec![Row(vec![
-                    label("set graphics"),
+                    label(tr("set graphics")),
                     Part::Choice(setting, &axcenity_blocks::ALL_GRAPHICS_SETTINGS),
-                    label("to"),
+                    label(tr_ctx("block", "to")),
                     Part::Slot(v, SlotKind::Number),
                 ])]
             } else {
@@ -3036,17 +3098,17 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
                     *choice = (*first).to_owned();
                 }
                 vec![Row(vec![
-                    label("set graphics"),
+                    label(tr("set graphics")),
                     Part::Choice(setting, &axcenity_blocks::ALL_GRAPHICS_SETTINGS),
-                    label("to"),
+                    label(tr_ctx("block", "to")),
                     Part::Choice(choice, choices),
                 ])]
             }
         }
         BlockKind::SetGraphicsNumber { setting, value } => vec![Row(vec![
-            label("set graphics"),
+            label(tr("set graphics")),
             Part::Choice(setting, &axcenity_blocks::GRAPHICS_NUMBERS),
-            label("to"),
+            label(tr_ctx("block", "to")),
             Part::Slot(value, SlotKind::Number),
         ])],
         BlockKind::Code { code } | BlockKind::TopCode { code } => {
@@ -3091,15 +3153,15 @@ fn reporter_parts<'a>(expression: &'a mut Expression, objects: &[ObjectInfo]) ->
         Expression::Variable { name } => vec![Part::Label(name.clone())],
         Expression::BlockOutput { name, .. } => vec![Part::Label(name.clone())],
         Expression::ListItem { list, index } => vec![
-            label("item"),
+            label(tr("item")),
             Slot(index, SlotKind::Number),
-            label("of"),
+            label(tr_ctx("block", "of")),
             Slot(list, SlotKind::Any),
         ],
-        Expression::ListLength { list } => vec![label("length of"), Slot(list, SlotKind::Any)],
+        Expression::ListLength { list } => vec![label(tr("length of")), Slot(list, SlotKind::Any)],
         Expression::ListContains { list, value } => vec![
             Slot(list, SlotKind::Any),
-            label("contains"),
+            label(tr("contains")),
             Slot(value, SlotKind::Any),
         ],
         Expression::Math { op, left, right } => vec![
@@ -3109,27 +3171,27 @@ fn reporter_parts<'a>(expression: &'a mut Expression, objects: &[ObjectInfo]) ->
         ],
         Expression::Function { function, value } => vec![
             Part::Function(function),
-            label("of"),
+            label(tr_ctx("block", "of")),
             Slot(value, SlotKind::Number),
         ],
         Expression::Random { min, max } => vec![
-            label("random integer"),
+            label(tr("random integer")),
             Slot(min, SlotKind::Number),
-            label("to"),
+            label(tr_ctx("block", "to")),
             Slot(max, SlotKind::Number),
         ],
         Expression::RandomNumber { min, max } => vec![
-            label("random decimal"),
+            label(tr("random decimal")),
             Slot(min, SlotKind::Number),
-            label("to"),
+            label(tr_ctx("block", "to")),
             Slot(max, SlotKind::Number),
         ],
         Expression::Lerp { from, to, alpha } => vec![
-            label("lerp"),
+            label(tr("lerp")),
             Slot(from, SlotKind::Any),
-            label("to"),
+            label(tr_ctx("block", "to")),
             Slot(to, SlotKind::Any),
-            label("by"),
+            label(tr("by")),
             Slot(alpha, SlotKind::Number),
         ],
         Expression::MakeVector3 { x, y, z } => vec![
@@ -3143,53 +3205,53 @@ fn reporter_parts<'a>(expression: &'a mut Expression, objects: &[ObjectInfo]) ->
         ],
         Expression::VectorAxis { axis, vector } => vec![
             Part::Choice(axis, &axcenity_blocks::VECTOR_AXES),
-            label("of"),
+            label(tr_ctx("block", "of")),
             Slot(vector, SlotKind::Vector),
         ],
         Expression::Distance { from, to } => vec![
-            label("distance"),
+            label(tr("distance")),
             Slot(from, SlotKind::Vector),
-            label("to"),
+            label(tr_ctx("block", "to")),
             Slot(to, SlotKind::Vector),
         ],
         Expression::Direction { from, to } => vec![
-            label("direction"),
+            label(tr("direction")),
             Slot(from, SlotKind::Vector),
-            label("to"),
+            label(tr_ctx("block", "to")),
             Slot(to, SlotKind::Vector),
         ],
         Expression::Magnitude { vector } => {
-            vec![label("magnitude of"), Slot(vector, SlotKind::Vector)]
+            vec![label(tr("magnitude of")), Slot(vector, SlotKind::Vector)]
         }
         Expression::Clamp { value, min, max } => vec![
-            label("clamp"),
+            label(tr("clamp")),
             Slot(value, SlotKind::Number),
-            label("between"),
+            label(tr("between")),
             Slot(min, SlotKind::Number),
-            label("and"),
+            label(tr("and")),
             Slot(max, SlotKind::Number),
         ],
         Expression::MinMax { op, left, right } => vec![
             Part::Choice(op, &axcenity_blocks::MIN_MAX_OPS),
-            label("of"),
+            label(tr_ctx("block", "of")),
             Slot(left, SlotKind::Number),
-            label("and"),
+            label(tr("and")),
             Slot(right, SlotKind::Number),
         ],
         Expression::StringLength { text } => {
-            vec![label("length of text"), Slot(text, SlotKind::Text)]
+            vec![label(tr("length of text")), Slot(text, SlotKind::Text)]
         }
         Expression::StringContains { text, substring } => vec![
             Slot(text, SlotKind::Text),
-            label("contains"),
+            label(tr("contains")),
             Slot(substring, SlotKind::Text),
         ],
         Expression::FormatNumber { value, decimals } => vec![
-            label("format"),
+            label(tr("format")),
             Slot(value, SlotKind::Number),
-            label("to"),
+            label(tr_ctx("block", "to")),
             Slot(decimals, SlotKind::Number),
-            label("decimals"),
+            label(tr("decimals")),
         ],
         Expression::MakeColorRgb { r, g, b } => vec![
             label("rgb ("),
@@ -3209,29 +3271,29 @@ fn reporter_parts<'a>(expression: &'a mut Expression, objects: &[ObjectInfo]) ->
             Slot(v, SlotKind::Number),
             label(")"),
         ],
-        Expression::AnimatorNewState => vec![label("new state")],
-        Expression::AnimatorPreviousState => vec![label("previous state")],
-        Expression::AnimationEventName => vec![label("event name")],
-        Expression::ConnectionFailureReason => vec![label("failure reason")],
-        Expression::ChangedLayerName => vec![label("layer name")],
-        Expression::ChangedLayerActive => vec![label("layer is active")],
-        Expression::ChatMessageText => vec![label("chat message")],
-        Expression::ChatMessageSender => vec![label("chat sender")],
-        Expression::IsHost => vec![label("is host")],
-        Expression::IsConnected => vec![label("is connected")],
+        Expression::AnimatorNewState => vec![label(tr("new state"))],
+        Expression::AnimatorPreviousState => vec![label(tr("previous state"))],
+        Expression::AnimationEventName => vec![label(tr("event name"))],
+        Expression::ConnectionFailureReason => vec![label(tr("failure reason"))],
+        Expression::ChangedLayerName => vec![label(tr("layer name"))],
+        Expression::ChangedLayerActive => vec![label(tr("layer is active"))],
+        Expression::ChatMessageText => vec![label(tr("chat message"))],
+        Expression::ChatMessageSender => vec![label(tr("chat sender"))],
+        Expression::IsHost => vec![label(tr("is host"))],
+        Expression::IsConnected => vec![label(tr("is connected"))],
         Expression::SlotExists { slot } => {
             vec![
-                label("save slot"),
+                label(tr("save slot")),
                 Slot(slot, SlotKind::Number),
-                label("exists"),
+                label(tr("exists")),
             ]
         }
         Expression::DataTableRowCount { table } => vec![
-            label("number of rows in"),
+            label(tr("number of rows in")),
             Part::Name(table, NameKind::DataTable, STORAGE_PATH.to_owned()),
         ],
         Expression::Join { left, right } => vec![
-            label("join"),
+            label(tr("join")),
             Slot(left, SlotKind::Text),
             Slot(right, SlotKind::Text),
         ],
@@ -3245,27 +3307,27 @@ fn reporter_parts<'a>(expression: &'a mut Expression, objects: &[ObjectInfo]) ->
             Part::Logic(op),
             Slot(right, SlotKind::Condition),
         ],
-        Expression::Not { value } => vec![label("not"), Slot(value, SlotKind::Condition)],
+        Expression::Not { value } => vec![label(tr("not")), Slot(value, SlotKind::Condition)],
         Expression::Property { target, property } => {
             let class = class_of(objects, target);
             vec![
                 Property(property, class),
-                label("of"),
+                label(tr_ctx("block", "of")),
                 object(target, Filter::Any),
             ]
         }
         Expression::Attribute { target, attribute } => {
             let path = target.as_path().unwrap_or("").to_owned();
             vec![
-                label("attribute"),
+                label(tr("attribute")),
                 Part::Name(attribute, NameKind::Attribute, path),
-                label("of"),
+                label(tr_ctx("block", "of")),
                 object(target, Filter::Any),
             ]
         }
         Expression::SoundProperty { target, property } => vec![
             Part::Choice(property, &axcenity_blocks::SOUND_PROPERTIES),
-            label("of sound"),
+            label(tr("of sound")),
             object(target, Filter::Sounds),
         ],
         Expression::Raycast {
@@ -3278,15 +3340,15 @@ fn reporter_parts<'a>(expression: &'a mut Expression, objects: &[ObjectInfo]) ->
                 *output = "Result".to_owned();
             }
             let mut parts = vec![
-                label("raycast"),
+                label(tr("raycast")),
                 Part::Choice(output, &axcenity_blocks::RAYCAST_OUTPUTS),
-                label("from"),
+                label(tr("from")),
                 Slot(origin, SlotKind::Vector),
-                label("along"),
+                label(tr("along")),
                 Slot(direction, SlotKind::Vector),
             ];
             if let Some(ig) = ignore {
-                parts.push(label("ignoring"));
+                parts.push(label(tr("ignoring")));
                 parts.push(object(ig, Filter::Any));
             }
             parts
@@ -3296,55 +3358,62 @@ fn reporter_parts<'a>(expression: &'a mut Expression, objects: &[ObjectInfo]) ->
             direction,
             ignore,
         } => vec![
-            label("raycast from"),
+            label(tr("raycast from")),
             Slot(origin, SlotKind::Vector),
-            label("along"),
+            label(tr("along")),
             Slot(direction, SlotKind::Vector),
-            label("ignoring"),
+            label(tr("ignoring")),
             object(ignore, Filter::Any),
         ],
-        Expression::TouchingPart => vec![label("touching part")],
-        Expression::TriggeringPlayer => vec![label("triggering player")],
-        Expression::CommandArgs => vec![label("command args")],
-        Expression::DeltaTime => vec![label("delta time")],
-        Expression::PartUnderMouse => vec![label("part under mouse")],
-        Expression::MouseHitPosition => vec![label("mouse hit position")],
-        Expression::CameraPosition => vec![label("camera position")],
-        Expression::CameraLookDirection => vec![label("camera look direction")],
+        Expression::TouchingPart => vec![label(tr("touching part"))],
+        Expression::TriggeringPlayer => vec![label(tr("triggering player"))],
+        Expression::CommandArgs => vec![label(tr("command args"))],
+        Expression::DeltaTime => vec![label(tr("delta time"))],
+        Expression::PartUnderMouse => vec![label(tr("part under mouse"))],
+        Expression::MouseHitPosition => vec![label(tr("mouse hit position"))],
+        Expression::CameraPosition => vec![label(tr("camera position"))],
+        Expression::CameraLookDirection => vec![label(tr("camera look direction"))],
         Expression::NearestPlayerTo { position } => {
-            vec![label("nearest player to"), Slot(position, SlotKind::Vector)]
+            vec![
+                label(tr("nearest player to")),
+                Slot(position, SlotKind::Vector),
+            ]
         }
         Expression::PlayerOfPart { part } => {
-            vec![label("player of"), object(part, Filter::Parts)]
+            vec![label(tr("player of")), object(part, Filter::Parts)]
         }
         Expression::PlayerIsAlive { player } => {
-            vec![object(player, Filter::Any), label("is alive")]
+            vec![object(player, Filter::Any), label(tr("is alive"))]
         }
         Expression::ParentOf { target } => {
-            vec![label("parent of"), object(target, Filter::Any)]
+            vec![label(tr("parent of")), object(target, Filter::Any)]
         }
         Expression::ChildOf { name, target } => vec![
-            label("child"),
+            label(tr("child")),
             Slot(name, SlotKind::Text),
-            label("of"),
+            label(tr_ctx("block", "of")),
             object(target, Filter::Any),
         ],
         Expression::HasTag { target, tag } => vec![
             object(target, Filter::Any),
-            label("has tag"),
+            label(tr("has tag")),
             Slot(tag, SlotKind::Text),
         ],
-        Expression::GameTime => vec![label("game time")],
-        Expression::KeyDown { key } => vec![label("key"), Key(key), label("pressed?")],
+        Expression::GameTime => vec![label(tr("game time"))],
+        Expression::KeyDown { key } => vec![label(tr("key")), Key(key), label(tr("pressed?"))],
         Expression::LayerActive { data_layer } => {
-            vec![label("layer"), Part::Text(data_layer), label("is active")]
+            vec![
+                label(tr("layer")),
+                Part::Text(data_layer),
+                label(tr("is active")),
+            ]
         }
         Expression::IsStreamedIn { value } => {
-            vec![Slot(value, SlotKind::Any), label("is streamed in")]
+            vec![Slot(value, SlotKind::Any), label(tr("is streamed in"))]
         }
         Expression::IsA { value, class } => vec![
             Slot(value, SlotKind::Any),
-            label("is a"),
+            label(tr("is a")),
             Part::Choice(class, &axcenity_blocks::IS_A_CLASSES),
         ],
         Expression::AnimatorBool {
@@ -3354,16 +3423,16 @@ fn reporter_parts<'a>(expression: &'a mut Expression, objects: &[ObjectInfo]) ->
             let path = animator.as_path().unwrap_or("").to_owned();
             vec![
                 Part::Name(parameter, NameKind::Bool, path),
-                label("of"),
+                label(tr_ctx("block", "of")),
                 object(animator, Filter::Animators),
             ]
         }
         Expression::AnimatorLayerWeight { animator, layer } => {
             let path = animator.as_path().unwrap_or("").to_owned();
             vec![
-                label("weight of layer"),
+                label(tr("weight of layer")),
                 Part::Name(layer, NameKind::Layer, path),
-                label("of"),
+                label(tr_ctx("block", "of")),
                 object(animator, Filter::Animators),
             ]
         }
@@ -3374,32 +3443,32 @@ fn reporter_parts<'a>(expression: &'a mut Expression, objects: &[ObjectInfo]) ->
             let path = animator.as_path().unwrap_or("").to_owned();
             vec![
                 Part::Name(parameter, NameKind::Number, path),
-                label("of"),
+                label(tr_ctx("block", "of")),
                 object(animator, Filter::Animators),
             ]
         }
         Expression::SplinePosition { spline, t } => vec![
-            label("point"),
+            label(tr("point")),
             Slot(t, SlotKind::Number),
-            label("of the way along"),
+            label(tr("of the way along")),
             object(spline, Filter::Splines),
         ],
         Expression::SplineClosestDistance { spline, position } => vec![
-            label("distance along"),
+            label(tr("distance along")),
             object(spline, Filter::Splines),
-            label("nearest"),
+            label(tr("nearest")),
             Slot(position, SlotKind::Vector),
         ],
         Expression::DataRow { table, key } => vec![
-            label("row"),
+            label(tr("row")),
             Slot(key, SlotKind::Text),
-            label("of table"),
+            label(tr("of table")),
             Part::Name(table, NameKind::DataTable, STORAGE_PATH.to_owned()),
         ],
         Expression::DataValue { column, row } => vec![
-            label("value of column"),
+            label(tr("value of column")),
             Part::Name(column, NameKind::Column, STORAGE_PATH.to_owned()),
-            label("in row"),
+            label(tr("in row")),
             Slot(row, SlotKind::Any),
         ],
         Expression::Code { code } => vec![Part::Code(shown_code(code))],
@@ -3488,13 +3557,13 @@ fn reporter_parts<'a>(expression: &'a mut Expression, objects: &[ObjectInfo]) ->
             let mut parts = Vec::new();
             for (index, value) in values.iter_mut().enumerate() {
                 parts.push(label(if index + 1 == count {
-                    "else"
+                    tr("else")
                 } else if index == 0 {
-                    "if"
+                    tr("if")
                 } else if index % 2 == 0 {
-                    "elseif"
+                    tr("elseif")
                 } else {
-                    "then"
+                    tr("then")
                 }));
                 parts.push(Slot(value, SlotKind::Any));
             }
@@ -3708,7 +3777,7 @@ pub fn show(ui: &mut egui::Ui, script: &mut BlockScript, context: BlockContext) 
             Sense::drag(),
         )
         .on_hover_cursor(CursorIcon::ResizeHorizontal)
-        .on_hover_text("Drag to resize the blocks sidebar");
+        .on_hover_text(tr("Drag to resize the blocks sidebar"));
     if splitter.dragged() {
         palette_width =
             (palette_width + splitter.drag_delta().x).clamp(PALETTE_MIN_WIDTH, max_palette);
@@ -3808,16 +3877,20 @@ fn show_toolbar(
     let (icon, side, color, tip) = if context.client {
         (
             icons::USER,
-            "Client blocks",
+            tr("Client blocks"),
             palette.success,
-            "Runs on each player's side, like a ClientScript: it can use the keyboard and UI clicks.",
+            tr(
+                "Runs on each player's side, like a ClientScript: it can use the keyboard and UI clicks.",
+            ),
         )
     } else {
         (
             icons::CLOUD,
-            "Server blocks",
+            tr("Server blocks"),
             palette.accent,
-            "Runs on the server, like a Script. Keyboard and UI click blocks need a client block script.",
+            tr(
+                "Runs on the server, like a Script. Keyboard and UI click blocks need a client block script.",
+            ),
         )
     };
     egui::Frame::new()
@@ -3845,11 +3918,11 @@ fn show_toolbar(
         }
     };
     bar.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        let lua = egui::Button::new(worded(icons::CODE, "View as Lua")).selected(state.show_lua);
+        let lua = egui::Button::new(worded(icons::CODE, tr("View as Lua"))).selected(state.show_lua);
         if ui
             .add(lua)
             .on_hover_text(
-                "View as Lua: shows the Lua these blocks become. It runs exactly like a typed script.",
+                tr("View as Lua: shows the Lua these blocks become. It runs exactly like a typed script."),
             )
             .clicked()
         {
@@ -3858,28 +3931,28 @@ fn show_toolbar(
         ui.separator();
         if ui
             .button(icons::MAGNIFYING_GLASS_PLUS)
-            .on_hover_text("Zoom in")
+            .on_hover_text(tr("Zoom in"))
             .clicked()
         {
             state.zoom = (state.zoom * 1.2).min(2.0);
         }
         if ui
             .button(format!("{:.0}%", state.zoom * 100.0))
-            .on_hover_text("Back to 100%")
+            .on_hover_text(tr("Back to 100%"))
             .clicked()
         {
             state.zoom = 1.0;
         }
         if ui
             .button(icons::MAGNIFYING_GLASS_MINUS)
-            .on_hover_text("Zoom out")
+            .on_hover_text(tr("Zoom out"))
             .clicked()
         {
             state.zoom = (state.zoom / 1.2).max(0.5);
         }
         if ui
-            .button(worded(icons::BROOM, "Clean up"))
-            .on_hover_text("Clean up: lines the scripts up down the left side")
+            .button(worded(icons::BROOM, tr("Clean up")))
+            .on_hover_text(tr("Clean up: lines the scripts up down the left side"))
             .clicked()
         {
             for block in &mut script.blocks {
@@ -3891,8 +3964,8 @@ fn show_toolbar(
             ui.available_size(),
             egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
-                ui.add(egui::Label::new(egui::RichText::new(TOOLBAR_HINT).weak()).truncate())
-                    .on_hover_text(TOOLBAR_HINT);
+                ui.add(egui::Label::new(egui::RichText::new(tr(TOOLBAR_HINT)).weak()).truncate())
+                    .on_hover_text(tr(TOOLBAR_HINT));
             },
         );
     });
@@ -3900,7 +3973,7 @@ fn show_toolbar(
 
 /// What the Blocks toolbar says between the side chip and its buttons.
 pub(crate) const TOOLBAR_HINT: &str =
-    "Drag blocks onto the canvas. Drop them back on the palette to delete.";
+    tr_key("Drag blocks onto the canvas. Drop them back on the palette to delete.");
 
 /// Below this width the toolbar's buttons show only their icons.
 const TOOLBAR_WORDS_FROM: f32 = 560.0;

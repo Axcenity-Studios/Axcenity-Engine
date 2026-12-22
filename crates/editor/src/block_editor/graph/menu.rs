@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::node_graph::canvas::{MenuEntry, SearchMenu};
+use axcenity_locale::tr;
 
 /// The open node menu.
 #[derive(Clone, Debug)]
@@ -134,9 +135,9 @@ pub(super) fn show_menu(
         })
         .collect();
     let title = if menu.from.is_some() {
-        "Nodes for this wire"
+        tr("Nodes for this wire")
     } else {
-        "Add a node"
+        tr("Add a node")
     };
     menu.menu.show(
         ui.ctx(),
@@ -145,7 +146,7 @@ pub(super) fn show_menu(
         &entries,
         Some(&|ui: &mut egui::Ui, index: usize| {
             let item = &items[index].item;
-            lua_hint(ui, "Click to add it.", item_info(item), item_lua(item));
+            lua_hint(ui, tr("Click to add it."), item_info(item), item_lua(item));
         }),
     )
 }

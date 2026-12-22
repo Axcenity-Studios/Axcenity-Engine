@@ -1,4 +1,5 @@
 use super::*;
+use axcenity_locale::{tr, tr_args};
 
 pub(super) fn object_menu(
     ui: &mut egui::Ui,
@@ -28,10 +29,10 @@ pub(super) fn object_menu(
             }
         });
     if !any {
-        ui.weak("No objects of this kind in the World yet.");
+        ui.weak(tr("No objects of this kind in the World yet."));
     }
     ui.separator();
-    ui.weak("Or type its path (Model.Part):");
+    ui.weak(tr("Or type its path (Model.Part):"));
     ui.text_edit_singleline(path);
 }
 
@@ -90,12 +91,12 @@ pub(super) fn variable_menu(ui: &mut egui::Ui, name: &mut String, variables: &[S
         }
     }
     ui.separator();
-    ui.weak("Rename:");
+    ui.weak(tr("Rename:"));
     ui.text_edit_singleline(name);
     if !valid_identifier(name) {
         ui.colored_label(
             ui.visuals().error_fg_color,
-            "Letters, digits and _ only, not starting with a digit",
+            tr("Letters, digits and _ only, not starting with a digit"),
         );
     }
 }
@@ -118,23 +119,32 @@ pub(super) fn name_menu(
         }
     }
     if suggestions.is_empty() && kind == NameKind::Child {
-        ui.weak("Nothing is in there yet in the editor.");
+        ui.weak(tr("Nothing is in there yet in the editor."));
     } else if suggestions.is_empty() && kind == NameKind::Bindable {
-        ui.weak("SharedStorage has no ScriptEvent yet: insert one there.");
+        ui.weak(tr(
+            "SharedStorage has no ScriptEvent yet: insert one there.",
+        ));
     } else if suggestions.is_empty() && kind == NameKind::Attribute {
-        ui.weak("It has no attributes in the editor yet: add one in Properties, or type it.");
+        ui.weak(tr(
+            "It has no attributes in the editor yet: add one in Properties, or type it.",
+        ));
     } else if suggestions.is_empty() && kind == NameKind::Signal {
-        ui.weak("Pick the object first to see its events.");
+        ui.weak(tr("Pick the object first to see its events."));
     } else if suggestions.is_empty() && matches!(kind, NameKind::DataTable | NameKind::Column) {
-        ui.weak("The project has no data tables yet: make one in the Assets panel.");
+        ui.weak(tr(
+            "The project has no data tables yet: make one in the Assets panel.",
+        ));
     } else if suggestions.is_empty() {
-        ui.weak(format!(
-            "Its state machine has no {} yet (or pick the Animator first).",
-            kind.what()
+        ui.weak(tr_args(
+            "Its state machine has no {what} yet (or pick the Animator first).",
+            &[("what", &kind.what())],
         ));
     }
     ui.separator();
-    ui.weak(format!("Or type the {}'s name:", kind.what()));
+    ui.weak(tr_args(
+        "Or type the {what}'s name:",
+        &[("what", &kind.what())],
+    ));
     ui.text_edit_singleline(name);
 }
 
