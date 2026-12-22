@@ -926,8 +926,8 @@ fn prompt_views(shown: &[axcenity_script::ShownPrompt]) -> Vec<axcenity_ui::Prom
 
 /// True while the player character has a Tool in hand, so the wheel goes
 /// through the hotbar instead of zooming (Phase 45).
-fn tool_in_hand(world: &World) -> bool {
-    axcenity_gameplay::player_inventory(world)
+fn tool_in_hand(scripts: &ScriptRuntime, world: &World) -> bool {
+    axcenity_gameplay::own_inventory(scripts, world)
         .and_then(|inventory| axcenity_core::tool::equipped(world, inventory))
         .is_some()
 }
@@ -1882,7 +1882,7 @@ impl App {
             && self.chat_typing.is_none();
         self.input.touch.set_context(axcenity_ui::TouchContext {
             shown,
-            tool: tool_in_hand(&self.sim.world),
+            tool: tool_in_hand(&self.sim.scripts, &self.sim.world),
             prompt: !scripts.shown_prompts().is_empty(),
         });
         self.sim

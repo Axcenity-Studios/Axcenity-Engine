@@ -273,6 +273,25 @@ A host answers on UDP port 47801 (`DISCOVERY_PORT`, `discovery.rs`). `FindLanGam
 
 Blocks (in **More**): "host game on port *n*", "join game at *address*", "leave game", "invite Steam friends" (`NetworkService:InviteFriends()`), and the event "when connection fails" (`NetworkService:Host(n)`, `NetworkService:Join(address)`, `NetworkService:Disconnect()`, `NetworkService.ConnectionFailed:Connect(function(reason) … end)`).
 
+## Who each game system serves
+
+Readiness audit P1.3 (2026-12-22): each game system and frame step on a joined device and on a dedicated server (`axcenity-server`, no player of its own). "Asks" means the device sends a request the server checks.
+
+| System | Joined player's device | Dedicated server | Tests |
+| --- | --- | --- | --- |
+| Tools (hotbar, Primary, Drop, pickups) | Asks (`Tool.*` requests); draws its own player's hotbar (`gameplay::own_inventory`; before 2026-12-22 the first Player's) | Serves asks; picks up | `player` `template_tests.rs` (Arena, both hosts), `sim` `dedicated_tests.rs` |
+| Prompts, clicks, seats | Asks (`Prompt.Event`) | Serves | `prompt_sync_tests.rs`, `dedicated_tests.rs` |
+| Dialogues | Run on the device for its own player (`dialogue::player_of`; before 2026-12-22 the first Player's character was read and given to) | None of its own | `gameplay` `dialogue_tests.rs` `on_a_joined_device_a_dialogue_is_its_own_players` |
+| Abilities | Asks (`MessageKind::Activate`), predicts the cooldown | Serves in `health` (every host) | `ability_tests.rs`, `dedicated_tests.rs` |
+| Items (ItemService) | Asks (item requests) | Serves (in its events, on every host) | `item_sync_tests.rs` |
+| Sounds, particle bursts | Plays its own and the server's (`Message::Effects`) | Lets go after sending | `effects_tests.rs` |
+| Leaderboard | Every player's `scoreboard` replicates | Nothing to draw | `template_tests.rs` (Arena) |
+| Chat, kicks | Sends chat; a kick or lost game says why in the chat window | Filters and delivers | `multiplayer_tests.rs` |
+| Animators, AnimationEvent | Animate every character | Don't run: a server Script never hears `AnimationEvent`, and an NPC's held Tool isn't moved to its hand (the owning device moves a player's) | Known limit |
+| Quests (QuestService) | Each device keeps its own, for the session | One set for the server, not per player | Known limit (Lumen Pier) |
+| Checkpoints (`SaveService:RestoreCheckpoint`) | n/a | Stands the first Player's character on it | Known limit: single player |
+| Footsteps, camera, loading screen, input | Own | Don't run (nothing to hear or see) | `golden.rs` |
+
 ## Frame order
 
 Network receive comes first in the frame: `NetworkService` requests from last frame, then what arrived (roster, the world, remote messages). Network send (`Network::send(world, scripts)`) comes after the frame's scripts, physics and UI layout, just before rendering: the world's changes, then remote messages, so a message never names an Instance its receiver doesn't have yet. See [frame-loop.md](frame-loop.md).
