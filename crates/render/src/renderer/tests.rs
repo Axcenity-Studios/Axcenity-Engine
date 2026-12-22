@@ -47,6 +47,7 @@ mod leaf_light;
 mod lens;
 mod level_of_detail;
 mod light_probe_volumes;
+mod light_upscale;
 mod night_sky;
 mod outlines;
 mod parallax;
