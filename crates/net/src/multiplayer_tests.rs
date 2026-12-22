@@ -336,6 +336,27 @@ fn a_player_firing_remote_events_too_fast_is_held_to_the_budget_flagged_and_kick
         server.output
     );
     assert_eq!(server.network.flag_count(), 5);
+    // Readiness P1.5: the evidence and the host's log say how fast the
+    // device sent (600 a second) against the budget, and the player's
+    // chat window says why they're out.
+    let event = server
+        .network
+        .shield()
+        .evidence()
+        .recent()
+        .find(|event| event.rule.name == "net.rate.remote")
+        .expect("kept as evidence");
+    let seen = event.observed.as_ref().expect("what it measured");
+    assert_eq!(seen.expected, budget.per_second, "{seen:?}");
+    assert!((500.0..=700.0).contains(&seen.observed), "{seen:?}");
+    assert!(saw(&server, "(measured messages "), "{:?}", server.output);
+    assert!(
+        players[0].scripts.chat_lines().iter().any(|line| line.from.is_none()
+            && line.text
+                == "Disconnected: Your device fired remote events faster than a game client does."),
+        "{:?}",
+        players[0].scripts.chat_lines()
+    );
 }
 
 #[test]

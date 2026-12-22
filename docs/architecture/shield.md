@@ -91,7 +91,7 @@ Each event (`SecurityEvent`, one JSON line with `to_json`) has these fields:
 - the player: connection, `UserId`, name, and how their identity was proved (`host`, `steam`, `key` or `unverified`; `net::Host::identity_of`);
 - the category, the rule's name and version (`net.rate.remote@1`), severity and confidence;
 - the game clock and the wall clock, which the host gives Shield: checks never read a clock themselves;
-- observed and expected values, where the check has them (Phase 2 adds them for movement);
+- observed and expected values, where the check has them (Phase 2 adds them for movement; since 2026-12-22 a budget run dry, `net.rate.*`, records how many messages or bytes a second the device offered over about the last second, dropped ones too, against the budget's `per_second`: `limits::Limits::rate`);
 - the game state around the event;
 - the outcome (`reported`, `rejected`, `allowed`), the policy's revision, and when the event may be deleted;
 - `score` (Phase 5): the player's risk score once this event counted, on events that count (not information or Shield's own notes). Older lines without it still read.
