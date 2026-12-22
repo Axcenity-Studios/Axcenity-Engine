@@ -230,6 +230,11 @@ impl TouchControls {
         });
     }
 
+    /// The insets [`Self::set_safe_area`] last set.
+    pub fn safe_area(&self) -> [f32; 4] {
+        self.safe
+    }
+
     /// What's on screen this frame. When the controls stop showing, every
     /// finger on them lets go (and toggles stay as they were).
     pub fn set_context(&mut self, context: TouchContext) {

@@ -1,4 +1,5 @@
 use super::*;
+use axcenity_locale::tr;
 
 impl PropertyDoc {
     /// Keys every value at the playhead, making the tracks it needs, and
@@ -190,9 +191,9 @@ impl PropertyDoc {
     /// and Constant, then each eased style and Bezier.
     pub(super) fn easing_menu(&mut self, ui: &mut egui::Ui) {
         let count = self.selected.len();
-        crate::widgets::menu_button(ui, Some(icons::WAVE_SINE), "Easing", |ui| {
+        crate::widgets::menu_button(ui, Some(icons::WAVE_SINE), tr("Easing"), |ui| {
             ui.weak(if count == 1 {
-                "For the selected key".to_owned()
+                tr("For the selected key").to_owned()
             } else {
                 format!("For the {count} selected keys")
             });
@@ -222,7 +223,7 @@ impl PropertyDoc {
                     },
                 );
             }
-            if ui.button("Bezier").clicked() {
+            if ui.button(tr("Bezier")).clicked() {
                 self.ease_selected(Interp::Bezier, None);
                 ui.close();
             }

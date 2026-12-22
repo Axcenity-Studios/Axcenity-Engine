@@ -459,6 +459,7 @@ fn described_fields_and_methods_exist() {
         (ClassName::Sequence, "Instance.new('Sequence')"),
         (ClassName::Spline, "Instance.new('Spline')"),
         (ClassName::Terrain, "Instance.new('Terrain')"),
+        (ClassName::WaterVolume, "Instance.new('WaterVolume')"),
         (ClassName::ProgressBar, "Instance.new('ProgressBar')"),
         (ClassName::TerrainPath, "Instance.new('TerrainPath')"),
         (ClassName::Weather, "Instance.new('Weather')"),

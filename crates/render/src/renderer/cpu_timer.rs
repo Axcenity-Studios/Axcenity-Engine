@@ -24,6 +24,9 @@ pub enum CpuSection {
     Casters,
     /// Animated items' joints and shapes.
     Posing,
+    /// The clusters the camera draws of each item with them
+    /// (renderer/virtual_geometry.rs).
+    Clusters,
     /// The camera's reflection probe's draws (RP5).
     CameraProbe,
     /// What moved since last frame, for motion vectors. Worked out beside
@@ -48,7 +51,7 @@ pub enum CpuSection {
 }
 
 impl CpuSection {
-    pub const COUNT: usize = 16;
+    pub const COUNT: usize = 17;
     pub const ALL: [CpuSection; Self::COUNT] = [
         Self::Setup,
         Self::Lods,
@@ -57,6 +60,7 @@ impl CpuSection {
         Self::Plan,
         Self::Casters,
         Self::Posing,
+        Self::Clusters,
         Self::CameraProbe,
         Self::Motion,
         Self::Instances,
@@ -78,6 +82,7 @@ impl CpuSection {
             Self::Plan => "Culling and batches",
             Self::Casters => "Shadow casters",
             Self::Posing => "Posing",
+            Self::Clusters => "Clusters",
             Self::CameraProbe => "Camera reflection probe",
             Self::Motion => "Motion history",
             Self::Instances => "Instances written",

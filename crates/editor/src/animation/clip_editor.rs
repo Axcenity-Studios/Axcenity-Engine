@@ -5,6 +5,7 @@
 //! posed in the preview and keyed as `Bone` tracks on the clip, which play
 //! alongside the take. Convert to keys bakes the take into bone keys.
 
+use axcenity_locale::tr;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -700,7 +701,7 @@ impl ClipDoc {
             if ui
                 .button(format!("{} Convert to keys", icons::KEY))
                 .on_hover_text(
-                    "Bake the take into bone keys you can edit, and unlink the clip (one undo step)",
+                    tr("Bake the take into bone keys you can edit, and unlink the clip (one undo step)"),
                 )
                 .clicked()
             {
@@ -740,8 +741,10 @@ impl ClipDoc {
     /// The toolbar's part: Loop, Speed and the model the preview shows it
     /// on (from `models`). Playing is the transport's, over the timeline.
     pub fn controls(&mut self, ui: &mut egui::Ui, assets: &Assets, models: &[String]) {
-        ui.checkbox(&mut self.file.looping, "Loop")
-            .on_hover_text("On, it plays again from the start; off, it holds its last frame");
+        ui.checkbox(&mut self.file.looping, tr("Loop"))
+            .on_hover_text(tr(
+                "On, it plays again from the start; off, it holds its last frame",
+            ));
         ui.add(
             egui::DragValue::new(&mut self.file.speed)
                 .range(-10.0..=10.0)
@@ -749,7 +752,7 @@ impl ClipDoc {
                 .prefix("Speed ")
                 .suffix("×"),
         )
-        .on_hover_text("2 plays it twice as fast; below 0 plays it backwards");
+        .on_hover_text(tr("2 plays it twice as fast; below 0 plays it backwards"));
         let shown = self
             .preview_model
             .as_deref()
@@ -766,7 +769,7 @@ impl ClipDoc {
                 }
             })
             .response
-            .on_hover_text("The model the preview shows it on");
+            .on_hover_text(tr("The model the preview shows it on"));
         if picked != self.preview_model {
             self.preview_model = picked;
         }
@@ -787,11 +790,11 @@ impl ClipDoc {
             .clone()
             .and_then(|id| Some((id.clone(), assets.model_blocking(&id)?)))
         else {
-            ui.weak("No model to show the bones of.");
+            ui.weak(tr("No model to show the bones of."));
             return;
         };
         let Some(rig) = &model.rig else {
-            ui.weak("This model has no skeleton.");
+            ui.weak(tr("This model has no skeleton."));
             return;
         };
         let locked = self.locked(rig);
@@ -936,7 +939,7 @@ impl ClipDoc {
             ui.heading(axcenity_anim::files::clip_name(&self.path));
             if ui
                 .small_button(icons::PENCIL_SIMPLE)
-                .on_hover_text("Rename this clip (its file)")
+                .on_hover_text(tr("Rename this clip (its file)"))
                 .clicked()
             {
                 rename = true;
@@ -956,12 +959,12 @@ impl ClipDoc {
                 .map_or(self.file.end, |take| f64::from(take.duration)),
         );
         crate::responsive::form(ui, "clip settings", |ui| {
-            ui.label("Model");
+            ui.label(tr("Model"));
             ui.label(self.file.source.rsplit('/').next().unwrap_or(""))
                 .on_hover_text(&self.file.source);
             ui.end_row();
 
-            ui.label("Take");
+            ui.label(tr("Take"));
             let mut take = self.file.take.clone();
             egui::ComboBox::from_id_salt("clip take")
                 .selected_text(&take)
@@ -980,7 +983,7 @@ impl ClipDoc {
             }
             ui.end_row();
 
-            ui.label("Start");
+            ui.label(tr("Start"));
             let mut start = self.frames(self.file.start);
             let mut end = self.frames(self.file.end);
             if ui
@@ -994,7 +997,7 @@ impl ClipDoc {
                 self.file.start = self.seconds(start);
             }
             ui.end_row();
-            ui.label("End");
+            ui.label(tr("End"));
             if ui
                 .add(
                     egui::DragValue::new(&mut end)
@@ -1010,18 +1013,18 @@ impl ClipDoc {
             trim_copy = ui
                 .button(format!("{} Trim a copy", icons::SCISSORS))
                 .on_hover_text(
-                    "Make a copy listed under this clip and open it, to set its own Start and End; this clip stays as it is",
+                    tr("Make a copy listed under this clip and open it, to set its own Start and End; this clip stays as it is"),
                 )
                 .clicked();
             ui.end_row();
 
-            ui.label("Root motion");
+            ui.label(tr("Root motion"));
             ui.horizontal_wrapped(|ui| {
                     ui.checkbox(&mut self.file.root_motion, "").on_hover_text(
-                        "On, the root bone's travel across the ground moves the MeshPart instead (the preview stays in place)",
+                        tr("On, the root bone's travel across the ground moves the MeshPart instead (the preview stays in place)"),
                     );
                     if self.file.root_motion && self.root_motion_found() == Some(false) {
-                        ui.weak("no bone moves across the ground");
+                        ui.weak(tr("no bone moves across the ground"));
                     }
                 });
             ui.end_row();
@@ -1057,7 +1060,11 @@ impl ClipDoc {
                         {
                             event.time = f64::from(frame) / f64::from(fps);
                         }
-                        if ui.small_button(icons::X).on_hover_text("Remove").clicked() {
+                        if ui
+                            .small_button(icons::X)
+                            .on_hover_text(tr("Remove"))
+                            .clicked()
+                        {
                             remove = Some(index);
                         }
                         ui.end_row();
@@ -1085,20 +1092,20 @@ impl ClipDoc {
                 }
             });
         });
-        events_header
-            .header_response
-            .on_hover_text("Fire the Animator's AnimationEvent as the clip passes them.");
+        events_header.header_response.on_hover_text(tr(
+            "Fire the Animator's AnimationEvent as the clip passes them.",
+        ));
 
         ui.separator();
         ui.horizontal_wrapped(|ui| {
             if self.unwritten() {
-                ui.weak("Saving…");
+                ui.weak(tr("Saving…"));
             } else {
                 ui.weak(format!("{} Saved", icons::CHECK));
             }
             if ui
-                .add_enabled(self.file != self.opened, egui::Button::new("Revert"))
-                .on_hover_text("Put the clip back as it was when it was opened")
+                .add_enabled(self.file != self.opened, egui::Button::new(tr("Revert")))
+                .on_hover_text(tr("Put the clip back as it was when it was opened"))
                 .clicked()
             {
                 self.file = self.opened.clone();

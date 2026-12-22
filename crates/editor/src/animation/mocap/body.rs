@@ -1,6 +1,7 @@
 //! Limb locks in the Mocap view: hold a leg, an arm or the spine in the
 //! shape it has now relative to the hips, as a grip lock holds a hand.
 
+use axcenity_locale::tr;
 use axcenity_xr::{BodyShape, Limb, LimbLock, TrackedFrame};
 
 /// Each limb's lock, and the locks made while recording.
@@ -32,9 +33,9 @@ impl LimbLocks {
             self.close(limb, shape, at);
             return Ok(false);
         }
-        let body = frame
-            .and_then(|frame| frame.body)
-            .ok_or("The headset isn't tracking your body, so there's nothing to lock.")?;
+        let body = frame.and_then(|frame| frame.body).ok_or(tr(
+            "The headset isn't tracking your body, so there's nothing to lock.",
+        ))?;
         self.held.push((limb, BodyShape::of(&body)));
         if let Some(at) = at {
             self.open.push((limb, at));

@@ -10,6 +10,7 @@
 //! a skinned `.glb`. Weights and Pose mode draw the model through
 //! `ModelDoc::to_model_posed`, which skins it as the game does.
 
+use axcenity_locale::{tr, tr_args, tr_ctx};
 use std::hash::{Hash, Hasher};
 
 use axcenity_core::{InstanceId, Value, Vector3};
@@ -209,7 +210,7 @@ impl ModelStudio {
                 }),
             _ => bounds(doc),
         };
-        let done = doc.edit_armature("Add Humanoid Rig", |armature, objects| {
+        let done = doc.edit_armature(tr("Add Humanoid Rig"), |armature, objects| {
             *armature = Armature::humanoid(min, max);
             for object in objects {
                 object.skin = None;
@@ -221,7 +222,7 @@ impl ModelStudio {
             self.rig.pose.clear();
             self.rig.version += 1;
             self.rig.status = Some(
-                "The Humanoid rig, in the default humanoid's bone names. Move its bones to fit, then Automatic Weights."
+                tr("The Humanoid rig, in the default humanoid's bone names. Move its bones to fit, then Automatic Weights.")
                     .to_owned(),
             );
         }
@@ -250,7 +251,7 @@ impl ModelStudio {
             cursor
         };
         let mut added = None;
-        doc.edit_armature("Add Bone", |armature, _| {
+        doc.edit_armature(tr("Add Bone"), |armature, _| {
             added = Some(armature.add_bone("Bone", head, head + Vec3::Y * length, parent));
             true
         });
@@ -266,7 +267,7 @@ impl ModelStudio {
         let doc = self.doc.as_mut()?;
         let before = doc.snapshot();
         let mut made = None;
-        doc.edit_armature("Extrude Bone", |armature, _| {
+        doc.edit_armature(tr("Extrude Bone"), |armature, _| {
             made = armature.extrude(bone);
             made.is_some()
         });
@@ -274,7 +275,7 @@ impl ModelStudio {
         self.rig.bone = Some(made);
         self.rig.part = BonePart::Tail;
         if let Some(at) = at {
-            self.begin_bone_move(at, "Extrude Bone", Some(before));
+            self.begin_bone_move(at, tr("Extrude Bone"), Some(before));
         }
         Some(made)
     }
@@ -383,7 +384,7 @@ impl ModelStudio {
         }
         if let Some(before) = moving.before {
             // E's own step already holds the extrude: the move joins it.
-            if moving.label == "Extrude Bone" {
+            if moving.label == tr("Extrude Bone") {
                 doc.undo.pop();
             } else if before.model.armature == doc.model.armature {
                 return;
@@ -404,7 +405,7 @@ impl ModelStudio {
             return;
         }
         if let (Some(doc), Some(before)) = (&mut self.doc, moving.before) {
-            if moving.label == "Extrude Bone" {
+            if moving.label == tr("Extrude Bone") {
                 doc.undo.pop();
                 // Back to the bone it was extruded from.
                 self.rig.bone = doc
@@ -423,7 +424,7 @@ impl ModelStudio {
         let (Some(bone), Some(doc)) = (self.active_bone(), &mut self.doc) else {
             return false;
         };
-        doc.edit_armature("Rename Bone", |armature, _| {
+        doc.edit_armature(tr("Rename Bone"), |armature, _| {
             let before = armature.bones[bone].name.clone();
             armature.rename(bone, name) != before
         })
@@ -434,7 +435,7 @@ impl ModelStudio {
         let (Some(bone), Some(doc)) = (self.active_bone(), &mut self.doc) else {
             return false;
         };
-        doc.edit_armature("Parent Bone", |armature, _| {
+        doc.edit_armature(tr("Parent Bone"), |armature, _| {
             armature.bones[bone].parent != parent && armature.set_parent(bone, parent)
         })
     }
@@ -456,7 +457,7 @@ impl ModelStudio {
 
     pub fn end_roll(&mut self) {
         if let (Some(before), Some(doc)) = (self.rig.rolling.take(), &mut self.doc) {
-            doc.record("Roll Bone", before);
+            doc.record(tr("Roll Bone"), before);
         }
     }
 
@@ -471,7 +472,7 @@ impl ModelStudio {
             .armature
             .as_ref()
             .and_then(|arm| arm.bones[bone].parent);
-        let done = doc.edit_armature("Delete Bone", |armature, objects| {
+        let done = doc.edit_armature(tr("Delete Bone"), |armature, objects| {
             let map = armature.delete(bone);
             for object in objects {
                 if let Some(skin) = &mut object.skin {
@@ -492,7 +493,7 @@ impl ModelStudio {
             return 0;
         };
         let mut made = 0;
-        doc.edit_armature("Symmetrize", |armature, _| {
+        doc.edit_armature(tr("Symmetrize"), |armature, _| {
             let inside: Vec<usize> = (0..armature.bones.len())
                 .filter(|&b| armature.is_inside(b, bone))
                 .collect();
@@ -500,8 +501,8 @@ impl ModelStudio {
             made > 0
         });
         self.rig.status = Some(match made {
-            0 => "Symmetrize needs bones with a side in their name (.L, _R, Left…)".to_owned(),
-            n => format!("Symmetrize: {n} bones on the other side"),
+            0 => tr("Symmetrize needs bones with a side in their name (.L, _R, Left…)").to_owned(),
+            n => tr_args("Symmetrize: {n} bones on the other side", &[("n", &n)]),
         });
         made
     }
@@ -529,14 +530,15 @@ impl ModelStudio {
             return false;
         };
         let Some(armature) = doc.model.armature.clone().filter(|a| !a.bones.is_empty()) else {
-            self.rig.status = Some("Add an armature first (Add Humanoid or Add Bone)".to_owned());
+            self.rig.status =
+                Some(tr("Add an armature first (Add Humanoid or Add Bone)").to_owned());
             return false;
         };
         let targets = Self::skinned_targets(doc);
         let label = if by_distance {
-            "Weights by Distance"
+            tr("Weights by Distance")
         } else {
-            "Automatic Weights"
+            tr("Automatic Weights")
         };
         let before = doc.snapshot();
         let mut count = 0;
@@ -558,7 +560,10 @@ impl ModelStudio {
             return false;
         }
         doc.record(label, before);
-        self.rig.status = Some(format!("{label}: {count} object(s) skinned"));
+        self.rig.status = Some(tr_args(
+            "{label}: {count} object(s) skinned",
+            &[("label", &label), ("count", &count)],
+        ));
         self.rig.version += 1;
         true
     }
@@ -578,7 +583,7 @@ impl ModelStudio {
             return false;
         };
         let (Some(skin), Some(mesh)) = (object.skin.as_mut(), object.mesh.as_ref()) else {
-            self.rig.status = Some("The active object has no weights yet".to_owned());
+            self.rig.status = Some(tr("The active object has no weights yet").to_owned());
             return false;
         };
         skin.touch(mesh);
@@ -586,16 +591,19 @@ impl ModelStudio {
             WeightAction::Normalize => {
                 skin.normalize();
                 (
-                    "Normalize All",
-                    "Each vertex's weights add up to 1".to_owned(),
+                    tr("Normalize All"),
+                    tr("Each vertex's weights add up to 1").to_owned(),
                 )
             }
             WeightAction::Limit => {
                 skin.limit(MAX_INFLUENCES);
                 skin.normalize();
                 (
-                    "Limit Total",
-                    format!("Each vertex keeps its {MAX_INFLUENCES} strongest bones"),
+                    tr("Limit Total"),
+                    tr_args(
+                        "Each vertex keeps its {count} strongest bones",
+                        &[("count", &MAX_INFLUENCES)],
+                    ),
                 )
             }
             WeightAction::Mirror => {
@@ -603,8 +611,11 @@ impl ModelStudio {
                 let positive = bone.is_none_or(|b| armature.bones[b].head.x >= 0.0);
                 let changed = mirror_weights(skin, mesh, armature, positive);
                 (
-                    "Mirror Weights",
-                    format!("Mirror: {changed} vertices take the other side's weights"),
+                    tr("Mirror Weights"),
+                    tr_args(
+                        "Mirror: {changed} vertices take the other side's weights",
+                        &[("changed", &changed)],
+                    ),
                 )
             }
         };
@@ -685,7 +696,7 @@ impl ModelStudio {
     fn begin_weights(&mut self, screen: &Screen, at: egui::Pos2) -> bool {
         if self.active_bone().is_none() {
             let Some(bone) = self.nearest_bone(screen, at) else {
-                self.rig.status = Some("Add a bone first, then paint its weights".to_owned());
+                self.rig.status = Some(tr("Add a bone first, then paint its weights").to_owned());
                 return false;
             };
             self.rig.bone = Some(bone);
@@ -704,7 +715,7 @@ impl ModelStudio {
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(index, _)| index);
         let Some(under) = under else {
-            self.rig.status = Some("Put the brush over the model to paint".to_owned());
+            self.rig.status = Some(tr("Put the brush over the model to paint").to_owned());
             return false;
         };
         if doc.active != under {
@@ -800,7 +811,7 @@ impl ModelStudio {
             return;
         };
         if stroke.changed {
-            doc.record("Weight Stroke", stroke.before);
+            doc.record(tr("Weight Stroke"), stroke.before);
             // The painter's mesh is the same; only the weights changed.
             if let Some((_, revision, _)) = &mut self.rig.painter {
                 *revision = doc.revision;
@@ -928,9 +939,15 @@ impl ModelStudio {
                 let bone = self.active_bone().or_else(|| self.nearest_bone(screen, at));
                 if let Some(name) = bone.and_then(|bone| self.bone_name(bone)) {
                     let text = if self.active_bone().is_some() {
-                        format!("Paint {name}  (Ctrl-click a bone for another)")
+                        tr_args(
+                            "Paint {name}  (Ctrl-click a bone for another)",
+                            &[("name", &name)],
+                        )
                     } else {
-                        format!("Paint {name}?  (Ctrl-click a bone to pick)")
+                        tr_args(
+                            "Paint {name}?  (Ctrl-click a bone to pick)",
+                            &[("name", &name)],
+                        )
                     };
                     let place = at + egui::vec2(radius + 6.0, -radius - 4.0);
                     let font = egui::FontId::proportional(12.0);
@@ -1066,9 +1083,9 @@ impl ModelStudio {
                     && let Some(doc) = &mut self.doc
                 {
                     let label = match finished.tool {
-                        Tool::Rotate => "Rotate Bone",
-                        Tool::Scale => "Scale Bone",
-                        _ => "Move Bone",
+                        Tool::Rotate => tr("Rotate Bone"),
+                        Tool::Scale => tr("Scale Bone"),
+                        _ => tr("Move Bone"),
                     };
                     doc.record(label, before);
                 }
@@ -1188,7 +1205,7 @@ impl ModelStudio {
                 } else if key(ui, Action::ExtrudeBone) {
                     self.extrude_bone(Some(at));
                 } else if key(ui, Action::MoveBone) {
-                    self.begin_bone_move(at, "Move Bone", None);
+                    self.begin_bone_move(at, tr("Move Bone"), None);
                 } else if key(ui, Action::DeleteBone) {
                     self.delete_bone();
                 }
@@ -1215,7 +1232,7 @@ impl ModelStudio {
                         head: Vec3::ZERO,
                         tail: Vec3::ZERO,
                         before: None,
-                        label: "Turn Bone",
+                        label: tr("Turn Bone"),
                         turn: Some(turn),
                     });
                 }
@@ -1349,19 +1366,23 @@ impl ModelStudio {
         // toolbar's 1 Skeleton, 2 Weights and 3 Test Pose are the switch.
         let (title, about, next) = match mode {
             Mode::Armature => (
-                "1 · Skeleton",
-                "Add and place the bones. Nothing bends the mesh yet.",
-                has_bones.then_some((Mode::Weights, "Next: 2 Weights")),
+                tr("1 · Skeleton"),
+                tr("Add and place the bones. Nothing bends the mesh yet."),
+                has_bones.then_some((Mode::Weights, tr("Next: 2 Weights"))),
             ),
             Mode::Weights => (
-                "2 · Weights",
-                "Choose how strongly each bone moves each part of the mesh: start with Automatic Weights, then paint where it's wrong.",
-                skinned.then_some((Mode::Pose, "Next: 3 Test Pose")),
+                tr("2 · Weights"),
+                tr(
+                    "Choose how strongly each bone moves each part of the mesh: start with Automatic Weights, then paint where it's wrong.",
+                ),
+                skinned.then_some((Mode::Pose, tr("Next: 3 Test Pose"))),
             ),
             Mode::Pose => (
-                "3 · Test Pose",
-                "Turn bones to see how the mesh bends. This pose isn't saved: to keep a pose, key it in the Animation tab's Animate view.",
-                Some((Mode::Armature, "Back to 1 Skeleton")),
+                tr("3 · Test Pose"),
+                tr(
+                    "Turn bones to see how the mesh bends. This pose isn't saved: to keep a pose, key it in the Animation tab's Animate view.",
+                ),
+                Some((Mode::Armature, tr("Back to 1 Skeleton"))),
             ),
             _ => return,
         };
@@ -1379,11 +1400,11 @@ impl ModelStudio {
         // The bone gizmo (W / E / R) where bones are moved or turned.
         if matches!(mode, Mode::Armature | Mode::Pose) {
             ui.horizontal(|ui| {
-                ui.weak("Bone gizmo:");
+                ui.weak(tr("Bone gizmo:"));
                 for (tool, icon, label) in [
-                    (Tool::Move, icons::ARROWS_OUT_CARDINAL, "Move (W)"),
-                    (Tool::Rotate, icons::ARROWS_CLOCKWISE, "Rotate (E)"),
-                    (Tool::Scale, icons::ARROWS_OUT, "Scale (R)"),
+                    (Tool::Move, icons::ARROWS_OUT_CARDINAL, tr("Move (W)")),
+                    (Tool::Rotate, icons::ARROWS_CLOCKWISE, tr("Rotate (E)")),
+                    (Tool::Scale, icons::ARROWS_OUT, tr("Scale (R)")),
                 ] {
                     if widgets::icon_button(ui, icon, label, self.rig.gizmo_tool == tool).clicked()
                     {
@@ -1418,20 +1439,20 @@ impl ModelStudio {
     }
 
     fn armature_section(&mut self, ui: &mut egui::Ui) {
-        widgets::section_label(ui, "Armature");
+        widgets::section_label(ui, tr("Armature"));
         responsive::toolbar(ui, |ui| {
             if ui
-                .button(theme::with_icon(icons::PERSON_ARMS_SPREAD, "Add Humanoid"))
+                .button(theme::with_icon(icons::PERSON_ARMS_SPREAD, tr("Add Humanoid")))
                 .on_hover_text(
-                    "The Humanoid template rig (the default humanoid's skeleton), fitted to the active object",
+                    tr("The Humanoid template rig (the default humanoid's skeleton), fitted to the active object"),
                 )
                 .clicked()
             {
                 self.add_humanoid();
             }
             if ui
-                .button(theme::with_icon(icons::PLUS, "Add Bone"))
-                .on_hover_text("A bone at the 3D cursor, inside the picked one")
+                .button(theme::with_icon(icons::PLUS, tr("Add Bone")))
+                .on_hover_text(tr("A bone at the 3D cursor, inside the picked one"))
                 .clicked()
             {
                 self.add_bone();
@@ -1440,16 +1461,16 @@ impl ModelStudio {
             if ui
                 .add_enabled(
                     picked,
-                    egui::Button::new(theme::with_icon(icons::ARROW_BEND_UP_RIGHT, "Extrude")),
+                    egui::Button::new(theme::with_icon(icons::ARROW_BEND_UP_RIGHT, tr("Extrude"))),
                 )
-                .on_hover_text("E: a new bone from the picked one's tail")
+                .on_hover_text(tr("E: a new bone from the picked one's tail"))
                 .clicked()
             {
                 self.extrude_bone(None);
             }
             if ui
-                .add_enabled(picked, egui::Button::new(theme::with_icon(icons::FLIP_HORIZONTAL, "Symmetrize")))
-                .on_hover_text("Mirror the picked bone and those in it across X, swapping .L and .R (or Left and Right)")
+                .add_enabled(picked, egui::Button::new(theme::with_icon(icons::FLIP_HORIZONTAL, tr("Symmetrize"))))
+                .on_hover_text(tr("Mirror the picked bone and those in it across X, swapping .L and .R (or Left and Right)"))
                 .clicked()
             {
                 self.symmetrize_bones();
@@ -1457,15 +1478,19 @@ impl ModelStudio {
             if ui
                 .add_enabled(
                     picked,
-                    egui::Button::new(theme::with_icon(icons::TRASH, "Delete")),
+                    egui::Button::new(theme::with_icon(icons::TRASH, tr("Delete"))),
                 )
-                .on_hover_text("X: delete the picked bone (its children go to its parent)")
+                .on_hover_text(tr(
+                    "X: delete the picked bone (its children go to its parent)",
+                ))
                 .clicked()
             {
                 self.delete_bone();
             }
         });
-        ui.weak("Click a bone · E: extrude · G: move its head, tail or all · X: delete");
+        ui.weak(tr(
+            "Click a bone · E: extrude · G: move its head, tail or all · X: delete",
+        ));
     }
 
     /// Every bone, indented by depth; a click makes it the active one.
@@ -1475,7 +1500,7 @@ impl ModelStudio {
             .as_ref()
             .and_then(|doc| doc.model.armature.as_ref())
         else {
-            ui.weak("No bones yet: click Add Humanoid or Add Bone above.");
+            ui.weak(tr("No bones yet: click Add Humanoid or Add Bone above."));
             return;
         };
         let order = armature.order();
@@ -1513,7 +1538,7 @@ impl ModelStudio {
             return;
         };
         let current = armature.bones[bone].clone();
-        widgets::section_label(ui, "Bone");
+        widgets::section_label(ui, tr("Bone"));
         let mut name = current.name.clone();
         let mut parent = current.parent;
         let mut roll = current.roll().to_degrees();
@@ -1521,19 +1546,20 @@ impl ModelStudio {
         let mut roll_changed = None;
         let mut roll_done = false;
         responsive::form(ui, "studio bone", |ui| {
-            ui.label("Name");
+            ui.label(tr("Name"));
             let response = ui.text_edit_singleline(&mut name);
             if response.lost_focus() && name != current.name {
                 self.rename_bone(&name);
             }
             ui.end_row();
-            ui.label("Parent");
-            let label =
-                |p: Option<usize>| p.map_or("None".to_owned(), |p| armature.bones[p].name.clone());
+            ui.label(tr("Parent"));
+            let label = |p: Option<usize>| {
+                p.map_or(tr("None").to_owned(), |p| armature.bones[p].name.clone())
+            };
             egui::ComboBox::from_id_salt("studio bone parent")
                 .selected_text(label(parent))
                 .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut parent, None, "None");
+                    ui.selectable_value(&mut parent, None, tr("None"));
                     for other in armature.order() {
                         if !armature.is_inside(other, bone) {
                             ui.selectable_value(&mut parent, Some(other), label(Some(other)));
@@ -1541,18 +1567,21 @@ impl ModelStudio {
                     }
                 });
             ui.end_row();
-            ui.label("Roll");
+            ui.label(tr("Roll"));
             let response = ui.add(egui::DragValue::new(&mut roll).speed(0.5).suffix("°"));
             if response.changed() {
                 roll_changed = Some(roll);
             }
             roll_done = response.drag_stopped() || response.lost_focus();
             ui.end_row();
-            ui.label("Deform");
-            ui.checkbox(&mut deform, "Gets automatic weights");
+            ui.label(tr("Deform"));
+            ui.checkbox(&mut deform, tr("Gets automatic weights"));
             ui.end_row();
-            ui.label("Length");
-            ui.weak(format!("{:.3} units", current.length));
+            ui.label(tr_ctx("bone", "Length"));
+            ui.weak(tr_args(
+                "{length} units",
+                &[("length", &format!("{:.3}", current.length))],
+            ));
             ui.end_row();
         });
         if parent != current.parent {
@@ -1571,7 +1600,7 @@ impl ModelStudio {
         if deform != current.deform
             && let Some(doc) = &mut self.doc
         {
-            doc.edit_armature("Deform", |armature, _| {
+            doc.edit_armature(tr("Deform"), |armature, _| {
                 armature.bones[bone].deform = deform;
                 true
             });
@@ -1579,35 +1608,37 @@ impl ModelStudio {
     }
 
     fn skin_section(&mut self, ui: &mut egui::Ui) {
-        widgets::section_label(ui, "Skin");
+        widgets::section_label(ui, tr("Skin"));
         responsive::toolbar(ui, |ui| {
             if ui
                 .add(widgets::button(
                     Role::Primary,
                     Some(icons::LIGHTNING),
-                    "Automatic Weights",
+                    tr("Automatic Weights"),
                     &theme::palette(ui.ctx()),
                 ))
-                .on_hover_text(
+                .on_hover_text(tr(
                     "Bone heat: weights that spread from each bone over the picked objects",
-                )
+                ))
                 .clicked()
             {
                 self.weigh(false);
             }
             if ui
-                .button("Weights by Distance")
-                .on_hover_text("Each vertex weighted to its nearest bones")
+                .button(tr("Weights by Distance"))
+                .on_hover_text(tr("Each vertex weighted to its nearest bones"))
                 .clicked()
             {
                 self.weigh(true);
             }
         });
-        ui.weak("Automatic Weights replaces the picked objects' weights; paint below to fix them.");
+        ui.weak(tr(
+            "Automatic Weights replaces the picked objects' weights; paint below to fix them.",
+        ));
     }
 
     fn weights_section(&mut self, ui: &mut egui::Ui) {
-        widgets::section_label(ui, "Weight brush");
+        widgets::section_label(ui, tr("Weight brush"));
         let brush = &mut self.rig.brush;
         ui.horizontal_wrapped(|ui| {
             for tool in WeightTool::ALL {
@@ -1620,17 +1651,17 @@ impl ModelStudio {
             }
         });
         responsive::form(ui, "studio weight brush", |ui| {
-            ui.label("Radius");
+            ui.label(tr("Radius"));
             ui.add(
                 egui::Slider::new(&mut brush.radius, 1.0..=400.0)
                     .logarithmic(true)
                     .suffix(" pt"),
             );
             ui.end_row();
-            ui.label("Strength");
+            ui.label(tr("Strength"));
             ui.add(egui::Slider::new(&mut brush.strength, 0.0..=1.0));
             ui.end_row();
-            ui.label("Falloff");
+            ui.label(tr("Falloff"));
             egui::ComboBox::from_id_salt("studio weight falloff")
                 .selected_text(brush.falloff.label())
                 .show_ui(ui, |ui| {
@@ -1639,31 +1670,36 @@ impl ModelStudio {
                     }
                 });
             ui.end_row();
-            ui.label("Auto normalize");
-            ui.checkbox(&mut brush.auto_normalize, "Keep each vertex adding up to 1");
+            ui.label(tr("Auto normalize"));
+            ui.checkbox(
+                &mut brush.auto_normalize,
+                tr("Keep each vertex adding up to 1"),
+            );
             ui.end_row();
         });
         let mut action = None;
         responsive::toolbar(ui, |ui| {
             if ui
-                .button("Normalize All")
-                .on_hover_text("Each vertex's weights scaled to add up to 1")
+                .button(tr("Normalize All"))
+                .on_hover_text(tr("Each vertex's weights scaled to add up to 1"))
                 .clicked()
             {
                 action = Some(WeightAction::Normalize);
             }
             if ui
-                .button(format!("Limit to {MAX_INFLUENCES}"))
-                .on_hover_text("Each vertex keeps its strongest bones (the game uses 4)")
+                .button(tr_args("Limit to {count}", &[("count", &MAX_INFLUENCES)]))
+                .on_hover_text(tr(
+                    "Each vertex keeps its strongest bones (the game uses 4)",
+                ))
                 .clicked()
             {
                 action = Some(WeightAction::Limit);
             }
             if ui
-                .button(theme::with_icon(icons::FLIP_HORIZONTAL, "Mirror"))
-                .on_hover_text(
+                .button(theme::with_icon(icons::FLIP_HORIZONTAL, tr("Mirror")))
+                .on_hover_text(tr(
                     "Copy the active bone's side's weights onto the other side, .L and .R swapped",
-                )
+                ))
                 .clicked()
             {
                 action = Some(WeightAction::Mirror);
@@ -1704,21 +1740,23 @@ impl ModelStudio {
             painter.add(egui::Shape::mesh(mesh));
         }
         ui.horizontal(|ui| {
-            ui.weak("0.0 (Blue)");
-            ui.weak("· 0.5 (Green)");
-            ui.weak("· 1.0 (Red)");
+            ui.weak(tr("0.0 (Blue)"));
+            ui.weak(tr("· 0.5 (Green)"));
+            ui.weak(tr("· 1.0 (Red)"));
         });
-        ui.weak("Drag: paint the picked bone · Ctrl-click: pick a bone · [ ]: radius");
+        ui.weak(tr(
+            "Drag: paint the picked bone · Ctrl-click: pick a bone · [ ]: radius",
+        ));
     }
 
     fn pose_section(&mut self, ui: &mut egui::Ui) {
-        widgets::section_label(ui, "Pose test");
+        widgets::section_label(ui, tr("Pose test"));
         if let Some(bone) = self.active_bone() {
             let mut degrees = self.rig.pose.get(bone).copied().unwrap_or(Vec3::ZERO);
             let mut changed = false;
             responsive::form(ui, "studio pose", |ui| {
                 for (axis, name) in ["X", "Y", "Z"].into_iter().enumerate() {
-                    ui.label(format!("Turn {name}"));
+                    ui.label(tr_args("Turn {name}", &[("name", &name)]));
                     changed |= ui
                         .add(
                             egui::DragValue::new(&mut degrees[axis])
@@ -1736,13 +1774,15 @@ impl ModelStudio {
         if ui
             .button(theme::with_icon(
                 icons::ARROW_COUNTER_CLOCKWISE,
-                "Reset Pose",
+                tr("Reset Pose"),
             ))
             .clicked()
         {
             self.reset_pose();
         }
-        ui.weak("Click a bone · R: turn it with the mouse · the pose isn't saved");
+        ui.weak(tr(
+            "Click a bone · R: turn it with the mouse · the pose isn't saved",
+        ));
     }
 }
 

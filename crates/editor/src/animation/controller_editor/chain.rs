@@ -10,6 +10,7 @@
 use super::*;
 use crate::animation::graph::words;
 use crate::theme;
+use axcenity_locale::tr;
 
 /// What happens when the chain's last clip ends.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -173,7 +174,7 @@ impl ControllerDoc {
         let mut open = None;
         ui.label(
             egui::RichText::new(
-                "Clips play left to right from Start. Click a clip to change it, or the rule between two clips to say when to move on.",
+                tr("Clips play left to right from Start. Click a clip to change it, or the rule between two clips to say when to move on."),
             )
             .weak(),
         );
@@ -191,7 +192,7 @@ impl ControllerDoc {
                     .color(palette.success)
                     .strong(),
             )
-            .on_hover_text("Where the character starts when the game does");
+            .on_hover_text(tr("Where the character starts when the game does"));
             ui.strong(&machine);
             for (step, &state) in chain.iter().enumerate() {
                 ui.label(icons::CARET_RIGHT);
@@ -205,7 +206,7 @@ impl ControllerDoc {
                 let picked = self.chain_step == Some(state) && self.rules_open.is_none();
                 if ui
                     .selectable_label(picked, text)
-                    .on_hover_text("Change what it plays, or its rules")
+                    .on_hover_text(tr("Change what it plays, or its rules"))
                     .clicked()
                 {
                     self.chain_step = if picked { None } else { Some(state) };
@@ -224,7 +225,7 @@ impl ControllerDoc {
                     let text = egui::RichText::new(format!("→ {when}")).small();
                     if ui
                         .selectable_label(open, text)
-                        .on_hover_text("When it moves on to the next clip: click to change")
+                        .on_hover_text(tr("When it moves on to the next clip: click to change"))
                         .clicked()
                     {
                         self.rules_open = if open { None } else { Some(t) };
@@ -242,8 +243,8 @@ impl ControllerDoc {
                 End::Back(name) => format!("{} back to {name}", icons::ARROW_U_UP_LEFT),
             };
             ui.label(egui::RichText::new(end_text).weak());
-            let then = ui.menu_button(format!("{} Then play…", icons::PLUS), |ui| {
-                ui.label(egui::RichText::new("Add a clip after the last one").weak());
+            let then = ui.menu_button(format!("{} {}", icons::PLUS, tr("Then play…")), |ui| {
+                ui.label(egui::RichText::new(tr("Add a clip after the last one")).weak());
                 let field = ui.add(
                     egui::TextEdit::singleline(&mut self.then_search)
                         .hint_text(format!("{} Search clips", icons::MAGNIFYING_GLASS))
@@ -269,7 +270,7 @@ impl ControllerDoc {
                     .max_height(260.0)
                     .show(ui, |ui| {
                         if matches.is_empty() {
-                            ui.weak("No clip matches.");
+                            ui.weak(tr("No clip matches."));
                         }
                         for path in &matches {
                             if ui
@@ -292,15 +293,15 @@ impl ControllerDoc {
                 self.then_search.clear();
             }
             then.response
-                .on_hover_text("Play another clip when the last one finishes");
+                .on_hover_text(tr("Play another clip when the last one finishes"));
         });
         ui.add_space(4.0);
         if !chain.is_empty() {
-            ui.label("When the last clip ends:");
+            ui.label(tr("When the last clip ends:"));
             ui.horizontal(|ui| {
                 let shown = match &end {
-                    End::Loop => "Loop back to the start".to_owned(),
-                    End::Stay => "Stay on the last clip".to_owned(),
+                    End::Loop => tr("Loop back to the start").to_owned(),
+                    End::Stay => tr("Stay on the last clip").to_owned(),
                     End::Back(name) => format!("Go back to {name}"),
                 };
                 let mut picked = end.clone();
@@ -308,14 +309,14 @@ impl ControllerDoc {
                     .selected_text(shown)
                     .width(ui.available_width().clamp(80.0, 200.0))
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut picked, End::Loop, "Loop back to the start")
-                            .on_hover_text(
+                        ui.selectable_value(&mut picked, End::Loop, tr("Loop back to the start"))
+                            .on_hover_text(tr(
                                 "Play the chain again from the first clip, round and round",
-                            );
-                        ui.selectable_value(&mut picked, End::Stay, "Stay on the last clip")
-                            .on_hover_text(
+                            ));
+                        ui.selectable_value(&mut picked, End::Stay, tr("Stay on the last clip"))
+                            .on_hover_text(tr(
                                 "Hold the last clip's final frame (a looping clip keeps looping)",
-                            );
+                            ));
                         for &step in chain.iter().skip(1).take(chain.len().saturating_sub(2)) {
                             let name = self.file.states[step].name.clone();
                             ui.selectable_value(
@@ -323,13 +324,13 @@ impl ControllerDoc {
                                 End::Back(name.clone()),
                                 format!("Go back to {name}"),
                             )
-                            .on_hover_text("Play from this clip again, round and round");
+                            .on_hover_text(tr("Play from this clip again, round and round"));
                         }
                     })
                     .response
-                    .on_hover_text(
+                    .on_hover_text(tr(
                         "To end on a clip of your choosing, add it with Then play… and pick Stay",
-                    );
+                    ));
                 if picked != end {
                     self.set_chain_end(picked);
                 }
@@ -363,7 +364,7 @@ impl ControllerDoc {
             .show(ui, |ui| {
                 ui.label(
                     egui::RichText::new(
-                        "States the chain doesn't reach from Start: a rule from \"From any state\" or a script can still play them.",
+                        tr("States the chain doesn't reach from Start: a rule from \"From any state\" or a script can still play them."),
                     )
                     .weak(),
                 );

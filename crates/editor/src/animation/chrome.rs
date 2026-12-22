@@ -1,4 +1,5 @@
 use super::*;
+use axcenity_locale::tr;
 
 /// What draws the Sequencer inside the Animation workspace, when it's
 /// shown there.
@@ -127,7 +128,7 @@ impl AnimationStudio {
     ) -> Vec<StudioAction> {
         let mut actions = Vec::new();
         let Some(project) = project else {
-            ui.weak("Open a project to animate its models, Parts and UI.");
+            ui.weak(tr("Open a project to animate its models, Parts and UI."));
             return actions;
         };
         self.rescan_if_due(project);
@@ -247,12 +248,12 @@ impl AnimationStudio {
                         match (target, rig_ui.as_mut()) {
                             (Some(mesh_id), Some(draw_rig)) => draw_rig(ui, &mesh_id),
                             (Some(_), None) => {
-                                ui.weak("Rigging needs the Model Studio.");
+                                ui.weak(tr("Rigging needs the Model Studio."));
                             }
                             (None, _) => {
                                 ui.add_space(theme::space::M);
                                 ui.weak(
-                                    "Select a character or a skinned MeshPart (or open a clip that poses one) to edit its skeleton and skin weights here.",
+                                    tr("Select a character or a skinned MeshPart (or open a clip that poses one) to edit its skeleton and skin weights here."),
                                 );
                             }
                         }
@@ -280,7 +281,7 @@ impl AnimationStudio {
                                 if ui
                                     .button(format!("{} Focus Scene View", icons::CUBE))
                                     .on_hover_text(
-                                        "Focus the Scene View to watch cinematics alongside this timeline",
+                                        tr("Focus the Scene View to watch cinematics alongside this timeline"),
                                     )
                                     .clicked()
                                 {
@@ -294,7 +295,7 @@ impl AnimationStudio {
                                 if let Some(draw_seq) = sequencer_ui.as_mut() {
                                     draw_seq(ui, world);
                                 } else {
-                                    ui.weak("Open a sequence in the Sequencer tab.");
+                                    ui.weak(tr("Open a sequence in the Sequencer tab."));
                                 }
                             });
                     }
@@ -372,9 +373,9 @@ impl AnimationStudio {
             if !narrow && subject.is_some() {
                 let open = &mut self.docked.outline;
                 let tip = if *open {
-                    "Collapse the outline of clips and states (or drag its edge closed)"
+                    tr("Collapse the outline of clips and states (or drag its edge closed)")
                 } else {
-                    "Show the outline of clips and states"
+                    tr("Show the outline of clips and states")
                 };
                 if widgets::icon_button(ui, icons::TREE_VIEW, tip, *open).clicked() {
                     *open = !*open;
@@ -385,7 +386,7 @@ impl AnimationStudio {
             if ui
                 .selectable_label(self.view == View::Rig, format!("{} Rig", icons::BONE))
                 .on_hover_text(
-                    "The model's skeleton and skin weights: add and extrude bones, paint weights, test a pose",
+                    tr("The model's skeleton and skin weights: add and extrude bones, paint weights, test a pose"),
                 )
                 .clicked()
             {
@@ -396,9 +397,9 @@ impl AnimationStudio {
                     self.view == View::Clip,
                     format!("{} Animate", icons::FILM_STRIP),
                 )
-                .on_hover_text(
+                .on_hover_text(tr(
                     "Pose, key and play clips: the 3D preview, bones, Hands, Pose and the timeline",
-                )
+                ))
                 .clicked()
             {
                 self.view = View::Clip;
@@ -415,7 +416,9 @@ impl AnimationStudio {
                     self.view == View::StateMachine,
                     format!("{} Logic", icons::GRAPH),
                 )
-                .on_hover_text("State Machine node graph, live parameters, and corner 3D preview")
+                .on_hover_text(tr(
+                    "State Machine node graph, live parameters, and corner 3D preview",
+                ))
                 .clicked()
             {
                 if subject.is_some_and(|s| !s.state_machine.is_empty())
@@ -431,7 +434,9 @@ impl AnimationStudio {
                     self.view == View::Sequencer,
                     format!("{} Sequencer", icons::FILM_SLATE),
                 )
-                .on_hover_text("Multi-track cinematic timeline synced to the Scene View")
+                .on_hover_text(tr(
+                    "Multi-track cinematic timeline synced to the Scene View",
+                ))
                 .clicked()
             {
                 self.view = View::Sequencer;
@@ -442,7 +447,7 @@ impl AnimationStudio {
                     format!("{} Mocap", icons::VIRTUAL_REALITY),
                 )
                 .on_hover_text(
-                    "Motion capture: connect a VR headset, watch the character copy you, record takes onto it",
+                    tr("Motion capture: connect a VR headset, watch the character copy you, record takes onto it"),
                 )
                 .clicked()
             {
@@ -477,7 +482,7 @@ impl AnimationStudio {
                     if let Some(Some(clicked)) = menu.inner {
                         go = Some(clicked);
                     }
-                    menu.response.on_hover_text("What its Animator has");
+                    menu.response.on_hover_text(tr("What its Animator has"));
                     continue;
                 }
                 if let Some(kind) = crumb.kind {
@@ -487,7 +492,7 @@ impl AnimationStudio {
                     Some(target) => {
                         if ui
                             .add(egui::Button::new(text).frame(false))
-                            .on_hover_text("Go back up to it")
+                            .on_hover_text(tr("Go back up to it"))
                             .clicked()
                         {
                             go = Some(target.clone());
@@ -517,31 +522,33 @@ impl AnimationStudio {
                 open.as_deref(),
                 used,
             );
-            crate::widgets::menu_button(ui, Some(icons::PLUS), "New", |ui| {
+            crate::widgets::menu_button(ui, Some(icons::PLUS), tr("New"), |ui| {
                 let visuals = ui.visuals().clone();
                 let item =
                     |kind: AnimKind, text: &str| (kind.rich_icon(&visuals), format!("  {text}"));
                 if ui
-                    .button(item(AnimKind::Clip, "Keyed clip…"))
-                    .on_hover_text(
+                    .button(item(AnimKind::Clip, tr("Keyed clip…")))
+                    .on_hover_text(tr(
                         "Make a clip that keys Parts, Models and UI elements (doors, props, menus)",
-                    )
+                    ))
                     .clicked()
                 {
                     new = Some(New::PropertyClip);
                     ui.close();
                 }
                 if ui
-                    .button(item(AnimKind::Clip, "Clip from a take…"))
-                    .on_hover_text("Make a clip from a take of a model in the project")
+                    .button(item(AnimKind::Clip, tr("Clip from a take…")))
+                    .on_hover_text(tr("Make a clip from a take of a model in the project"))
                     .clicked()
                 {
                     new = Some(New::Clip);
                     ui.close();
                 }
                 if ui
-                    .button(item(AnimKind::StateMachine, "State machine…"))
-                    .on_hover_text("Make a state machine: states, transitions and parameters")
+                    .button(item(AnimKind::StateMachine, tr("State machine…")))
+                    .on_hover_text(tr(
+                        "Make a state machine: states, transitions and parameters",
+                    ))
                     .clicked()
                 {
                     new = Some(New::StateMachine);
@@ -571,13 +578,15 @@ impl AnimationStudio {
         };
         ui.add(egui::Label::new(egui::RichText::new(&subject.name).strong()).truncate());
         let Some(_) = subject.animator else {
-            ui.weak("No Animator yet.");
+            ui.weak(tr("No Animator yet."));
             if ui
                 .button((
                     AnimKind::Animator.rich_icon(&visuals),
                     format!("  Animate {}", subject.name),
                 ))
-                .on_hover_text("Give it an Animator, a clip and an Animation playing it")
+                .on_hover_text(tr(
+                    "Give it an Animator, a clip and an Animation playing it",
+                ))
                 .clicked()
             {
                 go = Some(Go::Animate);
@@ -598,7 +607,7 @@ impl AnimationStudio {
             if !self.outline_search.is_empty()
                 && ui
                     .small_button(icons::X)
-                    .on_hover_text("Clear filter")
+                    .on_hover_text(tr("Clear filter"))
                     .clicked()
             {
                 self.outline_search.clear();
@@ -662,7 +671,7 @@ impl AnimationStudio {
                             }
                         }
                         None => {
-                            response.on_hover_text("This state plays no clip");
+                            response.on_hover_text(tr("This state plays no clip"));
                         }
                     }
                 }
@@ -674,8 +683,8 @@ impl AnimationStudio {
             if posing::fold_toggle(ui, Some(self.outline_folds.animations)) {
                 self.outline_folds.animations = !self.outline_folds.animations;
             }
-            ui.weak("Clips & Animations")
-                .on_hover_text("Animations play one clip each, by AutoPlay or from a script, outside the state machine");
+            ui.weak(tr("Clips & Animations"))
+                .on_hover_text(tr("Animations play one clip each, by AutoPlay or from a script, outside the state machine"));
         });
         let shown = if self.outline_folds.animations {
             &[][..]
@@ -706,7 +715,7 @@ impl AnimationStudio {
                 }
             });
             if animation.clip.is_empty() {
-                response.on_hover_text("It has no Clip: pick one in Properties");
+                response.on_hover_text(tr("It has no Clip: pick one in Properties"));
                 continue;
             }
             let response = response.on_hover_text(format!(
@@ -755,7 +764,7 @@ impl AnimationStudio {
                     );
                     if ui
                         .small_button(format!("{} Add as a state", icons::PLUS))
-                        .on_hover_text("Add a state that plays this clip to the state machine, then give it a rule there")
+                        .on_hover_text(tr("Add a state that plays this clip to the state machine, then give it a rule there"))
                         .clicked()
                     {
                         go = Some(Go::AddAsState(animation.clip.clone()));
@@ -764,11 +773,11 @@ impl AnimationStudio {
             }
         }
         if subject.animations.is_empty() {
-            ui.weak("None yet.");
+            ui.weak(tr("None yet."));
         }
         if ui
             .button(format!("{} New Animation", icons::PLUS))
-            .on_hover_text("Make another clip for it, and an Animation playing it")
+            .on_hover_text(tr("Make another clip for it, and an Animation playing it"))
             .clicked()
         {
             go = Some(Go::Animate);
@@ -787,7 +796,9 @@ fn animation_menu(ui: &mut egui::Ui, animation: &SubjectAnimation) -> Option<Go>
             has_clip,
             egui::Button::new(format!("{} Rename", icons::PENCIL_SIMPLE)),
         )
-        .on_hover_text("Rename its clip; the Animations and state machines playing it follow")
+        .on_hover_text(tr(
+            "Rename its clip; the Animations and state machines playing it follow",
+        ))
         .clicked()
     {
         go = Some(Go::RenameClip(animation.clip.clone()));
@@ -798,7 +809,7 @@ fn animation_menu(ui: &mut egui::Ui, animation: &SubjectAnimation) -> Option<Go>
             has_clip,
             egui::Button::new(format!("{} Duplicate", icons::COPY)),
         )
-        .on_hover_text("Copy its clip, with an Animation playing the copy")
+        .on_hover_text(tr("Copy its clip, with an Animation playing the copy"))
         .clicked()
     {
         go = Some(Go::DuplicateAnimation(animation.id));
@@ -809,9 +820,9 @@ fn animation_menu(ui: &mut egui::Ui, animation: &SubjectAnimation) -> Option<Go>
             egui::Button::new(format!("{} Delete", icons::TRASH))
                 .shortcut_text(crate::shortcuts::Action::Delete.menu_text(ui.ctx())),
         )
-        .on_hover_text(
+        .on_hover_text(tr(
             "Delete the Animation, and its clip if nothing else plays it. Undo puts them back.",
-        )
+        ))
         .clicked()
     {
         go = Some(Go::DeleteAnimation(animation.id));

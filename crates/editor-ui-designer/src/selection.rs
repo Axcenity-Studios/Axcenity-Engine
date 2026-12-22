@@ -5,6 +5,7 @@
 //! elements. Nothing here fires while a text field is being typed in.
 
 use axcenity_core::{InstanceId, World};
+use axcenity_locale::{tr, tr_args};
 use axcenity_ui::{UiLayout, UiRect};
 use eframe::egui;
 
@@ -64,7 +65,7 @@ fn named(world: &World, ids: &[InstanceId]) -> String {
         [only] => world
             .get(*only)
             .map_or_else(String::new, |instance| instance.name().to_owned()),
-        _ => format!("{} elements", ids.len()),
+        _ => tr_args("{count} elements", &[("count", &ids.len())]),
     }
 }
 
@@ -141,7 +142,7 @@ impl UiDesigner {
                 responsive::room_for(ui, 160.0);
                 for how in Align::ALL {
                     let tip = if chosen.len() == 1 {
-                        format!("{} (to its parent)", how.label())
+                        tr_args("{how} (to its parent)", &[("how", &how.label())])
                     } else {
                         how.label().to_owned()
                     };
@@ -150,7 +151,10 @@ impl UiDesigner {
                         let positions =
                             arrange::align(scene.world, &layout, area, gui, &chosen, how);
                         actions.push(DesignerAction::Arrange {
-                            label: format!("Align {}", named(scene.world, &chosen)),
+                            label: tr_args(
+                                "Align {elements}",
+                                &[("elements", &(named(scene.world, &chosen)))],
+                            ),
                             positions,
                         });
                     }
@@ -160,12 +164,12 @@ impl UiDesigner {
                     (
                         true,
                         icons::ARROWS_OUT_LINE_HORIZONTAL,
-                        "Distribute horizontally",
+                        tr("Distribute horizontally"),
                     ),
                     (
                         false,
                         icons::ARROWS_OUT_LINE_VERTICAL,
-                        "Distribute vertically",
+                        tr("Distribute vertically"),
                     ),
                 ] {
                     let response = ui
@@ -173,13 +177,16 @@ impl UiDesigner {
                             widgets::icon_button(ui, icon, tip, false)
                         })
                         .inner
-                        .on_disabled_hover_text("Select three or more to space them evenly");
+                        .on_disabled_hover_text(tr("Select three or more to space them evenly"));
                     if response.clicked() {
                         let (layout, _) = design_layout(scene, gui);
                         let positions =
                             arrange::distribute(scene.world, &layout, gui, &chosen, across);
                         actions.push(DesignerAction::Arrange {
-                            label: format!("Distribute {}", named(scene.world, &chosen)),
+                            label: tr_args(
+                                "Distribute {elements}",
+                                &[("elements", &(named(scene.world, &chosen)))],
+                            ),
                             positions,
                         });
                     }
@@ -206,23 +213,23 @@ impl UiDesigner {
         let own = primary.and_then(|id| arrange::own_style(scene.world, scene.stylesheets, id));
         let copy = ui
             .add_enabled_ui(own.is_some(), |ui| {
-                widgets::icon_button(ui, icons::COPY, "Copy style", false)
+                widgets::icon_button(ui, icons::COPY, tr("Copy style"), false)
             })
             .inner
-            .on_disabled_hover_text("Its own #Id rule has nothing to copy");
+            .on_disabled_hover_text(tr("Its own #Id rule has nothing to copy"));
         if copy.clicked() {
             self.copied_style = own;
         }
         let paste = ui
             .add_enabled_ui(self.copied_style.is_some(), |ui| {
-                widgets::icon_button(ui, icons::PAINT_BRUSH, "Paste style", false)
+                widgets::icon_button(ui, icons::PAINT_BRUSH, tr("Paste style"), false)
             })
             .inner
-            .on_disabled_hover_text("Copy style from an element first");
+            .on_disabled_hover_text(tr("Copy style from an element first"));
         if paste.clicked() {
             actions.extend(self.paste_style(chosen));
         }
-        if widgets::icon_button(ui, icons::COPY_SIMPLE, "Duplicate (Ctrl+D)", false).clicked() {
+        if widgets::icon_button(ui, icons::COPY_SIMPLE, tr("Duplicate (Ctrl+D)"), false).clicked() {
             actions.push(DesignerAction::Duplicate);
         }
     }
@@ -256,7 +263,7 @@ impl UiDesigner {
         ui.separator();
         let own = arrange::own_style(scene.world, scene.stylesheets, id);
         if ui
-            .add_enabled(own.is_some(), egui::Button::new("Copy style"))
+            .add_enabled(own.is_some(), egui::Button::new(tr("Copy style")))
             .clicked()
         {
             self.copied_style = own;
@@ -265,7 +272,7 @@ impl UiDesigner {
         if ui
             .add_enabled(
                 self.copied_style.is_some(),
-                egui::Button::new("Paste style"),
+                egui::Button::new(tr("Paste style")),
             )
             .clicked()
         {
@@ -274,7 +281,7 @@ impl UiDesigner {
         }
         if ui
             .add(
-                egui::Button::new(theme::with_icon(icons::COPY, "Duplicate"))
+                egui::Button::new(theme::with_icon(icons::COPY, tr("Duplicate")))
                     .shortcut_text(crate::shortcuts::Action::Duplicate.menu_text(ui.ctx())),
             )
             .clicked()
@@ -287,8 +294,8 @@ impl UiDesigner {
         }
         ui.separator();
         if ui
-            .button(theme::with_icon(icons::PENCIL_SIMPLE, "Rename"))
-            .on_hover_text("Type its new name in the inspector")
+            .button(theme::with_icon(icons::PENCIL_SIMPLE, tr("Rename")))
+            .on_hover_text(tr("Type its new name in the inspector"))
             .clicked()
         {
             actions.push(DesignerAction::Select(Some(id)));
@@ -297,10 +304,10 @@ impl UiDesigner {
         }
         if ui
             .add(
-                egui::Button::new(theme::with_icon(icons::TRASH, "Delete"))
+                egui::Button::new(theme::with_icon(icons::TRASH, tr("Delete")))
                     .shortcut_text(crate::shortcuts::Action::Delete.menu_text(ui.ctx())),
             )
-            .on_hover_text("Ctrl+Z brings it back")
+            .on_hover_text(tr("Ctrl+Z brings it back"))
             .clicked()
         {
             if !scene.selection.contains(&id) {

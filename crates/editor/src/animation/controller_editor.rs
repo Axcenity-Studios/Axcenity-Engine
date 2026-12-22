@@ -3,6 +3,7 @@
 //! and the live preview that runs the state machine with its own
 //! parameters (never the game's).
 
+use axcenity_locale::tr;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
@@ -411,7 +412,7 @@ impl ControllerDoc {
     pub fn new_parameter(&mut self, kind: ParameterKind, name: &str) -> Result<String, String> {
         let name = name.trim();
         if name.is_empty() {
-            return Err("A parameter needs a name.".to_owned());
+            return Err(tr("A parameter needs a name.").to_owned());
         }
         if self.file.parameters.iter().any(|def| def.name() == name) {
             return Err(format!("There's already a parameter called `{name}`."));
@@ -523,7 +524,7 @@ impl ControllerDoc {
     fn rename_state(&mut self, index: usize, name: &str) -> Result<(), String> {
         let name = name.trim();
         if name.is_empty() {
-            return Err("A state needs a name.".to_owned());
+            return Err(tr("A state needs a name.").to_owned());
         }
         if name == ANY_STATE {
             return Err(format!("`{ANY_STATE}` is taken by the Any State."));

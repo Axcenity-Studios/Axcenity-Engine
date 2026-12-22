@@ -17,6 +17,7 @@
 //! operation back. The wheel changes a bevel's segments, or a loop cut's
 //! cuts while choosing the edge.
 
+use axcenity_locale::{tr, tr_args, tr_key};
 use axcenity_mesh_edit::{
     DeleteKind, DissolveKind, ExtrudeMode, KnifePoint, MergeAt, MeshOp, apply,
 };
@@ -166,7 +167,7 @@ pub(super) enum KeyMenu {
 
 /// Why the Mesh menu's operations and Mark Seam are greyed out.
 pub(super) const EDIT_ONLY: &str =
-    "These work on what's picked in Edit mode: press Tab or click Edit.";
+    tr_key("These work on what's picked in Edit mode: press Tab or click Edit.");
 
 impl ModelStudio {
     /// Runs `op` on what's picked as one undo step. False (with the reason
@@ -580,7 +581,7 @@ impl ModelStudio {
                 .map(|pair| [pair[0].1, pair[1].1])
                 .collect();
             extras.hint = Some(
-                "Knife: click on edges and corners · Enter or Space: cut · Backspace: undo a point · Esc: cancel"
+                tr("Knife: click on edges and corners · Enter or Space: cut · Backspace: undo a point · Esc: cancel")
                     .to_owned(),
             );
         }
@@ -588,7 +589,7 @@ impl ModelStudio {
             let name = match drag.value {
                 Value::Distance => "distance",
                 Value::Thickness => "thickness",
-                Value::Width => "width (wheel: segments)",
+                Value::Width => tr("width (wheel: segments)"),
                 Value::Factor | Value::Slide => "slide",
             };
             let typed = if drag.typed.is_empty() {
@@ -596,8 +597,9 @@ impl ModelStudio {
             } else {
                 format!(" {}", drag.typed)
             };
-            extras.hint = Some(format!(
-                "Move the mouse to set the {name}{typed} · click or Enter to keep, right-click or Esc to cancel"
+            extras.hint = Some(tr_args(
+                "Move the mouse to set the {name}{typed} · click or Enter to keep, right-click or Esc to cancel",
+                &[("name", &name), ("typed", &typed)],
             ));
         }
         extras
@@ -649,7 +651,7 @@ impl ModelStudio {
                     let items: Vec<(&str, MeshOp)> = match menu {
                         KeyMenu::Merge => vec![
                             (
-                                "At Center",
+                                tr("At Center"),
                                 MeshOp::Merge {
                                     at: MergeAt::Center,
                                     cursor,
@@ -657,7 +659,7 @@ impl ModelStudio {
                                 },
                             ),
                             (
-                                "At Cursor",
+                                tr("At Cursor"),
                                 MeshOp::Merge {
                                     at: MergeAt::Cursor,
                                     cursor,
@@ -665,7 +667,7 @@ impl ModelStudio {
                                 },
                             ),
                             (
-                                "By Distance",
+                                tr("By Distance"),
                                 MeshOp::Merge {
                                     at: MergeAt::Distance,
                                     cursor,
@@ -674,23 +676,26 @@ impl ModelStudio {
                             ),
                         ],
                         KeyMenu::Delete => vec![
-                            ("Delete Vertices", MeshOp::Delete(DeleteKind::Vertices)),
-                            ("Delete Edges", MeshOp::Delete(DeleteKind::Edges)),
-                            ("Delete Faces", MeshOp::Delete(DeleteKind::Faces)),
-                            ("Delete Only Faces", MeshOp::Delete(DeleteKind::OnlyFaces)),
+                            (tr("Delete Vertices"), MeshOp::Delete(DeleteKind::Vertices)),
+                            (tr("Delete Edges"), MeshOp::Delete(DeleteKind::Edges)),
+                            (tr("Delete Faces"), MeshOp::Delete(DeleteKind::Faces)),
                             (
-                                "Dissolve Vertices",
+                                tr("Delete Only Faces"),
+                                MeshOp::Delete(DeleteKind::OnlyFaces),
+                            ),
+                            (
+                                tr("Dissolve Vertices"),
                                 MeshOp::Dissolve(DissolveKind::Vertices),
                             ),
-                            ("Dissolve Edges", MeshOp::Dissolve(DissolveKind::Edges)),
-                            ("Dissolve Faces", MeshOp::Dissolve(DissolveKind::Faces)),
+                            (tr("Dissolve Edges"), MeshOp::Dissolve(DissolveKind::Edges)),
+                            (tr("Dissolve Faces"), MeshOp::Dissolve(DissolveKind::Faces)),
                         ],
                     };
                     widgets::section_label(
                         ui,
                         match menu {
-                            KeyMenu::Merge => "Merge",
-                            KeyMenu::Delete => "Delete",
+                            KeyMenu::Merge => tr("Merge"),
+                            KeyMenu::Delete => tr("Delete"),
                         },
                     );
                     for (name, op) in items {
@@ -721,9 +726,9 @@ impl ModelStudio {
         let explain = |response: egui::Response, tip: &str| {
             response.on_hover_text(tip).on_disabled_hover_text(tip)
         };
-        axcenity_editor_kit::widgets::menu_button(ui, Some(icons::WRENCH), "Mesh", |ui| {
+        axcenity_editor_kit::widgets::menu_button(ui, Some(icons::WRENCH), tr("Mesh"), |ui| {
             if !edit {
-                ui.weak(EDIT_ONLY);
+                ui.weak(tr(EDIT_ONLY));
             }
             ui.add_enabled_ui(edit, |ui| {
                 let mut item = |ui: &mut egui::Ui, name: &str, tip: &str, op: MeshOp| {
@@ -734,18 +739,18 @@ impl ModelStudio {
                 };
                 for (name, tip, mode) in [
                     (
-                        "Extrude Region (E)",
-                        "Pull the picked faces out, with walls joining them to the rest. Picked open edges pull out into new faces.",
+                        tr("Extrude Region (E)"),
+                        tr("Pull the picked faces out, with walls joining them to the rest. Picked open edges pull out into new faces."),
                         ExtrudeMode::Region,
                     ),
                     (
-                        "Extrude Individual Faces",
-                        "Pull each picked face out on its own, with walls of its own.",
+                        tr("Extrude Individual Faces"),
+                        tr("Pull each picked face out on its own, with walls of its own."),
                         ExtrudeMode::Individual,
                     ),
                     (
-                        "Extrude Along Normals",
-                        "Pull the picked faces out along their own normals, keeping an even thickness.",
+                        tr("Extrude Along Normals"),
+                        tr("Pull the picked faces out along their own normals, keeping an even thickness."),
                         ExtrudeMode::AlongNormals,
                     ),
                 ] {
@@ -761,8 +766,8 @@ impl ModelStudio {
                 }
                 item(
                     ui,
-                    "Inset Faces (I)",
-                    "A smaller copy inside the picked faces, joined to them by a ring of faces: panels, windows, rims.",
+                    tr("Inset Faces (I)"),
+                    tr("A smaller copy inside the picked faces, joined to them by a ring of faces: panels, windows, rims."),
                     MeshOp::Inset {
                         thickness: size * 0.05,
                         depth: 0.0,
@@ -771,13 +776,13 @@ impl ModelStudio {
                 );
                 for (name, tip, vertices) in [
                     (
-                        "Bevel Edges (Ctrl+B)",
-                        "Round or cut off the picked edges with a band of new faces.",
+                        tr("Bevel Edges (Ctrl+B)"),
+                        tr("Round or cut off the picked edges with a band of new faces."),
                         false,
                     ),
                     (
-                        "Bevel Vertices (Ctrl+Shift+B)",
-                        "Cut the picked corners off.",
+                        tr("Bevel Vertices (Ctrl+Shift+B)"),
+                        tr("Cut the picked corners off."),
                         true,
                     ),
                 ] {
@@ -796,55 +801,55 @@ impl ModelStudio {
                 let tool = |ui: &mut egui::Ui, name: &str, tip: &str| explain(ui.button(name), tip).clicked();
                 if tool(
                     ui,
-                    "Loop Cut and Slide (Ctrl+R)",
-                    "Hover an edge to see a loop of edges round the shape, click to cut it there, then slide it.",
+                    tr("Loop Cut and Slide (Ctrl+R)"),
+                    tr("Hover an edge to see a loop of edges round the shape, click to cut it there, then slide it."),
                 ) {
                     start = Some("loop cut");
                     ui.close();
                 }
                 if tool(
                     ui,
-                    "Knife (K)",
-                    "Click points on edges to cut new edges across the faces between them; Enter cuts, Esc stops.",
+                    tr("Knife (K)"),
+                    tr("Click points on edges to cut new edges across the faces between them; Enter cuts, Esc stops."),
                 ) {
                     start = Some("knife");
                     ui.close();
                 }
                 item(
                     ui,
-                    "Edge Slide (G G)",
-                    "Slide the picked edges along the faces beside them, keeping the shape.",
+                    tr("Edge Slide (G G)"),
+                    tr("Slide the picked edges along the faces beside them, keeping the shape."),
                     MeshOp::EdgeSlide { factor: 0.5 },
                 );
                 ui.separator();
                 item(
                     ui,
-                    "Bridge Edge Loops",
-                    "Join two picked holes (loops of open edges) with a tube of faces.",
+                    tr("Bridge Edge Loops"),
+                    tr("Join two picked holes (loops of open edges) with a tube of faces."),
                     MeshOp::Bridge,
                 );
                 item(
                     ui,
-                    "Fill (F)",
-                    "Close each picked hole (a loop of open edges) with one face.",
+                    tr("Fill (F)"),
+                    tr("Close each picked hole (a loop of open edges) with one face."),
                     MeshOp::Fill,
                 );
                 item(
                     ui,
-                    "Grid Fill",
-                    "Close one picked hole with a grid of four-sided faces (the loop needs an even number of edges).",
+                    tr("Grid Fill"),
+                    tr("Close one picked hole with a grid of four-sided faces (the loop needs an even number of edges)."),
                     MeshOp::GridFill { span: 0, offset: 0 },
                 );
                 item(
                     ui,
-                    "Subdivide",
-                    "Split each picked face into smaller ones.",
+                    tr("Subdivide"),
+                    tr("Split each picked face into smaller ones."),
                     MeshOp::Subdivide { cuts: 1 },
                 );
                 item(
                     ui,
-                    "Spin",
-                    "Sweep the picked faces or edges round the 3D cursor, making faces as they turn: bowls, vases, rings.",
+                    tr("Spin"),
+                    tr("Sweep the picked faces or edges round the 3D cursor, making faces as they turn: bowls, vases, rings."),
                     MeshOp::Spin {
                         degrees: 90.0,
                         steps: 9,
@@ -854,13 +859,13 @@ impl ModelStudio {
                 );
                 ui.separator();
                 explain(
-                    axcenity_editor_kit::widgets::menu_button(ui, None, "Merge (M)", |ui| {
+                    axcenity_editor_kit::widgets::menu_button(ui, None, tr("Merge (M)"), |ui| {
                         for (name, tip, at) in [
-                            ("At Center", "Join the picked vertices into one, at their middle.", MergeAt::Center),
-                            ("At Cursor", "Join the picked vertices into one, at the 3D cursor.", MergeAt::Cursor),
+                            (tr("At Center"), tr("Join the picked vertices into one, at their middle."), MergeAt::Center),
+                            (tr("At Cursor"), tr("Join the picked vertices into one, at the 3D cursor."), MergeAt::Cursor),
                             (
-                                "By Distance",
-                                "Join picked vertices that sit on top of each other (cleans up doubles).",
+                                tr("By Distance"),
+                                tr("Join picked vertices that sit on top of each other (cleans up doubles)."),
                                 MergeAt::Distance,
                             ),
                         ] {
@@ -877,17 +882,17 @@ impl ModelStudio {
                         }
                     })
                     .response,
-                    "Join picked vertices into one.",
+                    tr("Join picked vertices into one."),
                 );
                 explain(
-                    axcenity_editor_kit::widgets::menu_button(ui, None, "Delete (X)", |ui| {
+                    axcenity_editor_kit::widgets::menu_button(ui, None, tr("Delete (X)"), |ui| {
                         for (name, tip, kind) in [
-                            ("Vertices", "Remove the picked vertices and every edge and face using them.", DeleteKind::Vertices),
-                            ("Edges", "Remove the picked edges and the faces beside them.", DeleteKind::Edges),
-                            ("Faces", "Remove the picked faces, leaving a hole.", DeleteKind::Faces),
+                            (tr("Vertices"), tr("Remove the picked vertices and every edge and face using them."), DeleteKind::Vertices),
+                            (tr("Edges"), tr("Remove the picked edges and the faces beside them."), DeleteKind::Edges),
+                            (tr("Faces"), tr("Remove the picked faces, leaving a hole."), DeleteKind::Faces),
                             (
-                                "Only Faces",
-                                "Remove the picked faces but keep their edges and vertices.",
+                                tr("Only Faces"),
+                                tr("Remove the picked faces but keep their edges and vertices."),
                                 DeleteKind::OnlyFaces,
                             ),
                         ] {
@@ -895,46 +900,46 @@ impl ModelStudio {
                         }
                     })
                     .response,
-                    "Remove what's picked, leaving a hole.",
+                    tr("Remove what's picked, leaving a hole."),
                 );
                 explain(
-                    axcenity_editor_kit::widgets::menu_button(ui, None, "Dissolve", |ui| {
+                    axcenity_editor_kit::widgets::menu_button(ui, None, tr("Dissolve"), |ui| {
                         for (name, tip, kind) in [
                             (
-                                "Vertices",
-                                "Remove the picked vertices; the faces round each become one.",
+                                tr("Vertices"),
+                                tr("Remove the picked vertices; the faces round each become one."),
                                 DissolveKind::Vertices,
                             ),
                             (
-                                "Edges",
-                                "Remove the picked edges; the faces either side become one.",
+                                tr("Edges"),
+                                tr("Remove the picked edges; the faces either side become one."),
                                 DissolveKind::Edges,
                             ),
-                            ("Faces", "Join the picked faces into one.", DissolveKind::Faces),
+                            (tr("Faces"), tr("Join the picked faces into one."), DissolveKind::Faces),
                         ] {
                             item(ui, name, tip, MeshOp::Dissolve(kind));
                         }
                     })
                     .response,
-                    "Remove what's picked without leaving a hole: the faces round it join up.",
+                    tr("Remove what's picked without leaving a hole: the faces round it join up."),
                 );
                 ui.separator();
                 item(
                     ui,
-                    "Flip Normals (Alt+N)",
-                    "Turn the picked faces inside out.",
+                    tr("Flip Normals (Alt+N)"),
+                    tr("Turn the picked faces inside out."),
                     MeshOp::FlipNormals,
                 );
                 item(
                     ui,
-                    "Recalculate Outside (Shift+N)",
-                    "Make the picked faces agree and face outwards (fixes faces that look dark or missing).",
+                    tr("Recalculate Outside (Shift+N)"),
+                    tr("Make the picked faces agree and face outwards (fixes faces that look dark or missing)."),
                     MeshOp::RecalculateNormals { inside: false },
                 );
                 item(
                     ui,
-                    "Recalculate Inside (Ctrl+Shift+N)",
-                    "Make the picked faces agree and face inwards (for the inside of a room).",
+                    tr("Recalculate Inside (Ctrl+Shift+N)"),
+                    tr("Make the picked faces agree and face inwards (for the inside of a room)."),
                     MeshOp::RecalculateNormals { inside: true },
                 );
             });
@@ -942,18 +947,18 @@ impl ModelStudio {
             // Shading works on whole objects in Object mode too.
             for (name, tip, op) in [
                 (
-                    "Shade Smooth",
-                    "Light the faces as one smooth surface.",
+                    tr("Shade Smooth"),
+                    tr("Light the faces as one smooth surface."),
                     MeshOp::ShadeSmooth,
                 ),
                 (
-                    "Shade Flat",
-                    "Light each face on its own, so the facets show.",
+                    tr("Shade Flat"),
+                    tr("Light each face on its own, so the facets show."),
                     MeshOp::ShadeFlat,
                 ),
                 (
-                    "Shade Auto Smooth",
-                    "Smooth, except edges sharper than 30°, which stay crisp.",
+                    tr("Shade Auto Smooth"),
+                    tr("Smooth, except edges sharper than 30°, which stay crisp."),
                     MeshOp::AutoSmooth { degrees: 30.0 },
                 ),
             ] {
@@ -986,7 +991,7 @@ impl ModelStudio {
             && widgets::icon_button(
                 ui,
                 icons::CIRCLE_DASHED,
-                "Proportional editing (O): what's near moves too",
+                tr("Proportional editing (O): what's near moves too"),
                 proportional.on,
             )
             .clicked()
@@ -995,20 +1000,20 @@ impl ModelStudio {
         }
         let mut cursor_to_picked = false;
         let tip = if modeling {
-            "Pivot, proportional editing and the 3D cursor"
+            tr("Pivot, proportional editing and the 3D cursor")
         } else {
-            "The 3D cursor, where Add Bone puts a bone"
+            tr("The 3D cursor, where Add Bone puts a bone")
         };
         ui.menu_button(icons::CROSSHAIR, |ui| {
             if modeling {
-                widgets::section_label(ui, "Pivot");
+                widgets::section_label(ui, tr("Pivot"));
                 for pivot in Pivot::ALL {
                     ui.radio_value(&mut self.moves.pivot, pivot, pivot.label());
                 }
                 ui.separator();
-                widgets::section_label(ui, "Proportional editing");
+                widgets::section_label(ui, tr("Proportional editing"));
                 let proportional = &mut self.moves.proportional;
-                ui.checkbox(&mut proportional.on, "On (O)");
+                ui.checkbox(&mut proportional.on, tr("On (O)"));
                 egui::ComboBox::from_id_salt("studio falloff")
                     .selected_text(proportional.falloff.label())
                     .show_ui(ui, |ui| {
@@ -1021,7 +1026,7 @@ impl ModelStudio {
                         }
                     });
                 ui.horizontal(|ui| {
-                    ui.label("Radius");
+                    ui.label(tr("Radius"));
                     ui.add(
                         egui::DragValue::new(&mut proportional.radius)
                             .speed(0.02)
@@ -1030,12 +1035,12 @@ impl ModelStudio {
                 });
                 ui.separator();
             }
-            widgets::section_label(ui, "3D cursor (Shift+right-click)");
-            if ui.button("Cursor to Selected").clicked() {
+            widgets::section_label(ui, tr("3D cursor (Shift+right-click)"));
+            if ui.button(tr("Cursor to Selected")).clicked() {
                 cursor_to_picked = true;
                 ui.close();
             }
-            if ui.button("Cursor to World Origin (Shift+C)").clicked() {
+            if ui.button(tr("Cursor to World Origin (Shift+C)")).clicked() {
                 self.moves.cursor = Vec3::ZERO;
                 ui.close();
             }
@@ -1100,11 +1105,11 @@ pub(super) fn settings_ui(ui: &mut egui::Ui, op: &mut MeshOp) -> bool {
     let mut changed = false;
     match op {
         MeshOp::Extrude { mode, distance } => {
-            changed |= length(ui, "Distance", distance, -10_000.0);
+            changed |= length(ui, tr("Distance"), distance, -10_000.0);
             for (option, name) in [
-                (ExtrudeMode::Region, "Region"),
-                (ExtrudeMode::Individual, "Individual faces"),
-                (ExtrudeMode::AlongNormals, "Along normals"),
+                (ExtrudeMode::Region, tr("Region")),
+                (ExtrudeMode::Individual, tr("Individual faces")),
+                (ExtrudeMode::AlongNormals, tr("Along normals")),
             ] {
                 changed |= ui.radio_value(mode, option, name).changed();
             }
@@ -1114,9 +1119,9 @@ pub(super) fn settings_ui(ui: &mut egui::Ui, op: &mut MeshOp) -> bool {
             depth,
             individual,
         } => {
-            changed |= length(ui, "Thickness", thickness, 0.0);
-            changed |= length(ui, "Depth", depth, -10_000.0);
-            changed |= ui.checkbox(individual, "Individual").changed();
+            changed |= length(ui, tr("Thickness"), thickness, 0.0);
+            changed |= length(ui, tr("Depth"), depth, -10_000.0);
+            changed |= ui.checkbox(individual, tr("Individual")).changed();
         }
         MeshOp::Bevel {
             width,
@@ -1124,73 +1129,73 @@ pub(super) fn settings_ui(ui: &mut egui::Ui, op: &mut MeshOp) -> bool {
             profile,
             vertices,
         } => {
-            changed |= length(ui, "Width", width, 0.0);
+            changed |= length(ui, tr("Width"), width, 0.0);
             ui.horizontal(|ui| {
-                ui.label("Segments");
+                ui.label(tr("Segments"));
                 changed |= ui
                     .add(egui::DragValue::new(segments).range(1..=64))
                     .changed();
             });
             ui.horizontal(|ui| {
-                ui.label("Profile");
+                ui.label(tr("Profile"));
                 changed |= ui.add(egui::Slider::new(profile, 0.0..=1.0)).changed();
             });
-            changed |= ui.checkbox(vertices, "Vertices").changed();
+            changed |= ui.checkbox(vertices, tr("Vertices")).changed();
         }
         MeshOp::LoopCut { cuts, slide, .. } => {
             ui.horizontal(|ui| {
-                ui.label("Cuts");
+                ui.label(tr("Cuts"));
                 changed |= ui.add(egui::DragValue::new(cuts).range(1..=64)).changed();
             });
             ui.horizontal(|ui| {
-                ui.label("Slide");
+                ui.label(tr("Slide"));
                 changed |= ui.add(egui::Slider::new(slide, -0.99..=0.99)).changed();
             });
         }
         MeshOp::EdgeSlide { factor } => {
             ui.horizontal(|ui| {
-                ui.label("Factor");
+                ui.label(tr("Factor"));
                 changed |= ui.add(egui::Slider::new(factor, -1.0..=1.0)).changed();
             });
         }
         MeshOp::Merge { at, distance, .. } => {
             for (option, name) in [
-                (MergeAt::Center, "At center"),
-                (MergeAt::Cursor, "At cursor"),
-                (MergeAt::Distance, "By distance"),
+                (MergeAt::Center, tr("At center")),
+                (MergeAt::Cursor, tr("At cursor")),
+                (MergeAt::Distance, tr("By distance")),
             ] {
                 changed |= ui.radio_value(at, option, name).changed();
             }
             if *at == MergeAt::Distance {
-                changed |= length(ui, "Distance", distance, 0.0);
+                changed |= length(ui, tr("Distance"), distance, 0.0);
             }
         }
         MeshOp::Delete(kind) => {
             for (option, name) in [
-                (DeleteKind::Vertices, "Vertices"),
-                (DeleteKind::Edges, "Edges"),
-                (DeleteKind::Faces, "Faces"),
-                (DeleteKind::OnlyFaces, "Only faces"),
+                (DeleteKind::Vertices, tr("Vertices")),
+                (DeleteKind::Edges, tr("Edges")),
+                (DeleteKind::Faces, tr("Faces")),
+                (DeleteKind::OnlyFaces, tr("Only faces")),
             ] {
                 changed |= ui.radio_value(kind, option, name).changed();
             }
         }
         MeshOp::Dissolve(kind) => {
             for (option, name) in [
-                (DissolveKind::Vertices, "Vertices"),
-                (DissolveKind::Edges, "Edges"),
-                (DissolveKind::Faces, "Faces"),
+                (DissolveKind::Vertices, tr("Vertices")),
+                (DissolveKind::Edges, tr("Edges")),
+                (DissolveKind::Faces, tr("Faces")),
             ] {
                 changed |= ui.radio_value(kind, option, name).changed();
             }
         }
         MeshOp::GridFill { span, offset } => {
             ui.horizontal(|ui| {
-                ui.label("Span (0: squarest)");
+                ui.label(tr("Span (0: squarest)"));
                 changed |= ui.add(egui::DragValue::new(span).range(0..=256)).changed();
             });
             ui.horizontal(|ui| {
-                ui.label("Offset");
+                ui.label(tr("Offset"));
                 changed |= ui
                     .add(egui::DragValue::new(offset).range(0..=256))
                     .changed();
@@ -1198,7 +1203,7 @@ pub(super) fn settings_ui(ui: &mut egui::Ui, op: &mut MeshOp) -> bool {
         }
         MeshOp::Subdivide { cuts } => {
             ui.horizontal(|ui| {
-                ui.label("Cuts");
+                ui.label(tr("Cuts"));
                 changed |= ui.add(egui::DragValue::new(cuts).range(1..=64)).changed();
             });
         }
@@ -1209,7 +1214,7 @@ pub(super) fn settings_ui(ui: &mut egui::Ui, op: &mut MeshOp) -> bool {
             center,
         } => {
             ui.horizontal(|ui| {
-                ui.label("Angle");
+                ui.label(tr("Angle"));
                 changed |= ui
                     .add(
                         egui::DragValue::new(degrees)
@@ -1219,13 +1224,13 @@ pub(super) fn settings_ui(ui: &mut egui::Ui, op: &mut MeshOp) -> bool {
                     .changed();
             });
             ui.horizontal(|ui| {
-                ui.label("Steps");
+                ui.label(tr("Steps"));
                 changed |= ui
                     .add(egui::DragValue::new(steps).range(1..=1024))
                     .changed();
             });
             ui.horizontal(|ui| {
-                ui.label("Axis");
+                ui.label(tr("Axis"));
                 for (name, along) in [("X", Vec3::X), ("Y", Vec3::Y), ("Z", Vec3::Z)] {
                     if ui.selectable_label(*axis == along, name).clicked() {
                         *axis = along;
@@ -1234,7 +1239,7 @@ pub(super) fn settings_ui(ui: &mut egui::Ui, op: &mut MeshOp) -> bool {
                 }
             });
             ui.horizontal(|ui| {
-                ui.label("Center");
+                ui.label(tr("Center"));
                 for value in [&mut center.x, &mut center.y, &mut center.z] {
                     changed |= ui.add(egui::DragValue::new(value).speed(0.02)).changed();
                 }
@@ -1242,14 +1247,17 @@ pub(super) fn settings_ui(ui: &mut egui::Ui, op: &mut MeshOp) -> bool {
         }
         MeshOp::AutoSmooth { degrees } => {
             ui.horizontal(|ui| {
-                ui.label("Angle");
+                ui.label(tr("Angle"));
                 changed |= ui
                     .add(egui::Slider::new(degrees, 0.0..=180.0).suffix("°"))
                     .changed();
             });
         }
         MeshOp::Knife { points } => {
-            ui.weak(format!("Cut through {} points", points.len()));
+            ui.weak(tr_args(
+                "Cut through {count} points",
+                &[("count", &points.len())],
+            ));
         }
         MeshOp::Bridge
         | MeshOp::Fill
@@ -1257,7 +1265,7 @@ pub(super) fn settings_ui(ui: &mut egui::Ui, op: &mut MeshOp) -> bool {
         | MeshOp::RecalculateNormals { .. }
         | MeshOp::ShadeSmooth
         | MeshOp::ShadeFlat => {
-            ui.weak("No settings");
+            ui.weak(tr("No settings"));
         }
     }
     changed

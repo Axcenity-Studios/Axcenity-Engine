@@ -18,6 +18,7 @@
 //! point (Up and Down: section ends, camera cuts and events). Play and
 //! loop stay inside the range. None of it is saved.
 
+use axcenity_locale::tr;
 use eframe::egui::{self, RichText, Sense, Stroke, vec2};
 
 use crate::shortcuts::Action;
@@ -439,7 +440,7 @@ pub fn sequence_bar(
         }
         ui.add_space(6.0);
         if ui
-            .small_button("In")
+            .small_button(tr("In"))
             .on_hover_text(format!(
                 "Start the play range at the playhead ({})",
                 key(ui, Action::MarkIn)
@@ -449,7 +450,7 @@ pub fn sequence_bar(
             command = Some(Command::MarkIn);
         }
         if ui
-            .small_button("Out")
+            .small_button(tr("Out"))
             .on_hover_text(format!(
                 "End the play range at the playhead ({})",
                 key(ui, Action::MarkOut)
@@ -465,7 +466,7 @@ pub fn sequence_bar(
                     .monospace()
                     .color(theme::palette(ui.ctx()).accent_text),
             )
-            .on_hover_text("The play range: play and loop stay inside it");
+            .on_hover_text(tr("The play range: play and loop stay inside it"));
             if widgets::icon_button(
                 ui,
                 icons::X,
@@ -548,7 +549,7 @@ fn buttons(ui: &mut egui::Ui, clip: &dyn Playback, command: &mut Option<Command>
     if button(
         ui,
         icons::STOP,
-        "Stop: pause and go back to the start".to_owned(),
+        tr("Stop: pause and go back to the start").to_owned(),
     ) {
         *command = Some(Command::Stop);
     }
@@ -574,7 +575,7 @@ fn times(
             .monospace()
             .color(palette.text_strong),
     )
-    .on_hover_text("Where the playhead is");
+    .on_hover_text(tr("Where the playhead is"));
     // The length label and the frame counter after the seek bar.
     let after = 54.0 + 6.0 + 8.0 * frame_text(frames, frames).len() as f32 + keep;
     let width = (ui.available_width() - after).max(40.0);
@@ -586,7 +587,7 @@ fn times(
             .monospace()
             .color(palette.text_secondary),
     )
-    .on_hover_text("How long the clip plays");
+    .on_hover_text(tr("How long the clip plays"));
     ui.add_space(6.0);
     ui.label(
         RichText::new(frame_text(frame, frames))
@@ -614,10 +615,10 @@ fn rate_picker(ui: &mut egui::Ui, rate: &mut Rate, follows_times: bool) {
                 }
             })
             .response
-            .on_hover_text(
+            .on_hover_text(tr(
                 "How fast the preview plays. Only for watching: it doesn't change the \
                  clip or sequence.",
-            );
+            ));
     };
     if follows_times {
         pick(ui);

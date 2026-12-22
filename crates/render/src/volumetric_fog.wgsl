@@ -220,12 +220,14 @@ fn cell_cascade_sun(id: vec3<u32>, shift: vec3<f32>) -> f32 {
 // way (for light scattered alike every way): what light probe volumes, or
 // ray traced GI's probes, found there, or the sky's where there are none.
 // The probes hold first-order harmonics, whose average over every way is
-// exactly the mean of two opposite ones.
+// exactly the mean of two opposite ones: both read in one go, without the
+// probes' visibility (the air has no side to see).
 fn surrounding_light(position: vec3<f32>) -> vec3<f32> {
     let environment = frame.sky_top.w;
     let up = vec3<f32>(0.0, 1.0, 0.0);
-    return 0.5 * (surrounding_diffuse(position, up, environment)
-        + surrounding_diffuse(position, -up, environment));
+    let parts = surrounding_parts_seen(position, up, -up, false);
+    return 0.5 * (parts.facing + parts.toward
+        + parts.left * environment * (sky_diffuse(up) + sky_diffuse(-up)));
 }
 
 // How open the air is to the sky where the light around it is `around`:

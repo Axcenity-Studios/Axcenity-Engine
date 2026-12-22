@@ -4,6 +4,7 @@
 //! the four cuts as lines to drag, and writes `border-image` into the
 //! element's own `#Id` rule.
 
+use axcenity_locale::{tr, tr_key};
 use std::sync::Arc;
 
 use axcenity_core::{ClassName, InstanceId};
@@ -19,7 +20,12 @@ const PREVIEW: f32 = 200.0;
 /// How near a line the pointer picks it up, in points.
 const GRAB: f32 = 6.0;
 /// The sides, in `BorderImage::slices` order.
-const SIDES: [&str; 4] = ["Top", "Right", "Bottom", "Left"];
+const SIDES: [&str; 4] = [
+    tr_key("Top"),
+    tr_key("Right"),
+    tr_key("Bottom"),
+    tr_key("Left"),
+];
 
 /// Whether `class` can have a sliced frame.
 pub fn sliceable(class: ClassName) -> bool {
@@ -127,7 +133,7 @@ impl UiDesigner {
         };
         let mut chosen = None;
         responsive::form(ui, ("ui designer slice", id), |ui| {
-            ui.label("Image");
+            ui.label(tr("Image"));
             let response = ui.add(
                 egui::TextEdit::singleline(typed)
                     .id(edit_id)
@@ -172,10 +178,10 @@ impl UiDesigner {
         let Some(mut frame) = current else {
             ui.add(
                 egui::Label::new(
-                    egui::RichText::new(
+                    egui::RichText::new(tr(
                         "A picture to draw as its frame. Its corners keep their size and the \
                          rest stretches (CSS border-image).",
-                    )
+                    ))
                     .weak(),
                 )
                 .wrap(),
@@ -212,7 +218,7 @@ impl UiDesigner {
                 }
             }
             None => {
-                ui.label(egui::RichText::new("The picture can't be read yet.").weak());
+                ui.label(egui::RichText::new(tr("The picture can't be read yet.")).weak());
             }
         }
 
@@ -222,7 +228,7 @@ impl UiDesigner {
                 .as_ref()
                 .map_or(4096.0, |image| image.width.max(image.height) as f32);
             for (side, label) in SIDES.into_iter().enumerate() {
-                ui.label(label);
+                ui.label(tr(label));
                 let response = ui.add(
                     egui::DragValue::new(&mut frame.slices[side])
                         .range(0.0..=most)
@@ -237,18 +243,18 @@ impl UiDesigner {
         });
         ui.horizontal_wrapped(|ui| {
             if ui
-                .checkbox(&mut frame.fill, "Fill middle")
-                .on_hover_text("Draw the middle piece too (CSS fill)")
+                .checkbox(&mut frame.fill, tr("Fill middle"))
+                .on_hover_text(tr("Draw the middle piece too (CSS fill)"))
                 .changed()
             {
                 edited = Some(false);
             }
             for (label, repeat, tip) in [
-                ("Stretch", false, "Edges and middle stretch to fit"),
+                (tr("Stretch"), false, tr("Edges and middle stretch to fit")),
                 (
-                    "Repeat",
+                    tr("Repeat"),
                     true,
-                    "Edges and middle are tiled at the corners' scale",
+                    tr("Edges and middle are tiled at the corners' scale"),
                 ),
             ] {
                 if ui
@@ -262,8 +268,8 @@ impl UiDesigner {
                 }
             }
             if ui
-                .button("Remove")
-                .on_hover_text("No sliced frame (border-image: none)")
+                .button(tr("Remove"))
+                .on_hover_text(tr("No sliced frame (border-image: none)"))
                 .clicked()
             {
                 write("none".to_owned(), false);
@@ -290,7 +296,7 @@ impl UiDesigner {
             egui::Sense::drag(),
         );
         response.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::WidgetType::Other, true, "Slice preview")
+            egui::WidgetInfo::labeled(egui::WidgetType::Other, true, tr("Slice preview"))
         });
         let palette = theme::palette(ui.ctx());
         let painter = ui.painter_at(rect.expand(1.0));

@@ -24,6 +24,7 @@
 //! place, so motion blur and depth of field run before it, on the scene.
 
 use std::collections::HashMap;
+use std::ops::Range;
 use std::sync::Arc;
 
 use bytemuck::{Pod, Zeroable};
@@ -94,10 +95,10 @@ const MOTION_SHEDS: f32 = 2.0;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub(super) struct MotionInstance {
-    model: [[f32; 4]; 4],
+    pub(super) model: [[f32; 4]; 4],
     previous: [[f32; 4]; 4],
     skin: [u32; 2],
-    sway: [f32; 4],
+    pub(super) sway: [f32; 4],
     fade: f32,
 }
 
@@ -1114,7 +1115,7 @@ impl TemporalPasses {
         (targets, history): (&TemporalTargets, &History),
         (depth, frame_group, empty): (&wgpu::TextureView, &wgpu::BindGroup, &wgpu::BindGroup),
         moved: &Moved,
-        mut bind: impl FnMut(&mut wgpu::RenderPass<'_>, MeshKey) -> Option<u32>,
+        mut draw: impl FnMut(&mut wgpu::RenderPass<'_>, MeshKey, Range<u32>) -> bool,
     ) -> u32 {
         let target = &targets.motion[history.parity];
         fullscreen_pass(
@@ -1161,8 +1162,7 @@ impl TemporalPasses {
                     .iter()
                     .take_while(|(other, _)| *other == mesh)
                     .count();
-            if let Some(index_count) = bind(&mut pass, mesh) {
-                pass.draw_indexed(0..index_count, 0, start as u32..end as u32);
+            if draw(&mut pass, mesh, start as u32..end as u32) {
                 draws += 1;
             }
             start = end;

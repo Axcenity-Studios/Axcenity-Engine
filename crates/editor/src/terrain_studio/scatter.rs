@@ -6,6 +6,7 @@
 use super::grass::FOREST_GRASS;
 use super::*;
 use axcenity_core::Vector2;
+use axcenity_locale::{tr, tr_args};
 
 /// A ScatterRule to start from. Heights are fractions of the terrain's
 /// height range, so they suit any size.
@@ -249,13 +250,15 @@ impl TerrainStudio {
         let placed = world
             .terrain(terrain)
             .map_or(0, |data| data.generated_count());
-        section(ui, "Scatter Rules", |ui| {
+        section(ui, tr("Scatter Rules"), |ui| {
             if rules.is_empty() {
                 hint(
                     ui,
-                    "Rules place plants, props and models over the ground by themselves \
+                    tr(
+                        "Rules place plants, props and models over the ground by themselves \
                      (trees on gentle slopes below the snow line, say), and follow it as you \
                      sculpt. Add one to start.",
+                    ),
                 );
             }
             for (index, &rule) in rules.iter().enumerate() {
@@ -268,7 +271,7 @@ impl TerrainStudio {
                         instance.property("Enabled").and_then(Value::as_bool) == Some(true);
                     if ui
                         .checkbox(&mut on, "")
-                        .on_hover_text("Switch this rule on or off")
+                        .on_hover_text(tr("Switch this rule on or off"))
                         .changed()
                     {
                         actions.push(TerrainAction::SetLayer(rule, "Enabled", Value::Bool(on)));
@@ -279,25 +282,32 @@ impl TerrainStudio {
                         .and_then(|p| world.get(p))
                         .map(|b| b.name().to_owned());
                     let name = match biome {
-                        Some(biome) => format!("{}. {} (in {biome})", index + 1, instance.name()),
+                        Some(biome) => tr_args(
+                            "{number}. {name} (in {biome})",
+                            &[
+                                ("number", &(index + 1)),
+                                ("name", &instance.name()),
+                                ("biome", &biome),
+                            ],
+                        ),
                         None => format!("{}. {}", index + 1, instance.name()),
                     };
-                    let row = ui.selectable_label(selected, name).on_hover_text(
+                    let row = ui.selectable_label(selected, name).on_hover_text(tr(
                         "Select it to change its settings, and to add models from Assets",
-                    );
+                    ));
                     if row.clicked() {
                         actions.push(TerrainAction::Select(rule));
                     }
                     row.context_menu(|ui| {
-                        if ui.button("Move up").clicked() {
+                        if ui.button(tr("Move up")).clicked() {
                             actions.push(TerrainAction::MoveLayer(rule, true));
                             ui.close();
                         }
-                        if ui.button("Move down").clicked() {
+                        if ui.button(tr("Move down")).clicked() {
                             actions.push(TerrainAction::MoveLayer(rule, false));
                             ui.close();
                         }
-                        if ui.button("Delete").clicked() {
+                        if ui.button(tr("Delete")).clicked() {
                             actions.push(TerrainAction::RemoveLayer(rule));
                             ui.close();
                         }
@@ -310,7 +320,7 @@ impl TerrainStudio {
                 let summary = models_summary(models);
                 ui.label(
                     egui::RichText::new(if summary.is_empty() {
-                        "Nothing to place yet: select it and click models or props in Assets."
+                        tr("Nothing to place yet: select it and click models or props in Assets.")
                             .to_owned()
                     } else {
                         summary
@@ -325,7 +335,10 @@ impl TerrainStudio {
                 }
             }
             if placed > 0 {
-                hint(ui, &format!("{placed} placed by rules."));
+                hint(
+                    ui,
+                    &tr_args("{placed} placed by rules.", &[("placed", &placed)]),
+                );
             }
             ui.horizontal_wrapped(|ui| {
                 let into = cx
@@ -335,25 +348,25 @@ impl TerrainStudio {
                     .and_then(|b| world.get(b))
                     .map(|b| b.name().to_owned());
                 let add = match &into {
-                    Some(biome) => format!("Add rule to {biome}"),
-                    None => "Add rule".to_owned(),
+                    Some(biome) => tr_args("Add rule to {biome}", &[("biome", &biome)]),
+                    None => tr("Add rule").to_owned(),
                 };
                 crate::widgets::menu_button(ui, Some(icons::PLUS), &add, |ui| {
                     if ui
                         .button(theme::with_icon(
                             icons::TREE,
-                            "Forest (trees, undergrowth, grass)",
+                            tr("Forest (trees, undergrowth, grass)"),
                         ))
-                        .on_hover_text(
+                        .on_hover_text(tr(
                             "Oaks, maples and birches from Tree Studio, bushes keeping clear of \
                              them, and Forest Grass on the ground",
-                        )
+                        ))
                         .clicked()
                     {
                         actions.push(TerrainAction::AddScatterRules(
                             FOREST_SET.to_vec(),
                             Some(FOREST_GRASS),
-                            "Add Forest Rules".to_owned(),
+                            tr("Add Forest Rules").to_owned(),
                         ));
                         ui.close();
                     }
@@ -372,12 +385,12 @@ impl TerrainStudio {
                 if ui
                     .add_enabled(
                         placed > 0,
-                        egui::Button::new(theme::with_icon(icons::STAMP, "Bake")),
+                        egui::Button::new(theme::with_icon(icons::STAMP, tr("Bake"))),
                     )
-                    .on_hover_text(
+                    .on_hover_text(tr(
                         "Turn what the rules placed into painted foliage you can brush and erase \
                          by hand. The rules are switched off, so they don't place it twice.",
-                    )
+                    ))
                     .clicked()
                 {
                     actions.push(TerrainAction::BakeScatter);
@@ -418,7 +431,7 @@ fn rule_settings(
                 8.0,
                 1.0..=64.0,
                 " units",
-                "About how far apart two of its spots are.",
+                tr("About how far apart two of its spots are."),
             ),
             (
                 "Density",
@@ -426,7 +439,7 @@ fn rule_settings(
                 1.0,
                 0.0..=100.0,
                 " /100 st²",
-                "How many per 100 square units, at most one per Spacing square.",
+                tr("How many per 100 square units, at most one per Spacing square."),
             ),
             (
                 "MaxSlope",
@@ -434,7 +447,7 @@ fn rule_settings(
                 35.0,
                 0.0..=90.0,
                 "°",
-                "Nothing on ground steeper than this.",
+                tr("Nothing on ground steeper than this."),
             ),
             (
                 "AvoidRadius",
@@ -442,7 +455,7 @@ fn rule_settings(
                 0.0,
                 0.0..=32.0,
                 " units",
-                "How far it keeps from what the rules above it placed.",
+                tr("How far it keeps from what the rules above it placed."),
             ),
             (
                 "Clumping",
@@ -450,7 +463,7 @@ fn rule_settings(
                 0.0,
                 0.0..=1.0,
                 "",
-                "0 spreads it evenly; 1 gathers it into clumps.",
+                tr("0 spreads it evenly; 1 gathers it into clumps."),
             ),
             (
                 "Randomness",
@@ -458,7 +471,7 @@ fn rule_settings(
                 0.8,
                 0.0..=1.0,
                 "",
-                "How far each one strays from an even grid: 1 leaves no rows to see.",
+                tr("How far each one strays from an even grid: 1 leaves no rows to see."),
             ),
         ] {
             field(ui, label);
@@ -472,7 +485,7 @@ fn rule_settings(
             }
             ui.end_row();
         }
-        field(ui, "Heights");
+        field(ui, tr("Heights"));
         ui.horizontal(|ui| {
             let mut low = number("MinHeight", 0.0);
             let mut high = number("MaxHeight", 10000.0).min(top);
@@ -483,12 +496,14 @@ fn rule_settings(
                         .speed(0.5)
                         .max_decimals(1),
                 )
-                .on_hover_text("Nothing lower than this many units above the terrain's bottom")
+                .on_hover_text(tr(
+                    "Nothing lower than this many units above the terrain's bottom",
+                ))
                 .changed()
             {
                 set("MinHeight", Value::Number(low));
             }
-            ui.label("to");
+            ui.label(tr("to"));
             if ui
                 .add(
                     egui::DragValue::new(&mut high)
@@ -496,14 +511,14 @@ fn rule_settings(
                         .speed(0.5)
                         .max_decimals(1),
                 )
-                .on_hover_text("Nothing higher than this (the tree line)")
+                .on_hover_text(tr("Nothing higher than this (the tree line)"))
                 .changed()
             {
                 set("MaxHeight", Value::Number(high));
             }
         });
         ui.end_row();
-        field(ui, "On layer");
+        field(ui, tr("On layer"));
         let current = instance
             .property("Layer")
             .and_then(Value::as_str)
@@ -515,13 +530,13 @@ fn rule_settings(
             .collect();
         egui::ComboBox::from_id_salt(("scatter layer", rule))
             .selected_text(if current.is_empty() {
-                "Any ground"
+                tr("Any ground")
             } else {
                 current.as_str()
             })
             .show_ui(ui, |ui| {
                 if ui
-                    .selectable_label(current.is_empty(), "Any ground")
+                    .selectable_label(current.is_empty(), tr("Any ground"))
                     .clicked()
                 {
                     set("Layer", Value::String(String::new()));
@@ -533,31 +548,31 @@ fn rule_settings(
                 }
             })
             .response
-            .on_hover_text("Only where this material layer covers the ground");
+            .on_hover_text(tr("Only where this material layer covers the ground"));
         ui.end_row();
-        field(ui, "Seed");
+        field(ui, tr("Seed"));
         ui.horizontal(|ui| {
             let mut seed = number("Seed", 1.0);
             if ui
                 .add(egui::DragValue::new(&mut seed).speed(1.0).max_decimals(0))
-                .on_hover_text("The same seed gives the same layout")
+                .on_hover_text(tr("The same seed gives the same layout"))
                 .changed()
             {
                 set("Seed", Value::Number(seed.round()));
             }
             if ui
                 .small_button(icons::DICE_FIVE)
-                .on_hover_text("A new random layout")
+                .on_hover_text(tr("A new random layout"))
                 .clicked()
             {
                 set("Seed", Value::Number(random_seed() as f64));
             }
         });
         ui.end_row();
-        field(ui, "Solid");
+        field(ui, tr("Solid"));
         let mut solid = instance.property("CanCollide").and_then(Value::as_bool) == Some(true);
         if ui
-            .checkbox(&mut solid, "Parts and characters bump into them")
+            .checkbox(&mut solid, tr("Parts and characters bump into them"))
             .changed()
         {
             set("CanCollide", Value::Bool(solid));

@@ -8,6 +8,7 @@ use super::grass::{ALPINE_GRASS, FOREST_GRASS, GrassPreset, WILDFLOWERS};
 use super::presets::{LayerPreset, Rule as LayerRule, SAND};
 use super::scatter::{FOREST_SET, RulePreset};
 use super::*;
+use axcenity_locale::{tr, tr_args};
 
 /// A Biome to start from. Heights are fractions of the terrain's height
 /// range, so they suit any size.
@@ -184,21 +185,27 @@ fn biome_summary(world: &World, biome: InstanceId) -> String {
         .and_then(Value::as_str)
         .unwrap_or_default();
     let mut parts = vec![if ground.is_empty() {
-        "No ground layer".to_owned()
+        tr("No ground layer").to_owned()
     } else {
         ground.to_owned()
     }];
     if instance.property("AutoEnabled").and_then(Value::as_bool) == Some(false) {
-        parts.push("only where painted".to_owned());
+        parts.push(tr("only where painted").to_owned());
     } else {
         let low = number("MinHeight").unwrap_or(0.0);
         let high = number("MaxHeight").unwrap_or(10000.0);
         parts.push(if high >= 10000.0 && low <= 0.0 {
-            "any height".to_owned()
+            tr("any height").to_owned()
         } else if high >= 10000.0 {
-            format!("above {low:.0} units")
+            tr_args("above {low} units", &[("low", &format!("{:.0}", low))])
         } else {
-            format!("{low:.0} to {high:.0} units")
+            tr_args(
+                "{low} to {high} units",
+                &[
+                    ("low", &format!("{:.0}", low)),
+                    ("high", &format!("{:.0}", high)),
+                ],
+            )
         });
     }
     let rules = instance
@@ -207,9 +214,9 @@ fn biome_summary(world: &World, biome: InstanceId) -> String {
         .filter(|&&c| world.get(c).map(|i| i.class()) == Some(ClassName::ScatterRule))
         .count();
     parts.push(match rules {
-        0 => "no rules".to_owned(),
-        1 => "1 rule".to_owned(),
-        n => format!("{n} rules"),
+        0 => tr("no rules").to_owned(),
+        1 => tr("1 rule").to_owned(),
+        n => tr_args("{n} rules", &[("n", &n)]),
     });
     parts.join(" · ")
 }
@@ -228,13 +235,15 @@ impl TerrainStudio {
         let palette = theme::palette(ui.ctx());
         let list = biomes(world, terrain);
         let open = cx.selected.and_then(|id| biome_of(world, id));
-        section(ui, "Biomes", |ui| {
+        section(ui, tr("Biomes"), |ui| {
             if list.is_empty() {
                 hint(
                     ui,
-                    "Biomes split the terrain into areas, such as forest low down and alpine \
+                    tr(
+                        "Biomes split the terrain into areas, such as forest low down and alpine \
                      turf higher up, each with its own ground and scatter rules. They follow \
                      height, slope and moisture by themselves, and you can paint them.",
+                    ),
                 );
             }
             for &biome in &list {
@@ -246,27 +255,27 @@ impl TerrainStudio {
                         instance.property("Enabled").and_then(Value::as_bool) == Some(true);
                     if ui
                         .checkbox(&mut on, "")
-                        .on_hover_text("Switch this biome on or off")
+                        .on_hover_text(tr("Switch this biome on or off"))
                         .changed()
                     {
                         actions.push(TerrainAction::SetLayer(biome, "Enabled", Value::Bool(on)));
                     }
                     let row = ui
                         .selectable_label(open == Some(biome), instance.name())
-                        .on_hover_text("Select it to change it, paint it, or add rules to it");
+                        .on_hover_text(tr("Select it to change it, paint it, or add rules to it"));
                     if row.clicked() {
                         actions.push(TerrainAction::Select(biome));
                     }
                     row.context_menu(|ui| {
-                        if ui.button("Move up").clicked() {
+                        if ui.button(tr("Move up")).clicked() {
                             actions.push(TerrainAction::MoveLayer(biome, true));
                             ui.close();
                         }
-                        if ui.button("Move down").clicked() {
+                        if ui.button(tr("Move down")).clicked() {
                             actions.push(TerrainAction::MoveLayer(biome, false));
                             ui.close();
                         }
-                        if ui.button("Delete").clicked() {
+                        if ui.button(tr("Delete")).clicked() {
                             actions.push(TerrainAction::RemoveLayer(biome));
                             ui.close();
                         }
@@ -284,17 +293,23 @@ impl TerrainStudio {
                 }
             }
             if list.len() > 1 {
-                hint(ui, "Where biomes overlap, the lower one in the list wins.");
+                hint(
+                    ui,
+                    tr("Where biomes overlap, the lower one in the list wins."),
+                );
             }
-            crate::widgets::menu_button(ui, Some(icons::PLUS), "Add biome", |ui| {
+            crate::widgets::menu_button(ui, Some(icons::PLUS), tr("Add biome"), |ui| {
                 for preset in BIOME_PRESETS {
                     let tip = match preset.ground {
                         Some(ground) if !preset.rules.is_empty() => {
                             let rules: Vec<&str> = preset.rules.iter().map(|r| r.name).collect();
-                            format!("{} ground, with {}", ground.name, rules.join(", "))
+                            tr_args(
+                                "{ground} ground, with {rules}",
+                                &[("ground", &ground.name), ("rules", &(rules.join(", ")))],
+                            )
                         }
-                        Some(ground) => format!("{} ground", ground.name),
-                        None => "Set it up yourself".to_owned(),
+                        Some(ground) => tr_args("{ground} ground", &[("ground", &ground.name)]),
+                        None => tr("Set it up yourself").to_owned(),
                     };
                     if ui.button(preset.name).on_hover_text(tip).clicked() {
                         actions.push(TerrainAction::AddBiome(preset));
@@ -340,15 +355,15 @@ impl TerrainStudio {
             .unwrap_or_default()
             .to_owned();
         responsive::form(ui, ("biome", biome), |ui| {
-            field(ui, "Ground");
+            field(ui, tr("Ground"));
             egui::ComboBox::from_id_salt(("biome ground", biome))
                 .selected_text(if ground.is_empty() {
-                    "None"
+                    tr("None")
                 } else {
                     ground.as_str()
                 })
                 .show_ui(ui, |ui| {
-                    if ui.selectable_label(ground.is_empty(), "None").clicked() {
+                    if ui.selectable_label(ground.is_empty(), tr("None")).clicked() {
                         set("GroundLayer", Value::String(String::new()));
                     }
                     for name in &layers {
@@ -358,26 +373,26 @@ impl TerrainStudio {
                     }
                 })
                 .response
-                .on_hover_text(
+                .on_hover_text(tr(
                     "The material layer under this biome. Painting it paints the biome.",
-                );
+                ));
             ui.end_row();
             let auto = instance.property("AutoEnabled").and_then(Value::as_bool) != Some(false);
-            field(ui, "Placed");
+            field(ui, tr("Placed"));
             let mut painted_only = !auto;
             if ui
-                .checkbox(&mut painted_only, "Only where painted")
-                .on_hover_text(
+                .checkbox(&mut painted_only, tr("Only where painted"))
+                .on_hover_text(tr(
                     "Off: it covers ground by itself where the settings below hold, as well as \
                      where you paint it",
-                )
+                ))
                 .changed()
             {
                 set("AutoEnabled", Value::Bool(!painted_only));
             }
             ui.end_row();
             if auto {
-                field(ui, "Heights");
+                field(ui, tr("Heights"));
                 ui.horizontal(|ui| {
                     let mut low = number("MinHeight", 0.0);
                     let mut high = number("MaxHeight", 10000.0).min(top);
@@ -388,12 +403,12 @@ impl TerrainStudio {
                                 .speed(0.5)
                                 .max_decimals(1),
                         )
-                        .on_hover_text("Units above the terrain's bottom where it starts")
+                        .on_hover_text(tr("Units above the terrain's bottom where it starts"))
                         .changed()
                     {
                         set("MinHeight", Value::Number(low));
                     }
-                    ui.label("to");
+                    ui.label(tr("to"));
                     if ui
                         .add(
                             egui::DragValue::new(&mut high)
@@ -401,7 +416,7 @@ impl TerrainStudio {
                                 .speed(0.5)
                                 .max_decimals(1),
                         )
-                        .on_hover_text("Where it ends (the top of the terrain: no end)")
+                        .on_hover_text(tr("Where it ends (the top of the terrain: no end)"))
                         .changed()
                     {
                         let high = if high >= top { 10000.0 } else { high };
@@ -409,11 +424,11 @@ impl TerrainStudio {
                     }
                 });
                 ui.end_row();
-                field(ui, "Max slope");
+                field(ui, tr("Max slope"));
                 let mut slope = number("MaxSlope", 90.0);
                 if ui
                     .add(egui::Slider::new(&mut slope, 0.0..=90.0).suffix("°"))
-                    .on_hover_text("It doesn't cover ground steeper than this")
+                    .on_hover_text(tr("It doesn't cover ground steeper than this"))
                     .changed()
                 {
                     set("MaxSlope", Value::Number(slope));
@@ -424,19 +439,19 @@ impl TerrainStudio {
                         "MinMoisture",
                         "Driest",
                         0.0,
-                        "0 is the driest ground: raise it to keep this biome to wetter places",
+                        tr("0 is the driest ground: raise it to keep this biome to wetter places"),
                     ),
                     (
                         "MaxMoisture",
                         "Wettest",
                         1.0,
-                        "1 is the wettest ground: lower it to keep this biome to drier places",
+                        tr("1 is the wettest ground: lower it to keep this biome to drier places"),
                     ),
                     (
                         "EdgeNoise",
                         "Ragged edges",
                         0.3,
-                        "0 gives smooth edges; 1 breaks them up the most",
+                        tr("0 gives smooth edges; 1 breaks them up the most"),
                     ),
                 ] {
                     field(ui, label);
@@ -458,16 +473,18 @@ impl TerrainStudio {
         if ui
             .add_enabled(
                 paint_layer.is_some(),
-                egui::Button::new(theme::with_icon(icons::PAINT_BRUSH, "Paint this biome"))
+                egui::Button::new(theme::with_icon(icons::PAINT_BRUSH, tr("Paint this biome")))
                     .selected(painting),
             )
             .on_hover_text(if paint_layer.is_some() {
-                "Paint its ground layer to spread the biome there; Shift erases back to the \
-                 automatic biomes"
+                tr(
+                    "Paint its ground layer to spread the biome there; Shift erases back to the \
+                 automatic biomes",
+                )
             } else {
-                "Pick a ground layer first"
+                tr("Pick a ground layer first")
             })
-            .on_disabled_hover_text("Pick a ground layer first")
+            .on_disabled_hover_text(tr("Pick a ground layer first"))
             .clicked()
             && let Some(layer) = paint_layer
         {

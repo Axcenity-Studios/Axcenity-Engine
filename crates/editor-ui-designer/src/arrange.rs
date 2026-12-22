@@ -7,6 +7,7 @@
 //! pixels), or the declarations and elements to write.
 
 use axcenity_core::{InstanceId, UDim2, Value, World};
+use axcenity_locale::tr;
 use axcenity_ui::{Stylesheet, UiLayout, UiRect};
 
 use super::group;
@@ -40,12 +41,12 @@ impl Align {
     /// The toolbar button's tooltip, which is also its name.
     pub fn label(self) -> &'static str {
         match self {
-            Align::Left => "Align left edges",
-            Align::Centre => "Align centres across",
-            Align::Right => "Align right edges",
-            Align::Top => "Align top edges",
-            Align::Middle => "Align middles up and down",
-            Align::Bottom => "Align bottom edges",
+            Align::Left => tr("Align left edges"),
+            Align::Centre => tr("Align centres across"),
+            Align::Right => tr("Align right edges"),
+            Align::Top => tr("Align top edges"),
+            Align::Middle => tr("Align middles up and down"),
+            Align::Bottom => tr("Align bottom edges"),
         }
     }
 

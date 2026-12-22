@@ -17,6 +17,7 @@
 //! turning a bone in the preview is a `Bone` edit like any other, and
 //! [`PropertyDoc::bone_pose`] gives the pose at the playhead.
 
+use axcenity_locale::tr;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
@@ -75,9 +76,9 @@ impl NewKeys {
 
     pub fn label(self) -> &'static str {
         match self {
-            NewKeys::Smooth => "Smooth",
-            NewKeys::Linear => "Linear",
-            NewKeys::Constant => "Constant",
+            NewKeys::Smooth => tr("Smooth"),
+            NewKeys::Linear => tr("Linear"),
+            NewKeys::Constant => tr("Constant"),
         }
     }
 
@@ -116,10 +117,10 @@ impl NewKeys {
                 }
             })
             .response
-            .on_hover_text(
+            .on_hover_text(tr(
                 "How keys you make from now on move to the next: Smooth eases in and out. \
                  Keys already made keep theirs.",
-            );
+            ));
     }
 }
 
@@ -404,12 +405,14 @@ impl PropertyDoc {
     /// What an empty dope sheet or Curves view says to do first.
     pub fn empty_hint(&self) -> &'static str {
         if self.sequence {
-            "No tracks yet: select something in the Scene view, move it, and press K (or turn \
-             on Record to key as you go). Key camera keys the view."
+            tr(
+                "No tracks yet: select something in the Scene view, move it, and press K (or turn \
+             on Record to key as you go). Key camera keys the view.",
+            )
         } else if self.recording {
-            "No tracks yet: select something in the preview and move it. Auto Key keys it."
+            tr("No tracks yet: select something in the preview and move it. Auto Key keys it.")
         } else {
-            "No tracks yet: select something in the preview, move it, and press K."
+            tr("No tracks yet: select something in the preview, move it, and press K.")
         }
     }
 
@@ -529,10 +532,10 @@ fn set_shown_number(property: PropertyName, value: &mut [f32], number: usize, sh
 /// What the inspector calls an interpolation.
 fn interp_name(interp: Interp) -> &'static str {
     match interp {
-        Interp::Step => "Constant",
-        Interp::Linear => "Linear",
-        Interp::Ease => "Ease",
-        Interp::Bezier => "Bezier",
+        Interp::Step => tr("Constant"),
+        Interp::Linear => tr("Linear"),
+        Interp::Ease => tr("Ease"),
+        Interp::Bezier => tr("Bezier"),
     }
 }
 

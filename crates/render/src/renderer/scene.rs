@@ -325,6 +325,7 @@ impl ScenePipeline {
             sheet: None,
         };
         let gpu_timer = gpu_timer::GpuTimer::new(&device, &queue);
+        let virtual_geometry = super::virtual_geometry::VirtualGeometry::new(&device);
 
         let mut pipeline = Self {
             device,
@@ -456,6 +457,7 @@ impl ScenePipeline {
             frozen_view: None,
             culling_bounds: Vec::new(),
             lods: LodStates::default(),
+            virtual_geometry,
             clusters: clusters::Clusters::default(),
             ray_scene: None,
             parked_ray_scene: None,
@@ -1130,7 +1132,12 @@ impl ScenePipeline {
         }
         let (volumes, volume_count) = self.light_probes.uniform(self.sky_band0);
         frame_uniform.volumes = volumes;
-        frame_uniform.light_probes = [volume_count, u32::from(!self.sun_disc), 0, 0];
+        frame_uniform.light_probes = [
+            volume_count,
+            u32::from(!self.sun_disc),
+            self.light_probes.visibility_first(),
+            0,
+        ];
         let (scene_width, scene_height) = self.frame_targets.size;
         frame_uniform.ambient_occlusion[2] = 1.0 / scene_width as f32;
         frame_uniform.ambient_occlusion[3] = 1.0 / scene_height as f32;
@@ -1591,6 +1598,13 @@ impl ScenePipeline {
             }
             reach
         });
+        // The camera draws meshes' clusters (renderer/virtual_geometry.rs),
+        // except while snow lifts corners onto skirts the clusters don't
+        // have, or the editor previews a level of detail.
+        let virtual_geometry = self.virtual_geometry.on
+            && !(list.weather.snow > 0.0 && list.weather.snow_thickness > 0.0)
+            && self.lods.forced.is_none();
+        self.lods.without_fades = virtual_geometry;
         let Resolved {
             draws,
             clusters: groups,
@@ -1618,6 +1632,11 @@ impl ScenePipeline {
             // scene goes up too.
             uses.add_stand_ins(&draws, &groups, self.frame);
         }
+        if virtual_geometry {
+            // A clustered item drawn at a simpler copy is drawn with its
+            // full mesh's clusters.
+            super::virtual_geometry::add_full_meshes(&mut uses, &draws);
+        }
         cpu.lap(CpuSection::Materials);
         self.upload_new(list, &draws, &uses);
         cpu.lap(CpuSection::Uploads);
@@ -1630,7 +1649,7 @@ impl ScenePipeline {
         seen.clear();
         let DrawPlan {
             mut instances,
-            batches,
+            mut batches,
             casters,
             culled,
             mut joints,
@@ -1785,6 +1804,45 @@ impl ScenePipeline {
             posed_remade = true;
         }
         cpu.lap(CpuSection::Posing);
+        let cut_view = virtual_geometry.then(|| {
+            let camera = self.frozen_view.as_ref().unwrap_or(&list.camera);
+            crate::clusters::CutView {
+                eye: camera.position,
+                projection: crate::clusters::CutProjection::Perspective {
+                    cot_half_fov: 1.0 / super::lighting::half_extent(list, aspect).0.max(1e-6),
+                    near: super::types::NEAR_PLANE,
+                },
+                height_pixels: self.frame_targets.size.1 as f32,
+                max_error_pixels: crate::clusters::DEFAULT_MAX_ERROR_PIXELS,
+            }
+        });
+        if let Some(view) = &cut_view {
+            // With a prepass, its depth culls the clusters on the GPU
+            // (renderer/cluster_culling.rs), as the camera sees them
+            // without TAA's jitter.
+            let culled = self.frame_targets.occlusion.as_ref().map(|_| {
+                let camera = match &self.frozen_view {
+                    Some(camera) => super::lighting::camera_matrices(camera, aspect),
+                    None => super::lighting::list_matrices(list, aspect),
+                };
+                super::virtual_geometry::Culled {
+                    camera,
+                    depth_size: self.frame_targets.size,
+                    frame: self.frame,
+                }
+            });
+            let (meshes, custom_meshes) = (&self.meshes, &self.custom_meshes);
+            self.virtual_geometry.plan(
+                (&mut batches, &instances),
+                &draws,
+                (view, &camera_view),
+                culled,
+                |key| gpu_mesh_in(meshes, custom_meshes, key),
+            );
+        } else {
+            self.virtual_geometry.skip();
+        }
+        cpu.lap(CpuSection::Clusters);
 
         let mut instance_count = instances.iter().map(Vec::len).sum::<usize>() as u32;
         let mut pieces: Vec<&[InstanceRaw]> = instances.iter().map(Vec::as_slice).collect();
@@ -2120,6 +2178,19 @@ impl ScenePipeline {
             (moved, prepare_rays())
         };
         cpu.lap(CpuSection::RayScene);
+        if let Some(view) = &cut_view {
+            // The moving items drawn as clusters get their motion drawn the
+            // same way, then every cluster draw goes up.
+            let (meshes, custom_meshes) = (&self.meshes, &self.custom_meshes);
+            if let Some(moved) = &moved {
+                self.virtual_geometry
+                    .plan_motion(moved, (view, &camera_view), |key| {
+                        gpu_mesh_in(meshes, custom_meshes, key)
+                    });
+            }
+            self.virtual_geometry.upload(&self.device, &self.queue);
+            cpu.lap(CpuSection::Clusters);
+        }
         // Without ray queries, GI's rays walk a scene built in software.
         if ray_gi_batch.is_some() && self.graphics.ray_traced_gi_in_software {
             let soft = self
@@ -2180,12 +2251,19 @@ impl ScenePipeline {
         // under it draw each mesh's skirt too (`snow_caps.rs`).
         let snow_caps = list.weather.snow > 0.0 && list.weather.snow_thickness > 0.0;
         let mut shadow_casters_drawn = 0;
-        let mut count = |mesh: &GpuMesh, instances: &Range<u32>| {
-            let instances = u64::from(instances.end - instances.start);
-            counts.draw_calls += 1;
-            counts.triangles += u64::from(mesh.index_count / 3) * instances;
-            counts.vertices += u64::from(mesh.vertex_count) * instances;
-        };
+        // A batch drawn as clusters counts the triangles of its clusters.
+        let mut count =
+            |mesh: &GpuMesh,
+             instances: &Range<u32>,
+             clusters: Option<&super::virtual_geometry::VirtualDraws>| {
+                let instances = u64::from(instances.end - instances.start);
+                counts.draw_calls += 1;
+                counts.triangles += clusters
+                    .map_or(u64::from(mesh.index_count / 3) * instances, |drawn| {
+                        drawn.triangles
+                    });
+                counts.vertices += u64::from(mesh.vertex_count) * instances;
+            };
 
         // One pass per cascade, each drawing into its own layer of the map,
         // then one per shadow-casting spot light and one per face of each
@@ -2418,7 +2496,7 @@ impl ScenePipeline {
                     pass.set_bind_group(2, self.skin_group(mesh), &[]);
                     pass.set_vertex_buffer(0, mesh.vertices.slice(..));
                     pass.set_index_buffer(mesh.indices.slice(..), mesh.index_format);
-                    count(mesh, instances);
+                    count(mesh, instances, None);
                     shadow_casters_drawn += instances.end - instances.start;
                     view_casters += instances.end - instances.start;
                     view_triangles += u64::from(mesh.index_count / 3)
@@ -2451,6 +2529,8 @@ impl ScenePipeline {
         // depth and normals, then (for ambient occlusion) how hidden each
         // pixel is by what's around it.
         if let Some(occlusion) = &self.frame_targets.occlusion {
+            // Clusters last frame's depth doesn't hide (renderer/cluster_culling.rs).
+            self.virtual_geometry.cull_first(&mut encoder);
             {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("depth and normal prepass"),
@@ -2484,15 +2564,53 @@ impl ScenePipeline {
                     let Some(mesh) = self.bind_batch(&mut pass, batch, BatchPass::Prepass) else {
                         continue;
                     };
-                    count(mesh, &batch.instances);
+                    count(mesh, &batch.instances, batch.virtual_draws.as_ref());
                     prepass_draws += 1;
-                    pass.draw_indexed(0..mesh.drawn_indices(snow_caps), 0, batch.instances.clone());
+                    let indices = mesh.drawn_indices(snow_caps);
+                    let drawn = (batch, virtual_geometry::Drawn::Prepass);
+                    self.virtual_geometry.draw(&mut pass, drawn, mesh, indices);
                 }
                 if let Some(grass) = &self.grass {
                     stamp_part(&mut pass, PartPass::Prepass, Some(DrawnPart::Grass));
                     prepass_draws += grass.draw(&mut pass, grass::Drawn::Prepass, false);
                 }
                 stamp_part(&mut pass, PartPass::Prepass, None);
+            }
+            // Then the clusters that depth shows that last frame's hid.
+            if self
+                .virtual_geometry
+                .cull_second(&self.device, &mut encoder, &occlusion.depth_view)
+            {
+                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("prepass of clusters coming into view"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        depth_slice: None,
+                        view: &occlusion.normal_view,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Load,
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                        view: &occlusion.depth_view,
+                        depth_ops: Some(wgpu::Operations {
+                            load: wgpu::LoadOp::Load,
+                            store: wgpu::StoreOp::Store,
+                        }),
+                        stencil_ops: None,
+                    }),
+                    ..Default::default()
+                });
+                pass.set_bind_group(0, &self.prepass_frame_bind_group, &[]);
+                pass.set_vertex_buffer(1, self.instance_buffer.slice(..));
+                for batch in batches.iter().filter(|batch| batch.virtual_draws.is_some()) {
+                    let Some(mesh) = self.bind_batch(&mut pass, batch, BatchPass::Prepass) else {
+                        continue;
+                    };
+                    let drawn = (batch, virtual_geometry::Drawn::SecondPrepass);
+                    self.virtual_geometry.draw(&mut pass, drawn, mesh, 0);
+                }
             }
             // The motion vectors, from what the prepass drew.
             if let (Some(targets), Some(moved)) = (&self.frame_targets.temporal, &moved) {
@@ -2505,12 +2623,20 @@ impl ScenePipeline {
                         &self.skinning.empty,
                     ),
                     moved,
-                    |pass, key| {
-                        let mesh = self.gpu_mesh(key)?;
+                    |pass, key, instances| {
+                        // A clustered item's are drawn as the prepass drew it.
+                        let (key, clusters) =
+                            self.virtual_geometry.motion_run(key, instances.start);
+                        let Some(mesh) = self.gpu_mesh(key) else {
+                            return false;
+                        };
                         pass.set_bind_group(2, self.skin_group(mesh), &[]);
                         pass.set_vertex_buffer(0, mesh.vertices.slice(..));
                         pass.set_index_buffer(mesh.indices.slice(..), mesh.index_format);
-                        Some(mesh.index_count)
+                        let indices = mesh.index_count;
+                        self.virtual_geometry
+                            .draw_with(pass, mesh, (clusters, instances, indices));
+                        true
                     },
                 );
             }
@@ -2709,10 +2835,12 @@ impl ScenePipeline {
                 let Some(mesh) = self.bind_batch(pass, batch, BatchPass::Scene) else {
                     continue;
                 };
-                count(mesh, &batch.instances);
+                count(mesh, &batch.instances, batch.virtual_draws.as_ref());
                 drawn.0 += batch.instances.end - batch.instances.start;
                 drawn.1 += 1;
-                pass.draw_indexed(0..mesh.drawn_indices(snow_caps), 0, batch.instances.clone());
+                let indices = mesh.drawn_indices(snow_caps);
+                let drawn = (batch, virtual_geometry::Drawn::Scene);
+                self.virtual_geometry.draw(pass, drawn, mesh, indices);
             }
             if water_bound {
                 pass.set_bind_group(0, frame_bind_group, &[]);
@@ -2723,8 +2851,10 @@ impl ScenePipeline {
                     continue;
                 };
                 pass.set_pipeline(&self.outline_pipeline);
-                count(mesh, &batch.instances);
-                pass.draw_indexed(0..mesh.index_count, 0, batch.instances.clone());
+                count(mesh, &batch.instances, batch.virtual_draws.as_ref());
+                let drawn = (batch, virtual_geometry::Drawn::Scene);
+                self.virtual_geometry
+                    .draw(pass, drawn, mesh, mesh.index_count);
             }
         };
         let edges = self
@@ -3707,6 +3837,9 @@ impl ScenePipeline {
             decals_drawn: counts.decals_drawn,
             decals_left_out: counts.decals_left_out,
             lod_items: counts.lod_items,
+            cluster_items: self.virtual_geometry.counts.items,
+            clusters_drawn: self.virtual_geometry.counts.clusters,
+            cluster_draws: self.virtual_geometry.counts.draws,
             surface_shaders,
             broken_shaders,
             gpu_particles: self.gpu_particles.as_ref().map_or(0, |p| p.count()),
