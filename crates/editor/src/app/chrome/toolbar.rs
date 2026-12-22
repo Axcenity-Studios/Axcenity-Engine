@@ -1,6 +1,7 @@
 use super::ribbon_menus::{insert_hint, insert_items, insert_menu};
 use super::*;
 use crate::widgets::Tip;
+use axcenity_locale::{tr, tr_key};
 
 /// Why the scene tools are greyed out.
 const SCENE_HIDDEN: &str = "These act on the Scene View: show it (Show Scene, before these \
@@ -87,6 +88,9 @@ impl EditorApp {
         if clicks.weld {
             self.weld_selected();
         }
+        if let Some(id) = clicks.make_drivable {
+            self.make_drivable(id);
+        }
         if let Some(action) = clicks.solid {
             self.solid_action(action);
         }
@@ -131,14 +135,14 @@ impl EditorApp {
         let button = ui
             .add_enabled(
                 !playing,
-                RibbonButton::new(icons::TREE, "Nature").dropdown(),
+                RibbonButton::new(icons::TREE, tr("Nature")).dropdown(),
             )
-            .on_hover_text(
+            .on_hover_text(tr(
                 "Insert a tree of a species (oak, maple, birch, willow, poplar, pine, spruce, \
                  bush or a dead tree) grown from a recipe written into the project, or open \
                  the Tree Studio to shape them.",
-            )
-            .on_disabled_hover_text("Press Stop to edit.");
+            ))
+            .on_disabled_hover_text(tr("Press Stop to edit."));
         let mut species = None;
         let mut studio = false;
         egui::Popup::menu(&button).show(|ui| {
@@ -165,9 +169,11 @@ impl EditorApp {
                 .button(theme::menu_item(
                     ui.ctx(),
                     Pane::TreeStudio.icon(),
-                    "Tree Studio…",
+                    tr("Tree Studio…"),
                 ))
-                .tip("Shape a tree's size, branches, bark and leaves, with a live preview.")
+                .tip(tr(
+                    "Shape a tree's size, branches, bark and leaves, with a live preview.",
+                ))
                 .clicked()
             {
                 studio = true;
@@ -225,7 +231,7 @@ impl EditorApp {
         );
         // Named for screen readers (and the palette test) by what it opens.
         button.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, "Play In")
+            egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, tr("Play In"))
         });
         if ui.is_rect_visible(rect) {
             let hover = theme::ease(
@@ -399,8 +405,8 @@ impl EditorApp {
                         if !offered && group.needs_scene() {
                             offered = true;
                             let show = ui
-                                .add(RibbonButton::new(icons::CUBE_FOCUS, "Show Scene"))
-                                .tip("Show the Scene View, to use its tools");
+                                .add(RibbonButton::new(icons::CUBE_FOCUS, tr("Show Scene")))
+                                .tip(tr("Show the Scene View, to use its tools"));
                             if show.clicked() {
                                 self.layout.open(Pane::Scene);
                                 ui.ctx().request_repaint();
@@ -503,7 +509,7 @@ impl EditorApp {
         let playing = self.playing();
         let can_play = self.project.is_some();
         match group {
-            RibbonGroup::Game => ribbon::group_tinted(ui, "Game", Some(group.hue()), |ui| {
+            RibbonGroup::Game => ribbon::group_tinted(ui, tr("Game"), Some(group.hue()), |ui| {
                 let [play, run, stop] = self.play_buttons(ui.ctx());
                 let add = |ui: &mut egui::Ui, button: &PlayButton| {
                     let ribbon_button = RibbonButton::new(button.icon, button.label)
@@ -528,7 +534,7 @@ impl EditorApp {
                         mode.label(),
                         mode.hint()
                     ))
-                    .on_disabled_hover_text("Open a project first.");
+                    .on_disabled_hover_text(tr("Open a project first."));
                 egui::Popup::menu(&button).show(|ui| {
                     if let Some(mode) = self.play_window_menu(ui) {
                         clicks.play_in = Some(mode);
@@ -537,18 +543,20 @@ impl EditorApp {
                 clicks.run = add(ui, &run);
                 clicks.stop = add(ui, &stop);
             }),
-            RibbonGroup::Clients => ribbon::group_tinted(ui, "Clients", Some(group.hue()), |ui| {
-                self.play_settings_controls(ui, playing);
-            }),
-            RibbonGroup::Check => ribbon::group_tinted(ui, "Check", Some(group.hue()), |ui| {
-                let button = RibbonButton::new(icons::MAGNIFYING_GLASS, "Check Assets");
+            RibbonGroup::Clients => {
+                ribbon::group_tinted(ui, tr("Clients"), Some(group.hue()), |ui| {
+                    self.play_settings_controls(ui, playing);
+                })
+            }
+            RibbonGroup::Check => ribbon::group_tinted(ui, tr("Check"), Some(group.hue()), |ui| {
+                let button = RibbonButton::new(icons::MAGNIFYING_GLASS, tr("Check Assets"));
                 clicks.check_assets = ui
                     .add_enabled(can_play, button)
-                    .tip(
+                    .tip(tr(
                         "Scan the open project for missing files, invalid references, \
                          import failures, and broken dependencies.",
-                    )
-                    .on_disabled_hover_text("Open a project first.")
+                    ))
+                    .on_disabled_hover_text(tr("Open a project first."))
                     .clicked();
                 for (pane, hint) in [
                     (
@@ -581,28 +589,28 @@ impl EditorApp {
                 }
             }),
             RibbonGroup::Plugins => self.plugin_ribbon_groups(ui),
-            RibbonGroup::Tools => ribbon::group_tinted(ui, "Tools", Some(group.hue()), |ui| {
+            RibbonGroup::Tools => ribbon::group_tinted(ui, tr("Tools"), Some(group.hue()), |ui| {
                 self.tool_buttons(ui, &Tool::TRANSFORM);
                 let has_target =
                     crate::viewport::pivot_target(&self.world, &self.selection, self.selected)
                         .is_some();
-                let edit = RibbonButton::new(icons::CROSSHAIR_SIMPLE, "Edit Pivot")
+                let edit = RibbonButton::new(icons::CROSSHAIR_SIMPLE, tr("Edit Pivot"))
                     .selected(self.edit_pivot);
                 if ui
                     .add_enabled(!playing, edit)
-                    .tip(
+                    .tip(tr(
                         "Move or turn the selected Part's or Model's pivot point without moving \
                          the object, so Move and Rotate act around that point and angle.",
-                    )
-                    .on_disabled_hover_text("Press Stop to edit.")
+                    ))
+                    .on_disabled_hover_text(tr("Press Stop to edit."))
                     .clicked()
                 {
                     self.edit_pivot = !self.edit_pivot;
                 }
-                let reset = RibbonButton::new(icons::ARROW_COUNTER_CLOCKWISE, "Reset Pivot");
+                let reset = RibbonButton::new(icons::ARROW_COUNTER_CLOCKWISE, tr("Reset Pivot"));
                 if ui
                     .add_enabled(!playing && has_target, reset)
-                    .tip("Put the selected object's pivot back at its center.")
+                    .tip(tr("Put the selected object's pivot back at its center."))
                     .on_disabled_hover_text(if playing {
                         "Press Stop to edit."
                     } else {
@@ -613,11 +621,11 @@ impl EditorApp {
                     self.reset_pivot();
                 }
             }),
-            RibbonGroup::Build => ribbon::group_tinted(ui, "Build", Some(group.hue()), |ui| {
+            RibbonGroup::Build => ribbon::group_tinted(ui, tr("Build"), Some(group.hue()), |ui| {
                 self.tool_buttons(ui, &Tool::BUILD);
             }),
             RibbonGroup::Snapping => {
-                ribbon::group_tinted(ui, "Snapping", Some(group.hue()), |ui| {
+                ribbon::group_tinted(ui, tr("Snapping"), Some(group.hue()), |ui| {
                     let snap = &mut self.snap;
                     let mut open_groups = false;
                     egui::Grid::new("snapping")
@@ -626,9 +634,9 @@ impl EditorApp {
                         .show(ui, |ui| {
                             ui.checkbox(
                                 &mut snap.move_on,
-                                theme::menu_item(ui.ctx(), icons::GRID_FOUR, "Move"),
+                                theme::menu_item(ui.ctx(), icons::GRID_FOUR, tr("Move")),
                             )
-                            .tip("Move and scale in steps of this many units.");
+                            .tip(tr("Move and scale in steps of this many units."));
                             ui.add_enabled(
                                 snap.move_on,
                                 egui::DragValue::new(&mut snap.move_step)
@@ -639,34 +647,34 @@ impl EditorApp {
                             );
                             ui.checkbox(
                                 &mut snap.surfaces,
-                                theme::menu_item(ui.ctx(), icons::MAGNET, "Surfaces"),
+                                theme::menu_item(ui.ctx(), icons::MAGNET, tr("Surfaces")),
                             )
-                            .tip(
+                            .tip(tr(
                                 "Moved and resized parts snap flush against, or in line with, the \
                              faces of parts near them.",
-                            );
+                            ));
                             ui.checkbox(
                                 &mut snap.points,
-                                theme::menu_item(ui.ctx(), icons::CROSSHAIR, "Snap Points"),
+                                theme::menu_item(ui.ctx(), icons::CROSSHAIR, tr("Snap Points")),
                             )
-                            .tip(
+                            .tip(tr(
                                 "Show markers on the parts around a move, and click its corners, \
                              edge and face middles and Attachments to theirs.",
-                            );
+                            ));
                             ui.checkbox(
                                 &mut snap.join,
-                                theme::menu_item(ui.ctx(), icons::LINK_SIMPLE, "Join Surfaces"),
+                                theme::menu_item(ui.ctx(), icons::LINK_SIMPLE, tr("Join Surfaces")),
                             )
-                            .tip(
+                            .tip(tr(
                                 "When you let go of a part you moved, weld it to the parts it's \
                              touching, so they move as one in the game.",
-                            );
+                            ));
                             ui.end_row();
                             ui.checkbox(
                                 &mut snap.rotate_on,
-                                theme::menu_item(ui.ctx(), icons::ANGLE, "Rotate"),
+                                theme::menu_item(ui.ctx(), icons::ANGLE, tr("Rotate")),
                             )
-                            .tip("Rotate in steps of this many degrees.");
+                            .tip(tr("Rotate in steps of this many degrees."));
                             ui.add_enabled(
                                 snap.rotate_on,
                                 egui::DragValue::new(&mut snap.rotate_step)
@@ -677,22 +685,22 @@ impl EditorApp {
                             );
                             ui.checkbox(
                                 &mut snap.collisions,
-                                theme::menu_item(ui.ctx(), icons::CUBE, "Collisions"),
+                                theme::menu_item(ui.ctx(), icons::CUBE, tr("Collisions")),
                             )
-                            .tip(
+                            .tip(tr(
                                 "Moved, resized and turned parts stop at solid parts (CanCollide) \
                              instead of going into them.",
-                            );
+                            ));
                             open_groups = ui
                                 .button(theme::menu_item(
                                     ui.ctx(),
                                     icons::INTERSECT,
-                                    "Collision Groups…",
+                                    tr("Collision Groups…"),
                                 ))
-                                .tip(
+                                .tip(tr(
                                     "Name collision groups and choose which of them collide: parts \
                                  in groups that don't pass through each other.",
-                                )
+                                ))
                                 .clicked();
                             ui.end_row();
                         });
@@ -701,67 +709,73 @@ impl EditorApp {
                     }
                 })
             }
-            RibbonGroup::Parts => ribbon::group_tinted(ui, "Parts", Some(group.hue()), |ui| {
+            RibbonGroup::Parts => ribbon::group_tinted(ui, tr("Parts"), Some(group.hue()), |ui| {
                 for what in Insertable::PARTS {
                     let button = RibbonButton::new(theme::insert_icon(what), what.label());
                     if ui
                         .add_enabled(!playing, button)
                         .tip(insert_hint(what))
-                        .on_disabled_hover_text("Press Stop to edit.")
+                        .on_disabled_hover_text(tr("Press Stop to edit."))
                         .clicked()
                     {
                         clicks.insert = Some(what);
                     }
                 }
             }),
-            RibbonGroup::Effects => ribbon::group_tinted(ui, "Effects", Some(group.hue()), |ui| {
-                insert_menu(
-                    ui,
-                    (icons::SPEAKER_HIGH, "Sound"),
-                    "Insert a Sound, a SoundGroup or a Reverb Zone.",
-                    &[&Insertable::AUDIO],
-                    playing,
-                    &mut clicks.insert,
-                );
-                let particles = Insertable::ParticleEmitter;
-                let button = RibbonButton::new(theme::insert_icon(particles), "Particles");
-                if ui
-                    .add_enabled(!playing, button)
-                    .tip(insert_hint(particles))
-                    .on_disabled_hover_text("Press Stop to edit.")
-                    .clicked()
-                {
-                    clicks.insert = Some(particles);
-                }
-                insert_menu(
-                    ui,
-                    (icons::APERTURE, "Post FX"),
-                    "Insert a lens effect over the whole picture, a Graphics Volume that \
+            RibbonGroup::Effects => {
+                ribbon::group_tinted(ui, tr("Effects"), Some(group.hue()), |ui| {
+                    insert_menu(
+                        ui,
+                        (icons::SPEAKER_HIGH, tr_key("Sound")),
+                        tr("Insert a Sound, a SoundGroup or a Reverb Zone."),
+                        &[&Insertable::AUDIO],
+                        playing,
+                        &mut clicks.insert,
+                    );
+                    let particles = Insertable::ParticleEmitter;
+                    let button = RibbonButton::new(theme::insert_icon(particles), tr("Particles"));
+                    if ui
+                        .add_enabled(!playing, button)
+                        .tip(insert_hint(particles))
+                        .on_disabled_hover_text(tr("Press Stop to edit."))
+                        .clicked()
+                    {
+                        clicks.insert = Some(particles);
+                    }
+                    insert_menu(
+                        ui,
+                        (icons::APERTURE, tr_key("Post FX")),
+                        tr(
+                            "Insert a lens effect over the whole picture, a Graphics Volume that \
                      changes the look inside it, or a Weather Volume that keeps rain and snow \
                      out of a room.",
-                    &[&Insertable::LENS, &Insertable::VOLUMES],
-                    playing,
-                    &mut clicks.insert,
-                );
-                let effect = RibbonButton::new(Pane::Effect.icon(), Pane::Effect.label())
-                    .selected(self.layout.is_open(Pane::Effect));
-                if ui
-                    .add(effect)
-                    .tip("Show or hide the Effect editor for the selected particle effect.")
-                    .clicked()
-                {
-                    self.layout.toggle(Pane::Effect);
-                }
-            }),
+                        ),
+                        &[&Insertable::LENS, &Insertable::VOLUMES],
+                        playing,
+                        &mut clicks.insert,
+                    );
+                    let effect = RibbonButton::new(Pane::Effect.icon(), Pane::Effect.label())
+                        .selected(self.layout.is_open(Pane::Effect));
+                    if ui
+                        .add(effect)
+                        .tip(tr(
+                            "Show or hide the Effect editor for the selected particle effect.",
+                        ))
+                        .clicked()
+                    {
+                        self.layout.toggle(Pane::Effect);
+                    }
+                })
+            }
             RibbonGroup::Lights => {
-                ribbon::group_tinted(ui, "Lights & Sky", Some(group.hue()), |ui| {
+                ribbon::group_tinted(ui, tr("Lights & Sky"), Some(group.hue()), |ui| {
                     let button = ui
                         .add_enabled(
                             !playing,
-                            RibbonButton::new(icons::LIGHTBULB, "Light").dropdown(),
+                            RibbonButton::new(icons::LIGHTBULB, tr("Light")).dropdown(),
                         )
-                        .tip("Insert a light or a probe, or bake the probes.")
-                        .on_disabled_hover_text("Press Stop to edit.");
+                        .tip(tr("Insert a light or a probe, or bake the probes."))
+                        .on_disabled_hover_text(tr("Press Stop to edit."));
                     egui::Popup::menu(&button).show(|ui| {
                         insert_items(
                             ui,
@@ -773,13 +787,13 @@ impl EditorApp {
                             .button(theme::menu_item(
                                 ui.ctx(),
                                 icons::CAMERA_ROTATE,
-                                "Bake Probes",
+                                tr("Bake Probes"),
                             ))
-                            .tip(
+                            .tip(tr(
                                 "Bake every LightProbeVolume and ReflectionProbe: the light around \
                              each probe is saved in assets/probes. Bake again after changing \
                              the world: an out-of-date volume has a warning in the Explorer.",
-                            )
+                            ))
                             .clicked()
                         {
                             clicks.bake_probes = true;
@@ -788,13 +802,13 @@ impl EditorApp {
                             .button(theme::menu_item(
                                 ui.ctx(),
                                 icons::GRID_FOUR,
-                                "Fill with Probes",
+                                tr("Fill with Probes"),
                             ))
-                            .tip(
+                            .tip(tr(
                                 "Put a LightProbeVolume around the selected parts or model, with \
                              its probes spaced to fit 512. Probes inside solid parts are left \
                              out of the bake. Then Bake Probes.",
-                            )
+                            ))
                             .clicked()
                         {
                             clicks.fill_probes = true;
@@ -802,8 +816,8 @@ impl EditorApp {
                     });
                     insert_menu(
                         ui,
-                        (icons::CLOUD_SUN, "Sky"),
-                        "Insert an Atmosphere, Clouds, Weather, outlines or color correction.",
+                        (icons::CLOUD_SUN, tr_key("Sky")),
+                        tr("Insert an Atmosphere, Clouds, Weather, outlines or color correction."),
                         &[&Insertable::SKY],
                         playing,
                         &mut clicks.insert,
@@ -811,12 +825,14 @@ impl EditorApp {
                 })
             }
             RibbonGroup::Gameplay => {
-                ribbon::group_tinted(ui, "Gameplay", Some(group.hue()), |ui| {
+                ribbon::group_tinted(ui, tr("Gameplay"), Some(group.hue()), |ui| {
                     insert_menu(
                         ui,
-                        (icons::PERSON_SIMPLE, "Character"),
-                        "Insert a ready character, or the pieces of one: an Avatar, a controller, \
+                        (icons::PERSON_SIMPLE, tr_key("Character")),
+                        tr(
+                            "Insert a ready character, or the pieces of one: an Avatar, a controller, \
                      Health, Tools and an Inventory, or an agent that walks it.",
+                        ),
                         &[
                             &Insertable::HUMANOIDS,
                             &Insertable::CHARACTERS,
@@ -829,16 +845,16 @@ impl EditorApp {
                     );
                     insert_menu(
                         ui,
-                        (icons::HAND_POINTING, "Interact"),
-                        "Insert a Prompt, a Click Detector or a Seat.",
+                        (icons::HAND_POINTING, tr_key("Interact")),
+                        tr("Insert a Prompt, a Click Detector or a Seat."),
                         &[&Insertable::INTERACTION, &Insertable::SEATS],
                         playing,
                         &mut clicks.insert,
                     );
                     insert_menu(
                         ui,
-                        (icons::FLAG, "Spawn"),
-                        "Insert a SpawnPoint, a Team, a Checkpoint or a Camera viewpoint.",
+                        (icons::FLAG, tr_key("Spawn")),
+                        tr("Insert a SpawnPoint, a Team, a Checkpoint or a Camera viewpoint."),
                         &[
                             &Insertable::SPAWNING,
                             &Insertable::CHECKPOINTS,
@@ -847,26 +863,54 @@ impl EditorApp {
                         playing,
                         &mut clicks.insert,
                     );
-                    insert_menu(
-                        ui,
-                        (icons::CAR, "Vehicle"),
-                        "Insert a ready-to-drive car, a Vehicle Seat and Wheels to build one, or a \
-                     Spline and a Spline Follower that carries a part along it.",
-                        &[&Insertable::VEHICLES, &Insertable::SPLINES],
-                        playing,
-                        &mut clicks.insert,
-                    );
+                    let vehicle_btn = ui
+                        .add_enabled(!playing, RibbonButton::new(icons::CAR, tr("Vehicle")).dropdown())
+                        .on_hover_text(tr(
+                            "Insert a ready-to-drive car, turn a selected car Model into a drivable \
+                             vehicle, add a Vehicle Seat and Wheels, or insert a Spline.",
+                        ))
+                        .on_disabled_hover_text(tr("Press Stop to edit."));
+                    let drivable_target = self
+                        .selected
+                        .filter(|&id| crate::explorer::can_make_drivable(&self.world, id));
+                    egui::Popup::menu(&vehicle_btn).show(|ui| {
+                        let make_btn = ui
+                            .add_enabled(
+                                drivable_target.is_some(),
+                                egui::Button::new(tr("Make Selected Model Drivable")),
+                            )
+                            .on_hover_text(tr(
+                                "Turns the selected car or truck Model (with separate Wheel parts \
+                                 such as Wheel_FL, Wheel_FR, Wheel_RL, Wheel_RR) into a ready-to-drive \
+                                 vehicle in one undo step.",
+                            ))
+                            .on_disabled_hover_text(tr(
+                                "Select a Model (without a VehicleSeat yet) in the Explorer first.",
+                            ));
+                        if make_btn.clicked()
+                            && let Some(id) = drivable_target
+                        {
+                            clicks.make_drivable = Some(id);
+                            ui.close();
+                        }
+                        ui.separator();
+                        insert_items(
+                            ui,
+                            &[&Insertable::VEHICLES, &Insertable::SPLINES],
+                            &mut clicks.insert,
+                        );
+                    });
                     self.nature_menu(ui, playing, &mut clicks.insert);
                     let studios_open = [Pane::Animation, Pane::Sequencer, Pane::CharacterStudio]
                         .into_iter()
                         .any(|pane| self.layout.is_open(pane));
                     let studios = ui
                         .add(
-                            RibbonButton::new(icons::FILM_SLATE, "Studios")
+                            RibbonButton::new(icons::FILM_SLATE, tr("Studios"))
                                 .selected(studios_open)
                                 .dropdown(),
                         )
-                        .tip("Open Animation, Sequencer or Character Studio panels.");
+                        .tip(tr("Open Animation, Sequencer or Character Studio panels."));
                     egui::Popup::menu(&studios)
                         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                         .show(|ui| {
@@ -885,11 +929,11 @@ impl EditorApp {
                         .any(|pane| self.layout.is_open(pane));
                     let scene = ui
                         .add(
-                            RibbonButton::new(icons::STACK, "Scene")
+                            RibbonButton::new(icons::STACK, tr("Scene"))
                                 .selected(scene_open)
                                 .dropdown(),
                         )
-                        .tip("Open Levels, Layers or Tags panels.");
+                        .tip(tr("Open Levels, Layers or Tags panels."));
                     egui::Popup::menu(&scene)
                         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                         .show(|ui| {
@@ -905,37 +949,39 @@ impl EditorApp {
                         });
                 })
             }
-            RibbonGroup::Solid => ribbon::group_tinted(ui, "Combine", Some(group.hue()), |ui| {
-                use crate::app::solid::SolidAction;
-                let parts = self.solid_parts();
-                for action in SolidAction::ALL {
-                    let usable = action.usable(&self.world, &parts);
-                    let button = RibbonButton::new(action.icon(), action.label());
-                    if ui
-                        .add_enabled(!playing && usable, button)
-                        .tip(action.hover())
-                        .on_disabled_hover_text(if playing {
-                            "Press Stop to edit."
-                        } else {
-                            action.needs()
-                        })
-                        .clicked()
-                    {
-                        clicks.solid = Some(action);
+            RibbonGroup::Solid => {
+                ribbon::group_tinted(ui, tr("Combine"), Some(group.hue()), |ui| {
+                    use crate::app::solid::SolidAction;
+                    let parts = self.solid_parts();
+                    for action in SolidAction::ALL {
+                        let usable = action.usable(&self.world, &parts);
+                        let button = RibbonButton::new(action.icon(), action.label());
+                        if ui
+                            .add_enabled(!playing && usable, button)
+                            .tip(action.hover())
+                            .on_disabled_hover_text(if playing {
+                                "Press Stop to edit."
+                            } else {
+                                action.needs()
+                            })
+                            .clicked()
+                        {
+                            clicks.solid = Some(action);
+                        }
                     }
-                }
-            }),
+                })
+            }
             RibbonGroup::Constraints => {
-                ribbon::group_tinted(ui, "Constraints", Some(group.hue()), |ui| {
+                ribbon::group_tinted(ui, tr("Constraints"), Some(group.hue()), |ui| {
                     let can_weld =
                         !crate::constraints::weld_pairs(&self.world, &self.tool_parts()).is_empty();
-                    let button = RibbonButton::new(icons::LINK_SIMPLE, "Weld");
+                    let button = RibbonButton::new(icons::LINK_SIMPLE, tr("Weld"));
                     clicks.weld = ui
                         .add_enabled(!playing && can_weld, button)
-                        .tip(
+                        .tip(tr(
                             "Weld the selected parts to the largest of them, where they are now: \
                          unanchored, they move as one body in the game.",
-                        )
+                        ))
                         .on_disabled_hover_text(if playing {
                             "Press Stop to edit."
                         } else {
@@ -944,17 +990,18 @@ impl EditorApp {
                         .clicked();
                     let active = self.constraint_tool.map(|tool| tool.class);
                     let icon = active.map_or(icons::DOOR_OPEN, theme::class_icon);
-                    let button = RibbonButton::new(icon, "Constraint").selected(active.is_some());
+                    let button =
+                        RibbonButton::new(icon, tr("Constraint")).selected(active.is_some());
                     let button = ui
                     .add_enabled(!playing, button)
                     .tip(
-                        "Join two parts with a hinge, ball socket, slider, spring, rope or rod: \
+                        tr("Join two parts with a hinge, ball socket, slider, spring, rope or rod: \
                          pick one, click a surface on one part, then a surface on another. \
                          Or push and turn a part with a mover: click a surface on it (an \
                          align then takes a surface on the part it follows). The \
-                         Attachments and the constraint are one undo step. Esc stops.",
+                         Attachments and the constraint are one undo step. Esc stops."),
                     )
-                    .on_disabled_hover_text("Press Stop to edit.");
+                    .on_disabled_hover_text(tr("Press Stop to edit."));
                     egui::Popup::menu(&button).show(|ui| {
                         let groups = [&crate::constraints::JOINTS[..], &crate::constraints::MOVERS];
                         for (i, classes) in groups.into_iter().enumerate() {
@@ -973,7 +1020,7 @@ impl EditorApp {
                                 }
                             }
                         }
-                        if active.is_some() && ui.button("Stop").clicked() {
+                        if active.is_some() && ui.button(tr("Stop")).clicked() {
                             clicks.constraint = Some(None);
                         }
                     });
@@ -982,7 +1029,7 @@ impl EditorApp {
                         if ui
                             .add_enabled(!playing, button)
                             .tip(insert_hint(what))
-                            .on_disabled_hover_text("Press Stop to edit.")
+                            .on_disabled_hover_text(tr("Press Stop to edit."))
                             .clicked()
                         {
                             clicks.insert = Some(what);
@@ -990,69 +1037,71 @@ impl EditorApp {
                     }
                 })
             }
-            RibbonGroup::Import => ribbon::group_tinted(ui, "Models", Some(group.hue()), |ui| {
-                let button = RibbonButton::new(icons::FILE_ARROW_DOWN, "Import…");
-                clicks.import = ui
-                    .add_enabled(!playing, button)
-                    .tip(IMPORT_HOVER)
-                    .on_disabled_hover_text("Press Stop to edit.")
-                    .clicked();
-                let studio = RibbonButton::new(Pane::ModelStudio.icon(), "Model Studio")
-                    .selected(self.layout.is_open(Pane::ModelStudio));
-                if ui
+            RibbonGroup::Import => {
+                ribbon::group_tinted(ui, tr("Models"), Some(group.hue()), |ui| {
+                    let button = RibbonButton::new(icons::FILE_ARROW_DOWN, tr("Import…"));
+                    clicks.import = ui
+                        .add_enabled(!playing, button)
+                        .tip(IMPORT_HOVER)
+                        .on_disabled_hover_text(tr("Press Stop to edit."))
+                        .clicked();
+                    let studio = RibbonButton::new(Pane::ModelStudio.icon(), tr("Model Studio"))
+                        .selected(self.layout.is_open(Pane::ModelStudio));
+                    if ui
                     .add_enabled(can_play, studio)
                     .tip(
-                        "Open the Model Studio: make a shape and model it, unwrap, paint, sculpt and rig it, then save it as a .glb.",
+                        tr("Open the Model Studio: make a shape and model it, unwrap, paint, sculpt and rig it, then save it as a .glb."),
                     )
-                    .on_disabled_hover_text("Open a project first.")
+                    .on_disabled_hover_text(tr("Open a project first."))
                     .clicked()
                 {
                     self.layout.open(Pane::ModelStudio);
                 }
-                let trees = RibbonButton::new(Pane::TreeStudio.icon(), "Tree Studio")
-                    .selected(self.layout.is_open(Pane::TreeStudio));
-                if ui
+                    let trees = RibbonButton::new(Pane::TreeStudio.icon(), tr("Tree Studio"))
+                        .selected(self.layout.is_open(Pane::TreeStudio));
+                    if ui
                     .add_enabled(can_play, trees)
                     .tip(
-                        "Open the Tree Studio: pick a tree's species and shape its size, branches, bark and leaves, with a live preview. Every tree of that kind in the scene changes with it.",
+                        tr("Open the Tree Studio: pick a tree's species and shape its size, branches, bark and leaves, with a live preview. Every tree of that kind in the scene changes with it."),
                     )
-                    .on_disabled_hover_text("Open a project first.")
+                    .on_disabled_hover_text(tr("Open a project first."))
                     .clicked()
                 {
                     self.open_tree_studio();
                 }
-                for (pane, hint) in [
-                    (
-                        Pane::Material,
-                        "Show or hide the Material editor panel for .material.json files.",
-                    ),
-                    (
-                        Pane::Toolbox,
-                        "Show or hide the Depot panel: browse online assets and the asset library.",
-                    ),
-                ] {
-                    let btn = RibbonButton::new(pane.icon(), pane.label())
-                        .selected(self.layout.is_open(pane));
-                    if ui.add(btn).tip(hint).clicked() {
-                        self.layout.toggle(pane);
+                    for (pane, hint) in [
+                        (
+                            Pane::Material,
+                            "Show or hide the Material editor panel for .material.json files.",
+                        ),
+                        (
+                            Pane::Toolbox,
+                            "Show or hide the Depot panel: browse online assets and the asset library.",
+                        ),
+                    ] {
+                        let btn = RibbonButton::new(pane.icon(), pane.label())
+                            .selected(self.layout.is_open(pane));
+                        if ui.add(btn).tip(hint).clicked() {
+                            self.layout.toggle(pane);
+                        }
                     }
-                }
-            }),
-            RibbonGroup::Ui => ribbon::group_tinted(ui, "UI", Some(group.hue()), |ui| {
+                })
+            }
+            RibbonGroup::Ui => ribbon::group_tinted(ui, tr("UI"), Some(group.hue()), |ui| {
                 let screen = Insertable::ScreenGui;
-                let button = RibbonButton::new(theme::insert_icon(screen), "Screen");
+                let button = RibbonButton::new(theme::insert_icon(screen), tr("Screen"));
                 if ui
                     .add_enabled(!playing, button)
                     .tip(insert_hint(screen))
-                    .on_disabled_hover_text("Press Stop to edit.")
+                    .on_disabled_hover_text(tr("Press Stop to edit."))
                     .clicked()
                 {
                     clicks.insert = Some(screen);
                 }
                 insert_menu(
                     ui,
-                    (icons::SQUARES_FOUR, "Layout"),
-                    "Insert a Panel, a scrolling frame, pages, a table or a Billboard.",
+                    (icons::SQUARES_FOUR, tr_key("Layout")),
+                    tr("Insert a Panel, a scrolling frame, pages, a table or a Billboard."),
                     &[
                         &[
                             Insertable::Frame,
@@ -1067,8 +1116,8 @@ impl EditorApp {
                 );
                 insert_menu(
                     ui,
-                    (icons::TEXT_T, "Elements"),
-                    "Insert text, buttons, images, inputs and bars.",
+                    (icons::TEXT_T, tr_key("Elements")),
+                    tr("Insert text, buttons, images, inputs and bars."),
                     &[
                         &[
                             Insertable::TextLabel,
@@ -1086,133 +1135,142 @@ impl EditorApp {
                     playing,
                     &mut clicks.insert,
                 );
-                let button = RibbonButton::new(icons::GAME_CONTROLLER, "Controls");
+                let button = RibbonButton::new(icons::GAME_CONTROLLER, tr("Controls"));
                 clicks.insert_controls = ui
                     .add_enabled(!playing && can_play, button)
-                    .tip(
+                    .tip(tr(
                         "Insert a ready-made Controls menu: a Screen listing the input \
                          map's actions, and a ClientScript that rebinds one to the next key \
                          or button pressed after its button is clicked. In the game, Menu \
                          (Escape, or Start on a controller) shows it.",
-                    )
-                    .on_disabled_hover_text("Open a project, and press Stop to edit.")
+                    ))
+                    .on_disabled_hover_text(tr("Open a project, and press Stop to edit."))
                     .clicked();
-                let button = RibbonButton::new(icons::PAUSE_CIRCLE, "Game Menu");
+                let button = RibbonButton::new(icons::PAUSE_CIRCLE, tr("Game Menu"));
                 clicks.insert_game_menu = ui
                     .add_enabled(!playing && can_play, button)
-                    .tip(
+                    .tip(tr(
                         "Insert the game menu the templates have: Menu (Escape, or Start on a \
                          controller) pauses the game, with Settings (graphics, sound, chat, \
                          controls, interface), Players, Save and Load and Leave. Its files go \
                          into the project (any it has already are kept): change what's on it \
                          in scripts/MenuSettings.module.lua and its colours in menu.css.",
-                    )
-                    .on_disabled_hover_text("Open a project, and press Stop to edit.")
+                    ))
+                    .on_disabled_hover_text(tr("Open a project, and press Stop to edit."))
                     .clicked();
                 let designer = RibbonButton::new(Pane::UiDesigner.icon(), Pane::UiDesigner.label())
                     .selected(self.layout.is_open(Pane::UiDesigner));
                 if ui
                     .add(designer)
-                    .tip("Show or hide the UI Designer artboard and inspector.")
+                    .tip(tr("Show or hide the UI Designer artboard and inspector."))
                     .clicked()
                 {
                     self.layout.toggle(Pane::UiDesigner);
                 }
             }),
-            RibbonGroup::Scripts => ribbon::group_tinted(ui, "Scripts", Some(group.hue()), |ui| {
-                for class in explorer::SCRIPT_CLASSES {
-                    let button = RibbonButton::new(theme::class_icon(class), class.as_str());
+            RibbonGroup::Scripts => {
+                ribbon::group_tinted(ui, tr("Scripts"), Some(group.hue()), |ui| {
+                    for class in explorer::SCRIPT_CLASSES {
+                        let button = RibbonButton::new(theme::class_icon(class), class.as_str());
+                        if ui
+                            .add_enabled(!playing && can_play, button)
+                            .tip(explorer::script_hover(class))
+                            .on_disabled_hover_text(if playing {
+                                "Press Stop to edit."
+                            } else {
+                                "Open a project first."
+                            })
+                            .clicked()
+                        {
+                            clicks.insert_script = Some(class);
+                        }
+                    }
+                    for (pane, hint) in [
+                        (
+                            Pane::BehaviorTree,
+                            "Show or hide the Behavior Tree graph editor.",
+                        ),
+                        (Pane::Dialogue, "Show or hide the Dialogue graph editor."),
+                        (
+                            Pane::DataTable,
+                            "Show or hide the Data Table spreadsheet editor.",
+                        ),
+                    ] {
+                        let btn = RibbonButton::new(pane.icon(), pane.label())
+                            .selected(self.layout.is_open(pane));
+                        if ui.add(btn).tip(hint).clicked() {
+                            self.layout.toggle(pane);
+                        }
+                    }
+                })
+            }
+            RibbonGroup::Terrain => {
+                ribbon::group_tinted(ui, tr("Terrain"), Some(group.hue()), |ui| {
+                    use crate::terrain_studio::TerrainTool;
+                    let editor = RibbonButton::new(icons::MOUNTAINS, tr("Terrain"))
+                        .selected(self.layout.is_open(Pane::Terrain));
                     if ui
+                        .add_enabled(can_play, editor)
+                        .tip(tr(
+                            "Open the Terrain Studio: make, sculpt, paint and generate terrain.",
+                        ))
+                        .on_disabled_hover_text(tr("Open a project first."))
+                        .clicked()
+                    {
+                        self.layout.open(Pane::Terrain);
+                    }
+                    let active = self.terrain.tool;
+                    let icon = active.map_or(icons::PAINT_BRUSH_BROAD, TerrainTool::icon);
+                    let button = RibbonButton::new(icon, tr("Brush"))
+                        .selected(active.is_some())
+                        .dropdown();
+                    let button = ui
                         .add_enabled(!playing && can_play, button)
-                        .tip(explorer::script_hover(class))
+                        .tip(tr(
+                            "Pick a terrain tool: sculpt, paint, grow grass or generate.",
+                        ))
                         .on_disabled_hover_text(if playing {
                             "Press Stop to edit."
                         } else {
                             "Open a project first."
-                        })
-                        .clicked()
-                    {
-                        clicks.insert_script = Some(class);
-                    }
-                }
-                for (pane, hint) in [
-                    (
-                        Pane::BehaviorTree,
-                        "Show or hide the Behavior Tree graph editor.",
-                    ),
-                    (Pane::Dialogue, "Show or hide the Dialogue graph editor."),
-                    (
-                        Pane::DataTable,
-                        "Show or hide the Data Table spreadsheet editor.",
-                    ),
-                ] {
-                    let btn = RibbonButton::new(pane.icon(), pane.label())
-                        .selected(self.layout.is_open(pane));
-                    if ui.add(btn).tip(hint).clicked() {
-                        self.layout.toggle(pane);
-                    }
-                }
-            }),
-            RibbonGroup::Terrain => ribbon::group_tinted(ui, "Terrain", Some(group.hue()), |ui| {
-                use crate::terrain_studio::TerrainTool;
-                let editor = RibbonButton::new(icons::MOUNTAINS, "Terrain")
-                    .selected(self.layout.is_open(Pane::Terrain));
-                if ui
-                    .add_enabled(can_play, editor)
-                    .tip("Open the Terrain Studio: make, sculpt, paint and generate terrain.")
-                    .on_disabled_hover_text("Open a project first.")
-                    .clicked()
-                {
-                    self.layout.open(Pane::Terrain);
-                }
-                let active = self.terrain.tool;
-                let icon = active.map_or(icons::PAINT_BRUSH_BROAD, TerrainTool::icon);
-                let button = RibbonButton::new(icon, "Brush")
-                    .selected(active.is_some())
-                    .dropdown();
-                let button = ui
-                    .add_enabled(!playing && can_play, button)
-                    .tip("Pick a terrain tool: sculpt, paint, grow grass or generate.")
-                    .on_disabled_hover_text(if playing {
-                        "Press Stop to edit."
-                    } else {
-                        "Open a project first."
-                    });
-                egui::Popup::menu(&button).show(|ui| {
-                    for tool in [
-                        TerrainTool::Raise,
-                        TerrainTool::Paint,
-                        TerrainTool::Grass,
-                        TerrainTool::Water,
-                        TerrainTool::Generate,
-                    ] {
-                        let item = egui::Button::selectable(
-                            active == Some(tool),
-                            theme::menu_item(ui.ctx(), tool.icon(), tool.label()),
-                        );
-                        if ui.add(item).tip(tool.hint()).clicked() {
-                            self.pick_terrain_tool(tool);
+                        });
+                    egui::Popup::menu(&button).show(|ui| {
+                        for tool in [
+                            TerrainTool::Raise,
+                            TerrainTool::Paint,
+                            TerrainTool::Grass,
+                            TerrainTool::Water,
+                            TerrainTool::Generate,
+                        ] {
+                            let item = egui::Button::selectable(
+                                active == Some(tool),
+                                theme::menu_item(ui.ctx(), tool.icon(), tool.label()),
+                            );
+                            if ui.add(item).tip(tool.hint()).clicked() {
+                                self.pick_terrain_tool(tool);
+                            }
                         }
-                    }
-                });
-                let scatter = RibbonButton::new(Pane::Scatter.icon(), "Scatter")
-                    .selected(self.layout.is_open(Pane::Scatter));
-                if ui
+                    });
+                    let scatter = RibbonButton::new(Pane::Scatter.icon(), tr("Scatter"))
+                        .selected(self.layout.is_open(Pane::Scatter));
+                    if ui
                     .add_enabled(can_play, scatter)
                     .tip(
-                        "Open the Scatter pane: choose props and models, how big each is, its share of the mix and whether it collides, then paint them onto terrain.",
+                        tr("Open the Scatter pane: choose props and models, how big each is, its share of the mix and whether it collides, then paint them onto terrain."),
                     )
-                    .on_disabled_hover_text("Open a project first.")
+                    .on_disabled_hover_text(tr("Open a project first."))
                     .clicked()
                 {
                     self.open_scatter();
                 }
-            }),
-            RibbonGroup::Panels => ribbon::group_tinted(ui, "Panels", Some(group.hue()), |ui| {
-                for pane in Pane::CORE {
-                    let button = RibbonButton::new(pane.icon(), pane.label())
-                        .selected(self.layout.is_open(pane));
-                    if ui
+                })
+            }
+            RibbonGroup::Panels => {
+                ribbon::group_tinted(ui, tr("Panels"), Some(group.hue()), |ui| {
+                    for pane in Pane::CORE {
+                        let button = RibbonButton::new(pane.icon(), pane.label())
+                            .selected(self.layout.is_open(pane));
+                        if ui
                         .add(button)
                         .tip(format!(
                             "Show or hide the {} panel. Drag a panel by its tab to move it. \
@@ -1223,68 +1281,71 @@ impl EditorApp {
                     {
                         self.layout.toggle(pane);
                     }
-                }
-            }),
-            RibbonGroup::Overlays => ribbon::group_tinted(ui, "View", Some(group.hue()), |ui| {
-                let cube =
-                    RibbonButton::new(icons::CUBE_FOCUS, "View Cube").selected(self.view_cube);
-                if ui
-                    .add(cube)
-                    .tip(
-                        "Show or hide the view cube in the viewport's corner: click a face, \
+                    }
+                })
+            }
+            RibbonGroup::Overlays => {
+                ribbon::group_tinted(ui, tr("View"), Some(group.hue()), |ui| {
+                    let cube = RibbonButton::new(icons::CUBE_FOCUS, tr("View Cube"))
+                        .selected(self.view_cube);
+                    if ui
+                        .add(cube)
+                        .tip(tr(
+                            "Show or hide the view cube in the viewport's corner: click a face, \
                          edge or corner to look from there, or the house for the starting view.",
-                    )
-                    .clicked()
-                {
-                    self.view_cube = !self.view_cube;
-                }
-                let dial = RibbonButton::new(icons::WIND, "Wind").selected(self.wind_dial);
-                if ui
-                    .add(dial)
-                    .tip(format!("Show or hide the wind dial. {WIND_DIAL_HINT}"))
-                    .clicked()
-                {
-                    self.wind_dial = !self.wind_dial;
-                }
-                let grid = RibbonButton::new(icons::GRID_NINE, "Grid").selected(self.grid);
-                if ui
+                        ))
+                        .clicked()
+                    {
+                        self.view_cube = !self.view_cube;
+                    }
+                    let dial = RibbonButton::new(icons::WIND, tr("Wind")).selected(self.wind_dial);
+                    if ui
+                        .add(dial)
+                        .tip(format!("Show or hide the wind dial. {WIND_DIAL_HINT}"))
+                        .clicked()
+                    {
+                        self.wind_dial = !self.wind_dial;
+                    }
+                    let grid = RibbonButton::new(icons::GRID_NINE, tr("Grid")).selected(self.grid);
+                    if ui
                     .add(grid)
                     .tip(
-                        "Show or hide the measuring grid on the ground plate, with its distances \
-                         in units.",
+                        tr("Show or hide the measuring grid on the ground plate, with its distances \
+                         in units."),
                     )
                     .clicked()
                 {
                     self.grid = !self.grid;
                 }
-                let any = self.overlays.any() || self.light_cones;
-                let button = RibbonButton::new(icons::STACK_SIMPLE, "Overlays")
-                    .selected(any)
-                    .dropdown();
-                let button = ui.add(button).tip(
-                    "Debug drawings over the viewport: colliders, raycasts, the nav mesh and more.",
+                    let any = self.overlays.any() || self.light_cones;
+                    let button = RibbonButton::new(icons::STACK_SIMPLE, tr("Overlays"))
+                        .selected(any)
+                        .dropdown();
+                    let button = ui.add(button).tip(
+                    tr("Debug drawings over the viewport: colliders, raycasts, the nav mesh and more."),
                 );
-                egui::Popup::menu(&button)
-                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-                    .show(|ui| self.overlay_items(ui));
-                let mode = RibbonButton::new(icons::EYE, "View Mode")
-                    .selected(self.view_mode != ViewMode::Lit)
-                    .dropdown();
-                let mode = ui
-                    .add(mode)
-                    .tip("Show the scene lit, or one of the renderer's debug views.");
-                egui::Popup::menu(&mode).show(|ui| {
-                    for mode in ViewMode::all() {
-                        let item = egui::Button::selectable(
-                            self.view_mode == mode,
-                            theme::menu_entry(ui.ctx(), None, mode.label()),
-                        );
-                        if ui.add(item).tip(mode.hint()).clicked() {
-                            self.view_mode = mode;
+                    egui::Popup::menu(&button)
+                        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                        .show(|ui| self.overlay_items(ui));
+                    let mode = RibbonButton::new(icons::EYE, tr("View Mode"))
+                        .selected(self.view_mode != ViewMode::Lit)
+                        .dropdown();
+                    let mode = ui.add(mode).tip(tr(
+                        "Show the scene lit, or one of the renderer's debug views.",
+                    ));
+                    egui::Popup::menu(&mode).show(|ui| {
+                        for mode in ViewMode::all() {
+                            let item = egui::Button::selectable(
+                                self.view_mode == mode,
+                                theme::menu_entry(ui.ctx(), None, mode.label()),
+                            );
+                            if ui.add(item).tip(mode.hint()).clicked() {
+                                self.view_mode = mode;
+                            }
                         }
-                    }
-                });
-            }),
+                    });
+                })
+            }
         }
     }
 }
@@ -1388,15 +1449,19 @@ impl EditorApp {
             ui,
             &mut self.light_cones,
             icons::FLASHLIGHT,
-            "Light Cones",
-            "Show where every light shines. Off, only the selected light (or the part it's in) shows its cone.",
+            tr("Light Cones"),
+            tr(
+                "Show where every light shines. Off, only the selected light (or the part it's in) shows its cone.",
+            ),
         );
         overlay_menu_item(
             ui,
             &mut overlays.stream_editing,
             icons::BROADCAST,
-            "Stream While Editing",
-            "With World.StreamingEnabled on, leave out what's beyond StreamingTargetRadius of the camera while editing, as in Play, so a big world edits as light as it plays. What's selected always shows.",
+            tr("Stream While Editing"),
+            tr(
+                "With World.StreamingEnabled on, leave out what's beyond StreamingTargetRadius of the camera while editing, as in Play, so a big world edits as light as it plays. What's selected always shows.",
+            ),
         );
     }
 
@@ -1436,12 +1501,14 @@ impl EditorApp {
                             egui::DragValue::new(&mut clients)
                                 .range(1..=crate::play::multi::MAX_CLIENTS),
                         )
-                        .tip(
+                        .tip(tr(
                             "How many players Play runs, each a client with its own world. The \
                              first plays on the server; the others join it, as players on other \
                              computers do.",
-                        )
-                        .on_disabled_hover_text("Stop the game to change how many clients play.");
+                        ))
+                        .on_disabled_hover_text(tr(
+                            "Stop the game to change how many clients play.",
+                        ));
                     });
                 } else {
                     ui.allocate_ui_with_layout(
@@ -1465,17 +1532,17 @@ impl EditorApp {
                                     egui::DragValue::new(&mut clients)
                                         .range(1..=crate::play::multi::MAX_CLIENTS),
                                 )
-                                .tip(
+                                .tip(tr(
                                     "How many players Play runs, each a client with its own \
                                      world. The first plays on the server; the others join it, as \
                                      players on other computers do.",
-                                )
-                                .on_disabled_hover_text(
+                                ))
+                                .on_disabled_hover_text(tr(
                                     "Stop the game to change how many clients play.",
-                                );
+                                ));
                             });
                             ui.label(
-                                egui::RichText::new("Players")
+                                egui::RichText::new(tr("Players"))
                                     .size(theme::type_scale::CAPTION)
                                     .color(palette.text_secondary),
                             );
@@ -1519,14 +1586,14 @@ impl EditorApp {
                                     }
                                 })
                                 .response
-                                .tip(
+                                .tip(tr(
                                     "Which device the viewport, Explorer and Properties show: the \
                                      server, from the fly camera, or a client's game, which gets \
                                      the keys and mouse.",
-                                );
+                                ));
                             if !compact {
                                 ui.label(
-                                    egui::RichText::new("Viewing")
+                                    egui::RichText::new(tr("Viewing"))
                                         .size(theme::type_scale::CAPTION)
                                         .color(palette.text_secondary),
                                 );
@@ -1553,7 +1620,7 @@ impl EditorApp {
         };
         let network_btn = ui
             .add(
-                RibbonButton::new(icons::WIFI_HIGH, "Network")
+                RibbonButton::new(icons::WIFI_HIGH, tr("Network"))
                     .selected(emulating)
                     .dropdown(),
             )
@@ -1563,7 +1630,7 @@ impl EditorApp {
             .show(|ui| {
                 ui.set_min_width(230.0);
                 let mut conditions = self.play_settings.conditions;
-                ui.label(widgets::micro("Presets", palette.text_weak));
+                ui.label(widgets::micro(tr("Presets"), palette.text_weak));
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
                     for (label, lat_ms, jit_ms, loss_pct) in [
@@ -1589,32 +1656,32 @@ impl EditorApp {
                 let mut jitter = conditions.jitter.as_secs_f64() * 1000.0;
                 let mut loss = conditions.loss * 100.0;
                 crate::responsive::form(ui, "play network", |ui| {
-                    ui.label("Latency");
+                    ui.label(tr("Latency"));
                     ui.add(
                         egui::DragValue::new(&mut latency)
                             .range(0.0..=1000.0)
                             .suffix(" ms"),
                     )
-                    .tip("Added to every packet each way between the clients.");
+                    .tip(tr("Added to every packet each way between the clients."));
                     ui.end_row();
-                    ui.label("Jitter");
+                    ui.label(tr("Jitter"));
                     ui.add(
                         egui::DragValue::new(&mut jitter)
                             .range(0.0..=500.0)
                             .suffix(" ms"),
                     )
-                    .tip("Each packet is up to this much earlier or later.");
+                    .tip(tr("Each packet is up to this much earlier or later."));
                     ui.end_row();
-                    ui.label("Packet loss");
+                    ui.label(tr("Packet loss"));
                     ui.add(
                         egui::DragValue::new(&mut loss)
                             .range(0.0..=50.0)
                             .suffix(" %"),
                     )
-                    .tip("This share of packets never arrives.");
+                    .tip(tr("This share of packets never arrives."));
                     ui.end_row();
                 });
-                ui.weak("Applies between Play's clients when 2 or more run.");
+                ui.weak(tr("Applies between Play's clients when 2 or more run."));
                 conditions.latency = std::time::Duration::from_secs_f64(latency / 1000.0);
                 conditions.jitter = std::time::Duration::from_secs_f64(jitter / 1000.0);
                 conditions.loss = loss / 100.0;
@@ -1629,11 +1696,11 @@ impl EditorApp {
         // Pause on errors toggle matching View Cube / Grid / Profiler ribbon toggles.
         let pause_on_error = self.play_settings.pause_on_error;
         if ui
-            .add(RibbonButton::new(icons::BUG, "Pause on errors").selected(pause_on_error))
-            .tip(
+            .add(RibbonButton::new(icons::BUG, tr("Pause on errors")).selected(pause_on_error))
+            .tip(tr(
                 "A script error pauses Play where it happened, with that script's variables, \
                  instead of only being shown in Output.",
-            )
+            ))
             .clicked()
         {
             self.set_pause_on_error(!pause_on_error);

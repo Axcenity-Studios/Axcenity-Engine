@@ -798,6 +798,7 @@ dependencies = [
  "axcenity-editor-ui-designer",
  "axcenity-fetch",
  "axcenity-gameplay",
+ "axcenity-locale",
  "axcenity-mcp",
  "axcenity-mesh-edit",
  "axcenity-nav",
@@ -894,6 +895,7 @@ dependencies = [
  "axcenity-anim",
  "axcenity-assets",
  "axcenity-core",
+ "axcenity-locale",
  "axcenity-project",
  "axcenity-render",
  "axcenity-scene",
@@ -901,6 +903,7 @@ dependencies = [
  "axcenity-workspace-hack",
  "eframe",
  "egui-phosphor",
+ "fontdb",
  "png",
  "pollster 0.4.0",
  "serde",
@@ -962,6 +965,7 @@ dependencies = [
  "axcenity-character",
  "axcenity-core",
  "axcenity-editor-kit",
+ "axcenity-locale",
  "axcenity-physics",
  "axcenity-project",
  "axcenity-render",
@@ -1026,6 +1030,15 @@ dependencies = [
  "log",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "axcenity-locale"
+version = "0.3.0-alpha.1"
+dependencies = [
+ "axcenity-workspace-hack",
+ "serde_json",
+ "sys-locale",
 ]
 
 [[package]]

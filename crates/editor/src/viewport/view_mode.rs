@@ -3,6 +3,7 @@
 //! bounds. Editor only: the player is built without the renderer's
 //! `debug-views` feature, so it never has them. Not saved between runs.
 
+use axcenity_locale::tr;
 use axcenity_render::DebugView;
 
 /// What the viewport shows.
@@ -37,21 +38,21 @@ impl ViewMode {
 
     pub fn label(self) -> &'static str {
         match self {
-            ViewMode::Lit => "Lit",
+            ViewMode::Lit => tr("Lit"),
             ViewMode::Debug(view) => match view {
-                DebugView::Unlit => "Unlit",
-                DebugView::Wireframe => "Wireframe",
-                DebugView::Normals => "Normals",
-                DebugView::BaseColor => "Base Color",
-                DebugView::Metalness => "Metalness",
-                DebugView::Roughness => "Roughness",
-                DebugView::AmbientOcclusion => "Ambient Occlusion",
-                DebugView::Overdraw => "Overdraw",
-                DebugView::LodLevels => "LOD Levels",
-                DebugView::RayHits => "Ray Hits",
-                DebugView::PathTraced => "Path Traced",
+                DebugView::Unlit => tr("Unlit"),
+                DebugView::Wireframe => tr("Wireframe"),
+                DebugView::Normals => tr("Normals"),
+                DebugView::BaseColor => tr("Base Color"),
+                DebugView::Metalness => tr("Metalness"),
+                DebugView::Roughness => tr("Roughness"),
+                DebugView::AmbientOcclusion => tr("Ambient Occlusion"),
+                DebugView::Overdraw => tr("Overdraw"),
+                DebugView::LodLevels => tr("LOD Levels"),
+                DebugView::RayHits => tr("Ray Hits"),
+                DebugView::PathTraced => tr("Path Traced"),
             },
-            ViewMode::CullingBounds => "Culling Bounds",
+            ViewMode::CullingBounds => tr("Culling Bounds"),
         }
     }
 

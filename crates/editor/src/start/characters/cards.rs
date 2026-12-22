@@ -2,6 +2,7 @@
 //! picture and overview, and a pack with its characters' pictures.
 
 use super::*;
+use axcenity_locale::tr;
 
 /// What's on a character's or preset's card.
 pub(super) struct CardView<'a> {
@@ -131,12 +132,12 @@ pub(super) fn character_card(
                 let start = widgets::button(
                     Role::Secondary,
                     Some(icons::PLUS),
-                    "Start from this",
+                    tr("Start from this"),
                     &palette,
                 );
                 if ui
                     .add(start)
-                    .on_hover_text("A new character from this preset")
+                    .on_hover_text(tr("A new character from this preset"))
                     .clicked()
                 {
                     picked = Some(CardButton::Main);
@@ -145,18 +146,18 @@ pub(super) fn character_card(
                 let edit = widgets::button(
                     Role::Secondary,
                     Some(icons::PENCIL_SIMPLE),
-                    "Edit",
+                    tr("Edit"),
                     &palette,
                 );
                 if ui
                     .add(edit)
-                    .on_hover_text("Open it in Character Studio")
+                    .on_hover_text(tr("Open it in Character Studio"))
                     .clicked()
                 {
                     picked = Some(CardButton::Main);
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if widgets::icon_button(ui, icons::TRASH, "Delete…", false).clicked() {
+                    if widgets::icon_button(ui, icons::TRASH, tr("Delete…"), false).clicked() {
                         picked = Some(CardButton::Delete);
                     }
                 });
@@ -194,7 +195,8 @@ pub(super) fn pack_card(
                             .color(palette.text_strong),
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if widgets::icon_button(ui, icons::TRASH, "Delete pack…", false).clicked()
+                        if widgets::icon_button(ui, icons::TRASH, tr("Delete pack…"), false)
+                            .clicked()
                         {
                             picked = Some(PackButton::Delete);
                         }
@@ -239,7 +241,8 @@ pub(super) fn pack_card(
                     }
                     if members.is_empty() {
                         ui.label(
-                            RichText::new("Its characters were deleted.").color(palette.text_weak),
+                            RichText::new(tr("Its characters were deleted."))
+                                .color(palette.text_weak),
                         );
                     }
                 });
@@ -259,24 +262,24 @@ pub(super) fn pack_card(
                     if button(
                         ui,
                         icons::PENCIL_SIMPLE,
-                        "Edit…",
-                        "Rename it or change its characters",
+                        tr("Edit…"),
+                        tr("Rename it or change its characters"),
                     ) {
                         picked = Some(PackButton::Edit);
                     }
                     if button(
                         ui,
                         icons::EXPORT,
-                        "Export…",
-                        "Save it as one file, to move to another computer",
+                        tr("Export…"),
+                        tr("Save it as one file, to move to another computer"),
                     ) {
                         picked = Some(PackButton::Export);
                     }
                     if button(
                         ui,
                         icons::FOLDER_PLUS,
-                        "Add to Project…",
-                        "Copy its characters into a game project",
+                        tr("Add to Project…"),
+                        tr("Copy its characters into a game project"),
                     ) {
                         picked = Some(PackButton::AddToProject);
                     }

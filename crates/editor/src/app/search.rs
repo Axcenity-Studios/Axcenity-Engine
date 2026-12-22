@@ -558,6 +558,9 @@ fn command_description(command: &Command) -> String {
             "Put a light probe volume around the selected parts or model, spaced to fit 512 probes."
         }
         Command::Weld => "Join the selected parts so they move as one.",
+        Command::MakeDrivable => {
+            "Turn the selected car or truck Model (with separate Wheel parts) into a ready-to-drive vehicle."
+        }
         Command::Constraint(Some(_)) => "Pick two surfaces to join with this constraint.",
         Command::Constraint(None) => "Stop picking surfaces for a constraint.",
         Command::InsertControls => "Add an on-screen controls menu for touch and gamepad.",
@@ -621,26 +624,30 @@ impl SearchProvider for Settings {
     }
 
     fn stamp(&self, app: &EditorApp) -> Option<u64> {
-        Some(u64::from(app.rebuilds.source.is_some()))
+        // Built again in another language.
+        let language = axcenity_locale::current_index() as u64;
+        Some(u64::from(app.rebuilds.source.is_some()) | language << 1)
     }
 
     fn collect(&self, app: &EditorApp, _: &egui::Context, out: &mut Bucket) {
+        use axcenity_locale::tr;
         for row in settings::SEARCHABLE {
             if row.page == SettingsPage::Engine && app.rebuilds.source.is_none() {
                 continue;
             }
             let mut entry = Entry::new(
                 format!("setting {}", row.name),
-                row.name,
-                format!("Settings › {}", row.page.label()),
+                tr(row.name),
+                format!("{} › {}", tr("Settings"), row.page.label()),
             )
             .in_category(Category::Setting);
-            entry.aliases = row
-                .aliases
-                .iter()
-                .map(|alias| (*alias).to_owned())
+            // The English name finds it in any language.
+            entry.aliases = std::iter::once(row.name)
+                .filter(|name| tr(name) != *name)
+                .chain(row.aliases.iter().copied())
+                .map(str::to_owned)
                 .collect();
-            entry.description = row.description.to_owned();
+            entry.description = tr(row.description).to_owned();
             entry.icon = row.page.icon();
             out.push(entry, SearchTarget::Setting(row.page, row.name));
         }
