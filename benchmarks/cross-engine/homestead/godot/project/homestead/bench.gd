@@ -100,7 +100,7 @@ func _ready() -> void:
 	if arg("--hs-tour") != "":
 		tour = true
 		tour_seconds = float(arg("--hs-tour"))
-		track = read_track(FileAccess.get_file_as_string("res://homestead/data/tour.csv"))
+		track = read_track(FileAccess.get_file_as_string("res://homestead/data/tour.txt"))
 		frames = mini(roundi(tour_seconds * 60.0), track.size())
 	settings = arg("--hs-set")
 

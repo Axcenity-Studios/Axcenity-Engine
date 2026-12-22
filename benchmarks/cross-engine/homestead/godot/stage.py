@@ -76,7 +76,8 @@ def main():
     # What the game reads as it starts (import.gd reads the rest from the
     # dump and adds catalog.json).
     copy(dump / "godot" / "instances.f32", root / "data" / "instances.f32")
-    copy(dump / "tour.csv", root / "data" / "tour.csv")
+    # As .txt: Godot imports a .csv as a translation and exports that, not the file.
+    copy(dump / "tour.csv", root / "data" / "tour.txt")
     print(f"staged {len(list((root / 'textures').glob('*.png')))} textures and the data in {root}")
 
 
