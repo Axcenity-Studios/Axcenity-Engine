@@ -42,7 +42,7 @@ There is no platform abstraction layer of the engine's own. Each concern goes th
 | Audio | `kira` 0.12 over `cpal` | ALSA on Linux |
 | Game file access | `assets` only (`safe_path`) | Never `std::fs` in gameplay code, so other platforms stay possible |
 | Save files | `save::game_folder` | The player's data folder per OS; the one exception to "files through `assets`" |
-| Script native code | `mlua` `luau-jit`, turned on by `script` for every target but iOS | x86-64 and AArch64; elsewhere, and always on iOS (App Store rules), scripts stay interpreted |
+| Script native code | `mlua` `luau-jit`, turned on by `script` for desktop targets only | x86-64 and AArch64 desktops; elsewhere, on iOS (App Store rules) and on Android (an error in native code can't unwind there, so it ended the app), scripts stay interpreted |
 | App folders (data, cache, temp) | `platform` | `%APPDATA%`/`%LOCALAPPDATA%`, `~/Library`, XDG on desktop; an Android or iOS host sets them (`set_host_folders`). Saves, logs, the pipeline cache and the unpacked game read them |
 | Window surface | `Renderer::release_surface`/`attach_surface` | Android and iOS take it away in the background; the player lets go in winit's `suspended` and takes the new one in `resumed` (AXP1-D) |
 | GPU floor | `adapters::small_gpu` (WebGPU's default limits, compute, no optional features) | Vulkan 1.1 on Android, Metal on iOS, no GLES (D4); every shader is checked against it (`renderer/tests/gpu_limits.rs`, AXP1-F) |

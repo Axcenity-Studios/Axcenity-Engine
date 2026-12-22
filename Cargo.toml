@@ -157,9 +157,11 @@ png = "0.18"
 # Luau, compiled from source (the `luau0-src` crate, MIT) so no system Lua is
 # needed on any OS. Building it needs a C++ compiler. `luau-jit` (Luau's
 # native code generator, x86-64 and AArch64; only `--!native` scripts use it,
-# roadmap L3) is turned on by `crates/script` for every target except iOS,
-# where the App Store forbids generating machine code at run time
-# (cross-platform expansion AXP1-A); there scripts stay interpreted.
+# roadmap L3) is turned on by `crates/script` for desktop targets only: iOS's
+# App Store forbids generating machine code at run time (cross-platform
+# expansion AXP1-A), and on Android an error raised in native code ends the
+# app (Luau can't register its unwind tables there); scripts stay
+# interpreted on both.
 mlua = { version = "0.12", features = ["luau"] }
 # Pins the Luau sources `mlua` builds. mlua-sys 0.13.0 reads bytecode up to
 # version 11; luau0-src 0.22.1 (Luau 0.744) writes version 13, so mlua takes

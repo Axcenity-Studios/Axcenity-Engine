@@ -228,12 +228,14 @@ thread_local! {
 }
 
 /// Turns Luau's native code generation on or off for chunks loaded next.
-/// iOS builds have no code generator (`Cargo.toml`: the App Store forbids
-/// it), so there every script stays in the interpreter and this does nothing.
+/// iOS and Android builds have no code generator (`Cargo.toml`: the App
+/// Store forbids it, and on Android an error inside native code can't be
+/// caught), so there every script stays in the interpreter and this does
+/// nothing.
 pub(crate) fn set_native(lua: &Lua, on: bool) {
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
     lua.enable_jit(on);
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_os = "android"))]
     let _ = (lua, on);
 }
 
