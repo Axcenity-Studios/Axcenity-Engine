@@ -2993,6 +2993,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.",
     ),
     (
+        ClassName::Part,
+        "TextureRotation",
+        "Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.",
+    ),
+    (
         ClassName::GroupedParts,
         "Origin",
         "Where the grouped MeshPart it's in was when Group as Mesh made it. Ungroup Mesh moves and turns the parts by how the MeshPart has moved and turned since.",
@@ -3111,6 +3116,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::MeshPart,
         "MaterialVariant",
         "A material file in the project, such as \"assets/materials/brick.material.json\", drawn in place of every material of the model, except one a SurfaceAppearance replaces. Empty for none.",
+    ),
+    (
+        ClassName::MeshPart,
+        "TextureRotation",
+        "Turns its textures, in degrees, on top of their own turn. For tiling textures (a MaterialVariant's or a SurfaceAppearance's): a model's own unwrapped texture only fits it unturned.",
     ),
     (
         ClassName::MeshPart,
@@ -3271,6 +3281,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::SurfaceAppearance,
         "Offset",
         "Shifts the maps across and down, in copies of the texture: `Vector2.new(0.5, 0)` moves them half a copy across.",
+    ),
+    (
+        ClassName::SurfaceAppearance,
+        "TextureRotation",
+        "Turns the maps, in degrees, about the middle of a copy of the texture (after Tiling and Offset). The normal map turns with them, so bumps stay lit the right way.",
     ),
     (
         ClassName::Terrain,
@@ -3475,7 +3490,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainLayer,
         "TextureRotation",
-        "Turns the textures, in degrees.",
+        "Turns the textures seen from above, in degrees (Triplanar's sides stay upright).",
     ),
     (
         ClassName::TerrainLayer,

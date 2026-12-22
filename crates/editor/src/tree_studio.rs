@@ -15,6 +15,7 @@
 
 mod gallery;
 
+use axcenity_locale::tr;
 use std::sync::mpsc;
 
 use axcenity_editor_tools::object_viewer::ObjectViewer;
@@ -348,15 +349,15 @@ impl TreeStudio {
                     let palette = theme::palette(ui.ctx());
                     ui.add_space(8.0);
                     ui.label(
-                        egui::RichText::new("Pick a tree to shape")
+                        egui::RichText::new(tr("Pick a tree to shape"))
                             .size(theme::type_scale::TITLE)
                             .color(palette.text_strong),
                     );
                     ui.label(
-                        egui::RichText::new(
+                        egui::RichText::new(tr(
                             "Each picture is the tree as it starts. Open one to change its \
                              size, branches, bark and leaves.",
-                        )
+                        ))
                         .color(palette.text_weak),
                     );
                     ui.add_space(10.0);
@@ -431,7 +432,7 @@ impl TreeStudio {
         responsive::toolbar(ui, |ui| {
             let title = if unsaved { format!("{name} •") } else { name };
             ui.label(egui::RichText::new(title).strong());
-            widgets::menu_button(ui, Some(icons::TREE), "Species", |ui| {
+            widgets::menu_button(ui, Some(icons::TREE), tr("Species"), |ui| {
                 ui.set_width(4.0 * 104.0 + 3.0 * 8.0);
                 egui::ScrollArea::vertical()
                     .max_height(520.0)
@@ -440,13 +441,19 @@ impl TreeStudio {
                     ui.close();
                 }
             });
-            if widgets::icon_button(ui, icons::ARROW_COUNTER_CLOCKWISE, "Undo (Ctrl+Z)", false)
-                .clicked()
+            if widgets::icon_button(
+                ui,
+                icons::ARROW_COUNTER_CLOCKWISE,
+                tr("Undo (Ctrl+Z)"),
+                false,
+            )
+            .clicked()
                 && can_undo
             {
                 self.undo();
             }
-            if widgets::icon_button(ui, icons::ARROW_CLOCKWISE, "Redo (Ctrl+Y)", false).clicked()
+            if widgets::icon_button(ui, icons::ARROW_CLOCKWISE, tr("Redo (Ctrl+Y)"), false)
+                .clicked()
                 && can_redo
             {
                 self.redo();
@@ -454,7 +461,7 @@ impl TreeStudio {
             if widgets::icon_button(
                 ui,
                 icons::DICE_FIVE,
-                "New seed: another tree of the same recipe",
+                tr("New seed: another tree of the same recipe"),
                 false,
             )
             .clicked()
@@ -489,7 +496,9 @@ impl TreeStudio {
                     unsaved,
                     widgets::button(Role::Primary, Some(icons::FLOPPY_DISK), "Save", &palette),
                 )
-                .tip("Write the recipe and its model into the project's assets/trees.")
+                .tip(tr(
+                    "Write the recipe and its model into the project's assets/trees.",
+                ))
                 .clicked()
             {
                 *action = Some(TreeAction::Save);
@@ -501,10 +510,10 @@ impl TreeStudio {
                     "Save as new",
                     &palette,
                 ))
-                .tip(
+                .tip(tr(
                     "Save these settings as a new kind of tree, so other trees keep theirs. \
                      Selected trees of this kind change to the new one.",
-                )
+                ))
                 .clicked()
             {
                 self.save_as = Some(format!("{} 2", self.document_name()));
@@ -516,7 +525,7 @@ impl TreeStudio {
                     "Insert",
                     &palette,
                 ))
-                .tip("Insert a tree of this kind in front of the camera.")
+                .tip(tr("Insert a tree of this kind in front of the camera."))
                 .clicked()
             {
                 *action = Some(TreeAction::Insert);
@@ -524,7 +533,7 @@ impl TreeStudio {
             if unsaved
                 && ui
                     .add(widgets::button(Role::Ghost, None, "Revert", &palette))
-                    .tip("Put the recipe back as it was last saved.")
+                    .tip(tr("Put the recipe back as it was last saved."))
                     .clicked()
             {
                 *action = Some(TreeAction::Revert);
@@ -533,7 +542,7 @@ impl TreeStudio {
         if let Some(typed) = &mut self.save_as {
             let mut close = false;
             ui.horizontal_wrapped(|ui| {
-                ui.label("New kind's name:");
+                ui.label(tr("New kind's name:"));
                 let field = ui.add(egui::TextEdit::singleline(typed).desired_width(160.0));
                 let name = clean_name(typed);
                 let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
@@ -584,7 +593,7 @@ impl TreeStudio {
                 }
                 egui::RichText::new(text).color(palette.text_weak)
             }
-            (None, None) => egui::RichText::new("Growing…").color(palette.text_weak),
+            (None, None) => egui::RichText::new(tr("Growing…")).color(palette.text_weak),
         };
         ui.label(note.size(theme::type_scale::SMALL));
     }
@@ -607,7 +616,7 @@ impl TreeStudio {
         if self.viewer.is_empty() {
             let palette = theme::palette(ui.ctx());
             ui.centered_and_justified(|ui| {
-                ui.label(egui::RichText::new("Growing the tree…").color(palette.text_weak));
+                ui.label(egui::RichText::new(tr("Growing the tree…")).color(palette.text_weak));
             });
             return;
         }
@@ -634,7 +643,7 @@ impl TreeStudio {
                 _ => 1.0,
             };
             let recipe = &mut document.recipe;
-            widgets::section(icons::RULER, "Size and trunk")
+            widgets::section(icons::RULER, tr("Size and trunk"))
                 .id_salt("tree size")
                 .show(ui, |ui| size_and_trunk(ui, recipe, reach));
             level_count = recipe.levels.len();
@@ -645,16 +654,16 @@ impl TreeStudio {
             return;
         };
         let recipe = &mut document.recipe;
-        widgets::section(icons::TREE_STRUCTURE, "Branches")
+        widgets::section(icons::TREE_STRUCTURE, tr("Branches"))
             .id_salt("tree branches")
             .show(ui, |ui| branches(ui, recipe, level));
-        widgets::section(icons::TREE, "Bark")
+        widgets::section(icons::TREE, tr("Bark"))
             .id_salt("tree bark")
             .show(ui, |ui| bark(ui, recipe));
-        widgets::section(icons::LEAF, "Leaves")
+        widgets::section(icons::LEAF, tr("Leaves"))
             .id_salt("tree leaves")
             .show(ui, |ui| leaves(ui, recipe));
-        widgets::section(icons::GAUGE, "Detail")
+        widgets::section(icons::GAUGE, tr("Detail"))
             .id_salt("tree detail")
             .default_open(false)
             .show(ui, |ui| detail(ui, recipe));
@@ -904,21 +913,21 @@ fn size_and_trunk(ui: &mut egui::Ui, recipe: &mut TreeRecipe, reach: f32) {
 fn branches(ui: &mut egui::Ui, recipe: &mut TreeRecipe, selected: &mut usize) {
     responsive::toolbar(ui, |ui| {
         let grown = recipe.growth.grown();
-        if widgets::chip(ui, "Grown", grown)
-            .tip(
+        if widgets::chip(ui, tr("Grown"), grown)
+            .tip(tr(
                 "Limbs compete for room in the crown's shape, forking where there's space \
                  and shedding shoots in the shade, as a real tree grows. Every seed is its \
                  own tree.",
-            )
+            ))
             .clicked()
         {
             recipe.growth.method = GrowthMethod::Grown;
         }
-        if widgets::chip(ui, "In levels", !grown)
-            .tip(
+        if widgets::chip(ui, tr("In levels"), !grown)
+            .tip(tr(
                 "Limbs set out level by level at the angles and counts you give: regular, as trees \
                  saved before grown trees are.",
-            )
+            ))
             .clicked()
         {
             recipe.growth.method = GrowthMethod::Levels;
@@ -959,7 +968,7 @@ fn branches(ui: &mut egui::Ui, recipe: &mut TreeRecipe, selected: &mut usize) {
             && widgets::icon_button(
                 ui,
                 icons::PLUS,
-                "Add a finer level of branches on the last one",
+                tr("Add a finer level of branches on the last one"),
                 false,
             )
             .clicked()
@@ -978,20 +987,21 @@ fn branches(ui: &mut egui::Ui, recipe: &mut TreeRecipe, selected: &mut usize) {
             *selected = recipe.levels.len() - 1;
         }
         if !recipe.levels.is_empty()
-            && widgets::icon_button(ui, icons::MINUS, "Take off the finest level", false).clicked()
+            && widgets::icon_button(ui, icons::MINUS, tr("Take off the finest level"), false)
+                .clicked()
         {
             recipe.levels.pop();
         }
     });
     let Some(level) = recipe.levels.get_mut(*selected) else {
         ui.label(
-            egui::RichText::new("No branches: a bare trunk. Add a level with +.")
+            egui::RichText::new(tr("No branches: a bare trunk. Add a level with +."))
                 .color(palette.text_weak),
         );
         return;
     };
     responsive::form(ui, ("tree level form", *selected), |ui| {
-        name(ui, "Name", "What this level is called here.");
+        name(ui, tr("Name"), tr("What this level is called here."));
         ui.text_edit_singleline(&mut level.name);
         ui.end_row();
         count(
@@ -1003,14 +1013,14 @@ fn branches(ui: &mut egui::Ui, recipe: &mut TreeRecipe, selected: &mut usize) {
         );
         share(
             ui,
-            "Start",
-            "Where along the limb below they start growing.",
+            tr("Start"),
+            tr("Where along the limb below they start growing."),
             &mut level.start,
         );
         share(
             ui,
-            "End",
-            "Where along the limb below they stop.",
+            tr("End"),
+            tr("Where along the limb below they stop."),
             &mut level.end,
         );
         number(
@@ -1040,14 +1050,14 @@ fn branches(ui: &mut egui::Ui, recipe: &mut TreeRecipe, selected: &mut usize) {
         crown_shape(ui, &mut level.length_along);
         share(
             ui,
-            "Thickness",
-            "A branch's radius where it starts, as a share of the limb's there.",
+            tr("Thickness"),
+            tr("A branch's radius where it starts, as a share of the limb's there."),
             &mut level.radius,
         );
         share(
             ui,
-            "Taper",
-            "How thick a branch still is at its tip, as a share of its start.",
+            tr("Taper"),
+            tr("How thick a branch still is at its tip, as a share of its start."),
             &mut level.tip_radius,
         );
         number(
@@ -1068,8 +1078,8 @@ fn branches(ui: &mut egui::Ui, recipe: &mut TreeRecipe, selected: &mut usize) {
         );
         share(
             ui,
-            "Crookedness",
-            "How much branches wander as they grow.",
+            tr("Crookedness"),
+            tr("How much branches wander as they grow."),
             &mut level.randomness,
         );
         count(
@@ -1082,14 +1092,14 @@ fn branches(ui: &mut egui::Ui, recipe: &mut TreeRecipe, selected: &mut usize) {
         );
         share(
             ui,
-            "Bare below",
-            "Branches below this place on their limb are dead stubs.",
+            tr("Bare below"),
+            tr("Branches below this place on their limb are dead stubs."),
             &mut level.bare_below,
         );
         share(
             ui,
-            "Snapped",
-            "The share of branches snapped off short.",
+            tr("Snapped"),
+            tr("The share of branches snapped off short."),
             &mut level.broken,
         );
         toggle(
@@ -1252,7 +1262,7 @@ fn group<T>(
     }
     responsive::form(ui, ("tree group", about), |ui| main(ui, data));
     egui::CollapsingHeader::new(
-        egui::RichText::new("More")
+        egui::RichText::new(tr("More"))
             .size(theme::type_scale::SMALL)
             .color(palette.text_weak),
     )
@@ -1494,9 +1504,11 @@ fn crown(ui: &mut egui::Ui, growth: &mut Growth) {
 fn crown_shape(ui: &mut egui::Ui, curve: &mut Curve) {
     name(
         ui,
-        "Crown shape",
-        "Branch length at the bottom, middle and top of the limb they grow on: longest at \
+        tr("Crown shape"),
+        tr(
+            "Branch length at the bottom, middle and top of the limb they grow on: longest at \
          the bottom makes a cone, in the middle a dome, at the top a vase.",
+        ),
     );
     let mut values = [curve.at(0.0), curve.at(0.5), curve.at(1.0)];
     let mut changed = false;
@@ -1522,7 +1534,7 @@ fn crown_shape(ui: &mut egui::Ui, curve: &mut Curve) {
 fn bark(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
     let bark = &mut recipe.bark;
     responsive::form(ui, "tree bark form", |ui| {
-        name(ui, "Look", "The bark's picture and relief.");
+        name(ui, tr("Look"), tr("The bark's picture and relief."));
         let current = BarkLook::of(bark);
         let shown = current.map_or("Project's own", |i| BARK_LOOKS[i].name);
         egui::ComboBox::from_id_salt("tree bark look")
@@ -1570,14 +1582,14 @@ fn bark(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
         );
         share(
             ui,
-            "Weathering",
-            "How grey and stripped the bark is on the highest, thinnest limbs.",
+            tr("Weathering"),
+            tr("How grey and stripped the bark is on the highest, thinnest limbs."),
             &mut bark.weathering,
         );
         share(
             ui,
-            "Roughness",
-            "How matte the bark is.",
+            tr("Roughness"),
+            tr("How matte the bark is."),
             &mut bark.roughness,
         );
     });
@@ -1599,8 +1611,8 @@ const SEASON_COLORS: [(&str, [f32; 3]); 6] = [
 fn leaves(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
     let palette = theme::palette(ui.ctx());
     let leaves = &mut recipe.leaves;
-    ui.checkbox(&mut leaves.enabled, "Leaves")
-        .tip("Off: a bare tree, as in winter or a dead one.");
+    ui.checkbox(&mut leaves.enabled, tr("Leaves"))
+        .tip(tr("Off: a bare tree, as in winter or a dead one."));
     if !leaves.enabled {
         return;
     }
@@ -1609,9 +1621,11 @@ fn leaves(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
     responsive::form(ui, "tree leaves form", |ui| {
         name(
             ui,
-            "Look",
-            "The leaves' picture: twigs of broad leaves or needles at their real size, \
+            tr("Look"),
+            tr(
+                "The leaves' picture: twigs of broad leaves or needles at their real size, \
              or plain blades.",
+            ),
         );
         let shown = current.map_or("Project's own", |i| LEAF_LOOKS[i].name);
         egui::ComboBox::from_id_salt("tree leaf look")
@@ -1640,8 +1654,8 @@ fn leaves(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
         );
         name(
             ui,
-            "Season",
-            "Sets the leaves' colour, picking a look that takes any colour.",
+            tr("Season"),
+            tr("Sets the leaves' colour, picking a look that takes any colour."),
         );
         ui.horizontal_wrapped(|ui| {
             for (season, color) in SEASON_COLORS {
@@ -1664,10 +1678,10 @@ fn leaves(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
     leaf_groups(ui, leaves);
     if !paintable && current.is_some() {
         ui.label(
-            egui::RichText::new(
+            egui::RichText::new(tr(
                 "This look's picture has its own colour, which Colour tints. Seasons switch to \
                  a look that takes any colour.",
-            )
+            ))
             .size(theme::type_scale::SMALL)
             .color(palette.text_weak),
         );

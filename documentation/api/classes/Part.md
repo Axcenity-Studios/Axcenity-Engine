@@ -218,6 +218,14 @@ Part.TileSize: number
 
 Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
 
+#### TextureRotation
+
+```luau
+Part.TextureRotation: number
+```
+
+Turns whatever textures the part shows (its Material's, a MaterialVariant's or a SurfaceAppearance's), in degrees, on top of their own turn: `part.TextureRotation = 90` gives them a quarter turn.
+
 #### CollisionGroup
 
 ```luau
