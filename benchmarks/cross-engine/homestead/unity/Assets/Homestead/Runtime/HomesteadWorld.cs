@@ -13,7 +13,7 @@ public class HomesteadWorld : MonoBehaviour
     public HomesteadCatalog catalog;
 
     /// The engine's LOD_SCREEN_SIZES and SHADOW_REACH (render/src/renderer/lod.rs).
-    static readonly float[] LodScreenSizes = { 0.3f, 0.12f };
+    static readonly float[] LodScreenSizes = { 0.3f, 0.12f, 0.05f };
     const float ShadowReach = 0.35f;
 
     struct Spawned
@@ -115,7 +115,9 @@ public class HomesteadWorld : MonoBehaviour
         float tanHalf = Mathf.Tan(fieldOfView * 0.5f * Mathf.Deg2Rad);
         var edges = new List<float>(4);
         var lods = new List<LOD>(5);
-        var used = new bool[6];
+        // Each level with a shadow and without: the engine's own mesh and up
+        // to three simpler copies.
+        var used = new bool[2 * (LodScreenSizes.Length + 1)];
         foreach (var s in spawned)
         {
             int levels = catalog.models[s.model].lods.Length;

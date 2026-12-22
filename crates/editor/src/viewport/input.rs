@@ -3,7 +3,7 @@ use super::*;
 /// If `id` is inside a character rig (`Model` with a `Humanoid` child),
 /// returns that enclosing `Model` so the character selects and transforms as
 /// one unified instance.
-fn character_model_of(world: &World, mut id: InstanceId) -> Option<InstanceId> {
+pub(super) fn character_model_of(world: &World, mut id: InstanceId) -> Option<InstanceId> {
     while let Some(parent) = world.get(id).and_then(|i| i.parent()) {
         let Some(inst) = world.get(parent) else {
             break;
@@ -814,7 +814,10 @@ impl Viewport {
                         let raw = crate::wheel::raw(input);
                         raw.x + raw.y
                     },
-                    input.modifiers.alt,
+                    // Ctrl+Alt+left-drag draws a selection box instead.
+                    input.modifiers.alt
+                        && !box_select::starts_box(input.modifiers)
+                        && self.box_drag.is_none(),
                     input.modifiers.shift,
                     input.stable_dt.min(MAX_FRAME_SECONDS),
                     input.focused,

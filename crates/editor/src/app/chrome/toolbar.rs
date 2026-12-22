@@ -623,6 +623,24 @@ impl EditorApp {
             }),
             RibbonGroup::Build => ribbon::group_tinted(ui, tr("Build"), Some(group.hue()), |ui| {
                 self.tool_buttons(ui, &Tool::BUILD);
+                let drop = RibbonButton::new(icons::ARROW_LINE_DOWN, tr("Physics Drop"))
+                    .selected(self.physics_drop.active());
+                if ui
+                    .add_enabled(self.can_physics_drop(), drop)
+                    .tip(tr(
+                        "Drop the selected parts with physics: they fall, tumble and settle on \
+                         what's below, without pressing Play. Then Apply keeps where they \
+                         landed, or Discard puts them back.",
+                    ))
+                    .on_disabled_hover_text(if playing {
+                        tr("Press Stop to edit.")
+                    } else {
+                        tr("Select parts or a Model to drop.")
+                    })
+                    .clicked()
+                {
+                    self.start_physics_drop();
+                }
             }),
             RibbonGroup::Snapping => {
                 ribbon::group_tinted(ui, tr("Snapping"), Some(group.hue()), |ui| {
@@ -637,13 +655,18 @@ impl EditorApp {
                                 theme::menu_item(ui.ctx(), icons::GRID_FOUR, tr("Move")),
                             )
                             .tip(tr("Move and scale in steps of this many units."));
-                            ui.add_enabled(
+                            // Typed math such as 0.25*2 (`number_math`).
+                            let current = f64::from(snap.move_step);
+                            let drag = egui::DragValue::new(&mut snap.move_step)
+                                .range(Snap::MIN_MOVE_STEP..=1000.0)
+                                .speed(0.05)
+                                .max_decimals(3)
+                                .suffix(" units");
+                            axcenity_editor_kit::number_math::add_enabled(
+                                ui,
                                 snap.move_on,
-                                egui::DragValue::new(&mut snap.move_step)
-                                    .range(Snap::MIN_MOVE_STEP..=1000.0)
-                                    .speed(0.05)
-                                    .max_decimals(3)
-                                    .suffix(" units"),
+                                drag,
+                                current,
                             );
                             ui.checkbox(
                                 &mut snap.surfaces,
@@ -675,13 +698,18 @@ impl EditorApp {
                                 theme::menu_item(ui.ctx(), icons::ANGLE, tr("Rotate")),
                             )
                             .tip(tr("Rotate in steps of this many degrees."));
-                            ui.add_enabled(
+                            // Typed math such as 90/4 (`number_math`).
+                            let current = f64::from(snap.rotate_step);
+                            let drag = egui::DragValue::new(&mut snap.rotate_step)
+                                .range(Snap::MIN_ROTATE_STEP..=180.0)
+                                .speed(0.5)
+                                .max_decimals(2)
+                                .suffix("°");
+                            axcenity_editor_kit::number_math::add_enabled(
+                                ui,
                                 snap.rotate_on,
-                                egui::DragValue::new(&mut snap.rotate_step)
-                                    .range(Snap::MIN_ROTATE_STEP..=180.0)
-                                    .speed(0.5)
-                                    .max_decimals(2)
-                                    .suffix("°"),
+                                drag,
+                                current,
                             );
                             ui.checkbox(
                                 &mut snap.edges,

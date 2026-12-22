@@ -165,6 +165,7 @@ pub(super) enum Command {
     ShareTeamCreate,
     JoinTeamCreate,
     SetUpCollaborate,
+    AxcenityAccount,
     SaveCheckpoint,
     BackUpProject,
     SaveAsTemplate,
@@ -245,6 +246,8 @@ pub(super) enum Command {
     Tool(Tool),
     EditPivot,
     ResetPivot,
+    /// The ribbon's Physics Drop: drop the selected parts under physics.
+    PhysicsDrop,
     Snap(SnapSwitch),
     CollisionGroups,
     Insert(Insertable),
@@ -466,6 +469,21 @@ impl EditorApp {
             "Set Up Collaborate…",
             "File",
             &["collaborate", "tailscale", "setup", "network"],
+            None,
+            Ok(()),
+        );
+        add(
+            Command::AxcenityAccount,
+            "Axcenity Account…",
+            "File",
+            &[
+                "account",
+                "sign in",
+                "cloud",
+                "sync",
+                "axcenity.com",
+                "upload",
+            ],
             None,
             Ok(()),
         );
@@ -1128,6 +1146,21 @@ impl EditorApp {
             );
         }
         add(
+            Command::PhysicsDrop,
+            "Physics Drop",
+            &ribbon("Build"),
+            &["Simulate Physics", "Drop", "Scatter with Physics", "Settle"],
+            None,
+            when(
+                self.can_physics_drop(),
+                if playing {
+                    "Press Stop to edit."
+                } else {
+                    "Select parts or a Model first."
+                },
+            ),
+        );
+        add(
             Command::EditPivot,
             "Edit Pivot",
             &ribbon("Tools"),
@@ -1435,6 +1468,7 @@ impl EditorApp {
             Command::ShareTeamCreate => self.share_with_team_create(),
             Command::JoinTeamCreate => self.join_team_create(),
             Command::SetUpCollaborate => self.set_up_collaborate(),
+            Command::AxcenityAccount => self.open_cloud_account(),
             Command::SaveCheckpoint => self.version_history.open_for_checkpoint(),
             Command::BackUpProject => self.back_up_project(false),
             Command::SaveAsTemplate => self.open_save_template(),
@@ -1584,6 +1618,8 @@ impl EditorApp {
             }
             Command::Stop => self.stop(),
             Command::Tool(tool) => self.toggle_tool(tool),
+            Command::PhysicsDrop if !playing => self.start_physics_drop(),
+            Command::PhysicsDrop => {}
             Command::EditPivot if !playing => self.edit_pivot = !self.edit_pivot,
             Command::ResetPivot if !playing => self.reset_pivot(),
             Command::EditPivot | Command::ResetPivot => {}

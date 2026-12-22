@@ -85,6 +85,32 @@ fn ssr_depth_at(pixel: vec2<f32>, full: vec2<i32>) -> f32 {
     return textureLoad(reflection_depth, at, 0);
 }
 
+// Whether what the screen shows at `pixel` lies flat just over the surface
+// a ray left (at `origin`, facing `n`): turned the same way, less than
+// `SSR_OVERLAY` above it, as a road's painted lines, a rug or a decal laid
+// on top. A ray rising off the surface passes under such a thing (only its
+// far side faces the ray), so it isn't a hit, however thick the screen
+// takes things to be: until 2026-12-22 the road in front of each of
+// Midnight Avenue's lines, 0.04 units up, mirrored the line for a unit or
+// two, so the lines looked raised like curbs.
+const SSR_OVERLAY: f32 = 0.3;
+fn ssr_passes_under(pixel: vec2<f32>, full: vec2<i32>, fsize: vec2<f32>, origin: vec3<f32>,
+    n: vec3<f32>) -> bool {
+    let at = clamp(vec2<i32>(pixel), vec2<i32>(0), full - 1);
+    let texel = textureLoad(reflection_normals, at, 0);
+    if texel.w <= 0.25 {
+        return false;
+    }
+    let hit_n = normalize((reflections.view_to_world * vec4<f32>(normalize(texel.xyz), 0.0)).xyz);
+    if dot(hit_n, n) < 0.85 {
+        return false;
+    }
+    let uv = (vec2<f32>(at) + 0.5) / fsize;
+    let depth = textureLoad(reflection_depth, at, 0);
+    let p = reflections.clip_to_world * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth, 1.0);
+    return dot(p.xyz / p.w - origin, n) < SSR_OVERLAY;
+}
+
 // How much a hit at `uv` (0 to 1 across the screen) counts for being near
 // the screen's edges.
 fn ssr_edge(uv: vec2<f32>) -> f32 {
@@ -191,7 +217,8 @@ fn cs_screen_reflections(@builtin(global_invocation_id) id: vec3<u32>) {
             let h_ray = 1.0 / mix(k0, k1, high);
             let h_scene = ssr_distance(ssr_depth_at(mix(s0, s1, high), full));
             let thickness = max(SSR_THICKNESS.x, h_scene * SSR_THICKNESS.y);
-            if h_ray - h_scene <= thickness {
+            if h_ray - h_scene <= thickness
+                && !ssr_passes_under(mix(s0, s1, high), full, fsize, world, n) {
                 found = true;
                 hit_at = high;
                 break;

@@ -1212,7 +1212,7 @@ pub(super) fn import_template(folder: &Path, file: &Path) -> Result<PathBuf, Str
 /// The folder New Project offers before one is picked: "Axcenity Projects"
 /// in the user's Documents folder, or in their home folder when there's no
 /// Documents. It's made when the first project is.
-pub(super) fn default_projects_folder() -> Option<PathBuf> {
+pub(crate) fn default_projects_folder() -> Option<PathBuf> {
     let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
         .filter(|home| !home.is_empty())
         .map(PathBuf::from)?;

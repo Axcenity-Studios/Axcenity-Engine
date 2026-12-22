@@ -217,6 +217,11 @@ pub enum Action {
     UseTool,
     /// Ctrl held while moving a part: no snapping (`Snap::free`).
     MoveFreely,
+    /// Ctrl+1 to 9: jump the Scene view to that teleport bookmark.
+    JumpToBookmark,
+    /// Ctrl+Shift+1 to 9: save the view as that bookmark. The editor reads
+    /// these by the key's place, as Shift changes the digit's character.
+    SaveBookmark,
 
     // Explorer.
     ExplorerMove,
@@ -233,6 +238,8 @@ pub enum Action {
     Pan,
     Orbit,
     FlySpeed,
+    /// Ctrl+Alt+left-drag in the Scene View: select what a box reaches.
+    BoxSelectScene,
 
     // Terrain Studio and brushes.
     TerrainTool(TerrainTool),
@@ -401,6 +408,8 @@ impl Action {
             PutToolDown,
             UseTool,
             MoveFreely,
+            JumpToBookmark,
+            SaveBookmark,
             ExplorerMove,
             ExplorerExtend,
             ExplorerClose,
@@ -413,6 +422,7 @@ impl Action {
             Pan,
             Orbit,
             FlySpeed,
+            BoxSelectScene,
         ]);
         all.extend(
             crate::terrain_tool::TerrainTool::all()
@@ -559,6 +569,8 @@ impl Action {
                 | Nudge
                 | NudgeTen
                 | SelectMode
+                | JumpToBookmark
+                | SaveBookmark
                 | LockAxis
                 | LockUvAxis
                 | ProportionalRadius
@@ -615,6 +627,21 @@ impl Action {
             PutToolDown => keys![NONE Escape],
             UseTool => keys![NONE Enter],
             MoveFreely => &[],
+            JumpToBookmark => keys![
+                CMD Num1, CMD Num2, CMD Num3, CMD Num4, CMD Num5, CMD Num6, CMD Num7, CMD Num8,
+                CMD Num9,
+            ],
+            SaveBookmark => keys![
+                CMD_SHIFT Num1,
+                CMD_SHIFT Num2,
+                CMD_SHIFT Num3,
+                CMD_SHIFT Num4,
+                CMD_SHIFT Num5,
+                CMD_SHIFT Num6,
+                CMD_SHIFT Num7,
+                CMD_SHIFT Num8,
+                CMD_SHIFT Num9,
+            ],
 
             ExplorerMove => keys![NONE ArrowUp, NONE ArrowDown],
             ExplorerExtend => keys![
@@ -630,7 +657,7 @@ impl Action {
             ExplorerEnds => keys![NONE Home, NONE End],
             ExplorerRename => keys![NONE Enter],
 
-            LookAround | Pan | Orbit | FlySpeed | FlySlower => &[],
+            LookAround | Pan | Orbit | FlySpeed | FlySlower | BoxSelectScene => &[],
             Fly => keys![NONE W, NONE A, NONE S, NONE D, NONE E, NONE Q],
 
             TerrainTool(tool) => terrain_keys(tool),
@@ -756,6 +783,7 @@ impl Action {
             Action::Pan => "Middle-drag",
             Action::Orbit => "Alt + left-drag",
             Action::MoveFreely => "Ctrl while moving a part",
+            Action::BoxSelectScene => "Ctrl + Alt + left-drag (Shift adds)",
             Action::FlySpeed => "Shift + wheel",
             Action::AddToSelection => "Shift or Ctrl + click",
             Action::BoxSelect => "Drag on empty artboard",
@@ -770,10 +798,12 @@ impl Action {
             Save | Settings | Search | Palette | QuickOpen | FindInScripts | Play | Run | Stop
             | StepOver | StepInto | StepOut | DevConsole => Context::Everywhere,
             Undo | Redo | Duplicate | Rename | Delete | Tool(_) | PutToolDown | UseTool
-            | MoveFreely => Context::Scene,
+            | MoveFreely | JumpToBookmark | SaveBookmark => Context::Scene,
             ExplorerMove | ExplorerExtend | ExplorerClose | ExplorerOpen | ExplorerEnds
             | ExplorerRename => Context::Explorer,
-            LookAround | Fly | FlySlower | Pan | Orbit | FlySpeed => Context::Camera,
+            LookAround | Fly | FlySlower | Pan | Orbit | FlySpeed | BoxSelectScene => {
+                Context::Camera
+            }
             TerrainTool(_) | PutBrushDown => Context::Terrain,
             BrushSmaller | BrushBigger => Context::Brushes,
             ConsoleRun | ConsoleComplete | ConsoleHistory => Context::Console,
@@ -832,6 +862,8 @@ impl Action {
             PutToolDown => "Back to Select, or put the Constraint tool down",
             UseTool => "Anchor tool: flip Anchored. Angular tool: extend",
             MoveFreely => "Move without snapping",
+            JumpToBookmark => "Jump the view to bookmark 1 to 9",
+            SaveBookmark => "Save the view as bookmark 1 to 9",
             ExplorerMove => "Move the selection",
             ExplorerExtend => "Extend the selection",
             ExplorerClose => "Close, or go to the parent",
@@ -844,6 +876,7 @@ impl Action {
             Pan => "Pan",
             Orbit => "Orbit",
             FlySpeed => "Fly speed",
+            BoxSelectScene => "Select with a box",
             TerrainTool(tool) => return format!("{} tool", tool.label()),
             PutBrushDown => "Put the brush down",
             BrushSmaller => "Smaller brush",

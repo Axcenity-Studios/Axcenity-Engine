@@ -174,7 +174,12 @@ fn shape_bounds(shape: Option<PartType>, size: Vec3) -> Vec3 {
 }
 
 /// The pieces of `part` that rest on something: those within
-/// [`SUPPORT_REACH`] of another anchored part that collides. An anchored
+/// [`SUPPORT_REACH`] of another anchored part that collides, by any of
+/// their faces. Until 2026-12-22 only a piece's corners were looked at,
+/// so a big piece lying over a small post (none of its corners on the
+/// post's top) didn't rest on it, and a roof on two posts rested on one
+/// (the showcase's destruction; the engine also checks pieces' boxes when
+/// a part starts breaking, for pieces cut before). An anchored
 /// part touching none (standing on Terrain, or in the air) rests on its
 /// lowest pieces. A part that isn't anchored has none: it falls whole.
 pub(crate) fn supports(
@@ -223,9 +228,11 @@ pub(crate) fn supports(
         .iter()
         .enumerate()
         .filter(|(_, points)| {
-            holders
-                .iter()
-                .any(|holder| points.iter().any(|&point| holder.holds(point)))
+            holders.iter().any(|holder| {
+                points
+                    .chunks_exact(3)
+                    .any(|corners| holder.holds_triangle([corners[0], corners[1], corners[2]]))
+            })
         })
         .map(|(index, _)| index as u32)
         .collect();
@@ -284,9 +291,27 @@ impl Holder {
         self.low.cmple(high).all() && low.cmple(self.high).all()
     }
 
-    fn holds(&self, point: Vec3) -> bool {
-        let local = self.inverse * (point - self.position);
-        local.abs().cmple(self.half).all()
+    /// Whether the triangle `corners` (in the world) reaches into the box:
+    /// the separating axis test (the box's three axes, the triangle's
+    /// face, and each pair of an edge and a box axis).
+    fn holds_triangle(&self, corners: [Vec3; 3]) -> bool {
+        let [a, b, c] = corners.map(|corner| self.inverse * (corner - self.position));
+        let edges = [b - a, c - b, a - c];
+        let separates = |axis: Vec3| {
+            if axis.length_squared() < 1e-12 {
+                return false;
+            }
+            let (pa, pb, pc) = (a.dot(axis), b.dot(axis), c.dot(axis));
+            let reach = self.half.dot(axis.abs());
+            pa.min(pb).min(pc) > reach || pa.max(pb).max(pc) < -reach
+        };
+        let mut axes = vec![Vec3::X, Vec3::Y, Vec3::Z, edges[0].cross(edges[1])];
+        for edge in edges {
+            for along in [Vec3::X, Vec3::Y, Vec3::Z] {
+                axes.push(along.cross(edge));
+            }
+        }
+        !axes.into_iter().any(separates)
     }
 }
 

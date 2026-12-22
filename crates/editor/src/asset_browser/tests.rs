@@ -459,3 +459,129 @@ fn scattering_takes_models_and_props_but_not_the_block_tree() {
         assert!(picking.takes(&crate_prop) && picking.takes(&grown));
     }
 }
+
+#[test]
+fn favorite_folders_sit_on_top_and_hidden_ones_leave_until_shown() {
+    let folder =
+        std::env::temp_dir().join(format!("axcenity-assets-favorites-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    for dir in ["assets/audio/music", "assets/audio/old"] {
+        std::fs::create_dir_all(folder.join(dir)).unwrap();
+    }
+    std::fs::write(folder.join("assets/audio/music/theme.ogg"), b"").unwrap();
+    std::fs::write(folder.join("assets/audio/old/scratch.ogg"), b"").unwrap();
+    std::fs::write(folder.join("assets/audio/wind.ogg"), b"").unwrap();
+    let mut browser = AssetBrowser::default();
+    browser.open(Some(&folder));
+    browser.category = Category::Audio;
+    browser.toggle_favorite("assets/audio/music");
+    browser.toggle_hidden("assets/audio/old");
+    assert!(folder.join(folder_view::FILE).exists());
+
+    fn texts(output: &egui::FullOutput) -> Vec<(String, egui::Pos2)> {
+        fn walk(shape: &egui::Shape, found: &mut Vec<(String, egui::Pos2)>) {
+            match shape {
+                egui::Shape::Text(text) => found.push((
+                    text.galley.text().to_owned(),
+                    text.visual_bounding_rect().center(),
+                )),
+                egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, found)),
+                _ => {}
+            }
+        }
+        let mut found = Vec::new();
+        for clipped in &output.shapes {
+            walk(&clipped.shape, &mut found);
+        }
+        found
+    }
+    let ctx = theme::test_context();
+    let frame = |browser: &mut AssetBrowser, events: Vec<egui::Event>| {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(720.0, 480.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        let output = crate::theme::run(&ctx, input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                browser.show(ui, true, false, None);
+            });
+        });
+        texts(&output)
+    };
+    let click = |at: egui::Pos2| {
+        [true, false]
+            .map(|pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            })
+            .to_vec()
+    };
+    let has = |shown: &[(String, egui::Pos2)], text: &str| {
+        shown
+            .iter()
+            .find(|(t, _)| t.ends_with(text))
+            .map(|(_, at)| *at)
+    };
+    frame(&mut browser, Vec::new());
+    let shown = frame(&mut browser, Vec::new());
+    // The favorite twice (its row and the folder row), the hidden folder
+    // and its sound not at all.
+    assert_eq!(
+        shown.iter().filter(|(t, _)| t.ends_with("music")).count(),
+        2,
+        "{shown:?}"
+    );
+    assert!(has(&shown, "wind").is_some(), "{shown:?}");
+    assert!(has(&shown, "theme").is_some(), "{shown:?}");
+    assert!(has(&shown, " old").is_none(), "{shown:?}");
+    assert!(has(&shown, "scratch").is_none(), "{shown:?}");
+
+    // Show hidden brings them back.
+    let button = has(&shown, "Show hidden (1)").expect("a Show hidden button");
+    frame(&mut browser, vec![egui::Event::PointerMoved(button)]);
+    frame(&mut browser, click(button));
+    let shown = frame(&mut browser, Vec::new());
+    assert!(has(&shown, " old").is_some(), "{shown:?}");
+    assert!(has(&shown, "scratch").is_some(), "{shown:?}");
+    assert!(has(&shown, "Hide hidden").is_some(), "{shown:?}");
+    if let Some(snapshots) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        crate::snapshot::snapshot(
+            &PathBuf::from(snapshots).join("assets-panel-favorites-hidden.png"),
+            egui::vec2(720.0, 300.0),
+            vec![Vec::new(); 4],
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| browser.show(ui, true, false, None));
+            },
+        );
+    }
+
+    // Clicking the favorite from another category opens it under All.
+    browser.show_hidden = false;
+    browser.category = Category::Models;
+    frame(&mut browser, Vec::new());
+    let shown = frame(&mut browser, Vec::new());
+    let favorite = has(&shown, "music").expect("the favorite in Models too");
+    frame(&mut browser, vec![egui::Event::PointerMoved(favorite)]);
+    frame(&mut browser, click(favorite));
+    assert_eq!(browser.category, Category::All);
+    assert_eq!(
+        browser.open_custom_folder.as_deref(),
+        Some("assets/audio/music")
+    );
+    let shown = frame(&mut browser, Vec::new());
+    assert!(has(&shown, "theme").is_some(), "{shown:?}");
+    assert!(has(&shown, "wind").is_none(), "{shown:?}");
+
+    // Another project starts with its own (none); this one's come back.
+    browser.open(None);
+    assert!(browser.folder_view.favorites.is_empty());
+    browser.open(Some(&folder));
+    assert!(browser.folder_view.is_favorite("assets/audio/music"));
+    let _ = std::fs::remove_dir_all(&folder);
+}
