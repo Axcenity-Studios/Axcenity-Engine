@@ -770,9 +770,7 @@ impl Action {
             Save | Settings | Search | Palette | QuickOpen | FindInScripts | Play | Run | Stop
             | StepOver | StepInto | StepOut | DevConsole => Context::Everywhere,
             Undo | Redo | Duplicate | Rename | Delete | Tool(_) | PutToolDown | UseTool
-            | MoveFreely => {
-                Context::Scene
-            }
+            | MoveFreely => Context::Scene,
             ExplorerMove | ExplorerExtend | ExplorerClose | ExplorerOpen | ExplorerEnds
             | ExplorerRename => Context::Explorer,
             LookAround | Fly | FlySlower | Pan | Orbit | FlySpeed => Context::Camera,
