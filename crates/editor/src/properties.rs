@@ -5,6 +5,7 @@
 //! the user made, and the app applies it, which keeps the panel easy to test
 //! and gives one place to notice unsaved changes.
 
+use axcenity_locale::{tr, tr_args, tr_key};
 use std::collections::HashMap;
 
 use axcenity_core::{
@@ -19,8 +20,8 @@ use eframe::egui;
 use crate::theme::{self, icons};
 use crate::widgets::Tip;
 pub use axcenity_editor_kit::widgets::transparency_slider;
-pub use axcenity_editor_tools::edit::Edit;
 use axcenity_editor_tools::edit::Field;
+pub use axcenity_editor_tools::edit::{Change, Edit, adjusted};
 
 pub use crate::gizmo::MIN_SIZE;
 /// Numbers show at most this many decimals, so a typed 0.3 doesn't show up
@@ -88,7 +89,7 @@ pub fn nothing_selected(
             "Project Settings…",
             &palette,
         ))
-        .tip("The project's name, branding and the rest, in Settings")
+        .tip(tr("The project's name, branding and the rest, in Settings"))
         .clicked()
     {
         pick = Some(NothingSelectedPick::ProjectSettings);
@@ -195,8 +196,8 @@ pub fn show(
                 crate::widgets::empty_state(
                     ui,
                     icons::CURSOR_CLICK,
-                    "Nothing selected",
-                    "Select something in the Explorer or the viewport to see its properties.",
+                    tr("Nothing selected"),
+                    tr("Select something in the Explorer or the viewport to see its properties."),
                     None,
                 );
                 more(ui);
@@ -234,7 +235,7 @@ pub fn show(
                 if ui
                     .button((icon, format!("  Animate {}", instance.name())))
                     .tip(
-                        "Give it an Animator, a new clip and an Animation playing it, and open the clip with Record on",
+                        tr("Give it an Animator, a new clip and an Animation playing it, and open the clip with Record on"),
                     )
                     .clicked()
                 {
@@ -246,7 +247,7 @@ pub fn show(
                 && ui
                     .button(theme::with_icon(icons::PERSON_SIMPLE, "Build"))
                     .tip(
-                        "Make a capsule for each main bone of the MeshPart's skeleton and a joint between them, with a humanoid's limits. Replaces what's in the Ragdoll.",
+                        tr("Make a capsule for each main bone of the MeshPart's skeleton and a joint between them, with a humanoid's limits. Replaces what's in the Ragdoll."),
                     )
                     .clicked()
             {
@@ -257,7 +258,7 @@ pub fn show(
                 && ui
                     .button(theme::with_icon(icons::HAMMER, "Generate"))
                     .tip(
-                        "Cut the part into Pieces convex pieces by Seed and Pattern, and save them as <name>.fracture.glb. Generate again after changing the part or these settings.",
+                        tr("Cut the part into Pieces convex pieces by Seed and Pattern, and save them as <name>.fracture.glb. Generate again after changing the part or these settings."),
                     )
                     .clicked()
             {
@@ -283,7 +284,7 @@ pub fn show(
                 && ui
                     .button(theme::with_icon(icons::PACKAGE, "Bake"))
                     .tip(
-                        "Keep what it made as ordinary Instances, in a Model beside the Spline (or where a building stands), and remove it. A SplineMesh's bent pieces are saved as <name>.spline.glb.",
+                        tr("Keep what it made as ordinary Instances, in a Model beside the Spline (or where a building stands), and remove it. A SplineMesh's bent pieces are saved as <name>.spline.glb."),
                     )
                     .clicked()
             {
@@ -295,7 +296,7 @@ pub fn show(
                 && ui
                     .button(theme::with_icon(icons::MOUNTAINS, "Flatten Terrain Along"))
                     .tip(
-                        "Flatten a strip of the Terrain under the spline to the curve's height, as wide as its Spline Mesh's road and a unit more each side (8 units without one). One undo step.",
+                        tr("Flatten a strip of the Terrain under the spline to the curve's height, as wide as its Spline Mesh's road and a unit more each side (8 units without one). One undo step."),
                     )
                     .clicked()
             {
@@ -306,7 +307,7 @@ pub fn show(
                     if ui
                         .button(theme::with_icon(icons::MOUNTAINS, "Apply to Terrain"))
                         .tip(
-                            "Flatten the ground under its Spline to the curve (with Flatten), paint its Layer Width wide and its Shoulder Layer out over Falloff with an edge Edge Noise breaks up, and take painted foliage off it, thinning over Clear Falloff (with Clear Scatter). One undo step.",
+                            tr("Flatten the ground under its Spline to the curve (with Flatten), paint its Layer Width wide and its Shoulder Layer out over Falloff with an edge Edge Noise breaks up, and take painted foliage off it, thinning over Clear Falloff (with Clear Scatter). One undo step."),
                         )
                         .clicked()
                     {
@@ -315,7 +316,7 @@ pub fn show(
                     if ui
                         .button(theme::with_icon(icons::PATH, "Route"))
                         .tip(
-                            "Lay the Spline's points over the terrain from its first point to its last, climbing no steeper than Max Grade: round a hill or up it in bends. One undo step.",
+                            tr("Lay the Spline's points over the terrain from its first point to its last, climbing no steeper than Max Grade: round a hill or up it in bends. One undo step."),
                         )
                         .clicked()
                     {
@@ -337,7 +338,7 @@ pub fn show(
                 && ui
                     .button(theme::with_icon(icons::TREE, "Edit in Tree Studio"))
                     .tip(
-                        "Shape this kind of tree in the Tree Studio tab: its species, size, branches, bark, leaves and their colour, with a live preview. Every tree of this kind changes with it.",
+                        tr("Shape this kind of tree in the Tree Studio tab: its species, size, branches, bark, leaves and their colour, with a live preview. Every tree of this kind changes with it."),
                     )
                     .clicked()
             {
@@ -348,7 +349,7 @@ pub fn show(
                 && has_mesh
                 && ui
                     .button(theme::with_icon(icons::POLYGON, "Edit in Model Studio"))
-                    .tip("Edit its model's meshes in the Model Studio tab. Saving writes a .glb.")
+                    .tip(tr("Edit its model's meshes in the Model Studio tab. Saving writes a .glb."))
                     .clicked()
             {
                 edit = Some(Edit::OpenInModelStudio);
@@ -359,7 +360,7 @@ pub fn show(
                 && ui
                     .button(theme::with_icon(icons::ARROW_SQUARE_OUT, "Edit in Blender"))
                     .tip(
-                        "Open its model's .glb in Blender. Save there (Ctrl+S) to send it back.",
+                        tr("Open its model's .glb in Blender. Save there (Ctrl+S) to send it back."),
                     )
                     .clicked()
             {
@@ -373,7 +374,7 @@ pub fn show(
             let mut filter: String = ui.data_mut(|d| d.get_temp(filter_id)).unwrap_or_default();
             let width = (ui.available_width() - crate::widgets::SEARCH_FIELD_MARGINS).max(60.0);
             crate::widgets::search_field(ui, &mut filter, "Filter properties", width)
-                .tip("Show only the properties whose names have this in them");
+                .tip(tr("Show only the properties whose names have this in them"));
             ui.data_mut(|d| d.insert_temp(filter_id, filter.clone()));
             let filter = filter.trim();
             let filtering = !filter.is_empty();
@@ -402,7 +403,7 @@ pub fn show(
                     filtering && shows("Data", "ClassName"),
                 ];
                 shown_any |= data.contains(&true);
-                section(ui, "Data", open, data.contains(&true), |ui| {
+                section(ui, tr_key("Data"), open, data.contains(&true), |ui| {
                   if data[0] {
                     if let Some(keep) = field_name_with_pin(ui, class, "Name", pin(Field::Name)) {
                         edit = Some(Edit::Keep(Field::Name, keep));
@@ -488,8 +489,8 @@ pub fn show(
                                 .and_then(|target| world.full_name(target))
                                 .unwrap_or_else(|| "None".to_owned());
                             ui.label(who).tip(
-                                "The controller sitting here during Play: set by \
-                                 walking into the seat or by seat:Sit(controller).",
+                                tr("The controller sitting here during Play: set by \
+                                 walking into the seat or by seat:Sit(controller)."),
                             );
                             None
                         }
@@ -539,8 +540,8 @@ pub fn show(
                         })
                         .count();
                     let title = match changed {
-                        0 => ADVANCED.to_owned(),
-                        n => format!("{ADVANCED} · {n} changed"),
+                        0 => tr(ADVANCED).to_owned(),
+                        n => tr_args("Advanced · {count} changed", &[("count", &n)]),
                     };
                     section_titled(ui, ADVANCED, &title, false, open, |ui| {
                         for (name, value) in advanced {
@@ -579,10 +580,10 @@ pub fn show(
                         .is_some_and(|mode| !mode.eq_ignore_ascii_case("Fixed"))
                 {
                     ui.weak(
-                        "Fit and Scale scale this Screen evenly from DesignWidth × \
+                        tr("Fit and Scale scale this Screen evenly from DesignWidth × \
                          DesignHeight to the screen. Fit keeps the design's shape, with empty \
                          bars on other screens; Scale fills the whole screen, so things placed \
-                         against an edge stay there.",
+                         against an edge stay there."),
                     );
                 }
                 more(ui);
@@ -633,7 +634,7 @@ pub const ATTRIBUTE_TYPES: [(&str, NewValue); 9] = [
 /// that removes it, then a row that adds one by name and type.
 fn attributes_section(ui: &mut egui::Ui, instance: &Instance, open: Option<bool>) -> Option<Edit> {
     let mut edit = None;
-    section(ui, "Attributes", open, true, |ui| {
+    section(ui, tr_key("Attributes"), open, true, |ui| {
         for (name, value) in instance.attributes() {
             // The ✕ goes by the name, so the value keeps the whole width.
             ui.horizontal(|ui| {
@@ -657,7 +658,7 @@ fn attributes_section(ui: &mut egui::Ui, instance: &Instance, open: Option<bool>
         ui.vertical(|ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut name)
-                    .hint_text("Name")
+                    .hint_text(tr("Name"))
                     .desired_width(f32::INFINITY),
             );
             ui.horizontal(|ui| {
@@ -697,7 +698,7 @@ fn attributes_section(ui: &mut egui::Ui, instance: &Instance, open: Option<bool>
 /// that adds one on Enter.
 fn tags_section(ui: &mut egui::Ui, instance: &Instance, open: Option<bool>) -> Option<Edit> {
     let mut edit = None;
-    section(ui, "Tags", open, true, |ui| {
+    section(ui, tr_key("Tags"), open, true, |ui| {
         field_name(ui, "Tags");
         ui.vertical(|ui| {
             ui.horizontal_wrapped(|ui| {
@@ -714,7 +715,7 @@ fn tags_section(ui: &mut egui::Ui, instance: &Instance, open: Option<bool>) -> O
             let mut text: String = ui.data_mut(|data| data.get_temp(id)).unwrap_or_default();
             let response = ui.add(
                 egui::TextEdit::singleline(&mut text)
-                    .hint_text("Add a tag")
+                    .hint_text(tr("Add a tag"))
                     .desired_width(f32::INFINITY),
             );
             let entered = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
@@ -753,7 +754,7 @@ fn object_control(
         .selected_text(current)
         .truncate()
         .show_ui(ui, |ui| {
-            if ui.selectable_label(target.is_none(), "None").clicked() {
+            if ui.selectable_label(target.is_none(), tr("None")).clicked() {
                 picked = Some(None);
             }
             let places = [
@@ -790,7 +791,7 @@ fn section(
     if !shown {
         return;
     }
-    section_titled(ui, title, title, true, open, rows);
+    section_titled(ui, title, tr(title), true, open, rows);
 }
 
 /// [`section`] with a header that can say more than its `title` (which
@@ -946,10 +947,10 @@ fn override_name(ui: &mut egui::Ui, name: &str) -> Option<Edit> {
                 .truncate()
                 .sense(egui::Sense::click()),
             )
-            .tip(
+            .tip(tr(
                 "Overridden: this copy sets it differently from its prefab. Right-click to \
                  apply it to the prefab.",
-            );
+            ));
         label.context_menu(|ui| {
             if ui
                 .button(theme::with_icon(icons::UPLOAD_SIMPLE, "Apply to prefab"))
@@ -958,7 +959,7 @@ fn override_name(ui: &mut egui::Ui, name: &str) -> Option<Edit> {
                 edit = Some(Edit::ApplyOverride(name.to_owned()));
             }
         });
-        if crate::widgets::reset_button(ui, "Revert to the prefab's value") {
+        if crate::widgets::reset_button(ui, tr("Revert to the prefab's value")) {
             edit = Some(Edit::RevertOverride(name.to_owned()));
         }
     });
@@ -1095,7 +1096,7 @@ pub fn property_rows(
             let made = ui
                 .add_enabled_ui(enabled, |ui| match value {
                     Value::Instance(_) | Value::PhysicalProperties(_) => {
-                        ui.weak("(in Properties)");
+                        ui.weak(tr("(in Properties)"));
                         None
                     }
                     value => value_control(ui, class, name, value, assets),
@@ -1169,7 +1170,9 @@ fn value_control(
             } else {
                 path.as_str()
             })
-            .tip("Where this terrain's heights and paint are saved, in the project.");
+            .tip(tr(
+                "Where this terrain's heights and paint are saved, in the project.",
+            ));
             None
         }
         value => value_edit(ui, name, value).map(|value| Edit::Property(name, value)),

@@ -200,6 +200,8 @@ impl EditorApp {
         if self.project.is_none() {
             return false;
         }
+        // What's saved is what's on screen: a Physics Drop is kept first.
+        self.apply_physics_drop();
         // The Model Studio's model first: its save is an undo step, so the
         // world is marked saved after it.
         if self

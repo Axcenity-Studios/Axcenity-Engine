@@ -309,6 +309,7 @@ fn command_icon(command: &Command, category: Category) -> &'static str {
         Command::Tool(tool) => theme::tool_icon(*tool),
         Command::EditPivot => icons::CROSSHAIR_SIMPLE,
         Command::ResetPivot => icons::ARROW_COUNTER_CLOCKWISE,
+        Command::PhysicsDrop => icons::ARROW_LINE_DOWN,
         Command::TogglePane(pane) => pane.icon(),
         _ if category == Category::Tool => icons::WRENCH,
         _ => icons::COMMAND,
@@ -446,6 +447,10 @@ fn command_description(command: &Command) -> String {
             "Move or rotate the selected Part's or Model's pivot point without moving the object."
         }
         Command::ResetPivot => "Put the selected object's pivot back at its center.",
+        Command::PhysicsDrop => {
+            "Drop the selected parts with physics: they fall and settle without Play, then \
+             Apply keeps where they landed or Discard puts them back."
+        }
         Command::NewProject => "Start a project from a template.",
         Command::OpenProject => "Open a project folder.",
         Command::Save => "Save the world, scripts and project files.",
@@ -458,6 +463,9 @@ fn command_description(command: &Command) -> String {
         Command::JoinTeamCreate => "Join someone's Collaborate session with their invite link.",
         Command::SetUpCollaborate => {
             "Get Tailscale ready so people anywhere can join your Collaborate sessions."
+        }
+        Command::AxcenityAccount => {
+            "Sign in to axcenity.com and sync this project with your account's cloud projects."
         }
         Command::SaveCheckpoint => "Keep a named copy of the project as it is now.",
         Command::BackUpProject => "Write a zip of the whole project.",

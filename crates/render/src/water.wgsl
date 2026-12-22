@@ -942,9 +942,16 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
             traced = traced_reflection(in.world_position + up * 0.05, r);
         }
         if hit.w > 0.0 || traced.w > 0.0 {
-            let sky = reflected(in.world_position, r, roughness, environment);
-            let found = mix(mix(sky, traced.rgb, traced.w), hit.rgb, hit.w);
-            color += reflectance * (found - sky);
+            // What's found takes the place of what the surface already
+            // reflects: the probes and the sky along its own reflection, not
+            // the lifted one. A far face's reflection points down, where the
+            // probes show the ground; taking the sky by the horizon out of
+            // that (until 2026-12-22) drove its blue and green below zero, so
+            // the Aquatic sample's wave pool showed red and yellow blotches
+            // wherever it reflected its walls. Never below black either way.
+            let shown = reflected(in.world_position, reflect(-v, n), roughness, environment);
+            let found = mix(mix(shown, traced.rgb, traced.w), hit.rgb, hit.w);
+            color = max(color + reflectance * (found - shown), vec3<f32>(0.0));
         }
     }
 

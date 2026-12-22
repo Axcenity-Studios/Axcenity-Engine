@@ -2,6 +2,7 @@
 //! which are rare settings shown under Advanced.
 
 use super::*;
+use axcenity_locale::tr_key;
 
 /// One group of properties in the panel, such as "Appearance".
 #[derive(Debug, PartialEq)]
@@ -14,7 +15,7 @@ pub struct Section {
 /// ClassName come first, under "Data", and aren't in the property map.
 pub(super) const GROUPS: [(&str, &[&str]); 40] = [
     (
-        "Appearance",
+        tr_key("Appearance"),
         &[
             "Color",
             "Material",
@@ -31,7 +32,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
         ],
     ),
     (
-        "Behavior",
+        tr_key("Behavior"),
         &[
             "Locked",
             "Anchored",
@@ -43,7 +44,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
         ],
     ),
     (
-        "Physics",
+        tr_key("Physics"),
         &[
             "CustomPhysicalProperties",
             "Massless",
@@ -56,12 +57,12 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
             "PhysicsInterpolation",
         ],
     ),
-    ("Wind", &["GlobalWind"]),
+    (tr_key("Wind"), &["GlobalWind"]),
     // The Workspace's cap on `SpawnDecal`'s decals (Phase 75).
-    ("Decals", &["MaxSpawnedDecals"]),
+    (tr_key("Decals"), &["MaxSpawnedDecals"]),
     // The Workspace's world streaming (Phase 80).
     (
-        "Streaming",
+        tr_key("Streaming"),
         &[
             "StreamingEnabled",
             "StreamingMinRadius",
@@ -72,7 +73,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
     // A Decal's or ProjectedDecal's picture, and a ProjectedDecal's box.
     // Its Color is under Appearance, with its Transparency.
     (
-        "Decal",
+        tr_key("Decal"),
         &[
             "Texture",
             "Face",
@@ -83,15 +84,15 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
             "OnlyOnSnow",
         ],
     ),
-    ("Box", &["Position", "Orientation", "Size"]),
+    (tr_key("Box"), &["Position", "Orientation", "Size"]),
     (
-        "Part",
+        tr_key("Part"),
         &["Shape", "MeshId", "Position", "Orientation", "Size"],
     ),
-    ("Pivot", &["PivotOffset"]),
-    ("Terrain", &["Position", "Size", "DataFolder"]),
+    (tr_key("Pivot"), &["PivotOffset"]),
+    (tr_key("Terrain"), &["Position", "Size", "DataFolder"]),
     (
-        "Surface",
+        tr_key("Surface"),
         &[
             "MaterialName",
             "ColorMap",
@@ -107,7 +108,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
         ],
     ),
     (
-        "Map Settings",
+        tr_key("Map Settings"),
         &[
             "NormalStrength",
             "NormalMapDirectX",
@@ -126,7 +127,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
         ],
     ),
     (
-        "Tiling",
+        tr_key("Tiling"),
         &[
             "TileSize",
             "Tiling",
@@ -140,7 +141,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
         ],
     ),
     (
-        "Auto Material",
+        tr_key("Auto Material"),
         &[
             "AutoEnabled",
             "MinHeight",
@@ -155,7 +156,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
         ],
     ),
     (
-        "UI",
+        tr_key("UI"),
         &[
             "Class",
             "Id",
@@ -206,7 +207,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
         ],
     ),
     (
-        "Audio",
+        tr_key("Audio"),
         &[
             "SoundId",
             "Playing",
@@ -220,7 +221,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
         ],
     ),
     (
-        "Animation",
+        tr_key("Animation"),
         &[
             "StateMachine",
             "Clip",
@@ -232,12 +233,12 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
     ),
     // AutoPlay is also the Animation group's: a Sequence needs its own.
     (
-        "Sequence",
+        tr_key("Sequence"),
         &["SequenceId", "AutoPlay", "Skippable", "LockPlayerInput"],
     ),
-    ("Time of Day", &["ClockTime", "GeographicLatitude"]),
+    (tr_key("Time of Day"), &["ClockTime", "GeographicLatitude"]),
     (
-        "Shadows",
+        tr_key("Shadows"),
         &[
             "ShadowsEnabled",
             "ShadowDistance",
@@ -246,7 +247,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
         ],
     ),
     (
-        "Sky",
+        tr_key("Sky"),
         &[
             "SkyTopColor",
             "SkyHorizonColor",
@@ -255,9 +256,9 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
             "SkyImage",
         ],
     ),
-    ("Fog", &["FogColor", "FogStart", "FogEnd"]),
+    (tr_key("Fog"), &["FogColor", "FogStart", "FogEnd"]),
     (
-        "Atmosphere",
+        tr_key("Atmosphere"),
         &[
             "Density",
             "Offset",
@@ -272,9 +273,12 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
             "FogStart",
         ],
     ),
-    ("Clouds", &["Cover", "Density", "Speed", "Direction"]),
     (
-        "Weather",
+        tr_key("Clouds"),
+        &["Cover", "Density", "Speed", "Direction"],
+    ),
+    (
+        tr_key("Weather"),
         &[
             "Enabled",
             "Precipitation",
@@ -291,9 +295,9 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
             "SurfaceMask",
         ],
     ),
-    ("Outlines", &["Enabled", "Thickness"]),
+    (tr_key("Outlines"), &["Enabled", "Thickness"]),
     (
-        "Color Correction",
+        tr_key("Color Correction"),
         &[
             "Enabled",
             "Brightness",
@@ -311,7 +315,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
         ],
     ),
     (
-        "Lens",
+        tr_key("Lens"),
         &[
             "Enabled",
             "FocusDistance",
@@ -326,7 +330,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
         ],
     ),
     (
-        "Water",
+        tr_key("Water"),
         &[
             "Enabled",
             "Water",
@@ -351,9 +355,12 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
             "Priority",
         ],
     ),
-    ("Graphics Volume", &["Enabled", "BlendDistance", "Priority"]),
     (
-        "Weather Volume",
+        tr_key("Graphics Volume"),
+        &["Enabled", "BlendDistance", "Priority"],
+    ),
+    (
+        tr_key("Weather Volume"),
         &[
             "Enabled",
             "Precipitation",
@@ -364,7 +371,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
         ],
     ),
     (
-        "Effect",
+        tr_key("Effect"),
         &[
             "Enabled",
             "Exposure",
@@ -375,7 +382,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
         ],
     ),
     (
-        "Post-processing",
+        tr_key("Post-processing"),
         &[
             "PostProcessingEnabled",
             "AutoExposure",
@@ -394,7 +401,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
         ],
     ),
     (
-        "Light",
+        tr_key("Light"),
         &[
             "Enabled",
             "Brightness",
@@ -408,9 +415,9 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
         ],
     ),
     // Where a light or emitter stands when it isn't in a part.
-    ("Placement", &["Position", "Orientation"]),
+    (tr_key("Placement"), &["Position", "Orientation"]),
     (
-        "Emitter",
+        tr_key("Emitter"),
         &[
             "Locked",
             "Enabled",
@@ -439,7 +446,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
         ],
     ),
     (
-        "Particles",
+        tr_key("Particles"),
         &[
             "Size",
             "SizeEnd",
@@ -465,7 +472,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
     // Only a VehicleSeat's panel uses it ([`only_for_vehicle_seats`]):
     // Torque and Speed are other classes' too.
     (
-        "Driving",
+        tr_key("Driving"),
         &[
             "VehiclePreset",
             "MaxSpeed",
@@ -489,7 +496,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 40] = [
         ],
     ),
     (
-        "Movement",
+        tr_key("Movement"),
         &[
             "MovementPreset",
             "Movement",
@@ -630,7 +637,7 @@ fn only_for_vehicle_seats(title: &str) -> bool {
 }
 
 /// The title of the section that holds rare settings.
-pub(super) const ADVANCED: &str = "Advanced";
+pub(super) const ADVANCED: &str = tr_key("Advanced");
 
 /// Whether `name` on a `class` is a rare setting, shown in the Advanced
 /// section instead of its group (the list Paul approved, 2026-11-10).

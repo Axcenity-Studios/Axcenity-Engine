@@ -703,6 +703,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "axcenity-cloud"
+version = "0.3.0-alpha.1"
+dependencies = [
+ "axcenity-repo",
+ "axcenity-workspace-hack",
+ "log",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "thiserror 2.0.21",
+ "ureq",
+]
+
+[[package]]
 name = "axcenity-collab"
 version = "0.3.0-alpha.1"
 dependencies = [
@@ -784,6 +798,7 @@ dependencies = [
  "axcenity-avatar",
  "axcenity-blocks",
  "axcenity-character",
+ "axcenity-cloud",
  "axcenity-collab",
  "axcenity-convert",
  "axcenity-cook",

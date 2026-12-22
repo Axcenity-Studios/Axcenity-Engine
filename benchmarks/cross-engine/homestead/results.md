@@ -8,6 +8,7 @@ Measured 2026-11-25 on the owner's desktop: Ryzen 9 9950X3D, Radeon RX 9070 XT (
 
 ## In short
 
+- **2026-12-22, four engines** (Godot 4.8 joins): at 2560 × 1440 Axcenity is level with or ahead of Unity in the porch, truck and windmill views and 1.07 to 1.21 times behind it in the others, ahead of Unreal in every still view, and 1.26 to 1.51 times behind Godot, which draws no clouds ("Four engines, 2026-12-22" below).
 - **Unity HDRP draws this scene 1.2 to 1.7 times faster at 1920 × 1080 and 1.0 to 1.7 times faster at 2560 × 1405.** Five of the six views are between 1.3 and 1.7; the one with little sky in it (the porch) is 1.16 and 1.01.
 - **Since then (2026-11-26) the clouds are done**: 0.04 to 0.30 ms with the same picture, and the gap is 1.1 to 1.4 times at 1920 × 1080 and 0.84 to 1.3 times at 2560 × 1405 ("After step 1" below). The rest of this section is as measured on 2026-11-25.
 - **Then the scene pass (2026-11-26, later the same day)**: it lit most solid pixels before testing their depth. With the depth test first and the same picture, pixel for pixel, the six views are 186 to 246 frames a second at 1920 × 1080, 1.02 to 1.29 times behind Unity ("The plants' scene pass, profiled" below).
@@ -21,6 +22,159 @@ Measured 2026-11-25 on the owner's desktop: Ryzen 9 9950X3D, Radeon RX 9070 XT (
 - **2026-11-28, Unreal Engine 5.9 joins** (the same dump, the same rules, timed the same way): at 1920 × 1080 Unreal is 0.71 to 1.03 times Axcenity's frame rate (170 to 195 frames a second, Axcenity 185 to 241, Unity 227 to 258); at 2560 × 1405 it is 0.79 to 1.27 times (161 to 183, in a window GNOME left at 2560 × 1440), ahead of both in the hero and mailbox views and the tour. Its frame barely grows with the window (5.1 → 5.6 ms in the hero view, Axcenity's 5.2 → 6.8), and it uses 1.1 to 1.5 cores and 2.3 to 2.5 GB of video memory ("Unreal Engine 5 beside the two" below).
 - **2026-11-29, every engine at its full size** (benchmark requests R1 to R3): the Unreal port above rendered below the window's size. Unreal 5.9's `r.ScreenPercentage.Default.Desktop.Mode` defaults to scaling by the display's rows (100% at 720, about 75% at 1080, 62% at 1440 and 50% at 2160), so every Unreal number at 1080p, 1405p and 1440p before this date is of a smaller picture. With the port set to 100% (now its `DefaultEngine.ini`) and every engine's picture exactly the asked size, Axcenity is ahead of Unreal in every view at every size, ahead of Unity at 3840 × 2160 and in the lighter 1440p views, and behind Unity in the hero, mailbox and crane views at 1440p (Unity 1.11 to 1.15 times faster) and everywhere at 720p, where its frame's thread limits it ("Every engine at its full size" below).
 - **The pictures are close** (`~/Projects/Unity Projects/Desert Homestead HDRP/Comparison/all-views.jpg`; with Unreal, `~/Projects/Unreal Projects/Desert Homestead UE/Comparison/all-views.jpg`): the same framing, plants, terrain paint and lighting direction in all six views. What differs is listed under "Appearance".
+
+## Four engines, 2026-12-22
+
+Axcenity, Unity HDRP, Unreal Engine 5.9 and Godot 4.8 on the same machine, the same day, the same scene: the 2026-12-22 dump of Desert Homestead (`Dump-2026-12-22`, with the owner's pier and pot fixes of 2026-12-21; 116,051 drawn items, 65,494 placed instances), the six still views and the 61-second tour, three runs of each, the engines taking turns, pinned to CPUs 0-7 and 16-23, vsync off. Each engine drew on its own headless mutter with a virtual monitor sized so its picture was exactly the asked size (`run.py --mutter`); every run's picture was 1920 × 1080 or 2560 × 1440 exactly. Pictures of the six views in the four engines: `~/Projects/Axcenity Projects/_compare-2026-12-22/stills/` (2560 × 1440) and `stills-1920x1080/`, a 2 × 2 grid a view.
+
+- **Machine**: Ryzen 9 9950X3D (CPU governor `performance`), Radeon RX 9070 XT (RADV, Mesa 26.3.2, the card's power level `auto`: 3.1 GHz under load), 60 GB, Fedora 45, kernel 7.3.9, GNOME 51.2. Nothing else ran but an idle virtual machine (qemu, under 1% of a core).
+- **Axcenity**: `target/release/axcenity-player` from main fad0bd3a4 (PR 979) on the branch with this harness, `benchmarks/features/owner-ultra.json`, cooked project copies.
+- **Unity**: 6000.6.10f1, HDRP 17.6, Vulkan, release Mono player (no IL2CPP Linux module installed), GPU Resident Drawer with GPU occlusion culling.
+- **Unreal**: 5.9.0 preview 2 (CL 60738873), Linux Shipping package, deferred, Lumen off, screen-space reflections, cascaded shadow maps, TAA, 100% screen percentage.
+- **Godot**: 4.8-stable (official), Forward+ on Vulkan, release export template, mailbox present mode (uncapped; Godot's Wayland window here has no vsync-off mode), no volumetric clouds (Godot has none). The port is new ([README.md](README.md), "The Godot 4 port").
+- Every engine's GPU was 93 to 100% busy: these are GPU-limited numbers.
+
+**What each engine draws differs** (README.md): Godot draws no clouds (its saving), none of the ports sways the plants or draws the engine's sun rays, dust or water, and each draws its own sky, fog and shading. Godot's lead below is partly that it draws less: no cloud pass at all, against 0.04 to 0.36 ms for the engine's clouds at 1080p.
+
+### Frame rate, 1920 × 1080
+
+Frames a second, the median run of three (1% low in brackets); "÷ Axcenity" above 1 means faster than Axcenity.
+
+| View | Axcenity FPS (1% low) | Unity FPS (1% low) | Unreal FPS (1% low) | Godot FPS (1% low) | Unity ÷ Axcenity | Unreal ÷ Axcenity | Godot ÷ Axcenity | Axcenity runs | Unity runs | Unreal runs | Godot runs | Drawn at |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| hero | 190.4 (166) | 249.7 (222) | 167.2 (149) | 298.0 (220) | 1.31× | 0.88× | 1.56× | 181–192 | 249–250 | 164–169 | 297–304 | 1920×1080 |
+| mailbox | 191.8 (154) | 249.0 (228) | 177.0 (158) | 300.2 (277) | 1.30× | 0.92× | 1.57× | 192–195 | 248–249 | 176–178 | 300–302 | 1920×1080 |
+| porch | 210.4 (149) | 248.8 (234) | 186.9 (163) | 303.9 (294) | 1.18× | 0.89× | 1.44× | 209–211 | 248–250 | 186–189 | 302–305 | 1920×1080 |
+| truck | 194.1 (115) | 240.5 (233) | 159.8 (143) | 314.0 (301) | 1.24× | 0.82× | 1.62× | 194–196 | 238–242 | 160–161 | 312–315 | 1920×1080 |
+| windmill | 224.0 (172) | 266.8 (252) | 147.3 (131) | 385.7 (373) | 1.19× | 0.66× | 1.72× | 223–231 | 258–267 | 146–149 | 369–388 | 1920×1080 |
+| crane | 182.0 (150) | 260.2 (247) | 164.4 (147) | 267.2 (258) | 1.43× | 0.90× | 1.47× | 177–183 | 252–262 | 160–165 | 267–268 | 1920×1080 |
+| tour | 168.9 (84) | 220.5 (27) | 169.6 (138) | 298.2 (104) | 1.31× | 1.00× | 1.77× | 169–170 | 216–229 | 169–170 | 286–300 | 1920×1080 |
+
+### Frame rate, 2560 × 1440
+
+| View | Axcenity FPS (1% low) | Unity FPS (1% low) | Unreal FPS (1% low) | Godot FPS (1% low) | Unity ÷ Axcenity | Unreal ÷ Axcenity | Godot ÷ Axcenity | Axcenity runs | Unity runs | Unreal runs | Godot runs | Drawn at |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| hero | 147.4 (129) | 161.6 (155) | 135.6 (123) | 214.5 (211) | 1.10× | 0.92× | 1.45× | 147–147 | 160–162 | 135–136 | 214–215 | 2560×1440 |
+| mailbox | 150.0 (133) | 161.1 (148) | 146.1 (128) | 210.4 (204) | 1.07× | 0.97× | 1.40× | 150–150 | 160–162 | 146–146 | 210–211 | 2560×1440 |
+| porch | 169.9 (140) | 165.2 (157) | 152.7 (138) | 214.4 (208) | 0.97× | 0.90× | 1.26× | 169–171 | 165–166 | 152–153 | 214–215 | 2560×1440 |
+| truck | 159.7 (114) | 159.8 (145) | 130.9 (120) | 227.4 (224) | 1.00× | 0.82× | 1.42× | 160–160 | 158–160 | 131–131 | 227–227 | 2560×1440 |
+| windmill | 200.6 (150) | 174.4 (168) | 123.6 (113) | 289.0 (284) | 0.87× | 0.62× | 1.44× | 200–201 | 174–175 | 123–124 | 289–289 | 2560×1440 |
+| crane | 138.6 (124) | 168.2 (162) | 129.2 (119) | 189.6 (187) | 1.21× | 0.93× | 1.37× | 138–139 | 168–168 | 129–129 | 189–190 | 2560×1440 |
+| tour | 141.3 (84) | 153.6 (28) | 136.6 (114) | 213.9 (92) | 1.09× | 0.97× | 1.51× | 140–141 | 147–154 | 136–137 | 213–214 | 2560×1440 |
+
+### The tour, shot by shot
+
+1920 × 1080 (leaving out the first second and the half second after each cut):
+
+| Shot | Axcenity | Unity | Unreal | Godot | Unity ÷ Axcenity | Unreal ÷ Axcenity | Godot ÷ Axcenity |
+|---|---|---|---|---|---|---|---|
+| hero | 176.5 (140) | 247.3 (230) | 167.5 (149) | 294.6 (271) | 1.40× | 0.95× | 1.67× |
+| mailbox | 165.5 (154) | 222.7 (140) | 170.4 (152) | 284.8 (273) | 1.35× | 1.03× | 1.72× |
+| porch | 153.5 (83) | 228.1 (137) | 177.5 (157) | 288.5 (273) | 1.49× | 1.16× | 1.88× |
+| truck | 155.0 (93) | 230.1 (202) | 159.4 (142) | 288.0 (219) | 1.49× | 1.03× | 1.86× |
+| windmill | 213.2 (141) | 282.7 (176) | 186.8 (137) | 435.4 (300) | 1.33× | 0.88× | 2.04× |
+| crane | 169.5 (144) | 253.4 (163) | 161.8 (145) | 283.6 (257) | 1.50× | 0.96× | 1.67× |
+
+2560 × 1440:
+
+| Shot | Axcenity | Unity | Unreal | Godot | Unity ÷ Axcenity | Unreal ÷ Axcenity | Godot ÷ Axcenity |
+|---|---|---|---|---|---|---|---|
+| hero | 141.2 (128) | 160.3 (155) | 135.1 (122) | 210.3 (196) | 1.14× | 0.96× | 1.49× |
+| mailbox | 121.8 (113) | 151.7 (145) | 135.0 (122) | 197.3 (188) | 1.25× | 1.11× | 1.62× |
+| porch | 140.8 (80) | 159.0 (152) | 146.7 (132) | 202.4 (194) | 1.13× | 1.04× | 1.44× |
+| truck | 133.3 (93) | 152.3 (143) | 130.1 (118) | 209.6 (199) | 1.14× | 0.98× | 1.57× |
+| windmill | 195.9 (141) | 183.0 (148) | 146.8 (112) | 313.9 (224) | 0.93× | 0.75× | 1.60× |
+| crane | 135.6 (122) | 165.6 (148) | 129.6 (119) | 202.3 (180) | 1.22× | 0.96× | 1.49× |
+
+### Time, memory and work, 1920 × 1080
+
+| View | Engine | Frame ms | GPU ms | CPU ms (frame thread; Unity main + render; Unreal game + render + RHI; Godot render) | GPU load | GPU W | CPU cores used | Process VRAM MB | Process RAM MB | Triangles | Draw calls |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| hero | Axcenity | 5.25 | 5.11 | 4.34 | 100% | 297 | 2.4 | 2718 | 2932 | 9.0 M | 3208 |
+| hero | Unity HDRP | 4.00 | 3.92 | 1.60 + 2.43 | 100% | 232 | 6.1 | 3849 | 1591 | 7.1 M | 15929 |
+| hero | Unreal | 5.98 | 5.72 | 0.14 + 0.76 + 2.71 | 100% | 300 | 1.3 | 2459 | 1093 |  |  |
+| hero | Godot | 3.36 | 3.28 | 1.30 | 100% | 302 | 1.5 | 1884 | 1595 | 6.5 M | 3910 |
+| mailbox | Axcenity | 5.21 | 5.07 | 4.07 | 100% | 296 | 2.3 | 2694 | 2935 | 7.9 M | 2873 |
+| mailbox | Unity HDRP | 4.02 | 3.94 | 1.56 + 2.53 | 100% | 281 | 5.3 | 3845 | 1579 | 6.1 M | 12927 |
+| mailbox | Unreal | 5.65 | 5.39 | 0.14 + 0.75 + 2.63 | 100% | 266 | 1.4 | 2465 | 1097 |  |  |
+| mailbox | Godot | 3.33 | 3.27 | 1.20 | 100% | 303 | 1.5 | 1884 | 1593 | 6.3 M | 3585 |
+| porch | Axcenity | 4.75 | 4.53 | 4.36 | 98% | 286 | 2.6 | 2685 | 3008 | 8.5 M | 2922 |
+| porch | Unity HDRP | 4.02 | 3.93 | 1.62 + 2.46 | 100% | 260 | 6.1 | 3847 | 1589 | 6.5 M | 15908 |
+| porch | Unreal | 5.35 | 5.09 | 0.14 + 0.74 + 2.33 | 100% | 281 | 1.4 | 2460 | 1088 |  |  |
+| porch | Godot | 3.29 | 3.24 | 1.22 | 100% | 303 | 1.5 | 1884 | 1592 | 6.5 M | 3779 |
+| truck | Axcenity | 5.15 | 4.91 | 4.61 | 98% | 286 | 2.6 | 2736 | 2945 | 9.0 M | 3232 |
+| truck | Unity HDRP | 4.16 | 4.08 | 1.68 + 2.54 | 100% | 259 | 6.4 | 3852 | 1593 | 6.6 M | 17755 |
+| truck | Unreal | 6.26 | 6.01 | 0.14 + 0.78 + 2.79 | 100% | 288 | 1.3 | 2459 | 1117 |  |  |
+| truck | Godot | 3.18 | 3.14 | 1.37 | 100% | 302 | 1.6 | 1884 | 1592 | 6.8 M | 4222 |
+| windmill | Axcenity | 4.46 | 4.05 | 4.26 | 97% | 292 | 2.8 | 2699 | 2939 | 7.5 M | 2415 |
+| windmill | Unity HDRP | 3.75 | 3.66 | 1.66 + 2.18 | 100% | 264 | 7.1 | 3850 | 1576 | 4.9 M | 17568 |
+| windmill | Unreal | 6.79 | 6.50 | 0.14 + 0.79 + 3.71 | 100% | 284 | 1.1 | 2457 | 1101 |  |  |
+| windmill | Godot | 2.59 | 2.55 | 1.17 | 100% | 300 | 1.7 | 1886 | 1592 | 5.2 M | 3480 |
+| crane | Axcenity | 5.50 | 5.34 | 4.81 | 99% | 296 | 2.6 | 2726 | 2968 | 9.4 M | 3591 |
+| crane | Unity HDRP | 3.84 | 3.77 | 1.62 + 2.26 | 100% | 270 | 6.7 | 3852 | 1589 | 6.4 M | 17123 |
+| crane | Unreal | 6.08 | 5.86 | 0.14 + 0.78 + 2.66 | 100% | 302 | 1.3 | 2458 | 1096 |  |  |
+| crane | Godot | 3.74 | 3.68 | 1.44 | 100% | 304 | 1.4 | 1884 | 1593 | 6.7 M | 4326 |
+| tour | Axcenity | 5.92 | 5.33 | 5.42 | 93% | 263 | 2.4 | 3083 | 2988 | 8.4 M | 3103 |
+| tour | Unity HDRP | 4.54 | 4.17 | 1.95 + 2.62 | 94% | 231 | 5.5 | 3876 | 1639 | 6.2 M | 15607 |
+| tour | Unreal | 5.90 | 5.67 | 0.15 + 0.81 + 2.81 | 100% | 287 | 1.4 | 2465 | 1084 |  |  |
+| tour | Godot | 3.35 | 3.24 | 1.26 | 98% | 295 | 1.5 | 1884 | 1596 | 6.1 M | 3678 |
+
+### Time, memory and work, 2560 × 1440
+
+| View | Engine | Frame ms | GPU ms | CPU ms (frame thread; Unity main + render; Unreal game + render + RHI; Godot render) | GPU load | GPU W | CPU cores used | Process VRAM MB | Process RAM MB | Triangles | Draw calls |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| hero | Axcenity | 6.78 | 6.63 | 4.34 | 100% | 299 | 1.9 | 3002 | 2948 | 9.0 M | 3208 |
+| hero | Unity HDRP | 6.19 | 6.10 | 1.77 + 4.41 | 100% | 297 | 4.3 | 4288 | 1582 | 7.1 M | 15925 |
+| hero | Unreal | 7.37 | 7.12 | 0.14 + 0.80 + 3.68 | 100% | 303 | 1.1 | 2740 | 1078 |  |  |
+| hero | Godot | 4.66 | 4.60 | 1.33 | 100% | 304 | 1.1 | 2166 | 1592 | 6.5 M | 3910 |
+| mailbox | Axcenity | 6.67 | 6.54 | 4.23 | 100% | 303 | 1.8 | 2972 | 2981 | 7.9 M | 2873 |
+| mailbox | Unity HDRP | 6.21 | 6.10 | 1.71 + 4.55 | 100% | 297 | 3.7 | 4286 | 1578 | 6.1 M | 12927 |
+| mailbox | Unreal | 6.84 | 6.60 | 0.14 + 0.76 + 3.53 | 100% | 303 | 1.2 | 2741 | 1079 |  |  |
+| mailbox | Godot | 4.75 | 4.69 | 1.22 | 100% | 304 | 1.0 | 2166 | 1593 | 6.3 M | 3585 |
+| porch | Axcenity | 5.88 | 5.73 | 4.40 | 100% | 298 | 2.2 | 2962 | 3025 | 8.5 M | 2922 |
+| porch | Unity HDRP | 6.05 | 5.95 | 1.75 + 4.34 | 100% | 279 | 4.3 | 4287 | 1581 | 6.5 M | 15907 |
+| porch | Unreal | 6.55 | 6.30 | 0.14 + 0.78 + 3.14 | 100% | 289 | 1.2 | 2742 | 1109 |  |  |
+| porch | Godot | 4.66 | 4.58 | 1.24 | 100% | 303 | 1.1 | 2166 | 1594 | 6.5 M | 3779 |
+| truck | Axcenity | 6.26 | 6.12 | 4.64 | 100% | 296 | 2.1 | 3018 | 2996 | 9.0 M | 3232 |
+| truck | Unity HDRP | 6.26 | 6.17 | 1.84 + 4.42 | 100% | 284 | 4.5 | 4294 | 1594 | 6.6 M | 17752 |
+| truck | Unreal | 7.64 | 7.40 | 0.14 + 0.82 + 3.72 | 100% | 301 | 1.1 | 2741 | 1084 |  |  |
+| truck | Godot | 4.40 | 4.34 | 1.40 | 100% | 304 | 1.2 | 2166 | 1592 | 6.8 M | 4222 |
+| windmill | Axcenity | 4.99 | 4.84 | 4.25 | 100% | 295 | 2.5 | 2939 | 2969 | 7.5 M | 2415 |
+| windmill | Unity HDRP | 5.74 | 5.65 | 1.80 + 4.03 | 100% | 283 | 4.8 | 4293 | 1570 | 4.9 M | 17566 |
+| windmill | Unreal | 8.09 | 7.86 | 0.14 + 0.80 + 5.00 | 100% | 303 | 0.9 | 2740 | 1096 |  |  |
+| windmill | Godot | 3.46 | 3.40 | 1.21 | 100% | 304 | 1.4 | 2166 | 1590 | 5.2 M | 3480 |
+| crane | Axcenity | 7.21 | 7.08 | 4.91 | 100% | 303 | 2.0 | 3007 | 3023 | 9.4 M | 3591 |
+| crane | Unity HDRP | 5.95 | 5.86 | 1.77 + 4.17 | 100% | 290 | 4.6 | 4297 | 1587 | 6.4 M | 17117 |
+| crane | Unreal | 7.74 | 7.50 | 0.14 + 0.83 + 3.60 | 100% | 304 | 1.1 | 2746 | 1079 |  |  |
+| crane | Godot | 5.28 | 5.21 | 1.50 | 100% | 303 | 1.1 | 2166 | 1596 | 6.7 M | 4326 |
+| tour | Axcenity | 7.08 | 6.72 | 5.41 | 97% | 297 | 2.1 | 3369 | 3008 | 8.4 M | 3103 |
+| tour | Unity HDRP | 6.51 | 6.16 | 2.08 + 4.45 | 96% | 285 | 4.0 | 4330 | 1632 | 6.2 M | 15605 |
+| tour | Unreal | 7.32 | 7.07 | 0.15 + 0.84 + 3.88 | 100% | 303 | 1.1 | 2748 | 1098 |  |  |
+| tour | Godot | 4.67 | 4.56 | 1.30 | 99% | 301 | 1.1 | 2166 | 1596 | 6.1 M | 3678 |
+
+GPU times are each engine's own (Axcenity's timestamp queries, Unity's FrameTimingManager, Unreal's `RHIGetGPUFrameCycles`, Godot's `viewport_get_measured_render_time_gpu`); triangles and draw calls are each engine's own counts and don't compare across engines (Unreal's Shipping build counts none). Unity's tour 1% low (27 at 1080p, 28 at 1440p) is its stalls at the shot cuts.
+
+**Load**, median of the runs: Axcenity 1.45 s at 1080p and 1.34 s at 1440p from launch to the first frame (assets loaded); Unity 0.91 to 0.92 s and Godot 0.65 to 0.66 s to spawn the instances and place the camera (after the engine has started; not comparable with Axcenity's); Unreal 0.93 to 0.94 s from the process's start to the level's first frame.
+
+### Axcenity's GPU time by pass, 1920 × 1080
+
+| View | Shadows | Depth prepass | Ambient occlusion | Screen-space reflections | Volumetric fog | Clouds | Scene | Post-processing | UI | Camera reflection probe |
+|---|---|---|---|---|---|---|---|---|---|---|
+| hero | 1.15 | 0.59 | 0.13 | 0.06 | 0.39 | 0.29 | 2.26 | 0.17 | 0.01 | 0.06 |
+| mailbox | 1.26 | 0.55 | 0.16 | 0.06 | 0.40 | 0.13 | 2.25 | 0.17 | 0.01 | 0.06 |
+| porch | 1.49 | 0.55 | 0.21 | 0.05 | 0.41 | 0.04 | 1.53 | 0.17 | 0.01 | 0.06 |
+| truck | 1.32 | 0.56 | 0.15 | 0.06 | 0.35 | 0.23 | 1.97 | 0.17 | 0.01 | 0.06 |
+| windmill | 1.23 | 0.60 | 0.07 | 0.04 | 0.33 | 0.29 | 1.24 | 0.17 | 0.01 | 0.06 |
+| crane | 1.08 | 0.61 | 0.13 | 0.05 | 0.40 | 0.25 | 2.55 | 0.17 | 0.01 | 0.07 |
+| tour | 1.28 | 0.56 | 0.14 | 0.05 | 0.38 | 0.26 | 1.95 | 0.30 | 0.01 | 0.39 |
+
+### What follows
+
+- **At 1440p Axcenity is level with or ahead of Unity in three views** (porch 1.03×, truck 1.00×, windmill 1.15× Unity's rate) and behind it by 1.07 to 1.21 times in the others; at 1080p Unity is 1.18 to 1.43 times faster, where Axcenity's frame thread (4.1 to 4.8 ms) is close to its GPU time.
+- **Axcenity is ahead of Unreal** in every still view at both sizes (Unreal 0.62 to 0.97 times Axcenity's rate) and level in the tour (1.00× at 1080p, 0.97× at 1440p).
+- **Godot is the fastest of the four** (1.26 to 1.77 times Axcenity), on the least work: no clouds, simpler terrain and leaves, Godot's own lighter fog and SSAO.
+- **Axcenity uses fewer CPU cores than Unity** (1.8 to 2.8 against 3.7 to 7.1) and less video memory than Unity (2.7 to 3.4 GB against 3.8 to 4.3), more than Unreal (2.5 to 2.7) and Godot (1.9 to 2.2).
+- **Axcenity's 1% lows in the tour (84) are below Unreal's and Godot's**: frame-time spikes after the cuts, where new views load.
 
 ## Frame rate
 

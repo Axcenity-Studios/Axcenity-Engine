@@ -6,6 +6,7 @@
 //! last one clicked's value) only once `—` is clicked.
 
 use super::*;
+use axcenity_locale::tr;
 
 /// What the header calls `count` Instances: "3 Parts" when they're one
 /// class, otherwise "3 objects".
@@ -148,7 +149,7 @@ pub fn show_many(
             let mut filter: String = ui.data_mut(|d| d.get_temp(filter_id)).unwrap_or_default();
             let width = (ui.available_width() - crate::widgets::SEARCH_FIELD_MARGINS).max(60.0);
             crate::widgets::search_field(ui, &mut filter, "Filter properties", width)
-                .on_hover_text("Show only the properties whose names have this in them");
+                .on_hover_text(tr("Show only the properties whose names have this in them"));
             ui.data_mut(|d| d.insert_temp(filter_id, filter.clone()));
             let filter = filter.trim();
             let filtering = !filter.is_empty();
@@ -167,7 +168,7 @@ pub fn show_many(
                 let renamable = instances.iter().all(|(_, i)| can_rename_here(i));
                 if renamable && shows("Data", "Name") {
                     shown_any = true;
-                    section(ui, "Data", open, true, |ui| {
+                    section(ui, tr("Data"), open, true, |ui| {
                         described_name(ui, class, "Name");
                         let mixed = others.iter().any(|(_, i)| i.name() != primary.name());
                         let opened_id = ui.id().with("show mixed Name");
@@ -182,9 +183,9 @@ pub fn show_many(
                                             0.0,
                                         )),
                                     )
-                                    .on_hover_text(
+                                    .on_hover_text(tr(
                                         "Their names differ. Click to give them all one name.",
-                                    )
+                                    ))
                                     .clicked()
                                 {
                                     ui.data_mut(|d| d.insert_temp(opened_id, true));
@@ -233,9 +234,9 @@ pub fn show_many(
                                 Value::Bool(_) if mixed => {
                                     let mut on = false;
                                     ui.add(egui::Checkbox::new(&mut on, "").indeterminate(true))
-                                        .on_hover_text(
+                                        .on_hover_text(tr(
                                             "They differ. Click to turn it on for all of them.",
-                                        )
+                                        ))
                                         .clicked()
                                         .then_some(Edit::Property(name, Value::Bool(true)))
                                 }
@@ -246,9 +247,9 @@ pub fn show_many(
                                             ui.available_width().min(120.0),
                                             0.0,
                                         )))
-                                        .on_hover_text(
+                                        .on_hover_text(tr(
                                             "They differ. Click to set one value for all of them.",
-                                        )
+                                        ))
                                         .clicked()
                                     {
                                         ui.data_mut(|d| d.insert_temp(opened_id, true));
@@ -260,7 +261,7 @@ pub fn show_many(
                                         Edit::Property(name, Value::PhysicalProperties(custom))
                                     })
                                 }
-                                value => value_control(ui, primary.class(), name, value, assets),
+                                value => math_control(ui, primary.class(), name, value, assets),
                             })
                             .inner;
                         if made.is_some() {
@@ -297,7 +298,7 @@ pub fn show_many(
                 }
                 if !advanced.is_empty() {
                     shown_any = true;
-                    section_titled(ui, ADVANCED, ADVANCED, false, open, |ui| {
+                    section_titled(ui, ADVANCED, tr(ADVANCED), false, open, |ui| {
                         for (name, value, mixed) in advanced {
                             row(ui, name, value, mixed);
                         }
@@ -308,12 +309,62 @@ pub fn show_many(
                     if filtering {
                         ui.weak(format!("No properties they all have match \"{filter}\"."));
                     } else {
-                        ui.weak("They have no properties in common.");
+                        ui.weak(tr("They have no properties in common."));
                     }
                 }
             });
         });
     edit
+}
+
+/// [`value_control`] for one of several selected: a number or vector box
+/// becomes an [`Edit::Adjust`] (see [`per_axis`]).
+fn math_control(
+    ui: &mut egui::Ui,
+    class: ClassName,
+    name: &'static str,
+    value: Value,
+    assets: &Assets,
+) -> Option<Edit> {
+    let before = value.clone();
+    take_typed(ui);
+    let made = value_control(ui, class, name, value, assets);
+    let typed = take_typed(ui);
+    made.map(|made| per_axis(&before, made, typed))
+}
+
+/// With several selected, a number or vector box changes only the axis it
+/// was dragged or typed in, and typed math such as `+=5` changes each
+/// one's own value (an [`Edit::Adjust`]). `before` is the value the boxes
+/// showed (the last clicked one's); other edits are kept as they are.
+fn per_axis(before: &Value, made: Edit, typed: [Option<Change>; 3]) -> Edit {
+    let &Edit::Property(name, ref after) = &made else {
+        return made;
+    };
+    let axes_of = |value: &Value| match *value {
+        Value::Number(n) => Some([n, 0.0, 0.0]),
+        Value::Vector2(v) => Some([f64::from(v.x), f64::from(v.y), 0.0]),
+        Value::Vector3(v) => Some([f64::from(v.x), f64::from(v.y), f64::from(v.z)]),
+        _ => None,
+    };
+    let (Some(old), Some(new)) = (axes_of(before), axes_of(after)) else {
+        return made;
+    };
+    if std::mem::discriminant(before) != std::mem::discriminant(after) {
+        return made;
+    }
+    let axes = std::array::from_fn(|axis| {
+        typed[axis].or_else(|| (old[axis] != new[axis]).then_some(Change::Set(new[axis])))
+    });
+    let range = match (name, after) {
+        ("Size", Value::Vector3(_)) => (f64::from(MIN_SIZE), f64::INFINITY),
+        (name, Value::Number(_)) => number_limits(name)
+            .map_or((f64::NEG_INFINITY, f64::INFINITY), |(_, range)| {
+                (*range.start(), *range.end())
+            }),
+        _ => (f64::NEG_INFINITY, f64::INFINITY),
+    };
+    Edit::Adjust { name, axes, range }
 }
 
 /// The properties [`show_many`] shows for `ids`, unfiltered, with whether

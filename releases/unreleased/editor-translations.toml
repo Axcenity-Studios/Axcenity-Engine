@@ -1,7 +1,7 @@
 category = "feature"
 subsystem = "editor"
 title = "The editor speaks eleven more languages"
-details = "Settings > Appearance > Language shows the editor in Simplified Chinese, Russian, Spanish, Brazilian Portuguese, German, Japanese, French, Korean, Polish, Turkish or Italian. At first it matches your computer's language. This first version translates the menus, the ribbon, the start screen, the Welcome page and Settings; panels not translated yet stay in English. Chinese, Japanese and Korean use a font already on your computer, so the download doesn't grow; if none is installed the editor stays in English and says which font to add."
+details = "Settings > Appearance > Language shows the editor in Simplified Chinese, Russian, Spanish, Brazilian Portuguese, German, Japanese, French, Korean, Polish, Turkish or Italian. At first it matches your computer's language. It translates the menus, the ribbon, the start screen, the Welcome page, Settings, the Explorer, Properties and Output; the studios stay in English for now. Chinese, Japanese and Korean use a font already on your computer, so the download doesn't grow; if none is installed the editor stays in English and says which font to add."
 features = ["editor.translations"]
 fixes = []
 introduces_issues = []

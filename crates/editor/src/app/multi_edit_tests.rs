@@ -218,3 +218,173 @@ fn snapshot_of_several_selected() {
         |ui| draw(&mut app, ui),
     );
 }
+
+/// Two Parts in the Workspace at different places, both selected (the
+/// second clicked last).
+fn two_apart() -> (EditorApp, [InstanceId; 2]) {
+    let mut app = EditorApp::new(Some(&example("part")));
+    let workspace = app.world.workspace();
+    let parts = [(0.0, 1.0, 2.0), (12.5, 3.0, 7.0)].map(|(x, y, z)| {
+        let part = app.world.create(ClassName::Part).unwrap();
+        app.world.set_parent(part, Some(workspace)).unwrap();
+        app.world
+            .set_property(part, "Position", super::tests::vector(x, y, z))
+            .unwrap();
+        part
+    });
+    app.selection = parts.to_vec();
+    app.selected = Some(parts[1]);
+    (app, parts)
+}
+
+#[test]
+fn typed_math_changes_each_selected_ones_own_value_one_axis_at_a_time() {
+    use axcenity_editor_tools::edit::Change;
+    let (mut app, parts) = two_apart();
+    let vector = super::tests::vector;
+    let unbounded = (f64::NEG_INFINITY, f64::INFINITY);
+    // X += 5: each moves 5 from where it is; Y and Z stay their own.
+    app.apply_many(
+        &parts,
+        Edit::Adjust {
+            name: "Position",
+            axes: [Some(Change::Add(5.0)), None, None],
+            range: unbounded,
+        },
+    );
+    assert_eq!(value(&app, parts[0], "Position"), vector(5.0, 1.0, 2.0));
+    assert_eq!(value(&app, parts[1], "Position"), vector(17.5, 3.0, 7.0));
+    assert_eq!(app.history.undo_label(), Some("Change Position of 2 Parts"));
+    app.history.seal();
+    // A value typed into Y sets only Y.
+    app.apply_many(
+        &parts,
+        Edit::Adjust {
+            name: "Position",
+            axes: [None, Some(Change::Set(4.0)), None],
+            range: unbounded,
+        },
+    );
+    assert_eq!(value(&app, parts[0], "Position"), vector(5.0, 4.0, 2.0));
+    assert_eq!(value(&app, parts[1], "Position"), vector(17.5, 4.0, 7.0));
+    app.history.seal();
+    app.undo();
+    app.undo();
+    assert_eq!(value(&app, parts[0], "Position"), vector(0.0, 1.0, 2.0));
+    assert_eq!(value(&app, parts[1], "Position"), vector(12.5, 3.0, 7.0));
+
+    // Kept within the box's range: Size stops at its smallest, Transparency
+    // at 1.
+    app.apply_many(
+        &parts,
+        Edit::Adjust {
+            name: "Size",
+            axes: [Some(Change::Multiply(0.0)), None, None],
+            range: (f64::from(crate::properties::MIN_SIZE), f64::INFINITY),
+        },
+    );
+    let Value::Vector3(size) = value(&app, parts[0], "Size") else {
+        panic!("a Size");
+    };
+    assert_eq!(size.x, crate::properties::MIN_SIZE);
+    app.apply_many(
+        &parts,
+        Edit::Adjust {
+            name: "Transparency",
+            axes: [Some(Change::Add(5.0)), None, None],
+            range: (0.0, 1.0),
+        },
+    );
+    assert_eq!(value(&app, parts[1], "Transparency"), Value::Number(1.0));
+}
+
+/// Draws Properties with `events` and returns what it drew.
+fn properties_frame(
+    app: &mut EditorApp,
+    ctx: &egui::Context,
+    events: Vec<egui::Event>,
+) -> egui::FullOutput {
+    let input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(320.0, 2400.0),
+        )),
+        events,
+        ..Default::default()
+    };
+    crate::theme::run(ctx, input, |ui| {
+        egui::CentralPanel::default().show(ui, |ui| app.properties_pane(ui));
+    })
+}
+
+/// The middle of the first drawn widget that `pick` accepts.
+fn widget_at(
+    output: &egui::FullOutput,
+    ppp: f32,
+    pick: impl Fn(&egui::accesskit::Node) -> bool,
+) -> Option<egui::Pos2> {
+    let update = output.platform_output.accesskit_update.as_ref()?;
+    let (_, node) = update.nodes.iter().find(|(_, node)| pick(node))?;
+    let bounds = node.bounds()?;
+    Some(egui::pos2(
+        ((bounds.x0 + bounds.x1) * 0.5) as f32 / ppp,
+        ((bounds.y0 + bounds.y1) * 0.5) as f32 / ppp,
+    ))
+}
+
+fn click_frames(at: egui::Pos2) -> [Vec<egui::Event>; 4] {
+    let press = |pressed| egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    [
+        vec![egui::Event::PointerMoved(at)],
+        vec![press(true)],
+        vec![press(false)],
+        Vec::new(),
+    ]
+}
+
+fn key(key: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
+    egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    }
+}
+
+#[test]
+fn typing_plus_equals_into_x_moves_each_selected_part_from_its_own_place() {
+    let (mut app, parts) = two_apart();
+    let ctx = theme::test_context();
+    ctx.enable_accesskit();
+    let ppp = ctx.pixels_per_point();
+    let mut output = properties_frame(&mut app, &ctx, Vec::new());
+    // Position differs, so it's a — until clicked.
+    let dash = widget_at(&output, ppp, |node| node.label() == Some("—")).expect("a —");
+    for events in click_frames(dash) {
+        output = properties_frame(&mut app, &ctx, events);
+    }
+    // The X box shows the last clicked one's 12.5.
+    let x_box = widget_at(&output, ppp, |node| {
+        node.role() == egui::accesskit::Role::SpinButton && node.numeric_value() == Some(12.5)
+    })
+    .expect("Position's X box");
+    for events in click_frames(x_box).into_iter().chain([
+        vec![key(egui::Key::A, egui::Modifiers::COMMAND)],
+        vec![egui::Event::Text("+=5".into())],
+        vec![key(egui::Key::Enter, egui::Modifiers::NONE)],
+        Vec::new(),
+        Vec::new(),
+    ]) {
+        properties_frame(&mut app, &ctx, events);
+    }
+    let vector = super::tests::vector;
+    assert_eq!(value(&app, parts[0], "Position"), vector(5.0, 1.0, 2.0));
+    assert_eq!(value(&app, parts[1], "Position"), vector(17.5, 3.0, 7.0));
+    assert_eq!(app.history.undo_label(), Some("Change Position of 2 Parts"));
+}
