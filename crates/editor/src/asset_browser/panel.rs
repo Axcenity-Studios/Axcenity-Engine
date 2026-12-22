@@ -4,6 +4,7 @@
 //! in `asset_browser.rs`.
 
 use super::*;
+use axcenity_locale::{tr, tr_args};
 
 impl AssetBrowser {
     /// Draws the panel. `can_edit` is false during Play, and `can_save` is
@@ -40,7 +41,7 @@ impl AssetBrowser {
                     }
                     self.refresh_button(ui);
                     self.tile_size_control(ui);
-                    widgets::search_field(ui, &mut self.search, "Search assets", 170.0);
+                    widgets::search_field(ui, &mut self.search, tr("Search assets"), 170.0);
                 });
             });
         } else {
@@ -60,7 +61,7 @@ impl AssetBrowser {
                         - widgets::SEARCH_FIELD_MARGINS
                         - TILE_SIZE_CONTROL
                 };
-                widgets::search_field(ui, &mut self.search, "Search assets", search_width);
+                widgets::search_field(ui, &mut self.search, tr("Search assets"), search_width);
                 self.tile_size_control(ui);
                 self.refresh_button(ui);
                 if buttons_beside {
@@ -189,7 +190,7 @@ impl AssetBrowser {
                     .add(widgets::button(
                         widgets::Role::Ghost,
                         Some(icons::ARROW_LEFT),
-                        "All",
+                        tr("All"),
                         &palette,
                     ))
                     .clicked()
@@ -240,9 +241,10 @@ impl AssetBrowser {
                         };
                         let resp = ui
                             .add(widgets::button(role, Some(icon), label, &palette))
-                            .on_hover_text(format!(
+                            .on_hover_text(tr_args(
                                 "Open folder `{dir}` (or drop an asset here to move it). \
-                                 Right-click to add it to Favorites or hide it."
+                                 Right-click to add it to Favorites or hide it.",
+                                &[("dir", &dir)],
                             ));
                         if resp.clicked() {
                             self.open_custom_folder = Some(dir.clone());
@@ -284,26 +286,33 @@ impl AssetBrowser {
             .show(ui, |ui| {
                 if shown.is_empty() {
                     let (title, sentence) = if in_folder {
-                        ("Empty folder", "Nothing of this kind in this folder.")
+                        (
+                            tr("Empty folder"),
+                            tr("Nothing of this kind in this folder."),
+                        )
                     } else if search.is_empty() && self.source_filter.is_some() {
                         (
-                            "Nothing from here",
-                            "No asset of this kind came from this source. Pick All sources \
+                            tr("Nothing from here"),
+                            tr(
+                                "No asset of this kind came from this source. Pick All sources \
                              in the Source menu to see the rest.",
+                            ),
                         )
                     } else if search.is_empty() && self.category == Category::Global {
                         (
-                            "No global assets",
-                            "Right-click an asset and tick Global asset to use it in every \
+                            tr("No global assets"),
+                            tr(
+                                "Right-click an asset and tick Global asset to use it in every \
                              project.",
+                            ),
                         )
                     } else if search.is_empty() {
                         (
-                            "No assets yet",
-                            "Import files, or copy them into the project's assets folder.",
+                            tr("No assets yet"),
+                            tr("Import files, or copy them into the project's assets folder."),
                         )
                     } else {
-                        ("No matches", "No asset's path has that in it.")
+                        (tr("No matches"), tr("No asset's path has that in it."))
                     };
                     let icon = if search.is_empty() {
                         icons::FOLDER_DASHED
@@ -394,9 +403,9 @@ impl AssetBrowser {
                 (TileSize::Large, None, "L"),
             ],
             &[
-                "Small tiles: more at once",
-                "Medium tiles",
-                "Large tiles: see models' detail, as tiles even in a narrow column",
+                tr("Small tiles: more at once"),
+                tr("Medium tiles"),
+                tr("Large tiles: see models' detail, as tiles even in a narrow column"),
             ],
         );
     }
@@ -438,7 +447,10 @@ impl AssetBrowser {
                 if files.is_empty() {
                     return Some(BrowserAction::Notice {
                         error: true,
-                        text: format!("Could not delete {name}: its files aren't there."),
+                        text: tr_args(
+                            "Could not delete {name}: its files aren't there.",
+                            &[("name", &name)],
+                        ),
                     });
                 }
                 self.dialog = Some(AssetDialog::Delete {
@@ -513,15 +525,20 @@ impl AssetBrowser {
         let response = ui
             .add_enabled(
                 self.library.is_some() && self.folder.is_some(),
-                egui::Checkbox::new(&mut global, theme::with_icon(icons::GLOBE, "Global asset")),
+                egui::Checkbox::new(
+                    &mut global,
+                    theme::with_icon(icons::GLOBE, tr("Global asset")),
+                ),
             )
             .on_hover_text(if global {
-                "Untick to take it out of global assets. Projects that used it keep their copy."
+                tr("Untick to take it out of global assets. Projects that used it keep their copy.")
             } else {
-                "Tick to use it in every project. It's copied into a project the first time \
-                 it's used there."
+                tr(
+                    "Tick to use it in every project. It's copied into a project the first time \
+                 it's used there.",
+                )
             })
-            .on_disabled_hover_text("There's no folder for global assets on this computer.");
+            .on_disabled_hover_text(tr("There's no folder for global assets on this computer."));
         if response.changed() {
             ui.close();
             return Some(ItemMenu::Global {
@@ -557,11 +574,17 @@ impl AssetBrowser {
         .color(palette.text_secondary);
         let clicked = ui
             .add(egui::Label::new(text).sense(egui::Sense::click()))
-            .on_hover_text(format!(
-                "{}\nClick to {} this section.",
-                origin.hover(),
-                if open { "fold" } else { "unfold" }
-            ))
+            .on_hover_text(if open {
+                tr_args(
+                    "{hover}\nClick to fold this section.",
+                    &[("hover", &origin.hover())],
+                )
+            } else {
+                tr_args(
+                    "{hover}\nClick to unfold this section.",
+                    &[("hover", &origin.hover())],
+                )
+            })
             .clicked();
         ui.add_space(2.0);
         clicked
@@ -585,8 +608,8 @@ impl AssetBrowser {
             ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
             if self.source_layout == SourceLayout::Tabbed {
                 let all_on = self.source_filter.is_none();
-                if source_tab(ui, None, "All", entries.len(), all_on, &palette)
-                    .on_hover_text("Show assets from every source.")
+                if source_tab(ui, None, tr("All"), entries.len(), all_on, &palette)
+                    .on_hover_text(tr("Show assets from every source."))
                     .clicked()
                 {
                     self.source_filter = None;
@@ -610,16 +633,19 @@ impl AssetBrowser {
                 }
             } else {
                 ui.label(
-                    egui::RichText::new(theme::with_icon(icons::LIST_BULLETS, "Linear sections"))
-                        .size(theme::type_scale::SMALL)
-                        .color(palette.text_secondary),
+                    egui::RichText::new(theme::with_icon(
+                        icons::LIST_BULLETS,
+                        tr("Linear sections"),
+                    ))
+                    .size(theme::type_scale::SMALL)
+                    .color(palette.text_secondary),
                 );
                 if let Some(active) = self.source_filter.clone()
                     && ui
                         .add(widgets::button(
                             widgets::Role::Ghost,
                             Some(icons::X),
-                            &format!("Clear {}", active.label()),
+                            &tr_args("Clear {active}", &[("active", &active.label())]),
                             &palette,
                         ))
                         .clicked()
@@ -634,8 +660,8 @@ impl AssetBrowser {
                 ui,
                 &mut next_layout,
                 &[
-                    (SourceLayout::Tabbed, Some(icons::SQUARES_FOUR), "Tabs"),
-                    (SourceLayout::List, Some(icons::LIST_BULLETS), "List"),
+                    (SourceLayout::Tabbed, Some(icons::SQUARES_FOUR), tr("Tabs")),
+                    (SourceLayout::List, Some(icons::LIST_BULLETS), tr("List")),
                 ],
             );
             if changed {
@@ -655,14 +681,14 @@ impl AssetBrowser {
         let selected = self
             .source_filter
             .as_ref()
-            .map_or("All sources".to_owned(), Origin::label);
+            .map_or(tr("All sources").to_owned(), Origin::label);
         let mut grouped = !self.flat;
         let mut next_layout = self.source_layout;
         egui::ComboBox::from_id_salt("assets source")
             .selected_text(theme::with_icon(icons::FUNNEL, &selected))
             .show_ui(ui, |ui| {
                 if ui
-                    .selectable_label(self.source_filter.is_none(), "All sources")
+                    .selectable_label(self.source_filter.is_none(), tr("All sources"))
                     .clicked()
                 {
                     self.source_filter = None;
@@ -681,7 +707,7 @@ impl AssetBrowser {
                 if ui
                     .selectable_label(
                         grouped && next_layout == SourceLayout::Tabbed,
-                        theme::with_icon(icons::SQUARES_FOUR, "Quick source tabs"),
+                        theme::with_icon(icons::SQUARES_FOUR, tr("Quick source tabs")),
                     )
                     .clicked()
                 {
@@ -691,7 +717,7 @@ impl AssetBrowser {
                 if ui
                     .selectable_label(
                         grouped && next_layout == SourceLayout::List,
-                        theme::with_icon(icons::LIST_BULLETS, "Linear source sections"),
+                        theme::with_icon(icons::LIST_BULLETS, tr("Linear source sections")),
                     )
                     .clicked()
                 {
@@ -699,11 +725,11 @@ impl AssetBrowser {
                     next_layout = SourceLayout::List;
                 }
                 ui.separator();
-                ui.checkbox(&mut grouped, "Group by source")
-                    .on_hover_text("Organize assets by where they came from (tabs or sections).");
+                ui.checkbox(&mut grouped, tr("Group by source"))
+                    .on_hover_text(tr("Organize assets by where they came from (tabs or sections)."));
             })
             .response
-            .on_hover_text("Show the assets from one place: built-in, made here, imported, a Depot source or global.");
+            .on_hover_text(tr("Show the assets from one place: built-in, made here, imported, a Depot source or global."));
         self.flat = !grouped;
         if next_layout != self.source_layout {
             self.source_layout = next_layout;
@@ -719,11 +745,11 @@ impl AssetBrowser {
                 self.category = category;
             }
         }
-        if widgets::chip(ui, "Unused", self.unused_only)
-            .on_hover_text(
+        if widgets::chip(ui, tr("Unused"), self.unused_only)
+            .on_hover_text(tr(
                 "Only the assets nothing uses: no Instance, script (by its path), material, \
                  prefab, level or data table names them.",
-            )
+            ))
             .clicked()
         {
             self.unused_only = !self.unused_only;
@@ -745,8 +771,8 @@ impl AssetBrowser {
         responsive::toolbar(ui, |ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             let text = match self.loose_packs {
-                1 => "1 material has loose texture maps.".to_owned(),
-                n => format!("{n} materials have loose texture maps."),
+                1 => tr("1 material has loose texture maps.").to_owned(),
+                n => tr_args("{n} materials have loose texture maps.", &[("n", &n)]),
             };
             ui.add(
                 egui::Label::new(
@@ -758,15 +784,15 @@ impl AssetBrowser {
             if ui
                 .add_enabled(
                     can_edit,
-                    widgets::button(widgets::Role::Secondary, None, "Organize", &palette)
+                    widgets::button(widgets::Role::Secondary, None, tr("Organize"), &palette)
                         .min_size(egui::vec2(0.0, 22.0)),
                 )
-                .on_hover_text(
+                .on_hover_text(tr(
                     "Put each material's maps in a folder of their own with a texture set, so \
                      each shows here as one tile. Everything that uses them is pointed at the \
                      new places, and their asset IDs stay. One undo step.",
-                )
-                .on_disabled_hover_text("Press Stop to organize assets.")
+                ))
+                .on_disabled_hover_text(tr("Press Stop to organize assets."))
                 .clicked()
             {
                 action = Some(BrowserAction::OrganizeTexturePacks);
@@ -777,8 +803,13 @@ impl AssetBrowser {
     }
 
     pub(super) fn refresh_button(&mut self, ui: &mut egui::Ui) {
-        if widgets::icon_button(ui, icons::ARROW_CLOCKWISE, "Look for new files now", false)
-            .clicked()
+        if widgets::icon_button(
+            ui,
+            icons::ARROW_CLOCKWISE,
+            tr("Look for new files now"),
+            false,
+        )
+        .clicked()
         {
             self.refresh();
         }
@@ -808,10 +839,10 @@ impl AssetBrowser {
                     )
                     .min_size(egui::vec2(0.0, 24.0)),
                 )
-                .on_hover_text(
+                .on_hover_text(tr(
                     "Find textures, skies, models and sounds on ambientCG, Poly Haven and \
                      Openverse, and get them into the project.",
-                )
+                ))
                 .clicked()
             {
                 toolbox = true;
@@ -824,14 +855,14 @@ impl AssetBrowser {
                     widgets::button(
                         widgets::Role::Secondary,
                         Some(icons::PLUS),
-                        "Import",
+                        tr("Import"),
                         &palette,
                     )
                     .min_size(egui::vec2(0.0, 24.0)),
                 )
-                .on_hover_text(
+                .on_hover_text(tr(
                     "Copy models, images, sounds or prefabs into the project's assets folder.",
-                )
+                ))
                 .clicked()
             {
                 action = Some(BrowserAction::Import {
@@ -845,16 +876,16 @@ impl AssetBrowser {
                 widgets::button(
                     widgets::Role::Secondary,
                     Some(icons::FLOPPY_DISK),
-                    "Save prefab",
+                    tr("Save prefab"),
                     &palette,
                 )
                 .min_size(egui::vec2(0.0, 24.0)),
             )
-            .on_hover_text(
+            .on_hover_text(tr(
                 "Save the selected parts, Models or UI as a prefab in assets/prefabs, to place \
                  copies of from here.",
-            )
-            .on_disabled_hover_text("Select parts, Models or UI to save as a prefab.")
+            ))
+            .on_disabled_hover_text(tr("Select parts, Models or UI to save as a prefab."))
             .clicked()
         };
         let mut new_folder = false;
@@ -865,12 +896,14 @@ impl AssetBrowser {
                     widgets::button(
                         widgets::Role::Secondary,
                         Some(icons::FOLDER_PLUS),
-                        "Folder",
+                        tr("Folder"),
                         &palette,
                     )
                     .min_size(egui::vec2(0.0, 24.0)),
                 )
-                .on_hover_text("Create a custom folder to organize textures, materials, or assets.")
+                .on_hover_text(tr(
+                    "Create a custom folder to organize textures, materials, or assets.",
+                ))
                 .clicked()
             {
                 new_folder = true;
@@ -923,7 +956,7 @@ impl AssetBrowser {
                         ui,
                         icons::PENCIL_SIMPLE,
                         Tone::Question,
-                        "Rename prefab",
+                        tr("Rename prefab"),
                         None,
                     );
                     ui.add(dialog::text_field(name));
@@ -934,7 +967,7 @@ impl AssetBrowser {
                         ui,
                         &[
                             Button::cancel(),
-                            Button::new(icons::CHECK, "Rename", Kind::Main),
+                            Button::new(icons::CHECK, tr("Rename"), Kind::Main),
                         ],
                         Enter::FromField,
                     );
@@ -956,23 +989,25 @@ impl AssetBrowser {
                 AssetDialog::Move { from, to } => {
                     let objects = format!("{}/", axcenity_project::OBJECTS_FOLDER);
                     let message = if from.starts_with(&objects) {
-                        format!(
+                        tr_args(
                             "A new name, or a path under {objects} to move `{from}`. Every \
                              script inside an object that runs it is changed to match, as one \
-                             undo step."
+                             undo step.",
+                            &[("objects", &objects), ("from", &from)],
                         )
                     } else {
-                        format!(
+                        tr_args(
                             "A new name, or a path under assets/ to move `{from}`. Every \
                              Instance, script, material, prefab, level and data table that \
-                             uses it is changed to match, as one undo step."
+                             uses it is changed to match, as one undo step.",
+                            &[("from", &from)],
                         )
                     };
                     dialog::header(
                         ui,
                         icons::PENCIL_SIMPLE,
                         Tone::Question,
-                        "Rename or move",
+                        tr("Rename or move"),
                         Some(&message),
                     );
                     ui.add(dialog::text_field(to));
@@ -991,7 +1026,7 @@ impl AssetBrowser {
                         ui,
                         &[
                             Button::cancel(),
-                            Button::new(icons::CHECK, "Rename", Kind::Main).enabled(changed),
+                            Button::new(icons::CHECK, tr("Rename"), Kind::Main).enabled(changed),
                         ],
                         Enter::FromField,
                     );
@@ -1012,12 +1047,15 @@ impl AssetBrowser {
                     name,
                     error,
                 } => {
-                    let message = format!("Create a subfolder inside `{parent}/`.");
+                    let message = tr_args(
+                        "Create a subfolder inside `{parent}/`.",
+                        &[("parent", &parent)],
+                    );
                     dialog::header(
                         ui,
                         icons::FOLDER_PLUS,
                         Tone::Question,
-                        "New folder",
+                        tr("New folder"),
                         Some(&message),
                     );
                     ui.add(dialog::text_field(name));
@@ -1033,7 +1071,7 @@ impl AssetBrowser {
                         ui,
                         &[
                             Button::cancel(),
-                            Button::new(icons::CHECK, "Create", Kind::Main).enabled(valid),
+                            Button::new(icons::CHECK, tr("Create"), Kind::Main).enabled(valid),
                         ],
                         Enter::FromField,
                     );
@@ -1048,7 +1086,10 @@ impl AssetBrowser {
                                         close = true;
                                     }
                                     Err(err) => {
-                                        *error = Some(format!("Could not create folder: {err}"));
+                                        *error = Some(tr_args(
+                                            "Could not create folder: {err}",
+                                            &[("err", &err)],
+                                        ));
                                     }
                                 }
                             }
@@ -1063,8 +1104,14 @@ impl AssetBrowser {
                     global,
                 } => {
                     let mut message = match files.as_slice() {
-                        [only] => format!("This deletes `{only}` from the project."),
-                        files => format!("This deletes {} files from the project.", files.len()),
+                        [only] => tr_args(
+                            "This deletes `{only}` from the project.",
+                            &[("only", &only)],
+                        ),
+                        files => tr_args(
+                            "This deletes {count} files from the project.",
+                            &[("count", &files.len())],
+                        ),
                     };
                     message.push_str(
                         " Anything that uses it shows it as missing (File > Check Assets \
@@ -1080,7 +1127,7 @@ impl AssetBrowser {
                         ui,
                         icons::TRASH,
                         Tone::Danger,
-                        &format!("Delete {name}?"),
+                        &tr_args("Delete {name}?", &[("name", &name)]),
                         Some(&message),
                     );
                     if files.len() > 1 {
@@ -1100,7 +1147,7 @@ impl AssetBrowser {
                         ui,
                         &[
                             Button::cancel(),
-                            Button::new(icons::TRASH, "Delete", Kind::Danger),
+                            Button::new(icons::TRASH, tr("Delete"), Kind::Danger),
                         ],
                         Enter::Main,
                     );
@@ -1175,9 +1222,9 @@ impl AssetBrowser {
             hover.push_str(&line);
         }
         if let Some(parent) = self.origins.parent(&entry.path) {
-            hover.push_str(&format!(
-                "\nMade from the texture set {}.",
-                display_name(parent)
+            hover.push_str(&tr_args(
+                "\nMade from the texture set {display_name}.",
+                &[("display_name", &display_name(parent))],
             ));
         }
         if global && !self.is_local(&entry.path) {
@@ -1351,8 +1398,8 @@ impl AssetBrowser {
             response.context_menu(|ui| {
                 if (model || prefab || material)
                     && ui
-                        .button(format!("{} View", icons::CUBE))
-                        .on_hover_text("Look at it from every side in the Object Viewer.")
+                        .button(format!("{} {}", icons::CUBE, tr("View")))
+                        .on_hover_text(tr("Look at it from every side in the Object Viewer."))
                         .clicked()
                 {
                     menu = Some(ItemMenu::View { path: path.clone() });
@@ -1360,11 +1407,15 @@ impl AssetBrowser {
                 }
                 if local
                     && ui
-                        .button(format!("{} Find References", icons::MAGNIFYING_GLASS))
-                        .on_hover_text(
+                        .button(format!(
+                            "{} {}",
+                            icons::MAGNIFYING_GLASS,
+                            tr("Find References")
+                        ))
+                        .on_hover_text(tr(
                             "List every Instance, script, material, prefab, level and data \
                              table that uses it.",
-                        )
+                        ))
                         .clicked()
                 {
                     menu = Some(ItemMenu::FindReferences { path: path.clone() });
@@ -1404,8 +1455,8 @@ impl AssetBrowser {
                 ui.separator();
                 if material
                     && ui
-                        .button(format!("{} Edit material", icons::PENCIL_SIMPLE))
-                        .on_hover_text("Open it in the Material tab.")
+                        .button(format!("{} {}", icons::PENCIL_SIMPLE, tr("Edit material")))
+                        .on_hover_text(tr("Open it in the Material tab."))
                         .clicked()
                 {
                     menu = Some(ItemMenu::EditMaterial { path: path.clone() });
@@ -1414,11 +1465,11 @@ impl AssetBrowser {
                 if model
                     && crate::tree_studio::is_tree_model(&path)
                     && ui
-                        .button(format!("{} Edit in Tree Studio", icons::TREE))
-                        .on_hover_text(
+                        .button(format!("{} {}", icons::TREE, tr("Edit in Tree Studio")))
+                        .on_hover_text(tr(
                             "Shape this kind of tree in the Tree Studio: its size, branches, \
                              bark and leaves. Every tree of this kind changes with it.",
-                        )
+                        ))
                         .clicked()
                 {
                     menu = Some(ItemMenu::EditTree { path: path.clone() });
@@ -1426,10 +1477,10 @@ impl AssetBrowser {
                 }
                 if model
                     && ui
-                        .button(format!("{} Edit in Model Studio", icons::POLYGON))
-                        .on_hover_text(
+                        .button(format!("{} {}", icons::POLYGON, tr("Edit in Model Studio")))
+                        .on_hover_text(tr(
                             "Edit its meshes in the Model Studio tab. Saving writes a .glb.",
-                        )
+                        ))
                         .clicked()
                 {
                     menu = Some(ItemMenu::EditModel { path: path.clone() });
@@ -1438,11 +1489,15 @@ impl AssetBrowser {
                 if model
                     && path.to_ascii_lowercase().ends_with(".glb")
                     && ui
-                        .button(format!("{} Edit in Blender", icons::ARROW_SQUARE_OUT))
-                        .on_hover_text(
+                        .button(format!(
+                            "{} {}",
+                            icons::ARROW_SQUARE_OUT,
+                            tr("Edit in Blender")
+                        ))
+                        .on_hover_text(tr(
                             "Open it in Blender. Save there (Ctrl+S) to send it back; \
                              MeshParts using it reload.",
-                        )
+                        ))
                         .clicked()
                 {
                     menu = Some(ItemMenu::EditInBlender { path: path.clone() });
@@ -1456,11 +1511,15 @@ impl AssetBrowser {
                 }
                 if !prefab
                     && ui
-                        .button(format!("{} Rename or Move…", icons::PENCIL_SIMPLE))
-                        .on_hover_text(
+                        .button(format!(
+                            "{} {}",
+                            icons::PENCIL_SIMPLE,
+                            tr("Rename or Move…")
+                        ))
+                        .on_hover_text(tr(
                             "Give it another name or folder. Everything that uses it is \
                              changed to match, as one undo step.",
-                        )
+                        ))
                         .clicked()
                 {
                     menu = Some(ItemMenu::Move { path: path.clone() });
@@ -1468,7 +1527,7 @@ impl AssetBrowser {
                 }
                 if prefab {
                     if ui
-                        .button(format!("{} Rename", icons::PENCIL_SIMPLE))
+                        .button(format!("{} {}", icons::PENCIL_SIMPLE, tr("Rename")))
                         .clicked()
                     {
                         menu = Some(ItemMenu::Rename {
@@ -1477,16 +1536,19 @@ impl AssetBrowser {
                         });
                         ui.close();
                     }
-                    if ui.button(format!("{} Duplicate", icons::COPY)).clicked() {
+                    if ui
+                        .button(format!("{} {}", icons::COPY, tr("Duplicate")))
+                        .clicked()
+                    {
                         menu = Some(ItemMenu::Duplicate { path: path.clone() });
                         ui.close();
                     }
                     if ui
-                        .button(format!("{} New variant", icons::GIT_BRANCH))
-                        .on_hover_text(
+                        .button(format!("{} {}", icons::GIT_BRANCH, tr("New variant")))
+                        .on_hover_text(tr(
                             "Make a prefab built on this one, such as a Red Enemy from an \
                              Enemy. Its changes are its own; the rest follows this prefab.",
-                        )
+                        ))
                         .clicked()
                     {
                         menu = Some(ItemMenu::NewVariant { path: path.clone() });
@@ -1551,7 +1613,7 @@ impl AssetBrowser {
 fn import_preset_menu(ui: &mut egui::Ui, folder: &std::path::Path, path: &str) -> Option<ItemMenu> {
     let mut chosen = None;
     ui.menu_button(
-        format!("{} Import preset", icons::SLIDERS_HORIZONTAL),
+        format!("{} {}", icons::SLIDERS_HORIZONTAL, tr("Import preset")),
         |ui| {
             let presets = axcenity_assets::ImportPresets::read_or_default(folder);
             let current = presets.preset_of(folder, path);
@@ -1564,7 +1626,7 @@ fn import_preset_menu(ui: &mut egui::Ui, folder: &std::path::Path, path: &str) -
                     .map(|settings| settings.describe())
                     .unwrap_or_default();
                 let label = if name == inherited {
-                    format!("{name} (its folder's)")
+                    tr_args("{name} (its folder's)", &[("name", &name)])
                 } else {
                     name.clone()
                 };
@@ -1584,9 +1646,9 @@ fn import_preset_menu(ui: &mut egui::Ui, folder: &std::path::Path, path: &str) -
         },
     )
     .response
-    .on_hover_text(
+    .on_hover_text(tr(
         "How this texture is compressed and how big it's kept. Undo puts the last one back.",
-    );
+    ));
     chosen
 }
 

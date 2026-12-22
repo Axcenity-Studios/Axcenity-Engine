@@ -7,6 +7,7 @@
 //! worked out a few times a second rather than every frame.
 
 use axcenity_core::{Instance, InstanceId, Value, World};
+use axcenity_locale::{tr, tr_args};
 use axcenity_render::glam::Vec3;
 use axcenity_render::{GridPlane, GridTint};
 use axcenity_scene::Ray;
@@ -122,9 +123,9 @@ pub fn focus(spec: &Spec, screen: &Screen, rect: egui::Rect, camera: Vec3) -> Ve
 /// `value` units, with the word in the right number.
 fn studs_label(value: f32) -> String {
     if value == 1.0 {
-        "1 unit".to_owned()
+        tr("1 unit").to_owned()
     } else {
-        format!("{} units", number(value))
+        tr_args("{value} units", &[("value", &number(value))])
     }
 }
 
@@ -446,10 +447,12 @@ impl Labels {
             painter.circle_filled(at, 1.5, color);
         }
         // What one square means, in the corner.
-        let text = format!(
-            "Grid {}, heavy line every {}",
-            studs_label(spec.spacing),
-            studs_label(spec.major())
+        let text = tr_args(
+            "Grid {spacing}, heavy line every {heavy}",
+            &[
+                ("spacing", &studs_label(spec.spacing)),
+                ("heavy", &studs_label(spec.major())),
+            ],
         );
         let galley = painter.layout_no_wrap(text, font, palette.text);
         let min = rect.left_bottom() + egui::vec2(10.0, -10.0 - galley.size().y - 4.0);

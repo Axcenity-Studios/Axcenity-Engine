@@ -4,6 +4,7 @@
 //! layers each shade is, and on request the frame's numbers,
 //! `OverdrawStats`), and Ray Hits (what the ray traced scene holds). What they measure: `docs/rendering/performance.md`.
 
+use axcenity_locale::{tr, tr_args};
 use axcenity_render::{
     DebugView, LOD_LEVELS, LOD_SCREEN_SIZES, OVERDRAW_STEP, OverdrawStats, RenderStats,
 };
@@ -49,16 +50,19 @@ pub fn lod_lines(stats: &RenderStats) -> Vec<(Option<Color32>, String)> {
     let mut lines = Vec::new();
     for (level, color) in LOD_COLORS.iter().take(LOD_LEVELS).enumerate() {
         let name = if level == 0 {
-            "LOD0, its own mesh".to_owned()
+            tr("LOD0, its own mesh").to_owned()
         } else {
-            format!("LOD{level}, a simpler copy")
+            tr_args("LOD{level}, a simpler copy", &[("level", &level)])
         };
         lines.push((
             Some(shown(*color)),
-            format!("{name}: {} in view", stats.lod_items[level]),
+            tr_args(
+                "{name}: {level} in view",
+                &[("name", &name), ("level", &stats.lod_items[level])],
+            ),
         ));
     }
-    lines.push((Some(shown(NO_LEVELS)), "No simpler copies".to_owned()));
+    lines.push((Some(shown(NO_LEVELS)), tr("No simpler copies").to_owned()));
     let thresholds: Vec<String> = LOD_SCREEN_SIZES
         .iter()
         .enumerate()
@@ -66,10 +70,7 @@ pub fn lod_lines(stats: &RenderStats) -> Vec<(Option<Color32>, String)> {
         .collect();
     lines.push((
         None,
-        format!(
-            "By size on screen (share of the view's height): {}. Switches back 15% past it.",
-            thresholds.join(", ")
-        ),
+        tr_args("By size on screen (share of the view's height): {thresholds}. Switches back 15% past it.", &[("thresholds", &(thresholds.join(", ")))]),
     ));
     lines
 }
@@ -81,18 +82,20 @@ pub fn overdraw_lines(stats: Option<&OverdrawStats>) -> Vec<(Option<Color32>, St
         .iter()
         .map(|&layers| {
             let label = match layers {
-                1 => "1 surface".to_owned(),
-                32 => "32 or more".to_owned(),
-                n => format!("{n} surfaces"),
+                1 => tr("1 surface").to_owned(),
+                32 => tr("32 or more").to_owned(),
+                n => tr_args("{n} surfaces", &[("n", &n)]),
             };
             (Some(overdraw_color(layers)), label)
         })
         .collect();
     lines.push((
         None,
-        "Surfaces each pixel looks through (depth complexity), not how often it's lit: \
-         cut-outs are lit once per pixel."
-            .to_owned(),
+        tr(
+            "Surfaces each pixel looks through (depth complexity), not how often it's lit: \
+         cut-outs are lit once per pixel.",
+        )
+        .to_owned(),
     ));
     if let Some(stats) = stats {
         lines.extend(
@@ -112,36 +115,48 @@ pub fn ray_hits_lines(stats: &RenderStats) -> Vec<(Option<Color32>, String)> {
     if rays.meshes == 0 && rays.meshes_waiting == 0 {
         return vec![(
             None,
-            "Nothing traced: Hardware ray tracing is off or this GPU can't ray trace \
-             (Settings > Graphics says which), or nothing is within the ray tracing distance."
-                .to_owned(),
+            tr(
+                "Nothing traced: Hardware ray tracing is off or this GPU can't ray trace \
+             (Settings > Graphics says which), or nothing is within the ray tracing distance.",
+            )
+            .to_owned(),
         )];
     }
     let mut lines = vec![
-        (None, format!("{} items traced", rays.instances)),
         (
             None,
-            format!(
-                "{} meshes, {} triangles",
-                rays.meshes,
-                thousands(rays.triangles)
+            tr_args(
+                "{instances} items traced",
+                &[("instances", &rays.instances)],
+            ),
+        ),
+        (
+            None,
+            tr_args(
+                "{meshes} meshes, {triangles} triangles",
+                &[
+                    ("meshes", &rays.meshes),
+                    ("triangles", &thousands(rays.triangles)),
+                ],
             ),
         ),
     ];
     if rays.meshes_waiting > 0 {
         lines.push((
             None,
-            format!(
-                "{} meshes still being built (a few each frame)",
-                rays.meshes_waiting
+            tr_args(
+                "{meshes_waiting} meshes still being built (a few each frame)",
+                &[("meshes_waiting", &rays.meshes_waiting)],
             ),
         ));
     }
     lines.push((
         None,
-        "Each item its own color, dimmer farther away. Items past the ray tracing distance \
-         and animated characters aren't traced yet."
-            .to_owned(),
+        tr(
+            "Each item its own color, dimmer farther away. Items past the ray tracing distance \
+         and animated characters aren't traced yet.",
+        )
+        .to_owned(),
     ));
     lines
 }
@@ -166,28 +181,44 @@ pub fn path_traced_lines(stats: &RenderStats) -> Vec<(Option<Color32>, String)> 
     if rays.path_traced_paths == 0 {
         return vec![(
             None,
-            "Nothing traced: Hardware ray tracing is off or this GPU can't ray trace \
-             (Settings > Graphics says which)."
-                .to_owned(),
+            tr(
+                "Nothing traced: Hardware ray tracing is off or this GPU can't ray trace \
+             (Settings > Graphics says which).",
+            )
+            .to_owned(),
         )];
     }
     let most = axcenity_render::PATH_TRACED_MOST_PATHS;
     let paths = if rays.path_traced_paths >= most {
-        format!("{} paths a pixel: done", thousands(u64::from(most)))
+        tr_args(
+            "{most} paths a pixel: done",
+            &[("most", &(thousands(u64::from(most))))],
+        )
     } else {
-        format!(
-            "{} paths a pixel so far",
-            thousands(u64::from(rays.path_traced_paths))
+        tr_args(
+            "{path_traced_paths} paths a pixel so far",
+            &[(
+                "path_traced_paths",
+                &(thousands(u64::from(rays.path_traced_paths))),
+            )],
         )
     };
     vec![
         (None, paths),
-        (None, format!("{} items traced", rays.instances)),
         (
             None,
-            "Keep the camera still for a clean picture: moving it, or anything in the \
-             scene, starts again."
-                .to_owned(),
+            tr_args(
+                "{instances} items traced",
+                &[("instances", &rays.instances)],
+            ),
+        ),
+        (
+            None,
+            tr(
+                "Keep the camera still for a clean picture: moving it, or anything in the \
+             scene, starts again.",
+            )
+            .to_owned(),
         ),
     ]
 }
@@ -202,10 +233,10 @@ pub fn paint(
     overdraw: Option<&OverdrawStats>,
 ) -> bool {
     let (title, lines) = match view_mode {
-        ViewMode::Debug(DebugView::LodLevels) => ("LOD Levels", lod_lines(stats)),
-        ViewMode::Debug(DebugView::Overdraw) => ("Overdraw", overdraw_lines(overdraw)),
-        ViewMode::Debug(DebugView::RayHits) => ("Ray Hits", ray_hits_lines(stats)),
-        ViewMode::Debug(DebugView::PathTraced) => ("Path Traced", path_traced_lines(stats)),
+        ViewMode::Debug(DebugView::LodLevels) => (tr("LOD Levels"), lod_lines(stats)),
+        ViewMode::Debug(DebugView::Overdraw) => (tr("Overdraw"), overdraw_lines(overdraw)),
+        ViewMode::Debug(DebugView::RayHits) => (tr("Ray Hits"), ray_hits_lines(stats)),
+        ViewMode::Debug(DebugView::PathTraced) => (tr("Path Traced"), path_traced_lines(stats)),
         _ => return false,
     };
     let mut measure = false;
@@ -230,8 +261,8 @@ pub fn paint(
                 }
                 if matches!(view_mode, ViewMode::Debug(DebugView::Overdraw)) {
                     measure = ui
-                        .button("Measure")
-                        .on_hover_text("Reads this frame's overdraw back as numbers")
+                        .button(tr("Measure"))
+                        .on_hover_text(tr("Reads this frame's overdraw back as numbers"))
                         .clicked();
                 }
             });

@@ -21,6 +21,7 @@
 //! them again when the project's files change, every few seconds while
 //! shown, and after a Toolbox download or a removal.
 
+use axcenity_locale::{tr, tr_args};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -70,13 +71,13 @@ impl Category {
 
     pub fn label(self) -> &'static str {
         match self {
-            Category::Models => "Models",
-            Category::Textures => "Textures",
-            Category::Materials => "Materials",
+            Category::Models => tr("Models"),
+            Category::Textures => tr("Textures"),
+            Category::Materials => tr("Materials"),
             Category::Hdris => "HDRIs",
-            Category::Sounds => "Sounds",
-            Category::Animations => "Animations",
-            Category::Other => "Other",
+            Category::Sounds => tr("Sounds"),
+            Category::Animations => tr("Animations"),
+            Category::Other => tr("Other"),
         }
     }
 
@@ -199,15 +200,15 @@ impl Item {
     pub fn badges(&self) -> Vec<&'static str> {
         let mut badges = Vec::new();
         if self.downloaded() {
-            badges.push("Downloaded");
+            badges.push(tr("Downloaded"));
         }
         if self.imported && !self.in_project() {
-            badges.push("Removed from project");
+            badges.push(tr("Removed from project"));
         } else if self.imported {
-            badges.push("Imported");
+            badges.push(tr("Imported"));
         }
         if self.in_project() {
-            badges.push("In project");
+            badges.push(tr("In project"));
         }
         badges
     }
@@ -317,9 +318,9 @@ pub fn gather(inputs: &Inputs) -> Vec<Item> {
             imported: true,
             files: Vec::new(),
             note: parent.map(|set| {
-                format!(
-                    "Made from the texture set {}",
-                    crate::asset_browser::display_name(set)
+                tr_args(
+                    "Made from the texture set {set}",
+                    &[("set", &(crate::asset_browser::display_name(set)))],
                 )
             }),
         });
@@ -340,7 +341,7 @@ pub fn gather(inputs: &Inputs) -> Vec<Item> {
 /// Where a row came from, as its second line says it.
 fn source_text(origin: &Origin) -> String {
     match origin {
-        Origin::Imported => "From this computer".to_owned(),
+        Origin::Imported => tr("From this computer").to_owned(),
         other => other.label(),
     }
 }
@@ -462,10 +463,10 @@ impl AssetInventory {
         if let Some(problem) = &self.library_problem {
             ui.add(
                 egui::Label::new(
-                    egui::RichText::new(format!(
-                        "{} The asset library can't be read, so only this project's assets \
+                    egui::RichText::new(tr_args(
+                        "{icon} The asset library can't be read, so only this project's assets \
                          show: {problem}",
-                        icons::WARNING
+                        &[("icon", &(icons::WARNING)), ("problem", &problem)],
                     ))
                     .small()
                     .color(ui.visuals().warn_fg_color),
@@ -479,17 +480,24 @@ impl AssetInventory {
         if shown.is_empty() {
             let (title, sentence) = if self.items.is_empty() {
                 (
-                    "Nothing downloaded or imported yet",
+                    tr("Nothing downloaded or imported yet"),
                     if has_project {
-                        "Get assets from the Depot, or Import files from this computer. \
-                         They're listed here."
+                        tr(
+                            "Get assets from the Depot, or Import files from this computer. \
+                         They're listed here.",
+                        )
                     } else {
-                        "Open a project to see what it imported. Downloads in the asset \
-                         library show here too."
+                        tr(
+                            "Open a project to see what it imported. Downloads in the asset \
+                         library show here too.",
+                        )
                     },
                 )
             } else {
-                ("No matches", "Nothing downloaded or imported matches that.")
+                (
+                    tr("No matches"),
+                    tr("Nothing downloaded or imported matches that."),
+                )
             };
             widgets::empty_state(ui, icons::TRAY_ARROW_DOWN, title, sentence, None);
             return actions;
@@ -561,20 +569,24 @@ impl AssetInventory {
                 ui,
                 &mut self.showing,
                 &[
-                    (Showing::All, None, "All"),
-                    (Showing::Downloaded, None, "Downloaded"),
-                    (Showing::Imported, None, "Imported"),
+                    (Showing::All, None, tr("All")),
+                    (Showing::Downloaded, None, tr("Downloaded")),
+                    (Showing::Imported, None, tr("Imported")),
                 ],
                 &[
-                    "Everything downloaded or imported.",
-                    "In the asset library on this computer, which every project can use \
+                    tr("Everything downloaded or imported."),
+                    tr(
+                        "In the asset library on this computer, which every project can use \
                      without downloading again.",
-                    "Brought into this project: got from the Depot, or imported from this \
+                    ),
+                    tr(
+                        "Brought into this project: got from the Depot, or imported from this \
                      computer.",
+                    ),
                 ],
             );
             responsive::room_for(ui, 160.0);
-            widgets::search_field(ui, &mut self.search, "Search assets", 150.0);
+            widgets::search_field(ui, &mut self.search, tr("Search assets"), 150.0);
         });
         ui.add_space(2.0);
         let counts: Vec<(Category, usize)> = Category::ALL
@@ -593,7 +605,7 @@ impl AssetInventory {
         origins.dedup();
         responsive::toolbar(ui, |ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
-            if widgets::chip(ui, "All", self.category.is_none()).clicked() {
+            if widgets::chip(ui, tr("All"), self.category.is_none()).clicked() {
                 self.category = None;
             }
             for (category, count) in counts {
@@ -609,12 +621,12 @@ impl AssetInventory {
             let selected = self
                 .source
                 .as_ref()
-                .map_or("All sources".to_owned(), Origin::label);
+                .map_or(tr("All sources").to_owned(), Origin::label);
             egui::ComboBox::from_id_salt("inventory source")
                 .selected_text(theme::with_icon(icons::FUNNEL, &selected))
                 .show_ui(ui, |ui| {
                     if ui
-                        .selectable_label(self.source.is_none(), "All sources")
+                        .selectable_label(self.source.is_none(), tr("All sources"))
                         .clicked()
                     {
                         self.source = None;
@@ -630,7 +642,7 @@ impl AssetInventory {
                     }
                 })
                 .response
-                .on_hover_text("Show the assets from one source.");
+                .on_hover_text(tr("Show the assets from one source."));
         });
     }
 
@@ -758,7 +770,7 @@ impl AssetInventory {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
                 if ui
                     .small_button(icons::X)
-                    .on_hover_text("Close the details")
+                    .on_hover_text(tr("Close the details"))
                     .clicked()
                 {
                     self.selected = None;
@@ -781,9 +793,9 @@ impl AssetInventory {
         match &item.record {
             Some(record) => {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(format!("From {}", item.origin.label()));
+                    ui.label(tr_args("From {item}", &[("item", &item.origin.label())]));
                     if record.url.starts_with("https://") {
-                        ui.hyperlink_to("Source page", &record.url);
+                        ui.hyperlink_to(tr("Source page"), &record.url);
                     }
                 });
                 let authors: Vec<&str> = record
@@ -793,7 +805,10 @@ impl AssetInventory {
                     .filter(|author| !author.trim().is_empty())
                     .collect();
                 if !authors.is_empty() {
-                    ui.label(format!("By {}", authors.join(", ")));
+                    ui.label(tr_args(
+                        "By {authors}",
+                        &[("authors", &(authors.join(", ")))],
+                    ));
                 }
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
@@ -804,18 +819,21 @@ impl AssetInventory {
                         .strong(),
                     );
                     if record.license_url.starts_with("https://") {
-                        ui.hyperlink_to("Licence", &record.license_url);
+                        ui.hyperlink_to(tr("Licence"), &record.license_url);
                     }
                 });
                 ui.add(egui::Label::new(license::plain_words(&record.license)).wrap());
                 if let Some(why) = license::commercial_block(&record.license) {
                     ui.colored_label(
                         ui.visuals().warn_fg_color,
-                        format!("{} Not for a commercial game: {why}.", icons::WARNING),
+                        tr_args(
+                            "{icon} Not for a commercial game: {why}.",
+                            &[("icon", &(icons::WARNING)), ("why", &why)],
+                        ),
                     );
                 }
                 if ui
-                    .small_button(theme::with_icon(icons::COPY, "Copy credit line"))
+                    .small_button(theme::with_icon(icons::COPY, tr("Copy credit line")))
                     .clicked()
                 {
                     ui.ctx().copy_text(license::credit_line(
@@ -824,18 +842,21 @@ impl AssetInventory {
                     ));
                     actions.push(InventoryAction::Notice {
                         error: false,
-                        text: format!("Copied the credit line for {}.", item.name),
+                        text: tr_args(
+                            "Copied the credit line for {item}.",
+                            &[("item", &item.name)],
+                        ),
                     });
                 }
             }
             None => {
                 ui.add(
                     egui::Label::new(match &item.origin {
-                        Origin::Imported => {
+                        Origin::Imported => tr(
                             "Imported from this computer. Axcenity doesn't know its licence: \
-                             check where it came from before using it in a game."
-                        }
-                        _ => "Made in Axcenity from the assets above it.",
+                             check where it came from before using it in a game.",
+                        ),
+                        _ => tr("Made in Axcenity from the assets above it."),
                     })
                     .wrap(),
                 );
@@ -844,7 +865,7 @@ impl AssetInventory {
         // The library's copies.
         if item.downloaded() {
             ui.add_space(6.0);
-            widgets::section_label(ui, "In the asset library");
+            widgets::section_label(ui, tr("In the asset library"));
             for download in &item.downloads {
                 ui.label(format!(
                     "{} · {} · {}",
@@ -856,13 +877,13 @@ impl AssetInventory {
         }
         // The project's files.
         ui.add_space(6.0);
-        widgets::section_label(ui, "In this project");
+        widgets::section_label(ui, tr("In this project"));
         if item.files.is_empty() {
             ui.label(
                 egui::RichText::new(if item.imported {
-                    "Its files were removed from the project."
+                    tr("Its files were removed from the project.")
                 } else {
-                    "Not in this project. Get it from the Depot to use it."
+                    tr("Not in this project. Get it from the Depot to use it.")
                 })
                 .weak(),
             );
@@ -872,9 +893,12 @@ impl AssetInventory {
             }
             if item.files.len() > FILES_SHOWN {
                 ui.label(
-                    egui::RichText::new(format!("and {} more", item.files.len() - FILES_SHOWN))
-                        .small()
-                        .weak(),
+                    egui::RichText::new(tr_args(
+                        "and {files} more",
+                        &[("files", &(item.files.len() - FILES_SHOWN))],
+                    ))
+                    .small()
+                    .weak(),
                 );
             }
         }
@@ -882,7 +906,7 @@ impl AssetInventory {
         responsive::toolbar(ui, |ui| {
             if let Some(first) = item.files.first()
                 && ui
-                    .button(theme::with_icon(icons::SHAPES, "Show in Assets"))
+                    .button(theme::with_icon(icons::SHAPES, tr("Show in Assets")))
                     .clicked()
             {
                 actions.push(InventoryAction::Reveal(first.clone()));
@@ -891,7 +915,7 @@ impl AssetInventory {
                 && ui
                     .add_enabled(
                         has_project || item.downloaded(),
-                        egui::Button::new(theme::with_icon(icons::TOOLBOX, "Open in Depot")),
+                        egui::Button::new(theme::with_icon(icons::TOOLBOX, tr("Open in Depot"))),
                     )
                     .clicked()
             {
@@ -902,8 +926,11 @@ impl AssetInventory {
             }
             if let Some(download) = item.downloads.first()
                 && ui
-                    .button(theme::with_icon(icons::FOLDER_OPEN, "Open library folder"))
-                    .on_hover_text("Show this download's files in the file manager.")
+                    .button(theme::with_icon(
+                        icons::FOLDER_OPEN,
+                        tr("Open library folder"),
+                    ))
+                    .on_hover_text(tr("Show this download's files in the file manager."))
                     .clicked()
             {
                 match library_folder(download) {
@@ -911,13 +938,16 @@ impl AssetInventory {
                         if let Err(err) = open_folder(&folder) {
                             actions.push(InventoryAction::Notice {
                                 error: true,
-                                text: format!("Could not open {}: {err}", folder.display()),
+                                text: tr_args(
+                                    "Could not open {folder}: {err}",
+                                    &[("folder", &folder.display()), ("err", &err)],
+                                ),
                             });
                         }
                     }
                     None => actions.push(InventoryAction::Notice {
                         error: true,
-                        text: "There is no asset library on this computer.".to_owned(),
+                        text: tr("There is no asset library on this computer.").to_owned(),
                     }),
                 }
             }
@@ -925,19 +955,19 @@ impl AssetInventory {
         if item.downloaded() {
             let confirming = self.confirm_remove.as_deref() == Some(item.key.as_str());
             let label = if confirming {
-                format!(
-                    "Remove {} from the library? Click again",
-                    crate::toolbox_panel::size_text(item.bytes())
+                tr_args(
+                    "Remove {size} from the library? Click again",
+                    &[("size", &(crate::toolbox_panel::size_text(item.bytes())))],
                 )
             } else {
-                "Remove download".to_owned()
+                tr("Remove download").to_owned()
             };
             if ui
                 .button(theme::with_icon(icons::TRASH, &label))
-                .on_hover_text(
+                .on_hover_text(tr(
                     "Delete the library's copies to free space. Projects keep their own copies; \
                      the Depot can download it again.",
-                )
+                ))
                 .clicked()
             {
                 if confirming {
@@ -996,14 +1026,17 @@ fn remove_downloads(item: &Item) -> InventoryAction {
     match open_library().and_then(|(dir, db)| remove_from(&dir, &db, item)) {
         Ok(()) => InventoryAction::Notice {
             error: false,
-            text: format!(
-                "Removed {} from the asset library. Projects that use it keep their copy.",
-                item.name
+            text: tr_args(
+                "Removed {item} from the asset library. Projects that use it keep their copy.",
+                &[("item", &item.name)],
             ),
         },
         Err(err) => InventoryAction::Notice {
             error: true,
-            text: format!("Could not remove {}: {err}", item.name),
+            text: tr_args(
+                "Could not remove {item}: {err}",
+                &[("item", &item.name), ("err", &err)],
+            ),
         },
     }
 }
@@ -1046,9 +1079,9 @@ pub(crate) fn open_folder(folder: &Path) -> std::io::Result<()> {
 fn age_text(fetched: i64) -> String {
     let days = (axcenity_toolbox::db::now() - fetched).max(0) / 86_400;
     match days {
-        0 => "today".to_owned(),
-        1 => "yesterday".to_owned(),
-        days => format!("{days} days ago"),
+        0 => tr("today").to_owned(),
+        1 => tr("yesterday").to_owned(),
+        days => tr_args("{days} days ago", &[("days", &days)]),
     }
 }
 

@@ -12,6 +12,7 @@
 
 use axcenity_assets::{Assets, LightProbes, ProbeLight};
 use axcenity_core::{ClassName, InstanceId, Value, World};
+use axcenity_locale::{tr, tr_args};
 use axcenity_render::glam::Vec3;
 use eframe::egui::{self, Color32, RichText};
 
@@ -226,7 +227,7 @@ pub(super) fn legend_lines(volumes: &[VolumeView], eye: Vec3) -> Vec<(Option<Col
     if volumes.is_empty() {
         return vec![(
             None,
-            "No light probe volumes. Insert one with Light Probes on the ribbon, then Bake Probes."
+            tr("No light probe volumes. Insert one with Light Probes on the ribbon, then Bake Probes.")
                 .to_owned(),
         )];
     }
@@ -237,16 +238,26 @@ pub(super) fn legend_lines(volumes: &[VolumeView], eye: Vec3) -> Vec<(Option<Col
         (BakeState::Baked, "baked"),
         (
             BakeState::Stale,
-            "baked from a different world: Bake Probes again",
+            tr("baked from a different world: Bake Probes again"),
         ),
-        (BakeState::Unbaked, "not baked: the sky lights them"),
-        (BakeState::Missing, "bake file missing or the wrong size"),
+        (BakeState::Unbaked, tr("not baked: the sky lights them")),
+        (
+            BakeState::Missing,
+            tr("bake file missing or the wrong size"),
+        ),
     ] {
         let n = count(state);
         if n > 0 {
             lines.push((
                 Some(state.color()),
-                format!("{} {} {text}", n, if n == 1 { "volume" } else { "volumes" }),
+                if n == 1 {
+                    tr_args("1 volume {state}", &[("state", &text)])
+                } else {
+                    tr_args(
+                        "{count} volumes {state}",
+                        &[("count", &n), ("state", &text)],
+                    )
+                },
             ));
         }
     }
@@ -258,11 +269,14 @@ pub(super) fn legend_lines(volumes: &[VolumeView], eye: Vec3) -> Vec<(Option<Col
     if invalid > 0 {
         lines.push((
             Some(INVALID_COLOR),
-            format!(
-                "{} {} inside walls or the ground: left out of the light",
-                thousands(invalid as u64),
-                if invalid == 1 { "probe" } else { "probes" }
-            ),
+            if invalid == 1 {
+                tr("1 probe inside walls or the ground: left out of the light").to_owned()
+            } else {
+                tr_args(
+                    "{count} probes inside walls or the ground: left out of the light",
+                    &[("count", &thousands(invalid as u64))],
+                )
+            },
         ));
     }
     // R18.3: bakes from before the sky's share was kept apart don't follow
@@ -279,14 +293,15 @@ pub(super) fn legend_lines(volumes: &[VolumeView], eye: Vec3) -> Vec<(Option<Col
     if fixed > 0 {
         lines.push((
             None,
-            format!(
-                "{fixed} {} the sky's light fixed as baked: Bake Probes again to follow the sky",
-                if fixed == 1 {
-                    "volume keeps"
-                } else {
-                    "volumes keep"
-                }
-            ),
+            if fixed == 1 {
+                tr("1 volume keeps the sky's light fixed as baked: Bake Probes again to follow the sky")
+                    .to_owned()
+            } else {
+                tr_args(
+                    "{count} volumes keep the sky's light fixed as baked: Bake Probes again to follow the sky",
+                    &[("count", &fixed)],
+                )
+            },
         ));
     }
     // The renderer keeps the nearest baked volumes' probes, by their box's
@@ -311,18 +326,15 @@ pub(super) fn legend_lines(volumes: &[VolumeView], eye: Vec3) -> Vec<(Option<Col
     let bytes: u64 = baked.iter().take(DRAWN_VOLUMES).map(|&(_, _, b)| b).sum();
     lines.push((
         None,
-        format!(
-            "{} probes. The renderer keeps the nearest {} baked volumes here: {} probes, {} KB.",
-            thousands(probes as u64),
-            DRAWN_VOLUMES.min(baked.len()),
-            thousands(kept as u64),
-            thousands(bytes.div_ceil(1024))
-        ),
+        tr_args("{probes} probes. The renderer keeps the nearest {volumes} baked volumes here: {kept} probes, {size} KB.", &[("probes", &(thousands(probes as u64))), ("volumes", &DRAWN_VOLUMES.min(baked.len())), ("kept", &(thousands(kept as u64))), ("size", &thousands(bytes.div_ceil(1024)))]),
     ));
     if probes > MAX_PROBES {
         lines.push((
             None,
-            format!("The nearest {} are drawn.", thousands(MAX_PROBES as u64)),
+            tr_args(
+                "The nearest {count} are drawn.",
+                &[("count", &(thousands(MAX_PROBES as u64)))],
+            ),
         ));
     }
     lines
@@ -338,7 +350,7 @@ fn show_legend(ui: &egui::Ui, rect: egui::Rect, lines: &[(Option<Color32>, Strin
             egui::Frame::popup(ui.style()).show(ui, |ui| {
                 ui.set_max_width(300.0);
                 ui.spacing_mut().item_spacing.y = 2.0;
-                ui.label(RichText::new("Light probes").strong());
+                ui.label(RichText::new(tr("Light probes")).strong());
                 for (swatch, text) in lines {
                     ui.horizontal(|ui| {
                         if let Some(color) = swatch {

@@ -21,6 +21,7 @@
 //! never changed here. A drag is one undo step.
 
 use axcenity_core::Vector3;
+use axcenity_locale::{tr, tr_args};
 use axcenity_render::glam::{Vec2, Vec3};
 use eframe::egui;
 
@@ -180,12 +181,12 @@ pub(super) fn compass_point(bearing: f32) -> &'static str {
 /// plants (`SWAY_WIND` 20 leans them about two thirds of their most).
 pub(super) fn strength_name(speed: f32) -> &'static str {
     match speed {
-        speed if speed < 0.5 => "Calm",
-        speed if speed < 6.0 => "Light air",
-        speed if speed < 15.0 => "Breeze",
-        speed if speed < 30.0 => "Windy",
-        speed if speed < 45.0 => "Strong wind",
-        _ => "Gale",
+        speed if speed < 0.5 => tr("Calm"),
+        speed if speed < 6.0 => tr("Light air"),
+        speed if speed < 15.0 => tr("Breeze"),
+        speed if speed < 30.0 => tr("Windy"),
+        speed if speed < 45.0 => tr("Strong wind"),
+        _ => tr("Gale"),
     }
 }
 
@@ -193,17 +194,20 @@ pub(super) fn strength_name(speed: f32) -> &'static str {
 pub(super) fn readout(wind: Vector3) -> String {
     let speed = Vec2::new(wind.x, wind.z).length();
     if speed < 0.05 {
-        return "Calm".to_owned();
+        return tr("Calm").to_owned();
     }
     let shown = if speed >= 10.0 {
         format!("{speed:.0}")
     } else {
         format!("{speed:.1}")
     };
-    format!(
-        "{} {shown} to {}",
-        strength_name(speed),
-        compass_point(bearing(wind))
+    tr_args(
+        "{strength} {speed} to {direction}",
+        &[
+            ("strength", &strength_name(speed)),
+            ("speed", &shown),
+            ("direction", &compass_point(bearing(wind))),
+        ],
     )
 }
 
@@ -242,12 +246,12 @@ pub(super) fn show(
             let dial = egui::Rect::from_center_size(middle, egui::Vec2::splat(2.0 * RADIUS + 8.0));
             let response = ui
                 .interact(dial, ui.id().with("dial"), egui::Sense::click_and_drag())
-                .tip(
+                .tip(tr(
                     "The wind (Workspace GlobalWind), seen on the ground. Drag the way it should \
                      blow; farther from the middle is stronger. Shift turns it only, Ctrl snaps \
                      to N, NE, E…, the wheel makes it stronger or weaker, a double-click calms \
                      it. Right-click for exact values.",
-                );
+                ));
             let ground = Ground::of(forward);
             let held = response.is_pointer_button_down_on() || response.dragged();
             let modifiers = ui.input(|input| input.modifiers);
@@ -309,7 +313,7 @@ fn exact_menu(ui: &mut egui::Ui, wind: Vector3) -> Option<WindDialAction> {
     egui::Grid::new("wind dial values")
         .num_columns(2)
         .show(ui, |ui| {
-            ui.label("Strength");
+            ui.label(tr("Strength"));
             changed |= ui
                 .add(
                     egui::DragValue::new(&mut speed)
@@ -317,10 +321,12 @@ fn exact_menu(ui: &mut egui::Ui, wind: Vector3) -> Option<WindDialAction> {
                         .speed(0.5)
                         .suffix(" /s"),
                 )
-                .tip("How fast the wind blows along the ground, in units a second.")
+                .tip(tr(
+                    "How fast the wind blows along the ground, in units a second.",
+                ))
                 .changed();
             ui.end_row();
-            ui.label("Toward");
+            ui.label(tr("Toward"));
             changed |= ui
                 .add(
                     egui::DragValue::new(&mut toward)
@@ -328,28 +334,30 @@ fn exact_menu(ui: &mut egui::Ui, wind: Vector3) -> Option<WindDialAction> {
                         .speed(1.0)
                         .suffix("°"),
                 )
-                .tip("The compass bearing it blows toward: 0° north (−Z), 90° east (+X).")
+                .tip(tr(
+                    "The compass bearing it blows toward: 0° north (−Z), 90° east (+X).",
+                ))
                 .changed();
             ui.end_row();
-            ui.label("Rise");
+            ui.label(tr("Rise"));
             changed |= ui
                 .add(egui::DragValue::new(&mut rise).speed(0.5).suffix(" /s"))
-                .tip(
+                .tip(tr(
                     "Its upward part, in units a second. It lifts particles, rain and snow; \
                      plants only bend to the level part.",
-                )
+                ))
                 .changed();
             ui.end_row();
         });
     let mut action = changed.then(|| WindDialAction::Set(level_wind(toward, speed, rise)));
     ui.separator();
-    if ui.button("Calm").clicked() {
+    if ui.button(tr("Calm")).clicked() {
         action = Some(WindDialAction::Set(Vector3::new(0.0, wind.y, 0.0)));
         ui.close();
     }
     if ui
-        .button("Hide Wind Dial")
-        .tip("Show it again with Viewport > Wind Dial.")
+        .button(tr("Hide Wind Dial"))
+        .tip(tr("Show it again with Viewport > Wind Dial."))
         .clicked()
     {
         action = Some(WindDialAction::Hide);
