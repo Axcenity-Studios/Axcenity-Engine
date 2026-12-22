@@ -177,10 +177,11 @@ pub fn install_panic_hook(tell: fn(&str)) {
     std::panic::set_hook(Box::new(move |info| {
         let panic = axcenity_release::crash::panic_text(info);
         // The build, OS, thread and a backtrace follow it (EA08-7).
-        write(&format!(
-            "panic: {panic}\n{}",
-            axcenity_release::crash::details()
-        ));
+        let details = axcenity_release::crash::details();
+        write(&format!("panic: {panic}\n{details}"));
+        // A test game that sends crash reports leaves this one for the next
+        // start to offer (`crash_reports.rs`); nothing is sent now.
+        crate::crash_reports::on_panic(&panic, &details);
         tell(&crash_message(&panic, path().as_deref()));
     }));
 }

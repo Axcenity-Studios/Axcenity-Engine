@@ -13,6 +13,7 @@
 //! [`run`]; Android and iOS hosts will pass the game's bytes from the app's
 //! package and their own event loop ([`Launch`]).
 
+mod crash_reports;
 mod dev_console;
 mod display;
 mod graphics;
@@ -300,6 +301,26 @@ pub fn run(launch: Launch) -> Result<()> {
         match logs::start(&data.join("logs")) {
             Ok(path) => log::info!("logging to `{}`", path.display()),
             Err(err) => log::warn!("could not start the game's log: {err}"),
+        }
+        // A test game that sends crash reports (`crash_reports` in the
+        // manifest): a panic from here on leaves one for the next start, and
+        // one the last run left is offered to the player now.
+        let setup = project.manifest.crash_reports.as_ref();
+        if crash_reports::usable(setup).is_some() {
+            crash_reports::arm(
+                &data.join("logs"),
+                &project.manifest.name,
+                &project.manifest.version,
+            );
+        }
+        if arguments.bench.is_none() && arguments.replay.is_none() {
+            crash_reports::offer_pending(
+                &data.join("logs"),
+                &project.manifest.name,
+                setup,
+                crash_reports::ask_with_dialog,
+                crash_reports::send_in_background,
+            );
         }
     }
     // Steam, if the project names its App ID (SH2), before the window: a
