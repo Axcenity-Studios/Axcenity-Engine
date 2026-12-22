@@ -402,7 +402,7 @@ impl RibbonTabs {
                 let tab = &self.custom[index];
                 let label = theme::with_icon(tab.glyph(), &tab.name);
                 let response = tab_button(ui, &label, self.active == active)
-                    .on_hover_text("Your tab. Right-click to change or delete it.");
+                    .on_hover_text(tr("Your tab. Right-click to change or delete it."));
                 if self.active == active {
                     active_rect = Some(response.rect);
                 }
@@ -414,7 +414,7 @@ impl RibbonTabs {
                         .button(theme::menu_item(
                             ui.ctx(),
                             icons::PENCIL_SIMPLE,
-                            "Edit Tab…",
+                            tr("Edit Tab…"),
                         ))
                         .clicked()
                     {
@@ -422,7 +422,11 @@ impl RibbonTabs {
                         ui.close();
                     }
                     if ui
-                        .button(theme::menu_item(ui.ctx(), icons::SMILEY, "Change Icon…"))
+                        .button(theme::menu_item(
+                            ui.ctx(),
+                            icons::SMILEY,
+                            tr("Change Icon…"),
+                        ))
                         .clicked()
                     {
                         self.edit(Some(index));
@@ -432,7 +436,7 @@ impl RibbonTabs {
                         ui.close();
                     }
                     if ui
-                        .button(theme::menu_item(ui.ctx(), icons::TRASH, "Delete Tab"))
+                        .button(theme::menu_item(ui.ctx(), icons::TRASH, tr("Delete Tab")))
                         .clicked()
                     {
                         remove = Some(index);
@@ -447,7 +451,7 @@ impl RibbonTabs {
             if widgets::icon_button(
                 ui,
                 icons::PLUS,
-                "Make your own tab from any of the ribbon's groups.",
+                tr("Make your own tab from any of the ribbon's groups."),
                 false,
             )
             .clicked()

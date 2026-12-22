@@ -15,6 +15,7 @@ assets/locales/ lacks one, has an empty one, or keeps entries nothing uses.
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -36,8 +37,9 @@ def source_files():
 
 def without_tests(src: str) -> str:
     """The file up to its test module, as tests' strings aren't shown."""
-    cut = src.find("#[cfg(test)]\nmod tests")
-    return src if cut < 0 else src[:cut]
+    # Only an inline `mod tests {`: a `mod tests;` line only names a file.
+    match = re.search(r"#\[cfg\(test\)\]\s*mod tests\s*\{", src)
+    return src if match is None else src[: match.start()]
 
 
 def is_test_file(path: Path) -> bool:
@@ -135,7 +137,7 @@ METHODS = {
     "button", "label", "heading", "checkbox", "selectable_label", "selectable_value",
     "radio_value", "radio", "small", "weak", "strong", "menu_button", "on_hover_text",
     "on_disabled_hover_text", "on_hover_text_at_pointer", "hint_text", "text",
-    "selected_text", "tip", "small_button", "colored_label",
+    "selected_text", "tip", "small_button", "colored_label", "toggle_value",
 }
 CONSTRUCTORS = {
     "Button", "RichText", "Label", "Window", "CollapsingHeader", "Checkbox",
@@ -144,7 +146,7 @@ CONSTRUCTORS = {
 FUNCTIONS = {
     "item", "plain", "menu_item", "menu_entry", "menu_item_tinted", "section_label",
     "icon_button", "reset_button", "tool_window", "section", "empty_state", "chip",
-    "micro",
+    "micro", "with_icon", "menu_button",
 }
 
 
