@@ -354,7 +354,7 @@ impl HostIo for App {
         // ProximityPrompts that show, beneath the game's Screens; then the
         // hotbar, the ability bar, the quest tracker and dialogue box, the
         // leaderboard and the chat window over them.
-        let inventory = axcenity_gameplay::player_inventory(&self.sim.world);
+        let inventory = axcenity_gameplay::own_inventory(&self.sim.scripts, &self.sim.world);
         let abilities = axcenity_gameplay::ability_bar(&self.sim.scripts, &self.sim.world);
         let quests = axcenity_gameplay::quest_tracker(&self.sim.scripts, &self.sim.world);
         let dialogue = axcenity_gameplay::dialogue_view(&self.sim.scripts, &self.sim.world);

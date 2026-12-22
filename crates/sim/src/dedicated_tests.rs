@@ -172,3 +172,46 @@ fn a_dedicated_server_picks_up_tools_and_serves_joined_players_clicks_and_prompt
         ]
     );
 }
+
+/// A joined player's Ability on a dedicated server: their device asks
+/// (`MessageKind::Activate`) and the server activates it, once per
+/// cooldown. The abilities step runs only on hosts with a player of their
+/// own; the server serves the asks in its `health` step (readiness P1.3's
+/// audit).
+#[test]
+fn a_dedicated_server_activates_a_joined_players_ability() {
+    let mut world = World::new();
+    let (player, _) = joined_player(&mut world);
+    let fireball = make(&mut world, ClassName::Ability, "Fireball", player);
+    world
+        .set_property(fireball, "Cooldown", Value::Number(3.0))
+        .unwrap();
+    let service = world.server_script_service();
+    let script = make(&mut world, ClassName::Script, "Listen", service);
+    let mut scripts = crate::script_runtime();
+    scripts.set_dedicated();
+    scripts.start_script(
+        &mut world,
+        script,
+        "scripts/listen.server.lua",
+        r#"
+        game.Players.Player.Fireball.Activated:Connect(function(by) print("fireball for", by.Name) end)
+        "#,
+    );
+    let mut server = Server(Sim::new(world, scripts, Assets::default()));
+    frames(&mut server, 1);
+    let activate = || Message {
+        to: Side::Server,
+        remote: fireball,
+        player,
+        kind: MessageKind::Activate,
+        args: Vec::new(),
+    };
+    // Twice: the second comes during the cooldown.
+    server
+        .0
+        .scripts
+        .receive_remote_messages(vec![activate(), activate()]);
+    frames(&mut server, 3);
+    assert_eq!(printed(&mut server), ["fireball for Player"]);
+}

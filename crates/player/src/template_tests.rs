@@ -697,6 +697,19 @@ fn joined_players_swing_their_swords_at_each_other_on_a_host_and_a_dedicated_ser
                 team(world, player(world, target))
             );
         }
+        // Each joined device draws its own player's hotbar, not the first
+        // player's (readiness P1.3).
+        for device in &devices[1..] {
+            let world = &device.sim.world;
+            let me = device.sim.scripts.local_player().unwrap();
+            let inventory = axcenity_gameplay::own_inventory(&device.sim.scripts, world);
+            assert_eq!(
+                inventory.and_then(|inventory| world.get(inventory)?.parent()),
+                character_of(world, me),
+                "{}'s device",
+                world.get(me).unwrap().name()
+            );
+        }
         // Spawn ForceFields last three seconds.
         for _ in 0..240 {
             frame_all(&mut devices, &[]);
