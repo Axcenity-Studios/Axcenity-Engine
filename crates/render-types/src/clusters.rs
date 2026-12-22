@@ -262,7 +262,24 @@ impl ClusterMesh {
         visible: impl Fn(Vec3, f32) -> bool,
         out: &mut Vec<u32>,
     ) {
+        self.cut_in_view_down_to(ranges, (view, transform), visible, 0, out);
+    }
+
+    /// [`Self::cut_in_view`] with only the clusters of groups at depth
+    /// `finest` or more to draw (a [`Self::page`] of them): where the view
+    /// would want finer ones, it draws those of depth `finest`, which
+    /// still meet without cracks (a group below `finest` counts as fine
+    /// enough). True if it did, so the view wants finer clusters.
+    pub fn cut_in_view_down_to(
+        &self,
+        ranges: &[std::ops::Range<u32>],
+        (view, transform): (&CutView, &Mat4),
+        visible: impl Fn(Vec3, f32) -> bool,
+        finest: u32,
+        out: &mut Vec<u32>,
+    ) -> bool {
         let scale = max_scale(transform);
+        let mut held_back = false;
         let seen = |center: [f32; 3], radius: f32| {
             visible(
                 transform.transform_point3(Vec3::from(center)),
@@ -282,13 +299,19 @@ impl ClusterMesh {
                 continue;
             }
             let group = node.group as usize;
-            if view.fine_enough(&self.groups[group].simplified, transform) {
+            if self.groups[group].depth < finest
+                || view.fine_enough(&self.groups[group].simplified, transform)
+            {
                 continue;
             }
             for index in ranges[group].clone() {
                 let cluster = &self.clusters[index as usize];
                 let drawn = cluster.refined().is_none_or(|refined| {
-                    view.fine_enough(&self.groups[refined as usize].simplified, transform)
+                    let refined = &self.groups[refined as usize];
+                    let fine = view.fine_enough(&refined.simplified, transform);
+                    let finer_missing = !fine && refined.depth < finest;
+                    held_back |= finer_missing;
+                    fine || finer_missing
                 });
                 let [x, y, z, radius] = cluster.bounds;
                 if drawn && seen([x, y, z], radius) {
@@ -296,6 +319,82 @@ impl ClusterMesh {
                 }
             }
         }
+        held_back
+    }
+
+    /// The depth from which this mesh's clusters are kept on the GPU even
+    /// while no view needs finer ones (VG5): the shallowest whose groups
+    /// and every deeper one's hold at most a quarter of the full mesh's
+    /// triangles (levels about halve, so about the second level on). `None` for a mesh with no such depth (a single level).
+    pub fn resident_depth(&self) -> Option<u32> {
+        let deepest = self.groups.iter().map(|group| group.depth).max()?;
+        let mut by_depth = vec![0u64; deepest as usize + 1];
+        for cluster in &self.clusters {
+            by_depth[self.groups[cluster.group as usize].depth as usize] +=
+                u64::from(cluster.triangle_count);
+        }
+        let full = by_depth[0];
+        let mut deeper = 0;
+        let mut resident = None;
+        for depth in (1..=deepest).rev() {
+            deeper += by_depth[depth as usize];
+            if deeper * 4 > full {
+                break;
+            }
+            resident = Some(depth);
+        }
+        resident.filter(|_| deeper > 0)
+    }
+
+    /// The clusters of groups at depth `finest` or more, as a mesh of their
+    /// own (a page that stays on the GPU), and the corners it keeps: each
+    /// of its corners is the one of this mesh's at that place. Its clusters
+    /// are this mesh's, in the same places, those shallower than `finest`
+    /// left empty, so a cut of it ([`Self::cut_in_view_down_to`] with
+    /// `finest`) names the same clusters.
+    pub fn page(&self, finest: u32) -> (ClusterMesh, Vec<u32>) {
+        let mut corners = Vec::new();
+        // Each of this mesh's corners' place in the page, once it has one.
+        let mut place = vec![u32::MAX; self.vertex_count as usize];
+        let mut indices = Vec::new();
+        let clusters = self
+            .clusters
+            .iter()
+            .map(|cluster| {
+                if self.groups[cluster.group as usize].depth < finest {
+                    return Cluster {
+                        first_index: 0,
+                        triangle_count: 0,
+                        vertex_count: 0,
+                        ..*cluster
+                    };
+                }
+                let first = cluster.first_index as usize;
+                let own = &self.indices[first..first + cluster.triangle_count as usize * 3];
+                let first_index = indices.len() as u32;
+                indices.extend(own.iter().map(|&corner| {
+                    let at = &mut place[corner as usize];
+                    if *at == u32::MAX {
+                        *at = corners.len() as u32;
+                        corners.push(corner);
+                    }
+                    *at
+                }));
+                Cluster {
+                    first_index,
+                    ..*cluster
+                }
+            })
+            .collect();
+        let page = ClusterMesh {
+            clusters,
+            groups: self.groups.clone(),
+            nodes: self.nodes.clone(),
+            indices,
+            levels: self.levels,
+            vertex_count: corners.len() as u32,
+        };
+        (page, corners)
     }
 
     /// The triangles of `clusters`, as the mesh's corners.
@@ -675,5 +774,57 @@ mod tests {
         let mut huge = bytes.clone();
         huge[8..12].copy_from_slice(&u32::MAX.to_le_bytes());
         assert_eq!(ClusterMesh::from_bytes(&huge), None);
+    }
+
+    #[test]
+    fn a_page_cuts_its_own_level_where_finer_ones_are_wanted() {
+        let mesh = two_levels();
+        let ranges = mesh.group_ranges().unwrap();
+        assert_eq!(
+            mesh.resident_depth(),
+            Some(1),
+            "1 triangle of 4 is a quarter"
+        );
+        let (page, corners) = mesh.page(1);
+        assert!(page.is_whole());
+        assert_eq!(page.clusters[4].triangle_count, 1);
+        assert!(
+            page.clusters[..4]
+                .iter()
+                .all(|cluster| cluster.triangle_count == 0)
+        );
+        // Its corners are the full mesh's it uses.
+        let own: Vec<u32> = page
+            .triangles_of(&[4])
+            .iter()
+            .map(|&at| corners[at as usize])
+            .collect();
+        assert_eq!(own, mesh.triangles_of(&[4]));
+        let cut = |mesh: &ClusterMesh, distance: f32, finest| {
+            let mut found = Vec::new();
+            let view = view_from(distance);
+            let held = mesh.cut_in_view_down_to(
+                &ranges,
+                (&view, &Mat4::IDENTITY),
+                |_, _| true,
+                finest,
+                &mut found,
+            );
+            (found, held)
+        };
+        // Far away the page's cut is the full mesh's.
+        assert_eq!(cut(&page, 100.0, 1), (vec![4], false));
+        assert_eq!(cut(&mesh, 100.0, 0), (vec![4], false));
+        // Near, it draws its own level and says finer ones are wanted.
+        assert_eq!(cut(&page, 3.0, 1), (vec![4], true));
+        assert_eq!(cut(&mesh, 3.0, 0), (vec![0, 1, 2, 3], false));
+    }
+
+    #[test]
+    fn a_mesh_of_one_level_keeps_no_page() {
+        let mut mesh = two_levels();
+        mesh.clusters.truncate(4);
+        mesh.groups[0].simplified.error = f32::MAX;
+        assert_eq!(mesh.resident_depth(), None);
     }
 }
