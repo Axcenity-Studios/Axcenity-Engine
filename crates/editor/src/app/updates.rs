@@ -14,6 +14,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use axcenity_release::updates::{self, CheckInterval, Update, UpdateError, UpdatePrefs};
 use axcenity_release::{BuildInfo, Channel, InstallKind};
 
+use axcenity_locale::{tr, tr_key};
+
 use super::*;
 use crate::theme::space;
 use crate::widgets;
@@ -229,13 +231,13 @@ impl EditorApp {
     pub(super) fn updates_page(&mut self, ui: &mut egui::Ui) {
         settings::page_title(
             ui,
-            "Updates",
-            "Which releases this editor tells you about, and how often it looks.",
+            tr("Updates"),
+            tr("Which releases this editor tells you about, and how often it looks."),
         );
         let palette = theme::palette(ui.ctx());
         let build = BuildInfo::current();
         let install = InstallKind::current();
-        settings::section(ui, "This editor");
+        settings::section(ui, tr_key("This editor"));
         ui.label(format!(
             "Axcenity {} · {}",
             build.version,
@@ -251,7 +253,7 @@ impl EditorApp {
         }
         ui.add_space(space::L);
 
-        settings::section(ui, "Update channel");
+        settings::section(ui, tr_key("Update channel"));
         let own = build.version.channel();
         let picked = self.updates.prefs.channel;
         let label = |channel: Option<Channel>| match channel {
@@ -285,7 +287,7 @@ impl EditorApp {
         }
         ui.add_space(space::L);
 
-        settings::section(ui, "Automatic checks");
+        settings::section(ui, tr_key("Automatic checks"));
         ui.add_enabled_ui(disabled.is_none(), |ui| {
             egui::ComboBox::from_id_salt("update interval")
                 .selected_text(self.updates.prefs.interval.label())
@@ -367,7 +369,7 @@ impl EditorApp {
             }
             Some(Outcome::Available(update)) => {
                 let manifest = &update.manifest;
-                settings::section(ui, "Available");
+                settings::section(ui, tr_key("Available"));
                 ui.label(
                     egui::RichText::new(format!(
                         "Axcenity {}: {}",

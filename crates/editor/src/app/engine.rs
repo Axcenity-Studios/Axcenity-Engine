@@ -6,6 +6,8 @@
 //! is `rebuild.rs`; the handoff to the new editor is `relaunch.rs`. These
 //! are methods of [`super::EditorApp`].
 
+use axcenity_locale::tr;
+
 use super::*;
 
 use crate::rebuild::BuildMessage;
@@ -460,8 +462,8 @@ impl EditorApp {
     pub(super) fn engine_page(&mut self, ui: &mut egui::Ui) {
         settings::page_title(
             ui,
-            "Engine",
-            "Rebuild the editor from its source while you work on it.",
+            tr("Engine"),
+            tr("Rebuild the editor from its source while you work on it."),
         );
         let palette = theme::palette(ui.ctx());
         let Some(source) = self.rebuilds.source.clone() else {

@@ -1536,65 +1536,86 @@ pub(super) fn ray_tracing_status(opened: bool, can: bool, wanted: bool) -> &'sta
 
 /// The "In use" line for ray tracing: off, or each ray traced effect on.
 pub(super) fn ray_tracing_in_use(effective: &EffectiveGraphics) -> String {
+    let gi = effective.ray_traced_global_illumination;
+    let gi_numbers = |text: &str| {
+        tr_args(
+            text,
+            &[
+                ("level", &tr(gi.label())),
+                ("probes", &gi.probes_per_frame()),
+                ("traced", &gi.probes_traced_per_frame()),
+                ("rays", &gi.rays()),
+            ],
+        )
+    };
     if !effective.ray_queries {
-        let off = "Ray tracing: off (Settings > Graphics > Hardware ray tracing) or not available";
+        let off =
+            tr("Ray tracing: off (Settings > Graphics > Hardware ray tracing) or not available");
         // GI's rays are then traced in software (RL3).
         if effective.ray_traced_gi_in_software {
             return format!(
-                "{off}; GI {} traced in software ({} probes a frame, {} traced, {} rays each)",
-                effective.ray_traced_global_illumination.label(),
-                effective.ray_traced_global_illumination.probes_per_frame(),
-                effective
-                    .ray_traced_global_illumination
-                    .probes_traced_per_frame(),
-                effective.ray_traced_global_illumination.rays()
+                "{off}; {}",
+                gi_numbers(tr_key(
+                    "GI {level} traced in software ({probes} probes a frame, {traced} traced, \
+                     {rays} rays each)"
+                ))
             );
         }
         return off.to_owned();
     }
     let mut effects = Vec::new();
     if effective.ray_traced_shadows != RayTracedShadows::Off {
-        effects.push(format!(
-            "shadows {} ({} rays a pixel where soft)",
-            effective.ray_traced_shadows.label(),
-            effective.ray_traced_shadows.rays()
+        effects.push(tr_args(
+            "shadows {level} ({rays} rays a pixel where soft)",
+            &[
+                ("level", &tr(effective.ray_traced_shadows.label())),
+                ("rays", &effective.ray_traced_shadows.rays()),
+            ],
         ));
     }
     if effective.ray_traced_ambient_occlusion != RayTracedAmbientOcclusion::Off {
-        effects.push(format!(
-            "ambient occlusion {} ({} rays a pixel)",
-            effective.ray_traced_ambient_occlusion.label(),
-            effective.ray_traced_ambient_occlusion.rays()
+        effects.push(tr_args(
+            "ambient occlusion {level} ({rays} rays a pixel)",
+            &[
+                ("level", &tr(effective.ray_traced_ambient_occlusion.label())),
+                ("rays", &effective.ray_traced_ambient_occlusion.rays()),
+            ],
         ));
     }
-    if effective.ray_traced_global_illumination != RayTracedGlobalIllumination::Off {
-        effects.push(format!(
-            "GI {} ({} probes a frame, {} traced, {} rays each)",
-            effective.ray_traced_global_illumination.label(),
-            effective.ray_traced_global_illumination.probes_per_frame(),
-            effective
-                .ray_traced_global_illumination
-                .probes_traced_per_frame(),
-            effective.ray_traced_global_illumination.rays()
-        ));
+    if gi != RayTracedGlobalIllumination::Off {
+        effects.push(gi_numbers(tr_key(
+            "GI {level} ({probes} probes a frame, {traced} traced, {rays} rays each)",
+        )));
     }
     if effective.ray_traced_reflections != RayTracedReflections::Off {
-        effects.push(format!(
-            "reflections {} (smoother than {} roughness{})",
-            effective.ray_traced_reflections.label(),
-            effective.ray_traced_reflections.roughness_cutoff(),
-            if effective.ray_traced_reflections.downscale() > 1 {
-                ", half size"
-            } else {
-                ""
-            }
-        ));
+        let reflections = effective.ray_traced_reflections;
+        let args: [(&str, &dyn std::fmt::Display); 2] = [
+            ("level", &tr(reflections.label())),
+            ("roughness", &reflections.roughness_cutoff()),
+        ];
+        effects.push(if reflections.downscale() > 1 {
+            tr_args(
+                "reflections {level} (smoother than {roughness} roughness, half size)",
+                &args,
+            )
+        } else {
+            tr_args(
+                "reflections {level} (smoother than {roughness} roughness)",
+                &args,
+            )
+        });
     }
     let reach = effective.ray_tracing_distance.round();
     if effects.is_empty() {
-        format!("Ray tracing: available, up to {reach} units (no ray traced effects on)")
+        tr_args(
+            "Ray tracing: available, up to {reach} units (no ray traced effects on)",
+            &[("reach", &reach)],
+        )
     } else {
-        format!("Ray tracing up to {reach} units: {}", effects.join(", "))
+        tr_args(
+            "Ray tracing up to {reach} units: {effects}",
+            &[("reach", &reach), ("effects", &effects.join(tr(", ")))],
+        )
     }
 }
 

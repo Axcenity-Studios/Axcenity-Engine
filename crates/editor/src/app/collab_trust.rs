@@ -8,6 +8,8 @@ use std::net::{IpAddr, SocketAddr, TcpListener, ToSocketAddrs};
 use axcenity_collab::handshake::Trust;
 use axcenity_collab::session::listen_addresses;
 
+use axcenity_locale::tr_key;
+
 use super::*;
 
 /// What each trust choice is called and does, for Settings.
@@ -73,7 +75,7 @@ impl EditorApp {
     pub(super) fn trust_settings(&mut self, ui: &mut egui::Ui) {
         use super::settings;
         let palette = theme::palette(ui.ctx());
-        settings::section(ui, "Who gets in");
+        settings::section(ui, tr_key("Who gets in"));
         let mut trust = self.team_panel.trust;
         for choice in Trust::ALL {
             let (label, help) = trust_words(choice);
@@ -101,7 +103,7 @@ impl EditorApp {
             .wrap(),
         );
         ui.add_space(theme::space::M);
-        settings::section(ui, "Listening");
+        settings::section(ui, tr_key("Listening"));
         ui.checkbox(
             &mut self.team_panel.listen_everywhere,
             "Listen on every network",

@@ -297,7 +297,7 @@ impl EditorApp {
         page_title(
             ui,
             SettingsPage::Layout.label(),
-            "Where the panels go, and the ribbon's tabs.",
+            tr("Where the panels go, and the ribbon's tabs."),
         );
         let palette = theme::palette(ui.ctx());
         // The presets and saved layouts of View › Layout (design system V17).
@@ -519,8 +519,8 @@ impl EditorApp {
     fn viewport_page(&mut self, ui: &mut egui::Ui) {
         page_title(
             ui,
-            "Viewport",
-            "What the Scene view draws while you edit. Yours, for every project.",
+            tr("Viewport"),
+            tr("What the Scene view draws while you edit. Yours, for every project."),
         );
         section(ui, tr_key("Guides"));
         let row = ui
@@ -722,8 +722,8 @@ impl EditorApp {
     fn saving_page(&mut self, ui: &mut egui::Ui) {
         page_title(
             ui,
-            "Saving",
-            "How your unsaved work is kept safe. Yours, for every project.",
+            tr("Saving"),
+            tr("How your unsaved work is kept safe. Yours, for every project."),
         );
         section(ui, tr_key("AutoRecover"));
         let row = ui
@@ -767,8 +767,8 @@ impl EditorApp {
     fn tools_page(&mut self, ui: &mut egui::Ui) {
         page_title(
             ui,
-            "External tools",
-            "Programs the editor opens your files in. Yours, for every project.",
+            tr("External tools"),
+            tr("Programs the editor opens your files in. Yours, for every project."),
         );
         section(ui, tr_key("Blender"));
         let blender = crate::blender::find_blender(&self.blender_path);
@@ -890,9 +890,11 @@ impl EditorApp {
     fn project_page(&mut self, ui: &mut egui::Ui) {
         page_title(
             ui,
-            "This project",
-            "Saved in the project's folder and shared with everyone who opens it. Everything \
-             on the other pages is yours, saved on this computer for every project.",
+            tr("This project"),
+            tr(
+                "Saved in the project's folder and shared with everyone who opens it. Everything \
+                on the other pages is yours, saved on this computer for every project.",
+            ),
         );
         let Some(project) = &self.project else {
             ui.weak(tr("Open a project to change its settings."));
@@ -1004,8 +1006,8 @@ impl EditorApp {
     fn shortcuts_page(&mut self, ui: &mut egui::Ui) {
         page_title(
             ui,
-            "Shortcuts",
-            "Search every key the editor knows, or click any shortcut to rebind it.",
+            tr("Shortcuts"),
+            tr("Search every key the editor knows, or click any shortcut to rebind it."),
         );
         let palette = theme::palette(ui.ctx());
 
