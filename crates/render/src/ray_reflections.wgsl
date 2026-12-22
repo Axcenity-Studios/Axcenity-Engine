@@ -51,6 +51,9 @@ const REFLECT_MASK_SURFACES: u32 = 27u;
 const REFLECT_MASK_CASTERS: u32 = 3u;
 // The most lamps one hit is lit by: the first so many of the frame's.
 const REFLECT_MOST_LAMPS: u32 = 8u;
+// How far over the surface a reflection's ray leaves (units) the back of a
+// sheet it meets may lie and be slipped under (`cs_trace_reflections`).
+const REFLECT_OVERLAY: f32 = 0.3;
 
 fn reflect_blocked(origin: vec3<f32>, direction: vec3<f32>, distance: f32) -> bool {
     let hit = trace_through_holes(RayDesc(
@@ -159,8 +162,20 @@ fn cs_trace_reflections(@builtin(global_invocation_id) id: vec3<u32>) {
     let direction = reflect(-v, n);
     // Off the surface, by more the further away it is as depth gets coarser.
     let origin = world + n * (0.02 + distance * 0.002);
-    let hit = trace_through_holes(RayDesc(
+    var hit = trace_through_holes(RayDesc(
         0u, REFLECT_MASK_SURFACES, 0.0, reach, origin, direction));
+    // The back of a sheet laid just over the surface (a road's painted
+    // lines, a decal's quad, less than `REFLECT_OVERLAY` above it): a ray
+    // rising off the surface slips under it, as it would under paint, so
+    // it goes on past. Until 2026-12-22 the wet road in front of each of
+    // Midnight Avenue's lines, a few centimetres up, mirrored the line's
+    // underside, and the lines looked raised like curbs (as the screen's
+    // reflections did, `ssr_passes_under`).
+    if hit.kind != RAY_QUERY_INTERSECTION_NONE && !hit.front_face
+        && dot(direction, n) * hit.t < REFLECT_OVERLAY {
+        hit = trace_through_holes(RayDesc(
+            0u, REFLECT_MASK_SURFACES, hit.t + 0.01, reach, origin, direction));
+    }
     if hit.kind == RAY_QUERY_INTERSECTION_NONE {
         return;
     }
