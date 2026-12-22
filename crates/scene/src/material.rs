@@ -72,7 +72,7 @@ pub(crate) fn variant_material(standard: &StandardMaterial, assets: &Assets) -> 
         })
     };
     let maps = &standard.maps;
-    Material {
+    let mut material = Material {
         base_color: standard.color,
         base_color_texture: image(&maps.color),
         metalness: standard.metalness,
@@ -152,7 +152,36 @@ pub(crate) fn variant_material(standard: &StandardMaterial, assets: &Assets) -> 
             width: outline.width,
             color: outline.color,
         }),
+    };
+    turn_maps(&mut material, standard.rotation);
+    material
+}
+
+/// The middle of the first copy of a texture, in placed coordinates: what
+/// [`turn_maps`] turns about.
+const TURN_MIDDLE: [f32; 2] = [0.5, 0.5];
+
+/// Turns `material`'s placed maps by `degrees` more (a part's, a
+/// SurfaceAppearance's or a material file's texture rotation), about the
+/// middle of a copy of the texture, so a quarter turn of a texture that
+/// fills a face once still fills it. It turns the same way as glTF's
+/// `KHR_texture_transform` and a TerrainLayer's `TextureRotation`. The
+/// renderer turns the normal map's frame with it, so its bumps stay lit
+/// from the right side.
+pub(crate) fn turn_maps(material: &mut Material, degrees: f32) {
+    if !degrees.is_finite() || degrees.rem_euclid(360.0) == 0.0 {
+        return;
     }
+    let radians = degrees.to_radians();
+    let (sin, cos) = radians.sin_cos();
+    // The renderer places by (u, v) -> turned(scaled(u, v)) + offset, and
+    // turning by `r` takes (u, v) to (u cos r + v sin r, v cos r - u sin r);
+    // turning the placed result about the middle again adds to the turn
+    // and moves the offset round the middle.
+    let [mu, mv] = TURN_MIDDLE;
+    let [u, v] = [material.uv_offset[0] - mu, material.uv_offset[1] - mv];
+    material.uv_offset = [u * cos + v * sin + mu, v * cos - u * sin + mv];
+    material.uv_rotation += radians;
 }
 
 /// Modulates `material` (the one named `name` in its model) by the
@@ -641,6 +670,10 @@ fn add_appearance(file: &mut MaterialFile, appearance: &Instance) {
     };
     file.tiling = Some(vector("Tiling", [1.0, 1.0]));
     file.offset = Some(vector("Offset", [0.0, 0.0]));
+    let rotation = number("TextureRotation", 0.0);
+    if rotation.is_finite() && rotation.rem_euclid(360.0) != 0.0 {
+        file.rotation = Some(rotation);
+    }
     file.maps = maps;
 }
 
@@ -750,6 +783,72 @@ mod tests {
             fov_y_degrees: 50.0,
         };
         build_draw_list(world, assets, camera).items
+    }
+
+    /// Where `material`'s placement takes texture coordinates `uv`, as the
+    /// renderer places them (`uv_matrix`: scaled, then turned, then shifted).
+    fn placed(material: &Material, [u, v]: [f32; 2]) -> [f32; 2] {
+        let [u, v] = [u * material.uv_scale[0], v * material.uv_scale[1]];
+        let (sin, cos) = material.uv_rotation.sin_cos();
+        [
+            u * cos + v * sin + material.uv_offset[0],
+            v * cos - u * sin + material.uv_offset[1],
+        ]
+    }
+
+    #[test]
+    fn a_texture_rotation_turns_the_maps_about_a_copys_middle() {
+        let folder = project("turn");
+        let assets = Assets::new(&folder);
+        let swatch = Value::String("assets/textures/swatch.png".into());
+        let mut world = World::new();
+        let turned = part(&mut world, vec![]);
+        let look = world.create(ClassName::SurfaceAppearance).unwrap();
+        world.set_parent(look, Some(turned)).unwrap();
+        world.set_property(look, "ColorMap", swatch).unwrap();
+        world
+            .set_property(look, "TextureRotation", Value::Number(90.0))
+            .unwrap();
+        let close =
+            |[x, y]: [f32; 2], [ex, ey]: [f32; 2]| (x - ex).abs() < 1e-5 && (y - ey).abs() < 1e-5;
+        let material = items(&world, &assets)[0].material.clone();
+        assert!((material.uv_rotation - std::f32::consts::FRAC_PI_2).abs() < 1e-6);
+        // The middle stays put; a corner goes round it.
+        assert!(close(placed(&material, [0.5, 0.5]), [0.5, 0.5]));
+        assert!(
+            close(placed(&material, [1.0, 0.5]), [0.5, 0.0]),
+            "{material:?}"
+        );
+
+        // The part's own TextureRotation turns it further.
+        world
+            .set_property(turned, "TextureRotation", Value::Number(90.0))
+            .unwrap();
+        let material = items(&world, &assets)[0].material.clone();
+        assert!((material.uv_rotation - std::f32::consts::PI).abs() < 1e-6);
+        assert!(close(placed(&material, [0.5, 0.5]), [0.5, 0.5]));
+        assert!(close(placed(&material, [1.0, 0.5]), [0.0, 0.5]));
+
+        // A material file's rotation turns its maps the same way, and a
+        // whole turn is none.
+        write(
+            &folder,
+            BASE,
+            &MaterialFile {
+                rotation: Some(90.0),
+                ..brick()
+            },
+        );
+        let mut variant_world = World::new();
+        let tiled = part(&mut variant_world, vec![variant(BASE)]);
+        let material = items(&variant_world, &assets)[0].material.clone();
+        assert!((material.uv_rotation - std::f32::consts::FRAC_PI_2).abs() < 1e-6);
+        assert!(close(placed(&material, [0.25, 0.25]), [0.5, 0.5]));
+        variant_world
+            .set_property(tiled, "TextureRotation", Value::Number(270.0))
+            .unwrap();
+        let material = items(&variant_world, &assets)[0].material.clone();
+        assert!((material.uv_rotation - std::f32::consts::TAU).abs() < 1e-5);
     }
 
     fn brick() -> MaterialFile {
@@ -1145,9 +1244,15 @@ mod tests {
             "{what}"
         );
         assert_eq!(
-            (a.uv_scale, a.uv_offset, a_uv),
-            (b.uv_scale, b.uv_offset, b_uv),
+            (a.uv_scale, a.uv_rotation, a_uv),
+            (b.uv_scale, b.uv_rotation, b_uv),
             "{what}"
+        );
+        assert!(
+            close(&a.uv_offset, &b.uv_offset),
+            "{what}: {:?} {:?}",
+            a.uv_offset,
+            b.uv_offset
         );
         assert_eq!(a.double_sided, b.double_sided, "{what}");
         let key = |texture: &Option<std::sync::Arc<dyn axcenity_render::TextureSource>>| {
@@ -1202,6 +1307,7 @@ mod tests {
             ("Color", Value::Color3(Color3::new(1.0, 0.5, 0.5))),
             ("Tiling", Value::Vector2(Vector2::new(2.0, 1.0))),
             ("Offset", Value::Vector2(Vector2::new(0.25, 0.0))),
+            ("TextureRotation", Value::Number(30.0)),
         ] {
             world.set_property(look, name, value).unwrap();
         }
