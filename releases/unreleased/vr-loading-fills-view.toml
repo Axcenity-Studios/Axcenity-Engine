@@ -1,0 +1,12 @@
+category = "feature"
+subsystem = "player"
+title = "VR: loading screens fill the headset's view"
+details = "In a VR headset the splash and loading screens used to hang as a small window in front of the game's world, with the game's Menu button already showing. Now, while a game loads, the world around fades to black and the loading screen is shown twice as large in front of you, so it fills your view as in most headset games. The game's own UI, such as its Menu button, appears once loading ends. This holds in built games, axcenity-player --vr and the editor's Play ▸ VR Headset."
+features = ["player.standalone", "ui.game-ui"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "experimental"
+public = true
+evidence = "verified"
