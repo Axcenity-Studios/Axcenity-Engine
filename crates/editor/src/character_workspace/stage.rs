@@ -2,6 +2,7 @@
 //! and backdrop presets, a floor, and drawing the preview World.
 
 use axcenity_core::{ClassName, Color3, InstanceId, PartType, Value, Vector3, World};
+use axcenity_locale::tr;
 use axcenity_render::Camera;
 use axcenity_render::glam::Vec3;
 
@@ -49,12 +50,12 @@ impl ViewPreset {
 
     pub fn label(self) -> &'static str {
         match self {
-            ViewPreset::FullBody => "Full body",
-            ViewPreset::Face => "Face",
-            ViewPreset::Front => "Front",
-            ViewPreset::ThreeQuarter => "Three-quarter",
-            ViewPreset::Side => "Side",
-            ViewPreset::Back => "Back",
+            ViewPreset::FullBody => tr("Full body"),
+            ViewPreset::Face => tr("Face"),
+            ViewPreset::Front => tr("Front"),
+            ViewPreset::ThreeQuarter => tr("Three-quarter"),
+            ViewPreset::Side => tr("Side"),
+            ViewPreset::Back => tr("Back"),
         }
     }
 
@@ -152,11 +153,11 @@ impl Lighting {
 
     pub fn label(self) -> &'static str {
         match self {
-            Lighting::Studio => "Studio",
-            Lighting::Daylight => "Daylight",
-            Lighting::Sunset => "Sunset",
-            Lighting::Night => "Night",
-            Lighting::Neutral => "Neutral",
+            Lighting::Studio => tr("Studio"),
+            Lighting::Daylight => tr("Daylight"),
+            Lighting::Sunset => tr("Sunset"),
+            Lighting::Night => tr("Night"),
+            Lighting::Neutral => tr("Neutral"),
         }
     }
 
@@ -192,10 +193,10 @@ impl Backdrop {
 
     pub fn label(self) -> &'static str {
         match self {
-            Backdrop::Grey => "Grey",
-            Backdrop::Light => "Light",
-            Backdrop::Dark => "Dark",
-            Backdrop::Sky => "Sky",
+            Backdrop::Grey => tr("Grey"),
+            Backdrop::Light => tr("Light"),
+            Backdrop::Dark => tr("Dark"),
+            Backdrop::Sky => tr("Sky"),
         }
     }
 

@@ -11,6 +11,7 @@
 use axcenity_avatar::{
     Colour, ItemKind, ItemManifest, MaterialRole, MaterialValue, ValueKind, WornItem,
 };
+use axcenity_locale::tr;
 use eframe::egui;
 
 use super::super::browser::{Browse, COLOUR_VALUE, Declared, HAIR_COLOURS, role_label};
@@ -186,9 +187,9 @@ pub(super) fn controls(
                     ui.label(egui::RichText::new(about).small().color(palette.text_weak));
                 }
                 if !item.variants.is_empty() {
-                    widgets::section_label(ui, "Variant");
+                    widgets::section_label(ui, tr("Variant"));
                     ui.horizontal_wrapped(|ui| {
-                        if widgets::chip(ui, "As made", worn.variant.is_none()).clicked()
+                        if widgets::chip(ui, tr("As made"), worn.variant.is_none()).clicked()
                             && worn.variant.is_some()
                         {
                             intents.push(Intent::SetItemVariant {
@@ -390,7 +391,7 @@ fn colour_button(
                 intents.push(change(to, Gesture::Drag));
             }
             if held(worn, &slots[0], COLOUR_VALUE).is_some()
-                && widgets::reset_button(ui, "Back to as made")
+                && widgets::reset_button(ui, tr("Back to as made"))
             {
                 intents.push(change(None, Gesture::Commit));
             }

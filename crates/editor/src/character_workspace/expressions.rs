@@ -17,6 +17,7 @@
 //! (each can be asked for) and lights it with the neutral light; leaving
 //! it puts back the camera, view, light and motion it found.
 
+use axcenity_locale::{tr, tr_key};
 use std::collections::BTreeMap;
 
 use axcenity_core::face::face_control;
@@ -52,12 +53,12 @@ impl FaceGroup {
 
     pub fn label(self) -> &'static str {
         match self {
-            FaceGroup::Brows => "Brows",
-            FaceGroup::Eyes => "Eyes",
-            FaceGroup::Cheeks => "Cheeks",
-            FaceGroup::Nose => "Nose",
-            FaceGroup::Mouth => "Mouth",
-            FaceGroup::Jaw => "Jaw",
+            FaceGroup::Brows => tr("Brows"),
+            FaceGroup::Eyes => tr("Eyes"),
+            FaceGroup::Cheeks => tr("Cheeks"),
+            FaceGroup::Nose => tr("Nose"),
+            FaceGroup::Mouth => tr("Mouth"),
+            FaceGroup::Jaw => tr("Jaw"),
         }
     }
 }
@@ -135,34 +136,44 @@ use RowControls::{One, Pair, Signed};
 pub const ROWS: &[Row] = &[
     row(
         Brows,
-        "Raise",
-        "Both brows up, as in surprise",
+        tr_key("Raise"),
+        tr_key("Both brows up, as in surprise"),
         Pair("Brow_Raise"),
     ),
     row(
         Brows,
-        "Lower",
-        "Both brows down and together, as in anger",
+        tr_key("Lower"),
+        tr_key("Both brows down and together, as in anger"),
         Pair("Brow_Lower"),
     ),
     row(
         Brows,
-        "Inner ends up",
-        "The brows' inner ends up and in, as in worry",
+        tr_key("Inner ends up"),
+        tr_key("The brows' inner ends up and in, as in worry"),
         Pair("Brow_Inward"),
     ),
-    row(Eyes, "Blink", "Closes both eyes", Pair("Blink")),
     row(
         Eyes,
-        "Squint",
-        "Narrows both eyes from below",
+        tr_key("Blink"),
+        tr_key("Closes both eyes"),
+        Pair("Blink"),
+    ),
+    row(
+        Eyes,
+        tr_key("Squint"),
+        tr_key("Narrows both eyes from below"),
         Pair("Eye_Squint"),
     ),
-    row(Eyes, "Wide", "Opens both eyes wide", Pair("Eye_Wide")),
     row(
         Eyes,
-        "Look down or up",
-        "Turns the eyes down (left of the middle) or up (right of it)",
+        tr_key("Wide"),
+        tr_key("Opens both eyes wide"),
+        Pair("Eye_Wide"),
+    ),
+    row(
+        Eyes,
+        tr_key("Look down or up"),
+        tr_key("Turns the eyes down (left of the middle) or up (right of it)"),
         Signed {
             less: "Eye_Look_Down",
             more: "Eye_Look_Up",
@@ -170,8 +181,8 @@ pub const ROWS: &[Row] = &[
     ),
     row(
         Eyes,
-        "Look sideways",
-        "Turns the eyes to the character's right (left of the middle) or its left",
+        tr_key("Look sideways"),
+        tr_key("Turns the eyes to the character's right (left of the middle) or its left"),
         Signed {
             less: "Eye_Look_Right",
             more: "Eye_Look_Left",
@@ -179,70 +190,80 @@ pub const ROWS: &[Row] = &[
     ),
     row(
         Cheeks,
-        "Raise",
-        "Lifts the cheeks, as in a broad smile",
+        tr_key("Raise"),
+        tr_key("Lifts the cheeks, as in a broad smile"),
         Pair("Cheek_Raise"),
     ),
-    row(Cheeks, "Puff", "Puffs both cheeks out", One("Cheek_Puff")),
+    row(
+        Cheeks,
+        tr_key("Puff"),
+        tr_key("Puffs both cheeks out"),
+        One("Cheek_Puff"),
+    ),
     row(
         Nose,
-        "Sneer",
-        "Wrinkles the nose up, as in disgust",
+        tr_key("Sneer"),
+        tr_key("Wrinkles the nose up, as in disgust"),
         Pair("Nose_Sneer"),
     ),
     row(
         Mouth,
-        "Smile",
-        "Pulls the corners of the mouth up and out",
+        tr_key("Smile"),
+        tr_key("Pulls the corners of the mouth up and out"),
         Pair("Mouth_Smile"),
     ),
     row(
         Mouth,
-        "Frown",
-        "Pulls the corners of the mouth down",
+        tr_key("Frown"),
+        tr_key("Pulls the corners of the mouth down"),
         Pair("Mouth_Frown"),
     ),
     row(
         Mouth,
-        "Open lips",
-        "Parts the lips without the jaw",
+        tr_key("Open lips"),
+        tr_key("Parts the lips without the jaw"),
         One("Mouth_Open"),
     ),
-    row(Mouth, "Wide", "Stretches the mouth wide", One("Mouth_Wide")),
     row(
         Mouth,
-        "Narrow",
-        "Rounds the mouth, as for \"oo\"",
+        tr_key("Wide"),
+        tr_key("Stretches the mouth wide"),
+        One("Mouth_Wide"),
+    ),
+    row(
+        Mouth,
+        tr_key("Narrow"),
+        tr_key("Rounds the mouth, as for \"oo\""),
         One("Mouth_Narrow"),
     ),
     row(
         Mouth,
-        "Pucker",
-        "Pushes the lips forward together",
+        tr_key("Pucker"),
+        tr_key("Pushes the lips forward together"),
         One("Mouth_Pucker"),
     ),
     row(
         Mouth,
-        "Upper lip up",
-        "Raises the upper lip off the teeth",
+        tr_key("Upper lip up"),
+        tr_key("Raises the upper lip off the teeth"),
         One("Upper_Lip_Raise"),
     ),
     row(
         Mouth,
-        "Lower lip down",
-        "Lowers the lower lip off the teeth",
+        tr_key("Lower lip down"),
+        tr_key("Lowers the lower lip off the teeth"),
         One("Lower_Lip_Lower"),
     ),
     row(
         Mouth,
-        "Corners back",
-        "Draws the corners back toward the ears",
+        tr_key("Corners back"),
+        tr_key("Draws the corners back toward the ears"),
         Pair("Lip_Corner_Pull"),
     ),
     row(
         Mouth,
-        "Sideways",
-        "Moves the mouth to the character's right (left of the middle) or its left",
+        tr_key("Sideways"),
+        tr_key("Moves the mouth to the character's right (left of the middle) or its left"),
         Signed {
             less: "Mouth_Right",
             more: "Mouth_Left",
@@ -250,15 +271,20 @@ pub const ROWS: &[Row] = &[
     ),
     row(
         Jaw,
-        "Open",
-        "Drops the jaw: the mouth opens",
+        tr_key("Open"),
+        tr_key("Drops the jaw: the mouth opens"),
         One("Jaw_Open"),
     ),
-    row(Jaw, "Forward", "Pushes the jaw forward", One("Jaw_Forward")),
     row(
         Jaw,
-        "Sideways",
-        "Moves the jaw to the character's right (left of the middle) or its left",
+        tr_key("Forward"),
+        tr_key("Pushes the jaw forward"),
+        One("Jaw_Forward"),
+    ),
+    row(
+        Jaw,
+        tr_key("Sideways"),
+        tr_key("Moves the jaw to the character's right (left of the middle) or its left"),
         Signed {
             less: "Jaw_Right",
             more: "Jaw_Left",
@@ -266,8 +292,8 @@ pub const ROWS: &[Row] = &[
     ),
     row(
         Jaw,
-        "Tongue out",
-        "Puts the tongue out over the lower lip",
+        tr_key("Tongue out"),
+        tr_key("Puts the tongue out over the lower lip"),
         One("Tongue_Out"),
     ),
 ];
