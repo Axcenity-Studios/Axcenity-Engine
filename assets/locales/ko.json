@@ -2379,7 +2379,7 @@
   "Off draws no bloom or tone mapping, whatever the world's Lighting asks for.": "끄면 월드의 Lighting이 무엇을 요청하든 블룸과 톤 매핑을 그리지 않습니다.",
   "Off, decals lie on the terrain under the brush, even under a vehicle or a porch. On, each drops from 20 units up onto the first terrain or colliding part below: porches, rocks, roofs.": "끄면 데칼이 차량이나 현관 아래라도 브러시 아래 지형에 놓입니다. 켜면 각각 20단위 위에서 아래에 있는 첫 지형이나 충돌 파트 위로 떨어집니다: 현관, 바위, 지붕.",
   "Off, it casts no shadow (shadow maps and ray traced): for ground cover too small for its shadow to show, which contact shadows still ground.": "끄면 그림자를 드리우지 않습니다(그림자 맵 및 레이 트레이싱): 그림자가 보이지 않을 만큼 작아 접촉 그림자만으로도 땅에 붙어 보이는 지피 식생용입니다.",
-  "Off, it starts with one clip (an idle one if there is) and you add the next ones with Then play…": "꺼짐: 클립 하나(Idle 클립이 있으면 그것)로 시작하고 다음 클립은 다음 재생…으로 추가합니다",
+  "Off, it starts with one clip (an idle one if there is) and you add the next ones with Then play…": "꺼짐: 클립 하나(Idle 클립이 있으면 그것)로 시작하며, 다음 클립 추가는 다음 재생…",
   "Off, only the selected light (or the part it's in) shows where it shines.": "끄면 선택한 조명(또는 그 조명이 들어 있는 파트)만 비추는 곳을 표시합니다.",
   "Off, strokes don't lay it.": "끄면 획이 이것을 깔지 않습니다.",
   "Off, strokes don't place it (or erase it).": "끄면 획이 이것을 놓지 않습니다(지우지도 않음).",
