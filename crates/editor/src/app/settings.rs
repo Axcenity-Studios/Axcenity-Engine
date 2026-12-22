@@ -526,7 +526,7 @@ impl EditorApp {
         let row = ui
             .checkbox(
                 &mut self.light_cones,
-                theme::with_icon(icons::FLASHLIGHT, "Show every light's cone"),
+                theme::with_icon(icons::FLASHLIGHT, tr("Show every light's cone")),
             )
             .tip(tr(
                 "Off, only the selected light (or the part it's in) shows where it shines.",
@@ -535,7 +535,7 @@ impl EditorApp {
         let row = ui
             .checkbox(
                 &mut self.grid,
-                theme::with_icon(icons::GRID_NINE, "Show the measuring grid"),
+                theme::with_icon(icons::GRID_NINE, tr("Show the measuring grid")),
             )
             .tip(tr(
                 "Lines and distances in units on the ground plate, while editing.",
@@ -557,7 +557,7 @@ impl EditorApp {
         found(ui, &row, "Grid strength");
         let row = ui.checkbox(
             &mut self.view_cube,
-            theme::with_icon(icons::CUBE_FOCUS, "Show the view cube"),
+            theme::with_icon(icons::CUBE_FOCUS, tr("Show the view cube")),
         )
         .tip(
             tr("The cube in the viewport's corner that turns the camera to a face, edge or corner."),
@@ -566,28 +566,28 @@ impl EditorApp {
         let row = ui
             .checkbox(
                 &mut self.wind_dial,
-                theme::with_icon(icons::WIND, "Show the wind dial"),
+                theme::with_icon(icons::WIND, tr("Show the wind dial")),
             )
             .tip(WIND_DIAL_HINT);
         found(ui, &row, "Show the wind dial");
         let row = ui
             .checkbox(
                 &mut self.viewport_bar,
-                theme::with_icon(icons::SLIDERS_HORIZONTAL, "Show the viewport bar"),
+                theme::with_icon(icons::SLIDERS_HORIZONTAL, tr("Show the viewport bar")),
             )
             .tip(VIEWPORT_BAR_HINT);
         found(ui, &row, "Show the viewport bar");
         let row = ui
             .checkbox(
                 &mut self.ray_badge,
-                theme::with_icon(icons::SUN, "Show the ray tracing badge"),
+                theme::with_icon(icons::SUN, tr("Show the ray tracing badge")),
             )
             .tip(RAY_BADGE_HINT);
         found(ui, &row, "Show the ray tracing badge");
         let row = ui
             .checkbox(
                 &mut self.move_guide,
-                theme::with_icon(icons::ARROWS_OUT_CARDINAL, "Show the movement guide"),
+                theme::with_icon(icons::ARROWS_OUT_CARDINAL, tr("Show the movement guide")),
             )
             .tip(MOVE_GUIDE_HINT);
         found(ui, &row, "Show the movement guide");
@@ -596,7 +596,7 @@ impl EditorApp {
         let row = ui
             .checkbox(
                 &mut self.overlays.colliders,
-                theme::with_icon(icons::CUBE, "Show colliders"),
+                theme::with_icon(icons::CUBE, tr("Show colliders")),
             )
             .tip(tr(
                 "The shape each part collides with, including sensors and terrain.",
@@ -605,28 +605,28 @@ impl EditorApp {
         let row = ui
             .checkbox(
                 &mut self.overlays.raycasts,
-                theme::with_icon(icons::LINE_SEGMENT, "Show raycasts"),
+                theme::with_icon(icons::LINE_SEGMENT, tr("Show raycasts")),
             )
             .tip(tr("Recent workspace:Raycast calls during Play."));
         found(ui, &row, "Show raycasts");
         let row = ui
             .checkbox(
                 &mut self.overlays.bounds,
-                theme::with_icon(icons::SQUARE, "Show bounds"),
+                theme::with_icon(icons::SQUARE, tr("Show bounds")),
             )
             .tip(tr("Each part's Size box."));
         found(ui, &row, "Show bounds");
         let row = ui
             .checkbox(
                 &mut self.overlays.emitters,
-                theme::with_icon(icons::SPEAKER_HIGH, "Show audio emitters"),
+                theme::with_icon(icons::SPEAKER_HIGH, tr("Show audio emitters")),
             )
             .tip(tr("Where each spatial Sound is heard from."));
         found(ui, &row, "Show audio emitters");
         let row = ui
             .checkbox(
                 &mut self.overlays.nav_mesh,
-                theme::with_icon(icons::FOOTPRINTS, "Show navigation mesh"),
+                theme::with_icon(icons::FOOTPRINTS, tr("Show navigation mesh")),
             )
             .tip(tr(
                 "Where characters can walk, coloured by connected ground.",
@@ -635,14 +635,14 @@ impl EditorApp {
         let row = ui
             .checkbox(
                 &mut self.overlays.agent_paths,
-                theme::with_icon(icons::PATH, "Show agent paths"),
+                theme::with_icon(icons::PATH, tr("Show agent paths")),
             )
             .tip(tr("The path each NavigationAgent is walking, during Play."));
         found(ui, &row, "Show agent paths");
         let row = ui
             .checkbox(
                 &mut self.overlays.constraints,
-                theme::with_icon(icons::LINK_SIMPLE, "Show constraints"),
+                theme::with_icon(icons::LINK_SIMPLE, tr("Show constraints")),
             )
             .tip(tr(
                 "Welds as lines between their parts, and every Attachment.",
@@ -651,14 +651,14 @@ impl EditorApp {
         let row = ui
             .checkbox(
                 &mut self.overlays.contacts,
-                theme::with_icon(icons::ARROWS_IN_LINE_VERTICAL, "Show contacts"),
+                theme::with_icon(icons::ARROWS_IN_LINE_VERTICAL, tr("Show contacts")),
             )
             .tip(tr("Where parts touch and how hard they push, during Play."));
         found(ui, &row, "Show contacts");
         let row = ui
             .checkbox(
                 &mut self.overlays.bodies,
-                theme::with_icon(icons::CROSSHAIR, "Show bodies"),
+                theme::with_icon(icons::CROSSHAIR, tr("Show bodies")),
             )
             .tip(tr(
                 "Each moving body's center of mass, awake or asleep, during Play.",
@@ -667,7 +667,7 @@ impl EditorApp {
         let row = ui
             .checkbox(
                 &mut self.overlays.water,
-                theme::with_icon(icons::WAVES, "Show water"),
+                theme::with_icon(icons::WAVES, tr("Show water")),
             )
             .tip(tr(
                 "Where water holds up moving parts, and how hard, during Play.",
@@ -676,7 +676,7 @@ impl EditorApp {
         let row = ui
             .checkbox(
                 &mut self.overlays.streaming,
-                theme::with_icon(icons::BROADCAST, "Show streaming"),
+                theme::with_icon(icons::BROADCAST, tr("Show streaming")),
             )
             .tip(tr(
                 "What streams around the camera, with World streaming on.",
@@ -685,14 +685,14 @@ impl EditorApp {
         let row = ui
             .checkbox(
                 &mut self.overlays.stream_editing,
-                theme::with_icon(icons::BROADCAST, "Stream while editing"),
+                theme::with_icon(icons::BROADCAST, tr("Stream while editing")),
             )
             .tip(tr("With World streaming on, leave out what's out of range of the camera while editing, as in Play. What's selected always shows."));
         found(ui, &row, "Stream while editing");
         let row = ui
             .checkbox(
                 &mut self.overlays.light_probes,
-                theme::with_icon(icons::LIGHTBULB, "Show light probes"),
+                theme::with_icon(icons::LIGHTBULB, tr("Show light probes")),
             )
             .tip(
                 tr("Each light probe volume's probes, filled with their baked light, and which bakes are missing or out of date."),
@@ -701,7 +701,7 @@ impl EditorApp {
         let row = ui
             .checkbox(
                 &mut self.overlays.skeletons,
-                theme::with_icon(icons::BONE, "Show skeletons"),
+                theme::with_icon(icons::BONE, tr("Show skeletons")),
             )
             .tip(tr(
                 "Rigged MeshParts' bones, posed during Play and at rest while editing.",
@@ -710,7 +710,7 @@ impl EditorApp {
         let row = ui
             .checkbox(
                 &mut self.overlays.culling,
-                theme::with_icon(icons::FRAME_CORNERS, "Show culling"),
+                theme::with_icon(icons::FRAME_CORNERS, tr("Show culling")),
             )
             .tip(tr(
                 "Holds what's drawn to the current view, and outlines what's drawn and culled. \
@@ -730,7 +730,7 @@ impl EditorApp {
             .horizontal(|ui| {
                 ui.label(theme::with_icon(
                     icons::CLOCK_COUNTER_CLOCKWISE,
-                    "Keep a copy of unsaved work",
+                    tr("Keep a copy of unsaved work"),
                 ));
                 egui::ComboBox::from_id_salt("autorecover minutes")
                     .selected_text(autorecover::minutes_label(self.autorecover.minutes))
@@ -774,7 +774,7 @@ impl EditorApp {
         let blender = crate::blender::find_blender(&self.blender_path);
         let row = ui
             .horizontal(|ui| {
-                ui.label(theme::with_icon(icons::ARROW_SQUARE_OUT, "Blender"));
+                ui.label(theme::with_icon(icons::ARROW_SQUARE_OUT, tr("Blender")));
                 let width = (ui.available_width() - 90.0).max(120.0);
                 ui.add(
                     egui::TextEdit::singleline(&mut self.blender_path)
@@ -828,7 +828,7 @@ impl EditorApp {
         section(ui, tr_key("Luau language server"));
         let palette = theme::palette(ui.ctx());
         let pinned = crate::luau_lsp::pinned();
-        let row = ui.label(theme::with_icon(icons::CODE, "Luau language server"));
+        let row = ui.label(theme::with_icon(icons::CODE, tr("Luau language server")));
         found(ui, &row, "Luau language server");
         // Looked for now, so the page says what the tabs will use.
         self.luau.look();

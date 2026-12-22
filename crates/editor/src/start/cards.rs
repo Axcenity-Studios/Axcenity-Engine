@@ -318,14 +318,14 @@ pub(super) fn project_menu(ui: &mut egui::Ui, action: &mut Option<CardAction>) {
         CardAction::Reveal,
     );
     if ui
-        .button(theme::with_icon(icons::X_CIRCLE, "Remove from List"))
+        .button(theme::with_icon(icons::X_CIRCLE, tr("Remove from List")))
         .on_hover_text(tr("Stops tracking it here. The files are kept."))
         .clicked()
     {
         *action = Some(CardAction::Forget);
     }
     ui.separator();
-    let delete = RichText::new(theme::with_icon(icons::TRASH, "Delete…")).color(palette.error);
+    let delete = RichText::new(theme::with_icon(icons::TRASH, tr("Delete…"))).color(palette.error);
     if ui.button(delete).clicked() {
         *action = Some(CardAction::Delete);
     }

@@ -2511,6 +2511,62 @@ fn tiling_repeats_a_texture_and_an_offset_shifts_it() {
     assert_eq!(colors_across(&mut renderer, &shifted), "BBRR");
 }
 
+/// How brightly the middle of the big block's face (its red, 0 to 255) is
+/// lit by a sun to the right and in front of it, with a normal map whose
+/// every bump leans toward the texture's right (+U), placed by `material`.
+fn lit_by_leaning_bumps(renderer: &mut TextureRenderer, material: &Material) -> u8 {
+    let mut block = big_block();
+    block.material = Material {
+        base_color: [1.0; 3],
+        roughness: 1.0,
+        ..material.clone()
+    };
+    // Leaning 37° toward +U: (0.6, 0, 0.8), as a normal map's bytes.
+    block.material.maps.normal = Some(NormalMap {
+        texture: Arc::new(Pixel(7001, [204, 128, 230, 255])),
+        scale: 1.0,
+        flip_green: false,
+    });
+    let mut list = list_of(vec![block]);
+    list.ambient.intensity = 0.0;
+    list.sun.direction = Vec3::new(1.0, 0.0, 1.0);
+    list.sun.intensity = 1.0;
+    renderer.render(&list).unwrap();
+    renderer.read_pixels()[(32 * 64 + 32) * 4]
+}
+
+/// A turned or mirrored texture's normal map turns with it: bumps that
+/// lean toward the picture's right lean right on the face unturned, left
+/// after half a turn or a mirror, and up or down after a quarter turn.
+#[test]
+fn a_turned_texture_turns_its_normal_map_with_it() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+    let turned = |degrees: f32| Material {
+        uv_rotation: degrees.to_radians(),
+        ..Material::default()
+    };
+    let toward = lit_by_leaning_bumps(&mut renderer, &turned(0.0));
+    let quarter = lit_by_leaning_bumps(&mut renderer, &turned(90.0));
+    let three_quarters = lit_by_leaning_bumps(&mut renderer, &turned(270.0));
+    let half = lit_by_leaning_bumps(&mut renderer, &turned(180.0));
+    let mirrored = lit_by_leaning_bumps(
+        &mut renderer,
+        &Material {
+            uv_scale: [-1.0, 1.0],
+            ..Material::default()
+        },
+    );
+    let all = [toward, quarter, three_quarters, half, mirrored];
+    // Toward the sun is brightest, away darkest, sideways in between.
+    assert!(toward > quarter + 20 && quarter > half + 20, "{all:?}");
+    assert!(quarter.abs_diff(three_quarters) <= 4, "{all:?}");
+    assert!(mirrored.abs_diff(half) <= 4, "{all:?}");
+}
+
 /// A double-sided square seen from behind is drawn, and lit as if its back
 /// were its front, solid or see-through. A one-sided one isn't drawn at all.
 #[test]
