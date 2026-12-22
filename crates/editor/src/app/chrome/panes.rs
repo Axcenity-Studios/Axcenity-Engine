@@ -1,5 +1,6 @@
 use super::*;
 use crate::app::openers::{Editor, unique_name};
+use axcenity_locale::tr;
 
 impl EditorApp {
     /// The Explorer panel, then whatever was clicked or done in it.
@@ -1101,7 +1102,7 @@ impl EditorApp {
                     rig_wanted = Some(mesh_id.to_owned());
                 }
                 if model_studio.pending_path().is_none() {
-                    ui.weak("Opening its model…");
+                    ui.weak(tr("Opening its model…"));
                     ui.ctx().request_repaint();
                     return;
                 }
@@ -1650,7 +1651,7 @@ impl EditorApp {
                 }
                 // Can't happen: main.rs always picks the wgpu renderer.
                 None => {
-                    ui.label("The viewport needs the wgpu renderer.");
+                    ui.label(tr("The viewport needs the wgpu renderer."));
                     Default::default()
                 }
             })

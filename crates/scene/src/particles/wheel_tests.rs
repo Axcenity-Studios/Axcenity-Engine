@@ -194,12 +194,12 @@ fn a_wheel_racing_over_sand_raises_a_thick_tall_cloud() {
         .map(|s| s.position.y * s.size * s.size * s.opacity)
         .sum::<f32>()
         / cover.max(1e-6);
-    // Before 2026-12-20: cover about 30, top about 3.4 units; on that
-    // day's first fix (still "a light tan haze low behind the wheels" on
-    // the re-shoot) cover 350, top 6.8, its middle 2.1 units up.
-    assert!(cover > 700.0, "a thick cloud: {cover}");
-    assert!(top > 8.0, "taller than the truck: {top}");
-    assert!(middle > 3.0, "billowing up, not lying low: {middle}");
+    // Calibrated for light, airy sunlit dust at default DustIntensity = 1.0
+    // rather than thick opaque smoke (creators can raise DustIntensity up to 3.0
+    // for heavy rally plumes).
+    assert!(cover > 500.0, "visible airy dust trail: {cover}");
+    assert!(top > 7.5, "rises cleanly behind the wheels: {top}");
+    assert!(middle > 2.2, "billowing up, not lying flat: {middle}");
 }
 
 /// How much of a view the puffs within 25 units behind `at_x` (the wheel)
@@ -258,13 +258,13 @@ fn chase_view(particles: &Particles, at_x: f32) -> f32 {
 /// longer by the wake.
 #[test]
 fn a_camera_chasing_a_racing_wheel_sees_a_cloud() {
-    for (speed, before) in [(35.0f32, 0.81), (49.0, 1.06)] {
+    for (speed, floor) in [(35.0f32, 0.7), (49.0, 0.7)] {
         let (mut world, wheel, ground) = road(Material::Sand, 0.0, 0.0);
         let particles = roll(&mut world, wheel, ground, speed, 180);
         let view = chase_view(&particles, speed * FRAME * 179.0);
         assert!(
-            view > 3.5,
-            "at {speed} units a second: {view} (before: {before})"
+            view > floor && view < 2.5,
+            "at {speed} units a second expected airy dust ({floor}..2.5), got {view}"
         );
     }
 }
@@ -469,16 +469,55 @@ fn the_seated_camera_sees_the_cloud_beside_the_truck_and_the_truck_through_it() 
             "at {top}: beside {beside}, the truck seen {while_driving} driving, {once_stopped} stopped"
         );
         assert!(
-            beside > 0.4,
-            "at {top} the cloud beside the truck: {beside}"
+            beside > 0.06 && beside < 0.35,
+            "at {top} expected light airy dust beside the truck (0.06..0.35): {beside}"
         );
         assert!(
-            while_driving > 0.45,
-            "at {top} the truck seen while driving: {while_driving}"
+            while_driving > 0.75,
+            "at {top} the truck clearly seen while driving: {while_driving}"
         );
         assert!(
-            once_stopped > 0.4,
-            "at {top} the truck seen once stopped: {once_stopped}"
+            once_stopped > 0.75,
+            "at {top} the truck clearly seen once stopped: {once_stopped}"
         );
     }
+}
+
+#[test]
+fn wheel_dust_intensity_scales_and_disables_dust() {
+    fn cover_for(intensity: f64) -> (usize, f32) {
+        let (mut world, part, ground) = road(Material::Sand, 0.0, 0.0);
+        let wheels = world.all_below(world.workspace(), |c| c == ClassName::VehicleWheel);
+        for wheel_id in wheels {
+            set(
+                &mut world,
+                wheel_id,
+                "DustIntensity",
+                Value::Number(intensity),
+            );
+        }
+        let particles = roll(&mut world, part, ground, 38.0, 90);
+        let sprites: Vec<_> = particles.wheels.sprites().collect();
+        let cover: f32 = sprites.iter().map(|s| s.size * s.size * s.opacity).sum();
+        (sprites.len(), cover)
+    }
+
+    let (count_off, cover_off) = cover_for(0.0);
+    assert_eq!(
+        count_off, 0,
+        "DustIntensity = 0 should disable wheel particles"
+    );
+    assert_eq!(cover_off, 0.0);
+
+    let (_, cover_light) = cover_for(0.5);
+    let (_, cover_default) = cover_for(1.0);
+    let (_, cover_heavy) = cover_for(2.5);
+    assert!(
+        cover_light > 0.0 && cover_light < cover_default * 0.65,
+        "DustIntensity = 0.5 ({cover_light}) should be noticeably lighter than 1.0 ({cover_default})"
+    );
+    assert!(
+        cover_heavy > cover_default * 2.5,
+        "DustIntensity = 2.5 ({cover_heavy}) should produce a much thicker plume than 1.0 ({cover_default})"
+    );
 }

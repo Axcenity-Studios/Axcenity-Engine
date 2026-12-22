@@ -126,6 +126,13 @@ pub(crate) struct Progressive {
     damage: Vec<f32>,
     alive: Vec<bool>,
     supports: Vec<bool>,
+    /// Something a support rested on broke away or fell
+    /// ([`Self::lose_supports`]): what's left must balance on the rest
+    /// ([`crate::balance`]).
+    lost_hold: bool,
+    /// Where each support rests on what holds it, seen from above (x and
+    /// z): empty for one resting on nothing found (its own outline).
+    footprint: Vec<Vec<rapier3d::glamx::Vec2>>,
     /// Its supports are held from the side, not from below
     /// ([`Self::held_beside`]).
     beside: bool,
@@ -197,6 +204,7 @@ impl Progressive {
         let factor = crate::load::link_factors(world, fracture, &graph, &layout.local, radius);
         let mut supports = vec![false; graph.pieces.len()];
         let mut held_beside = false;
+        let mut footprint = vec![Vec::new(); graph.pieces.len()];
         for &piece in &graph.supports {
             supports[piece as usize] = true;
         }
@@ -227,13 +235,41 @@ impl Progressive {
                 .iter()
                 .zip(&supports)
                 .all(|(piece, &support)| !support || !holders.hold(piece, MAKER_REACH, &own));
-            if on_nothing {
+            // And so is one whose maker's supports are partly over
+            // nothing while others touch anchored parts: its pieces were
+            // cut where it rested on nothing, and it was laid on them
+            // after. Until 2026-12-22 its supports over nothing held for
+            // good: the showcase's Desert shed roof, cut while 0.1 over
+            // its walls and then laid flush on them, hung in nine pieces
+            // after its walls were blown out, held by the two in its
+            // middle.
+            let laid_after = boxes
+                .iter()
+                .zip(&supports)
+                .any(|(piece, &support)| support && !holders.hold(piece, TOUCH, &own))
+                && boxes
+                    .iter()
+                    .zip(&supports)
+                    .any(|(piece, &support)| support && holders.hold(piece, TOUCH, &own));
+            if on_nothing || laid_after {
                 let resting: Vec<bool> = boxes
                     .iter()
                     .map(|piece| holders.hold_from_below(piece, TOUCH, &own))
                     .collect();
                 if resting.contains(&true) {
                     supports = resting;
+                }
+            } else {
+                // The maker counts a piece resting on an anchored part by
+                // its corners near it, so a big piece over a small post
+                // (none of its corners on the post's top) wasn't one, and
+                // losing that post lost the part nothing: a roof on two
+                // posts rested on one. A piece whose box rests on one is
+                // a support too (2026-12-22).
+                for (index, piece) in boxes.iter().enumerate() {
+                    if holders.hold_from_below(piece, TOUCH, &own) {
+                        supports[index] = true;
+                    }
                 }
             }
             let mut beside = Vec::new();
@@ -260,6 +296,17 @@ impl Progressive {
                 }
                 held_beside = true;
             }
+            // Where each support rests on what's under it, to balance on
+            // ([`crate::balance`]).
+            for (index, piece) in boxes.iter().enumerate() {
+                if supports[index] {
+                    footprint[index] = holders
+                        .under(piece, TOUCH, &own)
+                        .iter()
+                        .flat_map(|holder| crate::balance::resting_on(piece, holder))
+                        .collect();
+                }
+            }
         }
         let anchored_part = world
             .get(layout.part)?
@@ -275,6 +322,8 @@ impl Progressive {
             area,
             factor,
             volume,
+            lost_hold: false,
+            footprint,
             supports,
             beside: held_beside,
             anchored_part,
@@ -612,6 +661,7 @@ impl Progressive {
         if !any {
             return outcome;
         }
+        self.lost_hold = true;
         if self.split.is_none() {
             if !self.break_part(world, Vec3::ZERO) {
                 return outcome;
@@ -695,6 +745,39 @@ impl Progressive {
         true
     }
 
+    /// Whether `group` balances on its supports that still hold: always,
+    /// for a part held from the side or one that hasn't lost what a
+    /// support rested on ([`crate::balance`]).
+    fn balances(&self, group: &[u32]) -> bool {
+        if self.beside || !self.lost_hold {
+            return true;
+        }
+        let holds =
+            |piece: usize| self.supports[piece] && self.damage[piece] < self.settings.strength;
+        let footprint = |piece: usize| {
+            if self.footprint[piece].is_empty() {
+                let (_, center, size) = &self.layout.placed[piece];
+                crate::balance::outline_of(&PieceBox::new(*center, self.layout.turn, *size))
+                    .to_vec()
+            } else {
+                self.footprint[piece].clone()
+            }
+        };
+        let holding: Vec<rapier3d::glamx::Vec2> = group
+            .iter()
+            .map(|&piece| piece as usize)
+            .filter(|&piece| holds(piece))
+            .flat_map(footprint)
+            .collect();
+        let volume: f32 = group.iter().map(|&piece| self.volume[piece as usize]).sum();
+        let middle = group
+            .iter()
+            .map(|&piece| self.layout.placed[piece as usize].1 * self.volume[piece as usize])
+            .fold(Vec3::ZERO, |sum, at| sum + at)
+            / volume.max(1e-9);
+        crate::balance::balances(middle, &holding)
+    }
+
     /// The groups of pieces the living links join, each in order, in
     /// order of their first piece. Gone pieces are in none.
     fn groups(&self) -> Vec<Vec<u32>> {
@@ -741,6 +824,7 @@ impl Progressive {
     fn settle(&mut self, world: &mut World, hit: Option<(Vec3, f32)>) -> f32 {
         let groups = self.groups();
         let centers = self.centers(world);
+        let balanced: Vec<bool> = groups.iter().map(|group| self.balances(group)).collect();
         // A part that wasn't anchored keeps its largest group as the part.
         let kept = (!self.anchored_part).then(|| {
             groups
@@ -765,8 +849,10 @@ impl Progressive {
         let remaining = &mut self.remaining;
         for (index, group) in groups.iter().enumerate() {
             // A support past its Strength is broken itself: it holds
-            // nothing up.
+            // nothing up. And what's left must balance on what holds it
+            // ([`crate::balance`]).
             let supported = self.anchored_part
+                && balanced[index]
                 && group.iter().any(|&piece| {
                     self.supports[piece as usize]
                         && self.damage[piece as usize] < self.settings.strength

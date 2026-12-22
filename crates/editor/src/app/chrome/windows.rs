@@ -1,4 +1,5 @@
 use super::*;
+use axcenity_locale::tr;
 use axcenity_script::Resume;
 
 use crate::shortcuts::{self, Action};
@@ -68,9 +69,9 @@ pub(in crate::app) fn paused_panel(
             if ui
                 .add_enabled(enabled, egui::Button::new(theme::with_icon(icon, label)))
                 .on_hover_text(format!("{hover} ({})", action.menu_text(ui.ctx())))
-                .on_disabled_hover_text(
+                .on_disabled_hover_text(tr(
                     "The script that failed can't run on. Continue runs the rest of the game.",
-                )
+                ))
                 .clicked()
             {
                 resume = Some(how);
@@ -97,10 +98,10 @@ pub(in crate::app) fn paused_panel(
                         icons::ARROW_BEND_LEFT_DOWN,
                         "Resumed from the coroutine below",
                     ))
-                    .on_hover_text(
+                    .on_hover_text(tr(
                         "The functions above run in a coroutine that the function below \
                          resumed with coroutine.resume or a wrapped function.",
-                    );
+                    ));
                 }
                 frame_section(ui, ("paused frame", index), frame, index == 0);
             }
@@ -128,12 +129,12 @@ fn frame_section(
         .icon(widgets::chevron)
         .show(ui, |ui| {
             if frame.locals.is_empty() && frame.upvalues.is_empty() {
-                ui.weak("No local variables here yet.");
+                ui.weak(tr("No local variables here yet."));
                 return;
             }
             variables(ui, (id, "locals"), &frame.locals);
             if !frame.upvalues.is_empty() {
-                ui.weak("From outside this function");
+                ui.weak(tr("From outside this function"));
                 variables(ui, (id, "upvalues"), &frame.upvalues);
             }
         });
@@ -168,7 +169,7 @@ fn coroutines_section(ui: &mut egui::Ui, coroutines: &[axcenity_script::Coroutin
                 .icon(widgets::chevron)
                 .show(ui, |ui| {
                     if coroutine.frames.is_empty() {
-                        ui.weak("It hasn't started yet.");
+                        ui.weak(tr("It hasn't started yet."));
                     }
                     for (index, frame) in coroutine.frames.iter().enumerate() {
                         let id = ("coroutine frame", number * 1000 + index);
@@ -248,7 +249,7 @@ fn watches_section(ui: &mut egui::Ui, watches: &mut crate::watches::Watches) {
                     ui.horizontal(|ui| {
                         if ui
                             .small_button(icons::X)
-                            .on_hover_text("Remove this watch")
+                            .on_hover_text(tr("Remove this watch"))
                             .clicked()
                         {
                             removed = Some(index);
@@ -273,7 +274,7 @@ fn watches_section(ui: &mut egui::Ui, watches: &mut crate::watches::Watches) {
             }
             let response = ui.add(
                 egui::TextEdit::singleline(&mut watches.draft)
-                    .hint_text("Add a watch: an expression, such as health * 2")
+                    .hint_text(tr("Add a watch: an expression, such as health * 2"))
                     .desired_width(f32::INFINITY)
                     .font(egui::TextStyle::Monospace),
             );
@@ -519,6 +520,10 @@ impl EditorApp {
         // With no Scene View showing, a tool picked by its key would act on
         // a scene the user can't see, as its ribbon button would.
         let scene = self.scene_shown(ctx);
+        // Enter and Escape confirm or cancel looking through a Camera, and
+        // Ctrl+(Shift+)1 to 9 jump to or save bookmarks, before the tools.
+        self.look_through_keys(ctx, typing || explorer_keys);
+        self.bookmark_keys(ctx, typing);
         // The tools' single keys (1 to 5, F3X's letters) only while
         // editing, so a game gets every key. Escape goes back to Select; it
         // isn't taken, so it still closes a menu or stops the Constraint tool.

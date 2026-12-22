@@ -470,6 +470,8 @@ impl EditorApp {
             self.stop_plugin(index);
         }
         self.world = world;
+        // A Physics Drop's parts were the old world's.
+        self.forget_physics_drop();
         // What edit mode applied and posed belongs to the old world (and,
         // on an open, the old `Assets`): a new world reuses Instance IDs,
         // so kept state would count its descriptions as already worn.
@@ -568,6 +570,8 @@ impl EditorApp {
         if self.playing() || self.viewport.is_dragging() || self.project.is_none() {
             return;
         }
+        // The game starts from the world as it was before the drop.
+        self.discard_physics_drop();
         // Play ▸ VR Headset: the headset is looked for first, and Play
         // starts in it when it answers (`headset_play.rs`). Run has no
         // player to wear one.

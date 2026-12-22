@@ -8,6 +8,7 @@
 //! the Explorer, breakpoints and the Console keep working. Only where the
 //! picture goes, and which window's keys and mouse the game hears, change.
 
+use axcenity_locale::tr;
 use std::time::Instant;
 
 use eframe::egui;
@@ -47,11 +48,11 @@ impl PlayWindow {
     /// What the Play menu calls it.
     pub fn label(self) -> &'static str {
         match self {
-            PlayWindow::Viewport => "Scene View",
-            PlayWindow::Windowed => "Window",
-            PlayWindow::Fullscreen => "Fullscreen",
-            PlayWindow::WindowedFullscreen => "Windowed fullscreen",
-            PlayWindow::Headset => "VR Headset",
+            PlayWindow::Viewport => tr("Scene View"),
+            PlayWindow::Windowed => tr("Window"),
+            PlayWindow::Fullscreen => tr("Fullscreen"),
+            PlayWindow::WindowedFullscreen => tr("Windowed fullscreen"),
+            PlayWindow::Headset => tr("VR Headset"),
         }
     }
 

@@ -219,5 +219,16 @@ fn x_y_w_and_h_move_and_resize_in_design_pixels_keeping_the_anchor() {
         near(rect_on_artboard(&app, gui, card), moved),
         "one undo takes the typed width back"
     );
+    // Typed math works from the width it had (`number_math`).
+    let width = rect_on_artboard(&app, gui, card).width() / zoom;
+    type_number(&mut app, &ctx, &mut clock, "W", "*=2");
+    let doubled = rect_on_artboard(&app, gui, card).width() / zoom;
+    assert!(
+        (doubled - 2.0 * width).abs() < 0.5,
+        "{width} doubled, not {doubled}"
+    );
+    type_number(&mut app, &ctx, &mut clock, "X", "100+50");
+    let left = (rect_on_artboard(&app, gui, card).left() - board.min.x) / zoom;
+    assert!((left - 150.0).abs() < 0.5, "typed 100+50, got {left}");
     let _ = std::fs::remove_dir_all(&folder);
 }

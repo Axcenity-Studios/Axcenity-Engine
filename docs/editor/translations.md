@@ -1,0 +1,49 @@
+# Editor translations
+
+The editor's own interface text in other languages: the language setting, the catalogs, how text is marked for translation, and the fonts for Chinese, Japanese and Korean. Games' own text is not covered here (game localization is a separate, later piece of work).
+
+## What the person sees
+
+**Settings › Appearance › Language** lists **Match my computer (…)** and every language, each named in itself and in English ("Deutsch (German)"). The choice is saved with the rest of the appearance (`Appearance.language`, `"system"` for Match my computer) and applies at once, without a restart.
+
+Languages: English, Simplified Chinese (`zh-Hans`), Russian (`ru`), Spanish (`es`), Brazilian Portuguese (`pt-BR`), German (`de`), Japanese (`ja`), French (`fr`), Korean (`ko`), Polish (`pl`), Turkish (`tr`) and Italian (`it`): the biggest Steam languages after English. Arabic, Hebrew and the Indic scripts are left out because egui doesn't shape right-to-left or joined text yet.
+
+**Match my computer** reads the operating system's language (`sys-locale`) and takes the closest catalog: `pt-PT` uses Brazilian Portuguese, `zh-TW`, `zh-HK` and `zh-Hant` stay English (there's no Traditional Chinese catalog), and `C`/`POSIX` mean English. `AXCENITY_LANGUAGE=de` overrides the computer's language, for trying a language without changing the OS.
+
+Text not translated yet stays English in every language; the setting's note says so.
+
+## What is translated so far
+
+The first pass covers the window chrome and the start: the menus (File, Edit, View, Viewport, Debug, Help and the native macOS menu), the ribbon (tabs, groups, buttons, tooltips), the toolbar and Play-in settings, the start screen (navigation, Projects, Characters, Team, Learn, Documentation, API Reference, its dialogs), the Welcome page, panel and layout names, view modes, gizmo tool names, theme and accent names, and Settings (every page's labels and hints, and the names universal search finds).
+
+The second pass adds the Explorer (its filter, row badges and right-click menu), Properties (section titles, the Advanced group, multi-selection notes, file, sky, sound, clip and curve pickers, prefab overrides, attributes and tags) and Output (its toolbar, empty state and filter). Property names themselves are API names and stay English.
+
+Still English on purpose: product and feature names (Model Studio, Tree Studio, Character Studio, Sequencer, Explorer, UI Designer, Profiler, Collaborate, Axcenity Shield, Play, Stop), class and API names, theme proper names (Dracula, Nord…), code samples, the Graphics page's measured-cost notes and the settings-search descriptions. Text built with `format!`, the property tooltips that come from the class reference, and the studios (Model, Tree, Character, Animation, Sequencer, UI Designer) come in later passes.
+
+## How it works
+
+The `locale` crate (`crates/locale`) has no egui. Catalogs are JSON objects in `assets/locales/<code>.json`, keyed by the English text, embedded with `include_str!` and parsed the first time a language is used. English has no catalog: the key is the text.
+
+- `tr("Save")` returns the current language's text, or the English if the catalog has none.
+- `tr_args("Match my computer ({language})", &[("language", &name)])` fills `{name}` placeholders after translating, so a translation may move them.
+- `tr_ctx("theme", "Light")` looks up `"[theme] Light"`, for an English word with two meanings (the theme, the lamp).
+- `tr_key("Theme")` translates nothing: it marks a literal that is stored (a table entry, a settings-search key) and translated where it is drawn. Settings rows and sections keep English keys so search matching and highlights work in every language; `section()` and the search rows call `tr` when they draw. Properties section titles work the same way: `groups.rs` stores them as `tr_key` because `section_titled` matches the English title to pick its icon and uses it as the header's id (so open and closed state survives a language change), and only the drawn header goes through `tr`.
+- `set_language` is called by `theme::install` and `theme::apply` from the saved appearance, so every `tr` after that uses it. Universal search's Settings rows rebuild when the language changes (`current_index` is part of their stamp).
+
+Fonts: the bundled interface fonts cover Latin and Cyrillic. For Chinese, Japanese and Korean, `theme::system_font` asks `fontdb` for a font already on the computer (Microsoft YaHei, PingFang, Noto Sans CJK, Source Han, Yu Gothic, Meiryo, Malgun Gothic, Apple SD Gothic Neo and others, `system_font_families`) and adds it first in the fallbacks as `"System script font"`. Shipping Noto CJK would add about 20 MB per script. If no such font is found, `theme::interface_language` keeps the editor English and the Language setting says which font to install.
+
+## Adding or changing text
+
+Run the tools from the repository root.
+
+- `python scripts/i18n/strings.py check`: every `tr`, `tr_args`, `tr_key` and `tr_ctx` literal in the crates (outside test modules) has a non-empty entry in every catalog, and no catalog keeps keys nothing uses. Run it before committing; `cargo test -p axcenity-locale` checks that translations keep their `{placeholders}` and a closing "…".
+- `python scripts/i18n/strings.py missing de`: the strings German lacks, as JSON to fill in; `add FILE.json` merges a filled `{code: {english: text}}` file; `prune` drops unused keys.
+- `python scripts/i18n/strings.py wrap FILE…`: wraps the string literals passed to labels, buttons, tooltips and menu items in `tr(…)` and adds the import (`--also=f,g` for local helpers). Read the diff: code samples, API names and stored keys must stay unwrapped (use `tr_key` for stored keys).
+
+Writing translations: German uses "du", French "vous", Spanish "tú", Brazilian Portuguese "você"; keep product, feature, class and API names in English; keep the trailing "…" on items that open a dialog.
+
+## Tests
+
+- `crates/locale/src/tests.rs`: catalogs parse and share one key set, translations keep placeholders and ellipses, locale fitting, the saved choice.
+- `scripts/i18n/strings.py check` (above).
+- The editor's settings tests (`app::settings::tests`, `every_searchable_setting_is_found_on_its_page`) still pass with English keys.

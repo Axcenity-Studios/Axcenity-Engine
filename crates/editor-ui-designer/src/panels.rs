@@ -805,21 +805,22 @@ fn place_numbers(
                 None => hover.to_owned(),
             };
             let mut value = tidy(now);
-            let response = ui
-                .add_enabled(
-                    enabled,
-                    egui::DragValue::new(&mut value)
-                        .prefix(format!("{label} "))
-                        .speed(1.0)
-                        .max_decimals(1)
-                        .range(if resize {
-                            0.0..=f32::MAX
-                        } else {
-                            f32::MIN..=f32::MAX
-                        }),
-                )
-                .on_hover_text(&hover)
-                .on_disabled_hover_text(&hover);
+            let current = f64::from(value);
+            // Typed math such as 120+40 (`number_math`).
+            let drag = egui::DragValue::new(&mut value)
+                .prefix(format!("{label} "))
+                .speed(1.0)
+                .max_decimals(1)
+                .range(if resize {
+                    0.0..=f32::MAX
+                } else {
+                    f32::MIN..=f32::MAX
+                });
+            let response =
+                axcenity_editor_kit::number_math::add_enabled(ui, enabled, drag, current)
+                    .0
+                    .on_hover_text(&hover)
+                    .on_disabled_hover_text(&hover);
             // Named for screen readers (and tests) by its letter.
             response.widget_info(|| {
                 egui::WidgetInfo::labeled(egui::WidgetType::DragValue, enabled, label)

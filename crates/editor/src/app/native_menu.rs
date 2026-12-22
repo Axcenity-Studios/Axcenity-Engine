@@ -15,6 +15,7 @@
 
 use crate::layout::Preset;
 use crate::shortcuts;
+use axcenity_locale::tr;
 
 use super::chrome::HISTORY_ROWS;
 use super::command_palette::{Command, LoadingChoice, Overlay};
@@ -246,6 +247,7 @@ impl EditorApp {
             when(editing && solo),
         )
         .command("Set Up Collaborate…", Command::SetUpCollaborate, ready)
+        .command("Axcenity Account…", Command::AxcenityAccount, ready)
         .separator()
         .submenu(
             "Build Game",
@@ -313,7 +315,7 @@ impl EditorApp {
             );
 
         let mut view = Items::default();
-        view.heading("Panels");
+        view.heading(tr("Panels"));
         for group in Pane::GROUPS {
             let mut sub = Items::default();
             for &pane in group.panes {
@@ -337,7 +339,7 @@ impl EditorApp {
         // Nothing to draw over until a project is open, as in the header.
         let scene = when(project);
         let mut viewport = Items::default();
-        viewport.heading("Guides");
+        viewport.heading(tr("Guides"));
         for (label, command, on) in [
             ("Grid", Command::Grid, self.grid),
             ("View Cube", Command::ViewCube, self.view_cube),
@@ -364,7 +366,7 @@ impl EditorApp {
                 self.view_mode == mode,
             );
         }
-        viewport.submenu("View Mode", modes).heading("Overlays");
+        viewport.submenu("View Mode", modes).heading(tr("Overlays"));
         for overlay in Overlay::ALL {
             let on = *overlay.flag(&mut self.overlays);
             viewport.check(
@@ -406,13 +408,13 @@ impl EditorApp {
 
         vec![
             top(APP_NAME, MenuRole::App, app),
-            top("File", MenuRole::Plain, file),
-            top("Edit", MenuRole::Plain, edit),
-            top("View", MenuRole::Plain, view),
-            top("Viewport", MenuRole::Plain, viewport),
-            top("Debug", MenuRole::Plain, debug),
-            top("Window", MenuRole::Window, window),
-            top("Help", MenuRole::Help, help),
+            top(tr("File"), MenuRole::Plain, file),
+            top(tr("Edit"), MenuRole::Plain, edit),
+            top(tr("View"), MenuRole::Plain, view),
+            top(tr("Viewport"), MenuRole::Plain, viewport),
+            top(tr("Debug"), MenuRole::Plain, debug),
+            top(tr("Window"), MenuRole::Window, window),
+            top(tr("Help"), MenuRole::Help, help),
         ]
     }
 
@@ -432,14 +434,14 @@ impl EditorApp {
         }
         items.separator();
         let Some(project) = &self.project else {
-            items.heading("Loading screen: open a project first.");
+            items.heading(tr("Loading screen: open a project first."));
             return items;
         };
         let ready = self.loading.is_none();
         // Build profiles (R13), the picked one ticked.
         let profiles = axcenity_project::BuildProfiles::read(&project.folder).unwrap_or_default();
         let picked = files::picked_profile(&project.folder);
-        items.heading("Build Profile");
+        items.heading(tr("Build Profile"));
         for name in profiles.names() {
             let on = name == picked;
             items.check(
@@ -471,7 +473,7 @@ impl EditorApp {
         {
             choices.push((current.clone(), format!("{name} (missing)")));
         }
-        items.heading("Loading Screen");
+        items.heading(tr("Loading Screen"));
         for (choice, label) in choices {
             let on = choice == current;
             items.check(
@@ -544,7 +546,7 @@ impl EditorApp {
         let undo = self.history.undo_labels();
         let redo = self.history.redo_labels();
         if undo.is_empty() && redo.is_empty() {
-            items.heading("Nothing to undo yet.");
+            items.heading(tr("Nothing to undo yet."));
             return items;
         }
         for (index, label) in redo.iter().enumerate().take(HISTORY_ROWS).rev() {

@@ -1,5 +1,6 @@
 use super::*;
 use crate::widgets::Tip;
+use axcenity_locale::tr;
 
 impl EditorApp {
     /// The header, which is also the window's title bar, like VS Code's (see
@@ -148,7 +149,7 @@ impl EditorApp {
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 10.0;
-                    if widgets::icon_button(ui, icons::GEAR_SIX, "Settings", self.settings.open)
+                    if widgets::icon_button(ui, icons::GEAR_SIX, tr("Settings"), self.settings.open)
                         .clicked()
                     {
                         self.settings.open = !self.settings.open;
@@ -170,28 +171,28 @@ impl EditorApp {
     /// Windows and Linux. macOS shows the same items in its menu bar
     /// (`app/native_menu.rs`); a change here needs one there too.
     fn header_menus(&mut self, ui: &mut egui::Ui) {
-        ui.menu_button("File", |ui| {
+        ui.menu_button(tr("File"), |ui| {
             let editing = self.project.is_some() && !self.playing();
             let not_editing = if self.playing() {
                 "Press Stop to edit."
             } else {
                 "Open a project first."
             };
-            widgets::section_label(ui, "Project");
+            widgets::section_label(ui, tr("Project"));
             if ui
-                .button(item(ui, icons::FILE_PLUS, "New Project…"))
-                .tip("Close this project and make a new one.")
+                .button(item(ui, icons::FILE_PLUS, tr("New Project…")))
+                .tip(tr("Close this project and make a new one."))
                 .clicked()
             {
                 self.request_and_go_ahead(ui.ctx(), Discard::NewProject);
             }
             if ui
-                .button(item(ui, icons::FOLDER_OPEN, "Open Project…"))
+                .button(item(ui, icons::FOLDER_OPEN, tr("Open Project…")))
                 .clicked()
             {
                 self.request_and_go_ahead(ui.ctx(), Discard::OpenAnother);
             }
-            let save = egui::Button::new(item(ui, icons::FLOPPY_DISK, "Save"))
+            let save = egui::Button::new(item(ui, icons::FLOPPY_DISK, tr("Save")))
                 .shortcut_text(crate::shortcuts::Action::Save.menu_text(ui.ctx()));
             if ui.add_enabled(self.project.is_some(), save).clicked() {
                 self.save();
@@ -199,7 +200,11 @@ impl EditorApp {
             if ui
                 .add_enabled(
                     editing,
-                    egui::Button::new(item(ui, icons::CLOCK_COUNTER_CLOCKWISE, "Version History…")),
+                    egui::Button::new(item(
+                        ui,
+                        icons::CLOCK_COUNTER_CLOCKWISE,
+                        tr("Version History…"),
+                    )),
                 )
                 .clicked()
             {
@@ -208,9 +213,11 @@ impl EditorApp {
             if ui
                 .add_enabled(
                     editing,
-                    egui::Button::new(item(ui, icons::PUSH_PIN, "Save Checkpoint…")),
+                    egui::Button::new(item(ui, icons::PUSH_PIN, tr("Save Checkpoint…"))),
                 )
-                .tip("Save with a message, and keep that version however many saves follow.")
+                .tip(tr(
+                    "Save with a message, and keep that version however many saves follow.",
+                ))
                 .clicked()
             {
                 self.version_history.open_for_checkpoint();
@@ -218,9 +225,11 @@ impl EditorApp {
             if ui
                 .add_enabled(
                     editing,
-                    egui::Button::new(item(ui, icons::ARCHIVE, "Back Up Project")),
+                    egui::Button::new(item(ui, icons::ARCHIVE, tr("Back Up Project"))),
                 )
-                .tip("Write a .zip of the project to its backup folder (asked the first time).")
+                .tip(tr(
+                    "Write a .zip of the project to its backup folder (asked the first time).",
+                ))
                 .clicked()
             {
                 self.back_up_project(false);
@@ -228,12 +237,12 @@ impl EditorApp {
             if ui
                 .add_enabled(
                     editing,
-                    egui::Button::new(item(ui, icons::COPY_SIMPLE, "Save as Template…")),
+                    egui::Button::new(item(ui, icons::COPY_SIMPLE, tr("Save as Template…"))),
                 )
-                .tip(
+                .tip(tr(
                     "Keep this project as a starting point that New Project offers under \
                      Your templates.",
-                )
+                ))
                 .clicked()
             {
                 self.open_save_template();
@@ -241,13 +250,13 @@ impl EditorApp {
             if ui
                 .add_enabled(
                     self.project.is_some(),
-                    egui::Button::new(item(ui, icons::GAME_CONTROLLER, "Input…")),
+                    egui::Button::new(item(ui, icons::GAME_CONTROLLER, tr("Input…"))),
                 )
-                .tip(
+                .tip(tr(
                     "The game's actions (Move, Jump, Interact…) and the keys, mouse \
                          buttons and controller buttons bound to each.",
-                )
-                .on_disabled_hover_text("Open a project first.")
+                ))
+                .on_disabled_hover_text(tr("Open a project first."))
                 .clicked()
             {
                 self.input_settings.open = true;
@@ -255,7 +264,7 @@ impl EditorApp {
             if ui
                 .add_enabled(
                     editing,
-                    egui::Button::new(item(ui, icons::HOUSE, "Close Project")),
+                    egui::Button::new(item(ui, icons::HOUSE, tr("Close Project"))),
                 )
                 .clicked()
             {
@@ -263,8 +272,8 @@ impl EditorApp {
             }
 
             ui.separator();
-            widgets::section_label(ui, "Import");
-            let import = egui::Button::new(item(ui, icons::FILE_ARROW_DOWN, "Import…"));
+            widgets::section_label(ui, tr("Import"));
+            let import = egui::Button::new(item(ui, icons::FILE_ARROW_DOWN, tr("Import…")));
             if ui
                 .add_enabled(editing, import)
                 .tip(IMPORT_HOVER)
@@ -275,13 +284,17 @@ impl EditorApp {
             }
 
             ui.separator();
-            widgets::section_label(ui, "Collaborate");
+            widgets::section_label(ui, tr("Collaborate"));
             if ui
                 .add_enabled(
                     editing && self.team.is_none(),
-                    egui::Button::new(item(ui, icons::SHARE_NETWORK, "Start Collaborate Session…")),
+                    egui::Button::new(item(
+                        ui,
+                        icons::SHARE_NETWORK,
+                        tr("Start Collaborate Session…"),
+                    )),
                 )
-                .tip("Host a session others can join with an invite link.")
+                .tip(tr("Host a session others can join with an invite link."))
                 .clicked()
             {
                 self.share_with_team_create();
@@ -289,34 +302,48 @@ impl EditorApp {
             if ui
                 .add_enabled(
                     editing && self.team.is_none(),
-                    egui::Button::new(item(ui, icons::SIGN_IN, "Join Collaborate Session…")),
+                    egui::Button::new(item(ui, icons::SIGN_IN, tr("Join Collaborate Session…"))),
                 )
-                .tip("Join someone's session with their invite link.")
+                .tip(tr("Join someone's session with their invite link."))
                 .clicked()
             {
                 self.join_team_create();
             }
             if ui
-                .button(item(ui, icons::GEAR, "Set Up Collaborate…"))
-                .tip("Get Tailscale ready so people anywhere can join your sessions.")
+                .button(item(ui, icons::GEAR, tr("Set Up Collaborate…")))
+                .tip(tr(
+                    "Get Tailscale ready so people anywhere can join your sessions.",
+                ))
                 .clicked()
             {
                 self.set_up_collaborate();
             }
+            if ui
+                .button(item(ui, icons::CLOUD, tr("Axcenity Account…")))
+                .tip(tr(
+                    "Sign in to axcenity.com and sync projects between your computers.",
+                ))
+                .clicked()
+            {
+                self.open_cloud_account();
+            }
 
             ui.separator();
-            widgets::section_label(ui, "Publish");
+            widgets::section_label(ui, tr("Publish"));
             self.build_game_menu(ui, editing);
 
             ui.separator();
             if ui
-                .add_enabled(editing, egui::Button::new(plain(ui, "Open Stylesheet…")))
+                .add_enabled(
+                    editing,
+                    egui::Button::new(plain(ui, tr("Open Stylesheet…"))),
+                )
                 .clicked()
             {
                 self.open_stylesheet_with_dialog();
             }
             if ui
-                .add_enabled(editing, egui::Button::new(plain(ui, "New Stylesheet")))
+                .add_enabled(editing, egui::Button::new(plain(ui, tr("New Stylesheet"))))
                 .clicked()
             {
                 self.new_stylesheet();
@@ -324,13 +351,13 @@ impl EditorApp {
             if ui
                 .add_enabled(
                     self.project.is_some(),
-                    egui::Button::new(item(ui, icons::MAGNIFYING_GLASS, "Check Assets")),
+                    egui::Button::new(item(ui, icons::MAGNIFYING_GLASS, tr("Check Assets"))),
                 )
-                .tip(
+                .tip(tr(
                     "Scan the open project for missing files, invalid references, \
                          import failures, and broken dependencies.",
-                )
-                .on_disabled_hover_text("Open a project first.")
+                ))
+                .on_disabled_hover_text(tr("Open a project first."))
                 .clicked()
             {
                 self.run_asset_check();
@@ -338,29 +365,29 @@ impl EditorApp {
             if ui
                 .add_enabled(
                     self.project.is_some(),
-                    egui::Button::new(item(ui, icons::SPARKLE, "Set Up VS Code Autocomplete")),
+                    egui::Button::new(item(ui, icons::SPARKLE, tr("Set Up VS Code Autocomplete"))),
                 )
-                .tip(
+                .tip(tr(
                     "Add the engine's API to this project for luau-lsp, so VS Code \
                          autocompletes it and checks scripts as Luau.",
-                )
-                .on_disabled_hover_text("Open a project first.")
+                ))
+                .on_disabled_hover_text(tr("Open a project first."))
                 .clicked()
             {
                 self.set_up_autocomplete();
             }
             ui.separator();
-            let settings = egui::Button::new(item(ui, icons::GEAR_SIX, "Settings…"))
+            let settings = egui::Button::new(item(ui, icons::GEAR_SIX, tr("Settings…")))
                 .shortcut_text(crate::shortcuts::Action::Settings.menu_text(ui.ctx()));
             if ui.add(settings).clicked() {
                 self.settings.open = true;
             }
             ui.separator();
-            if ui.button(item(ui, icons::SIGN_OUT, "Quit")).clicked() {
+            if ui.button(item(ui, icons::SIGN_OUT, tr("Quit"))).clicked() {
                 self.request_and_go_ahead(ui.ctx(), Discard::Quit);
             }
         });
-        ui.menu_button("Edit", |ui| {
+        ui.menu_button(tr("Edit"), |ui| {
             // Nothing can be edited mid-drag, or while the game plays.
             let busy = self.viewport.is_dragging() || self.playing();
             // "Undo Move Pad", so it's clear what will be undone.
@@ -400,7 +427,7 @@ impl EditorApp {
                 crate::widgets::menu_button(
                     ui,
                     Some(icons::CLOCK_COUNTER_CLOCKWISE),
-                    "Undo History",
+                    tr("Undo History"),
                     |ui| {
                         if let Some(jump) = undo_history(ui, &self.history) {
                             self.jump_in_history(jump);
@@ -419,51 +446,56 @@ impl EditorApp {
                 && !self.playing();
             let editable =
                 selected.is_some_and(|id| tree::check_editable(&self.world, id).is_ok()) && !busy;
-            let rename = egui::Button::new(item(ui, icons::PENCIL_SIMPLE, "Rename"))
+            let rename = egui::Button::new(item(ui, icons::PENCIL_SIMPLE, tr("Rename")))
                 .shortcut_text(crate::shortcuts::Action::Rename.menu_text(ui.ctx()));
             if ui.add_enabled(renamable, rename).clicked()
                 && let Some(id) = selected
             {
                 self.explorer.start_rename(&self.world, id);
             }
-            let duplicate = egui::Button::new(item(ui, icons::COPY, "Duplicate"))
+            let duplicate = egui::Button::new(item(ui, icons::COPY, tr("Duplicate")))
                 .shortcut_text(crate::shortcuts::Action::Duplicate.menu_text(ui.ctx()));
             if ui.add_enabled(editable, duplicate).clicked() && selected.is_some() {
                 self.duplicate_selected();
             }
             let deletable =
                 selected.is_some_and(|id| tree::check_delete(&self.world, id).is_ok()) && !busy;
-            let delete = egui::Button::new(item(ui, icons::TRASH, "Delete"))
+            let delete = egui::Button::new(item(ui, icons::TRASH, tr("Delete")))
                 .shortcut_text(crate::shortcuts::Action::Delete.menu_text(ui.ctx()));
             if ui.add_enabled(deletable, delete).clicked() && selected.is_some() {
                 self.delete_selected();
             }
             ui.separator();
-            let search = egui::Button::new(item(ui, icons::MAGNIFYING_GLASS, "Search Everything…"))
-                .shortcut_text(crate::shortcuts::Action::Search.menu_text(ui.ctx()));
+            let search =
+                egui::Button::new(item(ui, icons::MAGNIFYING_GLASS, tr("Search Everything…")))
+                    .shortcut_text(crate::shortcuts::Action::Search.menu_text(ui.ctx()));
             if ui.add(search).clicked() {
                 self.palette.toggle();
             }
-            let palette = egui::Button::new(item(ui, icons::COMMAND, "Command Palette"))
+            let palette = egui::Button::new(item(ui, icons::COMMAND, tr("Command Palette")))
                 .shortcut_text(crate::shortcuts::Action::Palette.menu_text(ui.ctx()));
             if ui.add(palette).clicked() {
                 self.palette.toggle_commands();
             }
-            let quick = egui::Button::new(item(ui, icons::FILE_MAGNIFYING_GLASS, "Quick Open…"))
-                .shortcut_text(crate::shortcuts::Action::QuickOpen.menu_text(ui.ctx()));
+            let quick =
+                egui::Button::new(item(ui, icons::FILE_MAGNIFYING_GLASS, tr("Quick Open…")))
+                    .shortcut_text(crate::shortcuts::Action::QuickOpen.menu_text(ui.ctx()));
             if ui.add_enabled(self.project.is_some(), quick).clicked() {
                 self.palette.toggle();
             }
-            let find = egui::Button::new(item(ui, icons::MAGNIFYING_GLASS, "Find in Scripts…"))
+            let find = egui::Button::new(item(ui, icons::MAGNIFYING_GLASS, tr("Find in Scripts…")))
                 .shortcut_text(crate::shortcuts::Action::FindInScripts.menu_text(ui.ctx()));
             if ui.add_enabled(self.project.is_some(), find).clicked() {
                 self.find.show_and_focus();
                 self.search_scripts();
             }
-            let update = egui::Button::new(item(ui, icons::ARROWS_CLOCKWISE, "Update Scripts…"));
+            let update =
+                egui::Button::new(item(ui, icons::ARROWS_CLOCKWISE, tr("Update Scripts…")));
             if ui
                 .add_enabled(self.project.is_some() && !busy, update)
-                .tip("Change the old names in every script to the names Axcenity uses now.")
+                .tip(tr(
+                    "Change the old names in every script to the names Axcenity uses now.",
+                ))
                 .clicked()
             {
                 self.ask_update_scripts();
@@ -472,8 +504,8 @@ impl EditorApp {
         // View: the editor's own windows and how they're laid out. The
         // look of the whole editor (theme, accent, text size) is in
         // Settings, one click away on the gear at the right.
-        ui.menu_button("View", |ui| {
-            widgets::section_label(ui, "Panels");
+        ui.menu_button(tr("View"), |ui| {
+            widgets::section_label(ui, tr("Panels"));
             for group in Pane::GROUPS {
                 crate::widgets::menu_button(ui, Some(group.icon), group.label, |ui| {
                     for &pane in group.panes {
@@ -483,7 +515,7 @@ impl EditorApp {
                         );
                         if ui
                             .add(entry)
-                            .tip("Show or hide it. Drag a panel by its tab to move it.")
+                            .tip(tr("Show or hide it. Drag a panel by its tab to move it."))
                             .clicked()
                         {
                             self.layout.toggle(pane);
@@ -493,19 +525,21 @@ impl EditorApp {
             }
             ui.separator();
             if ui
-                .button(item(ui, icons::ARROW_COUNTER_CLOCKWISE, "Reset Layout"))
-                .tip("Put every panel back where it starts.")
+                .button(item(ui, icons::ARROW_COUNTER_CLOCKWISE, tr("Reset Layout")))
+                .tip(tr("Put every panel back where it starts."))
                 .clicked()
             {
                 self.layout.reset();
             }
-            crate::widgets::menu_button(ui, Some(icons::LAYOUT), "Layout", |ui| {
+            crate::widgets::menu_button(ui, Some(icons::LAYOUT), tr("Layout"), |ui| {
                 self.layout_menu(ui);
             });
             ui.separator();
             if ui
-                .button(item(ui, icons::STAR, "New Ribbon Tab…"))
-                .tip("Make your own ribbon tab from any of the ribbon's groups.")
+                .button(item(ui, icons::STAR, tr("New Ribbon Tab…")))
+                .tip(tr(
+                    "Make your own ribbon tab from any of the ribbon's groups.",
+                ))
                 .clicked()
             {
                 self.ribbon_tabs.edit(None);
@@ -516,17 +550,17 @@ impl EditorApp {
         // switches stay in Settings > Viewport).
         let project = self.project.is_some();
         ui.add_enabled_ui(project, |ui| {
-            ui.menu_button("Viewport", |ui| self.viewport_menu(ui))
+            ui.menu_button(tr("Viewport"), |ui| self.viewport_menu(ui))
                 .response
-                .on_disabled_hover_text("Open a project to change what the viewport shows.");
+                .on_disabled_hover_text(tr("Open a project to change what the viewport shows."));
         });
-        ui.menu_button("Debug", |ui| {
+        ui.menu_button(tr("Debug"), |ui| {
             if ui
-                .button(item(ui, icons::GAUGE, "Graphics Benchmark…"))
-                .tip(
+                .button(item(ui, icons::GAUGE, tr("Graphics Benchmark…")))
+                .tip(tr(
                     "Measure how this computer draws the viewport and get recommended \
                          editor graphics settings. Changes nothing until you apply them.",
-                )
+                ))
                 .clicked()
             {
                 self.open_graphics_benchmark();
@@ -534,13 +568,13 @@ impl EditorApp {
             if ui
                 .add_enabled(
                     project,
-                    egui::Button::new(item(ui, icons::BONE, "Animator Inspector…")),
+                    egui::Button::new(item(ui, icons::BONE, tr("Animator Inspector…"))),
                 )
-                .tip(
+                .tip(tr(
                     "During Play, watch the selected Animator live: its state, blends, \
                          layers, tracks, parameters and the events it fires.",
-                )
-                .on_disabled_hover_text("Open a project first.")
+                ))
+                .on_disabled_hover_text(tr("Open a project first."))
                 .clicked()
             {
                 self.open_animator_inspector();
@@ -548,14 +582,14 @@ impl EditorApp {
             // Only in debug builds (`cargo run`), never in a release.
             if cfg!(debug_assertions) {
                 ui.separator();
-                let panic = egui::Button::new(item(ui, icons::WARNING, "Panic during Play"));
+                let panic = egui::Button::new(item(ui, icons::WARNING, tr("Panic during Play")));
                 if ui
                     .add_enabled(self.playing(), panic)
-                    .tip(
+                    .tip(tr(
                         "Makes the engine panic on the next frame, to check that \
                              Play stops and reports it instead of closing the editor.",
-                    )
-                    .on_disabled_hover_text("Press Play first.")
+                    ))
+                    .on_disabled_hover_text(tr("Press Play first."))
                     .clicked()
                     && let Some(session) = &mut self.play
                 {
@@ -563,35 +597,41 @@ impl EditorApp {
                 }
             }
         });
-        ui.menu_button("Help", |ui| {
+        ui.menu_button(tr("Help"), |ui| {
             if ui
                 .add_enabled(
                     self.project.is_some(),
-                    egui::Button::selectable(self.learn_open, item(ui, icons::BOOK_OPEN, "Learn")),
+                    egui::Button::selectable(
+                        self.learn_open,
+                        item(ui, icons::BOOK_OPEN, tr("Learn")),
+                    ),
                 )
-                .tip("Tutorials and the API Reference, beside your project")
-                .on_disabled_hover_text("Learn is on the start screen until a project is open.")
+                .tip(tr("Tutorials and the API Reference, beside your project"))
+                .on_disabled_hover_text(tr("Learn is on the start screen until a project is open."))
                 .clicked()
             {
                 self.learn_open = !self.learn_open;
             }
             if ui
-                .button(item(ui, icons::GIT_BRANCH, "Version Explorer"))
-                .tip(
+                .button(item(ui, icons::GIT_BRANCH, tr("Version Explorer")))
+                .tip(tr(
                     "This build's version, the releases, features, known issues, \
                          and what changed between two versions",
-                )
+                ))
                 .clicked()
             {
                 self.layout.open(Pane::VersionExplorer);
             }
             if ui
-                .button(item(ui, icons::ARROW_CIRCLE_UP, "Check for Updates…"))
+                .button(item(ui, icons::ARROW_CIRCLE_UP, tr("Check for Updates…")))
                 .clicked()
             {
                 self.open_updates();
             }
-            if ui.button(item(ui, icons::INFO, "About Axcenity")).clicked() {
+            if ui
+                .button(item(ui, icons::INFO, tr("About Axcenity")))
+                .clicked()
+            {
                 self.about_open = true;
             }
         });
@@ -602,58 +642,62 @@ impl EditorApp {
     /// the user's own and saved between runs; Settings > Viewport has them
     /// all too, with the grid's strength.
     pub(in crate::app) fn viewport_menu(&mut self, ui: &mut egui::Ui) {
-        widgets::section_label(ui, "Guides");
+        widgets::section_label(ui, tr("Guides"));
         overlay_menu_item(
             ui,
             &mut self.grid,
             icons::GRID_NINE,
-            "Grid",
-            "The measuring grid on the ground plate, with its distances in units.",
+            tr("Grid"),
+            tr("The measuring grid on the ground plate, with its distances in units."),
         );
         overlay_menu_item(
             ui,
             &mut self.view_cube,
             icons::CUBE_FOCUS,
-            "View Cube",
-            "The cube in the viewport's corner: click a face, edge or corner to look from there.",
+            tr("View Cube"),
+            tr(
+                "The cube in the viewport's corner: click a face, edge or corner to look from there.",
+            ),
         );
         overlay_menu_item(
             ui,
             &mut self.wind_dial,
             icons::WIND,
-            "Wind Dial",
+            tr("Wind Dial"),
             WIND_DIAL_HINT,
         );
         overlay_menu_item(
             ui,
             &mut self.viewport_bar,
             icons::SLIDERS_HORIZONTAL,
-            "Viewport Bar",
+            tr("Viewport Bar"),
             VIEWPORT_BAR_HINT,
         );
         overlay_menu_item(
             ui,
             &mut self.light_cones,
             icons::FLASHLIGHT,
-            "Light Cones",
-            "Where every light shines. Off, only the selected light (or the part it's in) shows its cone.",
+            tr("Light Cones"),
+            tr(
+                "Where every light shines. Off, only the selected light (or the part it's in) shows its cone.",
+            ),
         );
         overlay_menu_item(
             ui,
             &mut self.ray_badge,
             icons::SUN,
-            "Ray Tracing Badge",
+            tr("Ray Tracing Badge"),
             RAY_BADGE_HINT,
         );
         overlay_menu_item(
             ui,
             &mut self.move_guide,
             icons::ARROWS_OUT_CARDINAL,
-            "Movement Guide",
+            tr("Movement Guide"),
             MOVE_GUIDE_HINT,
         );
         ui.separator();
-        crate::widgets::menu_button(ui, Some(icons::EYE), "View Mode", |ui| {
+        crate::widgets::menu_button(ui, Some(icons::EYE), tr("View Mode"), |ui| {
             for mode in ViewMode::all() {
                 let item =
                     egui::Button::selectable(self.view_mode == mode, plain(ui, mode.label()));
@@ -663,16 +707,16 @@ impl EditorApp {
                 }
             }
         });
-        widgets::section_label(ui, "Overlays");
+        widgets::section_label(ui, tr("Overlays"));
         self.overlay_items(ui);
         ui.separator();
         if ui
             .button(theme::menu_item(
                 ui.ctx(),
                 icons::SLIDERS,
-                "Viewport Settings…",
+                tr("Viewport Settings…"),
             ))
-            .tip("All of these, and the grid's strength, in Settings.")
+            .tip(tr("All of these, and the grid's strength, in Settings."))
             .clicked()
         {
             self.settings.open = true;
@@ -684,9 +728,9 @@ impl EditorApp {
     /// this OS or another, and whether it shows the splash. `enabled` is
     /// false with no project open, or during Play.
     fn build_game_menu(&mut self, ui: &mut egui::Ui, enabled: bool) {
-        crate::widgets::menu_button(ui, Some(icons::FILE_ARROW_UP), "Build Game", |ui| {
+        crate::widgets::menu_button(ui, Some(icons::FILE_ARROW_UP), tr("Build Game"), |ui| {
             if ui
-                .add_enabled(enabled, egui::Button::new(plain(ui, "For this OS")))
+                .add_enabled(enabled, egui::Button::new(plain(ui, tr("For this OS"))))
                 .clicked()
             {
                 self.export_game_with_dialog();
@@ -721,22 +765,22 @@ impl EditorApp {
                 .map(|project| (project.developer_console, project.ray_traced_by_default));
             if let Some((mut on, mut ray_traced)) = switches {
                 if ui
-                    .checkbox(&mut on, "Game Console (F9)")
-                    .tip(
+                    .checkbox(&mut on, tr("Game Console (F9)"))
+                    .tip(tr(
                         "Built games open the Game Console with F9: the log, stats and \
                          commands. Play in the editor and --dev have it anyway.",
-                    )
+                    ))
                     .changed()
                 {
                     self.set_developer_console(on);
                 }
                 if ui
-                    .checkbox(&mut ray_traced, "Ray Traced Look by Default")
-                    .tip(
+                    .checkbox(&mut ray_traced, tr("Ray Traced Look by Default"))
+                    .tip(tr(
                         "A built game's first start on a GPU that can ray trace turns on \
                          hardware ray tracing with ray traced shadows and ambient occlusion. \
                          Players can change it after (UserGameSettings.HardwareRayTracing).",
-                    )
+                    ))
                     .changed()
                 {
                     self.set_ray_traced_by_default(ray_traced);
@@ -766,7 +810,7 @@ impl EditorApp {
             return;
         };
         let folder = project.folder.clone();
-        ui.label("Build profile");
+        ui.label(tr("Build profile"));
         let profiles = match axcenity_project::BuildProfiles::read(&folder) {
             Ok(profiles) => profiles,
             Err(err) => {
@@ -798,11 +842,11 @@ impl EditorApp {
     /// for a script.
     fn loading_screen_menu(&mut self, ui: &mut egui::Ui) {
         let Some(project) = &self.project else {
-            ui.weak("Loading screen: open a project first.");
+            ui.weak(tr("Loading screen: open a project first."));
             return;
         };
         let (show_splash, mut loading) = (project.show_splash, project.loading_screen.clone());
-        ui.label("Loading screen");
+        ui.label(tr("Loading screen"));
         #[derive(PartialEq)]
         enum Choice {
             Splash,
@@ -863,7 +907,7 @@ impl EditorApp {
             let mut seconds = loading.min_seconds;
             let response = ui
                 .horizontal(|ui| {
-                    ui.label("Show for at least");
+                    ui.label(tr("Show for at least"));
                     ui.add(
                         egui::DragValue::new(&mut seconds)
                             .range(0.0..=60.0)
@@ -885,11 +929,9 @@ impl EditorApp {
         if !none_shown {
             let mut wait = loading.wait_for_script;
             if ui
-                .checkbox(&mut wait, "Wait for a script")
-                .tip(
-                    "Stays up until a ClientScript calls \
-                     game:GetService(\"LoadFirst\"):RemoveDefaultLoadingScreen()",
-                )
+                .checkbox(&mut wait, tr("Wait for a script"))
+                .tip(tr("Stays up until a ClientScript calls \
+                     game:GetService(\"LoadFirst\"):RemoveDefaultLoadingScreen()"))
                 .changed()
             {
                 loading.wait_for_script = wait;
@@ -913,7 +955,7 @@ fn undo_history(ui: &mut egui::Ui, history: &crate::history::History) -> Option<
     let undo = history.undo_labels();
     let redo = history.redo_labels();
     if undo.is_empty() && redo.is_empty() {
-        ui.weak("Nothing to undo yet.");
+        ui.weak(tr("Nothing to undo yet."));
         return None;
     }
     let mut jump = None;
@@ -923,7 +965,7 @@ fn undo_history(ui: &mut egui::Ui, history: &crate::history::History) -> Option<
             .color(palette.text_weak);
         if ui
             .button(text)
-            .tip("Undone. Click to redo every step up to this one.")
+            .tip(tr("Undone. Click to redo every step up to this one."))
             .clicked()
         {
             jump = Some(index as isize + 1);
@@ -939,7 +981,7 @@ fn undo_history(ui: &mut egui::Ui, history: &crate::history::History) -> Option<
                 icons::ARROW_COUNTER_CLOCKWISE,
                 *label,
             ))
-            .tip("Click to undo this step and every step after it.")
+            .tip(tr("Click to undo this step and every step after it."))
             .clicked()
         {
             jump = Some(-(index as isize + 1));

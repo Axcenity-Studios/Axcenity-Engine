@@ -32,6 +32,7 @@ mod assets;
 mod autorecover;
 mod behavior_trees;
 mod block_undo;
+mod bookmarks;
 mod branding;
 mod cameras;
 mod character_round_trip;
@@ -98,6 +99,7 @@ mod update_scripts;
 
 mod breakable;
 mod buildings;
+mod cloud_account;
 mod collab_conflicts;
 mod collab_handoff;
 mod collab_project;
@@ -106,6 +108,7 @@ mod collab_repo_ui;
 mod collab_setup;
 mod group_mesh;
 mod inventory;
+mod physics_drop;
 mod sky;
 mod solid;
 mod spline_content;
@@ -240,6 +243,8 @@ pub struct EditorApp {
     generators: axcenity_procedural::Generators,
     /// Fractures whose pieces are out of date (destruction D2).
     fracture_refresh: breakable::FractureRefresh,
+    /// A Physics Drop of the selection, while one runs (`app/physics_drop.rs`).
+    physics_drop: physics_drop::PhysicsDrop,
     /// The Instance shown in Properties and given handles. The last of [`selection`](Self::selection).
     selected: Option<InstanceId>,
     /// Every selected Instance, in the order they were added. The viewport and
@@ -305,6 +310,9 @@ pub struct EditorApp {
     /// The open project's Git remote: automatic checkpoints and uploads
     /// (`app/collab_repo.rs`).
     repo: collab_repo::ProjectRepo,
+    /// File > Axcenity Account…: the axcenity.com sign-in and cloud sync
+    /// (`app/cloud_account.rs`).
+    cloud: cloud_account::CloudUi,
     /// The tool picked in the toolbar, and its snapping settings. Both are
     /// preferences, so they stay when another project is opened.
     tool: Tool,
@@ -613,6 +621,8 @@ pub struct EditorApp {
     weather_ui: crate::weather_inspector::WeatherInspectorState,
     /// The Camera the Scene view looks through (`cameras.rs`).
     look_through: Option<cameras::LookThrough>,
+    /// Teleport bookmarks of the open project (`app/bookmarks.rs`).
+    bookmark_state: bookmarks::BookmarkState,
     /// The environment presets' names and the Properties panel's
     /// Environment presets section (`environment_presets.rs`).
     environment_presets: crate::environment_presets::EnvironmentPresets,
@@ -726,6 +736,8 @@ struct RibbonClicks {
     import: bool,
     /// Shape ▸ Constraints ▸ Weld.
     weld: bool,
+    /// World ▸ Vehicle ▸ Make Selected Model Drivable.
+    make_drivable: Option<InstanceId>,
     /// Shape ▸ Combine: Union, Negate, Intersect or Separate.
     solid: Option<crate::app::solid::SolidAction>,
     /// Shape ▸ Constraints ▸ Constraint: the joint picked, or `Some(None)`
@@ -1173,6 +1185,7 @@ impl EditorApp {
             assets: Assets::default(),
             generators: Default::default(),
             fracture_refresh: Default::default(),
+            physics_drop: Default::default(),
             selected: None,
             selection: Vec::new(),
             status_busy: None,
@@ -1200,6 +1213,7 @@ impl EditorApp {
             branding_previews: Default::default(),
             team_panel: Default::default(),
             repo: Default::default(),
+            cloud: Default::default(),
             tool: Tool::default(),
             snap: Snap::default(),
             modes: Modes::default(),
@@ -1331,6 +1345,7 @@ impl EditorApp {
             terrain: TerrainStudio::default(),
             weather_ui: crate::weather_inspector::WeatherInspectorState::default(),
             look_through: None,
+            bookmark_state: Default::default(),
             environment_presets: Default::default(),
             scatter: Default::default(),
             layout: Layout::default(),
@@ -2161,6 +2176,8 @@ impl EditorApp {
         }
         self.generate_frame();
         self.refresh_fractures();
+        // Before the editor's keys: a drop takes Enter and Escape.
+        self.physics_drop_frame(ctx);
         self.palette_frame(ctx);
         self.css_shortcut(ctx);
         if !studio {
@@ -2459,6 +2476,10 @@ impl EditorApp {
             // show the new selection there.
             ctx.request_repaint();
         }
+        if let Some(boxed) = output.boxed.take() {
+            self.select_boxed(boxed);
+            ctx.request_repaint();
+        }
         if let Some(pointer) = output.terrain.take() {
             if self.scatter_brushing() {
                 self.scatter_pointer(pointer);
@@ -2533,6 +2554,7 @@ impl EditorApp {
         }
         if let Some(rect) = self.viewport_rect {
             self.tool_panel(ctx, rect);
+            self.physics_drop_panel(ctx, rect);
         }
 
         // A drag or a typed value is one undo step: it ends when the mouse
@@ -2618,6 +2640,7 @@ impl EditorApp {
         self.join_requests_window(ctx);
         self.collab_setup_windows(ctx);
         self.repo_ui_frame(ctx);
+        self.cloud_frame(ctx);
         self.team_board_frame(ctx);
         let textures = self.assets.texture_progress().map(|progress| {
             let file = progress.current.rsplit('/').next().unwrap_or_default();
@@ -2664,6 +2687,8 @@ mod autorecover_tests;
 mod behavior_tree_tests;
 #[cfg(test)]
 mod block_undo_tests;
+#[cfg(test)]
+mod bookmark_tests;
 #[cfg(test)]
 mod building_tests;
 #[cfg(test)]

@@ -7,6 +7,8 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
+# Interface translations (`tr`).
+axcenity-locale.workspace = true
 axcenity-anim.workspace = true
 # Motion capture from a headset (Axcenity XR): the Animation tab's Mocap view.
 axcenity-xr = { workspace = true, features = ["openxr"] }
@@ -39,6 +41,7 @@ axcenity-procedural.workspace = true
 axcenity-project.workspace = true
 axcenity-fetch.workspace = true
 axcenity-samples.workspace = true
+axcenity-cloud.workspace = true
 axcenity-repo.workspace = true
 axcenity-teamwork.workspace = true
 axcenity-release.workspace = true

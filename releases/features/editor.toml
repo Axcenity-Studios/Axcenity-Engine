@@ -155,3 +155,27 @@ docs = "docs/editor/movie.md"
 version = "unreleased"
 evidence = "verified"
 source = "Render Movie in the Sequencer tab (crates/editor/src/movie.rs), after v0.3.0-alpha.1"
+
+[[feature]]
+id = "editor.translations"
+name = "Interface languages"
+subsystem = "editor"
+description = "The editor's interface in Simplified Chinese, Russian, Spanish, Brazilian Portuguese, German, Japanese, French, Korean, Polish, Turkish and Italian, picked in Settings > Appearance > Language or taken from the computer."
+status = "active"
+docs = "docs/editor/translations.md"
+[feature.introduced]
+version = "unreleased"
+evidence = "verified"
+source = "Settings > Appearance > Language and the locale crate (crates/locale), after v0.3.0-alpha.1"
+
+[[feature]]
+id = "editor.physics-drop"
+name = "Physics Drop"
+subsystem = "editor"
+description = "Drop selected parts under physics in edit mode so they fall and settle, then Apply or Discard."
+status = "active"
+docs = "docs/editor/physics-drop.md"
+[feature.introduced]
+version = "unreleased"
+evidence = "verified"
+source = "PR #997"

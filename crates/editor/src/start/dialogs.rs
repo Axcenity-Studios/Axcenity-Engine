@@ -1,4 +1,5 @@
 use super::*;
+use axcenity_locale::tr;
 
 /// A dialog's title, with an optional line under it.
 /// The name over a field in a dialog.
@@ -402,8 +403,14 @@ impl StartScreen {
                 } => {
                     let columns = 4.0;
                     ui.set_width(TEMPLATE_TILE.x * columns + 8.0 * (columns - 1.0));
-                    dialog::header(ui, icons::PLUS, dialog::Tone::Question, "New Project", None);
-                    field_label(ui, &palette, "Template");
+                    dialog::header(
+                        ui,
+                        icons::PLUS,
+                        dialog::Tone::Question,
+                        tr("New Project"),
+                        None,
+                    );
+                    field_label(ui, &palette, tr("Template"));
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
                         for (choice, picture) in Template::ALL.into_iter().zip(&pictures) {
@@ -418,12 +425,12 @@ impl StartScreen {
                     });
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
-                        field_label(ui, &palette, "Your templates");
+                        field_label(ui, &palette, tr("Your templates"));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if let Some(folder) = &templates_folder {
                                 if ui
                                     .small_button(icons::FOLDER_OPEN)
-                                    .on_hover_text("Show your templates folder")
+                                    .on_hover_text(tr("Show your templates folder"))
                                     .clicked()
                                 {
                                     let _ = std::fs::create_dir_all(folder);
@@ -434,9 +441,9 @@ impl StartScreen {
                                         icons::DOWNLOAD_SIMPLE,
                                         "Import…",
                                     ))
-                                    .on_hover_text(
+                                    .on_hover_text(tr(
                                         "Add a template file (.axtemplate) someone gave you",
-                                    )
+                                    ))
                                     .clicked()
                                     && let Some(file) = rfd::FileDialog::new()
                                         .set_title("Choose a template")
@@ -459,10 +466,10 @@ impl StartScreen {
                     });
                     if user_templates.is_empty() {
                         ui.label(
-                            RichText::new(
+                            RichText::new(tr(
                                 "None yet. In a project, File > Save as Template… keeps it as \
                                  a starting point here.",
-                            )
+                            ))
                             .size(type_scale::SMALL)
                             .color(palette.text_weak),
                         );
@@ -501,13 +508,13 @@ impl StartScreen {
                             .color(palette.text_weak),
                     );
                     ui.add_space(10.0);
-                    field_label(ui, &palette, "Name");
-                    let name_field = ui.add(dialog::text_field(name).hint_text("My Game"));
+                    field_label(ui, &palette, tr("Name"));
+                    let name_field = ui.add(dialog::text_field(name).hint_text(tr("My Game")));
                     if name.is_empty() && !name_field.has_focus() && error.is_none() {
                         name_field.request_focus();
                     }
                     ui.add_space(10.0);
-                    field_label(ui, &palette, "Location");
+                    field_label(ui, &palette, tr("Location"));
                     // Typed or browsed: a folder can be typed where the
                     // system's folder picker isn't available (a Linux desktop
                     // without a portal or zenity, where Browse does nothing).
@@ -516,7 +523,7 @@ impl StartScreen {
                             .add(widgets::button(
                                 Role::Secondary,
                                 Some(icons::FOLDER_OPEN),
-                                "Browse…",
+                                tr("Browse…"),
                                 &palette,
                             ))
                             .clicked()
@@ -537,7 +544,7 @@ impl StartScreen {
                         if ui
                             .add(
                                 dialog::text_field(&mut typed)
-                                    .hint_text("The folder to make the project in"),
+                                    .hint_text(tr("The folder to make the project in")),
                             )
                             .changed()
                         {
@@ -634,13 +641,13 @@ impl StartScreen {
                         ui,
                         icons::GEAR_SIX,
                         dialog::Tone::Question,
-                        "Project Settings",
+                        tr("Project Settings"),
                         Some(&folder.display().to_string()),
                     );
-                    field_label(ui, &palette, "Name");
+                    field_label(ui, &palette, tr("Name"));
                     ui.add(dialog::text_field(name));
                     ui.add_space(10.0);
-                    field_label(ui, &palette, "Description");
+                    field_label(ui, &palette, tr("Description"));
                     ui.add(
                         egui::TextEdit::multiline(description)
                             .desired_rows(3)
@@ -648,7 +655,7 @@ impl StartScreen {
                             .desired_width(f32::INFINITY),
                     );
                     ui.add_space(10.0);
-                    field_label(ui, &palette, "Picture");
+                    field_label(ui, &palette, tr("Picture"));
                     picture_section(
                         ui,
                         &palette,
@@ -658,7 +665,7 @@ impl StartScreen {
                         error,
                     );
                     ui.add_space(10.0);
-                    ui.checkbox(show_splash, "Show the Axcenity splash in built games");
+                    ui.checkbox(show_splash, tr("Show the Axcenity splash in built games"));
                     if !loading_gui.is_empty() {
                         ui.label(
                             egui::RichText::new(format!(
@@ -713,7 +720,7 @@ impl StartScreen {
                         ui,
                         icons::TRASH,
                         dialog::Tone::Danger,
-                        "Delete project?",
+                        tr("Delete project?"),
                         Some(&message),
                     );
                     ui.label(
@@ -747,7 +754,7 @@ impl StartScreen {
                         ui,
                         icons::SIGN_IN,
                         dialog::Tone::Question,
-                        "Join a Collaborate session",
+                        tr("Join a Collaborate session"),
                         Some(
                             "Paste the invite link someone sent you. The session's files are \
                              kept in a folder of their own on this computer.",
@@ -774,7 +781,7 @@ impl StartScreen {
                         // The session opened as a project, or ended.
                         (None, true) => close = true,
                         (_, false) => {
-                            field_label(ui, &palette, "Invite link");
+                            field_label(ui, &palette, tr("Invite link"));
                             let field = ui.add(
                                 dialog::text_field(link).hint_text("axcenity://collaborate/join?…"),
                             );
@@ -844,7 +851,7 @@ impl StartScreen {
                         ui,
                         icons::CLOCK_COUNTER_CLOCKWISE,
                         dialog::Tone::Question,
-                        "Version History",
+                        tr("Version History"),
                         Some(
                             "Each save keeps the world, scripts and styles; pinned ones are \
                                  never dropped. Restoring puts that version back and keeps the \
@@ -855,9 +862,9 @@ impl StartScreen {
                     let versions = axcenity_project::list_versions(folder);
                     if versions.is_empty() {
                         ui.label(
-                            RichText::new(
+                            RichText::new(tr(
                                 "No versions yet. Open the project and save it to keep one.",
-                            )
+                            ))
                             .color(palette.text_weak),
                         );
                     }
@@ -908,7 +915,7 @@ impl StartScreen {
                                                                 Some(
                                                                     icons::CLOCK_COUNTER_CLOCKWISE,
                                                                 ),
-                                                                "Restore",
+                                                                tr("Restore"),
                                                                 &palette,
                                                             ));
                                                             if restore.clicked() {
@@ -938,7 +945,7 @@ impl StartScreen {
                                 .add(widgets::button(
                                     Role::Primary,
                                     Some(icons::CLOCK_COUNTER_CLOCKWISE),
-                                    "Restore",
+                                    tr("Restore"),
                                     &palette,
                                 ))
                                 .clicked()
@@ -957,7 +964,12 @@ impl StartScreen {
                                 }
                             }
                             if ui
-                                .add(widgets::button(Role::Secondary, None, "Cancel", &palette))
+                                .add(widgets::button(
+                                    Role::Secondary,
+                                    None,
+                                    tr("Cancel"),
+                                    &palette,
+                                ))
                                 .clicked()
                             {
                                 *confirm = None;
@@ -974,7 +986,11 @@ impl StartScreen {
                     error_line(ui, &palette, error.as_deref());
                     close |= dialog::buttons(
                         ui,
-                        &[dialog::Button::new(icons::X, "Close", dialog::Kind::Plain)],
+                        &[dialog::Button::new(
+                            icons::X,
+                            tr("Close"),
+                            dialog::Kind::Plain,
+                        )],
                         dialog::Enter::Main,
                     )
                     .is_some();
@@ -1113,10 +1129,12 @@ pub(super) fn picture_section(
             .add(widgets::button(
                 widgets::Role::Secondary,
                 Some(icons::IMAGE),
-                "Choose Image…",
+                tr("Choose Image…"),
                 palette,
             ))
-            .on_hover_text("Use a PNG, JPEG, BMP or TGA image, cut to 16:9 in its middle")
+            .on_hover_text(tr(
+                "Use a PNG, JPEG, BMP or TGA image, cut to 16:9 in its middle",
+            ))
             .clicked()
         {
             let picked = rfd::FileDialog::new()
@@ -1155,10 +1173,10 @@ pub(super) fn picture_section(
                 .add(widgets::button(
                     widgets::Role::Secondary,
                     Some(icons::CAMERA),
-                    "Use the Scene",
+                    tr("Use the Scene"),
                     palette,
                 ))
-                .on_hover_text("Go back to a picture of the scene, taken at each save")
+                .on_hover_text(tr("Go back to a picture of the scene, taken at each save"))
                 .clicked()
         {
             *edit = PictureEdit::Scene;
@@ -1194,7 +1212,7 @@ pub(super) fn import_template(folder: &Path, file: &Path) -> Result<PathBuf, Str
 /// The folder New Project offers before one is picked: "Axcenity Projects"
 /// in the user's Documents folder, or in their home folder when there's no
 /// Documents. It's made when the first project is.
-pub(super) fn default_projects_folder() -> Option<PathBuf> {
+pub(crate) fn default_projects_folder() -> Option<PathBuf> {
     let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
         .filter(|home| !home.is_empty())
         .map(PathBuf::from)?;

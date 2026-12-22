@@ -1749,6 +1749,10 @@ fn add_menu(ui: &mut egui::Ui, doc: &mut SequenceDoc, scene: &SequencerScene) {
             .on_disabled_hover_text(hint);
             if ui
                 .button("Sound (the selected Sound)")
+                .on_hover_text(
+                    "Adds an audio clip section for the selected Sound instance. Supports live \
+                     preview, scrubbing, trimming, and splitting (Cut) on the Audio lane.",
+                )
                 .on_disabled_hover_text(hint)
                 .clicked()
             {

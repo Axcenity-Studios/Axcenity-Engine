@@ -1,8 +1,9 @@
 //! The viewport bar: a translucent pill at the top left of the Scene View
 //! with the toggles people reach for while building, where their eyes
-//! already are: the flying speed, Move snapping to the grid, Shaded or
-//! Wireframe, and how fast the viewport draws (frames a second and draw
-//! calls). Viewport > Viewport Bar hides it.
+//! already are: the flying speed, teleport bookmarks (`app/bookmarks.rs`),
+//! Move snapping to the grid, Shaded or Wireframe, and how fast the
+//! viewport draws (frames a second and draw calls). Viewport > Viewport
+//! Bar hides it.
 
 use std::time::{Duration, Instant};
 
@@ -464,6 +465,8 @@ impl EditorApp {
         if drag.changed() {
             self.viewport.set_camera_speed(speed);
         }
+        // Teleport bookmarks: places to jump the view to (`app/bookmarks.rs`).
+        self.bookmarks_button(ui);
         divider(ui);
 
         // Move snapping, the Snapping group's Move.

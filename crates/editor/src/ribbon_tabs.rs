@@ -7,6 +7,7 @@
 //! themselves (`EditorApp::ribbon_group`), in the ribbon and in the tab
 //! editor's preview.
 
+use axcenity_locale::tr;
 use eframe::egui;
 use serde::{Deserialize, Serialize};
 
@@ -129,25 +130,25 @@ impl RibbonGroup {
     /// The caption under the group.
     pub fn label(self) -> &'static str {
         match self {
-            RibbonGroup::Game => "Game",
-            RibbonGroup::Clients => "Clients",
-            RibbonGroup::Tools => "Tools",
-            RibbonGroup::Build => "Build",
-            RibbonGroup::Solid => "Combine",
-            RibbonGroup::Snapping => "Snapping",
-            RibbonGroup::Parts => "Parts",
-            RibbonGroup::Lights => "Lights & Sky",
-            RibbonGroup::Effects => "Effects",
-            RibbonGroup::Gameplay => "Gameplay",
-            RibbonGroup::Constraints => "Constraints",
-            RibbonGroup::Import => "Models",
-            RibbonGroup::Ui => "UI",
-            RibbonGroup::Scripts => "Scripts",
-            RibbonGroup::Terrain => "Terrain",
-            RibbonGroup::Panels => "Panels",
-            RibbonGroup::Check => "Check",
-            RibbonGroup::Overlays => "View",
-            RibbonGroup::Plugins => "Plugins",
+            RibbonGroup::Game => tr("Game"),
+            RibbonGroup::Clients => tr("Clients"),
+            RibbonGroup::Tools => tr("Tools"),
+            RibbonGroup::Build => tr("Build"),
+            RibbonGroup::Solid => tr("Combine"),
+            RibbonGroup::Snapping => tr("Snapping"),
+            RibbonGroup::Parts => tr("Parts"),
+            RibbonGroup::Lights => tr("Lights & Sky"),
+            RibbonGroup::Effects => tr("Effects"),
+            RibbonGroup::Gameplay => tr("Gameplay"),
+            RibbonGroup::Constraints => tr("Constraints"),
+            RibbonGroup::Import => tr("Models"),
+            RibbonGroup::Ui => tr("UI"),
+            RibbonGroup::Scripts => tr("Scripts"),
+            RibbonGroup::Terrain => tr("Terrain"),
+            RibbonGroup::Panels => tr("Panels"),
+            RibbonGroup::Check => tr("Check"),
+            RibbonGroup::Overlays => tr("View"),
+            RibbonGroup::Plugins => tr("Plugins"),
         }
     }
 
@@ -217,13 +218,13 @@ impl BuiltInTab {
 
     pub fn label(self) -> &'static str {
         match self {
-            BuiltInTab::Home => "Create",
-            BuiltInTab::Model => "Shape",
-            BuiltInTab::World => "World",
-            BuiltInTab::Ui => "Interface",
-            BuiltInTab::Script => "Code",
-            BuiltInTab::Test => "Playtest",
-            BuiltInTab::Plugins => "Add-ons",
+            BuiltInTab::Home => tr("Create"),
+            BuiltInTab::Model => tr("Shape"),
+            BuiltInTab::World => tr("World"),
+            BuiltInTab::Ui => tr("Interface"),
+            BuiltInTab::Script => tr("Code"),
+            BuiltInTab::Test => tr("Playtest"),
+            BuiltInTab::Plugins => tr("Add-ons"),
         }
     }
 

@@ -18,6 +18,10 @@ const WATER_GRAVITY: f32 = 35.0;
 const WATER_ROUGHNESS: f32 = 0.04;
 // How much light water reflects head-on.
 const WATER_F0: f32 = 0.02;
+// The most a pixel's own turning of the normal (`fs_water`, `turned`) adds
+// to the squared roughness: enough to soften a glint on a crest, not so much
+// that rough water turns matte.
+const WATER_SPREAD_MOST: f32 = 0.18;
 // How many cells across the water grid is. Must match `WATER_GRID` in water.rs.
 const WATER_GRID_CELLS: f32 = 64.0;
 // A water tile's tangent.w is 2 + its cells across (`render::water_tile`);
@@ -831,9 +835,9 @@ fn water_ripples(rest: vec2<f32>, footprint: f32) -> vec3<f32> {
 // the sun's glitter path and blurs the sky with distance and in rough
 // patches, while slicks stay a mirror. `calm`: how much of the waves the
 // shore leaves.
-fn water_roughness(sea: Waves, calm: f32) -> f32 {
+fn water_roughness(sea: Waves, calm: f32, turned: f32) -> f32 {
     let still = clamp(WATER_ROUGHNESS * sqrt(sea.wind), WATER_ROUGHNESS * 0.75, WATER_ROUGHNESS * 2.5);
-    let alpha = sqrt(pow(still, 4.0) + 0.5 * sea.unseen * calm);
+    let alpha = sqrt(pow(still, 4.0) + 0.5 * sea.unseen * calm + turned);
     return clamp(sqrt(alpha), WATER_ROUGHNESS * 0.75, 0.35);
 }
 
@@ -879,9 +883,6 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
     // a few units off a beach as if it were far away.
     let wave_footprint = sqrt(length(dpdx(in.rest)) * length(dpdy(in.rest)));
     let straight = scene_copy(pixel * frame.ambient_occlusion.zw);
-    if dithered_out(in.fade, pixel) {
-        discard;
-    }
     let look = water_look();
     let time = frame.clock.x;
     let up = normalize(in.up);
@@ -898,9 +899,24 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
     // Rings spreading from what moves through the water ride on its waves.
     let rings = water_ripples(in.rest, footprint);
     let n = normalize(mix(up, waves, calm * far) - vec3<f32>(rings.x, 0.0, rings.y));
+    // How much the normal turns across the pixel: what's drawn of the waves
+    // (not what faded into `unseen`) still bends within a pixel at sharp
+    // crests and ripples, and a narrow glint caught on that bend lit one
+    // pixel and not the next, a sparkle that flickered as the waves moved
+    // (the PC's Lumen Pier close-up with PR 972, 2026-12-21: "single-pixel
+    // white sparkles on highlight edges"). That spread widens the shine as
+    // roughness does (specular anti-aliasing, Kaplanyan and Hoffman 2016),
+    // so a glint spans the pixels its crest does. Before the discard below:
+    // derivatives need every pixel of the quad.
+    let dn_x = dpdx(n);
+    let dn_y = dpdy(n);
+    let turned = min(0.5 * (dot(dn_x, dn_x) + dot(dn_y, dn_y)), WATER_SPREAD_MOST);
+    if dithered_out(in.fade, pixel) {
+        discard;
+    }
     let v = (eye - in.world_position) / max(dist, 1e-4);
     let f0 = vec3<f32>(WATER_F0);
-    let roughness = water_roughness(sea, calm);
+    let roughness = water_roughness(sea, calm, turned);
     let reflectance = ambient_specular(f0, roughness, max(dot(n, v), 1e-4));
     let environment = frame.sky_top.w;
 
@@ -926,9 +942,16 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
             traced = traced_reflection(in.world_position + up * 0.05, r);
         }
         if hit.w > 0.0 || traced.w > 0.0 {
-            let sky = reflected(in.world_position, r, roughness, environment);
-            let found = mix(mix(sky, traced.rgb, traced.w), hit.rgb, hit.w);
-            color += reflectance * (found - sky);
+            // What's found takes the place of what the surface already
+            // reflects: the probes and the sky along its own reflection, not
+            // the lifted one. A far face's reflection points down, where the
+            // probes show the ground; taking the sky by the horizon out of
+            // that (until 2026-12-22) drove its blue and green below zero, so
+            // the Aquatic sample's wave pool showed red and yellow blotches
+            // wherever it reflected its walls. Never below black either way.
+            let shown = reflected(in.world_position, reflect(-v, n), roughness, environment);
+            let found = mix(mix(shown, traced.rgb, traced.w), hit.rgb, hit.w);
+            color = max(color + reflectance * (found - shown), vec3<f32>(0.0));
         }
     }
 

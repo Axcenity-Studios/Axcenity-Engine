@@ -1,6 +1,7 @@
 //! The editor's shared UI base: the design system ([`theme`]), its controls
 //! ([`widgets`]), layouts that fit narrow panels ([`responsive`]), colour
-//! swatches, Lua and CSS syntax colours, mouse-wheel and screen-space helpers, and
+//! swatches, Lua and CSS syntax colours, typed math in number boxes
+//! ([`number_math`]), mouse-wheel and screen-space helpers, and
 //! offscreen snapshots for drawing tests.
 //!
 //! The editor and its panel crates build on it (roadmap G11: splitting the
@@ -10,6 +11,7 @@
 pub mod color_palette;
 pub mod css_syntax;
 pub mod lua_syntax;
+pub mod number_math;
 pub mod opener;
 pub mod panels;
 pub mod responsive;

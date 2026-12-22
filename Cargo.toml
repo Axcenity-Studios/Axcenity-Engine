@@ -41,6 +41,7 @@ axcenity-procedural = { path = "crates/procedural" }
 axcenity-project = { path = "crates/project" }
 axcenity-release = { path = "crates/release" }
 axcenity-repo = { path = "crates/repo" }
+axcenity-cloud = { path = "crates/cloud" }
 axcenity-teamwork = { path = "crates/teamwork" }
 axcenity-updater = { path = "crates/updater", default-features = false }
 axcenity-render = { path = "crates/render" }
@@ -59,6 +60,7 @@ axcenity-terrain = { path = "crates/terrain" }
 axcenity-testing = { path = "crates/testing" }
 axcenity-toolbox = { path = "crates/toolbox" }
 axcenity-ui = { path = "crates/ui" }
+axcenity-locale = { path = "crates/locale" }
 axcenity-usage = { path = "crates/usage" }
 axcenity-editor-kit = { path = "crates/editor-kit" }
 axcenity-editor-toolbox = { path = "crates/editor-toolbox" }
@@ -167,6 +169,10 @@ ctrlc = { version = "3.5", features = ["termination"] }
 # memory and disk) for the Profiler's Usage tab, on Windows, macOS and Linux
 # (MIT). Only the parts it reads: no network, sensors or users.
 sysinfo = { version = "0.40", default-features = false, features = ["system", "disk", "gpu"] }
+# The display language for the editor's "Match my computer" (`locale`). MIT OR Apache-2.0.
+sys-locale = "0.3"
+# Finding a system font with Chinese, Japanese or Korean characters (`editor-kit` theme). MIT OR Apache-2.0.
+fontdb = { version = "0.23", default-features = false, features = ["std", "fs", "memmap", "fontconfig"] }
 # The editor's menus in the macOS menu bar (Apache-2.0 OR MIT; Tauri's menu
 # crate). macOS only: Windows and Linux keep the menus in the window.
 muda = { version = "0.21", default-features = false }

@@ -248,6 +248,81 @@ fn a_roof_falls_when_a_blast_takes_out_the_posts_it_rests_on() {
     assert!((kept - 6.5).abs() < 0.05, "the roof stayed at {kept}");
 }
 
+/// What's left must balance on what still holds it (2026-12-22): a blast
+/// at one post's foot takes that post out, and the roof, its middle far
+/// past the post left, tips off it and comes down. Before, any support
+/// left held all of it up: on the showcase's Desert shed a corner of wall
+/// held the whole roof.
+#[test]
+fn a_roof_left_on_one_post_tips_off_it() {
+    let (mut world, mut physics, [left, right, roof]) = shed("blast-shed-one-post");
+    let foot = Vec3::new(-4.0, 1.0, -1.5);
+    // Out of the roof's reach (5 units off) and the other post's (7.6).
+    physics.blast(&mut world, to_vector3(foot), 3.0, 200_000.0);
+    run(&mut physics, &mut world, 2.0);
+    assert_eq!(
+        standing(&physics, left),
+        0,
+        "the post blown out still stands"
+    );
+    assert!(standing(&physics, right) > 0, "the other post fell too");
+    assert_eq!(standing(&physics, roof), 0, "the roof's pieces still hang");
+    let fallen = height_of(&world, &physics, roof);
+    assert!(fallen < 5.0, "the roof only came down to {fallen}");
+}
+
+/// A roof left on three of its four posts balances on them: a blast at
+/// one post's foot takes that post out and the roof stays up.
+#[test]
+fn a_roof_left_on_three_posts_of_four_stays_up() {
+    let folder = project("blast-four-posts");
+    let mut world = World::new();
+    anchored_part(&mut world, "Floor", v(0.0, -0.5, 0.0), v(80.0, 1.0, 80.0));
+    let assets = Assets::new(&folder);
+    let mut posts = Vec::new();
+    for (x, z) in [(-3.5, -3.5), (3.5, -3.5), (3.5, 3.5), (-3.5, 3.5)] {
+        let post = anchored_part(&mut world, "Post", v(x, 3.0, z), v(1.0, 6.0, 1.0));
+        set(
+            &mut world,
+            post,
+            "Material",
+            Value::Material(Material::Brick),
+        );
+        let made = fracture(&mut world, &assets, &folder, post, 12.0, "Progressive", 0.0);
+        set(&mut world, made, "Strength", Value::Number(200.0));
+        posts.push(made);
+    }
+    let roof = anchored_part(&mut world, "Roof", v(0.0, 6.5, 0.0), v(9.0, 1.0, 9.0));
+    set(
+        &mut world,
+        roof,
+        "Material",
+        Value::Material(Material::Brick),
+    );
+    let roof = fracture(&mut world, &assets, &folder, roof, 16.0, "Progressive", 0.0);
+    set(&mut world, roof, "Strength", Value::Number(200.0));
+    let mut physics = Physics::with_assets(assets);
+    run(&mut physics, &mut world, 0.1);
+    // Out of the roof's reach (5 units off) and the other posts' (7.6).
+    physics.blast(
+        &mut world,
+        to_vector3(Vec3::new(-5.0, 1.0, -5.0)),
+        3.0,
+        200_000.0,
+    );
+    run(&mut physics, &mut world, 2.0);
+    assert_eq!(
+        standing(&physics, posts[0]),
+        0,
+        "the post blown out still stands"
+    );
+    for &post in &posts[1..] {
+        assert!(standing(&physics, post) > 0, "another post fell too");
+    }
+    let kept = height_of(&world, &physics, roof);
+    assert!((kept - 6.5).abs() < 0.05, "the roof came down to {kept}");
+}
+
 /// The showcase's Desert shed (round 5 shoot `desert_c.py --shed`): a 7 ×
 /// 6 plank shed on its floor, walls 6.5 high and 0.35 thick, a door shut
 /// in a gap with a lintel over it and a metal roof laid 0.1 over the
@@ -352,6 +427,59 @@ fn plank_shed_cut(
     let mut physics = Physics::with_assets(assets);
     run(&mut physics, &mut world, 0.1);
     (world, physics, made)
+}
+
+/// The showcase's last re-shoot of the shed (2026-12-21, the Desert shoot
+/// copy run headless): the roof still hung, in nine pieces, over nothing.
+/// Its pieces were cut while it lay 0.1 over the walls, so the maker made
+/// every lowest piece a support (all nine of a flat roof), and the shoot
+/// then laid it flush on the walls. Seven rested on the walls and went
+/// with them; the two in the middle rested on nothing and held for good.
+#[test]
+fn a_roof_cut_over_its_walls_and_then_laid_on_them_falls() {
+    let standing = |physics: &Physics, fracture: InstanceId| {
+        physics
+            .progressive
+            .get(&fracture)
+            .map_or(0, |s| s.standing().iter().filter(|&&s| s).count())
+    };
+    let mut checked = 0;
+    for cut in 0..4u32 {
+        let (mut world, mut physics, parts) =
+            plank_shed_cut(&format!("blast-shed-laid-{cut}"), cut * 10);
+        let (_, roof, fracture) = *parts.iter().find(|p| p.0 == "Roof").unwrap();
+        let at = world
+            .get(roof)
+            .and_then(|r| r.property("Position"))
+            .and_then(Value::as_vector3)
+            .unwrap();
+        set(
+            &mut world,
+            roof,
+            "Position",
+            Value::Vector3(v(at.x, at.y - 0.1, at.z)),
+        );
+        physics.progressive.remove(&fracture);
+        run(&mut physics, &mut world, 0.1);
+        physics.blast(
+            &mut world,
+            to_vector3(Vec3::new(0.0, 1.5, 0.0)),
+            4.0,
+            8_000.0,
+        );
+        run(&mut physics, &mut world, 2.0);
+        let walls: usize = parts
+            .iter()
+            .filter(|(name, ..)| !matches!(*name, "Roof" | "Floor"))
+            .map(|(_, _, fracture)| standing(&physics, *fracture))
+            .sum();
+        if walls > 0 {
+            continue;
+        }
+        checked += 1;
+        assert_eq!(standing(&physics, fracture), 0, "cut {cut}: the roof hangs");
+    }
+    assert!(checked >= 3, "only {checked} cuts blew every wall out");
 }
 
 /// The showcase's re-shoot of the shed fix (2026-12-21): the roof still
@@ -510,13 +638,17 @@ fn a_roof_laid_over_its_walls_falls_however_the_shed_is_cut() {
             .filter(|(name, ..)| !matches!(*name, "Roof" | "Floor"))
             .map(|(_, _, fracture)| standing(&physics, *fracture))
             .sum();
-        // A corner of wall left on the floor holds up what's on it.
-        if walls > 0 {
-            continue;
+        // A corner of wall left on the floor doesn't hold it up: the
+        // roof tips off it (until 2026-12-22 it held the whole roof).
+        if walls == 0 {
+            checked += 1;
         }
-        checked += 1;
         let roof = parts.iter().find(|p| p.0 == "Roof").unwrap().2;
-        assert_eq!(standing(&physics, roof), 0, "cut {cut}: the roof hangs");
+        assert_eq!(
+            standing(&physics, roof),
+            0,
+            "cut {cut}: the roof hangs ({walls} wall pieces stand)"
+        );
     }
     assert!(checked >= 10, "only {checked} cuts blew every wall out");
 }

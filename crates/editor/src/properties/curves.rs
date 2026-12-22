@@ -6,6 +6,7 @@
 use axcenity_core::{
     Color3, ColorKeypoint, ColorSequence, MAX_KEYPOINTS, NumberKeypoint, NumberSequence,
 };
+use axcenity_locale::tr;
 use eframe::egui;
 
 use super::MAX_DECIMALS;
@@ -49,7 +50,7 @@ fn time_row(ui: &mut egui::Ui, times: &[f32], index: usize, time: &mut f32) -> b
             .range(range)
             .max_decimals(MAX_DECIMALS),
     )
-    .on_hover_text("When, from birth (0) to death (1)")
+    .on_hover_text(tr("When, from birth (0) to death (1)"))
     .changed()
 }
 
@@ -80,7 +81,7 @@ pub(super) fn number_sequence_control(
                                 .speed(0.05)
                                 .max_decimals(MAX_DECIMALS),
                         )
-                        .on_hover_text("The value")
+                        .on_hover_text(tr("The value"))
                         .changed();
                     changed |= ui
                         .add(
@@ -90,15 +91,15 @@ pub(super) fn number_sequence_control(
                                 .prefix("± ")
                                 .max_decimals(MAX_DECIMALS),
                         )
-                        .on_hover_text(
+                        .on_hover_text(tr(
                             "Give or take: each particle picks once where in this range it is",
-                        )
+                        ))
                         .changed();
                     if index != 0
                         && index != times.len() - 1
                         && ui
                             .small_button(icons::MINUS)
-                            .on_hover_text("Remove this keypoint")
+                            .on_hover_text(tr("Remove this keypoint"))
                             .clicked()
                     {
                         remove = Some(index);
@@ -117,7 +118,7 @@ pub(super) fn number_sequence_control(
                     room,
                     egui::Button::new(format!("{} Keypoint", icons::PLUS)).small(),
                 )
-                .on_hover_text("Add a keypoint in the widest gap")
+                .on_hover_text(tr("Add a keypoint in the widest gap"))
                 .clicked()
             {
                 let time = widest_gap(&times);
@@ -130,8 +131,8 @@ pub(super) fn number_sequence_control(
                 changed = true;
             }
             cleared = ui
-                .small_button("Clear")
-                .on_hover_text("Unset: the start and end values are used again")
+                .small_button(tr("Clear"))
+                .on_hover_text(tr("Unset: the start and end values are used again"))
                 .clicked();
         });
     });
@@ -170,7 +171,7 @@ pub(super) fn color_sequence_control(
                         && index != times.len() - 1
                         && ui
                             .small_button(icons::MINUS)
-                            .on_hover_text("Remove this keypoint")
+                            .on_hover_text(tr("Remove this keypoint"))
                             .clicked()
                     {
                         remove = Some(index);
@@ -189,7 +190,7 @@ pub(super) fn color_sequence_control(
                     room,
                     egui::Button::new(format!("{} Keypoint", icons::PLUS)).small(),
                 )
-                .on_hover_text("Add a keypoint in the widest gap")
+                .on_hover_text(tr("Add a keypoint in the widest gap"))
                 .clicked()
             {
                 let time = widest_gap(&times);
@@ -202,8 +203,8 @@ pub(super) fn color_sequence_control(
                 changed = true;
             }
             cleared = ui
-                .small_button("Clear")
-                .on_hover_text("Unset: the start and end colors are used again")
+                .small_button(tr("Clear"))
+                .on_hover_text(tr("Unset: the start and end colors are used again"))
                 .clicked();
         });
     });
@@ -216,9 +217,9 @@ pub(super) fn color_sequence_control(
 /// "Not set" and a Set button; true when Set was clicked.
 fn unset_row(ui: &mut egui::Ui) -> bool {
     ui.horizontal(|ui| {
-        ui.weak("Not set (start to end)");
-        ui.small_button("Set")
-            .on_hover_text("Shape it over the particle's life with keypoints")
+        ui.weak(tr("Not set (start to end)"));
+        ui.small_button(tr("Set"))
+            .on_hover_text(tr("Shape it over the particle's life with keypoints"))
             .clicked()
     })
     .inner
