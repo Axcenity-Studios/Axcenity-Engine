@@ -272,6 +272,7 @@ fn hair_surface(
     data_texel: vec4<f32>,
     flow_texel: vec4<f32>,
 ) -> vec3<f32> {
+    // PHONE INSTEAD: return vec3<f32>(0.0);
     let data = select(HAIR_NO_DATA, data_texel, hair_has_data());
     // (Never quite black: the lobes raise it to powers.)
     let colour = max(hair_colour(shaded.base_color, data.r, data.b), vec3<f32>(1e-4));
@@ -327,6 +328,7 @@ fn hair_surface(
         + traced_reflected(world_position, reflect(-v, around), sheen_roughness, environment,
             pixel, solid, lit_around) * reflectance);
     return lit + ambient;
+    // PHONE END
 }
 
 // The opacity under which a pixel of a cut-out is cut: its cutoff, or for
