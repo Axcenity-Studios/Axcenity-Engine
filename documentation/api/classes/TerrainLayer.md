@@ -148,7 +148,7 @@ Units one copy of the textures covers.
 TerrainLayer.TextureRotation: number
 ```
 
-Turns the textures, in degrees.
+Turns the textures seen from above, in degrees (Triplanar's sides stay upright).
 
 #### Triplanar
 

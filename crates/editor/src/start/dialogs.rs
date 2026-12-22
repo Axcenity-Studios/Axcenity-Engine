@@ -439,7 +439,7 @@ impl StartScreen {
                                 if ui
                                     .small_button(theme::with_icon(
                                         icons::DOWNLOAD_SIMPLE,
-                                        "Import…",
+                                        tr("Import…"),
                                     ))
                                     .on_hover_text(tr(
                                         "Add a template file (.axtemplate) someone gave you",

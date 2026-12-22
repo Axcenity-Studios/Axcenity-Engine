@@ -9,6 +9,7 @@
 //! for a base model whose manifest doesn't carry them (the stylized one).
 
 use axcenity_avatar::Parameter;
+use axcenity_locale::tr;
 
 use super::Category;
 
@@ -30,17 +31,17 @@ impl Level {
 
     pub fn label(self) -> &'static str {
         match self {
-            Level::Quick => "Quick",
-            Level::Detailed => "Detailed",
-            Level::Advanced => "Advanced",
+            Level::Quick => tr("Quick"),
+            Level::Detailed => tr("Detailed"),
+            Level::Advanced => tr("Advanced"),
         }
     }
 
     pub fn about(self) -> &'static str {
         match self {
-            Level::Quick => "Presets, body type and the broad controls",
-            Level::Detailed => "Every feature's own sliders",
-            Level::Advanced => "Fine controls, each side on its own",
+            Level::Quick => tr("Presets, body type and the broad controls"),
+            Level::Detailed => tr("Every feature's own sliders"),
+            Level::Advanced => tr("Fine controls, each side on its own"),
         }
     }
 
