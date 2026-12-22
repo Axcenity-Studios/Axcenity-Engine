@@ -27,6 +27,8 @@ pub struct BotSample {
     /// Lost its connection and trying to rejoin now.
     pub rejoining: bool,
     pub script_errors: u64,
+    /// Times it pressed Primary (`--click`).
+    pub clicks: u64,
     /// Its own frames' average time since the last sample, in ms.
     pub frame_ms: f64,
     /// Instances in its world.
@@ -78,6 +80,8 @@ pub struct Summary {
     /// Bots trying to rejoin now.
     pub rejoining: usize,
     pub script_errors: u64,
+    /// Primary presses, summed over the bots (`--click`).
+    pub clicks: u64,
     pub frame_ms_mean: f64,
     pub frame_ms_max: f64,
     /// Why connections ended, with how many each.
@@ -143,6 +147,7 @@ impl Summary {
                 .fold(0.0, f64::max),
             rejoining: samples.iter().filter(|s| s.rejoining).count(),
             script_errors: samples.iter().map(|s| s.script_errors).sum(),
+            clicks: samples.iter().map(|s| s.clicks).sum(),
             frame_ms_mean: mean(&frames),
             frame_ms_max: percentile(&frames, 1.0),
             ended,
@@ -188,6 +193,9 @@ impl Summary {
         if self.script_errors > 0 {
             line.push_str(&format!("; {} script errors", self.script_errors));
         }
+        if self.clicks > 0 {
+            line.push_str(&format!("; {} clicks", self.clicks));
+        }
         if self.routes.keys().any(|route| *route != "direct") {
             let routes: Vec<String> = self
                 .routes
@@ -222,6 +230,7 @@ impl Summary {
             "ended_after_max_s": self.ended_after_max,
             "rejoining": self.rejoining,
             "script_errors": self.script_errors,
+            "clicks": self.clicks,
             "bot_frame_ms_mean": self.frame_ms_mean,
             "bot_frame_ms_max": self.frame_ms_max,
             "ended": self.ended,
