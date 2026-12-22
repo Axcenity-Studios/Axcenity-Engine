@@ -6,6 +6,7 @@
 
 use super::*;
 use axcenity_anim::files::{LayerDef, LayerMode};
+use axcenity_locale::tr;
 
 impl ControllerDoc {
     /// The whole file, with the open layer's edits in it.
@@ -94,10 +95,13 @@ impl ControllerDoc {
     pub fn rename_layer(&mut self, name: &str) -> Result<(), String> {
         let name = name.trim();
         if name.is_empty() {
-            return Err("A layer needs a name.".to_owned());
+            return Err(tr("A layer needs a name.").to_owned());
         }
         let index = self.layer;
-        let base = self.base.as_mut().ok_or("The base layer keeps its name.")?;
+        let base = self
+            .base
+            .as_mut()
+            .ok_or(tr("The base layer keeps its name."))?;
         if base
             .layers
             .iter()
@@ -134,7 +138,7 @@ impl ControllerDoc {
                 self.layers_section_body(ui);
             });
         header.header_response.on_hover_text(
-            "Each layer plays its own states over the ones under it, on the bones its mask picks (e.g. an Upper Body layer reloading while the legs run).",
+            tr("Each layer plays its own states over the ones under it, on the bones its mask picks (e.g. an Upper Body layer reloading while the legs run)."),
         );
     }
 
@@ -147,7 +151,11 @@ impl ControllerDoc {
         let mut show = None;
         let mut remove = None;
         ui.horizontal_wrapped(|ui| {
-            if ui.selectable_label(open.is_none(), "Base Layer").clicked() && open.is_some() {
+            if ui
+                .selectable_label(open.is_none(), tr("Base Layer"))
+                .clicked()
+                && open.is_some()
+            {
                 show = Some(None);
             }
             for (index, name) in names.iter().enumerate() {
@@ -167,9 +175,9 @@ impl ControllerDoc {
             }
             if ui
                 .button(format!("{} Add layer", icons::PLUS))
-                .on_hover_text(
+                .on_hover_text(tr(
                     "A layer over the others, starting in an empty state that moves nothing",
-                )
+                ))
                 .clicked()
             {
                 self.add_layer();
@@ -187,7 +195,7 @@ impl ControllerDoc {
         let mut name = layer.name.clone();
         let mut renamed = None;
         crate::responsive::form(ui, "layer settings", |ui| {
-            ui.label("Name");
+            ui.label(tr("Name"));
             if ui
                 .add(egui::TextEdit::singleline(&mut name).desired_width(140.0))
                 .lost_focus()
@@ -196,18 +204,18 @@ impl ControllerDoc {
                 renamed = Some(name.clone());
             }
             ui.end_row();
-            ui.label("Weight");
+            ui.label(tr("Weight"));
             let mut weight = layer.weight;
             if ui
                 .add(egui::Slider::new(&mut weight, 0.0..=1.0))
-                .on_hover_text("How much it counts when the game starts; scripts change it with animator:SetLayerWeight")
+                .on_hover_text(tr("How much it counts when the game starts; scripts change it with animator:SetLayerWeight"))
                 .changed()
                 && let Some(open) = self.open_layer_mut()
             {
                 open.weight = weight;
             }
             ui.end_row();
-            ui.label("Mode");
+            ui.label(tr("Mode"));
             ui.horizontal(|ui| {
                 for (mode, label, hint) in [
                     (LayerMode::Override, "Override", "Its pose replaces the pose under it"),
@@ -232,13 +240,17 @@ impl ControllerDoc {
         }
         ui.label(format!("{} Mask", icons::BONE));
         if layer.mask.is_empty() {
-            ui.weak("The whole skeleton. Pick a bone to limit it to that bone and everything under it, such as the spine for the upper body.");
+            ui.weak(tr("The whole skeleton. Pick a bone to limit it to that bone and everything under it, such as the spine for the upper body."));
         }
         let mut unmask = None;
         for (index, bone) in layer.mask.iter().enumerate() {
             ui.horizontal(|ui| {
                 ui.label(format!("{bone} and below"));
-                if ui.small_button(icons::X).on_hover_text("Remove").clicked() {
+                if ui
+                    .small_button(icons::X)
+                    .on_hover_text(tr("Remove"))
+                    .clicked()
+                {
                     unmask = Some(index);
                 }
             });
@@ -249,7 +261,9 @@ impl ControllerDoc {
             open.mask.remove(index);
         }
         if bones.is_empty() {
-            ui.weak("Pick a model with a skeleton for the preview to choose its bones.");
+            ui.weak(tr(
+                "Pick a model with a skeleton for the preview to choose its bones.",
+            ));
         } else {
             let mut picked = None;
             egui::ComboBox::from_id_salt("mask bone")

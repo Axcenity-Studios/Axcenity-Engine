@@ -3,6 +3,7 @@
 
 use axcenity_anim::files::{Motion, TransitionDef};
 use axcenity_anim::{ANY_STATE, StateMachineFile};
+use axcenity_locale::tr;
 use eframe::egui::{self, Color32, CornerRadius, FontId, Pos2, Rect, Shape, Stroke, vec2};
 
 #[cfg(test)]
@@ -542,7 +543,7 @@ pub(super) fn draw_guide(painter: &egui::Painter, rect: Rect, file: &StateMachin
         if short {
             format!("Step {} of 3", next + 1)
         } else {
-            "Make it work in three steps".to_owned()
+            tr("Make it work in three steps").to_owned()
         },
         FontId::proportional(theme::type_scale::BODY),
         colors.node_text_strong,

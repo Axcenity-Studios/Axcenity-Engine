@@ -13,6 +13,7 @@
 //!   game would, and shows what it holds: each clip's frames, how many
 //!   may be picked, its tags, and the time and memory it took.
 
+use axcenity_locale::tr;
 use std::path::Path;
 use std::time::Instant;
 
@@ -237,7 +238,7 @@ impl MotionSetPanel {
         ui.add_space(4.0);
         ui.strong(format!("{} Motion Set", icons::DATABASE));
         crate::responsive::form(ui, "motion set pick", |ui| {
-            ui.label("Set");
+            ui.label(tr("Set"));
             let shown = if set.is_empty() {
                 "(none)".to_owned()
             } else {
@@ -260,7 +261,7 @@ impl MotionSetPanel {
         });
         if ui
             .button(format!("{} New from this state machine's clips", icons::PLUS))
-            .on_hover_text("A Motion Set of every clip the other states play, each mirrored and tagged with its name")
+            .on_hover_text(tr("A Motion Set of every clip the other states play, each mirrored and tagged with its name"))
             .clicked()
         {
             let path = new_set_path(project, machine);
@@ -271,7 +272,7 @@ impl MotionSetPanel {
             self.written += 1;
         }
         if set.is_empty() {
-            ui.weak("Pick a Motion Set, or make one from the clips.");
+            ui.weak(tr("Pick a Motion Set, or make one from the clips."));
             return Ok(());
         }
         let path = set.clone();
@@ -299,11 +300,12 @@ impl MotionSetPanel {
                 rig.is_some(),
                 egui::Button::new(format!("{} Build", icons::HAMMER)),
             );
-            let build = build.on_disabled_hover_text("Pick a preview model with a skeleton first");
+            let build =
+                build.on_disabled_hover_text(tr("Pick a preview model with a skeleton first"));
             if build
-                .on_hover_text(
+                .on_hover_text(tr(
                     "Build the database on the preview model's skeleton and show what it holds",
-                )
+                ))
                 .clicked()
                 && let Some(rig) = rig
             {
@@ -317,27 +319,29 @@ impl MotionSetPanel {
         }
 
         ui.add_space(4.0);
-        ui.strong("Preview moving");
+        ui.strong(tr("Preview moving"));
         crate::responsive::form(ui, "motion set preview walk", |ui| {
-            ui.label("Speed");
+            ui.label(tr("Speed"));
             ui.add(
                 egui::DragValue::new(&mut self.walk_speed)
                     .range(0.0..=20.0)
                     .speed(0.02)
                     .suffix(" /s"),
             )
-            .on_hover_text(
+            .on_hover_text(tr(
                 "How fast the preview means to move, in the model file's units a second (0 stands)",
-            );
+            ));
             ui.end_row();
-            ui.label("Turn");
+            ui.label(tr("Turn"));
             ui.add(
                 egui::DragValue::new(&mut self.walk_turn)
                     .range(-180.0..=180.0)
                     .speed(1.0)
                     .suffix("°"),
             )
-            .on_hover_text("Which way it means to go, turned left from the way the clips travel");
+            .on_hover_text(tr(
+                "Which way it means to go, turned left from the way the clips travel",
+            ));
             ui.end_row();
         });
         Ok(())
@@ -364,24 +368,24 @@ fn clips_editor(
             ui.horizontal_wrapped(|ui| {
                 ui.label(clip_name(&clip.clip)).on_hover_text(&clip.clip);
                 changed |= ui
-                    .checkbox(&mut clip.mirror, "Mirrored copy")
-                    .on_hover_text("Add a copy mirrored left to right (a turn left becomes a turn right)")
+                    .checkbox(&mut clip.mirror, tr("Mirrored copy"))
+                    .on_hover_text(tr("Add a copy mirrored left to right (a turn left becomes a turn right)"))
                     .changed();
                 if ui
                     .small_button(icons::TRASH)
-                    .on_hover_text("Take this clip out of the set")
+                    .on_hover_text(tr("Take this clip out of the set"))
                     .clicked()
                 {
                     remove = Some(index);
                 }
             });
             ui.horizontal_wrapped(|ui| {
-                ui.weak("Tags");
+                ui.weak(tr("Tags"));
                 let mut untag = None;
                 for (n, tag) in clip.tags.iter().enumerate() {
                     if ui
                         .small_button(format!("{tag} {}", icons::X))
-                        .on_hover_text("Remove this tag")
+                        .on_hover_text(tr("Remove this tag"))
                         .clicked()
                     {
                         untag = Some(n);
@@ -396,7 +400,7 @@ fn clips_editor(
                         let response = ui.add(
                             egui::TextEdit::singleline(text)
                                 .desired_width(80.0)
-                                .hint_text("Tag"),
+                                .hint_text(tr("Tag")),
                         );
                         if response.lost_focus() {
                             let tag = text.trim().to_owned();
@@ -412,7 +416,7 @@ fn clips_editor(
                     _ => {
                         if ui
                             .small_button(icons::PLUS)
-                            .on_hover_text("Add a tag, such as Walk or Stop")
+                            .on_hover_text(tr("Add a tag, such as Walk or Stop"))
                             .clicked()
                         {
                             *tagging = Some((index, String::new()));
@@ -423,7 +427,7 @@ fn clips_editor(
             let mut unexclude = None;
             for (n, range) in clip.exclude.iter_mut().enumerate() {
                 ui.horizontal(|ui| {
-                    ui.weak("Never pick");
+                    ui.weak(tr("Never pick"));
                     changed |= ui
                         .add(
                             egui::DragValue::new(&mut range[0])
@@ -432,7 +436,7 @@ fn clips_editor(
                                 .suffix(" s"),
                         )
                         .changed();
-                    ui.weak("to");
+                    ui.weak(tr("to"));
                     let from = range[0];
                     changed |= ui
                         .add(
@@ -453,7 +457,7 @@ fn clips_editor(
             }
             if ui
                 .small_button(format!("{} Never pick a stretch", icons::PLUS))
-                .on_hover_text("Frames in it still play when the clip runs through them, but a search never jumps to them")
+                .on_hover_text(tr("Frames in it still play when the clip runs through them, but a search never jumps to them"))
                 .clicked()
             {
                 clip.exclude.push([0.0, 0.5]);
@@ -474,7 +478,7 @@ fn clips_editor(
             .collect();
         egui::ComboBox::from_id_salt("motion set add clip")
             .selected_text(if adding.is_empty() {
-                "Clip to add…".to_owned()
+                tr("Clip to add…").to_owned()
             } else {
                 clip_name(adding).to_owned()
             })
@@ -509,12 +513,12 @@ fn clips_editor(
 /// anything changed.
 fn weights_editor(ui: &mut egui::Ui, file: &mut MotionSetFile) -> bool {
     let mut changed = false;
-    egui::CollapsingHeader::new("How much each feature counts")
+    egui::CollapsingHeader::new(tr("How much each feature counts"))
         .id_salt("motion set weights")
         .icon(crate::widgets::chevron)
         .show(ui, |ui| {
             crate::responsive::form(ui, "motion set weights form", |ui| {
-                ui.label("Preset");
+                ui.label(tr("Preset"));
                 egui::ComboBox::from_id_salt("motion set weights preset")
                     .selected_text(file.weights.preset().unwrap_or("Custom"))
                     .show_ui(ui, |ui| {
@@ -531,7 +535,7 @@ fn weights_editor(ui: &mut egui::Ui, file: &mut MotionSetFile) -> bool {
                     })
                     .response
                     .on_hover_text(
-                        "Responsive follows the input sooner; Smooth keeps the pose flowing",
+                        tr("Responsive follows the input sooner; Smooth keeps the pose flowing"),
                     );
                 ui.end_row();
                 let weights = &mut file.weights;
@@ -565,7 +569,7 @@ fn weights_editor(ui: &mut egui::Ui, file: &mut MotionSetFile) -> bool {
                         .changed();
                     ui.end_row();
                 }
-                ui.label("Frame rate");
+                ui.label(tr("Frame rate"));
                 changed |= ui
                     .add(
                         egui::DragValue::new(&mut file.frame_rate)
@@ -573,19 +577,19 @@ fn weights_editor(ui: &mut egui::Ui, file: &mut MotionSetFile) -> bool {
                             .speed(0.5)
                             .suffix(" fps"),
                     )
-                    .on_hover_text("Frames a second the clips are sampled at for the database")
+                    .on_hover_text(tr("Frames a second the clips are sampled at for the database"))
                     .changed();
                 ui.end_row();
-                ui.label("Search");
+                ui.label(tr("Search"));
                 ui.horizontal_wrapped(|ui| {
                     changed |= ui
-                        .selectable_value(&mut file.search, SearchKind::BruteForce, "Every frame")
-                        .on_hover_text("Look at every frame")
+                        .selectable_value(&mut file.search, SearchKind::BruteForce, tr("Every frame"))
+                        .on_hover_text(tr("Look at every frame"))
                         .changed();
                     changed |= ui
-                        .selectable_value(&mut file.search, SearchKind::Boxes, "By boxes")
+                        .selectable_value(&mut file.search, SearchKind::Boxes, tr("By boxes"))
                         .on_hover_text(
-                            "Skip runs of frames that can't be nearer: the same frame, sooner in a big set",
+                            tr("Skip runs of frames that can't be nearer: the same frame, sooner in a big set"),
                         )
                         .changed();
                 });
@@ -628,8 +632,9 @@ fn database_view(ui: &mut egui::Ui, built: &Result<Built, String>) {
         ui.separator();
         ui.horizontal_wrapped(|ui| {
             ui.label(&clip.name);
-            ui.weak(frames_text(clip))
-                .on_hover_text("Frames in it, and how many a search may jump to when that's fewer");
+            ui.weak(frames_text(clip)).on_hover_text(tr(
+                "Frames in it, and how many a search may jump to when that's fewer",
+            ));
         });
         let mut about = Vec::new();
         if clip.mirrored {

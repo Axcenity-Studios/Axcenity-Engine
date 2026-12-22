@@ -1,4 +1,5 @@
 use super::*;
+use axcenity_locale::tr;
 
 impl AnimationStudio {
     /// The open state machine: its toolbar, graph, inspector and live
@@ -92,14 +93,16 @@ impl AnimationStudio {
             let graph = &mut self.machine.graph;
             if ui
                 .selectable_label(!*graph, format!("{} Rules", icons::LIST_BULLETS))
-                .on_hover_text("The state machine in words: each state and when it goes to another")
+                .on_hover_text(tr(
+                    "The state machine in words: each state and when it goes to another",
+                ))
                 .clicked()
             {
                 *graph = false;
             }
             if ui
                 .selectable_label(*graph, format!("{} Graph", icons::GRAPH))
-                .on_hover_text("The state machine as boxes and wires")
+                .on_hover_text(tr("The state machine as boxes and wires"))
                 .clicked()
             {
                 *graph = true;
@@ -125,22 +128,22 @@ impl AnimationStudio {
                     }
                 })
                 .response
-                .on_hover_text("The model the live preview shows");
+                .on_hover_text(tr("The model the live preview shows"));
             if picked != doc.preview_model {
                 doc.preview_model = picked;
                 doc.restart();
             }
             let (icon, hover) = if doc.playing {
-                (icons::PAUSE, "Pause the preview")
+                (icons::PAUSE, tr("Pause the preview"))
             } else {
-                (icons::PLAY, "Play the preview")
+                (icons::PLAY, tr("Play the preview"))
             };
             if ui.button(icon).on_hover_text(hover).clicked() {
                 doc.playing = !doc.playing;
             }
             if ui
                 .button(icons::ARROW_COUNTER_CLOCKWISE)
-                .on_hover_text("Start again from the default state")
+                .on_hover_text(tr("Start again from the default state"))
                 .clicked()
             {
                 doc.restart();
@@ -284,7 +287,7 @@ impl AnimationStudio {
                             };
                             if ui
                                 .small_button(chev)
-                                .on_hover_text("Collapse or expand 3D preview")
+                                .on_hover_text(tr("Collapse or expand 3D preview"))
                                 .clicked()
                             {
                                 self.machine.preview_collapsed = !self.machine.preview_collapsed;
@@ -305,7 +308,7 @@ impl AnimationStudio {
                                 |ui| {
                                     if ui
                                         .small_button(icons::ARROW_SQUARE_OUT)
-                                        .on_hover_text("Undock 3D Preview to a floating window")
+                                        .on_hover_text(tr("Undock 3D Preview to a floating window"))
                                         .clicked()
                                     {
                                         self.machine.preview_undocked = true;

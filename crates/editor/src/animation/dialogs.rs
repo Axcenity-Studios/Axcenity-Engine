@@ -1,6 +1,7 @@
 use super::documents::player_of;
 use super::*;
 use crate::dialog;
+use axcenity_locale::tr;
 
 /// The New state machine dialog, named after the followed object if
 /// there is one.
@@ -227,7 +228,11 @@ impl AnimationStudio {
         let mut deleted = None;
         let ((), dismissed) = dialog::modal(ctx, "animation dialog", 380.0, |ui| {
             let error_color = theme::palette(ui.ctx()).error;
-            let close_button = [dialog::Button::new(icons::X, "Close", dialog::Kind::Plain)];
+            let close_button = [dialog::Button::new(
+                icons::X,
+                tr("Close"),
+                dialog::Kind::Plain,
+            )];
             match dialog {
                 Dialog::NewClip {
                     model,
@@ -240,8 +245,8 @@ impl AnimationStudio {
                             ui,
                             icons::FILM_STRIP,
                             dialog::Tone::Question,
-                            "New clip",
-                            Some("Import an FBX model with animation first."),
+                            tr("New clip"),
+                            Some(tr("Import an FBX model with animation first.")),
                         );
                         close |= dialog::buttons(ui, &close_button, dialog::Enter::Main).is_some();
                         return;
@@ -250,11 +255,11 @@ impl AnimationStudio {
                         ui,
                         icons::FILM_STRIP,
                         dialog::Tone::Question,
-                        "New clip",
-                        Some("A take from an imported model, saved as its own clip."),
+                        tr("New clip"),
+                        Some(tr("A take from an imported model, saved as its own clip.")),
                     );
                     let before = *model;
-                    egui::ComboBox::from_label("Model")
+                    egui::ComboBox::from_label(tr("Model"))
                         .selected_text(self.files.models[*model].rsplit('/').next().unwrap_or(""))
                         .show_ui(ui, |ui| {
                             for (index, path) in self.files.models.iter().enumerate() {
@@ -272,7 +277,7 @@ impl AnimationStudio {
                     }
                     match takes {
                         Ok(list) if !list.is_empty() => {
-                            egui::ComboBox::from_label("Take")
+                            egui::ComboBox::from_label(tr("Take"))
                                 .selected_text(&list[(*take).min(list.len() - 1)].name)
                                 .show_ui(ui, |ui| {
                                     for (index, item) in list.iter().enumerate() {
@@ -285,7 +290,7 @@ impl AnimationStudio {
                                 );
                             }
                             ui.horizontal(|ui| {
-                                ui.label("Name");
+                                ui.label(tr("Name"));
                                 ui.text_edit_singleline(name);
                             });
                             let valid = store::check_name(name);
@@ -298,7 +303,7 @@ impl AnimationStudio {
                                     dialog::Button::cancel(),
                                     dialog::Button::new(
                                         icons::PLUS,
-                                        "Make clip",
+                                        tr("Make clip"),
                                         dialog::Kind::Main,
                                     )
                                     .enabled(valid.is_ok()),
@@ -330,7 +335,7 @@ impl AnimationStudio {
                             }
                         }
                         Ok(_) => {
-                            ui.label("That model has no takes.");
+                            ui.label(tr("That model has no takes."));
                             close |=
                                 dialog::buttons(ui, &close_button, dialog::Enter::Main).is_some();
                         }
@@ -346,11 +351,11 @@ impl AnimationStudio {
                         ui,
                         icons::FILM_STRIP,
                         dialog::Tone::Question,
-                        "New property clip",
-                        Some("Authored Position / Orientation / Size keys for Parts."),
+                        tr("New property clip"),
+                        Some(tr("Authored Position / Orientation / Size keys for Parts.")),
                     );
                     ui.horizontal(|ui| {
-                        ui.label("Name");
+                        ui.label(tr("Name"));
                         ui.text_edit_singleline(name);
                     });
                     let valid = store::check_name(name);
@@ -361,7 +366,7 @@ impl AnimationStudio {
                         ui,
                         &[
                             dialog::Button::cancel(),
-                            dialog::Button::new(icons::PLUS, "Make clip", dialog::Kind::Main)
+                            dialog::Button::new(icons::PLUS, tr("Make clip"), dialog::Kind::Main)
                                 .enabled(valid.is_ok()),
                         ],
                         dialog::Enter::FromField,
@@ -397,11 +402,11 @@ impl AnimationStudio {
                         ui,
                         icons::FLOW_ARROW,
                         dialog::Tone::Question,
-                        "New state machine",
+                        tr("New state machine"),
                         None,
                     );
                     ui.horizontal(|ui| {
-                        ui.label("Name");
+                        ui.label(tr("Name"));
                         ui.text_edit_singleline(name);
                     });
                     let valid = store::check_name(name);
@@ -421,11 +426,11 @@ impl AnimationStudio {
                                     model_clips.len()
                                 ),
                             )
-                            .on_hover_text("Off, it starts with one clip (an idle one if there is) and you add the next ones with Then play…");
+                            .on_hover_text(tr("Off, it starts with one clip (an idle one if there is) and you add the next ones with Then play…"));
                         }
                         ui.checkbox(assign, format!("Use it for {}'s Animator", subject.name));
                     } else {
-                        ui.weak("Select a Part, Model or UI element first to give it this state machine and its clips.");
+                        ui.weak(tr("Select a Part, Model or UI element first to give it this state machine and its clips."));
                     }
                     let picked = dialog::buttons(
                         ui,
@@ -433,7 +438,7 @@ impl AnimationStudio {
                             dialog::Button::cancel(),
                             dialog::Button::new(
                                 icons::PLUS,
-                                "Make state machine",
+                                tr("Make state machine"),
                                 dialog::Kind::Main,
                             )
                             .enabled(valid.is_ok()),
@@ -494,8 +499,10 @@ impl AnimationStudio {
                         ui,
                         icons::PENCIL_SIMPLE,
                         dialog::Tone::Question,
-                        "Rename clip",
-                        Some("Animations and state machines that play it are updated too."),
+                        tr("Rename clip"),
+                        Some(tr(
+                            "Animations and state machines that play it are updated too.",
+                        )),
                     );
                     ui.add(dialog::text_field(name));
                     if let Some(problem) = error {
@@ -505,7 +512,7 @@ impl AnimationStudio {
                         ui,
                         &[
                             dialog::Button::cancel(),
-                            dialog::Button::new(icons::CHECK, "Rename", dialog::Kind::Main),
+                            dialog::Button::new(icons::CHECK, tr("Rename"), dialog::Kind::Main),
                         ],
                         dialog::Enter::FromField,
                     );
@@ -553,8 +560,8 @@ impl AnimationStudio {
                         ui,
                         icons::PENCIL_SIMPLE,
                         dialog::Tone::Question,
-                        "Rename state machine",
-                        Some("Animators that use it are updated too."),
+                        tr("Rename state machine"),
+                        Some(tr("Animators that use it are updated too.")),
                     );
                     ui.add(dialog::text_field(name));
                     if let Some(problem) = error {
@@ -564,7 +571,7 @@ impl AnimationStudio {
                         ui,
                         &[
                             dialog::Button::cancel(),
-                            dialog::Button::new(icons::CHECK, "Rename", dialog::Kind::Main),
+                            dialog::Button::new(icons::CHECK, tr("Rename"), dialog::Kind::Main),
                         ],
                         dialog::Enter::FromField,
                     );
@@ -623,7 +630,7 @@ impl AnimationStudio {
                         ui,
                         &[
                             dialog::Button::cancel(),
-                            dialog::Button::new(icons::TRASH, "Delete", dialog::Kind::Danger),
+                            dialog::Button::new(icons::TRASH, tr("Delete"), dialog::Kind::Danger),
                         ],
                         dialog::Enter::Main,
                     );

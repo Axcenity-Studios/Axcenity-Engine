@@ -1,5 +1,6 @@
 use super::*;
 use crate::animation::graph::words;
+use axcenity_locale::tr;
 
 /// A combo box picking one of the project's `clips` (or none) for `current`.
 pub(super) fn clip_picker(
@@ -16,7 +17,7 @@ pub(super) fn clip_picker(
     egui::ComboBox::from_id_salt(id)
         .selected_text(shown)
         .show_ui(ui, |ui| {
-            ui.selectable_value(current, String::new(), "(none)");
+            ui.selectable_value(current, String::new(), tr("(none)"));
             for clip in clips {
                 let label = format!(
                     "{}  ({})",
@@ -174,7 +175,7 @@ impl ControllerDoc {
             }
             Selected::Node(Node::Entry) => {
                 ui.horizontal(|ui| {
-                    ui.heading("Entry");
+                    ui.heading(tr("Entry"));
                     help_icon(
                         ui,
                         "Where the Animator starts. Drag from its pin to another state to change the default state.",
@@ -228,9 +229,9 @@ impl ControllerDoc {
             let mut remove = None;
             let mut renamed = None;
 
-            ui.label(egui::RichText::new("Set by scripts; rules check them.").weak().small())
+            ui.label(egui::RichText::new(tr("Set by scripts; rules check them.")).weak().small())
                 .on_hover_text(
-                    "Values a script sets to steer the state machine, which rules check: a number such as Speed (Animator:SetNumber(\"Speed\", 3)), an on/off such as IsGrounded (SetBool), or a trigger such as Jump that's used once (SetTrigger). Change one here to try it in the preview.",
+                    tr("Values a script sets to steer the state machine, which rules check: a number such as Speed (Animator:SetNumber(\"Speed\", 3)), an on/off such as IsGrounded (SetBool), or a trigger such as Jump that's used once (SetTrigger). Change one here to try it in the preview."),
                 );
             if let Some(run) = &self.preview {
                 for problem in &run.problems {
@@ -287,7 +288,7 @@ impl ControllerDoc {
                     match def {
                         ParameterDef::Bool { default, .. } => {
                             ui.checkbox(default, "")
-                                .on_hover_text("Default value at start");
+                                .on_hover_text(tr("Default value at start"));
                             if let Some(run) = &mut self.preview {
                                 let slot = run
                                     .parameters
@@ -297,7 +298,7 @@ impl ControllerDoc {
                                     let label = if *live_val { "On" } else { "Off" };
                                     if ui
                                         .selectable_label(*live_val, label)
-                                        .on_hover_text("Live preview value")
+                                        .on_hover_text(tr("Live preview value"))
                                         .clicked()
                                     {
                                         *live_val = !*live_val;
@@ -307,7 +308,7 @@ impl ControllerDoc {
                         }
                         ParameterDef::Number { default, .. } => {
                             ui.add(egui::DragValue::new(default).speed(0.05).max_decimals(2))
-                                .on_hover_text("Default value at start");
+                                .on_hover_text(tr("Default value at start"));
                             if let Some(run) = &mut self.preview {
                                 let slot = run
                                     .parameters
@@ -334,7 +335,7 @@ impl ControllerDoc {
                                 if let Parameter::Trigger(set) = slot
                                     && ui
                                         .small_button(format!("{} Fire", icons::LIGHTNING))
-                                        .on_hover_text("Trigger in live preview")
+                                        .on_hover_text(tr("Trigger in live preview"))
                                         .clicked()
                                 {
                                     *set = true;
@@ -343,7 +344,7 @@ impl ControllerDoc {
                         }
                     }
 
-                    if ui.small_button(icons::X).on_hover_text("Remove").clicked() {
+                    if ui.small_button(icons::X).on_hover_text(tr("Remove")).clicked() {
                         remove = Some(index);
                     }
                 });
@@ -381,22 +382,23 @@ impl ControllerDoc {
             if duplicates {
                 ui.colored_label(
                     ui.visuals().error_fg_color,
-                    "Two parameters have the same name.",
+                    tr("Two parameters have the same name."),
                 );
             }
             header_tip = true;
         });
         let _ = header_tip;
         collapsing.header_response.on_hover_text(
-            "Values driven by scripts/blocks and tested by transitions. Drag a type badge onto a wire to add a condition, or use the live controls to test the preview.",
+            tr("Values driven by scripts/blocks and tested by transitions. Drag a type badge onto a wire to add a condition, or use the live controls to test the preview."),
         );
     }
 
     /// The default state, which Entry is wired to.
     fn default_state_picker(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
-            ui.label("Default state")
-                .on_hover_text("The state the Animator starts in (Entry is wired to it)");
+            ui.label(tr("Default state")).on_hover_text(tr(
+                "The state the Animator starts in (Entry is wired to it)",
+            ));
             let names: Vec<String> = self.file.states.iter().map(|s| s.name.clone()).collect();
             egui::ComboBox::from_id_salt("default state")
                 .selected_text(&self.file.default_state)
@@ -426,12 +428,12 @@ impl ControllerDoc {
                 let mut text = text.clone();
                 ui.horizontal_wrapped(|ui| {
                     let response = ui.text_edit_singleline(&mut text);
-                    if ui.button("Rename").clicked()
+                    if ui.button(tr("Rename")).clicked()
                         || (response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
                     {
                         done = true;
                     }
-                    if ui.button("Cancel").clicked() {
+                    if ui.button(tr("Cancel")).clicked() {
                         self.renaming = None;
                     }
                 });
@@ -452,7 +454,7 @@ impl ControllerDoc {
                     ui.heading(&name);
                     if ui
                         .small_button(icons::PENCIL_SIMPLE)
-                        .on_hover_text("Rename this state")
+                        .on_hover_text(tr("Rename this state"))
                         .clicked()
                     {
                         self.renaming = Some((index, name.clone()));
@@ -463,8 +465,8 @@ impl ControllerDoc {
         ui.label(words::state_header(&self.file, &name));
         let is_default = self.file.default_state == name;
         if is_default {
-            ui.weak("The default state: the animator starts here.");
-        } else if ui.button("Set as default state").clicked() {
+            ui.weak(tr("The default state: the animator starts here."));
+        } else if ui.button(tr("Set as default state")).clicked() {
             self.file.default_state = name.clone();
         }
         ui.add_space(4.0);
@@ -476,8 +478,8 @@ impl ControllerDoc {
         let mut make_tree = false;
         let mut make_space = false;
         ui.horizontal_wrapped(|ui| {
-            ui.label("Plays");
-            if ui.selectable_label(is_clip, "A clip").clicked() && !is_clip {
+            ui.label(tr("Plays"));
+            if ui.selectable_label(is_clip, tr("A clip")).clicked() && !is_clip {
                 let first = self.file.states[index]
                     .motion
                     .clips()
@@ -487,9 +489,9 @@ impl ControllerDoc {
                 self.file.states[index].motion = Motion::Clip(first);
             }
             if ui
-                .selectable_label(is_tree, "A blend tree")
+                .selectable_label(is_tree, tr("A blend tree"))
                 .on_hover_text(
-                    "Mix related clips by a Number parameter, such as Idle, Walk and Run by Speed",
+                    tr("Mix related clips by a Number parameter, such as Idle, Walk and Run by Speed"),
                 )
                 .clicked()
                 && !is_tree
@@ -497,9 +499,9 @@ impl ControllerDoc {
                 make_tree = true;
             }
             if ui
-                .selectable_label(is_space, "A blend space")
+                .selectable_label(is_space, tr("A blend space"))
                 .on_hover_text(
-                    "Mix clips placed by two Number parameters, such as eight strafes by sideways and forward speed",
+                    tr("Mix clips placed by two Number parameters, such as eight strafes by sideways and forward speed"),
                 )
                 .clicked()
                 && !is_space
@@ -507,9 +509,9 @@ impl ControllerDoc {
                 make_space = true;
             }
             if ui
-                .selectable_label(is_matching, "Motion matching")
+                .selectable_label(is_matching, tr("Motion matching"))
                 .on_hover_text(
-                    "Pick frames from a Motion Set's clips by where the character means to go and how it moves now",
+                    tr("Pick frames from a Motion Set's clips by where the character means to go and how it moves now"),
                 )
                 .clicked()
                 && !is_matching
@@ -556,11 +558,11 @@ impl ControllerDoc {
         crate::responsive::form(ui, "state settings", |ui| {
             let state = &mut self.file.states[index];
             if let Motion::Clip(current) = &mut state.motion {
-                ui.label("Clip");
+                ui.label(tr("Clip"));
                 clip_picker(ui, "state clip", current, clips);
                 ui.end_row();
             }
-            ui.label("Speed");
+            ui.label(tr("Speed"));
             ui.add(
                 egui::DragValue::new(&mut state.speed)
                     .range(-10.0..=10.0)
@@ -568,7 +570,7 @@ impl ControllerDoc {
                     .suffix("×"),
             );
             ui.end_row();
-            ui.label("Group");
+            ui.label(tr("Group"));
             let current_group = state.group.clone().unwrap_or_default();
             egui::ComboBox::from_id_salt("state group")
                 .selected_text(if current_group.is_empty() {
@@ -578,7 +580,7 @@ impl ControllerDoc {
                 })
                 .show_ui(ui, |ui| {
                     if ui
-                        .selectable_label(state.group.is_none(), "(none)")
+                        .selectable_label(state.group.is_none(), tr("(none)"))
                         .clicked()
                     {
                         state.group = None;
@@ -596,7 +598,7 @@ impl ControllerDoc {
         });
         self.return_editor(ui, index);
         ui.separator();
-        ui.strong("Transitions");
+        ui.strong(tr("Transitions"));
         let outgoing: Vec<(usize, String, bool)> = self
             .file
             .transitions
@@ -617,7 +619,7 @@ impl ControllerDoc {
             })
             .collect();
         if outgoing.is_empty() {
-            ui.weak("None yet. Drag from its right pin to another state.");
+            ui.weak(tr("None yet. Drag from its right pin to another state."));
         }
         for (index, label, _) in outgoing {
             if ui.selectable_label(false, label).clicked() {
@@ -665,10 +667,10 @@ impl ControllerDoc {
             && ui
                 .checkbox(
                     &mut auto_return,
-                    egui::RichText::new("Auto-Return to Default (on finish)").strong(),
+                    egui::RichText::new(tr("Auto-Return to Default (on finish)")).strong(),
                 )
                 .on_hover_text(
-                    "Automatically return to the default state when this clip finishes — no manual return wire needed.",
+                    tr("Automatically return to the default state when this clip finishes — no manual return wire needed."),
                 )
                 .changed()
         {
@@ -680,13 +682,16 @@ impl ControllerDoc {
         }
 
         let is_custom = state.returns.is_some() && !auto_return;
-        egui::CollapsingHeader::new("Custom return options")
+        egui::CollapsingHeader::new(tr("Custom return options"))
             .id_salt(("custom return", index))
             .default_open(is_custom)
             .icon(crate::widgets::chevron)
             .show(ui, |ui| {
                 let mut on = state.returns.is_some();
-                if ui.checkbox(&mut on, "Enable return transition").changed() {
+                if ui
+                    .checkbox(&mut on, tr("Enable return transition"))
+                    .changed()
+                {
                     state.returns = on.then(|| ReturnDef {
                         to: default_target.clone(),
                         when: ReturnWhen::Finished,
@@ -706,7 +711,7 @@ impl ControllerDoc {
                 let bools = names(|def| matches!(def, ParameterDef::Bool { .. }));
                 let triggers = names(|def| matches!(def, ParameterDef::Trigger { .. }));
                 crate::responsive::form(ui, "return settings", |ui| {
-                    ui.label("When");
+                    ui.label(tr("When"));
                     let label = match &returns.when {
                         ReturnWhen::Finished => "its clip finishes",
                         ReturnWhen::BoolIs { .. } => "a Bool becomes",
@@ -719,7 +724,7 @@ impl ControllerDoc {
                             if ui
                                 .selectable_label(
                                     matches!(returns.when, ReturnWhen::Finished),
-                                    "its clip finishes",
+                                    tr("its clip finishes"),
                                 )
                                 .clicked()
                             {
@@ -728,7 +733,7 @@ impl ControllerDoc {
                             if ui
                                 .selectable_label(
                                     matches!(returns.when, ReturnWhen::BoolIs { .. }),
-                                    "a Bool becomes",
+                                    tr("a Bool becomes"),
                                 )
                                 .clicked()
                             {
@@ -740,7 +745,7 @@ impl ControllerDoc {
                             if ui
                                 .selectable_label(
                                     matches!(returns.when, ReturnWhen::Triggered { .. }),
-                                    "a Trigger is set",
+                                    tr("a Trigger is set"),
                                 )
                                 .clicked()
                             {
@@ -751,7 +756,7 @@ impl ControllerDoc {
                             if ui
                                 .selectable_label(
                                     matches!(returns.when, ReturnWhen::After { .. }),
-                                    "some seconds pass",
+                                    tr("some seconds pass"),
                                 )
                                 .clicked()
                             {
@@ -762,7 +767,7 @@ impl ControllerDoc {
                     match &mut returns.when {
                         ReturnWhen::Finished => {}
                         ReturnWhen::BoolIs { parameter, value } => {
-                            ui.label("Bool");
+                            ui.label(tr("Bool"));
                             ui.horizontal_wrapped(|ui| {
                                 egui::ComboBox::from_id_salt("return bool")
                                     .selected_text(parameter.as_str())
@@ -771,14 +776,14 @@ impl ControllerDoc {
                                             ui.selectable_value(parameter, name.clone(), name);
                                         }
                                     });
-                                ui.label("is");
-                                ui.selectable_value(value, true, "true");
-                                ui.selectable_value(value, false, "false");
+                                ui.label(tr("is"));
+                                ui.selectable_value(value, true, tr("true"));
+                                ui.selectable_value(value, false, tr("false"));
                             });
                             ui.end_row();
                         }
                         ReturnWhen::Triggered { parameter } => {
-                            ui.label("Trigger");
+                            ui.label(tr("Trigger"));
                             egui::ComboBox::from_id_salt("return trigger")
                                 .selected_text(parameter.as_str())
                                 .show_ui(ui, |ui| {
@@ -789,7 +794,7 @@ impl ControllerDoc {
                             ui.end_row();
                         }
                         ReturnWhen::After { seconds } => {
-                            ui.label("After");
+                            ui.label(tr("After"));
                             ui.add(
                                 egui::DragValue::new(seconds)
                                     .range(0.0..=600.0)
@@ -799,7 +804,7 @@ impl ControllerDoc {
                             ui.end_row();
                         }
                     }
-                    ui.label("Back to");
+                    ui.label(tr("Back to"));
                     egui::ComboBox::from_id_salt("return to")
                         .selected_text(returns.to.as_str())
                         .show_ui(ui, |ui| {
@@ -808,7 +813,7 @@ impl ControllerDoc {
                             }
                         });
                     ui.end_row();
-                    ui.label("Blend");
+                    ui.label(tr("Blend"));
                     ui.horizontal_wrapped(|ui| {
                         ui.add(egui::Slider::new(&mut returns.blend, 0.0..=2.0).suffix(" s"));
                     });
@@ -823,7 +828,7 @@ impl ControllerDoc {
                 if missing {
                     ui.colored_label(
                         ui.visuals().warn_fg_color,
-                        "Add a parameter of that kind in Parameters to test.",
+                        tr("Add a parameter of that kind in Parameters to test."),
                     );
                 }
             });
@@ -835,16 +840,18 @@ impl ControllerDoc {
         ui.heading(format!("{} → {}", transition.from, transition.to));
         ui.label(words::transition_header(transition));
         if transition.generated {
-            ui.label("Made by its state's Return setting, so it can't be changed here.");
+            ui.label(tr(
+                "Made by its state's Return setting, so it can't be changed here.",
+            ));
             let from = transition.from.clone();
-            if ui.button("Edit the Return setting").clicked()
+            if ui.button(tr("Edit the Return setting")).clicked()
                 && let Some(state) = self.file.states.iter().position(|s| s.name == from)
             {
                 self.selected = Selected::Node(Node::State(state));
             }
             if ui
                 .button(format!("{} Remove it", icons::TRASH))
-                .on_hover_text("Turns off its state's Return setting")
+                .on_hover_text(tr("Turns off its state's Return setting"))
                 .clicked()
             {
                 self.delete(Selected::Transition(index));
@@ -853,7 +860,7 @@ impl ControllerDoc {
         }
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            ui.strong("Conditions");
+            ui.strong(tr("Conditions"));
             help_icon(
                 ui,
                 "All conditions must hold for the transition to fire. You can also drag a parameter badge onto the wire.",
@@ -904,7 +911,11 @@ impl ControllerDoc {
                     } else {
                         ui.label("");
                     }
-                    if ui.small_button(icons::X).on_hover_text("Remove").clicked() {
+                    if ui
+                        .small_button(icons::X)
+                        .on_hover_text(tr("Remove"))
+                        .clicked()
+                    {
                         remove = Some(c);
                     }
                     ui.end_row();
@@ -914,7 +925,7 @@ impl ControllerDoc {
             transition.conditions.remove(c);
         }
         if parameters.is_empty() {
-            ui.weak("Add parameters in the state machine's settings (click the graph's background) to test them here.");
+            ui.weak(tr("Add parameters in the state machine's settings (click the graph's background) to test them here."));
         } else if ui
             .button(format!("{} Add condition", icons::PLUS))
             .clicked()
@@ -924,14 +935,14 @@ impl ControllerDoc {
         let transition = &mut self.file.transitions[index];
 
         ui.separator();
-        ui.strong("Blend");
+        ui.strong(tr("Blend"));
         ui.horizontal_wrapped(|ui| {
             ui.add(
                 egui::Slider::new(&mut transition.blend, 0.0..=2.0)
                     .suffix(" s")
-                    .text("duration"),
+                    .text(tr("duration")),
             )
-            .on_hover_text("How long the old pose takes to turn into the new one");
+            .on_hover_text(tr("How long the old pose takes to turn into the new one"));
         });
         ui.horizontal_wrapped(|ui| {
             for (label, seconds) in BLENDS {
@@ -944,7 +955,7 @@ impl ControllerDoc {
             }
         });
         ui.horizontal_wrapped(|ui| {
-            ui.label("How");
+            ui.label(tr("How"));
             for (mode, label, hint) in [
                 (
                     axcenity_anim::BlendMode::Crossfade,
@@ -962,7 +973,7 @@ impl ControllerDoc {
             }
         });
         ui.horizontal_wrapped(|ui| {
-            ui.label("Preview the blend:");
+            ui.label(tr("Preview the blend:"));
             ui.add(egui::Slider::new(&mut self.scrub, 0.0..=1.0).show_value(false));
         });
         let new = (self.scrub * 100.0).round();
@@ -980,42 +991,50 @@ impl ControllerDoc {
 
         ui.separator();
         crate::responsive::form(ui, "transition settings", |ui| {
-            ui.label("Wait for the clip")
-                .on_hover_text("Exit time: how much of the clip plays before this can happen");
+            ui.label(tr("Wait for the clip")).on_hover_text(tr(
+                "Exit time: how much of the clip plays before this can happen",
+            ));
             ui.horizontal_wrapped(|ui| {
                 let mut on = transition.exit_time.is_some();
                 if ui
                     .checkbox(&mut on, "")
-                    .on_hover_text(
+                    .on_hover_text(tr(
                         "Only once the state has played this much of its clip (1 is once through)",
-                    )
+                    ))
                     .changed()
                 {
                     transition.exit_time = on.then_some(0.9);
                 }
                 if let Some(exit) = &mut transition.exit_time {
                     ui.add(egui::DragValue::new(exit).range(0.0..=10.0).speed(0.01));
-                    ui.weak("of the clip");
+                    ui.weak(tr("of the clip"));
                 }
             });
             ui.end_row();
-            ui.label("Can be cut short").on_hover_text("Interruptible");
+            ui.label(tr("Can be cut short"))
+                .on_hover_text(tr("Interruptible"));
             ui.checkbox(&mut transition.interruptible, "")
-                .on_hover_text("On, another transition can take over while this one blends");
+                .on_hover_text(tr(
+                    "On, another transition can take over while this one blends",
+                ));
             ui.end_row();
-            ui.label("Goes first if tied")
-                .on_hover_text("Priority: a higher number wins");
+            ui.label(tr("Goes first if tied"))
+                .on_hover_text(tr("Priority: a higher number wins"));
             ui.add(egui::DragValue::new(&mut transition.priority).range(-100..=100))
-                .on_hover_text("When several transitions could happen at once, the highest goes");
+                .on_hover_text(tr(
+                    "When several transitions could happen at once, the highest goes",
+                ));
             ui.end_row();
         });
         if transition.conditions.is_empty() && transition.exit_time.is_none() {
             ui.colored_label(
                 ui.visuals().warn_fg_color,
-                "This never happens: add a condition, or turn on Wait for the clip to move on by itself.",
+                tr("This never happens: add a condition, or turn on Wait for the clip to move on by itself."),
             );
         } else if transition.conditions.is_empty() {
-            ui.weak("With no conditions, it moves on by itself once the clip has played through.");
+            ui.weak(tr(
+                "With no conditions, it moves on by itself once the clip has played through.",
+            ));
         }
         ui.separator();
         if ui
@@ -1061,7 +1080,7 @@ impl ControllerDoc {
         egui::Frame::group(ui.style()).show(ui, |ui| {
             ui.strong(format!("{} Blend tree", icons::SLIDERS_HORIZONTAL));
             ui.horizontal_wrapped(|ui| {
-                ui.label("By");
+                ui.label(tr("By"));
                 egui::ComboBox::from_id_salt("tree parameter")
                     .selected_text(&tree.parameter)
                     .show_ui(ui, |ui| {
@@ -1069,7 +1088,7 @@ impl ControllerDoc {
                             ui.selectable_value(&mut tree.parameter, name.clone(), name);
                         }
                     });
-                ui.weak("(a Number parameter)");
+                ui.weak(tr("(a Number parameter)"));
             });
             let low = tree
                 .children
@@ -1086,11 +1105,11 @@ impl ControllerDoc {
                 .num_columns(5)
                 .spacing([6.0, 4.0])
                 .show(ui, |ui| {
-                    ui.weak("Clip");
-                    ui.weak("Threshold");
-                    ui.weak("Speed")
-                        .on_hover_text("Plays this clip this many times as fast, so its stride keeps up with its threshold");
-                    ui.weak("Share");
+                    ui.weak(tr("Clip"));
+                    ui.weak(tr("Threshold"));
+                    ui.weak(tr("Speed"))
+                        .on_hover_text(tr("Plays this clip this many times as fast, so its stride keeps up with its threshold"));
+                    ui.weak(tr("Share"));
                     ui.end_row();
                     for (c, child) in tree.children.iter_mut().enumerate() {
                         clip_picker(ui, ("tree clip", c), &mut child.clip, clips);
@@ -1113,7 +1132,7 @@ impl ControllerDoc {
                                 .desired_width(60.0)
                                 .text(format!("{:.0}%", share * 100.0)),
                         );
-                        if ui.small_button(icons::X).on_hover_text("Remove").clicked() {
+                        if ui.small_button(icons::X).on_hover_text(tr("Remove")).clicked() {
                             remove = Some(c);
                         }
                         ui.end_row();
@@ -1136,16 +1155,16 @@ impl ControllerDoc {
                     });
                 }
                 if ui
-                    .button("Sort")
-                    .on_hover_text("Put the clips in threshold order")
+                    .button(tr("Sort"))
+                    .on_hover_text(tr("Put the clips in threshold order"))
                     .clicked()
                 {
                     tree.children
                         .sort_by(|a, b| a.threshold.total_cmp(&b.threshold));
                 }
                 if ui
-                    .button("Add Locomotion")
-                    .on_hover_text("Speed (0–6 m/s): Idle at 0, Walk at 2, Run at 6, with the project's clips of those names")
+                    .button(tr("Add Locomotion"))
+                    .on_hover_text(tr("Speed (0–6 m/s): Idle at 0, Walk at 2, Run at 6, with the project's clips of those names"))
                     .clicked()
                 {
                     locomotion = true;
@@ -1202,8 +1221,8 @@ fn tag_filters(
     parameters: &[String],
 ) {
     ui.add_space(2.0);
-    ui.label("Pick by tags")
-        .on_hover_text("While the parameter is on, only frames of clips with the tag; while it's off, never those (such as Crouched picking Crouch)");
+    ui.label(tr("Pick by tags"))
+        .on_hover_text(tr("While the parameter is on, only frames of clips with the tag; while it's off, never those (such as Crouched picking Crouch)"));
     let mut remove = None;
     for (index, filter) in matching.tags.iter_mut().enumerate() {
         ui.push_id(("tag filter", index), |ui| {
@@ -1224,15 +1243,15 @@ fn tag_filters(
                             }
                         }
                     });
-                ui.label("picks");
+                ui.label(tr("picks"));
                 ui.add(
                     egui::TextEdit::singleline(&mut filter.tag)
                         .desired_width(80.0)
-                        .hint_text("Tag"),
+                        .hint_text(tr("Tag")),
                 );
                 if ui
                     .small_button(icons::X)
-                    .on_hover_text("Remove this filter")
+                    .on_hover_text(tr("Remove this filter"))
                     .clicked()
                 {
                     remove = Some(index);
@@ -1317,7 +1336,7 @@ impl ControllerDoc {
 
 fn motion_matching_settings(ui: &mut egui::Ui, matching: &mut axcenity_anim::MotionMatching) {
     crate::responsive::form(ui, "motion matching settings", |ui| {
-        ui.label("Preset");
+        ui.label(tr("Preset"));
         egui::ComboBox::from_id_salt("motion matching preset")
             .selected_text(matching.preset().unwrap_or("Custom"))
             .show_ui(ui, |ui| {
@@ -1332,53 +1351,55 @@ fn motion_matching_settings(ui: &mut egui::Ui, matching: &mut axcenity_anim::Mot
             })
             .response
             .on_hover_text(
-                "Responsive searches and settles sooner; Smooth searches less often and settles over longer",
+                tr("Responsive searches and settles sooner; Smooth searches less often and settles over longer"),
             );
         ui.end_row();
-        ui.label("Search every");
+        ui.label(tr("Search every"));
         ui.add(
             egui::DragValue::new(&mut matching.search_every)
                 .range(0.02..=1.0)
                 .speed(0.005)
                 .suffix(" s"),
         )
-        .on_hover_text("Seconds between searches for a frame that fits better");
+        .on_hover_text(tr("Seconds between searches for a frame that fits better"));
         ui.end_row();
-        ui.label("Settle over");
+        ui.label(tr("Settle over"));
         ui.add(
             egui::DragValue::new(&mut matching.blend)
                 .range(0.0..=2.0)
                 .speed(0.01)
                 .suffix(" s"),
         )
-        .on_hover_text("Seconds a jump to another frame takes to settle (inertialized)");
+        .on_hover_text(tr(
+            "Seconds a jump to another frame takes to settle (inertialized)",
+        ));
         ui.end_row();
-        ui.label("Keep up");
+        ui.label(tr("Keep up"));
         ui.add(
             egui::DragValue::new(&mut matching.warp)
                 .range(0.0..=0.9)
                 .speed(0.01),
         )
         .on_hover_text(
-            "How much faster or slower than recorded a clip may play to match the character's speed (0.25 is 75% to 125%)",
+            tr("How much faster or slower than recorded a clip may play to match the character's speed (0.25 is 75% to 125%)"),
         );
         ui.end_row();
-        ui.label("Moved by");
+        ui.label(tr("Moved by"));
         ui.horizontal_wrapped(|ui| {
             ui.selectable_value(
                 &mut matching.move_by,
                 axcenity_anim::MoveBy::Controller,
-                "Controller",
+                tr("Controller"),
             )
-            .on_hover_text(
+            .on_hover_text(tr(
                 "The character controller (or a script) moves it; the clips play in place",
-            );
+            ));
             ui.selectable_value(
                 &mut matching.move_by,
                 axcenity_anim::MoveBy::Animation,
-                "Animation",
+                tr("Animation"),
             )
-            .on_hover_text("The clips' root motion moves it");
+            .on_hover_text(tr("The clips' root motion moves it"));
         });
         ui.end_row();
     });
