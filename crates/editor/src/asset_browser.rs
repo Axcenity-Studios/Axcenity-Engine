@@ -39,6 +39,7 @@ use crate::theme::{self, icons};
 use crate::widgets;
 pub use axcenity_editor_tools::asset_entry::{AssetEntry, AssetKind, AssetPayload, TexturePick};
 
+mod folder_view;
 pub mod origin;
 pub mod packages;
 mod panel;
@@ -317,6 +318,18 @@ impl Category {
             Category::All | Category::Props | Category::Global => "assets",
         }
     }
+
+    /// Whether this category's row of custom folders lists `dir` (a
+    /// project-relative folder under `assets/`).
+    pub fn lists_folder(self, dir: &str) -> bool {
+        match self {
+            Category::All => true,
+            Category::Textures => {
+                dir.starts_with("assets/textures/") || dir.starts_with("assets/materials/")
+            }
+            _ => dir.starts_with(&format!("{}/", self.base_folder())),
+        }
+    }
 }
 
 /// What the panel asks the app to do.
@@ -469,6 +482,10 @@ pub struct AssetBrowser {
     pub plugin_actions: Vec<(usize, axcenity_plugins::AssetAction)>,
     /// How big the tiles are.
     tile_size: TileSize,
+    /// This person's favorite and hidden folders (`folder_view.rs`).
+    folder_view: folder_view::FolderView,
+    /// Show hidden: the hidden folders show again, dimmed.
+    show_hidden: bool,
 }
 
 impl AssetBrowser {
@@ -482,6 +499,9 @@ impl AssetBrowser {
         self.scanned_at = None;
         self.dialog = None;
         self.open_package = None;
+        self.open_custom_folder = None;
+        self.show_hidden = false;
+        self.load_folder_view();
     }
 
     /// Uses the global assets in `library` (`None` for none), in every

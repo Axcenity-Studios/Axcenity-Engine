@@ -61,6 +61,7 @@ use crate::snapping;
 use crate::theme::{self, icons};
 use crate::ui_handles::{self, Grip, Handles, UiDrag, UiDragEdit};
 
+mod box_select;
 mod game_input;
 mod grid;
 mod headset;
@@ -74,6 +75,7 @@ mod probe_overlay;
 pub(crate) mod ray_badge;
 mod skeleton_overlay;
 mod streaming_overlay;
+pub use box_select::BoxSelected;
 pub use headset::HeadsetScene;
 pub use plugin_handles::HandleMove;
 mod view_cube;
@@ -237,6 +239,8 @@ pub struct ViewportOutput {
     pub shader_errors: Vec<axcenity_render::ShaderError>,
     /// The wind dial was dragged, scrolled or hidden.
     pub wind: Option<WindDialAction>,
+    /// A selection box (Ctrl+Alt+left-drag) was let go: what it reached.
+    pub boxed: Option<BoxSelected>,
 }
 
 /// A Terrain Studio brush, as the viewport shows it.
@@ -896,6 +900,8 @@ pub struct Viewport {
     spline_press: bool,
     /// A plugin's handle being dragged.
     handle_drag: Option<plugin_handles::HandleDrag>,
+    /// A selection box being dragged (Ctrl+Alt+left-drag).
+    box_drag: Option<box_select::BoxDrag>,
 }
 
 /// The texture the scene is drawn into, and egui's name for it.
@@ -1044,6 +1050,7 @@ impl Viewport {
             spline_drag: None,
             spline_press: false,
             handle_drag: None,
+            box_drag: None,
             // What's dragged into water while editing isn't a dive (AP1e).
             particles: {
                 let mut particles = Particles::new();
@@ -1621,9 +1628,18 @@ impl Viewport {
         if cube_hit.is_some() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
+        // Ctrl+Alt+left-drag draws a selection box while editing, before
+        // anything else can take the press.
+        let (box_taken, boxed) =
+            if editing && brush.is_none() && picking.is_none() && cube_hit.is_none() {
+                self.box_select_input(ui, &response, &screen, world, &lights)
+            } else {
+                self.box_drag = None;
+                (false, None)
+            };
         // Plugin handles take a press on them while editing, before anything else.
         let (plugin_handle, handle_taken) =
-            if editing && brush.is_none() && picking.is_none() && !plugin_button {
+            if editing && brush.is_none() && picking.is_none() && !plugin_button && !box_taken {
                 let step = snap.move_on.then_some(snap.move_step);
                 self.plugin_handle_input(ui, &response, &screen, &plugin_handles, step)
             } else {
@@ -1631,15 +1647,20 @@ impl Viewport {
                 (None, false)
             };
         // Splines take a press on their curve or points while editing.
-        let (spline, spline_taken, spline_released) =
-            if editing && brush.is_none() && picking.is_none() && !plugin_button && !handle_taken {
-                self.spline_input(ui, &response, &screen, world, spline_editing)
-            } else {
-                self.spline_drag = None;
-                self.spline_press = false;
-                (None, false, false)
-            };
-        let drag_tool = if spline_taken || handle_taken {
+        let (spline, spline_taken, spline_released) = if editing
+            && brush.is_none()
+            && picking.is_none()
+            && !plugin_button
+            && !handle_taken
+            && !box_taken
+        {
+            self.spline_input(ui, &response, &screen, world, spline_editing)
+        } else {
+            self.spline_drag = None;
+            self.spline_press = false;
+            (None, false, false)
+        };
+        let drag_tool = if spline_taken || handle_taken || box_taken {
             None
         } else {
             drag_tool
@@ -1682,6 +1703,7 @@ impl Viewport {
                 || plugin_button
                 || spline_taken
                 || handle_taken
+                || box_taken
                 || cube_hit.is_some() =>
             {
                 None
@@ -2171,6 +2193,9 @@ impl Viewport {
                 wind_dial::show(ui, rect, self.camera.forward(), now, cube)
             })
             .flatten();
+        if let Some(area) = self.box_being_dragged(ui) {
+            box_select::paint(&ui.painter_at(rect), area);
+        }
         let drop = self.drop_target(ui, rect, &screen, world, &ui_scene);
         if let Some(target) = &drop
             && let Some(at) = screen.point(target.point)
@@ -2208,6 +2233,7 @@ impl Viewport {
             render: Some(render),
             shader_errors,
             wind,
+            boxed,
         }
     }
 

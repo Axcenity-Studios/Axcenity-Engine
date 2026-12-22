@@ -1159,6 +1159,43 @@ impl Context {
             .is_some_and(|mut menu| std::mem::take(&mut menu.leave))
     }
 
+    /// `GuiService.TouchControlsEnabled` (true on the server, which has none).
+    pub fn touch_controls_enabled(&self) -> bool {
+        self.lua
+            .app_data_ref::<crate::gui_service::GameMenuState>()
+            .is_none_or(|menu| !menu.touch_controls_off)
+    }
+
+    /// Whether `GuiService:EditTouchControls()` was called since the last
+    /// time, and forgets it.
+    pub fn take_touch_edit_request(&self) -> bool {
+        self.lua
+            .app_data_mut::<crate::gui_service::GameMenuState>()
+            .is_some_and(|mut menu| std::mem::take(&mut menu.edit_touch_controls))
+    }
+
+    pub fn set_input_devices(&self, devices: input::InputDevices) {
+        if let Some(mut inputs) = self.lua.app_data_mut::<Inputs>() {
+            inputs.devices = devices;
+        }
+    }
+
+    pub fn touch_buttons(&self) -> Vec<(String, String)> {
+        input::touch_buttons(&self.lua)
+    }
+
+    pub fn press_touch_button(
+        &self,
+        world: &mut World,
+        name: &str,
+        pressed: bool,
+        position: [f32; 2],
+    ) {
+        with_world(&self.lua, world, || {
+            input::press_touch_button(&self.lua, name, pressed, position);
+        });
+    }
+
     pub fn mouse(&self) -> (MouseBehavior, bool) {
         self.lua
             .app_data_ref::<Inputs>()

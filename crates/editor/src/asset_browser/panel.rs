@@ -167,6 +167,12 @@ impl AssetBrowser {
         if open.is_none() {
             self.open_package = None;
         }
+        // Hidden folders' assets stay out (`folder_view.rs`).
+        let open_dir = self.open_folder_path(&packages);
+        entries.retain(|entry| !self.hides_asset(&entry.path, &packages, open_dir.as_deref()));
+        if search.is_empty() {
+            self.favorites_row(ui, &packages);
+        }
         let in_folder = (open.is_some() || self.open_custom_folder.is_some()) && search.is_empty();
         let searching = !search.is_empty() || self.unused_only;
         let shown = if self.flat || self.source_layout == SourceLayout::Tabbed {
@@ -195,23 +201,18 @@ impl AssetBrowser {
                         .strong()
                         .color(palette.text),
                 );
+                self.favorite_star(ui, &open_dir);
             });
             ui.add_space(4.0);
         } else if search.is_empty() && open.is_none() {
             // Show custom folders matching this category (with drag-and-drop to move assets into them).
-            let base = self.category.base_folder();
-            let base_prefix = format!("{base}/");
             let visible_folders: Vec<String> = self
                 .custom_folders
                 .iter()
+                .filter(|dir| self.category.lists_folder(dir))
                 .filter(|dir| {
-                    if self.category == Category::All {
-                        true
-                    } else if self.category == Category::Textures {
-                        dir.starts_with("assets/textures/") || dir.starts_with("assets/materials/")
-                    } else {
-                        dir.starts_with(&base_prefix)
-                    }
+                    self.show_hidden
+                        || !(self.folder_view.is_hidden(dir) || self.folder_view.hides(dir, None))
                 })
                 .filter(|dir| {
                     // Don't duplicate the folders shown as folder tiles, or
@@ -223,25 +224,30 @@ impl AssetBrowser {
                 })
                 .cloned()
                 .collect();
-            if !visible_folders.is_empty() {
+            let hidden = self.hidden_count(&packages);
+            if !visible_folders.is_empty() || hidden > 0 || self.show_hidden {
                 let palette = theme::palette(ui.ctx());
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = egui::vec2(6.0, 4.0);
                     for dir in visible_folders {
                         let label = dir.rsplit('/').next().unwrap_or(&dir);
+                        // A hidden one (shown by Show hidden) is dimmed.
+                        let is_hidden = self.folder_view.is_hidden(&dir);
+                        let (role, icon) = if is_hidden {
+                            (widgets::Role::Ghost, icons::EYE_SLASH)
+                        } else {
+                            (widgets::Role::Secondary, icons::FOLDER)
+                        };
                         let resp = ui
-                            .add(widgets::button(
-                                widgets::Role::Secondary,
-                                Some(icons::FOLDER),
-                                label,
-                                &palette,
-                            ))
+                            .add(widgets::button(role, Some(icon), label, &palette))
                             .on_hover_text(format!(
-                                "Open folder `{dir}` (or drop an asset here to move it)"
+                                "Open folder `{dir}` (or drop an asset here to move it). \
+                                 Right-click to add it to Favorites or hide it."
                             ));
                         if resp.clicked() {
                             self.open_custom_folder = Some(dir.clone());
                         }
+                        resp.context_menu(|ui| self.folder_menu(ui, &dir));
                         if resp.dnd_hover_payload::<AssetPayload>().is_some() {
                             ui.painter().rect_stroke(
                                 resp.rect,
@@ -262,6 +268,7 @@ impl AssetBrowser {
                             }
                         }
                     }
+                    self.show_hidden_button(ui, hidden);
                 });
                 ui.add_space(4.0);
             }

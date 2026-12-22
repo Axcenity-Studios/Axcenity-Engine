@@ -223,6 +223,56 @@ pub fn part_half_extent(world: &World, id: InstanceId, direction: Vec3) -> Optio
     )
 }
 
+/// The parts whose drawn box reaches into the view through a box on the
+/// screen, for box selection: `corners` are the rays from the camera
+/// through the box's four corners, in order around it. A part only partly
+/// inside counts, as in Unreal's marquee. Parts `skip` names, and those
+/// outside the world (CSG inputs), are left out; Terrain isn't a part.
+pub fn parts_in_screen_box(
+    world: &World,
+    corners: [Ray; 4],
+    skip: impl Fn(InstanceId) -> bool,
+) -> Vec<InstanceId> {
+    // The box's four sides as planes through the camera, facing in: a
+    // point is inside when it's in front of all four.
+    let middle = corners.iter().map(|ray| ray.direction).sum::<Vec3>();
+    let sides: Vec<(Vec3, Vec3)> = (0..4)
+        .filter_map(|i| {
+            let (a, b) = (corners[i], corners[(i + 1) % 4]);
+            let normal = a.direction.cross(b.direction).try_normalize()?;
+            let normal = if normal.dot(middle) < 0.0 {
+                -normal
+            } else {
+                normal
+            };
+            Some((a.origin, normal))
+        })
+        .collect();
+    // A box of no width selects nothing.
+    if sides.len() < 4 {
+        return Vec::new();
+    }
+    world
+        .descendants_iter(world.workspace())
+        .filter(|&id| !skip(id) && !axcenity_core::csg::out_of_world(world, id))
+        .filter(|&id| {
+            let Some((_, transform)) = world.get(id).and_then(part_placement) else {
+                return false;
+            };
+            // Each column of the transform is one edge of the drawn box.
+            let center = transform.w_axis.truncate();
+            let edges = [transform.x_axis, transform.y_axis, transform.z_axis];
+            sides.iter().all(|&(origin, normal)| {
+                let reach: f32 = edges
+                    .iter()
+                    .map(|edge| edge.truncate().dot(normal).abs() / 2.0)
+                    .sum();
+                (center - origin).dot(normal) + reach >= 0.0
+            })
+        })
+        .collect()
+}
+
 /// The 12 edges of the box around a Part as it's drawn, in world space, or
 /// `None` if `id` isn't a Part.
 pub fn part_box_edges(world: &World, id: InstanceId) -> Option<[(Vec3, Vec3); 12]> {
@@ -652,6 +702,58 @@ mod tests {
             origin: Vec3::new(x, y, -100.0),
             direction: Vec3::Z,
         }
+    }
+
+    /// The rays through the corners of the screen box from `a` to `b`.
+    fn screen_box(view: &CameraView, a: Vec2, b: Vec2) -> [Ray; 4] {
+        [
+            view.ray(Vec2::new(a.x, a.y)),
+            view.ray(Vec2::new(b.x, a.y)),
+            view.ray(Vec2::new(b.x, b.y)),
+            view.ray(Vec2::new(a.x, b.y)),
+        ]
+    }
+
+    #[test]
+    fn a_screen_box_selects_the_parts_it_reaches_but_not_those_beside_or_behind() {
+        let mut world = World::new();
+        let one = Vec3::ONE;
+        let ahead = part(&mut world, PartType::Block, Vec3::new(0.0, 0.0, -10.0), one);
+        let far_ahead = part(&mut world, PartType::Ball, Vec3::new(0.5, 0.0, -40.0), one);
+        let beside = part(
+            &mut world,
+            PartType::Block,
+            Vec3::new(30.0, 0.0, -10.0),
+            one,
+        );
+        let behind = part(&mut world, PartType::Block, Vec3::new(0.0, 0.0, 10.0), one);
+        // Its edge just reaches into the box's right side.
+        let edge = part(
+            &mut world,
+            PartType::Block,
+            Vec3::new(3.0, 0.0, -10.0),
+            Vec3::new(4.0, 1.0, 1.0),
+        );
+        let view = view(Vec3::ZERO, Vec3::NEG_Z);
+        let corners = screen_box(&view, Vec2::new(-0.1, -0.1), Vec2::new(0.1, 0.1));
+        let found = parts_in_screen_box(&world, corners, |_| false);
+        assert!(
+            found.contains(&ahead) && found.contains(&far_ahead),
+            "{found:?}"
+        );
+        assert!(found.contains(&edge), "a part partly inside counts");
+        assert!(
+            !found.contains(&beside) && !found.contains(&behind),
+            "{found:?}"
+        );
+        // Drawn from the other corner, it's the same box.
+        let flipped = screen_box(&view, Vec2::new(0.1, 0.1), Vec2::new(-0.1, -0.1));
+        assert_eq!(parts_in_screen_box(&world, flipped, |_| false), found);
+        // What `skip` names is left out, and a box of no width finds nothing.
+        let skipped = parts_in_screen_box(&world, corners, |id| id == ahead);
+        assert!(!skipped.contains(&ahead));
+        let line = screen_box(&view, Vec2::new(0.0, -0.1), Vec2::new(0.0, 0.1));
+        assert!(parts_in_screen_box(&world, line, |_| false).is_empty());
     }
 
     #[test]

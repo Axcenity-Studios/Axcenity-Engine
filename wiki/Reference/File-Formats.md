@@ -23,6 +23,7 @@ Every file the engine reads or writes, with its owner and where the full format 
 | `*.server.blocks.json`, `*.client.blocks.json` | Block scripts (+ Graph view layout) | `blocks-runtime` | — | `docs/project/world.md` |
 | `ui/*.css`, `ui/*.uigraph.json` | Stylesheets; UI Event Graphs (format_version 1) | `ui`, `project::ui_graphs` | — | `docs/ui.md`, `docs/scripting/ui-graphs.md` |
 | `input.json`, `strings.json`, `collision-groups.json` | Input map, string table, collision groups | `core`, `project` | optional files | `docs/project/layout.md` |
+| `touch_controls.json` (project; and the player's own in the game's player data folder) | The game's on-screen touch controls; a player's moves, sizes and hidden controls by name | `core::touch`, `project`, `player` | optional files | `docs/touch-controls.md` |
 | `assets/animations/**/*.anim.json`, `*.statemachine.json` | Clips, state machines | `anim` | `anim::files::FORMAT_VERSION` 2 (a transition's optional `blend_mode`, MM1, leaves the version alone) | `docs/project/animation-files.md` |
 | `assets/mocap/*.xrtake` | Takes recorded from a headset: raw tracking frames and the take solved onto a rig (binary, JSON header) | `assets` (bytes), `xr` (raw rows, solving) | `assets::XR_TAKE_FORMAT` 1, raw layout `axcenity-xr-1` (`xr::frame::RAW_LAYOUT`) | `docs/project/animation-files.md` |
 | `*.motionset.json` | Motion Sets (the clips motion matching picks from) | `anim` | `anim::motion_set::MOTION_SET_FORMAT` 1 | `docs/project/animation-files.md` |

@@ -386,3 +386,62 @@ fn enum_items_list_every_choice_in_order() {
         ["Automatic,Low,Medium,High,Ultra\ttrue"]
     );
 }
+
+/// The touch controls' script side: `InputService.TouchEnabled` and the
+/// other devices come from the host, `GuiService.TouchControlsEnabled`
+/// turns the engine's controls off, `EditTouchControls` is a request the
+/// host takes once, and an action bound with `createTouchButton` gets a
+/// button whose presses call its handler with a Touch InputObject.
+#[test]
+fn touch_controls_follow_the_device_and_scripts_add_buttons() {
+    let (mut world, ..) = level();
+    let mut runtime = ScriptRuntime::new();
+    runtime.set_input_devices(crate::InputDevices {
+        touch: true,
+        keyboard: false,
+        mouse: false,
+    });
+    run(
+        &mut runtime,
+        &mut world,
+        ClassName::LocalScript,
+        r#"
+        local GuiService = game:GetService("GuiService")
+        local InputService = game:GetService("InputService")
+        local ActionService = game:GetService("ActionService")
+        print(InputService.TouchEnabled, InputService.KeyboardEnabled, InputService.MouseEnabled)
+        print(GuiService.TouchControlsEnabled)
+        GuiService.TouchControlsEnabled = false
+        GuiService:EditTouchControls()
+        ActionService:BindAction("Reload", function(name, state, input)
+            print(name, state.Name, input.UserInputType.Name)
+        end, true, Enum.KeyCode.R)
+        ActionService:BindAction("Wave", function() end, false, Enum.KeyCode.G)
+        ActionService:BindAction("Dash", function() end, true, Enum.KeyCode.Q)
+        ActionService:SetTitle("Dash", "Go!")
+        print(pcall(function() GuiService.TouchControlsEnabled = "no" end))
+        "#,
+    );
+    assert!(!runtime.touch_controls_enabled());
+    assert!(runtime.take_touch_edit_request());
+    assert!(!runtime.take_touch_edit_request(), "taken once");
+    assert_eq!(
+        runtime.touch_buttons(),
+        [
+            ("Reload".to_owned(), "Reload".to_owned()),
+            ("Dash".to_owned(), "Go!".to_owned())
+        ]
+    );
+    runtime.press_touch_button(&mut world, "Reload", true, [10.0, 20.0]);
+    runtime.press_touch_button(&mut world, "Reload", false, [10.0, 20.0]);
+    runtime.press_touch_button(&mut world, "Wave", true, [0.0, 0.0]);
+    let lines = output(&mut runtime);
+    assert_eq!(lines.len(), 5, "{lines:?}");
+    assert_eq!(lines[..2], ["true\tfalse\tfalse", "true"]);
+    assert!(
+        lines[2].starts_with("false\t")
+            && lines[2].contains("TouchControlsEnabled must be true or false"),
+        "{lines:?}"
+    );
+    assert_eq!(lines[3..], ["Reload\tBegin\tTouch", "Reload\tEnd\tTouch"]);
+}

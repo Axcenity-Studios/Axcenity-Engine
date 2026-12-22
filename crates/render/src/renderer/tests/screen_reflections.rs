@@ -357,3 +357,101 @@ fn at_medium_wet_weather_turns_them_and_the_camera_probe_on_and_drying_turns_the
     assert_eq!(on, (false, false));
     assert_eq!(dried, dry, "dry again draws as before");
 }
+
+/// The frame size for `floor_with_a_painted_line`, square: a line seen
+/// low across a floor is only a few pixels tall.
+const LINE_SIZE: u32 = 128;
+
+/// Where the painted line lies (its middle), how high and how deep.
+const LINE: Vec3 = Vec3::new(0.0, 0.1, -6.0);
+const LINE_DEPTH: f32 = 1.0;
+
+/// `floor_and_red_block`'s smooth floor seen low across it through a long
+/// lens, with the red block further off, and a glowing green line painted
+/// across the floor (`line`) 0.1 units up, as Midnight Avenue's road
+/// markings are (3.5 cm).
+fn floor_with_a_painted_line(line: bool) -> DrawList {
+    let mut list = floor_and_red_block(0.05);
+    list.items[1].transform = Mat4::from_scale_rotation_translation(
+        Vec3::new(12.0, 4.0, 1.0),
+        glam::Quat::IDENTITY,
+        Vec3::new(0.0, 2.0, -16.0),
+    );
+    if line {
+        list.items.push(block(
+            Vec3::new(6.0, 0.002, LINE_DEPTH),
+            LINE,
+            Material {
+                base_color: [0.0; 3],
+                emissive: [0.0, 1.0, 0.0],
+                ..Material::default()
+            },
+        ));
+    }
+    list.camera = Camera {
+        position: Vec3::new(0.0, 0.5, 4.0),
+        look_at: Vec3::new(0.0, 0.0, -6.0),
+        fov_y_degrees: 15.0,
+    };
+    list
+}
+
+/// Where `point` is drawn in a `LINE_SIZE`-square frame of `list`.
+fn on_line_screen(list: &DrawList, point: Vec3) -> (usize, usize) {
+    let clip = view_projection(list, 1.0) * point.extend(1.0);
+    let ndc = clip.truncate() / clip.w;
+    (
+        ((ndc.x * 0.5 + 0.5) * LINE_SIZE as f32) as usize,
+        ((0.5 - ndc.y * 0.5) * LINE_SIZE as f32) as usize,
+    )
+}
+
+fn line_pixel(pixels: &[u8], (x, y): (usize, usize)) -> [u8; 4] {
+    pixels[(y * LINE_SIZE as usize + x) * 4..][..4]
+        .try_into()
+        .unwrap()
+}
+
+#[test]
+fn a_line_painted_on_a_smooth_floor_isnt_mirrored_by_the_floor_in_front_of_it() {
+    // A ray rising off the floor passes under the line, which only shows
+    // the screen its top: until 2026-12-22 the screen took it to be as
+    // thick as anything (`SSR_THICKNESS`), so the floor in front of each of
+    // Midnight Avenue's lines mirrored it and the lines looked raised.
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, LINE_SIZE, LINE_SIZE);
+    renderer.set_graphics(&screen_reflections(true));
+    let without = frames(&mut renderer, &floor_with_a_painted_line(false), 3);
+    let painted = floor_with_a_painted_line(true);
+    let with = frames(&mut renderer, &painted, 3);
+    let line_at = on_line_screen(&painted, LINE);
+    assert!(line_pixel(&with, line_at)[1] > 150, "the line is drawn");
+    // The floor from just in front of the line toward the camera: it
+    // mirrors the red block, with or without the line.
+    let near_edge = LINE.z + LINE_DEPTH * 0.5;
+    let mut greener = 0;
+    let mut seen = 0;
+    for x in -4..=4 {
+        for z in 1..=20 {
+            let at = on_line_screen(
+                &painted,
+                Vec3::new(x as f32 * 0.2, 0.0, near_edge + z as f32 * 0.1),
+            );
+            if at == line_at || line_pixel(&with, at)[1] > 150 && at.1 <= line_at.1 + 1 {
+                continue;
+            }
+            let (a, b) = (line_pixel(&without, at), line_pixel(&with, at));
+            seen += 1;
+            if i32::from(b[1]) > i32::from(a[1]) + 25 {
+                greener += 1;
+            }
+        }
+    }
+    assert_eq!(
+        greener, 0,
+        "{greener} of {seen} floor points in front mirror the line"
+    );
+}

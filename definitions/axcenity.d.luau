@@ -240,6 +240,12 @@ declare extern type InputService with
 	MouseBehavior: EnumMouseBehavior
 	--- False hides the cursor over the game.
 	MouseIconEnabled: boolean
+	--- Read only. True on a phone or tablet, and on a computer once its touch screen is used (or with the player's `--touch`): the engine's touch controls are on screen (unless `GuiService.TouchControlsEnabled` is false).
+	TouchEnabled: boolean
+	--- Read only. False on a phone or tablet, which has no keyboard unless one is typed on.
+	KeyboardEnabled: boolean
+	--- Read only. False on a phone or tablet, which has no mouse.
+	MouseEnabled: boolean
 	--- True while keyboard key `key` is held down, such as `Enum.KeyCode.W`.
 	function IsKeyDown(self, key: EnumKeyCode): boolean
 	--- True while mouse button `button` is held, such as `Enum.UserInputType.MouseButton1`.
@@ -266,10 +272,12 @@ end
 
 --- Functions bound to inputs, from `game:GetService("ActionService")`. When a bound input goes down, changes or comes up, only the highest-priority action bound to it is called (the latest bound, of equal ones), so a menu can take a key from the game until it's unbound. Input the UI took doesn't reach actions. ClientScripts only.
 declare extern type ActionService with
-	--- Calls `handler(actionName, inputState, inputObject)` for `inputs` (`Enum.KeyCode` or `Enum.UserInputType` items), at the default priority (2000). Binding a name again replaces it. `createTouchButton` is kept, but no touch button is drawn yet.
+	--- Calls `handler(actionName, inputState, inputObject)` for `inputs` (`Enum.KeyCode` or `Enum.UserInputType` items), at the default priority (2000). Binding a name again replaces it. With `createTouchButton` true, players on a touch screen also get a button for it among the touch controls (labelled with its name, or `SetTitle`'s text), which calls the handler with a Touch InputObject, Begin and End; players can move and size it like the rest.
 	function BindAction(self, name: string, handler: (string, EnumUserInputState, InputObject) -> (), createTouchButton: boolean, ...: EnumItem): ()
 	--- BindAction at `priority`: a higher number hides the same inputs from lower ones.
 	function BindActionAtPriority(self, name: string, handler: (string, EnumUserInputState, InputObject) -> (), createTouchButton: boolean, priority: number, ...: EnumItem): ()
+	--- The text on action `name`'s touch button (its name until set; nil goes back to it).
+	function SetTitle(self, name: string, title: string?): ()
 	--- Unbinds action `name`, so the inputs go to the next action down.
 	function UnbindAction(self, name: string): ()
 	--- Unbinds every action.
@@ -881,8 +889,12 @@ declare extern type GuiService with
 	CutsceneIsPlaying: boolean
 	--- Set by a game menu's ClientScript while it's open (the templates' GameMenu does): the cursor is free and shown, the character stands still, InteractPrompts, the hotbar, chat and leaderboard hide, and input reaches the game's scripts with gameProcessedEvent true. This device only; ClientScripts only. ClientScripts only.
 	MenuIsOpen: boolean
+	--- True (the default) shows the engine's touch controls on a touch screen: a movement stick, Jump, Crouch, Run, Use while a prompt shows, and Fire, Aim and Drop while a Tool is in hand, with the rest of the screen turning the camera. Set it to false in a game that draws its own. A game changes the defaults in its `touch_controls.json`. ClientScripts only. ClientScripts only.
+	TouchControlsEnabled: boolean
 	--- Ends the game on this device, as a menu's Leave or Quit button does: the player closes (a joined player leaves the server), and the editor stops Play. ClientScripts only. ClientScripts only.
 	function LeaveGame(self): ()
+	--- Opens the touch controls' edit mode, as the game menu's Controls page does on a touch screen: the player drags controls where they want them, pinches or sizes them, hides the ones they don't use and sets how see-through they are, then taps Done. What they choose is kept on their device for this game. ClientScripts only. ClientScripts only.
+	function EditTouchControls(self): ()
 end
 
 --- A game played in a VR headset, from `game:GetService("XRService")`. ClientScripts only: the headset is on the player's own head. `Enabled` says whether the game is in one now; the transforms are where the player's head and hands are in the world this frame; `Vibrate` buzzes a controller. The engine moves the player itself, by teleport or smoothly on the stick, and turns them with the other stick: `MoveMode` and `TurnMode` choose how, and `MovementEnabled = false` turns that off for a game that moves its player another way. The controllers are also the game's gamepad, so the input map's gamepad bindings and InputService read their sticks, triggers and buttons. Outside a headset the service is there all the same: `Enabled` is false, the transforms are nil and `Vibrate` does nothing, so one script serves both.

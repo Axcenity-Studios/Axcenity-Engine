@@ -98,6 +98,30 @@ InputService.MouseIconEnabled: boolean
 
 False hides the cursor over the game.
 
+#### TouchEnabled
+
+```luau
+InputService.TouchEnabled: boolean
+```
+
+Read only. True on a phone or tablet, and on a computer once its touch screen is used (or with the player's `--touch`): the engine's touch controls are on screen (unless `GuiService.TouchControlsEnabled` is false).
+
+#### KeyboardEnabled
+
+```luau
+InputService.KeyboardEnabled: boolean
+```
+
+Read only. False on a phone or tablet, which has no keyboard unless one is typed on.
+
+#### MouseEnabled
+
+```luau
+InputService.MouseEnabled: boolean
+```
+
+Read only. False on a phone or tablet, which has no mouse.
+
 ### Functions
 
 #### IsKeyDown
