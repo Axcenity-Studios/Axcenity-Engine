@@ -1,0 +1,508 @@
+//! Virtual geometry (VG2, docs/rendering/virtual-geometry.md): a mesh with
+//! clusters ([`MeshSource::clusters`]) is drawn by the camera as the
+//! clusters fine enough for the pixels they cover, picked on the CPU each
+//! frame for each item ([`ClusterMesh::cut_in_view`]) and drawn with one
+//! indirect draw call a batch, each cluster an instance of the item's
+//! (`first_instance`). Its simpler copies are still made: the shadow
+//! passes, the camera's reflection probe and motion vectors draw them, as
+//! does every pass on a GPU without indirect draws that start at an
+//! instance (`Features::INDIRECT_FIRST_INSTANCE`), or while the variable
+//! [`OFF_VARIABLE`] is set.
+//!
+//! A clustered item switches its level of detail with no cross-fade
+//! (`LodStates::without_fades`), so it is drawn once: its shadow, drawn
+//! with the copies, switches at once.
+
+use std::ops::Range;
+use std::sync::Arc;
+
+use glam::{Mat4, Vec3};
+use rustc_hash::FxHashMap;
+use wgpu::util::DrawIndexedIndirectArgs;
+
+use super::culling::Frustum;
+use super::lighting::FrameUses;
+use super::lod::Draw;
+use super::temporal::Moved;
+use super::types::{Batch, Counted, GpuBytes, GpuMesh, InstanceRaw, MeshKey};
+use crate::clusters::{ClusterMesh, CutView};
+use crate::{MeshSource, Shape};
+
+/// Set (to anything) to draw every mesh with its simpler copies.
+pub(super) const OFF_VARIABLE: &str = "AXCENITY_NO_VIRTUAL_GEOMETRY";
+
+/// A mesh's clusters on the GPU: their indices, in the order and format of
+/// the mesh's own (`GpuMesh::index_format`), into its corners.
+pub(super) struct GpuClusters {
+    pub(super) indices: wgpu::Buffer,
+    pub(super) format: wgpu::IndexFormat,
+    pub(super) mesh: Arc<ClusterMesh>,
+    /// Each group's clusters ([`ClusterMesh::group_ranges`]).
+    pub(super) ranges: Vec<Range<u32>>,
+    _bytes: Counted,
+}
+
+/// `source`'s clusters, to go with the mesh uploaded from it, or `None`
+/// for a mesh with none, or with clusters that don't fit its corners
+/// (a warning).
+pub(super) fn upload(
+    device: &wgpu::Device,
+    bytes: &GpuBytes,
+    source: &dyn MeshSource,
+    format: wgpu::IndexFormat,
+) -> Option<GpuClusters> {
+    let mesh = source.clusters()?;
+    let corners = source.positions().len();
+    let fits = mesh.vertex_count as usize == corners
+        && mesh.indices.iter().all(|&index| (index as usize) < corners);
+    let ranges = mesh.group_ranges().filter(|_| fits);
+    let Some(ranges) = ranges else {
+        log::warn!(
+            "mesh #{}'s clusters don't fit it, so it's drawn without them",
+            source.key()
+        );
+        return None;
+    };
+    let indices = super::gpu::index_buffer(
+        device,
+        "mesh clusters",
+        &super::gpu::index_bytes(&mesh.indices, format),
+    );
+    Some(GpuClusters {
+        _bytes: bytes.count(indices.size()),
+        indices,
+        format,
+        mesh: mesh.clone(),
+        ranges,
+    })
+}
+
+/// Adds the full meshes of the clustered items `draws` draws at a simpler
+/// copy to `uses`, so they're on the GPU with their clusters.
+pub(super) fn add_full_meshes<'a>(uses: &mut FrameUses<'a>, draws: &'a [Draw<'_>]) {
+    let mut last = None;
+    for draw in draws {
+        if draw.lod.is_none() {
+            continue;
+        }
+        let Shape::Mesh(source) = &draw.item.shape else {
+            continue;
+        };
+        let key = source.key();
+        if last != Some(key) && source.clusters().is_some() {
+            last = Some(key);
+            uses.meshes.push(source);
+        }
+    }
+}
+
+/// Whether `device` can draw clusters, and they aren't turned off.
+pub(super) fn available(device: &wgpu::Device) -> bool {
+    device
+        .features()
+        .contains(wgpu::Features::INDIRECT_FIRST_INSTANCE)
+        && std::env::var_os(OFF_VARIABLE).is_none()
+}
+
+/// A batch drawn as clusters: its draws in the frame's indirect buffer.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct VirtualDraws {
+    /// Its draws' places in [`VirtualGeometry`]'s buffer.
+    pub(super) args: Range<u32>,
+    /// The triangles they draw, every instance's.
+    pub(super) triangles: u64,
+}
+
+/// What the camera's clusters came to in a frame, for [`crate::RenderStats`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct VirtualCounts {
+    /// Items drawn as clusters.
+    pub(super) items: u32,
+    /// Clusters they drew.
+    pub(super) clusters: u32,
+    /// The indirect draws those came to: a run of clusters one after
+    /// another in the index buffer is one draw.
+    pub(super) draws: u32,
+}
+
+/// The frame's indirect draws, kept between frames for their buffer.
+#[derive(Default)]
+pub(super) struct VirtualGeometry {
+    /// Whether the device draws clusters ([`available`]).
+    pub(super) on: bool,
+    args: Vec<DrawIndexedIndirectArgs>,
+    buffer: Option<wgpu::Buffer>,
+    /// The clusters an item's cut picks, kept for its memory.
+    cut: Vec<u32>,
+    /// The full mesh each mesh of a batch drawn as clusters was drawn
+    /// with this frame, by the mesh the batch had.
+    adopted: FxHashMap<MeshKey, MeshKey>,
+    /// The moving items' runs drawn as clusters in the motion pass, by
+    /// their first motion instance: their draws and their full mesh.
+    motion: Vec<(u32, Range<u32>, MeshKey)>,
+    pub(super) counts: VirtualCounts,
+}
+
+/// The bytes of one indirect indexed draw.
+const ARGS_BYTES: u64 = std::mem::size_of::<DrawIndexedIndirectArgs>() as u64;
+
+impl VirtualGeometry {
+    pub(super) fn new(device: &wgpu::Device) -> Self {
+        Self {
+            on: available(device),
+            ..Self::default()
+        }
+    }
+
+    /// Turns the camera's solid batches of clustered meshes `draws` draw
+    /// into indirect draws of the clusters `view` needs of each item, the
+    /// items whose clusters `frustum` sees, and gives each batch its
+    /// [`Batch::virtual_draws`]. A batch drawn with a simpler copy is
+    /// drawn with the full mesh in its place, once it's on the GPU
+    /// (`gpu_mesh` has it with its clusters). `instances` are the frame's,
+    /// as the batches count them.
+    pub(super) fn plan<'m>(
+        &mut self,
+        (batches, instances): (&mut [Batch], &[Vec<InstanceRaw>]),
+        draws: &[Draw<'_>],
+        (view, frustum): (&CutView, &Frustum),
+        gpu_mesh: impl Fn(MeshKey) -> Option<&'m GpuMesh>,
+    ) {
+        self.skip();
+        // The full mesh of each mesh a clustered item is drawn with.
+        let mut full: FxHashMap<MeshKey, MeshKey> = FxHashMap::default();
+        let mut last = None;
+        for draw in draws {
+            let Shape::Mesh(source) = &draw.item.shape else {
+                continue;
+            };
+            let drawn = draw.mesh();
+            if last == Some(drawn) || source.clusters().is_none() {
+                continue;
+            }
+            last = Some(drawn);
+            full.insert(drawn, MeshKey::Custom(source.key()));
+        }
+        if full.is_empty() {
+            return;
+        }
+        let starts = piece_starts(instances);
+        for batch in batches.iter_mut() {
+            batch.virtual_draws = None;
+            if batch.transparent || batch.prefilled || batch.shader.is_some() {
+                continue;
+            }
+            let Some(&key) = full.get(&batch.mesh) else {
+                continue;
+            };
+            let Some(clusters) = gpu_mesh(key).and_then(|mesh| mesh.clusters.as_ref()) else {
+                continue;
+            };
+            let first = self.args.len() as u32;
+            let mut triangles = 0;
+            for index in batch.instances.clone() {
+                let Some(instance) = instance_at(instances, &starts, index) else {
+                    continue;
+                };
+                self.counts.items += 1;
+                triangles += self.add_item(
+                    clusters,
+                    (&instance.model, instance.sway),
+                    (view, frustum),
+                    index,
+                );
+            }
+            self.adopted.insert(batch.mesh, key);
+            batch.mesh = key;
+            batch.virtual_draws = Some(VirtualDraws {
+                args: first..self.args.len() as u32,
+                triangles,
+            });
+        }
+        self.counts.draws = self.args.len() as u32;
+    }
+
+    /// Forgets the last frame's draws, for a frame that draws no clusters
+    /// (and before planning one that does).
+    pub(super) fn skip(&mut self) {
+        self.args.clear();
+        self.adopted.clear();
+        self.motion.clear();
+        self.counts = VirtualCounts::default();
+    }
+
+    /// Adds the draws of the clusters `view` needs of an item placed by
+    /// `model` (and swaying by `sway`, as `InstanceRaw::sway`), drawn as
+    /// `instance`, and returns their triangles.
+    fn add_item(
+        &mut self,
+        clusters: &GpuClusters,
+        (model, sway): (&[[f32; 4]; 4], [f32; 4]),
+        (view, frustum): (&CutView, &Frustum),
+        instance: u32,
+    ) -> u64 {
+        let transform = Mat4::from_cols_array_2d(model);
+        // A swaying item's corners move off its clusters' spheres: all of
+        // them are in view if it is.
+        let swaying = sway[2] != 0.0;
+        self.cut.clear();
+        clusters.mesh.cut_in_view(
+            &clusters.ranges,
+            view,
+            &transform,
+            |center: Vec3, radius| swaying || frustum.touches((center, radius)),
+            &mut self.cut,
+        );
+        self.counts.clusters += self.cut.len() as u32;
+        add_runs(&clusters.mesh, &mut self.cut, instance, &mut self.args)
+    }
+
+    /// Plans the motion pass's draws of the moving items whose batches
+    /// [`Self::plan`] drew as clusters, as the prepass draws them: the
+    /// pass keeps only what lies on the prepass's depth.
+    pub(super) fn plan_motion<'m>(
+        &mut self,
+        moved: &Moved,
+        (view, frustum): (&CutView, &Frustum),
+        gpu_mesh: impl Fn(MeshKey) -> Option<&'m GpuMesh>,
+    ) {
+        if self.adopted.is_empty() {
+            return;
+        }
+        let mut start = 0;
+        while start < moved.instances.len() {
+            let mesh = moved.instances[start].0;
+            let end = start
+                + moved.instances[start..]
+                    .iter()
+                    .take_while(|(other, _)| *other == mesh)
+                    .count();
+            let full = self.adopted.get(&mesh).copied();
+            if let Some((key, clusters)) = full.and_then(|key| {
+                let clusters = gpu_mesh(key)?.clusters.as_ref()?;
+                Some((key, clusters))
+            }) {
+                let (first, counted) = (self.args.len() as u32, self.counts.clusters);
+                for (at, (_, instance)) in moved.instances[start..end].iter().enumerate() {
+                    let index = (start + at) as u32;
+                    self.add_item(
+                        clusters,
+                        (&instance.model, instance.sway),
+                        (view, frustum),
+                        index,
+                    );
+                }
+                // The prepass's count has them already.
+                self.counts.clusters = counted;
+                let args = first..self.args.len() as u32;
+                self.motion.push((start as u32, args, key));
+            }
+            start = end;
+        }
+    }
+
+    /// The mesh to bind for the motion pass's run of `mesh` from motion
+    /// instance `first`, and its clusters' draws if it's drawn as them.
+    pub(super) fn motion_run(&self, mesh: MeshKey, first: u32) -> (MeshKey, Option<Range<u32>>) {
+        match self
+            .motion
+            .binary_search_by_key(&first, |(start, _, _)| *start)
+        {
+            Ok(at) => {
+                let (_, args, key) = &self.motion[at];
+                (*key, Some(args.clone()))
+            }
+            Err(_) => (mesh, None),
+        }
+    }
+
+    /// Writes the frame's indirect draws to the GPU, growing their buffer
+    /// when they don't fit.
+    pub(super) fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
+        if self.args.is_empty() {
+            return;
+        }
+        let bytes = self.args.len() as u64 * ARGS_BYTES;
+        if self
+            .buffer
+            .as_ref()
+            .is_none_or(|buffer| buffer.size() < bytes)
+        {
+            self.buffer = Some(device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("cluster draws"),
+                size: bytes.next_power_of_two().max(256 * ARGS_BYTES),
+                usage: wgpu::BufferUsages::INDIRECT | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }));
+        }
+        if let Some(buffer) = &self.buffer {
+            let words: Vec<u8> = self
+                .args
+                .iter()
+                .flat_map(|args| args.as_bytes().iter().copied())
+                .collect();
+            queue.write_buffer(buffer, 0, &words);
+        }
+    }
+
+    /// Draws `batch`, bound with `mesh`: its clusters, when it has any
+    /// ([`Batch::virtual_draws`]), or else all `indices` of its mesh.
+    pub(super) fn draw(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        batch: &Batch,
+        mesh: &GpuMesh,
+        indices: u32,
+    ) {
+        let clusters = batch.virtual_draws.as_ref().map(|draws| draws.args.clone());
+        self.draw_with(pass, mesh, (clusters, batch.instances.clone(), indices));
+    }
+
+    /// Draws `instances` of `mesh`, bound: the indirect draws `clusters`
+    /// of its clusters, or else its first `indices` indices.
+    pub(super) fn draw_with(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        mesh: &GpuMesh,
+        (clusters, instances, indices): (Option<Range<u32>>, Range<u32>, u32),
+    ) {
+        let Some(args) = clusters else {
+            pass.draw_indexed(0..indices, 0, instances);
+            return;
+        };
+        // A cut that left every cluster out draws nothing.
+        if args.is_empty() {
+            return;
+        }
+        if let (Some(gpu), Some(buffer)) = (&mesh.clusters, &self.buffer) {
+            pass.set_index_buffer(gpu.indices.slice(..), gpu.format);
+            pass.multi_draw_indexed_indirect(
+                buffer,
+                u64::from(args.start) * ARGS_BYTES,
+                args.end - args.start,
+            );
+            // Back to the mesh's own, which the next draw may count on.
+            pass.set_index_buffer(mesh.indices.slice(..), mesh.index_format);
+        }
+    }
+}
+
+/// Where each piece of `instances` starts among them all.
+fn piece_starts(instances: &[Vec<InstanceRaw>]) -> Vec<u32> {
+    let mut start = 0;
+    instances
+        .iter()
+        .map(|piece| {
+            let at = start;
+            start += piece.len() as u32;
+            at
+        })
+        .collect()
+}
+
+/// The instance at `index` among all of `instances`' pieces.
+fn instance_at<'a>(
+    instances: &'a [Vec<InstanceRaw>],
+    starts: &[u32],
+    index: u32,
+) -> Option<&'a InstanceRaw> {
+    let piece = starts
+        .partition_point(|&start| start <= index)
+        .checked_sub(1)?;
+    instances[piece].get((index - starts[piece]) as usize)
+}
+
+/// Adds the draws of `cut`'s clusters of `mesh` for instance `instance` to
+/// `args`, a run of clusters one after another in the index buffer as one
+/// draw, and returns the triangles they draw. Sorts `cut`.
+fn add_runs(
+    mesh: &ClusterMesh,
+    cut: &mut [u32],
+    instance: u32,
+    args: &mut Vec<DrawIndexedIndirectArgs>,
+) -> u64 {
+    cut.sort_unstable();
+    let mut triangles = 0;
+    let mut run: Option<DrawIndexedIndirectArgs> = None;
+    for &index in cut.iter() {
+        let cluster = &mesh.clusters[index as usize];
+        let count = cluster.triangle_count * 3;
+        triangles += u64::from(cluster.triangle_count);
+        match &mut run {
+            Some(args) if args.first_index + args.index_count == cluster.first_index => {
+                args.index_count += count;
+            }
+            _ => {
+                args.extend(run.take());
+                run = Some(DrawIndexedIndirectArgs {
+                    index_count: count,
+                    instance_count: 1,
+                    first_index: cluster.first_index,
+                    base_vertex: 0,
+                    first_instance: instance,
+                });
+            }
+        }
+    }
+    args.extend(run);
+    triangles
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::clusters::{Cluster, ClusterGroup, ErrorSphere, ORIGINAL};
+    use bytemuck::Zeroable;
+
+    fn cluster(first_index: u32, triangle_count: u32) -> Cluster {
+        Cluster {
+            first_index,
+            triangle_count,
+            vertex_count: 3,
+            group: 0,
+            refined: ORIGINAL,
+            bounds: [0.0; 4],
+        }
+    }
+
+    #[test]
+    fn clusters_one_after_another_are_one_draw() {
+        let mesh = ClusterMesh {
+            clusters: vec![cluster(0, 2), cluster(6, 1), cluster(9, 4), cluster(30, 1)],
+            groups: vec![ClusterGroup {
+                depth: 0,
+                simplified: ErrorSphere {
+                    center: [0.0; 3],
+                    radius: 1.0,
+                    error: f32::MAX,
+                },
+            }],
+            nodes: Vec::new(),
+            indices: vec![0; 33],
+            levels: 1,
+            vertex_count: 3,
+        };
+        let mut args = Vec::new();
+        // Out of order, with a gap between the third and the fourth.
+        let triangles = add_runs(&mesh, &mut [3, 0, 2, 1], 7, &mut args);
+        assert_eq!(triangles, 8);
+        let runs: Vec<_> = args
+            .iter()
+            .map(|args| (args.first_index, args.index_count, args.first_instance))
+            .collect();
+        assert_eq!(runs, [(0, 21, 7), (30, 3, 7)]);
+    }
+
+    #[test]
+    fn an_instance_is_found_among_the_pieces() {
+        let piece = |count| vec![InstanceRaw::zeroed(); count];
+        let instances = [piece(2), piece(0), piece(3)];
+        let starts = piece_starts(&instances);
+        assert_eq!(starts, [0, 2, 2]);
+        assert!(instance_at(&instances, &starts, 4).is_some());
+        assert!(instance_at(&instances, &starts, 5).is_none());
+        for index in 0..5 {
+            assert!(instance_at(&instances, &starts, index).is_some(), "{index}");
+        }
+    }
+}

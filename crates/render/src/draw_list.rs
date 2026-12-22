@@ -2559,6 +2559,15 @@ pub trait MeshSource: Send + Sync {
     fn stand_in(&self) -> StandIn<'_> {
         StandIn::Own
     }
+    /// This mesh's triangles in clusters, simpler and simpler, with the
+    /// error each level makes (docs/rendering/virtual-geometry.md): where
+    /// the GPU can draw them, the camera draws only the clusters fine
+    /// enough for the pixels they cover, in place of the simpler copies.
+    /// Its indices point into this mesh's corners. A mesh with none keeps
+    /// the default, as do the simpler copies.
+    fn clusters(&self) -> Option<&Arc<crate::clusters::ClusterMesh>> {
+        None
+    }
 }
 
 /// The level of detail ([`MeshSource::lod`]) from which a mesh's

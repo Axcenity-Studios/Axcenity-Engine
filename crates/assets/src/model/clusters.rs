@@ -454,9 +454,31 @@ mod tests {
             glam::Quat::from_rotation_y(0.7),
             Vec3::new(3.0, 0.0, -1.0),
         );
+        let ranges = mesh.group_ranges().expect("each group's clusters together");
         for distance in [2.5, 6.0, 20.0, 80.0, 400.0] {
             let view = view(Vec3::new(distance, 1.0, 0.0));
-            assert_eq!(mesh.cut_by_tree(&view, &placed), mesh.cut(&view, &placed));
+            let cut = mesh.cut(&view, &placed);
+            assert_eq!(mesh.cut_by_tree(&view, &placed), cut);
+            let mut found = Vec::new();
+            mesh.cut_in_view(&ranges, &view, &placed, |_, _| true, &mut found);
+            found.sort_unstable();
+            assert_eq!(found, cut);
+            // Seeing only the world past x = 4.5 (the sphere spans 1 to 5)
+            // keeps only clusters that reach it.
+            let mut half = Vec::new();
+            mesh.cut_in_view(
+                &ranges,
+                &view,
+                &placed,
+                |center, radius| center.x + radius >= 4.5,
+                &mut half,
+            );
+            // Near enough for many clusters, some are left out.
+            if cut.len() > 20 {
+                assert!(half.len() < cut.len(), "{} of {}", half.len(), cut.len());
+            }
+            assert!(!half.is_empty());
+            assert!(half.iter().all(|index| cut.binary_search(index).is_ok()));
         }
     }
 
@@ -599,6 +621,41 @@ mod tests {
             mesh.nodes.len(),
             mesh.heap_bytes() as f64 / 1e6,
             started.elapsed().as_secs_f64()
+        );
+        // The renderer's CPU cost (VG2): 1,024 copies of a million-triangle
+        // sphere, 4 units across, in a field 6 units apart seen at 1080
+        // pixels from one side. (The grid is too flat: its simplest level
+        // is fine enough everywhere.)
+        let (positions, normals, uvs, indices) = sphere_mesh(500);
+        let mesh = build(&positions, &normals, &uvs, &indices).expect("clusters");
+        let view = CutView {
+            eye: Vec3::new(0.0, 20.0, -10.0),
+            projection: CutProjection::Perspective {
+                cot_half_fov: 1.0 / 35f32.to_radians().tan(),
+                near: 0.1,
+            },
+            height_pixels: 1080.0,
+            max_error_pixels: 1.0,
+        };
+        let ranges = mesh.group_ranges().expect("each group's clusters together");
+        let fit = Mat4::from_scale(Vec3::splat(4.0));
+        let (mut cut, mut clusters, mut triangles) = (Vec::new(), 0, 0u64);
+        let started = std::time::Instant::now();
+        for index in 0..1024 {
+            let (x, z) = ((index % 32) as f32, (index / 32) as f32);
+            let at = Mat4::from_translation(Vec3::new(x * 6.0 - 96.0, 0.0, z * 6.0)) * fit;
+            cut.clear();
+            mesh.cut_in_view(&ranges, &view, &at, |_, _| true, &mut cut);
+            clusters += cut.len();
+            triangles += cut
+                .iter()
+                .map(|&index| u64::from(mesh.clusters[index as usize].triangle_count))
+                .sum::<u64>();
+        }
+        println!(
+            "1,024 copies cut in {:.2} ms: {clusters} clusters, {triangles} triangles of {}",
+            started.elapsed().as_secs_f64() * 1e3,
+            1024 * indices.len() as u64 / 3
         );
     }
 }

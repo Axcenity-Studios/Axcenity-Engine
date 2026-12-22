@@ -221,6 +221,83 @@ impl ClusterMesh {
         found
     }
 
+    /// Each group's clusters, as a range of [`Self::clusters`]: the builder
+    /// lists a group's clusters together. `None` if some group's aren't.
+    pub fn group_ranges(&self) -> Option<Vec<std::ops::Range<u32>>> {
+        let mut ranges: Vec<Option<std::ops::Range<u32>>> = vec![None; self.groups.len()];
+        let mut index = 0;
+        while index < self.clusters.len() {
+            let group = self.clusters[index].group;
+            let start = index;
+            while self
+                .clusters
+                .get(index)
+                .is_some_and(|cluster| cluster.group == group)
+            {
+                index += 1;
+            }
+            let range = ranges.get_mut(group as usize)?;
+            if range.is_some() {
+                return None;
+            }
+            *range = Some(start as u32..index as u32);
+        }
+        Some(
+            ranges
+                .into_iter()
+                .map(|range| range.unwrap_or(0..0))
+                .collect(),
+        )
+    }
+
+    /// [`Self::cut_by_tree`] for a view that sees only part of the mesh:
+    /// nodes and clusters whose sphere, placed by `transform`, isn't
+    /// `visible` (a world-space center and radius) are left out. Appends
+    /// to `out`, in the order found; `ranges` is [`Self::group_ranges`].
+    pub fn cut_in_view(
+        &self,
+        ranges: &[std::ops::Range<u32>],
+        view: &CutView,
+        transform: &Mat4,
+        visible: impl Fn(Vec3, f32) -> bool,
+        out: &mut Vec<u32>,
+    ) {
+        let scale = max_scale(transform);
+        let seen = |center: [f32; 3], radius: f32| {
+            visible(
+                transform.transform_point3(Vec3::from(center)),
+                radius * scale,
+            )
+        };
+        let mut stack: Vec<u32> = (0..self.levels.min(self.nodes.len() as u32)).collect();
+        while let Some(node) = stack.pop() {
+            let node = &self.nodes[node as usize];
+            if view.fine_enough(&node.bounds, transform)
+                || !seen(node.bounds.center, node.bounds.radius)
+            {
+                continue;
+            }
+            if node.group == ORIGINAL {
+                stack.extend(node.first_child..node.first_child + node.child_count);
+                continue;
+            }
+            let group = node.group as usize;
+            if view.fine_enough(&self.groups[group].simplified, transform) {
+                continue;
+            }
+            for index in ranges[group].clone() {
+                let cluster = &self.clusters[index as usize];
+                let drawn = cluster.refined().is_none_or(|refined| {
+                    view.fine_enough(&self.groups[refined as usize].simplified, transform)
+                });
+                let [x, y, z, radius] = cluster.bounds;
+                if drawn && seen([x, y, z], radius) {
+                    out.push(index);
+                }
+            }
+        }
+    }
+
     /// The triangles of `clusters`, as the mesh's corners.
     pub fn triangles_of(&self, clusters: &[u32]) -> Vec<u32> {
         let mut indices = Vec::new();
@@ -545,6 +622,23 @@ mod tests {
                 mesh.cut_by_tree(&view, &Mat4::IDENTITY),
                 mesh.cut(&view, &Mat4::IDENTITY)
             );
+        }
+    }
+
+    #[test]
+    fn a_view_that_sees_everything_cuts_what_the_tree_does() {
+        let mesh = two_levels();
+        let ranges = mesh.group_ranges().expect("groups together");
+        assert_eq!(ranges, [0..4, 4..5]);
+        for distance in [3.0, 100.0] {
+            let view = view_from(distance);
+            let mut found = Vec::new();
+            mesh.cut_in_view(&ranges, &view, &Mat4::IDENTITY, |_, _| true, &mut found);
+            found.sort_unstable();
+            assert_eq!(found, mesh.cut(&view, &Mat4::IDENTITY));
+            let mut none = Vec::new();
+            mesh.cut_in_view(&ranges, &view, &Mat4::IDENTITY, |_, _| false, &mut none);
+            assert!(none.is_empty());
         }
     }
 

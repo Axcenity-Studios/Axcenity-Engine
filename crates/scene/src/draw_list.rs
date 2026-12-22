@@ -1061,6 +1061,13 @@ impl MeshSource for ModelMesh {
             StandInOf::Proxy(index) => StandIn::Mesh(mesh(index)),
         }
     }
+    fn clusters(&self) -> Option<&Arc<axcenity_render::clusters::ClusterMesh>> {
+        // Only the full mesh: its clusters index its own corners.
+        match self.level {
+            0 if !self.stand_in_primitive => self.full().clusters.as_ref(),
+            _ => None,
+        }
+    }
 }
 
 /// How much to stretch the 1×1×1 mesh. Balls stay round and cylinders stay
