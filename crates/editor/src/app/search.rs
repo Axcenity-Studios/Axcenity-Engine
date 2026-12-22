@@ -464,6 +464,9 @@ fn command_description(command: &Command) -> String {
         Command::SetUpCollaborate => {
             "Get Tailscale ready so people anywhere can join your Collaborate sessions."
         }
+        Command::AxcenityAccount => {
+            "Sign in to axcenity.com and sync this project with your account's cloud projects."
+        }
         Command::SaveCheckpoint => "Keep a named copy of the project as it is now.",
         Command::BackUpProject => "Write a zip of the whole project.",
         Command::SaveAsTemplate => {

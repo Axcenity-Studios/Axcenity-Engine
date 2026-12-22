@@ -167,3 +167,15 @@ docs = "docs/editor/translations.md"
 version = "unreleased"
 evidence = "verified"
 source = "Settings > Appearance > Language and the locale crate (crates/locale), after v0.3.0-alpha.1"
+
+[[feature]]
+id = "editor.physics-drop"
+name = "Physics Drop"
+subsystem = "editor"
+description = "Drop selected parts under physics in edit mode so they fall and settle, then Apply or Discard."
+status = "active"
+docs = "docs/editor/physics-drop.md"
+[feature.introduced]
+version = "unreleased"
+evidence = "verified"
+source = "Ribbon Build > Physics Drop (crates/editor/src/physics_drop.rs), after v0.3.0-alpha.1"

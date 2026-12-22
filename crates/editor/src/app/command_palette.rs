@@ -161,6 +161,7 @@ pub(super) enum Command {
     ShareTeamCreate,
     JoinTeamCreate,
     SetUpCollaborate,
+    AxcenityAccount,
     SaveCheckpoint,
     BackUpProject,
     SaveAsTemplate,
@@ -464,6 +465,21 @@ impl EditorApp {
             "Set Up Collaborate…",
             "File",
             &["collaborate", "tailscale", "setup", "network"],
+            None,
+            Ok(()),
+        );
+        add(
+            Command::AxcenityAccount,
+            "Axcenity Account…",
+            "File",
+            &[
+                "account",
+                "sign in",
+                "cloud",
+                "sync",
+                "axcenity.com",
+                "upload",
+            ],
             None,
             Ok(()),
         );
@@ -1448,6 +1464,7 @@ impl EditorApp {
             Command::ShareTeamCreate => self.share_with_team_create(),
             Command::JoinTeamCreate => self.join_team_create(),
             Command::SetUpCollaborate => self.set_up_collaborate(),
+            Command::AxcenityAccount => self.open_cloud_account(),
             Command::SaveCheckpoint => self.version_history.open_for_checkpoint(),
             Command::BackUpProject => self.back_up_project(false),
             Command::SaveAsTemplate => self.open_save_template(),

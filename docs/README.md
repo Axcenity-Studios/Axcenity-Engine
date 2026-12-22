@@ -74,6 +74,7 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | How Axcenity compares with Unity, Unreal, Roblox Studio, Godot and s&box, the XB10k cross-engine results, and recommendations C1–C10 with their owners | [research/engine-comparison.md](research/engine-comparison.md) |
 | The editor window, ribbon, or theme | [editor/shell.md](editor/shell.md) |
 | Editor translations: the Language setting, `tr()` and the `locale` crate, the catalogs in `assets/locales/`, `scripts/i18n/strings.py`, system fonts for Chinese, Japanese and Korean | [editor/translations.md](editor/translations.md) |
+| Axcenity Account and cloud sync: signing the editor in to axcenity.com, Sync to Axcenity, conflict copies, downloading a cloud project, what's left out, limits (`cloud` crate) | [editor/cloud-sync.md](editor/cloud-sync.md) |
 | Selection or Properties | [editor/selection.md](editor/selection.md) |
 | Move, scale, rotate, or undo | [editor/transforms.md](editor/transforms.md) |
 | The Explorer tree | [editor/tree.md](editor/tree.md) |

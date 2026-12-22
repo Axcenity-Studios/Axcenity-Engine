@@ -1,5 +1,6 @@
 ---
 description: Build ready-to-drive cars, trucks, and custom vehicles with Make Drivable, VehicleSeat presets, VehicleWheels, and Luau scripting.
+icon: gauge
 ---
 
 # Vehicles
@@ -33,9 +34,12 @@ If you imported a `.glb`, `.gltf`, or `.fbx` car, pickup truck, van, or cart, **
 
 1. Keep the vehicle's parts grouped inside a **`Model`** in the Explorer.
 2. Make sure each wheel is its own separate `MeshPart` or `Part` (not merged into the body mesh) with **`Wheel`**, **`Tire`**, or **`Tyre`** in its name.
-   - Recommended wheel names: **`Wheel_FL`**, **`Wheel_FR`**, **`Wheel_RL`**, **`Wheel_RR`** (`Front`/`Rear`, `LF`/`RF`/`LB`/`RB` are also recognized).
-   - Parts named `SteeringWheel` or `SpareWheel` are automatically ignored as road wheels.
-   - If your wheel names don't say front/rear, Make Drivable checks body parts named `Headlight`, `Hood`, `Bonnet`, `Grille`, or `Windshield` to determine which way is forward.
+
+How Make Drivable reads the wheels:
+
+- Recommended wheel names: **`Wheel_FL`**, **`Wheel_FR`**, **`Wheel_RL`**, **`Wheel_RR`** (`Front`/`Rear`, `LF`/`RF`/`LB`/`RB` are also recognized).
+- Parts named `SteeringWheel` or `SpareWheel` are automatically ignored as road wheels.
+- If your wheel names don't say front/rear, Make Drivable checks body parts named `Headlight`, `Hood`, `Bonnet`, `Grille`, or `Windshield` to determine which way is forward.
 
 ### Run Make Drivable
 
@@ -83,13 +87,16 @@ To assemble a bespoke vehicle (such as a 6-wheel rover, forklift, or kart):
 
 1. Create a **`Model`** and add your chassis `Part` or `MeshPart` (`Anchored = false`, `CanCollide = true`).
 2. Insert a **`VehicleSeat`** (`World` ▸ `Vehicle` ▸ `VehicleSeat`), position it upright facing **-Z** (vehicle forward), set `Anchored = false`, and weld it to the chassis with a **`WeldConstraint`**.
-3. Insert **`VehicleWheel`** instances as children of the chassis (one per wheel):
-   - Set each wheel's `Position` relative to the chassis center (where the wheel hub sits at rest).
-   - Keep `Orientation` at `[0, 0, 0]` so the wheel rolls along `-Z`, turns around `X`, and compresses along `Y`.
-   - Set `Radius` to half the visual tire's height.
-   - Enable **`Steers`** on steerable wheels, **`Driven`** on powered wheels (FWD, RWD, or AWD), and **`Brakes`** on braked wheels.
-   - Link **`WheelPart`** to your visual tire mesh (make the visual tire `Anchored = true` and `CanCollide = false` so the ray-cast wheel drives its spin and steering smoothly without double-colliding).
+3. Insert **`VehicleWheel`** instances as children of the chassis (one per wheel), set up as below.
 4. Optional: add an **`InteractPrompt`** inside the seat (or chassis) and an **`Exit`** `Attachment` outside the door so players dismount cleanly.
+
+Set up each `VehicleWheel` like this:
+
+- Set each wheel's `Position` relative to the chassis center (where the wheel hub sits at rest).
+- Keep `Orientation` at `[0, 0, 0]` so the wheel rolls along `-Z`, turns around `X`, and compresses along `Y`.
+- Set `Radius` to half the visual tire's height.
+- Enable **`Steers`** on steerable wheels, **`Driven`** on powered wheels (FWD, RWD, or AWD), and **`Brakes`** on braked wheels.
+- Link **`WheelPart`** to your visual tire mesh (make the visual tire `Anchored = true` and `CanCollide = false` so the ray-cast wheel drives its spin and steering smoothly without double-colliding).
 
 ---
 

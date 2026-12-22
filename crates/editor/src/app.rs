@@ -98,6 +98,7 @@ mod update_scripts;
 
 mod breakable;
 mod buildings;
+mod cloud_account;
 mod collab_conflicts;
 mod collab_handoff;
 mod collab_project;
@@ -308,6 +309,9 @@ pub struct EditorApp {
     /// The open project's Git remote: automatic checkpoints and uploads
     /// (`app/collab_repo.rs`).
     repo: collab_repo::ProjectRepo,
+    /// File > Axcenity Account…: the axcenity.com sign-in and cloud sync
+    /// (`app/cloud_account.rs`).
+    cloud: cloud_account::CloudUi,
     /// The tool picked in the toolbar, and its snapping settings. Both are
     /// preferences, so they stay when another project is opened.
     tool: Tool,
@@ -1206,6 +1210,7 @@ impl EditorApp {
             branding_previews: Default::default(),
             team_panel: Default::default(),
             repo: Default::default(),
+            cloud: Default::default(),
             tool: Tool::default(),
             snap: Snap::default(),
             modes: Modes::default(),
@@ -2627,6 +2632,7 @@ impl EditorApp {
         self.join_requests_window(ctx);
         self.collab_setup_windows(ctx);
         self.repo_ui_frame(ctx);
+        self.cloud_frame(ctx);
         self.team_board_frame(ctx);
         let textures = self.assets.texture_progress().map(|progress| {
             let file = progress.current.rsplit('/').next().unwrap_or_default();

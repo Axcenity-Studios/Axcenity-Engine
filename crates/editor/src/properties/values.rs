@@ -2,6 +2,7 @@
 //! CFrames, enums, physical properties and the rest.
 
 use super::*;
+use axcenity_locale::tr;
 
 /// Whether `name` is one of a UI element's transparencies, each from 0
 /// (solid) to 1 (invisible).
@@ -294,10 +295,10 @@ pub(super) fn value_edit(ui: &mut egui::Ui, name: &str, value: Value) -> Option<
             .then_some(Value::String(text)),
         Value::String(mut text) if name == "MeshId" => {
             ui.add_enabled(false, egui::TextEdit::singleline(&mut text))
-                .on_disabled_hover_text(
+                .on_disabled_hover_text(tr(
                     "The model's file in the project. Import Model (in the toolbar or \
                      the File menu) sets it; to use another model, import that one.",
-                );
+                ));
             None
         }
         Value::String(mut text) => ui
@@ -465,7 +466,11 @@ pub(super) fn physical_control(
             "Off, it weighs, grips and bounces like {}. On, these numbers are its own.",
             material.as_str()
         );
-        if ui.checkbox(&mut on, "Custom").on_hover_text(hint).changed() {
+        if ui
+            .checkbox(&mut on, tr("Custom"))
+            .on_hover_text(hint)
+            .changed()
+        {
             changed = Some(on.then(|| material.physical()));
         }
         ui.add_enabled_ui(on, |ui| {
@@ -579,14 +584,14 @@ fn theme_control(ui: &mut egui::Ui, mut text: String) -> Option<String> {
     ui.horizontal(|ui| {
         let typed = ui.add(
             egui::TextEdit::singleline(&mut text)
-                .hint_text("None")
+                .hint_text(tr("None"))
                 .desired_width(110.0),
         );
         if typed.changed() {
             changed = Some(text.clone());
         }
         ui.menu_button(crate::theme::icons::CARET_DOWN, |ui| {
-            if ui.button("None").clicked() {
+            if ui.button(tr("None")).clicked() {
                 changed = Some(String::new());
                 ui.close();
             }
@@ -599,7 +604,7 @@ fn theme_control(ui: &mut egui::Ui, mut text: String) -> Option<String> {
             }
         })
         .response
-        .on_hover_text("UI kit themes");
+        .on_hover_text(tr("UI kit themes"));
     });
     changed
 }
