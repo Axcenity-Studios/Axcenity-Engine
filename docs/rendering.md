@@ -4,6 +4,7 @@ Map only. `render` draws a draw list. It does not know about Instances. Open the
 
 - Pipeline, materials, built-in shapes, platforms: [rendering/pipeline.md](rendering/pipeline.md)
 - Imported models, texture maps, material files, surface shaders and material graphs: [rendering/models.md](rendering/models.md)
+- Virtualized geometry (Nanite-style clusters: the cluster builder, the cut, stages VG1–VG7): [rendering/virtual-geometry.md](rendering/virtual-geometry.md)
 - Cooked textures (BC7 mip levels made ahead in `.axcenity/imported`, how they load and draw): [rendering/textures.md](rendering/textures.md)
 - Animation playback: [rendering/animation.md](rendering/animation.md)
 - Point and spot lights, and their shadows: [rendering/lights.md](rendering/lights.md)

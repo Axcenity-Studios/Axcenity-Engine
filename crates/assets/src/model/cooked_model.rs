@@ -18,6 +18,7 @@ use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
+use axcenity_render_types::clusters::ClusterMesh;
 use glam::{Mat4, Quat, Vec3};
 
 use super::stamped::Cache;
@@ -43,6 +44,8 @@ fn build() -> u64 {
     // A model cooked with its triangles ordered isn't read without, and
     // the other way round (`vertex_order.rs`).
     code ^ u64::from(!super::vertex_order::on())
+        // Nor one cooked with clusters without them (`clusters.rs`).
+        ^ (u64::from(!super::clusters::on()) << 1)
 }
 
 fn path(project: &Path, relative: &str, pick: &str) -> std::path::PathBuf {
@@ -234,6 +237,7 @@ fn encode_primitive(out: &mut Output, images: &mut Images, primitive: &Primitive
         weights,
         morphs,
         lods,
+        clusters,
         level,
     } = primitive;
     out.array(positions);
@@ -271,6 +275,13 @@ fn encode_primitive(out: &mut Output, images: &mut Images, primitive: &Primitive
     for copy in lods {
         encode_primitive(out, images, copy)?;
     }
+    // Its cluster mesh's bytes, or none (`clusters.rs`).
+    let bytes = clusters
+        .as_ref()
+        .map(|clusters| clusters.to_bytes())
+        .unwrap_or_default();
+    out.u32(bytes.len() as u32);
+    out.0.extend_from_slice(&bytes);
     Some(())
 }
 
@@ -788,6 +799,17 @@ fn decode_primitive(input: &mut Input<'_>, images: &[Arc<Image>]) -> Option<Prim
     for _ in 0..lod_count {
         lods.push(decode_primitive(input, images)?);
     }
+    let cluster_bytes = input.count(1)?;
+    let clusters = match cluster_bytes {
+        0 => None,
+        len => {
+            let mesh = ClusterMesh::from_bytes(input.take(len)?)?;
+            if mesh.vertex_count as usize != corners {
+                return None;
+            }
+            Some(Arc::new(mesh))
+        }
+    };
     Some(Primitive {
         key: new_key(),
         positions,
@@ -803,6 +825,7 @@ fn decode_primitive(input: &mut Input<'_>, images: &[Arc<Image>]) -> Option<Prim
         weights,
         morphs,
         lods,
+        clusters,
         level,
     })
 }
@@ -1110,7 +1133,7 @@ mod tests {
                     material.hair_shell,
                 ),
                 primitive.lods.len(),
-                "",
+                primitive.clusters.as_ref().map(|clusters| clusters.to_bytes()).unwrap_or_default().len(),
             ));
             for copy in &primitive.lods {
                 describe_primitive(out, copy);
@@ -1130,6 +1153,64 @@ mod tests {
             describe_primitive(&mut out, each);
         }
         out
+    }
+
+    #[test]
+    fn a_cooked_primitive_keeps_its_clusters() {
+        // A sphere big enough to be cut into clusters (no model of the
+        // repository's that cooks here is).
+        let rings = 48u32;
+        let (mut positions, mut normals, mut indices) = (Vec::new(), Vec::new(), Vec::new());
+        for ring in 0..=rings {
+            let down = std::f32::consts::PI * ring as f32 / rings as f32;
+            for segment in 0..rings * 2 {
+                let around = std::f32::consts::PI * segment as f32 / rings as f32;
+                let normal = Vec3::new(
+                    down.sin() * around.cos(),
+                    down.cos(),
+                    down.sin() * around.sin(),
+                );
+                positions.push((normal * 0.5).to_array());
+                normals.push(normal.to_array());
+            }
+        }
+        let row = rings * 2;
+        for ring in 0..rings {
+            for segment in 0..row {
+                let (a, b) = (ring * row + segment, ring * row + (segment + 1) % row);
+                indices.extend([a, b, a + row, b, b + row, a + row]);
+            }
+        }
+        let mut primitive = Primitive::new(
+            positions,
+            normals,
+            Vec::new(),
+            indices,
+            ModelMaterial::default(),
+        );
+        primitive.clusters = super::super::clusters::build(
+            &primitive.positions,
+            &primitive.normals,
+            &[],
+            &primitive.indices,
+        )
+        .map(Arc::new);
+        assert!(primitive.clusters.is_some());
+        let model = Model::from_primitives(vec![primitive]).unwrap();
+        // Fitting keeps the corners where they are (the sphere fills the
+        // unit cube already), so the clusters still fit them.
+        let bytes = encode(&model).expect("encodes");
+        let decoded = decode(
+            &mut Input {
+                bytes: &bytes,
+                at: 0,
+            },
+            Path::new("."),
+            "ball.glb",
+        )
+        .expect("decodes");
+        assert_eq!(decoded.primitives[0].clusters, model.primitives[0].clusters);
+        assert_eq!(describe(&decoded), describe(&model));
     }
 
     #[test]

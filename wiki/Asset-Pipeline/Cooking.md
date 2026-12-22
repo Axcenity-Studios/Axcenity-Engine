@@ -4,7 +4,7 @@ type: system
 status: current
 implementation: implemented
 crates: [cook, assets, editor]
-source: [crates/cook/src/lib.rs, crates/cook/build.rs, crates/assets/src/cooked.rs, crates/assets/src/model/cooked_model.rs, crates/assets/src/model/lod_cache.rs, crates/assets/src/asset_id.rs, crates/assets/src/orphaned.rs, crates/assets/build.rs, crates/editor/src/cooking.rs]
+source: [crates/cook/src/lib.rs, crates/cook/build.rs, crates/assets/src/cooked.rs, crates/assets/src/model/cooked_model.rs, crates/assets/src/model/lod_cache.rs, crates/assets/src/model/cluster_cache.rs, crates/assets/src/asset_id.rs, crates/assets/src/orphaned.rs, crates/assets/build.rs, crates/editor/src/cooking.rs]
 docs: [docs/rendering/textures.md, docs/rendering/models.md, docs/editor/assets.md, crates/cook/CLAUDE.md]
 verified: 2026-11-11
 verified_commit: 19c7179d
@@ -22,6 +22,7 @@ tags: [asset-pipeline, cooking, perf]
 |---|---|---|---|
 | Cooked texture | `.axcenity/imported/textures/<file>-<path hash>.axtex` | `cook::cook_file` (editor thread or `--cook`) | `AXTEX`, version, source length + mtime + 64-bit hash, format (BC7/BC5), size, alpha flag, average color of ~4,096 samples, level lengths, levels largest first |
 | LOD cache | `.axcenity/imported/meshes/<file>-<path hash>-<key>.axlod` | Any host that loads a project model (`model/lod_cache.rs`) | Each simplified primitive's copies; key hashes simplifier settings and fitted geometry |
+| Cluster cache | `.axcenity/imported/meshes/<file>-<path hash>-<key>.axclusters` | Any host that loads a project model (`model/cluster_cache.rs`) | Each big solid primitive's cluster mesh for virtualized geometry (`docs/rendering/virtual-geometry.md`); shipped with the `.axlod` files |
 | Cooked model | `.axcenity/imported/models/<file>-<path hash>-<pick hash>.axmodel` | Any host after a warning-free load (`model/cooked_model.rs`) | Fitted triangles, LODs, materials, skeleton; textures by origin (`ImageOrigin`) |
 | Asset ID | `<asset file>.import.json` next to the file (committed) | `asset_id::give_asset_ids` | `{"format_version": 1, "uid": "ax://…"}` (and `"preset"` when one is picked, R12) (26 base-32 digits); paths remembered in `.axcenity/asset-ids.json` |
 
