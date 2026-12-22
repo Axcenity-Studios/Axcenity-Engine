@@ -16,6 +16,7 @@
 //! - The ruler sets the playhead. **Ctrl+wheel** zooms the time around
 //!   the pointer, **Shift+wheel** moves along it; **Fit** shows it all.
 
+use axcenity_locale::tr;
 use std::collections::BTreeSet;
 
 use egui::Color32;
@@ -138,7 +139,7 @@ pub enum Hit {
 /// The name a binding is shown by: its last name, or its tag.
 pub fn binding_label(binding: &str) -> String {
     if binding == CAMERA_TARGET {
-        return "Camera moves".to_owned();
+        return tr("Camera moves").to_owned();
     }
     if let Some(tag) = binding.strip_prefix(axcenity_anim::sequence::TAG_PREFIX) {
         return format!("{tag} (tag)");
@@ -504,43 +505,50 @@ pub fn tools(ui: &mut egui::Ui, doc: &mut SequenceDoc) {
     ui.selectable_value(
         &mut doc.tool,
         Tool::Select,
-        theme::with_icon(icons::CURSOR, "Select"),
+        theme::with_icon(icons::CURSOR, tr("Select")),
     )
-    .on_hover_text("Pick a clip, drag it to move it, or drag its ends to trim it");
+    .on_hover_text(tr(
+        "Pick a clip, drag it to move it, or drag its ends to trim it",
+    ));
     ui.selectable_value(
         &mut doc.tool,
         Tool::Cut,
-        theme::with_icon(icons::SCISSORS, "Cut"),
+        theme::with_icon(icons::SCISSORS, tr("Cut")),
     )
-    .on_hover_text(
+    .on_hover_text(tr(
         "Click a clip to cut it in two there. C cuts the selected clip at the playhead.",
-    );
-    ui.toggle_value(&mut doc.snap_edges, theme::with_icon(icons::MAGNET, "Snap"))
-        .on_hover_text(
-            "Dragged clips, ends, keys and the playhead jump to the playhead, clip ends, keys and \
+    ));
+    ui.toggle_value(
+        &mut doc.snap_edges,
+        theme::with_icon(icons::MAGNET, tr("Snap")),
+    )
+    .on_hover_text(tr(
+        "Dragged clips, ends, keys and the playhead jump to the playhead, clip ends, keys and \
              events nearby. Hold Alt to place freely.",
-        );
+    ));
     let middle = {
         let (from, to) = shown_span(doc);
         (from + to) / 2.0
     };
     if ui
         .small_button(icons::MAGNIFYING_GLASS_MINUS)
-        .on_hover_text("Show more time (Ctrl+wheel over the timeline)")
+        .on_hover_text(tr("Show more time (Ctrl+wheel over the timeline)"))
         .clicked()
     {
         zoom(doc, 0.5, middle);
     }
     if ui
         .small_button(icons::MAGNIFYING_GLASS_PLUS)
-        .on_hover_text("Show less time, closer up (Ctrl+wheel over the timeline)")
+        .on_hover_text(tr(
+            "Show less time, closer up (Ctrl+wheel over the timeline)",
+        ))
         .clicked()
     {
         zoom(doc, 2.0, middle);
     }
     if ui
-        .add_enabled(doc.view.is_some(), egui::Button::new("Fit").small())
-        .on_hover_text("Show the whole sequence")
+        .add_enabled(doc.view.is_some(), egui::Button::new(tr("Fit")).small())
+        .on_hover_text(tr("Show the whole sequence"))
         .clicked()
     {
         doc.view = None;
@@ -614,7 +622,7 @@ pub fn show(
         doc.keys.playhead = snapped(doc, map.time(pos.x), &points, reach, free);
         doc.keys.playing = false;
     }
-    ruler.on_hover_text("Click or drag to move the playhead");
+    ruler.on_hover_text(tr("Click or drag to move the playhead"));
 
     let lanes = lanes(doc, &doc.folds.clone());
     egui::ScrollArea::vertical()
@@ -928,7 +936,7 @@ fn lane_row(
                     lane_painter.text(
                         area.left_center() + egui::vec2(8.0, 0.0),
                         egui::Align2::LEFT_CENTER,
-                        "No shots yet: select a Camera and Add ▸ Camera shot",
+                        tr("No shots yet: select a Camera and Add ▸ Camera shot"),
                         egui::FontId::proportional(theme::type_scale::CAPTION),
                         palette.text_weak,
                     );
@@ -1271,7 +1279,7 @@ fn clip_menu(
         Some(Hit::Empty { camera: true, time }) => {
             ui.weak(format!("A shot at {}:", transport::clock(*time)));
             if scene.cameras.is_empty() {
-                ui.weak("No Cameras in the Workspace yet");
+                ui.weak(tr("No Cameras in the Workspace yet"));
             }
             for camera in scene.cameras {
                 if ui
@@ -1293,8 +1301,10 @@ fn clip_menu(
             }
             ui.separator();
             if ui
-                .button(theme::with_icon(icons::PLUS, "New camera from view"))
-                .on_hover_text("Put a new Camera where the Scene view's camera is, for this shot")
+                .button(theme::with_icon(icons::PLUS, tr("New camera from view")))
+                .on_hover_text(tr(
+                    "Put a new Camera where the Scene view's camera is, for this shot",
+                ))
                 .clicked()
             {
                 doc.keys.playhead = *time;
@@ -1304,7 +1314,7 @@ fn clip_menu(
             }
         }
         Some(Hit::Empty { camera: false, .. }) => {
-            ui.weak("Right-click a clip, a key or an event, or use Add");
+            ui.weak(tr("Right-click a clip, a key or an event, or use Add"));
         }
         Some(Hit::Section { section, .. }) => {
             let at = doc.keys.playhead;
@@ -1314,7 +1324,10 @@ fn clip_menu(
                 .is_some_and(|(s, e, _)| *s < at && at < *e);
             let can = SequenceDoc::can_split(section.row);
             if ui
-                .add_enabled(can && inside, egui::Button::new("Cut at the playhead (C)"))
+                .add_enabled(
+                    can && inside,
+                    egui::Button::new(tr("Cut at the playhead (C)")),
+                )
                 .on_disabled_hover_text(if can {
                     "Move the playhead inside the clip first"
                 } else {
@@ -1325,20 +1338,20 @@ fn clip_menu(
                 doc.split(*section, at);
                 ui.close();
             }
-            if ui.button("Delete (Delete)").clicked() {
+            if ui.button(tr("Delete (Delete)")).clicked() {
                 doc.delete(*section);
                 ui.close();
             }
         }
         Some(Hit::Keys { keys, .. }) => {
-            if ui.button("Delete these keys").clicked() {
+            if ui.button(tr("Delete these keys")).clicked() {
                 doc.keys.selected = keys.iter().cloned().collect();
                 doc.keys.delete_selected();
                 ui.close();
             }
         }
         Some(Hit::Event(index)) => {
-            if ui.button("Remove event").clicked() {
+            if ui.button(tr("Remove event")).clicked() {
                 if *index < doc.keys.file.events.len() {
                     doc.keys.file.events.remove(*index);
                 }
@@ -1346,7 +1359,7 @@ fn clip_menu(
             }
         }
         None => {
-            ui.weak("Right-click a clip, a key or an event");
+            ui.weak(tr("Right-click a clip, a key or an event"));
         }
     }
 }

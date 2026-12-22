@@ -449,9 +449,40 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
     }
     // Then the material's own tiling, turn and offset.
     out.uv = mat2x2<f32>(maps.uv_matrix.xy, maps.uv_matrix.zw) * uv + maps.uv_offset.xy;
-    // A direction along the surface, so it stretches with the shape.
-    out.tangent = vec4<f32>((model * vec4<f32>(posed.tangent, 0.0)).xyz, vertex.tangent.w);
+    // A direction along the surface, so it stretches with the shape: the
+    // way the placed texture's U runs, so a turned or mirrored normal map
+    // still tips the surface the way its picture shows.
+    out.tangent = placed_tangent((model * vec4<f32>(posed.tangent, 0.0)).xyz,
+        (model * vec4<f32>(cross(posed.normal, posed.tangent), 0.0)).xyz, vertex.tangent.w);
     return out;
+}
+
+// The tangent (`xyz`, and its handedness in `w`) of the texture as the
+// material places it (`maps.uv_matrix`), from the mesh's own: U running
+// along `along`, the texture's up along `up` times `w` (`mapped_normal`'s
+// frame). One step along the placed U is the placement's inverse's first
+// column in the mesh's (u, v), here with V's direction as minus up; a
+// mirrored placement flips the handedness. A copy of the texture is taken
+// to be as wide as it is tall on the surface. With no placement it's the
+// mesh's own tangent.
+fn placed_tangent(along: vec3<f32>, up: vec3<f32>, w: f32) -> vec4<f32> {
+    let m = maps.uv_matrix;
+    if m.y == 0.0 && m.z == 0.0 && m.x > 0.0 && m.w > 0.0 {
+        return vec4<f32>(along, w);
+    }
+    // Columns (m.x, m.y) and (m.z, m.w): the inverse's first column is
+    // (m.w, -m.y) over the determinant.
+    let det = m.x * m.w - m.z * m.y;
+    let mirrored = select(1.0, -1.0, det < 0.0);
+    let u = normalize_or_zero(along);
+    let b = normalize_or_zero(up) * w;
+    return vec4<f32>((u * m.w + b * m.y) * mirrored * length(along), w * mirrored);
+}
+
+// `v` at unit length, or zero for a zero `v`.
+fn normalize_or_zero(v: vec3<f32>) -> vec3<f32> {
+    let length_squared = dot(v, v);
+    return select(vec3<f32>(0.0), v * inverseSqrt(length_squared), length_squared > 1e-20);
 }
 
 // An outline's corner: the item's, pushed out on screen along its normal
